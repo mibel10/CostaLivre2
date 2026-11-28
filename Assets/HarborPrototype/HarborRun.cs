@@ -38,6 +38,7 @@ namespace CostaLivre
         internal const float FullStamina = 3.8f;
         private const float DefaultFov = 66f;
         private const float RollDuration = 0.69f;
+        private const float JumpBufferDuration = 0.14f;
         private static readonly Vector3 MenuActorPosition = new(0, 0, -1200f);
 
         private readonly Guard[] guards = new Guard[GuardPosts.Length];
@@ -196,6 +197,7 @@ namespace CostaLivre
         private float yaw;
         private float verticalSpeed;
         private float jumpClock;
+        private float jumpBufferedUntil;
         private float landing;
         private float landingDuration = 0.14f;
         private float landingSeverity;
@@ -1350,7 +1352,11 @@ namespace CostaLivre
 
             Vector2 cameraInput = look.ReadValue<Vector2>();
             if (look.activeControl?.device is Gamepad)
-                cameraInput *= 150f * Time.deltaTime;
+            {
+                float magnitude = Mathf.Clamp01(cameraInput.magnitude);
+                cameraInput = cameraInput.normalized * (magnitude * Mathf.Lerp(0.36f, 1f, magnitude));
+                cameraInput = Vector2.Scale(cameraInput, new Vector2(166f, 126f)) * Time.deltaTime;
+            }
             else
                 cameraInput *= look.activeControl?.device is not Touchscreen && Cursor.lockState == CursorLockMode.Locked && !recapturing ? 0.14f * menu.Sensitivity : 0;
 
@@ -2359,10 +2365,14 @@ namespace CostaLivre
             Quaternion rotation = Quaternion.Euler(pitch, yaw, 0);
             Vector3 focus = vehicleMotion.Active ? playerModel.position : player.transform.position;
             bool driving = car != null && !vehicleMotion.Active;
-            float height = driving ? 2.05f : crouching ? 0.97f : 1.42f;
+            bool rolling = !driving && rollClock > 0;
+            float height = driving ? 2.05f : rolling ? 1.03f : crouching ? 0.97f : 1.42f;
+            if (!driving && !rolling && !vehicleMotion.Active)
+                height += grounded ? -0.12f * landingSeverity * Mathf.Clamp01(landing / landingDuration)
+                    : Mathf.Clamp(verticalSpeed * 0.034f, -0.30f, 0.17f);
             cameraHeight = snap ? height : Mathf.Lerp(cameraHeight, height, quick);
             cameraAim = snap ? (aiming ? 1 : 0) : Mathf.Lerp(cameraAim, aiming ? 1 : 0, quick);
-            shoulder = snap ? shoulderSide : Mathf.MoveTowards(shoulder, shoulderSide, dt * 5.5f);
+            shoulder = snap ? shoulderSide : Mathf.Lerp(shoulder, shoulderSide, 1f - Mathf.Exp(-dt * 19f));
             Vector3 lead = driving ? car.Root.forward * Mathf.Clamp(car.SignedSpeed * 0.045f, -0.42f, 1.15f)
                 : vehicleMotion.Active ? Vector3.zero : groundVelocity * (aiming ? 0.023f : 0.10f);
             if (snap)
@@ -2371,7 +2381,7 @@ namespace CostaLivre
                 cameraLead = Vector3.SmoothDamp(cameraLead, lead, ref cameraLeadVelocity, 0.115f, 14f, dt);
             Vector3 pivot = focus + Vector3.up * cameraHeight;
             Vector3 cameraOffset = driving ? new Vector3(0, 0.68f, -6.45f)
-                : Vector3.Lerp(new Vector3(0.80f * shoulder, 0.32f, -3.65f),
+                : Vector3.Lerp(new Vector3(0.80f * shoulder, 0.32f, rolling ? -3.95f : -3.65f),
                     new Vector3(0.54f * shoulder, 0.10f, -2.05f), cameraAim);
 
             cameraImpulse = snap ? 0 : Mathf.MoveTowards(cameraImpulse, 0, dt * 2.4f);
@@ -2391,7 +2401,8 @@ namespace CostaLivre
                 distance = Mathf.Min(distance, Mathf.Max(0.14f, obstacle.distance - 0.07f));
             }
 
-            boomDistance = snap || distance < boomDistance ? distance : Mathf.Lerp(boomDistance, distance, quick);
+            float recovery = 1f - Mathf.Exp(-dt * (aiming ? 14f : 8f));
+            boomDistance = snap || distance < boomDistance ? distance : Mathf.Lerp(boomDistance, distance, recovery);
             followCamera.transform.SetPositionAndRotation(pivot + direction * boomDistance, rotation);
             float speedFov = driving ? Mathf.InverseLerp(2, car.TopSpeed, car.Speed) * 10f
                 : Mathf.InverseLerp(2.6f, 7.3f, groundVelocity.magnitude) * 6.5f;
@@ -2418,9 +2429,7 @@ namespace CostaLivre
                     crouching = true;
                     ResizeController(1.16f);
                 }
-                else if (!wantsCrouch && crouching && !Physics.CheckCapsule(
-                    player.transform.position + Vector3.up * 1.06f, player.transform.position + Vector3.up * 1.43f,
-                    player.radius - 0.03f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                else if (!wantsCrouch && crouching && CanStand())
                 {
                     crouching = false;
                     ResizeController(1.8f);
@@ -2440,6 +2449,11 @@ namespace CostaLivre
             }
 
             bool rolling = rollClock > 0;
+            if (rolling || crouching)
+                jumpBufferedUntil = 0;
+            else if (Pressed(jump, TouchControl.Jump))
+                jumpBufferedUntil = Time.unscaledTime + JumpBufferDuration;
+
             bool running = !rolling && !crouching && !aiming && holdingSprint && !needsSprintRelease
                 && direction.sqrMagnitude > 0.01f && stamina > 0;
             if (running && grounded)
@@ -2459,8 +2473,9 @@ namespace CostaLivre
             {
                 verticalSpeed = -2.3f;
                 airbornePeak = player.transform.position.y;
-                if (!rolling && !crouching && Pressed(jump, TouchControl.Jump))
+                if (Time.unscaledTime < jumpBufferedUntil)
                 {
+                    jumpBufferedUntil = 0;
                     effects.PlayAt(Cue.Jump, player.transform.position + Vector3.up * .3f, .24f);
                     verticalSpeed = 5.8f;
                     grounded = false;
@@ -2484,20 +2499,20 @@ namespace CostaLivre
             if (rolling)
             {
                 float progress = 1 - rollClock / RollDuration;
-                velocity = rollDirection * Mathf.Lerp(7.3f, 2.0f, progress);
+                velocity = rollDirection * Mathf.Lerp(7.3f, 2.0f, Mathf.SmoothStep(0f, 1f, progress));
                 playerModel.rotation = Quaternion.LookRotation(rollDirection);
             }
             else
             {
                 // The server uses this same stance speed as a hard travel ceiling.
                 groundVelocity = Vector3.ClampMagnitude(groundVelocity, speed);
-                bool braking = desired.sqrMagnitude < groundVelocity.sqrMagnitude
-                    || Vector3.Dot(desired, groundVelocity) < 0;
-                float velocityRatio = groundVelocity.magnitude / Mathf.Max(speed, .01f);
                 float alignment = Vector3.Dot(groundVelocity.normalized, desired.normalized);
+                bool braking = desired.sqrMagnitude < groundVelocity.sqrMagnitude
+                    || groundVelocity.sqrMagnitude > 0.04f && alignment < 0.40f;
+                float velocityRatio = groundVelocity.magnitude / Mathf.Max(speed, .01f);
                 brakeWeight = Mathf.Clamp01(velocityRatio * (braking ? 1.15f - .32f * alignment : 0));
                 float acceleration = grounded
-                    ? (braking ? Mathf.Lerp(29, 43, velocityRatio) : Mathf.Lerp(running ? 34 : 37, 25, velocityRatio))
+                    ? (braking ? Mathf.Lerp(34, 48, velocityRatio) : Mathf.Lerp(crouching ? 27 : 39, 24, velocityRatio))
                     : 13f;
                 if (aiming && grounded)
                     acceleration = 46f;
@@ -2517,6 +2532,8 @@ namespace CostaLivre
                     }
                 }
                 turnAngle = Mathf.DeltaAngle(playerModel.eulerAngles.y, facing.eulerAngles.y);
+                if (grounded && !aiming && Mathf.Abs(turnAngle) >= 75f)
+                    turnRate = Mathf.Lerp(turnRate, 1050f, Mathf.InverseLerp(75f, 165f, Mathf.Abs(turnAngle)));
                 playerModel.rotation = Quaternion.RotateTowards(playerModel.rotation, facing, turnRate * step);
             }
 
@@ -2533,11 +2550,14 @@ namespace CostaLivre
 
             Vector3 moved = player.transform.position - from;
             Vector3 planarMoved = new Vector3(moved.x, 0, moved.z);
-            groundVelocity = step > 0.0001f && !rolling
-                ? Vector3.ClampMagnitude(planarMoved / step, speed)
-                : Vector3.zero;
+            Vector3 actualVelocity = step > 0.0001f ? planarMoved / step : Vector3.zero;
+            groundVelocity = rolling ? Vector3.zero : Vector3.ClampMagnitude(actualVelocity, speed);
             if (!grounded)
+            {
+                if (wasGrounded)
+                    jumpClock = 0;
                 airbornePeak = Mathf.Max(airbornePeak, player.transform.position.y);
+            }
             if (!wasGrounded && grounded)
             {
                 float fall = Mathf.Max(0, airbornePeak - player.transform.position.y);
@@ -2548,16 +2568,16 @@ namespace CostaLivre
                 CameraKick(Mathf.Lerp(0.075f, 0.56f, landingSeverity));
             }
             if ((hit & CollisionFlags.Sides) != 0 && velocity.sqrMagnitude > 8 &&
-                Vector3.Dot(groundVelocity, velocity.normalized) < velocity.magnitude * 0.52f)
+                Vector3.Dot(actualVelocity, velocity.normalized) < velocity.magnitude * 0.52f)
             {
-                float loss = Mathf.Clamp01((previousVelocity - groundVelocity).magnitude / 6);
+                float loss = Mathf.Clamp01((velocity - actualVelocity).magnitude / 6);
                 if (loss > 0.24f)
                 {
                     wallReaction = Mathf.Max(wallReaction, loss);
                     CameraKick(loss * 0.35f);
                 }
             }
-            walking = groundVelocity.sqrMagnitude > 0.10f || rolling;
+            walking = actualVelocity.sqrMagnitude > 0.10f || rolling;
             runningPose = running && walking;
             footfalls.Update(effects, playerModel, planarMoved.magnitude, grounded && wasGrounded && !rolling, runningPose, crouching);
 
@@ -2566,7 +2586,10 @@ namespace CostaLivre
                 playerBody.Animate(HarborCharacter.Motion.Roll, progress: 1 - rollClock / RollDuration);
                 rollClock = Mathf.Max(0, rollClock - step);
                 if (rollClock <= 0)
-                    ResizeController(1.8f);
+                {
+                    crouching = Held(crouchKey, TouchControl.Crouch) || !CanStand();
+                    ResizeController(crouching ? 1.16f : 1.8f);
+                }
                 return;
             }
 
@@ -2582,7 +2605,8 @@ namespace CostaLivre
                 HarborCharacter.Motion motion = !walking ? HarborCharacter.Motion.Idle
                     : runningPose ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Walk;
                 float gait = HarborArsenal.GaitSpeed(arsenal.Slot, runningPose, aiming, crouching);
-                playerBody.Animate(motion, gait * Mathf.Lerp(0.55f, 1f, groundVelocity.magnitude / speed));
+                float pace = Mathf.Clamp(actualVelocity.magnitude / speed, 0.28f, 1f);
+                playerBody.Animate(motion, gait * pace);
             }
 
             wallReaction = Mathf.MoveTowards(wallReaction, 0, step * 3.4f);
@@ -2630,7 +2654,15 @@ namespace CostaLivre
             playerBody?.ClearFootContacts();
             groundVelocity = Vector3.zero;
             airbornePeak = player.transform.position.y;
+            jumpClock = jumpBufferedUntil = 0;
             landing = landingSeverity = wallReaction = cameraImpulse = gestureEnds = 0;
+        }
+
+        private bool CanStand()
+        {
+            Vector3 feet = player.transform.position;
+            return !Physics.CheckCapsule(feet + Vector3.up * 1.06f, feet + Vector3.up * 1.43f,
+                player.radius - 0.03f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         }
 
         private void CameraKick(float strength) => cameraImpulse = Mathf.Max(cameraImpulse, Mathf.Clamp01(strength));
@@ -2901,7 +2933,6 @@ namespace CostaLivre
             ResizeController(1.8f);
             verticalSpeed = -2.3f;
             grounded = true;
-            jumpClock = 0;
             ResetFootMotion();
             rollClock = 0;
             rollCooldown = 0;
@@ -3008,6 +3039,8 @@ namespace CostaLivre
 
         private void SetCursor(bool locked)
         {
+            if (!locked)
+                jumpBufferedUntil = 0;
             Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !locked;
         }

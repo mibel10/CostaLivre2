@@ -102,9 +102,7 @@ CostaLivre2/
 ├── build_linux.sh                       # Build local de Linux
 ├── build_windows.sh                     # Build local de Windows
 ├── build_xbox.bat                       # Build local de Xbox em Dev Mode
-├── render.yaml                          # Configuração de hospedagem do relay no Render
-├── MEGA_UPDATE.md                       # Notas e roteiro de teste da atualização de sistemas
-└── WORLD_TRANSFORMATION.md              # Registro das mudanças no mundo aberto
+└── render.yaml                          # Configuração de hospedagem do relay no Render
 ```
 
 O ponto de entrada no Editor é a [cena HarborRun](Assets/Scenes/HarborRun.unity). Os builds locais ficam em `Builds/`, e a Unity gera o cache de importação em `Library/`. As duas pastas são ignoradas pelo Git.

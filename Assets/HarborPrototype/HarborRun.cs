@@ -51,6 +51,7 @@ namespace CostaLivre
         private CostaTerritorySystem territories;
         private CostaLivingWorld livingWorld;
         private CostaMinigames minigames;
+        private CostaBeachFootball football;
         private HarborWeather atmosphere;
         private CostaCity city;
         private CostaJobs jobs;
@@ -713,6 +714,24 @@ namespace CostaLivre
             ShowMenu();
         }
 
+        private bool CanStartSoloFootball => !worldLoading &&
+            (session == null || !session.Online && !session.Hosting && !session.Connecting);
+
+        private void StartSoloFootball()
+        {
+            if (football != null || !CanStartSoloFootball)
+                return;
+            SetCursor(false);
+            football = new CostaBeachFootball(harbor, followCamera);
+        }
+
+        private void ExitSoloFootball()
+        {
+            football.Release();
+            football = null;
+            ShowMenu();
+        }
+
         private void StartRun()
         {
             if (!session.Online && navigationBuild != null)
@@ -817,6 +836,7 @@ namespace CostaLivre
         private void OnDestroy()
         {
             deathScreen.Release();
+            football?.Release();
             if (inMenu || overlay != FieldOverlay.None || minigames?.BlocksWorld == true)
                 Time.timeScale = 1;
             cinematics?.Release();
@@ -1193,6 +1213,12 @@ namespace CostaLivre
                 CostaUi.Update(false);
             if (blockingWorldLoad || worldLoadFailed)
                 return;
+            if (football != null)
+            {
+                if (Application.isFocused)
+                    UpdateSoloFootball();
+                return;
+            }
             if (cinematics?.Active == true)
             {
                 CostaUi.Update(false);
@@ -3024,6 +3050,32 @@ namespace CostaLivre
             return true;
         }
 
+        private void UpdateSoloFootball()
+        {
+            touch.Update(true, false, false);
+            if (Pressed(openMenu, TouchControl.Menu))
+            {
+                ExitSoloFootball();
+                return;
+            }
+            if (football.Finished && (Pressed(restart, TouchControl.Retry) || Pressed(jump, TouchControl.Jump)))
+            {
+                football.Restart();
+                return;
+            }
+            InputDevice device = move.activeControl?.device ?? jump.activeControl?.device ?? interact.activeControl?.device;
+            if (device != null)
+                gamepad = device is Gamepad;
+            CostaFootballMatch.Action actions = CostaFootballMatch.Action.None;
+            if (Pressed(jump, TouchControl.Jump))
+                actions |= CostaFootballMatch.Action.Shoot;
+            if (Pressed(interact, TouchControl.Use))
+                actions |= CostaFootballMatch.Action.Tap;
+            if (Pressed(roll, TouchControl.Roll))
+                actions |= CostaFootballMatch.Action.Tackle;
+            football.Tick(MovementInput(), Held(sprint, TouchControl.Sprint), actions, Time.unscaledDeltaTime);
+        }
+
         private void StartMinigame(System.Action startAction)
         {
             Time.timeScale = 0f;
@@ -3058,6 +3110,20 @@ namespace CostaLivre
                 loadingScreen.Draw(loadingPhase, loadingProgress, worldLoadFailed, ReloadScene);
                 if (worldLoadFailed)
                     CostaUi.DrawPointer();
+                return;
+            }
+
+            if (football != null)
+            {
+                bool mobile = CostaTouch.Available;
+                var arena = football;
+                arena.Draw(gamepad,
+                    mobile ? L("Jump", "Pular") : gamepad ? padBindings.Name(1) : bindings.Name(1),
+                    mobile ? L("Use", "Usar") : gamepad ? padBindings.Name(3) : bindings.Name(3),
+                    mobile ? L("Roll", "Rolar") : gamepad ? padBindings.Name(2) : bindings.Name(2),
+                    gamepad ? padBindings.Name(12) : "ESC", ExitSoloFootball, arena.Restart);
+                if (mobile && football != null)
+                    touch.Draw(false, arena.Finished);
                 return;
             }
 
@@ -3107,7 +3173,8 @@ namespace CostaLivre
                 if (pauseMenu)
                     menu.DrawPause(CanResume(), online, deploy, resume, returnHome, jobs, selectJob, onlinePanel, OwnsWeapon, touch);
                 else
-                    menu.Draw(CanResume(), deploy, resume, quit, jobs, selectJob, onlinePanel, OwnsWeapon, online, touch);
+                    menu.Draw(CanResume(), deploy, resume, CanStartSoloFootball ? StartSoloFootball : null,
+                        quit, jobs, selectJob, onlinePanel, OwnsWeapon, online, touch);
                 return;
             }
             if (overlay == FieldOverlay.Map)

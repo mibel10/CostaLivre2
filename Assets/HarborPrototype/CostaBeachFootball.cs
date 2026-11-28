@@ -1,0 +1,485 @@
+using System;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using static CostaLivre.CostaText;
+
+namespace CostaLivre
+{
+    internal sealed class CostaFootballMatch
+    {
+        [Flags]
+        internal enum Action { None = 0, Shoot = 1, Tap = 2, Tackle = 4 }
+
+        internal const float HalfWidth = 9f;
+        internal const float HalfLength = 14f;
+        internal const float GoalHalfWidth = 2.35f;
+        internal const float BallRadius = .24f;
+        private const int TicksPerSecond = 60;
+        internal const float Step = 1f / TicksPerSecond;
+        private const int DurationTicks = 180 * TicksPerSecond;
+        private const int TargetGoals = 3;
+        private const float CarryDistance = .67f;
+
+        internal readonly struct Input
+        {
+            internal readonly Vector2 Move;
+            internal readonly bool Sprint;
+            internal readonly Action Actions;
+
+            internal Input(Vector2 move, bool sprint, Action actions)
+            {
+                Move = Vector2.ClampMagnitude(move, 1f);
+                Sprint = sprint;
+                Actions = actions;
+            }
+        }
+
+        internal sealed class Runner
+        {
+            internal Vector2 Position;
+            internal Vector2 Facing;
+            internal Vector2 Velocity;
+            internal float Cooldown;
+            internal int Goals;
+        }
+
+        internal readonly Runner[] Runners = { new(), new() };
+        internal Vector2 Ball { get; private set; }
+        internal Vector2 BallVelocity { get; private set; }
+        internal int Owner { get; private set; }
+        internal int Winner { get; private set; }
+        internal int LastScorer { get; private set; }
+        internal int SecondsLeft => (remainingTicks + TicksPerSecond - 1) / TicksPerSecond;
+        internal float RestartIn { get; private set; }
+        internal bool GoldenGoal { get; private set; }
+        private int remainingTicks;
+        private int kickoff;
+        private int lastKick;
+        private float pickupDelay;
+        private float shield;
+
+        internal CostaFootballMatch() => Reset();
+
+        internal void Reset()
+        {
+            remainingTicks = DurationTicks;
+            GoldenGoal = false;
+            Winner = LastScorer = -1;
+            Runners[0].Goals = Runners[1].Goals = 0;
+            PlaceKickoff(0);
+        }
+
+        internal static Vector2 Forward(int side) => side == 0 ? Vector2.up : Vector2.down;
+
+        internal static Vector2 Goal(int side) => Forward(side) * HalfLength;
+
+        internal void Tick(Input first, Input second)
+        {
+            if (Winner >= 0)
+                return;
+            if (RestartIn > 0)
+            {
+                RestartIn = Mathf.Max(0, RestartIn - Step);
+                if (RestartIn <= 0)
+                {
+                    Owner = kickoff;
+                    Ball = Runners[kickoff].Position + Forward(kickoff) * CarryDistance;
+                }
+                if (LastScorer >= 0)
+                    AdvanceClock();
+                return;
+            }
+
+            shield = Mathf.Max(0, shield - Step);
+            pickupDelay = Mathf.Max(0, pickupDelay - Step);
+            Move(0, first);
+            Move(1, second);
+            SeparateRunners();
+            if (Owner >= 0)
+            {
+                Runner carrier = Runners[Owner];
+                Vector2 nextBall = carrier.Position + carrier.Facing * CarryDistance;
+                if (CrossedGoal(Ball, nextBall))
+                {
+                    AdvanceClock();
+                    return;
+                }
+                Ball = ClampField(nextBall, BallRadius);
+            }
+            bool secondActsFirst = Owner == 1 || Owner < 0 &&
+                (Runners[1].Position - Ball).sqrMagnitude < (Runners[0].Position - Ball).sqrMagnitude;
+            if (secondActsFirst)
+            {
+                UseAction(1, second.Actions);
+                UseAction(0, first.Actions);
+            }
+            else
+            {
+                UseAction(0, first.Actions);
+                UseAction(1, second.Actions);
+            }
+            if (Owner < 0)
+                MoveBall();
+            AdvanceClock();
+        }
+
+        private void AdvanceClock()
+        {
+            if (Winner >= 0 || GoldenGoal || --remainingTicks > 0)
+                return;
+            int scoreDifference = Runners[0].Goals - Runners[1].Goals;
+            GoldenGoal = scoreDifference == 0;
+            if (!GoldenGoal)
+                Winner = scoreDifference > 0 ? 0 : 1;
+        }
+
+        internal Input BotInput(int side)
+        {
+            Runner bot = Runners[side];
+            Vector2 goal = Goal(side);
+            Vector2 toBall = Ball - bot.Position;
+            if (Owner == side)
+            {
+                float lane = Mathf.Abs(goal.y - bot.Position.y) > 7f
+                    ? Mathf.Sign(bot.Position.x + .01f) * 1.6f : 0;
+                Vector2 target = goal + Forward(side) * 2f + Vector2.right * lane;
+                bool shoot = Vector2.Distance(bot.Position, goal) < 9.5f &&
+                    Vector2.Dot(bot.Facing, (goal - Ball).normalized) > .45f;
+                return new Input((target - bot.Position).normalized, !shoot, shoot ? Action.Shoot : Action.None);
+            }
+            Vector2 targetBall = Owner < 0 ? ClampField(Ball + BallVelocity * .12f, .45f) : Ball;
+            Action tackle = Owner == 1 - side && shield <= 0 && toBall.sqrMagnitude < 1.55f * 1.55f
+                ? Action.Tackle : Action.None;
+            return new Input(Vector2.ClampMagnitude((targetBall - bot.Position) * 1.2f, 1f),
+                toBall.sqrMagnitude > 3.2f * 3.2f, tackle);
+        }
+
+        private void Move(int side, Input input)
+        {
+            Runner runner = Runners[side];
+            runner.Cooldown = Mathf.Max(0, runner.Cooldown - Step);
+            float speed = input.Sprint ? 6.7f : 4.75f;
+            if (Owner == side)
+                speed *= .87f;
+            Vector2 desired = input.Move * speed;
+            runner.Velocity = Vector2.MoveTowards(runner.Velocity, desired,
+                (Vector2.Dot(runner.Velocity, desired) <= 0 ? 31f : 24f) * Step);
+            if (input.Move.sqrMagnitude > .025f)
+                runner.Facing = input.Move.normalized;
+            Vector2 next = ClampField(runner.Position + runner.Velocity * Step, .45f);
+            runner.Velocity = (next - runner.Position) / Step;
+            runner.Position = next;
+        }
+
+        private void SeparateRunners()
+        {
+            Vector2 gap = Runners[1].Position - Runners[0].Position;
+            float distance = gap.magnitude;
+            if (distance >= .78f)
+                return;
+            Vector2 offset = (distance > .001f ? gap / distance : Vector2.right) * ((.78f - distance) * .5f);
+            Runners[0].Position = ClampField(Runners[0].Position - offset, .45f);
+            Runners[1].Position = ClampField(Runners[1].Position + offset, .45f);
+        }
+
+        private void UseAction(int side, Action action)
+        {
+            Runner runner = Runners[side];
+            if (runner.Cooldown > 0 || action == Action.None)
+                return;
+            if (Owner == side && (action & (Action.Shoot | Action.Tap)) != 0)
+            {
+                bool shot = (action & Action.Shoot) != 0;
+                Vector2 forward = runner.Facing;
+                Vector2 target = Goal(side) - Ball;
+                if (shot && Vector2.Dot(forward, target.normalized) > -.20f)
+                {
+                    target.x += forward.x * GoalHalfWidth * .70f;
+                    forward = Vector2.Lerp(forward, target.normalized, .78f).normalized;
+                }
+                if (!shot && Vector2.Dot(forward, Forward(side)) > -.1f)
+                    forward = Vector2.Lerp(forward, Forward(side), .28f).normalized;
+                BallVelocity = forward * (shot ? 17.5f : 8.1f);
+                Owner = -1;
+                lastKick = side;
+                pickupDelay = shot ? .32f : .16f;
+                runner.Cooldown = shot ? .36f : .22f;
+            }
+            else if ((action & Action.Tackle) != 0 && Owner != side)
+            {
+                runner.Cooldown = .56f;
+                Vector2 toBall = Ball - runner.Position;
+                if (shield > 0 || toBall.sqrMagnitude > 1.55f * 1.55f ||
+                    Vector2.Dot(toBall.normalized, runner.Facing) < -.15f)
+                    return;
+                Claim(side);
+            }
+        }
+
+        private void MoveBall()
+        {
+            Vector2 next = Ball + BallVelocity * Step;
+            if (CrossedGoal(Ball, next))
+                return;
+            if (Mathf.Abs(next.x) > HalfWidth - BallRadius)
+                BallVelocity = new Vector2(-BallVelocity.x * .65f, BallVelocity.y * .90f);
+            if (Mathf.Abs(next.y) > HalfLength - BallRadius && Mathf.Abs(next.x) > GoalHalfWidth - BallRadius)
+            {
+                BallVelocity = new Vector2(BallVelocity.x * .90f, -BallVelocity.y * .64f);
+                next.y = Mathf.Clamp(next.y, -HalfLength + BallRadius, HalfLength - BallRadius);
+            }
+            Ball = new Vector2(Mathf.Clamp(next.x, -HalfWidth + BallRadius, HalfWidth - BallRadius), next.y);
+            BallVelocity = Vector2.MoveTowards(BallVelocity, Vector2.zero, 5.1f * Step);
+
+            float reach = BallVelocity.sqrMagnitude > 82f ? .49f : .83f;
+            float nearest = reach * reach;
+            int claimant = -1;
+            for (int i = 0; i < Runners.Length; i++)
+            {
+                float distance = (Runners[i].Position - Ball).sqrMagnitude;
+                if (distance < nearest && (i != lastKick || pickupDelay <= 0))
+                {
+                    claimant = i;
+                    nearest = distance;
+                }
+            }
+            if (claimant >= 0)
+                Claim(claimant);
+        }
+
+        private void Claim(int side)
+        {
+            Owner = side;
+            BallVelocity = Vector2.zero;
+            Runners[side].Cooldown = Mathf.Max(Runners[side].Cooldown, .10f);
+            shield = .42f;
+        }
+
+        private bool CrossedGoal(Vector2 from, Vector2 to)
+        {
+            if (Mathf.Abs(to.y) < HalfLength || Mathf.Abs(from.y) >= HalfLength)
+                return false;
+            float line = Mathf.Sign(to.y) * HalfLength;
+            float crossX = Mathf.Lerp(from.x, to.x, (line - from.y) / (to.y - from.y));
+            if (Mathf.Abs(crossX) > GoalHalfWidth - BallRadius)
+                return false;
+            int scorer = to.y > 0 ? 0 : 1;
+            Ball = new Vector2(crossX, line);
+            LastScorer = scorer;
+            Runners[scorer].Goals++;
+            if (GoldenGoal || Runners[scorer].Goals >= TargetGoals)
+                Winner = scorer;
+            else
+                PlaceKickoff(1 - scorer);
+            return true;
+        }
+
+        private void PlaceKickoff(int side)
+        {
+            kickoff = side;
+            RestartIn = 1.15f;
+            for (int i = 0; i < Runners.Length; i++)
+            {
+                Runner runner = Runners[i];
+                runner.Facing = Forward(i);
+                runner.Position = -runner.Facing * (i == side ? CarryDistance : 3.6f);
+                runner.Velocity = Vector2.zero;
+                runner.Cooldown = 0;
+            }
+            Ball = BallVelocity = Vector2.zero;
+            Owner = lastKick = -1;
+            pickupDelay = 0;
+            shield = .7f;
+        }
+
+        private static Vector2 ClampField(Vector2 point, float margin) => new(
+            Mathf.Clamp(point.x, -HalfWidth + margin, HalfWidth - margin),
+            Mathf.Clamp(point.y, -HalfLength + margin, HalfLength - margin));
+    }
+
+    internal sealed class CostaBeachFootball
+    {
+        private static readonly Vector3 Origin = new(2048f, 0f, -2300f);
+        private static readonly Color[] Teams = { new(.08f, .73f, .70f), new(.88f, .36f, .17f) };
+        private readonly CostaFootballMatch match = new();
+        private readonly HarborCharacter[] bodies = new HarborCharacter[2];
+        private readonly HarborBlockout art;
+        private readonly Camera camera;
+        private readonly Scene scene;
+        private readonly Transform root;
+        private readonly Transform ball;
+        private readonly Transform marker;
+        private readonly float fieldOfView;
+        private float accumulator;
+        private CostaFootballMatch.Action queuedActions;
+        private GUIStyle scoreStyle;
+        private GUIStyle messageStyle;
+        internal bool Finished => match.Winner >= 0;
+
+        internal CostaBeachFootball(HarborBlockout art, Camera camera)
+        {
+            this.art = art;
+            this.camera = camera;
+            fieldOfView = camera.fieldOfView;
+            root = new GameObject("Arena de futebol de areia").transform;
+            scene = SceneManager.CreateScene($"Futebol de areia {root.GetInstanceID()}");
+            SceneManager.MoveGameObjectToScene(root.gameObject, scene);
+            root.position = Origin;
+            BuildPitch();
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                bodies[i] = art.Person(i == 0 ? "Football player" : "Football opponent", root, Origin, Teams[i]);
+                Part(PrimitiveType.Cylinder, "Team marker", default, new(.94f, .025f, .94f), Teams[i],
+                    bodies[i].Root);
+            }
+            ball = Part(PrimitiveType.Sphere, "Football", default, Vector3.one * CostaFootballMatch.BallRadius * 2f,
+                new Color(.97f, .91f, .76f));
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 panel = Quaternion.Euler(0, i * 90f, 0) * new Vector3(0, .25f, .42f);
+                Part(PrimitiveType.Sphere, "Ball panel", panel, Vector3.one * .23f, new Color(.13f, .19f, .23f), ball);
+            }
+            marker = Part(PrimitiveType.Cylinder, "Ball indicator", default, new(.80f, .018f, .80f), Teams[0]);
+            Restart();
+        }
+
+        internal void Restart()
+        {
+            match.Reset();
+            accumulator = 0;
+            queuedActions = CostaFootballMatch.Action.None;
+            Present(0, true);
+        }
+
+        internal void Tick(Vector2 move, bool sprint, CostaFootballMatch.Action actions, float delta)
+        {
+            queuedActions |= actions;
+            accumulator += Mathf.Min(delta, .20f);
+            while (accumulator >= CostaFootballMatch.Step)
+            {
+                accumulator -= CostaFootballMatch.Step;
+                match.Tick(new CostaFootballMatch.Input(move, sprint, queuedActions), match.BotInput(1));
+                queuedActions = CostaFootballMatch.Action.None;
+            }
+            Present(delta, false);
+        }
+
+        private void Present(float delta, bool snap)
+        {
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                CostaFootballMatch.Runner runner = match.Runners[i];
+                HarborCharacter body = bodies[i];
+                body.Root.position = Origin + World(runner.Position);
+                Quaternion facing = Quaternion.LookRotation(World(runner.Facing));
+                body.Root.rotation = snap ? facing : Quaternion.RotateTowards(body.Root.rotation, facing, delta * 850f);
+                float speed = runner.Velocity.magnitude;
+                var motion = speed < .20f ? HarborCharacter.Motion.Idle :
+                    speed >= 4.8f ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Walk;
+                body.Animate(motion, Mathf.Clamp(speed / (motion == HarborCharacter.Motion.Run ? 6.7f : 4.75f), .27f, 1f),
+                    snap: snap);
+                body.DirectionalGait(World(runner.Velocity), 6.7f, 0, 0);
+            }
+            Vector3 ballPosition = Origin + World(match.Ball);
+            ball.position = ballPosition + Vector3.up * CostaFootballMatch.BallRadius;
+            Vector3 spin = Vector3.Cross(Vector3.up, World(match.BallVelocity));
+            if (spin.sqrMagnitude > .01f)
+                ball.Rotate(spin.normalized, spin.magnitude / CostaFootballMatch.BallRadius * Mathf.Rad2Deg * delta, Space.World);
+            marker.position = ballPosition + Vector3.up * .021f;
+            marker.gameObject.SetActive(match.Owner < 0);
+
+            Vector2 runnerPosition = match.Runners[0].Position;
+            Vector2 focus = Vector2.Lerp(runnerPosition, match.Ball, .43f);
+            Vector2 towardGoal = CostaFootballMatch.Goal(0) - focus;
+            focus += Vector2.ClampMagnitude(towardGoal * .13f, 1.85f);
+            float spread = Vector2.Distance(runnerPosition, match.Ball);
+            float lift = Mathf.Lerp(7.8f, 15.7f, Mathf.InverseLerp(1.2f, 19f, spread));
+            Vector3 aim = Origin + World(focus) + Vector3.up * .35f;
+            Vector3 desired = aim + new Vector3(0, lift, -lift * .83f);
+            float blend = snap ? 1f : 1f - Mathf.Exp(-Mathf.Min(delta, .10f) * 8.5f);
+            Vector3 position = Vector3.Lerp(camera.transform.position, desired, blend);
+            Quaternion rotation = Quaternion.LookRotation(aim - position);
+            camera.transform.SetPositionAndRotation(position, Quaternion.Slerp(camera.transform.rotation, rotation, blend));
+            camera.fieldOfView = Mathf.Lerp(camera.fieldOfView, 65f, blend);
+        }
+
+        internal void Draw(bool gamepad, string shoot, string tap, string tackle, string exit,
+            System.Action close, System.Action restart)
+        {
+            scoreStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 23, fontStyle = FontStyle.Bold };
+            messageStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 13, wordWrap = true };
+            Rect safe = Screen.safeArea;
+            float width = Mathf.Min(safe.width - 16f, 488f);
+            float x = safe.center.x - width * .5f;
+            float y = Screen.height - safe.yMax + 12f;
+            Rect panel = new(x, y, width, 82f);
+            GUI.Box(panel, GUIContent.none);
+            int seconds = match.SecondsLeft;
+            string clock = match.GoldenGoal ? L("Golden goal", "Gol de ouro") : $"{seconds / 60}:{seconds % 60:00}";
+            string score = $"{L("You", "Você")} {match.Runners[0].Goals}  ·  {clock}  ·  {match.Runners[1].Goals} BOT";
+            GUI.Label(new Rect(x, y, width, 38f), score, scoreStyle);
+            string state = match.Winner >= 0 ? match.Winner == 0 ? L("You won", "Você venceu") : L("Bot won", "O bot venceu")
+                : match.RestartIn > 0 ? match.LastScorer < 0 ? L("First to 3", "Primeiro a fazer 3")
+                    : match.LastScorer == 0 ? L("Your goal", "Seu gol") : L("Bot goal", "Gol do bot")
+                : match.Owner == 0 ? L("Ball at your feet", "Bola no seu pé")
+                    : match.Owner == 1 ? L("Opponent on the ball", "Bola com o adversário") : L("Loose ball", "Bola livre");
+            GUI.Label(new Rect(x, y + 36f, width, 20f), state, messageStyle);
+            string controls = L($"{shoot} Shoot  ·  {tap} Tap  ·  {tackle} Tackle",
+                $"{shoot} Chutar  ·  {tap} Toque curto  ·  {tackle} Desarmar");
+            GUI.Label(new Rect(x + 5f, y + 55f, width - 10f, 26f), controls, messageStyle);
+            if (GUI.Button(new Rect(x, y + 89f, 124f, 31f),
+                gamepad ? L($"Exit ({exit})", $"Sair ({exit})") : L("Exit", "Sair")))
+            {
+                close();
+                return;
+            }
+            if (match.Winner >= 0 && GUI.Button(new Rect(x + width - 124f, y + 89f, 124f, 31f),
+                L("Rematch", "Revanche")))
+                restart();
+        }
+
+        private void BuildPitch()
+        {
+            const float w = CostaFootballMatch.HalfWidth;
+            const float l = CostaFootballMatch.HalfLength;
+            const float goal = CostaFootballMatch.GoalHalfWidth;
+            Color sand = new(.72f, .53f, .32f);
+            Color line = new(.97f, .92f, .76f);
+            Part(PrimitiveType.Cube, "Sand", new(0, -.22f, 0), new(w * 2f + 6f, .42f, l * 2f + 8f), sand);
+            Part(PrimitiveType.Cube, "Halfway line", new(0, .004f, 0), new(w * 2f, .018f, .075f), line);
+            for (int i = 0; i < 2; i++)
+            {
+                float sign = i == 0 ? -1f : 1f;
+                Part(PrimitiveType.Cube, "Touchline", new(sign * w, .004f, 0), new(.08f, .018f, l * 2f), line);
+                Part(PrimitiveType.Cube, "Goal line", new(0, .004f, sign * l), new(w * 2f, .018f, .08f), line);
+                Part(PrimitiveType.Cube, "Sideboard", new(sign * (w + .12f), .14f, 0), new(.16f, .30f, l * 2f), Teams[i]);
+                for (int post = -1; post <= 1; post += 2)
+                    Part(PrimitiveType.Cube, "Goalpost", new(post * goal, .96f, sign * l), new(.13f, 1.92f, .13f), Teams[i]);
+                Part(PrimitiveType.Cube, "Crossbar", new(0, 1.93f, sign * l), new(goal * 2f + .13f, .13f, .13f), Teams[i]);
+                for (int net = -6; net <= 6; net++)
+                    Part(PrimitiveType.Cube, "Net cord", new(goal * net / 6f, .78f, sign * (l + 1.28f)),
+                        new(.028f, 1.56f, .028f), line);
+                for (int net = 0; net <= 5; net++)
+                    Part(PrimitiveType.Cube, "Net cord", new(0, net * .31f, sign * (l + 1.28f)),
+                        new(goal * 2f, .028f, .028f), line);
+            }
+        }
+
+        private Transform Part(PrimitiveType shape, string name, Vector3 position, Vector3 scale, Color color,
+            Transform parent = null) => art.Part(parent == null ? root : parent, shape, name, position, scale, color).transform;
+
+        private static Vector3 World(Vector2 point) => new(point.x, 0, point.y);
+
+        internal void Release()
+        {
+            foreach (HarborCharacter body in bodies)
+                body.Release();
+            if (root != null)
+                root.gameObject.SetActive(false);
+            if (camera != null)
+                camera.fieldOfView = fieldOfView;
+            if (scene.IsValid() && scene.isLoaded)
+                SceneManager.UnloadSceneAsync(scene);
+        }
+    }
+}

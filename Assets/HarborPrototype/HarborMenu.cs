@@ -175,7 +175,7 @@ namespace CostaLivre
             AudioListener.volume = Volume;
         }
 
-        internal void Draw(bool resume, Action deploy, Action continueRun, Action quit, CostaJobs jobs, Action<int> selectJob,
+        internal void Draw(bool resume, Action deploy, Action continueRun, Action football, Action quit, CostaJobs jobs, Action<int> selectJob,
             CostaOnlinePanel online, Func<int, bool> ownsWeapon, bool sessionActive, CostaTouch touch)
         {
             if (editTouch)
@@ -217,7 +217,8 @@ namespace CostaLivre
 
             top += PageOffset();
             if (DeployPage)
-                DrawDeploy(x, stacked ? top : top + (height - top) * 0.21f, resume, sessionActive, deploy, continueRun);
+                DrawDeploy(x, Mathf.Min(stacked ? top : top + (height - top) * 0.21f, height - 257f),
+                    resume, sessionActive, deploy, continueRun, football);
             else
                 DrawPage(x, top, height, jobs, selectJob, online, ownsWeapon, sessionActive, continueRun);
 
@@ -366,7 +367,7 @@ namespace CostaLivre
         }
 
         private void DrawDeploy(float x, float y, bool resume, bool sessionActive,
-            Action deploy, Action continueRun)
+            Action deploy, Action continueRun, Action football)
         {
             GUI.DrawTexture(new Rect(x, y - 8, 92, 4), accentBar);
             string tag = sessionActive
@@ -383,11 +384,24 @@ namespace CostaLivre
             if (MenuButton(enter, action, true))
                 (resume ? continueRun : deploy)();
             Text(new Rect(enter.xMax - 32, enter.y, 28, enter.height), "›", subhead, Rail);
-            if (resume && !sessionActive &&
+            if (football != null)
+            {
+                float left = x;
+                if (resume)
+                {
+                    if (MenuButton(new Rect(x, enter.yMax + 10, 114, 42), L("Restart", "Recomeçar"), false))
+                        deploy();
+                    left += 122;
+                }
+                if (MenuButton(new Rect(left, enter.yMax + 10, enter.xMax - left, 42),
+                    L("Beach football", "Futebol de areia"), false))
+                    football();
+            }
+            else if (resume && !sessionActive &&
                 MenuButton(new Rect(x, enter.yMax + 10, 280, 42), L("Restart", "Recomeçar"), false))
                 deploy();
 
-            float hintY = resume && !sessionActive ? enter.yMax + 62 : enter.yMax + 16;
+            float hintY = football != null || resume && !sessionActive ? enter.yMax + 57 : enter.yMax + 16;
             string hint = CostaTouch.Available
                 ? L("Tap to explore Santa Luz", "Toque para explorar Santa Luz")
                 : L("ENTER  Play   ·   ESC  Pause   ·   M  Map", "ENTER  Jogar   ·   ESC  Pausar   ·   M  Mapa");

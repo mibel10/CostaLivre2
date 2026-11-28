@@ -1,0 +1,25 @@
+name: Gerar Licença Unity (.alf)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  requestActivation:
+    name: Solicitar arquivo de ativação Unity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Gerar arquivo .alf
+        id: getManualLicenseFile
+        uses: game-ci/unity-request-activation-file@v2
+        with:
+          unityVersion: auto
+
+      - name: Enviar arquivo .alf como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: UnityActivationFile
+          path: ${{ steps.getManualLicenseFile.outputs.filePath }}
+          retention-days: 7

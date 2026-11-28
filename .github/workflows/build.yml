@@ -1,0 +1,105 @@
+name: Build Costa Livre 2 (Cloud)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Plataforma para compilar"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - Android
+          - StandaloneWindows64
+  push:
+    branches:
+      - main
+    paths:
+      - "Assets/**"
+      - "Packages/**"
+      - "ProjectSettings/**"
+      - ".github/workflows/build.yml"
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (${{ matrix.targetPlatform }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - targetPlatform: Android
+            buildName: CostaLivre2.apk
+            buildMethod: CostaLivre.Editor.CostaPlatformBuild.Android
+            outputPath: Builds/Android/CostaLivre2.apk
+          - targetPlatform: StandaloneWindows64
+            buildName: CostaLivre2.exe
+            buildMethod: CostaLivre.Editor.CostaPlatformBuild.Windows
+            outputPath: Builds/Windows/CostaLivre2.exe
+
+    steps:
+      - name: Verificar filtro de plataforma (workflow_dispatch)
+        id: check
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.target }}" != "all" ] && [ "${{ inputs.target }}" != "${{ matrix.targetPlatform }}" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Liberar espaço em disco no runner
+        if: steps.check.outputs.run == 'true'
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: false
+          swap-storage: true
+
+      - name: Checkout do repositório
+        if: steps.check.outputs.run == 'true'
+        uses: actions/checkout@v4
+
+      - name: Cache da pasta Library (${{ matrix.targetPlatform }})
+        if: steps.check.outputs.run == 'true'
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-${{ matrix.targetPlatform }}-${{ hashFiles('Packages/manifest.json', 'Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: |
+            Library-${{ matrix.targetPlatform }}-
+
+      - name: Compilar Unity (${{ matrix.targetPlatform }})
+        if: steps.check.outputs.run == 'true'
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          COSTA_ANDROID_COMPACT_IL2CPP: "1"
+        with:
+          unityVersion: auto
+          targetPlatform: ${{ matrix.targetPlatform }}
+          buildName: ${{ matrix.buildName }}
+          buildsPath: Builds
+          buildMethod: ${{ matrix.buildMethod }}
+          dockerShmSize: 2g
+          allowDirtyBuild: true
+
+      - name: Enviar artefato (${{ matrix.targetPlatform }})
+        if: steps.check.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CostaLivre2-${{ matrix.targetPlatform }}
+          path: Builds/${{ matrix.targetPlatform == 'Android' && 'Android' || 'Windows' }}
+          retention-days: 14
+          if-no-files-found: error

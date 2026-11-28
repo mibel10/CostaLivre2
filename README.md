@@ -74,6 +74,41 @@ Na aba **Multiplayer → Código / IP**, também é possível conectar por códi
 | Android | Android 7.1+ (API 25, ARM64), Snapdragon 680 / Helio G85 ou equivalente, 4–6 GB RAM | Snapdragon 778G / 870 / 8 Gen 1+, 8 GB RAM |
 | iPhone | iPhone XR / iPhone 11 (iOS 15+, Metal) | iPhone 13 / 15 Pro |
 
+## Estrutura do repositório
+
+```text
+CostaLivre2/
+├── Assets/                              # Cenas, código e recursos da Unity
+│   ├── Editor/                          # Ferramentas de autoria, validação e build
+│   │   ├── CostaPlatformBuild.cs        # Builds de Android, Windows e Linux
+│   │   └── CostaUwpBuild.cs             # Projeto UWP para Xbox em Dev Mode
+│   ├── HarborPrototype/                 # Gameplay, mundo aberto, interface e multiplayer
+│   │   ├── HarborRun.cs                 # Controlador principal do jogo
+│   │   ├── CostaSession.cs              # Sessões multiplayer
+│   │   ├── Resources/Harbor/            # Modelos, áudio, shaders, campanha e cutscenes
+│   │   └── ThirdParty/Kcp/              # Código de terceiros para transporte de rede
+│   ├── Scenes/
+│   │   └── HarborRun.unity              # Cena principal
+│   ├── Settings/                        # Presets gráficos, renderizadores URP e volumes
+│   └── InputSystem_Actions.inputactions # Ações de controle do Unity Input System
+├── Packages/                            # Dependências e versões dos pacotes Unity
+├── ProjectSettings/                     # Versão do Editor e configurações do projeto
+├── Server/relay/
+│   └── relay.mjs                        # Servidor Node.js para salas pela Internet
+├── .github/workflows/
+│   └── build.yml                        # Builds manuais no GitHub Actions
+├── build.ps1                            # Menu e comandos de build no Windows
+├── build_android.sh                     # Build local de Android
+├── build_linux.sh                       # Build local de Linux
+├── build_windows.sh                     # Build local de Windows
+├── build_xbox.bat                       # Build local de Xbox em Dev Mode
+├── render.yaml                          # Configuração de hospedagem do relay no Render
+├── MEGA_UPDATE.md                       # Notas e roteiro de teste da atualização de sistemas
+└── WORLD_TRANSFORMATION.md              # Registro das mudanças no mundo aberto
+```
+
+O ponto de entrada no Editor é a [cena HarborRun](Assets/Scenes/HarborRun.unity). Os builds locais ficam em `Builds/`, e a Unity gera o cache de importação em `Library/`. As duas pastas são ignoradas pelo Git.
+
 ## Compilar o jogo
 
 1. Clone [mibel10/CostaLivre2](https://github.com/mibel10/CostaLivre2).

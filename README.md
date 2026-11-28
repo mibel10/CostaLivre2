@@ -80,6 +80,12 @@ Na aba **Multiplayer → Código / IP**, também é possível conectar por códi
 2. Instale o **Unity 6000.3.29f1** pelo Unity Hub com o módulo da plataforma desejada (para Android, inclua SDK, NDK e OpenJDK do Hub).
 3. Abra o projeto no Unity Hub, carregue `Assets/Scenes/HarborRun.unity` e pressione **Play** para testar no Editor.
 
+### GitHub Actions
+
+Configure os segredos em **Settings → Secrets and variables → Actions**. Para Unity Personal, use `UNITY_EMAIL`, `UNITY_PASSWORD` e `UNITY_LICENSE` com o conteúdo do arquivo `.ulf`. Para Unity Pro, use `UNITY_EMAIL`, `UNITY_PASSWORD` e `UNITY_SERIAL`. Consulte o procedimento de ativação do GameCI para o seu tipo de licença. [Ativação da Unity no GameCI](https://game.ci/docs/github/activation/)
+
+Abra **Actions → Build Costa Livre 2 → Run workflow** e escolha Android, Windows, Linux ou todas as plataformas. Quando a execução terminar, baixe os arquivos em **Artifacts**. O Android entrega um APK de teste, o Windows inclui o executável e os dados do jogo, e o Linux vai em um `.tar.gz` para preservar as permissões do executável. Os artefatos ficam disponíveis por 14 dias.
+
 ### Windows e Linux (linha de comando)
 
 **Linux (Bash)**

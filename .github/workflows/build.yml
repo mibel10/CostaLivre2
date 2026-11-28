@@ -1,0 +1,113 @@
+name: Build Costa Livre 2
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Plataforma para compilar
+        type: choice
+        required: true
+        default: Todas
+        options:
+          - Todas
+          - Android
+          - Windows
+          - Linux
+
+permissions:
+  contents: read
+
+jobs:
+  license:
+    name: Verificar licença da Unity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Conferir secrets
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          if [[ -z "$UNITY_EMAIL" || -z "$UNITY_PASSWORD" || ( -z "$UNITY_LICENSE" && -z "$UNITY_SERIAL" ) ]]; then
+            echo "::error::Configure UNITY_EMAIL, UNITY_PASSWORD e UNITY_LICENSE (Personal) ou UNITY_SERIAL (Pro) em Settings > Secrets and variables > Actions. Veja o README."
+            exit 1
+          fi
+
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: license
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(inputs.platform == 'Todas' && '["Android","Windows","Linux"]' || format('["{0}"]', inputs.platform)) }}
+
+    steps:
+      - name: Liberar espaço para a imagem da Unity
+        run: |
+          sudo rm -rf -- "$RUNNER_TOOL_CACHE" "/usr/local/lib/android" "/usr/share/dotnet" "/opt/ghc" "/usr/share/swift"
+          df -h -- "$GITHUB_WORKSPACE"
+
+      - name: Baixar código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache de shaders da Unity
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: Library/ShaderCache
+          key: CostaUnity-${{ matrix.platform }}-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}-${{ github.sha }}
+          restore-keys: |
+            CostaUnity-${{ matrix.platform }}-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}-
+
+      - name: Compilar jogo
+        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4.8.2
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: auto
+          containerRegistryImageVersion: '4'
+          targetPlatform: ${{ matrix.platform == 'Android' && 'Android' || format('Standalone{0}64', matrix.platform) }}
+          buildMethod: CostaLivre.Editor.CostaPlatformBuild.${{ matrix.platform }}
+          buildsPath: Builds
+          versioning: None
+          dockerShmSize: 2g
+
+      - name: Conferir arquivos e preparar download
+        id: package
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          case "$PLATFORM" in
+            Android)
+              test -s "Builds/Android/CostaLivre2.apk"
+              unzip -tq "Builds/Android/CostaLivre2.apk"
+              echo "path=Builds/Android/CostaLivre2.apk" >> "$GITHUB_OUTPUT"
+              ;;
+            Windows)
+              test -s "Builds/Windows/CostaLivre2.exe"
+              test -d "Builds/Windows/CostaLivre2_Data"
+              echo "path=Builds/Windows" >> "$GITHUB_OUTPUT"
+              ;;
+            Linux)
+              test -x "Builds/Linux/CostaLivre2.x86_64"
+              test -d "Builds/Linux/CostaLivre2_Data"
+              tar -czf "Builds/CostaLivre2-Linux.tar.gz" -C "Builds/Linux" .
+              echo "path=Builds/CostaLivre2-Linux.tar.gz" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+
+      - name: Publicar build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CostaLivre2-${{ matrix.platform }}
+          path: ${{ steps.package.outputs.path }}
+          if-no-files-found: error
+          retention-days: 14

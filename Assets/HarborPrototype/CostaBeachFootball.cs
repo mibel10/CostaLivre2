@@ -43,6 +43,43 @@ namespace CostaLivre
             internal int Goals;
         }
 
+        [Serializable]
+        internal struct RunnerView
+        {
+            public Vector2 position, facing, velocity;
+            public int goals;
+            public string name;
+        }
+
+        [Serializable]
+        internal sealed class View
+        {
+            public int id, owner, winner, lastScorer, seconds;
+            public bool kickoff, goldenGoal;
+            public Vector2 ball, velocity;
+            public RunnerView[] runners = new RunnerView[2];
+        }
+
+        internal void Capture(View view)
+        {
+            view.owner = Owner;
+            view.winner = Winner;
+            view.lastScorer = LastScorer;
+            view.seconds = SecondsLeft;
+            view.kickoff = RestartIn > 0;
+            view.goldenGoal = GoldenGoal;
+            view.ball = Ball;
+            view.velocity = BallVelocity;
+            for (int i = 0; i < Runners.Length; i++)
+            {
+                Runner runner = Runners[i];
+                view.runners[i].position = runner.Position;
+                view.runners[i].facing = runner.Facing;
+                view.runners[i].velocity = runner.Velocity;
+                view.runners[i].goals = runner.Goals;
+            }
+        }
+
         internal readonly Runner[] Runners = { new(), new() };
         internal Vector2 Ball { get; private set; }
         internal Vector2 BallVelocity { get; private set; }
@@ -301,7 +338,9 @@ namespace CostaLivre
     {
         private static readonly Vector3 Origin = new(2048f, 0f, -2300f);
         private static readonly Color[] Teams = { new(.08f, .73f, .70f), new(.88f, .36f, .17f) };
-        private readonly CostaFootballMatch match = new();
+        private readonly CostaFootballMatch match;
+        private CostaFootballMatch.View view;
+        private readonly int side;
         private readonly HarborCharacter[] bodies = new HarborCharacter[2];
         private readonly HarborBlockout art;
         private readonly Camera camera;
@@ -314,12 +353,17 @@ namespace CostaLivre
         private CostaFootballMatch.Action queuedActions;
         private GUIStyle scoreStyle;
         private GUIStyle messageStyle;
-        internal bool Finished => match.Winner >= 0;
+        internal bool Networked => match == null;
+        internal bool Finished => view.winner >= 0;
+        internal int MatchId => view.id;
 
-        internal CostaBeachFootball(HarborBlockout art, Camera camera)
+        internal CostaBeachFootball(HarborBlockout art, Camera camera, CostaFootballMatch.View initial = null, int side = 0)
         {
             this.art = art;
             this.camera = camera;
+            this.side = side;
+            match = initial == null ? new CostaFootballMatch() : null;
+            view = initial ?? new CostaFootballMatch.View();
             fieldOfView = camera.fieldOfView;
             root = new GameObject("Arena de futebol de areia").transform;
             scene = SceneManager.CreateScene($"Futebol de areia {root.GetInstanceID()}");
@@ -340,12 +384,14 @@ namespace CostaLivre
                 Part(PrimitiveType.Sphere, "Ball panel", panel, Vector3.one * .23f, new Color(.13f, .19f, .23f), ball);
             }
             marker = Part(PrimitiveType.Cylinder, "Ball indicator", default, new(.80f, .018f, .80f), Teams[0]);
-            Restart();
+            match?.Capture(view);
+            Present(0, true);
         }
 
         internal void Restart()
         {
             match.Reset();
+            match.Capture(view);
             accumulator = 0;
             queuedActions = CostaFootballMatch.Action.None;
             Present(0, true);
@@ -361,41 +407,50 @@ namespace CostaLivre
                 match.Tick(new CostaFootballMatch.Input(move, sprint, queuedActions), match.BotInput(1));
                 queuedActions = CostaFootballMatch.Action.None;
             }
+            match.Capture(view);
             Present(delta, false);
+        }
+
+        internal void PresentNetwork(CostaFootballMatch.View state, float delta)
+        {
+            bool kickoff = state.kickoff && (state.lastScorer != view.lastScorer || !view.kickoff);
+            view = state;
+            Present(delta, kickoff);
         }
 
         private void Present(float delta, bool snap)
         {
+            float actorBlend = !Networked || snap ? 1 : 1f - Mathf.Exp(-delta * 24f);
             for (int i = 0; i < bodies.Length; i++)
             {
-                CostaFootballMatch.Runner runner = match.Runners[i];
+                CostaFootballMatch.RunnerView runner = view.runners[i];
                 HarborCharacter body = bodies[i];
-                body.Root.position = Origin + World(runner.Position);
-                Quaternion facing = Quaternion.LookRotation(World(runner.Facing));
+                body.Root.position = Vector3.Lerp(body.Root.position, Origin + World(runner.position), actorBlend);
+                Quaternion facing = Quaternion.LookRotation(World(runner.facing));
                 body.Root.rotation = snap ? facing : Quaternion.RotateTowards(body.Root.rotation, facing, delta * 850f);
-                float speed = runner.Velocity.magnitude;
+                float speed = runner.velocity.magnitude;
                 var motion = speed < .20f ? HarborCharacter.Motion.Idle :
                     speed >= 4.8f ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Walk;
                 body.Animate(motion, Mathf.Clamp(speed / (motion == HarborCharacter.Motion.Run ? 6.7f : 4.75f), .27f, 1f),
                     snap: snap);
-                body.DirectionalGait(World(runner.Velocity), 6.7f, 0, 0);
+                body.DirectionalGait(World(runner.velocity), 6.7f, 0, 0);
             }
-            Vector3 ballPosition = Origin + World(match.Ball);
-            ball.position = ballPosition + Vector3.up * CostaFootballMatch.BallRadius;
-            Vector3 spin = Vector3.Cross(Vector3.up, World(match.BallVelocity));
+            Vector3 ballPosition = Origin + World(view.ball);
+            ball.position = Vector3.Lerp(ball.position, ballPosition + Vector3.up * CostaFootballMatch.BallRadius, actorBlend);
+            Vector3 spin = Vector3.Cross(Vector3.up, World(view.velocity));
             if (spin.sqrMagnitude > .01f)
                 ball.Rotate(spin.normalized, spin.magnitude / CostaFootballMatch.BallRadius * Mathf.Rad2Deg * delta, Space.World);
-            marker.position = ballPosition + Vector3.up * .021f;
-            marker.gameObject.SetActive(match.Owner < 0);
+            marker.position = new Vector3(ball.position.x, ballPosition.y + .021f, ball.position.z);
+            marker.gameObject.SetActive(view.owner < 0);
 
-            Vector2 runnerPosition = match.Runners[0].Position;
-            Vector2 focus = Vector2.Lerp(runnerPosition, match.Ball, .43f);
-            Vector2 towardGoal = CostaFootballMatch.Goal(0) - focus;
+            Vector2 runnerPosition = view.runners[side].position;
+            Vector2 focus = Vector2.Lerp(runnerPosition, view.ball, .43f);
+            Vector2 towardGoal = CostaFootballMatch.Goal(side) - focus;
             focus += Vector2.ClampMagnitude(towardGoal * .13f, 1.85f);
-            float spread = Vector2.Distance(runnerPosition, match.Ball);
+            float spread = Vector2.Distance(runnerPosition, view.ball);
             float lift = Mathf.Lerp(7.8f, 15.7f, Mathf.InverseLerp(1.2f, 19f, spread));
             Vector3 aim = Origin + World(focus) + Vector3.up * .35f;
-            Vector3 desired = aim + new Vector3(0, lift, -lift * .83f);
+            Vector3 desired = aim + Vector3.up * lift - World(CostaFootballMatch.Forward(side)) * (lift * .83f);
             float blend = snap ? 1f : 1f - Mathf.Exp(-Mathf.Min(delta, .10f) * 8.5f);
             Vector3 position = Vector3.Lerp(camera.transform.position, desired, blend);
             Quaternion rotation = Quaternion.LookRotation(aim - position);
@@ -414,15 +469,16 @@ namespace CostaLivre
             float y = Screen.height - safe.yMax + 12f;
             Rect panel = new(x, y, width, 82f);
             GUI.Box(panel, GUIContent.none);
-            int seconds = match.SecondsLeft;
-            string clock = match.GoldenGoal ? L("Golden goal", "Gol de ouro") : $"{seconds / 60}:{seconds % 60:00}";
-            string score = $"{L("You", "Você")} {match.Runners[0].Goals}  ·  {clock}  ·  {match.Runners[1].Goals} BOT";
+            int seconds = view.seconds;
+            string clock = view.goldenGoal ? L("Golden goal", "Gol de ouro") : $"{seconds / 60}:{seconds % 60:00}";
+            string opponent = string.IsNullOrEmpty(view.runners[1 - side].name) ? "BOT" : view.runners[1 - side].name;
+            string score = $"{L("You", "Você")} {view.runners[side].goals}  ·  {clock}  ·  {view.runners[1 - side].goals} {opponent}";
             GUI.Label(new Rect(x, y, width, 38f), score, scoreStyle);
-            string state = match.Winner >= 0 ? match.Winner == 0 ? L("You won", "Você venceu") : L("Bot won", "O bot venceu")
-                : match.RestartIn > 0 ? match.LastScorer < 0 ? L("First to 3", "Primeiro a fazer 3")
-                    : match.LastScorer == 0 ? L("Your goal", "Seu gol") : L("Bot goal", "Gol do bot")
-                : match.Owner == 0 ? L("Ball at your feet", "Bola no seu pé")
-                    : match.Owner == 1 ? L("Opponent on the ball", "Bola com o adversário") : L("Loose ball", "Bola livre");
+            string state = Finished ? view.winner == side ? L("You won", "Você venceu") : L("Opponent won", "O adversário venceu")
+                : view.kickoff ? view.lastScorer < 0 ? L("First to 3", "Primeiro a fazer 3")
+                    : view.lastScorer == side ? L("Your goal", "Seu gol") : L("Opponent goal", "Gol do adversário")
+                : view.owner == side ? L("Ball at your feet", "Bola no seu pé")
+                    : view.owner >= 0 ? L("Opponent on the ball", "Bola com o adversário") : L("Loose ball", "Bola livre");
             GUI.Label(new Rect(x, y + 36f, width, 20f), state, messageStyle);
             string controls = L($"{shoot} Shoot  ·  {tap} Tap  ·  {tackle} Tackle",
                 $"{shoot} Chutar  ·  {tap} Toque curto  ·  {tackle} Desarmar");
@@ -433,7 +489,7 @@ namespace CostaLivre
                 close();
                 return;
             }
-            if (match.Winner >= 0 && GUI.Button(new Rect(x + width - 124f, y + 89f, 124f, 31f),
+            if (Finished && restart != null && GUI.Button(new Rect(x + width - 124f, y + 89f, 124f, 31f),
                 L("Rematch", "Revanche")))
                 restart();
         }

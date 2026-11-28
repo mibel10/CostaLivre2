@@ -226,7 +226,8 @@ namespace CostaLivre
         }
 
         internal void DrawPause(bool resume, bool sessionActive, Action deploy, Action continueRun,
-            Action home, CostaJobs jobs, Action<int> selectJob, CostaOnlinePanel online, Func<int, bool> ownsWeapon, CostaTouch touch)
+            Action home, Action football, CostaJobs jobs, Action<int> selectJob, CostaOnlinePanel online,
+            Func<int, bool> ownsWeapon, CostaTouch touch)
         {
             if (editTouch)
             {
@@ -266,7 +267,10 @@ namespace CostaLivre
                     OpenPage(ScreenPage.Options);
                 if (MenuButton(new Rect(x + 209, top + 188, 199, 42), L("Loadout", "Equipamento"), false))
                     OpenPage(ScreenPage.Loadout);
-                if (!sessionActive && MenuButton(new Rect(x, top + 237, 199, 42), L("Jobs", "Missões"), false))
+                Rect activity = new(x, top + 237, 199, 42);
+                if (sessionActive && MenuButton(activity, L("Beach football", "Futebol de areia"), false))
+                    football();
+                else if (!sessionActive && MenuButton(activity, L("Jobs", "Missões"), false))
                     ShowJobs();
                 if (MenuButton(new Rect(x + 209, top + 237, 199, 42), "Multiplayer", false))
                     ShowOnline();

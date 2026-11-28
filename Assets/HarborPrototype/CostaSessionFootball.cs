@@ -1,0 +1,221 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace CostaLivre
+{
+    internal sealed partial class CostaSession
+    {
+        private sealed class FootballGame
+        {
+            internal readonly CostaFootballMatch Match = new();
+            internal readonly CostaFootballMatch.View View = new();
+            internal readonly Peer[] Seats = new Peer[2];
+            internal float Accumulator;
+            internal float ReturnAt;
+
+            internal CostaFootballMatch.Input InputFor(int side, float now)
+            {
+                Peer peer = Seats[side];
+                if (peer == null)
+                    return Match.BotInput(side);
+                if (now - peer.FootballInputAt > .40f)
+                {
+                    peer.FootballActions = CostaFootballMatch.Action.None;
+                    return default;
+                }
+                var input = new CostaFootballMatch.Input(peer.FootballMove, peer.FootballSprint, peer.FootballActions);
+                peer.FootballActions = CostaFootballMatch.Action.None;
+                return input;
+            }
+        }
+
+        private readonly List<FootballGame> footballGames = new();
+        private int nextFootballId;
+        internal IReadOnlyList<RosterEntry> FootballRoster => bankRoster;
+        internal CostaFootballMatch.View Football { get; private set; }
+        internal int FootballSide { get; private set; }
+        internal int FootballInviteFrom { get; private set; }
+        internal int FootballInvited { get; private set; }
+
+        internal void SendFootballInput(Vector2 move, bool sprint, CostaFootballMatch.Action actions)
+        {
+            if (Football == null)
+                return;
+            Send(new Frame
+            {
+                type = "football_input", index = Football.id, direction = new Vector3(move.x, move.y, 0),
+                amount = sprint ? 1 : 0, option = (int)actions
+            });
+        }
+
+        private bool HandleFootball(Peer peer, Frame frame, float now)
+        {
+            switch (frame.type)
+            {
+                case "football_invite":
+                    InviteFootball(peer, frame.index, now);
+                    return true;
+                case "football_accept":
+                    AcceptFootball(peer, frame.index, now);
+                    return true;
+                case "football_decline":
+                    if (peer.FootballOffer?.Pose.id == frame.index)
+                        peer.FootballOffer = null;
+                    return true;
+                case "football_leave":
+                    if (peer.Football?.View.id == frame.index)
+                        LeaveFootball(peer, now);
+                    return true;
+                case "football_input":
+                    ReadFootballInput(peer, frame, now);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static bool CanEnterFootball(Peer peer, float now) =>
+            peer != null && peer.Ready && peer.Wire != null && !peer.Wire.Closed && peer.Football == null &&
+            peer.Pose.playing && peer.Pose.health > 0 && peer.Pose.vehicle < 0 && peer.Pose.seat < 0 &&
+            peer.Pose.lift < 0 && peer.Pose.rollPose < 0 && peer.Pose.wantedLevel == 0 &&
+            peer.ArrestTarget == 0 && peer.Pose.arrestThreat <= 0 &&
+            now >= peer.HeldUntil && now >= peer.DoorUntil && Supported(peer.Pose.pos);
+
+        private void InviteFootball(Peer inviter, int targetId, float now)
+        {
+            if (now < inviter.NextFootballInvite || inviter.Pose.id == targetId)
+                return;
+            inviter.NextFootballInvite = now + .6f;
+            Peer invited = peers.Find(candidate => candidate.Ready && candidate.Pose.id == targetId);
+            if (!CanEnterFootball(inviter, now) || !CanEnterFootball(invited, now) ||
+                invited.FootballOffer != null && now < invited.FootballOfferUntil)
+            {
+                SetNotice(inviter, 42);
+                return;
+            }
+            foreach (Peer candidate in peers)
+                if (candidate.FootballOffer == inviter)
+                    candidate.FootballOffer = null;
+            invited.FootballOffer = inviter;
+            invited.FootballOfferUntil = now + 25f;
+        }
+
+        private void AcceptFootball(Peer guest, int inviterId, float now)
+        {
+            Peer inviter = guest.FootballOffer;
+            if (inviter?.Pose.id != inviterId)
+                return;
+            float until = guest.FootballOfferUntil;
+            guest.FootballOffer = null;
+            if (now >= until || !CanEnterFootball(guest, now) || !CanEnterFootball(inviter, now))
+            {
+                SetNotice(guest, 42);
+                return;
+            }
+            var game = new FootballGame();
+            game.View.id = ++nextFootballId;
+            EnterFootball(inviter, game, 0);
+            EnterFootball(guest, game, 1);
+            foreach (Peer candidate in peers)
+                if (candidate.FootballOffer == inviter || candidate.FootballOffer == guest)
+                    candidate.FootballOffer = null;
+            footballGames.Add(game);
+        }
+
+        private static void EnterFootball(Peer peer, FootballGame game, int side)
+        {
+            peer.Football = game;
+            peer.FootballSide = side;
+            peer.FootballOffer = null;
+            peer.FootballMove = Vector2.zero;
+            peer.FootballSprint = false;
+            peer.FootballActions = CostaFootballMatch.Action.None;
+            peer.FootballInputAt = float.NegativeInfinity;
+            game.Seats[side] = peer;
+            peer.Pose.playing = false;
+            peer.Pose.moving = peer.Pose.running = peer.Pose.aiming = false;
+            ResetMotion(peer);
+        }
+
+        private static void LeaveFootball(Peer peer, float now)
+        {
+            if (peer.Football == null)
+                return;
+            peer.Football.Seats[peer.FootballSide] = null;
+            peer.Football = null;
+            peer.Pose.playing = true;
+            ResetMotion(peer);
+            peer.Pose.revision++;
+            peer.LastPose = now;
+        }
+
+        private static void ReadFootballInput(Peer peer, Frame frame, float now)
+        {
+            var move = new Vector2(frame.direction.x, frame.direction.y);
+            if (peer.Football?.View.id != frame.index || !Finite(move.x) || !Finite(move.y) ||
+                move.sqrMagnitude > 1.1f || frame.amount is < 0 or > 1 || frame.option is < 0 or > 7)
+                return;
+            peer.FootballMove = Vector2.ClampMagnitude(move, 1f);
+            peer.FootballSprint = frame.amount == 1;
+            peer.FootballActions |= (CostaFootballMatch.Action)frame.option;
+            peer.FootballInputAt = now;
+        }
+
+        private void TickFootball(float now, float elapsed)
+        {
+            for (int i = footballGames.Count - 1; i >= 0; i--)
+            {
+                FootballGame game = footballGames[i];
+                if (game.ReturnAt > 0 && now >= game.ReturnAt)
+                    for (int side = 0; side < game.Seats.Length; side++)
+                        if (game.Seats[side] != null)
+                            LeaveFootball(game.Seats[side], now);
+
+                if (game.Seats[0] == null && game.Seats[1] == null)
+                {
+                    footballGames.RemoveAt(i);
+                    continue;
+                }
+                game.Accumulator += Mathf.Min(elapsed, .20f);
+                while (game.Accumulator >= CostaFootballMatch.Step)
+                {
+                    game.Accumulator -= CostaFootballMatch.Step;
+                    game.Match.Tick(game.InputFor(0, now), game.InputFor(1, now));
+                }
+                game.Match.Capture(game.View);
+                for (int side = 0; side < game.Seats.Length; side++)
+                    game.View.runners[side].name = game.Seats[side]?.Pose.name;
+                if (game.View.winner >= 0 && game.ReturnAt == 0)
+                    game.ReturnAt = now + 12f;
+            }
+        }
+
+        private void WriteFootball(Peer peer, PlayerSnapshot snapshot, float now)
+        {
+            if (peer.FootballOffer != null && (now >= peer.FootballOfferUntil ||
+                peer.FootballOffer.Wire == null || peer.FootballOffer.Wire.Closed))
+                peer.FootballOffer = null;
+            snapshot.footballInviteFrom = peer.FootballOffer?.Pose.id ?? 0;
+            snapshot.footballInvited = peers.Find(candidate => candidate.FootballOffer == peer &&
+                now < candidate.FootballOfferUntil)?.Pose.id ?? 0;
+            snapshot.footballSide = peer.FootballSide;
+            snapshot.football = peer.Football?.View;
+        }
+
+        private void ReadFootball(Frame frame)
+        {
+            FootballInviteFrom = frame.footballInviteFrom;
+            FootballInvited = frame.footballInvited;
+            var state = frame.football;
+            Football = state?.id > 0 && frame.footballSide is 0 or 1 && state.runners?.Length == 2 ? state : null;
+            FootballSide = frame.footballSide;
+        }
+
+        private void ResetFootball()
+        {
+            footballGames.Clear();
+            Football = null;
+            FootballSide = FootballInviteFrom = FootballInvited = nextFootballId = 0;
+        }
+    }
+}

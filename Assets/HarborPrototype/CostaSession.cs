@@ -15,7 +15,7 @@ namespace CostaLivre
     {
         internal const int DefaultPort = 7777;
         internal const int MaxPlayers = 16;
-        private const int Protocol = 15;
+        private const int Protocol = 16;
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
@@ -159,6 +159,8 @@ namespace CostaLivre
             public Vector3 harmSource;
             public int pressureSequence;
             public Vector3 pressureSource;
+            public CostaFootballMatch.View football;
+            public int footballSide, footballInviteFrom, footballInvited;
         }
 
         [Serializable]
@@ -204,6 +206,8 @@ namespace CostaLivre
             public Vector3 harmSource;
             public int pressureSequence;
             public Vector3 pressureSource;
+            public CostaFootballMatch.View football;
+            public int footballSide, footballInviteFrom, footballInvited;
             public int[] loaded = new int[HarborArsenal.WeaponNames.Length];
             public bool[] reloading = new bool[HarborArsenal.WeaponNames.Length];
         }
@@ -248,6 +252,13 @@ namespace CostaLivre
             internal float NextChat;
             internal float NextPayroll;
             internal float NextTreatment;
+            internal FootballGame Football;
+            internal Peer FootballOffer;
+            internal int FootballSide;
+            internal float FootballOfferUntil, NextFootballInvite, FootballInputAt;
+            internal Vector2 FootballMove;
+            internal bool FootballSprint;
+            internal CostaFootballMatch.Action FootballActions;
             internal int ArrestTarget;
             internal float ArrestStarted;
             internal float ArrestAfter;
@@ -715,6 +726,7 @@ namespace CostaLivre
                         Local = avatar;
                 if (Local == null)
                     continue;
+                ReadFootball(frame);
 
                 if (!Hosting)
                     presentation = frame;
@@ -797,7 +809,7 @@ namespace CostaLivre
                 Request("ping",++nextPingSequence);
             }
 
-            if (Online && localPose != null && now >= nextPose)
+            if (Online && Football == null && localPose != null && now >= nextPose)
             {
                 nextPose = now + Interval;
                 Send(new Frame { type = "pose", pose = localPose });
@@ -849,6 +861,7 @@ namespace CostaLivre
                 Peer peer = peers[index];
                 if (peer.Wire.Closed || now - peer.LastPacket > 10f)
                 {
+                    LeaveFootball(peer, now);
                     ReleaseVehicle(peer);
                     if (interiors != null && peer.Ready && peer.Pose.lift >= 0)
                         peer.Pose.pos = interiors.Landing(peer.Pose.lift,peer.Pose.pos);
@@ -947,6 +960,7 @@ namespace CostaLivre
 
             if (left)
                 Rebalance();
+            TickFootball(now, elapsed);
             if (hostedPublicRoom)
             {
                 int count = Mathf.Max(1, CountPlayers());
@@ -1121,6 +1135,7 @@ namespace CostaLivre
                 snapshot.crew = CrewState(peer, now);
                 snapshot.weapons = WeaponInventory(peer);
                 snapshot.bag = peer.Bag.Amounts;
+                WriteFootball(peer, snapshot, now);
                 for (int i = 0; i < snapshot.loaded.Length; i++)
                 {
                     snapshot.loaded[i] = HarborArsenal.ShotRules(i).magazine - peer.UsedRounds[i];
@@ -1158,6 +1173,8 @@ namespace CostaLivre
                 peer.Snapshot.pong = msg.index;
                 return;
             }
+            if (HandleFootball(peer, msg, now) || peer.Football != null)
+                return;
             if (msg.type == "pose")
             {
                 if (msg.pose != null && msg.pose.revision == avatar.revision)
@@ -2197,6 +2214,7 @@ namespace CostaLivre
                 case 41: return L("Bank is saving another operation. Try again.", "O banco está salvando outra operação. Tente novamente.");
                 case 40: return L("Police salary deposited.","Salário policial depositado.");
                 case 39: return L("Campaign checkpoint saved.","Progresso da campanha salvo.");
+                case 42: return L("Beach football invite is unavailable.", "Convite para o futebol indisponível.");
                 default: return CostaInteriors.Notice(code);
             }
         }
@@ -2341,6 +2359,7 @@ namespace CostaLivre
             foreach (Peer peer in peers)
                 peer.Wire.Dispose();
             peers.Clear();
+            ResetFootball();
             active.Clear();
             disconnected.Clear();
             expiredResumes.Clear();

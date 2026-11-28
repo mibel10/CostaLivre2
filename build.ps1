@@ -9,10 +9,12 @@
 param(
     [ValidateSet("menu", "android", "windows", "linux", "xbox", "all")]
     [string]$Target = "menu",
-    [string]$UnityPath = ""
+    [string]$UnityPath = "",
+    [switch]$PackageOnly
 )
 
 $ErrorActionPreference = "Stop"
+if ($PackageOnly -and $Target -ne "xbox") { throw "PackageOnly exige -Target xbox." }
 $ProjectRoot = $PSScriptRoot
 $BuildsDir = Join-Path $ProjectRoot "Builds"
 New-Item -ItemType Directory -Force -Path $BuildsDir | Out-Null
@@ -82,10 +84,16 @@ function Build-Linux {
 }
 
 function Build-XboxUwp {
-    Invoke-UnityBuild "WSAPlayer" "CostaLivre.Editor.CostaUwpBuild.BuildUwp" "build_xbox_uwp.log"
+    if (-not $PackageOnly) {
+        Invoke-UnityBuild "WSAPlayer" "CostaLivre.Editor.CostaUwpBuild.BuildUwp" "build_xbox_uwp.log"
+    }
     $msbuild = Resolve-MSBuild
-    $sln = Join-Path $BuildsDir "UWP\Costa Livre 2.sln"
-    $pkgDir = (Join-Path $BuildsDir "UWP\AppPackagesAppx") + "\"
+    $uwpDir = Join-Path $BuildsDir "UWP"
+    $solutions = @(Get-ChildItem -LiteralPath $uwpDir -Filter "*.sln" -File)
+    if ($solutions.Count -ne 1) { throw "Esperava uma solução UWP em $uwpDir." }
+    $sln = $solutions[0].FullName
+    $pkgDir = Join-Path $uwpDir "AppPackagesAppx"
+    $signWithProject = (-not $PackageOnly).ToString().ToLowerInvariant()
     Write-Host "`n==> Empacotando .appx via MSBuild..." -ForegroundColor Cyan
     & $msbuild $sln /t:Build /m `
         /p:Configuration=Master `
@@ -94,12 +102,41 @@ function Build-XboxUwp {
         /p:AppxBundle=Never `
         /p:AppxPackageExtension=.appx `
         /p:GenerateAppxPackageOnBuild=true `
-        /p:AppxPackageDir="$pkgDir" `
-        /p:AppxPackageSigningEnabled=true `
+        "/p:AppxPackageDir=$pkgDir\" `
+        "/p:AppxPackageSigningEnabled=$signWithProject" `
         /v:minimal
     if ($LASTEXITCODE -ne 0) {
         Write-Host "ERRO: MSBuild falhou ao gerar o .appx." -ForegroundColor Red
         exit $LASTEXITCODE
+    }
+    $packages = @(Get-ChildItem -LiteralPath $pkgDir -Filter "*.appx" -File -Recurse |
+        Where-Object { $_.DirectoryName -notmatch '[\\/]Dependencies([\\/]|$)' })
+    if ($packages.Count -ne 1) { throw "Esperava um pacote .appx do jogo em $pkgDir." }
+    if ($PackageOnly) {
+        $manifest = Get-ChildItem -LiteralPath $uwpDir -Filter "Package.appxmanifest" -File -Recurse | Select-Object -First 1
+        if (-not $manifest) { throw "Manifesto UWP não encontrado em $uwpDir." }
+        $document = [xml](Get-Content -LiteralPath $manifest.FullName -Raw)
+        $publisher = $document.Package.Identity.Publisher
+        if (-not $publisher) { throw "O manifesto UWP não informa o publicador." }
+        $sdkBin = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin"
+        $signtool = Get-ChildItem -LiteralPath $sdkBin -Directory |
+            Where-Object { $_.Name -match '^10\.\d+\.\d+\.\d+$' } |
+            Sort-Object { [version]$_.Name } -Descending |
+            ForEach-Object { Join-Path $_.FullName "x64\signtool.exe" } |
+            Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+        if (-not $signtool) { throw "SignTool x64 não encontrado no Windows SDK." }
+
+        $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $publisher `
+            -CertStoreLocation "Cert:\CurrentUser\My" -HashAlgorithm SHA256
+        try {
+            & "$signtool" sign /fd SHA256 /sha1 "$($cert.Thumbprint)" "$($packages[0].FullName)"
+            if ($LASTEXITCODE -ne 0) { throw "Falha ao assinar o pacote de teste do Xbox." }
+            $publicCert = Join-Path $packages[0].DirectoryName "CostaLivre2-Test.cer"
+            Export-Certificate -Cert $cert -FilePath $publicCert | Out-Null
+        }
+        finally {
+            Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)"
+        }
     }
     Write-Host "APPX gerado em: $pkgDir" -ForegroundColor Green
 }

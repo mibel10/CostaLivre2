@@ -82,9 +82,17 @@ Na aba **Multiplayer → Código / IP**, também é possível conectar por códi
 
 ### GitHub Actions
 
-Configure os segredos em **Settings → Secrets and variables → Actions**. Para Unity Personal, use `UNITY_EMAIL`, `UNITY_PASSWORD` e `UNITY_LICENSE` com o conteúdo do arquivo `.ulf`. Para Unity Pro, use `UNITY_EMAIL`, `UNITY_PASSWORD` e `UNITY_SERIAL`. Consulte o procedimento de ativação do GameCI para o seu tipo de licença. [Ativação da Unity no GameCI](https://game.ci/docs/github/activation/)
+#### Configurar Unity Personal
 
-Abra **Actions → Build Costa Livre 2 → Run workflow** e escolha Android, Windows, Linux ou todas as plataformas. Quando a execução terminar, baixe os arquivos em **Artifacts**. O Android entrega um APK de teste, o Windows inclui o executável e os dados do jogo, e o Linux vai em um `.tar.gz` para preservar as permissões do executável. Os artefatos ficam disponíveis por 14 dias.
+1. Entre no **Unity Hub** com a conta que vai compilar. Em **Preferences → Licenses**, confirme que **Unity Personal** está ativa. Se ainda estiver sem licença, clique em **Add → Get a free personal license**.
+2. No repositório, abra **Settings → Secrets and variables → Actions → Secrets → New repository secret**. Crie `UNITY_EMAIL` com o e-mail da conta Unity e `UNITY_PASSWORD` com a senha dessa mesma conta. Informe os valores apenas no formulário de secrets. [Criar secrets no GitHub](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets#creating-secrets-for-a-repository)
+3. O GameCI CLI usado aqui solicita a licença Personal diretamente à Unity. Para esse caminho, deixe `UNITY_SERIAL` e `UNITY_LICENSE` vazios. Se a execução disser que não há uma vaga de ativação disponível, saia do Unity Hub em um computador onde a licença esteja em uso e tente novamente. [Ativação Personal no GameCI CLI](https://github.com/game-ci/cli/blob/v0.1.77/dist/platforms/windows/activate.ps1) · [Licenças da Unity](https://docs.unity.com/en-us/engine/6000.6/manual/get-started/install-and-upgrade/licenses-and-activation/activation-faq)
+
+#### Compilar e baixar
+
+Abra **Actions → Build Costa Livre 2 → Run workflow** na branch `main` e escolha **Android**, **Windows**, **Linux**, **Xbox** ou **Todas**. Quando a execução terminar, baixe os arquivos em **Artifacts**. Os artefatos ficam disponíveis por 14 dias.
+
+O artefato **CostaLivre2-Xbox** contém o pacote UWP x64 `.appx` para Xbox em **Dev Mode**, as dependências que o MSBuild fornecer e o certificado público de teste `.cer`. A assinatura é gerada para cada execução. Para atualizar um pacote anterior assinado com outro certificado, pode ser necessário desinstalá-lo do console, o que pode apagar seus dados locais. Use o Xbox Device Portal para instalar o pacote. [Instalação de teste no Xbox](https://learn.microsoft.com/en-us/windows/uwp/apps-for-xbox/development-options)
 
 ### Windows e Linux (linha de comando)
 

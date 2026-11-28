@@ -13,6 +13,7 @@ on:
           - Android
           - Windows
           - Linux
+          - Xbox
 
 permissions:
   contents: read
@@ -25,28 +26,28 @@ jobs:
     steps:
       - name: Conferir secrets
         env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         run: |
-          if [[ -z "$UNITY_EMAIL" || -z "$UNITY_PASSWORD" || ( -z "$UNITY_LICENSE" && -z "$UNITY_SERIAL" ) ]]; then
-            echo "::error::Configure UNITY_EMAIL, UNITY_PASSWORD e UNITY_LICENSE (Personal) ou UNITY_SERIAL (Pro) em Settings > Secrets and variables > Actions. Veja o README."
+          if [[ -z "$UNITY_EMAIL" || -z "$UNITY_PASSWORD" ]]; then
+            echo "::error::Configure UNITY_EMAIL e UNITY_PASSWORD em Settings > Secrets and variables > Actions. Para Unity Pro, adicione UNITY_SERIAL. Veja o README."
             exit 1
           fi
 
   build:
     name: Build ${{ matrix.platform }}
     needs: license
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.platform == 'Xbox' && 'windows-2022' || 'ubuntu-24.04' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
-        platform: ${{ fromJSON(inputs.platform == 'Todas' && '["Android","Windows","Linux"]' || format('["{0}"]', inputs.platform)) }}
+        platform: ${{ fromJSON(inputs.platform == 'Todas' && '["Android","Windows","Linux","Xbox"]' || format('["{0}"]', inputs.platform)) }}
 
     steps:
       - name: Liberar espaço para a imagem da Unity
+        if: matrix.platform != 'Xbox'
         run: |
           sudo rm -rf -- "$RUNNER_TOOL_CACHE" "/usr/local/lib/android" "/usr/share/dotnet" "/opt/ghc" "/usr/share/swift"
           df -h -- "$GITHUB_WORKSPACE"
@@ -65,7 +66,7 @@ jobs:
             CostaUnity-${{ matrix.platform }}-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}-
 
       - name: Compilar jogo
-        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4.8.2
+        uses: game-ci/unity-builder@eb1b9fba120c6e62c9fb7a7a81d6c107ce004c45 # v6.0.0
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
@@ -73,14 +74,19 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           unityVersion: auto
+          cliVersion: v0.1.77
           containerRegistryImageVersion: '4'
-          targetPlatform: ${{ matrix.platform == 'Android' && 'Android' || format('Standalone{0}64', matrix.platform) }}
-          buildMethod: CostaLivre.Editor.CostaPlatformBuild.${{ matrix.platform }}
+          targetPlatform: ${{ matrix.platform == 'Xbox' && 'WSAPlayer' || matrix.platform == 'Android' && 'Android' || format('Standalone{0}64', matrix.platform) }}
+          buildMethod: ${{ matrix.platform == 'Xbox' && 'CostaLivre.Editor.CostaUwpBuild.BuildUwp' || format('CostaLivre.Editor.CostaPlatformBuild.{0}', matrix.platform) }}
           buildsPath: Builds
           versioning: None
-          dockerShmSize: 2g
+
+      - name: Empacotar Xbox Dev Mode
+        if: matrix.platform == 'Xbox'
+        run: ./build.ps1 -Target xbox -PackageOnly
 
       - name: Conferir arquivos e preparar download
+        shell: bash
         id: package
         env:
           PLATFORM: ${{ matrix.platform }}
@@ -96,6 +102,9 @@ jobs:
               test -d "Builds/Windows/CostaLivre2_Data"
               echo "path=Builds/Windows" >> "$GITHUB_OUTPUT"
               ;;
+            Xbox)
+              echo "path=Builds/UWP/AppPackagesAppx" >> "$GITHUB_OUTPUT"
+              ;;
             Linux)
               test -x "Builds/Linux/CostaLivre2.x86_64"
               test -d "Builds/Linux/CostaLivre2_Data"
@@ -108,6 +117,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: CostaLivre2-${{ matrix.platform }}
-          path: ${{ steps.package.outputs.path }}
+          path: |
+            ${{ steps.package.outputs.path }}
+            !**/*.pfx
+            !**/*.p12
+            !**/*.appxsym
           if-no-files-found: error
           retention-days: 14

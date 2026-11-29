@@ -56,8 +56,8 @@ namespace CostaLivre
             }
 
             mapVisibility = Approach(mapVisibility, full || (contextual && (driving || destination.HasValue || danger)), damping);
-            kitVisibility = Approach(kitVisibility, !driving && (full || aiming || arsenal.Reloading ||
-                (contextual && (danger || Time.unscaledTime < equipmentUntil))), damping);
+            kitVisibility = Approach(kitVisibility, (!driving && (full || arsenal.Reloading ||
+                (contextual && (danger || Time.unscaledTime < equipmentUntil)))) || (driving && aiming && arsenal.HasFirearm), damping);
             staminaVisibility = Approach(staminaVisibility, !driving && (full || stamina < .97f), damping);
             healthVisibility = Approach(healthVisibility, health >= 0 && (full || health < 80 || (contextual && danger)), damping);
             armorVisibility = Approach(armorVisibility, armor >= 0 && (full || (contextual && (danger || armor < CostaSession.PoliceArmor))), damping);
@@ -126,7 +126,7 @@ namespace CostaLivre
                 DrawLoadout(width, height + (1 - kitVisibility) * 8, arsenal, touch, gamepad);
             }
             GUI.color = color;
-            if (!driving && arsenal.HasFirearm && (full || aiming || arsenal.HitVisible))
+            if (arsenal.HasFirearm && ((!driving && full) || aiming || arsenal.HitVisible))
                 DrawCrosshair(width / 2, height / 2, arsenal.HitVisible);
 
             if (notice.Length > 0)

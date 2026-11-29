@@ -87,13 +87,13 @@ namespace CostaLivre
 
             switch (style)
             {
-                case Style.Super: topSpeed = 34; engine = 13; steeringStrength = 0.89f; break;
-                case Style.Track: topSpeed = 39; engine = 15; steeringStrength = 0.86f; break;
-                case Style.Compact: topSpeed = 20; engine = 8.8f; steeringStrength = 1.13f; break;
-                case Style.Executive: topSpeed = 24; engine = 8.4f; steeringStrength = 0.88f; break;
-                case Style.StreetBike: topSpeed = 31; engine = 14; steeringStrength = 1.23f; break;
-                case Style.Cruiser: topSpeed = 24; engine = 10.5f; steeringStrength = 1.07f; break;
-                default: topSpeed = 21; engine = 8; steeringStrength = 1; break;
+                case Style.Super: topSpeed = 34; engine = 13; steeringStrength = 1.05f; break;
+                case Style.Track: topSpeed = 39; engine = 15; steeringStrength = 1.04f; break;
+                case Style.Compact: topSpeed = 20; engine = 8.8f; steeringStrength = 1.22f; break;
+                case Style.Executive: topSpeed = 24; engine = 8.4f; steeringStrength = 1.02f; break;
+                case Style.StreetBike: topSpeed = 31; engine = 14; steeringStrength = 1.32f; break;
+                case Style.Cruiser: topSpeed = 24; engine = 10.5f; steeringStrength = 1.18f; break;
+                default: topSpeed = 21; engine = 8; steeringStrength = 1.12f; break;
             }
 
             wheels = new Transform[IsBike ? 2 : 4];
@@ -346,7 +346,7 @@ namespace CostaLivre
         internal float TopSpeed => topSpeed * CostaBuildTuning.Gearbox(appliedBuild);
         internal float Acceleration => engine * CostaBuildTuning.Engine(appliedBuild);
         internal float ReverseSpeed => IsBike ? 3f : 7f;
-        internal float MaximumTurnRate => 92f * steeringStrength;
+        internal float MaximumTurnRate => 155f * steeringStrength;
         internal static int EncodeSpeed(float speed) => Mathf.RoundToInt(speed * 10f);
         internal static float DecodeSpeed(int speed) => speed / 10f;
 
@@ -390,8 +390,8 @@ namespace CostaLivre
                 Vector3 direction = movement / distance;
                 Vector3 heading = Quaternion.Euler(0, Mathf.LerpAngle(fromYaw, toYaw, 0.5f), 0) * Vector3.forward;
                 float speed = Mathf.Abs(currentSpeed) > Mathf.Abs(proposedSpeed) ? currentSpeed : proposedSpeed;
-                if (Mathf.Abs(Vector3.Dot(direction, heading * Mathf.Sign(speed)) - 1f) * distance > 0.22f
-                    || SimulatedTravel(from, rotation, direction, distance) + 0.12f < distance)
+                if (Mathf.Abs(Vector3.Dot(direction, heading * Mathf.Sign(speed)) - 1f) * distance > 0.55f
+                    || SimulatedTravel(from, rotation, direction, distance) + 0.25f < distance)
                     return false;
             }
 
@@ -534,21 +534,21 @@ namespace CostaLivre
             speed = Mathf.MoveTowards(speed, target, acceleration * dt);
             float y = Root.eulerAngles.y;
             float request = Mathf.Clamp(input.x, -1, 1);
-            float steeringResponse = request * steeringInput < 0 ? 22f : IsBike ? 15f : 12f;
+            float steeringResponse = request * steeringInput < 0 ? 28f : IsBike ? 20f : 18f;
             steeringInput = Mathf.Lerp(steeringInput, request, 1f - Mathf.Exp(-dt * steeringResponse));
-            float rollingTurn = Mathf.Lerp(.52f, 1f, Mathf.InverseLerp(.04f, 1.2f, Speed));
+            float rollingTurn = Mathf.Lerp(.68f, 1f, Mathf.InverseLerp(.03f, 0.9f, Speed));
             float steer = steeringInput * Mathf.Sign(speed) * rollingTurn
-                * Mathf.Lerp(92, 48, Speed / Mathf.Max(1f, effectiveTop)) * steeringStrength
+                * Mathf.Lerp(145f, 88f, Speed / Mathf.Max(1f, effectiveTop)) * steeringStrength
                 + CombatSteerDrift * Mathf.Clamp01(Speed / 6f);
             float cornerLoad = Mathf.Abs(steer) * Speed * Mathf.Deg2Rad;
-            float available = Mathf.Lerp(3.1f, IsBike ? 10.5f : 8.2f, effectiveGrip) * (braking ? .69f : 1);
-            float excess = Mathf.Clamp01((cornerLoad - available) / 10f);
+            float available = Mathf.Lerp(3.6f, IsBike ? 11.5f : 9.2f, effectiveGrip) * (braking ? .78f : 1);
+            float excess = Mathf.Clamp01((cornerLoad - available) / 12f);
             float slipLimit = IsBike ? 8 : 13;
             float targetSlip = -Mathf.Sign(steer) * excess * slipLimit;
             if (Speed < 3)
                 targetSlip = 0;
             slip = Mathf.Lerp(slip, targetSlip, 1 - Mathf.Exp(-dt * Mathf.Lerp(3.5f, 11f, effectiveGrip)));
-            steer *= 1 - .26f * excess;
+            steer *= 1 - .14f * excess;
             if (Speed < .04f)
             {
                 AnimateChassis(dt, 0, (speed - before) / dt, null, false);

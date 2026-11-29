@@ -265,7 +265,8 @@ namespace CostaLivre
             internal float NextRoll;
             internal bool ReportedRoll;
             internal bool SprintExhausted;
-            internal float TravelSlack = 0.55f;
+            internal float TravelSlack = 1.6f;
+            internal int ViolationStreak;
             internal float HeldUntil;
             internal float DoorUntil;
             internal float HeatUntil;
@@ -1628,7 +1629,7 @@ namespace CostaLivre
             Avatar avatar = peer.Pose;
             float previousAt = peer.LastPose;
             Vector3 previous = avatar.pos;
-            float elapsed = Mathf.Clamp(now - previousAt, 0f, 0.5f);
+            float elapsed = Mathf.Clamp(Mathf.Max(0.05f, now - previousAt), 0.05f, 0.65f);
             Vector3 movement = pose.pos - previous;
             float distance = movement.magnitude;
             bool moving = distance > 0.002f;
@@ -1661,13 +1662,15 @@ namespace CostaLivre
                     return false;
                 }
                 speed = Mathf.Max(speed, traversalSpeed);
-                float slack = Mathf.Min(0.55f, peer.TravelSlack + elapsed * speed - planar);
+                float slack = Mathf.Min(1.6f, peer.TravelSlack + elapsed * speed - planar);
                 if (slack < 0 || traversalSpeed == 0 && (!ValidFootHeight(peer, pose.pos, now, elapsed)
                     || moving && MovementBlocked(avatar, pose, movement / distance, distance)))
                 {
-                    CorrectPose(peer, now);
+                    if (distance > 8f || ++peer.ViolationStreak >= 3)
+                        CorrectPose(peer, now);
                     return false;
                 }
+                peer.ViolationStreak = 0;
 
                 peer.TravelSlack = slack;
                 peer.ReportedRoll = reportsRoll;
@@ -1742,16 +1745,18 @@ namespace CostaLivre
                 float travel = Mathf.Max(Mathf.Abs(car.speed), Mathf.Abs(speed)) * elapsed;
                 distance = (acceptedPoint - car.pos).magnitude;
                 moving = distance > 0.002f;
-                float slack = Mathf.Min(0.65f, peer.TravelSlack + travel - distance);
+                float slack = Mathf.Min(2.2f, peer.TravelSlack + travel - distance);
                 int encodedLimit = CostaVehicle.EncodeSpeed(speedLimit);
-                if (!bouncing && Mathf.Abs(pose.pos.y) > 0.03f || pose.held < -CostaVehicle.EncodeSpeed(rules.ReverseSpeed)
-                    || pose.held < -encodedLimit || pose.held > encodedLimit || turn > rules.MaximumTurnRate * elapsed + 3f
+                if (!bouncing && Mathf.Abs(pose.pos.y) > 0.45f || pose.held < -CostaVehicle.EncodeSpeed(rules.ReverseSpeed)
+                    || pose.held < -encodedLimit || pose.held > encodedLimit || turn > rules.MaximumTurnRate * elapsed + 8f
                     || slack < 0 || (moving || turn > 0.02f) &&
                     !rules.ValidNetworkTravel(car.pos, car.yaw, acceptedPoint, pose.yaw, car.speed, speed))
                 {
-                    CorrectPose(peer, now);
+                    if (distance > 12f || ++peer.ViolationStreak >= 3)
+                        CorrectPose(peer, now);
                     return false;
                 }
+                peer.ViolationStreak = 0;
                 peer.TravelSlack = slack;
                 acceptedSpeed = Mathf.Clamp(speed, -rules.ReverseSpeed, speedLimit);
                 if (!unlimited)
@@ -1846,7 +1851,8 @@ namespace CostaLivre
             peer.ParkourLast = peer.Pose.parkour = CostaParkour.Move.None;
             peer.Pose.revision++;
             peer.LastPose = now;
-            peer.TravelSlack = 0.55f;
+            peer.TravelSlack = 1.6f;
+            peer.ViolationStreak = 0;
             if (peer.Pose.vehicle >= 0)
                 hostCars[peer.Pose.vehicle].speed = 0;
         }
@@ -1858,16 +1864,16 @@ namespace CostaLivre
         private bool ValidFootHeight(Peer peer, Vector3 point, float now, float elapsed)
         {
             float rise = point.y - peer.Pose.pos.y;
-            if (rise > 5.8f * elapsed + 0.16f)
+            if (rise > 7.5f * elapsed + 0.45f)
                 return false;
             if (peer.AirborneSince < 0)
                 return true;
 
             float age = now - peer.AirborneSince;
             bool lowGravity = HostChaosRule == CostaChaosRule.LowGravity;
-            if (point.y > peer.TakeoffHeight + (lowGravity ? 2.29f : 1.14f))
+            if (point.y > peer.TakeoffHeight + (lowGravity ? 2.5f : 1.45f))
                 return false;
-            return Supported(point) || age < (lowGravity ? 1.52f : .66f) || rise < -elapsed * 1.4f;
+            return Supported(point) || age < (lowGravity ? 1.75f : 1.05f) || rise < -elapsed * 1.1f;
         }
 
         private static float FootSpeed(Avatar pose, bool running, int equipped) =>
@@ -2077,12 +2083,12 @@ namespace CostaLivre
         private bool MovementBlocked(Avatar avatar, Avatar pose, Vector3 direction, float distance)
         {
             float height = pose.rollPose >= 0 ? 1.0f : pose.crouched ? 1.16f : 1.8f;
-            const float radius = 0.27f;
-            Vector3 lower = avatar.pos + Vector3.up * 0.43f;
+            const float radius = 0.25f;
+            Vector3 lower = avatar.pos + Vector3.up * 0.58f;
             Vector3 upper = avatar.pos + Vector3.up * (height - radius - 0.08f);
             return (Physics.CapsuleCast(lower, upper, radius, direction, out RaycastHit hit, distance,
-                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && hit.distance + 0.10f < distance)
-                || Physics.CheckCapsule(pose.pos + Vector3.up * 0.43f,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && hit.distance + 0.22f < distance)
+                || Physics.CheckCapsule(pose.pos + Vector3.up * 0.58f,
                     pose.pos + Vector3.up * (height - radius - 0.08f), radius,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         }

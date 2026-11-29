@@ -418,7 +418,7 @@ namespace CostaLivre
                     continue;
                 Rect hit = new(center.x - 10, center.y - 10, 20, 20);
                 PinDot(center, ColorFor(pin.Type), selected == i || hit.Contains(input.mousePosition) ? 11 : 8);
-                bool isDistrict = pin.En is "Calado City" or "Antutu City" or "Vice City";
+                bool isDistrict = pin.Title is "Calado City" or "Antutu City" or "Vice City";
                 if (isDistrict || zoom > 4.7f || hit.Contains(input.mousePosition) || selected == i)
                     Label(new Rect(center.x + 8, center.y - 8, 168, 16), pin.Title, markerText, Text);
             }

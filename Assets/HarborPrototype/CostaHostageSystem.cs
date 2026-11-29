@@ -151,7 +151,7 @@ namespace CostaLivre
                     continue;
                 h.Fear = Mathf.Clamp01(h.Fear + (h.ArmedSecurity ? 0.22f : 0.42f));
                 h.SilentAlarmProgress = Mathf.Max(0f, h.SilentAlarmProgress - 0.35f);
-                h.LookAwayTimer = 0f;
+                h.GazeAwayTimer = 0f;
             }
         }
 

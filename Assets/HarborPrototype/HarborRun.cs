@@ -3297,9 +3297,9 @@ namespace CostaLivre
             verticalSpeed = Mathf.Max(verticalSpeed, impulse.y);
             knockbackTimer = 1.25f;
             grounded = false;
-            effects?.Play(Cue.Hit, 0.45f);
+            effects?.Play(Cue.Land, 0.45f);
             if (!session.Online && damage > 0)
-                health = Mathf.Max(1, health - damage);
+                encounter?.TakeDamage(damage);
         }
 
         private void ResetGuards()

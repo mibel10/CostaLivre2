@@ -301,7 +301,6 @@ namespace CostaLivre
             Label(new Rect(card.x + 22, card.y + 73, 406, 25), message, title, Muted);
             Label(new Rect(card.x + 22, card.y + 108, 406, 21), retry, small, accent);
             GUI.matrix = old;
-            return miniMapClicked;
         }
 
         private void Begin(out float width, out float height)

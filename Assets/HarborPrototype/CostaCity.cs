@@ -579,8 +579,7 @@ namespace CostaLivre
             art.Box("Workshop roof", c + new Vector3(-2.5f, 4.75f, 0f), new Vector3(11.6f, 0.34f, 9.6f), darkMetal, true, "Steel");
             art.Box("Workshop fascia", c + new Vector3(3.1f, 4.25f, 0f), new Vector3(0.45f, 1.15f, 9.4f), trim, true);
             art.NeonTrim(c + new Vector3(3.38f, 4.80f, 0f), new Vector3(0.12f, 0.14f, 9.2f), new Color(0.32f, 0.92f, 0.56f));
-            art.Sign("OFICINA COSTEIRA", c + new Vector3(3.45f, 4.25f, 0f), 0.24f, new Color(0.92f, 0.98f, 0.90f),
-                Quaternion.Euler(0f, -90f, 0f));
+            art.Sign("OFICINA COSTEIRA", c + new Vector3(3.45f, 4.25f, 0f), 0.24f, new Color(0.92f, 0.98f, 0.90f), -90f);
             // 2-post hydraulic lift pillars
             for (int s = -1; s <= 1; s += 2)
                 art.Box("Lift post", c + new Vector3(-2.8f, 1.55f, s * 1.9f), new Vector3(0.32f, 3.1f, 0.32f),

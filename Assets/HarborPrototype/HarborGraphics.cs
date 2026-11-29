@@ -307,9 +307,13 @@ namespace CostaLivre
             Flush();
             if (volume != null)
                 volume.sharedProfile = originalVolume;
-            cameraData.antialiasing = originalAA;
-            cameraData.antialiasingQuality = originalAAQuality;
-            camera.allowMSAA = originalMsaa;
+            if (cameraData != null)
+            {
+                cameraData.antialiasing = originalAA;
+                cameraData.antialiasingQuality = originalAAQuality;
+            }
+            if (camera != null)
+                camera.allowMSAA = originalMsaa;
             daylight.Release();
             RestorePipeline();
         }

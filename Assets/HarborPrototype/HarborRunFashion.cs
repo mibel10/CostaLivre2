@@ -10,9 +10,14 @@ namespace CostaLivre
         private CostaFashion.Slot fashionSlot;
         private long fashionDraft;
         private int fashionColor;
+        private int pendingFashionPurchase;
+        private bool pendingFashionEquip;
+        private float fashionReplyUntil;
         private string fashionNotice;
         private bool footballRewarded;
         private GUIStyle fashionHeading;
+        private int OwnedFashion => session.Online ? session.FashionOwned : jobs.Account.fashionOwned;
+        private long EquippedFashion => session.Online ? session.Local.fashion : jobs.Account.fashionEquipped;
 
         private void BuildFashionStands()
         {
@@ -35,10 +40,12 @@ namespace CostaLivre
         private bool FashionAvailable(Vector3 position, out int shop)
         {
             shop = -1;
-            if (session.Online || car != null || !grounded || rollClock > 0)
+            if (car != null || !grounded || rollClock > 0 || session.UsesChaosRounds ||
+                session.Online && (session.Local.held > 0 || session.Local.seat >= 0 || session.Local.lift >= 0))
                 return false;
             shop = CostaFashion.NearbyShop(position);
-            return shop >= 0 || CostaFashion.AtWardrobe(position, jobs.Account.properties);
+            int ownedHomes = session.Online ? session.FashionHomes : jobs.Account.properties;
+            return shop >= 0 || CostaFashion.AtWardrobe(position, ownedHomes);
         }
 
         private void OpenFashion(int shop)
@@ -46,9 +53,11 @@ namespace CostaLivre
             fashionShop = shop;
             fashionCity = Mathf.Max(0, shop);
             fashionSlot = CostaFashion.Slot.Top;
-            fashionDraft = jobs.Account.fashionEquipped;
+            fashionDraft = EquippedFashion;
             fashionColor = 0;
             fashionNotice = "";
+            pendingFashionEquip = false;
+            pendingFashionPurchase = 0;
             OpenOverlay(FieldOverlay.Fashion);
             menuStage.gameObject.SetActive(true);
             menuWeaponMount.gameObject.SetActive(false);
@@ -57,7 +66,24 @@ namespace CostaLivre
 
         private void UpdateFashionPreview()
         {
-            menuLook.Apply(0, false, fashionDraft);
+            if (pendingFashionEquip && EquippedFashion == fashionDraft)
+            {
+                CloseOverlay();
+                return;
+            }
+            if (pendingFashionPurchase > 0 && (OwnedFashion & CostaFashion.Bit(pendingFashionPurchase)) != 0)
+            {
+                pendingFashionPurchase = 0;
+                fashionNotice = L("Added to your wardrobe", "Adicionada ao guarda-roupa");
+            }
+            if ((pendingFashionPurchase != 0 || pendingFashionEquip) && Time.unscaledTime >= fashionReplyUntil)
+            {
+                pendingFashionPurchase = 0;
+                pendingFashionEquip = false;
+                fashionNotice = string.IsNullOrEmpty(session.CurrentNotice)
+                    ? L("The host did not confirm the change", "O anfitrião não confirmou a alteração") : session.CurrentNotice;
+            }
+            menuLook.Apply(session.Online ? session.Local.outfit : 0, false, fashionDraft);
             menuBody.Animate(HarborCharacter.Motion.Idle);
             Vector3 facing = menuBody.Root.forward;
             Vector3 right = Vector3.Cross(Vector3.up, -facing);
@@ -73,7 +99,7 @@ namespace CostaLivre
         {
             menuWeaponMount.gameObject.SetActive(true);
             menuStage.gameObject.SetActive(false);
-            localLook.Apply(0, false, jobs.Account.fashionEquipped);
+            localLook.Apply(session.Online ? session.Local.outfit : 0, IsPolice, EquippedFashion);
             PositionCamera(false, true);
         }
 
@@ -93,6 +119,8 @@ namespace CostaLivre
                 { alignment = TextAnchor.MiddleCenter, fontSize = 17, fontStyle = FontStyle.Bold };
             string title = fashionShop < 0 ? L("Wardrobe", "Guarda-roupa") : L("Fitting room", "Provador");
             GUI.Label(new Rect(x, y + 4f, width, 28f), title, fashionHeading);
+            bool wasEnabled = GUI.enabled;
+            GUI.enabled = wasEnabled && !pendingFashionEquip && pendingFashionPurchase == 0;
             float inset = x + 10f;
             float inner = width - 20f;
             DrawFashionSelector(inset, y + 36f, inner, CostaFashion.CityName(fashionCity), fashionShop < 0, delta =>
@@ -109,7 +137,7 @@ namespace CostaLivre
             });
             CostaFashion.Piece piece = CostaFashion.ForCity(fashionCity, fashionSlot);
             GUI.Label(new Rect(inset, y + 108f, inner, 26f), piece.Name, fashionHeading);
-            int owned = jobs.Account.fashionOwned;
+            int owned = OwnedFashion;
             bool hasPiece = (owned & CostaFashion.Bit(piece.Id)) != 0;
             bool canBuy = !hasPiece && fashionShop == piece.City && piece.Unlock == CostaFashion.Source.Shop;
             string condition = hasPiece ? L("In your wardrobe", "No seu guarda-roupa") : FashionSource(piece);
@@ -134,18 +162,58 @@ namespace CostaLivre
                 fashionDraft = CostaFashion.Choose(fashionDraft, fashionSlot, 0, 0);
             if (canBuy && CostaUi.Button(new Rect(inset, y + 238f, inner, 27f),
                 L($"Buy · ${piece.Price}", $"Comprar · ${piece.Price}"), GUI.skin.button))
-                fashionNotice = jobs.Ledger.BuyFashion(jobs.Account, piece.Id)
-                    ? L("Added to your wardrobe", "Adicionada ao guarda-roupa")
-                    : L("Purchase could not be completed", "Não foi possível concluir a compra");
+                BuyFashion(piece.Id);
             if (CostaUi.Button(new Rect(inset, y + height - 39f, button, 28f), L("Cancel", "Cancelar"), GUI.skin.button))
                 CloseOverlay();
             if (CostaUi.Button(new Rect(inset + button + 10f, y + height - 39f, button, 28f), L("Confirm", "Confirmar"), GUI.skin.button))
             {
-                if (jobs.Ledger.EquipFashion(jobs.Account, fashionDraft))
+                ConfirmFashion();
+            }
+            GUI.enabled = wasEnabled;
+        }
+
+        private void BuyFashion(int id)
+        {
+            if (session.Online)
+            {
+                pendingFashionPurchase = id;
+                session.Request("fashion_buy", id);
+                WaitForFashion();
+            }
+            else
+                fashionNotice = jobs.Ledger.BuyFashion(jobs.Account, id)
+                    ? L("Added to your wardrobe", "Adicionada ao guarda-roupa")
+                    : L("Purchase could not be completed", "Não foi possível concluir a compra");
+        }
+
+        private void ConfirmFashion()
+        {
+            if (!CostaFashion.OwnsLook(OwnedFashion, fashionDraft))
+            {
+                fashionNotice = L("Own the items before confirming", "Adquira as peças antes de confirmar");
+                return;
+            }
+            if (session.Online)
+            {
+                if (EquippedFashion == fashionDraft)
                     CloseOverlay();
                 else
-                    fashionNotice = L("Own the items before confirming", "Adquira as peças antes de confirmar");
+                {
+                    pendingFashionEquip = true;
+                    session.EquipFashion(fashionDraft);
+                    WaitForFashion();
+                }
             }
+            else if (jobs.Ledger.EquipFashion(jobs.Account, fashionDraft))
+                CloseOverlay();
+            else
+                fashionNotice = L("Could not save the look", "Não foi possível salvar o visual");
+        }
+
+        private void WaitForFashion()
+        {
+            fashionReplyUntil = Time.unscaledTime + 3.5f;
+            fashionNotice = L("Waiting for the host…", "Aguardando o anfitrião…");
         }
 
         private static string FashionSource(CostaFashion.Piece piece) => piece.Unlock switch

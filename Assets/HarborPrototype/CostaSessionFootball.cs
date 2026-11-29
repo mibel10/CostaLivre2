@@ -12,6 +12,7 @@ namespace CostaLivre
             internal readonly Peer[] Seats = new Peer[2];
             internal float Accumulator;
             internal float ReturnAt;
+            internal CostaLedger.Account RewardAccount;
 
             internal CostaFootballMatch.Input InputFor(int side, float now)
             {
@@ -166,6 +167,8 @@ namespace CostaLivre
             for (int i = footballGames.Count - 1; i >= 0; i--)
             {
                 FootballGame game = footballGames[i];
+                if (game.RewardAccount != null && ledger.GrantFashion(game.RewardAccount, CostaFashion.Source.Football))
+                    game.RewardAccount = null;
                 if (game.ReturnAt > 0 && now >= game.ReturnAt)
                     for (int side = 0; side < game.Seats.Length; side++)
                         if (game.Seats[side] != null)
@@ -173,7 +176,8 @@ namespace CostaLivre
 
                 if (game.Seats[0] == null && game.Seats[1] == null)
                 {
-                    footballGames.RemoveAt(i);
+                    if (game.RewardAccount == null || now > game.ReturnAt + 30f)
+                        footballGames.RemoveAt(i);
                     continue;
                 }
                 game.Accumulator += Mathf.Min(elapsed, .20f);
@@ -186,7 +190,12 @@ namespace CostaLivre
                 for (int side = 0; side < game.Seats.Length; side++)
                     game.View.runners[side].name = game.Seats[side]?.Pose.name;
                 if (game.View.winner >= 0 && game.ReturnAt == 0)
+                {
                     game.ReturnAt = now + 12f;
+                    game.RewardAccount = game.Seats[game.View.winner]?.Account;
+                    if (game.RewardAccount != null && ledger.GrantFashion(game.RewardAccount, CostaFashion.Source.Football))
+                        game.RewardAccount = null;
+                }
             }
         }
 

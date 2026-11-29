@@ -680,7 +680,8 @@ namespace CostaLivre
             followCamera.fieldOfView = fieldOfView;
             menuBody.Animate(HarborCharacter.Motion.Idle);
             bool onlineLook = menu.OnlinePage || session?.Online == true;
-            menuLook.Apply(onlineLook ? onlinePanel.Outfit : 0, IsPolice, onlineLook ? 0 : jobs.Account.fashionEquipped);
+            menuLook.Apply(onlineLook ? onlinePanel.Outfit : 0, IsPolice,
+                onlineLook ? session?.Local?.fashion ?? 0 : jobs.Account.fashionEquipped);
             int previewSlot = OwnsWeapon(menu.SelectedWeapon) ? menu.SelectedWeapon : arsenal?.Slot ?? HarborArsenal.Knife;
             if (previewSlot >= 0)
             {
@@ -1177,7 +1178,7 @@ namespace CostaLivre
                 EquipWeapon(pendingBuy);
                 pendingBuy = -1;
             }
-            localLook.Apply(avatar.outfit, avatar.police);
+            localLook.Apply(avatar.outfit, avatar.police, avatar.fashion);
             remotes.Refresh(session, cars, followCamera);
             robberies.Refresh(session.Sites);
         }

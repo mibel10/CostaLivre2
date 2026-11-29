@@ -96,7 +96,7 @@ namespace CostaLivre
                         model.NameWidth = 0;
                 }
                 model.State = avatar;
-                model.Look.Apply(avatar.outfit, avatar.police);
+                model.Look.Apply(avatar.outfit, avatar.police, avatar.fashion);
                 model.Pack.SetActive(avatar.carryingLoot && !avatar.police);
                 const float doorAudioRange = 31f;
                 bool nearbyDoor = (avatar.doorCenter - camera.transform.position).sqrMagnitude < doorAudioRange * doorAudioRange;

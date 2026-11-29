@@ -15,7 +15,7 @@ namespace CostaLivre
     {
         internal const int DefaultPort = 7777;
         internal const int MaxPlayers = 16;
-        private const int Protocol = 19;
+        private const int Protocol = 20;
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
@@ -59,6 +59,7 @@ namespace CostaLivre
             public float arrestProgress;
             public float arrestThreat;
             public int outfit;
+            public long fashion;
             public int vehicle = -1;
             public int seatIndex;
             public int seat = -1;
@@ -125,6 +126,7 @@ namespace CostaLivre
             public int credits;
             public int bankPersonal, bankBusiness, transaction;
             public int ownedVehicles, territoryVault;
+            public int fashionOwned, fashionHomes;
             public CostaLedger.Entry[] bankHistory;
             public CostaCampaign.Progress campaign;
             public int evidence;
@@ -204,6 +206,7 @@ namespace CostaLivre
             public int credits;
             public int bankPersonal, bankBusiness, transaction;
             public int ownedVehicles, territoryVault;
+            public int fashionOwned, fashionHomes;
             public int evidence;
             public CrewOrder crew;
             public int weapons;
@@ -378,6 +381,8 @@ namespace CostaLivre
         internal bool[] Sites { get; private set; }
         internal CostaBag Bag { get; } = new();
         internal int Cash { get; private set; }
+        internal int FashionOwned { get; private set; }
+        internal int FashionHomes { get; private set; }
         internal int WeaponMask { get; private set; }
         internal int EquipAcknowledged { get; private set; }
         internal int[] Loaded { get; private set; }
@@ -708,6 +713,7 @@ namespace CostaLivre
                     || frame.players.Length > MaxPlayers + 1 || !ValidVehicleSlice(frame) || frame.roster?.Length != frame.humans
                     || Array.Exists(frame.players, avatar => avatar == null || avatar.vehicle < -1 || avatar.vehicle >= sceneVehicles.Length
                         || avatar.doorCar < -1 || avatar.doorCar >= sceneVehicles.Length
+                        || !CostaFashion.Valid(avatar.fashion)
                         || avatar.wantedLevel < 0 || avatar.wantedLevel > MaxWanted || !CostaInteriors.ValidRider(avatar.lift, avatar.seat))
                     || Array.Exists(frame.vehicles, vehicle => vehicle == null || !CostaBuildTuning.Valid(vehicle.tune)
                         || !Finite(vehicle.nitroCharge) || vehicle.nitroCharge is < 0 or > 1)
@@ -771,6 +777,8 @@ namespace CostaLivre
                     worldHourReceivedAt = Time.realtimeSinceStartupAsDouble;
                 }
                 Cash = frame.credits;
+                FashionOwned = frame.fashionOwned & CostaFashion.InventoryMask;
+                FashionHomes = frame.fashionHomes;
                 BankPersonal = frame.bankPersonal;
                 BankBusiness = frame.bankBusiness;
                 OwnedVehicles = frame.ownedVehicles;
@@ -935,6 +943,7 @@ namespace CostaLivre
                             Peer saved = resume.State;
                             peer.Pose = saved.Pose;
                             peer.Pose.name = SafeName(message.name);
+                            peer.Pose.fashion = peer.Account.fashionEquipped;
                             peer.Pose.playing = false;
                             peer.Pose.doorCar = -1;
                             peer.Pose.doorTime = 0;
@@ -962,7 +971,8 @@ namespace CostaLivre
                         peer.Ready = true;
                         var id = ++nextIdentity;
                         Vector3 position = FindCriminalSpawn();
-                        peer.Pose = new Avatar { id = id, name = SafeName(message.name), pos = position, yaw = 350, revision = 1 };
+                        peer.Pose = new Avatar { id = id, name = SafeName(message.name), pos = position, yaw = 350,
+                            revision = 1, fashion = peer.Account.fashionEquipped };
                         peer.LastPose = now;
                     }
                     else
@@ -1154,6 +1164,8 @@ namespace CostaLivre
                 snapshot.bankPersonal = peer.Account.personal;
                 snapshot.bankBusiness = peer.Account.business;
                 snapshot.ownedVehicles = peer.Account.ownedVehicles;
+                snapshot.fashionOwned = peer.Account.fashionOwned;
+                snapshot.fashionHomes = peer.Account.properties;
                 snapshot.territoryVault = peer.Account.territoryVault;
                 if (peer.SentHistory != peer.Account.history || peer.SentCampaign != peer.Account.campaign)
                 {
@@ -1245,6 +1257,10 @@ namespace CostaLivre
 
             switch (msg.type)
             {
+                case "fashion_buy":
+                case "fashion_equip":
+                    HandleFashion(peer, msg);
+                    break;
                 case "interior":
                     UseInterior(peer, msg.index, now);
                     break;
@@ -2277,6 +2293,7 @@ namespace CostaLivre
                 case 40: return L("Police salary deposited.","Salário policial depositado.");
                 case 39: return L("Campaign checkpoint saved.","Progresso da campanha salvo.");
                 case 42: return L("Beach football invite is unavailable.", "Convite para o futebol indisponível.");
+                case 43: return L("Wardrobe update was declined.", "A alteração no guarda-roupa foi recusada.");
                 default: return CostaInteriors.Notice(code);
             }
         }
@@ -2446,6 +2463,7 @@ namespace CostaLivre
             Sites = null;
             Local = null;
             Bag.Clear();
+            FashionOwned = FashionHomes = 0;
             nextIdentity = 0;
             identity = 0;
             ledger?.FinishBank(wait:true);

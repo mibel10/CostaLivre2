@@ -25,6 +25,7 @@ namespace CostaLivre
         private string roomPassword = "";
         private string joinPassword = "";
         private CostaRoomBrowser.RoomEntry pendingLockedRoom;
+        private CostaRoomBrowser.RoomEntry joiningListedRoom;
         private bool publicRoom = true;
         private CostaChaosMode chaosMode;
         private string ip = "127.0.0.1";
@@ -78,6 +79,16 @@ namespace CostaLivre
             Fill(new Rect(x - 9, y, 424, 3), Turquoise);
             Label(new Rect(x + 8, y + 4, 395, 42), "Multiplayer", title, Text);
             float row = y + 50;
+            if (joiningListedRoom != null && session?.Connecting != true)
+            {
+                if (session?.PasswordRejected == true)
+                {
+                    pendingLockedRoom = joiningListedRoom;
+                    joinPassword = "";
+                    tab = LobbyTab.Matches;
+                }
+                joiningListedRoom = null;
+            }
 
             if (session?.Online != true)
             {
@@ -425,6 +436,7 @@ namespace CostaLivre
         private void JoinDiscoveredRoom(CostaRoomBrowser.RoomEntry room, string pwd)
         {
             inputError = "";
+            joiningListedRoom = room;
             SavePlayerPrefs();
             if (room.IsLan)
                 connect(name, room.Address, room.Port, false, null, room.Name, true, pwd, CostaChaosMode.Normal);

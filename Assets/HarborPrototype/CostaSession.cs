@@ -420,6 +420,7 @@ namespace CostaLivre
         private CostaTraffic.Car[] trafficTarget;
         private CostaTraffic.CityEvent cityEventTarget;
         internal string Status => status;
+        internal bool PasswordRejected { get; private set; }
         internal string Notice { get; private set; } = "";
         internal bool ReadImpact(out ImpactEvent impact) => surfaceEvents.TryDequeue(out impact);
         internal (int Amount, Vector3 Source) Harm { get; private set; }
@@ -698,6 +699,7 @@ namespace CostaLivre
                 {
                     explicitLeave = true;
                     Dispose();
+                    PasswordRejected = true;
                     status = L("Incorrect room password.", "Senha da sala incorreta.");
                     return;
                 }
@@ -2491,6 +2493,7 @@ namespace CostaLivre
 
         public void Dispose()
         {
+            PasswordRejected = false;
             interiors?.UseLocalWorld(false);
             clientIdentity?.Dispose();
             clientIdentity = null;

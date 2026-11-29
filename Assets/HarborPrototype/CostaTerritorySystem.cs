@@ -125,8 +125,12 @@ namespace CostaLivre
             {
                 HarborCharacter body = art.Person($"Gang member {i + 1}", root, Vector3.zero, Color.white);
                 body.WearTexture(Resources.Load<Texture2D>($"Harbor/Wardrobe/look-{(i * 3 + 2) % 24}"));
-                GameObject bandanaObj = art.Part(body.Head, PrimitiveType.Cube, "Gang bandana",
-                    new Vector3(0, 0.045f, 0.01f), new Vector3(0.225f, 0.045f, 0.23f), Color.white);
+                GameObject bandanaObj = art.Part(body.Root, PrimitiveType.Cube, "Gang bandana",
+                    Vector3.zero, new Vector3(0.225f, 0.045f, 0.23f), Color.white);
+                bandanaObj.transform.position = body.Head.TransformPoint(new Vector3(0f, 0.045f, 0.01f));
+                bandanaObj.transform.rotation = body.Head.rotation;
+                bandanaObj.transform.SetParent(body.Head, true);
+                body.RegisterAttachment(bandanaObj.transform, 1f);
                 var agent = body.Root.gameObject.AddComponent<NavMeshAgent>();
                 agent.radius = 0.38f;
                 agent.height = 1.8f;

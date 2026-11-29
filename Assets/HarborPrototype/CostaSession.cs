@@ -428,7 +428,7 @@ namespace CostaLivre
         internal int PoliceCount => networkPolice;
         internal int HumanCount => networkHumans;
         internal int PoliceLimit => AllowedPolice(HumanCount);
-        internal static int AllowedPolice(int players) => players < 2 ? 0 : Mathf.Clamp(players * 3 / 10, 1, 4);
+        internal static int AllowedPolice(int players) => players < 1 ? 0 : Mathf.Max(1, Mathf.CeilToInt(players * 0.5f));
 
         internal CostaSession(CostaVehicle[] vehicles, CostaWorldDamage scenery = null, CostaTraffic traffic = null, CostaInteriors interiors = null)
         {
@@ -1021,10 +1021,10 @@ namespace CostaLivre
                 bool locked = hostedPassword.Length > 0;
                 if (internetRoom != null)
                 {
-                    if (count != lastListedPlayers)
+                    if (internetRoom.IsOpen && count != lastListedPlayers)
                     {
-                        lastListedPlayers = count;
-                        internetRoom.UpdateListing(hostedRoomName, playerName, true, count, MaxPlayers, locked);
+                        if (internetRoom.UpdateListing(hostedRoomName, playerName, true, count, MaxPlayers, locked))
+                            lastListedPlayers = count;
                     }
                 }
                 else if (norayRoom == null && hostedTcpPort > 0 && now >= nextRoomBroadcast)

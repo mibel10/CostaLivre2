@@ -140,9 +140,17 @@ namespace CostaLivre
                 block.transform.position = positions[i];
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    art.Part(block.transform, PrimitiveType.Cube, "Barrier",
-                        new Vector3(side * 4.2f, 0.55f, 0f), new Vector3(3.6f, 1.1f, 0.55f),
-                        new Color(0.86f, 0.45f, 0.18f), true);
+                    float bx = side * 4.2f;
+                    art.Part(block.transform, PrimitiveType.Cube, "Barrier beam",
+                        new Vector3(bx, 0.78f, 0f), new Vector3(2.8f, 0.22f, 0.14f),
+                        new Color(0.92f, 0.93f, 0.95f), true);
+                    art.Part(block.transform, PrimitiveType.Cube, "Barrier stripe",
+                        new Vector3(bx, 0.78f, 0f), new Vector3(1.1f, 0.23f, 0.15f),
+                        new Color(0.14f, 0.34f, 0.72f));
+                    for (int leg = -1; leg <= 1; leg += 2)
+                        art.Part(block.transform, PrimitiveType.Cube, "Barrier leg",
+                            new Vector3(bx + leg * 1.1f, 0.42f, 0f), new Vector3(0.12f, 0.84f, 0.52f),
+                            new Color(0.22f, 0.24f, 0.28f), true);
                 }
                 block.SetActive(false);
                 roadblocks[i] = block;

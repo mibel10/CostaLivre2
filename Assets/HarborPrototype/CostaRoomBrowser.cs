@@ -17,7 +17,7 @@ namespace CostaLivre
     {
         internal const int DiscoveryPort = 47777;
         private const string Magic = "CL2ROOM";
-        private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(4) };
+        private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
         private static UdpClient sharedBroadcaster;
 
         internal sealed class RoomEntry

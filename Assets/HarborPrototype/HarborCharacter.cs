@@ -561,18 +561,36 @@ namespace CostaLivre
         }
 
         private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
+        private static readonly int MainTex = Shader.PropertyToID("_MainTex");
         private static readonly int Smoothness = Shader.PropertyToID("_Smoothness");
+        private Material skinMaterial;
         private MaterialPropertyBlock skinProperties;
 
         internal void WearTexture(Texture2D texture)
         {
             if (skin == null || texture == null)
                 return;
+            if (skinMaterial == null && skin.sharedMaterial != null)
+            {
+                skinMaterial = new Material(skin.sharedMaterial)
+                {
+                    name = skin.sharedMaterial.name + " (Instance)"
+                };
+                skin.sharedMaterial = skinMaterial;
+            }
+            if (skinMaterial != null)
+            {
+                if (skinMaterial.HasProperty(BaseMap))
+                    skinMaterial.SetTexture(BaseMap, texture);
+                if (skinMaterial.HasProperty(MainTex))
+                    skinMaterial.SetTexture(MainTex, texture);
+                skinMaterial.mainTexture = texture;
+                if (skinMaterial.HasProperty(Smoothness))
+                    skinMaterial.SetFloat(Smoothness, 1f);
+            }
             skinProperties ??= new MaterialPropertyBlock();
             skin.GetPropertyBlock(skinProperties);
-            skinProperties.SetTexture(BaseMap, texture);
-            // The clothing response texture already supplies per-pixel smoothness.
-            skinProperties.SetFloat(Smoothness, 1f);
+            skinProperties.Clear();
             skin.SetPropertyBlock(skinProperties);
         }
 

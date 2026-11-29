@@ -189,10 +189,12 @@ namespace CostaLivre
                 return incoming.TryDequeue(out wire);
         }
 
-        internal void UpdateListing(string roomName, string hostName, bool isPublic, int players, int maxPlayers, bool locked = false)
+        internal bool IsOpen => !disposed && !Ended && control != null && control.State == WebSocketState.Open;
+
+        internal bool UpdateListing(string roomName, string hostName, bool isPublic, int players, int maxPlayers, bool locked = false)
         {
-            if (disposed || Ended || control.State != WebSocketState.Open)
-                return;
+            if (!IsOpen)
+                return false;
             string json = UnityEngine.JsonUtility.ToJson(new RoomMeta
             {
                 name = string.IsNullOrWhiteSpace(roomName) ? "Santa Luz" : roomName.Trim(),
@@ -204,6 +206,7 @@ namespace CostaLivre
             });
             byte[] payload = Encoding.UTF8.GetBytes("meta " + json);
             _ = SendControlAsync(payload);
+            return true;
         }
 
         private async Task SendControlAsync(byte[] payload)

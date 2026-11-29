@@ -533,7 +533,7 @@ namespace CostaLivre
             cargoPack = harbor.Pack(playerModel, playerBody.Chest);
             playerBody.RegisterAttachment(cargoPack.transform, 1f);
             localLook = new CostaLook(harbor, playerBody);
-            localLook.Apply(0, false, jobs.Account.fashionEquipped);
+            localLook.Apply(onlinePanel.Outfit, false, jobs.Account.fashionEquipped);
 
             effects = new CostaEffects(transform, followCamera.transform, harbor);
             arsenal = new HarborArsenal(harbor, playerModel, blockoutShader, jobs);
@@ -681,7 +681,7 @@ namespace CostaLivre
             followCamera.fieldOfView = fieldOfView;
             menuBody.Animate(HarborCharacter.Motion.Idle);
             bool onlineLook = menu.OnlinePage || session?.Online == true;
-            menuLook.Apply(onlineLook ? onlinePanel.Outfit : 0, IsPolice,
+            menuLook.Apply(onlineLook ? (session?.Online == true ? session.Local.outfit : onlinePanel.Outfit) : onlinePanel.Outfit, IsPolice,
                 onlineLook ? session?.Local?.fashion ?? 0 : jobs.Account.fashionEquipped);
             int previewSlot = OwnsWeapon(menu.SelectedWeapon) ? menu.SelectedWeapon : arsenal?.Slot ?? HarborArsenal.Knife;
             if (previewSlot >= 0)
@@ -719,8 +719,26 @@ namespace CostaLivre
             ApplyWorldHour();
         }
 
+        private bool skipCheckpointOnStart;
+
         private void ReturnToMainMenu()
         {
+            enteredRun = false;
+            skipCheckpointOnStart = true;
+            if (!session.Online)
+            {
+                ResetRun();
+            }
+            else
+            {
+                car = null;
+                playerModel.gameObject.SetActive(true);
+                arsenal.SetVisible(true);
+                player.enabled = false;
+                player.transform.position = CostaCity.CitySpawn + Vector3.left * 2.8f;
+                player.enabled = true;
+                Physics.SyncTransforms();
+            }
             menu.ShowDeploy();
             ShowMenu();
         }
@@ -762,7 +780,8 @@ namespace CostaLivre
         {
             if (!session.Online && navigationBuild != null)
                 return;
-            bool restored = !session.Online && !harborJob && RestoreCheckpoint();
+            bool restored = !session.Online && !harborJob && !skipCheckpointOnStart && RestoreCheckpoint();
+            skipCheckpointOnStart = false;
             if (!session.Online && !restored)
                 ResetRun();
             enteredRun = true;
@@ -1017,7 +1036,7 @@ namespace CostaLivre
                     pendingBuy = -1;
                     remotes.Clear();
                     arsenal.SetOnlineWeapons(null);
-                    localLook.Apply(0, false, jobs.Account.fashionEquipped);
+                    localLook.Apply(onlinePanel.Outfit, false, jobs.Account.fashionEquipped);
                     jobs.SetOnlineDoors(false);
                     city.UpdateHouseDoors(jobs, false, snap: true);
                     jobs.ResumeAfterSession();
@@ -3596,7 +3615,7 @@ namespace CostaLivre
                 return L($"{use} Buy Vila {property + 1:00}  ·  {Money(CostaJobs.Prices[property])}",
                     $"{use} Comprar Vila {property + 1:00}  ·  {Money(CostaJobs.Prices[property])}");
             if (NearbyVehicle() != null)
-                return L($"{use} Drive vehicle", $"{use} Usar veículo");
+                return L($"{use} Enter vehicle", $"{use} Entrar no veículo");
             if (!CostaTouch.Available && !gamepad && Cursor.lockState != CursorLockMode.Locked)
                 return L("Click to capture the mouse", "Clique para capturar o mouse");
             return "";

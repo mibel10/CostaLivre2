@@ -134,10 +134,21 @@ namespace CostaLivre
             Label(new Rect(x + 8, row - 2, 388, 30),
                 $"{role}   ·   {L("Police", "Policiais")} {session.PoliceCount}/{session.PoliceLimit}   ·   {session.HumanCount} {L("players", "jogadores")}",
                 labels, Gold);
+            bool canJoinPolice = police || (session.PoliceCount < session.PoliceLimit
+                && session.Local.wantedLevel <= 0 && session.Local.bagCount <= 0);
             if (Button(new Rect(x + 8, row + 32, 224, 31),
                 police ? L("Become criminal", "Virar criminoso") : L("Join police", "Virar policial"),
-                police || session.PoliceCount < session.PoliceLimit))
+                canJoinPolice))
                 session.Request("police");
+            if (!police && !canJoinPolice)
+            {
+                string blockReason = session.Local.wantedLevel > 0
+                    ? L("Clear your wanted level first", "Limpe o nível de procurado antes")
+                    : session.Local.bagCount > 0
+                        ? L("Sell or drop your loot first", "Esvazie o loot da mochila antes")
+                        : L("Police slots are full", "Todas as vagas policiais estão ocupadas");
+                Label(new Rect(x + 8, row + 98, 390, 22), blockReason, labels, Gold);
+            }
             if (Button(new Rect(x + 242, row + 32, 156, 31), L("Leave", "Sair da sessão"), true))
             {
                 session.Leave();

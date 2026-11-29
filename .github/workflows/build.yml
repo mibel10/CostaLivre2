@@ -81,6 +81,34 @@ jobs:
           buildsPath: Builds
           versioning: None
 
+      - name: Corrigir baselib (Xbox)
+        if: matrix.platform == 'Xbox'
+        shell: pwsh
+        run: |
+          Write-Host "baselib encontrados:"
+          Get-ChildItem C:\UnityEditor -Recurse -Filter 'baselib*' -ErrorAction SilentlyContinue |
+            ForEach-Object { Write-Host $_.FullName }
+
+          $unity = Get-ChildItem C:\UnityEditor -Directory | Select-Object -First 1
+          $uap = Join-Path $unity.FullName 'Editor\Data\PlaybackEngines\MetroSupport\Players\UAP\il2cpp'
+          $dest = Join-Path $uap 'x64\Master\baselib.dll.lib'
+
+          if (Test-Path $dest) {
+            Write-Host "baselib.dll.lib já existe em x64\Master, nada a fazer."
+            exit 0
+          }
+
+          $src = Get-ChildItem $uap -Recurse -Filter 'baselib.dll.lib' -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $src) {
+            Write-Error "baselib.dll.lib não existe em lugar nenhum do player UWP. Falta o módulo UWP IL2CPP na Unity instalada."
+            exit 1
+          }
+
+          New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
+          Copy-Item $src.FullName $dest
+          Write-Host "Copiado de $($src.FullName)"
+
       - name: Empacotar Xbox Dev Mode
         if: matrix.platform == 'Xbox'
         run: ./build.ps1 -Target xbox -PackageOnly

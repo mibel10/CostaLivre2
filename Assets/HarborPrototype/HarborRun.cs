@@ -387,6 +387,7 @@ namespace CostaLivre
             foreach (float part in city.Build())
                 yield return Mathf.Lerp(0.14f, 0.69f, part);
             BuildFashionStands();
+            CostaParkourCourses.Build(harbor, transform);
 
             loadingPhase = L("Preparing vehicles and contracts", "Preparando veículos e missões");
             yield return 0.69f;
@@ -1461,6 +1462,11 @@ namespace CostaLivre
                 OpenFashion(clothesShop);
                 return;
             }
+            if (interaction && NearbyParkourStart() is int parkourCity && parkourCity >= 0)
+            {
+                StartSoloParkour(parkourCity);
+                return;
+            }
             TrySaveStage();
             if (interaction && CanOpenCampaign())
             {
@@ -1666,6 +1672,8 @@ namespace CostaLivre
             aimingPose = aiming;
             MovePlayer(aiming);
             PositionCamera(aiming && rollClock <= 0);
+            if (!deathScreen.BlocksGameplay)
+                UpdateSoloParkour();
             if (ParkourActive || deathScreen.BlocksGameplay)
                 return;
 
@@ -2347,6 +2355,7 @@ namespace CostaLivre
 
         private void EnterVehicle(CostaVehicle vehicle)
         {
+            soloParkourCity = -1;
             aimingPose = false;
             car = vehicle;
             ResetFootMotion();
@@ -2938,6 +2947,7 @@ namespace CostaLivre
         {
             if (deathScreen.BlocksGameplay)
                 return;
+            soloParkourCity = -1;
             territories?.ResetActiveWar();
             aimingPose = false;
             vehicleMotion.Clear();
@@ -2997,6 +3007,7 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true)
         {
+            soloParkourCity = -1;
             deathScreen.Cancel();
             territories?.ResetActiveWar();
             if (!session.Online)
@@ -3362,10 +3373,16 @@ namespace CostaLivre
                 return;
             }
 
-            Vector3? missionLocation = minigames?.CurrentWaypoint ?? MissionLocation();
-            Vector3? destination = cityMap.Waypoint ?? missionLocation;
+            Vector3? parkourCheckpoint = SoloParkourCheckpoint;
+            Vector3? missionLocation = parkourCheckpoint ?? minigames?.CurrentWaypoint ?? MissionLocation();
+            Vector3? destination = parkourCheckpoint ?? cityMap.Waypoint ?? missionLocation;
             string objective = "";
-            if (session.Chaos is { } chaos)
+            if (parkourCheckpoint.HasValue)
+            {
+                var route = CostaParkourCourses.All[soloParkourCity];
+                objective = $"{route.Name} · {soloParkourGate + 1}/{route.Count}";
+            }
+            else if (session.Chaos is { } chaos)
                 objective = chaos.rule == CostaChaosRule.None
                     ? L($"Chaos · Vote in Multiplayer ({chaos.voteSeconds}s)", $"Caos · Vote em Multiplayer ({chaos.voteSeconds}s)")
                     : L("Chaos · ", "Caos · ") + CostaSession.ChaosRuleName(chaos.rule);
@@ -3422,7 +3439,9 @@ namespace CostaLivre
                     : L($"Nitro ready ({car.NitroCharge:P0}) · Hold Shift", $"Nitro pronto ({car.NitroCharge:P0}) · Segure Shift");
             cityMap.PoliceSearchCenter = !session.Online && pursuit && policeSystem != null && !policeSystem.PlayerSpotted
                 ? policeSystem.LastKnownPosition : null;
-            hud.DrawRun(position, yaw, destination, viewport, side, objective, session.Online ? session.ActivityTime : jobs.Remaining,
+            float clock = parkourCheckpoint.HasValue ? Mathf.Max(0, CostaParkourCourses.Duration - (Time.time - soloParkourStarted))
+                : session.Online ? session.ActivityTime : jobs.Remaining;
+            hud.DrawRun(position, yaw, destination, viewport, side, objective, clock,
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt, stamina / FullStamina,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
                 car != null ? car.Speed : -1, session.Online ? session.Local.health : encounter.Health,
@@ -3479,6 +3498,8 @@ namespace CostaLivre
             if (FashionAvailable(player.transform.position, out int clothesShop))
                 return clothesShop >= 0 ? L($"{use} Fitting room", $"{use} Provador")
                     : L($"{use} Wardrobe", $"{use} Guarda-roupa");
+            if (NearbyParkourStart() >= 0)
+                return L($"{use} Start rooftop route", $"{use} Iniciar percurso pelos telhados");
             if (!session.Online && car == null && livingWorld != null)
             {
                 string evPrompt = livingWorld.EventPrompt(player.transform.position, use);

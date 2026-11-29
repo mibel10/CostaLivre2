@@ -13,8 +13,61 @@ namespace CostaLivre
         private float parkourProgress, nextParkour, wallKickUntil, landingRollUntil;
         private Vector3 parkourCameraLead;
         private bool parkourAssisted;
+        private int soloParkourCity = -1, soloParkourGate;
+        private float soloParkourStarted;
+        private int pendingParkourRewards;
 
         private bool ParkourActive => parkourMove is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun;
+
+        private int NearbyParkourStart() => !session.Online && car == null && grounded && !ParkourActive && rollClock <= 0
+            ? CostaParkourCourses.NearbyStart(player.transform.position) : -1;
+
+        private void StartSoloParkour(int city)
+        {
+            soloParkourCity = city;
+            soloParkourGate = 0;
+            soloParkourStarted = Time.time;
+            ShowWorldNotice(CostaParkourCourses.All[city].Name);
+        }
+
+        private void UpdateSoloParkour()
+        {
+            if (session.Online)
+                return;
+            for (int city = 0; pendingParkourRewards != 0 && city < CostaParkourCourses.All.Length; city++)
+                if ((pendingParkourRewards & (1 << city)) != 0 &&
+                    jobs.Ledger.GrantFashion(jobs.Account, CostaFashion.Source.Parkour, city))
+                    pendingParkourRewards &= ~(1 << city);
+            if (soloParkourCity < 0)
+                return;
+
+            CostaParkourCourses.Course course = CostaParkourCourses.All[soloParkourCity];
+            float elapsed = Time.time - soloParkourStarted;
+            Vector3 point = player.transform.position;
+            if (elapsed >= CostaParkourCourses.Duration || !course.InCourse(point))
+            {
+                soloParkourCity = -1;
+                ShowWorldNotice(L("Route ended · Return to the start to retry", "Percurso encerrado · Volte à largada para tentar de novo"));
+                return;
+            }
+            if (!grounded || !course.Reached(soloParkourGate, point))
+                return;
+            soloParkourGate++;
+            effects.Play(Cue.Reward, .24f);
+            if (soloParkourGate < course.Count)
+                return;
+            int mask = CostaFashion.Rewards(CostaFashion.Source.Parkour, course.City);
+            bool newReward = (jobs.Account.fashionOwned & mask) != mask;
+            if (newReward && !jobs.Ledger.GrantFashion(jobs.Account, CostaFashion.Source.Parkour, course.City))
+                pendingParkourRewards |= 1 << course.City;
+            soloParkourCity = -1;
+            ShowWorldNotice(newReward && (pendingParkourRewards & (1 << course.City)) == 0
+                ? L($"Route finished in {elapsed:0.0}s · Wardrobe reward", $"Percurso em {elapsed:0.0}s · Recompensa no guarda-roupa")
+                : L($"Route finished in {elapsed:0.0}s", $"Percurso em {elapsed:0.0}s"));
+        }
+
+        private Vector3? SoloParkourCheckpoint => soloParkourCity < 0 ? null :
+            CostaParkourCourses.All[soloParkourCity].Checkpoint(soloParkourGate);
 
         private void CaptureParkour(CostaSession.Avatar pose)
         {

@@ -8,7 +8,7 @@ namespace CostaLivre
 {
     internal sealed class CostaMap
     {
-        private enum Kind { Landmark, Shop, Robbery, Home, Safehouse, Vendor }
+        private enum Kind { Landmark, Shop, Robbery, Home, Safehouse, Vendor, Parkour }
 
         private readonly struct Pin
         {
@@ -18,6 +18,9 @@ namespace CostaLivre
             private readonly string pt;
 
             internal string Title => L(en, pt);
+
+            internal Pin(CostaParkourCourses.Course course)
+                : this(course.Start, Kind.Parkour, course.English, course.Portuguese) { }
 
             internal Pin(Vector3 position, Kind kind, string en, string pt)
             {
@@ -108,7 +111,9 @@ namespace CostaLivre
             new(new Vector3(18f, 0f, CostaCity.Districts[1].Center + 13f), Kind.Shop, "Antutu Tuners", "Tunagem Antutu"),
             new(CostaDealership.SantaLuzShowroom, Kind.Shop, "Costa Motors", "Concessionária Costa Motors"),
             new(new Vector3(14f, 0f, CostaCity.Districts[2].Center + 12f), Kind.Shop, "Neon Arcade", "Arcade Neon"),
-            new(new Vector3(-72f, 0f, CostaCity.Districts[2].Center - 14f), Kind.Landmark, "Vice Nights Club", "Boate Vice Nights")
+            new(new Vector3(-72f, 0f, CostaCity.Districts[2].Center - 14f), Kind.Landmark, "Vice Nights Club", "Boate Vice Nights"),
+            new(CostaParkourCourses.All[0]), new(CostaParkourCourses.All[1]),
+            new(CostaParkourCourses.All[2]), new(CostaParkourCourses.All[3])
         };
 
         private readonly IReadOnlyList<Rect> buildings;
@@ -446,10 +451,11 @@ namespace CostaLivre
             DrawLegend(lx, ly + 147, ColorFor(Kind.Safehouse), L("Safehouse", "Esconderijo"));
             DrawLegend(lx, ly + 174, Route, L("Your waypoint", "Seu marcador"));
             DrawLegend(lx, ly + 201, ColorFor(Kind.Vendor), L("Loot exchange", "Posto de venda"));
-            DrawLegend(lx, ly + 223, AlarmColor, L("Robbery in progress", "Roubo em andamento"));
+            DrawLegend(lx, ly + 221, AlarmColor, L("Robbery in progress", "Roubo em andamento"));
+            DrawLegend(lx, ly + 241, ColorFor(Kind.Parkour), L("Rooftop route", "Percurso de parkour"));
             if (Territories != null)
             {
-                Label(new Rect(lx, ly + 252, legend.width - 30, 20),
+                Label(new Rect(lx, ly + 261, legend.width - 30, 20),
                     L($"TERRITORIES ({Territories.OwnedCount()}/{CostaTerritorySystem.TerritoryCount})",
                       $"TERRITÓRIOS ({Territories.OwnedCount()}/{CostaTerritorySystem.TerritoryCount})"), small, Accent);
                 DrawLegend(lx, ly + 276, CostaTerritorySystem.FactionSolidColor(0), CostaTerritorySystem.FactionName(0));
@@ -527,6 +533,7 @@ namespace CostaLivre
         {
             switch (kind)
             {
+                case Kind.Parkour: return new Color(0.43f, 0.90f, 0.94f);
                 case Kind.Vendor: return new Color(0.96f, 0.75f, 0.30f);
                 case Kind.Shop: return new Color(0.76f, 0.68f, 0.94f);
                 case Kind.Robbery: return new Color(0.92f, 0.44f, 0.34f);

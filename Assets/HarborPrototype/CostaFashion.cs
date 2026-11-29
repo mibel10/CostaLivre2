@@ -44,7 +44,7 @@ namespace CostaLivre
             new(0, Slot.Shoes, Source.Shop, 115, "Boardwalk sneakers", "Tênis do calçadão"),
             new(0, Slot.Hair, Source.Shop, 65, "Barbershop fade", "Degradê da barbearia"),
             new(0, Slot.Hat, Source.Football, 0, "Golden goal cap", "Boné do gol de ouro"),
-            new(0, Slot.Accessory, Source.Shop, 95, "Beaded bracelet", "Pulseira de miçangas"),
+            new(0, Slot.Accessory, Source.Parkour, 0, "Beaded bracelet", "Pulseira de miçangas"),
             new(1, Slot.Top, Source.Shop, 230, "Workshop windbreaker", "Corta-vento da oficina"),
             new(1, Slot.Pants, Source.Racing, 0, "Track trousers", "Calça de pista"),
             new(1, Slot.Shoes, Source.Shop, 185, "Street runners", "Tênis de rua"),

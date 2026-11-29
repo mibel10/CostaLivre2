@@ -7,6 +7,9 @@ namespace CostaLivre
         internal enum Style { Sedan, Compact, Executive, Super, Track, StreetBike, Cruiser }
 
         internal const float BrakeAcceleration = 20f;
+        internal const float NitroSpeedMultiplier = 1.32f;
+        internal const float NitroAccelerationMultiplier = 1.48f;
+        internal const float NitroThreshold = .04f;
         internal readonly Transform Root;
         private readonly Transform shell;
         private readonly Style style;
@@ -50,6 +53,23 @@ namespace CostaLivre
         internal bool IsBike => style == Style.StreetBike || style == Style.Cruiser;
         internal float ExitOffset => IsBike ? 0.91f : 1.64f;
         internal float RiderLean => Mathf.DeltaAngle(0, shell.localEulerAngles.z);
+
+        internal static float StepNitro(float charge, bool boosting, float delta) =>
+            Mathf.Clamp01(charge + (boosting ? -.32f : .14f) * delta);
+
+        internal void ApplyNitro(float charge, bool active, bool predicting)
+        {
+            if (predicting)
+            {
+                if (NitroActive)
+                    NitroCharge = Mathf.Min(NitroCharge, charge + .025f);
+                else
+                    NitroCharge = Mathf.Max(NitroCharge, charge - .025f);
+                return;
+            }
+            NitroCharge = charge;
+            NitroActive = active;
+        }
 
         internal CostaVehicle(HarborBlockout art, Transform parent, Vector3 position, float yaw, Color paint,
             bool service = false, Style style = Style.Sedan, bool traffic = false, bool preview = false)
@@ -314,7 +334,11 @@ namespace CostaLivre
             collision.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         }
 
-        internal void StopForBoarding() => speed = slip = steeringInput = 0;
+        internal void StopForBoarding()
+        {
+            speed = slip = steeringInput = 0;
+            NitroActive = false;
+        }
 
         internal float TopSpeed => topSpeed * CostaBuildTuning.Gearbox(appliedBuild);
         internal float Acceleration => engine * CostaBuildTuning.Engine(appliedBuild);
@@ -384,6 +408,8 @@ namespace CostaLivre
         internal void Reset()
         {
             speed = slip = steeringInput = chassisPitch = chassisRoll = 0;
+            NitroCharge = 1;
+            NitroActive = false;
             ResetCombat();
             SetDamage(Vector2.zero);
             System.Array.Clear(springTravel, 0, springTravel.Length);
@@ -465,12 +491,10 @@ namespace CostaLivre
             float dt = Time.deltaTime;
             if (dt <= 0)
                 return false;
-            bool boosting = nitro && HasNitro && !braking && input.y > 0.1f && NitroCharge > 0.04f;
+            bool boosting = nitro && HasNitro && !Wrecked && !braking && input.y > 0.1f && NitroCharge > NitroThreshold;
             NitroActive = boosting;
-            if (boosting)
-                NitroCharge = Mathf.Max(0f, NitroCharge - dt * 0.32f);
-            else if (HasNitro)
-                NitroCharge = Mathf.Min(1f, NitroCharge + dt * 0.14f);
+            if (HasNitro)
+                NitroCharge = StepNitro(NitroCharge, boosting, dt);
 
             float before = speed;
             if (Wrecked)
@@ -482,12 +506,12 @@ namespace CostaLivre
             }
             float effectiveGrip = TireGrip * CombatGripFactor;
             float effectiveTop = TopSpeed * CombatTopSpeedFactor;
-            float top = boosting ? effectiveTop * 1.32f : effectiveTop;
+            float top = boosting ? effectiveTop * NitroSpeedMultiplier : effectiveTop;
             float target = braking ? 0 : input.y >= 0 ? top * input.y : ReverseSpeed * input.y;
             bool changingDirection = target * speed < 0 && Speed > .045f;
             if (changingDirection)
                 target = 0;
-            float accelBase = boosting ? Acceleration * 1.48f : Acceleration;
+            float accelBase = boosting ? Acceleration * NitroAccelerationMultiplier : Acceleration;
             float acceleration = braking || changingDirection ? BrakePower * effectiveGrip
                 : Mathf.Abs(input.y) > 0.03f ? accelBase * Mathf.Lerp(.64f, 1, effectiveGrip) : 4.4f;
             speed = Mathf.MoveTowards(speed, target, acceleration * dt);

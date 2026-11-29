@@ -924,6 +924,7 @@ namespace CostaLivre
             pose.moving = !inMenu && overlay == FieldOverlay.None && walking;
             pose.running = !inMenu && overlay == FieldOverlay.None && runningPose;
             pose.bikeLean = car != null ? car.RiderLean : 0;
+            pose.boosting = car != null && car.NitroActive && !inMenu && overlay == FieldOverlay.None && !vehicleMotion.Active;
             pose.held = car != null ? CostaVehicle.EncodeSpeed(car.SignedSpeed) : 0;
             return pose;
         }
@@ -1102,6 +1103,8 @@ namespace CostaLivre
                 CostaSession.Vehicle vehicle = session.Cars[i];
                 cars[i].ApplyBuild(vehicle.tune);
                 bool isPassengerHere = i == avatar.vehicle && avatar.seatIndex > 0;
+                bool predictingNitro = !joined && i == avatar.vehicle && avatar.seatIndex == 0 && netRevision == avatar.revision;
+                cars[i].ApplyNitro(vehicle.nitroCharge, vehicle.nitroActive, predictingNitro);
                 if (i != avatar.vehicle || netRevision != avatar.revision || isPassengerHere)
                     syncCars |= cars[i].ApplyNetwork(vehicle.pos, vehicle.yaw, vehicle.speed, joined || (i == avatar.vehicle && !isPassengerHere), vehicle.lean);
                 cars[i].SetDamage(new Vector2(vehicle.frontDamage, vehicle.rearDamage));

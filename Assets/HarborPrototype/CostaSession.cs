@@ -73,6 +73,7 @@ namespace CostaLivre
             public int revision;
             public int held;
             public float bikeLean;
+            public bool boosting;
             public bool arrestProtected;
         }
 
@@ -91,6 +92,8 @@ namespace CostaLivre
             public int glassMask;
             public bool fuelBurning;
             public bool wrecked;
+            public float nitroCharge = 1f;
+            public bool nitroActive;
             [NonSerialized] internal bool TuneChosen;
         }
 
@@ -688,7 +691,8 @@ namespace CostaLivre
                     || Array.Exists(frame.players, avatar => avatar == null || avatar.vehicle < -1 || avatar.vehicle >= sceneVehicles.Length
                         || avatar.doorCar < -1 || avatar.doorCar >= sceneVehicles.Length
                         || avatar.wantedLevel < 0 || avatar.wantedLevel > MaxWanted || !CostaInteriors.ValidRider(avatar.lift, avatar.seat))
-                    || Array.Exists(frame.vehicles, vehicle => vehicle == null || !CostaBuildTuning.Valid(vehicle.tune))
+                    || Array.Exists(frame.vehicles, vehicle => vehicle == null || !CostaBuildTuning.Valid(vehicle.tune)
+                        || !Finite(vehicle.nitroCharge) || vehicle.nitroCharge is < 0 or > 1)
                     || interiors != null && !CostaInteriors.Valid(frame.interiors)
                     || frame.sites?.Length != restock.Length || frame.alarms?.Length != restock.Length
                     || frame.crewSlots?.Length != restock.Length
@@ -987,6 +991,11 @@ namespace CostaLivre
             for (int i = 0; i < hostCars.Length; i++)
             {
                 Vehicle vehicle = hostCars[i];
+                if (vehicle.driver == 0)
+                {
+                    vehicle.nitroCharge = CostaVehicle.StepNitro(vehicle.nitroCharge, false, delta);
+                    vehicle.nitroActive = false;
+                }
                 if (sceneVehicles[i].TickCombat(delta, null, out bool exploded))
                 {
                     vehicle.fuelBurning = sceneVehicles[i].FuelBurning;
@@ -1633,9 +1642,14 @@ namespace CostaLivre
                 }
                 CostaVehicle rules = sceneVehicles[avatar.vehicle];
                 float speed = CostaVehicle.DecodeSpeed(pose.held);
+                bool boosting = pose.boosting && rules.HasNitro && !car.wrecked && speed > 0
+                    && car.nitroCharge > (car.nitroActive ? 0 : CostaVehicle.NitroThreshold);
+                float maximum = rules.TopSpeed * (boosting ? CostaVehicle.NitroSpeedMultiplier : 1f);
                 float acceleration = Mathf.Sign(speed) != Mathf.Sign(car.speed) ? rules.BrakePower
-                    : rules.Acceleration;
-                float speedLimit = Mathf.Min(rules.TopSpeed, Mathf.Abs(car.speed) + acceleration * elapsed + 0.45f);
+                    : rules.Acceleration * (boosting ? CostaVehicle.NitroAccelerationMultiplier : 1f);
+                float speedLimit = !boosting && car.speed > maximum
+                    ? Mathf.Max(maximum, car.speed - 3.5f * elapsed)
+                    : Mathf.Min(maximum, Mathf.Abs(car.speed) + acceleration * elapsed + 0.45f);
                 float turn = Mathf.Abs(Mathf.DeltaAngle(car.yaw, pose.yaw));
                 float travel = Mathf.Max(Mathf.Abs(car.speed), Mathf.Abs(speed)) * elapsed;
                 float slack = Mathf.Min(0.65f, peer.TravelSlack + travel - distance);
@@ -1648,7 +1662,9 @@ namespace CostaLivre
                     return false;
                 }
                 peer.TravelSlack = slack;
-                acceptedSpeed = Mathf.Clamp(speed, -rules.ReverseSpeed, rules.TopSpeed);
+                acceptedSpeed = Mathf.Clamp(speed, -rules.ReverseSpeed, speedLimit);
+                car.nitroCharge = CostaVehicle.StepNitro(car.nitroCharge, boosting, elapsed);
+                car.nitroActive = boosting;
                 avatar.running = avatar.standing = false;
             }
 

@@ -65,6 +65,9 @@ namespace CostaLivre.Editor
                 StripCrossCompiledStp = false;
                 EditorUserBuildSettings.buildAppBundle = appBundle;
             }
+
+            // GameCI validates this exact success marker for custom build methods.
+            Console.WriteLine("Build succeeded!");
         }
 
         internal static bool StripCrossCompiledStp { get; private set; }

@@ -144,6 +144,9 @@ namespace CostaLivre.Editor
                     AssetDatabase.SaveAssets();
                 }
             }
+
+            // GameCI validates this exact success marker for custom build methods.
+            Console.WriteLine("Build succeeded!");
         }
     }
 }

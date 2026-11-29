@@ -483,11 +483,12 @@ namespace CostaLivre
             livingWorld.BindCallbacks(
                 drop =>
                 {
-                    if (!session.Online)
-                        jobs.Account.cash += drop;
-                    else
+                    if (session.Online)
                         session.Request("cash_pickup", drop);
+                    else if (!jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Reward, drop))
+                        return false;
                     ShowWorldNotice(L($"+${drop} intimidated", $"+${drop} intimidação"));
+                    return true;
                 },
                 () => StartPursuit(0.20f, combat: true));
             jobs.AttachDoors(city.HouseDoors);

@@ -84,7 +84,7 @@ namespace CostaLivre
             eventProp.SetActive(false);
         }
 
-        internal void BindCallbacks(System.Action<int> onCashDropped, System.Action onPoliceCalled)
+        internal void BindCallbacks(System.Func<int, bool> onCashDropped, System.Action onPoliceCalled)
         {
             for (int i = 0; i < citizens.Length; i++)
             {

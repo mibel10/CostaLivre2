@@ -34,7 +34,7 @@ namespace CostaLivre
         internal CapsuleCollider Hitbox;
         internal Action<int, Vector3, Vector3> ExternalHitHandler;
         internal Action OnDied;
-        internal Action<int> OnCashDropped;
+        internal Func<int, bool> OnCashDropped;
         internal Action OnPoliceCalled;
 
         internal bool Alive => Health > 0f && !dead;
@@ -57,6 +57,8 @@ namespace CostaLivre
         private float launchTimer;
         private float recoverTimer;
         private bool cashLooted;
+        private int cashDrop;
+        private float nextCashDropAt;
         private float lastThreatenTime = -10f;
         private float callTriggeredCooldown;
         private float nextBloodAt;
@@ -122,6 +124,8 @@ namespace CostaLivre
             launchTimer = 0f;
             recoverTimer = 0f;
             cashLooted = false;
+            cashDrop = 0;
+            nextCashDropAt = 0f;
             Intimidation = 0f;
             PoliceCallProgress = 0f;
             Surrender = SurrenderState.None;
@@ -203,11 +207,12 @@ namespace CostaLivre
             if (Intimidation >= 0.85f)
             {
                 Surrender = SurrenderState.Kneeling;
-                if (CanDropCash && !cashLooted && aimingDirectly)
+                if (CanDropCash && !cashLooted && aimingDirectly && OnCashDropped != null && Time.time >= nextCashDropAt)
                 {
-                    cashLooted = true;
-                    int drop = UnityEngine.Random.Range(45, 185);
-                    OnCashDropped?.Invoke(drop);
+                    nextCashDropAt = Time.time + 1f;
+                    if (cashDrop == 0)
+                        cashDrop = UnityEngine.Random.Range(45, 185);
+                    cashLooted = OnCashDropped(cashDrop);
                 }
             }
             else if (Intimidation >= 0.35f)

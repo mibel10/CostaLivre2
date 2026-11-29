@@ -9,6 +9,9 @@ namespace CostaLivre
     {
         private GameObject chaosCourse;
         private GameObject chaosRing;
+        private GameObject chaosFlagField;
+        private Transform chaosFlag;
+        private int displayedFlagOwner = -1;
         private GameObject[] chaosGates;
         private int shownChaosGate = -1;
         private float nextChaosDrive;
@@ -18,12 +21,26 @@ namespace CostaLivre
         private void SetChaosCourse(bool visible)
         {
             if (visible && chaosCourse == null)
-                chaosCourse = CostaChaosCourse.Build(harbor, transform, out chaosGates, out chaosRing);
+                chaosCourse = CostaChaosCourse.Build(harbor, transform, out chaosGates, out chaosRing, out chaosFlagField, out chaosFlag);
             if (chaosCourse != null && chaosCourse.activeSelf != visible)
                 chaosCourse.SetActive(visible);
             bool arena = visible && session?.Chaos?.challenge == CostaChaosChallenge.Arena;
             if (chaosRing != null && chaosRing.activeSelf != arena)
                 chaosRing.SetActive(arena);
+            bool flag = visible && session?.Chaos?.challenge == CostaChaosChallenge.Flag;
+            if (chaosFlagField != null && chaosFlagField.activeSelf != flag)
+                chaosFlagField.SetActive(flag);
+            if (!flag)
+            {
+                displayedFlagOwner = -1;
+                return;
+            }
+            var state = session.Chaos;
+            Vector3 position = state.flagPoint + Vector3.up * (state.flagOwner == 0 ? 0 : .95f);
+            float blend = displayedFlagOwner != state.flagOwner || (chaosFlag.position - position).sqrMagnitude > 36f
+                ? 1f : 1f - Mathf.Exp(-Time.unscaledDeltaTime * 21f);
+            chaosFlag.position = Vector3.Lerp(chaosFlag.position, position, blend);
+            displayedFlagOwner = state.flagOwner;
         }
 
         private void ReadGameplayLook(bool recapturing)
@@ -136,6 +153,9 @@ namespace CostaLivre
         {
             var state = session.Chaos;
             var score = LocalChaosScore();
+            bool flag = state.challenge == CostaChaosChallenge.Flag;
+            if (flag && state.phase == CostaChaosPhase.Playing && Event.current.type == EventType.Repaint)
+                DrawChaosTeamMarkers(state);
             Rect safe = Screen.safeArea;
             float width = Mathf.Min(440f, safe.width - 16f);
             float x = safe.center.x - width * .5f;
@@ -148,15 +168,20 @@ namespace CostaLivre
             string status = state.phase switch
             {
                 CostaChaosPhase.Voting => L($"Vote in Multiplayer · {state.voteSeconds}s", $"Vote em Multiplayer · {state.voteSeconds}s"),
-                CostaChaosPhase.Waiting => arena ? L("Waiting for two drivers", "Aguardando dois pilotos")
+                CostaChaosPhase.Waiting => arena || flag ? L("Waiting for two drivers", "Aguardando dois pilotos")
                     : L("Waiting for drivers", "Aguardando pilotos"),
                 CostaChaosPhase.Countdown => L($"Start in {state.phaseSeconds}s", $"Largada em {state.phaseSeconds}s"),
+                CostaChaosPhase.Playing when flag => $"{CostaChaosCourse.TeamName(0)} {state.teamScores[0]} · {state.phaseSeconds}s · " +
+                    $"{state.teamScores[1]} {CostaChaosCourse.TeamName(1)}",
                 CostaChaosPhase.Playing when score == null => L("Spectating until next round", "Aguardando a próxima rodada"),
                 CostaChaosPhase.Playing when score.eliminated => L("Eliminated · Spectating", "Eliminado · Assistindo"),
                 CostaChaosPhase.Playing when arena => L($"{state.remaining} cars in the ring · {state.phaseSeconds}s",
                     $"{state.remaining} carros na arena · {state.phaseSeconds}s"),
                 CostaChaosPhase.Playing when score.place > 0 => L($"Finished · #{score.place}", $"Chegada · #{score.place}"),
                 CostaChaosPhase.Playing => $"Checkpoint {score.progress + 1}/{CostaChaosCourse.Checkpoints.Length} · {state.phaseSeconds}s",
+                CostaChaosPhase.Results when flag => state.winnerTeam is 0 or 1
+                    ? L($"Winner · {CostaChaosCourse.TeamName(state.winnerTeam)}", $"Vencedor · {CostaChaosCourse.TeamName(state.winnerTeam)}")
+                    : L("Draw", "Empate"),
                 _ => string.IsNullOrEmpty(state.winner) ? L("Time is up", "Tempo esgotado")
                     : L($"Winner · {state.winner}", $"Vencedor · {state.winner}")
             };
@@ -172,11 +197,48 @@ namespace CostaLivre
             string speed = car != null ? $" · {car.Speed * 3.6f:0} km/h" : "";
             GUI.Label(new Rect(x, y + 50, width, 24), rule + speed, chaosHeading);
 
-            if (state.phase == CostaChaosPhase.Results)
+            if (flag && state.phase == CostaChaosPhase.Results)
+                GUI.Box(new Rect(x, y + 85f, width, 24f), $"{CostaChaosCourse.TeamName(0)} {state.teamScores[0]} · " +
+                    $"{state.teamScores[1]} {CostaChaosCourse.TeamName(1)}");
+            else if (state.phase == CostaChaosPhase.Results)
                 DrawChaosPlacements(state, x, y + 85f, width);
-            else if (!arena && state.phase == CostaChaosPhase.Playing && score != null && score.place == 0 &&
+            else if (flag && state.phase == CostaChaosPhase.Playing && score != null)
+            {
+                bool carrying = state.flagOwner == session.Local.id;
+                string team = CostaChaosCourse.TeamName(score.team);
+                string objective = carrying ? L("Return to your base", "Leve a bandeira à sua base")
+                    : state.flagOwner == 0 ? L("Pick up the flag", "Pegue a bandeira") : L("Track the flag", "Siga a bandeira");
+                GUI.Box(new Rect(x, y + 85f, width, 24f), $"{team} · {objective}");
+                DrawChaosWaypoint(carrying ? CostaChaosCourse.FlagBase(score.team) : state.flagPoint, safe);
+            }
+            else if (flag && state.phase == CostaChaosPhase.Playing)
+                GUI.Box(new Rect(x, y + 85f, width, 24f), L("Spectating until next round", "Assistindo até a próxima rodada"));
+            else if (!arena && !flag && state.phase == CostaChaosPhase.Playing && score != null && score.place == 0 &&
                 score.progress < CostaChaosCourse.Checkpoints.Length)
                 DrawChaosWaypoint(CostaChaosCourse.Checkpoints[score.progress], safe);
+        }
+
+        private void DrawChaosTeamMarkers(CostaSession.ChaosView view)
+        {
+            Color previous = GUI.color;
+            foreach (CostaSession.Avatar avatar in session.Players)
+            {
+                if (avatar.id == session.Local.id || avatar.vehicle < 0 || !session.CarRelevant(avatar.vehicle))
+                    continue;
+                foreach (var entry in view.scores)
+                {
+                    if (entry.id != avatar.id)
+                        continue;
+                    Vector3 point = followCamera.WorldToScreenPoint(cars[avatar.vehicle].Root.position + Vector3.up * 2.25f);
+                    if (point.z > 0 && point.x > 0 && point.x < Screen.width && point.y > 0 && point.y < Screen.height)
+                    {
+                        GUI.color = CostaChaosCourse.TeamColor(entry.team);
+                        GUI.DrawTexture(new Rect(point.x - 8f, Screen.height - point.y - 3f, 16f, 6f), Texture2D.whiteTexture);
+                    }
+                    break;
+                }
+            }
+            GUI.color = previous;
         }
 
         private static void DrawChaosPlacements(CostaSession.ChaosView state, float x, float y, float width)

@@ -9,6 +9,8 @@ namespace CostaLivre
         internal const float HalfLength = 57f;
         internal const float CheckpointRadius = 6f;
         internal const float RingRadius = 18f;
+        internal const float BaseRadius = 4.5f;
+        private static readonly Color[] BaseColors = { new(.21f, .57f, .88f), new(.91f, .43f, .24f) };
 
         internal static readonly Vector3[] Checkpoints =
         {
@@ -53,6 +55,16 @@ namespace CostaLivre
             return offset.x * offset.x + offset.z * offset.z <= radius * radius;
         }
 
+        internal static Vector3 FlagBase(int team) => Origin + Vector3.right * (team == 0 ? -30f : 30f);
+
+        internal static Vector3 FlagGrid(int team, int slot) =>
+            FlagBase(team) + new Vector3(team == 0 ? 5.5f : -5.5f, 0, (slot - 3.5f) * 5.7f);
+
+        internal static string TeamName(int team) => team == 0
+            ? CostaText.L("Blue", "Azul") : CostaText.L("Orange", "Laranja");
+
+        internal static Color TeamColor(int team) => BaseColors[team];
+
         internal static bool Contains(Vector3 point) =>
             Mathf.Abs(point.x - Origin.x) <= HalfWidth + 2f && Mathf.Abs(point.z - Origin.z) <= HalfLength + 2f;
 
@@ -65,7 +77,8 @@ namespace CostaLivre
             return (previous + travel * t - target).sqrMagnitude <= CheckpointRadius * CheckpointRadius;
         }
 
-        internal static GameObject Build(HarborBlockout art, Transform parent, out GameObject[] gates, out GameObject ring)
+        internal static GameObject Build(HarborBlockout art, Transform parent, out GameObject[] gates,
+            out GameObject ring, out GameObject flagField, out Transform flag)
         {
             var root = new GameObject("Costa Livre · pista do caos");
             root.transform.SetParent(parent, false);
@@ -96,6 +109,21 @@ namespace CostaLivre
             art.Part(ring.transform, PrimitiveType.Cylinder, "Arena launch zone", Vector3.up * .031f,
                 new(8.5f, .014f, 8.5f), new Color(.66f, .76f, .52f));
             ring.SetActive(false);
+            flagField = new GameObject("Flag bases");
+            flagField.transform.SetParent(root.transform, false);
+            for (int team = 0; team < 2; team++)
+            {
+                Vector3 point = FlagBase(team) - Origin;
+                art.Part(flagField.transform, PrimitiveType.Cylinder, "Flag delivery zone", point + Vector3.up * .021f,
+                    new(BaseRadius * 2f, .016f, BaseRadius * 2f), BaseColors[team]);
+            }
+            var pole = new GameObject("Neutral flag");
+            flag = pole.transform;
+            flag.SetParent(flagField.transform, false);
+            art.Part(flag, PrimitiveType.Cube, "Flag pole", Vector3.up * .95f, new(.10f, 1.9f, .10f), paint);
+            art.Part(flag, PrimitiveType.Cube, "Flag", new(.48f, 1.63f, 0), new(.90f, .53f, .065f),
+                new Color(.97f, .85f, .23f));
+            flagField.SetActive(false);
             gates = new GameObject[Checkpoints.Length];
             for (int i = 0; i < Checkpoints.Length; i++)
             {

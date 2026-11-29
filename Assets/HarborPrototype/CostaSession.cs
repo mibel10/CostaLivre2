@@ -15,7 +15,7 @@ namespace CostaLivre
     {
         internal const int DefaultPort = 7777;
         internal const int MaxPlayers = 16;
-        private const int Protocol = 18;
+        private const int Protocol = 19;
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
@@ -271,6 +271,7 @@ namespace CostaLivre
             internal bool ChaosEntered;
             internal bool ChaosCompeting;
             internal int ChaosCar = -1, ChaosPedals;
+            internal int ChaosTeamSlot;
             internal float ChaosDriveAt;
             internal Vector2 ChaosDrive;
             internal Vector3 ChaosPush;
@@ -887,7 +888,7 @@ namespace CostaLivre
                 if (peer.Wire.Closed || now - peer.LastPacket > 10f)
                 {
                     LeaveFootball(peer, now);
-                    LeaveChaosRound(peer);
+                    LeaveChaosRound(peer, now);
                     ReleaseVehicle(peer);
                     if (interiors != null && peer.Ready && peer.Pose.lift >= 0)
                         peer.Pose.pos = interiors.Landing(peer.Pose.lift,peer.Pose.pos);

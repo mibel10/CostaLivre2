@@ -20,6 +20,10 @@ namespace CostaLivre
             public int round, phaseSeconds;
             public CostaChaosChallenge challenge;
             public int remaining;
+            public int[] teamScores = new int[2];
+            public int flagOwner;
+            public int winnerTeam = -1;
+            public Vector3 flagPoint = CostaChaosCourse.Origin;
             public string winner;
             public ChaosScore[] scores = Array.Empty<ChaosScore>();
         }
@@ -161,9 +165,10 @@ namespace CostaLivre
         {
             receivedChaos = state != null && state.mode is CostaChaosMode.Free or CostaChaosMode.Rounds &&
                 (int)state.rule is >= 0 and <= 3 && state.votes?.Length == 3 &&
-                state.challenge is CostaChaosChallenge.Race or CostaChaosChallenge.Arena &&
+                state.challenge is CostaChaosChallenge.Race or CostaChaosChallenge.Arena or CostaChaosChallenge.Flag &&
+                state.teamScores?.Length == 2 && Finite(state.flagPoint.x) && Finite(state.flagPoint.y) && Finite(state.flagPoint.z) &&
                 (int)state.phase is >= 0 and <= 4 && state.scores != null && state.scores.Length <= MaxPlayers &&
-                !Array.Exists(state.scores, score => score == null || score.progress < 0 ||
+                !Array.Exists(state.scores, score => score == null || score.team is < 0 or > 1 || score.progress < 0 ||
                     score.progress > CostaChaosCourse.Checkpoints.Length) ? state : null;
         }
 
@@ -173,6 +178,7 @@ namespace CostaLivre
             chaosVoteUntil = 0;
             chaosPhaseUntil = 0;
             chaosFinishCount = 0;
+            nextFlagPickup = 0;
             chaosScores.Clear();
             migrationChaosMode = CostaChaosMode.Normal;
             migrationChaosRule = CostaChaosRule.None;

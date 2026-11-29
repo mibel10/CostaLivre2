@@ -30,6 +30,7 @@ namespace CostaLivre
         private readonly Vector3 frontRest, rearRest;
         private float speed;
         private float slip;
+        private float steeringInput;
         private float chassisPitch, chassisRoll;
         private float frontDamage, rearDamage;
         private float nextGroundSample;
@@ -313,7 +314,7 @@ namespace CostaLivre
             collision.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         }
 
-        internal void StopForBoarding() => speed = 0;
+        internal void StopForBoarding() => speed = slip = steeringInput = 0;
 
         internal float TopSpeed => topSpeed * CostaBuildTuning.Gearbox(appliedBuild);
         internal float Acceleration => engine * CostaBuildTuning.Engine(appliedBuild);
@@ -382,7 +383,7 @@ namespace CostaLivre
 
         internal void Reset()
         {
-            speed = slip = chassisPitch = chassisRoll = 0;
+            speed = slip = steeringInput = chassisPitch = chassisRoll = 0;
             ResetCombat();
             SetDamage(Vector2.zero);
             System.Array.Clear(springTravel, 0, springTravel.Length);
@@ -483,12 +484,20 @@ namespace CostaLivre
             float effectiveTop = TopSpeed * CombatTopSpeedFactor;
             float top = boosting ? effectiveTop * 1.32f : effectiveTop;
             float target = braking ? 0 : input.y >= 0 ? top * input.y : ReverseSpeed * input.y;
+            bool changingDirection = target * speed < 0 && Speed > .045f;
+            if (changingDirection)
+                target = 0;
             float accelBase = boosting ? Acceleration * 1.48f : Acceleration;
-            float acceleration = braking || Mathf.Sign(target) != Mathf.Sign(speed) ? BrakePower * effectiveGrip
+            float acceleration = braking || changingDirection ? BrakePower * effectiveGrip
                 : Mathf.Abs(input.y) > 0.03f ? accelBase * Mathf.Lerp(.64f, 1, effectiveGrip) : 4.4f;
             speed = Mathf.MoveTowards(speed, target, acceleration * dt);
             float y = Root.eulerAngles.y;
-            float steer = input.x * Mathf.Sign(speed) * Mathf.Lerp(92, 48, Speed / Mathf.Max(1f, effectiveTop)) * steeringStrength
+            float request = Mathf.Clamp(input.x, -1, 1);
+            float steeringResponse = request * steeringInput < 0 ? 22f : IsBike ? 15f : 12f;
+            steeringInput = Mathf.Lerp(steeringInput, request, 1f - Mathf.Exp(-dt * steeringResponse));
+            float rollingTurn = Mathf.Lerp(.52f, 1f, Mathf.InverseLerp(.04f, 1.2f, Speed));
+            float steer = steeringInput * Mathf.Sign(speed) * rollingTurn
+                * Mathf.Lerp(92, 48, Speed / Mathf.Max(1f, effectiveTop)) * steeringStrength
                 + CombatSteerDrift * Mathf.Clamp01(Speed / 6f);
             float cornerLoad = Mathf.Abs(steer) * Speed * Mathf.Deg2Rad;
             float available = Mathf.Lerp(3.1f, IsBike ? 10.5f : 8.2f, effectiveGrip) * (braking ? .69f : 1);

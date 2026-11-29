@@ -21,6 +21,8 @@ namespace CostaLivre
 
         internal bool Active => vehicle != null;
         internal bool Entering => entering;
+        internal CostaVehicle Vehicle => vehicle;
+        internal float Progress => previousProgress;
 
         internal void Begin(CostaVehicle target, bool enter, int doorSide, Vector3 transitionStart,
             Vector3 stand, Vector3 vehicleCenter, float yaw, float secondsLeft)

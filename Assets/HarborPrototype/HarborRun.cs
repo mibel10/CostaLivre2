@@ -1262,6 +1262,9 @@ namespace CostaLivre
 
         private bool Pressed(InputAction action, TouchControl control) => action.WasPressedThisFrame() || touch.Pressed(control);
         private bool Held(InputAction action, TouchControl control) => action.IsPressed() || touch.Down(control);
+        private bool CanUseDrivingControls => car != null && (!session.Online || session.Local?.seatIndex == 0);
+        private bool TouchNitro => CanUseDrivingControls && (car.HasNitro || session.ChaosRule == CostaChaosRule.InfiniteNitro);
+        private bool TouchVehicleHop => CanUseDrivingControls && session.ChaosRule == CostaChaosRule.BouncyCars;
         private Vector2 MovementInput() => touch.Down(TouchControl.Move) ? touch.Move : move.ReadValue<Vector2>();
 
         private void ApplyWorldHour()
@@ -1363,7 +1366,8 @@ namespace CostaLivre
                 UpdateInteriors();
             }
             touch.Update(!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay,
-                car != null, worldReady && !session.Online && (state == RunState.Caught || state == RunState.Delivered));
+                car != null, worldReady && !session.Online && (state == RunState.Caught || state == RunState.Delivered),
+                TouchNitro, TouchVehicleHop);
             if (inMenu || overlay != FieldOverlay.None)
                 CostaUi.Update(menu.CapturingKey, confirmTouchOnRelease: inMenu);
             if (pausedForFocus)
@@ -1640,7 +1644,7 @@ namespace CostaLivre
             }
             if (interaction && car != null && !session.Online && TryWorldInteraction())
                 interaction = false;
-            bool vehiclePressed = Pressed(vehicleKey, TouchControl.Use);
+            bool vehiclePressed = vehicleKey.WasPressedThisFrame();
             if ((vehiclePressed || (CostaTouch.Available && interaction)) && TryUseVehicle())
                 interaction = false;
             if (interaction && car == null && grounded && !UsingContractObjective()
@@ -3498,7 +3502,8 @@ namespace CostaLivre
             if (inMenu || overlay != FieldOverlay.None)
                 CostaUi.DrawPointer();
             else if (CostaTouch.Available && minigames?.BlocksWorld != true && !deathScreen.BlocksGameplay)
-                touch.Draw(car != null, state == RunState.Caught || state == RunState.Delivered);
+                touch.Draw(car != null, !session.Online && (state == RunState.Caught || state == RunState.Delivered),
+                    TouchNitro, TouchVehicleHop);
         }
 
         private void ReloadScene() => SceneManager.LoadSceneAsync(gameObject.scene.buildIndex);
@@ -3677,6 +3682,7 @@ namespace CostaLivre
             else if (notice.Length == 0 && car != null && car.HasNitro)
                 notice = car.NitroActive
                     ? L($"NITRO BOOST · {car.NitroCharge:P0}", $"NITRO ATIVO · {car.NitroCharge:P0}")
+                    : CostaTouch.Available ? L($"Nitro ready ({car.NitroCharge:P0}) · Hold ≫", $"Nitro pronto ({car.NitroCharge:P0}) · Segure ≫")
                     : L($"Nitro ready ({car.NitroCharge:P0}) · Hold Shift", $"Nitro pronto ({car.NitroCharge:P0}) · Segure Shift");
             cityMap.PoliceSearchCenter = !session.Online && pursuit && policeSystem != null && !policeSystem.PlayerSpotted
                 ? policeSystem.LastKnownPosition : null;

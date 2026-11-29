@@ -99,7 +99,7 @@ namespace CostaLivre
             Move = Look = stickOffset = Vector2.zero;
         }
 
-        internal void Update(bool gameplay, bool driving, bool retry)
+        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false)
         {
             if (!Available || !gameplay)
             {
@@ -130,7 +130,7 @@ namespace CostaLivre
                 {
                     for (int i = sizes.Length - 1; i >= 0; i--)
                     {
-                        if (fingers[i] < 0 && Visible(i, driving, retry) && Bounds(i).Contains(p))
+                        if (fingers[i] < 0 && Visible(i, driving, retry, nitro, hop) && Bounds(i).Contains(p))
                         {
                             button = i;
                             fingers[i] = id;
@@ -141,7 +141,7 @@ namespace CostaLivre
                     if (button < 0 && lookFinger < 0 && p.x > Screen.width * .33f && !retry)
                         lookFinger = id;
                 }
-                if (button >= 0 && Visible(button, driving, retry))
+                if (button >= 0 && Visible(button, driving, retry, nitro, hop))
                 {
                     down[button] = true;
                     if (button == (int)Control.Move)
@@ -167,7 +167,7 @@ namespace CostaLivre
                 lookFinger = -1;
         }
 
-        private static bool Visible(int index, bool driving, bool retry)
+        private static bool Visible(int index, bool driving, bool retry, bool nitro = true, bool hop = true)
         {
             Control control = (Control)index;
             if (retry)
@@ -178,7 +178,8 @@ namespace CostaLivre
                 return true;
             return control == Control.Move || control == Control.Jump || control == Control.Use
                 || control == Control.Menu || control == Control.Map || control == Control.Bag
-                || control == Control.Fire || control == Control.Aim;
+                || control == Control.Fire || control == Control.Aim
+                || nitro && control == Control.Sprint || hop && control == Control.Roll;
         }
 
         private Rect Bounds(int i) => Bounds(i, sizes[i]);
@@ -195,12 +196,12 @@ namespace CostaLivre
         internal static Vector2 ScreenPoint(Vector2 p) => new(p.x, Screen.height - p.y);
         private static string Title(int i) => L(English[i], PortugueseNames[i]);
 
-        internal void Draw(bool driving, bool retry)
+        internal void Draw(bool driving, bool retry, bool nitro = false, bool hop = false)
         {
             if (Event.current.type != EventType.Repaint)
                 return;
             for (int i = 0; i < sizes.Length; i++)
-                if (Visible(i, driving, retry))
+                if (Visible(i, driving, retry, nitro, hop))
                     DrawButton(i, down[i], driving, false);
         }
 

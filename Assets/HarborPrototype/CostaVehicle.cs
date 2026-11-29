@@ -318,6 +318,35 @@ namespace CostaLivre
         internal bool OwnsCollider(Collider collider) => collider == body;
         internal Vector3 NearestBodyPoint(Vector3 point) => body.ClosestPoint(point);
 
+        internal bool SweepsPedestrian(Vector3 from, Vector3 to, Quaternion facing, Vector3 feet, float height, float radius)
+        {
+            Vector3 travel = to - from;
+            Vector3 planar = new(travel.x, 0f, travel.z);
+            if (planar.sqrMagnitude < .000004f || Vector3.Dot(feet - from, planar) <= 0f)
+                return false;
+
+            Quaternion inverse = Quaternion.Inverse(facing);
+            Vector3 start = inverse * (feet - from) - body.center;
+            Vector3 localTravel = inverse * travel;
+            Vector3 half = body.size * .5f;
+            if (Mathf.Abs(start.x) > half.x + radius + Mathf.Abs(localTravel.x) ||
+                Mathf.Abs(start.z) > half.z + radius + Mathf.Abs(localTravel.z))
+                return false;
+
+            // Sample the swept box against the upright player capsule, including its rounded sides.
+            int steps = Mathf.Max(1, Mathf.CeilToInt(travel.magnitude / (radius * .5f)));
+            for (int step = 0; step <= steps; step++)
+            {
+                Vector3 foot = start - localTravel * (step / (float)steps);
+                float x = Mathf.Max(0f, Mathf.Abs(foot.x) - half.x);
+                float y = Mathf.Max(0f, Mathf.Max(foot.y + radius - half.y, -half.y - (foot.y + height - radius)));
+                float z = Mathf.Max(0f, Mathf.Abs(foot.z) - half.z);
+                if (x * x + y * y + z * z < radius * radius)
+                    return true;
+            }
+            return false;
+        }
+
         internal bool SetAuthoritativePose(Vector3 position, float yaw)
         {
             Transform collision = body.transform;

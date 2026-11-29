@@ -269,7 +269,7 @@ namespace CostaLivre
             internal bool SprintExhausted;
             internal float TravelSlack = 1.6f;
             internal int ViolationStreak;
-            internal float KnockbackGraceUntil;
+            internal float NextVehicleImpact;
             internal float HeldUntil;
             internal float DoorUntil;
             internal float HeatUntil;
@@ -1095,10 +1095,12 @@ namespace CostaLivre
                 Quaternion rotation = Quaternion.Euler(0, vehicle.yaw, 0);
                 Vector3 direction = rotation * Vector3.forward * Mathf.Sign(vehicle.speed);
                 float travel = Mathf.Abs(vehicle.speed) * delta;
-                float safeTravel = sceneVehicles[i].SimulatedTravel(vehicle.pos, rotation, direction, travel);
+                Vector3 previous = vehicle.pos;
+                float safeTravel = sceneVehicles[i].SimulatedTravel(previous, rotation, direction, travel);
                 vehicle.pos += direction * safeTravel;
                 if (sceneVehicles[i].SetAuthoritativePose(vehicle.pos, vehicle.yaw))
                     Physics.SyncTransforms();
+                ResolvePedestrianImpacts(sceneVehicles[i], previous, vehicle, Mathf.Abs(vehicle.speed), now);
                 vehicle.lean = Mathf.MoveTowards(vehicle.lean, 0, 80 * delta);
                 if (safeTravel + .045f < travel)
                     DamageCar(vehicle, vehicle.speed);
@@ -1702,9 +1704,8 @@ namespace CostaLivre
                 }
                 speed = Mathf.Max(speed, traversalSpeed);
                 float slack = Mathf.Min(1.6f, peer.TravelSlack + elapsed * speed - planar);
-                bool knockbackGrace = now < peer.KnockbackGraceUntil;
-                if (!knockbackGrace && (slack < 0 || traversalSpeed == 0 && (!ValidFootHeight(peer, pose.pos, now, elapsed)
-                    || moving && MovementBlocked(avatar, pose, movement / distance, distance))))
+                if (slack < 0 || traversalSpeed == 0 && (!ValidFootHeight(peer, pose.pos, now, elapsed)
+                    || moving && MovementBlocked(avatar, pose, movement / distance, distance)))
                 {
                     if (distance > 8f || ++peer.ViolationStreak >= 3)
                         CorrectPose(peer, now);
@@ -1830,12 +1831,15 @@ namespace CostaLivre
                     if (sceneVehicles[avatar.vehicle].SimulatedTravel(acceptedPoint, facing, approach, reach) + .025f < reach)
                         DamageCar(car, oldSpeed);
                 }
+                Vector3 previousCarPosition = car.pos;
                 car.pos = acceptedPoint;
                 if (HostChaosRule != CostaChaosRule.BouncyCars)
                     car.pos.y = 0;
                 car.yaw = avatar.yaw;
                 if (sceneVehicles[avatar.vehicle].SetAuthoritativePose(car.pos, car.yaw))
                     Physics.SyncTransforms();
+                ResolvePedestrianImpacts(sceneVehicles[avatar.vehicle], previousCarPosition, car,
+                    Mathf.Max(Mathf.Abs(oldSpeed), Mathf.Abs(acceptedSpeed)), now);
                 car.speed = acceptedSpeed;
                 car.lean = sceneVehicles[avatar.vehicle].IsBike && Finite(pose.bikeLean)
                     ? Mathf.Clamp(pose.bikeLean, -24, 24) : 0;
@@ -1849,6 +1853,40 @@ namespace CostaLivre
             if (avatar.parkourRace > 0)
                 AdvanceParkourRace(peer, previous, previousAt, now, supported);
             return true;
+        }
+
+        private void ResolvePedestrianImpacts(CostaVehicle sceneVehicle, Vector3 previous, Vehicle car, float speed, float now)
+        {
+            if (speed < 4f || car.wrecked)
+                return;
+            Vector3 direction = CostaParkour.Planar(car.pos - previous);
+            if (direction == Vector3.zero)
+                return;
+
+            Quaternion heading = Quaternion.Euler(0f, car.yaw, 0f);
+            foreach (Peer peer in peers)
+            {
+                if (!peer.Ready || peer.Football != null || now < peer.NextVehicleImpact || now < peer.RespawnProtection)
+                    continue;
+                Avatar body = peer.Pose;
+                if (!body.playing || body.vehicle >= 0 || body.seat >= 0 || body.lift >= 0 || now < peer.DoorUntil || now < peer.HeldUntil)
+                    continue;
+                float height = body.rollPose >= 0f ? 1f : body.crouched ? 1.16f : 1.8f;
+                if (!sceneVehicle.SweepsPedestrian(previous, car.pos, heading, body.pos, height, .30f))
+                    continue;
+
+                peer.NextVehicleImpact = now + 1.25f;
+                Vector3 pushed = body.pos + direction * Mathf.Clamp(speed * .08f, .45f, 1.7f);
+                if (CostaParkour.Fits(pushed) && CostaParkour.Sweep(body.pos, pushed))
+                {
+                    body.pos = pushed;
+                    peer.LastPose = now;
+                    ResetMotion(peer);
+                    body.revision++;
+                }
+                BeginGesture(peer, HarborCharacter.Gesture.Impact, now, previous);
+                body.impactStrength = Mathf.InverseLerp(4f, 26f, speed);
+            }
         }
 
         private static void DamageCar(Vehicle car, float speed)

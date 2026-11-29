@@ -1581,7 +1581,7 @@ namespace CostaLivre
             if (!session.Online)
             {
                 robberies.Refresh();
-                pendingVehicleSync = CoastIdleVehicles(defer: car != null && !interaction);
+                pendingVehicleSync = CoastIdleVehicles(defer: car != null && !interaction, checkPedestrians: true);
                 for (int i = 0; i < cars.Length; i++)
                 {
                     if (cars[i].TickCombat(Time.deltaTime, effects, out bool exploded) && exploded)
@@ -1794,20 +1794,6 @@ namespace CostaLivre
             aimingPose = aiming;
             UpdateThreaten(aiming);
             MovePlayer(aiming);
-            if (car == null && knockbackTimer <= 0f && cars != null)
-            {
-                Vector3 pPos = player.transform.position;
-                for (int i = 0; i < cars.Length; i++)
-                {
-                    if (cars[i] != null && cars[i].Speed >= 4.0f && (cars[i].Root.position - pPos).sqrMagnitude < 4.5f)
-                    {
-                        Vector3 launch = cars[i].Root.forward * cars[i].Speed * 1.1f
-                            + Vector3.up * Mathf.Clamp(cars[i].Speed * 0.45f, 4f, 9f);
-                        LaunchPlayer(launch, Mathf.RoundToInt(cars[i].Speed * 2.5f));
-                        break;
-                    }
-                }
-            }
             PositionCamera(aiming && rollClock <= 0);
             if (!deathScreen.BlocksGameplay)
                 UpdateSoloParkour();
@@ -1944,7 +1930,7 @@ namespace CostaLivre
             return true;
         }
 
-        private bool CoastIdleVehicles(bool defer = false)
+        private bool CoastIdleVehicles(bool defer = false, bool checkPedestrians = false)
         {
             bool moved = false;
             foreach (CostaVehicle vehicle in cars)
@@ -1953,9 +1939,17 @@ namespace CostaLivre
                     continue;
 
                 Vector3 before = vehicle.Root.position;
+                float speed = vehicle.Speed;
                 if (!vehicle.Drive(Vector2.zero, false))
                     continue;
                 moved = true;
+                if (checkPedestrians && car == null && knockbackTimer <= 0f && speed >= 4f && vehicle.SweepsPedestrian(before,
+                        vehicle.Root.position, vehicle.Root.rotation, player.transform.position, player.height, player.radius))
+                {
+                    Vector3 direction = CostaParkour.Planar(vehicle.Root.position - before);
+                    Vector3 launch = direction * speed * 1.1f + Vector3.up * Mathf.Clamp(speed * 0.45f, 4f, 9f);
+                    LaunchPlayer(launch, Mathf.RoundToInt(speed * 2.5f));
+                }
                 if (defer)
                 {
                     // Include both collider extents, the driven car sweep and the idle car displacement.

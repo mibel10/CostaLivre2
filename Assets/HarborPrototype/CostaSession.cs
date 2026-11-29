@@ -15,7 +15,7 @@ namespace CostaLivre
     {
         internal const int DefaultPort = 7777;
         internal const int MaxPlayers = 16;
-        private const int Protocol = 23;
+        private const int Protocol = 24;
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
@@ -176,6 +176,7 @@ namespace CostaLivre
             public int footballSide, footballInviteFrom, footballInvited;
             public ParkourRaceView parkourRace;
             public ChaosView chaos;
+            public CostaSideJobs.View sideJob;
         }
 
         [Serializable]
@@ -226,6 +227,7 @@ namespace CostaLivre
             public CostaFootballMatch.View football;
             public int footballSide, footballInviteFrom, footballInvited;
             public ParkourRaceView parkourRace;
+            public CostaSideJobs.View sideJob;
             public int[] loaded = new int[HarborArsenal.WeaponNames.Length];
             public bool[] reloading = new bool[HarborArsenal.WeaponNames.Length];
         }
@@ -273,6 +275,7 @@ namespace CostaLivre
             internal float HeatUntil;
             internal float NextCrime;
             internal float NextInteriorUse;
+            internal CostaSideJobs SideJob;
             internal float NextChat;
             internal float NextPayroll;
             internal float NextTreatment;
@@ -391,6 +394,7 @@ namespace CostaLivre
         internal Avatar[] Players { get; private set; } = Array.Empty<Avatar>();
         internal Vehicle[] Cars { get; private set; }
         internal Avatar Local { get; private set; }
+        internal CostaSideJobs.View SideJob { get; private set; }
         internal bool[] Sites { get; private set; }
         internal CostaBag Bag { get; } = new();
         internal int Cash { get; private set; }
@@ -715,6 +719,12 @@ namespace CostaLivre
                     noticeUntil = now + 4.2f;
                     continue;
                 }
+                if (frame != null && frame.protocol == Protocol && frame.type == "side_job_notice")
+                {
+                    Notice = CostaSideJobs.FormatNotice((CostaSideJobs.Notice)frame.index, frame.amount, frame.notice);
+                    noticeUntil = now + 4.2f;
+                    continue;
+                }
                 if (frame != null && frame.protocol == Protocol && frame.type == "account")
                 {
                     BankHistory = frame.bankHistory;
@@ -779,6 +789,7 @@ namespace CostaLivre
                 ReadFootball(frame);
                 ReadParkourRace(frame.parkourRace);
                 ReadChaos(frame.chaos);
+                SideJob = frame.sideJob;
 
                 if (!Hosting)
                     presentation = frame;
@@ -1046,6 +1057,7 @@ namespace CostaLivre
             }
             TickInteriors(now, delta);
             TickPayroll(now);
+            TickSideJobs(elapsed);
             TickGetaways(now);
             TickRobberies(now);
 
@@ -1211,6 +1223,7 @@ namespace CostaLivre
                 snapshot.bag = peer.Bag.Amounts;
                 WriteFootball(peer, snapshot, now);
                 WriteParkourRace(peer, snapshot, now);
+                snapshot.sideJob = peer.SideJob?.Current;
                 for (int i = 0; i < snapshot.loaded.Length; i++)
                 {
                     snapshot.loaded[i] = HarborArsenal.ShotRules(i).magazine - peer.UsedRounds[i];
@@ -1265,6 +1278,11 @@ namespace CostaLivre
             }
             if (HostUsesChaosRounds && msg.type is not ("chat" or "outfit"))
                 return;
+            if (msg.type == "side_job_cancel")
+            {
+                peer.SideJob?.Cancel();
+                return;
+            }
             if (msg.type == "equip")
             {
                 if (now >= peer.HeldUntil && now >= peer.DoorUntil && CanEquip(peer, msg.index))
@@ -1327,13 +1345,8 @@ namespace CostaLivre
                         peer.Account.cash += gain;
                     }
                     break;
-                case "side_job_pay":
-                    if (now >= peer.NextInteriorUse && peer.Account != null)
-                    {
-                        peer.NextInteriorUse = now + 8f;
-                        int pay = Mathf.Clamp(msg.index, 1, 2000);
-                        peer.Account.cash += pay;
-                    }
+                case "side_job_start":
+                    StartSideJob(peer);
                     break;
                 case "bank":
                     ReceiveBank(peer,msg);
@@ -2545,6 +2558,7 @@ namespace CostaLivre
             ResetInterest();
             Sites = null;
             Local = null;
+            SideJob = null;
             Bag.Clear();
             FashionOwned = FashionHomes = 0;
             nextIdentity = 0;

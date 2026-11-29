@@ -151,6 +151,49 @@ namespace CostaLivre
         }
 
         private bool Reward(Peer peer, int amount) => amount > 0 && ledger.Apply(peer.Account,CostaLedger.Operation.Reward,amount);
+
+        private void StartSideJob(Peer peer)
+        {
+            var (point, _, taxiDriver, _) = SideJobPosition(peer);
+            if (CostaSideJobs.AtStand(point) == CostaSideJobs.JobType.None)
+                return;
+            peer.SideJob ??= new CostaSideJobs();
+            SendSideJobNotice(peer, peer.SideJob.TryStart(point, taxiDriver), 0);
+        }
+
+        private void TickSideJobs(float elapsed)
+        {
+            foreach (Peer peer in peers)
+            {
+                if (!peer.Ready || peer.SideJob?.Active != true || peer.Football != null)
+                    continue;
+                var (point, inCar, taxiDriver, speed) = SideJobPosition(peer);
+                var (notice, pay) = peer.SideJob.Update(elapsed, point, inCar, taxiDriver, speed, ledger, peer.Account);
+                SendSideJobNotice(peer, notice, pay);
+            }
+        }
+
+        private (Vector3 point, bool inCar, bool taxiDriver, float speed) SideJobPosition(Peer peer)
+        {
+            Avatar avatar = peer.Pose;
+            if (avatar.vehicle < 0)
+                return (avatar.pos, false, false, 0f);
+            Vehicle vehicle = hostCars[avatar.vehicle];
+            bool taxiDriver = vehicle.driver == avatar.id && !vehicle.wrecked && !sceneVehicles[avatar.vehicle].IsBike;
+            return (vehicle.pos, true, taxiDriver, Mathf.Abs(vehicle.speed));
+        }
+
+        private static void SendSideJobNotice(Peer peer, CostaSideJobs.Notice notice, int pay)
+        {
+            if (notice != CostaSideJobs.Notice.None)
+            {
+                peer.Wire.Send(JsonUtility.ToJson(new Frame
+                {
+                    type = "side_job_notice", protocol = Protocol, index = (int)notice,
+                    amount = pay, notice = peer.SideJob.Current.streak
+                }));
+            }
+        }
         private bool Purchase(Peer peer,int amount,int weapon) => ledger.Apply(peer.Account,CostaLedger.Operation.Purchase,amount,weapon:weapon);
 
         internal void DealerRequest(int vehicleIndex, bool bank) =>

@@ -724,7 +724,8 @@ namespace CostaLivre
         private void ShowMenu(bool pause = false)
         {
             deathScreen.Cancel();
-            sideJobs?.Cancel();
+            if (!pause)
+                sideJobs?.Cancel();
             inMenu = true;
             pauseMenu = pause;
             cityTitleVisible = false;
@@ -749,6 +750,7 @@ namespace CostaLivre
             }
             else
             {
+                session.Request("side_job_cancel");
                 car = null;
                 playerModel.gameObject.SetActive(true);
                 arsenal.SetVisible(true);
@@ -1170,6 +1172,7 @@ namespace CostaLivre
             }
 
             CostaSession.Avatar avatar = session.Local;
+            sideJobs?.Present(session.SideJob);
             if (staminaRefill != session.StaminaRefill)
             {
                 staminaRefill = session.StaminaRefill;
@@ -1604,18 +1607,31 @@ namespace CostaLivre
             cargoPack.SetActive(CurrentBag.Count > 0 || state == RunState.Escape
                 || !session.Online && encounter.CarryingLoot);
             cityMap.CheckWaypoint(player.transform.position);
-            sideJobs?.Update(Time.deltaTime, player.transform.position, car != null, car != null && car.IsBike,
-                car?.Speed ?? 0f,
-                pay =>
+            bool taxiDriver = CanUseDrivingControls && !car.IsBike;
+            Vector3 jobPosition = player.transform.position;
+            if (session.Online)
+            {
+                var stand = CostaSideJobs.AtStand(jobPosition);
+                if (interaction && !sideJobs.Active && (stand == CostaSideJobs.JobType.Delivery ||
+                    stand == CostaSideJobs.JobType.Taxi && taxiDriver))
                 {
-                    if (!session.Online)
-                        jobs.Account.cash += pay;
-                    else
-                        session.Request("side_job_pay", pay);
-                },
-                ShowWorldNotice);
-            if (interaction && sideJobs != null && sideJobs.TryInteract(player.transform.position, car != null, car != null && car.IsBike, ShowWorldNotice))
-                interaction = false;
+                    session.Request("side_job_start");
+                    interaction = false;
+                }
+            }
+            else
+            {
+                var (jobNotice, pay) = sideJobs.Update(Time.deltaTime, jobPosition, car != null, taxiDriver,
+                    car?.Speed ?? 0f, jobs.Ledger, jobs.Account);
+                if (jobNotice != CostaSideJobs.Notice.None)
+                    ShowWorldNotice(CostaSideJobs.FormatNotice(jobNotice, pay, sideJobs.Current.streak));
+                if (interaction && sideJobs.TryStart(jobPosition, taxiDriver) is var started && started != CostaSideJobs.Notice.None)
+                {
+                    ShowWorldNotice(CostaSideJobs.FormatNotice(started));
+                    interaction = false;
+                }
+                sideJobs.Present();
+            }
             if (interaction && car == null && !UsingContractObjective())
             {
                 if (IsPolice)
@@ -3830,7 +3846,7 @@ namespace CostaLivre
                     $"{use} Comprar Vila {property + 1:00}  ·  {Money(CostaJobs.Prices[property])}");
             if (sideJobs != null)
             {
-                string sidePrompt = sideJobs.Prompt(player.transform.position, car != null, car != null && car.IsBike, use);
+                string sidePrompt = sideJobs.Prompt(player.transform.position, CanUseDrivingControls && !car.IsBike, use);
                 if (sidePrompt.Length > 0)
                     return sidePrompt;
             }

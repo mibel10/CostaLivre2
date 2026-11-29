@@ -4,12 +4,20 @@ using static CostaLivre.CostaText;
 
 namespace CostaLivre
 {
-    /// <summary>
-    /// Repeatable side jobs: Taxi / App Driver and Fast Deliveries with timers, combo streaks, and multiplayer-safe payouts.
-    /// </summary>
     internal sealed class CostaSideJobs
     {
         internal enum JobType { None, Taxi, Delivery }
+        internal enum Notice { None, TaxiStarted, DeliveryStarted, Boarded, LeftTaxi, TimedOut, Paid, SaveFailed }
+
+        [Serializable]
+        internal sealed class View
+        {
+            public JobType job;
+            public bool boarded, paymentPending;
+            public Vector3 target;
+            public float seconds = -1f;
+            public int streak;
+        }
 
         private static readonly Vector3[] CityStops =
         {
@@ -30,34 +38,32 @@ namespace CostaLivre
 
         private readonly GameObject beacon;
         private readonly GameObject passengerObj;
-        private JobType activeJob;
-        private bool passengerBoarded;
-        private Vector3 targetPoint;
-        private float timeRemaining;
+        private readonly View idle = new();
         private float totalTime;
-        private int streak;
         private int basePay;
+        private int pendingPay;
+        private float payoutRetry;
 
-        internal bool Active => activeJob != JobType.None;
-        internal JobType CurrentType => activeJob;
-        internal Vector3? Destination => Active ? targetPoint : null;
-        internal float Timer => Active && (activeJob == JobType.Delivery || passengerBoarded) ? Mathf.Max(0f, timeRemaining) : -1f;
+        internal View Current { get; private set; }
+        internal bool Active => Current.job != JobType.None;
+        internal Vector3? Destination => Active ? Current.target : null;
+        internal float Timer => Current.paymentPending ? -1f : Current.seconds;
 
-        internal string HudStatus
-        {
-            get
+        internal string HudStatus => Current.paymentPending
+            ? L("Confirming payment…", "Confirmando pagamento…")
+            : Current.job switch
             {
-                if (!Active)
-                    return "";
-                if (activeJob == JobType.Taxi)
-                    return passengerBoarded
-                        ? L($"Taxi · Drop off passenger (x{streak + 1})", $"Táxi · Leve o passageiro (x{streak + 1})")
-                        : L("Taxi · Pick up passenger", "Táxi · Busque o passageiro");
-                return L($"Delivery · Drop package (x{streak + 1})", $"Entrega · Entregue a encomenda (x{streak + 1})");
-            }
-        }
+                JobType.Taxi when Current.boarded =>
+                    L($"Taxi · Drop off passenger (x{Current.streak + 1})", $"Táxi · Leve o passageiro (x{Current.streak + 1})"),
+                JobType.Taxi => L("Taxi · Pick up passenger", "Táxi · Busque o passageiro"),
+                JobType.Delivery =>
+                    L($"Delivery · Drop package (x{Current.streak + 1})", $"Entrega · Entregue a encomenda (x{Current.streak + 1})"),
+                _ => ""
+            };
 
-        internal CostaSideJobs(HarborBlockout art, Transform parent)
+        internal CostaSideJobs() => Current = idle;
+
+        internal CostaSideJobs(HarborBlockout art, Transform parent) : this()
         {
             beacon = art.Part(parent, PrimitiveType.Cylinder, "SideJobBeacon", Vector3.zero,
                 new Vector3(0.75f, 1.4f, 0.75f), new Color(0.20f, 0.88f, 0.56f));
@@ -74,138 +80,174 @@ namespace CostaLivre
             passengerObj.SetActive(false);
         }
 
-        internal string Prompt(Vector3 playerPos, bool inCar, bool isBike, string useKey)
+        internal static JobType AtStand(Vector3 point)
+        {
+            if ((point - TaxiStand).sqrMagnitude < 4.5f * 4.5f)
+                return JobType.Taxi;
+            if ((point - DeliveryHub).sqrMagnitude < 4.5f * 4.5f)
+                return JobType.Delivery;
+            return JobType.None;
+        }
+
+        internal string Prompt(Vector3 point, bool taxiDriver, string useKey)
         {
             if (Active)
                 return "";
-            if ((playerPos - TaxiStand).sqrMagnitude < 4.5f * 4.5f)
-                return inCar && !isBike
-                    ? L($"{useKey} Start Taxi / App ride", $"{useKey} Iniciar Corrida de Táxi")
-                    : L("Enter a car to drive Taxi / App", "Entre em um carro para fazer Táxi / App");
-            if ((playerPos - DeliveryHub).sqrMagnitude < 4.5f * 4.5f)
-                return L($"{useKey} Start Fast Delivery", $"{useKey} Iniciar Entrega Rápida");
-            return "";
+            return AtStand(point) switch
+            {
+                JobType.Taxi when taxiDriver =>
+                    L($"{useKey} Start taxi ride", $"{useKey} Iniciar corrida de táxi"),
+                JobType.Taxi => L("Drive a car to start a taxi ride", "Dirija um carro para iniciar uma corrida"),
+                JobType.Delivery => L($"{useKey} Start Fast Delivery", $"{useKey} Iniciar Entrega Rápida"),
+                _ => ""
+            };
         }
 
-        internal bool TryInteract(Vector3 playerPos, bool inCar, bool isBike, Action<string> onNotice)
+        internal Notice TryStart(Vector3 point, bool taxiDriver)
         {
             if (Active)
-                return false;
-            if ((playerPos - TaxiStand).sqrMagnitude < 4.5f * 4.5f)
-                return StartTaxi(playerPos, inCar, isBike, onNotice);
-            if ((playerPos - DeliveryHub).sqrMagnitude < 4.5f * 4.5f)
-                return StartDelivery(playerPos, onNotice);
-            return false;
-        }
-
-        internal bool StartTaxi(Vector3 playerPos, bool inCar, bool isBike, Action<string> onNotice)
-        {
-            if (!inCar || isBike)
+                return Notice.None;
+            switch (AtStand(point))
             {
-                onNotice?.Invoke(L("You need a 4-wheel car for Taxi / App!", "Você precisa de um carro para fazer Táxi / App!"));
-                return false;
+                case JobType.Taxi when taxiDriver:
+                    Current = new View { job = JobType.Taxi, target = PickStop(point, 28f, 80f) };
+                    return Notice.TaxiStarted;
+                case JobType.Delivery:
+                    Current = new View { job = JobType.Delivery };
+                    SetTimedStop(point);
+                    return Notice.DeliveryStarted;
+                default:
+                    return Notice.None;
             }
-            activeJob = JobType.Taxi;
-            passengerBoarded = false;
-            targetPoint = PickStop(playerPos, 28f, 80f);
-            passengerObj.transform.position = targetPoint + Vector3.up * 0.9f;
-            passengerObj.SetActive(true);
-            beacon.transform.position = targetPoint + Vector3.up * 1.4f;
-            beacon.SetActive(true);
-            onNotice?.Invoke(L("Taxi ride started! Pick up the passenger.", "Corrida iniciada! Busque o passageiro."));
-            return true;
-        }
-
-        internal bool StartDelivery(Vector3 playerPos, Action<string> onNotice)
-        {
-            activeJob = JobType.Delivery;
-            passengerBoarded = false;
-            targetPoint = PickStop(playerPos, 70f, 220f);
-            float dist = Vector3.Distance(playerPos, targetPoint);
-            totalTime = Mathf.Clamp(dist * 0.42f + 18f, 30f, 85f);
-            timeRemaining = totalTime;
-            basePay = Mathf.RoundToInt(Mathf.Clamp(350f + dist * 2.2f, 350f, 750f));
-            passengerObj.SetActive(false);
-            beacon.transform.position = targetPoint + Vector3.up * 1.4f;
-            beacon.SetActive(true);
-            onNotice?.Invoke(L("Fast Delivery! Reach the marker before time runs out.", "Entrega Rápida! Chegue ao ponto antes do tempo acabar."));
-            return true;
         }
 
         internal void Cancel()
         {
-            activeJob = JobType.None;
-            passengerBoarded = false;
-            streak = 0;
-            beacon.SetActive(false);
-            passengerObj.SetActive(false);
+            Current = idle;
+            pendingPay = 0;
+            payoutRetry = 0f;
+            Present();
         }
 
-        internal void Update(float dt, Vector3 playerPos, bool inCar, bool isBike, float speed,
-            Action<int> onPay, Action<string> onNotice)
+        internal void Present(View remote)
+        {
+            Current = remote ?? idle;
+            Present();
+        }
+
+        internal void Present()
+        {
+            if (beacon == null)
+                return;
+            beacon.SetActive(Active);
+            bool showPassenger = Current.job == JobType.Taxi && !Current.boarded;
+            passengerObj.SetActive(showPassenger);
+            if (Active)
+            {
+                beacon.transform.position = Current.target + Vector3.up * 1.4f;
+                beacon.transform.Rotate(Vector3.up, 90f * Time.deltaTime);
+            }
+            if (showPassenger)
+                passengerObj.transform.position = Current.target + Vector3.up * 0.9f;
+        }
+
+        internal (Notice notice, int pay) Update(float dt, Vector3 point, bool inCar, bool taxiDriver, float speed,
+            CostaLedger ledger, CostaLedger.Account account)
         {
             if (!Active)
-                return;
+                return default;
+            if (pendingPay > 0)
+                return Pay(dt, point, ledger, account);
 
-            if (beacon.activeSelf)
-                beacon.transform.Rotate(Vector3.up, 90f * dt);
-
-            if (activeJob == JobType.Taxi)
+            if (Current.job == JobType.Taxi)
             {
-                if (!inCar || isBike)
+                if (!taxiDriver)
                 {
-                    onNotice?.Invoke(L("Left the car — Taxi ride cancelled.", "Saiu do carro — corrida de táxi cancelada."));
                     Cancel();
-                    return;
+                    return (Notice.LeftTaxi, 0);
                 }
-                if (!passengerBoarded)
+
+                if (!Current.boarded)
                 {
-                    if ((playerPos - targetPoint).sqrMagnitude <= 4.2f * 4.2f && speed < 2.2f)
-                    {
-                        passengerBoarded = true;
-                        passengerObj.SetActive(false);
-                        targetPoint = PickStop(playerPos, 85f, 260f);
-                        float dist = Vector3.Distance(playerPos, targetPoint);
-                        totalTime = Mathf.Clamp(dist * 0.40f + 20f, 32f, 95f);
-                        timeRemaining = totalTime;
-                        basePay = Mathf.RoundToInt(Mathf.Clamp(450f + dist * 2.4f, 450f, 980f));
-                        beacon.transform.position = targetPoint + Vector3.up * 1.4f;
-                        onNotice?.Invoke(L("Passenger aboard! Drive to the destination.", "Passageiro embarcou! Siga para o destino."));
-                    }
-                    return;
+                    if ((point - Current.target).sqrMagnitude > 4.2f * 4.2f || speed >= 2.2f)
+                        return default;
+                    Current.boarded = true;
+                    SetTimedStop(point);
+                    return (Notice.Boarded, 0);
                 }
             }
 
-            timeRemaining -= dt;
-            if (timeRemaining <= 0f)
+            Current.seconds = Mathf.Max(0f, Current.seconds - dt);
+            if (Current.seconds <= 0f)
             {
-                onNotice?.Invoke(L("Time's up! Job failed.", "Tempo esgotado! Serviço cancelado."));
                 Cancel();
-                return;
+                return (Notice.TimedOut, 0);
             }
 
-            if ((playerPos - targetPoint).sqrMagnitude <= 4.5f * 4.5f && (!inCar || speed < 4.5f))
-            {
-                int speedBonus = Mathf.RoundToInt(Mathf.Clamp01(timeRemaining / Mathf.Max(1f, totalTime)) * 220f);
-                int streakBonus = Mathf.Min(streak, 5) * 90;
-                int totalPay = basePay + speedBonus + streakBonus;
-                streak++;
-                onPay?.Invoke(totalPay);
-                onNotice?.Invoke(L($"Completed! +${totalPay} (combo x{streak})", $"Concluído! +${totalPay} (combo x{streak})"));
-                if (activeJob == JobType.Taxi)
-                {
-                    passengerBoarded = false;
-                    targetPoint = PickStop(playerPos, 35f, 95f);
-                    passengerObj.transform.position = targetPoint + Vector3.up * 0.9f;
-                    passengerObj.SetActive(true);
-                    beacon.transform.position = targetPoint + Vector3.up * 1.4f;
-                }
-                else
-                {
-                    StartDelivery(playerPos, null);
-                }
-            }
+            if ((point - Current.target).sqrMagnitude > 4.5f * 4.5f || (inCar && speed >= 4.5f))
+                return default;
+
+            int speedBonus = Mathf.RoundToInt(Current.seconds / totalTime * 220f);
+            pendingPay = basePay + speedBonus + Mathf.Min(Current.streak, 5) * 90;
+            return Pay(0f, point, ledger, account);
         }
+
+        private (Notice notice, int pay) Pay(float dt, Vector3 point, CostaLedger ledger, CostaLedger.Account account)
+        {
+            payoutRetry -= dt;
+            if (payoutRetry > 0f || ledger.BankWritePending)
+                return default;
+            if (!ledger.Apply(account, CostaLedger.Operation.Reward, pendingPay))
+            {
+                payoutRetry = 2f;
+                if (Current.paymentPending)
+                    return default;
+                Current.paymentPending = true;
+                return (Notice.SaveFailed, 0);
+            }
+
+            int pay = pendingPay;
+            pendingPay = 0;
+            payoutRetry = 0f;
+            Current.paymentPending = false;
+            Current.streak++;
+            if (Current.job == JobType.Taxi)
+            {
+                Current.boarded = false;
+                Current.target = PickStop(point, 35f, 95f);
+                Current.seconds = -1f;
+            }
+            else
+            {
+                SetTimedStop(point);
+            }
+            return (Notice.Paid, pay);
+        }
+
+        private void SetTimedStop(Vector3 point)
+        {
+            bool taxi = Current.job == JobType.Taxi;
+            Current.target = taxi ? PickStop(point, 85f, 260f) : PickStop(point, 70f, 220f);
+            float distance = Vector3.Distance(point, Current.target);
+            totalTime = taxi ? Mathf.Clamp(distance * 0.40f + 20f, 32f, 95f)
+                : Mathf.Clamp(distance * 0.42f + 18f, 30f, 85f);
+            basePay = taxi ? Mathf.RoundToInt(Mathf.Clamp(450f + distance * 2.4f, 450f, 980f))
+                : Mathf.RoundToInt(Mathf.Clamp(350f + distance * 2.2f, 350f, 750f));
+            Current.seconds = totalTime;
+        }
+
+        internal static string FormatNotice(Notice notice, int pay = 0, int streak = 0) => notice switch
+        {
+            Notice.TaxiStarted => L("Taxi ride started! Pick up the passenger.", "Corrida iniciada! Busque o passageiro."),
+            Notice.DeliveryStarted => L("Fast Delivery! Reach the marker before time runs out.",
+                "Entrega Rápida! Chegue ao ponto antes do tempo acabar."),
+            Notice.Boarded => L("Passenger aboard! Drive to the destination.", "Passageiro embarcou! Siga para o destino."),
+            Notice.LeftTaxi => L("Left the car — Taxi ride cancelled.", "Saiu do carro — corrida de táxi cancelada."),
+            Notice.TimedOut => L("Time's up! Job failed.", "Tempo esgotado! Serviço cancelado."),
+            Notice.Paid => L($"Completed! +${pay} (combo x{streak})", $"Concluído! +${pay} (combo x{streak})"),
+            Notice.SaveFailed => L("Couldn't save payment. Retrying…", "Não foi possível salvar o pagamento. Tentando de novo…"),
+            _ => ""
+        };
 
         private static Vector3 PickStop(Vector3 origin, float minDist, float maxDist)
         {

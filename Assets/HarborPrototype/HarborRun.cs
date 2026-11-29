@@ -1314,7 +1314,6 @@ namespace CostaLivre
 
         private void Update()
         {
-            onlinePanel.Tick();
             menu.SaveGraphicsIfDue();
             harbor.SetUltraVisuals(menu.Ultra, menu.FullTextures);
             if (worldLoadFailed)

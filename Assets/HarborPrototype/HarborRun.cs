@@ -2945,11 +2945,7 @@ namespace CostaLivre
                 return;
 
             Vector3 origin = player.transform.position;
-            Vector3 forward = followCamera.transform.forward;
-            forward.y = 0f;
-            if (forward.sqrMagnitude < 0.01f)
-                forward = playerModel.forward;
-            forward.Normalize();
+            Vector3 eye = origin + Vector3.up * (player.height - 0.2f);
 
             if (shout)
             {
@@ -2965,16 +2961,25 @@ namespace CostaLivre
                 CostaNpcReactions npc = list[i];
                 if (!npc.Alive || npc.ImmuneToIntimidation)
                     continue;
-                Vector3 delta = npc.transform.position - origin;
-                delta.y = 0f;
-                float distSq = delta.sqrMagnitude;
+                float distSq = (npc.transform.position - origin).sqrMagnitude;
                 if (distSq > maxDistSq || distSq < 0.01f)
                     continue;
-                float dot = Vector3.Dot(delta.normalized, forward);
                 if (shout)
+                {
                     npc.ApplyThreat(0.45f, false);
-                else if (aiming && dot > 0.65f)
-                    npc.ApplyThreat((arsenal.KnifeEquipped ? 0.42f : 0.65f) * Time.deltaTime, true);
+                    continue;
+                }
+
+                Vector3 target = npc.Hitbox != null && npc.Hitbox.enabled
+                    ? npc.Hitbox.bounds.center : npc.transform.position + Vector3.up;
+                Vector3 aimDirection = (target - followCamera.transform.position).normalized;
+                if (Vector3.Dot(aimDirection, followCamera.transform.forward) <= 0.9f)
+                    continue;
+                if (Physics.Linecast(eye, target, out RaycastHit obstruction,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                    !obstruction.collider.transform.IsChildOf(npc.transform))
+                    continue;
+                npc.ApplyThreat((arsenal.KnifeEquipped ? 0.42f : 0.65f) * Time.deltaTime, true);
             }
         }
 

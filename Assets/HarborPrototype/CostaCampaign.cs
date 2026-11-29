@@ -47,14 +47,103 @@ namespace CostaLivre
         private readonly Dictionary<string,string> captions = new(StringComparer.Ordinal);
         private readonly string first;
 
-        internal static CostaCampaign Load() =>
-            Resources.Load<CostaCampaignDefinition>("Harbor/CampaignDefinition")?.Compile();
+        internal static CostaCampaign Load() => CreateLinearActionCampaign();
 
-        internal CostaCampaign(string start, Node[] objectives)
+        internal static CostaCampaign CreateLinearActionCampaign()
+        {
+            Node[] linear =
+            {
+                new()
+                {
+                    id = "m1_dock", act = 1, anchor = "press", objective = "action",
+                    en = "1/8: Dock Cargo Heist", pt = "1/8: Roubo no Cais",
+                    speaker = "Ação · Porto",
+                    dialogue = new[] { new ConditionalDialogue { en = "Hit the harbor depot, grab the guarded crate, and secure the stash.", pt = "Invada o depósito do porto, pegue a carga vigiada e garanta o saque." } },
+                    choices = new[] { new Choice { id = "c1", en = "Complete Dock Heist (+$2,500)", pt = "Concluir Roubo no Cais (+$2.500)", next = "m2_delivery", pay = 2500 } }
+                },
+                new()
+                {
+                    id = "m2_delivery", act = 1, anchor = "workshop", objective = "vehicle", stoppedVehicle = true,
+                    en = "2/8: Hot Car Delivery", pt = "2/8: Entrega Sob Pressão",
+                    speaker = "Ação · Oficina",
+                    dialogue = new[] { new ConditionalDialogue { en = "Drive a vehicle into the Coastal Workshop bay and park cleanly.", pt = "Dirija um veículo até a baia da Oficina Costeira e estacione." } },
+                    choices = new[] { new Choice { id = "c2", en = "Deliver Vehicle (+$3,000)", pt = "Entregar Veículo (+$3.000)", next = "m3_robbery", pay = 3000 } }
+                },
+                new()
+                {
+                    id = "m3_robbery", act = 2, anchor = "exchange", objective = "loot", loot = 0,
+                    en = "3/8: Store Hold-Up", pt = "3/8: Assalto ao Mercado",
+                    speaker = "Ação · Assalto",
+                    dialogue = new[] { new ConditionalDialogue { en = "Rob a store, intimidate hostages, and bring loot to the exchange.", pt = "Assalte uma loja, intimide os reféns e traga o saque ao receptador." } },
+                    choices = new[] { new Choice { id = "c3", en = "Deliver Stolen Loot (+$4,000)", pt = "Entregar Saque (+$4.000)", next = "m4_escape", pay = 4000 } }
+                },
+                new()
+                {
+                    id = "m4_escape", act = 2, anchor = "plaza", objective = "action",
+                    en = "4/8: Police Pursuit Escape", pt = "4/8: Fuga Quente",
+                    speaker = "Ação · Perseguição",
+                    dialogue = new[] { new ConditionalDialogue { en = "Shake off the heat and regroup at the central plaza.", pt = "Despiste a polícia e chegue à praça central." } },
+                    choices = new[] { new Choice { id = "c4", en = "Confirm Escape (+$4,500)", pt = "Confirmar Fuga (+$4.500)", next = "m5_territory", pay = 4500 } }
+                },
+                new()
+                {
+                    id = "m5_territory", act = 2, anchor = "station", objective = "action",
+                    en = "5/8: Turf Takeover", pt = "5/8: Guerra de Território",
+                    speaker = "Ação · Território",
+                    dialogue = new[] { new ConditionalDialogue { en = "Push back rival crews and report at the downtown sector.", pt = "Enfrente os rivais de gangue e avance pelo setor central." } },
+                    choices = new[] { new Choice { id = "c5", en = "Claim Sector (+$5,500)", pt = "Dominar Setor (+$5.500)", next = "m6_stealth", pay = 5500 } }
+                },
+                new()
+                {
+                    id = "m6_stealth", act = 3, anchor = "museum", objective = "action",
+                    en = "6/8: Silent Heist", pt = "6/8: Invasão Silenciosa",
+                    speaker = "Ação · Furtividade",
+                    dialogue = new[] { new ConditionalDialogue { en = "Infiltrate the museum perimeter and extract the vault key.", pt = "Infiltre o perímetro do museu e extraia a chave do cofre." } },
+                    choices = new[] { new Choice { id = "c6", en = "Extract Key (+$6,000)", pt = "Extrair Chave (+$6.000)", next = "m7_convoy", pay = 6000 } }
+                },
+                new()
+                {
+                    id = "m7_convoy", act = 3, anchor = "regional", objective = "vehicle", stoppedVehicle = false,
+                    en = "7/8: Highway Convoy", pt = "7/8: Comboio na Rodovia",
+                    speaker = "Ação · Rodovia",
+                    dialogue = new[] { new ConditionalDialogue { en = "Race up the Coastal Highway to Antutu City and intercept the convoy.", pt = "Acelere pela Rodovia Costeira até Antutu City para interceptar o comboio." } },
+                    choices = new[] { new Choice { id = "c7", en = "Intercept Convoy (+$7,500)", pt = "Interceptar Comboio (+$7.500)", next = "m8_heist", pay = 7500 } }
+                },
+                new()
+                {
+                    id = "m8_heist", act = 3, anchor = "lobby", objective = "action",
+                    en = "8/8: The Grand Coast Score", pt = "8/8: O Grande Golpe da Costa",
+                    speaker = "Ação · Final",
+                    dialogue = new[] { new ConditionalDialogue { en = "Storm the Grand Hotel vault and claim the biggest score in Santa Luz.", pt = "Invada o cofre do Grand Hotel e garanta o maior golpe de Santa Luz." } },
+                    choices = new[] { new Choice { id = "c8", en = "Finish Campaign (+$15,000)", pt = "Concluir Grande Golpe (+$15.000)", next = "m_done", pay = 15000 } }
+                },
+                new()
+                {
+                    id = "m_done", act = 3, ending = 1,
+                    en = "King of Santa Luz", pt = "Rei de Santa Luz",
+                    speaker = "Campanha Concluída",
+                    dialogue = new[] { new ConditionalDialogue { en = "You conquered every action mission in Costa Livre 2. Free roam is yours!", pt = "Você concluiu todas as missões de ação do Costa Livre 2. A cidade é sua!" } },
+                    choices = Array.Empty<Choice>()
+                }
+            };
+            return new CostaCampaign("m1_dock", linear, linearMode: true);
+        }
+
+        internal CostaCampaign(string start, Node[] objectives, bool linearMode = false)
         {
             if (objectives == null || objectives.Length == 0)
                 throw new ArgumentException("A campanha precisa de objetivos.");
             first = start;
+            if (linearMode)
+            {
+                foreach (Node node in objectives)
+                {
+                    nodes[node.id] = node;
+                    foreach (Choice choice in node.choices ?? Array.Empty<Choice>())
+                        captions[choice.id] = choice.Caption;
+                }
+                return;
+            }
             var reachable = new HashSet<string>();
             var endings = new HashSet<int>();
             foreach (Node node in objectives)

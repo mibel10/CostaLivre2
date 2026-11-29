@@ -50,6 +50,7 @@ namespace CostaLivre
         private CostaPoliceSystem policeSystem;
         private CostaTerritorySystem territories;
         private CostaLivingWorld livingWorld;
+        private CostaSideJobs sideJobs;
         private CostaMinigames minigames;
         private CostaBeachFootball football;
         private HarborWeather atmosphere;
@@ -475,6 +476,7 @@ namespace CostaLivre
                     ShowWorldNotice(L("Vehicle tuned & repaired! (+Rep)", "Veículo ajustado e reparado! (+Rep)"));
                 });
             livingWorld = new CostaLivingWorld(harbor, transform);
+            sideJobs = new CostaSideJobs(harbor, transform);
             livingWorld.BindCallbacks(
                 drop =>
                 {
@@ -718,6 +720,7 @@ namespace CostaLivre
         private void ShowMenu(bool pause = false)
         {
             deathScreen.Cancel();
+            sideJobs?.Cancel();
             inMenu = true;
             pauseMenu = pause;
             cityTitleVisible = false;
@@ -1033,6 +1036,7 @@ namespace CostaLivre
                 if (wasOnline)
                 {
                     deathScreen.Cancel();
+            sideJobs?.Cancel();
                     wasOnline = false;
                     for (int i=0;i<cars.Length;i++)
                     {
@@ -1099,6 +1103,7 @@ namespace CostaLivre
             if (joined)
             {
                 deathScreen.Cancel();
+            sideJobs?.Cancel();
                 soloConnectionPending = false;
                 soloResumable = CanResume();
                 soloHarborJob = harborJob;
@@ -1561,6 +1566,18 @@ namespace CostaLivre
             cargoPack.SetActive(CurrentBag.Count > 0 || state == RunState.Escape
                 || !session.Online && encounter.CarryingLoot);
             cityMap.CheckWaypoint(player.transform.position);
+            sideJobs?.Update(Time.deltaTime, player.transform.position, car != null, car != null && car.IsBike,
+                car?.Speed ?? 0f,
+                pay =>
+                {
+                    if (!session.Online)
+                        jobs.Account.cash += pay;
+                    else
+                        session.Request("side_job_pay", pay);
+                },
+                ShowWorldNotice);
+            if (interaction && sideJobs != null && sideJobs.TryInteract(player.transform.position, car != null, car != null && car.IsBike, ShowWorldNotice))
+                interaction = false;
             if (interaction && car == null && !UsingContractObjective())
             {
                 if (IsPolice)
@@ -3179,6 +3196,7 @@ namespace CostaLivre
         {
             soloParkourCity = -1;
             deathScreen.Cancel();
+            sideJobs?.Cancel();
             territories?.ResetActiveWar();
             if (!session.Online)
                 harbor.Damage.Reset();
@@ -3559,7 +3577,7 @@ namespace CostaLivre
 
             CostaSession.ParkourRaceView rooftopRace = session.RooftopRace;
             Vector3? parkourCheckpoint = RooftopCheckpoint(rooftopRace);
-            Vector3? missionLocation = parkourCheckpoint ?? minigames?.CurrentWaypoint ?? MissionLocation();
+            Vector3? missionLocation = parkourCheckpoint ?? minigames?.CurrentWaypoint ?? sideJobs?.Destination ?? MissionLocation();
             Vector3? destination = parkourCheckpoint ?? cityMap.Waypoint ?? missionLocation;
             string objective = "";
             if (rooftopRace != null)
@@ -3573,6 +3591,8 @@ namespace CostaLivre
                 objective = chaos.rule == CostaChaosRule.None
                     ? L($"Chaos · Vote in Multiplayer ({chaos.voteSeconds}s)", $"Caos · Vote em Multiplayer ({chaos.voteSeconds}s)")
                     : L("Chaos · ", "Caos · ") + CostaSession.ChaosRuleName(chaos.rule);
+            else if (sideJobs != null && sideJobs.Active)
+                objective = sideJobs.HudStatus;
             else if (minigames != null && minigames.WorldHudStatus.Length > 0)
                 objective = minigames.WorldHudStatus;
             else if (cityMap.Waypoint.HasValue)
@@ -3627,6 +3647,7 @@ namespace CostaLivre
             cityMap.PoliceSearchCenter = !session.Online && pursuit && policeSystem != null && !policeSystem.PlayerSpotted
                 ? policeSystem.LastKnownPosition : null;
             float clock = rooftopRace?.seconds ?? (parkourCheckpoint.HasValue ? Mathf.Max(0, CostaParkourCourses.Duration - (Time.time - soloParkourStarted))
+                : sideJobs?.Active == true ? sideJobs.Timer
                 : session.Online ? session.ActivityTime : jobs.Remaining);
             hud.DrawRun(position, yaw, destination, viewport, side, objective, clock,
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt, stamina / FullStamina,
@@ -3758,6 +3779,12 @@ namespace CostaLivre
             if (property >= 0 && !jobs.Owned(property))
                 return L($"{use} Buy Vila {property + 1:00}  ·  {Money(CostaJobs.Prices[property])}",
                     $"{use} Comprar Vila {property + 1:00}  ·  {Money(CostaJobs.Prices[property])}");
+            if (sideJobs != null)
+            {
+                string sidePrompt = sideJobs.Prompt(player.transform.position, car != null, car != null && car.IsBike, use);
+                if (sidePrompt.Length > 0)
+                    return sidePrompt;
+            }
             if (NearbyVehicle() != null)
                 return L($"{use} Enter vehicle", $"{use} Entrar no veículo");
             if (!CostaTouch.Available && !gamepad && Cursor.lockState != CursorLockMode.Locked)

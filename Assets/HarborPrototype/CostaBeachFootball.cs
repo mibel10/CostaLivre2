@@ -198,17 +198,17 @@ namespace CostaLivre
                 }
                 Ball = ClampField(nextBall, BallRadius);
             }
-            bool secondActsFirst = Owner == 1 || Owner < 0 &&
-                (Runners[1].Position - Ball).sqrMagnitude < (Runners[0].Position - Ball).sqrMagnitude;
-            if (secondActsFirst)
+            bool firstActsFirst = Owner == 0 || Owner < 0 &&
+                (Runners[0].Position - Ball).sqrMagnitude <= (Runners[1].Position - Ball).sqrMagnitude;
+            if (firstActsFirst)
             {
-                UseAction(1, second.Actions);
                 UseAction(0, first.Actions);
+                UseAction(1, second.Actions);
             }
             else
             {
-                UseAction(0, first.Actions);
                 UseAction(1, second.Actions);
+                UseAction(0, first.Actions);
             }
             if (Owner < 0)
                 MoveBall();
@@ -225,25 +225,40 @@ namespace CostaLivre
                 Winner = scoreDifference > 0 ? 0 : 1;
         }
 
+        private int botDecisionTicks;
+        private Vector2 botCachedDir;
+        private int botTackleCooldownTicks;
+
         internal Input BotInput(int side)
         {
             Runner bot = Runners[side];
             Vector2 goal = Goal(side);
             Vector2 toBall = Ball - bot.Position;
+            if (botTackleCooldownTicks > 0)
+                botTackleCooldownTicks--;
+
             if (Owner == side)
             {
                 float lane = Mathf.Abs(goal.y - bot.Position.y) > 7f
                     ? Mathf.Sign(bot.Position.x + .01f) * 1.6f : 0;
                 Vector2 target = goal + Forward(side) * 2f + Vector2.right * lane;
-                bool shoot = Vector2.Distance(bot.Position, goal) < 9.5f &&
-                    Vector2.Dot(bot.Facing, (goal - Ball).normalized) > .45f;
-                return new Input((target - bot.Position).normalized, !shoot, shoot ? Action.Shoot : Action.None);
+                bool shoot = Vector2.Distance(bot.Position, goal) < 8.5f &&
+                    Vector2.Dot(bot.Facing, (goal - Ball).normalized) > .55f;
+                return new Input((target - bot.Position).normalized * 0.84f, false, shoot ? Action.Shoot : Action.None);
             }
-            Vector2 targetBall = Owner < 0 ? ClampField(Ball + BallVelocity * .12f, .45f) : Ball;
-            Action tackle = Owner == 1 - side && shield <= 0 && toBall.sqrMagnitude < 1.55f * 1.55f
+            if (--botDecisionTicks <= 0)
+            {
+                botDecisionTicks = 13; // ~0.22s human reaction window
+                Vector2 targetBall = Owner < 0 ? ClampField(Ball + BallVelocity * .04f, .45f) : Ball;
+                Vector2 raw = targetBall - bot.Position;
+                botCachedDir = raw.sqrMagnitude > 0.01f ? raw.normalized * 0.82f : Vector2.zero;
+            }
+            Action tackle = Owner == 1 - side && shield <= 0 && botTackleCooldownTicks <= 0
+                && toBall.sqrMagnitude < 1.35f * 1.35f && ((remainingTicks + side * 7) % 11) < 6
                 ? Action.Tackle : Action.None;
-            return new Input(Vector2.ClampMagnitude((targetBall - bot.Position) * 1.2f, 1f),
-                toBall.sqrMagnitude > 3.2f * 3.2f, tackle);
+            if (tackle == Action.Tackle)
+                botTackleCooldownTicks = 108; // ~1.8s cooldown
+            return new Input(botCachedDir, toBall.sqrMagnitude > 5.5f * 5.5f, tackle);
         }
 
         private void Move(int side, Input input)
@@ -286,8 +301,8 @@ namespace CostaLivre
                 Vector2 target = Goal(side) - Ball;
                 if (shot && Vector2.Dot(forward, target.normalized) > -.20f)
                 {
-                    target.x += forward.x * GoalHalfWidth * .70f;
-                    forward = Vector2.Lerp(forward, target.normalized, .78f).normalized;
+                    target.x += forward.x * GoalHalfWidth * .35f;
+                    forward = Vector2.Lerp(forward, target.normalized, .35f).normalized;
                 }
                 if (!shot && Vector2.Dot(forward, Forward(side)) > -.1f)
                     forward = Vector2.Lerp(forward, Forward(side), .28f).normalized;

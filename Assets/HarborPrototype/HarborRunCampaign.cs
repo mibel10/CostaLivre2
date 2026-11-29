@@ -17,23 +17,22 @@ namespace CostaLivre
             if (campaign == null) return;
             var progress = CampaignProgress;
             var node = campaign.Current(progress);
-            DrawServiceFrame(L("COASTAL RECORD · JOURNAL","REGISTRO DO LITORAL · DIÁRIO"),474);
-            GUI.Label(new Rect(18,51,570,25),$"{L("Act","Ato")} {node.act}  ·  {node.speaker}   ·   "
-                +$"{L("Trust","Confiança")}  Lia {progress?.journalist ?? 0}   Rui {progress?.mechanic ?? 0}   Célia {progress?.inspector ?? 0}");
+            DrawServiceFrame(L("ACTION CAMPAIGN · SANTA LUZ", "CAMPANHA DE AÇÃO · SANTA LUZ"), 360);
+            GUI.Label(new Rect(18, 51, 570, 25), $"{L("Mission", "Missão")} · {node.Title}   ·   {node.speaker}");
             campaignProse ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
-            GUI.Label(new Rect(18,89,555,75),CostaCampaign.Dialogue(node, progress),campaignProse);
+            GUI.Label(new Rect(18, 89, 555, 75), CostaCampaign.Dialogue(node, progress), campaignProse);
             if (node.ending == 0)
             {
                 bool atCheckpoint = CanOpenCampaign();
                 var options = node.choices;
-                for (int i=0;i<options.Length;i++)
+                for (int i = 0; i < options.Length; i++)
                 {
-                    GUI.enabled = atCheckpoint && CostaCampaign.Available(options[i],progress);
-                    string title = options[i].optional ? L("Optional  ·  ", "Opcional  ·  ") + options[i].Caption : options[i].Caption;
-                    if (CostaUi.Button(new Rect(18,160+i*40,577,35),title,serviceButton))
+                    GUI.enabled = atCheckpoint && CostaCampaign.Available(options[i], progress);
+                    string title = options[i].Caption;
+                    if (CostaUi.Button(new Rect(18, 172 + i * 44, 577, 38), title, serviceButton))
                     {
                         if (session.Online)
-                            session.CampaignRequest(node.id,i);
+                            session.CampaignRequest(node.id, i);
                         else
                         {
                             CostaCheckpoint checkpoint = CaptureCheckpoint(node.id);
@@ -43,8 +42,6 @@ namespace CostaLivre
                                 car != null, CurrentBag, car?.Speed ?? 0, checkpoint))
                             {
                                 CloseOverlay();
-                                if (!options[i].optional && car == null)
-                                    TryCinematic(string.IsNullOrEmpty(options[i].cinematic) ? node.cinematic : options[i].cinematic);
                             }
                             else
                                 ShowWorldNotice(L("Campaign could not be saved.", "Não foi possível salvar a campanha."));
@@ -53,17 +50,12 @@ namespace CostaLivre
                     GUI.enabled = true;
                 }
             }
-            GUI.Label(new Rect(18,297,310,25),L("Decision history","Histórico de decisões"));
             if (!session.Online && !jobs.InProgress && jobs.Account.checkpoint?.node == node.id &&
-                CostaUi.Button(new Rect(400,293,195,28),L("Restart stage","Reiniciar etapa"),serviceButton))
+                CostaUi.Button(new Rect(400, 293, 195, 28), L("Restart stage", "Reiniciar etapa"), serviceButton))
             {
                 CloseOverlay();
                 RestoreCheckpoint();
             }
-            var decisions = progress?.decisions;
-            if (decisions != null)
-                for (int i=0;i<6 && i<decisions.Length;i++)
-                    GUI.Label(new Rect(18,327+i*20,577,21),"· "+campaign.Caption(decisions[decisions.Length-1-i]));
             EndServiceFrame();
         }
     }

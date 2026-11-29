@@ -72,7 +72,8 @@ namespace CostaLivre
                 GUI.color = color;
             }
 
-            float statusX = touch ? 186 : width - 277;
+            float statusX = touch ? 186 : width - 308;
+            float statusMaxW = touch ? Mathf.Min(290f, width - 204f) : 290f;
             float statusY = 18;
             if (wantedLevel > 0)
             {
@@ -83,13 +84,13 @@ namespace CostaLivre
                     wantedText = new string('★', wantedLevel) + new string('☆', CostaSession.MaxWanted - wantedLevel)
                         + L("   WANTED", "   PROCURADO");
                 }
-                Chip(statusX, statusY, wantedText, Danger, 239);
+                Chip(statusX, statusY, wantedText, Danger, statusMaxW);
                 statusY += 29;
             }
             if (objective.Length > 0 || timer >= 0)
             {
                 string status = timer >= 0 ? $"{Mathf.CeilToInt(timer)}s   {objective}" : objective;
-                Chip(statusX, statusY, status, Paper, 258);
+                Chip(statusX, statusY, status, Paper, statusMaxW);
             }
 
             float stackHeight = 50 * speedVisibility + 27 * staminaVisibility + 29 * healthVisibility + 27 * armorVisibility;
@@ -194,11 +195,16 @@ namespace CostaLivre
         private void Chip(float x, float y, string text, Color color, float maxWidth) =>
             DrawChip(x, y, TextWidth(text, maxWidth), text, color);
 
+        private GUIStyle wrappedCentered;
+
         private void DrawChip(float x, float y, float width, string text, Color color)
         {
-            Rect rect = new(x, y, width, 24);
+            wrappedCentered ??= new GUIStyle(centered) { wordWrap = true, padding = new RectOffset(6, 6, 3, 3) };
+            measure.text = text;
+            float h = Mathf.Max(24f, wrappedCentered.CalcHeight(measure, width));
+            Rect rect = new(x, y, width, h);
             Box(rect, Panel);
-            Label(rect, text, centered, color);
+            Label(rect, text, wrappedCentered, color);
         }
 
         private void CenterChip(float width, float y, string text, Color color, float maxWidth)

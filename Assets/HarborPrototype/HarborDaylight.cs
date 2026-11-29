@@ -5,7 +5,9 @@ namespace CostaLivre
     internal sealed class HarborDaylight
     {
         internal const float StartHour = 8f;
-        internal const double CycleSeconds = 12 * 60;
+        internal const double DaySeconds = 20 * 60;
+        internal const double NightSeconds = 5 * 60;
+        internal const double CycleSeconds = DaySeconds + NightSeconds;
 
         private static readonly int SkyTint = Shader.PropertyToID("_SkyTint");
         private static readonly int SkyGround = Shader.PropertyToID("_GroundColor");
@@ -55,8 +57,31 @@ namespace CostaLivre
             }
         }
 
-        internal static float Advance(float hour, double seconds) =>
-            Mathf.Repeat(hour + (float)(seconds % CycleSeconds * (24.0 / CycleSeconds)), 24f);
+        internal static float Advance(float hour, double seconds)
+        {
+            double cycle = CycleSecondsFromHour(hour) + seconds;
+            cycle %= CycleSeconds;
+            if (cycle < 0)
+                cycle += CycleSeconds;
+            return HourFromCycleSeconds(cycle);
+        }
+
+        private static double CycleSecondsFromHour(float hour)
+        {
+            float h = Mathf.Repeat(hour, 24f);
+            if (h >= 6f && h < 18f)
+                return (h - 6f) / 12.0 * DaySeconds;
+            float nightHours = h >= 18f ? h - 18f : h + 6f;
+            return DaySeconds + nightHours / 12.0 * NightSeconds;
+        }
+
+        private static float HourFromCycleSeconds(double cycle)
+        {
+            if (cycle < DaySeconds)
+                return 6f + (float)(cycle / DaySeconds * 12.0);
+            double nightFrac = (cycle - DaySeconds) / NightSeconds;
+            return Mathf.Repeat(18f + (float)(nightFrac * 12.0), 24f);
+        }
 
         internal static float CityNight(float hour)
         {
@@ -96,23 +121,28 @@ namespace CostaLivre
                     : new Color(0.45f, 0.64f, 1f);
                 sun.color = Color.Lerp(Color.Lerp(sun.color, new Color(0.80f, 0.87f, 0.94f),
                     weather.Clouds * 0.55f), new Color(0.82f, 0.90f, 1f), weather.Flash);
-                float direct = 1.62f * SmoothRange(0f, 0.50f, height) + 0.12f * moonlight;
-                sun.intensity = direct * Mathf.Lerp(1, 0.36f, weather.Clouds) + 3.0f * weather.Flash;
+                float nightFactor = 1f - skyLight;
+                bool needsExposureLift = Application.isMobilePlatform || !supportsAtmosphere || preset < 3;
+                float mobileLift = needsExposureLift ? Mathf.Lerp(1f, 1.65f, nightFactor) : 1f;
+                float direct = 1.62f * SmoothRange(0f, 0.50f, height) + 0.26f * moonlight * mobileLift;
+                sun.intensity = direct * Mathf.Lerp(1, 0.58f, weather.Clouds) + 3.0f * weather.Flash;
                 LightShadows shadows = height >= 0f ? LightShadows.Soft : LightShadows.None;
                 if (sun.shadows != shadows)
                     sun.shadows = shadows;
             }
 
+            float nightBoost = (Application.isMobilePlatform || !supportsAtmosphere || preset < 3)
+                ? Mathf.Lerp(1f, 1.65f, 1f - skyLight) : 1f;
             Color blueSky = Color.Lerp(new Color(0.40f, 0.66f, 0.88f), new Color(0.36f, 0.48f, 0.58f), weather.Clouds);
             Color horizon = Color.Lerp(new Color(0.46f, 0.54f, 0.56f), new Color(0.30f, 0.36f, 0.40f), weather.Clouds);
             Color warmHorizon = Color.Lerp(horizon, new Color(0.68f, 0.44f, 0.34f), sunset * (1 - weather.Clouds));
             Color ground = new Color(0.24f, 0.20f, 0.15f);
-            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.085f, 0.13f, 0.24f),
+            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.18f, 0.24f, 0.38f) * nightBoost,
                 Color.Lerp(blueSky, new Color(0.74f, 0.44f, 0.48f), sunset * (1 - weather.Clouds)), skyLight);
-            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.055f, 0.080f, 0.14f), warmHorizon, skyLight);
-            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.032f, 0.044f, 0.068f), ground, skyLight);
+            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.13f, 0.17f, 0.26f) * nightBoost, warmHorizon, skyLight);
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.08f, 0.10f, 0.15f) * nightBoost, ground, skyLight);
             Color haze = Color.Lerp(new Color(0.56f, 0.78f, 0.87f), new Color(0.45f, 0.56f, 0.64f), weather.Clouds);
-            haze = Color.Lerp(new Color(0.065f, 0.10f, 0.18f),
+            haze = Color.Lerp(new Color(0.11f, 0.16f, 0.27f),
                 Color.Lerp(haze, new Color(0.92f, 0.56f, 0.42f), sunset * (1 - weather.Clouds) * 0.82f), skyLight);
             RenderSettings.fogColor = haze;
             RenderSettings.fogDensity = 0.0024f + weather.Mist * 0.0052f + weather.Rain * 0.0030f;
@@ -122,7 +152,7 @@ namespace CostaLivre
             Shader.SetGlobalColor(MistColor, haze);
             Shader.SetGlobalVector(Mist, new Vector4(volumetric ? 1 : 0, 0.0014f + 0.013f * weather.Mist +
                 0.0045f * weather.Rain, 0.045f, ultra ? 12 : 8));
-            RenderSettings.reflectionIntensity = originalReflections * Mathf.Lerp(0.50f, 1.05f, skyLight);
+            RenderSettings.reflectionIntensity = originalReflections * Mathf.Lerp(0.75f, 1.05f, skyLight);
 
             if (skybox != null)
             {

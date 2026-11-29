@@ -24,7 +24,7 @@ namespace CostaLivre
         private static readonly int[] Distances = { 85, 135, 200, 280, 420 };
         private static readonly int[] Scales = { 50, 70, 85, 95, 100 };
         private static readonly int[] Textures = { 0, 1, 2, 3, 3 };
-        private static readonly int[] StreetLights = { 0, 2, 4, 6, 8 };
+        private static readonly int[] StreetLights = { 2, 4, 6, 8, 10 };
         private static readonly (int Distance, int Resolution, int Cascades)[] Shadows =
         {
             (0, 512, 1), (26, 512, 1), (48, 1024, 2), (72, 1024, 2), (130, 2048, 4)

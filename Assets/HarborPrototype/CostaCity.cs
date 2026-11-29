@@ -174,6 +174,22 @@ namespace CostaLivre
                         Mark(new(x, 0.018f, z), new(0.11f, 0.03f, 2.5f));
                 for (int z = 35; z < 166; z += 24)
                     Lamp(new(x - 5, 0, z), Vector3.right);
+                if (Mathf.Abs(x - (-30f)) > 1f)
+                {
+                    for (int block = 0; block < 3; block++)
+                    {
+                        float bz = 52.5f + block * 47f;
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            float sx = x + side * 5.8f;
+                            GameObject walk = art.Box("Avenue sidewalk", new Vector3(sx, 0.05f, bz),
+                                new Vector3(2.4f, 0.10f, 34f), new Color(0.76f, 0.74f, 0.69f), false, "Concrete", new Vector2(2f, 14f));
+                            art.MarkFootFloor(walk, Floor.Stone);
+                            art.Box("Road curb", new Vector3(sx - side * 1.15f, 0.065f, bz),
+                                new Vector3(0.12f, 0.13f, 34f), new Color(0.47f, 0.48f, 0.44f));
+                        }
+                    }
+                }
             }
 
             foreach (float z in CrossStreets)
@@ -181,7 +197,25 @@ namespace CostaLivre
                 for (int x = -147; x < 76; x += 6)
                     if (!NearRoad(x, Avenues))
                         Mark(new(x, 0.018f, z), new(2.5f, 0.03f, 0.11f));
+                float[] segStarts = { -147f, -118f, -74f, -25f, 23f };
+                float[] segEnds = { -128f, -84f, -35f, 13f, 71f };
+                for (int s = 0; s < segStarts.Length; s++)
+                {
+                    float len = segEnds[s] - segStarts[s];
+                    float cx = (segStarts[s] + segEnds[s]) * 0.5f;
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        float sz = z + side * 5.6f;
+                        GameObject walk = art.Box("Street sidewalk", new Vector3(cx, 0.05f, sz),
+                            new Vector3(len, 0.10f, 2.2f), new Color(0.76f, 0.74f, 0.69f), false, "Concrete", new Vector2(len / 2.2f, 1.5f));
+                        art.MarkFootFloor(walk, Floor.Stone);
+                        art.Box("Road curb", new Vector3(cx, 0.065f, sz - side * 1.05f),
+                            new Vector3(len, 0.13f, 0.12f), new Color(0.47f, 0.48f, 0.44f));
+                    }
+                }
             }
+
+            BuildWorkshop();
 
             yield return 0.15f;
 
@@ -429,17 +463,20 @@ namespace CostaLivre
         private void Sidewalk(float left, float right, float z, Color accent)
         {
             float x = (left + right) * 0.5f;
-            Vector3 center = new(x, .027f, z), size = new(right - left, .05f, 2.6f);
-            art.BatchDecoration(center, size, Pavement);
-            art.Acoustics.AddFloor(new Bounds(center, size), Floor.Stone);
+            float width = right - left;
+            Vector3 center = new(x, .04f, z), size = new(width, .08f, 2.6f);
+            GameObject walk = art.Box("District sidewalk", center, size, new Color(0.76f, 0.74f, 0.69f), false, "Concrete",
+                new Vector2(width / 2.4f, 1.4f));
+            art.MarkFootFloor(walk, Floor.Stone);
             for (int side = -1; side <= 1; side += 2)
-                art.BatchDecoration(new Vector3(x, 0.054f, z + side * 1.02f),
-                    new Vector3(right - left, 0.012f, 0.055f), accent);
+                art.BatchDecoration(new Vector3(x, 0.084f, z + side * 1.12f),
+                    new Vector3(width, 0.02f, 0.09f), accent);
         }
 
         private void Plaza(Vector3 point, Color accent)
         {
-            art.MarkFootFloor(art.Box("Plaza paving", point + Vector3.up * .03f, new(26, .06f, 15), Pavement), Floor.Stone);
+            art.MarkFootFloor(art.Box("Plaza paving", point + Vector3.up * .04f, new(26, .08f, 15),
+                new Color(0.78f, 0.76f, 0.71f), false, "Concrete", new Vector2(10f, 6f)), Floor.Stone);
             Fountain(point);
             for (int side = -1; side <= 1; side += 2)
             {
@@ -520,7 +557,49 @@ namespace CostaLivre
         private void Ground(float x, float z, float width, float depth)
         {
             art.Box("City ground", new Vector3(x, -0.25f, z), new Vector3(width, 0.50f, depth),
-                new Color(0.32f, 0.33f, 0.35f), true, "Asphalt", new Vector2(width / 2.3f, depth / 2.3f));
+                new Color(0.24f, 0.25f, 0.27f), true, "Asphalt", new Vector2(width / 2.3f, depth / 2.3f));
+        }
+
+        private void BuildWorkshop()
+        {
+            Vector3 c = CostaBuildTuning.CityWorkshop;
+            Color wall = new(0.76f, 0.74f, 0.69f);
+            Color trim = new(0.18f, 0.44f, 0.36f);
+            Color darkMetal = new(0.20f, 0.22f, 0.25f);
+            // Concrete workshop pad & yellow bay stripes
+            art.MarkFootFloor(art.Box("Workshop pad", c + new Vector3(-2.5f, 0.03f, 0f), new Vector3(11.5f, 0.06f, 9.2f),
+                new Color(0.62f, 0.61f, 0.58f), false, "Concrete", new Vector2(5f, 4f)), Floor.Stone);
+            for (int s = -1; s <= 1; s += 2)
+                art.BatchDecoration(c + new Vector3(-2.5f, 0.065f, s * 2.4f), new Vector3(8.5f, 0.012f, 0.18f), NeonGold);
+            // Back & side walls (open East entrance towards boulevard)
+            art.Box("Workshop back wall", c + new Vector3(-8.0f, 2.3f, 0f), new Vector3(0.45f, 4.6f, 9.2f), wall, true, "Concrete");
+            for (int s = -1; s <= 1; s += 2)
+                art.Box("Workshop side wall", c + new Vector3(-2.5f, 2.3f, s * 4.4f), new Vector3(11.2f, 4.6f, 0.42f), wall, true, "Concrete");
+            // Roof & front header fascia
+            art.Box("Workshop roof", c + new Vector3(-2.5f, 4.75f, 0f), new Vector3(11.6f, 0.34f, 9.6f), darkMetal, true, "Steel");
+            art.Box("Workshop fascia", c + new Vector3(3.1f, 4.25f, 0f), new Vector3(0.45f, 1.15f, 9.4f), trim, true);
+            art.NeonTrim(c + new Vector3(3.38f, 4.80f, 0f), new Vector3(0.12f, 0.14f, 9.2f), new Color(0.32f, 0.92f, 0.56f));
+            art.Sign("OFICINA COSTEIRA", c + new Vector3(3.45f, 4.25f, 0f), 0.24f, new Color(0.92f, 0.98f, 0.90f),
+                Quaternion.Euler(0f, -90f, 0f));
+            // 2-post hydraulic lift pillars
+            for (int s = -1; s <= 1; s += 2)
+                art.Box("Lift post", c + new Vector3(-2.8f, 1.55f, s * 1.9f), new Vector3(0.32f, 3.1f, 0.32f),
+                    new Color(0.86f, 0.52f, 0.14f), true, "Steel");
+            // Tool workbench & tire stack against back wall
+            art.Box("Workshop bench", c + new Vector3(-7.1f, 0.52f, -1.8f), new Vector3(1.1f, 1.04f, 3.2f),
+                new Color(0.68f, 0.20f, 0.18f), true, "Steel");
+            for (int t = 0; t < 3; t++)
+                art.Box("Tire stack", c + new Vector3(-7.0f, 0.25f + t * 0.38f, 2.4f), new Vector3(0.85f, 0.36f, 0.85f),
+                    new Color(0.14f, 0.15f, 0.17f), true);
+            // Warm interior ceiling light
+            GameObject lampObj = new("Workshop light");
+            lampObj.transform.SetParent(root, false);
+            lampObj.transform.position = c + new Vector3(-2.5f, 4.2f, 0f);
+            Light light = lampObj.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(1f, 0.90f, 0.72f);
+            light.range = 14f;
+            light.intensity = 5.5f;
         }
 
         private void Barrier(Vector3 position, Vector3 size)

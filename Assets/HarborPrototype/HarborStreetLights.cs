@@ -7,8 +7,8 @@ namespace CostaLivre
     {
         private const int MaxLights = 10;
         private const int ScatteringLights = 2;
-        private const float Range = 13f;
-        private const float Intensity = 8.5f;
+        private const float Range = 18f;
+        private const float Intensity = 11f;
         private const float OuterCone = 110;
         private const float InnerCone = 60;
         private static readonly int FogLightCount = Shader.PropertyToID("_CostaFogLightCount");

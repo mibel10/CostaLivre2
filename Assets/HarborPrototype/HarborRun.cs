@@ -482,7 +482,6 @@ namespace CostaLivre
             cityMap.Prepare();
             gunShop = new CostaGunShop();
             BuildAtms();
-            harbor.Sign("OFICINA COSTEIRA",CostaBuildTuning.CityWorkshop+new Vector3(0,2.2f,3),.18f,new(.82f,.91f,.83f));
             hud = new HarborHud(cityMap);
             cinematics = new CostaCinematics(followCamera, transform);
             bagPanel = new CostaBagPanel(harbor, transform);

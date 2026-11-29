@@ -19,8 +19,23 @@ namespace CostaLivre
 
         private bool ParkourActive => parkourMove is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun;
 
-        private int NearbyParkourStart() => !session.Online && car == null && grounded && !ParkourActive && rollClock <= 0
-            ? CostaParkourCourses.NearbyStart(player.transform.position) : -1;
+        private int NearbyParkourStart()
+        {
+            if (car != null || !grounded || ParkourActive || rollClock > 0)
+                return -1;
+            if (session.Online && (!session.CanJoinRooftopRace ||
+                session.RooftopRace?.phase is CostaSession.ParkourRacePhase.Running or CostaSession.ParkourRacePhase.Results))
+                return -1;
+            return CostaParkourCourses.NearbyStart(player.transform.position, session.Online);
+        }
+
+        private void EnterParkourRoute(int city)
+        {
+            if (session.Online)
+                session.Request("parkour_join", city);
+            else
+                StartSoloParkour(city);
+        }
 
         private void StartSoloParkour(int city)
         {
@@ -33,7 +48,10 @@ namespace CostaLivre
         private void UpdateSoloParkour()
         {
             if (session.Online)
+            {
+                soloParkourCity = -1;
                 return;
+            }
             for (int city = 0; pendingParkourRewards != 0 && city < CostaParkourCourses.All.Length; city++)
                 if ((pendingParkourRewards & (1 << city)) != 0 &&
                     jobs.Ledger.GrantFashion(jobs.Account, CostaFashion.Source.Parkour, city))
@@ -68,6 +86,47 @@ namespace CostaLivre
 
         private Vector3? SoloParkourCheckpoint => soloParkourCity < 0 ? null :
             CostaParkourCourses.All[soloParkourCity].Checkpoint(soloParkourGate);
+
+        private Vector3? RooftopCheckpoint(CostaSession.ParkourRaceView race)
+        {
+            if (race == null)
+                return SoloParkourCheckpoint;
+            if (race.phase is CostaSession.ParkourRacePhase.Waiting or CostaSession.ParkourRacePhase.Countdown)
+                return CostaParkourCourses.All[race.city].Start;
+            var route = CostaParkourCourses.All[race.city];
+            return race.phase == CostaSession.ParkourRacePhase.Running && !race.withdrawn && race.gate < route.Count
+                ? route.Checkpoint(race.gate) : null;
+        }
+
+        private static string RooftopRaceObjective(CostaSession.ParkourRaceView race)
+        {
+            var route = CostaParkourCourses.All[race.city];
+            if (race.withdrawn)
+            {
+                if (race.tiedWinner)
+                    return L("Race ended · Tied for first", "Corrida encerrada · Empate na liderança");
+                return string.IsNullOrEmpty(race.winner)
+                    ? L("Rooftop race ended", "Corrida de parkour encerrada")
+                    : L($"Winner · {race.winner}", $"Vitória · {race.winner}");
+            }
+            if (race.place > 0)
+            {
+                string place = race.sharedPlace ? L($"Tied for #{race.place}", $"Empate em {race.place}º")
+                    : L($"Place #{race.place}", $"{race.place}º lugar");
+                return L($"{place} · {race.finish:0.00}s", $"{place} · {race.finish:0.00} s");
+            }
+            if (race.finish >= 0)
+                return L($"Finished in {race.finish:0.00}s · Confirming place",
+                    $"Chegada em {race.finish:0.00} s · Confirmando posição");
+            return race.phase switch
+            {
+                CostaSession.ParkourRacePhase.Waiting => L($"{route.Name} · Waiting for friends",
+                    $"{route.Name} · Aguardando amigos"),
+                CostaSession.ParkourRacePhase.Countdown => L($"Start in {Mathf.CeilToInt(race.seconds)} · {race.racers} runners",
+                    $"Largada em {Mathf.CeilToInt(race.seconds)} · {race.racers} corredores"),
+                _ => $"{route.Name} · {race.gate + 1}/{route.Count}"
+            };
+        }
 
         private void CaptureParkour(CostaSession.Avatar pose)
         {
@@ -115,7 +174,7 @@ namespace CostaLivre
             {
                 parkourProgress = Mathf.Clamp01(parkourProgress + step / CostaParkour.ClimbTime);
                 Vector3 target = parkourLedge.Point(parkourProgress);
-                player.Move(target - feet);
+                player.Move(session.LimitRacerMotion(feet, target - feet));
                 if ((player.transform.position - target).sqrMagnitude > .16f * .16f)
                 {
                     FinishParkour();
@@ -153,7 +212,7 @@ namespace CostaLivre
             parkourProgress = Mathf.Clamp01(parkourProgress + step / CostaParkour.WallTime);
             Vector3 drift = parkourDirection * CostaParkour.WallSpeed - parkourWallNormal * .48f +
                 Vector3.up * Mathf.Lerp(1.35f, -1.90f, parkourProgress);
-            CollisionFlags hits = player.Move(drift * step);
+            CollisionFlags hits = player.Move(session.LimitRacerMotion(feet, drift * step));
             groundVelocity = parkourDirection * CostaParkour.WallSpeed;
             playerModel.rotation = Quaternion.LookRotation(parkourDirection);
             playerBody.PoseParkour(parkourMove, parkourWallNormal, parkourProgress);

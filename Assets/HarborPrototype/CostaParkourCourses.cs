@@ -42,6 +42,9 @@ namespace CostaLivre
                 return Start + new Vector3(roof.X, roof.Height + .045f, roof.Z);
             }
 
+            internal bool AtStartingLine(Vector3 point) =>
+                point.z <= Start.z + .70f && (point - Start).sqrMagnitude <= StartRadius * StartRadius;
+
             internal bool InCourse(Vector3 point)
             {
                 Vector3 local = point - Start;
@@ -54,6 +57,22 @@ namespace CostaLivre
                 Vector3 difference = Checkpoint(index) - feet;
                 return Mathf.Abs(difference.y) < .46f &&
                     difference.x * difference.x + difference.z * difference.z <= GateRadius * GateRadius;
+            }
+
+            internal float EntryFraction(int index, Vector3 from, Vector3 to)
+            {
+                if (Reached(index, from))
+                    return 0;
+                float lo = 0, hi = 1;
+                for (int i = 0; i < 7; i++)
+                {
+                    float middle = (lo + hi) * .5f;
+                    if (Reached(index, Vector3.Lerp(from, to, middle)))
+                        hi = middle;
+                    else
+                        lo = middle;
+                }
+                return hi;
             }
         }
 
@@ -77,10 +96,11 @@ namespace CostaLivre
                 new Roof(.5f, 35.05f, 6.8f, 6f, 3.55f), new Roof(.1f, 42.7f, 7.2f, 5.6f, 4.02f))
         };
 
-        internal static int NearbyStart(Vector3 feet)
+        internal static int NearbyStart(Vector3 feet, bool startingLineOnly)
         {
             for (int i = 0; i < All.Length; i++)
-                if ((All[i].Start - feet).sqrMagnitude <= StartRadius * StartRadius)
+                if (startingLineOnly ? All[i].AtStartingLine(feet) :
+                    (All[i].Start - feet).sqrMagnitude <= StartRadius * StartRadius)
                     return i;
             return -1;
         }

@@ -1464,7 +1464,7 @@ namespace CostaLivre
             }
             if (interaction && NearbyParkourStart() is int parkourCity && parkourCity >= 0)
             {
-                StartSoloParkour(parkourCity);
+                EnterParkourRoute(parkourCity);
                 return;
             }
             TrySaveStage();
@@ -2645,7 +2645,8 @@ namespace CostaLivre
 
             bool wasGrounded = grounded;
             Vector3 from = player.transform.position;
-            CollisionFlags hit = player.Move((velocity + Vector3.up * verticalSpeed) * step);
+            Vector3 footStep = (velocity + Vector3.up * verticalSpeed) * step;
+            CollisionFlags hit = player.Move(session.LimitRacerMotion(from, footStep));
             grounded = (hit & CollisionFlags.Below) != 0;
             if ((hit & CollisionFlags.Above) != 0 && verticalSpeed > 0)
             {
@@ -3373,11 +3374,14 @@ namespace CostaLivre
                 return;
             }
 
-            Vector3? parkourCheckpoint = SoloParkourCheckpoint;
+            CostaSession.ParkourRaceView rooftopRace = session.RooftopRace;
+            Vector3? parkourCheckpoint = RooftopCheckpoint(rooftopRace);
             Vector3? missionLocation = parkourCheckpoint ?? minigames?.CurrentWaypoint ?? MissionLocation();
             Vector3? destination = parkourCheckpoint ?? cityMap.Waypoint ?? missionLocation;
             string objective = "";
-            if (parkourCheckpoint.HasValue)
+            if (rooftopRace != null)
+                objective = RooftopRaceObjective(rooftopRace);
+            else if (parkourCheckpoint.HasValue)
             {
                 var route = CostaParkourCourses.All[soloParkourCity];
                 objective = $"{route.Name} · {soloParkourGate + 1}/{route.Count}";
@@ -3439,8 +3443,8 @@ namespace CostaLivre
                     : L($"Nitro ready ({car.NitroCharge:P0}) · Hold Shift", $"Nitro pronto ({car.NitroCharge:P0}) · Segure Shift");
             cityMap.PoliceSearchCenter = !session.Online && pursuit && policeSystem != null && !policeSystem.PlayerSpotted
                 ? policeSystem.LastKnownPosition : null;
-            float clock = parkourCheckpoint.HasValue ? Mathf.Max(0, CostaParkourCourses.Duration - (Time.time - soloParkourStarted))
-                : session.Online ? session.ActivityTime : jobs.Remaining;
+            float clock = rooftopRace?.seconds ?? (parkourCheckpoint.HasValue ? Mathf.Max(0, CostaParkourCourses.Duration - (Time.time - soloParkourStarted))
+                : session.Online ? session.ActivityTime : jobs.Remaining);
             hud.DrawRun(position, yaw, destination, viewport, side, objective, clock,
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt, stamina / FullStamina,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
@@ -3499,7 +3503,13 @@ namespace CostaLivre
                 return clothesShop >= 0 ? L($"{use} Fitting room", $"{use} Provador")
                     : L($"{use} Wardrobe", $"{use} Guarda-roupa");
             if (NearbyParkourStart() >= 0)
+            {
+                if (session.Online)
+                    return session.RooftopRace != null
+                        ? L($"{use} Leave rooftop lineup", $"{use} Sair da fila do parkour")
+                        : L($"{use} Join rooftop race", $"{use} Entrar na corrida de parkour");
                 return L($"{use} Start rooftop route", $"{use} Iniciar percurso pelos telhados");
+            }
             if (!session.Online && car == null && livingWorld != null)
             {
                 string evPrompt = livingWorld.EventPrompt(player.transform.position, use);

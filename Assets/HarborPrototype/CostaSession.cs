@@ -15,7 +15,7 @@ namespace CostaLivre
     {
         internal const int DefaultPort = 7777;
         internal const int MaxPlayers = 16;
-        private const int Protocol = 21;
+        private const int Protocol = 22;
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
@@ -80,6 +80,7 @@ namespace CostaLivre
             public Vector3 parkourStart, parkourDirection, parkourPoint;
             public bool parkourAssisted;
             public float parkourProgress;
+            public int parkourRace;
             public bool arrestProtected;
         }
 
@@ -173,6 +174,7 @@ namespace CostaLivre
             public Vector3 pressureSource;
             public CostaFootballMatch.View football;
             public int footballSide, footballInviteFrom, footballInvited;
+            public ParkourRaceView parkourRace;
             public ChaosView chaos;
         }
 
@@ -223,6 +225,7 @@ namespace CostaLivre
             public Vector3 pressureSource;
             public CostaFootballMatch.View football;
             public int footballSide, footballInviteFrom, footballInvited;
+            public ParkourRaceView parkourRace;
             public int[] loaded = new int[HarborArsenal.WeaponNames.Length];
             public bool[] reloading = new bool[HarborArsenal.WeaponNames.Length];
         }
@@ -721,6 +724,7 @@ namespace CostaLivre
                     || frame.players.Length > MaxPlayers + 1 || !ValidVehicleSlice(frame) || frame.roster?.Length != frame.humans
                     || Array.Exists(frame.players, avatar => avatar == null || avatar.vehicle < -1 || avatar.vehicle >= sceneVehicles.Length
                         || avatar.doorCar < -1 || avatar.doorCar >= sceneVehicles.Length
+                        || avatar.parkourRace < 0 || avatar.parkourRace > parkourRaces.Length
                         || !CostaFashion.Valid(avatar.fashion)
                         || avatar.wantedLevel < 0 || avatar.wantedLevel > MaxWanted || !CostaInteriors.ValidRider(avatar.lift, avatar.seat))
                     || Array.Exists(frame.vehicles, vehicle => vehicle == null || !CostaBuildTuning.Valid(vehicle.tune)
@@ -763,6 +767,7 @@ namespace CostaLivre
                 if (Local == null)
                     continue;
                 ReadFootball(frame);
+                ReadParkourRace(frame.parkourRace);
                 ReadChaos(frame.chaos);
 
                 if (!Hosting)
@@ -905,6 +910,8 @@ namespace CostaLivre
                 {
                     LeaveFootball(peer, now);
                     LeaveChaosRound(peer, now);
+                    if (peer.Ready)
+                        WithdrawParkourRace(peer);
                     ReleaseVehicle(peer);
                     if (interiors != null && peer.Ready && peer.Pose.lift >= 0)
                         peer.Pose.pos = interiors.Landing(peer.Pose.lift,peer.Pose.pos);
@@ -1006,6 +1013,7 @@ namespace CostaLivre
             if (left)
                 Rebalance();
             TickFootball(now, elapsed);
+            TickParkourRaces(now);
             TickChaos(now, delta);
             if (hostedPublicRoom)
             {
@@ -1191,6 +1199,7 @@ namespace CostaLivre
                 snapshot.weapons = WeaponInventory(peer);
                 snapshot.bag = peer.Bag.Amounts;
                 WriteFootball(peer, snapshot, now);
+                WriteParkourRace(peer, snapshot, now);
                 for (int i = 0; i < snapshot.loaded.Length; i++)
                 {
                     snapshot.loaded[i] = HarborArsenal.ShotRules(i).magazine - peer.UsedRounds[i];
@@ -1230,7 +1239,7 @@ namespace CostaLivre
             }
             if (!HostUsesChaosRounds && (HandleFootball(peer, msg, now) || peer.Football != null))
                 return;
-            if (HandleChaos(peer, msg, now))
+            if (HandleParkourRace(peer, msg, now) || HandleChaos(peer, msg, now))
                 return;
             if (msg.type == "pose")
             {
@@ -1617,17 +1626,25 @@ namespace CostaLivre
                 return false;
 
             Avatar avatar = peer.Pose;
-            float elapsed = Mathf.Clamp(now - peer.LastPose, 0f, 0.5f);
-            Vector3 movement = pose.pos - avatar.pos;
+            float previousAt = peer.LastPose;
+            Vector3 previous = avatar.pos;
+            float elapsed = Mathf.Clamp(now - previousAt, 0f, 0.5f);
+            Vector3 movement = pose.pos - previous;
             float distance = movement.magnitude;
             bool moving = distance > 0.002f;
             float acceptedSpeed = 0;
             int fallDamage = 0;
+            bool supported = false;
             Vector3 acceptedPoint = pose.pos;
             if (avatar.vehicle < 0)
             {
                 float planar = new Vector2(movement.x, movement.z).magnitude;
-                bool supported = Supported(pose.pos);
+                if (RacerBlocked(peer, pose.pos))
+                {
+                    CorrectPose(peer, now);
+                    return false;
+                }
+                supported = Supported(pose.pos);
                 bool reportsRoll = Finite(pose.rollPose) && pose.rollPose >= 0;
                 bool startsRoll = reportsRoll && !peer.ReportedRoll && !pose.crouched && now >= peer.NextRoll
                     && peer.Stamina >= 0.70f && (Supported(avatar.pos) || supported && peer.AirborneSince >= 0);
@@ -1779,7 +1796,13 @@ namespace CostaLivre
                     ? Mathf.Clamp(pose.bikeLean, -24, 24) : 0;
             }
             if (fallDamage > 0)
+            {
+                if (fallDamage >= avatar.health)
+                    WithdrawParkourRace(peer);
                 ApplyFallDamage(peer, fallDamage, now);
+            }
+            if (avatar.parkourRace > 0)
+                AdvanceParkourRace(peer, previous, previousAt, now, supported);
             return true;
         }
 
@@ -2493,6 +2516,7 @@ namespace CostaLivre
             nextIdentity = 0;
             identity = 0;
             ledger?.FinishBank(wait:true);
+            ResetParkourRaces();
             ledger = null;
             nextTransaction = BankPersonal = BankBusiness = 0;
             StaminaRefill = 0;

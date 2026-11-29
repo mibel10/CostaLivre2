@@ -17,7 +17,7 @@ namespace CostaLivre
     {
         internal const int DiscoveryPort = 47777;
         private const string Magic = "CL2ROOM";
-        private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
+        private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(CostaInternetRoom.DiscoveryTimeout) };
         private static UdpClient sharedBroadcaster;
 
         internal sealed class RoomEntry
@@ -71,7 +71,7 @@ namespace CostaLivre
         private UdpClient listener;
         private CancellationTokenSource cancel;
         private bool listening;
-        private bool refreshingInternet;
+        private volatile bool refreshingInternet;
         private float nextInternetPoll;
         private string lastInternetStatus = "";
 
@@ -242,12 +242,7 @@ namespace CostaLivre
             refreshingInternet = true;
             try
             {
-                var builder = new UriBuilder(wsUri)
-                {
-                    Scheme = wsUri.Scheme == "ws" ? "http" : "https",
-                    Path = "/rooms"
-                };
-                string json = await Http.GetStringAsync(builder.Uri).ConfigureAwait(false);
+                string json = await Http.GetStringAsync(CostaInternetRoom.HttpEndpoint(wsUri, "/rooms")).ConfigureAwait(false);
                 RelayRoomList parsed = JsonUtility.FromJson<RelayRoomList>(json);
                 var fresh = new List<RoomEntry>();
                 if (parsed?.rooms != null)

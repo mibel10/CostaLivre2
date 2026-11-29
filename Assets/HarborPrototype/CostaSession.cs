@@ -579,11 +579,17 @@ namespace CostaLivre
                     RelayAddress = relay.GetLeftPart(UriPartial.Authority);
                     if (host)
                         internetRoom = new CostaInternetRoom(relay);
-                    connecting = host
-                        ? (string.IsNullOrEmpty(claimCode) ? internetRoom.Host(port, token) : internetRoom.Claim(port, claimCode, token))
-                        : CostaInternetRoom.Join(relay, address, token);
+                    bool locked = hostedPassword.Length > 0;
+                    if (!host)
+                        connecting = CostaInternetRoom.Join(relay, address, token);
+                    else if (string.IsNullOrEmpty(claimCode))
+                        connecting = internetRoom.Host(port, hostedRoomName, playerName, hostedPublicRoom, locked, token);
+                    else
+                        connecting = internetRoom.Claim(port, claimCode, token);
                 }
-                connectDeadline = Time.realtimeSinceStartup + (useNoray || relay != null ? 18f : 8f);
+                float connectTimeout = host && relay != null && string.IsNullOrEmpty(claimCode)
+                    ? CostaInternetRoom.HostConnectTimeout : useNoray || relay != null ? 18f : 8f;
+                connectDeadline = Time.realtimeSinceStartup + connectTimeout;
                 status = L("Connecting…", "Conectando…");
                 lastClock = Time.realtimeSinceStartup;
             }
@@ -1023,10 +1029,11 @@ namespace CostaLivre
                 bool locked = hostedPassword.Length > 0;
                 if (internetRoom != null)
                 {
-                    if (internetRoom.IsOpen && count != lastListedPlayers)
+                    if (internetRoom.Code.Length != 0 && (count != lastListedPlayers || now >= nextRoomBroadcast))
                     {
-                        if (internetRoom.UpdateListing(hostedRoomName, playerName, true, count, MaxPlayers, locked))
-                            lastListedPlayers = count;
+                        internetRoom.UpdateListing(hostedRoomName, playerName, hostedPublicRoom, count, MaxPlayers, locked);
+                        lastListedPlayers = count;
+                        nextRoomBroadcast = now + 12f;
                     }
                 }
                 else if (norayRoom == null && hostedTcpPort > 0 && now >= nextRoomBroadcast)

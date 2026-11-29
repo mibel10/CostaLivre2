@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Net;
+using System.Net.Http;
 using System.Net.WebSockets;
 using System.Text;
 using System.Threading;
@@ -10,6 +11,9 @@ namespace CostaLivre
 {
     internal sealed class CostaInternetRoom : IDisposable
     {
+        internal const float HostConnectTimeout = 85f;
+        internal const int DiscoveryTimeout = 75;
+        private static readonly HttpClient Health = new() { Timeout = TimeSpan.FromSeconds(8) };
         private readonly Uri relay;
         private readonly ClientWebSocket control = new();
         private readonly CancellationTokenSource close = new();
@@ -82,20 +86,49 @@ namespace CostaLivre
         internal const string UpperHex = "0123456789ABCDEF";
         private const string LowerHex = "0123456789abcdef";
 
-        internal Task<CostaWire> Host(int port, CancellationToken token) =>
-            OpenHost(new Uri(relay, "host"), port, token);
+        internal static Uri HttpEndpoint(Uri relay, string path) =>
+            new UriBuilder(relay) { Scheme = relay.Scheme == "ws" ? "http" : "https", Path = path }.Uri;
 
-        internal Task<CostaWire> Claim(int port, string existingCode, CancellationToken token) =>
-            OpenHost(new Uri(relay, "claim/" + existingCode), port, token);
+        internal Task<CostaWire> Host(int port, string name, string host, bool listed, bool locked, CancellationToken token) =>
+            OpenHost(new Uri(relay, "host"), port, Listing(name, host, listed, 1, CostaSession.MaxPlayers, locked),
+                true, token);
 
-        private async Task<CostaWire> OpenHost(Uri target, int port, CancellationToken token)
+        internal Task<CostaWire> Claim(int port, string code, CancellationToken token) =>
+            OpenHost(new Uri(relay, "claim/" + code), port, null, false, token);
+
+        private async Task WaitForRelay(CancellationToken token)
         {
+            Uri health = HttpEndpoint(relay, "/health");
+            while (true)
+            {
+                try
+                {
+                    using var response = await Health.GetAsync(health, token).ConfigureAwait(false);
+                    if (response.IsSuccessStatusCode &&
+                        (await response.Content.ReadAsStringAsync().ConfigureAwait(false)).Trim() == "Costa Livre 2 relay")
+                        return;
+                }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+                {
+                    token.ThrowIfCancellationRequested();
+                }
+                await Task.Delay(1500, token).ConfigureAwait(false);
+            }
+        }
+
+        private async Task<CostaWire> OpenHost(Uri target, int port, byte[] metadata, bool waitForRelay, CancellationToken token)
+        {
+            if (waitForRelay)
+                await WaitForRelay(token).ConfigureAwait(false);
             await control.ConnectAsync(target, token).ConfigureAwait(false);
             var buffer = new byte[64];
             string message = await ReadControl(buffer, token).ConfigureAwait(false);
             if (!message.StartsWith("room ", StringComparison.Ordinal) || !ValidCode(message.Substring(5), 10, UpperHex))
                 throw new WebSocketException("Invalid relay room response.");
 
+            if (metadata != null)
+                await control.SendAsync(new ArraySegment<byte>(metadata), WebSocketMessageType.Text, true, token)
+                    .ConfigureAwait(false);
             Code = message.Substring(5);
             _ = AcceptGuests(buffer);
             return await CostaWire.ConnectTcp(IPAddress.Loopback, port, token).ConfigureAwait(false);
@@ -189,12 +222,14 @@ namespace CostaLivre
                 return incoming.TryDequeue(out wire);
         }
 
-        internal bool IsOpen => !disposed && !Ended && control != null && control.State == WebSocketState.Open;
-
-        internal bool UpdateListing(string roomName, string hostName, bool isPublic, int players, int maxPlayers, bool locked = false)
+        internal void UpdateListing(string roomName, string hostName, bool isPublic, int players, int maxPlayers, bool locked)
         {
-            if (!IsOpen)
-                return false;
+            if (Code.Length != 0 && !disposed && !Ended && control.State == WebSocketState.Open)
+                _ = SendControlAsync(Listing(roomName, hostName, isPublic, players, maxPlayers, locked));
+        }
+
+        private static byte[] Listing(string roomName, string hostName, bool isPublic, int players, int maxPlayers, bool locked)
+        {
             string json = UnityEngine.JsonUtility.ToJson(new RoomMeta
             {
                 name = string.IsNullOrWhiteSpace(roomName) ? "Santa Luz" : roomName.Trim(),
@@ -204,16 +239,15 @@ namespace CostaLivre
                 players = Math.Max(1, players),
                 maxPlayers = Math.Max(2, maxPlayers)
             });
-            byte[] payload = Encoding.UTF8.GetBytes("meta " + json);
-            _ = SendControlAsync(payload);
-            return true;
+            return Encoding.UTF8.GetBytes("meta " + json);
         }
 
         private async Task SendControlAsync(byte[] payload)
         {
             try
             {
-                await controlSend.WaitAsync(close.Token).ConfigureAwait(false);
+                if (!await controlSend.WaitAsync(0, close.Token).ConfigureAwait(false))
+                    return;
                 try
                 {
                     if (!disposed && control.State == WebSocketState.Open)

@@ -261,7 +261,8 @@ namespace CostaLivre
 
             BuildPark();
             DressBoulevard();
-            for (int i = 0; i < 11; i++)
+            BuildLinkedBlocks(new Vector3(-140, 0, 158), 15, 9, 9, 9, 8, 12.5f, -1, -1);
+            for (int i = 2; i < 11; i++)
             {
                 float x = -140 + i * 15;
                 float height = 8f + i % 4 * 4.5f;
@@ -389,10 +390,12 @@ namespace CostaLivre
                     else if (row == -1 && index == 0 && block == 5)
                         Venue("GARAGEM DO CAIS", CostaInteriorPlan.Garage.Entry, 11, 19, 7,
                             Stone, CostaInteriorPlan.Garage.Accent);
-                    else
+                    else if (row < 0 || block >= 2)
                         Block(new Vector3(x, 0, z + row * 37), 11, depth, height, index);
                     Tree(new Vector3(x + 5, 0, z + row * 13));
                 }
+            BuildLinkedBlocks(new Vector3(-91, 0, z + 37), 16, 11, 15, 17,
+                index == 1 ? 11 : 6 + index, index == 1 ? 17 : 9 + index, index, 1);
 
             switch (index)
             {
@@ -649,7 +652,51 @@ namespace CostaLivre
         private static int BlockHash(Vector3 center) =>
             Mathf.Abs(Mathf.RoundToInt(center.x) * 73856093 ^ Mathf.RoundToInt(center.z) * 19349663);
 
-        private void Block(Vector3 center, float width, float depth, float height, int district = -1)
+        private void BuildLinkedBlocks(Vector3 first, float spacing, float width, float firstDepth, float secondDepth,
+            float lower, float upper, int district, int accessSide)
+        {
+            Vector3 second = first + Vector3.right * spacing;
+            Block(first, width, firstDepth, lower, district, walkableRoof: true);
+            Block(second, width, secondDepth, upper, district, walkableRoof: true);
+            BuildRoofAccess(first, width, firstDepth, lower, accessSide);
+            BuildRoofAccess(second, width, secondDepth, upper, accessSide);
+
+            float gap = spacing - width - .32f;
+            float edge = first.x + width * .5f + .16f;
+            int treads = Mathf.CeilToInt((upper - lower) / 1.75f);
+            float run = gap / treads;
+            float climb = (upper - lower) / treads;
+            for (int i = 0; i < treads; i++)
+            {
+                float top = lower + .28f + (i + 1) * climb;
+                float thickness = climb + .24f;
+                art.Box("Rooftop crossing", new Vector3(edge + (i + .5f) * run, top - thickness * .5f, first.z),
+                    new Vector3(run + .01f, thickness, 2.8f), Pavement, solid: true, bake: false);
+            }
+        }
+
+        private void BuildRoofAccess(Vector3 center, float width, float depth, float roof, int side)
+        {
+            const float firstRise = .76f, lastRun = 1.65f, depthOfTread = 1.95f;
+            float facade = center.z + side * depth * .5f;
+            float z = facade + side * depthOfTread * .5f;
+            float lastRise = roof - .50f;
+            int treads = Mathf.CeilToInt((lastRise - firstRise) / 1.95f) + 1;
+            float run = Mathf.Min(1.22f, (width - lastRun) / (treads - 1));
+            float start = center.x - width * .5f;
+            for (int i = 0; i < treads; i++)
+            {
+                float top = Mathf.Lerp(firstRise, lastRise, (float)i / (treads - 1));
+                float length = i == treads - 1 ? lastRun : run;
+                art.Box("Roof access terrace", new Vector3(start + i * run + length * .5f, top * .5f, z),
+                    new Vector3(length + .01f, top, depthOfTread), i == 0 ? Turquoise : Stone,
+                    solid: true, bake: false);
+            }
+            art.Sign("ACESSO AO TELHADO", new Vector3(start + run * .5f, 1.1f, z + side * 1.01f),
+                .105f, LinenSign, side > 0 ? 180f : 0f);
+        }
+
+        private void Block(Vector3 center, float width, float depth, float height, int district = -1, bool walkableRoof = false)
         {
             Footprints.Add(new Rect(center.x - width * 0.5f, center.z - depth * 0.5f, width, depth));
             int hash = BlockHash(center);
@@ -671,10 +718,13 @@ namespace CostaLivre
                 facadeColor, true, "Concrete", new Vector2(width / 2.8f, height / 2.1f));
 
             float frontZ = center.z - depth * 0.5f;
-            // Roof parapet cornice for crisp coastal silhouette
-            art.BatchDecoration(new Vector3(center.x, height + 0.14f, center.z),
-                new Vector3(width + 0.32f, 0.28f, depth + 0.32f),
-                district == 1 ? new Color(0.24f, 0.34f, 0.40f) : Pavement);
+            Vector3 capCenter = new(center.x, height + .14f, center.z);
+            Vector3 capSize = new(width + .32f, .28f, depth + .32f);
+            Color capColor = district == 1 ? new Color(.24f, .34f, .40f) : Pavement;
+            if (walkableRoof)
+                art.Box("Walkable roof cap", capCenter, capSize, capColor, solid: true, bake: false);
+            else
+                art.BatchDecoration(capCenter, capSize, capColor);
 
             // Ground-floor coastal awning (toldo) + storefront glazing
             float awningWidth = Mathf.Min(width - 1.2f, 6.4f);

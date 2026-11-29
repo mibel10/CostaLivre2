@@ -15,7 +15,7 @@ namespace CostaLivre
     {
         internal const int DefaultPort = 7777;
         internal const int MaxPlayers = 16;
-        private const int Protocol = 20;
+        private const int Protocol = 21;
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
@@ -76,6 +76,10 @@ namespace CostaLivre
             public float bikeLean;
             public bool boosting;
             public bool braking;
+            public CostaParkour.Move parkour;
+            public Vector3 parkourStart, parkourDirection, parkourPoint;
+            public bool parkourAssisted;
+            public float parkourProgress;
             public bool arrestProtected;
         }
 
@@ -246,6 +250,10 @@ namespace CostaLivre
             internal float FallPeak;
             internal float LandedAt = -1;
             internal float LandingSeverity;
+            internal CostaParkour.Move ParkourLast;
+            internal CostaParkour.Ledge ParkourLedge;
+            internal Vector3 ParkourNormal, ParkourAlong;
+            internal float ParkourUntil, ParkourReady, ParkourY;
             internal float GestureStarted;
             internal float GestureEnds;
             internal float Stamina = HarborRun.FullStamina;
@@ -1614,13 +1622,15 @@ namespace CostaLivre
             float distance = movement.magnitude;
             bool moving = distance > 0.002f;
             float acceptedSpeed = 0;
+            int fallDamage = 0;
             Vector3 acceptedPoint = pose.pos;
             if (avatar.vehicle < 0)
             {
                 float planar = new Vector2(movement.x, movement.z).magnitude;
+                bool supported = Supported(pose.pos);
                 bool reportsRoll = Finite(pose.rollPose) && pose.rollPose >= 0;
                 bool startsRoll = reportsRoll && !peer.ReportedRoll && !pose.crouched && now >= peer.NextRoll
-                    && peer.Stamina >= 0.70f && Supported(avatar.pos);
+                    && peer.Stamina >= 0.70f && (Supported(avatar.pos) || supported && peer.AirborneSince >= 0);
                 bool rolling = reportsRoll && (startsRoll || now < peer.RollUntil);
                 if (!rolling)
                     pose.rollPose = -1;
@@ -1628,9 +1638,15 @@ namespace CostaLivre
                     && !peer.SprintExhausted && peer.Stamina > 0;
                 float speed = Mathf.Max(FootSpeed(avatar, avatar.running && !peer.SprintExhausted, avatar.equipped),
                     FootSpeed(pose, allowedSprint, avatar.equipped));
+                if (!ValidateParkour(peer, pose, now, elapsed, out float traversalSpeed))
+                {
+                    CorrectPose(peer, now);
+                    return false;
+                }
+                speed = Mathf.Max(speed, traversalSpeed);
                 float slack = Mathf.Min(0.55f, peer.TravelSlack + elapsed * speed - planar);
-                if (slack < 0 || !ValidFootHeight(peer, pose.pos, now, elapsed)
-                    || moving && MovementBlocked(avatar, pose, movement / distance, distance))
+                if (slack < 0 || traversalSpeed == 0 && (!ValidFootHeight(peer, pose.pos, now, elapsed)
+                    || moving && MovementBlocked(avatar, pose, movement / distance, distance)))
                 {
                     CorrectPose(peer, now);
                     return false;
@@ -1647,13 +1663,14 @@ namespace CostaLivre
                 }
                 if (!pose.running)
                     peer.SprintExhausted = false;
-                bool supported = Supported(pose.pos);
                 if (supported)
                 {
-                    if (peer.AirborneSince >= 0 && !rolling)
+                    if (peer.AirborneSince >= 0)
                     {
-                        peer.LandingSeverity = HarborCharacter.FallSeverity(peer.FallPeak - pose.pos.y);
+                        float fall = peer.FallPeak - pose.pos.y;
+                        peer.LandingSeverity = HarborCharacter.FallSeverity(fall) * (rolling ? .4f : 1f);
                         peer.LandedAt = now;
+                        fallDamage = CostaParkour.FallDamage(fall, rolling);
                     }
                     peer.AirborneSince = -1;
                 }
@@ -1736,6 +1753,9 @@ namespace CostaLivre
             avatar.aimPitch = Finite(pose.aimPitch) ? Mathf.Clamp(pose.aimPitch, -25f, 55f) : 0;
             avatar.jumpPose = Finite(pose.jumpPose) ? Mathf.Clamp(pose.jumpPose, -1, 1) : -1;
             avatar.rollPose = Finite(pose.rollPose) ? Mathf.Clamp(pose.rollPose, -1, 1) : -1;
+            avatar.parkour = avatar.vehicle < 0 ? pose.parkour : CostaParkour.Move.None;
+            avatar.parkourPoint = avatar.parkour != CostaParkour.Move.None ? pose.parkourPoint : default;
+            avatar.parkourProgress = avatar.parkour != CostaParkour.Move.None ? pose.parkourProgress : 0;
             if (avatar.vehicle >= 0)
             {
                 Vehicle car = hostCars[avatar.vehicle];
@@ -1758,6 +1778,8 @@ namespace CostaLivre
                 car.lean = sceneVehicles[avatar.vehicle].IsBike && Finite(pose.bikeLean)
                     ? Mathf.Clamp(pose.bikeLean, -24, 24) : 0;
             }
+            if (fallDamage > 0)
+                ApplyFallDamage(peer, fallDamage, now);
             return true;
         }
 
@@ -1792,10 +1814,13 @@ namespace CostaLivre
             peer.RollUntil = 0;
             peer.ReportedRoll = false;
             peer.TravelSlack = 0.55f;
+            peer.ParkourLast = peer.Pose.parkour = CostaParkour.Move.None;
+            peer.ParkourUntil = peer.ParkourReady = 0;
         }
 
         private void CorrectPose(Peer peer, float now)
         {
+            peer.ParkourLast = peer.Pose.parkour = CostaParkour.Move.None;
             peer.Pose.revision++;
             peer.LastPose = now;
             peer.TravelSlack = 0.55f;
@@ -1840,7 +1865,8 @@ namespace CostaLivre
         private void Fire(Peer shooter, int weapon, Vector3 direction, float now)
         {
             if (!CanEquip(shooter, weapon) || shooter.Pose.equipped != weapon
-                || shooter.Pose.rollPose >= 0 || now + 0.025f < shooter.NextShot
+                || shooter.Pose.rollPose >= 0 || shooter.Pose.parkour is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun
+                || now + 0.025f < shooter.NextShot
                 || !Finite(direction.x) || !Finite(direction.y) || !Finite(direction.z)
                 || direction.sqrMagnitude < 0.85f || direction.sqrMagnitude > 1.15f)
                 return;

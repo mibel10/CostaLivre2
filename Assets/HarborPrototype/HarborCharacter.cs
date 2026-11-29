@@ -652,6 +652,24 @@ namespace CostaLivre
         private static float Pulse(float progress, float start, float end) =>
             Mathf.Sin(Mathf.PI * Mathf.InverseLerp(start, end, progress));
 
+        internal void PoseParkour(CostaParkour.Move move, Vector3 point, float progress)
+        {
+            bool mantle = move == CostaParkour.Move.Mantle;
+            Animate(mantle ? Motion.Jump : Motion.Run, progress: mantle ? Mathf.Lerp(.26f, .72f, progress) : -1f);
+            if (mantle)
+            {
+                Vector3 grip = Vector3.Lerp(Root.TransformPoint(new Vector3(0, 1.27f, .42f)), point, .63f);
+                grip.y = Mathf.Clamp(grip.y, Root.position.y + .75f, Root.position.y + 1.64f);
+                AlignArm(rightShoulder, rightElbow, rightHand, grip + Root.right * .16f, Root.right);
+                AlignArm(leftShoulder, leftElbow, leftHand, grip - Root.right * .16f, -Root.right);
+            }
+            else
+            {
+                float side = Vector3.Dot(point, Root.right) < 0 ? -1 : 1;
+                Chest.rotation = Quaternion.AngleAxis(side * -14f, Root.forward) * Chest.rotation;
+            }
+        }
+
         private void AlignArm(Transform shoulder, Transform elbow, Transform hand, Vector3 target, Vector3 outward)
         {
             AlignLimb(shoulder, elbow, hand, target, outward * 0.6f - Root.up);

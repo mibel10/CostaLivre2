@@ -172,6 +172,12 @@ namespace CostaLivre
                         model.Body.Sit();
                         continue;
                     }
+                    if (avatar.parkour is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun)
+                    {
+                        model.ActiveWeapon?.SetActive(false);
+                        model.Body.PoseParkour(avatar.parkour, avatar.parkourPoint, avatar.parkourProgress);
+                        continue;
+                    }
                     if (avatar.rollPose >= 0)
                         model.Body.Animate(HarborCharacter.Motion.Roll, progress: avatar.rollPose, snap: !continuous);
                     else if (avatar.jumpPose >= 0)
@@ -274,6 +280,8 @@ namespace CostaLivre
                 }
             }
 
+            if (model.ActiveWeapon != null && !model.ActiveWeapon.activeSelf)
+                model.ActiveWeapon.SetActive(true);
             bool knife = model.Weapon == HarborArsenal.Knife;
             model.AimPitch = Mathf.Lerp(model.AimPitch, avatar.aimPitch, 1 - Mathf.Exp(-Time.unscaledDeltaTime * 17f));
             if (model.Weapon >= 0 && avatar.rollPose < 0)

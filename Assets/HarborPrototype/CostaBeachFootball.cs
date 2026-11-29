@@ -48,13 +48,16 @@ namespace CostaLivre
         {
             public Vector2 position, facing, velocity;
             public int goals;
+            public float cooldown;
             public string name;
         }
 
         [Serializable]
         internal sealed class View
         {
-            public int id, owner, winner, lastScorer, seconds;
+            public int id, owner, winner, lastScorer, remaining, kickoffSide, lastKick;
+            public float restartIn, pickupDelay, shield;
+            internal int Seconds => (remaining + TicksPerSecond - 1) / TicksPerSecond;
             public bool kickoff, goldenGoal;
             public Vector2 ball, velocity;
             public RunnerView[] runners = new RunnerView[2];
@@ -65,7 +68,12 @@ namespace CostaLivre
             view.owner = Owner;
             view.winner = Winner;
             view.lastScorer = LastScorer;
-            view.seconds = SecondsLeft;
+            view.remaining = remainingTicks;
+            view.kickoffSide = kickoff;
+            view.lastKick = lastKick;
+            view.restartIn = RestartIn;
+            view.pickupDelay = pickupDelay;
+            view.shield = shield;
             view.kickoff = RestartIn > 0;
             view.goldenGoal = GoldenGoal;
             view.ball = Ball;
@@ -77,6 +85,7 @@ namespace CostaLivre
                 view.runners[i].facing = runner.Facing;
                 view.runners[i].velocity = runner.Velocity;
                 view.runners[i].goals = runner.Goals;
+                view.runners[i].cooldown = runner.Cooldown;
             }
         }
 
@@ -86,7 +95,6 @@ namespace CostaLivre
         internal int Owner { get; private set; }
         internal int Winner { get; private set; }
         internal int LastScorer { get; private set; }
-        internal int SecondsLeft => (remainingTicks + TicksPerSecond - 1) / TicksPerSecond;
         internal float RestartIn { get; private set; }
         internal bool GoldenGoal { get; private set; }
         private int remainingTicks;
@@ -105,6 +113,53 @@ namespace CostaLivre
             Runners[0].Goals = Runners[1].Goals = 0;
             PlaceKickoff(0);
         }
+
+        internal bool Restore(View state)
+        {
+            if (state == null || state.runners?.Length != Runners.Length ||
+                state.owner is < -1 or > 1 || state.winner is < -1 or > 1 || state.lastScorer is < -1 or > 1 ||
+                state.lastKick is < -1 or > 1 || state.kickoffSide is < 0 or > 1 ||
+                state.remaining is < 0 or > DurationTicks ||
+                !InRange(state.restartIn, 0, 1.15f) || !InRange(state.pickupDelay, 0, .32f) ||
+                !InRange(state.shield, 0, .70f) ||
+                !InRange(state.ball.x, -HalfWidth, HalfWidth) || !InRange(state.ball.y, -HalfLength - .30f, HalfLength + .30f) ||
+                !InRange(state.velocity.sqrMagnitude, 0, 18f * 18f))
+                return false;
+
+            foreach (RunnerView runner in state.runners)
+                if (runner.goals is < 0 or > TargetGoals || !InRange(runner.cooldown, 0, .56f) ||
+                    !InRange(runner.position.x, -HalfWidth, HalfWidth) ||
+                    !InRange(runner.position.y, -HalfLength, HalfLength) ||
+                    !InRange(runner.facing.sqrMagnitude, .95f, 1.05f) ||
+                    !InRange(runner.velocity.sqrMagnitude, 0, 7f * 7f))
+                    return false;
+
+            Owner = state.owner;
+            Winner = state.winner;
+            LastScorer = state.lastScorer;
+            Ball = state.ball;
+            BallVelocity = state.velocity;
+            GoldenGoal = state.goldenGoal;
+            RestartIn = state.restartIn;
+            remainingTicks = state.remaining;
+            kickoff = state.kickoffSide;
+            lastKick = state.lastKick;
+            pickupDelay = state.pickupDelay;
+            shield = state.shield;
+            for (int i = 0; i < Runners.Length; i++)
+            {
+                RunnerView saved = state.runners[i];
+                Runner runner = Runners[i];
+                runner.Position = saved.position;
+                runner.Facing = saved.facing;
+                runner.Velocity = saved.velocity;
+                runner.Goals = saved.goals;
+                runner.Cooldown = saved.cooldown;
+            }
+            return true;
+        }
+
+        private static bool InRange(float value, float min, float max) => value >= min && value <= max;
 
         internal static Vector2 Forward(int side) => side == 0 ? Vector2.up : Vector2.down;
 
@@ -338,7 +393,7 @@ namespace CostaLivre
     {
         private static readonly Vector3 Origin = new(2048f, 0f, -2300f);
         private static readonly Color[] Teams = { new(.08f, .73f, .70f), new(.88f, .36f, .17f) };
-        private readonly CostaFootballMatch match;
+        private CostaFootballMatch match;
         private CostaFootballMatch.View view;
         private readonly int side;
         private readonly HarborCharacter[] bodies = new HarborCharacter[2];
@@ -354,6 +409,7 @@ namespace CostaLivre
         private GUIStyle scoreStyle;
         private GUIStyle messageStyle;
         internal bool Networked => match == null;
+        internal bool BotContinuation { get; private set; }
         internal bool Finished => view.winner >= 0;
         internal bool WonSolo => !Networked && view.winner == side;
         internal int MatchId => view.id;
@@ -389,6 +445,21 @@ namespace CostaLivre
             Present(0, true);
         }
 
+        internal bool ContinueAgainstBot(CostaFootballMatch.View lastState)
+        {
+            if (!Networked || lastState == null || lastState.id != MatchId)
+                return false;
+            var resumed = new CostaFootballMatch();
+            if (!resumed.Restore(lastState))
+                return false;
+            match = resumed;
+            BotContinuation = true;
+            view = new CostaFootballMatch.View();
+            match.Capture(view);
+            Present(0, true);
+            return true;
+        }
+
         internal void Restart()
         {
             match.Reset();
@@ -405,7 +476,11 @@ namespace CostaLivre
             while (accumulator >= CostaFootballMatch.Step)
             {
                 accumulator -= CostaFootballMatch.Step;
-                match.Tick(new CostaFootballMatch.Input(move, sprint, queuedActions), match.BotInput(1));
+                var input = new CostaFootballMatch.Input(side == 0 ? move : -move, sprint, queuedActions);
+                if (side == 0)
+                    match.Tick(input, match.BotInput(1));
+                else
+                    match.Tick(match.BotInput(0), input);
                 queuedActions = CostaFootballMatch.Action.None;
             }
             match.Capture(view);
@@ -470,7 +545,7 @@ namespace CostaLivre
             float y = Screen.height - safe.yMax + 12f;
             Rect panel = new(x, y, width, 82f);
             GUI.Box(panel, GUIContent.none);
-            int seconds = view.seconds;
+            int seconds = view.Seconds;
             string clock = view.goldenGoal ? L("Golden goal", "Gol de ouro") : $"{seconds / 60}:{seconds % 60:00}";
             string opponent = string.IsNullOrEmpty(view.runners[1 - side].name) ? "BOT" : view.runners[1 - side].name;
             string score = $"{L("You", "Você")} {view.runners[side].goals}  ·  {clock}  ·  {view.runners[1 - side].goals} {opponent}";

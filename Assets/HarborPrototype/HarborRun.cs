@@ -746,9 +746,16 @@ namespace CostaLivre
                 leavingFootball = true;
                 return;
             }
+            bool recoveredMatch = football.BotContinuation;
             football.Release();
             football = null;
-            ShowMenu();
+            if (recoveredMatch && session.Online)
+            {
+                ResumeRun(restored: true);
+                return;
+            }
+            returnToFootballRoom = recoveredMatch && (session.Migrating || session.Connecting || session.Hosting);
+            ShowMenu(pause: recoveredMatch && pauseMenu);
         }
 
         private void StartRun()
@@ -1153,7 +1160,7 @@ namespace CostaLivre
                 rollClock = 0;
                 ResetFootMotion();
                 yaw = avatar.yaw;
-                if (!inMenu && !vehicleMotion.Active)
+                if (!inMenu && football == null && !vehicleMotion.Active)
                     PositionCamera(false, true);
             }
 
@@ -1247,6 +1254,8 @@ namespace CostaLivre
                 return;
             if (football?.Networked == false)
             {
+                if (football.BotContinuation)
+                    TickNetwork();
                 if (Application.isFocused)
                     UpdateFootballControls();
                 return;
@@ -1263,6 +1272,16 @@ namespace CostaLivre
             {
                 deathScreen.Tick(pausedForFocus || inMenu);
                 TickNetwork();
+                if (returnToFootballRoom)
+                {
+                    if (session.Online)
+                    {
+                        returnToFootballRoom = false;
+                        ResumeRun(restored: true);
+                    }
+                    else if (!session.Migrating && !session.Connecting && !session.Hosting)
+                        returnToFootballRoom = false;
+                }
                 if (SyncFootballArena())
                 {
                     if (football != null)

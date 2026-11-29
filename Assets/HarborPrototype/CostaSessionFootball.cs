@@ -35,6 +35,21 @@ namespace CostaLivre
         internal IReadOnlyList<RosterEntry> FootballRoster => bankRoster;
         internal CostaFootballMatch.View Football { get; private set; }
         internal int FootballSide { get; private set; }
+        private CostaFootballMatch.View interruptedFootball;
+
+        internal CostaFootballMatch.View TakeInterruptedFootball()
+        {
+            var state = interruptedFootball;
+            interruptedFootball = null;
+            return state;
+        }
+
+        private void DisposeAfterConnectionLoss()
+        {
+            var state = !explicitLeave && Football?.winner < 0 ? Football : null;
+            Dispose();
+            interruptedFootball = state;
+        }
         internal int FootballInviteFrom { get; private set; }
         internal int FootballInvited { get; private set; }
 
@@ -222,6 +237,7 @@ namespace CostaLivre
 
         private void ResetFootball()
         {
+            interruptedFootball = null;
             footballGames.Clear();
             Football = null;
             FootballSide = FootballInviteFrom = FootballInvited = nextFootballId = 0;

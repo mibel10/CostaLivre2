@@ -7,7 +7,7 @@ namespace CostaLivre
     {
         private const int FootballPageSize = 5;
         private int footballPage;
-        private bool leavingFootball;
+        private bool leavingFootball, returnToFootballRoom;
         private float nextFootballInput;
         private CostaFootballMatch.Action footballActions;
 
@@ -23,6 +23,13 @@ namespace CostaLivre
 
         private bool SyncFootballArena()
         {
+            var interrupted = session.TakeInterruptedFootball();
+            if (!leavingFootball && interrupted != null && football?.ContinueAgainstBot(interrupted) == true)
+            {
+                footballRewarded = false;
+                footballActions = CostaFootballMatch.Action.None;
+                return true;
+            }
             CostaFootballMatch.View state = session.Online ? session.Football : null;
             if (state == null)
             {

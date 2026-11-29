@@ -15,7 +15,7 @@ namespace CostaLivre
     {
         internal const int DefaultPort = 7777;
         internal const int MaxPlayers = 16;
-        private const int Protocol = 22;
+        private const int Protocol = 23;
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
@@ -624,7 +624,7 @@ namespace CostaLivre
 
             if (internetRoom?.Ended == true || norayRoom?.Ended == true && connecting == null)
             {
-                Dispose();
+                DisposeAfterConnectionLoss();
                 status = L("The relay disconnected.", "O servidor intermediário desconectou.");
                 return;
             }
@@ -823,7 +823,7 @@ namespace CostaLivre
                     string savedRelay = joinedRelayAddress;
                     string savedCode = joinedRoomCode;
                     var savedChaos = receivedChaos;
-                    Dispose();
+                    DisposeAfterConnectionLoss();
                     migrationChaosMode = savedChaos?.mode ?? CostaChaosMode.Normal;
                     migrationChaosRule = savedChaos?.rule ?? CostaChaosRule.None;
                     joinedRelayAddress = savedRelay;
@@ -836,7 +836,7 @@ namespace CostaLivre
                     PushChat("", status, system: true);
                     return;
                 }
-                Dispose();
+                DisposeAfterConnectionLoss();
                 status = L("Disconnected.", "Conexão encerrada.");
                 return;
             }

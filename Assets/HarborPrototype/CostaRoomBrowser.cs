@@ -251,15 +251,20 @@ namespace CostaLivre
                     {
                         if (dto == null || string.IsNullOrEmpty(dto.code))
                             continue;
+                        string name = dto.name;
+                        string prefix = CostaInternetRoom.LockedListingPrefix;
+                        bool markedLocked = name?.StartsWith(prefix, StringComparison.Ordinal) == true;
+                        if (markedLocked)
+                            name = name.Substring(prefix.Length);
                         fresh.Add(new RoomEntry
                         {
                             Key = "net:" + dto.code,
-                            Name = string.IsNullOrWhiteSpace(dto.name) ? "Santa Luz" : dto.name,
+                            Name = string.IsNullOrWhiteSpace(name) ? "Santa Luz" : name,
                             HostName = string.IsNullOrWhiteSpace(dto.host) ? "Jogador" : dto.host,
                             Players = Mathf.Max(1, dto.players),
                             MaxPlayers = Mathf.Max(2, dto.maxPlayers),
                             IsLan = false,
-                            Locked = dto.locked,
+                            Locked = dto.locked || markedLocked,
                             Address = dto.code,
                             Port = 0,
                             RelayEndpoint = relayUrl,

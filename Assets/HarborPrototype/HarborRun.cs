@@ -195,6 +195,9 @@ namespace CostaLivre
         private InputAction openMenu;
         private InputAction jump;
         private InputAction roll;
+        private InputAction vehicleKey;
+        private InputAction threatenKey;
+        private InputAction holsterKey;
         private HarborHud hud;
         private RunState state;
         private float yaw;
@@ -869,9 +872,39 @@ namespace CostaLivre
             bagKey = AddButton(map, "Backpack", "<Keyboard>/i", "<Gamepad>/dpad/up");
             crouchKey = AddButton(map, "Crouch stance", "<Keyboard>/leftCtrl", "<Gamepad>/dpad/down");
             shoulderSwap = AddButton(map, "Swap shoulder", "<Keyboard>/v", "<Gamepad>/dpad/left");
+            vehicleKey = AddButton(map, "Enter or exit vehicle", "<Keyboard>/f", "<Gamepad>/buttonNorth");
+            threatenKey = AddButton(map, "Threaten NPC", "<Keyboard>/t");
+            holsterKey = AddButton(map, "Holster weapon", "<Keyboard>/h");
             for (int i = 0; i < weaponSlots.Length; i++)
                 weaponSlots[i] = AddButton(map, $"Weapon slot {i + 1}", $"<Keyboard>/{i + 1}");
-            bindings = new CostaBindings(sprint, jump, roll, interact, reload);
+
+            bindings = new CostaBindings();
+            // Keep indices 0..4 compatible with existing labels/padBindings order
+            bindings.Add(sprint, "Sprint", "Sprint", "Correr", 0);
+            bindings.Add(jump, "Jump", "Jump / brake", "Pular / frear", 0);
+            bindings.Add(roll, "Roll", "Roll", "Rolar", 0);
+            bindings.Add(interact, "Interact", "Interact", "Interagir", 2);
+            bindings.Add(reload, "Reload", "Reload", "Recarregar", 1);
+            bindings.Add(vehicleKey, "Vehicle", "Enter / exit car", "Entrar / sair do carro", 2);
+            bindings.AddCompositePart(move, "up", "MoveUp", "Move forward", "Mover frente", 0);
+            bindings.AddCompositePart(move, "down", "MoveDown", "Move backward", "Mover trás", 0);
+            bindings.AddCompositePart(move, "left", "MoveLeft", "Move left", "Mover esquerda", 0);
+            bindings.AddCompositePart(move, "right", "MoveRight", "Move right", "Mover direita", 0);
+            bindings.Add(crouchKey, "Crouch", "Crouch", "Agachar", 0);
+            bindings.Add(shoot, "Shoot", "Fire", "Atirar", 1);
+            bindings.Add(aim, "Aim", "Aim", "Mirar", 1);
+            bindings.Add(threatenKey, "Threaten", "Threaten NPC", "Ameaçar NPC", 1);
+            bindings.Add(holsterKey, "Holster", "Holster weapon", "Guardar arma", 1);
+            bindings.Add(weaponSlots[0], "Slot1", "Pistol slot", "Slot Pistola", 1);
+            bindings.Add(weaponSlots[1], "Slot2", "Heavy slot", "Slot Pesada", 1);
+            bindings.Add(weaponSlots[2], "Slot3", "Knife slot", "Slot Faca", 1);
+            bindings.Add(mapKey, "Map", "City map", "Mapa", 2);
+            bindings.Add(bagKey, "Bag", "Backpack", "Mochila", 2);
+            bindings.Add(jobsBoard, "Jobs", "Jobs board", "Missões", 2);
+            bindings.Add(shoulderSwap, "Shoulder", "Swap shoulder", "Trocar ombro", 2);
+            bindings.Add(openMenu, "Menu", "Open menu", "Abrir menu", 2);
+            bindings.Add(restart, "Restart", "Restart run", "Reiniciar", 2);
+
             padBindings = new CostaPadBindings(sprint, jump, roll, interact, reload, shoot, aim,
                 nextWeapon, previousWeapon, crouchKey, mapKey, bagKey, openMenu, jobsBoard, shoulderSwap);
         }
@@ -1607,7 +1640,8 @@ namespace CostaLivre
             }
             if (interaction && car != null && !session.Online && TryWorldInteraction())
                 interaction = false;
-            if (interaction && TryUseVehicle())
+            bool vehiclePressed = Pressed(vehicleKey, TouchControl.Use);
+            if ((vehiclePressed || (CostaTouch.Available && interaction)) && TryUseVehicle())
                 interaction = false;
             if (interaction && car == null && grounded && !UsingContractObjective()
                 && robberies.Nearby(player.transform.position) < 0 && venues.Use(player.transform.position))
@@ -2514,7 +2548,7 @@ namespace CostaLivre
                 gamepad = false;
                 arsenal.Select(arsenal.Slot == HarborArsenal.Knife ? -1 : HarborArsenal.Knife);
             }
-            else if (Keyboard.current != null && (Keyboard.current.hKey.wasPressedThisFrame || Keyboard.current.digit0Key.wasPressedThisFrame))
+            else if (holsterKey.WasPressedThisFrame() || (Keyboard.current != null && Keyboard.current.digit0Key.wasPressedThisFrame))
             {
                 gamepad = false;
                 arsenal.Select(-1);
@@ -2900,7 +2934,7 @@ namespace CostaLivre
 
         private void UpdateThreaten(bool aiming)
         {
-            bool shout = Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame;
+            bool shout = threatenKey != null && threatenKey.WasPressedThisFrame();
             if (!arsenal.Armed && !shout)
                 return;
             if (!aiming && !shout)
@@ -3649,11 +3683,14 @@ namespace CostaLivre
             float clock = rooftopRace?.seconds ?? (parkourCheckpoint.HasValue ? Mathf.Max(0, CostaParkourCourses.Duration - (Time.time - soloParkourStarted))
                 : sideJobs?.Active == true ? sideJobs.Timer
                 : session.Online ? session.ActivityTime : jobs.Remaining);
-            hud.DrawRun(position, yaw, destination, viewport, side, objective, clock,
+            if (hud.DrawRun(position, yaw, destination, viewport, side, objective, clock,
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt, stamina / FullStamina,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
                 car != null ? car.Speed : -1, session.Online ? session.Local.health : encounter.Health,
-                IsPolice ? session.Local.armor : -1, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose);
+                IsPolice ? session.Local.armor : -1, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash))
+            {
+                OpenOverlay(FieldOverlay.Map);
+            }
         }
 
         private Vector3? MissionLocation()
@@ -3786,7 +3823,10 @@ namespace CostaLivre
                     return sidePrompt;
             }
             if (NearbyVehicle() != null)
-                return L($"{use} Enter vehicle", $"{use} Entrar no veículo");
+            {
+                string vehKey = CostaTouch.Available ? L("Use", "Usar") : gamepad ? padBindings.Name(3) : bindings.NameByKey("Vehicle");
+                return L($"{vehKey} Enter vehicle", $"{vehKey} Entrar no veículo");
+            }
             if (!CostaTouch.Available && !gamepad && Cursor.lockState != CursorLockMode.Locked)
                 return L("Click to capture the mouse", "Clique para capturar o mouse");
             return "";

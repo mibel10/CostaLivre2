@@ -35,12 +35,13 @@ namespace CostaLivre
             this.map = map;
         }
 
-        internal void DrawRun(Vector3 player, float heading, Vector3? destination, Vector3 viewport, float side,
+        internal bool DrawRun(Vector3 player, float heading, Vector3? destination, Vector3 viewport, float side,
             string objective, float timer, int wantedLevel, string notice, string prompt, float stamina, float arrest, float speed,
-            int health, int armor, HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming)
+            int health, int armor, HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1)
         {
             Matrix4x4 old = GUI.matrix;
             Begin(out float width, out float height);
+            bool miniMapClicked = false;
 
             Color color = GUI.color;
             bool driving = speed >= 0;
@@ -67,9 +68,18 @@ namespace CostaLivre
 
             if (mapVisibility > 0)
             {
+                Rect miniRect = new(18, 39 - (1 - mapVisibility) * 8, 152, 112);
                 GUI.color = Fade(color, mapVisibility);
-                map.DrawMini(new Rect(18, 39 - (1 - mapVisibility) * 8, 152, 112), player, heading, destination);
+                map.DrawMini(miniRect, player, heading, destination);
                 GUI.color = color;
+                Rect clickRect = new(17, 20, 154, 132);
+                if (mapVisibility > 0.3f && ((Event.current.type == EventType.MouseDown && Event.current.button == 0 && clickRect.Contains(Event.current.mousePosition))
+                    || (CostaTouch.Available && CostaUi.Pick(clickRect))))
+                {
+                    miniMapClicked = true;
+                    if (Event.current.type == EventType.MouseDown)
+                        Event.current.Use();
+                }
             }
 
             float statusX = touch ? 186 : width - 308;
@@ -95,6 +105,13 @@ namespace CostaLivre
 
             float stackHeight = 50 * speedVisibility + 27 * staminaVisibility + 29 * healthVisibility + 27 * armorVisibility;
             float meterY = touch ? 39 + 119 * mapVisibility : height - 24 - stackHeight;
+            if (cash >= 0)
+            {
+                float cashY = touch ? height - 38 : meterY - 30;
+                Rect cashRect = new(18, cashY, 152, 24);
+                Box(cashRect, Panel);
+                Label(new Rect(26, cashY, 136, 24), $"$ {cash:N0}", small, new Color(0.46f, 0.88f, 0.56f));
+            }
             if (speedVisibility > 0)
             {
                 GUI.color = Fade(color, speedVisibility);
@@ -155,6 +172,7 @@ namespace CostaLivre
                     size, distance, HarborBlockout.Amber);
             }
             GUI.matrix = old;
+            return miniMapClicked;
         }
 
         private static float Approach(float value, bool visible, float damping)
@@ -283,6 +301,7 @@ namespace CostaLivre
             Label(new Rect(card.x + 22, card.y + 73, 406, 25), message, title, Muted);
             Label(new Rect(card.x + 22, card.y + 108, 406, 21), retry, small, accent);
             GUI.matrix = old;
+            return miniMapClicked;
         }
 
         private void Begin(out float width, out float height)

@@ -394,7 +394,7 @@ namespace CostaLivre
                 input.Use();
             }
             Rect mapArea = new(Vector2.zero, size);
-            if (CostaTouch.Available && input.type == EventType.Repaint)
+            if (CostaTouch.Available && input.type == EventType.Layout)
             {
                 PanTouch(mapArea, pixelsPerMeter);
                 projection = new Projection(mapCenter, size, pixelsPerMeter);
@@ -418,7 +418,8 @@ namespace CostaLivre
                     continue;
                 Rect hit = new(center.x - 10, center.y - 10, 20, 20);
                 PinDot(center, ColorFor(pin.Type), selected == i || hit.Contains(input.mousePosition) ? 11 : 8);
-                if (i is >= 18 and < 21 || zoom > 4.7f || hit.Contains(input.mousePosition) || selected == i)
+                bool isDistrict = pin.En is "Calado City" or "Antutu City" or "Vice City";
+                if (isDistrict || zoom > 4.7f || hit.Contains(input.mousePosition) || selected == i)
                     Label(new Rect(center.x + 8, center.y - 8, 168, 16), pin.Title, markerText, Text);
             }
             if (EventPoint is Vector3 eventPoint)
@@ -445,29 +446,32 @@ namespace CostaLivre
             GUI.EndGroup();
 
             float lx = legend.x + 15;
-            float ly = legend.y + 9;
-            Label(new Rect(lx, ly, 222, 28), L("LEGEND", "LEGENDA"), small, Accent);
-            DrawLegend(lx, ly + 39, ColorFor(Kind.Shop), L("Gun shop", "Loja de armas"));
-            DrawLegend(lx, ly + 66, ColorFor(Kind.Robbery), L("Robbery location", "Local de roubo"));
-            DrawLegend(lx, ly + 93, ColorFor(Kind.Home), L("Property", "Imóvel"));
-            DrawLegend(lx, ly + 120, ColorFor(Kind.Landmark), L("Landmark", "Ponto de interesse"));
-            DrawLegend(lx, ly + 147, ColorFor(Kind.Safehouse), L("Safehouse", "Esconderijo"));
-            DrawLegend(lx, ly + 174, Route, L("Your waypoint", "Seu marcador"));
-            DrawLegend(lx, ly + 201, ColorFor(Kind.Vendor), L("Loot exchange", "Posto de venda"));
-            DrawLegend(lx, ly + 221, AlarmColor, L("Robbery in progress", "Roubo em andamento"));
-            DrawLegend(lx, ly + 241, ColorFor(Kind.Parkour), L("Rooftop route", "Percurso de parkour"));
+            float ly = legend.y + 8;
+            Label(new Rect(lx, ly, 222, 22), L("LEGEND", "LEGENDA"), small, Accent);
+            DrawLegend(lx, ly + 24, ColorFor(Kind.Shop), L("Shop / Workshop", "Loja / Oficina"));
+            DrawLegend(lx, ly + 44, ColorFor(Kind.Robbery), L("Robbery location", "Local de roubo"));
+            DrawLegend(lx, ly + 64, ColorFor(Kind.Home), L("Property", "Imóvel"));
+            DrawLegend(lx, ly + 84, ColorFor(Kind.Landmark), L("Landmark / Jobs", "Ponto / Serviços"));
+            DrawLegend(lx, ly + 104, ColorFor(Kind.Safehouse), L("Safehouse", "Esconderijo"));
+            DrawLegend(lx, ly + 124, Route, L("Your waypoint", "Seu marcador"));
+            DrawLegend(lx, ly + 144, ColorFor(Kind.Vendor), L("Loot exchange", "Posto de venda"));
+            DrawLegend(lx, ly + 164, AlarmColor, L("Robbery in progress", "Roubo em andamento"));
+            DrawLegend(lx, ly + 184, ColorFor(Kind.Parkour), L("Rooftop route", "Percurso de parkour"));
             if (Territories != null)
             {
-                Label(new Rect(lx, ly + 261, legend.width - 30, 20),
+                Label(new Rect(lx, ly + 207, legend.width - 30, 18),
                     L($"TERRITORIES ({Territories.OwnedCount()}/{CostaTerritorySystem.TerritoryCount})",
                       $"TERRITÓRIOS ({Territories.OwnedCount()}/{CostaTerritorySystem.TerritoryCount})"), small, Accent);
-                DrawLegend(lx, ly + 276, CostaTerritorySystem.FactionSolidColor(0), CostaTerritorySystem.FactionName(0));
-                DrawLegend(lx, ly + 298, CostaTerritorySystem.FactionSolidColor(1), CostaTerritorySystem.FactionName(1));
-                DrawLegend(lx, ly + 320, CostaTerritorySystem.FactionSolidColor(2), CostaTerritorySystem.FactionName(2));
-                DrawLegend(lx, ly + 342, CostaTerritorySystem.FactionSolidColor(3), CostaTerritorySystem.FactionName(3));
+                DrawLegend(lx, ly + 225, CostaTerritorySystem.FactionSolidColor(0), CostaTerritorySystem.FactionName(0));
+                DrawLegend(lx, ly + 245, CostaTerritorySystem.FactionSolidColor(1), CostaTerritorySystem.FactionName(1));
+                DrawLegend(lx, ly + 265, CostaTerritorySystem.FactionSolidColor(2), CostaTerritorySystem.FactionName(2));
+                DrawLegend(lx, ly + 285, CostaTerritorySystem.FactionSolidColor(3), CostaTerritorySystem.FactionName(3));
             }
             if (Waypoint.HasValue)
-                Label(new Rect(lx, legend.yMax - 122, legend.width - 30, 23), WaypointTitle, small, Route);
+            {
+                int distM = Mathf.RoundToInt(Vector3.Distance(player, Waypoint.Value));
+                Label(new Rect(lx, legend.yMax - 122, legend.width - 30, 23), $"{WaypointTitle} ({distM} m)", small, Route);
+            }
             else
                 Label(new Rect(lx, legend.yMax - 122, legend.width - 30, 23), L("Click to set a waypoint", "Clique para marcar"), small, Muted);
             if (Button(new Rect(lx, legend.yMax - 94, 41, 31), "−", false))
@@ -576,11 +580,12 @@ namespace CostaLivre
         private static void RoadLine(Vector2 from, Vector2 to, float width, Color color)
         {
             Vector2 delta = to - from;
-            if (delta.sqrMagnitude < 1)
+            if (delta.sqrMagnitude < 1f)
                 return;
             Matrix4x4 matrix = GUI.matrix;
-            GUIUtility.RotateAroundPivot(Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg, from);
-            Fill(new Rect(from.x, from.y - width * .5f, delta.magnitude + .35f, width), color);
+            float angle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
+            GUI.matrix = matrix * Matrix4x4.TRS(from, Quaternion.Euler(0f, 0f, angle), Vector3.one);
+            Fill(new Rect(0f, -width * .5f, delta.magnitude + .35f, width), color);
             GUI.matrix = matrix;
         }
 

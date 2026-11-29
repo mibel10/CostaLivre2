@@ -77,6 +77,7 @@ namespace CostaLivre
 
         private readonly CostaPadBindings padBindings;
         private bool showPadBindings;
+        private int keyCategory;
         private int padPage;
         private int jobPage;
         private const int JobsPerPage = 6;
@@ -494,30 +495,36 @@ namespace CostaLivre
                 DrawPadBindings(x, y);
                 return;
             }
-            string[] names = { L("Run", "Correr"), L("Jump / brake", "Pular / frear"), L("Roll", "Rolar"),
-                L("Interact / enter car", "Interagir / entrar no carro"), L("Reload", "Recarregar") };
+            string[] cats = { L("Movement", "Movimento"), L("Combat", "Combate"), L("General", "Geral") };
             GUI.enabled = old && !bindings.Waiting;
-            for (int i = 0; i < names.Length; i++)
+            for (int c = 0; c < cats.Length; c++)
             {
-                float row = y + 30 + i * 28;
-                Text(new Rect(x, row, 215, 25), names[i], label, Grey);
-                if (MenuButton(new Rect(x + 211, row, 128, 24), bindings.Name(i), false))
+                if (MenuButton(new Rect(x + c * 114, y + 30, 108, 23), cats[c], keyCategory == c))
+                    keyCategory = c;
+            }
+            int rowIdx = 0;
+            for (int i = 0; i < bindings.Count; i++)
+            {
+                if (bindings.GetEntry(i).Category != keyCategory)
+                    continue;
+                float row = y + 58 + rowIdx * 24;
+                rowIdx++;
+                Text(new Rect(x, row, 215, 22), bindings.Label(i), label, Grey);
+                if (MenuButton(new Rect(x + 211, row, 128, 21), bindings.Name(i), false))
                     bindings.Begin(i);
             }
 
             GUI.enabled = old;
             if (bindings.Waiting)
             {
-                Text(new Rect(x, y + 175, 405, 22), bindings.Error.Length > 0 ? bindings.Error : L("Press a key or Esc to cancel.", "Pressione uma tecla ou Esc para cancelar."), label, Copper);
-                if (MenuButton(new Rect(x + 213, y + 204, 127, 26), L("Cancel", "Cancelar"), false))
+                Text(new Rect(x, y + 232, 405, 22), bindings.Error.Length > 0 ? bindings.Error : L("Press a key/mouse button or Esc.", "Pressione tecla/mouse ou Esc."), label, Copper);
+                if (MenuButton(new Rect(x + 213, y + 256, 127, 24), L("Cancel", "Cancelar"), false))
                     bindings.Cancel();
             }
-            else if (MenuButton(new Rect(x + 213, y + 204, 127, 26), L("Reset keys", "Restaurar"), false))
+            else if (MenuButton(new Rect(x + 213, y + 256, 127, 24), L("Reset keys", "Restaurar"), false))
                 bindings.Reset();
-            Text(new Rect(x, y + 248, 380, 22), L("M Map   ·   I Backpack   ·   V Swap shoulder",
-                "M Mapa   ·   I Mochila   ·   V Trocar ombro"), label, Grey);
-            float sensitivity = CostaUi.Slider(new Rect(x, y + 217, 188, 18), Sensitivity, 0.35f, 2.1f);
-            Text(new Rect(x, y + 194, 206, 22), L($"Mouse   {sensitivity:0.00}", $"Sensibilidade   {sensitivity:0.00}"), label, Paper);
+            float sensitivity = CostaUi.Slider(new Rect(x, y + 266, 188, 18), Sensitivity, 0.35f, 2.1f);
+            Text(new Rect(x, y + 244, 206, 22), L($"Mouse   {sensitivity:0.00}", $"Sensibilidade   {sensitivity:0.00}"), label, Paper);
             if (!Mathf.Approximately(Sensitivity, sensitivity))
             {
                 Sensitivity = sensitivity;

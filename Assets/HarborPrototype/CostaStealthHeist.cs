@@ -15,6 +15,7 @@ namespace CostaLivre
             internal Vector3 Position;
             internal int Value;
             internal bool IsSafe;
+            internal bool Unlocked;
             internal bool Collected;
             internal string NameEn, NamePt;
         }
@@ -46,6 +47,7 @@ namespace CostaLivre
             internal float DoorAngle;
             internal bool AlertTriggered;
             internal bool StealthBonusPaid;
+            internal float NextBonusAttemptAt;
             internal bool LootedSafe;
             internal float ResetAt;
             internal readonly List<LootItem> Loot = new();
@@ -396,6 +398,7 @@ namespace CostaLivre
                             lockpicking = false;
                             if (lockpickSafe != null)
                             {
+                                lockpickSafe.Unlocked = true;
                                 CollectLoot(active, lockpickSafe, jobs, effects, onNotice);
                                 lockpickSafe = null;
                             }
@@ -422,12 +425,16 @@ namespace CostaLivre
             }
 
             // Stealth escape bonus check
-            if (!inside && active.LootedSafe && !active.AlertTriggered && !active.StealthBonusPaid)
+            if (!inside && active.LootedSafe && !active.AlertTriggered && !active.StealthBonusPaid
+                && Time.time >= active.NextBonusAttemptAt)
             {
-                active.StealthBonusPaid = true;
-                jobs.Ledger.SaveSolo(jobs.Account, 1000);
-                effects.Play(CostaEffects.Cue.Sale, 0.55f);
-                onNotice?.Invoke(L("Ghost Escape! +$1,000 stealth bonus", "Fuga Fantasma! +$1.000 bônus furtivo"));
+                active.NextBonusAttemptAt = Time.time + 3f;
+                if (jobs.Ledger.SaveSolo(jobs.Account, 1000))
+                {
+                    active.StealthBonusPaid = true;
+                    effects.Play(CostaEffects.Cue.Sale, 0.55f);
+                    onNotice?.Invoke(L("Ghost Escape! +$1,000 stealth bonus", "Fuga Fantasma! +$1.000 bônus furtivo"));
+                }
             }
 
             // Door breach prompt & actions (for locked houses)
@@ -460,12 +467,13 @@ namespace CostaLivre
                     if (item.Collected) continue;
                     if ((playerPos - item.Position).sqrMagnitude <= 2.0f * 2.0f)
                     {
-                        Prompt = item.IsSafe
+                        bool lockedSafe = item.IsSafe && !item.Unlocked;
+                        Prompt = lockedSafe
                             ? L($"[E] Crack {item.NameEn} (${item.Value})", $"[E] Abrir {item.NamePt} (${item.Value})")
                             : L($"[E] Steal {item.NameEn} (${item.Value})", $"[E] Pegar {item.NamePt} (${item.Value})");
                         if (interactPressed)
                         {
-                            if (item.IsSafe)
+                            if (lockedSafe)
                                 StartLockpick(activeHouse, item, 3);
                             else
                                 CollectLoot(active, item, jobs, effects, onNotice);
@@ -661,9 +669,13 @@ namespace CostaLivre
 
         private void CollectLoot(House house, LootItem item, CostaJobs jobs, CostaEffects effects, Action<string> onNotice)
         {
+            if (!jobs.Ledger.SaveSolo(jobs.Account, item.Value))
+            {
+                onNotice?.Invoke(L("Loot could not be saved. Try again.", "Não foi possível salvar o saque. Tente de novo."));
+                return;
+            }
             item.Collected = true;
             if (item.Visual != null) item.Visual.SetActive(false);
-            jobs.Ledger.SaveSolo(jobs.Account, item.Value);
             effects.Play(CostaEffects.Cue.Loot, 0.5f);
             if (item.IsSafe)
                 house.LootedSafe = true;
@@ -676,11 +688,13 @@ namespace CostaLivre
             h.Unlocked = h.DoorHinge == null && h.LinkedEstateIndex < 0;
             h.AlertTriggered = false;
             h.StealthBonusPaid = false;
+            h.NextBonusAttemptAt = 0f;
             h.LootedSafe = false;
             h.ResetAt = 0f;
             for (int i = 0; i < h.Loot.Count; i++)
             {
                 h.Loot[i].Collected = false;
+                h.Loot[i].Unlocked = false;
                 if (h.Loot[i].Visual != null) h.Loot[i].Visual.SetActive(true);
             }
             for (int r = 0; r < h.Residents.Count; r++)

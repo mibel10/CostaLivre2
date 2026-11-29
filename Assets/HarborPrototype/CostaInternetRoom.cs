@@ -38,7 +38,7 @@ namespace CostaLivre
 
         internal string Code { get; private set; } = "";
         internal bool Ended => Volatile.Read(ref ended) != 0;
-        internal const string LockedListingPrefix = "🔒 ";
+        internal const string LockedListingPrefix = "\u2063🔒 ";
 
         internal CostaInternetRoom(Uri relay) => this.relay = relay;
 
@@ -231,7 +231,9 @@ namespace CostaLivre
 
         private static byte[] Listing(string roomName, string hostName, bool isPublic, int players, int maxPlayers, bool locked)
         {
-            string name = string.IsNullOrWhiteSpace(roomName) ? "Santa Luz" : roomName.Trim();
+            string name = roomName?.Trim().TrimStart('\u2063').TrimStart();
+            if (string.IsNullOrEmpty(name))
+                name = "Santa Luz";
             string json = UnityEngine.JsonUtility.ToJson(new RoomMeta
             {
                 // Older relay deployments return the name but omit the locked field.

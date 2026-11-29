@@ -79,14 +79,13 @@ namespace CostaLivre
             Fill(new Rect(x - 9, y, 424, 3), Turquoise);
             Label(new Rect(x + 8, y + 4, 395, 42), "Multiplayer", title, Text);
             float row = y + 50;
-            if (joiningListedRoom != null && session?.Connecting != true)
+            if (session?.Online == true)
+                joiningListedRoom = null;
+            else if (joiningListedRoom != null && session?.PasswordRejected == true)
             {
-                if (session?.PasswordRejected == true)
-                {
-                    pendingLockedRoom = joiningListedRoom;
-                    joinPassword = "";
-                    tab = LobbyTab.Matches;
-                }
+                pendingLockedRoom = joiningListedRoom;
+                joinPassword = "";
+                tab = LobbyTab.Matches;
                 joiningListedRoom = null;
             }
 
@@ -110,11 +109,13 @@ namespace CostaLivre
                 {
                     tab = LobbyTab.Create;
                     inputError = "";
+                    joiningListedRoom = null;
                 }
                 if (TabButton(new Rect(x + 272, row, 126, 30), L("Code / IP", "Código / IP"), tab == LobbyTab.Manual, !connecting))
                 {
                     tab = LobbyTab.Manual;
                     inputError = "";
+                    joiningListedRoom = null;
                 }
 
                 float bodyY = row + 38;
@@ -133,7 +134,10 @@ namespace CostaLivre
 
                 float footerY = y + panelHeight - 40;
                 if (connecting && Button(new Rect(x + 278, footerY, 120, 30), L("Cancel", "Cancelar"), true))
+                {
+                    joiningListedRoom = null;
                     session.Dispose();
+                }
                 string feedback = inputError.Length > 0 ? inputError : session?.Status ?? "";
                 Label(new Rect(x + 8, footerY, connecting ? 262 : 390, 30), feedback, labels, Gold);
                 return;

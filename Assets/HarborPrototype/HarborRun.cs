@@ -2548,7 +2548,7 @@ namespace CostaLivre
                 gamepad = false;
                 arsenal.Select(arsenal.Slot == HarborArsenal.Knife ? -1 : HarborArsenal.Knife);
             }
-            else if (holsterKey.WasPressedThisFrame() || (Keyboard.current != null && Keyboard.current.digit0Key.wasPressedThisFrame))
+            else if (holsterKey.WasPressedThisFrame() || touch.Pressed(TouchControl.Holster) || (Keyboard.current != null && Keyboard.current.digit0Key.wasPressedThisFrame))
             {
                 gamepad = false;
                 arsenal.Select(-1);
@@ -2934,7 +2934,7 @@ namespace CostaLivre
 
         private void UpdateThreaten(bool aiming)
         {
-            bool shout = threatenKey != null && threatenKey.WasPressedThisFrame();
+            bool shout = (threatenKey != null && threatenKey.WasPressedThisFrame()) || touch.Pressed(TouchControl.Threaten);
             if (!arsenal.Armed && !shout)
                 return;
             if (!aiming && !shout)

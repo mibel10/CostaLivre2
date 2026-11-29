@@ -5,81 +5,87 @@ using static CostaLivre.CostaText;
 
 namespace CostaLivre
 {
+    /// <summary>
+    /// Mobile touch HUD controller and PUBG/COD Mobile-style visual layout editor with drag, size, opacity, presets, and foot/driving modes.
+    /// </summary>
     internal sealed class CostaTouch
     {
-        internal enum Control { Move, Sprint, Crouch, Jump, Roll, Use, Aim, Fire, Reload, Swap, Map, Bag, Menu, Retry, Shoulder }
-        private static readonly string[] English = { "Move", "Run", "Crouch", "Jump", "Roll", "Use", "Aim", "Fire", "Reload", "Swap", "Map", "Bag", "Menu", "Retry", "Shoulder" };
-        private static readonly string[] PortugueseNames = { "Mover", "Correr", "Agachar", "Pular", "Rolar", "Usar", "Mirar", "Atirar", "Recarregar", "Trocar", "Mapa", "Mochila", "Menu", "Repetir", "Ombro" };
-        private static readonly Vector2[] Centers = {
+        internal enum Control
+        {
+            Move, Sprint, Crouch, Jump, Roll, Use, Aim, Fire, Reload, Swap, Map, Bag, Menu, Retry, Shoulder, Threaten, Holster
+        }
+
+        private static readonly string[] English =
+        {
+            "Move", "Run", "Crouch", "Jump", "Roll", "Use / Car", "Aim", "Fire", "Reload",
+            "Swap", "Map", "Bag", "Menu", "Retry", "Shoulder", "Threaten", "Holster"
+        };
+        private static readonly string[] PortugueseNames =
+        {
+            "Mover", "Correr", "Agachar", "Pular", "Rolar", "Usar / Carro", "Mirar", "Atirar", "Recarregar",
+            "Trocar", "Mapa", "Mochila", "Menu", "Repetir", "Ombro", "Ameaçar", "Guardar"
+        };
+        private static readonly Vector2[] DefaultCenters =
+        {
             new(.13f,.76f), new(.24f,.57f), new(.66f,.88f), new(.89f,.77f), new(.77f,.80f),
             new(.91f,.56f), new(.80f,.61f), new(.92f,.39f), new(.72f,.70f), new(.58f,.87f),
-            new(.76f,.13f), new(.85f,.13f), new(.94f,.13f), new(.50f,.77f), new(.65f,.13f)
+            new(.76f,.13f), new(.85f,.13f), new(.94f,.13f), new(.50f,.77f), new(.65f,.13f),
+            new(.64f,.56f), new(.52f,.87f)
         };
-        private readonly float[] sizes = new float[Centers.Length];
-        private readonly bool[] down = new bool[Centers.Length];
-        private readonly bool[] pressed = new bool[Centers.Length];
-        private readonly int[] fingers = new int[Centers.Length];
+
+        private readonly Vector2[] centers = new Vector2[DefaultCenters.Length];
+        private readonly float[] sizes = new float[DefaultCenters.Length];
+        private readonly float[] alphas = new float[DefaultCenters.Length];
+        private readonly bool[] down = new bool[DefaultCenters.Length];
+        private readonly bool[] pressed = new bool[DefaultCenters.Length];
+        private readonly int[] fingers = new int[DefaultCenters.Length];
+
         private int lookFinger = -1;
         private int selected;
+        private int draggingIndex = -1;
+        private int dragFingerId = -1;
+        private Vector2 dragOffset;
+        private bool editorDrivingPreview;
+        private bool editorToolbarBottom = true;
+
         private readonly CostaTouchIcons icons = new();
         private Vector2 stickOffset;
+        private Rect layoutArea;
+        private GUIStyle editorTitleStyle;
+        private GUIStyle editorButtonStyle;
+        private Texture2D darkPanelTex;
+
         internal Vector2 Move { get; private set; }
         internal Vector2 Look { get; private set; }
         internal static bool Available => Application.isMobilePlatform && Touchscreen.current != null;
 
         internal CostaTouch()
         {
-            for (int i = 0; i < sizes.Length; i++)
-                sizes[i] = Mathf.Clamp(PlayerPrefs.GetFloat($"CostaTouchSize{i}", DefaultSize(i)), .065f, i == 0 ? .34f : .18f);
+            layoutArea = Screen.safeArea;
+            for (int i = 0; i < centers.Length; i++)
+            {
+                centers[i] = new Vector2(
+                    Mathf.Clamp(PlayerPrefs.GetFloat($"CostaTouchPosX{i}", DefaultCenters[i].x), 0.05f, 0.95f),
+                    Mathf.Clamp(PlayerPrefs.GetFloat($"CostaTouchPosY{i}", DefaultCenters[i].y), 0.08f, 0.93f));
+                sizes[i] = Mathf.Clamp(PlayerPrefs.GetFloat($"CostaTouchSize{i}", DefaultSize(i)), .065f, i == 0 ? .34f : .20f);
+                alphas[i] = Mathf.Clamp(PlayerPrefs.GetFloat($"CostaTouchAlpha{i}", 0.85f), 0.25f, 1f);
+            }
             ResetInput();
         }
-
-        private Rect layoutArea;
 
         private void FitLayout()
         {
             Rect safe = Screen.safeArea;
-            if (safe.Equals(layoutArea))
-                return;
-            layoutArea = safe;
-            for (int i = 0; i < sizes.Length; i++)
-                SetSize(i, sizes[i]);
+            if (!safe.Equals(layoutArea))
+                layoutArea = safe;
         }
 
         private void SetSize(int index, float requested)
         {
-            float low = .065f;
-            float high = requested;
-            for (int pass = 0; pass < 12; pass++)
-            {
-                float size = pass == 0 ? high : (low + high) * .5f;
-                Rect area = Bounds(index, size);
-                bool overlaps = false;
-                for (int i = 0; i < sizes.Length; i++)
-                {
-                    if (i == index || (i == (int)Control.Retry || index == (int)Control.Retry)
-                        && i != (int)Control.Menu && index != (int)Control.Menu)
-                        continue;
-                    if (area.Overlaps(Bounds(i)))
-                    {
-                        overlaps = true;
-                        break;
-                    }
-                }
-                if (overlaps)
-                    high = size;
-                else if (pass == 0)
-                {
-                    sizes[index] = size;
-                    return;
-                }
-                else
-                    low = size;
-            }
-            sizes[index] = low;
+            sizes[index] = Mathf.Clamp(requested, .065f, index == 0 ? .34f : .20f);
         }
 
-        private static float DefaultSize(int i) => i == 0 ? .28f : i == (int)Control.Fire ? .15f : .105f;
+        private static float DefaultSize(int i) => i == 0 ? .26f : i == (int)Control.Fire ? .145f : .10f;
 
         internal bool Down(Control control) => down[(int)control];
         internal bool Pressed(Control control) => pressed[(int)control];
@@ -166,17 +172,22 @@ namespace CostaLivre
             Control control = (Control)index;
             if (retry)
                 return control == Control.Retry || control == Control.Menu;
-            return control != Control.Retry && (!driving || control == Control.Move || control == Control.Jump
-                || control == Control.Use || control == Control.Menu || control == Control.Map || control == Control.Bag);
+            if (control == Control.Retry)
+                return false;
+            if (!driving)
+                return true;
+            return control == Control.Move || control == Control.Jump || control == Control.Use
+                || control == Control.Menu || control == Control.Map || control == Control.Bag
+                || control == Control.Fire || control == Control.Aim;
         }
 
         private Rect Bounds(int i) => Bounds(i, sizes[i]);
 
         private Rect Bounds(int i, float relativeSize)
         {
-            Rect safe = layoutArea;
+            Rect safe = layoutArea.width > 0 ? layoutArea : Screen.safeArea;
             float size = Mathf.Min(safe.width, safe.height) * relativeSize;
-            Vector2 p = new(safe.x + safe.width * Centers[i].x, Screen.height - safe.yMax + safe.height * Centers[i].y);
+            Vector2 p = new(safe.x + safe.width * centers[i].x, Screen.height - safe.yMax + safe.height * centers[i].y);
             return new Rect(Mathf.Clamp(p.x - size * .5f, safe.xMin, safe.xMax - size),
                 Mathf.Clamp(p.y - size * .5f, Screen.height - safe.yMax, Screen.height - safe.yMin - size), size, size);
         }
@@ -190,16 +201,22 @@ namespace CostaLivre
                 return;
             for (int i = 0; i < sizes.Length; i++)
                 if (Visible(i, driving, retry))
-                    DrawButton(i, down[i], driving);
+                    DrawButton(i, down[i], driving, false);
         }
 
-        private void DrawButton(int i, bool highlighted, bool driving)
+        private void DrawButton(int i, bool highlighted, bool driving, bool editorMode)
         {
             Rect area = Bounds(i);
+            float a = editorMode ? Mathf.Max(0.45f, alphas[i]) : alphas[i];
+            Color tint = CostaTouchIcons.CategoryTint(i);
             Color previous = GUI.color;
-            GUI.color = highlighted ? new Color(0.72f, 0.40f, 0.16f, 0.86f) : new Color(0.045f, 0.08f, 0.11f, 0.68f);
+            GUI.color = highlighted
+                ? new Color(tint.r * 0.45f, tint.g * 0.45f, tint.b * 0.45f, Mathf.Min(1f, a + 0.12f))
+                : new Color(0.05f, 0.08f, 0.11f, 0.65f * a);
             GUI.DrawTexture(area, icons.Round);
-            GUI.color = highlighted ? new Color(1f, 0.76f, 0.38f) : new Color(0.73f, 0.86f, 0.91f, 0.74f);
+            GUI.color = highlighted
+                ? new Color(1f, 0.85f, 0.35f, 0.98f)
+                : new Color(tint.r, tint.g, tint.b, 0.78f * a);
             GUI.DrawTexture(area, icons.Rim);
 
             if (i == (int)Control.Move)
@@ -207,47 +224,223 @@ namespace CostaLivre
                 float thumbSize = area.width * 0.36f;
                 Vector2 center = area.center + stickOffset;
                 Rect thumb = new(center.x - thumbSize * 0.5f, center.y - thumbSize * 0.5f, thumbSize, thumbSize);
+                GUI.color = new Color(tint.r, tint.g, tint.b, 0.85f * a);
                 GUI.DrawTexture(thumb, icons.Round);
             }
             else
             {
-                GUI.color = new Color(0.97f, 0.97f, 0.91f);
-                GUI.DrawTexture(area, icons.Icon(driving && i == (int)Control.Jump ? 15 : i));
+                GUI.color = new Color(0.97f, 0.98f, 0.96f, 0.95f * a);
+                int iconIndex = driving && i == (int)Control.Jump ? 17 : i;
+                GUI.DrawTexture(area, icons.Icon(iconIndex));
             }
             GUI.color = previous;
         }
 
-        internal void Release() => icons.Release();
+        internal void Release()
+        {
+            icons.Release();
+            if (darkPanelTex != null)
+                UnityEngine.Object.Destroy(darkPanelTex);
+        }
+
+        private void ApplyPreset(int preset)
+        {
+            for (int i = 0; i < centers.Length; i++)
+            {
+                centers[i] = DefaultCenters[i];
+                sizes[i] = DefaultSize(i);
+                alphas[i] = 0.85f;
+            }
+            if (preset == 1) // 4-Finger Claw
+            {
+                centers[(int)Control.Fire] = new Vector2(0.14f, 0.22f);
+                sizes[(int)Control.Fire] = 0.14f;
+                centers[(int)Control.Aim] = new Vector2(0.86f, 0.24f);
+                sizes[(int)Control.Aim] = 0.125f;
+                centers[(int)Control.Jump] = new Vector2(0.89f, 0.62f);
+                centers[(int)Control.Crouch] = new Vector2(0.76f, 0.78f);
+            }
+            else if (preset == 2) // Compact
+            {
+                for (int i = 0; i < sizes.Length; i++)
+                {
+                    sizes[i] = i == 0 ? 0.22f : 0.088f;
+                    alphas[i] = 0.72f;
+                }
+            }
+        }
+
+        private void HandleEditorDrag(Rect toolbarRect, float scale)
+        {
+            Rect scaledToolbar = new(toolbarRect.x * scale, toolbarRect.y * scale,
+                toolbarRect.width * scale, toolbarRect.height * scale);
+
+            if (Available)
+            {
+                foreach (var finger in Touchscreen.current.touches)
+                {
+                    int id = finger.touchId.ReadValue();
+                    Vector2 p = ScreenPoint(finger.position.ReadValue());
+                    if (finger.press.wasPressedThisFrame && !scaledToolbar.Contains(p))
+                    {
+                        for (int i = sizes.Length - 1; i >= 0; i--)
+                        {
+                            if (!Visible(i, editorDrivingPreview, false))
+                                continue;
+                            Rect b = Bounds(i);
+                            if (b.Contains(p))
+                            {
+                                selected = i;
+                                draggingIndex = i;
+                                dragFingerId = id;
+                                dragOffset = b.center - p;
+                                break;
+                            }
+                        }
+                    }
+                    if (draggingIndex >= 0 && dragFingerId == id)
+                    {
+                        if (finger.press.isPressed)
+                            MoveButtonTo(draggingIndex, p + dragOffset);
+                        else
+                        {
+                            draggingIndex = -1;
+                            dragFingerId = -1;
+                        }
+                    }
+                }
+                return;
+            }
+
+            Event e = Event.current;
+            Vector2 mouse = GUIUtility.GUIToScreenPoint(e.mousePosition);
+            if (e.type == EventType.MouseDown && e.button == 0 && !scaledToolbar.Contains(mouse))
+            {
+                for (int i = sizes.Length - 1; i >= 0; i--)
+                {
+                    if (!Visible(i, editorDrivingPreview, false))
+                        continue;
+                    Rect b = Bounds(i);
+                    if (b.Contains(mouse))
+                    {
+                        selected = i;
+                        draggingIndex = i;
+                        dragOffset = b.center - mouse;
+                        e.Use();
+                        break;
+                    }
+                }
+            }
+            else if (e.type == EventType.MouseDrag && draggingIndex >= 0)
+            {
+                MoveButtonTo(draggingIndex, mouse + dragOffset);
+                e.Use();
+            }
+            else if (e.type == EventType.MouseUp && draggingIndex >= 0)
+            {
+                draggingIndex = -1;
+                e.Use();
+            }
+        }
+
+        private void MoveButtonTo(int index, Vector2 screenCenter)
+        {
+            Rect safe = layoutArea.width > 0 ? layoutArea : Screen.safeArea;
+            float nx = Mathf.Clamp((screenCenter.x - safe.x) / Mathf.Max(1f, safe.width), 0.05f, 0.95f);
+            float ny = Mathf.Clamp((screenCenter.y - (Screen.height - safe.yMax)) / Mathf.Max(1f, safe.height), 0.08f, 0.93f);
+            centers[index] = new Vector2(nx, ny);
+        }
 
         internal bool DrawEditor()
         {
             FitLayout();
             if (Event.current.type == EventType.Repaint)
                 for (int i = 0; i < sizes.Length; i++)
-                    DrawButton(i, i == selected, false);
+                    if (Visible(i, editorDrivingPreview, false))
+                        DrawButton(i, i == selected, editorDrivingPreview, true);
 
-            float scale = Mathf.Min(Screen.width / 800f, Screen.height / 460f);
+            float scale = Mathf.Min(Screen.width / 820f, Screen.height / 470f);
+            float w = Screen.width / scale;
+            float h = Screen.height / scale;
+            float panelW = Mathf.Min(540f, w - 24f);
+            float panelH = 148f;
+            float panelX = (w - panelW) * 0.5f;
+            float panelY = editorToolbarBottom ? h - panelH - 12f : 12f;
+            Rect toolbar = new(panelX, panelY, panelW, panelH);
+
+            HandleEditorDrag(toolbar, scale);
+
             Matrix4x4 old = GUI.matrix;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
-            float x = Screen.width / scale / 2 - 170;
-            Rect box = new(x, 140, 340, 185);
-            GUI.Box(box, L("Touch layout", "Controles por toque"));
-            if (CostaUi.Button(new Rect(x + 20, 170, 42, 34), "‹", GUI.skin.button))
-                selected = (selected + sizes.Length - 1) % sizes.Length;
-            if (CostaUi.Button(new Rect(x + 278, 170, 42, 34), "›", GUI.skin.button))
-                selected = (selected + 1) % sizes.Length;
-            GUI.Label(new Rect(x + 105, 177, 130, 30), Title(selected));
-            float requested = CostaUi.Slider(new Rect(x + 25, 220, 290, 24), sizes[selected], .065f, selected == 0 ? .34f : .18f);
-            if (requested != sizes[selected])
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+
+            if (darkPanelTex == null)
+            {
+                darkPanelTex = new Texture2D(1, 1);
+                darkPanelTex.SetPixel(0, 0, new Color(0.05f, 0.08f, 0.11f, 0.92f));
+                darkPanelTex.Apply();
+            }
+            editorTitleStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold };
+            editorTitleStyle.normal.textColor = new Color(0.95f, 0.97f, 0.98f);
+            editorButtonStyle ??= new GUIStyle(GUI.skin.button) { fontSize = 12, fontStyle = FontStyle.Bold };
+
+            GUI.DrawTexture(toolbar, darkPanelTex);
+            float lx = panelX + 12f;
+            float ly = panelY + 8f;
+            GUI.Label(new Rect(lx, ly, 230f, 22f),
+                L($"HUD Editor · {Title(selected)}", $"Editor HUD · {Title(selected)}"), editorTitleStyle);
+
+            if (CostaUi.Button(new Rect(panelX + panelW - 154f, ly, 92f, 24f),
+                editorDrivingPreview ? L("Driving", "Dirigindo") : L("On Foot", "A Pé"), editorButtonStyle))
+                editorDrivingPreview = !editorDrivingPreview;
+
+            if (CostaUi.Button(new Rect(panelX + panelW - 54f, ly, 42f, 24f),
+                editorToolbarBottom ? "▲" : "▼", editorButtonStyle))
+                editorToolbarBottom = !editorToolbarBottom;
+
+            // Size & Opacity sliders
+            GUI.Label(new Rect(lx, ly + 32f, 80f, 20f), L("Size", "Tamanho"));
+            float requested = CostaUi.Slider(new Rect(lx + 72f, ly + 35f, 165f, 18f),
+                sizes[selected], .065f, selected == 0 ? .34f : .20f);
+            if (!Mathf.Approximately(requested, sizes[selected]))
                 SetSize(selected, requested);
-            if (CostaUi.Button(new Rect(x + 25, 266, 130, 35), L("Reset this button", "Restaurar botão"), GUI.skin.button))
-                SetSize(selected, DefaultSize(selected));
-            bool done = CostaUi.Button(new Rect(x + 185, 266, 130, 35), L("Save and close", "Salvar e fechar"), GUI.skin.button);
+
+            GUI.Label(new Rect(lx + 255f, ly + 32f, 80f, 20f), L("Opacity", "Opacidade"));
+            alphas[selected] = CostaUi.Slider(new Rect(lx + 332f, ly + 35f, panelW - 356f, 18f),
+                alphas[selected], 0.25f, 1.0f);
+
+            // Presets row
+            float row2 = ly + 64f;
+            if (CostaUi.Button(new Rect(lx, row2, 108f, 26f), L("2-Finger", "2 Dedos"), editorButtonStyle))
+                ApplyPreset(0);
+            if (CostaUi.Button(new Rect(lx + 114f, row2, 108f, 26f), L("4-Finger Claw", "Garra 4 Dedos"), editorButtonStyle))
+                ApplyPreset(1);
+            if (CostaUi.Button(new Rect(lx + 228f, row2, 100f, 26f), L("Compact", "Compacto"), editorButtonStyle))
+                ApplyPreset(2);
+
+            // Actions row
+            float row3 = ly + 100f;
+            if (CostaUi.Button(new Rect(lx, row3, 124f, 30f), L("Reset button", "Resetar botão"), editorButtonStyle))
+            {
+                centers[selected] = DefaultCenters[selected];
+                sizes[selected] = DefaultSize(selected);
+                alphas[selected] = 0.85f;
+            }
+            if (CostaUi.Button(new Rect(lx + 132f, row3, 124f, 30f), L("Reset all", "Resetar tudo"), editorButtonStyle))
+                ApplyPreset(0);
+
+            bool done = CostaUi.Button(new Rect(panelX + panelW - 150f, row3, 138f, 30f),
+                L("Save & Close", "Salvar e Sair"), editorButtonStyle);
             GUI.matrix = old;
+
             if (done)
             {
                 for (int i = 0; i < sizes.Length; i++)
+                {
+                    PlayerPrefs.SetFloat($"CostaTouchPosX{i}", centers[i].x);
+                    PlayerPrefs.SetFloat($"CostaTouchPosY{i}", centers[i].y);
                     PlayerPrefs.SetFloat($"CostaTouchSize{i}", sizes[i]);
+                    PlayerPrefs.SetFloat($"CostaTouchAlpha{i}", alphas[i]);
+                }
                 PlayerPrefs.Save();
             }
             return done;

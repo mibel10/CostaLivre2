@@ -10,6 +10,7 @@ namespace CostaLivre
         private readonly ParticleSystem dust;
         private readonly ParticleSystem sparks;
         private readonly Material material;
+        private Material bloodPoolMaterial;
         private uint seed = 29791;
 
         internal CostaImpactParticles(Transform root)
@@ -99,6 +100,35 @@ namespace CostaLivre
                     .9f, broken ? .53f : .32f, 1.05f, 1);
         }
 
+        internal void SpawnBlood(Vector3 position, Vector3 normal)
+        {
+            if (chips == null)
+                return;
+            Emit(chips, 14, position, normal.sqrMagnitude > 0.01f ? normal : Vector3.up,
+                new Color(0.72f, 0.04f, 0.05f, 0.95f), 4.2f, 0.085f, 0.55f, 0);
+            Emit(dust, 4, position, Vector3.up, new Color(0.45f, 0.03f, 0.04f, 0.45f),
+                0.8f, 0.28f, 0.9f, 1);
+
+            GameObject pool = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pool.name = "Blood pool";
+            UnityEngine.Object.Destroy(pool.GetComponent<Collider>());
+            pool.transform.position = new Vector3(position.x, 0.022f, position.z);
+            float radius = UnityEngine.Random.Range(0.42f, 0.85f);
+            pool.transform.localScale = new Vector3(radius, 0.008f, radius);
+            Renderer r = pool.GetComponent<Renderer>();
+            if (r != null)
+            {
+                if (bloodPoolMaterial == null)
+                {
+                    Shader s = material != null ? material.shader : Shader.Find("Universal Render Pipeline/Lit");
+                    bloodPoolMaterial = new Material(s) { color = new Color(0.38f, 0.02f, 0.03f, 0.92f) };
+                }
+                r.sharedMaterial = bloodPoolMaterial;
+                r.shadowCastingMode = ShadowCastingMode.Off;
+            }
+            UnityEngine.Object.Destroy(pool, 12f);
+        }
+
         internal void Blast(Vector3 position, bool mobile)
         {
             if (chips == null)
@@ -142,6 +172,8 @@ namespace CostaLivre
             if (sparks != null)
                 Object.Destroy(sparks.gameObject);
             Object.Destroy(material);
+            if (bloodPoolMaterial != null)
+                Object.Destroy(bloodPoolMaterial);
         }
     }
 }

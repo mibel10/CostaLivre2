@@ -142,6 +142,9 @@ namespace CostaLivre
                 hitbox.center = new Vector3(0, 0.9f, 0);
                 hitbox.radius = 0.42f;
                 hitbox.height = 1.8f;
+                CostaNpcReactions reactions = CostaNpcReactions.Attach(body.Root.gameObject, body, 80f, 1f, false, false);
+                if (reactions != null)
+                    reactions.ImmuneToIntimidation = true;
                 body.Root.gameObject.SetActive(false);
 
                 pool[i] = new Member
@@ -431,6 +434,8 @@ namespace CostaLivre
                 Member m = pool[i];
                 if (!m.Active || m.Hitbox != hit) continue;
                 m.Health -= damage;
+                m.Body.Root.GetComponent<CostaNpcReactions>()?.TakeHit(damage, hit.bounds.center, Vector3.up,
+                    (m.Body.Root.position - playerPos).normalized * 5f);
                 if (m.Health <= 0)
                 {
                     int zone = m.Territory;

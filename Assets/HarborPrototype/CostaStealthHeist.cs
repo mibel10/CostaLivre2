@@ -256,6 +256,7 @@ namespace CostaLivre
                 guard ? new Color(0.22f, 0.26f, 0.34f) : Color.white);
             Texture2D look = Resources.Load<Texture2D>($"Harbor/Wardrobe/look-{(houses.Count * 2 + house.Residents.Count) % 10 + 1}");
             if (look != null) body.WearTexture(look);
+            CostaNpcReactions.Attach(body.Root.gameObject, body, guard ? 85f : 55f, guard ? 0.85f : 0.3f, canDropCash: !guard);
             body.Root.gameObject.SetActive(false);
 
             house.Residents.Add(new Resident

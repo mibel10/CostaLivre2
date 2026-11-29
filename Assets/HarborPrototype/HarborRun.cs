@@ -473,6 +473,16 @@ namespace CostaLivre
                     ShowWorldNotice(L("Vehicle tuned & repaired! (+Rep)", "Veículo ajustado e reparado! (+Rep)"));
                 });
             livingWorld = new CostaLivingWorld(harbor, transform);
+            livingWorld.BindCallbacks(
+                drop =>
+                {
+                    if (!session.Online)
+                        jobs.Account.cash += drop;
+                    else
+                        session.Request("cash_pickup", drop);
+                    ShowWorldNotice(L($"+${drop} intimidated", $"+${drop} intimidação"));
+                },
+                () => StartPursuit(0.20f, combat: true));
             jobs.AttachDoors(city.HouseDoors);
             city.UpdateHouseDoors(jobs, false, snap: true);
             robberies = new CostaRobberies(harbor);
@@ -1705,9 +1715,10 @@ namespace CostaLivre
 
             CycleWeapons();
 
-            bool aiming = !ParkourActive && arsenal.HasFirearm && !arsenal.Reloading && rollClock <= 0 && Held(aim, TouchControl.Aim)
+            bool aiming = !ParkourActive && arsenal.Armed && !arsenal.Reloading && rollClock <= 0 && Held(aim, TouchControl.Aim)
                 && (touch.Down(TouchControl.Aim) || Cursor.lockState == CursorLockMode.Locked || aim.activeControl?.device is Gamepad);
             aimingPose = aiming;
+            UpdateThreaten(aiming);
             MovePlayer(aiming);
             PositionCamera(aiming && rollClock <= 0);
             if (!deathScreen.BlocksGameplay)
@@ -2457,18 +2468,23 @@ namespace CostaLivre
             if (weaponSlots[0].WasPressedThisFrame())
             {
                 gamepad = false;
-                if (arsenal.Slot != 0)
-                    arsenal.Select(0);
+                arsenal.Select(arsenal.Slot == 0 ? -1 : 0);
             }
             else if (weaponSlots[1].WasPressedThisFrame())
             {
                 gamepad = false;
-                arsenal.SelectHeavy();
+                if (arsenal.Heavy >= 1)
+                    arsenal.Select(arsenal.Slot == arsenal.Heavy ? -1 : arsenal.Heavy);
             }
             else if (weaponSlots[2].WasPressedThisFrame())
             {
                 gamepad = false;
-                arsenal.Select(HarborArsenal.Knife);
+                arsenal.Select(arsenal.Slot == HarborArsenal.Knife ? -1 : HarborArsenal.Knife);
+            }
+            else if (Keyboard.current != null && (Keyboard.current.hKey.wasPressedThisFrame || Keyboard.current.digit0Key.wasPressedThisFrame))
+            {
+                gamepad = false;
+                arsenal.Select(-1);
             }
             else if (Pressed(nextWeapon, TouchControl.Swap))
             {
@@ -2839,12 +2855,101 @@ namespace CostaLivre
             guards[index] = new Guard { Character = character, Agent = agent, Hitbox = hitbox, Post = post };
         }
 
+        private void UpdateThreaten(bool aiming)
+        {
+            bool shout = Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame;
+            if (!arsenal.Armed && !shout)
+                return;
+            if (!aiming && !shout)
+                return;
+
+            Vector3 origin = player.transform.position;
+            Vector3 forward = followCamera.transform.forward;
+            forward.y = 0f;
+            if (forward.sqrMagnitude < 0.01f)
+                forward = playerModel.forward;
+            forward.Normalize();
+
+            if (shout)
+            {
+                effects.Play(Cue.Equip, 0.35f);
+                hostages?.ThreatenShout(origin);
+            }
+
+            float maxDist = shout ? 9f : 12f;
+            float maxDistSq = maxDist * maxDist;
+            var list = CostaNpcReactions.Active;
+            for (int i = 0; i < list.Count; i++)
+            {
+                CostaNpcReactions npc = list[i];
+                if (!npc.Alive || npc.ImmuneToIntimidation)
+                    continue;
+                Vector3 delta = npc.transform.position - origin;
+                delta.y = 0f;
+                float distSq = delta.sqrMagnitude;
+                if (distSq > maxDistSq || distSq < 0.01f)
+                    continue;
+                float dot = Vector3.Dot(delta.normalized, forward);
+                if (shout)
+                    npc.ApplyThreat(0.45f, false);
+                else if (aiming && dot > 0.65f)
+                    npc.ApplyThreat((arsenal.KnifeEquipped ? 0.42f : 0.65f) * Time.deltaTime, true);
+            }
+        }
+
+        private void DrawIntimidationHud()
+        {
+            if (followCamera == null || CostaNpcReactions.Active.Count == 0)
+                return;
+            Vector3 viewer = player.transform.position;
+            var list = CostaNpcReactions.Active;
+            for (int i = 0; i < list.Count; i++)
+            {
+                CostaNpcReactions npc = list[i];
+                if (!npc.Alive || (npc.Intimidation < 0.06f && npc.PoliceCallProgress < 0.06f))
+                    continue;
+                if ((npc.transform.position - viewer).sqrMagnitude > 225f)
+                    continue;
+                Vector3 screen = followCamera.WorldToScreenPoint(npc.transform.position + Vector3.up * 2.08f);
+                if (screen.z <= 0.1f)
+                    continue;
+                float x = screen.x - 42f;
+                float y = Screen.height - screen.y - 12f;
+                bool calling = npc.Surrender == CostaNpcReactions.SurrenderState.CallingPolice;
+                float fill = calling ? npc.PoliceCallProgress : npc.Intimidation;
+                Color old = GUI.color;
+                GUI.color = new Color(0.08f, 0.10f, 0.14f, 0.85f);
+                GUI.DrawTexture(new Rect(x, y, 84f, 10f), Texture2D.whiteTexture);
+                GUI.color = calling ? new Color(0.95f, 0.22f, 0.22f, 0.95f)
+                    : npc.Intimidation >= 0.85f ? new Color(0.32f, 0.88f, 0.48f, 0.95f)
+                    : new Color(0.96f, 0.72f, 0.22f, 0.95f);
+                GUI.DrawTexture(new Rect(x + 1.5f, y + 1.5f, 81f * Mathf.Clamp01(fill), 7f), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                string label = calling ? L("Calling police!", "Chamando polícia!")
+                    : npc.Intimidation >= 0.85f ? L("Surrendered", "Rendido")
+                    : L("Intimidating", "Intimidando");
+                GUI.Label(new Rect(x - 16f, y - 16f, 116f, 16f), label);
+                GUI.color = old;
+            }
+        }
+
         private void ResolveSoloHit(RaycastHit hit, int damage, bool primary)
         {
             if (territories != null && territories.TryDamageCollider(hit.collider, damage, player.transform.position, ShowWorldNotice))
                 return;
             if (HitGuard(hit.collider, damage))
                 return;
+            CostaNpcReactions npc = hit.collider != null ? hit.collider.GetComponentInParent<CostaNpcReactions>() : null;
+            if (npc != null && npc.Alive)
+            {
+                Vector3 impulse = (hit.point - player.transform.position).normalized * (arsenal.KnifeEquipped ? 4.5f : 7.5f);
+                npc.TakeHit(damage, hit.point, hit.normal, impulse);
+                arsenal.ShowHit();
+                livingWorld?.AlertDanger(hit.point, 18f);
+                if (!npc.Alive)
+                    StartPursuit(0.25f, combat: true);
+                return;
+            }
             if (cars != null)
             {
                 for (int i = 0; i < cars.Length; i++)
@@ -3392,6 +3497,7 @@ namespace CostaLivre
             effects.DrawCombat(followCamera);
             hostages?.DrawHud(followCamera, soloLootSite, soloLootProgress,
                 soloLootSite >= 0 ? hostages.GetLootSpeedMultiplier(soloLootSite) : 1f);
+            DrawIntimidationHud();
             if (!session.Online)
                 stealthHeist?.DrawHud(followCamera);
             if (session.Online)

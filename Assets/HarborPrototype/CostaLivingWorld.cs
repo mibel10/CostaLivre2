@@ -11,6 +11,7 @@ namespace CostaLivre
         private sealed class Citizen
         {
             internal HarborCharacter Body;
+            internal CostaNpcReactions Reactions;
             internal Vector3 Home;
             internal Vector3 Target;
             internal float PauseUntil;
@@ -65,10 +66,13 @@ namespace CostaLivre
                 Vector3 home = Anchors[i % Anchors.Length];
                 HarborCharacter body = art.Person($"Citizen {i + 1}", root, home, Color.white);
                 body.WearTexture(Resources.Load<Texture2D>($"Harbor/Wardrobe/look-{(i % 20) + 1}"));
+                CostaNpcReactions reactions = CostaNpcReactions.Attach(body.Root.gameObject, body, 55f,
+                    Random.Range(0.15f, 0.75f), canDropCash: true);
                 body.Root.gameObject.SetActive(false);
                 citizens[i] = new Citizen
                 {
                     Body = body,
+                    Reactions = reactions,
                     Home = home,
                     Target = home + new Vector3(Random.Range(-8f, 8f), 0f, Random.Range(-8f, 8f)),
                     Speed = Random.Range(1.35f, 1.95f)
@@ -78,6 +82,17 @@ namespace CostaLivre
             eventProp = art.Box("Dynamic event crate", Vector3.zero, new Vector3(1.1f, 0.7f, 1.1f),
                 new Color(0.84f, 0.56f, 0.96f), true);
             eventProp.SetActive(false);
+        }
+
+        internal void BindCallbacks(System.Action<int> onCashDropped, System.Action onPoliceCalled)
+        {
+            for (int i = 0; i < citizens.Length; i++)
+            {
+                if (citizens[i].Reactions == null)
+                    continue;
+                citizens[i].Reactions.OnCashDropped = onCashDropped;
+                citizens[i].Reactions.OnPoliceCalled = onPoliceCalled;
+            }
         }
 
         internal void AlertDanger(Vector3 origin, float radius)
@@ -119,11 +134,19 @@ namespace CostaLivre
                         c.Active = shouldShow;
                         c.Body.Root.gameObject.SetActive(shouldShow);
                         if (shouldShow)
+                        {
                             c.Body.Root.position = c.Home;
+                            c.Reactions?.ResetState();
+                        }
                     }
                 }
-                if (!c.Active)
+                if (!c.Active || (c.Reactions != null && (!c.Reactions.Alive || c.Reactions.IsLaunched)))
                     continue;
+                if (c.Reactions != null && c.Reactions.IsIntimidated)
+                {
+                    c.Body.AnimateDistance(HarborCharacter.Motion.Idle, (c.Body.Root.position - viewer).sqrMagnitude);
+                    continue;
+                }
 
                 Vector3 pos = c.Body.Root.position;
                 float viewerDistSq = (pos - viewer).sqrMagnitude;

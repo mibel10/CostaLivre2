@@ -1309,6 +1309,22 @@ namespace CostaLivre
                 case "workshop":
                     ReceiveWorkshop(peer,msg);
                     break;
+                case "cash_pickup":
+                    if (now >= peer.NextCrime)
+                    {
+                        peer.NextCrime = now + 4f;
+                        int gain = Mathf.Clamp(msg.index, 1, 200);
+                        peer.Cash += gain;
+                    }
+                    break;
+                case "side_job_pay":
+                    if (now >= peer.NextInteriorUse)
+                    {
+                        peer.NextInteriorUse = now + 8f;
+                        int pay = Mathf.Clamp(msg.index, 1, 2000);
+                        peer.Cash += pay;
+                    }
+                    break;
                 case "bank":
                     ReceiveBank(peer,msg);
                     break;

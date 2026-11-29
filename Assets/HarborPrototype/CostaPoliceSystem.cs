@@ -103,6 +103,10 @@ namespace CostaLivre
                 new Vector3(0.16f, 1.32f, 0.48f), new Vector3(0.14f, 0.14f, 0.24f), HarborBlockout.Amber);
             flash.SetActive(false);
 
+            CostaNpcReactions reactions = CostaNpcReactions.Attach(model.gameObject, character, elite ? 110f : 70f, 1f, false, false);
+            if (reactions != null)
+                reactions.ImmuneToIntimidation = true;
+
             return new Officer
             {
                 Character = character, Agent = agent, Hitbox = hitbox, Flash = flash,
@@ -241,6 +245,8 @@ namespace CostaLivre
                 if (!o.Agent.gameObject.activeSelf || o.Hitbox != hit)
                     continue;
                 o.Health -= damage;
+                Vector3 hitPos = hit.bounds.center;
+                o.Character.Root.GetComponent<CostaNpcReactions>()?.TakeHit(damage, hitPos, Vector3.up, Vector3.back * 4f);
                 if (o.Health <= 0)
                     o.Agent.gameObject.SetActive(false);
                 return true;

@@ -248,12 +248,13 @@ namespace CostaLivre
 
         internal void Cycle(int direction)
         {
-            int current = slot == Knife ? 2 : IsHeavy(slot) ? 1 : 0;
-            for (int offset = 1; offset < 3; offset++)
+            // Indices: 0 = Pistol, 1 = Heavy, 2 = Knife, 3 = Unarmed (-1)
+            int current = slot < 0 ? 3 : slot == Knife ? 2 : IsHeavy(slot) ? 1 : 0;
+            for (int offset = 1; offset <= 4; offset++)
             {
-                int index = (current + direction * offset + 3) % 3;
-                int candidate = index == 0 ? 0 : index == 1 ? Heavy : Knife;
-                if (Owned(candidate))
+                int index = (current + direction * offset + 4) % 4;
+                int candidate = index == 3 ? -1 : index == 0 ? 0 : index == 1 ? Heavy : Knife;
+                if (candidate == -1 || Owned(candidate))
                 {
                     Select(candidate);
                     return;

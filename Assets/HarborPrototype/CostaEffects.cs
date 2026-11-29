@@ -72,6 +72,7 @@ namespace CostaLivre
             spatialAudio = new CostaSpatialAudio(parent, listener, acousticScene, surfaces);
             engine = spatialAudio.LoopVoice("Local vehicle engine");
             particles = new CostaImpactParticles(parent);
+            CostaNpcReactions.BindEffects(this, particles);
         }
 
         internal CostaSpatialAudio WorldAudio => spatialAudio;

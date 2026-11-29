@@ -82,6 +82,7 @@ namespace CostaLivre
                     col.radius = 0.32f;
                     col.height = 1.84f;
                     col.isTrigger = true;
+                    CostaNpcReactions.Attach(body.Root.gameObject, body, armed ? 90f : 60f, courage, false, false);
                     body.Root.gameObject.SetActive(false);
 
                     pool[s, n] = new Hostage
@@ -139,6 +140,21 @@ namespace CostaLivre
             return Mathf.Lerp(1.0f, 1.75f, avgFear / aliveCount);
         }
 
+        internal void ThreatenShout(Vector3 origin)
+        {
+            if (activeSite < 0)
+                return;
+            for (int n = 0; n < NpcsPerSite; n++)
+            {
+                Hostage h = pool[activeSite, n];
+                if (!h.Alive || (h.CurrentPos - origin).sqrMagnitude > 144f)
+                    continue;
+                h.Fear = Mathf.Clamp01(h.Fear + (h.ArmedSecurity ? 0.22f : 0.42f));
+                h.SilentAlarmProgress = Mathf.Max(0f, h.SilentAlarmProgress - 0.35f);
+                h.LookAwayTimer = 0f;
+            }
+        }
+
         internal bool TryHit(Collider collider, int damage, Action<string> onNotice, Action onCrime)
         {
             if (collider == null || activeSite < 0)
@@ -149,6 +165,7 @@ namespace CostaLivre
                 if (!h.Alive || h.Hitbox != collider)
                     continue;
                 h.Health -= damage;
+                h.Body.Root.GetComponent<CostaNpcReactions>()?.TakeHit(damage, h.CurrentPos + Vector3.up * 1.1f, Vector3.up, Vector3.back * 4f);
                 h.Fear = Mathf.Clamp01(h.Fear + 0.35f);
                 siteAlerted[activeSite] = true;
                 siteCalmAt[activeSite] = Time.time + 50f;

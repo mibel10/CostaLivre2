@@ -66,6 +66,7 @@ namespace CostaLivre
             Vector3 clerkStart = kiosk + new Vector3(-.46f, .03f, .90f);
             HarborCharacter clerk = art.Person("Venue attendant", root, clerkStart, Color.white);
             clerk.WearTexture(Resources.Load<Texture2D>($"Harbor/Wardrobe/look-{index + 6}"));
+            CostaNpcReactions.Attach(clerk.Root.gameObject, clerk, 65f, 0.55f, canDropCash: true);
             venues[index] = new Venue
             {
                 En = en, Pt = pt, Kiosk = kiosk, Plan = CostaInteriorPlan.Find(entry), Clerk = clerk, Lamp = lamp,

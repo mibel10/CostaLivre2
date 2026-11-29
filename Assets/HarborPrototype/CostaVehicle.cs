@@ -486,14 +486,27 @@ namespace CostaLivre
             return changed;
         }
 
-        internal bool Drive(Vector2 input, bool braking, bool nitro = false)
+        internal bool FollowChaosHeight(float height, bool snap = false)
+        {
+            Vector3 position = Root.position;
+            float next = snap || Mathf.Abs(position.y - height) < .012f ? height
+                : Mathf.Lerp(position.y, height, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 24f));
+            if (next == position.y)
+                return false;
+            position.y = next;
+            Root.position = position;
+            return true;
+        }
+
+        internal bool Drive(Vector2 input, bool braking, bool nitro = false, bool infiniteNitro = false)
         {
             float dt = Time.deltaTime;
             if (dt <= 0)
                 return false;
-            bool boosting = nitro && HasNitro && !Wrecked && !braking && input.y > 0.1f && NitroCharge > NitroThreshold;
+            bool boosting = nitro && !Wrecked && !braking && input.y > 0.1f
+                && (infiniteNitro || HasNitro && NitroCharge > NitroThreshold);
             NitroActive = boosting;
-            if (HasNitro)
+            if (HasNitro && !infiniteNitro)
                 NitroCharge = StepNitro(NitroCharge, boosting, dt);
 
             float before = speed;

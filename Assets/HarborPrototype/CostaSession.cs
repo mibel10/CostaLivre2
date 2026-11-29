@@ -74,6 +74,7 @@ namespace CostaLivre
             public int held;
             public float bikeLean;
             public bool boosting;
+            public bool braking;
             public bool arrestProtected;
         }
 
@@ -94,6 +95,8 @@ namespace CostaLivre
             public bool wrecked;
             public float nitroCharge = 1f;
             public bool nitroActive;
+            [NonSerialized] internal float chaosVerticalSpeed, chaosNextHop;
+            [NonSerialized] internal bool chaosRebounded, chaosBraking;
             [NonSerialized] internal bool TuneChosen;
         }
 
@@ -164,6 +167,7 @@ namespace CostaLivre
             public Vector3 pressureSource;
             public CostaFootballMatch.View football;
             public int footballSide, footballInviteFrom, footballInvited;
+            public ChaosView chaos;
         }
 
         [Serializable]
@@ -185,6 +189,7 @@ namespace CostaLivre
             public int[] scenery;
             public CostaTraffic.Car[] traffic;
             public CostaTraffic.CityEvent cityEvent;
+            public ChaosView chaos;
         }
 
         [Serializable]
@@ -262,6 +267,7 @@ namespace CostaLivre
             internal Vector2 FootballMove;
             internal bool FootballSprint;
             internal CostaFootballMatch.Action FootballActions;
+            internal CostaChaosRule ChaosVote;
             internal int ArrestTarget;
             internal float ArrestStarted;
             internal float ArrestAfter;
@@ -412,9 +418,10 @@ namespace CostaLivre
         }
 
         internal void Start(string name, string address, int port, bool host, string relayAddress = null,
-            string roomName = "", bool publicRoom = true, string password = "")
+            string roomName = "", bool publicRoom = true, string password = "", CostaChaosMode chaosMode = CostaChaosMode.Normal)
         {
-            StartInternal(name, address, port, host, relayAddress, roomName, publicRoom, password, claimCode: null);
+            StartInternal(name, address, port, host, relayAddress, roomName, publicRoom, password,
+                claimCode: null, chaosMode: chaosMode);
         }
 
         internal void Leave()
@@ -445,7 +452,8 @@ namespace CostaLivre
         }
 
         private void StartInternal(string name, string address, int port, bool host, string relayAddress,
-            string roomName, bool publicRoom, string password, string claimCode)
+            string roomName, bool publicRoom, string password, string claimCode,
+            CostaChaosMode chaosMode = CostaChaosMode.Normal, CostaChaosRule chaosRule = CostaChaosRule.None)
         {
             Dispose();
             explicitLeave = false;
@@ -512,6 +520,7 @@ namespace CostaLivre
             {
                 if (host)
                 {
+                    StartChaos(chaosMode, chaosRule);
                     interiors?.UseLocalWorld(true);
                     ledger = new CostaLedger(System.IO.Path.Combine(Application.persistentDataPath,"CostaLanBank-v1.json"));
                     bool relayed = useNoray || relay != null;
@@ -576,7 +585,8 @@ namespace CostaLivre
                     migrationAt = -1f;
                     if (becomeHost)
                     {
-                        StartInternal(playerName, "", 7777, true, joinedRelayAddress, hostedRoomName, hostedPublicRoom, clientPassword, joinedRoomCode);
+                        StartInternal(playerName, "", 7777, true, joinedRelayAddress, hostedRoomName, hostedPublicRoom,
+                            clientPassword, joinedRoomCode, migrationChaosMode, migrationChaosRule);
                         PushChat("", L("You are now the new host!", "Você assumiu como novo anfitrião!"), system: true);
                     }
                     else
@@ -731,6 +741,7 @@ namespace CostaLivre
                 if (Local == null)
                     continue;
                 ReadFootball(frame);
+                ReadChaos(frame.chaos);
 
                 if (!Hosting)
                     presentation = frame;
@@ -782,7 +793,10 @@ namespace CostaLivre
                     bool becomeHost = elected == localId || elected == int.MaxValue;
                     string savedRelay = joinedRelayAddress;
                     string savedCode = joinedRoomCode;
+                    var savedChaos = receivedChaos;
                     Dispose();
+                    migrationChaosMode = savedChaos?.mode ?? CostaChaosMode.Normal;
+                    migrationChaosRule = savedChaos?.rule ?? CostaChaosRule.None;
                     joinedRelayAddress = savedRelay;
                     joinedRoomCode = savedCode;
                     migrationWillHost = becomeHost;
@@ -965,6 +979,7 @@ namespace CostaLivre
             if (left)
                 Rebalance();
             TickFootball(now, elapsed);
+            TickChaos(now);
             if (hostedPublicRoom)
             {
                 int count = Mathf.Max(1, CountPlayers());
@@ -991,6 +1006,7 @@ namespace CostaLivre
             for (int i = 0; i < hostCars.Length; i++)
             {
                 Vehicle vehicle = hostCars[i];
+                TickChaosVehicle(i, vehicle, delta);
                 if (vehicle.driver == 0)
                 {
                     vehicle.nitroCharge = CostaVehicle.StepNitro(vehicle.nitroCharge, false, delta);
@@ -1107,6 +1123,7 @@ namespace CostaLivre
             world.scenery = scenery?.Capture();
             world.traffic = traffic?.Cars;
             world.cityEvent = traffic?.Incident;
+            world.chaos = hostChaos;
             for (int i = 0; i < world.sites.Length; i++)
                 {
                 world.sites[i] = now >= restock[i];
@@ -1183,6 +1200,8 @@ namespace CostaLivre
                 return;
             }
             if (HandleFootball(peer, msg, now) || peer.Football != null)
+                return;
+            if (HandleChaos(peer, msg, now))
                 return;
             if (msg.type == "pose")
             {
@@ -1322,6 +1341,7 @@ namespace CostaLivre
                         CostaVehicle vehicle = sceneVehicles[msg.index];
                         int freeSeat = car.driver == 0 ? 0 : FindFreePassengerSeat(msg.index, vehicle.SeatCount);
                         if (freeSeat >= 0 && !car.wrecked && now >= doorBusyUntil[msg.index] && Mathf.Abs(car.speed) < 3f
+                            && Mathf.Abs(car.chaosVerticalSpeed) < .01f && car.pos.y < .15f
                             && !avatar.crouched && avatar.rollPose < 0 && Supported(avatar.pos)
                             && Near(car.pos, avatar.pos, 4f)
                             && vehicle.TryBoard(avatar.pos, car.pos, Quaternion.Euler(0, car.yaw, 0), out int side, out Vector3 step))
@@ -1371,7 +1391,8 @@ namespace CostaLivre
                     {
                         Vehicle car = hostCars[avatar.vehicle];
                         CostaVehicle vehicle = sceneVehicles[avatar.vehicle];
-                        if (vehicle.TryExit(car.pos, Quaternion.Euler(0, car.yaw, 0), msg.index, out Vector3 exit)
+                        if (Mathf.Abs(car.chaosVerticalSpeed) < .01f && car.pos.y < .15f &&
+                            vehicle.TryExit(car.pos, Quaternion.Euler(0, car.yaw, 0), msg.index, out Vector3 exit)
                             && ValidPoint(exit))
                         {
                             int index = avatar.vehicle;
@@ -1565,6 +1586,7 @@ namespace CostaLivre
             float distance = movement.magnitude;
             bool moving = distance > 0.002f;
             float acceptedSpeed = 0;
+            Vector3 acceptedPoint = pose.pos;
             if (avatar.vehicle < 0)
             {
                 float planar = new Vector2(movement.x, movement.z).magnitude;
@@ -1642,8 +1664,12 @@ namespace CostaLivre
                 }
                 CostaVehicle rules = sceneVehicles[avatar.vehicle];
                 float speed = CostaVehicle.DecodeSpeed(pose.held);
-                bool boosting = pose.boosting && rules.HasNitro && !car.wrecked && speed > 0
-                    && car.nitroCharge > (car.nitroActive ? 0 : CostaVehicle.NitroThreshold);
+                bool unlimited = HostChaosRule == CostaChaosRule.InfiniteNitro;
+                bool bouncing = HostChaosRule == CostaChaosRule.BouncyCars;
+                bool boosting = pose.boosting && !car.wrecked && speed > 0 && (unlimited ||
+                    rules.HasNitro && car.nitroCharge > (car.nitroActive ? 0 : CostaVehicle.NitroThreshold));
+                if (bouncing)
+                    acceptedPoint.y = car.pos.y;
                 float maximum = rules.TopSpeed * (boosting ? CostaVehicle.NitroSpeedMultiplier : 1f);
                 float acceleration = Mathf.Sign(speed) != Mathf.Sign(car.speed) ? rules.BrakePower
                     : rules.Acceleration * (boosting ? CostaVehicle.NitroAccelerationMultiplier : 1f);
@@ -1652,24 +1678,29 @@ namespace CostaLivre
                     : Mathf.Min(maximum, Mathf.Abs(car.speed) + acceleration * elapsed + 0.45f);
                 float turn = Mathf.Abs(Mathf.DeltaAngle(car.yaw, pose.yaw));
                 float travel = Mathf.Max(Mathf.Abs(car.speed), Mathf.Abs(speed)) * elapsed;
+                distance = (acceptedPoint - car.pos).magnitude;
+                moving = distance > 0.002f;
                 float slack = Mathf.Min(0.65f, peer.TravelSlack + travel - distance);
                 int encodedLimit = CostaVehicle.EncodeSpeed(speedLimit);
-                if (Mathf.Abs(pose.pos.y) > 0.03f || pose.held < -CostaVehicle.EncodeSpeed(rules.ReverseSpeed)
+                if (!bouncing && Mathf.Abs(pose.pos.y) > 0.03f || pose.held < -CostaVehicle.EncodeSpeed(rules.ReverseSpeed)
                     || pose.held < -encodedLimit || pose.held > encodedLimit || turn > rules.MaximumTurnRate * elapsed + 3f
-                    || slack < 0 || (moving || turn > 0.02f) && !rules.ValidNetworkTravel(car.pos, car.yaw, pose.pos, pose.yaw, car.speed, speed))
+                    || slack < 0 || (moving || turn > 0.02f) &&
+                    !rules.ValidNetworkTravel(car.pos, car.yaw, acceptedPoint, pose.yaw, car.speed, speed))
                 {
                     CorrectPose(peer, now);
                     return false;
                 }
                 peer.TravelSlack = slack;
                 acceptedSpeed = Mathf.Clamp(speed, -rules.ReverseSpeed, speedLimit);
-                car.nitroCharge = CostaVehicle.StepNitro(car.nitroCharge, boosting, elapsed);
+                if (!unlimited)
+                    car.nitroCharge = CostaVehicle.StepNitro(car.nitroCharge, boosting, elapsed);
                 car.nitroActive = boosting;
+                car.chaosBraking = pose.braking;
                 avatar.running = avatar.standing = false;
             }
 
             peer.LastPose = now;
-            avatar.pos = pose.pos;
+            avatar.pos = acceptedPoint;
             avatar.yaw = Mathf.Repeat(pose.yaw, 360);
             avatar.crouched = pose.crouched && avatar.vehicle < 0;
             avatar.moving = pose.moving;
@@ -1686,10 +1717,12 @@ namespace CostaLivre
                     Quaternion facing = Quaternion.Euler(0, pose.yaw, 0);
                     float reach = .28f + Mathf.Min(elapsed * Mathf.Abs(oldSpeed), .65f);
                     Vector3 approach = facing * Vector3.forward * Mathf.Sign(oldSpeed);
-                    if (sceneVehicles[avatar.vehicle].SimulatedTravel(pose.pos, facing, approach, reach) + .025f < reach)
+                    if (sceneVehicles[avatar.vehicle].SimulatedTravel(acceptedPoint, facing, approach, reach) + .025f < reach)
                         DamageCar(car, oldSpeed);
                 }
-                car.pos = new Vector3(pose.pos.x, 0, pose.pos.z);
+                car.pos = acceptedPoint;
+                if (HostChaosRule != CostaChaosRule.BouncyCars)
+                    car.pos.y = 0;
                 car.yaw = avatar.yaw;
                 if (sceneVehicles[avatar.vehicle].SetAuthoritativePose(car.pos, car.yaw))
                     Physics.SyncTransforms();
@@ -1746,7 +1779,7 @@ namespace CostaLivre
             Physics.Raycast(feet + Vector3.up * 0.16f, Vector3.down, out RaycastHit floor, 0.27f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && floor.normal.y > 0.65f;
 
-        private static bool ValidFootHeight(Peer peer, Vector3 point, float now, float elapsed)
+        private bool ValidFootHeight(Peer peer, Vector3 point, float now, float elapsed)
         {
             float rise = point.y - peer.Pose.pos.y;
             if (rise > 5.8f * elapsed + 0.16f)
@@ -1755,9 +1788,10 @@ namespace CostaLivre
                 return true;
 
             float age = now - peer.AirborneSince;
-            if (point.y > peer.TakeoffHeight + 1.14f)
+            bool lowGravity = HostChaosRule == CostaChaosRule.LowGravity;
+            if (point.y > peer.TakeoffHeight + (lowGravity ? 2.29f : 1.14f))
                 return false;
-            return Supported(point) || age < 0.66f || rise < -elapsed * 1.4f;
+            return Supported(point) || age < (lowGravity ? 1.52f : .66f) || rise < -elapsed * 1.4f;
         }
 
         private static float FootSpeed(Avatar pose, bool running, int equipped) =>
@@ -2376,6 +2410,7 @@ namespace CostaLivre
                 peer.Wire.Dispose();
             peers.Clear();
             ResetFootball();
+            ResetChaos();
             active.Clear();
             disconnected.Clear();
             expiredResumes.Clear();

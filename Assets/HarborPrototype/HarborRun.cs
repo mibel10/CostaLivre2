@@ -143,6 +143,7 @@ namespace CostaLivre
         private Light menuKey, menuFill;
         private CostaEffects.Footfalls footfalls;
         private float engineThrottle;
+        private bool vehicleBraking;
         private GameObject cargo;
         private GameObject cargoPack;
         private CharacterController player;
@@ -280,12 +281,12 @@ namespace CostaLivre
         }
 
         private void Connect(string name, string address, int port, bool host, string relay = null,
-            string roomName = "", bool publicRoom = true, string password = "") =>
+            string roomName = "", bool publicRoom = true, string password = "", CostaChaosMode chaosMode = CostaChaosMode.Normal) =>
             WithWorld(() =>
             {
                 CaptureSoloVehicles();
                 soloConnectionPending = true;
-                session.Start(name, address, port, host, relay, roomName, publicRoom, password);
+                session.Start(name, address, port, host, relay, roomName, publicRoom, password, chaosMode);
             });
 
         private void CaptureSoloVehicles()
@@ -925,6 +926,7 @@ namespace CostaLivre
             pose.running = !inMenu && overlay == FieldOverlay.None && runningPose;
             pose.bikeLean = car != null ? car.RiderLean : 0;
             pose.boosting = car != null && car.NitroActive && !inMenu && overlay == FieldOverlay.None && !vehicleMotion.Active;
+            pose.braking = car != null && vehicleBraking;
             pose.held = car != null ? CostaVehicle.EncodeSpeed(car.SignedSpeed) : 0;
             return pose;
         }
@@ -1107,6 +1109,8 @@ namespace CostaLivre
                 cars[i].ApplyNitro(vehicle.nitroCharge, vehicle.nitroActive, predictingNitro);
                 if (i != avatar.vehicle || netRevision != avatar.revision || isPassengerHere)
                     syncCars |= cars[i].ApplyNetwork(vehicle.pos, vehicle.yaw, vehicle.speed, joined || (i == avatar.vehicle && !isPassengerHere), vehicle.lean);
+                else if (!session.Hosting && (session.ChaosRule == CostaChaosRule.BouncyCars || cars[i].Root.position.y > .001f))
+                    syncCars |= cars[i].FollowChaosHeight(vehicle.pos.y);
                 cars[i].SetDamage(new Vector2(vehicle.frontDamage, vehicle.rearDamage));
                 cars[i].ApplyCombatState(vehicle.tireMask, vehicle.glassMask, vehicle.fuelBurning, vehicle.wrecked, effects);
             }
@@ -1559,8 +1563,12 @@ namespace CostaLivre
                     engineThrottle = steering.y;
                     float previousSpeed = car.Speed;
                     bool braking = Held(jump, TouchControl.Jump);
+                    vehicleBraking = braking;
                     bool nitro = Held(sprint, TouchControl.Sprint);
-                    if (car.Drive(steering, braking, nitro) || pendingVehicleSync)
+                    bool infiniteNitro = session.ChaosRule == CostaChaosRule.InfiniteNitro;
+                    if (session.ChaosRule == CostaChaosRule.BouncyCars && Pressed(roll, TouchControl.Roll))
+                        session.Request("chaos_hop");
+                    if (car.Drive(steering, braking, nitro, infiniteNitro) || pendingVehicleSync)
                         Physics.SyncTransforms();
                     float speedLoss = previousSpeed - car.Speed;
                     if (speedLoss > Mathf.Max(2.6f, Time.deltaTime * 24f))
@@ -1574,6 +1582,7 @@ namespace CostaLivre
                 else
                 {
                     engineThrottle = 0f;
+                    vehicleBraking = false;
                 }
 
                 int localSeat = session.Online ? session.Local.seatIndex : 0;
@@ -2198,6 +2207,8 @@ namespace CostaLivre
         {
             if (car != null)
             {
+                if (session.ChaosRule == CostaChaosRule.BouncyCars && car.Root.position.y > .14f)
+                    return true;
                 for (int side = -1; side <= 1; side += 2)
                 {
                     if (!car.TryExit(car.Root.position, car.Root.rotation, side, out Vector3 exit))
@@ -2436,9 +2447,12 @@ namespace CostaLivre
             bool rolling = !driving && rollClock > 0;
             float height = rolling ? 1.03f : crouching ? 0.97f : 1.42f;
             height = Mathf.Lerp(height, cameraVehicle?.IsBike == true ? 1.78f : 2.05f, vehicleCameraBlend);
+            float air = driving && session?.ChaosRule == CostaChaosRule.BouncyCars
+                ? Mathf.Clamp01(car.Root.position.y / 1.5f) : 0f;
+            height += air * .46f;
             if (!driving && !rolling && !vehicleMotion.Active)
                 height += grounded ? -0.12f * landingSeverity * Mathf.Clamp01(landing / landingDuration)
-                    : Mathf.Clamp(verticalSpeed * 0.034f, -0.30f, 0.17f);
+                    : Mathf.Clamp(verticalSpeed * 0.034f, -0.30f, session?.ChaosRule == CostaChaosRule.LowGravity ? .27f : .17f);
             cameraHeight = snap ? height : Mathf.Lerp(cameraHeight, height, quick);
             cameraAim = snap ? (aiming ? 1 : 0) : Mathf.Lerp(cameraAim, aiming ? 1 : 0, quick);
             shoulder = snap ? shoulderSide : Mathf.Lerp(shoulder, shoulderSide, 1f - Mathf.Exp(-dt * 19f));
@@ -2453,7 +2467,7 @@ namespace CostaLivre
                 new Vector3(0.54f * shoulder, 0.10f, -2.05f), cameraAim);
             float vehicleDistance = cameraVehicle?.IsBike == true ? 5.35f : 6.45f;
             float boostDistance = driving && car.NitroActive ? .64f : 0;
-            Vector3 chaseOffset = new(0, .68f, -vehicleDistance - boostDistance);
+            Vector3 chaseOffset = new(0, .68f, -vehicleDistance - boostDistance - air * .55f);
             Vector3 cameraOffset = Vector3.Lerp(footOffset, chaseOffset, vehicleCameraBlend);
 
             cameraImpulse = snap ? 0 : Mathf.MoveTowards(cameraImpulse, 0, dt * 2.4f);
@@ -2557,7 +2571,8 @@ namespace CostaLivre
             }
             else
             {
-                verticalSpeed += -19f * step;
+                float gravity = session.ChaosRule == CostaChaosRule.LowGravity ? CostaSession.LowGravity : 19f;
+                verticalSpeed -= gravity * step;
             }
 
             float speed = crouching ? 2f : running ? HarborArsenal.SprintSpeed(arsenal.Slot)
@@ -2728,6 +2743,7 @@ namespace CostaLivre
             airbornePeak = player.transform.position.y;
             jumpClock = jumpBufferedUntil = 0;
             reverseCameraBlend = vehicleLookUntil = 0;
+            vehicleBraking = false;
             landing = landingSeverity = wallReaction = cameraImpulse = gestureEnds = 0;
         }
 
@@ -3318,7 +3334,11 @@ namespace CostaLivre
             Vector3? missionLocation = minigames?.CurrentWaypoint ?? MissionLocation();
             Vector3? destination = cityMap.Waypoint ?? missionLocation;
             string objective = "";
-            if (minigames != null && minigames.WorldHudStatus.Length > 0)
+            if (session.Chaos is { } chaos)
+                objective = chaos.rule == CostaChaosRule.None
+                    ? L($"Chaos · Vote in Multiplayer ({chaos.voteSeconds}s)", $"Caos · Vote em Multiplayer ({chaos.voteSeconds}s)")
+                    : L("Chaos · ", "Caos · ") + CostaSession.ChaosRuleName(chaos.rule);
+            else if (minigames != null && minigames.WorldHudStatus.Length > 0)
                 objective = minigames.WorldHudStatus;
             else if (cityMap.Waypoint.HasValue)
                 objective = cityMap.WaypointTitle;
@@ -3338,6 +3358,12 @@ namespace CostaLivre
             string prompt = InteractionPrompt(missionLocation ?? position);
             if (prompt.Length == 0 && car == null)
                 prompt = venues.Prompt(position);
+            if (prompt.Length == 0 && car != null && session.ChaosRule == CostaChaosRule.BouncyCars &&
+                (!session.Online || session.Local.seatIndex == 0))
+            {
+                string hop = CostaTouch.Available ? L("Roll", "Rolar") : gamepad ? padBindings.Name(2) : bindings.Name(2);
+                prompt = L($"{hop}  Hop", $"{hop}  Quicar");
+            }
             Vector3 viewport = followCamera.WorldToViewportPoint(target + Vector3.up * 1.35f);
             float side = Vector3.Dot(target - position, followCamera.transform.right);
             string notice = session.Online ? session.CurrentNotice
@@ -3357,7 +3383,9 @@ namespace CostaLivre
                 notice = policeSystem.StatusBanner;
             if (notice.Length == 0 && !session.Online && territories != null && territories.Banner.Length > 0)
                 notice = territories.Banner;
-            if (notice.Length == 0 && car != null && car.HasNitro)
+            if (notice.Length == 0 && car != null && session.ChaosRule == CostaChaosRule.InfiniteNitro)
+                notice = car.NitroActive ? L("NITRO BOOST", "NITRO ATIVO") : L("Infinite nitro", "Nitro infinito");
+            else if (notice.Length == 0 && car != null && car.HasNitro)
                 notice = car.NitroActive
                     ? L($"NITRO BOOST · {car.NitroCharge:P0}", $"NITRO ATIVO · {car.NitroCharge:P0}")
                     : L($"Nitro ready ({car.NitroCharge:P0}) · Hold Shift", $"Nitro pronto ({car.NitroCharge:P0}) · Segure Shift");

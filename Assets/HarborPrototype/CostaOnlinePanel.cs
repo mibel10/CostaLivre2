@@ -10,7 +10,7 @@ namespace CostaLivre
         private enum LobbyTab { Matches, Create, Manual }
 
         internal delegate void ConnectHandler(string playerName, string address, int port, bool host,
-            string relay, string roomName, bool publicRoom, string password);
+            string relay, string roomName, bool publicRoom, string password, CostaChaosMode chaosMode);
 
         private CostaSession session;
         private readonly ConnectHandler connect;
@@ -26,6 +26,7 @@ namespace CostaLivre
         private string joinPassword = "";
         private CostaRoomBrowser.RoomEntry pendingLockedRoom;
         private bool publicRoom = true;
+        private CostaChaosMode chaosMode;
         private string ip = "127.0.0.1";
         private string port = "7777";
         private bool internet = true;
@@ -142,7 +143,7 @@ namespace CostaLivre
                 session.Leave();
                 return;
             }
-            if (session.NetworkRoundTrip > 0)
+            if (session.NetworkRoundTrip > 0 && session.Chaos == null)
                 Label(new Rect(x + 8, row + 134, 386, 21),
                     $"RTT {session.NetworkRoundTrip:0} ms · {session.NetworkBytesPerSecond / 1024f:0.0} KiB/s · "
                     + $"{session.NetworkEntities} {L("entities", "entidades")}", labels, Gold);
@@ -156,9 +157,11 @@ namespace CostaLivre
                     copiedUntil = Time.unscaledTime + 2f;
                 }
             }
-            else
+            else if (session.Chaos == null)
                 Label(new Rect(x + 8, row + 70, 388, 25), L("WARDROBE", "VESTUÁRIO"), labels, Muted);
-            for (int i = 0; i < Powers.Length; i++)
+            if (session.Chaos != null)
+                DrawChaosVoting(x, row + 101f, session.Chaos);
+            else for (int i = 0; i < Powers.Length; i++)
             {
                 int index = Outfit / Powers[i] % 3;
                 float yy = row + 101 + i * 32;
@@ -171,6 +174,23 @@ namespace CostaLivre
             if (Button(new Rect(x + 8, row + 272, 184, 40), L("Play", "Jogar"), true))
                 play();
             Label(new Rect(x + 200, row + 270, 198, 40), session.CurrentNotice, labels, Gold);
+        }
+
+        private void DrawChaosVoting(float x, float y, CostaSession.ChaosView state)
+        {
+            string status = state.rule == CostaChaosRule.None
+                ? L($"CHAOS · Vote for the rule ({state.voteSeconds}s)", $"CAOS · Vote na regra ({state.voteSeconds}s)")
+                : L("CHAOS · ", "CAOS · ") + CostaSession.ChaosRuleName(state.rule);
+            Label(new Rect(x + 8, y, 390, 28), status, labels, Gold);
+            if (state.rule != CostaChaosRule.None)
+                return;
+            for (int i = 0; i < state.votes.Length; i++)
+            {
+                var rule = (CostaChaosRule)(i + 1);
+                string label = $"{CostaSession.ChaosRuleName(rule)}  ·  {state.votes[i]}";
+                if (Button(new Rect(x + 8, y + 34 + i * 36f, 390, 32), label, state.voteSeconds > 0))
+                    session.Request("chaos_vote", (int)rule);
+            }
         }
 
         private void DrawNameSetup(float x, float y, float footerY)
@@ -311,17 +331,24 @@ namespace CostaLivre
             roomName = Input(new Rect(x + 8, y + 82, 390, 32), roomName, 32, 6, TouchScreenKeyboardType.Default);
 
             Label(new Rect(x + 8, y + 120, 360, 20), L("VISIBILITY & NETWORK", "VISIBILIDADE E REDE"), labels, Muted);
-            if (TabButton(new Rect(x + 8, y + 144, 190, 30), L("Public (listed)", "Pública (na lista)"), publicRoom, !connecting))
+            if (TabButton(new Rect(x + 8, y + 141, 190, 27), L("Public (listed)", "Pública (na lista)"), publicRoom, !connecting))
                 publicRoom = true;
-            if (TabButton(new Rect(x + 208, y + 144, 190, 30), L("Private (code)", "Privada (código)"), !publicRoom, !connecting))
+            if (TabButton(new Rect(x + 208, y + 141, 190, 27), L("Private (code)", "Privada (código)"), !publicRoom, !connecting))
                 publicRoom = false;
 
-            if (TabButton(new Rect(x + 8, y + 180, 190, 30), L("Local Wi-Fi (LAN)", "Rede Local (LAN)"), !internet, !connecting))
+            if (TabButton(new Rect(x + 8, y + 172, 190, 27), L("Local Wi-Fi (LAN)", "Rede Local (LAN)"), !internet, !connecting))
                 internet = false;
-            if (TabButton(new Rect(x + 208, y + 180, 190, 30), L("Internet", "Internet"), internet, !connecting))
+            if (TabButton(new Rect(x + 208, y + 172, 190, 27), L("Internet", "Internet"), internet, !connecting))
                 internet = true;
 
-            if (Button(new Rect(x + 8, y + 222, 390, 38),
+            if (TabButton(new Rect(x + 8, y + 203, 190, 27), L("Open world", "Mundo aberto"),
+                chaosMode == CostaChaosMode.Normal, !connecting))
+                chaosMode = CostaChaosMode.Normal;
+            if (TabButton(new Rect(x + 208, y + 203, 190, 27), L("Chaos free roam", "Caos livre"),
+                chaosMode == CostaChaosMode.Free, !connecting))
+                chaosMode = CostaChaosMode.Free;
+
+            if (Button(new Rect(x + 8, y + 237, 390, 34),
                 internet ? L("Create Internet room", "Criar sala na Internet") : L("Create LAN room", "Criar sala LAN"), !connecting))
                 StartHost();
         }
@@ -380,9 +407,9 @@ namespace CostaLivre
             inputError = "";
             SavePlayerPrefs();
             if (room.IsLan)
-                connect(name, room.Address, room.Port, false, null, room.Name, true, pwd);
+                connect(name, room.Address, room.Port, false, null, room.Name, true, pwd, CostaChaosMode.Normal);
             else
-                connect(name, room.Address, 0, false, room.RelayEndpoint, room.Name, true, pwd);
+                connect(name, room.Address, 0, false, room.RelayEndpoint, room.Name, true, pwd, CostaChaosMode.Normal);
         }
 
         private void StartHost()
@@ -413,7 +440,7 @@ namespace CostaLivre
                 endpoint = ConfiguredRelay;
             }
             SavePlayerPrefs();
-            connect(name, "", number, true, endpoint, roomName, publicRoom, roomPassword);
+            connect(name, "", number, true, endpoint, roomName, publicRoom, roomPassword, chaosMode);
         }
 
         private void StartManualJoin()
@@ -436,7 +463,7 @@ namespace CostaLivre
                 }
             }
             SavePlayerPrefs();
-            connect(name, address, number, false, endpoint, "", false, joinPassword);
+            connect(name, address, number, false, endpoint, "", false, joinPassword, CostaChaosMode.Normal);
         }
 
         private void SavePlayerPrefs()

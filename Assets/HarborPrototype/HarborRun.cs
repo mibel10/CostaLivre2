@@ -198,6 +198,8 @@ namespace CostaLivre
         private RunState state;
         private float yaw;
         private float verticalSpeed;
+        private Vector3 knockbackVelocity;
+        private float knockbackTimer;
         private float jumpClock;
         private float jumpBufferedUntil;
         private float landing;
@@ -1720,6 +1722,20 @@ namespace CostaLivre
             aimingPose = aiming;
             UpdateThreaten(aiming);
             MovePlayer(aiming);
+            if (car == null && knockbackTimer <= 0f && cars != null)
+            {
+                Vector3 pPos = player.transform.position;
+                for (int i = 0; i < cars.Length; i++)
+                {
+                    if (cars[i] != null && cars[i].Speed >= 4.0f && (cars[i].Root.position - pPos).sqrMagnitude < 4.5f)
+                    {
+                        Vector3 launch = cars[i].Root.forward * cars[i].Speed * 1.1f
+                            + Vector3.up * Mathf.Clamp(cars[i].Speed * 0.45f, 4f, 9f);
+                        LaunchPlayer(launch, Mathf.RoundToInt(cars[i].Speed * 2.5f));
+                        break;
+                    }
+                }
+            }
             PositionCamera(aiming && rollClock <= 0);
             if (!deathScreen.BlocksGameplay)
                 UpdateSoloParkour();
@@ -2700,6 +2716,16 @@ namespace CostaLivre
             bool wasGrounded = grounded;
             Vector3 from = player.transform.position;
             Vector3 footStep = (velocity + Vector3.up * verticalSpeed) * step;
+            if (knockbackTimer > 0f)
+            {
+                knockbackTimer = Mathf.Max(0f, knockbackTimer - step);
+                footStep = (knockbackVelocity + Vector3.up * verticalSpeed) * step;
+                knockbackVelocity = Vector3.Lerp(knockbackVelocity, Vector3.zero, step * 1.4f);
+                if (playerModel != null)
+                    playerModel.Rotate(Vector3.right, 380f * step, Space.Self);
+                if (knockbackTimer <= 0f && playerModel != null)
+                    playerModel.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            }
             CollisionFlags hit = player.Move(session.LimitRacerMotion(from, footStep));
             grounded = (hit & CollisionFlags.Below) != 0;
             if ((hit & CollisionFlags.Above) != 0 && verticalSpeed > 0)
@@ -3209,6 +3235,19 @@ namespace CostaLivre
 
             Physics.SyncTransforms();
             ResetGuards();
+        }
+
+        internal void LaunchPlayer(Vector3 impulse, int damage)
+        {
+            if (car != null || knockbackTimer > 0.4f)
+                return;
+            knockbackVelocity = new Vector3(impulse.x, 0f, impulse.z);
+            verticalSpeed = Mathf.Max(verticalSpeed, impulse.y);
+            knockbackTimer = 1.25f;
+            grounded = false;
+            effects?.Play(Cue.Hit, 0.45f);
+            if (!session.Online && damage > 0)
+                health = Mathf.Max(1, health - damage);
         }
 
         private void ResetGuards()

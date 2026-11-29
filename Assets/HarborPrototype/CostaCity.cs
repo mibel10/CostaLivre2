@@ -920,13 +920,17 @@ namespace CostaLivre
 
         private void Lamp(Vector3 point, Vector3 arm)
         {
-            Shape("Street lamp", PrimitiveType.Cylinder, point + Vector3.up * 2.35f,
-                new Vector3(0.13f, 2.35f, 0.13f), Glass);
+            Transform lampRoot = new GameObject("Street lamp root").transform;
+            lampRoot.SetParent(root, false);
+            lampRoot.localPosition = point;
+            GameObject pole = art.Part(lampRoot, PrimitiveType.Cylinder, "Street lamp", Vector3.up * 2.35f,
+                new Vector3(0.13f, 2.35f, 0.13f), Glass, true);
             bool alongX = arm.x != 0;
-            art.BatchDecoration(point + Vector3.up * 4.66f + arm * 0.55f,
+            art.Part(lampRoot, PrimitiveType.Cube, "Lamp arm", Vector3.up * 4.66f + arm * 0.55f,
                 alongX ? new Vector3(1.1f, 0.16f, 0.39f) : new Vector3(0.39f, 0.16f, 1.1f), Glass);
             art.StreetLampDiffuser(point + Vector3.up * 4.574f + arm * 0.67f,
                 alongX ? new Vector3(0.68f, 0.034f, 0.26f) : new Vector3(0.26f, 0.034f, 0.68f));
+            CostaKnockdownProp.Attach(lampRoot.gameObject, pole.GetComponent<Collider>());
         }
 
         private void Tree(Vector3 point)
@@ -943,6 +947,7 @@ namespace CostaLivre
             GameObject trunk = art.Part(tree, PrimitiveType.Cylinder, "Tree trunk", Vector3.up * 1.6f,
                 new Vector3(.26f, 1.6f, .26f), new Color(.36f, .27f, .19f), true);
             art.Damage.Mark(trunk, CostaWorldDamage.Surface.Wood, 0);
+            CostaKnockdownProp.Attach(tree.gameObject, trunk.GetComponent<Collider>());
             // Lush Brazilian foliage or flowering Ipê (yellow / pink)
             bool flowering = hash % 6 == 0;
             Color leaf = flowering
@@ -976,6 +981,7 @@ namespace CostaLivre
                 new Vector3(0.22f, height * 0.5f, 0.22f), bark, true);
             trunk.transform.localRotation = Quaternion.Euler(0, 0, -4.5f);
             art.Damage.Mark(trunk, CostaWorldDamage.Surface.Wood, 0);
+            CostaKnockdownProp.Attach(palm.gameObject, trunk.GetComponent<Collider>());
 
             Vector3 top = new(0.28f, height - 0.12f, 0f);
             var fronds = new Renderer[5];

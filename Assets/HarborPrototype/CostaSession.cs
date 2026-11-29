@@ -267,6 +267,7 @@ namespace CostaLivre
             internal bool SprintExhausted;
             internal float TravelSlack = 1.6f;
             internal int ViolationStreak;
+            internal float KnockbackGraceUntil;
             internal float HeldUntil;
             internal float DoorUntil;
             internal float HeatUntil;
@@ -1679,8 +1680,9 @@ namespace CostaLivre
                 }
                 speed = Mathf.Max(speed, traversalSpeed);
                 float slack = Mathf.Min(1.6f, peer.TravelSlack + elapsed * speed - planar);
-                if (slack < 0 || traversalSpeed == 0 && (!ValidFootHeight(peer, pose.pos, now, elapsed)
-                    || moving && MovementBlocked(avatar, pose, movement / distance, distance)))
+                bool knockbackGrace = now < peer.KnockbackGraceUntil;
+                if (!knockbackGrace && (slack < 0 || traversalSpeed == 0 && (!ValidFootHeight(peer, pose.pos, now, elapsed)
+                    || moving && MovementBlocked(avatar, pose, movement / distance, distance))))
                 {
                     if (distance > 8f || ++peer.ViolationStreak >= 3)
                         CorrectPose(peer, now);

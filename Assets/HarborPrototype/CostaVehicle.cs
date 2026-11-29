@@ -572,13 +572,46 @@ namespace CostaLivre
                 if (Physics.BoxCast(center, halves, direction, out RaycastHit hit, Root.rotation,
                     distance + 0.07f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 {
-                    DriveObstacle = hit.collider;
-                    ImpactDirection = direction;
-                    ImpactSpeed = Speed;
-                    distance = Mathf.Max(0, hit.distance - 0.07f);
-                    if (Speed > 4)
-                        RegisterDamage(speed > 0, Speed);
-                    speed = slip = 0;
+                    CostaNpcReactions hitNpc = hit.collider.GetComponentInParent<CostaNpcReactions>();
+                    CostaKnockdownProp knockdown = hitNpc == null ? hit.collider.GetComponentInParent<CostaKnockdownProp>() : null;
+                    if (hitNpc != null && Speed >= 3.2f)
+                    {
+                        Vector3 launch = direction * Speed * 1.2f + Vector3.up * Mathf.Clamp(Speed * 0.45f, 3.8f, 9.5f);
+                        hitNpc.LaunchFromVehicle(launch, Speed * 5f);
+                        speed *= 0.92f;
+                    }
+                    else if (knockdown != null && !knockdown.IsKnocked && Speed >= 4.2f)
+                    {
+                        knockdown.KnockDown(direction * Speed, hit.point);
+                        RegisterDamage(speed > 0, Speed * 0.35f);
+                        speed *= 0.84f;
+                    }
+                    else
+                    {
+                        DriveObstacle = hit.collider;
+                        ImpactDirection = direction;
+                        ImpactSpeed = Speed;
+                        distance = Mathf.Max(0, hit.distance - 0.07f);
+                        if (Speed > 4)
+                            RegisterDamage(speed > 0, Speed);
+                        speed = slip = 0;
+                    }
+                }
+
+                if (Speed >= 3.5f)
+                {
+                    Vector3 sweepCenter = center + direction * (distance + 0.35f);
+                    Collider[] hits = Physics.OverlapBox(sweepCenter, halves + Vector3.one * 0.15f, Root.rotation,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+                    for (int h = 0; h < hits.Length; h++)
+                    {
+                        CostaNpcReactions npc = hits[h].GetComponentInParent<CostaNpcReactions>();
+                        if (npc != null && npc.Alive && !npc.IsLaunched)
+                        {
+                            Vector3 launch = direction * Speed * 1.2f + Vector3.up * Mathf.Clamp(Speed * 0.45f, 3.8f, 9.5f);
+                            npc.LaunchFromVehicle(launch, Speed * 5f);
+                        }
+                    }
                 }
 
                 Root.position += direction * distance;

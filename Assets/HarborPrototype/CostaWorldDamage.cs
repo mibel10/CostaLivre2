@@ -133,4 +133,92 @@ namespace CostaLivre
             }
         }
     }
+
+    /// <summary>
+    /// Enables realistic Rigidbody knockdown and 45s auto-respawn for street lamps and trees hit by vehicles.
+    /// </summary>
+    internal sealed class CostaKnockdownProp : MonoBehaviour
+    {
+        private Collider propCollider;
+        private Vector3 restLocalPos;
+        private Quaternion restLocalRot;
+        private int originalLayer;
+        private Rigidbody rb;
+        private float settleAt;
+        private float respawnAt;
+
+        internal bool IsKnocked { get; private set; }
+
+        internal static void Attach(GameObject propRoot, Collider collider)
+        {
+            if (propRoot == null || collider == null)
+                return;
+            CostaKnockdownProp prop = propRoot.AddComponent<CostaKnockdownProp>();
+            prop.propCollider = collider;
+            prop.restLocalPos = propRoot.transform.localPosition;
+            prop.restLocalRot = propRoot.transform.localRotation;
+            prop.originalLayer = collider.gameObject.layer;
+        }
+
+        internal void KnockDown(Vector3 carVelocity, Vector3 hitPoint)
+        {
+            if (IsKnocked || propCollider == null)
+                return;
+            IsKnocked = true;
+            respawnAt = Time.time + 45f;
+            settleAt = Time.time + 3.5f;
+
+            propCollider.gameObject.layer = 2; // Ignore Raycast while falling so car passes smoothly
+            rb = gameObject.GetComponent<Rigidbody>();
+            if (rb == null)
+                rb = gameObject.AddComponent<Rigidbody>();
+            rb.isKinematic = false;
+            rb.mass = 1.8f;
+            rb.linearDamping = 0.35f;
+            rb.angularDamping = 0.45f;
+
+            Vector3 impulse = carVelocity * 1.25f + Vector3.up * Mathf.Clamp(carVelocity.magnitude * 0.32f, 2.5f, 6.5f);
+            rb.AddForceAtPosition(impulse, hitPoint, ForceMode.VelocityChange);
+            Vector3 torqueAxis = Vector3.Cross(Vector3.up, carVelocity.normalized);
+            rb.AddTorque(torqueAxis * 12f, ForceMode.VelocityChange);
+        }
+
+        private void Update()
+        {
+            if (!IsKnocked)
+                return;
+            if (rb != null && !rb.isKinematic && Time.time >= settleAt)
+            {
+                rb.isKinematic = true;
+                propCollider.enabled = false;
+            }
+            if (Time.time >= respawnAt)
+            {
+                Camera cam = Camera.main;
+                if (cam != null && (cam.transform.position - transform.position).sqrMagnitude < 25f * 25f)
+                {
+                    respawnAt = Time.time + 5f;
+                    return;
+                }
+                Restore();
+            }
+        }
+
+        internal void Restore()
+        {
+            if (rb != null)
+            {
+                Destroy(rb);
+                rb = null;
+            }
+            transform.localPosition = restLocalPos;
+            transform.localRotation = restLocalRot;
+            if (propCollider != null)
+            {
+                propCollider.gameObject.layer = originalLayer;
+                propCollider.enabled = true;
+            }
+            IsKnocked = false;
+        }
+    }
 }

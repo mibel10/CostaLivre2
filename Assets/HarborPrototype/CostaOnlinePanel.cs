@@ -7,12 +7,20 @@ namespace CostaLivre
 {
     internal sealed class CostaOnlinePanel
     {
-        private enum LobbyTab { Matches, Create, Manual }
+        private enum LobbyTab { Matches, Create, Manual, Eos }
 
         internal delegate void ConnectHandler(string playerName, string address, int port, bool host,
             string relay, string roomName, bool publicRoom, string password, CostaChaosMode chaosMode);
 
         private CostaSession session;
+#if COSTA_EOS && !EOS_DISABLE && (UNITY_ANDROID || UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+        private readonly CostaEosRooms eos = new();
+        private CostaEosRooms.Room eosLockedRoom;
+        private int eosPage;
+        private const bool HasEos = true;
+#else
+        private const bool HasEos = false;
+#endif
         private readonly ConnectHandler connect;
         private readonly CostaRoomBrowser browser = new();
         private readonly List<CostaRoomBrowser.RoomEntry> discovered = new();
@@ -62,7 +70,20 @@ namespace CostaLivre
         }
 
         internal void AttachSession(CostaSession readySession) => session = readySession;
-        internal void Release() => browser.Dispose();
+        internal void Tick()
+        {
+#if COSTA_EOS && !EOS_DISABLE && (UNITY_ANDROID || UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+            eos.Tick(session);
+#endif
+        }
+
+        internal void Release()
+        {
+            browser.Dispose();
+#if COSTA_EOS && !EOS_DISABLE && (UNITY_ANDROID || UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+            eos.Dispose();
+#endif
+        }
 
         internal void Draw(float x, float y, float height, Action play)
         {
@@ -88,24 +109,39 @@ namespace CostaLivre
                     return;
                 }
 
-                // Top tabs: Active Matches | Create Room | Code / IP
-                if (TabButton(new Rect(x + 8, row, 126, 30), L("Matches", "Partidas"), tab == LobbyTab.Matches, !connecting))
+                float tabWidth = HasEos ? 93 : 126;
+                float tabSpace = tabWidth + 6;
+                bool tabsEnabled = !connecting;
+#if COSTA_EOS && !EOS_DISABLE && (UNITY_ANDROID || UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+                tabsEnabled &= !eos.Busy;
+#endif
+                if (TabButton(new Rect(x + 8, row, tabWidth, 30), L("Matches", "Partidas"), tab == LobbyTab.Matches, tabsEnabled))
                 {
                     tab = LobbyTab.Matches;
                     inputError = "";
                     browser.Poll(ConfiguredRelay, force: true);
                 }
-                if (TabButton(new Rect(x + 140, row, 126, 30), L("Create room", "Criar sala"), tab == LobbyTab.Create, !connecting))
+                if (TabButton(new Rect(x + 8 + tabSpace, row, tabWidth, 30), L("Create room", "Criar sala"), tab == LobbyTab.Create, tabsEnabled))
                 {
                     tab = LobbyTab.Create;
                     inputError = "";
                 }
-                if (TabButton(new Rect(x + 272, row, 126, 30), L("Code / IP", "Código / IP"), tab == LobbyTab.Manual, !connecting))
+                if (TabButton(new Rect(x + 8 + 2 * tabSpace, row, tabWidth, 30), L("Code / IP", "Código / IP"), tab == LobbyTab.Manual, tabsEnabled))
                 {
                     tab = LobbyTab.Manual;
                     inputError = "";
                 }
 
+#if COSTA_EOS && !EOS_DISABLE && (UNITY_ANDROID || UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+                if (TabButton(new Rect(x + 8 + 3 * tabSpace, row, tabWidth, 30), "EOS", tab == LobbyTab.Eos, tabsEnabled)
+                    && tab != LobbyTab.Eos)
+                {
+                    tab = LobbyTab.Eos;
+                    inputError = "";
+                    eosLockedRoom = null;
+                    eos.Search(name);
+                }
+#endif
                 float bodyY = row + 38;
                 switch (tab)
                 {
@@ -118,12 +154,26 @@ namespace CostaLivre
                     case LobbyTab.Manual:
                         DrawManualConnect(x, bodyY, connecting);
                         break;
+#if COSTA_EOS && !EOS_DISABLE && (UNITY_ANDROID || UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+                    case LobbyTab.Eos:
+                        DrawEos(x, bodyY, connecting);
+                        break;
+#endif
                 }
 
                 float footerY = y + panelHeight - 40;
                 if (connecting && Button(new Rect(x + 278, footerY, 120, 30), L("Cancel", "Cancelar"), true))
+                {
                     session.Dispose();
+#if COSTA_EOS && !EOS_DISABLE && (UNITY_ANDROID || UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+                    eos.End();
+#endif
+                }
                 string feedback = inputError.Length > 0 ? inputError : session?.Status ?? "";
+#if COSTA_EOS && !EOS_DISABLE && (UNITY_ANDROID || UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+                if (tab == LobbyTab.Eos && inputError.Length == 0 && !connecting && eos.Status.Length > 0)
+                    feedback = eos.Status;
+#endif
                 Label(new Rect(x + 8, footerY, connecting ? 262 : 390, 30), feedback, labels, Gold);
                 return;
             }
@@ -152,6 +202,9 @@ namespace CostaLivre
             if (Button(new Rect(x + 242, row + 32, 156, 31), L("Leave", "Sair da sessão"), true))
             {
                 session.Leave();
+#if COSTA_EOS && !EOS_DISABLE && (UNITY_ANDROID || UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+                eos.End();
+#endif
                 return;
             }
             if (session.NetworkRoundTrip > 0 && session.Chaos == null)
@@ -184,7 +237,12 @@ namespace CostaLivre
             }
             if (Button(new Rect(x + 8, row + 272, 184, 40), L("Play", "Jogar"), true))
                 play();
-            Label(new Rect(x + 200, row + 270, 198, 40), session.CurrentNotice, labels, Gold);
+            string notice = session.CurrentNotice;
+#if COSTA_EOS && !EOS_DISABLE && (UNITY_ANDROID || UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+            if (notice.Length == 0 && tab == LobbyTab.Eos)
+                notice = eos.Status;
+#endif
+            Label(new Rect(x + 200, row + 270, 198, 40), notice, labels, Gold);
         }
 
         private void DrawChaosVoting(float x, float y, CostaSession.ChaosView state)
@@ -242,6 +300,88 @@ namespace CostaLivre
             }
             Label(new Rect(x + 8, footerY, 390, 30), inputError, labels, Gold);
         }
+
+#if COSTA_EOS && !EOS_DISABLE && (UNITY_ANDROID || UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+        private void DrawEos(float x, float y, bool connecting)
+        {
+            bool available = !eos.Busy && !connecting;
+            if (eosLockedRoom != null)
+            {
+                Label(new Rect(x + 8, y, 390, 26), eosLockedRoom.Name, labels, Gold);
+                joinPassword = Input(new Rect(x + 8, y + 32, 390, 34), joinPassword, 16, 7, TouchScreenKeyboardType.Default);
+                if (Button(new Rect(x + 8, y + 74, 190, 32), L("Join with password", "Entrar com senha"), available))
+                {
+                    var selected = eosLockedRoom;
+                    eosLockedRoom = null;
+                    JoinEos(selected, joinPassword);
+                }
+                if (Button(new Rect(x + 208, y + 74, 190, 32), L("Back", "Voltar"), true))
+                    eosLockedRoom = null;
+                return;
+            }
+
+            Label(new Rect(x + 8, y, 190, 22), L("Room name", "Nome da sala"), labels, Muted);
+            Label(new Rect(x + 208, y, 190, 22), L("Optional password", "Senha opcional"), labels, Muted);
+            roomName = Input(new Rect(x + 8, y + 24, 190, 28), roomName, 32, 6, TouchScreenKeyboardType.Default);
+            roomPassword = Input(new Rect(x + 208, y + 24, 190, 28), roomPassword, 16, 8, TouchScreenKeyboardType.Default);
+            if (Button(new Rect(x + 8, y + 58, 230, 30), L("Create public EOS room", "Criar sala pública EOS"), available))
+            {
+                string title = roomName.Trim();
+                if (title.Length < 2)
+                    inputError = L("Choose a room name.", "Escolha um nome para a sala.");
+                else
+                {
+                    inputError = "";
+                    SavePlayerPrefs();
+                    string password = roomPassword.Trim();
+                    eos.Host(name, title, password.Length > 0,
+                        () => connect(name, "", 7777, true, DefaultRelay, title, true, password, CostaChaosMode.Normal));
+                }
+            }
+            if (Button(new Rect(x + 248, y + 58, 150, 30), L("Refresh EOS", "Atualizar EOS"), available))
+            {
+                inputError = "";
+                eos.Search(name);
+            }
+
+            const int perPage = 3;
+            int pages = Mathf.Max(1, (eos.Rooms.Count + perPage - 1) / perPage);
+            eosPage = Mathf.Clamp(eosPage, 0, pages - 1);
+            for (int i = 0; i < perPage && eosPage * perPage + i < eos.Rooms.Count; i++)
+            {
+                var room = eos.Rooms[eosPage * perPage + i];
+                float row = y + 94 + i * 38;
+                Fill(new Rect(x + 8, row, 390, 34), RowBg);
+                Label(new Rect(x + 14, row, 270, 34), room.Name, labels, Text);
+                if (!Button(new Rect(x + 290, row + 2, 106, 30),
+                    room.Locked ? L("Password", "Com senha") : L("Join", "Entrar"), available))
+                    continue;
+                if (room.Locked)
+                {
+                    eosLockedRoom = room;
+                    joinPassword = "";
+                }
+                else
+                    JoinEos(room, "");
+            }
+            if (pages > 1)
+            {
+                if (Button(new Rect(x + 8, y + 210, 92, 26), "‹", eosPage > 0))
+                    eosPage--;
+                Label(new Rect(x + 170, y + 210, 74, 26), $"{eosPage + 1} / {pages}", labels, Muted);
+                if (Button(new Rect(x + 306, y + 210, 92, 26), "›", eosPage + 1 < pages))
+                    eosPage++;
+            }
+        }
+
+        private void JoinEos(CostaEosRooms.Room room, string password)
+        {
+            inputError = "";
+            SavePlayerPrefs();
+            eos.Join(name, room, () =>
+                connect(name, room.Code, 0, false, DefaultRelay, room.Name, true, password, CostaChaosMode.Normal));
+        }
+#endif
 
         private void DrawMatchesBrowser(float x, float y, bool connecting)
         {

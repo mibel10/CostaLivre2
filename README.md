@@ -33,6 +33,15 @@ npm start
 
 Na aba **Multiplayer → Código / IP**, também é possível conectar por código de convite, IPv4 direto (porta padrão `7777`) ou apontar para um servidor relay próprio.
 
+### Piloto do Epic Online Services
+
+A aba **Multiplayer → EOS** está disponível nas builds de teste que habilitam o piloto. Ela usa EOS Connect com Device ID para entrar como convidado e EOS Lobbies para listar salas públicas de mundo aberto. As partidas continuam passando pelo relay padrão do jogo. A senha é conferida pelo anfitrião, e o convite por código do relay continua disponível.
+
+1. Baixe o [plugin EOS para Unity v6.3.0](https://github.com/EOS-Contrib/eos_plugin_for_unity/releases/tag/v6.3.0) e instale o arquivo `.tgz` com **Window → Package Manager → + → Install package from tarball** em uma cópia de teste do projeto.
+2. No [Epic Developer Portal](https://dev.epicgames.com/portal/), configure um produto e um deployment de teste. Use uma [política de cliente de jogo](https://dev.epicgames.com/docs/epic-online-services/eos-fundamentals/client-and-client-policy/client-policy-guide) com usuário obrigatório e acesso a **Lobbies**. Use credenciais de cliente do piloto. Credenciais de servidor e configurações com chaves devem ficar fora do repositório.
+3. Em **EOS Plugin → EOS Configuration**, configure o produto e as plataformas Windows e Android com o mesmo sandbox e deployment. Adicione o símbolo `COSTA_EOS` em **Player → Other Settings → Scripting Define Symbols** para esses alvos. O piloto precisa do plugin e da configuração antes de compilar. As builds normais do repositório continuam sem essa dependência.
+4. Abra **Multiplayer → EOS** nas duas builds de teste. Crie uma sala no Windows, atualize a lista no Android, entre e confira o mundo com anfitrião e cliente. Repita no sentido inverso e teste senha incorreta, saída e reconexão. A listagem EOS termina quando seu proprietário sai. A recuperação da partida continua pelo fluxo já existente do relay.
+
 ## Controles
 
 | Entrada | Ação |

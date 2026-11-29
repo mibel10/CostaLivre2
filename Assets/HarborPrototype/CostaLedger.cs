@@ -40,6 +40,8 @@ namespace CostaLivre
             public int activeGarageVehicle = -1;
             public int territoryMask;
             public int territoryVault;
+            public int fashionOwned;
+            public long fashionEquipped;
         }
 
         [Serializable] private sealed class Book
@@ -88,6 +90,8 @@ namespace CostaLivre
                     if (a == null || string.IsNullOrEmpty(a.key) || a.cash is < 0 or > Limit
                         || a.personal is < 0 or > Limit || a.business is < 0 or > Limit
                         || a.mods?.Length != 16 || a.history == null || a.history.Length > 12 || a.serial < 0 || !keys.Add(a.key)
+                        || (a.fashionOwned & ~CostaFashion.InventoryMask) != 0
+                        || !CostaFashion.OwnsLook(a.fashionOwned, a.fashionEquipped)
                         || Array.Exists(a.history, entry => entry == null || string.IsNullOrEmpty(entry.id)
                             || entry.utc < 0 || entry.utc > 253402300799L || !Enum.IsDefined(typeof(Operation), entry.operation))
                         || a.soloMigrated && (a.soloBag == null || a.soloBag.Length != CostaBag.Catalog.Length))
@@ -350,6 +354,46 @@ namespace CostaLivre
                 if (Write())
                     return true;
                 account.checkpoint = prior;
+                return false;
+            }
+        }
+
+        internal bool BuyFashion(Account account, int id) =>
+            CostaFashion.TryGet(id, out CostaFashion.Piece piece) && piece.Unlock == CostaFashion.Source.Shop &&
+            SaveFashion(account, CostaFashion.Bit(id), null, piece.Price);
+
+        internal bool EquipFashion(Account account, long look) => SaveFashion(account, 0, look, 0);
+
+        internal bool GrantFashion(Account account, CostaFashion.Source source, int city = -1)
+        {
+            if (source == CostaFashion.Source.Shop)
+                return false;
+            int items = CostaFashion.Rewards(source, city);
+            return items != 0 && SaveFashion(account, items, null, 0);
+        }
+
+        private bool SaveFashion(Account account, int items, long? look, int price)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || account == null ||
+                    !Array.Exists(book.accounts, entry => entry == account) || account.cash < price ||
+                    price > 0 && (account.fashionOwned & items) != 0 ||
+                    look.HasValue && !CostaFashion.OwnsLook(account.fashionOwned, look.Value))
+                    return false;
+                int owned = account.fashionOwned | items;
+                long equipped = look ?? account.fashionEquipped;
+                if (owned == account.fashionOwned && equipped == account.fashionEquipped)
+                    return true;
+                var previous = (account.fashionOwned, account.fashionEquipped, account.cash, account.history);
+                account.fashionOwned = owned;
+                account.fashionEquipped = equipped;
+                account.cash -= price;
+                if (price > 0)
+                    Append(account, Operation.Purchase, -price, Guid.NewGuid().ToString("N"));
+                if (Write())
+                    return true;
+                (account.fashionOwned, account.fashionEquipped, account.cash, account.history) = previous;
                 return false;
             }
         }

@@ -355,6 +355,7 @@ namespace CostaLivre
         private GUIStyle messageStyle;
         internal bool Networked => match == null;
         internal bool Finished => view.winner >= 0;
+        internal bool WonSolo => !Networked && view.winner == side;
         internal int MatchId => view.id;
 
         internal CostaBeachFootball(HarborBlockout art, Camera camera, CostaFootballMatch.View initial = null, int side = 0)

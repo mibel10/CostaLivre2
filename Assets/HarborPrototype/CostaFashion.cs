@@ -11,6 +11,7 @@ namespace CostaLivre
         internal const int Cities = 4;
         internal const int Slots = 6;
         internal const int Colors = 3;
+        internal const int InventoryMask = (1 << (Cities * Slots)) - 1;
         private const int SlotBits = 7;
         private const int SlotMask = (1 << SlotBits) - 1;
 
@@ -96,6 +97,37 @@ namespace CostaLivre
         internal static int PieceId(int code) => code >> 2;
         internal static int Variant(int code) => code & 3;
         internal static int Bit(int id) => 1 << (id - 1);
+
+        internal static int Rewards(Source source, int city = -1)
+        {
+            int mask = 0;
+            foreach (Piece piece in Catalog)
+                if (piece.Unlock == source && (city < 0 || piece.City == city))
+                    mask |= Bit(piece.Id);
+            return mask;
+        }
+
+        internal static Vector3 ShopPoint(int city) => city == 0
+            ? new Vector3(-24.6f, 0, 27.1f)
+            : new Vector3(13.5f, 0, CostaCity.Districts[city - 1].Center - 8.2f);
+
+        internal static Vector3 HomePoint(int home) => CostaCity.Estate[home] + new Vector3(-4.3f, 0, 2.65f);
+
+        internal static int NearbyShop(Vector3 position)
+        {
+            for (int city = 0; city < Cities; city++)
+                if ((ShopPoint(city) - position).sqrMagnitude < 2.65f * 2.65f)
+                    return city;
+            return -1;
+        }
+
+        internal static bool AtWardrobe(Vector3 position, int homes)
+        {
+            for (int i = 0; i < CostaCity.Estate.Length; i++)
+                if ((homes & (1 << i)) != 0 && (HomePoint(i) - position).sqrMagnitude < 2.35f * 2.35f)
+                    return true;
+            return false;
+        }
 
         internal static long Choose(long look, Slot slot, int id, int variant)
         {

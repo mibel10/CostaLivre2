@@ -13,7 +13,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
     {
-        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football }
+        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
         private sealed class Guard
@@ -386,6 +386,7 @@ namespace CostaLivre
             city = new CostaCity(harbor, transform);
             foreach (float part in city.Build())
                 yield return Mathf.Lerp(0.14f, 0.69f, part);
+            BuildFashionStands();
 
             loadingPhase = L("Preparing vehicles and contracts", "Preparando veículos e missões");
             yield return 0.69f;
@@ -403,7 +404,8 @@ namespace CostaLivre
                     StartMinigame(() => minigames.StartArcade(RewardWorldActivity));
                 },
                 () => StartMinigame(() => minigames.StartBasketball(RewardWorldActivity)),
-                () => StartMinigame(() => minigames.StartFishing(RewardWorldActivity)),
+                () => StartMinigame(() => minigames.StartFishing((cash, message) =>
+                    RewardFashionActivity(cash, message, CostaFashion.Source.Fishing))),
                 () =>
                 {
                     if (car == null) { ShowWorldNotice(L("Need a vehicle for Drift!", "Precisa de um veículo para o Drift!")); return; }
@@ -418,7 +420,7 @@ namespace CostaLivre
                 () =>
                 {
                     if (car == null) { ShowWorldNotice(L("Need a vehicle for the Race!", "Precisa de um veículo para a Corrida!")); return; }
-                    minigames.StartStreetRace(RewardWorldActivity);
+                    minigames.StartStreetRace((cash, message) => RewardFashionActivity(cash, message, CostaFashion.Source.Racing));
                 },
                 jobs.Account.relics,
                 idx =>
@@ -530,6 +532,7 @@ namespace CostaLivre
             cargoPack = harbor.Pack(playerModel, playerBody.Chest);
             playerBody.RegisterAttachment(cargoPack.transform, 1f);
             localLook = new CostaLook(harbor, playerBody);
+            localLook.Apply(0, false, jobs.Account.fashionEquipped);
 
             effects = new CostaEffects(transform, followCamera.transform, harbor);
             arsenal = new HarborArsenal(harbor, playerModel, blockoutShader, jobs);
@@ -676,7 +679,8 @@ namespace CostaLivre
             followCamera.transform.SetPositionAndRotation(cameraPosition, Quaternion.LookRotation(focus - cameraPosition));
             followCamera.fieldOfView = fieldOfView;
             menuBody.Animate(HarborCharacter.Motion.Idle);
-            menuLook.Apply(menu.OnlinePage || session?.Online == true ? onlinePanel.Outfit : 0, IsPolice);
+            bool onlineLook = menu.OnlinePage || session?.Online == true;
+            menuLook.Apply(onlineLook ? onlinePanel.Outfit : 0, IsPolice, onlineLook ? 0 : jobs.Account.fashionEquipped);
             int previewSlot = OwnsWeapon(menu.SelectedWeapon) ? menu.SelectedWeapon : arsenal?.Slot ?? HarborArsenal.Knife;
             if (previewSlot >= 0)
             {
@@ -727,6 +731,7 @@ namespace CostaLivre
             if (football != null || !CanStartSoloFootball)
                 return;
             SetCursor(false);
+            footballRewarded = false;
             football = new CostaBeachFootball(harbor, followCamera);
         }
 
@@ -1002,7 +1007,7 @@ namespace CostaLivre
                     pendingBuy = -1;
                     remotes.Clear();
                     arsenal.SetOnlineWeapons(null);
-                    localLook.Apply(0, false);
+                    localLook.Apply(0, false, jobs.Account.fashionEquipped);
                     jobs.SetOnlineDoors(false);
                     city.UpdateHouseDoors(jobs, false, snap: true);
                     jobs.ResumeAfterSession();
@@ -1309,6 +1314,7 @@ namespace CostaLivre
             {
                 if (overlay == FieldOverlay.Workshop) UpdateWorkshopCamera();
                 else if (overlay is FieldOverlay.Dealership or FieldOverlay.Garage) UpdateShowroomCamera();
+                else if (overlay == FieldOverlay.Fashion) UpdateFashionPreview();
                 if (Pressed(openMenu, TouchControl.Menu) || (overlay == FieldOverlay.Map && Pressed(mapKey, TouchControl.Map))
                     || (overlay == FieldOverlay.Bag && Pressed(bagKey, TouchControl.Bag)))
                     CloseOverlay();
@@ -1446,6 +1452,11 @@ namespace CostaLivre
             if (interaction && CanOpenGarage())
             {
                 OpenGarage();
+                return;
+            }
+            if (interaction && FashionAvailable(player.transform.position, out int clothesShop))
+            {
+                OpenFashion(clothesShop);
                 return;
             }
             TrySaveStage();
@@ -1824,6 +1835,7 @@ namespace CostaLivre
         private void CloseOverlay()
         {
             if (overlay is FieldOverlay.Workshop or FieldOverlay.Dealership or FieldOverlay.Garage) ReleaseWorkshop();
+            if (overlay == FieldOverlay.Fashion) ReleaseFashion();
             if (overlay != FieldOverlay.None)
                 effects.Play(Cue.PanelClose, 0.27f);
             bagPanel?.Hide();
@@ -3119,7 +3131,7 @@ namespace CostaLivre
             if (focused && !football.Networked && football.Finished &&
                 (Pressed(restart, TouchControl.Retry) || Pressed(jump, TouchControl.Jump)))
             {
-                football.Restart();
+                RestartSoloFootball();
                 return;
             }
             InputDevice device = move.activeControl?.device ?? jump.activeControl?.device ?? interact.activeControl?.device;
@@ -3137,7 +3149,17 @@ namespace CostaLivre
             if (football.Networked)
                 UpdateNetworkFootball(movement, sprinting, actions);
             else
+            {
                 football.Tick(movement, sprinting, actions, Time.unscaledDeltaTime);
+                if (!footballRewarded && football.WonSolo)
+                    footballRewarded = jobs.Ledger.GrantFashion(jobs.Account, CostaFashion.Source.Football);
+            }
+        }
+
+        private void RestartSoloFootball()
+        {
+            footballRewarded = false;
+            football.Restart();
         }
 
         private void StartMinigame(System.Action startAction)
@@ -3185,7 +3207,7 @@ namespace CostaLivre
                     mobile ? L("Jump", "Pular") : gamepad ? padBindings.Name(1) : bindings.Name(1),
                     mobile ? L("Use", "Usar") : gamepad ? padBindings.Name(3) : bindings.Name(3),
                     mobile ? L("Roll", "Rolar") : gamepad ? padBindings.Name(2) : bindings.Name(2),
-                    gamepad ? padBindings.Name(12) : "ESC", ExitFootball, arena.Networked ? null : arena.Restart);
+                    gamepad ? padBindings.Name(12) : "ESC", ExitFootball, arena.Networked ? null : RestartSoloFootball);
                 if (mobile && football != null)
                     touch.Draw(false, arena.Finished && !arena.Networked);
                 return;
@@ -3246,6 +3268,11 @@ namespace CostaLivre
             if (overlay == FieldOverlay.Football)
             {
                 DrawFootballLobby();
+                return;
+            }
+            if (overlay == FieldOverlay.Fashion)
+            {
+                DrawFashion();
                 return;
             }
             if (overlay == FieldOverlay.Map)
@@ -3444,6 +3471,9 @@ namespace CostaLivre
                 return L($"{use} Costa Motors Dealership", $"{use} Concessionária Costa Motors");
             if (CanOpenGarage())
                 return L($"{use} Personal Garage", $"{use} Garagem Própria");
+            if (FashionAvailable(player.transform.position, out int clothesShop))
+                return clothesShop >= 0 ? L($"{use} Fitting room", $"{use} Provador")
+                    : L($"{use} Wardrobe", $"{use} Guarda-roupa");
             if (!session.Online && car == null && livingWorld != null)
             {
                 string evPrompt = livingWorld.EventPrompt(player.transform.position, use);

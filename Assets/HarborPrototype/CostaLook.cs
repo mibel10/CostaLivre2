@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace CostaLivre
@@ -5,29 +6,47 @@ namespace CostaLivre
     internal sealed class CostaLook
     {
         private readonly HarborCharacter body;
+        private readonly HarborBlockout art;
         private readonly GameObject[] police;
         private readonly GameObject[][] options;
         private readonly GameObject[] civilianDetails;
         private readonly GameObject hair;
+        private readonly GameObject legacyVest;
+        private readonly Dictionary<int, List<GameObject>> pieces = new();
+        private readonly Dictionary<Transform, Matrix4x4> fashionBindPose = new();
+        private readonly List<GameObject>[] equipped = new List<GameObject>[CostaFashion.Slots];
+        private readonly MaterialPropertyBlock tint = new();
+        private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorProperty = Shader.PropertyToID("_Color");
         private int current = -1;
+        private long currentFashion;
         private bool isPolice;
         private int lastTexture = -1;
 
         internal CostaLook(HarborBlockout art, HarborCharacter body)
         {
             this.body = body;
+            this.art = art;
+            foreach (Transform bone in new[] { body.Chest, body.Head, body.LeftForearm, body.LeftThigh, body.RightThigh })
+                if (bone != null)
+                    fashionBindPose[bone] = bone.worldToLocalMatrix * body.Root.localToWorldMatrix;
             police = art.PoliceUniform(body);
-            civilianDetails = BuildCivilianDetails(art, body);
+            civilianDetails = BuildCivilianDetails(art, body, out GameObject vest);
+            legacyVest = vest;
             hair = BuildHair(art, body);
             options = new[] { BuildHats(art, body), BuildAccessories(art, body) };
             Apply(0, false);
         }
 
-        internal void Apply(int outfit, bool policeRole)
+        internal void Apply(int outfit, bool policeRole, long fashion = 0)
         {
-            if (current == outfit && isPolice == policeRole)
+            outfit = Mathf.Clamp(outfit, 0, 242);
+            if (policeRole || !CostaFashion.Valid(fashion))
+                fashion = 0;
+            if (current == outfit && isPolice == policeRole && currentFashion == fashion)
                 return;
             current = outfit;
+            currentFashion = fashion;
             isPolice = policeRole;
             int textureIndex = policeRole ? 4 : outfit % 27;
             if (lastTexture != textureIndex)
@@ -37,13 +56,20 @@ namespace CostaLivre
             }
             foreach (GameObject part in civilianDetails)
                 if (part != null)
-                    part.SetActive(!policeRole);
+                {
+                    bool replaced = part == legacyVest && CostaFashion.Code(fashion, CostaFashion.Slot.Top) != 0 ||
+                        (part.name is "Left sneaker sole" or "Right sneaker sole") &&
+                        CostaFashion.Code(fashion, CostaFashion.Slot.Shoes) != 0;
+                    part.SetActive(!policeRole && !replaced);
+                }
             foreach (GameObject part in police)
                 part.SetActive(policeRole);
-            bool wearingHat = false;
+            bool wearingHat = CostaFashion.Code(fashion, CostaFashion.Slot.Hat) != 0;
             for (int category = 0; category < options.Length; category++)
             {
                 int selected = outfit / (category == 0 ? 27 : 81) % 3;
+                if (CostaFashion.Code(fashion, category == 0 ? CostaFashion.Slot.Hat : CostaFashion.Slot.Accessory) != 0)
+                    selected = 0;
                 if (category == 0 && !policeRole && selected > 0)
                     wearingHat = true;
                 for (int option = 0; option < options[category].Length; option++)
@@ -55,8 +81,154 @@ namespace CostaLivre
                 }
             }
             if (hair != null)
-                hair.SetActive(!policeRole && !wearingHat);
+                hair.SetActive(!policeRole && !wearingHat && CostaFashion.Code(fashion, CostaFashion.Slot.Hair) == 0);
+            for (int i = 0; i < equipped.Length; i++)
+            {
+                if (equipped[i] != null)
+                    foreach (GameObject part in equipped[i])
+                        part.SetActive(false);
+                equipped[i] = null;
+                var slot = (CostaFashion.Slot)i;
+                int code = CostaFashion.Code(fashion, slot);
+                if (slot == CostaFashion.Slot.Hair && wearingHat ||
+                    !CostaFashion.TryGet(CostaFashion.PieceId(code), out CostaFashion.Piece piece))
+                    continue;
+                if (!pieces.TryGetValue(piece.Id, out List<GameObject> model))
+                    pieces.Add(piece.Id, model = BuildPiece(piece));
+                Color color = CostaFashion.Tint(piece, CostaFashion.Variant(code));
+                foreach (GameObject part in model)
+                {
+                    TintPiece(part, color);
+                    part.SetActive(true);
+                }
+                equipped[i] = model;
+            }
         }
+
+        private void TintPiece(GameObject model, Color color)
+        {
+            foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>(includeInactive: true))
+            {
+                Color shade = renderer.sharedMaterial.color * color;
+                renderer.GetPropertyBlock(tint);
+                tint.SetColor(BaseColor, shade);
+                tint.SetColor(ColorProperty, shade);
+                renderer.SetPropertyBlock(tint);
+            }
+        }
+
+        private List<GameObject> BuildPiece(CostaFashion.Piece piece)
+        {
+            var model = new List<GameObject>(2);
+            Color lining = new(.48f, .52f, .57f);
+            Color trim = new(1f, .94f, .83f);
+            int city = piece.City;
+            switch (piece.Category)
+            {
+                case CostaFashion.Slot.Top:
+                {
+                    Transform torso = FashionAnchor(model, body.Chest, "Streetwear top", new(0, 1.28f, .049f));
+                    float width = city >= 2 ? .355f : .304f;
+                    FashionPart(torso, city == 2 ? PrimitiveType.Capsule : PrimitiveType.Sphere,
+                        "Jacket body", default, new(width, city == 2 ? .215f : .409f, .224f), Color.white);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        Transform line = FashionPart(torso, PrimitiveType.Cube, "Contrasting lapel",
+                            new(side * .068f, .083f, .111f), new(city == 3 ? .052f : .028f, .16f, .016f), trim);
+                        line.localRotation = Quaternion.Euler(0, side * 12f, side * -25f);
+                    }
+                    FashionPart(torso, PrimitiveType.Cube, city == 0 ? "Jersey stripe" : "Jacket waist band",
+                        new(0, -.115f, .104f), new(width * .8f, city == 0 ? .048f : .03f, .015f), lining);
+                    break;
+                }
+                case CostaFashion.Slot.Pants:
+                {
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        Transform leg = FashionAnchor(model, side < 0 ? body.LeftThigh : body.RightThigh,
+                            "Trouser leg", new(side * .10f, .77f, .008f));
+                        FashionPart(leg, PrimitiveType.Capsule, "Trouser fabric", default,
+                            new(city >= 2 ? .212f : .175f, .19f, .16f), Color.white);
+                        FashionPart(leg, PrimitiveType.Cube, city == 1 ? "Track stripe" : "Side pocket",
+                            new(side * .075f, -.028f, .043f), new(.033f, city == 1 ? .25f : .102f, .079f), trim);
+                    }
+                    break;
+                }
+                case CostaFashion.Slot.Shoes:
+                {
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        Transform foot = side < 0 ? body.LeftFoot : body.RightFoot;
+                        Transform shoe = new GameObject("Sneaker").transform;
+                        // The anchor follows the foot bone. The handle retains this part for activation.
+                        shoe.SetParent(foot != null ? foot : body.Root, false);
+                        FashionPart(shoe, PrimitiveType.Sphere, "Sneaker upper", new(0, .008f, .038f),
+                            new(.132f, .087f, .247f), Color.white);
+                        FashionPart(shoe, PrimitiveType.Cube, "Sneaker sole", new(0, -.036f, .040f),
+                            new(.13f, city == 3 ? .059f : .033f, .254f), trim);
+                        model.Add(shoe.gameObject);
+                    }
+                    break;
+                }
+                case CostaFashion.Slot.Hair:
+                {
+                    Transform head = FashionAnchor(model, body.Head, "Styled hair", new(0, 1.72f, -.008f));
+                    FashionPart(head, PrimitiveType.Sphere, "Hair base", new(0, -.019f, 0), new(.211f, .114f, .217f), lining);
+                    int layers = city is 2 or 3 ? 5 : 3;
+                    for (int i = 0; i < layers; i++)
+                    {
+                        float t = i / (layers - 1f);
+                        FashionPart(head, PrimitiveType.Sphere, "Coiffure",
+                            new(city == 3 ? 0 : (t - .5f) * .14f, city == 3 ? .087f : .042f, city == 3 ? (t - .5f) * .15f : .029f),
+                            new(city == 3 ? .061f : .096f, city == 3 ? .175f : .087f, .084f), Color.white);
+                    }
+                    break;
+                }
+                case CostaFashion.Slot.Hat:
+                {
+                    Transform head = FashionAnchor(model, body.Head, "Headwear", new(0, 1.71f, 0));
+                    FashionPart(head, PrimitiveType.Sphere, "Crown", new(0, .034f, 0),
+                        new(.237f, city == 3 ? .053f : .124f, .241f), Color.white);
+                    FashionPart(head, city == 2 ? PrimitiveType.Cylinder : PrimitiveType.Cube, "Brim",
+                        new(0, 0, city == 2 ? 0 : .139f),
+                        new(city >= 2 ? .335f : .198f, .022f, city == 2 ? .335f : .158f), trim);
+                    break;
+                }
+                default:
+                {
+                    Transform accent = FashionAnchor(model, city == 0 ? body.LeftForearm : body.Chest,
+                        "Accessory", city == 0 ? new(-.32f, 1.03f, .055f) : new(.06f, 1.38f, .141f));
+                    if (city == 1)
+                        FashionPart(accent, PrimitiveType.Capsule, "Crossbody bag", new(0, -.16f, .016f),
+                            new(.238f, .105f, .107f), Color.white);
+                    else
+                        for (int i = 0; i < 7; i++)
+                        {
+                            float spread = (i - 3) * (city == 0 ? .019f : .031f);
+                            FashionPart(accent, PrimitiveType.Sphere, "Bead", new(spread, spread * spread * 4f, 0),
+                                Vector3.one * (city == 3 ? .043f : .028f), i == 3 ? trim : Color.white);
+                        }
+                    body.RegisterAttachment(accent, .46f);
+                    break;
+                }
+            }
+            return model;
+        }
+
+        private Transform FashionAnchor(List<GameObject> model, Transform bone, string name, Vector3 point)
+        {
+            bool bound = bone != null && fashionBindPose.ContainsKey(bone);
+            Matrix4x4 pose = bound ? fashionBindPose[bone] : Matrix4x4.identity;
+            Transform anchor = new GameObject(name).transform;
+            anchor.SetParent(bound ? bone : body.Root, false);
+            anchor.SetLocalPositionAndRotation(pose.MultiplyPoint3x4(point), pose.rotation);
+            anchor.localScale = pose.lossyScale;
+            model.Add(anchor.gameObject);
+            return anchor;
+        }
+
+        private Transform FashionPart(Transform root, PrimitiveType shape, string name, Vector3 position, Vector3 scale, Color color) =>
+            art.Part(root, shape, name, position, scale, color).transform;
 
         private static GameObject BuildHair(HarborBlockout art, HarborCharacter body)
         {
@@ -74,7 +246,7 @@ namespace CostaLivre
             return scalp.gameObject;
         }
 
-        private static GameObject[] BuildCivilianDetails(HarborBlockout art, HarborCharacter body)
+        private static GameObject[] BuildCivilianDetails(HarborBlockout art, HarborCharacter body, out GameObject vestModel)
         {
             var parts = new System.Collections.Generic.List<GameObject>(4);
 
@@ -90,6 +262,7 @@ namespace CostaLivre
 
             // Layered open tropical overshirt / jacket + gold chain + belt
             Transform vest = Attach(body, body.Chest, "Tailored jacket details", new Vector3(0, 1.26f, 0.129f));
+            vestModel = vest.gameObject;
             Color fabric = new(0.15f, 0.19f, 0.22f);
             Color seam = new(0.32f, 0.36f, 0.38f);
             Color gold = new(0.88f, 0.70f, 0.32f);
@@ -208,7 +381,7 @@ namespace CostaLivre
             Transform anchor = new GameObject(name).transform;
             anchor.SetParent(body.Root, false);
             anchor.localPosition = point;
-            anchor.SetParent(bone, true);
+            anchor.SetParent(bone != null ? bone : body.Root, true);
             return anchor;
         }
     }

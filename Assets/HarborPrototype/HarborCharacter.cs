@@ -106,6 +106,8 @@ namespace CostaLivre
         internal Transform LeftHand => leftHand;
         internal Transform LeftFoot => leftFoot;
         internal Transform RightFoot => rightFoot;
+        internal Transform LeftThigh => leftThigh;
+        internal Transform RightThigh => rightThigh;
 
         internal HarborCharacter(Art art, string name, Transform parent, Vector3 position, Material material)
         {

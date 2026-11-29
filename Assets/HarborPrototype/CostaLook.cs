@@ -159,9 +159,7 @@ namespace CostaLivre
                     for (int side = -1; side <= 1; side += 2)
                     {
                         Transform foot = side < 0 ? body.LeftFoot : body.RightFoot;
-                        Transform shoe = new GameObject("Sneaker").transform;
-                        // The anchor follows the foot bone. The handle retains this part for activation.
-                        shoe.SetParent(foot != null ? foot : body.Root, false);
+                        Transform shoe = AttachAtBone(body, foot, "Sneaker");
                         FashionPart(shoe, PrimitiveType.Sphere, "Sneaker upper", new(0, .008f, .038f),
                             new(.132f, .087f, .247f), Color.white);
                         FashionPart(shoe, PrimitiveType.Cube, "Sneaker sole", new(0, -.036f, .040f),
@@ -308,10 +306,8 @@ namespace CostaLivre
             if (body.LeftForearm != null && body.LeftHand != null)
             {
                 Vector3 wristPos = Vector3.Lerp(body.LeftForearm.position, body.LeftHand.position, 0.84f);
-                Transform watch = new GameObject("Wristwatch").transform;
-                watch.SetParent(body.LeftForearm, false);
+                Transform watch = AttachAtBone(body, body.LeftForearm, "Wristwatch");
                 watch.position = wristPos;
-                watch.rotation = body.LeftForearm.rotation;
                 art.Part(watch, PrimitiveType.Cylinder, "Watch band", Vector3.zero,
                     new(0.076f, 0.016f, 0.076f), gold, finish: HarborBlockout.Finish.Metal);
                 art.Part(watch, PrimitiveType.Cylinder, "Watch dial", new(0, 0, 0.028f),
@@ -321,12 +317,15 @@ namespace CostaLivre
 
             // Clean coastal white sneaker soles on both feet
             Color sneakerSole = new(0.94f, 0.92f, 0.88f);
-            if (body.LeftFoot != null)
-                parts.Add(art.Part(body.LeftFoot, PrimitiveType.Cube, "Left sneaker sole", new(0, -0.032f, 0.035f),
+            foreach (Transform foot in new[] { body.LeftFoot, body.RightFoot })
+            {
+                if (foot == null)
+                    continue;
+                string name = foot == body.LeftFoot ? "Left sneaker sole" : "Right sneaker sole";
+                Transform anchor = AttachAtBone(body, foot, name + " anchor");
+                parts.Add(art.Part(anchor, PrimitiveType.Cube, name, new(0, -0.032f, 0.035f),
                     new(0.105f, 0.030f, 0.245f), sneakerSole));
-            if (body.RightFoot != null)
-                parts.Add(art.Part(body.RightFoot, PrimitiveType.Cube, "Right sneaker sole", new(0, -0.032f, 0.035f),
-                    new(0.105f, 0.030f, 0.245f), sneakerSole));
+            }
 
             return parts.ToArray();
         }
@@ -374,6 +373,18 @@ namespace CostaLivre
                 new(0.044f, 0.36f, 0.022f), new Color(0.12f, 0.14f, 0.16f)).transform;
             strap.localRotation = Quaternion.Euler(0, 0, 44);
             return new[] { visor.gameObject, pouch.gameObject };
+        }
+
+        private static Transform AttachAtBone(HarborCharacter body, Transform bone, string name)
+        {
+            Transform anchor = new GameObject(name).transform;
+            anchor.SetParent(body.Root, false);
+            if (bone != null)
+            {
+                anchor.SetPositionAndRotation(bone.position, bone.rotation);
+                anchor.SetParent(bone, true);
+            }
+            return anchor;
         }
 
         private static Transform Attach(HarborCharacter body, Transform bone, string name, Vector3 point)

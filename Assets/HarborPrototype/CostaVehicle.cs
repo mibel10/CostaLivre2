@@ -498,9 +498,9 @@ namespace CostaLivre
             return true;
         }
 
-        internal bool Drive(Vector2 input, bool braking, bool nitro = false, bool infiniteNitro = false)
+        internal bool Drive(Vector2 input, bool braking, bool nitro = false, bool infiniteNitro = false, float elapsed = -1f)
         {
-            float dt = Time.deltaTime;
+            float dt = elapsed < 0 ? Time.deltaTime : elapsed;
             if (dt <= 0)
                 return false;
             bool boosting = nitro && !Wrecked && !braking && input.y > 0.1f

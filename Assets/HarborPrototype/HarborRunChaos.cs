@@ -1,0 +1,199 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using static CostaLivre.CostaText;
+using TouchControl = CostaLivre.CostaTouch.Control;
+
+namespace CostaLivre
+{
+    public sealed partial class HarborRun
+    {
+        private GameObject chaosCourse;
+        private GameObject[] chaosGates;
+        private int shownChaosGate = -1;
+        private float nextChaosDrive;
+        private float lastChaosSpeed;
+        private GUIStyle chaosHeading;
+
+        private void SetChaosCourse(bool visible)
+        {
+            if (visible && chaosCourse == null)
+                chaosCourse = CostaChaosCourse.Build(harbor, transform, out chaosGates);
+            if (chaosCourse != null && chaosCourse.activeSelf != visible)
+                chaosCourse.SetActive(visible);
+        }
+
+        private void ReadGameplayLook(bool recapturing)
+        {
+            InputDevice device = look.activeControl?.device ?? move.activeControl?.device ?? shoot.activeControl?.device;
+            if (device != null)
+                gamepad = device is Gamepad;
+            Vector2 cameraInput = look.ReadValue<Vector2>();
+            if (look.activeControl?.device is Gamepad)
+            {
+                float magnitude = Mathf.Clamp01(cameraInput.magnitude);
+                cameraInput = cameraInput.normalized * (magnitude * Mathf.Lerp(.36f, 1f, magnitude));
+                cameraInput = Vector2.Scale(cameraInput, new Vector2(166f, 126f)) * Time.deltaTime;
+            }
+            else
+                cameraInput *= look.activeControl?.device is not Touchscreen &&
+                    Cursor.lockState == CursorLockMode.Locked && !recapturing ? .14f * menu.Sensitivity : 0;
+            cameraInput += touch.Look * (100f / Mathf.Max(1, Screen.height)) * menu.Sensitivity;
+            if (car != null && cameraInput.sqrMagnitude > .015f)
+                vehicleLookUntil = Time.unscaledTime + .85f;
+            yaw = Mathf.Repeat(yaw + cameraInput.x, 360f);
+            pitch = Mathf.Clamp(pitch - cameraInput.y, -25f, 55f);
+        }
+
+        private CostaSession.ChaosScore LocalChaosScore()
+        {
+            foreach (var entry in session.Chaos.scores)
+                if (entry.id == session.Local.id)
+                    return entry;
+            return null;
+        }
+
+        private void UpdateChaosControls()
+        {
+            if (Pressed(openMenu, TouchControl.Menu))
+            {
+                session.SendChaosDrive(Vector2.zero, true, false);
+                menu.ShowDeploy();
+                ShowMenu(pause: true);
+                return;
+            }
+            bool focused = Application.isFocused;
+            bool capture = focused && Cursor.lockState != CursorLockMode.Locked && Mouse.current?.leftButton.wasPressedThisFrame == true;
+            if (capture)
+                SetCursor(true);
+            if (focused)
+                ReadGameplayLook(capture);
+
+            var state = session.Chaos;
+            var score = LocalChaosScore();
+            int next = score != null && score.place == 0 && state.phase == CostaChaosPhase.Playing ? score.progress : -1;
+            if (next != shownChaosGate)
+            {
+                shownChaosGate = next;
+                for (int i = 0; i < chaosGates.Length; i++)
+                    chaosGates[i].SetActive(i == next);
+            }
+            if (car == null)
+            {
+                engineThrottle = lastChaosSpeed = 0;
+                PositionCamera(false);
+                return;
+            }
+
+            Vector2 input = focused && next >= 0 ? MovementInput() : Vector2.zero;
+            if (focused && next >= 0 && !touch.Down(TouchControl.Move) &&
+                Gamepad.current != null && move.activeControl?.device is not Keyboard)
+                input.y = accelerate.ReadValue<float>() - reverse.ReadValue<float>();
+            bool brake = !focused || next < 0 || Held(jump, TouchControl.Jump);
+            bool boost = focused && Held(sprint, TouchControl.Sprint);
+            if (next >= 0)
+            {
+                float now = Time.unscaledTime;
+                if (now >= nextChaosDrive)
+                {
+                    nextChaosDrive = now + .05f;
+                    session.SendChaosDrive(input, brake, boost);
+                }
+                if (focused && state.rule == CostaChaosRule.BouncyCars && Pressed(roll, TouchControl.Roll))
+                    session.Request("chaos_hop", state.round);
+            }
+            engineThrottle = input.y;
+            player.transform.position = car.Root.position;
+            if (car.IsBike)
+            {
+                Vector3 seat = car.Root.TransformPoint(car.GetSeatLocalOffset(0));
+                Quaternion attitude = car.Root.rotation * Quaternion.Euler(11, 0, car.RiderLean);
+                playerModel.SetPositionAndRotation(seat - attitude * Vector3.up * .94f, attitude);
+                playerBody.Ride();
+            }
+
+            float dt = Time.deltaTime;
+            bool reversing = car.SignedSpeed < -.6f || reverseCameraBlend > .5f && car.SignedSpeed < .1f;
+            reverseCameraBlend = Mathf.Lerp(reverseCameraBlend, reversing ? 1 : 0, 1f - Mathf.Exp(-dt * 4.5f));
+            if (Time.unscaledTime >= vehicleLookUntil)
+            {
+                yaw = Mathf.LerpAngle(yaw, car.Root.eulerAngles.y + reverseCameraBlend * 180f, 1f - Mathf.Exp(-dt * 6f));
+                pitch = Mathf.Lerp(pitch, Mathf.Lerp(15f, 23f, reverseCameraBlend), 1f - Mathf.Exp(-dt * 4f));
+            }
+            float loss = lastChaosSpeed - car.Speed;
+            if (loss > 3f)
+                CameraKick(Mathf.InverseLerp(3f, 16f, loss) * .57f);
+            effects.Brake(lastChaosSpeed, car.Speed);
+            lastChaosSpeed = car.Speed;
+            PositionCamera(false);
+        }
+
+        private void DrawChaosRound()
+        {
+            var state = session.Chaos;
+            var score = LocalChaosScore();
+            Rect safe = Screen.safeArea;
+            float width = Mathf.Min(440f, safe.width - 16f);
+            float x = safe.center.x - width * .5f;
+            float y = Screen.height - safe.yMax + 12f;
+            chaosHeading ??= new GUIStyle(GUI.skin.label)
+                { alignment = TextAnchor.MiddleCenter, fontSize = 18, fontStyle = FontStyle.Bold };
+
+            string heading = L($"Round {state.round} · Checkpoint race", $"Rodada {state.round} · Corrida de checkpoints");
+            string status = state.phase switch
+            {
+                CostaChaosPhase.Voting => L($"Vote in Multiplayer · {state.voteSeconds}s", $"Vote em Multiplayer · {state.voteSeconds}s"),
+                CostaChaosPhase.Waiting => L("Waiting for drivers", "Aguardando pilotos"),
+                CostaChaosPhase.Countdown => L($"Start in {state.phaseSeconds}s", $"Largada em {state.phaseSeconds}s"),
+                CostaChaosPhase.Playing when score == null => L("Spectating until next round", "Aguardando a próxima rodada"),
+                CostaChaosPhase.Playing when score.place > 0 => L($"Finished · #{score.place}", $"Chegada · #{score.place}"),
+                CostaChaosPhase.Playing => $"Checkpoint {score.progress + 1}/{CostaChaosCourse.Checkpoints.Length} · {state.phaseSeconds}s",
+                _ => string.IsNullOrEmpty(state.winner) ? L("Time is up", "Tempo esgotado")
+                    : L($"Winner · {state.winner}", $"Vencedor · {state.winner}")
+            };
+            GUI.Box(new Rect(x, y, width, 79), GUIContent.none);
+            GUI.Label(new Rect(x, y + 2, width, 27), heading, chaosHeading);
+            GUI.Label(new Rect(x, y + 27, width, 24), status, chaosHeading);
+            string rule = CostaSession.ChaosRuleName(state.rule);
+            if (state.rule == CostaChaosRule.BouncyCars && car != null)
+            {
+                string key = CostaTouch.Available ? L("Roll", "Rolar") : gamepad ? padBindings.Name(2) : bindings.Name(2);
+                rule += L($" · {key} Hop", $" · {key} Quicar");
+            }
+            string speed = car != null ? $" · {car.Speed * 3.6f:0} km/h" : "";
+            GUI.Label(new Rect(x, y + 50, width, 24), rule + speed, chaosHeading);
+
+            if (state.phase == CostaChaosPhase.Results)
+                DrawChaosPlacements(state, x, y + 85f, width);
+            else if (state.phase == CostaChaosPhase.Playing && score != null && score.place == 0 &&
+                score.progress < CostaChaosCourse.Checkpoints.Length)
+                DrawChaosWaypoint(CostaChaosCourse.Checkpoints[score.progress], safe);
+        }
+
+        private static void DrawChaosPlacements(CostaSession.ChaosView state, float x, float y, float width)
+        {
+            const int maxRows = 5;
+            int count = 0;
+            for (int place = 1; place <= CostaSession.MaxPlayers && count < maxRows; place++)
+                foreach (var entry in state.scores)
+                    if (entry.place == place)
+                    {
+                        GUI.Box(new Rect(x, y + count * 24f, width, 23f), $"{place}.  {entry.name}");
+                        count++;
+                        break;
+                    }
+        }
+
+        private void DrawChaosWaypoint(Vector3 target, Rect safe)
+        {
+            Vector3 point = followCamera.WorldToViewportPoint(target + Vector3.up * 2.2f);
+            if (point.z < 0)
+            {
+                point.x = 1f - point.x;
+                point.y = .14f;
+            }
+            float x = Mathf.Clamp(point.x * Screen.width, safe.xMin + 19f, safe.xMax - 19f);
+            float y = Mathf.Clamp((1f - point.y) * Screen.height, Screen.height - safe.yMax + 95f, Screen.height - safe.yMin - 24f);
+            GUI.Box(new Rect(x - 14f, y - 14f, 28f, 28f), "◆");
+        }
+    }
+}

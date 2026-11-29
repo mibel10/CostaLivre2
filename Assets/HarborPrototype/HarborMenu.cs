@@ -268,7 +268,7 @@ namespace CostaLivre
                 if (MenuButton(new Rect(x + 209, top + 188, 199, 42), L("Loadout", "Equipamento"), false))
                     OpenPage(ScreenPage.Loadout);
                 Rect activity = new(x, top + 237, 199, 42);
-                if (sessionActive && MenuButton(activity, L("Beach football", "Futebol de areia"), false))
+                if (sessionActive && football != null && MenuButton(activity, L("Beach football", "Futebol de areia"), false))
                     football();
                 else if (!sessionActive && MenuButton(activity, L("Jobs", "Missões"), false))
                     ShowJobs();

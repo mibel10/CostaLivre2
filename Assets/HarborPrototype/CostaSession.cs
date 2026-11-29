@@ -15,7 +15,7 @@ namespace CostaLivre
     {
         internal const int DefaultPort = 7777;
         internal const int MaxPlayers = 16;
-        private const int Protocol = 16;
+        private const int Protocol = 17;
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
@@ -268,6 +268,11 @@ namespace CostaLivre
             internal bool FootballSprint;
             internal CostaFootballMatch.Action FootballActions;
             internal CostaChaosRule ChaosVote;
+            internal bool ChaosEntered;
+            internal int ChaosCar = -1, ChaosPedals;
+            internal float ChaosDriveAt;
+            internal Vector2 ChaosDrive;
+            internal readonly ChaosScore ChaosScore = new();
             internal int ArrestTarget;
             internal float ArrestStarted;
             internal float ArrestAfter;
@@ -880,6 +885,7 @@ namespace CostaLivre
                 if (peer.Wire.Closed || now - peer.LastPacket > 10f)
                 {
                     LeaveFootball(peer, now);
+                    LeaveChaosRound(peer);
                     ReleaseVehicle(peer);
                     if (interiors != null && peer.Ready && peer.Pose.lift >= 0)
                         peer.Pose.pos = interiors.Landing(peer.Pose.lift,peer.Pose.pos);
@@ -979,7 +985,7 @@ namespace CostaLivre
             if (left)
                 Rebalance();
             TickFootball(now, elapsed);
-            TickChaos(now);
+            TickChaos(now, delta);
             if (hostedPublicRoom)
             {
                 int count = Mathf.Max(1, CountPlayers());
@@ -1199,7 +1205,7 @@ namespace CostaLivre
                 peer.Snapshot.pong = msg.index;
                 return;
             }
-            if (HandleFootball(peer, msg, now) || peer.Football != null)
+            if (!HostUsesChaosRounds && (HandleFootball(peer, msg, now) || peer.Football != null))
                 return;
             if (HandleChaos(peer, msg, now))
                 return;
@@ -1208,11 +1214,14 @@ namespace CostaLivre
                 if (msg.pose != null && msg.pose.revision == avatar.revision)
                 {
                     avatar.playing |= msg.pose.playing;
-                    if (avatar.playing && avatar.seat < 0 && avatar.lift < 0 && now >= peer.HeldUntil && now >= peer.DoorUntil)
+                    if (!HostUsesChaosRounds && avatar.playing && avatar.seat < 0 && avatar.lift < 0 &&
+                        now >= peer.HeldUntil && now >= peer.DoorUntil)
                         UpdatePose(peer, msg.pose, now);
                 }
                 return;
             }
+            if (HostUsesChaosRounds && msg.type is not ("chat" or "outfit"))
+                return;
             if (msg.type == "equip")
             {
                 if (now >= peer.HeldUntil && now >= peer.DoorUntil && CanEquip(peer, msg.index))

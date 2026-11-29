@@ -178,6 +178,11 @@ namespace CostaLivre
 
         private void DrawChaosVoting(float x, float y, CostaSession.ChaosView state)
         {
+            if (state.mode == CostaChaosMode.Rounds)
+            {
+                Label(new Rect(x + 8, y, 390, 25), L("QUICK ROUNDS · Checkpoint race", "RODADAS RÁPIDAS · Corrida de checkpoints"), labels, Gold);
+                y += 26f;
+            }
             string status = state.rule == CostaChaosRule.None
                 ? L($"CHAOS · Vote for the rule ({state.voteSeconds}s)", $"CAOS · Vote na regra ({state.voteSeconds}s)")
                 : L("CHAOS · ", "CAOS · ") + CostaSession.ChaosRuleName(state.rule);
@@ -341,12 +346,15 @@ namespace CostaLivre
             if (TabButton(new Rect(x + 208, y + 172, 190, 27), L("Internet", "Internet"), internet, !connecting))
                 internet = true;
 
-            if (TabButton(new Rect(x + 8, y + 203, 190, 27), L("Open world", "Mundo aberto"),
+            if (TabButton(new Rect(x + 8, y + 203, 126, 27), L("Open world", "Mundo aberto"),
                 chaosMode == CostaChaosMode.Normal, !connecting))
                 chaosMode = CostaChaosMode.Normal;
-            if (TabButton(new Rect(x + 208, y + 203, 190, 27), L("Chaos free roam", "Caos livre"),
+            if (TabButton(new Rect(x + 140, y + 203, 126, 27), L("Chaos free roam", "Caos livre"),
                 chaosMode == CostaChaosMode.Free, !connecting))
                 chaosMode = CostaChaosMode.Free;
+            if (TabButton(new Rect(x + 272, y + 203, 126, 27), L("Quick rounds", "Rodadas rápidas"),
+                chaosMode == CostaChaosMode.Rounds, !connecting))
+                chaosMode = CostaChaosMode.Rounds;
 
             if (Button(new Rect(x + 8, y + 237, 390, 34),
                 internet ? L("Create Internet room", "Criar sala na Internet") : L("Create LAN room", "Criar sala LAN"), !connecting))

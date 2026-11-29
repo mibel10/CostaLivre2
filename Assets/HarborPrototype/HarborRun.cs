@@ -286,6 +286,7 @@ namespace CostaLivre
             {
                 CaptureSoloVehicles();
                 soloConnectionPending = true;
+                SetChaosCourse(host && chaosMode == CostaChaosMode.Rounds);
                 session.Start(name, address, port, host, relay, roomName, publicRoom, password, chaosMode);
             });
 
@@ -939,6 +940,7 @@ namespace CostaLivre
             int priorHeat = session.Local?.wantedLevel ?? 0;
             session.InteriorListener = followCamera.transform.position;
             session.Tick(CaptureNetworkPose());
+            SetChaosCourse(session.NeedsChaosCourse);
             int impactBudget = 16;
             while (impactBudget-- > 0 && session.ReadImpact(out var impact))
                 effects.SurfaceHit((CostaWorldDamage.Surface)impact.material, impact.point, impact.normal, impact.broken,
@@ -1093,7 +1095,9 @@ namespace CostaLivre
             if (avatar.held > 0 && overlay != FieldOverlay.None)
                 CloseOverlay();
             bool syncCars = joined;
-            for (int i = 0; i < cars.Length; i++)
+            bool chaosRound = session.UsesChaosRounds;
+            bool authorityDrives = session.Hosting && chaosRound;
+            for (int i = 0; !authorityDrives && i < cars.Length; i++)
             {
                 bool relevant = session.CarRelevant(i);
                 if (!session.Hosting && cars[i].Root.gameObject.activeSelf != relevant)
@@ -1105,10 +1109,13 @@ namespace CostaLivre
                 CostaSession.Vehicle vehicle = session.Cars[i];
                 cars[i].ApplyBuild(vehicle.tune);
                 bool isPassengerHere = i == avatar.vehicle && avatar.seatIndex > 0;
-                bool predictingNitro = !joined && i == avatar.vehicle && avatar.seatIndex == 0 && netRevision == avatar.revision;
+                bool predictingNitro = !chaosRound && !joined && i == avatar.vehicle &&
+                    avatar.seatIndex == 0 && netRevision == avatar.revision;
                 cars[i].ApplyNitro(vehicle.nitroCharge, vehicle.nitroActive, predictingNitro);
-                if (i != avatar.vehicle || netRevision != avatar.revision || isPassengerHere)
-                    syncCars |= cars[i].ApplyNetwork(vehicle.pos, vehicle.yaw, vehicle.speed, joined || (i == avatar.vehicle && !isPassengerHere), vehicle.lean);
+                if (chaosRound || i != avatar.vehicle || netRevision != avatar.revision || isPassengerHere)
+                    syncCars |= cars[i].ApplyNetwork(vehicle.pos, vehicle.yaw, vehicle.speed,
+                        joined || i == avatar.vehicle && !isPassengerHere && (!chaosRound || netRevision != avatar.revision),
+                        vehicle.lean);
                 else if (!session.Hosting && (session.ChaosRule == CostaChaosRule.BouncyCars || cars[i].Root.position.y > .001f))
                     syncCars |= cars[i].FollowChaosHeight(vehicle.pos.y);
                 cars[i].SetDamage(new Vector2(vehicle.frontDamage, vehicle.rearDamage));
@@ -1327,6 +1334,11 @@ namespace CostaLivre
             }
             if (HandleChatInput())
                 return;
+            if (session.UsesChaosRounds)
+            {
+                UpdateChaosControls();
+                return;
+            }
             if (!session.Online)
             {
                 livingWorld?.Update(player.transform.position, InteriorHour, pursuit);
@@ -1401,25 +1413,7 @@ namespace CostaLivre
             if (recapturing)
                 SetCursor(true);
 
-            InputDevice device = look.activeControl?.device ?? move.activeControl?.device ?? shoot.activeControl?.device;
-            if (device != null)
-                gamepad = device is Gamepad;
-
-            Vector2 cameraInput = look.ReadValue<Vector2>();
-            if (look.activeControl?.device is Gamepad)
-            {
-                float magnitude = Mathf.Clamp01(cameraInput.magnitude);
-                cameraInput = cameraInput.normalized * (magnitude * Mathf.Lerp(0.36f, 1f, magnitude));
-                cameraInput = Vector2.Scale(cameraInput, new Vector2(166f, 126f)) * Time.deltaTime;
-            }
-            else
-                cameraInput *= look.activeControl?.device is not Touchscreen && Cursor.lockState == CursorLockMode.Locked && !recapturing ? 0.14f * menu.Sensitivity : 0;
-
-            cameraInput += touch.Look * (100f / Mathf.Max(1, Screen.height)) * menu.Sensitivity;
-            if (car != null && cameraInput.sqrMagnitude > .015f)
-                vehicleLookUntil = Time.unscaledTime + .85f;
-            yaw = Mathf.Repeat(yaw + cameraInput.x, 360f);
-            pitch = Mathf.Clamp(pitch - cameraInput.y, -25f, 55f);
+            ReadGameplayLook(recapturing);
 
             if (Pressed(shoulderSwap, TouchControl.Shoulder))
                 shoulderSide = -shoulderSide;
@@ -2280,7 +2274,7 @@ namespace CostaLivre
             player.enabled = car == null && !vehicleMotion.Active;
             playerModel.localPosition = Vector3.zero;
             playerModel.gameObject.SetActive(vehicleMotion.Active || car == null || car.IsBike);
-            arsenal.SetVisible(car == null && !vehicleMotion.Active);
+            arsenal.SetVisible(car == null && !vehicleMotion.Active && session?.UsesChaosRounds != true);
         }
 
         private void LateUpdate()
@@ -2447,7 +2441,7 @@ namespace CostaLivre
             bool rolling = !driving && rollClock > 0;
             float height = rolling ? 1.03f : crouching ? 0.97f : 1.42f;
             height = Mathf.Lerp(height, cameraVehicle?.IsBike == true ? 1.78f : 2.05f, vehicleCameraBlend);
-            float air = driving && session?.ChaosRule == CostaChaosRule.BouncyCars
+            float air = driving && (session?.ChaosRule == CostaChaosRule.BouncyCars || session?.UsesChaosRounds == true)
                 ? Mathf.Clamp01(car.Root.position.y / 1.5f) : 0f;
             height += air * .46f;
             if (!driving && !rolling && !vehicleMotion.Active)
@@ -3242,7 +3236,7 @@ namespace CostaLivre
             {
                 bool online = session?.Online == true;
                 if (pauseMenu)
-                    menu.DrawPause(CanResume(), online, deploy, resume, returnHome, OpenFootballLobby,
+                    menu.DrawPause(CanResume(), online, deploy, resume, returnHome, session?.UsesChaosRounds == true ? null : OpenFootballLobby,
                         jobs, selectJob, onlinePanel, OwnsWeapon, touch);
                 else
                     menu.Draw(CanResume(), deploy, resume, CanStartSoloFootball ? StartSoloFootball : null,
@@ -3303,6 +3297,11 @@ namespace CostaLivre
             if (minigames != null && minigames.BlocksWorld)
             {
                 minigames.DrawUi();
+                return;
+            }
+            if (session.UsesChaosRounds)
+            {
+                DrawChaosRound();
                 return;
             }
             if (Event.current.type != EventType.Repaint)

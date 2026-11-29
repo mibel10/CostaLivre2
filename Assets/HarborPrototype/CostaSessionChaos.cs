@@ -4,7 +4,7 @@ using static CostaLivre.CostaText;
 
 namespace CostaLivre
 {
-    internal enum CostaChaosMode { Normal, Free }
+    internal enum CostaChaosMode { Normal, Free, Rounds }
     internal enum CostaChaosRule { None, LowGravity, InfiniteNitro, BouncyCars }
 
     internal sealed partial class CostaSession
@@ -16,6 +16,10 @@ namespace CostaLivre
             public CostaChaosRule rule;
             public int voteSeconds;
             public int[] votes = new int[3];
+            public CostaChaosPhase phase;
+            public int round, phaseSeconds;
+            public string winner;
+            public ChaosScore[] scores = Array.Empty<ChaosScore>();
         }
 
         private const float ChaosVoteDuration = 25f;
@@ -41,15 +45,23 @@ namespace CostaLivre
         private void StartChaos(CostaChaosMode mode, CostaChaosRule inherited)
         {
             if (mode != CostaChaosMode.Normal)
-                hostChaos = new ChaosView { mode = mode, rule = inherited };
+                hostChaos = new ChaosView { mode = mode, rule = mode == CostaChaosMode.Free ? inherited : CostaChaosRule.None, round = 1 };
         }
 
-        private void TickChaos(float now)
+        private void TickChaos(float now, float delta)
         {
-            if (hostChaos == null || hostChaos.rule != CostaChaosRule.None || CountPlayers() == 0)
+            if (hostChaos == null)
                 return;
+            if (hostChaos.rule == CostaChaosRule.None && CountPlayers() > 0)
+                TickChaosVote(now);
+            if (HostUsesChaosRounds)
+                TickChaosRound(now, delta);
+        }
+
+        private void TickChaosVote(float now)
+        {
             if (chaosVoteUntil == 0)
-                chaosVoteUntil = now + ChaosVoteDuration;
+                chaosVoteUntil = now + (HostUsesChaosRounds && hostChaos.round > 1 ? 14f : ChaosVoteDuration);
             Array.Clear(hostChaos.votes, 0, hostChaos.votes.Length);
             foreach (Peer peer in peers)
                 if (peer.Ready && peer.ChaosVote != CostaChaosRule.None)
@@ -62,10 +74,17 @@ namespace CostaLivre
                 if (hostChaos.votes[i] > hostChaos.votes[most])
                     most = i;
             hostChaos.rule = (CostaChaosRule)(most + 1);
+            if (HostUsesChaosRounds)
+                hostChaos.phase = CostaChaosPhase.Waiting;
         }
 
         private bool HandleChaos(Peer peer, Frame request, float now)
         {
+            if (request.type == "chaos_drive")
+            {
+                ReadChaosDrive(peer, request, now);
+                return true;
+            }
             if (request.type == "chaos_vote")
             {
                 if (hostChaos != null && hostChaos.rule == CostaChaosRule.None &&
@@ -77,6 +96,8 @@ namespace CostaLivre
                 return false;
             int index = peer.Pose.vehicle;
             if (HostChaosRule == CostaChaosRule.BouncyCars && index >= 0 && peer.Pose.seatIndex == 0 &&
+                (!HostUsesChaosRounds || request.index == hostChaos.round &&
+                    hostChaos.phase == CostaChaosPhase.Playing && peer.ChaosScore.place == 0) &&
                 now >= peer.DoorUntil && now >= peer.HeldUntil)
             {
                 Vehicle vehicle = hostCars[index];
@@ -93,9 +114,11 @@ namespace CostaLivre
 
         private void TickChaosVehicle(int index, Vehicle vehicle, float delta)
         {
-            if (HostChaosRule != CostaChaosRule.BouncyCars || vehicle.chaosVerticalSpeed == 0 || delta <= 0)
+            bool lowGravity = HostUsesChaosRounds && HostChaosRule == CostaChaosRule.LowGravity;
+            bool canBounce = HostChaosRule == CostaChaosRule.BouncyCars;
+            if ((!lowGravity && !canBounce) || vehicle.chaosVerticalSpeed == 0 || delta <= 0)
                 return;
-            vehicle.chaosVerticalSpeed -= 19f * delta;
+            vehicle.chaosVerticalSpeed -= (lowGravity ? LowGravity : 19f) * delta;
             float rise = Mathf.Max(0, vehicle.pos.y + vehicle.chaosVerticalSpeed * delta) - vehicle.pos.y;
             if (Mathf.Abs(rise) > .0001f)
             {
@@ -109,24 +132,24 @@ namespace CostaLivre
                     if (sign > 0)
                         vehicle.chaosVerticalSpeed = -1f;
                     else
-                        LandChaosVehicle(vehicle);
+                        LandChaosVehicle(vehicle, canBounce);
                 }
             }
             if (vehicle.pos.y <= .001f && vehicle.chaosVerticalSpeed < 0)
             {
                 vehicle.pos.y = 0;
-                LandChaosVehicle(vehicle);
+                LandChaosVehicle(vehicle, canBounce);
             }
-            bool moved = vehicle.driver == identity
-                ? sceneVehicles[index].FollowChaosHeight(vehicle.pos.y, snap: true)
-                : sceneVehicles[index].SetAuthoritativePose(vehicle.pos, vehicle.yaw);
+            bool moved = sceneVehicles[index].SetAuthoritativePose(vehicle.pos, vehicle.yaw);
+            if (HostUsesChaosRounds || vehicle.driver == identity)
+                moved |= sceneVehicles[index].FollowChaosHeight(vehicle.pos.y, snap: true);
             if (moved)
                 Physics.SyncTransforms();
         }
 
-        private static void LandChaosVehicle(Vehicle vehicle)
+        private static void LandChaosVehicle(Vehicle vehicle, bool canBounce)
         {
-            bool bounce = vehicle.chaosVerticalSpeed < -2.5f && !vehicle.chaosRebounded &&
+            bool bounce = canBounce && vehicle.chaosVerticalSpeed < -2.5f && !vehicle.chaosRebounded &&
                 !vehicle.chaosBraking && !vehicle.wrecked && vehicle.driver != 0;
             vehicle.chaosRebounded = true;
             vehicle.chaosVerticalSpeed = bounce ? 2.8f : 0;
@@ -134,14 +157,20 @@ namespace CostaLivre
 
         private void ReadChaos(ChaosView state)
         {
-            receivedChaos = state?.mode == CostaChaosMode.Free &&
-                (int)state.rule is >= 0 and <= 3 && state.votes?.Length == 3 ? state : null;
+            receivedChaos = state != null && state.mode is CostaChaosMode.Free or CostaChaosMode.Rounds &&
+                (int)state.rule is >= 0 and <= 3 && state.votes?.Length == 3 &&
+                (int)state.phase is >= 0 and <= 4 && state.scores != null && state.scores.Length <= MaxPlayers &&
+                !Array.Exists(state.scores, score => score == null || score.progress < 0 ||
+                    score.progress > CostaChaosCourse.Checkpoints.Length) ? state : null;
         }
 
         private void ResetChaos()
         {
             hostChaos = receivedChaos = null;
             chaosVoteUntil = 0;
+            chaosPhaseUntil = 0;
+            chaosFinishCount = 0;
+            chaosScores.Clear();
             migrationChaosMode = CostaChaosMode.Normal;
             migrationChaosRule = CostaChaosRule.None;
         }

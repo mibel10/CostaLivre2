@@ -8,6 +8,7 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         private GameObject chaosCourse;
+        private GameObject chaosRing;
         private GameObject[] chaosGates;
         private int shownChaosGate = -1;
         private float nextChaosDrive;
@@ -17,9 +18,12 @@ namespace CostaLivre
         private void SetChaosCourse(bool visible)
         {
             if (visible && chaosCourse == null)
-                chaosCourse = CostaChaosCourse.Build(harbor, transform, out chaosGates);
+                chaosCourse = CostaChaosCourse.Build(harbor, transform, out chaosGates, out chaosRing);
             if (chaosCourse != null && chaosCourse.activeSelf != visible)
                 chaosCourse.SetActive(visible);
+            bool arena = visible && session?.Chaos?.challenge == CostaChaosChallenge.Arena;
+            if (chaosRing != null && chaosRing.activeSelf != arena)
+                chaosRing.SetActive(arena);
         }
 
         private void ReadGameplayLook(bool recapturing)
@@ -70,7 +74,8 @@ namespace CostaLivre
 
             var state = session.Chaos;
             var score = LocalChaosScore();
-            int next = score != null && score.place == 0 && state.phase == CostaChaosPhase.Playing ? score.progress : -1;
+            bool competing = score != null && score.place == 0 && !score.eliminated && state.phase == CostaChaosPhase.Playing;
+            int next = competing && state.challenge == CostaChaosChallenge.Race ? score.progress : -1;
             if (next != shownChaosGate)
             {
                 shownChaosGate = next;
@@ -84,13 +89,13 @@ namespace CostaLivre
                 return;
             }
 
-            Vector2 input = focused && next >= 0 ? MovementInput() : Vector2.zero;
-            if (focused && next >= 0 && !touch.Down(TouchControl.Move) &&
+            Vector2 input = focused && competing ? MovementInput() : Vector2.zero;
+            if (focused && competing && !touch.Down(TouchControl.Move) &&
                 Gamepad.current != null && move.activeControl?.device is not Keyboard)
                 input.y = accelerate.ReadValue<float>() - reverse.ReadValue<float>();
-            bool brake = !focused || next < 0 || Held(jump, TouchControl.Jump);
+            bool brake = !focused || !competing || Held(jump, TouchControl.Jump);
             bool boost = focused && Held(sprint, TouchControl.Sprint);
-            if (next >= 0)
+            if (competing)
             {
                 float now = Time.unscaledTime;
                 if (now >= nextChaosDrive)
@@ -138,13 +143,18 @@ namespace CostaLivre
             chaosHeading ??= new GUIStyle(GUI.skin.label)
                 { alignment = TextAnchor.MiddleCenter, fontSize = 18, fontStyle = FontStyle.Bold };
 
-            string heading = L($"Round {state.round} · Checkpoint race", $"Rodada {state.round} · Corrida de checkpoints");
+            string heading = L($"Round {state.round} · ", $"Rodada {state.round} · ") + CostaSession.ChaosChallengeName(state.challenge);
+            bool arena = state.challenge == CostaChaosChallenge.Arena;
             string status = state.phase switch
             {
                 CostaChaosPhase.Voting => L($"Vote in Multiplayer · {state.voteSeconds}s", $"Vote em Multiplayer · {state.voteSeconds}s"),
-                CostaChaosPhase.Waiting => L("Waiting for drivers", "Aguardando pilotos"),
+                CostaChaosPhase.Waiting => arena ? L("Waiting for two drivers", "Aguardando dois pilotos")
+                    : L("Waiting for drivers", "Aguardando pilotos"),
                 CostaChaosPhase.Countdown => L($"Start in {state.phaseSeconds}s", $"Largada em {state.phaseSeconds}s"),
                 CostaChaosPhase.Playing when score == null => L("Spectating until next round", "Aguardando a próxima rodada"),
+                CostaChaosPhase.Playing when score.eliminated => L("Eliminated · Spectating", "Eliminado · Assistindo"),
+                CostaChaosPhase.Playing when arena => L($"{state.remaining} cars in the ring · {state.phaseSeconds}s",
+                    $"{state.remaining} carros na arena · {state.phaseSeconds}s"),
                 CostaChaosPhase.Playing when score.place > 0 => L($"Finished · #{score.place}", $"Chegada · #{score.place}"),
                 CostaChaosPhase.Playing => $"Checkpoint {score.progress + 1}/{CostaChaosCourse.Checkpoints.Length} · {state.phaseSeconds}s",
                 _ => string.IsNullOrEmpty(state.winner) ? L("Time is up", "Tempo esgotado")
@@ -164,7 +174,7 @@ namespace CostaLivre
 
             if (state.phase == CostaChaosPhase.Results)
                 DrawChaosPlacements(state, x, y + 85f, width);
-            else if (state.phase == CostaChaosPhase.Playing && score != null && score.place == 0 &&
+            else if (!arena && state.phase == CostaChaosPhase.Playing && score != null && score.place == 0 &&
                 score.progress < CostaChaosCourse.Checkpoints.Length)
                 DrawChaosWaypoint(CostaChaosCourse.Checkpoints[score.progress], safe);
         }

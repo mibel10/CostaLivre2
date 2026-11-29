@@ -8,6 +8,7 @@ namespace CostaLivre
         internal const float HalfWidth = 43f;
         internal const float HalfLength = 57f;
         internal const float CheckpointRadius = 6f;
+        internal const float RingRadius = 18f;
 
         internal static readonly Vector3[] Checkpoints =
         {
@@ -40,6 +41,18 @@ namespace CostaLivre
         internal static Vector3 Spectator(int slot) =>
             Origin + new Vector3(-39f + (slot % 4) * 2f, .03f, -47f + (slot / 4) * 2f);
 
+        internal static Vector3 RingGrid(int slot)
+        {
+            float angle = slot * (Mathf.PI * 2f / CostaSession.MaxPlayers);
+            return Origin + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * 12.75f;
+        }
+
+        internal static bool InRing(Vector3 point, float radius = RingRadius)
+        {
+            Vector3 offset = point - Origin;
+            return offset.x * offset.x + offset.z * offset.z <= radius * radius;
+        }
+
         internal static bool Contains(Vector3 point) =>
             Mathf.Abs(point.x - Origin.x) <= HalfWidth + 2f && Mathf.Abs(point.z - Origin.z) <= HalfLength + 2f;
 
@@ -52,7 +65,7 @@ namespace CostaLivre
             return (previous + travel * t - target).sqrMagnitude <= CheckpointRadius * CheckpointRadius;
         }
 
-        internal static GameObject Build(HarborBlockout art, Transform parent, out GameObject[] gates)
+        internal static GameObject Build(HarborBlockout art, Transform parent, out GameObject[] gates, out GameObject ring)
         {
             var root = new GameObject("Costa Livre · pista do caos");
             root.transform.SetParent(parent, false);
@@ -76,6 +89,13 @@ namespace CostaLivre
             foreach (Vector3 zone in LiftZones)
                 art.Part(root.transform, PrimitiveType.Cylinder, "Low gravity launch zone", zone - Origin + Vector3.up * .012f,
                     new(8.5f, .015f, 8.5f), new Color(.30f, .68f, .77f));
+            ring = new GameObject("Arena ring");
+            ring.transform.SetParent(root.transform, false);
+            art.Part(ring.transform, PrimitiveType.Cylinder, "Safe arena", Vector3.up * .014f,
+                new(RingRadius * 2f, .014f, RingRadius * 2f), new Color(.23f, .49f, .50f));
+            art.Part(ring.transform, PrimitiveType.Cylinder, "Arena launch zone", Vector3.up * .031f,
+                new(8.5f, .014f, 8.5f), new Color(.66f, .76f, .52f));
+            ring.SetActive(false);
             gates = new GameObject[Checkpoints.Length];
             for (int i = 0; i < Checkpoints.Length; i++)
             {
@@ -91,6 +111,7 @@ namespace CostaLivre
                     new(CheckpointRadius * 2f + .34f, .35f, .34f), paint);
                 art.Part(gate.transform, PrimitiveType.Cube, "Checkpoint stripe", new(0, .012f, 0),
                     new(CheckpointRadius * 2f, .017f, .3f), paint);
+                gate.SetActive(false);
                 gates[i] = gate;
             }
             return root;

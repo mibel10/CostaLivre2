@@ -15,7 +15,7 @@ namespace CostaLivre
     {
         internal const int DefaultPort = 7777;
         internal const int MaxPlayers = 16;
-        private const int Protocol = 17;
+        private const int Protocol = 18;
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
@@ -269,9 +269,11 @@ namespace CostaLivre
             internal CostaFootballMatch.Action FootballActions;
             internal CostaChaosRule ChaosVote;
             internal bool ChaosEntered;
+            internal bool ChaosCompeting;
             internal int ChaosCar = -1, ChaosPedals;
             internal float ChaosDriveAt;
             internal Vector2 ChaosDrive;
+            internal Vector3 ChaosPush;
             internal readonly ChaosScore ChaosScore = new();
             internal int ArrestTarget;
             internal float ArrestStarted;

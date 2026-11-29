@@ -18,6 +18,8 @@ namespace CostaLivre
             public int[] votes = new int[3];
             public CostaChaosPhase phase;
             public int round, phaseSeconds;
+            public CostaChaosChallenge challenge;
+            public int remaining;
             public string winner;
             public ChaosScore[] scores = Array.Empty<ChaosScore>();
         }
@@ -159,6 +161,7 @@ namespace CostaLivre
         {
             receivedChaos = state != null && state.mode is CostaChaosMode.Free or CostaChaosMode.Rounds &&
                 (int)state.rule is >= 0 and <= 3 && state.votes?.Length == 3 &&
+                state.challenge is CostaChaosChallenge.Race or CostaChaosChallenge.Arena &&
                 (int)state.phase is >= 0 and <= 4 && state.scores != null && state.scores.Length <= MaxPlayers &&
                 !Array.Exists(state.scores, score => score == null || score.progress < 0 ||
                     score.progress > CostaChaosCourse.Checkpoints.Length) ? state : null;

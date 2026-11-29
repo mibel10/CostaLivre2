@@ -53,6 +53,9 @@ namespace CostaLivre
         internal bool IsBike => style == Style.StreetBike || style == Style.Cruiser;
         internal float ExitOffset => IsBike ? 0.91f : 1.64f;
         internal float RiderLean => Mathf.DeltaAngle(0, shell.localEulerAngles.z);
+        internal Collider DriveObstacle { get; private set; }
+        internal Vector3 ImpactDirection { get; private set; }
+        internal float ImpactSpeed { get; private set; }
 
         internal static float StepNitro(float charge, bool boosting, float delta) =>
             Mathf.Clamp01(charge + (boosting ? -.32f : .14f) * delta);
@@ -500,6 +503,7 @@ namespace CostaLivre
 
         internal bool Drive(Vector2 input, bool braking, bool nitro = false, bool infiniteNitro = false, float elapsed = -1f)
         {
+            DriveObstacle = null;
             float dt = elapsed < 0 ? Time.deltaTime : elapsed;
             if (dt <= 0)
                 return false;
@@ -568,6 +572,9 @@ namespace CostaLivre
                 if (Physics.BoxCast(center, halves, direction, out RaycastHit hit, Root.rotation,
                     distance + 0.07f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 {
+                    DriveObstacle = hit.collider;
+                    ImpactDirection = direction;
+                    ImpactSpeed = Speed;
                     distance = Mathf.Max(0, hit.distance - 0.07f);
                     if (Speed > 4)
                         RegisterDamage(speed > 0, Speed);

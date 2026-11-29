@@ -180,7 +180,8 @@ namespace CostaLivre
         {
             if (state.mode == CostaChaosMode.Rounds)
             {
-                Label(new Rect(x + 8, y, 390, 25), L("QUICK ROUNDS · Checkpoint race", "RODADAS RÁPIDAS · Corrida de checkpoints"), labels, Gold);
+                string title = L("QUICK ROUNDS · ", "RODADAS RÁPIDAS · ") + CostaSession.ChaosChallengeName(state.challenge);
+                Label(new Rect(x + 8, y, 390, 25), title, labels, Gold);
                 y += 26f;
             }
             string status = state.rule == CostaChaosRule.None

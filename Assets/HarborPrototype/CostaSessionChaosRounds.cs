@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using static CostaLivre.CostaText;
 
 namespace CostaLivre
 {
     internal enum CostaChaosPhase { Voting, Waiting, Countdown, Playing, Results }
+    internal enum CostaChaosChallenge { Race, Arena }
 
     internal sealed partial class CostaSession
     {
@@ -13,6 +15,7 @@ namespace CostaLivre
         {
             public int id, progress, place;
             public string name;
+            public bool eliminated;
         }
 
         private readonly List<ChaosScore> chaosScores = new(MaxPlayers);
@@ -21,6 +24,10 @@ namespace CostaLivre
         private bool HostUsesChaosRounds => hostChaos?.mode == CostaChaosMode.Rounds;
         internal bool UsesChaosRounds => Chaos?.mode == CostaChaosMode.Rounds;
         internal bool NeedsChaosCourse => HostUsesChaosRounds || UsesChaosRounds;
+        private bool ChaosArena => hostChaos.challenge == CostaChaosChallenge.Arena;
+
+        internal static string ChaosChallengeName(CostaChaosChallenge challenge) => challenge == CostaChaosChallenge.Arena
+            ? L("Car arena", "Arena de carros") : L("Checkpoint race", "Corrida de checkpoints");
 
         internal void SendChaosDrive(Vector2 input, bool brake, bool nitro)
         {
@@ -48,13 +55,18 @@ namespace CostaLivre
 
         private void TickChaosRound(float now, float delta)
         {
+            int entrants = 0;
             foreach (Peer peer in peers)
-                if (peer.Ready && peer.Pose.playing && !peer.ChaosEntered)
-                    PlaceChaosSpectator(peer, now);
+                if (peer.Ready && peer.Pose.playing)
+                {
+                    if (!peer.ChaosEntered)
+                        PlaceChaosSpectator(peer, now);
+                    entrants++;
+                }
             switch (hostChaos.phase)
             {
                 case CostaChaosPhase.Waiting:
-                    if (peers.Exists(peer => peer.ChaosEntered))
+                    if (entrants >= (ChaosArena ? 2 : 1))
                         BeginChaosCountdown(now);
                     break;
                 case CostaChaosPhase.Countdown:
@@ -63,8 +75,21 @@ namespace CostaLivre
                             SeatChaosDriver(peer, now);
                     if (now >= chaosPhaseUntil)
                     {
-                        hostChaos.phase = CostaChaosPhase.Playing;
-                        chaosPhaseUntil = now + 110f;
+                        if (ChaosArena && CountChaosCars() < 2)
+                        {
+                            hostChaos.phase = CostaChaosPhase.Waiting;
+                            foreach (Peer peer in peers)
+                                if (peer.ChaosCar >= 0)
+                                {
+                                    LeaveChaosRound(peer);
+                                    PlaceChaosSpectator(peer, now);
+                                }
+                        }
+                        else
+                        {
+                            hostChaos.phase = CostaChaosPhase.Playing;
+                            chaosPhaseUntil = now + (ChaosArena ? 90f : 110f);
+                        }
                     }
                     break;
                 case CostaChaosPhase.Playing:
@@ -76,8 +101,10 @@ namespace CostaLivre
                         racing++;
                         TickChaosRacer(peer, now, delta);
                     }
-                    if (now >= chaosPhaseUntil || racing == 0)
-                        FinishChaosRace(now);
+                    if (ChaosArena)
+                        CheckChaosArenaResult(now);
+                    else if (now >= chaosPhaseUntil || racing == 0)
+                        FinishChaosRound(now);
                     break;
                 case CostaChaosPhase.Results:
                     if (now >= chaosPhaseUntil)
@@ -86,6 +113,7 @@ namespace CostaLivre
             }
             hostChaos.phaseSeconds = hostChaos.phase is CostaChaosPhase.Countdown or CostaChaosPhase.Playing or CostaChaosPhase.Results
                 ? Mathf.CeilToInt(Mathf.Max(0, chaosPhaseUntil - now)) : 0;
+            hostChaos.remaining = CountChaosCars();
             PublishChaosScore();
         }
 
@@ -117,10 +145,14 @@ namespace CostaLivre
                     continue;
                 slot = index;
                 peer.ChaosCar = index;
+                peer.ChaosCompeting = true;
                 peer.ChaosScore.id = peer.Pose.id;
                 peer.ChaosScore.name = peer.Pose.name;
                 peer.ChaosScore.progress = peer.ChaosScore.place = 0;
-                ResetChaosCar(index, CostaChaosCourse.Grid(slot), 0);
+                peer.ChaosScore.eliminated = false;
+                Vector3 spawn = ChaosArena ? CostaChaosCourse.RingGrid(slot) : CostaChaosCourse.Grid(slot);
+                float heading = ChaosArena ? Quaternion.LookRotation(CostaChaosCourse.Origin - spawn).eulerAngles.y : 0;
+                ResetChaosCar(index, spawn, heading);
                 car.driver = peer.Pose.id;
                 peer.Pose.pos = car.pos;
                 peer.Pose.vehicle = index;
@@ -136,6 +168,7 @@ namespace CostaLivre
             peer.ChaosDrive = Vector2.zero;
             peer.ChaosDriveAt = float.NegativeInfinity;
             peer.ChaosPedals = 0;
+            peer.ChaosPush = Vector3.zero;
             peer.Pose.seat = peer.Pose.lift = -1;
             peer.Pose.moving = peer.Pose.running = peer.Pose.aiming = peer.Pose.crouched = false;
             peer.Pose.jumpPose = peer.Pose.rollPose = -1;
@@ -176,6 +209,8 @@ namespace CostaLivre
             bool boost = current && (peer.ChaosPedals & 2) != 0;
             Vector3 before = state.pos;
             actor.Drive(input, state.chaosBraking, boost, HostChaosRule == CostaChaosRule.InfiniteNitro, delta);
+            if (ChaosArena)
+                ApplyChaosArenaContact(peer, actor, delta);
             state.pos = actor.Root.position;
             state.yaw = actor.Root.eulerAngles.y;
             state.speed = actor.SignedSpeed;
@@ -186,7 +221,7 @@ namespace CostaLivre
             state.rearDamage = actor.Damage.y;
             if (HostChaosRule == CostaChaosRule.LowGravity && Mathf.Abs(state.speed) > 6f &&
                 state.chaosVerticalSpeed == 0 && state.pos.y < .08f && now >= state.chaosNextHop &&
-                CostaChaosCourse.InLiftZone(state.pos))
+                (ChaosArena ? CostaChaosCourse.InRing(state.pos, 4.25f) : CostaChaosCourse.InLiftZone(state.pos)))
             {
                 state.chaosVerticalSpeed = 4.5f;
                 state.chaosNextHop = now + 2f;
@@ -197,6 +232,16 @@ namespace CostaLivre
             peer.Pose.yaw = state.yaw;
             peer.Pose.moving = state.speed != 0;
 
+            if (ChaosArena)
+            {
+                if (!CostaChaosCourse.InRing(state.pos))
+                {
+                    peer.ChaosScore.eliminated = true;
+                    ReleaseChaosCar(peer);
+                    PlaceChaosSpectator(peer, now);
+                }
+                return;
+            }
             if (!CostaChaosCourse.PassesCheckpoint(before, state.pos, peer.ChaosScore.progress))
                 return;
             if (++peer.ChaosScore.progress < CostaChaosCourse.Checkpoints.Length)
@@ -210,6 +255,56 @@ namespace CostaLivre
             }
         }
 
+        private void ApplyChaosArenaContact(Peer driver, CostaVehicle actor, float delta)
+        {
+            if (actor.DriveObstacle != null && actor.ImpactSpeed > 2.2f)
+            {
+                foreach (Peer other in peers)
+                {
+                    if (other == driver || other.ChaosCar < 0 ||
+                        !sceneVehicles[other.ChaosCar].OwnsCollider(actor.DriveObstacle))
+                        continue;
+                    float strength = Mathf.Clamp(actor.ImpactSpeed * .72f, 2.2f, 13f);
+                    other.ChaosPush = Vector3.ClampMagnitude(other.ChaosPush + actor.ImpactDirection * strength, 15f);
+                    break;
+                }
+            }
+            if (driver.ChaosPush.sqrMagnitude <= .01f || delta <= 0)
+                return;
+            Vector3 from = actor.Root.position;
+            Vector3 direction = driver.ChaosPush.normalized;
+            float distance = driver.ChaosPush.magnitude * delta;
+            float safe = actor.SimulatedTravel(from, actor.Root.rotation, direction, distance);
+            actor.Root.position = from + direction * safe;
+            driver.ChaosPush = Vector3.MoveTowards(driver.ChaosPush, Vector3.zero, 14f * delta);
+        }
+
+        private int CountChaosCars()
+        {
+            int count = 0;
+            foreach (Peer peer in peers)
+                if (peer.ChaosCar >= 0)
+                    count++;
+            return count;
+        }
+
+        private void CheckChaosArenaResult(float now)
+        {
+            int remaining = CountChaosCars();
+            if (remaining <= 1)
+            {
+                Peer winner = peers.Find(peer => peer.ChaosCar >= 0);
+                if (winner != null)
+                {
+                    winner.ChaosScore.place = 1;
+                    hostChaos.winner = winner.Pose.name;
+                }
+                FinishChaosRound(now);
+            }
+            else if (now >= chaosPhaseUntil)
+                FinishChaosRound(now);
+        }
+
         private void StopChaosCar(int index)
         {
             Vehicle car = hostCars[index];
@@ -219,7 +314,7 @@ namespace CostaLivre
             sceneVehicles[index].StopForBoarding();
         }
 
-        private void FinishChaosRace(float now)
+        private void FinishChaosRound(float now)
         {
             hostChaos.phase = CostaChaosPhase.Results;
             chaosPhaseUntil = now + 9f;
@@ -234,6 +329,7 @@ namespace CostaLivre
             hostChaos.phase = CostaChaosPhase.Voting;
             hostChaos.winner = null;
             hostChaos.round++;
+            hostChaos.challenge = ChaosArena ? CostaChaosChallenge.Race : CostaChaosChallenge.Arena;
             chaosFinishCount = 0;
             chaosVoteUntil = 0;
             foreach (Peer peer in peers)
@@ -249,6 +345,12 @@ namespace CostaLivre
         private void LeaveChaosRound(Peer peer)
         {
             peer.ChaosEntered = false;
+            peer.ChaosCompeting = false;
+            ReleaseChaosCar(peer);
+        }
+
+        private void ReleaseChaosCar(Peer peer)
+        {
             if (peer.ChaosCar < 0)
                 return;
             int index = peer.ChaosCar;
@@ -261,7 +363,7 @@ namespace CostaLivre
         {
             chaosScores.Clear();
             foreach (Peer peer in peers)
-                if (peer.ChaosCar >= 0)
+                if (peer.ChaosCompeting)
                     chaosScores.Add(peer.ChaosScore);
             Copy(chaosScores, ref hostChaos.scores);
         }

@@ -9,14 +9,19 @@ namespace CostaLivre
         private static bool active;
         private static bool click;
         private static bool held;
+        private static int menuTouchId = -1;
+        private static Vector2 menuTouchStart;
+        private static bool menuTouchClick;
         internal static bool TouchPointer { get; private set; }
         private static float clickedAt = -10;
         private static int lastButton;
         private static readonly GUIContent content = new();
 
-        internal static void Update(bool capturing)
+        internal static void Update(bool capturing, bool confirmTouchOnRelease = false)
         {
-            click = held = TouchPointer = false;
+            click = held = TouchPointer = menuTouchClick = false;
+            if (!confirmTouchOnRelease || !Application.isFocused)
+                menuTouchId = -1;
             if (Touchscreen.current != null && CostaTouch.Available)
             {
                 foreach (var finger in Touchscreen.current.touches)
@@ -25,11 +30,29 @@ namespace CostaLivre
                         continue;
                     active = TouchPointer = true;
                     pointer = CostaTouch.ScreenPoint(finger.position.ReadValue());
-                    click = finger.press.wasPressedThisFrame;
                     held = finger.press.isPressed;
+                    if (!confirmTouchOnRelease)
+                        click = finger.press.wasPressedThisFrame;
+                    else
+                    {
+                        int id = finger.touchId.ReadValue();
+                        if (held && finger.press.wasPressedThisFrame && Application.isFocused)
+                        {
+                            menuTouchId = id;
+                            menuTouchStart = pointer;
+                        }
+                        if (id == menuTouchId && finger.press.wasReleasedThisFrame)
+                        {
+                            float tolerance = Mathf.Max(12f, Mathf.Min(Screen.width, Screen.height) * .035f);
+                            click = menuTouchClick = finger.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended &&
+                                (pointer - menuTouchStart).sqrMagnitude <= tolerance * tolerance;
+                            menuTouchId = -1;
+                        }
+                    }
                     return;
                 }
             }
+            menuTouchId = -1;
             if (capturing)
                 return;
             Gamepad pad = Gamepad.current;
@@ -59,7 +82,8 @@ namespace CostaLivre
 
         internal static bool Pick(Rect area)
         {
-            if (!active || !click || !GUI.enabled || Event.current.type != EventType.Repaint || !area.Contains(Position))
+            if (!active || !click || !GUI.enabled || Event.current.type != EventType.Repaint || !area.Contains(Position) ||
+                menuTouchClick && !area.Contains(GUIUtility.ScreenToGUIPoint(menuTouchStart)))
                 return false;
             click = false;
             return true;

@@ -1297,12 +1297,13 @@ namespace CostaLivre
             touch.Update(!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay,
                 car != null, worldReady && !session.Online && (state == RunState.Caught || state == RunState.Delivered));
             if (inMenu || overlay != FieldOverlay.None)
-                CostaUi.Update(menu.CapturingKey);
+                CostaUi.Update(menu.CapturingKey, confirmTouchOnRelease: inMenu);
             if (pausedForFocus)
                 return;
             if (inMenu)
             {
-                if (!worldReady && !worldLoading && menu.LiveTitle && Time.unscaledTime > titleShownAt + 1.2f)
+                if (!Application.isMobilePlatform && !worldReady && !worldLoading && menu.LiveTitle &&
+                    Time.unscaledTime > titleShownAt + 1.2f)
                     WithWorld(null);
                 if (menu.CapturingKey)
                 {
@@ -1311,8 +1312,8 @@ namespace CostaLivre
                         UpdateMenuPreview();
                     return;
                 }
-                if (menu.DeployPage
-                    && (Pressed(restart, TouchControl.Retry) || Keyboard.current?.enterKey.wasPressedThisFrame == true))
+                if (menu.DeployPage && (restart.WasPressedThisFrame() ||
+                    !Application.isMobilePlatform && Keyboard.current?.enterKey.wasPressedThisFrame == true))
                 {
                     gamepad = restart.activeControl?.device is Gamepad;
                     if (CanResume())

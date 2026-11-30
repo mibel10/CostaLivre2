@@ -99,9 +99,11 @@ namespace CostaLivre
             const float far = 23f;
             if ((foot - spatialAudio.Listener).sqrMagnitude >= far * far)
                 return;
-            var floor = acousticScene.FloorAt(foot, surfaces);
+            var floor = acousticScene.FloorAt(foot, surfaces, out Vector3 contact, out Vector3 normal);
             float pitch = variation.Next(ref volume);
-            spatialAudio.Play(footsteps.Pick(floor, ref variant), foot + Vector3.up * .17f, volume, 3.3f, far, 117, pitch);
+            spatialAudio.Play(footsteps.Pick(floor, ref variant), contact + Vector3.up * .17f, volume, 3.3f, far, 117, pitch);
+            if (normal.y > .30f && (contact - spatialAudio.Listener).sqrMagnitude < 12f * 12f)
+                particles.Footfall(floor, contact, normal, Application.isMobilePlatform);
         }
 
         internal void Play(Cue cue, float volume = 0.45f)

@@ -871,7 +871,7 @@ namespace CostaLivre
             {
                 float x = 47 + side * 15;
                 art.MarkFootFloor(art.Box("Park grass bed", new(x,.031f,118), new(4.6f,.052f,46),
-                    new Color(.22f,.52f,.28f)), Floor.Earth);
+                    new Color(.22f,.52f,.28f)), Floor.Grass);
             }
             art.Box("Entry canopy", ParkGate + new Vector3(0, 3.4f, 0), new Vector3(11, 0.30f, 1.9f), Turquoise);
             art.NeonTrim(ParkGate + new Vector3(0, 3.58f, -0.96f), new Vector3(10.8f, 0.10f, 0.08f), NeonGold);

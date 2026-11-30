@@ -7,7 +7,7 @@ namespace CostaLivre
     {
         private const int Rate = 22050;
         private const int Variants = 4;
-        internal const int Floors = (int)Floor.Carpet + 1;
+        internal const int Floors = (int)Floor.Water + 1;
 
         private readonly AudioClip[,] clips = new AudioClip[Floors, Variants];
         private readonly System.Random choice = new();
@@ -59,6 +59,10 @@ namespace CostaLivre
                         + Resonance(t, 782 * weight, 23) * .16f + Resonance(t - toeDelay, 1061 * weight, 29) * .12f
                         + (.22f * edge + .14f * grit) * (heel + toe * .51f),
                     Floor.Carpet => thump * .40f + (.71f * bass + .20f * grain) * (heel * .55f + toe * .68f),
+                    Floor.Grass => thump * .32f + (.58f * edge + .22f * grit + .24f * grain) *
+                        (heel * .32f + toe * .57f + Envelope(t - toeDelay * .52f, 19) * .34f),
+                    Floor.Water => thump * .38f + (.63f * edge + .41f * grain) *
+                        (heel * .49f + Envelope(t - toeDelay, 24) * .70f) + Resonance(t - toeDelay, 610 * weight, 49) * .16f,
                     _ => thump * .66f + (.35f * edge + .31f * grain) * (heel + toe * .58f)
                         + Resonance(t, 421 * weight, 59) * .14f
                 };

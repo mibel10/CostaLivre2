@@ -72,6 +72,8 @@ namespace CostaLivre
 
             bay = Box("Bay", new(34, -0.65f, 0), new(130, 0.15f, 124), waterColor, bake: false).GetComponent<Renderer>();
             eastOcean = Box("Coastal ocean", new(148, -0.65f, 390), new(140, 0.15f, 920), waterColor, bake: false).GetComponent<Renderer>();
+            Acoustics.AddFloor(bay.bounds, CostaAcousticScene.Floor.Water);
+            Acoustics.AddFloor(eastOcean.bounds, CostaAcousticScene.Floor.Water);
             bayBase = bay.sharedMaterial;
             ApplyWater();
             Box("Harbor streets", new(0, -0.25f, 0), new(50, 0.5f, 44), road, true, "Asphalt", new(21, 19));

@@ -37,6 +37,7 @@ namespace CostaLivre
         private const float InteractionRadius = 1.8f;
         internal const float FullStamina = 3.8f;
         private const float DefaultFov = 66f;
+        private const float CameraWallCushion = .45f;
         private const float RollDuration = 0.69f;
         [Header("Aceleração a pé")]
         [SerializeField] private AnimationCurve footAcceleration = new(
@@ -2834,10 +2835,8 @@ namespace CostaLivre
             Vector3 offset = rotation * cameraOffset + cameraLead;
             float distance = offset.magnitude;
             Vector3 direction = offset / Mathf.Max(distance, 0.001f);
-            distance = CameraClearance(pivot, direction, distance, cameraVehicle);
-
-            float recovery = 1f - Mathf.Exp(-dt * (aiming ? 14f : 8f));
-            boomDistance = snap || distance < boomDistance ? distance : Mathf.Lerp(boomDistance, distance, recovery);
+            float surveyedDistance = CameraClearance(pivot, direction, distance + CameraWallCushion, cameraVehicle);
+            boomDistance = SmoothCameraBoom(boomDistance, distance, surveyedDistance, dt, aiming, snap);
             followCamera.transform.SetPositionAndRotation(pivot + direction * boomDistance, rotation);
             float speedFov = driving ? Mathf.InverseLerp(2, car.TopSpeed, car.Speed) * 10f + (car.NitroActive ? 4f : 0)
                 : FootSpeedFov(groundVelocity.magnitude, verticalSpeed, grounded);
@@ -2850,6 +2849,17 @@ namespace CostaLivre
             float sprint = Mathf.InverseLerp(2.6f, 7.3f, planarSpeed) * 6.5f;
             float fall = grounded ? 0f : Mathf.InverseLerp(6f, 19f, -verticalSpeed) * 8f;
             return Mathf.Max(sprint, fall);
+        }
+
+        private static float SmoothCameraBoom(float current, float desired, float surveyedDistance, float dt, bool aiming, bool snap)
+        {
+            float hardLimit = Mathf.Min(desired, surveyedDistance);
+            if (snap)
+                return hardLimit;
+            float target = Mathf.Min(desired, Mathf.Max(.14f, surveyedDistance - CameraWallCushion));
+            float damping = target < current ? (aiming ? 24f : 17f) : (aiming ? 14f : 8f);
+            float next = Mathf.Lerp(current, target, 1f - Mathf.Exp(-dt * damping));
+            return Mathf.Min(next, hardLimit);
         }
 
         private float CameraClearance(Vector3 pivot, Vector3 direction, float distance, CostaVehicle cameraVehicle)

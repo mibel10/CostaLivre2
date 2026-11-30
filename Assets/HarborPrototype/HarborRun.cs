@@ -2445,6 +2445,8 @@ namespace CostaLivre
                 : Mathf.Max(arrestProgress, pursuit ? .30f : 0);
             score.Update(menu.MusicVolume, quiet, heat, danger, !quiet && encounter?.Combat == true);
             menu.UpdateAdaptiveResolution(!quiet);
+            bool closeShot = cinematics?.Active == true;
+            menu.UpdateFocus(closeShot, closeShot ? playerBody.Head.position : Vector3.zero);
             if (!worldReady)
                 return;
             foreach (CostaVehicle vehicle in cars)

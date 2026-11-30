@@ -38,6 +38,9 @@ namespace CostaLivre
         private readonly HarborDaylight daylight;
         private readonly Volume volume;
         private readonly VolumeProfile originalVolume;
+        private Volume focusVolume;
+        private VolumeProfile focusProfile;
+        private DepthOfField depthOfField;
         private float? worldHour;
         private HarborWeather.Conditions weather;
         private RenderPipelineAsset originalPipeline;
@@ -302,8 +305,54 @@ namespace CostaLivre
             daylight.Apply(hour, Preset, weather);
         }
 
+        internal void UpdateFocus(bool closeShot, Vector3 subject)
+        {
+            bool enabled = closeShot && Preset >= 3 && !Application.isMobilePlatform &&
+                cameraData.renderPostProcessing && volume != null &&
+                (cameraData.volumeLayerMask.value & (1 << volume.gameObject.layer)) != 0;
+            if (focusVolume == null)
+            {
+                if (!enabled)
+                    return;
+                GameObject stage = new("Cinematic Focus");
+                stage.layer = volume.gameObject.layer;
+                stage.transform.SetParent(camera.transform, false);
+                focusVolume = stage.AddComponent<Volume>();
+                focusVolume.isGlobal = true;
+                focusVolume.priority = volume.priority + 1f;
+                focusVolume.weight = 0f;
+                focusProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+                focusVolume.sharedProfile = focusProfile;
+                depthOfField = focusProfile.Add<DepthOfField>(true);
+                depthOfField.mode.value = DepthOfFieldMode.Bokeh;
+                depthOfField.aperture.value = 4f;
+                depthOfField.focalLength.value = 42f;
+            }
+
+            float step = Mathf.Min(Time.unscaledDeltaTime, .1f);
+            if (enabled)
+            {
+                Transform view = camera.transform;
+                float distance = Mathf.Clamp(Vector3.Dot(subject - view.position, view.forward), .4f, 18f);
+                if (Physics.Raycast(view.position, view.forward, out RaycastHit hit, distance,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    distance = Mathf.Max(.4f, hit.distance);
+                depthOfField.focusDistance.value = focusVolume.weight <= 0f ? distance :
+                    Mathf.Lerp(depthOfField.focusDistance.value, distance, 1f - Mathf.Exp(-8f * step));
+            }
+
+            focusVolume.weight = Mathf.MoveTowards(focusVolume.weight, enabled ? 1f : 0f, 5f * step);
+            depthOfField.active = focusVolume.weight > 0f;
+        }
+
         internal void Release()
         {
+            if (focusVolume != null)
+                Object.Destroy(focusVolume.gameObject);
+            if (depthOfField != null)
+                Object.Destroy(depthOfField);
+            if (focusProfile != null)
+                Object.Destroy(focusProfile);
             Flush();
             if (volume != null)
                 volume.sharedProfile = originalVolume;

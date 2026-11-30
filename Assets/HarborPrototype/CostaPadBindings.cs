@@ -10,6 +10,9 @@ namespace CostaLivre
     {
         private readonly InputAction[] actions;
         private readonly int[] indices;
+        private readonly string[] promptNames;
+        private Gamepad device;
+        private bool playStation;
         private int pending = -1;
         private int captureFrame;
         internal int Count => actions.Length;
@@ -19,6 +22,7 @@ namespace CostaLivre
         internal CostaPadBindings(params InputAction[] actions)
         {
             this.actions = actions;
+            promptNames = new string[actions.Length];
             indices = Array.ConvertAll(actions, action =>
             {
                 for (int i = 0; i < action.bindings.Count; i++)
@@ -31,13 +35,43 @@ namespace CostaLivre
                 string path = PlayerPrefs.GetString(Key(i));
                 if (path.StartsWith("<Gamepad>/", StringComparison.Ordinal) && path != "<Gamepad>/start")
                     actions[i].ApplyBindingOverride(indices[i], path);
+            promptNames[i] = null;
             }
         }
 
         private string Key(int i) => "CostaPad." + actions[i].name;
 
-        internal string Name(int i) => actions[i].GetBindingDisplayString(indices[i],
-            InputBinding.DisplayStringOptions.DontIncludeInteractions);
+        internal void SetDevice(Gamepad pad)
+        {
+            if (device == pad)
+                return;
+            device = pad;
+            string layout = pad.layout;
+            playStation = layout.IndexOf("DualShock", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                layout.IndexOf("DualSense", StringComparison.OrdinalIgnoreCase) >= 0;
+            Array.Clear(promptNames, 0, promptNames.Length);
+        }
+
+        internal string Name(int i) => promptNames[i] ??= Describe(i);
+
+        private string Describe(int i)
+        {
+            string path = actions[i].bindings[indices[i]].effectivePath;
+            return path switch
+            {
+                "<Gamepad>/buttonSouth" => playStation ? "×" : "A",
+                "<Gamepad>/buttonEast" => playStation ? "○" : "B",
+                "<Gamepad>/buttonWest" => playStation ? "□" : "X",
+                "<Gamepad>/buttonNorth" => playStation ? "△" : "Y",
+                "<Gamepad>/leftShoulder" => playStation ? "L1" : "LB",
+                "<Gamepad>/rightShoulder" => playStation ? "R1" : "RB",
+                "<Gamepad>/leftTrigger" => playStation ? "L2" : "LT",
+                "<Gamepad>/rightTrigger" => playStation ? "R2" : "RT",
+                "<Gamepad>/leftStickPress" => playStation ? "L3" : "LS",
+                "<Gamepad>/rightStickPress" => playStation ? "R3" : "RS",
+                _ => actions[i].GetBindingDisplayString(indices[i], InputBinding.DisplayStringOptions.DontIncludeInteractions)
+            };
+        }
 
         internal void Begin(int i)
         {
@@ -59,6 +93,7 @@ namespace CostaLivre
             for (int i = 0; i < Count; i++)
             {
                 actions[i].RemoveBindingOverride(indices[i]);
+                promptNames[i] = null;
                 PlayerPrefs.DeleteKey(Key(i));
             }
             PlayerPrefs.Save();
@@ -111,6 +146,7 @@ namespace CostaLivre
         private void Apply(int i, string path)
         {
             actions[i].ApplyBindingOverride(indices[i], path);
+            promptNames[i] = null;
             PlayerPrefs.SetString(Key(i), path);
         }
     }

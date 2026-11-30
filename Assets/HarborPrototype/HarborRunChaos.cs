@@ -45,9 +45,6 @@ namespace CostaLivre
 
         private void ReadGameplayLook(bool recapturing)
         {
-            InputDevice device = look.activeControl?.device ?? move.activeControl?.device ?? shoot.activeControl?.device;
-            if (device != null)
-                gamepad = device is Gamepad;
             Vector2 cameraInput = look.ReadValue<Vector2>();
             if (look.activeControl?.device is Gamepad)
             {

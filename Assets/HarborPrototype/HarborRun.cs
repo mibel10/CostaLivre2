@@ -922,10 +922,34 @@ namespace CostaLivre
             return action;
         }
 
-        private void OnEnable() => move.actionMap.Enable();
+        private void OnEnable()
+        {
+            InputSystem.onActionChange += TrackPromptDevice;
+            move.actionMap.Enable();
+        }
+
+        private void TrackPromptDevice(object source, InputActionChange change)
+        {
+            if (change != InputActionChange.ActionPerformed || !Application.isFocused ||
+                source is not InputAction action || action.actionMap?.asset != controls)
+                return;
+
+            switch (action.activeControl?.device)
+            {
+                case Gamepad pad:
+                    gamepad = true;
+                    padBindings.SetDevice(pad);
+                    break;
+                case Keyboard:
+                case Mouse:
+                    gamepad = false;
+                    break;
+            }
+        }
 
         private void OnDisable()
         {
+            InputSystem.onActionChange -= TrackPromptDevice;
             EndPhotoMode();
             move?.actionMap.Disable();
             SetCursor(false);
@@ -1401,7 +1425,6 @@ namespace CostaLivre
                 if (menu.DeployPage && (restart.WasPressedThisFrame() ||
                     !Application.isMobilePlatform && Keyboard.current?.enterKey.wasPressedThisFrame == true))
                 {
-                    gamepad = restart.activeControl?.device is Gamepad;
                     if (CanResume())
                         ResumeRun();
                     else
@@ -1494,7 +1517,6 @@ namespace CostaLivre
 
             if (!session.Online && Pressed(restart, TouchControl.Retry))
             {
-                gamepad = restart.activeControl?.device is Gamepad;
                 if (harborJob || !RestoreCheckpoint())
                 {
                     ResetRun();
@@ -2565,33 +2587,27 @@ namespace CostaLivre
             int previous = arsenal.Slot;
             if (weaponSlots[0].WasPressedThisFrame())
             {
-                gamepad = false;
                 arsenal.Select(arsenal.Slot == 0 ? -1 : 0);
             }
             else if (weaponSlots[1].WasPressedThisFrame())
             {
-                gamepad = false;
                 if (arsenal.Heavy >= 1)
                     arsenal.Select(arsenal.Slot == arsenal.Heavy ? -1 : arsenal.Heavy);
             }
             else if (weaponSlots[2].WasPressedThisFrame())
             {
-                gamepad = false;
                 arsenal.Select(arsenal.Slot == HarborArsenal.Knife ? -1 : HarborArsenal.Knife);
             }
             else if (holsterKey.WasPressedThisFrame() || touch.Pressed(TouchControl.Holster) || (Keyboard.current != null && Keyboard.current.digit0Key.wasPressedThisFrame))
             {
-                gamepad = false;
                 arsenal.Select(-1);
             }
             else if (Pressed(nextWeapon, TouchControl.Swap))
             {
-                gamepad = !touch.Pressed(TouchControl.Swap);
                 arsenal.Cycle(1);
             }
             else if (previousWeapon.WasPressedThisFrame())
             {
-                gamepad = true;
                 arsenal.Cycle(-1);
             }
             if (previous != arsenal.Slot)
@@ -3424,9 +3440,6 @@ namespace CostaLivre
                 RestartSoloFootball();
                 return;
             }
-            InputDevice device = move.activeControl?.device ?? jump.activeControl?.device ?? interact.activeControl?.device;
-            if (device != null)
-                gamepad = device is Gamepad;
             CostaFootballMatch.Action actions = CostaFootballMatch.Action.None;
             if (focused && Pressed(jump, TouchControl.Jump))
                 actions |= CostaFootballMatch.Action.Shoot;

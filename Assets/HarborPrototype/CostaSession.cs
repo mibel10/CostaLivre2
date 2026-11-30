@@ -425,6 +425,7 @@ namespace CostaLivre
         internal bool Hosting => listener != null;
         internal string RelayAddress { get; private set; } = "";
         internal string RoomCode => mpsSession?.Code ?? norayRoom?.Code ?? internetRoom?.Code ?? "";
+        internal string RoomName => hostedRoomName;
         internal string RoomInvite => mpsSession != null ? CostaMpsRooms.InvitePrefix + mpsSession.Code
             : norayRoom?.Code ?? (RoomCode.Length > 0 ? RelayAddress + "/join/" + RoomCode : "");
         internal float WorldHour

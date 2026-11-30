@@ -1012,6 +1012,10 @@ namespace CostaLivre
                             peer.Pose.playing = false;
                             peer.Pose.doorCar = -1;
                             peer.Pose.doorTime = 0;
+                            peer.DoorUntil = 0;
+                            // Validate territory state consistency after migration
+                            if (territories != null)
+                                territories.ApplyPlayerMask(peer.Account?.territoryMask ?? 0);
                             peer.Evidence = saved.Evidence;
                             peer.Weapons = saved.Weapons;
                             peer.Bag.Replace(saved.Bag.Amounts);
@@ -1376,7 +1380,8 @@ namespace CostaLivre
                     ReceiveWorkshop(peer,msg);
                     break;
                 case "cash_pickup":
-                    if (now >= peer.NextCashPickup && peer.Account != null && peer.Pose.playing)
+                    if (now >= peer.NextCashPickup && peer.Account != null && peer.Pose.playing
+                        && peer.Pose.vehicle < 0 && Mathf.Abs(peer.Pose.pos.y) < 2f)
                     {
                         peer.NextCashPickup = now + 4f;
                         int gain = Mathf.Clamp(msg.index, 1, 200);

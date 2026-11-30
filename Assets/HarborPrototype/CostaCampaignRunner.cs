@@ -39,6 +39,10 @@ namespace CostaLivre
         private float elapsed;
         private bool complete, failed, escapeStarted, sawWanted;
         private int health = 100;
+        private string cachedStatus;
+        private int cachedStatusNode;
+        private int cachedStatusStage;
+        private bool cachedStatusComplete;
 
         internal CostaCampaignRunner(HarborBlockout art, Transform parent, CostaEffects effects, CostaCampaign campaign,
             Func<CostaCampaign.Progress> progress, Action<int> escalate, Action<string> notice)
@@ -105,12 +109,25 @@ namespace CostaLivre
                 CostaCampaign.Stage[] stages = node.stages;
                 if (node.ending != 0 || stages == null || stages.Length == 0)
                     return node.Title;
+                if (cachedStatus != null && cachedStatusNode == (node.id?.GetHashCode() ?? 0)
+                    && cachedStatusStage == stageIndex && cachedStatusComplete == complete
+                    && (stages[stageIndex].type != CostaCampaign.StageType.CombatEliminate || cachedStatus.Contains($"{Mathf.Min(kills, stages[stageIndex].targetCount)}")))
+                    return cachedStatus;
+                string result;
                 if (complete)
-                    return L("Mission complete · return to the marker", "Missão concluída · volte ao marcador");
-                CostaCampaign.Stage stage = stages[Mathf.Clamp(stageIndex, 0, stages.Length - 1)];
-                return stage.type == CostaCampaign.StageType.CombatEliminate
-                    ? $"{stage.Title} · {Mathf.Min(kills, stage.targetCount)}/{stage.targetCount}"
-                    : stage.Title;
+                    result = L("Mission complete · return to the marker", "Missão concluída · volte ao marcador");
+                else
+                {
+                    CostaCampaign.Stage stage = stages[Mathf.Clamp(stageIndex, 0, stages.Length - 1)];
+                    result = stage.type == CostaCampaign.StageType.CombatEliminate
+                        ? $"{stage.Title} · {Mathf.Min(kills, stage.targetCount)}/{stage.targetCount}"
+                        : stage.Title;
+                }
+                cachedStatus = result;
+                cachedStatusNode = node.id?.GetHashCode() ?? 0;
+                cachedStatusStage = stageIndex;
+                cachedStatusComplete = complete;
+                return result;
             }
         }
 

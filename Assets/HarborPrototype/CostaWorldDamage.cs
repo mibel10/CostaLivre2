@@ -173,6 +173,7 @@ namespace CostaLivre
             if (rb == null)
                 rb = gameObject.AddComponent<Rigidbody>();
             rb.isKinematic = false;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             rb.mass = 1.8f;
             rb.linearDamping = 0.35f;
             rb.angularDamping = 0.45f;
@@ -189,8 +190,10 @@ namespace CostaLivre
                 return;
             if (rb != null && !rb.isKinematic && Time.time >= settleAt)
             {
+                rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
                 rb.isKinematic = true;
-                propCollider.enabled = false;
+                if (propCollider != null)
+                    propCollider.enabled = false;
             }
             if (Time.time >= respawnAt)
             {

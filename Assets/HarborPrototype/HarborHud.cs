@@ -41,7 +41,7 @@ namespace CostaLivre
             this.map = map;
         }
 
-        internal bool DrawRun(Vector3 player, float heading, Vector3? destination, Vector3 viewport, float side,
+        internal bool DrawRun(Camera view, Vector3 player, float heading, Vector3? destination, Vector3 viewport, float side,
             string objective, float timer, int wantedLevel, string notice, string prompt, float stamina, float arrest, float speed,
             int health, int armor, HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1)
         {
@@ -54,6 +54,12 @@ namespace CostaLivre
             bool full = mode == Mode.Full;
             bool contextual = mode == Mode.Contextual;
             bool danger = wantedLevel > 0 || arrest > 0 || aiming;
+            if (mode != Mode.Minimal)
+            {
+                float compassWidth = Mathf.Min(width * .32f, 280f);
+                map.DrawCompass(new Rect((width - compassWidth) * .5f, 2f, compassWidth, 16f),
+                    view, heading, player, destination);
+            }
             float damping = 1 - Mathf.Exp(-Mathf.Min(Time.unscaledDeltaTime, .08f) * 15);
             var equipment = (arsenal.Slot, arsenal.Loaded);
             if (equipment != lastEquipment)

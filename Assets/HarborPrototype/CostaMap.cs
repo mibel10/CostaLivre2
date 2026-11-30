@@ -198,6 +198,73 @@ namespace CostaLivre
         private static readonly Color EventColor = new(.80f, .55f, 1f);
         private static readonly Color AlarmColor = new(1f, .28f, .22f);
 
+        private static readonly string[] CompassLabels = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+        private static readonly string[] CompassLabelsPt = { "N", "NE", "L", "SE", "S", "SO", "O", "NO" };
+        private const int CompassSlots = 11;
+
+        internal void DrawCompass(Rect area, Camera view, float fallbackYaw, Vector3 observer, Vector3? objective)
+        {
+            if (Event.current.type != EventType.Repaint || area.width <= 32f)
+                return;
+
+            EnsureStyles();
+            Vector3 forward = view.transform.forward;
+            float yaw = forward.x * forward.x + forward.z * forward.z > .00001f
+                ? Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg : fallbackYaw;
+            float halfWidth = area.width * .5f - 12f;
+            float halfFov = Mathf.Atan(Mathf.Tan(view.fieldOfView * .5f * Mathf.Deg2Rad) * view.aspect) * Mathf.Rad2Deg;
+            float middle = area.center.x;
+            Fill(area, new Color(.06f, .08f, .08f, .7f));
+            Fill(new Rect(middle - 1f, area.y, 2f, 3f), Text);
+            string[] labels = Portuguese ? CompassLabelsPt : CompassLabels;
+            for (int index = 0; index < labels.Length; index++)
+            {
+                float offset = Mathf.DeltaAngle(yaw, index * 45f);
+                if (Mathf.Abs(offset) > halfFov)
+                    continue;
+                float x = middle + offset / halfFov * halfWidth;
+                Label(new Rect(x - (labels[index].Length == 1 ? 4f : 8f), area.y, 20f, 14f), labels[index], markerText, Text);
+            }
+
+            System.Span<float> distances = stackalloc float[CompassSlots];
+            System.Span<float> positions = stackalloc float[CompassSlots];
+            System.Span<Color> inks = stackalloc Color[CompassSlots];
+            distances.Fill(float.PositiveInfinity);
+            foreach (Pin pin in Points)
+                TrackCompassPoint(view, observer, pin.Position, ColorFor(pin.Type), false, distances, positions, inks);
+            if (EventPoint is Vector3 eventPoint)
+                TrackCompassPoint(view, observer, eventPoint, EventColor, false, distances, positions, inks);
+            if ((Waypoint ?? objective) is Vector3 target)
+                TrackCompassPoint(view, observer, target, Route, true, distances, positions, inks);
+
+            for (int index = 0; index < CompassSlots; index++)
+            {
+                if (float.IsPositiveInfinity(distances[index]))
+                    continue;
+                float x = middle + positions[index] * halfWidth;
+                PinDot(new Vector2(x, area.yMax - 4f), inks[index], distances[index] < 0f ? 7 : 5);
+            }
+        }
+
+        private static void TrackCompassPoint(Camera view, Vector3 observer, Vector3 point, Color ink, bool priority,
+            System.Span<float> distances, System.Span<float> positions, System.Span<Color> inks)
+        {
+            float distance = (point - observer).sqrMagnitude;
+            if (distance < 4f || (!priority && distance > 155f * 155f))
+                return;
+            Vector3 projected = view.WorldToViewportPoint(point + Vector3.up);
+            if (projected.z <= view.nearClipPlane || projected.z >= view.farClipPlane ||
+                projected.x is < 0f or > 1f || projected.y is < 0f or > 1f)
+                return;
+
+            int index = Mathf.RoundToInt(projected.x * (CompassSlots - 1));
+            if (!priority && distance >= distances[index])
+                return;
+            distances[index] = priority ? -1f : distance;
+            positions[index] = projected.x * 2f - 1f;
+            inks[index] = ink;
+        }
+
         internal void DrawMini(Rect rect, Vector3 player, float heading, Vector3? objective)
         {
             if (Event.current.type != EventType.Repaint)

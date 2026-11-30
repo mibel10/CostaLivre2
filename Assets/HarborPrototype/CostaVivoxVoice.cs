@@ -1,3 +1,4 @@
+#if COSTA_VIVOX
 using System;
 using UnityEngine;
 using Unity.Services.Core;
@@ -150,3 +151,23 @@ namespace CostaLivre
         }
     }
 }
+#else
+using UnityEngine;
+
+namespace CostaLivre
+{
+    /// <summary>
+    /// Stub de Vivox. Ative o define COSTA_VIVOX em Player Settings > Scripting Define Symbols
+    /// após os pacotes Unity Services/Vivox serem resolvidos.
+    /// </summary>
+    internal sealed class CostaVivoxVoice : MonoBehaviour
+    {
+        internal bool Available => false;
+        internal string Status { get; private set; } = "Vivox disabled (add COSTA_VIVOX define)";
+        internal void Begin(string playerName, Transform listener) { }
+        internal void JoinProximity(string roomCode) { }
+        internal void Leave() { }
+        internal void Shutdown() { }
+    }
+}
+#endif

@@ -63,6 +63,7 @@ namespace CostaLivre
         private float strength;
         private Vector3 sourcePoint;
         private Texture2D edgeFade;
+        private readonly CostaAudioVariation variation = new(31849);
         private readonly Texture2D criticalVignette;
         internal float CriticalHealth { get; private set; }
 
@@ -97,7 +98,8 @@ namespace CostaLivre
             if ((foot - spatialAudio.Listener).sqrMagnitude >= far * far)
                 return;
             var floor = acousticScene.FloorAt(foot, surfaces);
-            spatialAudio.Play(footsteps.Pick(floor, ref variant), foot + Vector3.up * .17f, volume, 3.3f, far, 117);
+            float pitch = variation.Next(ref volume);
+            spatialAudio.Play(footsteps.Pick(floor, ref variant), foot + Vector3.up * .17f, volume, 3.3f, far, 117, pitch);
         }
 
         internal void Play(Cue cue, float volume = 0.45f)
@@ -123,7 +125,9 @@ namespace CostaLivre
         internal void PlayAt(Cue cue, Vector3 point, float volume)
         {
             float far = cue == Cue.Blast ? 85 : cue == Cue.Incoming ? 18 : 32;
-            spatialAudio.Play(Get(cue), point, volume, cue == Cue.Blast ? 8 : 2, far, 100);
+            float pitch = cue is Cue.Concrete or Cue.MetalHit or Cue.Wood or Cue.Glass or Cue.Earth or Cue.Land or Cue.Blast
+                ? variation.Next(ref volume) : 1f;
+            spatialAudio.Play(Get(cue), point, volume, cue == Cue.Blast ? 8 : 2, far, 100, pitch);
         }
 
         internal void PlayShot(AudioClip clip, Vector3 point, float volume, bool melee = false) =>

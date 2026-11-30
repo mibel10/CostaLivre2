@@ -268,6 +268,7 @@ namespace CostaLivre
         private float arrestProgress;
         private const float SoloArrestTime = 1.25f;
         private bool bootReady;
+        private CostaUiClickAudio uiClickAudio;
 
         private void Awake()
         {
@@ -290,6 +291,7 @@ namespace CostaLivre
             followCamera.cullingMask &= ~CostaItemPreview.Mask;
             sun.cullingMask &= ~CostaItemPreview.Mask;
             menu = new HarborMenu(bindings, padBindings, followCamera, sun, volume);
+            uiClickAudio = new CostaUiClickAudio(transform);
             jobs = new CostaJobs();
             harbor = new HarborBlockout(transform, blockoutShader);
             harbor.Mirrors = new CostaMirrors(followCamera);
@@ -983,6 +985,7 @@ namespace CostaLivre
                 return;
             InputSystem.onActionChange += TrackPromptDevice;
             InputSystem.onDeviceChange += HandleHudDeviceChange;
+            CostaUi.Clicked += uiClickAudio.Play;
             move.actionMap.Enable();
         }
 
@@ -1012,6 +1015,8 @@ namespace CostaLivre
         {
             InputSystem.onActionChange -= TrackPromptDevice;
             InputSystem.onDeviceChange -= HandleHudDeviceChange;
+            if (uiClickAudio != null)
+                CostaUi.Clicked -= uiClickAudio.Play;
             if (!bootReady)
                 return;
             haptics.Stop();
@@ -1034,6 +1039,7 @@ namespace CostaLivre
             jobs?.Ledger.FinishBank(wait:true);
             remotes?.Dispose();
             menu?.Release();
+            uiClickAudio?.Release();
             loadingScreen?.Release();
             touch?.Release();
             menuBody?.Release();

@@ -13,6 +13,7 @@ namespace CostaLivre
         private static Vector2 menuTouchStart;
         private static bool menuTouchClick;
         internal static bool TouchPointer { get; private set; }
+        internal static event System.Action Clicked;
         private static float clickedAt = -10;
         private static int lastButton;
         private const float DoubleClickWindow = .18f;
@@ -119,7 +120,11 @@ namespace CostaLivre
                 pressed = Pick(area);
             }
             if (pressed)
+            {
                 pressed = TryActivateButton(identity, Time.unscaledTime);
+                if (pressed)
+                    Clicked?.Invoke();
+            }
             float time = (Time.unscaledTime - clickedAt) * 5.5f;
             if (Event.current.type == EventType.Repaint && identity == lastButton && time < 1)
             {

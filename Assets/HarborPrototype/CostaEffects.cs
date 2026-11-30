@@ -63,6 +63,7 @@ namespace CostaLivre
         private float strength;
         private Vector3 sourcePoint;
         private Texture2D edgeFade;
+        private Texture2D threatArc;
         private readonly CostaAudioVariation variation = new(31849);
         private readonly Texture2D criticalVignette;
         internal float CriticalHealth { get; private set; }
@@ -172,7 +173,7 @@ namespace CostaLivre
                 CriticalHealth = 0f;
         }
 
-        internal void DrawCombat(Camera camera)
+        internal void DrawCombat(Camera camera, Vector3 playerPosition)
         {
             if (CriticalHealth > 0f)
             {
@@ -195,20 +196,64 @@ namespace CostaLivre
             edgeFade ??= CreateEdgeFade();
             GUI.DrawTexture(new Rect(0, 0, edge, h), edgeFade);
             GUI.DrawTextureWithTexCoords(new Rect(w - edge, 0, edge, h), edgeFade, new Rect(1, 0, -1, 1));
-            if (damage > 0)
+            if (damage > 0 && TryThreatBearing(camera, playerPosition, sourcePoint, out float bearing))
             {
-                Vector3 relative = camera.transform.InverseTransformPoint(sourcePoint);
-                float bearing = Mathf.Atan2(relative.x, relative.z) * Mathf.Rad2Deg;
+                threatArc ??= CreateThreatArc();
                 Vector2 center = new(w * .5f, h * .5f);
                 Matrix4x4 matrix = GUI.matrix;
                 GUIUtility.RotateAroundPivot(bearing, center);
                 GUI.color = new Color(.94f, .42f, .29f, damage * .88f);
-                float offset = Mathf.Min(w, h) * .15f;
-                GUI.DrawTexture(new Rect(center.x - offset * .145f, center.y - offset, offset * .29f, edge * .045f),
-                    Texture2D.whiteTexture);
+                float radius = Mathf.Min(w, h) * .15f;
+                GUI.DrawTexture(new Rect(center.x - radius * .46f, center.y - radius * 1.035f,
+                    radius * .92f, radius * .19f), threatArc);
                 GUI.matrix = matrix;
             }
             GUI.color = previous;
+        }
+
+        internal static bool TryThreatBearing(Camera camera, Vector3 playerPosition, Vector3 source,
+            out float bearing)
+        {
+            bearing = 0f;
+            Vector3 direction = source - playerPosition;
+            direction.y = 0f;
+            if (camera == null || direction.sqrMagnitude < .01f)
+                return false;
+
+            Vector3 screen = camera.WorldToViewportPoint(source);
+            if (screen.z >= camera.nearClipPlane && screen.z <= camera.farClipPlane &&
+                screen.x is >= 0f and <= 1f && screen.y is >= 0f and <= 1f)
+                return false;
+
+            Vector3 right = camera.transform.right;
+            right.y = 0f;
+            Vector3 forward = Vector3.Cross(right, Vector3.up);
+            bearing = Mathf.Atan2(Vector3.Dot(direction, right), Vector3.Dot(direction, forward)) * Mathf.Rad2Deg;
+            return true;
+        }
+
+        private static Texture2D CreateThreatArc()
+        {
+            const int width = 96, height = 24;
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
+                { name = "Directional threat arc", wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color32[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                float vertical = .845f + .19f * (y + .5f) / height;
+                for (int x = 0; x < width; x++)
+                {
+                    float horizontal = .92f * (x + .5f) / width - .46f;
+                    float distance = Mathf.Abs(new Vector2(horizontal, vertical).magnitude - 1f);
+                    float stroke = 1f - Mathf.SmoothStep(.0f, 1f, Mathf.InverseLerp(.009f, .025f, distance));
+                    float taper = 1f - Mathf.SmoothStep(.0f, 1f,
+                        Mathf.InverseLerp(.23f, .45f, Mathf.Abs(horizontal)));
+                    pixels[y * width + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(255f * stroke * taper));
+                }
+            }
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            return texture;
         }
 
         private static Texture2D CreateEdgeFade()
@@ -274,6 +319,7 @@ namespace CostaLivre
         {
             particles.Release();
             Object.Destroy(edgeFade);
+            Object.Destroy(threatArc);
             Object.Destroy(criticalVignette);
             spatialAudio.Release();
             footsteps.Release();

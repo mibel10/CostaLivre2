@@ -3899,7 +3899,7 @@ namespace CostaLivre
             if (Event.current.type != EventType.Repaint)
                 return;
 
-            effects.DrawCombat(followCamera);
+            effects.DrawCombat(followCamera, player.transform.position);
             hostages?.DrawHud(followCamera, soloLootSite, soloLootProgress,
                 soloLootSite >= 0 ? hostages.GetLootSpeedMultiplier(soloLootSite) : 1f);
             DrawIntimidationHud();

@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using System.Collections.Generic;
 
 namespace CostaLivre
 {
@@ -21,6 +22,7 @@ namespace CostaLivre
         private static int recentButtonCount;
         private static int nextRecentButton;
         private static readonly GUIContent content = new();
+        private static readonly Dictionary<int, float> buttonScales = new();
 
         internal static void Update(bool capturing, bool confirmTouchOnRelease = false)
         {
@@ -107,20 +109,40 @@ namespace CostaLivre
         internal static bool Button(Rect area, string label, GUIStyle style, bool nativeOnly = false)
         {
             int identity = unchecked(label.GetHashCode() * 397 ^ (int)area.x * 31 ^ (int)area.y);
+            if (!buttonScales.TryGetValue(identity, out float scale))
+                scale = 1f;
+            bool hovering = active && area.Contains(Position);
+            float targetScale = hovering ? (held ? 0.96f : 1.04f) : 1f;
+            scale = Mathf.Lerp(scale, targetScale, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 12f));
+            buttonScales[identity] = scale;
+            Rect drawArea = area;
+            if (Mathf.Abs(scale - 1f) > 0.001f)
+            {
+                Vector2 center = area.center;
+                drawArea = new Rect(center.x - area.width * scale * 0.5f, center.y - area.height * scale * 0.5f,
+                    area.width * scale, area.height * scale);
+            }
             bool touch = CostaTouch.Available;
             bool pressed;
             if (nativeOnly)
-                pressed = GUI.Button(area, label, style);
+                pressed = GUI.Button(drawArea, label, style);
             else if (!touch)
-                pressed = GUI.Button(area, label, style) || Pick(area);
+                pressed = GUI.Button(drawArea, label, style) || Pick(area);
             else
             {
                 if (Event.current.type == EventType.Repaint)
                 {
                     content.text = label;
-                    style.Draw(area, content, false, held && area.Contains(Position), false, false);
+                    style.Draw(drawArea, content, false, held && area.Contains(Position), false, false);
                 }
                 pressed = Pick(area);
+            }
+            if (Event.current.type == EventType.Repaint && hovering)
+            {
+                Color oldGlow = GUI.color;
+                GUI.color = new Color(1f, 0.83f, 0.59f, 0.18f);
+                GUI.DrawTexture(drawArea, Texture2D.whiteTexture);
+                GUI.color = oldGlow;
             }
             if (pressed)
             {

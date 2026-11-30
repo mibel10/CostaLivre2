@@ -15,8 +15,7 @@ namespace CostaLivre
             internal GameObject Flash;
             internal int Health = 70;
             internal float AimTime, AimInterval, FlashTime;
-            internal int Fired;
-        }
+            }
 
         private static readonly Vector3[] GuardOffsets =
         {
@@ -60,7 +59,6 @@ namespace CostaLivre
         internal bool Failed => failed;
         internal bool ReadyForChoice => Current == null || Current.ending != 0 ||
             (nodeId != null && nodeId == Current.id && complete);
-        internal bool StagesComplete => complete;
 
         private CostaCampaign.Node Current => campaign?.Current(progress?.Invoke());
 
@@ -368,7 +366,6 @@ namespace CostaLivre
                 guard.AimTime = 0f;
                 guard.FlashTime = .07f;
                 effects.PlayShot(enemyShot, guard.Flash.transform.position, .28f);
-                guard.Fired++;
                 int amount = Mathf.Min(6, health);
                 if (invulnerable || amount <= 0)
                     continue;

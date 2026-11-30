@@ -140,6 +140,21 @@ namespace CostaLivre
                         .transform.localRotation = Quaternion.Euler(12,0,0);
                     Piece("Keyboard", new(0,.048f,.087f), new(.84f,.015f,.42f), ivory);
                     break;
+                case 8:
+                    Piece("Camera body", new(0,.23f,0), new(.86f,.50f,.26f), black);
+                    Piece("Camera lens", new(0,.23f,-.23f), new(.43f,.21f,.43f), bronze, PrimitiveType.Cylinder)
+                        .transform.localRotation = Quaternion.Euler(90,0,0);
+                    break;
+                case 9:
+                    Piece("Perfume bottle", new(0,.23f,0), new(.47f,.48f,.26f), new Color(.62f,.26f,.48f));
+                    Piece("Perfume cap", new(0,.53f,0), new(.22f,.15f,.22f), bronze);
+                    break;
+                case 10:
+                    Piece("Collectible coin", new(0,.23f,0), new(.66f,.08f,.66f), bronze, PrimitiveType.Cylinder)
+                        .transform.localRotation = Quaternion.Euler(90,0,0);
+                    Piece("Coin relief", new(0,.23f,-.09f), new(.21f,.018f,.21f), ivory, PrimitiveType.Cylinder)
+                        .transform.localRotation = Quaternion.Euler(90,0,0);
+                    break;
                 default:
                     Piece("Graphics board", new(0,0,0), new(1.08f,.088f,.51f), black);
                     for (int i=-1;i<=1;i+=2)

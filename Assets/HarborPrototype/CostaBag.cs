@@ -22,17 +22,20 @@ namespace CostaLivre
         }
 
         internal const int Capacity = 10;
+        internal const int LegacyCatalogSize = 8;
         internal static readonly Loot[] Catalog =
         {
             new("Gold watch", "Relógio de ouro", 1950), new("Silverware", "Prataria", 625),
             new("Oil painting", "Pintura a óleo", 3150), new("Historic artifact", "Artefato histórico", 2450),
             new("Diamonds", "Diamantes", 3350), new("Rubies", "Rubis", 1350),
-            new("Gaming laptop", "Notebook gamer", 1850), new("Graphics card", "Placa de vídeo", 950)
+            new("Gaming laptop", "Notebook gamer", 1850), new("Graphics card", "Placa de vídeo", 950),
+            new("Digital camera", "Câmera digital", 1250), new("Imported perfume", "Perfume importado", 480),
+            new("Collectible coin", "Moeda de coleção", 825)
         };
         private static readonly int[][] SiteContents =
         {
-            new[] { 0, 1, 1 }, new[] { 2, 3 }, new[] { 4, 5, 5 }, new[] { 6, 7, 7 },
-            new[] { 1, 1 }, new[] { 0, 1 }, new[] { 5, 1 }, new[] { 0, 4 }, new[] { 0, 2 }
+            new[] { 0, 1, 1 }, new[] { 2, 3, 10 }, new[] { 4, 5, 5 }, new[] { 6, 7, 8 },
+            new[] { 1, 1 }, new[] { 0, 1 }, new[] { 9, 9 }, new[] { 0, 10 }, new[] { 0, 2, 9 }
         };
 
         internal readonly int[] Amounts = new int[Catalog.Length];

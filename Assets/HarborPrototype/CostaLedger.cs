@@ -94,7 +94,7 @@ namespace CostaLivre
                         || !CostaFashion.OwnsLook(a.fashionOwned, a.fashionEquipped)
                         || Array.Exists(a.history, entry => entry == null || string.IsNullOrEmpty(entry.id)
                             || entry.utc < 0 || entry.utc > 253402300799L || !Enum.IsDefined(typeof(Operation), entry.operation))
-                        || a.soloMigrated && (a.soloBag == null || a.soloBag.Length != CostaBag.Catalog.Length))
+                        || a.soloMigrated && (a.soloBag == null || (a.soloBag.Length != CostaBag.Catalog.Length && a.soloBag.Length != CostaBag.LegacyCatalogSize)))
                         return false;
                 return true;
             }

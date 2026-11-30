@@ -16,7 +16,7 @@ namespace CostaLivre
         private GUIStyle button;
 
         private readonly CostaItemPreview preview;
-        private readonly int[] order = { 0, 1, 2, 3, 4, 5, 6, 7 };
+        private readonly int[] order = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
         private readonly Rect[] slots = new Rect[CostaBag.Catalog.Length];
         private int selected = -1;
         private int filter;
@@ -44,7 +44,7 @@ namespace CostaLivre
 
         internal void Release() => preview.Release();
 
-        private static int Category(int index) => index switch { 2 or 3 => 2, 6 or 7 => 3, _ => 1 };
+        private static int Category(int index) => index switch { 2 or 3 or 10 => 2, 6 or 7 or 8 => 3, _ => 1 };
 
         internal void Draw(CostaBag bag, int cash, bool vendor, Action<int> sell, Action close)
         {
@@ -114,7 +114,7 @@ namespace CostaLivre
                 int quantity = bag.Amounts[id];
                 if (quantity <= 0 || filter != 0 && Category(id) != filter)
                     continue;
-                float y = bounds.y + 120 + visible++ * 37;
+                float y = bounds.y + 120 + visible++ * 35;
                 Rect slot = slots[id] = new(bounds.x + 24, y, 350, 34);
                 Box(slot, id == selected ? Color.Lerp(Row, new Color(.35f,.29f,.21f), .3f +
                     .7f * Mathf.Clamp01((Time.unscaledTime - selectedAt) * 6)) : Row);

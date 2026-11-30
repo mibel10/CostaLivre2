@@ -1894,7 +1894,7 @@ namespace CostaLivre
                     player.transform.position,
                     new Vector2(groundVelocity.x, groundVelocity.z).magnitude,
                     crouching,
-                    Held(sprint, TouchControl.Sprint),
+                    runningPose,
                     interaction,
                     kickPressed,
                     shotFiredThisFrame && arsenal.HasFirearm,
@@ -3254,6 +3254,8 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true)
         {
+            soloLootSite = -1;
+            soloLootProgress = 0f;
             soloParkourCity = -1;
             deathScreen.Cancel();
             sideJobs?.Cancel();

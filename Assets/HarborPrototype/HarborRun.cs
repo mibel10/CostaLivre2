@@ -1207,6 +1207,11 @@ namespace CostaLivre
                 score.Combat();
                 CameraKick(Mathf.Lerp(.15f, .68f, Mathf.Clamp01(harm.Amount / 60f)));
             }
+            if (session.HitMarkerPending)
+            {
+                session.HitMarkerPending = false;
+                arsenal.ShowHit(session.HitMarkerKill);
+            }
             if (session.Pressure.HasValue && harm.Amount == 0)
             {
                 effects.CombatFeedback(session.Pressure.Value, 0);

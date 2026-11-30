@@ -173,6 +173,8 @@ namespace CostaLivre
             public int harmAmount;
             public Vector3 harmSource;
             public int pressureSequence;
+            public int hitMarkerSequence;
+            public bool hitMarkerKill;
             public Vector3 pressureSource;
             public CostaFootballMatch.View football;
             public int footballSide, footballInviteFrom, footballInvited;
@@ -226,6 +228,8 @@ namespace CostaLivre
             public Vector3 harmSource;
             public int pressureSequence;
             public Vector3 pressureSource;
+            public int hitMarkerSequence;
+            public bool hitMarkerKill;
             public CostaFootballMatch.View football;
             public int footballSide, footballInviteFrom, footballInvited;
             public ParkourRaceView parkourRace;
@@ -434,6 +438,9 @@ namespace CostaLivre
         internal bool ReadImpact(out ImpactEvent impact) => surfaceEvents.TryDequeue(out impact);
         internal (int Amount, Vector3 Source) Harm { get; private set; }
         internal Vector3? Pressure { get; private set; }
+        internal int LastHitMarker { get; private set; }
+        internal bool HitMarkerKill { get; private set; }
+        internal bool HitMarkerPending { get; set; }
 
         internal int NoticeEvent => noticeEvents.TryDequeue(out int code) ? code : 0;
         internal string CurrentNotice => Time.realtimeSinceStartup < noticeUntil ? Notice : "";
@@ -813,6 +820,12 @@ namespace CostaLivre
                 {
                     lastPressure = frame.pressureSequence;
                     Pressure = frame.pressureSource;
+                }
+                if (frame.hitMarkerSequence != LastHitMarker)
+                {
+                    LastHitMarker = frame.hitMarkerSequence;
+                    HitMarkerKill = frame.hitMarkerKill;
+                    HitMarkerPending = true;
                 }
 
                 if (frame.hasWorldHour && frame.worldHour >= 0f && frame.worldHour < 24f)
@@ -2137,6 +2150,8 @@ namespace CostaLivre
             victim.Pose.health -= damage - absorbed;
             if (!shooter.Pose.police)
                 RaiseHeat(shooter, now, true);
+            shooter.Snapshot.hitMarkerSequence++;
+            shooter.Snapshot.hitMarkerKill = victim.Pose.health <= damage - absorbed;
             var feedback = victim.Snapshot;
             feedback.harmAmount = Mathf.Min(120, damage - absorbed / 2 +
                 (now - victim.LastHarm < .08f ? feedback.harmAmount : 0));

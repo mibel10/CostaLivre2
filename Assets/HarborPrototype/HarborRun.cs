@@ -3996,6 +3996,31 @@ namespace CostaLivre
             GUI.color = previous;
         }
 
+        private void DrawFloatingItemIcons()
+        {
+            if (Event.current.type != EventType.Repaint || followCamera == null)
+                return;
+            GUIStyle style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 10, fontStyle = FontStyle.Bold };
+            Color previous = GUI.color;
+            for (int i = 0; i < CostaRobberies.Sites.Length; i++)
+            {
+                Vector3 point = CostaRobberies.Sites[i].Point + Vector3.up * 0.8f;
+                float distance = Vector3.Distance(followCamera.transform.position, point);
+                if (distance > 20f)
+                    continue;
+                if (Physics.Linecast(followCamera.transform.position, point, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    continue;
+                Vector3 screen = followCamera.WorldToScreenPoint(point);
+                if (screen.z < 0)
+                    continue;
+                float alpha = Mathf.Clamp01(1f - (distance - 4f) / 16f);
+                float bob = Mathf.Sin(Time.unscaledTime * 2f + i * 0.7f) * 2.5f;
+                GUI.color = new Color(0.9f, 0.5f, 0.3f, alpha);
+                GUI.Label(new Rect(screen.x - 30f, Screen.height - screen.y - 8f + bob, 60f, 14f), L("Loot", "Saque"), style);
+            }
+            GUI.color = previous;
+        }
+
         private void DrawInterface()
         {
             if (inMenu)
@@ -4100,6 +4125,7 @@ namespace CostaLivre
 
             effects.DrawCombat(followCamera, player.transform.position);
             DrawFloatingIcons();
+            DrawFloatingItemIcons();
             hostages?.DrawHud(followCamera, soloLootSite, soloLootProgress,
                 soloLootSite >= 0 ? hostages.GetLootSpeedMultiplier(soloLootSite) : 1f);
             DrawIntimidationHud();

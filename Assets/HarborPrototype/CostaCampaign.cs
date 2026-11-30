@@ -7,6 +7,19 @@ namespace CostaLivre
 {
     public sealed class CostaCampaign
     {
+        public enum StageType { ReachLocation, CombatEliminate, VehicleDelivery, LootCollect, EscapePolice, KeyChoice }
+
+        [Serializable] public sealed class Stage
+        {
+            public StageType type = StageType.ReachLocation;
+            public string anchor;
+            public string en, pt;
+            public int targetCount = 1;
+            public int wantedStars;
+            public float timeLimit;
+            public string Title => L(en, pt);
+        }
+
         [Serializable] internal sealed class Progress
         {
             public string node;
@@ -32,6 +45,7 @@ namespace CostaLivre
             [Tooltip("Exige que o veículo chegue parado.")]
             public bool stoppedVehicle;
             public ConditionalDialogue[] dialogue;
+            public Stage[] stages;
             public int act, loot = -1, ending;
             public string Title => L(en,pt);
             public Choice[] choices;
@@ -47,7 +61,22 @@ namespace CostaLivre
         private readonly Dictionary<string,string> captions = new(StringComparer.Ordinal);
         private readonly string first;
 
-        internal static CostaCampaign Load() => CreateLinearActionCampaign();
+        internal static CostaCampaign Load()
+        {
+            CostaCampaignDefinition definition = Resources.Load<CostaCampaignDefinition>("Harbor/CampaignDefinition");
+            if (definition != null)
+            {
+                try
+                {
+                    return definition.Compile();
+                }
+                catch (ArgumentException error)
+                {
+                    Debug.LogWarning("Campaign asset invalid; using the built-in action campaign. " + error.Message);
+                }
+            }
+            return CostaCampaignDefinition.CreateDefaultCampaign();
+        }
 
         internal static CostaCampaign CreateLinearActionCampaign()
         {
@@ -184,8 +213,8 @@ namespace CostaLivre
                 visiting.Remove(id);
             }
             Visit(first);
-            if (reachable.Count != nodes.Count || endings.Count < 5)
-                throw new ArgumentException("Campaign requires every node to be reachable and at least five endings.");
+            if (reachable.Count != nodes.Count || endings.Count < 3)
+                throw new ArgumentException("Campaign requires every node to be reachable and at least three endings.");
 
             var visited = new HashSet<(string, int, int, int, int, int)>();
             var possibleEndings = new HashSet<int>();
@@ -290,6 +319,32 @@ namespace CostaLivre
             return ledger.SaveCampaign(account,old.node,serial,progress,choice.pay + bonus,snapshot);
         }
 
+        internal bool TryAdvanceDirect(CostaLedger ledger, CostaLedger.Account account, int index, int serial = 0,
+            CostaCheckpoint snapshot = null)
+        {
+            Node node = Current(account?.campaign);
+            if (account == null || node == null || node.ending != 0 || index < 0 ||
+                index >= (node.choices?.Length ?? 0) || !Available(node.choices[index], account.campaign))
+                return false;
+            Choice choice = node.choices[index];
+            Progress old = account.campaign ?? new Progress();
+            string[] trail = old.decisions ?? Array.Empty<string>();
+            if (trail.Length >= 100)
+                return false;
+            Array.Resize(ref trail, trail.Length + 1);
+            trail[^1] = choice.id;
+            Progress progress = Branch(old, choice);
+            progress.decisions = trail;
+            if (snapshot != null)
+            {
+                snapshot.node = progress.node;
+                snapshot.atObjective = choice.optional;
+            }
+            int bonus = choice.bonusFlags != 0 && (old.flags & choice.bonusFlags) == choice.bonusFlags
+                ? choice.bonusPay : 0;
+            return ledger.SaveCampaign(account, old.node, serial, progress, choice.pay + bonus, snapshot);
+        }
+
         internal static bool TryPoint(string anchor,out Vector3 point)
         {
             point = anchor switch
@@ -303,6 +358,14 @@ namespace CostaLivre
                 "delivery" => new(-30,0,153),
                 "plaza" => new(-31,0,76),
                 "regional" => new(-31,0,CostaCity.Districts[1].Center),
+                "cais" => HarborBlockout.Cargo,
+                "calado" => new(CostaCity.HighwayX,0,CostaCity.Districts[0].Center),
+                "antutu" => new(CostaCity.HighwayX,0,CostaCity.Districts[1].Center),
+                "vice" => new(CostaCity.HighwayX,0,CostaCity.Districts[2].Center),
+                "hotel" => CostaCity.Hotel + new Vector3(-4.2f,0,-3.6f),
+                "museu" => CostaCity.Museum + new Vector3(3.2f,0,-4.5f),
+                "oficina" => CostaBuildTuning.CityWorkshop + new Vector3(.9f,0,-5.4f),
+                "praca" => new(-31,0,76),
                 _ => default
             };
             return point.sqrMagnitude > 0;

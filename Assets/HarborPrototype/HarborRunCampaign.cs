@@ -9,7 +9,9 @@ namespace CostaLivre
         private CostaCampaign.Progress CampaignProgress => session.Online ? session.Narrative : jobs.Account.campaign;
 
         private bool CanOpenCampaign() => session.Campaign != null
-            && session.Campaign.Checkpoint(CampaignProgress,player.transform.position,car != null,CurrentBag,car?.Speed ?? 0);
+            && (campaignRunner == null || campaignRunner.ReadyForChoice)
+            && session.Campaign.Checkpoint(CampaignProgress, player.transform.position, car != null, CurrentBag,
+                car?.Speed ?? 0);
 
         private void DrawCampaign()
         {
@@ -21,6 +23,8 @@ namespace CostaLivre
             GUI.Label(new Rect(18, 51, 570, 25), $"{L("Mission", "Missão")} · {node.Title}   ·   {node.speaker}");
             campaignProse ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
             GUI.Label(new Rect(18, 89, 555, 75), CostaCampaign.Dialogue(node, progress), campaignProse);
+            if (campaignRunner != null && node.ending == 0)
+                GUI.Label(new Rect(18, 148, 570, 21), campaignRunner.Status);
             if (node.ending == 0)
             {
                 bool atCheckpoint = CanOpenCampaign();
@@ -53,6 +57,7 @@ namespace CostaLivre
             if (!session.Online && !jobs.InProgress && jobs.Account.checkpoint?.node == node.id &&
                 CostaUi.Button(new Rect(400, 293, 195, 28), L("Restart stage", "Reiniciar etapa"), serviceButton))
             {
+                campaignRunner?.Retry();
                 CloseOverlay();
                 RestoreCheckpoint();
             }

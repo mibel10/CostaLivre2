@@ -635,6 +635,17 @@ namespace CostaLivre
                 InteriorEffects = effects,
                 Campaign = CostaCampaign.Load()
             };
+            campaignRunner = new CostaCampaignRunner(harbor, transform, effects, session.Campaign,
+                () => session.Online ? session.Narrative : jobs.Account.campaign,
+                stars =>
+                {
+                    if (session.Online)
+                        return;
+                    wantedLevel = Mathf.Max(wantedLevel, stars);
+                    StartPursuit(.45f);
+                },
+                message => ShowWorldNotice(message));
+            worldBeacon = new CostaWorldBeacon(transform);
             onlinePanel.AttachSession(session);
             remotes = new CostaRemoteView(harbor, transform, effects);
         }
@@ -1060,6 +1071,8 @@ namespace CostaLivre
             hud?.Release();
             cityMap?.Release();
             encounter?.Dispose();
+            campaignRunner?.Dispose();
+            worldBeacon?.Dispose();
             atmosphere?.Release();
             venues?.Release();
             livingWorld?.Release();
@@ -1940,6 +1953,7 @@ namespace CostaLivre
                     }
                 }
 
+                StepCampaign(false);
                 UpdateCityJobs(false);
                 if (pursuit)
                     UpdatePursuit();
@@ -2086,7 +2100,8 @@ namespace CostaLivre
                 StartPursuit(0.65f);
             }
 
-            UpdateCityJobs(interaction && !originalInteraction);
+            bool campaignUse = StepCampaign(interaction && !originalInteraction);
+            UpdateCityJobs(interaction && !originalInteraction && !campaignUse);
             if (pursuit)
                 UpdatePursuit();
             AnimatePolice();
@@ -2339,6 +2354,33 @@ namespace CostaLivre
             cargo.SetActive(harborJob);
             cargoPack.SetActive(CurrentBag.Count > 0);
             ResumeRun();
+        }
+
+        private bool StepCampaign(bool use)
+        {
+            if (campaignRunner == null)
+            {
+                worldBeacon?.Set(null);
+                return false;
+            }
+            worldBeacon?.Set(campaignRunner.Objective);
+            worldBeacon?.Update(Time.time);
+            int wanted = session.Online ? session.Local.wantedLevel : wantedLevel;
+            bool consumed = campaignRunner.Step(player.transform.position, car != null, car?.Speed ?? 0,
+                use, deathScreen.BlocksGameplay, wanted, Time.deltaTime);
+            if (campaignRunner.DamageTaken > 0)
+            {
+                Vector3 source = campaignRunner.DamageSource ?? player.transform.position;
+                effects.CombatFeedback(source, campaignRunner.DamageTaken);
+                GestureAt(HarborCharacter.Gesture.Impact, source);
+                impactStrength = Mathf.Clamp01(campaignRunner.DamageTaken / 24f);
+                CameraKick(Mathf.Lerp(.15f, .58f, impactStrength));
+                if (!session.Online)
+                    encounter.TakeDamage(campaignRunner.DamageTaken);
+            }
+            if (campaignRunner.Failed && !session.Online)
+                encounter.RestoreHealth(100);
+            return consumed;
         }
 
         private void UpdateCityJobs(bool takeAction)
@@ -3919,6 +3961,13 @@ namespace CostaLivre
                 DrawChaosRound();
                 return;
             }
+            if (campaignRunner != null && campaignRunner.Failed)
+            {
+                if (hud.DrawMissionResult(L("Mission failed", "Missão falhou"), campaignRunner.Status,
+                        L("Retry", "Tentar de novo"), HarborHud.Danger))
+                    campaignRunner.Retry();
+                return;
+            }
             if (Event.current.type != EventType.Repaint)
                 return;
 
@@ -3974,8 +4023,8 @@ namespace CostaLivre
                 objective = encounter.Active ? encounter.Status : jobs.Current.Title;
             else if (session.TryActivity(out _, out string activity))
                 objective = activity;
-            else if (CurrentBag.Count == 0 && session.Campaign != null && CampaignProgress is { node: not null })
-                objective = session.Campaign.Current(CampaignProgress).Title;
+            else if (CurrentBag.Count == 0 && campaignRunner != null && campaignRunner.Status.Length > 0)
+                objective = campaignRunner.Status;
             else if (CurrentBag.Count > 0)
                 objective = L("Sell loot at a fence", "Venda o saque num receptador");
 
@@ -4038,8 +4087,8 @@ namespace CostaLivre
                 return encounter.Active ? encounter.Location(player.transform.position) : jobs.Current.Point;
             if (session.TryActivity(out Vector3 activity, out _))
                 return activity;
-            if (CurrentBag.Count == 0 && session.Campaign != null && !cityMap.Waypoint.HasValue
-                && CostaCampaign.TryPoint(session.Campaign.Current(CampaignProgress).anchor,out Vector3 campaign))
+            if (CurrentBag.Count == 0 && campaignRunner != null && !cityMap.Waypoint.HasValue
+                && campaignRunner.Objective is Vector3 campaign)
                 return campaign;
             if (CurrentBag.Count == 0 || cityMap.Waypoint.HasValue)
                 return null;
@@ -4125,6 +4174,12 @@ namespace CostaLivre
                 string contractPrompt = encounter.Prompt(player.transform.position, use);
                 if (contractPrompt.Length > 0)
                     return contractPrompt;
+            }
+            if (campaignRunner != null)
+            {
+                string campaignPrompt = campaignRunner.Prompt(player.transform.position, use);
+                if (campaignPrompt.Length > 0)
+                    return campaignPrompt;
             }
             if (IsPolice && remotes.ArrestCandidate(player.transform.position) != null)
                 return L($"{use} Arrest", $"{use} Prender");

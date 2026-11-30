@@ -32,6 +32,12 @@ namespace CostaLivre
         private string wantedText;
         private (int Weapon, int Loaded, int Capacity, bool Reloading, bool Portuguese)? ammoState;
         private string weaponTitle, ammoText;
+        private int lastCash = -1;
+        private int cashAnimAmount;
+        private float cashAnimUntil;
+        private int lastWantedLevel;
+        private float wantedFlashAt;
+        private GUIStyle missionButton;
 
         internal HarborHud(CostaMap map, Scene scene)
         {
@@ -87,7 +93,7 @@ namespace CostaLivre
             {
                 Rect miniRect = new(18, 39 - (1 - mapVisibility) * 8, 152, 112);
                 GUI.color = Fade(color, mapVisibility);
-                map.DrawMini(miniRect, player, heading, destination);
+                map.DrawMini(miniRect, player, heading, destination, wantedLevel);
                 GUI.color = color;
                 Rect clickRect = new(17, 20, 154, 132);
                 if (mapVisibility > 0.3f && ((Event.current.type == EventType.MouseDown && Event.current.button == 0 && clickRect.Contains(Event.current.mousePosition))
@@ -104,6 +110,11 @@ namespace CostaLivre
             float statusY = 18;
             if (wantedLevel > 0)
             {
+                if (wantedLevel != lastWantedLevel)
+                {
+                    lastWantedLevel = wantedLevel;
+                    wantedFlashAt = Time.unscaledTime;
+                }
                 var state = (wantedLevel, Portuguese);
                 if (wantedState != state)
                 {
@@ -111,21 +122,46 @@ namespace CostaLivre
                     wantedText = new string('★', wantedLevel) + new string('☆', CostaSession.MaxWanted - wantedLevel)
                         + L("   WANTED", "   PROCURADO");
                 }
-                Chip(statusX, statusY, wantedText, Danger, statusMaxW);
+                float flash = Mathf.Clamp01(1f - (Time.unscaledTime - wantedFlashAt) / .72f);
+                Chip(statusX, statusY, wantedText, Color.Lerp(Danger, Color.white, flash * .82f), statusMaxW);
                 statusY += 29;
             }
-            if (objective.Length > 0 || timer >= 0)
+            else
+                lastWantedLevel = 0;
+            if (timer >= 0)
+                Chip(statusX, statusY, $"{Mathf.CeilToInt(timer)}s", Paper, statusMaxW);
+
+            if (objective.Length > 0)
             {
-                string status = timer >= 0 ? $"{Mathf.CeilToInt(timer)}s   {objective}" : objective;
-                Chip(statusX, statusY, status, Paper, statusMaxW);
+                float bannerWidth = Mathf.Min(width - 40f, 560f);
+                float bannerY = wantedLevel > 0 ? (touch ? 66 : 54) : (touch ? 34 : 23);
+                CenterChip(width, bannerY, objective, Paper, bannerWidth);
+                Box(new Rect(width * .5f - bannerWidth * .25f, bannerY + 26,
+                    bannerWidth * .5f, 2f),
+                    new Color(0.92f, 0.66f, 0.39f, .75f));
             }
 
             if (cash >= 0)
             {
+                if (lastCash >= 0 && cash != lastCash)
+                {
+                    cashAnimAmount = cash - lastCash;
+                    cashAnimUntil = Time.unscaledTime + 1.55f;
+                }
+                lastCash = cash;
                 float cashY = touch ? height - 38 : height - 54 - meters.StackHeight;
                 Rect cashRect = new(18, cashY, 152, 24);
                 Box(cashRect, Panel);
-                Label(new Rect(26, cashY, 136, 24), $"$ {cash:N0}", small, new Color(0.46f, 0.88f, 0.56f));
+                Label(new Rect(26, cashY, 136, 24), "$ {cash:N0}", small, new Color(0.46f, 0.88f, 0.56f));
+                if (Time.unscaledTime < cashAnimUntil && cashAnimAmount != 0)
+                {
+                    float age = 1f - (cashAnimUntil - Time.unscaledTime) / 1.55f;
+                    string delta = $"{(cashAnimAmount > 0 ? "+" : "-")}${Mathf.Abs(cashAnimAmount):N0}";
+                    Color deltaColor = cashAnimAmount > 0
+                        ? new Color(0.46f, 0.88f, 0.56f, 1f - age * .75f)
+                        : new Color(0.91f, 0.45f, 0.35f, 1f - age * .75f);
+                    Label(new Rect(26, cashY - 18 - age * 10f, 150, 19), delta, small, deltaColor);
+                }
             }
             if (kitVisibility > 0)
             {
@@ -136,7 +172,7 @@ namespace CostaLivre
             if (arsenal.HasFirearm && ((!driving && full) || aiming || arsenal.HitVisible))
             {
                 Vector2 aim = safe.ViewportPoint(.5f, .5f);
-                DrawCrosshair(aim.x, aim.y, arsenal.HitVisible);
+                DrawCrosshair(aim.x, aim.y, arsenal.HitVisible, arsenal.KillVisible);
             }
 
             if (notice.Length > 0)
@@ -254,13 +290,30 @@ namespace CostaLivre
                 arsenal.Loaded == 0 ? HarborBlockout.Amber : Paper);
         }
 
-        private static void DrawCrosshair(float x, float y, bool hit)
+        private static void DrawCrosshair(float x, float y, bool hit, bool kill = false)
         {
-            Color color = hit ? Danger : Paper;
+            Color color = kill ? Danger : hit ? Color.white : Paper;
             Box(new Rect(x - 9, y - 1, 5, 2), color);
             Box(new Rect(x + 4, y - 1, 5, 2), color);
             Box(new Rect(x - 1, y - 9, 2, 5), color);
             Box(new Rect(x - 1, y + 4, 2, 5), color);
+        }
+
+        internal bool DrawMissionResult(string heading, string message, string action, Color accent)
+        {
+            Matrix4x4 old = GUI.matrix;
+            SafeAreaFitter safe = Begin();
+            float width = safe.Width;
+            float height = safe.Height;
+            Box(safe.FullScreenInHud, new Color(0.03f, 0.045f, 0.046f, 0.58f));
+            Rect card = new((width - 470) / 2, (height - 184) / 2, 470, 184);
+            Box(card, Panel);
+            Box(new Rect(card.x, card.y, card.width, 3), accent);
+            Label(new Rect(card.x + 24, card.y + 16, 422, 48), heading, resultTitle, Paper);
+            Label(new Rect(card.x + 24, card.y + 68, 422, 46), message, title, Muted);
+            bool clicked = CostaUi.Button(new Rect(card.x + 24, card.yMax - 54, card.width - 48, 34), action, missionButton);
+            GUI.matrix = old;
+            return clicked;
         }
 
         internal void DrawResult(string heading, string message, string retry, Color accent)
@@ -287,6 +340,7 @@ namespace CostaLivre
                 small = MakeStyle(12, FontStyle.Bold, TextAnchor.MiddleLeft);
                 centered = MakeStyle(12, FontStyle.Bold, TextAnchor.MiddleCenter);
                 resultTitle = MakeStyle(37, FontStyle.Bold, TextAnchor.MiddleLeft);
+                missionButton = MakeStyle(14, FontStyle.Bold, TextAnchor.MiddleCenter);
             }
 
             SafeAreaFitter safe = SafeAreaFitter.Current;

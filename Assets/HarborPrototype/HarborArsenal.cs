@@ -155,6 +155,7 @@ namespace CostaLivre
                 weapons[i].Loaded = loaded[i];
         }
         internal bool HitVisible => Time.time < hitUntil;
+        internal bool KillVisible => Time.time < killUntil;
 
         internal HarborArsenal(HarborBlockout harbor, Transform playerModel, Shader shader, CostaJobs economy)
         {
@@ -364,7 +365,12 @@ namespace CostaLivre
             pellets > 1 && pellet == 0 ? Vector2.zero
                 : UnityEngine.Random.insideUnitCircle * (aiming && pellets == 1 ? spread * 0.35f : spread);
 
-        internal void ShowHit() => hitUntil = Time.time + 0.16f;
+        internal void ShowHit(bool kill = false)
+        {
+            hitUntil = Time.time + 0.16f;
+            if (kill)
+                killUntil = Time.time + 0.28f;
+        }
 
         internal void HideEffects()
         {

@@ -234,8 +234,11 @@ namespace CostaLivre
             return null;
         }
 
-        internal bool Hit(Collider hit, int damage)
+        internal bool Hit(Collider hit, int damage) => Hit(hit, damage, out _);
+
+        internal bool Hit(Collider hit, int damage, out bool kill)
         {
+            kill = false;
             if (!Combat || opponents == null)
                 return false;
             foreach (Opponent opponent in opponents)
@@ -246,6 +249,7 @@ namespace CostaLivre
                 if (opponent.Health <= 0)
                 {
                     opponent.Character.Root.gameObject.SetActive(false);
+                    kill = true;
                     if (--remaining == 0)
                         Complete();
                 }

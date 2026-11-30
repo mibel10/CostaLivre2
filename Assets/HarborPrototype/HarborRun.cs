@@ -2832,9 +2832,16 @@ namespace CostaLivre
             boomDistance = snap || distance < boomDistance ? distance : Mathf.Lerp(boomDistance, distance, recovery);
             followCamera.transform.SetPositionAndRotation(pivot + direction * boomDistance, rotation);
             float speedFov = driving ? Mathf.InverseLerp(2, car.TopSpeed, car.Speed) * 10f + (car.NitroActive ? 4f : 0)
-                : Mathf.InverseLerp(2.6f, 7.3f, groundVelocity.magnitude) * 6.5f;
+                : FootSpeedFov(groundVelocity.magnitude, verticalSpeed, grounded);
             float fov = Mathf.Lerp(DefaultFov + speedFov, arsenal.AimFov, cameraAim);
             followCamera.fieldOfView = snap ? fov : Mathf.Lerp(followCamera.fieldOfView, fov, quick);
+        }
+
+        private static float FootSpeedFov(float planarSpeed, float verticalSpeed, bool grounded)
+        {
+            float sprint = Mathf.InverseLerp(2.6f, 7.3f, planarSpeed) * 6.5f;
+            float fall = grounded ? 0f : Mathf.InverseLerp(6f, 19f, -verticalSpeed) * 8f;
+            return Mathf.Max(sprint, fall);
         }
 
         private float CameraClearance(Vector3 pivot, Vector3 direction, float distance, CostaVehicle cameraVehicle)

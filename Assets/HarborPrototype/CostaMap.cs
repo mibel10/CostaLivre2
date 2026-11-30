@@ -72,10 +72,10 @@ namespace CostaLivre
         private static readonly Vector2 Overview = new(-37f, 361f);
         private static readonly Pin[] Points =
         {
-            new(CostaCity.Hotel, Kind.Robbery, "Grand Hotel", "Grand Hotel"),
-            new(CostaCity.Jeweler, Kind.Robbery, "Áurea Jeweler", "Joalheria Áurea"),
-            new(CostaCity.Museum, Kind.Robbery, "Santa Luz Museum", "Museu de Santa Luz"),
-            new(CostaCity.Electronics, Kind.Robbery, "Electronics store", "Loja de informática"),
+            new(CostaRobberies.Sites[0].Point, Kind.Robbery, "Grand Hotel", "Grand Hotel"),
+            new(CostaRobberies.Sites[2].Point, Kind.Robbery, "Áurea Jeweler", "Joalheria Áurea"),
+            new(CostaRobberies.Sites[1].Point, Kind.Robbery, "Santa Luz Museum", "Museu de Santa Luz"),
+            new(CostaRobberies.Sites[3].Point, Kind.Robbery, "Electronics store", "Loja de informática"),
             new(CostaRobberies.Sites[4].Point, Kind.Robbery, "Praça Café", "Café da Praça"),
             new(CostaRobberies.Sites[5].Point, Kind.Robbery, "North Coast Gas Station", "Posto Costa Norte"),
             new(CostaRobberies.Sites[6].Point, Kind.Robbery, "Central Pharmacy", "Farmácia Central"),

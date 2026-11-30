@@ -268,6 +268,11 @@ namespace CostaLivre
             effects.PlayAt(Cue.Land, player.transform.position + Vector3.up * .2f, Mathf.Lerp(.28f, .68f, landingSeverity));
             haptics.Play(CostaHaptics.Cue.Land, Mathf.Lerp(.22f, .84f, landingSeverity));
             CameraKick(Mathf.Lerp(.075f, .56f, landingSeverity));
+            if (fall > .55f && now >= nextMovementDust)
+            {
+                effects.KickMovementDust(player.transform.position, Vector3.zero, Mathf.Lerp(.28f, .83f, landingSeverity));
+                nextMovementDust = now + .28f;
+            }
             if (session.Online)
                 return;
             int damage = CostaParkour.FallDamage(fall, rolled);

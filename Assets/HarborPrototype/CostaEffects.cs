@@ -94,6 +94,15 @@ namespace CostaLivre
         internal void SlideDust(Vector3 position, Vector3 direction, float strength) =>
             particles.SlideDust(position, direction, strength, Application.isMobilePlatform);
 
+        internal void KickMovementDust(Vector3 feet, Vector3 direction, float strength)
+        {
+            var floor = acousticScene.FloorAt(feet, surfaces, out Vector3 point, out Vector3 normal);
+            if (normal.y < .45f || floor is CostaAcousticScene.Floor.Water or CostaAcousticScene.Floor.Carpet
+                or CostaAcousticScene.Floor.Metal)
+                return;
+            particles.SlideDust(point, direction, strength, Application.isMobilePlatform);
+        }
+
         private void Step(Vector3 foot, float volume, ref int variant)
         {
             const float far = 23f;

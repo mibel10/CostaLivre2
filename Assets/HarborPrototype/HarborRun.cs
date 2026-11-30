@@ -222,6 +222,7 @@ namespace CostaLivre
         private float landing;
         private float landingDuration = 0.14f;
         private float landingSeverity;
+        private float nextMovementDust;
         private float airbornePeak;
         private Vector3 groundVelocity;
         private float wallReaction;
@@ -3046,6 +3047,17 @@ namespace CostaLivre
             }
             if (!wasGrounded && grounded)
                 ResolveParkourLanding(direction, now);
+            else if (grounded && !rolling && !sliding && !crouching && now >= nextMovementDust)
+            {
+                float previousSpeed = previousVelocity.magnitude, currentSpeed = groundVelocity.magnitude;
+                float dustStrength = MovementDustStrength(previousSpeed, currentSpeed, running, turnAngle, brakeWeight, step);
+                if (dustStrength > 0f)
+                {
+                    effects.KickMovementDust(player.transform.position,
+                        (currentSpeed > previousSpeed ? groundVelocity : previousVelocity).normalized, dustStrength);
+                    nextMovementDust = now + .40f;
+                }
+            }
             if ((hit & CollisionFlags.Sides) != 0 && velocity.sqrMagnitude > 8 &&
                 Vector3.Dot(actualVelocity, velocity.normalized) < velocity.magnitude * 0.52f)
             {
@@ -3128,6 +3140,18 @@ namespace CostaLivre
                     / HarborCharacter.GestureDuration(gesture), gestureTarget, impactStrength);
         }
 
+        internal static float MovementDustStrength(float previousSpeed, float speed, bool running,
+            float turnAngle, float braking, float dt)
+        {
+            const float dustSpeed = 4.6f;
+            if (running && previousSpeed < dustSpeed && speed >= dustSpeed)
+                return .38f;
+            float deceleration = (previousSpeed - speed) / Mathf.Max(.001f, dt);
+            if (previousSpeed < dustSpeed || braking < .65f || deceleration < 13f && Mathf.Abs(turnAngle) < 75f)
+                return 0f;
+            return Mathf.Lerp(.30f, .80f, Mathf.InverseLerp(dustSpeed, 9f, previousSpeed));
+        }
+
         private float GroundAcceleration(bool onGround, bool braking, bool aiming, bool crouched, float speedRatio)
         {
             if (!onGround)
@@ -3165,6 +3189,7 @@ namespace CostaLivre
             reverseCameraBlend = vehicleLookUntil = 0;
             vehicleBraking = false;
             landing = landingSeverity = wallReaction = cameraImpulse = gestureEnds = 0;
+            nextMovementDust = 0f;
         }
 
         private bool CanStand()

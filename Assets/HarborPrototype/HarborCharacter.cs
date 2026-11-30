@@ -44,7 +44,7 @@ namespace CostaLivre
 
         internal readonly Transform Root;
         private readonly GameObject mesh;
-        private readonly Renderer skin;
+        private readonly SkinnedMeshRenderer[] skinRenderers;
         private readonly AnimationClip[] clips;
         private readonly AnimationClipPlayable[] tracks;
         private readonly PlayableGraph graph;
@@ -117,7 +117,7 @@ namespace CostaLivre
             breathOffset = (Root.GetInstanceID() & 255) * 0.03f;
             mesh = UnityEngine.Object.Instantiate(art.Model, Root);
             mesh.name = "Walker rig";
-            skin = mesh.GetComponentInChildren<SkinnedMeshRenderer>();
+            skinRenderers = mesh.GetComponentsInChildren<SkinnedMeshRenderer>(includeInactive: true);
             Animator animator = mesh.GetComponent<Animator>();
             if (animator == null)
                 animator = mesh.AddComponent<Animator>();
@@ -144,8 +144,12 @@ namespace CostaLivre
             }
             mixer.SetInputWeight(0, 1);
             graph.Play();
-            foreach (Renderer renderer in mesh.GetComponentsInChildren<Renderer>())
-                renderer.sharedMaterial = material;
+            foreach (Renderer renderer in mesh.GetComponentsInChildren<Renderer>(includeInactive: true))
+            {
+                Material[] materials = renderer.sharedMaterials;
+                Array.Fill(materials, material);
+                renderer.sharedMaterials = materials;
+            }
 
             Transform[] bones = mesh.GetComponentsInChildren<Transform>();
             Transform foot = Find(bones, "foot_L");
@@ -562,36 +566,31 @@ namespace CostaLivre
 
         private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
         private static readonly int MainTex = Shader.PropertyToID("_MainTex");
-        private static readonly int Smoothness = Shader.PropertyToID("_Smoothness");
-        private Material skinMaterial;
         private MaterialPropertyBlock skinProperties;
 
         internal void WearTexture(Texture2D texture)
         {
-            if (skin == null || texture == null)
+            if (texture == null)
                 return;
-            if (skinMaterial == null && skin.sharedMaterial != null)
-            {
-                skinMaterial = new Material(skin.sharedMaterial)
-                {
-                    name = skin.sharedMaterial.name + " (Instance)"
-                };
-                skin.sharedMaterial = skinMaterial;
-            }
-            if (skinMaterial != null)
-            {
-                if (skinMaterial.HasProperty(BaseMap))
-                    skinMaterial.SetTexture(BaseMap, texture);
-                if (skinMaterial.HasProperty(MainTex))
-                    skinMaterial.SetTexture(MainTex, texture);
-                skinMaterial.mainTexture = texture;
-                if (skinMaterial.HasProperty(Smoothness))
-                    skinMaterial.SetFloat(Smoothness, 1f);
-            }
+
             skinProperties ??= new MaterialPropertyBlock();
-            skin.GetPropertyBlock(skinProperties);
-            skinProperties.Clear();
-            skin.SetPropertyBlock(skinProperties);
+            foreach (SkinnedMeshRenderer renderer in skinRenderers)
+            {
+                Material[] materials = renderer.sharedMaterials;
+                for (int slot = 0; slot < materials.Length; slot++)
+                {
+                    Material material = materials[slot];
+                    if (material == null || (!material.HasProperty(BaseMap) && !material.HasProperty(MainTex)))
+                        continue;
+
+                    renderer.GetPropertyBlock(skinProperties, slot);
+                    if (material.HasProperty(BaseMap))
+                        skinProperties.SetTexture(BaseMap, texture);
+                    if (material.HasProperty(MainTex))
+                        skinProperties.SetTexture(MainTex, texture);
+                    renderer.SetPropertyBlock(skinProperties, slot);
+                }
+            }
         }
 
         internal void CrouchPose()

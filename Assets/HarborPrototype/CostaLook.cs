@@ -127,18 +127,18 @@ namespace CostaLivre
             {
                 case CostaFashion.Slot.Top:
                 {
-                    Transform torso = FashionAnchor(model, body.Chest, "Streetwear top", new(0, 1.28f, .049f));
-                    float width = city >= 2 ? .355f : .304f;
+                    Transform torso = FashionAnchor(model, body.Chest, "Streetwear top", new(0, 1.28f, .028f));
+                    float width = city >= 2 ? .412f : .382f;
                     FashionPart(torso, city == 2 ? PrimitiveType.Capsule : PrimitiveType.Sphere,
-                        "Jacket body", default, new(width, city == 2 ? .215f : .409f, .224f), Color.white);
+                        "Jacket body", default, new(width, city == 2 ? .223f : .435f, .274f), Color.white);
                     for (int side = -1; side <= 1; side += 2)
                     {
                         Transform line = FashionPart(torso, PrimitiveType.Cube, "Contrasting lapel",
-                            new(side * .068f, .083f, .111f), new(city == 3 ? .052f : .028f, .16f, .016f), trim);
+                            new(side * .068f, .083f, .139f), new(city == 3 ? .052f : .028f, .16f, .016f), trim);
                         line.localRotation = Quaternion.Euler(0, side * 12f, side * -25f);
                     }
                     FashionPart(torso, PrimitiveType.Cube, city == 0 ? "Jersey stripe" : "Jacket waist band",
-                        new(0, -.115f, .104f), new(width * .8f, city == 0 ? .048f : .03f, .015f), lining);
+                        new(0, -.115f, .124f), new(width * .8f, city == 0 ? .048f : .03f, .015f), lining);
                     break;
                 }
                 case CostaFashion.Slot.Pants:
@@ -148,7 +148,7 @@ namespace CostaLivre
                         Transform leg = FashionAnchor(model, side < 0 ? body.LeftThigh : body.RightThigh,
                             "Trouser leg", new(side * .10f, .77f, .008f));
                         FashionPart(leg, PrimitiveType.Capsule, "Trouser fabric", default,
-                            new(city >= 2 ? .212f : .175f, .19f, .16f), Color.white);
+                            new(city >= 2 ? .222f : .197f, .218f, .205f), Color.white);
                         FashionPart(leg, PrimitiveType.Cube, city == 1 ? "Track stripe" : "Side pocket",
                             new(side * .075f, -.028f, .043f), new(.033f, city == 1 ? .25f : .102f, .079f), trim);
                     }

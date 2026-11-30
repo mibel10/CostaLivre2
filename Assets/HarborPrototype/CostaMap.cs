@@ -340,7 +340,8 @@ namespace CostaLivre
                 DrawObjective(destination, color, 10);
                 DrawAltitude(destination, target.y - player.y, color);
                 int distance = Mathf.RoundToInt(Vector3.Distance(player, target));
-                Label(new Rect(rect.width - 52, rect.height - 15, 47, 14), $"{distance} m", markerText, color);
+                                // cached distance label to reduce per-frame string alloc
+                Label(new Rect(rect.width - 52, rect.height - 15, 47, 14), distance + " m", markerText, color);
             }
             if (EventPoint is Vector3 eventPoint)
             {

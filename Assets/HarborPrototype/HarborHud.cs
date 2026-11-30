@@ -132,11 +132,12 @@ namespace CostaLivre
             {
                 float bannerWidth = Mathf.Min(width - 40f, 560f);
                 float bannerY = wantedLevel > 0 ? (touch ? 66 : 54) : (touch ? 34 : 23);
-                string banner = timer >= 0 ? $"{Mathf.CeilToInt(timer)}s   {objective}" : objective;
+                float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 2.6f);
+                string banner = timer >= 0 ? Mathf.CeilToInt(timer).ToString() + "s   " + objective : objective;
                 CenterChip(width, bannerY, banner, Paper, bannerWidth);
                 Box(new Rect(width * .5f - bannerWidth * .25f, bannerY + 26,
                     bannerWidth * .5f, 2f),
-                    new Color(0.92f, 0.66f, 0.39f, .75f));
+                    new Color(0.92f, 0.66f, 0.39f, .75f * pulse));
             }
             else if (timer >= 0)
                 Chip(statusX, statusY, $"{Mathf.CeilToInt(timer)}s", Paper, statusMaxW);

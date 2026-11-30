@@ -64,14 +64,19 @@ namespace CostaLivre
             return false;
         }
 
-        internal static string RegionName(Vector3 position)
+        internal static int RegionAt(Vector3 position)
         {
             Vector2 point = new(position.x, position.z);
-            foreach (District district in Districts)
-                if (district.Area.Contains(point))
-                    return district.Name;
-            return position.z >= HighwayStart ? CostaText.L("COASTAL HIGHWAY", "RODOVIA COSTEIRA") : "SANTA LUZ";
+            for (int i = 0; i < Districts.Length; i++)
+                if (Districts[i].Area.Contains(point))
+                    return i;
+            return position.z >= HighwayStart ? Districts.Length : Districts.Length + 1;
         }
+
+        internal static string RegionName(Vector3 position) => RegionName(RegionAt(position));
+
+        internal static string RegionName(int region) => region < Districts.Length ? Districts[region].Name :
+            region == Districts.Length ? CostaText.L("COASTAL HIGHWAY", "RODOVIA COSTEIRA") : "SANTA LUZ";
 
         private static readonly Color Pavement = new(0.84f, 0.79f, 0.70f);
         private static readonly Color Stone = new(0.91f, 0.86f, 0.76f);

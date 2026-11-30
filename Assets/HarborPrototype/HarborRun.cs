@@ -2486,6 +2486,11 @@ namespace CostaLivre
             menu.UpdateFocus(closeShot, closeShot ? playerBody.Head.position : Vector3.zero);
             if (!worldReady)
                 return;
+            if (inMenu || closeShot || deathScreen.BlocksGameplay || football != null)
+                transitions.ResetDiscovery(player.transform.position);
+            else if (!quiet && !session.UsesChaosRounds && minigames?.BlocksWorld != true &&
+                (!session.Online || session.Local.playing) && transitions.ObserveRegion(player.transform.position))
+                effects.Play(Cue.Discovery, .34f);
             foreach (CostaVehicle vehicle in cars)
                 vehicle.CloseIdleDoors();
             bool driving = !inMenu && overlay == FieldOverlay.None && !pausedForFocus && !vehicleMotion.Active && !deathScreen.BlocksGameplay
@@ -3554,6 +3559,7 @@ namespace CostaLivre
             {
                 DrawOnlineChat();
                 DrawFootballInvitation();
+                transitions.DrawDiscovery();
                 transitions.Draw();
                 deathScreen.Draw();
             }

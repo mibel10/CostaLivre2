@@ -10,6 +10,98 @@ namespace CostaLivre
         private string title = "";
         private GUIStyle heading;
 
+        private const float DiscoveryDuration = 3.1f;
+        private int region = -1, candidateRegion = -1, discoveryRegion = -1;
+        private float candidateSince, discoverySince;
+        private GUIStyle discoveryHeading;
+        private readonly GUIContent glyph = new();
+        private static readonly string[] Glyphs = BuildGlyphs();
+
+        internal void ResetDiscovery(Vector3 position)
+        {
+            region = candidateRegion = CostaCity.RegionAt(position);
+            discoveryRegion = -1;
+        }
+
+        internal bool ObserveRegion(Vector3 position)
+        {
+            int next = CostaCity.RegionAt(position);
+            float now = Time.time;
+            if (region < 0)
+            {
+                ResetDiscovery(position);
+                return false;
+            }
+            if (next != candidateRegion)
+            {
+                candidateRegion = next;
+                candidateSince = now;
+            }
+            if (candidateRegion == region || now - candidateSince < .7f)
+                return false;
+
+            region = discoveryRegion = candidateRegion;
+            discoverySince = Time.time;
+            return true;
+        }
+
+        internal void DrawDiscovery()
+        {
+            if (discoveryRegion < 0 || Event.current.type != EventType.Repaint)
+                return;
+
+            float t = (Time.time - discoverySince) / DiscoveryDuration;
+            if (t >= 1f)
+                return;
+            Rect safe = Screen.safeArea;
+            float appear = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t * 5.5f));
+            float alpha = appear * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.64f, 1f, t)));
+            discoveryHeading ??= new GUIStyle(GUI.skin.label)
+                { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold };
+            string name = CostaCity.RegionName(discoveryRegion);
+            float sizeLimit = safe.width / (name.Length * 1.02f);
+            discoveryHeading.fontSize = Mathf.Max(10, Mathf.FloorToInt(Mathf.Min(safe.height * .043f, sizeLimit, 50f)));
+            float gap = Mathf.Lerp(.26f, .08f, appear) * discoveryHeading.fontSize;
+            float width = (name.Length - 1) * gap;
+            System.Span<float> advances = stackalloc float[name.Length];
+            for (int i = 0; i < name.Length; i++)
+            {
+                glyph.text = name[i] < Glyphs.Length ? Glyphs[name[i]] : name[i].ToString();
+                width += advances[i] = discoveryHeading.CalcSize(glyph).x;
+            }
+
+            float x = safe.center.x - width * .5f;
+            float y = Screen.height - safe.yMax + safe.height * .215f + (1f - appear) * 11f;
+            float height = discoveryHeading.fontSize * 1.62f;
+            Color previous = GUI.color;
+            GUI.color = new Color(.012f, .022f, .03f, alpha * .83f);
+            for (int i = 0; i < name.Length; i++)
+            {
+                glyph.text = name[i] < Glyphs.Length ? Glyphs[name[i]] : name[i].ToString();
+                GUI.Label(new Rect(x + 1f, y + 2f, advances[i] + 2f, height), glyph, discoveryHeading);
+                x += advances[i] + gap;
+            }
+            x = safe.center.x - width * .5f;
+            GUI.color = new Color(1f, .93f, .81f, alpha);
+            for (int i = 0; i < name.Length; i++)
+            {
+                glyph.text = name[i] < Glyphs.Length ? Glyphs[name[i]] : name[i].ToString();
+                GUI.Label(new Rect(x, y, advances[i] + 2f, height), glyph, discoveryHeading);
+                x += advances[i] + gap;
+            }
+            GUI.DrawTexture(new Rect(safe.center.x - 27f, y + height, 54f, 1.5f), Texture2D.whiteTexture);
+            GUI.color = previous;
+        }
+
+        private static string[] BuildGlyphs()
+        {
+            // The region titles authored in CostaCity use ASCII.
+            var letters = new string[128];
+            for (int i = 0; i < letters.Length; i++)
+                letters[i] = ((char)i).ToString();
+            return letters;
+        }
+
         internal void Begin(string caption, float duration, float opacity)
         {
             began = Time.unscaledTime;

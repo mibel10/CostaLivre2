@@ -9,7 +9,7 @@ namespace CostaLivre
             Jump = 3, Land, Roll, Lock, DoorOpen, DoorShut, Mount, Brake,
             Equip, PanelOpen, PanelClose, Loot, Sale, Purchase, Alert, Cuffs, Reward, CarEngine, BikeEngine,
             Concrete, MetalHit, Wood, Glass, Earth, Blast, Incoming, Hurt, ReloadOut, ReloadIn, ReloadDone, LiftChime,
-            Wasted
+            Wasted, Discovery
         }
 
         internal struct Footfalls
@@ -44,7 +44,7 @@ namespace CostaLivre
         }
 
         private const int Rate = 22050;
-        private readonly AudioClip[] bank = new AudioClip[(int)Cue.Wasted + 1];
+        private readonly AudioClip[] bank = new AudioClip[(int)Cue.Discovery + 1];
         private readonly AudioSource feedback;
         private readonly CostaSpatialAudio spatialAudio;
         private readonly CostaAcousticScene acousticScene;
@@ -73,6 +73,7 @@ namespace CostaLivre
             engine = spatialAudio.LoopVoice("Local vehicle engine");
             particles = new CostaImpactParticles(parent);
             CostaNpcReactions.BindEffects(this, particles);
+            Get(Cue.Discovery);
         }
 
         internal CostaSpatialAudio WorldAudio => spatialAudio;
@@ -272,6 +273,7 @@ namespace CostaLivre
                 Cue.MetalHit or Cue.Glass or Cue.Incoming => 0.30f,
                 Cue.Blast => 0.70f,
                 Cue.Wasted => 1.55f,
+                Cue.Discovery => 1.24f,
                 Cue.ReloadOut or Cue.ReloadIn or Cue.ReloadDone => .13f,
                 _ => 1f
             };
@@ -330,6 +332,9 @@ namespace CostaLivre
                     Cue.Purchase => Tone(time, 660) + Tone(time - 0.072f, 910),
                     Cue.Alert => Tone(time, 246) + Tone(time - 0.09f, 320) + Tone(time - 0.22f, 272),
                     Cue.Cuffs => Metal(time, high, 1130) + 0.6f * Metal(time - 0.09f, high, 880),
+                    Cue.Discovery => (0.29f * Wave(time, 196f) + .16f * Wave(time, 293.7f)) *
+                        Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(time * 6f)) * Fade(time, 2.8f)
+                        + .22f * Tone(time - .19f, 392f) + .13f * Tone(time - .34f, 587.3f),
                     Cue.Wasted => (0.72f * Wave(time, Mathf.Lerp(58f, 29f, Mathf.Clamp01(time * 0.75f)))
                         + 0.34f * Wave(time, Mathf.Lerp(116f, 54f, Mathf.Clamp01(time * 0.65f)))
                         + 0.42f * low) * Fade(time, 2.2f)

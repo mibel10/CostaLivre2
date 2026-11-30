@@ -3368,7 +3368,9 @@ namespace CostaLivre
         {
             if (campaignRunner == null || arsenal.Slot < 0)
                 return;
-            (float range, _, int damage, _, _, _, _) = HarborArsenal.ShotRules(arsenal.Slot);
+            var rules = HarborArsenal.ShotRules(arsenal.Slot);
+            float range = rules.range;
+            int damage = rules.damage;
             Ray view = followCamera.ViewportPointToRay(new Vector3(.5f, .5f, 0));
             Vector3 aimPoint = Physics.Raycast(view, out RaycastHit aimHit, range,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide)

@@ -22,6 +22,7 @@ Escopo de validação: Unity 6000.3.29f1, Xbox via UWP, Android e iOS. Trabalho 
 | `29cd064` | Polimento 1. Passos, impactos, pousos, explosões e cliques aceitos nos menus variam discretamente em pitch e volume. Os cliques usam três vozes reutilizáveis. | Um teste na Unity verificou 256 amostras dentro das faixas e o uso das vozes de UI. Repita passos, impactos e cliques em sequências para avaliar a mixagem na cena completa. |
 | `aed8291` | Polimento 16. O HUD exibe um arco que acompanha o rumo da origem do dano fora do quadro. A intensidade diminui após o impacto. | A Unity verificou os ângulos de impactos à esquerda, à direita e atrás com a câmera inclinada, além da supressão do arco para fontes em quadro ou sem posição útil. A aparência do arco e a reprodução em partida completa seguem pendentes. |
 | `532297b` | Polimento 3. Explosões de veículos e arrombamentos produzem tremor que cai com a distância. Dano em contrato solo e pousos usam a força do impacto. O ajuste de intensidade continua no menu. | A Unity verificou o pico em explosão próxima, a queda a 18 m, a ausência de impulso a 33 m e o descarte de impulsos ao reiniciar o combate. Compare as ocorrências na cena completa com intensidade em 0% e 100%. |
+| `f9b73a1` | Correção no polimento 6. O debounce mantém a janela individual de cada botão ao alternar entre ações. | A Unity confirmou que, ao pressionar A, B e A dentro de 180 ms, o segundo A é bloqueado e B continua disponível. Após a janela, A pode ser aceito de novo. Repita em opções com ações próximas na tela. |
 
 ## Auditoria inicial
 

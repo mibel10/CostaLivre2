@@ -179,9 +179,30 @@ namespace CostaLivre
             };
             mapBase.SetPixels32(pixels);
             mapBase.Apply(false, true);
+
+            pinTexture = BuildPinTexture(false);
+            ringTexture = BuildPinTexture(true);
+            arrowTexture = BuildArrowTexture();
+            objectiveTexture = BuildObjectiveTexture();
+            Shader minimapShader = Resources.Load<Shader>("Harbor/CostaMinimap");
+            if (minimapShader != null)
+            {
+                minimapMaterial = new Material(minimapShader) { name = "Costa minimap material" };
+                minimapMaterial.mainTexture = mapBase;
+                minimapMaterial.SetColor("_WaterColor", Water);
+            }
         }
 
-        internal void Release() => Object.Destroy(mapBase);
+        internal void Release()
+        {
+            Object.Destroy(mapBase);
+            Object.Destroy(pinTexture);
+            Object.Destroy(ringTexture);
+            Object.Destroy(arrowTexture);
+            Object.Destroy(objectiveTexture);
+            if (minimapMaterial != null)
+                Object.Destroy(minimapMaterial);
+        }
 
         internal void CheckWaypoint(Vector3 position)
         {
@@ -265,28 +286,40 @@ namespace CostaLivre
             inks[index] = ink;
         }
 
-        internal void DrawMini(Rect rect, Vector3 player, float heading, Vector3? objective)
+        internal void DrawMini(Rect rect, Vector3 player, float heading, Vector3? objective, int wantedLevel = 0)
         {
             if (Event.current.type != EventType.Repaint)
                 return;
             EnsureStyles();
-            Fill(new Rect(rect.x - 1, rect.y - 19, rect.width + 2, rect.height + 20), Frame);
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6.2f);
+            Color frame = wantedLevel > 0
+                ? Color.Lerp(Frame, new Color(0.72f, 0.16f, 0.14f, 1f), 0.38f + pulse * 0.42f)
+                : Frame;
+            Fill(new Rect(rect.x - 1, rect.y - 19, rect.width + 2, rect.height + 20), frame);
+            Fill(new Rect(rect.x - 1, rect.y - 19, rect.width + 2, 2), wantedLevel > 0
+                ? Color.Lerp(AlarmColor, Color.white, pulse * 0.35f) : Accent);
             Label(new Rect(rect.x + 5, rect.y - 18, rect.width - 10, 17), CostaCity.RegionName(player), markerText, Text);
+
             GUI.BeginGroup(rect);
             Vector2 size = rect.size;
             Vector2 center = size * .5f;
-            var projection = new Projection(new Vector2(player.x, player.z), size, Mathf.Min(size.x, size.y) / 82f);
-            Fill(new Rect(Vector2.zero, size), Water);
-            GUI.DrawTexture(projection.Area(MapBounds), mapBase);
-            DrawTerritories(projection);
+            float radians = heading * Mathf.Deg2Rad;
+            float sine = Mathf.Sin(radians);
+            float cosine = Mathf.Cos(radians);
+            float scale = Mathf.Min(size.x, size.y) / 82f;
+            var projection = new Projection(new Vector2(player.x, player.z), size, scale);
+            DrawMiniatureMap(size, player, scale, cosine, sine);
+
+            DrawTerritories(projection, center, sine, cosine);
+
             Vector3? goal = Waypoint ?? objective;
             if (goal is Vector3 location)
-                DrawRoute(player, location, projection, Waypoint.HasValue ? Route : Accent);
+                DrawRoute(player, location, projection, Waypoint.HasValue ? Route : Accent, size, center, sine, cosine);
 
             for (int i = 0; i < Points.Length; i++)
             {
                 Pin pin = Points[i];
-                Vector2 point = projection.Point(pin.Position);
+                Vector2 point = Rotated(projection.Point(pin.Position), center, sine, cosine);
                 if (Inside(point, size, 7))
                 {
                     PinDot(point, ColorFor(pin.Type), pin.Type == Kind.Shop ? 7 : 5);
@@ -295,57 +328,103 @@ namespace CostaLivre
             }
             if (goal is Vector3 target)
             {
-                Vector2 destination = Constrain(projection.Point(target), size, 9);
+                Vector2 destination = Constrain(Rotated(projection.Point(target), center, sine, cosine), size, 9);
                 Color color = Waypoint.HasValue ? Route : Accent;
-                PinDot(destination, color, 8);
+                DrawObjective(destination, color, 10);
                 DrawAltitude(destination, target.y - player.y, color);
+                int distance = Mathf.RoundToInt(Vector3.Distance(player, target));
+                Label(new Rect(rect.width - 52, rect.height - 15, 47, 14), $"{distance} m", markerText, color);
             }
             if (EventPoint is Vector3 eventPoint)
             {
-                Vector2 mark = projection.Point(eventPoint);
+                Vector2 mark = Rotated(projection.Point(eventPoint), center, sine, cosine);
                 PinDot(Constrain(mark, size, 10), EventColor, 10);
             }
             if (PoliceSearchCenter is Vector3 searchCenter)
             {
-                Vector2 searchPt = projection.Point(searchCenter);
-                PinDot(Constrain(searchPt, size, 10), new Color(0.28f, 0.56f, 0.98f, 0.45f), 22);
+                Vector2 searchPt = Rotated(projection.Point(searchCenter), center, sine, cosine);
+                PinDot(Constrain(searchPt, size, 11), new Color(0.28f, 0.56f, 0.98f, 0.45f), 24, ring: true);
             }
             for (int i = 0; Alarms != null && i < Mathf.Min(Alarms.Length, CostaRobberies.Sites.Length); i++)
             {
                 if (!Alarms[i])
                     continue;
-                Vector2 alarm = projection.Point(CostaRobberies.Sites[i].Point);
+                Vector2 alarm = Rotated(projection.Point(CostaRobberies.Sites[i].Point), center, sine, cosine);
                 DrawAlarm(Constrain(alarm, size, 10));
             }
-            Vector2 north = new(center.x, 9);
-            Label(new Rect(north.x - 5, north.y - 8, 14, 16), "N", markerText, Text);
-            PlayerArrow(center, heading);
+
+            Vector2 northDirection = Rotated(new Vector2(0, -1), Vector2.zero, sine, cosine);
+            Vector2 north = center + northDirection * (Mathf.Min(size.x, size.y) * .5f - 10f);
+            Label(new Rect(north.x - 6, north.y - 8, 14, 16), "N", markerText, Text);
+            PlayerArrow(center, 0f);
             GUI.EndGroup();
         }
 
-        private void DrawTerritories(Projection projection)
+        private void DrawMiniatureMap(Vector2 size, Vector3 player, float scale, float cosine, float sine)
+        {
+            if (Event.current.type != EventType.Repaint)
+                return;
+            if (minimapMaterial != null && mapBase != null)
+            {
+                minimapMaterial.mainTexture = mapBase;
+                minimapMaterial.SetVector("_PlayerUV", new Vector4(
+                    (player.x - MapBounds.xMin) / MapBounds.width,
+                    (player.z - MapBounds.yMin) / MapBounds.height, 0, 0));
+                minimapMaterial.SetVector("_CosSin", new Vector4(cosine, sine, 0, 0));
+                minimapMaterial.SetFloat("_Zoom", size.y / Mathf.Max(0.001f, scale * MapBounds.height));
+                minimapMaterial.SetFloat("_Aspect", size.x * MapBounds.height /
+                    Mathf.Max(0.001f, size.y * MapBounds.width));
+                minimapMaterial.SetFloat("_Radius", 0.16f);
+                minimapMaterial.SetColor("_WaterColor", Water);
+                Graphics.DrawTexture(new Rect(Vector2.zero, size), mapBase, minimapMaterial);
+                return;
+            }
+            Fill(new Rect(Vector2.zero, size), Water);
+            var fallback = new Projection(new Vector2(player.x, player.z), size, scale);
+            GUI.DrawTexture(fallback.Area(MapBounds), mapBase);
+        }
+
+        private void DrawTerritories(Projection projection) => DrawTerritories(projection, default, 0f, 1f);
+
+        private void DrawTerritories(Projection projection, Vector2 center, float sine, float cosine)
         {
             if (Territories == null || Event.current.type != EventType.Repaint)
                 return;
             int contested = Territories.ContestedZone;
             float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7f);
             var zones = Territories.Zones;
+            bool rotated = Mathf.Abs(sine) > 0.0001f || Mathf.Abs(cosine - 1f) > 0.0001f;
             for (int i = 0; i < zones.Length; i++)
             {
                 Rect r = projection.Area(zones[i].Bounds);
-                Color fill = CostaTerritorySystem.FactionMapColor(zones[i].Owner);
-                if (i == contested)
-                    fill = Color.Lerp(fill, new Color(0.98f, 0.20f, 0.18f, 0.48f), pulse);
-                Fill(r, fill);
-                Color border = i == contested
-                    ? Color.Lerp(Color.white, AlarmColor, pulse)
-                    : CostaTerritorySystem.FactionSolidColor(zones[i].Owner);
-                border.a = i == contested ? 0.95f : 0.55f;
-                Fill(new Rect(r.x, r.y, r.width, 1.5f), border);
-                Fill(new Rect(r.x, r.yMax - 1.5f, r.width, 1.5f), border);
-                Fill(new Rect(r.x, r.y, 1.5f, r.height), border);
-                Fill(new Rect(r.xMax - 1.5f, r.y, 1.5f, r.height), border);
+                if (rotated)
+                {
+                    Vector2 pivot = Rotated(r.center, center, sine, cosine);
+                    Matrix4x4 matrix = GUI.matrix;
+                    GUIUtility.RotateAroundPivot(Mathf.Atan2(sine, cosine) * Mathf.Rad2Deg, pivot);
+                    r = new Rect(pivot.x - r.width * .5f, pivot.y - r.height * .5f, r.width, r.height);
+                    DrawTerritory(r, zones[i], i == contested, pulse);
+                    GUI.matrix = matrix;
+                }
+                else
+                    DrawTerritory(r, zones[i], i == contested, pulse);
             }
+        }
+
+        private static void DrawTerritory(Rect r, CostaTerritorySystem.Zone zone, bool contested, float pulse)
+        {
+            Color fill = CostaTerritorySystem.FactionMapColor(zone.Owner);
+            if (contested)
+                fill = Color.Lerp(fill, new Color(0.98f, 0.20f, 0.18f, 0.48f), pulse);
+            Fill(r, fill);
+            Color border = contested
+                ? Color.Lerp(Color.white, AlarmColor, pulse)
+                : CostaTerritorySystem.FactionSolidColor(zone.Owner);
+            border.a = contested ? 0.95f : 0.55f;
+            Fill(new Rect(r.x, r.y, r.width, 1.5f), border);
+            Fill(new Rect(r.x, r.yMax - 1.5f, r.width, 1.5f), border);
+            Fill(new Rect(r.x, r.y, 1.5f, r.height), border);
+            Fill(new Rect(r.xMax - 1.5f, r.y, 1.5f, r.height), border);
         }
 
         private void DrawAlarm(Vector2 position)
@@ -456,7 +535,7 @@ namespace CostaLivre
                 PinDot(projection.Point(tracked), Accent, 9);
             if (Waypoint is Vector3 pinned)
             {
-                DrawRoute(player, pinned, projection, Route);
+                DrawRoute(player, pinned, projection, Route, size, size * .5f, 0f, 1f);
                 PinDot(projection.Point(pinned), Route, 11);
             }
             for (int i = 0; i < Points.Length; i++)
@@ -599,7 +678,8 @@ namespace CostaLivre
             }
         }
 
-        private void DrawRoute(Vector3 from, Vector3 to, Projection projection, Color color)
+        private void DrawRoute(Vector3 from, Vector3 to, Projection projection, Color color,
+            Vector2 size, Vector2 center, float sine, float cosine)
         {
             if (Event.current.type != EventType.Repaint)
                 return;
@@ -617,13 +697,45 @@ namespace CostaLivre
                     path.status == NavMeshPathStatus.PathComplete)
                     routeCount = path.GetCornersNonAlloc(route);
             }
+            Rect clip = new(2f, 2f, Mathf.Max(1f, size.x - 4f), Mathf.Max(1f, size.y - 4f));
             for (int i = 1; i < routeCount; i++)
             {
-                Vector2 start = projection.Point(route[i - 1]);
-                Vector2 end = projection.Point(route[i]);
+                Vector2 start = Rotated(projection.Point(route[i - 1]), center, sine, cosine);
+                Vector2 end = Rotated(projection.Point(route[i]), center, sine, cosine);
+                if (!ClipSegment(clip, ref start, ref end))
+                    continue;
                 RoadLine(start, end, 5, new Color(.05f,.12f,.15f,.9f));
                 RoadLine(start, end, 2.6f, color);
             }
+        }
+
+        private static bool ClipSegment(Rect bounds, ref Vector2 from, ref Vector2 to)
+        {
+            // Liang-Barsky: mantém a rota inteiramente dentro da moldura do minimapa.
+            Vector2 delta = to - from;
+            float t0 = 0f, t1 = 1f;
+            float[] p = { -delta.x, delta.x, -delta.y, delta.y };
+            float[] q = { from.x - bounds.xMin, bounds.xMax - from.x, from.y - bounds.yMin, bounds.yMax - from.y };
+            for (int i = 0; i < 4; i++)
+            {
+                if (Mathf.Abs(p[i]) < 0.00001f)
+                {
+                    if (q[i] < 0f)
+                        return false;
+                    continue;
+                }
+                float r = q[i] / p[i];
+                if (p[i] < 0f)
+                    t0 = Mathf.Max(t0, r);
+                else
+                    t1 = Mathf.Min(t1, r);
+                if (t0 > t1)
+                    return false;
+            }
+            Vector2 original = from;
+            from = original + delta * t0;
+            to = original + delta * t1;
+            return true;
         }
 
         private static void RoadLine(Vector2 from, Vector2 to, float width, Color color)
@@ -633,8 +745,8 @@ namespace CostaLivre
                 return;
             Matrix4x4 matrix = GUI.matrix;
             float angle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
-            GUI.matrix = matrix * Matrix4x4.TRS(from, Quaternion.Euler(0f, 0f, angle), Vector3.one);
-            Fill(new Rect(0f, -width * .5f, delta.magnitude + .35f, width), color);
+            GUIUtility.RotateAroundPivot(angle, from);
+            Fill(new Rect(from.x, from.y - width * .5f, delta.magnitude + .35f, width), color);
             GUI.matrix = matrix;
         }
 
@@ -675,35 +787,130 @@ namespace CostaLivre
             }
         }
 
-        private static void PinDot(Vector2 position, Color color, float size)
+        private void PinDot(Vector2 position, Color color, float size, bool ring = false)
         {
-            int radius = Mathf.RoundToInt(size * 0.5f);
-            for (int row = -radius; row <= radius; row++)
-            {
-                int length = (radius - Mathf.Abs(row)) * 2 + 1;
-                Fill(new Rect(Mathf.Round(position.x) - length / 2f, Mathf.Round(position.y) + row, length, 1), color);
-            }
+            Texture2D texture = ring ? ringTexture : pinTexture;
+            if (texture == null)
+                return;
+            Color previous = GUI.color;
+            GUI.color = previous * color;
+            GUI.DrawTexture(new Rect(position.x - size * .5f, position.y - size * .5f, size, size),
+                texture, ScaleMode.StretchToFill, true);
+            GUI.color = previous;
         }
 
-        private static void PlayerArrow(Vector2 position, float angle)
+        private void DrawObjective(Vector2 position, Color color, float size)
         {
-            float r = angle * Mathf.Deg2Rad;
-            Vector2 direction = new(Mathf.Sin(r), -Mathf.Cos(r));
-            Vector2 side = new(-direction.y, direction.x);
-            Fill(new Rect(position.x - 2.5f, position.y - 2.5f, 5, 5), Text);
-            for (int step = 1; step < 7; step++)
+            if (objectiveTexture == null)
             {
-                Vector2 tip = position + direction * step;
-                Fill(new Rect(tip.x - 1f, tip.y - 1f, 2, 2), Text);
+                PinDot(position, color, size);
+                return;
             }
-            for (int wing = -1; wing <= 1; wing += 2)
+            Color previous = GUI.color;
+            GUI.color = previous * color;
+            GUI.DrawTexture(new Rect(position.x - size * .5f, position.y - size * .5f, size, size),
+                objectiveTexture, ScaleMode.StretchToFill, true);
+            GUI.color = previous;
+        }
+
+        private void PlayerArrow(Vector2 position, float angle)
+        {
+            if (arrowTexture == null)
+                return;
+            Matrix4x4 matrix = GUI.matrix;
+            GUIUtility.RotateAroundPivot(angle, position);
+            Color previous = GUI.color;
+            GUI.color = previous * Text;
+            GUI.DrawTexture(new Rect(position.x - 6f, position.y - 6f, 12f, 12f), arrowTexture,
+                ScaleMode.StretchToFill, true);
+            GUI.color = previous;
+            GUI.matrix = matrix;
+        }
+
+        private static Vector2 Rotated(Vector2 point, Vector2 center, float sine, float cosine)
+        {
+            Vector2 delta = point - center;
+            return center + new Vector2(delta.x * cosine + delta.y * sine,
+                -delta.x * sine + delta.y * cosine);
+        }
+
+        private static Texture2D BuildPinTexture(bool ring)
+        {
+            const int size = 16;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
             {
-                for (int step = 1; step <= 3; step++)
+                for (int x = 0; x < size; x++)
                 {
-                    Vector2 point = position + direction * (6 - step) + side * (step * wing);
-                    Fill(new Rect(point.x - 1, point.y - 1, 2, 2), Text);
+                    Vector2 center = new((x + .5f) / size - .5f, (y + .5f) / size - .5f);
+                    float distance = center.magnitude * 2f;
+                    float alpha = ring
+                        ? Mathf.Clamp01(1f - Mathf.Abs(distance - .76f) / .16f)
+                        : Mathf.Clamp01((1f - distance) / .14f);
+                    if (ring)
+                        alpha *= .82f;
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
                 }
             }
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = ring ? "Costa minimap ring" : "Costa minimap pin",
+                wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            return texture;
+        }
+
+        private static Texture2D BuildArrowTexture()
+        {
+            const int size = 16;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                float v = (y + .5f) / size;
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + .5f) / size;
+                    float halfWidth = Mathf.Lerp(.34f, .03f, Mathf.Clamp01(v));
+                    float alpha = Mathf.Abs(u - .5f) <= halfWidth && v > .10f && v < .92f
+                        ? Mathf.Clamp01((halfWidth - Mathf.Abs(u - .5f)) / .06f) : 0f;
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
+                }
+            }
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "Costa minimap arrow", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            return texture;
+        }
+
+        private static Texture2D BuildObjectiveTexture()
+        {
+            const int size = 16;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    Vector2 point = new(Mathf.Abs((x + .5f) / size - .5f), Mathf.Abs((y + .5f) / size - .5f));
+                    float diamond = point.x + point.y;
+                    float ring = Mathf.Abs(diamond - .36f);
+                    float alpha = Mathf.Clamp01(1f - ring / .055f);
+                    if (diamond < .19f)
+                        alpha = 1f;
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
+                }
+            }
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "Costa minimap objective", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            return texture;
         }
 
         private static bool Inside(Vector2 p, Vector2 size, float padding)

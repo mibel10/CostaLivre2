@@ -77,6 +77,7 @@ namespace CostaLivre
         }
 
         private readonly Canvas canvas;
+        private readonly RectTransform content;
         private readonly Meter speed, stamina, health, armor;
         private readonly string[] speeds = new string[MaximumSpeedLabel + 1];
         private readonly string[] healthEn = Labels("Health", 100);
@@ -97,11 +98,13 @@ namespace CostaLivre
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.pixelPerfect = true;
             canvas.enabled = false;
+            content = Element(hud.transform, "Safe area", 0, 0, 0, 0);
+            SafeAreaFitter.Current.Fit(content);
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            speed = new Meter(hud.transform, font, "Speed", 46, speed: true);
-            stamina = new Meter(hud.transform, font, "Stamina", 24);
-            health = new Meter(hud.transform, font, "Health", 26, ghost: true);
-            armor = new Meter(hud.transform, font, "Armor", 24);
+            speed = new Meter(content, font, "Speed", 46, speed: true);
+            stamina = new Meter(content, font, "Stamina", 24);
+            health = new Meter(content, font, "Health", 26, ghost: true);
+            armor = new Meter(content, font, "Armor", 24);
             for (int i = 0; i < speeds.Length; i++)
                 speeds[i] = i.ToString();
         }
@@ -146,10 +149,12 @@ namespace CostaLivre
                 armor.SetValue((Portuguese ? armorPt : armorEn)[Mathf.Clamp(armorValue, 0, CostaSession.PoliceArmor)],
                     armorValue / (float)CostaSession.PoliceArmor, HarborBlockout.Mint);
 
-            float scale = HarborHud.ScreenScale;
+            SafeAreaFitter safe = SafeAreaFitter.Current;
+            safe.Fit(content);
+            float scale = safe.Scale;
             if (canvas.scaleFactor != scale)
                 canvas.scaleFactor = scale;
-            float top = touch ? 39f + 119f * mapAlpha : Screen.height / scale - 24f - StackHeight;
+            float top = touch ? 39f + 119f * mapAlpha : safe.Height - 24f - StackHeight;
             Place(speed, ref top, 50);
             Place(stamina, ref top, 27);
             Place(health, ref top, 29);

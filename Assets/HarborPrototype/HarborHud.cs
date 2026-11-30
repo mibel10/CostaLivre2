@@ -17,7 +17,6 @@ namespace CostaLivre
         internal static readonly Color Muted = new(0.63f, 0.67f, 0.63f);
         internal static readonly Color Paper = new(0.91f, 0.90f, 0.83f);
         internal static readonly Color Danger = new(0.91f, 0.45f, 0.35f);
-        internal static float ScreenScale => Mathf.Max(.01f, Mathf.Min(1.5f, Mathf.Min(Screen.width / 840f, Screen.height / 520f)));
         private static float FadeDamping => 1f - Mathf.Exp(-Mathf.Min(Time.unscaledDeltaTime, .08f) * 15f);
 
         private readonly CostaMap map;
@@ -57,7 +56,9 @@ namespace CostaLivre
             HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1)
         {
             Matrix4x4 old = GUI.matrix;
-            Begin(out float width, out float height);
+            SafeAreaFitter safe = Begin();
+            float width = safe.Width;
+            float height = safe.Height;
             bool miniMapClicked = false;
             hasDestination = destination.HasValue;
 
@@ -133,7 +134,10 @@ namespace CostaLivre
             }
             GUI.color = color;
             if (arsenal.HasFirearm && ((!driving && full) || aiming || arsenal.HitVisible))
-                DrawCrosshair(width / 2, height / 2, arsenal.HitVisible);
+            {
+                Vector2 aim = safe.ViewportPoint(.5f, .5f);
+                DrawCrosshair(aim.x, aim.y, arsenal.HitVisible);
+            }
 
             if (notice.Length > 0)
                 CenterChip(width, touch ? 85 : 20, notice, HarborBlockout.Mint, 410);
@@ -150,9 +154,10 @@ namespace CostaLivre
 
             if (destination is Vector3 target)
             {
-                bool offscreen = viewport.z <= 0 || viewport.x < 0.09f || viewport.x > 0.91f;
-                float x = viewport.z <= 0 ? (side < 0 ? 174 : width - 174) : viewport.x * width;
-                float y = viewport.z <= 0 ? height * .46f : (1 - viewport.y) * height;
+                Vector2 point = safe.ViewportPoint(viewport.x, viewport.y);
+                bool offscreen = viewport.z <= 0 || point.x < width * .09f || point.x > width * .91f;
+                float x = viewport.z <= 0 ? (side < 0 ? 174 : width - 174) : point.x;
+                float y = viewport.z <= 0 ? height * .46f : point.y;
                 string arrow = offscreen ? (side < 0 ? "‹ " : "› ") : "";
                 string distance = $"{arrow}{Mathf.CeilToInt(Vector3.Distance(player, target))} m";
                 float size = TextWidth(distance, 85);
@@ -261,8 +266,10 @@ namespace CostaLivre
         internal void DrawResult(string heading, string message, string retry, Color accent)
         {
             Matrix4x4 old = GUI.matrix;
-            Begin(out float width, out float height);
-            Box(new Rect(0, 0, width, height), new Color(0.03f, 0.045f, 0.046f, 0.71f));
+            SafeAreaFitter safe = Begin();
+            float width = safe.Width;
+            float height = safe.Height;
+            Box(safe.FullScreenInHud, new Color(0.03f, 0.045f, 0.046f, 0.71f));
             Rect card = new((width - 450) / 2, (height - 148) / 2, 450, 148);
             Box(card, Panel);
             Box(new Rect(card.x, card.y, card.width, 2), accent);
@@ -272,7 +279,7 @@ namespace CostaLivre
             GUI.matrix = old;
         }
 
-        private void Begin(out float width, out float height)
+        private SafeAreaFitter Begin()
         {
             if (title == null)
             {
@@ -282,10 +289,11 @@ namespace CostaLivre
                 resultTitle = MakeStyle(37, FontStyle.Bold, TextAnchor.MiddleLeft);
             }
 
-            float scale = ScreenScale;
-            width = Screen.width / scale;
-            height = Screen.height / scale;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
+            SafeAreaFitter safe = SafeAreaFitter.Current;
+            Vector2 origin = safe.TopLeft;
+            GUI.matrix = Matrix4x4.TRS(new Vector3(origin.x, origin.y, 0), Quaternion.identity,
+                new Vector3(safe.Scale, safe.Scale, 1));
+            return safe;
         }
 
         private static GUIStyle MakeStyle(int size, FontStyle font, TextAnchor alignment)

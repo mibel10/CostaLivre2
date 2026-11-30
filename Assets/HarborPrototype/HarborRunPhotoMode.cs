@@ -138,6 +138,7 @@ namespace CostaLivre
             photoPivot = playerBody.Head.position;
             photoSpeed = 5f;
             photoAperture = 4f;
+            ClearFootInput();
             photoOrbit = false;
             photoHelp = true;
             photoActive = true;

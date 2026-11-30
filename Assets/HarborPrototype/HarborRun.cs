@@ -38,7 +38,7 @@ namespace CostaLivre
         internal const float FullStamina = 3.8f;
         private const float DefaultFov = 66f;
         private const float RollDuration = 0.69f;
-        private const float JumpBufferDuration = 0.14f;
+        private const float FootInputBuffer = .20f;
         private static readonly Vector3 MenuActorPosition = new(0, 0, -1200f);
 
         private readonly Guard[] guards = new Guard[GuardPosts.Length];
@@ -205,7 +205,8 @@ namespace CostaLivre
         private Vector3 knockbackVelocity;
         private float knockbackTimer;
         private float jumpClock;
-        private float jumpBufferedUntil;
+        private float jumpBufferedUntil, rollBufferedUntil, attackBufferedUntil;
+        private int bufferedAttackSlot = -1;
         private float landing;
         private float landingDuration = 0.14f;
         private float landingSeverity;
@@ -1724,6 +1725,7 @@ namespace CostaLivre
             if (car != null)
             {
                 sprintToggled = crouchToggled = false;
+                ClearFootInput();
                 bool isPassenger = session.Online && session.Local.seatIndex > 0;
                 if (session.Online && Keyboard.current?.hKey.wasPressedThisFrame == true)
                     session.Request("seat", 0);
@@ -1827,6 +1829,16 @@ namespace CostaLivre
 
             CycleWeapons();
 
+            bool attackInput = !recapturing && (touch.Down(TouchControl.Fire) ||
+                Cursor.lockState == CursorLockMode.Locked || shoot.activeControl?.device is Gamepad);
+            if (bufferedAttackSlot != arsenal.Slot)
+                attackBufferedUntil = 0f;
+            if (attackInput && arsenal.Armed && Pressed(shoot, TouchControl.Fire))
+            {
+                bufferedAttackSlot = arsenal.Slot;
+                attackBufferedUntil = Time.unscaledTime + FootInputBuffer;
+            }
+
             bool aiming = !ParkourActive && arsenal.Armed && !arsenal.Reloading && rollClock <= 0 && Held(aim, TouchControl.Aim)
                 && (touch.Down(TouchControl.Aim) || Cursor.lockState == CursorLockMode.Locked || aim.activeControl?.device is Gamepad);
             aimingPose = aiming;
@@ -1838,10 +1850,9 @@ namespace CostaLivre
             if (ParkourActive || deathScreen.BlocksGameplay)
                 return;
 
-            bool fireEnabled = rollClock <= 0 && (!arsenal.KnifeEquipped || !crouching) && !recapturing
-                && (touch.Down(TouchControl.Fire) || Cursor.lockState == CursorLockMode.Locked || shoot.activeControl?.device is Gamepad);
-            bool firePressed = fireEnabled && Pressed(shoot, TouchControl.Fire);
-            bool fireHeld = fireEnabled && Held(shoot, TouchControl.Fire);
+            bool fireEnabled = rollClock <= 0 && (!arsenal.KnifeEquipped || !crouching) && !recapturing;
+            bool firePressed = fireEnabled && Time.unscaledTime < attackBufferedUntil;
+            bool fireHeld = fireEnabled && attackInput && Held(shoot, TouchControl.Fire);
             if (Pressed(reload, TouchControl.Reload) || arsenal.Loaded == 0 && (firePressed || fireHeld))
             {
                 if (!session.Online)
@@ -1863,8 +1874,9 @@ namespace CostaLivre
                 displayedReload = -1;
             bool shotFiredThisFrame = false;
             if (arsenal.Update(followCamera, playerBody, pitch, firePressed,
-                fireHeld, aiming, crouching, ResolveSoloHit, effects, displayedReload, rollClock <= 0))
+                fireHeld || firePressed, aiming, crouching, ResolveSoloHit, effects, displayedReload, rollClock <= 0))
             {
+                attackBufferedUntil = 0f;
                 shotFiredThisFrame = true;
                 if (arsenal.HasFirearm)
                 {
@@ -2708,13 +2720,14 @@ namespace CostaLivre
                     crouchToggled = false;
             }
 
-            bool jumpPressed = Pressed(jump, TouchControl.Jump);
-            bool rollPressed = Pressed(roll, TouchControl.Roll);
             float now = Time.unscaledTime;
-            if (!grounded && rollPressed)
-                landingRollUntil = now + .24f;
+            if (Pressed(jump, TouchControl.Jump))
+                jumpBufferedUntil = now + FootInputBuffer;
+            if (Pressed(roll, TouchControl.Roll))
+                rollBufferedUntil = now + FootInputBuffer;
+
             rollCooldown = Mathf.Max(0, rollCooldown - step);
-            if (TraverseParkour(direction, sprintToggled && !crouching, jumpPressed, aiming, step))
+            if (TraverseParkour(direction, sprintToggled && !crouching, now < jumpBufferedUntil, aiming, step))
                 return;
 
             if (rollClock <= 0)
@@ -2729,15 +2742,10 @@ namespace CostaLivre
                     ResizeController(height);
             }
 
-            if (grounded && !crouching && rollClock <= 0 && rollCooldown <= 0 && stamina >= 0.75f && rollPressed)
+            if (grounded && !crouching && rollClock <= 0 && rollCooldown <= 0 && stamina >= 0.75f && now < rollBufferedUntil)
                 BeginFootRoll(direction.sqrMagnitude > 0.01f ? direction.normalized : heading * Vector3.forward);
 
             bool rolling = rollClock > 0;
-            if (rolling || crouching)
-                jumpBufferedUntil = 0;
-            else if (jumpPressed)
-                jumpBufferedUntil = now + JumpBufferDuration;
-
             bool running = !rolling && !crouching && !aiming && sprintToggled
                 && direction.sqrMagnitude > 0.01f && stamina > 0;
             if (running && grounded)
@@ -2758,7 +2766,7 @@ namespace CostaLivre
             {
                 verticalSpeed = -2.3f;
                 airbornePeak = player.transform.position.y;
-                if (Time.unscaledTime < jumpBufferedUntil)
+                if (!rolling && !crouching && now < jumpBufferedUntil)
                 {
                     jumpBufferedUntil = 0;
                     effects.PlayAt(Cue.Jump, player.transform.position + Vector3.up * .3f, .24f);
@@ -2945,9 +2953,10 @@ namespace CostaLivre
             playerBody?.ClearFootContacts();
             groundVelocity = Vector3.zero;
             airbornePeak = player.transform.position.y;
-            jumpClock = jumpBufferedUntil = 0;
+            jumpClock = 0f;
+            ClearFootInput();
             parkourMove = CostaParkour.Move.None;
-            wallKickUntil = nextParkour = landingRollUntil = 0;
+            wallKickUntil = nextParkour = 0;
             parkourCameraLead = Vector3.zero;
             reverseCameraBlend = vehicleLookUntil = 0;
             vehicleBraking = false;
@@ -3483,12 +3492,13 @@ namespace CostaLivre
             interiorNoticeUntil = Time.unscaledTime + 4.2f;
         }
 
+        private void ClearFootInput() => jumpBufferedUntil = rollBufferedUntil = attackBufferedUntil = 0f;
+
         private void SetCursor(bool locked)
         {
             if (!locked)
             {
-                jumpBufferedUntil = 0;
-                landingRollUntil = 0;
+                ClearFootInput();
                 if (ParkourActive)
                     FinishParkour();
             }

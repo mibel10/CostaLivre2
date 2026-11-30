@@ -10,7 +10,7 @@ namespace CostaLivre
         private CostaParkour.Move parkourMove;
         private CostaParkour.Ledge parkourLedge;
         private Vector3 parkourStart, parkourDirection, parkourWallNormal;
-        private float parkourProgress, nextParkour, wallKickUntil, landingRollUntil;
+        private float parkourProgress, nextParkour, wallKickUntil;
         private Vector3 parkourCameraLead;
         private bool parkourAssisted;
         private int soloParkourCity = -1, soloParkourGate;
@@ -160,12 +160,14 @@ namespace CostaLivre
                     parkourStart = feet;
                     parkourDirection = CostaParkour.Planar(direction);
                     parkourAssisted = assisted;
+                    jumpBufferedUntil = 0f;
                     BeginParkour(CostaParkour.Move.Mantle);
                 }
                 else if (!grounded && sprinting && jumpClock < .64f && Held(jump, TouchControl.Jump) &&
                     CostaParkour.TryWall(feet, direction, out parkourWallNormal, out parkourDirection))
                 {
                     parkourStart = feet;
+                    jumpBufferedUntil = 0f;
                     BeginParkour(CostaParkour.Move.WallRun);
                 }
             }
@@ -194,6 +196,7 @@ namespace CostaLivre
                 return false;
             if (jumpPressed && parkourProgress > .07f)
             {
+                jumpBufferedUntil = 0f;
                 groundVelocity = (parkourDirection + parkourWallNormal * .82f).normalized * CostaParkour.WallSpeed;
                 jumpClock = 0;
                 FinishParkour();
@@ -253,9 +256,8 @@ namespace CostaLivre
         private void ResolveParkourLanding(Vector3 direction, float now)
         {
             float fall = Mathf.Max(0, airbornePeak - player.transform.position.y);
-            bool rolled = fall > 1.35f && now < landingRollUntil && !crouching &&
+            bool rolled = fall > 1.35f && now < rollBufferedUntil && !crouching &&
                 rollClock <= 0 && rollCooldown <= 0 && stamina >= .75f;
-            landingRollUntil = 0;
             if (rolled)
                 BeginFootRoll(direction.sqrMagnitude > .01f ? direction.normalized : playerModel.forward);
             landingSeverity = HarborCharacter.FallSeverity(fall);
@@ -278,6 +280,7 @@ namespace CostaLivre
 
         private void BeginFootRoll(Vector3 direction)
         {
+            rollBufferedUntil = 0f;
             rollDirection = direction;
             rollClock = RollDuration;
             rollCooldown = RollDuration + .56f;

@@ -252,7 +252,7 @@ namespace CostaLivre
                     continue;
                 foreach (Peer partner in peers)
                 {
-                    if (!CrewAvailable(partner, now) || (partner != crew.Collector && partner != crew.Lookout && partner != seller))
+                    if (!CrewAvailable(partner, now) || (partner != crew.Collector && partner != crew.Lookout && partner != crew.Driver && partner != seller))
                         continue;
                     if (!Reward(partner,400))
                         continue;
@@ -534,6 +534,14 @@ namespace CostaLivre
                 avatar.moving = true;
                 avatar.running = suspect != null;
                 break;
+            }
+            if (!avatar.moving && desired.sqrMagnitude > .01f)
+            {
+                Vector3 fallback = desired.normalized * Mathf.Min(travel, 0.35f);
+                avatar.pos += fallback;
+                avatar.yaw = angle;
+                avatar.moving = true;
+                avatar.running = suspect != null;
             }
         }
 

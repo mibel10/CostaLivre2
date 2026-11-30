@@ -278,6 +278,7 @@ namespace CostaLivre
             internal float DoorUntil;
             internal float HeatUntil;
             internal float NextCrime;
+ internal float NextCashPickup;
             internal float NextInteriorUse;
             internal CostaSideJobs SideJob;
             internal float NextChat;
@@ -847,9 +848,14 @@ namespace CostaLivre
                 {
                     int localId = Local.id;
                     int elected = int.MaxValue;
-                    foreach (Avatar a in Players)
-                        if (a != null && a.id > 0 && a.id != sessionHostId && a.id < elected)
-                            elected = a.id;
+                    foreach (Peer peer in peers)
+                        if (peer != null && peer.Ready && peer.Pose != null && peer.Pose.id > 0
+                            && peer.Pose.id != sessionHostId && peer.Pose.id < elected)
+                            elected = peer.Pose.id;
+                    foreach (var entry in disconnected)
+                        if (entry.Value.State != null && entry.Value.State.Pose != null && entry.Value.State.Pose.id > 0
+                            && entry.Value.State.Pose.id != sessionHostId && entry.Value.State.Pose.id < elected)
+                            elected = entry.Value.State.Pose.id;
                     bool becomeHost = elected == localId || elected == int.MaxValue;
                     string savedRelay = joinedRelayAddress;
                     string savedCode = joinedRoomCode;
@@ -1001,6 +1007,7 @@ namespace CostaLivre
                             peer.NextShot = saved.NextShot;
                             peer.HeatUntil = saved.HeatUntil;
                             peer.NextCrime = saved.NextCrime;
+                            peer.DoorUntil = 0;
                             peer.NextTreatment = saved.NextTreatment;
                             peer.NextPayroll = saved.NextPayroll;
                             peer.Pose.arrestProgress = 0;
@@ -1356,9 +1363,9 @@ namespace CostaLivre
                     ReceiveWorkshop(peer,msg);
                     break;
                 case "cash_pickup":
-                    if (now >= peer.NextCrime && peer.Account != null)
+                    if (now >= peer.NextCashPickup && peer.Account != null && peer.Pose.playing)
                     {
-                        peer.NextCrime = now + 4f;
+                        peer.NextCashPickup = now + 4f;
                         int gain = Mathf.Clamp(msg.index, 1, 200);
                         peer.Account.cash += gain;
                     }
@@ -2074,9 +2081,15 @@ namespace CostaLivre
             foreach (Peer candidate in peers)
             {
                 Avatar avatar = candidate.Pose;
-                if (!candidate.Ready || candidate == shooter || !avatar.playing || avatar.vehicle >= 0
+                if (!candidate.Ready || candidate == shooter || !avatar.playing
                     || now < candidate.HeldUntil || now < candidate.RespawnProtection)
                     continue;
+                if (avatar.vehicle >= 0)
+                {
+                    CostaVehicle vehicle = sceneVehicles[avatar.vehicle];
+                    if (!(vehicle != null && (vehicle.IsBike || hostCars[avatar.vehicle].glassMask != 0)))
+                        continue;
+                }
                 Vector3 center = avatar.pos + Vector3.up * (avatar.crouched ? 0.59f : 0.91f);
                 float height = avatar.crouched ? 0.24f : 0.56f;
                 float distance = CapsuleEntry(origin - center, direction, height, 0.32f);
@@ -2134,6 +2147,9 @@ namespace CostaLivre
             victim.Pose.impactStrength = Mathf.Clamp01(feedback.harmAmount / 55f);
             if (victim.Pose.health <= 0)
             {
+                WithdrawParkourRace(victim);
+                victim.Pose.wantedLevel = 0;
+                victim.Pose.carryingLoot = false;
                 victim.Pose.health = 100;
                 victim.Pose.seat = victim.Pose.lift = -1;
                 victim.Pose.armor = victim.Pose.police ? PoliceArmor : 0;

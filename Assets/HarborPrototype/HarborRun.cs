@@ -231,6 +231,8 @@ namespace CostaLivre
         private Vector3 gestureTarget;
         private float gestureEnds;
         private float impactStrength;
+        private CostaCampaignRunner campaignRunner;
+        private CostaWorldBeacon worldBeacon;
         private float displayedReload = -1;
         private float rollClock;
         private float rollCooldown;

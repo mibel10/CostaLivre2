@@ -266,9 +266,16 @@ namespace CostaLivre
         private float nextCrime;
         private float arrestProgress;
         private const float SoloArrestTime = 1.25f;
+        private bool bootReady;
 
         private void Awake()
         {
+            if (!ValidateSceneBindings())
+            {
+                enabled = false;
+                return;
+            }
+
             Application.targetFrameRate = 60;
             Application.runInBackground = true;
             touch = new CostaTouch();
@@ -300,6 +307,26 @@ namespace CostaLivre
             selectJob = index => WithWorld(() => SelectJob(index));
             CreateMenuPreview();
             ShowMenu();
+            bootReady = true;
+        }
+
+        private bool ValidateSceneBindings()
+        {
+            if (followCamera == null || sun == null || inputActions == null || blockoutShader == null)
+            {
+                Debug.LogError("HarborRun requires a camera, sun, input actions and blockout shader.", this);
+                return false;
+            }
+
+            InputActionMap map = inputActions.FindActionMap("Player");
+            if (map == null || map.FindAction("Move") == null || map.FindAction("Sprint") == null ||
+                map.FindAction("Interact") == null || map.FindAction("Look") == null || map.FindAction("Jump") == null ||
+                map.FindAction("Crouch") == null)
+            {
+                Debug.LogError("HarborRun input actions must include the Player map with Move, Sprint, Interact, Look, Jump and Crouch.", this);
+                return false;
+            }
+            return true;
         }
 
         private void Connect(string name, string address, int port, bool host, string relay = null,
@@ -951,6 +978,8 @@ namespace CostaLivre
 
         private void OnEnable()
         {
+            if (!bootReady)
+                return;
             InputSystem.onActionChange += TrackPromptDevice;
             move.actionMap.Enable();
         }
@@ -980,6 +1009,8 @@ namespace CostaLivre
         private void OnDisable()
         {
             InputSystem.onActionChange -= TrackPromptDevice;
+            if (!bootReady)
+                return;
             haptics.Stop();
             hud?.HideMeters();
             EndPhotoMode();
@@ -1032,6 +1063,8 @@ namespace CostaLivre
 
         private void OnApplicationFocus(bool focused)
         {
+            if (!bootReady)
+                return;
             if (!focused)
                 haptics.Stop();
             if (photoActive)

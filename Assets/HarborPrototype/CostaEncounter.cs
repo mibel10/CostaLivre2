@@ -12,6 +12,7 @@ namespace CostaLivre
             internal HarborCharacter Character;
             internal CapsuleCollider Hitbox;
             internal GameObject Flash;
+        internal float DespawnAt;
             internal int Health = 65;
             internal int Fired;
             internal float AimInterval;
@@ -173,6 +174,7 @@ namespace CostaLivre
             CombatSource = BreachFlash = null;
             DamageTaken = 0;
             TickFlee(delta);
+            TickDespawn(delta);
             if (!Active)
                 return null;
 
@@ -248,7 +250,7 @@ namespace CostaLivre
                 opponent.Health -= damage;
                 if (opponent.Health <= 0)
                 {
-                    opponent.Character.Root.gameObject.SetActive(false);
+                    opponent.DespawnAt = Time.time + 0.6f;
                     kill = true;
                     if (--remaining == 0)
                         Complete();
@@ -384,6 +386,26 @@ namespace CostaLivre
         private static bool Accessible(Vector3 from, Vector3 to, CostaVehicle allowed = null) =>
             !Physics.Linecast(from + Vector3.up, to + Vector3.up, out RaycastHit hit,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || (allowed != null && allowed.OwnsCollider(hit.collider));
+
+        private void TickDespawn(float delta)
+        {
+            if (opponents == null)
+                return;
+            foreach (Opponent opponent in opponents)
+            {
+                if (opponent.Health > 0 || opponent.DespawnAt <= 0)
+                    continue;
+                float remaining = opponent.DespawnAt - Time.time;
+                if (remaining <= 0)
+                {
+                    opponent.Character.Root.gameObject.SetActive(false);
+                    opponent.DespawnAt = 0;
+                    continue;
+                }
+                float scale = Mathf.Clamp01(remaining / 0.6f);
+                opponent.Character.Root.localScale = Vector3.one * scale;
+            }
+        }
 
         private void TickOpponents(Vector3 player, bool invulnerable, float delta)
         {

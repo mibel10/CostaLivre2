@@ -1722,6 +1722,19 @@ namespace CostaLivre
                 PositionCamera(false);
                 return;
             }
+            if (interaction && arsenal.KnifeEquipped)
+            {
+                foreach (CostaNpcReactions npc in CostaNpcReactions.Active)
+                {
+                    if (npc != null && npc.CanExecute && (npc.transform.position - player.transform.position).sqrMagnitude < 4f)
+                    {
+                        npc.Health = 0;
+                        npc.OnDied?.Invoke();
+                        interaction = false;
+                        break;
+                    }
+                }
+            }
             if (interaction && !UsingContractObjective()
                 && session.CrewInteraction(player.transform.position, car != null) < 0
                 && TryLoot())
@@ -2905,6 +2918,14 @@ namespace CostaLivre
             cameraHeight = snap ? height : Mathf.Lerp(cameraHeight, height, quick);
             cameraAim = snap ? (aiming ? 1 : 0) : Mathf.Lerp(cameraAim, aiming ? 1 : 0, quick);
             shoulder = snap ? shoulderSide : Mathf.Lerp(shoulder, shoulderSide, 1f - Mathf.Exp(-dt * 19f));
+            if (!driving && !vehicleMotion.Active)
+            {
+                Vector3 left = followCamera.transform.right * -1f;
+                Vector3 right = followCamera.transform.right;
+                float leftDist = Physics.Raycast(pivot, left, 1.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? 0.4f : 1f;
+                float rightDist = Physics.Raycast(pivot, right, 1.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? 0.4f : 1f;
+                shoulderSide = leftDist < rightDist ? 0.5f : rightDist < leftDist ? -0.5f : shoulderSide;
+            }
             Vector3 lead = driving ? car.Root.forward * Mathf.Clamp(car.SignedSpeed * (aiming ? .025f : .069f), -.75f, 2.5f)
                 + car.Root.right * Mathf.Clamp(car.Slip * 0.03f, -0.9f, 0.9f)
                 : vehicleMotion.Active ? Vector3.zero : groundVelocity * (aiming ? 0.023f : 0.10f);
@@ -2933,6 +2954,8 @@ namespace CostaLivre
             boomDistance = SmoothCameraBoom(boomDistance, distance, surveyedDistance, dt, aiming, snap);
             if (afkActive)
                 yaw = Mathf.Repeat(yaw + 4f * dt, 360f);
+            if (state == RunState.Caught)
+                yaw = Mathf.Repeat(yaw + 6f * dt, 360f);
             followCamera.transform.SetPositionAndRotation(pivot + direction * boomDistance, rotation);
             float speedFov = driving ? Mathf.InverseLerp(2, car.TopSpeed, car.Speed) * 11.5f + (car.NitroActive ? 6f : 0)
                 : FootSpeedFov(groundVelocity.magnitude, verticalSpeed, grounded);
@@ -3945,6 +3968,34 @@ namespace CostaLivre
             }
         }
 
+        private void DrawFloatingIcons()
+        {
+            if (Event.current.type != EventType.Repaint || followCamera == null)
+                return;
+            Color previous = GUI.color;
+            GUIStyle style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 11, fontStyle = FontStyle.Bold };
+            for (int i = 0; i < city.HouseDoors.Length; i++)
+            {
+                GameObject door = city.HouseDoors[i];
+                if (door == null || !door.activeInHierarchy)
+                    continue;
+                Vector3 point = door.transform.position + Vector3.up * 0.6f;
+                float distance = Vector3.Distance(followCamera.transform.position, point);
+                if (distance > 28f)
+                    continue;
+                if (Physics.Linecast(followCamera.transform.position, point, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    continue;
+                Vector3 screen = followCamera.WorldToScreenPoint(point);
+                if (screen.z < 0)
+                    continue;
+                float alpha = Mathf.Clamp01(1f - (distance - 6f) / 22f);
+                float bob = Mathf.Sin(Time.unscaledTime * 2.4f + i) * 3f;
+                GUI.color = new Color(0.95f, 0.88f, 0.62f, alpha);
+                GUI.Label(new Rect(screen.x - 40f, Screen.height - screen.y - 12f + bob, 80f, 16f), L("Door", "Porta"), style);
+            }
+            GUI.color = previous;
+        }
+
         private void DrawInterface()
         {
             if (inMenu)
@@ -4048,6 +4099,7 @@ namespace CostaLivre
                 return;
 
             effects.DrawCombat(followCamera, player.transform.position);
+            DrawFloatingIcons();
             hostages?.DrawHud(followCamera, soloLootSite, soloLootProgress,
                 soloLootSite >= 0 ? hostages.GetLootSpeedMultiplier(soloLootSite) : 1f);
             DrawIntimidationHud();
@@ -4192,6 +4244,14 @@ namespace CostaLivre
             if (car != null && !session.Online && encounter.Active && jobs.Current.Mode == CostaJobs.Action.DeliverVehicle
                 && car == cars[jobs.Current.Vehicle] && IsNear(target, jobs.Current.Radius))
                 return L("Slow down to deliver the vehicle", "Reduza a velocidade para entregar o veículo");
+            if (arsenal.KnifeEquipped)
+            {
+                foreach (CostaNpcReactions npc in CostaNpcReactions.Active)
+                {
+                    if (npc != null && npc.CanExecute && (npc.transform.position - player.transform.position).sqrMagnitude < 4f)
+                        return L($"{use} Execute", $"{use} Executar");
+                }
+            }
             if (session.CrewInteraction(player.transform.position, car != null) >= 0)
             {
                 if (session.CrewTask?.getaway == true)

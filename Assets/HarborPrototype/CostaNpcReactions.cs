@@ -38,6 +38,7 @@ namespace CostaLivre
         internal Action OnPoliceCalled;
 
         internal bool Alive => Health > 0f && !dead;
+        internal bool CanExecute => Alive && Health <= MaxHealth * 0.3f && !launching;
         internal bool IsLaunched => launching;
         internal bool IsIntimidated => Surrender == SurrenderState.HandsUp || Surrender == SurrenderState.Kneeling;
         internal SurrenderState Surrender { get; private set; } = SurrenderState.None;

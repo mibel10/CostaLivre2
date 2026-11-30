@@ -8,6 +8,12 @@ namespace CostaLivre
         internal enum Mode { Full, Contextual, Minimal }
         private float mapVisibility = 1, kitVisibility, healthVisibility, armorVisibility, staminaVisibility, speedVisibility;
         private float equipmentUntil, displayedSpeed;
+        private const float DamageHold = .38f;
+        private const float DamageFade = .19f;
+        private const float DamageVisibility = 4f;
+        private int sampledHealth = -1;
+        private int healthSampleFrame = -1;
+        private float ghostHealth, ghostRelease, damageVisibleUntil;
         private (int slot, int loaded) lastEquipment;
 
         private static readonly Color Panel = new(0.059f, 0.078f, 0.079f, 0.87f);
@@ -60,7 +66,10 @@ namespace CostaLivre
             kitVisibility = Approach(kitVisibility, (!driving && (full || arsenal.Reloading ||
                 (contextual && (danger || Time.unscaledTime < equipmentUntil)))) || (driving && aiming && arsenal.HasFirearm), damping);
             staminaVisibility = Approach(staminaVisibility, !driving && (full || stamina < .97f), damping);
-            healthVisibility = Approach(healthVisibility, health >= 0 && (full || health < 80 || (contextual && danger)), damping);
+            SampleHealth(health);
+            bool recentlyDamaged = Time.unscaledTime < damageVisibleUntil;
+            healthVisibility = Approach(healthVisibility, health >= 0 &&
+                (full || health <= 25 || recentlyDamaged || (contextual && danger)), damping);
             armorVisibility = Approach(armorVisibility, armor >= 0 && (full || (contextual && (danger || armor < CostaSession.PoliceArmor))), damping);
             speedVisibility = Approach(speedVisibility, driving, damping);
             if (driving)
@@ -129,7 +138,7 @@ namespace CostaLivre
                 GUI.color = Fade(color, healthVisibility);
                 Color hpColor = health > 55 ? new Color(0.42f, 0.80f, 0.54f)
                     : health > 25 ? HarborBlockout.Amber : Danger;
-                DrawMeter(18, meterY, L($"Health {health}", $"Vida {health}"), health / 100f, hpColor, 152, 26);
+                DrawMeter(18, meterY, L($"Health {health}", $"Vida {health}"), health / 100f, hpColor, 152, 26, ghostHealth);
                 meterY += 29 * healthVisibility;
             }
             if (armorVisibility > 0 && armor >= 0)
@@ -196,12 +205,45 @@ namespace CostaLivre
                 kmh > 110f ? Danger : HarborBlockout.Amber);
         }
 
-        private void DrawMeter(float x, float y, string text, float progress, Color color, float meterWidth = 117, float meterHeight = 24)
+        private void SampleHealth(int health)
+        {
+            if (healthSampleFrame == Time.frameCount)
+                return;
+            healthSampleFrame = Time.frameCount;
+
+            float current = Mathf.Clamp01(health / 100f);
+            float now = Time.unscaledTime;
+            if (sampledHealth < 0 || health < 0 || health > sampledHealth)
+            {
+                ghostHealth = current;
+                ghostRelease = 0f;
+                damageVisibleUntil = 0f;
+            }
+            else if (health < sampledHealth)
+            {
+                ghostHealth = Mathf.Max(ghostHealth, Mathf.Clamp01(sampledHealth / 100f));
+                ghostRelease = now + DamageHold;
+                damageVisibleUntil = now + DamageVisibility;
+            }
+            else if (now >= ghostRelease)
+            {
+                float blend = 1f - Mathf.Exp(-Mathf.Min(Time.unscaledDeltaTime, .08f) / DamageFade);
+                ghostHealth = Mathf.Lerp(ghostHealth, current, blend);
+                if (ghostHealth - current < .002f)
+                    ghostHealth = current;
+            }
+            sampledHealth = health;
+        }
+
+        private void DrawMeter(float x, float y, string text, float progress, Color color, float meterWidth = 117, float meterHeight = 24, float trailingProgress = 0f)
         {
             Box(new Rect(x, y, meterWidth, meterHeight), Panel);
             Label(new Rect(x + 7, y, meterWidth - 14, meterHeight - 4), text, small, Paper);
-            Box(new Rect(x + 7, y + meterHeight - 5, meterWidth - 14, 3), Edge);
-            Box(new Rect(x + 7, y + meterHeight - 5, (meterWidth - 14) * Mathf.Clamp01(progress), 3), color);
+            Rect track = new(x + 7, y + meterHeight - 5, meterWidth - 14, 3);
+            Box(track, Edge);
+            if (trailingProgress > progress)
+                Box(new Rect(track.x, track.y, track.width * trailingProgress, track.height), new Color(1f, .89f, .64f));
+            Box(new Rect(track.x, track.y, track.width * Mathf.Clamp01(progress), track.height), color);
         }
 
         private float TextWidth(string text, float maxWidth)

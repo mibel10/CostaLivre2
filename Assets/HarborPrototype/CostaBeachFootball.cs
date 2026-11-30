@@ -574,13 +574,13 @@ namespace CostaLivre
             string controls = L($"{shoot} Shoot  ·  {tap} Tap  ·  {tackle} Tackle",
                 $"{shoot} Chutar  ·  {tap} Toque curto  ·  {tackle} Desarmar");
             GUI.Label(new Rect(x + 5f, y + 55f, width - 10f, 26f), controls, messageStyle);
-            if (GUI.Button(new Rect(x, y + 89f, 124f, 31f),
+            if (CostaUi.NativeButton(new Rect(x, y + 89f, 124f, 31f),
                 gamepad ? L($"Exit ({exit})", $"Sair ({exit})") : L("Exit", "Sair")))
             {
                 close();
                 return;
             }
-            if (Finished && restart != null && GUI.Button(new Rect(x + width - 124f, y + 89f, 124f, 31f),
+            if (Finished && restart != null && CostaUi.NativeButton(new Rect(x + width - 124f, y + 89f, 124f, 31f),
                 L("Rematch", "Revanche")))
                 restart();
         }

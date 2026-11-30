@@ -15,6 +15,7 @@ namespace CostaLivre
         internal static bool TouchPointer { get; private set; }
         private static float clickedAt = -10;
         private static int lastButton;
+        private const float DoubleClickWindow = .18f;
         private static readonly GUIContent content = new();
 
         internal static void Update(bool capturing, bool confirmTouchOnRelease = false)
@@ -97,12 +98,16 @@ namespace CostaLivre
 
         internal static bool Hovering(Rect area) => active && area.Contains(Position);
 
-        internal static bool Button(Rect area, string label, GUIStyle style)
+        internal static bool NativeButton(Rect area, string label) => Button(area, label, GUI.skin.button, nativeOnly: true);
+
+        internal static bool Button(Rect area, string label, GUIStyle style, bool nativeOnly = false)
         {
             int identity = unchecked(label.GetHashCode() * 397 ^ (int)area.x * 31 ^ (int)area.y);
             bool touch = CostaTouch.Available;
             bool pressed;
-            if (!touch)
+            if (nativeOnly)
+                pressed = GUI.Button(area, label, style);
+            else if (!touch)
                 pressed = GUI.Button(area, label, style) || Pick(area);
             else
             {
@@ -114,10 +119,7 @@ namespace CostaLivre
                 pressed = Pick(area);
             }
             if (pressed)
-            {
-                clickedAt = Time.unscaledTime;
-                lastButton = identity;
-            }
+                pressed = TryActivateButton(identity, Time.unscaledTime);
             float time = (Time.unscaledTime - clickedAt) * 5.5f;
             if (Event.current.type == EventType.Repaint && identity == lastButton && time < 1)
             {
@@ -128,6 +130,16 @@ namespace CostaLivre
                 GUI.color = old;
             }
             return pressed;
+        }
+
+        internal static bool TryActivateButton(int identity, float now)
+        {
+            float elapsed = now - clickedAt;
+            if (identity == lastButton && elapsed >= 0f && elapsed < DoubleClickWindow)
+                return false;
+            clickedAt = now;
+            lastButton = identity;
+            return true;
         }
 
         internal static float Slider(Rect area, float value, float min, float max)

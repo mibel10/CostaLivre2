@@ -49,6 +49,7 @@ namespace CostaLivre
         private bool canMeasureGpu;
         private int renderPercent;
         private int lockedRenderPercent;
+        private float presetLodBias;
         private FrameTiming[] frameTimings;
         private float nextGpuCheck;
         private readonly CostaAdaptiveBudget budget = new();
@@ -108,7 +109,7 @@ namespace CostaLivre
             Preset = Mathf.Clamp(PlayerPrefs.GetInt(PresetKey, defaultPreset), 0, maxPreset);
             ShadowQuality = Mathf.Clamp(PlayerPrefs.GetInt(ShadowKey, Preset), 0, MaxPreset);
             TextureQuality = Mathf.Clamp(PlayerPrefs.GetInt(TextureKey, Textures[Preset]), 0, 3);
-            ResolutionPercent = RoundScale(PlayerPrefs.GetInt(ScaleKey, Scales[Preset]));
+            ResolutionPercent = RoundScale(PlayerPrefs.GetInt(ScaleKey, Application.isMobilePlatform ? 100 : Scales[Preset]));
             Distance = Mathf.Clamp(PlayerPrefs.GetInt(DistanceKey, Distances[Preset]), MinDistance, MaxDistance);
             StpEnabled = PlayerPrefs.GetInt(StpKey, PlayerPrefs.GetInt(LegacyFsrKey, 0)) != 0;
             AdaptiveResolution = PlayerPrefs.GetInt(AdaptiveKey, 1) != 0;
@@ -274,12 +275,23 @@ namespace CostaLivre
 
         private void ApplyDynamic()
         {
-            int ceiling=Mathf.Max(ResolutionPercent,MinActualPercent);
-            int floor=Extreme ? Mathf.Max(MinActualPercent,25) : Mathf.Min(ceiling,Mathf.Max(MinActualPercent,45));
-            ApplyUpscaling(ScaleLocked ? lockedRenderPercent :
-                Mathf.Clamp(ceiling - budget.GpuTier * 5, Mathf.Min(floor, ceiling), ceiling));
+            ApplyUpscaling();
             camera.farClipPlane=WorldLocked ? Distance : Mathf.Max(MinDistance,Distance-(budget.CpuTier+budget.GpuTier/3)*18);
+            if (Application.isMobilePlatform && QualitySettings.GetQualityLevel() == Preset)
+            {
+                float lodScale = AdaptiveResolution && !WorldLocked
+                    ? Mathf.Max(.65f, 1f - (budget.CpuTier + budget.GpuTier) * .05f)
+                    : 1f;
+                QualitySettings.lodBias = presetLodBias * lodScale;
+            }
             ApplyShadows();
+        }
+
+        internal static int AdaptiveScale(int configured, int gpuTier, int minimum, bool mobile, bool extreme)
+        {
+            int floor = Mathf.Max(minimum, extreme ? 25 : mobile ? 75 : 45);
+            int ceiling = Mathf.Max(configured, mobile && !extreme ? floor : minimum);
+            return Mathf.Clamp(ceiling - gpuTier * 5, Mathf.Min(floor, ceiling), ceiling);
         }
 
         internal void SaveIfDue()
@@ -374,6 +386,7 @@ namespace CostaLivre
         {
             if (QualitySettings.GetQualityLevel() != Preset)
                 QualitySettings.SetQualityLevel(Preset, true);
+            presetLodBias = QualitySettings.lodBias;
             originalPipeline = QualitySettings.renderPipeline;
             if ((originalPipeline ?? GraphicsSettings.defaultRenderPipeline) is UniversalRenderPipelineAsset authored)
             {
@@ -407,6 +420,8 @@ namespace CostaLivre
 
         private void RestorePipeline()
         {
+            if (Application.isMobilePlatform && QualitySettings.GetQualityLevel() == Preset)
+                QualitySettings.lodBias = presetLodBias;
             if (pipeline == null)
                 return;
             if (QualitySettings.GetQualityLevel() == Preset && QualitySettings.renderPipeline == pipeline)
@@ -417,15 +432,13 @@ namespace CostaLivre
 
         private void ApplySettings()
         {
-            ApplyShadows();
             ApplyTextures();
-            ApplyUpscaling();
+            ApplyDynamic();
             bool ultra = Preset == MaxPreset;
             if (volume != null)
                 volume.sharedProfile = ultra && pipeline?.volumeProfile != null ? pipeline.volumeProfile : originalVolume;
             daylight.Apply(worldHour, Preset, weather);
             HarborAtmosphereFeature.Enabled = Preset >= 3 && !Extreme && !Application.isMobilePlatform;
-            camera.farClipPlane = Distance;
             cameraData.antialiasing = Preset >= 3 ? AntialiasingMode.SubpixelMorphologicalAntiAliasing :
                 Preset >= 1 ? AntialiasingMode.FastApproximateAntialiasing : AntialiasingMode.None;
             cameraData.antialiasingQuality = Preset >= 4 ? AntialiasingQuality.Medium : AntialiasingQuality.Low;
@@ -443,7 +456,9 @@ namespace CostaLivre
 
         private void ApplyTextures() => QualitySettings.globalTextureMipmapLimit = 3 - TextureQuality;
 
-        private void ApplyUpscaling() => ApplyUpscaling(ScaleLocked ? lockedRenderPercent : Mathf.Max(ResolutionPercent, MinActualPercent));
+        private void ApplyUpscaling() => ApplyUpscaling(ScaleLocked ? lockedRenderPercent :
+            AdaptiveResolution ? AdaptiveScale(ResolutionPercent, budget.GpuTier, MinActualPercent, Application.isMobilePlatform, Extreme)
+            : Mathf.Max(ResolutionPercent, MinActualPercent));
 
         private void ApplyUpscaling(int percent)
         {

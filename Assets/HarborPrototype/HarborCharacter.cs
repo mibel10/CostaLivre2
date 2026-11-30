@@ -9,6 +9,8 @@ namespace CostaLivre
     {
         internal enum Motion { Idle, Walk, Run, Jump, Roll }
         internal enum Gesture { None, Reach, PickUp, OpenDoor, Impact }
+        internal const float WalkTurnRate = 790f;
+        internal const float SprintTurnRate = 620f;
         internal static float FallSeverity(float meters) => Mathf.InverseLerp(0.85f, 4.5f, meters);
         internal static float GestureDuration(Gesture gesture) => gesture switch
         {
@@ -94,6 +96,7 @@ namespace CostaLivre
         private float accessPitchVelocity;
         private float accessRollVelocity;
         private float previousYaw;
+        private float previousYawAt;
         private bool hasHeading;
         private float Clock => phases[(int)activeMotion];
 
@@ -361,16 +364,20 @@ namespace CostaLivre
         private void UpdateTurnLean(bool snap, float dt)
         {
             float yaw = Root.eulerAngles.y;
+            float now = Time.unscaledTime;
+            float sampleInterval = now - previousYawAt;
             float target = 0;
-            if (hasHeading && !snap && IsGait(activeMotion) && dt > 0)
+            if (hasHeading && !snap && IsGait(activeMotion) && sampleInterval is > 0 and <= .18f)
             {
-                float rate = Mathf.DeltaAngle(previousYaw, yaw) / dt;
-                target = -Mathf.Clamp(rate / 32f, -1, 1) * (activeMotion == Motion.Run ? 8 : 4);
+                float rate = Mathf.DeltaAngle(previousYaw, yaw) / sampleInterval;
+                bool running = activeMotion == Motion.Run;
+                target = -Mathf.Clamp(rate / (running ? SprintTurnRate : WalkTurnRate), -1f, 1f) * (running ? 8f : 4f);
             }
 
             previousYaw = yaw;
+            previousYawAt = now;
             hasHeading = true;
-            turnLean = snap ? 0 : Mathf.Lerp(turnLean, target, 1 - Mathf.Exp(-dt * 11f));
+            turnLean = snap || sampleInterval > .18f ? 0 : Mathf.Lerp(turnLean, target, 1 - Mathf.Exp(-dt * 11f));
             if (activeMotion < Motion.Jump && Mathf.Abs(turnLean) > 0.05f)
                 Chest.rotation = Quaternion.AngleAxis(turnLean, Root.forward) * Chest.rotation;
         }

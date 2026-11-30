@@ -2833,7 +2833,7 @@ namespace CostaLivre
                 brakeWeight = Mathf.Clamp01(velocityRatio * (braking ? 1.15f - .32f * alignment : 0));
                 float acceleration = GroundAcceleration(grounded, braking, aiming, crouching, velocityRatio);
                 velocity = Vector3.MoveTowards(groundVelocity, desired, acceleration * step);
-                float turnRate = aiming ? 1350f : running ? 620f : 790f;
+                float turnRate = aiming ? 1350f : running ? HarborCharacter.SprintTurnRate : HarborCharacter.WalkTurnRate;
                 Quaternion facing = aiming ? heading : direction.sqrMagnitude > 0.015f
                     ? Quaternion.LookRotation(direction) : playerModel.rotation;
                 if (!aiming && direction.sqrMagnitude <= 0.015f)

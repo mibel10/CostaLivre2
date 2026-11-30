@@ -8,6 +8,7 @@ Escopo de validação: Unity 6000.3.29f1, Xbox via UWP, Android e iOS. Trabalho 
 | --- | --- | --- |
 | `4bae3d5` | Detecção contínua em postes e árvores enquanto caem. A simulação volta ao modo discreto ao estabilizar, e o encerramento da queda tolera um collider já destruído. | Compilação C# aprovada. Em solo, bata em um poste ou árvore com um carro em velocidade e observe se o objeto para no piso ou numa barreira fina. Repita após o reaparecimento. Validação física no jogo e em dispositivo pendente. |
 | `2959892` | Validação de câmera, luz, shader e mapa de ações antes de iniciar `HarborRun`. O componente deixa de iniciar com configuração inválida e emite um erro de configuração. | Compilação C# aprovada. Em uma cópia da cena, retire uma referência obrigatória ou uma ação do mapa Player e entre em Play Mode. Confira a mensagem única e que a cena válida continua iniciando. Execução em Play Mode pendente. |
+| `2a820ef` | Barras, bússola, minimapa, avisos e resultado do HUD passam a usar a área segura do dispositivo. A mira mantém o centro real da câmera. | Compilação C# aprovada. Use Device Simulator com recorte assimétrico, alterne orientação e confira a área segura, a pontaria e os marcadores de destino. Validação visual e em dispositivo pendente. |
 
 ## Auditoria inicial
 

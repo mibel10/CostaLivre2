@@ -1950,7 +1950,10 @@ namespace CostaLivre
                         livingWorld?.AlertDanger(player.transform.position, 36f);
                         CameraKick(arsenal.Slot is 1 or 4 ? .54f : arsenal.Slot == 5 ? .18f : .36f);
                         if (session.Online)
+                        {
+                            ResolveOnlineCampaignShot(playerBody.position + Vector3.up * 1.22f);
                             session.Fire(arsenal.Slot, arsenal.ShotDirection, CaptureNetworkPose());
+                        }
                         else
                             StartPursuit(0.25f, combat: true);
                     }
@@ -2018,6 +2021,8 @@ namespace CostaLivre
                 attackBufferedUntil = 0f;
                 shotFiredThisFrame = true;
                 CameraKick(arsenal.Slot is 1 or 4 ? .54f : arsenal.Slot == 5 ? .18f : .36f);
+                if (session.Online)
+                    ResolveOnlineCampaignShot(playerBody.position + Vector3.up * (crouching ? 0.90f : 1.22f));
                 if (arsenal.HasFirearm)
                 {
                     score.Combat();
@@ -3357,6 +3362,24 @@ namespace CostaLivre
                 GUI.Label(new Rect(x - 16f, y - 16f, 116f, 16f), label);
                 GUI.color = old;
             }
+        }
+
+        private void ResolveOnlineCampaignShot(Vector3 origin)
+        {
+            if (campaignRunner == null || arsenal.Slot < 0)
+                return;
+            (float range, _, int damage, _, _, _, _) = HarborArsenal.ShotRules(arsenal.Slot);
+            Ray view = followCamera.ViewportPointToRay(new Vector3(.5f, .5f, 0));
+            Vector3 aimPoint = Physics.Raycast(view, out RaycastHit aimHit, range,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide)
+                ? aimHit.point : view.GetPoint(range);
+            Vector3 direction = (aimPoint - origin).normalized;
+            if (direction.sqrMagnitude < .001f)
+                direction = view.direction;
+            if (Physics.Raycast(origin, direction, out RaycastHit hit, range,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide)
+                && campaignRunner.TryHit(hit.collider, damage, out bool kill))
+                arsenal.ShowHit(kill);
         }
 
         private void ResolveSoloHit(RaycastHit hit, int damage, bool primary)

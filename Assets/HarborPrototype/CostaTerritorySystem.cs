@@ -106,6 +106,8 @@ namespace CostaLivre
         private float defenseDeadline;
         private float nextIncomeAt;
         private float nextDefenseAt;
+        private bool wasOnline;
+        private float onlineEnteredAt;
         private float nextPatrolCheck;
 
         internal Zone[] Zones => zones;
@@ -217,6 +219,7 @@ namespace CostaLivre
         internal void ResetActiveWar()
         {
             warZone = -1;
+            defenseZone = -1;
             warWave = 0;
             warIsDefense = false;
             outsideWarTimer = 0f;
@@ -235,8 +238,20 @@ namespace CostaLivre
             DamageSource = null;
             if (online)
             {
+                if (!wasOnline)
+                    onlineEnteredAt = Time.time;
+                wasOnline = true;
                 if (warZone >= 0) ResetActiveWar();
                 return;
+            }
+            if (wasOnline)
+            {
+                float paused = Time.time - onlineEnteredAt;
+                nextIncomeAt += paused;
+                nextDefenseAt += paused;
+                if (defenseZone >= 0)
+                    defenseDeadline += paused;
+                wasOnline = false;
             }
 
             float now = Time.time;
@@ -463,6 +478,7 @@ namespace CostaLivre
         private void StartWar(int zoneIndex, bool defense, Vector3 playerPos, Action<string> onNotice)
         {
             warZone = zoneIndex;
+            defenseZone = -1;
             warWave = 1;
             warIsDefense = defense;
             warKillsToStart = 0;
@@ -514,6 +530,9 @@ namespace CostaLivre
                     break;
                 }
             }
+            if (!NavMesh.SamplePosition(spawn, out NavMeshHit ground, 12f, NavMesh.AllAreas))
+                return;
+            spawn = ground.position;
 
             slot.Territory = zoneIndex;
             slot.Faction = faction;
@@ -525,7 +544,12 @@ namespace CostaLivre
             slot.Body.Root.position = spawn;
             slot.Body.Root.localScale = boss ? Vector3.one * 1.10f : Vector3.one;
             slot.Body.Root.gameObject.SetActive(true);
-            slot.Agent.Warp(spawn);
+            if (!slot.Agent.Warp(spawn))
+            {
+                slot.Active = false;
+                slot.Body.Root.gameObject.SetActive(false);
+                return;
+            }
 
             bandanaProps.SetColor(BaseColor, FactionSolidColor(faction));
             slot.Bandana.SetPropertyBlock(bandanaProps);

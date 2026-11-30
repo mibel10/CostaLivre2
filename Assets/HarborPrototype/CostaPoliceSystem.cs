@@ -227,6 +227,8 @@ namespace CostaLivre
 
         internal void SetActiveForOnline(bool online)
         {
+            if (!online)
+                ResetAll();
             root.gameObject.SetActive(!online);
         }
 

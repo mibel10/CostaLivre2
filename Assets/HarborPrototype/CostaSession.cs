@@ -446,9 +446,9 @@ namespace CostaLivre
             this.traffic = traffic;
             this.interiors = interiors;
             this.scenery = scenery;
-            sceneVehicles = vehicles;
-            initialHomes = new int[vehicles.Length];
-            for (int i = 0; i < vehicles.Length; i++)
+            sceneVehicles = vehicles ?? Array.Empty<CostaVehicle>();
+            initialHomes = new int[sceneVehicles.Length];
+            for (int i = 0; i < sceneVehicles.Length; i++)
                 initialHomes[i] = Mathf.RoundToInt(vehicles[i].Root.eulerAngles.y);
         }
 
@@ -663,8 +663,14 @@ namespace CostaLivre
                 {
                     connection = connecting.Result;
                     connecting = null;
-                    connectionCancellation.Dispose();
+                    connectionCancellation?.Dispose();
                     connectionCancellation = null;
+                    if (connection == null)
+                    {
+                        Dispose();
+                        status = L("Connection failed.", "A conexão falhou.");
+                        return;
+                    }
                     nextWatchdog = now + 10f;
                 }
                 else if (connecting.IsFaulted || connecting.IsCanceled || now >= connectDeadline)

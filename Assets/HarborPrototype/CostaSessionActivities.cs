@@ -316,10 +316,18 @@ namespace CostaLivre
             return true;
         }
 
-        internal float ActivityTime => CrewTask?.remaining
-            ?? (Opportunity != null && (Local.police
-                ? Opportunity.falseAlarm && Evidence == 0 && (Alarms == null || Array.IndexOf(Alarms, true) < 0)
-                : !Opportunity.falseAlarm && Bag.Count == 0) ? Opportunity.remaining : -1);
+        internal float ActivityTime
+        {
+            get
+            {
+                if (!Online || Local == null)
+                    return 0f;
+                return CrewTask?.remaining
+                    ?? (Opportunity != null && (Local.police
+                        ? Opportunity.falseAlarm && Evidence == 0 && (Alarms == null || Array.IndexOf(Alarms, true) < 0)
+                        : !Opportunity.falseAlarm && Bag.Count == 0) ? Opportunity.remaining : -1);
+            }
+        }
         private Dispatch dispatch;
         private float dispatchEnds;
         private float nextDispatch;

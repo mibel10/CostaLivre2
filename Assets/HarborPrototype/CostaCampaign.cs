@@ -100,7 +100,7 @@ namespace CostaLivre
                 },
                 new()
                 {
-                    id = "m3_robbery", act = 2, anchor = "exchange", objective = "loot", loot = 0,
+                    id = "m3_robbery", act = 2, anchor = "exchange", objective = "loot", loot = -1,
                     en = "3/8: Store Hold-Up", pt = "3/8: Assalto ao Mercado",
                     speaker = "Ação · Assalto",
                     dialogue = new[] { new ConditionalDialogue { en = "Rob a store, intimidate hostages, and bring loot to the exchange.", pt = "Assalte uma loja, intimide os reféns e traga o saque ao receptador." } },
@@ -291,12 +291,18 @@ namespace CostaLivre
                 return false;
             if (node.objective == "vehicle" && (!driving || node.stoppedVehicle && vehicleSpeed > .8f) || node.objective != "vehicle" && driving)
                 return false;
-            return node.objective != "loot" || bag != null && node.loot >= 0 && node.loot < bag.Amounts.Length && bag.Amounts[node.loot] > 0;
+            if (node.objective != "loot")
+                return true;
+            if (bag == null || bag.Count <= 0)
+                return false;
+            return node.loot < 0 || node.loot < bag.Amounts.Length && bag.Amounts[node.loot] > 0;
         }
 
         internal bool TryAdvance(CostaLedger ledger,CostaLedger.Account account, int index, string checkpoint, int serial,
             Vector3 position,bool driving,CostaBag bag,float vehicleSpeed = 0, CostaCheckpoint snapshot = null)
         {
+            if (account == null)
+                return false;
             Node node = Current(account.campaign);
             if (index < 0 || index >= (node.choices?.Length ?? 0) || checkpoint != node.id ||
                 !Checkpoint(account.campaign,position,driving,bag,vehicleSpeed) || !Available(node.choices[index],account.campaign))
@@ -304,7 +310,6 @@ namespace CostaLivre
             Choice choice = node.choices[index];
             Progress old = account.campaign ?? new();
             string[] trail = old.decisions ?? Array.Empty<string>();
-            if (trail.Length >= 100) return false;
             Array.Resize(ref trail,trail.Length+1);
             trail[^1] = choice.id;
             Progress progress = Branch(old,choice);
@@ -329,8 +334,6 @@ namespace CostaLivre
             Choice choice = node.choices[index];
             Progress old = account.campaign ?? new Progress();
             string[] trail = old.decisions ?? Array.Empty<string>();
-            if (trail.Length >= 100)
-                return false;
             Array.Resize(ref trail, trail.Length + 1);
             trail[^1] = choice.id;
             Progress progress = Branch(old, choice);

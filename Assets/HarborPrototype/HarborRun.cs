@@ -1951,7 +1951,7 @@ namespace CostaLivre
                         CameraKick(arsenal.Slot is 1 or 4 ? .54f : arsenal.Slot == 5 ? .18f : .36f);
                         if (session.Online)
                         {
-                            ResolveOnlineCampaignShot(playerBody.position + Vector3.up * 1.22f);
+                            ResolveOnlineCampaignShot(playerBody.Root.position + Vector3.up * 1.22f);
                             session.Fire(arsenal.Slot, arsenal.ShotDirection, CaptureNetworkPose());
                         }
                         else
@@ -2022,7 +2022,7 @@ namespace CostaLivre
                 shotFiredThisFrame = true;
                 CameraKick(arsenal.Slot is 1 or 4 ? .54f : arsenal.Slot == 5 ? .18f : .36f);
                 if (session.Online)
-                    ResolveOnlineCampaignShot(playerBody.position + Vector3.up * (crouching ? 0.90f : 1.22f));
+                    ResolveOnlineCampaignShot(playerBody.Root.position + Vector3.up * (crouching ? 0.90f : 1.22f));
                 if (arsenal.HasFirearm)
                 {
                     score.Combat();

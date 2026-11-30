@@ -241,7 +241,8 @@ namespace CostaLivre
         private float escapeStartedAt;
         private float nextPortSave;
         private float escapeSeconds;
-        private bool needsSprintRelease;
+        private bool sprintToggled;
+        private bool crouchToggled;
         private bool gamepad;
         private bool pursuit;
         private float blockedExitUntil;
@@ -1177,7 +1178,6 @@ namespace CostaLivre
             {
                 staminaRefill = session.StaminaRefill;
                 stamina = FullStamina;
-                needsSprintRelease = false;
             }
             if (avatar.held > 0 && overlay != FieldOverlay.None)
                 CloseOverlay();
@@ -1686,6 +1686,7 @@ namespace CostaLivre
 
             if (car != null)
             {
+                sprintToggled = crouchToggled = false;
                 bool isPassenger = session.Online && session.Local.seatIndex > 0;
                 if (session.Online && Keyboard.current?.hKey.wasPressedThisFrame == true)
                     session.Request("seat", 0);
@@ -2659,31 +2660,37 @@ namespace CostaLivre
             Quaternion heading = Quaternion.Euler(0, yaw, 0);
             Vector3 direction = heading * new Vector3(input.x, 0, input.y);
 
-            bool holdingSprint = Held(sprint, TouchControl.Sprint);
+            if (Pressed(crouchKey, TouchControl.Crouch))
+            {
+                crouchToggled = !crouchToggled;
+                sprintToggled = false;
+            }
+            else if (Pressed(sprint, TouchControl.Sprint))
+            {
+                sprintToggled = !sprintToggled;
+                if (sprintToggled)
+                    crouchToggled = false;
+            }
+
             bool jumpPressed = Pressed(jump, TouchControl.Jump);
             bool rollPressed = Pressed(roll, TouchControl.Roll);
             float now = Time.unscaledTime;
             if (!grounded && rollPressed)
                 landingRollUntil = now + .24f;
             rollCooldown = Mathf.Max(0, rollCooldown - step);
-            if (TraverseParkour(direction, holdingSprint, jumpPressed, aiming, step))
+            if (TraverseParkour(direction, sprintToggled && !crouching, jumpPressed, aiming, step))
                 return;
-            if (!holdingSprint)
-                needsSprintRelease = false;
 
             if (rollClock <= 0)
             {
-                bool wantsCrouch = grounded && Held(crouchKey, TouchControl.Crouch);
-                if (wantsCrouch && !crouching)
-                {
+                if (grounded && crouchToggled)
                     crouching = true;
-                    ResizeController(1.16f);
-                }
-                else if (!wantsCrouch && crouching && CanStand())
-                {
+                else if (!crouchToggled && crouching && CanStand())
                     crouching = false;
-                    ResizeController(1.8f);
-                }
+
+                float height = Mathf.MoveTowards(player.height, crouching ? 1.16f : 1.8f, step * 6f);
+                if (height != player.height)
+                    ResizeController(height);
             }
 
             if (grounded && !crouching && rollClock <= 0 && rollCooldown <= 0 && stamina >= 0.75f && rollPressed)
@@ -2695,13 +2702,14 @@ namespace CostaLivre
             else if (jumpPressed)
                 jumpBufferedUntil = now + JumpBufferDuration;
 
-            bool running = !rolling && !crouching && !aiming && holdingSprint && !needsSprintRelease
+            bool running = !rolling && !crouching && !aiming && sprintToggled
                 && direction.sqrMagnitude > 0.01f && stamina > 0;
             if (running && grounded)
             {
                 stamina = Mathf.Max(0, stamina - step);
                 sprintRecoveryDelay = 0.75f;
-                needsSprintRelease = stamina == 0;
+                if (stamina <= 0f)
+                    sprintToggled = false;
             }
             else
             {
@@ -2833,7 +2841,7 @@ namespace CostaLivre
                 rollClock = Mathf.Max(0, rollClock - step);
                 if (rollClock <= 0)
                 {
-                    crouching = Held(crouchKey, TouchControl.Crouch) || !CanStand();
+                    crouching = crouchToggled || !CanStand();
                     ResizeController(crouching ? 1.16f : 1.8f);
                 }
                 return;
@@ -2897,6 +2905,7 @@ namespace CostaLivre
 
         private void ResetFootMotion()
         {
+            sprintToggled = crouchToggled = false;
             playerBody?.ClearFootContacts();
             groundVelocity = Vector3.zero;
             airbornePeak = player.transform.position.y;
@@ -3223,7 +3232,6 @@ namespace CostaLivre
             verticalSpeed = -2.3f;
             stamina = FullStamina;
             sprintRecoveryDelay = 0;
-            needsSprintRelease = false;
             ResetFootMotion();
 
             player.enabled = false;
@@ -3294,7 +3302,6 @@ namespace CostaLivre
             cargoPack.SetActive(jobs.Bag.Count > 0);
             stamina = FullStamina;
             sprintRecoveryDelay = 0;
-            needsSprintRelease = false;
             escapeSeconds = 0;
             arsenal.Reset();
             if (menu != null)

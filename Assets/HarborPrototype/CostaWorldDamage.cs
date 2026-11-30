@@ -144,6 +144,8 @@ namespace CostaLivre
         private Quaternion restLocalRot;
         private int originalLayer;
         private Rigidbody rb;
+        private Renderer[] renderers;
+        private Color[] originalColors;
         private float settleAt;
         private float respawnAt;
         private Camera cachedCamera;
@@ -159,6 +161,10 @@ namespace CostaLivre
             prop.restLocalPos = propRoot.transform.localPosition;
             prop.restLocalRot = propRoot.transform.localRotation;
             prop.originalLayer = collider.gameObject.layer;
+            prop.renderers = propRoot.GetComponentsInChildren<Renderer>();
+            prop.originalColors = new Color[prop.renderers.Length];
+            for (int i = 0; i < prop.renderers.Length; i++)
+                prop.originalColors[i] = prop.renderers[i].material.color;
         }
 
         internal void KnockDown(Vector3 carVelocity, Vector3 hitPoint)
@@ -196,6 +202,13 @@ namespace CostaLivre
                 if (propCollider != null)
                     propCollider.enabled = false;
             }
+            if (Time.time >= respawnAt - 3f)
+            {
+                float fade = Mathf.Clamp01((respawnAt - Time.time) / 3f);
+                for (int i = 0; i < renderers.Length; i++)
+                    if (renderers[i] != null)
+                        renderers[i].material.color = new Color(originalColors[i].r, originalColors[i].g, originalColors[i].b, originalColors[i].a * fade);
+            }
             if (Time.time >= respawnAt)
             {
                 if (cachedCamera == null)
@@ -219,6 +232,9 @@ namespace CostaLivre
             }
             transform.localPosition = restLocalPos;
             transform.localRotation = restLocalRot;
+            for (int i = 0; i < renderers.Length; i++)
+                if (renderers[i] != null)
+                    renderers[i].material.color = originalColors[i];
             if (propCollider != null)
             {
                 propCollider.gameObject.layer = originalLayer;

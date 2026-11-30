@@ -4128,6 +4128,10 @@ namespace CostaLivre
             DrawFloatingItemIcons();
             if (tireTracks == null) { var go = new GameObject("TireTracks"); tireTracks = go.AddComponent<CostaTireTracks>(); }
             if (car != null && car.Speed > 5f) { bool sliding = car.Drifting || car.NitroActive; if (sliding || car.Speed > 18f) tireTracks.Emit(car.transform.position, car.transform.forward, car.Speed, sliding); }
+            if (car != null && car.NitroActive) tireTracks.Emit(car.transform.position - car.transform.forward * 1.2f, car.transform.forward, car.Speed, true);
+            if (car != null && car.Speed > 8f) CostaBreakableGlass.TryBreak(car.transform.position + car.transform.forward * 1.8f, car.transform.forward * car.Speed);
+            if (audioDirector == null) audioDirector = gameObject.AddComponent<CostaAudioDirector>();
+            audioDirector.Tick(session != null ? session.Local.wantedLevel : 0, encounter != null && encounter.Active, car != null);
             achievements.OnCash(ledger.Account.cash); achievements.Draw();
             hostages?.DrawHud(followCamera, soloLootSite, soloLootProgress,
                 soloLootSite >= 0 ? hostages.GetLootSpeedMultiplier(soloLootSite) : 1f);

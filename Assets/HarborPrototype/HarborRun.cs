@@ -38,6 +38,16 @@ namespace CostaLivre
         internal const float FullStamina = 3.8f;
         private const float DefaultFov = 66f;
         private const float RollDuration = 0.69f;
+        [Header("Aceleração a pé")]
+        [SerializeField] private AnimationCurve footAcceleration = new(
+            new Keyframe(0f, 32f, 0f, 0f),
+            new Keyframe(.35f, 39f, 0f, 0f),
+            new Keyframe(1f, 24f, -14f, 0f));
+        [SerializeField] private AnimationCurve footBraking = new(
+            new Keyframe(0f, 32f, 0f, 14f),
+            new Keyframe(.55f, 41f, 16f, 16f),
+            new Keyframe(1f, 48f, 10f, 0f));
+
         private const float FootInputBuffer = .20f;
         private static readonly Vector3 MenuActorPosition = new(0, 0, -1200f);
 
@@ -2803,13 +2813,9 @@ namespace CostaLivre
                 float alignment = Vector3.Dot(groundVelocity.normalized, desired.normalized);
                 bool braking = desired.sqrMagnitude < groundVelocity.sqrMagnitude
                     || groundVelocity.sqrMagnitude > 0.04f && alignment < 0.40f;
-                float velocityRatio = groundVelocity.magnitude / Mathf.Max(speed, .01f);
+                float velocityRatio = Mathf.Clamp01(groundVelocity.magnitude / Mathf.Max(speed, .01f));
                 brakeWeight = Mathf.Clamp01(velocityRatio * (braking ? 1.15f - .32f * alignment : 0));
-                float acceleration = grounded
-                    ? (braking ? Mathf.Lerp(34, 48, velocityRatio) : Mathf.Lerp(crouching ? 27 : 39, 24, velocityRatio))
-                    : 13f;
-                if (aiming && grounded)
-                    acceleration = 46f;
+                float acceleration = GroundAcceleration(grounded, braking, aiming, crouching, velocityRatio);
                 velocity = Vector3.MoveTowards(groundVelocity, desired, acceleration * step);
                 float turnRate = aiming ? 1350f : running ? 620f : 790f;
                 Quaternion facing = aiming ? heading : direction.sqrMagnitude > 0.015f
@@ -2936,6 +2942,20 @@ namespace CostaLivre
             else if ((freeToReach || gesture == HarborCharacter.Gesture.Impact) && Time.unscaledTime < gestureEnds)
                 playerBody.PlayGesture(gesture, 1 - (gestureEnds - Time.unscaledTime)
                     / HarborCharacter.GestureDuration(gesture), gestureTarget, impactStrength);
+        }
+
+        private float GroundAcceleration(bool onGround, bool braking, bool aiming, bool crouched, float speedRatio)
+        {
+            if (!onGround)
+                return 13f;
+            if (aiming)
+                return 46f;
+
+            AnimationCurve curve = braking ? footBraking : footAcceleration;
+            float acceleration = curve != null && curve.length > 0 ? curve.Evaluate(speedRatio) : 32f;
+            if (crouched && !braking)
+                acceleration *= .78f;
+            return Mathf.Clamp(acceleration, 8f, 52f);
         }
 
         private void GestureAt(HarborCharacter.Gesture kind, Vector3 target = default)

@@ -456,6 +456,9 @@ namespace CostaLivre
             System.Array.Clear(springTravel, 0, springTravel.Length);
             System.Array.Clear(springSpeed, 0, springSpeed.Length);
             System.Array.Clear(groundHeights, 0, groundHeights.Length);
+            System.Array.Clear(wheelSpin, 0, wheelSpin.Length);
+            for (int i = 0; i < wheels.Length; i++)
+                wheels[i].localRotation = Quaternion.identity;
             nextGroundSample = 0;
             for (int i = 0; i < wheels.Length; i++)
                 wheels[i].localPosition = wheelRest[i];

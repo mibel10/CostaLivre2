@@ -146,6 +146,7 @@ namespace CostaLivre
         private Rigidbody rb;
         private float settleAt;
         private float respawnAt;
+        private Camera cachedCamera;
 
         internal bool IsKnocked { get; private set; }
 
@@ -197,7 +198,9 @@ namespace CostaLivre
             }
             if (Time.time >= respawnAt)
             {
-                Camera cam = Camera.main;
+                if (cachedCamera == null)
+                    cachedCamera = Camera.main;
+                Camera cam = cachedCamera;
                 if (cam != null && (cam.transform.position - transform.position).sqrMagnitude < 25f * 25f)
                 {
                     respawnAt = Time.time + 5f;

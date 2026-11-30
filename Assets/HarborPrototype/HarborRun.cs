@@ -2380,7 +2380,7 @@ namespace CostaLivre
                 return false;
             }
             worldBeacon?.Set(campaignRunner.Objective);
-            worldBeacon?.Update(Time.time);
+            worldBeacon?.Update(Time.unscaledTime);
             int wanted = session.Online ? session.Local.wantedLevel : wantedLevel;
             bool consumed = campaignRunner.Step(player.transform.position, car != null, car?.Speed ?? 0,
                 use, deathScreen.BlocksGameplay, wanted, Time.deltaTime);

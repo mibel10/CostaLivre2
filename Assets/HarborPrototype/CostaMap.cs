@@ -8,7 +8,7 @@ namespace CostaLivre
 {
     internal sealed class CostaMap
     {
-        private enum Kind { Landmark, Shop, Robbery, Home, Safehouse, Vendor, Parkour }
+        private enum Kind { Landmark, Shop, Robbery, Home, Safehouse, Vendor, Parkour, Police }
 
         private readonly struct Pin
         {
@@ -82,7 +82,7 @@ namespace CostaLivre
             new(CostaRobberies.Sites[7].Point, Kind.Robbery, "Calado Lottery", "Lotérica Calado"),
             new(CostaRobberies.Sites[8].Point, Kind.Robbery, "Vice Restaurant", "Restaurante Vice"),
             new(CostaCity.GunCounter, Kind.Shop, "Gun shop", "Loja de armas"),
-            new(CostaCity.Station, Kind.Landmark, "Police station", "Delegacia"),
+            new(CostaCity.Station, Kind.Police, "Police station", "Delegacia"),
             new(CostaCity.ParkGate, Kind.Landmark, "Mirante Park", "Parque Mirante"),
             new(HarborBlockout.Safehouse, Kind.Safehouse, "Safehouse", "Esconderijo"),
             new(CostaCity.Estate[0], Kind.Home, "Vila 01", "Vila 01"),
@@ -122,6 +122,7 @@ namespace CostaLivre
         private readonly IReadOnlyList<Rect> buildings;
         private Texture2D mapBase;
         private Texture2D pinTexture, ringTexture, arrowTexture, objectiveTexture;
+        private Texture2D[] kindIcons;
         private Material minimapMaterial;
         private Vector2 mapCenter = Overview;
         private float zoom = 1f;
@@ -186,6 +187,7 @@ namespace CostaLivre
             ringTexture = BuildPinTexture(true);
             arrowTexture = BuildArrowTexture();
             objectiveTexture = BuildObjectiveTexture();
+            kindIcons = BuildKindIcons();
             Shader minimapShader = Resources.Load<Shader>("Harbor/CostaMinimap");
             if (minimapShader != null)
             {
@@ -202,6 +204,9 @@ namespace CostaLivre
             Object.Destroy(ringTexture);
             Object.Destroy(arrowTexture);
             Object.Destroy(objectiveTexture);
+            foreach (Texture2D icon in kindIcons ?? System.Array.Empty<Texture2D>())
+                if (icon != null)
+                    Object.Destroy(icon);
             if (minimapMaterial != null)
                 Object.Destroy(minimapMaterial);
         }
@@ -324,7 +329,7 @@ namespace CostaLivre
                 Vector2 point = Rotated(projection.Point(pin.Position), center, sine, cosine);
                 if (Inside(point, size, 7))
                 {
-                    PinDot(point, ColorFor(pin.Type), pin.Type == Kind.Shop ? 7 : 5);
+                    PinIcon(point, pin.Type, 8);
                     DrawAltitude(point, pin.Position.y - player.y, ColorFor(pin.Type));
                 }
             }
@@ -547,7 +552,7 @@ namespace CostaLivre
                 if (!Inside(center, size, 7))
                     continue;
                 Rect hit = new(center.x - 10, center.y - 10, 20, 20);
-                PinDot(center, ColorFor(pin.Type), selected == i || hit.Contains(input.mousePosition) ? 11 : 8);
+                PinIcon(center, pin.Type, selected == i || hit.Contains(input.mousePosition) ? 13 : 10);
                 bool isDistrict = pin.Title is "Calado City" or "Antutu City" or "Vice City";
                 if (isDistrict || zoom > 4.7f || hit.Contains(input.mousePosition) || selected == i)
                     Label(new Rect(center.x + 8, center.y - 8, 168, 16), pin.Title, markerText, Text);
@@ -578,15 +583,15 @@ namespace CostaLivre
             float lx = legend.x + 15;
             float ly = legend.y + 8;
             Label(new Rect(lx, ly, 222, 22), L("LEGEND", "LEGENDA"), small, Accent);
-            DrawLegend(lx, ly + 24, ColorFor(Kind.Shop), L("Shop / Workshop", "Loja / Oficina"));
-            DrawLegend(lx, ly + 44, ColorFor(Kind.Robbery), L("Robbery location", "Local de roubo"));
-            DrawLegend(lx, ly + 64, ColorFor(Kind.Home), L("Property", "Imóvel"));
-            DrawLegend(lx, ly + 84, ColorFor(Kind.Landmark), L("Landmark / Jobs", "Ponto / Serviços"));
-            DrawLegend(lx, ly + 104, ColorFor(Kind.Safehouse), L("Safehouse", "Esconderijo"));
+            DrawLegend(lx, ly + 24, ColorFor(Kind.Shop), L("Shop / Workshop", "Loja / Oficina"), Kind.Shop);
+            DrawLegend(lx, ly + 44, ColorFor(Kind.Robbery), L("Robbery location", "Local de roubo"), Kind.Robbery);
+            DrawLegend(lx, ly + 64, ColorFor(Kind.Home), L("Property", "Imóvel"), Kind.Home);
+            DrawLegend(lx, ly + 84, ColorFor(Kind.Landmark), L("Landmark / Jobs", "Ponto / Serviços"), Kind.Landmark);
+            DrawLegend(lx, ly + 104, ColorFor(Kind.Safehouse), L("Safehouse", "Esconderijo"), Kind.Safehouse);
             DrawLegend(lx, ly + 124, Route, L("Your waypoint", "Seu marcador"));
-            DrawLegend(lx, ly + 144, ColorFor(Kind.Vendor), L("Loot exchange", "Posto de venda"));
+            DrawLegend(lx, ly + 144, ColorFor(Kind.Vendor), L("Loot exchange", "Posto de venda"), Kind.Vendor);
             DrawLegend(lx, ly + 164, AlarmColor, L("Robbery in progress", "Roubo em andamento"));
-            DrawLegend(lx, ly + 184, ColorFor(Kind.Parkour), L("Rooftop route", "Percurso de parkour"));
+            DrawLegend(lx, ly + 184, ColorFor(Kind.Parkour), L("Rooftop route", "Percurso de parkour"), Kind.Parkour);
             if (Territories != null)
             {
                 Label(new Rect(lx, ly + 207, legend.width - 30, 18),
@@ -676,6 +681,7 @@ namespace CostaLivre
                 case Kind.Robbery: return new Color(0.92f, 0.44f, 0.34f);
                 case Kind.Home: return new Color(0.59f, 0.76f, 0.92f);
                 case Kind.Safehouse: return new Color(0.60f, 0.82f, 0.56f);
+                case Kind.Police: return new Color(0.38f, 0.62f, 1f);
                 default: return new Color(0.78f, 0.81f, 0.72f);
             }
         }
@@ -752,9 +758,9 @@ namespace CostaLivre
             GUI.matrix = matrix;
         }
 
-        private void DrawLegend(float x, float y, Color color, string text)
+        private void DrawLegend(float x, float y, Color color, string text, Kind? kind = null)
         {
-            PinDot(new Vector2(x + 7, y + 9), color, 8);
+            if (kind is Kind icon) PinIcon(new Vector2(x + 7, y + 9), icon, 11); else PinDot(new Vector2(x + 7, y + 9), color, 8);
             Label(new Rect(x + 22, y - 1, 219, 22), text, small, Text);
         }
 
@@ -801,6 +807,63 @@ namespace CostaLivre
             GUI.color = previous;
         }
 
+        private void PinIcon(Vector2 position, Kind kind, float size)
+        {
+            Texture2D icon = kindIcons?[(int)kind];
+            if (icon == null)
+            {
+                PinDot(position, ColorFor(kind), size);
+                return;
+            }
+            Color previous = GUI.color;
+            GUI.color = previous * ColorFor(kind);
+            GUI.DrawTexture(new Rect(position.x - size * .5f, position.y - size * .5f, size, size),
+                icon, ScaleMode.StretchToFill, true);
+            GUI.color = previous;
+        }
+
+        private static Texture2D[] BuildKindIcons()
+        {
+            var icons = new Texture2D[System.Enum.GetValues(typeof(Kind)).Length];
+            icons[(int)Kind.Shop] = BuildShape("shop", p => Box(p, new Vector2(.36f, .36f), .08f));
+            icons[(int)Kind.Robbery] = BuildShape("robbery",
+                p => Mathf.Max(-p.y - .30f, Mathf.Abs(p.x) * .873f + p.y * .488f - .185f));
+            icons[(int)Kind.Home] = BuildShape("home", p => Mathf.Min(
+                Box(p - new Vector2(0f, -.1f), new Vector2(.27f, .2f), 0f),
+                Mathf.Max(.1f - p.y, Mathf.Abs(p.x) * .6f + p.y * .8f - .32f)));
+            icons[(int)Kind.Safehouse] = BuildShape("safehouse", p => Mathf.Min(
+                Box(p, new Vector2(.38f, .12f), .03f), Box(p, new Vector2(.12f, .38f), .03f)));
+            icons[(int)Kind.Vendor] = BuildShape("vendor", p => (Mathf.Abs(p.x) + Mathf.Abs(p.y) - .4f) * .7071f);
+            icons[(int)Kind.Police] = BuildShape("police", p => Mathf.Max(
+                Mathf.Abs(p.x) - (.34f - .9f * Mathf.Max(0f, -.05f - p.y)), Mathf.Abs(p.y) - .4f));
+            return icons;
+        }
+
+        private static float Box(Vector2 p, Vector2 half, float round)
+        {
+            Vector2 q = new Vector2(Mathf.Abs(p.x), Mathf.Abs(p.y)) - half + Vector2.one * round;
+            return new Vector2(Mathf.Max(q.x, 0f), Mathf.Max(q.y, 0f)).magnitude
+                + Mathf.Min(Mathf.Max(q.x, q.y), 0f) - round;
+        }
+
+        private static Texture2D BuildShape(string name, System.Func<Vector2, float> distance)
+        {
+            const int size = 16;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float alpha = Mathf.Clamp01(.5f - distance(new Vector2((x + .5f) / size - .5f, (y + .5f) / size - .5f)) * size);
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
+                }
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "Costa minimap icon " + name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+            };
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            return texture;
+        }
         private void DrawObjective(Vector2 position, Color color, float size)
         {
             if (objectiveTexture == null)

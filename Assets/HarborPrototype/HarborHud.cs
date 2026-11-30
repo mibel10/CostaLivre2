@@ -152,7 +152,7 @@ namespace CostaLivre
                 float cashY = touch ? height - 38 : height - 54 - meters.StackHeight;
                 Rect cashRect = new(18, cashY, 152, 24);
                 Box(cashRect, Panel);
-                Label(new Rect(26, cashY, 136, 24), "$ {cash:N0}", small, new Color(0.46f, 0.88f, 0.56f));
+                Label(new Rect(26, cashY, 136, 24), $"$ {cash:N0}", small, new Color(0.46f, 0.88f, 0.56f));
                 if (Time.unscaledTime < cashAnimUntil && cashAnimAmount != 0)
                 {
                     float age = 1f - (cashAnimUntil - Time.unscaledTime) / 1.55f;

@@ -388,7 +388,10 @@ namespace CostaLivre
             }
             Fill(new Rect(Vector2.zero, size), Water);
             var fallback = new Projection(new Vector2(player.x, player.z), size, scale);
+            Matrix4x4 fallbackMatrix = GUI.matrix;
+            GUIUtility.RotateAroundPivot(Mathf.Atan2(-sine, cosine) * Mathf.Rad2Deg, size * .5f);
             GUI.DrawTexture(fallback.Area(MapBounds), mapBase);
+            GUI.matrix = fallbackMatrix;
         }
 
         private void DrawTerritories(Projection projection) => DrawTerritories(projection, default, 0f, 1f);
@@ -408,7 +411,7 @@ namespace CostaLivre
                 {
                     Vector2 pivot = Rotated(r.center, center, sine, cosine);
                     Matrix4x4 matrix = GUI.matrix;
-                    GUIUtility.RotateAroundPivot(Mathf.Atan2(sine, cosine) * Mathf.Rad2Deg, pivot);
+                    GUIUtility.RotateAroundPivot(Mathf.Atan2(-sine, cosine) * Mathf.Rad2Deg, pivot);
                     r = new Rect(pivot.x - r.width * .5f, pivot.y - r.height * .5f, r.width, r.height);
                     DrawTerritory(r, zones[i], i == contested, pulse);
                     GUI.matrix = matrix;
@@ -483,10 +486,11 @@ namespace CostaLivre
         {
             EnsureStyles();
             Matrix4x4 previous = GUI.matrix;
-            float scale = Mathf.Min(Screen.width / 900f, Screen.height / 540f, 1.7f);
-            float width = Screen.width / scale;
-            float height = Screen.height / scale;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
+            Rect safe = Screen.safeArea;
+            float scale = Mathf.Min(safe.width / 900f, safe.height / 540f, 1.7f);
+            float width = safe.width / scale;
+            float height = safe.height / scale;
+            GUI.matrix = Matrix4x4.TRS(new Vector3(safe.x, safe.y, 0), Quaternion.identity, new Vector3(scale, scale, 1));
             Fill(new Rect(0, 0, width, height), new Color(0.035f, 0.054f, 0.061f, 0.98f));
             Fill(new Rect(0, 0, width, 3), Accent);
             Label(new Rect(28, 13, 490, 36), L("Coastal Region  /  Map", "Região Costeira  /  Mapa"), title, Text);

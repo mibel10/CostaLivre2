@@ -23,6 +23,7 @@ Escopo de validação: Unity 6000.3.29f1, Xbox via UWP, Android e iOS. Trabalho 
 | `aed8291` | Polimento 16. O HUD exibe um arco que acompanha o rumo da origem do dano fora do quadro. A intensidade diminui após o impacto. | A Unity verificou os ângulos de impactos à esquerda, à direita e atrás com a câmera inclinada, além da supressão do arco para fontes em quadro ou sem posição útil. A aparência do arco e a reprodução em partida completa seguem pendentes. |
 | `532297b` | Polimento 3. Explosões de veículos e arrombamentos produzem tremor que cai com a distância. Dano em contrato solo e pousos usam a força do impacto. O ajuste de intensidade continua no menu. | A Unity verificou o pico em explosão próxima, a queda a 18 m, a ausência de impulso a 33 m e o descarte de impulsos ao reiniciar o combate. Compare as ocorrências na cena completa com intensidade em 0% e 100%. |
 | `f9b73a1` | Correção no polimento 6. O debounce mantém a janela individual de cada botão ao alternar entre ações. | A Unity confirmou que, ao pressionar A, B e A dentro de 180 ms, o segundo A é bloqueado e B continua disponível. Após a janela, A pode ser aceito de novo. Repita em opções com ações próximas na tela. |
+| `1fe6ff9` | Polimento 11. A entrada da faixa de combate reduz gradualmente as camadas de exploração, tensão e perseguição, além do vento e do tráfego distantes. O fim do combate restaura a mixagem. | A Unity verificou a progressão até os dois extremos, a inversão no meio da transição e o limite de variação após um quadro longo. A escuta das transições em partida completa e em dispositivo segue pendente. |
 
 ## Auditoria inicial
 
@@ -53,4 +54,4 @@ Foram inventariados 119 scripts C# em `Assets/`. A busca inicial localizou o cal
 | 19 | Alinhamento ao terreno | Posicione caixa e NPC em declive e dirija sobre uma rampa; confira contato e inclinação. |
 | 20 | Limpeza em pausas | Grave um perfil da Unity durante jogo e pausa. Confira GC e descarregamento nas janelas previstas, com medição do tempo de retorno. |
 
-Os polimentos 1, 3, 6, 7, 8, 9, 16 e 18 têm alterações nesta rodada e passaram por testes isolados. Os outros itens do roteiro ainda requerem auditoria de implementação e validação. A revisão individual dos scripts, a navegação por foco, o magnetismo de mira e a validação nas versões de Xbox, Android e iOS continuam pendentes.
+Os polimentos 1, 3, 6, 7, 8, 9, 11, 16 e 18 têm alterações nesta rodada e passaram por testes isolados. Os outros itens do roteiro ainda requerem auditoria de implementação e validação. A revisão individual dos scripts, a navegação por foco, o magnetismo de mira e a validação nas versões de Xbox, Android e iOS continuam pendentes.

@@ -46,7 +46,7 @@ namespace CostaLivre
             if (device == pad)
                 return;
             device = pad;
-            string layout = pad.layout;
+            string layout = pad?.layout ?? string.Empty;
             playStation = layout.IndexOf("DualShock", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 layout.IndexOf("DualSense", StringComparison.OrdinalIgnoreCase) >= 0;
             Array.Clear(promptNames, 0, promptNames.Length);

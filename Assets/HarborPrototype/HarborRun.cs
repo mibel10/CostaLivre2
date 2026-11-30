@@ -981,6 +981,7 @@ namespace CostaLivre
             if (!bootReady)
                 return;
             InputSystem.onActionChange += TrackPromptDevice;
+            InputSystem.onDeviceChange += HandleHudDeviceChange;
             move.actionMap.Enable();
         }
 
@@ -1009,6 +1010,7 @@ namespace CostaLivre
         private void OnDisable()
         {
             InputSystem.onActionChange -= TrackPromptDevice;
+            InputSystem.onDeviceChange -= HandleHudDeviceChange;
             if (!bootReady)
                 return;
             haptics.Stop();
@@ -1077,6 +1079,8 @@ namespace CostaLivre
             if (!focused)
             {
                 menu?.FlushGraphics();
+                if (Application.isMobilePlatform && PauseForInterruption())
+                    return;
                 SetCursor(false);
                 pausedForFocus = session?.Online != true && !inMenu && overlay == FieldOverlay.None;
                 if (pausedForFocus)
@@ -1088,6 +1092,40 @@ namespace CostaLivre
                 if (!inMenu && overlay == FieldOverlay.None && minigames?.BlocksWorld != true && !deathScreen.BlocksGameplay)
                     Time.timeScale = 1;
             }
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (!paused || !bootReady || !Application.isMobilePlatform)
+                return;
+            haptics.Stop();
+            menu.FlushGraphics();
+            PauseForInterruption();
+        }
+
+        private void HandleHudDeviceChange(InputDevice device, InputDeviceChange change)
+        {
+            if (device != promptGamepad || change is not (InputDeviceChange.Disconnected or InputDeviceChange.Removed))
+                return;
+
+            promptGamepad = null;
+            gamepad = false;
+            padBindings.SetDevice(null);
+            haptics.Stop();
+            ClearFootInput();
+            PauseForInterruption();
+        }
+
+        private bool PauseForInterruption()
+        {
+            if (!worldReady || !IsSinglePlayer || !enteredRun || inMenu || overlay != FieldOverlay.None ||
+                photoActive || cinematics?.Active == true || deathScreen.BlocksGameplay ||
+                football != null || minigames?.BlocksWorld == true || state is RunState.Delivered or RunState.Caught)
+                return false;
+
+            pausedForFocus = false;
+            ShowMenu(pause: true);
+            return true;
         }
 
         private readonly CostaSession.Avatar networkPose = new();

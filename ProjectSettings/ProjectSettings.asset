@@ -838,7 +838,7 @@ PlayerSettings:
   webEnableSubmoduleStrippingCompatibility: 0
   scriptingDefineSymbols:
     Android: SENTIS_ANALYTICS_ENABLED
-    Standalone: SENTIS_ANALYTICS_ENABLED
+    Standalone: SENTIS_ANALYTICS_ENABLED;APP_UI_EDITOR_ONLY;COSTA_VIVOX
   additionalCompilerArguments: {}
   platformArchitecture: {}
   scriptingBackend:
@@ -859,8 +859,8 @@ PlayerSettings:
   editorAssembliesCompatibilityLevel: 1
   m_RenderingPath: 1
   m_MobileRenderingPath: 1
-  metroPackageName: Costa Livre 2
-  metroPackageVersion: 
+  metroPackageName: CostaLivre2
+  metroPackageVersion: 1.0.0.0
   metroCertificatePath: 
   metroCertificatePassword: 
   metroCertificateSubject: 
@@ -868,7 +868,7 @@ PlayerSettings:
   metroCertificateNotAfter: 0000000000000000
   metroApplicationDescription: Costa Livre 2
   wsaImages: {}
-  metroTileShortName: 
+  metroTileShortName: Costa Livre 2
   metroTileShowName: 0
   metroMediumTileShowName: 0
   metroLargeTileShowName: 0
@@ -940,8 +940,8 @@ PlayerSettings:
   cloudProjectId: 9dbadc4e-4b22-4765-8188-c9152cfaf97e
   framebufferDepthMemorylessMode: 0
   qualitySettingsNames: []
-  projectName: CostaLivre2-main
-  organizationId: f243b8d8-b737-4882-0000-04404eed4d95
+  projectName: CostaLivre2
+  organizationId: miguelbpercymtsvlo3s
   cloudEnabled: 0
   legacyClampBlendShapeWeights: 0
   hmiLoadingImage: {fileID: 0}

@@ -58,7 +58,8 @@ namespace CostaLivre
         internal int DamageTaken { get; private set; }
         internal Vector3? DamageSource { get; private set; }
         internal bool Failed => failed;
-        internal bool ReadyForChoice => Current == null || Current.ending != 0 || complete;
+        internal bool ReadyForChoice => Current == null || Current.ending != 0 ||
+            (nodeId != null && nodeId == Current.id && complete);
         internal bool StagesComplete => complete;
 
         private CostaCampaign.Node Current => campaign?.Current(progress?.Invoke());

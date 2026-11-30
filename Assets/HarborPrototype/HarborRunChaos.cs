@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using static CostaLivre.CostaText;
 using TouchControl = CostaLivre.CostaTouch.Control;
 
@@ -46,11 +47,11 @@ namespace CostaLivre
         private void ReadGameplayLook(bool recapturing)
         {
             Vector2 cameraInput = look.ReadValue<Vector2>();
-            if (look.activeControl?.device is Gamepad)
+            if (look.activeControl is StickControl stick && stick.device is Gamepad)
             {
-                float magnitude = Mathf.Clamp01(cameraInput.magnitude);
-                cameraInput = cameraInput.normalized * (magnitude * Mathf.Lerp(.36f, 1f, magnitude));
-                cameraInput = Vector2.Scale(cameraInput, new Vector2(166f, 126f)) * Time.deltaTime;
+                // Apply the gameplay deadzone once, before the stick's default processor.
+                cameraInput = ShapeGamepadLook(stick.ReadUnprocessedValue());
+                cameraInput = Vector2.Scale(cameraInput, new Vector2(166f, 126f)) * (Time.deltaTime * menu.Sensitivity);
             }
             else
                 cameraInput *= look.activeControl?.device is not Touchscreen &&
@@ -60,6 +61,18 @@ namespace CostaLivre
                 vehicleLookUntil = Time.unscaledTime + .85f;
             yaw = Mathf.Repeat(yaw + cameraInput.x, 360f);
             pitch = Mathf.Clamp(pitch - cameraInput.y, -25f, 55f);
+        }
+
+        private static Vector2 ShapeGamepadLook(Vector2 stick)
+        {
+            const float inner = .16f;
+            const float outer = .96f;
+            float magnitude = stick.magnitude;
+            if (magnitude <= inner)
+                return Vector2.zero;
+            float range = Mathf.InverseLerp(inner, outer, magnitude);
+            float gain = Mathf.SmoothStep(.34f, 1f, range);
+            return stick * (range * gain / magnitude);
         }
 
         private CostaSession.ChaosScore LocalChaosScore()

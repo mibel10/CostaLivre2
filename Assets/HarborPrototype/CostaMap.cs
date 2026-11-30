@@ -526,6 +526,22 @@ namespace CostaLivre
                 ClampCenter();
                 input.Use();
             }
+            Gamepad pad = Gamepad.current;
+            if (pad != null && onMap)
+            {
+                Vector2 stick = pad.leftStick.ReadValue();
+                if (stick.sqrMagnitude > 0.05f)
+                {
+                    mapCenter += new Vector2(-stick.x, stick.y) * 180f * Time.unscaledDeltaTime / pixelsPerMeter;
+                    ClampCenter();
+                }
+                float zoomInput = pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue();
+                if (Mathf.Abs(zoomInput) > 0.05f)
+                {
+                    zoom = Mathf.Clamp(zoom * (1f + zoomInput * Time.unscaledDeltaTime * 2f), 0.90f, 12f);
+                    pixelsPerMeter = Mathf.Min(size.x / 245f, size.y / 900f) * zoom;
+                }
+            }
             projection = new Projection(mapCenter, size, pixelsPerMeter);
             if (!CostaTouch.Available && onMap && input.type == EventType.MouseDown && input.button == 0)
             {

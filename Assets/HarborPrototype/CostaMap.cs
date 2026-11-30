@@ -372,7 +372,7 @@ namespace CostaLivre
                 minimapMaterial.SetVector("_PlayerUV", new Vector4(
                     (player.x - MapBounds.xMin) / MapBounds.width,
                     (player.z - MapBounds.yMin) / MapBounds.height, 0, 0));
-                minimapMaterial.SetVector("_CosSin", new Vector4(cosine, sine, 0, 0));
+                minimapMaterial.SetVector("_CosSin", new Vector4(cosine, -sine, 0, 0));
                 minimapMaterial.SetFloat("_Zoom", size.y / Mathf.Max(0.001f, scale * MapBounds.height));
                 minimapMaterial.SetFloat("_Aspect", size.x * MapBounds.height /
                     Mathf.Max(0.001f, size.y * MapBounds.width));

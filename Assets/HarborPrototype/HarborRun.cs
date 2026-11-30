@@ -1336,6 +1336,7 @@ namespace CostaLivre
                 arsenal.SetLoanerPistol(false);
 
                 wasOnline = true;
+                vivoxVoice?.JoinProximity(session.RoomCode);
                 soloSeat = soloLift = -1;
                 jobs.SetOnlineDoors(true);
                 city.UpdateHouseDoors(jobs, true, snap: true);

@@ -26,7 +26,9 @@ namespace CostaLivre
         private bool moved;
         private float shownAt;
         private float selectedAt;
-        private float rotation;
+        private float rotation, tilt, previewFov = 28f;
+        private bool inspecting, inspectWithPointer;
+        private Vector2 inspectPosition;
 
         internal CostaBagPanel(HarborBlockout art, Transform root) => preview = new CostaItemPreview(art, root);
 
@@ -34,12 +36,14 @@ namespace CostaLivre
         {
             shownAt = Time.unscaledTime;
             drag = -1;
+            inspecting = false;
         }
 
         internal void Hide()
         {
             preview.Hide();
             drag = -1;
+            inspecting = false;
         }
 
         internal void Release() => preview.Release();
@@ -131,12 +135,17 @@ namespace CostaLivre
             Box(showcase, Row);
             if (selected >= 0)
             {
+                Rect inspectArea = new(showcase.center.x - 114, showcase.y, 228, 208);
+                Rect zoomOut = new(showcase.x + 7, showcase.y + 7, 29, 27);
+                Rect zoomIn = new(showcase.xMax - 36, showcase.y + 7, 29, 27);
+                HandlePreviewInput(inspectArea, zoomOut, zoomIn);
                 if (Event.current.type == EventType.Repaint)
-                {
-                    rotation = Mathf.Repeat(rotation + Time.unscaledDeltaTime * 24, 360);
-                    Texture texture = preview.Render(selected, rotation);
-                    GUI.DrawTexture(new Rect(showcase.center.x - 114, showcase.y, 228, 228), texture);
-                }
+                    GUI.DrawTexture(new Rect(inspectArea.x, inspectArea.y, 228, 228),
+                        preview.Render(selected, rotation, tilt, previewFov));
+                if (Button(zoomOut, "−", previewFov < 42f))
+                    previewFov = Mathf.Min(42f, previewFov + 3f);
+                if (Button(zoomIn, "+", previewFov > 22f))
+                    previewFov = Mathf.Max(22f, previewFov - 3f);
                 Text(new Rect(showcase.x + 13, showcase.yMax - 29, 259, 25), CostaBag.Catalog[selected].Title, label, Ink);
             }
             else
@@ -160,6 +169,55 @@ namespace CostaLivre
 
             HandleDrag(bag, vendor, sell, drop);
             GUI.matrix = before;
+        }
+
+        private void HandlePreviewInput(Rect area, Rect zoomOut, Rect zoomIn)
+        {
+            Event input = Event.current;
+            bool pointer = CostaUi.PointerActive;
+            if (inspecting && pointer != inspectWithPointer)
+                inspecting = false;
+            if (pointer && input.type != EventType.Repaint)
+                return;
+
+            Vector2 position = pointer ? CostaUi.Position : input.mousePosition;
+            if (!pointer && input.type == EventType.ScrollWheel && area.Contains(position))
+            {
+                previewFov = Mathf.Clamp(previewFov + input.delta.y * 1.6f, 22f, 42f);
+                input.Use();
+                return;
+            }
+
+            bool press = pointer ? CostaUi.PointerPressed : input.type == EventType.MouseDown && input.button == 0;
+            if (!inspecting && drag < 0 && press && area.Contains(position) &&
+                !zoomOut.Contains(position) && !zoomIn.Contains(position))
+            {
+                inspecting = true;
+                inspectWithPointer = pointer;
+                inspectPosition = position;
+                if (!pointer)
+                    input.Use();
+                return;
+            }
+            if (!inspecting)
+                return;
+
+            if (pointer ? !CostaUi.PointerHeld : input.type == EventType.MouseUp && input.button == 0)
+            {
+                inspecting = false;
+                if (!pointer)
+                    input.Use();
+                return;
+            }
+            if (!pointer && input.type != EventType.MouseDrag)
+                return;
+
+            Vector2 delta = position - inspectPosition;
+            rotation = Mathf.Repeat(rotation - delta.x * .8f, 360f);
+            tilt = Mathf.Clamp(tilt + delta.y * .6f, -55f, 55f);
+            inspectPosition = position;
+            if (!pointer)
+                input.Use();
         }
 
         private void HandleDrag(CostaBag bag, bool vendor, Action<int> sell, Rect drop)
@@ -226,7 +284,10 @@ namespace CostaLivre
         {
             selected = index;
             selectedAt = Time.unscaledTime;
-            rotation = 28;
+            rotation = 28f;
+            tilt = 0f;
+            previewFov = 28f;
+            inspecting = false;
         }
 
         private bool Button(Rect area, string text, bool active, bool selected = true)

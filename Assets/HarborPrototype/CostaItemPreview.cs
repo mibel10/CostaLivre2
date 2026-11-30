@@ -23,7 +23,7 @@ namespace CostaLivre
             this.anchor = anchor;
         }
 
-        internal Texture Render(int index, float angle)
+        internal Texture Render(int index, float yaw, float pitch, float fieldOfView)
         {
             if (stage == null)
                 Create();
@@ -43,7 +43,8 @@ namespace CostaLivre
                     item = null;
             }
             if (item != null)
-                item.localRotation = Quaternion.Euler(0, angle, 0);
+                item.localRotation = Quaternion.Euler(pitch, yaw, 0);
+            camera.fieldOfView = fieldOfView;
             return target;
         }
 

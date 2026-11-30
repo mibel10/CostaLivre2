@@ -10,6 +10,7 @@ namespace CostaLivre
         private readonly AudioSource[] voices = new AudioSource[Tracks.Length];
         private float combatUntil;
         private bool ready;
+        internal float CombatBlend { get; private set; }
 
         internal CostaScore(Transform root) => this.root = root;
 
@@ -81,16 +82,23 @@ namespace CostaLivre
 
         internal void Update(float volume, bool menu, int wanted, float danger, bool fight)
         {
+            bool combat = !menu && (fight || Time.unscaledTime < combatUntil);
+            CombatBlend = BlendCombat(CombatBlend, combat, Time.unscaledDeltaTime);
             if (!ready)
                 return;
-            bool combat = !menu && (fight || Time.unscaledTime < combatUntil);
             float chase = menu ? 0 : Mathf.SmoothStep(0, 1, Mathf.InverseLerp(1, 4, wanted));
             float tension = menu ? 0 : Mathf.Clamp01(Mathf.Max(danger, wanted * .29f));
             float output = Mathf.Clamp01(volume);
-            Mix(0, output * (menu ? .42f : combat ? .48f : .70f));
-            Mix(1, output * tension * (combat ? .49f : .68f));
-            Mix(2, output * chase * (combat ? .49f : .77f));
-            Mix(3, combat ? output * .69f : 0);
+            Mix(0, output * (menu ? .42f : Mathf.Lerp(.70f, .38f, CombatBlend)));
+            Mix(1, output * tension * Mathf.Lerp(.68f, .49f, CombatBlend));
+            Mix(2, output * chase * Mathf.Lerp(.77f, .49f, CombatBlend));
+            Mix(3, output * .69f * CombatBlend);
+        }
+
+        internal static float BlendCombat(float current, bool combat, float dt)
+        {
+            float duration = combat ? .72f : 1.75f;
+            return Mathf.MoveTowards(current, combat ? 1f : 0f, Mathf.Min(.10f, dt) / duration);
         }
 
         private void Mix(int index, float level)

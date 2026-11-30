@@ -2660,7 +2660,7 @@ namespace CostaLivre
             float ambience = inMenu && !pauseMenu || pausedForFocus ? 0 : quiet ? .31f : 1;
             Vector3 listenerArea = car != null ? car.Root.position : player.transform.position;
             urbanAudio.Update(listenerArea, ambience, cityNight, worldWeather.Rain, heat, car,
-                ambience > .05f && heat > 0 ? NearbyPoliceVehicle(listenerArea) : null);
+                ambience > .05f && heat > 0 ? NearbyPoliceVehicle(listenerArea) : null, score.CombatBlend);
             harbor.Damage.Animate();
             harbor.Mirrors.Tick(menu.GraphicsPreset, menu.MirrorQuality, !quiet && cinematics?.Active != true, car);
         }

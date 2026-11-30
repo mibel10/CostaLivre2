@@ -101,7 +101,7 @@ namespace CostaLivre
         }
 
         internal void Update(Vector3 player, float activity, float night, float rain, int heat,
-            CostaVehicle localCar, Vector3? officer)
+            CostaVehicle localCar, Vector3? officer, float combatBlend)
         {
             if (pending != null)
             {
@@ -124,8 +124,9 @@ namespace CostaLivre
             float dayTraffic = Mathf.Lerp(1, .34f, night);
             float coast = Mathf.Clamp01(Mathf.InverseLerp(27, -40, player.z));
             float gust = .91f + .09f * Mathf.Sin(now * .57f);
-            MixBed(wind, presence * (0.15f + .11f * coast + .13f * rain) * (1 - enclosure * .86f) * gust, blend);
-            MixBed(streets, presence * density * dayTraffic * (.25f - .07f * rain) * (1 - enclosure * .81f), blend);
+            float bedPresence = presence * Mathf.Lerp(1f, .64f, combatBlend);
+            MixBed(wind, bedPresence * (0.15f + .11f * coast + .13f * rain) * (1 - enclosure * .86f) * gust, blend);
+            MixBed(streets, bedPresence * density * dayTraffic * (.25f - .07f * rain) * (1 - enclosure * .81f), blend);
 
             if (now >= motorsAt)
             {

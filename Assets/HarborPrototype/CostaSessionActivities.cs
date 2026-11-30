@@ -440,9 +440,9 @@ namespace CostaLivre
                     continue;
                 playing++;
                 humanOfficer |= peer.Pose.police;
-                int activeSite = Array.IndexOf(robbers, peer);
+                // Human officers can respond to the alarm during collection. The NPC pursues wanted players.
                 if (!peer.Pose.police && peer.Pose.vehicle < 0 && now >= peer.HeldUntil
-                    && (peer.Pose.wantedLevel > 0 || activeSite >= 0 && RobberyAlarm(activeSite, now))
+                    && peer.Pose.wantedLevel > 0
                     && (suspect == null || peer.Pose.wantedLevel > suspect.Pose.wantedLevel))
                     suspect = peer;
             }

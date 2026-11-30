@@ -7,6 +7,7 @@ namespace CostaLivre
     internal sealed class HarborGraphics
     {
         internal const int MaxPreset = 4;
+        internal const int ConsolePerformancePreset = 2;
         internal const int MinDistance = 75;
         internal const int MaxDistance = 900;
         internal const int ScaleStep = 5;
@@ -105,6 +106,9 @@ namespace CostaLivre
             originalVolume = volume != null ? volume.sharedProfile : null;
             bool lowMemory = SystemInfo.systemMemorySize is > 0 and <= 6144;
             int defaultPreset = Application.isMobilePlatform || lowMemory ? 1 : 2;
+#if UNITY_WSA
+            defaultPreset = ConsolePerformancePreset;
+#endif
             if (PlayerPrefs.HasKey("CostaQuality"))
                 defaultPreset = PlayerPrefs.GetInt("CostaQuality") == 0 ? 1 : 2;
             int maxPreset = Mathf.Min(MaxPreset, QualitySettings.names.Length - 1);
@@ -122,10 +126,21 @@ namespace CostaLivre
             SetupPipeline();
         }
 
-        internal void SetPreset(int preset)
+        internal void SetPreset(int preset) => ApplyPreset(preset);
+
+        internal void SetConsoleProfile(bool quality) => ApplyPreset(quality ? MaxPreset : ConsolePerformancePreset, quality);
+
+        internal bool MatchesConsoleProfile(bool quality)
+        {
+            int preset = Mathf.Min(quality ? MaxPreset : ConsolePerformancePreset, QualitySettings.names.Length - 1);
+            return Preset == preset && !IsCustom && !Extreme && !ScaleLocked && !WorldLocked &&
+                AdaptiveResolution == !quality;
+        }
+
+        private void ApplyPreset(int preset, bool? consoleQuality = null)
         {
             preset = Mathf.Clamp(preset, 0, Mathf.Min(MaxPreset, QualitySettings.names.Length - 1));
-            if (preset == Preset && !IsCustom && !Extreme)
+            if (!consoleQuality.HasValue && preset == Preset && !IsCustom && !Extreme)
                 return;
             Extreme=false;
             budget.Reset();
@@ -139,6 +154,11 @@ namespace CostaLivre
             lockedRenderPercent = ResolutionPercent;
             Distance = Distances[preset];
             StpEnabled = false;
+            if (consoleQuality.HasValue)
+            {
+                AdaptiveResolution = !consoleQuality.Value;
+                ScaleLocked = WorldLocked = false;
+            }
             if (switchAsset)
                 SetupPipeline();
             else

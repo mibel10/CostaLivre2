@@ -571,6 +571,15 @@ namespace CostaLivre
 
         private void DrawGraphics(float x, float y)
         {
+#if UNITY_WSA
+            Text(new Rect(x, y, 588, 23), L("Console graphics mode", "Modo gráfico do console"), label, Grey);
+            if (MenuButton(new Rect(x, y + 25, 190, 34), L("Performance · 60 FPS target", "Desempenho · meta de 60 FPS"),
+                    frameCap == 60 && !vsync && graphics.MatchesConsoleProfile(false)))
+                SetConsoleGraphicsMode(quality: false);
+            if (MenuButton(new Rect(x + 196, y + 25, 155, 34), L("Quality · 30 FPS", "Qualidade · 30 FPS"),
+                    frameCap == 30 && !vsync && graphics.MatchesConsoleProfile(true)))
+                SetConsoleGraphicsMode(quality: true);
+#else
             Text(new Rect(x, y, 588, 23), graphics.IsCustom
                 ? L("Preset   /   Custom settings", "Predefinição   /   Personalizada")
                 : L("Preset", "Predefinição"), label, Grey);
@@ -584,6 +593,7 @@ namespace CostaLivre
                         graphics.Preset == i && !graphics.IsCustom))
                     SetGraphicsPreset(i);
             }
+#endif
 
             float right = x + 302;
             Fill(new Rect(x, y + 68, 286, 183), Rail);
@@ -665,6 +675,15 @@ namespace CostaLivre
         {
             graphics.SetPreset(preset);
             ApplyFrameSettings();
+        }
+
+        private void SetConsoleGraphicsMode(bool quality)
+        {
+            graphics.SetConsoleProfile(quality);
+            frameCap = quality ? 30 : 60;
+            vsync = false;
+            ApplyFrameSettings();
+            graphics.Flush();
         }
 
         private static string QualityLabel(int quality) => quality switch

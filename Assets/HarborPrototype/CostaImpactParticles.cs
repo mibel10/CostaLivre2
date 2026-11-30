@@ -12,6 +12,7 @@ namespace CostaLivre
         private readonly Material material;
         private Material bloodPoolMaterial;
         private uint seed = 29791;
+        private int mobileTier = -1;
 
         internal CostaImpactParticles(Transform root)
         {
@@ -75,6 +76,20 @@ namespace CostaLivre
             emitter.SetActive(true);
             system.Play();
             return system;
+        }
+
+        internal void SetMobileBudget(int tier)
+        {
+            if (chips == null || tier == mobileTier)
+                return;
+            mobileTier = tier;
+            var chipsMain = chips.main;
+            var sparksMain = sparks.main;
+            var dustMain = dust.main;
+            chipsMain.maxParticles = sparksMain.maxParticles = 160 - 20 * tier;
+            dustMain.maxParticles = 100 - 13 * tier;
+            var dustCollision = dust.collision;
+            dustCollision.enabled = tier < 2;
         }
 
         internal void Burst(Surface surface, Vector3 position, Vector3 normal, bool broken, bool mobile)

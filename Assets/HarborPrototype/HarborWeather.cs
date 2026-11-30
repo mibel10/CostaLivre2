@@ -52,13 +52,14 @@ namespace CostaLivre
         private float lastWet = -1;
         private int previousBudget = -1;
         private int rainPreset = -1;
+        private int rainMobileTier = -1;
         private int rainLevel = -1;
         private Vector3 priorCenter;
         private float rainRange;
 
         internal HarborWeather(Transform root) => this.root = root;
 
-        internal void Apply(float? hour, Conditions weather, Camera camera, int preset, HarborBlockout art)
+        internal void Apply(float? hour, Conditions weather, Camera camera, int preset, HarborBlockout art, int mobileTier)
         {
             float wet = Mathf.Round(weather.Wet * 32) / 32;
             if (wet != lastWet)
@@ -70,14 +71,20 @@ namespace CostaLivre
                 CreateRain();
             if (rain != null)
             {
-                int level = hour.HasValue && weather.Rain > .015f ? Mathf.Max(1, Mathf.RoundToInt(weather.Rain * 48)) : 0;
+                bool mobile = Application.isMobilePlatform;
+                float emissionBudget = mobile ? .72f - .10f * mobileTier : 1f;
+                int level = hour.HasValue && weather.Rain > .015f
+                    ? Mathf.Max(1, Mathf.RoundToInt(weather.Rain * 48f * emissionBudget)) : 0;
                 var emission = rain.emission;
-                if (rainPreset != preset)
+                if (rainPreset != preset || rainMobileTier != mobileTier)
                 {
                     rainPreset = preset;
+                    rainMobileTier = mobileTier;
                     rainLevel = -1;
+                    var main = rain.main;
+                    main.maxParticles = mobile ? 320 - 50 * mobileTier : 640;
                     var collision = rain.collision;
-                    collision.enabled = preset >= 3;
+                    collision.enabled = preset >= 3 && (!mobile || mobileTier == 0);
                     collision.quality = ParticleSystemCollisionQuality.Low;
                 }
                 if (rainLevel != level)

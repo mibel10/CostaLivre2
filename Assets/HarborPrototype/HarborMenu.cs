@@ -84,6 +84,7 @@ namespace CostaLivre
 
         internal void SaveGraphicsIfDue() => graphics.SaveIfDue();
         internal int AdaptiveWorldTier => graphics.WorldTier;
+        internal int MobileParticleTier => graphics.MobileParticleTier;
         internal void UpdateAdaptiveResolution(bool inGameplay) => graphics.UpdateAdaptiveResolution(inGameplay);
         internal void FlushGraphics() => graphics.Flush();
         internal void SetWorldHour(float? hour, HarborWeather.Conditions weather) => graphics.SetWorldHour(hour, weather);

@@ -1426,7 +1426,7 @@ namespace CostaLivre
             var weather = hour.HasValue ? HarborWeather.Conditions.At(hour.Value) : default;
             worldWeather = weather;
             menu.SetWorldHour(hour, weather);
-            atmosphere.Apply(hour, weather, followCamera, menu.GraphicsPreset, harbor);
+            atmosphere.Apply(hour, weather, followCamera, menu.GraphicsPreset, harbor, menu.MobileParticleTier);
             harbor.SetWaterDaylight(hour ?? HarborDaylight.StartHour);
             float night = hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0;
             cityNight = night;
@@ -2634,6 +2634,8 @@ namespace CostaLivre
             menu.UpdateFocus(cinematics?.FocusActive == true, closeShot ? playerBody.Head.position : Vector3.zero);
             if (!worldReady)
                 return;
+            if (Application.isMobilePlatform)
+                effects.SetMobileParticleTier(menu.MobileParticleTier);
             if (inMenu || closeShot || deathScreen.BlocksGameplay || football != null)
                 transitions.ResetDiscovery(player.transform.position);
             else if (!quiet && !session.UsesChaosRounds && minigames?.BlocksWorld != true &&

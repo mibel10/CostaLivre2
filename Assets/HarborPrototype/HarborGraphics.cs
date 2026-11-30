@@ -62,6 +62,8 @@ namespace CostaLivre
         internal bool ScaleLocked { get; private set; }
         internal bool WorldLocked { get; private set; }
         internal int WorldTier => WorldLocked ? 0 : budget.CpuTier;
+        internal int MobileParticleTier => Application.isMobilePlatform && AdaptiveResolution && !WorldLocked
+            ? Mathf.Min(4, budget.CpuTier + budget.GpuTier / 2) : 0;
         internal int PracticalTarget => Application.targetFrameRate is 30 or 60 or 90 or 120 ? Application.targetFrameRate : 60;
         internal float Frame95 { get; private set; }
         internal float LowOne { get; private set; }

@@ -83,6 +83,8 @@ namespace CostaLivre
 
         internal void WarmSteps(int surface) => footsteps.Warm(surface);
 
+        internal void SetMobileParticleTier(int tier) => particles.SetMobileBudget(tier);
+
         internal void SlideDust(Vector3 position, Vector3 direction, float strength) =>
             particles.SlideDust(position, direction, strength, Application.isMobilePlatform);
 

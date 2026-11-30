@@ -212,7 +212,7 @@ namespace CostaLivre
                 blend = snap ? 1 : 0;
             }
 
-            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.10f);
+            float dt = Mathf.Min(Time.deltaTime, 0.10f);
             if (snap)
             {
                 aimBlend = crouchDrop = lateralLean = pitchLean = 0;
@@ -311,7 +311,7 @@ namespace CostaLivre
 
         internal void DirectionalGait(Vector3 velocity, float maximumSpeed, float turn, float braking)
         {
-            float dt = Mathf.Min(Time.unscaledDeltaTime, .08f);
+            float dt = Mathf.Min(Time.deltaTime, .08f);
             Vector3 local = Root.InverseTransformDirection(velocity);
             float speed = Mathf.Max(maximumSpeed, .01f);
             Vector2 input = Vector2.ClampMagnitude(new Vector2(local.x, local.z) / speed, 1);
@@ -391,7 +391,7 @@ namespace CostaLivre
         internal void BodyMotion(Vector3 velocity, Vector3 acceleration, bool grounded, bool crouched,
             float landing, float impact)
         {
-            float dt = Mathf.Min(0.10f, Time.unscaledDeltaTime);
+            float dt = Mathf.Min(0.10f, Time.deltaTime);
             Vector3 localVelocity = Root.InverseTransformDirection(velocity);
             Vector3 localAccel = Root.InverseTransformDirection(acceleration);
             float damping = 1 - Mathf.Exp(-dt * 12f);
@@ -441,7 +441,7 @@ namespace CostaLivre
             }
             float influence = 0;
             Vector3 planarCorrection = Vector3.zero;
-            float alpha = 1 - Mathf.Exp(-Time.unscaledDeltaTime * 24f);
+            float alpha = 1 - Mathf.Exp(-Time.deltaTime * 24f);
             if (best < float.PositiveInfinity)
             {
                 Vector3 target = selected.point + selected.normal * sole;
@@ -522,7 +522,7 @@ namespace CostaLivre
 
         internal void HoldWeapon(bool aiming, float pitch, bool support)
         {
-            float dt = Time.unscaledDeltaTime;
+            float dt = Time.deltaTime;
             aimBlend = Mathf.MoveTowards(aimBlend, aiming ? 1 : 0, dt * (aiming ? 8.3f : 6.8f));
             float weight = Ease(aimBlend);
             float phase = Clock * 2 * Mathf.PI;

@@ -18,6 +18,8 @@ namespace CostaLivre
         private float nextChaosDrive;
         private float lastChaosSpeed;
         private GUIStyle chaosHeading;
+        private CostaNpcReactions[] aimTargets;
+        private float aimTargetsAt;
 
         private void SetChaosCourse(bool visible)
         {
@@ -52,6 +54,41 @@ namespace CostaLivre
                 // Apply the gameplay deadzone once, before the stick's default processor.
                 cameraInput = ShapeGamepadLook(stick.ReadUnprocessedValue());
                 cameraInput = Vector2.Scale(cameraInput, new Vector2(166f, 126f)) * (Time.deltaTime * menu.Sensitivity);
+                if (aimingPose)
+                {
+                    if (Time.unscaledTime >= aimTargetsAt)
+                    {
+                        aimTargets = FindObjectsByType<CostaNpcReactions>(FindObjectsSortMode.None);
+                        aimTargetsAt = Time.unscaledTime + 0.25f;
+                    }
+                    Transform view = followCamera.transform;
+                    float best = 12f;
+                    Vector3 desired = Vector3.zero;
+                    if (aimTargets != null)
+                        foreach (CostaNpcReactions npc in aimTargets)
+                        {
+                            if (npc == null || !npc.Alive) continue;
+                            Vector3 to = npc.transform.position + Vector3.up * 1.1f - view.position;
+                            float distance = to.magnitude;
+                            if (distance < 0.5f || distance > 45f) continue;
+                            to /= distance;
+                            float angle = Vector3.Angle(view.forward, to);
+                            if (angle < best)
+                            {
+                                best = angle;
+                                desired = to;
+                            }
+                        }
+                    if (desired != Vector3.zero)
+                    {
+                        cameraInput *= 0.6f;
+                        Vector3 euler = Quaternion.LookRotation(desired).eulerAngles;
+                        float targetPitch = euler.x > 180f ? euler.x - 360f : euler.x;
+                        targetPitch = Mathf.Clamp(-targetPitch, -25f, 55f);
+                        yaw = Mathf.LerpAngle(yaw, euler.y, 0.08f);
+                        pitch = Mathf.Lerp(pitch, targetPitch, 0.08f);
+                    }
+                }
             }
             else
                 cameraInput *= look.activeControl?.device is not Touchscreen &&

@@ -169,7 +169,7 @@ namespace CostaLivre
                 DrawLoadout(width, height + (1 - kitVisibility) * 8, arsenal, touch, gamepad);
             }
             GUI.color = color;
-            if (arsenal.HasFirearm && ((!driving && full) || aiming || arsenal.HitVisible))
+            if ((arsenal.HasFirearm || arsenal.KnifeEquipped) && ((!driving && full) || aiming || arsenal.HitVisible || arsenal.KillVisible))
             {
                 Vector2 aim = safe.ViewportPoint(.5f, .5f);
                 DrawCrosshair(aim.x, aim.y, arsenal.HitVisible, arsenal.KillVisible);

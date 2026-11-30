@@ -304,7 +304,7 @@ namespace CostaLivre
                 effects.PlayShot(weapon.Shot, mount.position, .42f, melee: true);
                 ShotDirection = mount.parent.forward;
                 Vector3 knifeOrigin = mount.parent.position + Vector3.up * KnifeHitHeight;
-                if (!onlineWeapons.HasValue && Physics.Raycast(knifeOrigin, ShotDirection, out RaycastHit strike, weapon.Range,
+                if (!onlineWeapons.HasValue && Physics.SphereCast(knifeOrigin, 0.42f, ShotDirection, out RaycastHit strike, weapon.Range,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
                     applyHit(strike, weapon.Damage, true);
                 return true;

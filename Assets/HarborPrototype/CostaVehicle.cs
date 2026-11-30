@@ -39,6 +39,8 @@ namespace CostaLivre
         private float nextGroundSample;
         private float settleUntil;
         private readonly float[] groundHeights;
+        private readonly float[] wheelSpin;
+        internal bool Drifting { get; private set; }
         private readonly Renderer[] runningLights;
         private readonly MaterialPropertyBlock lampProperties = new();
         private int lampsLevel = -1;
@@ -64,6 +66,12 @@ namespace CostaLivre
         {
             if (predicting)
             {
+                if (!active && NitroActive && charge <= NitroThreshold)
+                {
+                    NitroActive = false;
+                    NitroCharge = charge;
+                    return;
+                }
                 if (NitroActive)
                     NitroCharge = Mathf.Min(NitroCharge, charge + .025f);
                 else
@@ -115,6 +123,7 @@ namespace CostaLivre
             springTravel = new float[wheels.Length];
             springSpeed = new float[wheels.Length];
             groundHeights = new float[wheels.Length];
+        wheelSpin = new float[wheels.Length];
             for (int i = 0; i < wheels.Length; i++)
                 wheelRest[i] = wheels[i].localPosition;
             float width = IsBike ? .26f : 1.48f;
@@ -375,7 +384,7 @@ namespace CostaLivre
         internal float TopSpeed => topSpeed * CostaBuildTuning.Gearbox(appliedBuild);
         internal float Acceleration => engine * CostaBuildTuning.Engine(appliedBuild);
         internal float ReverseSpeed => IsBike ? 3f : 7f;
-        internal float MaximumTurnRate => 155f * steeringStrength;
+        internal float MaximumTurnRate => Mathf.Max(1, 155f * steeringStrength + CombatSteerDrift);
         internal static int EncodeSpeed(float speed) => Mathf.RoundToInt(speed * 10f);
         internal static float DecodeSpeed(int speed) => speed / 10f;
 
@@ -537,7 +546,7 @@ namespace CostaLivre
             if (dt <= 0)
                 return false;
             bool boosting = nitro && !Wrecked && !braking && input.y > 0.1f
-                && (infiniteNitro || HasNitro && NitroCharge > NitroThreshold);
+                && (infiniteNitro || HasNitro && NitroCharge > (NitroActive ? 0f : NitroThreshold));
             NitroActive = boosting;
             if (HasNitro && !infiniteNitro)
                 NitroCharge = StepNitro(NitroCharge, boosting, dt);
@@ -553,12 +562,14 @@ namespace CostaLivre
             float effectiveGrip = TireGrip * CombatGripFactor;
             float effectiveTop = TopSpeed * CombatTopSpeedFactor;
             float top = boosting ? effectiveTop * NitroSpeedMultiplier : effectiveTop;
-            float target = braking ? 0 : input.y >= 0 ? top * input.y : ReverseSpeed * input.y;
+            bool handbrakeDrift = braking && Speed > 7f && Mathf.Abs(request) > .12f && input.y >= -0.2f;
+            Drifting = handbrakeDrift && Mathf.Abs(slip) > 6f;
+            float target = handbrakeDrift ? speed - 1.4f * dt : braking ? 0 : input.y >= 0 ? top * input.y : ReverseSpeed * input.y;
             bool changingDirection = target * speed < 0 && Speed > .045f;
             if (changingDirection)
                 target = 0;
             float accelBase = boosting ? Acceleration * NitroAccelerationMultiplier : Acceleration;
-            float acceleration = braking || changingDirection ? BrakePower * effectiveGrip
+            float acceleration = handbrakeDrift ? 3.2f * effectiveGrip : braking || changingDirection ? BrakePower * effectiveGrip
                 : Mathf.Abs(input.y) > 0.03f ? accelBase * Mathf.Lerp(.64f, 1, effectiveGrip) : 4.4f;
             speed = Mathf.MoveTowards(speed, target, acceleration * dt);
             float y = Root.eulerAngles.y;
@@ -572,11 +583,13 @@ namespace CostaLivre
             float cornerLoad = Mathf.Abs(steer) * Speed * Mathf.Deg2Rad;
             float available = Mathf.Lerp(3.6f, IsBike ? 11.5f : 9.2f, effectiveGrip) * (braking ? .78f : 1);
             float excess = Mathf.Clamp01((cornerLoad - available) / 12f);
-            float slipLimit = IsBike ? 8 : 13;
+            float slipLimit = handbrakeDrift ? (IsBike ? 22f : 26f) : IsBike ? 8 : 13;
             float targetSlip = -Mathf.Sign(steer) * excess * slipLimit;
             if (Speed < 3)
                 targetSlip = 0;
             slip = Mathf.Lerp(slip, targetSlip, 1 - Mathf.Exp(-dt * Mathf.Lerp(3.5f, 11f, effectiveGrip)));
+            if (handbrakeDrift)
+                steer += -slip * .18f;
             steer *= 1 - .14f * excess;
             if (Speed < .04f)
             {
@@ -623,7 +636,17 @@ namespace CostaLivre
                         distance = Mathf.Max(0, hit.distance - 0.07f);
                         if (Speed > 4)
                             RegisterDamage(speed > 0, Speed);
-                        speed = slip = 0;
+                        Vector3 tangent = Vector3.ProjectOnPlane(direction, hit.normal).normalized;
+                        float slideFriction = Mathf.Clamp01(1f - Mathf.Abs(Vector3.Dot(direction, hit.normal)) * .7f);
+                        if (tangent.sqrMagnitude > .001f && speed > 0)
+                        {
+                            float slideDistance = Mathf.Max(0, hit.distance - .12f) * slideFriction;
+                            Root.position += tangent * slideDistance;
+                            speed *= slideFriction;
+                            slip *= .45f;
+                        }
+                        else
+                            speed = slip = 0;
                     }
                 }
 
@@ -685,7 +708,8 @@ namespace CostaLivre
             for (int i = 0; i < wheels.Length; i++)
             {
                 Vector3 rest = wheelRest[i];
-                float load = -Mathf.Sign(rest.z) * acceleration * .0037f + Mathf.Sign(rest.x) * lateral * .003f;
+                float load = -Mathf.Sign(rest.z) * acceleration * .0037f + Mathf.Sign(rest.x) * lateral * .003f
+                + (rest.z < 0 && NitroActive ? .055f : 0f);
                 float target = groundHeights[i] + load;
                 for (int j = 0; j < slices; j++)
                 {
@@ -744,8 +768,11 @@ namespace CostaLivre
 
         private void SpinWheels(float distance)
         {
-            foreach (Transform wheel in wheels)
-                wheel.Rotate(Vector3.right, distance * 163.7f, Space.Self);
+            for (int i = 0; i < wheels.Length; i++)
+            {
+                wheelSpin[i] += distance * 163.7f;
+                wheels[i].localRotation = Quaternion.Euler(wheelSpin[i], wheels[i].localPosition.z > 0 ? steeringInput * 28f : 0f, 0f);
+            }
         }
 
         private static void Part(HarborBlockout art, Transform parent, PrimitiveType type, string name,

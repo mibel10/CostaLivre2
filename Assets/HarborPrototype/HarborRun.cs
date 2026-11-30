@@ -1768,9 +1768,15 @@ namespace CostaLivre
                             CostaVehicle wreckedCar = car;
                             car = null;
                             player.enabled = true;
-                            player.transform.position = wreckedCar.Root.position + wreckedCar.Root.right * 2.2f + Vector3.up * 0.2f;
+                            Vector3 safeExit = wreckedCar.Root.position + wreckedCar.Root.right * 2.2f + Vector3.up * 0.2f;
+                            player.transform.position = safeExit;
+                            vehicleMotion.Clear();
                             playerModel.gameObject.SetActive(true);
                             arsenal.SetVisible(true);
+                            ResetFootMotion();
+                            ApplyVehiclePresentation();
+                            grounded = true;
+                            verticalSpeed = -2.3f;
                             encounter.TakeDamage(45);
                             ShowWorldNotice(L("Vehicle exploded!", "O veículo explodiu!"));
                         }
@@ -2570,6 +2576,8 @@ namespace CostaLivre
 
         private bool TryUseVehicle()
         {
+            if (vehicleMotion.Active)
+                return false;
             if (car != null)
             {
                 if (session.ChaosRule == CostaChaosRule.BouncyCars && car.Root.position.y > .14f)
@@ -2708,7 +2716,7 @@ namespace CostaLivre
             bool driving = !inMenu && overlay == FieldOverlay.None && !pausedForFocus && !vehicleMotion.Active && !deathScreen.BlocksGameplay
                 && state != RunState.Caught && state != RunState.Delivered;
             effects.UpdateWorldAudio(!inMenu || pauseMenu);
-            effects.Drive(driving ? car : null, driving && car != null ? engineThrottle : 0);
+            effects.Drive(driving ? car : null, driving && car != null ? engineThrottle : 0, driving && car != null && car.NitroActive, driving && car != null && car.Drifting);
             float ambience = inMenu && !pauseMenu || pausedForFocus ? 0 : quiet ? .31f : 1;
             Vector3 listenerArea = car != null ? car.Root.position : player.transform.position;
             urbanAudio.Update(listenerArea, ambience, cityNight, worldWeather.Rain, heat, car,
@@ -2846,7 +2854,7 @@ namespace CostaLivre
         {
             float dt = Mathf.Min(Time.deltaTime, 0.10f);
             float quick = 1f - Mathf.Exp(-dt * 16f);
-            Quaternion rotation = Quaternion.Euler(pitch, yaw, 0);
+            Quaternion rotation = Quaternion.Euler(pitch, yaw, driving && car != null ? Mathf.Clamp(-car.Slip * 0.12f, -2f, 2f) : 0f);
             Vector3 focus = vehicleMotion.Active ? playerModel.position : player.transform.position;
             bool driving = car != null && !vehicleMotion.Active;
             CostaVehicle cameraVehicle = car ?? vehicleMotion.Vehicle;
@@ -2869,6 +2877,7 @@ namespace CostaLivre
             cameraAim = snap ? (aiming ? 1 : 0) : Mathf.Lerp(cameraAim, aiming ? 1 : 0, quick);
             shoulder = snap ? shoulderSide : Mathf.Lerp(shoulder, shoulderSide, 1f - Mathf.Exp(-dt * 19f));
             Vector3 lead = driving ? car.Root.forward * Mathf.Clamp(car.SignedSpeed * (aiming ? .025f : .069f), -.75f, 2.5f)
+                + car.Root.right * Mathf.Clamp(car.Slip * 0.03f, -0.9f, 0.9f)
                 : vehicleMotion.Active ? Vector3.zero : groundVelocity * (aiming ? 0.023f : 0.10f);
             lead += UpdateParkourCamera(dt, snap);
             if (snap)

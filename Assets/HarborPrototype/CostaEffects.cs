@@ -295,7 +295,7 @@ namespace CostaLivre
             return texture;
         }
 
-        internal void Drive(CostaVehicle vehicle, float throttle)
+        internal void Drive(CostaVehicle vehicle, float throttle, bool nitroActive = false, bool drifting = false)
         {
             float speed = vehicle != null ? Mathf.Clamp01(vehicle.Speed / vehicle.TopSpeed) : 0;
             float load = Mathf.Clamp01(Mathf.Abs(throttle));

@@ -2382,14 +2382,11 @@ namespace CostaLivre
                     {
                         GestureAt(HarborCharacter.Gesture.Impact, source);
                         impactStrength = Mathf.Clamp01(encounter.DamageTaken / 24f);
-                        CameraKick(.24f);
+                        CameraKick(Mathf.Lerp(.15f, .60f, impactStrength));
                     }
                 }
                 if (encounter.BreachFlash.HasValue)
-                {
                     effects.Explosion(encounter.BreachFlash.Value + Vector3.up);
-                    CameraKick(.62f);
-                }
                 if (seized != null && !BeginSoloBoarding(seized))
                     EnterVehicle(seized);
                 if (encounter.Health <= 0)
@@ -2834,7 +2831,8 @@ namespace CostaLivre
             Vector3 chaseOffset = new(0, .68f, -vehicleDistance - boostDistance - air * .55f);
             Vector3 cameraOffset = Vector3.Lerp(footOffset, chaseOffset, vehicleCameraBlend);
 
-            cameraImpulse = snap ? 0 : Mathf.MoveTowards(cameraImpulse, 0, dt * 2.4f);
+            float blastImpulse = effects?.ConsumeExplosionImpulse() ?? 0f;
+            cameraImpulse = snap ? 0f : Mathf.Max(blastImpulse, Mathf.MoveTowards(cameraImpulse, 0f, dt * 2.4f));
             float amplitude = cameraImpulse * cameraImpulse * menu.CameraShake * (aiming ? 0.027f : 0.105f);
             float clock = Time.unscaledTime;
             cameraOffset += new Vector3(Mathf.Sin(clock * 59f), Mathf.Sin(clock * 43f + 1f), 0) * amplitude;

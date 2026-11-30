@@ -61,6 +61,7 @@ namespace CostaLivre
         private float pressureAt = -10;
         private float hurtAt = -10;
         private float strength;
+        private float blastImpulse;
         private Vector3 sourcePoint;
         private Texture2D edgeFade;
         private Texture2D threatArc;
@@ -121,6 +122,17 @@ namespace CostaLivre
         {
             particles.Blast(point, Application.isMobilePlatform);
             PlayAt(Cue.Blast, point, .68f);
+            blastImpulse = Mathf.Max(blastImpulse, ExplosionCameraImpulse((spatialAudio.Listener - point).magnitude));
+        }
+
+        internal static float ExplosionCameraImpulse(float distance) =>
+            .75f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(3f, 32f, distance)));
+
+        internal float ConsumeExplosionImpulse()
+        {
+            float impulse = blastImpulse;
+            blastImpulse = 0f;
+            return impulse;
         }
 
         internal void PlayAt(Cue cue, Vector3 point, float volume)
@@ -159,6 +171,7 @@ namespace CostaLivre
         {
             hurtAt = pressureAt = -10;
             nextPressure = 0;
+            blastImpulse = 0f;
         }
 
         internal static float CriticalHealthTarget(int health) =>

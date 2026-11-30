@@ -108,13 +108,14 @@ namespace CostaLivre
 
         internal static bool Button(Rect area, string label, GUIStyle style, bool nativeOnly = false)
         {
-            int identity = unchecked(label.GetHashCode() * 397 ^ (int)area.x * 31 ^ (int)area.y);
+            int identity = unchecked(label.GetHashCode() * 397 ^ (int)area.x * 31 ^ (int)area.y * 17 ^ (int)area.width * 13 ^ (int)area.height);
             if (!buttonScales.TryGetValue(identity, out float scale))
                 scale = 1f;
             bool hovering = active && area.Contains(Position);
             float targetScale = hovering ? (held ? 0.96f : 1.04f) : 1f;
             scale = Mathf.Lerp(scale, targetScale, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 12f));
             buttonScales[identity] = scale;
+            if (buttonScales.Count > 256) buttonScales.Clear();
             Rect drawArea = area;
             if (Mathf.Abs(scale - 1f) > 0.001f)
             {

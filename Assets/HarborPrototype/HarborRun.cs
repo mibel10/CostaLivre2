@@ -1715,6 +1715,7 @@ namespace CostaLivre
             bool interaction = !Sliding && Pressed(interact, TouchControl.Use);
             if (interaction || Pressed(shoulderSwap, TouchControl.Shoulder) || Pressed(jump, TouchControl.Jump))
                 lastInputTime = Time.unscaledTime;
+            if (Time.time >= nextRoutineTick) { nextRoutineTick = Time.time + 5f; CostaDailyRoutines.Tick(CostaNpcReactions.Active, (Time.time / 60f) % 24f); }
             if (car == null && (CurrentSeat >= 0 || CurrentLift >= 0))
             {
                 if (interaction && CurrentSeat >= 0)

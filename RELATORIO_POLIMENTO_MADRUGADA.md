@@ -18,6 +18,7 @@ Escopo de validação: Unity 6000.3.29f1, Xbox via UWP, Android e iOS. Trabalho 
 | `9d47c5b` | Polimento 6. O botão rejeita a repetição da mesma ação dentro de 180 ms, incluindo os botões de saída e revanche no futebol. | A Unity confirmou a rejeição no mesmo quadro e dentro da janela, além de aceitar outro botão e o mesmo botão depois da janela. Teste duplo toque e confirmação repetida nos fluxos de compra e abertura de menu. |
 | `c91b7ee` | Polimento 8. A vida abaixo de 20% produz vinheta pulsante e abafa vento e tráfego distantes com filtros passa-baixas. A intensidade cresce com o risco. | A Unity confirmou o limiar e a ativação e recuperação dos filtros. A aparência da vinheta e a mixagem audível ainda precisam de teste na cena completa e em dispositivo. |
 | `f5a26f8` | Polimento 18. A câmera começa a recolher ao detectar obstáculos na margem à frente do limite de colisão. A retração usa amortecimento e respeita o limite físico quando o obstáculo já está no trajeto. | A Unity confirmou a aproximação antecipada, o limite imediato, o retorno gradual e o posicionamento instantâneo em transições. Reproduza andando e dirigindo junto a paredes e árvores na cena completa. |
+| `1ce0823` | O menu gráfico UWP oferece Desempenho (meta de 60 FPS, orçamento adaptativo e preset Médio) e Qualidade (meta de 30 FPS e preset Ultra nativo). A troca atualiza a configuração gráfica e o alvo de quadros juntos. | Compilação C# com `UNITY_WSA` aprovada. Em Xbox, alterne em Opções → Gráficos, reinicie e meça FPS e tempo de quadro nas regiões pesadas. Desempenho real e compatibilidade gráfica no aparelho ainda pendentes. |
 
 ## Auditoria inicial
 
@@ -48,4 +49,4 @@ Foram inventariados 119 scripts C# em `Assets/`. A busca inicial localizou o cal
 | 19 | Alinhamento ao terreno | Posicione caixa e NPC em declive e dirija sobre uma rampa; confira contato e inclinação. |
 | 20 | Limpeza em pausas | Grave um perfil da Unity durante jogo e pausa. Confira GC e descarregamento nas janelas previstas, com medição do tempo de retorno. |
 
-Os polimentos 6, 7, 8, 9 e 18 têm alterações nesta rodada e passaram por testes isolados. Os outros itens do roteiro ainda requerem auditoria de implementação e validação. A revisão individual dos scripts, a navegação por foco, o magnetismo de mira, os perfis de console e a validação nas versões de Xbox, Android e iOS continuam pendentes.
+Os polimentos 6, 7, 8, 9 e 18 têm alterações nesta rodada e passaram por testes isolados. Os outros itens do roteiro ainda requerem auditoria de implementação e validação. A revisão individual dos scripts, a navegação por foco, o magnetismo de mira e a validação nas versões de Xbox, Android e iOS continuam pendentes.

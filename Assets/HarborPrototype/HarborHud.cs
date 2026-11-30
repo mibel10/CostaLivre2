@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using static CostaLivre.CostaText;
 
 namespace CostaLivre
@@ -6,28 +7,25 @@ namespace CostaLivre
     internal sealed class HarborHud
     {
         internal enum Mode { Full, Contextual, Minimal }
-        private float mapVisibility = 1, kitVisibility, healthVisibility, armorVisibility, staminaVisibility, speedVisibility;
-        private float equipmentUntil, displayedSpeed;
-        private const float DamageHold = .38f;
-        private const float DamageFade = .19f;
-        private const float DamageVisibility = 4f;
-        private int sampledHealth = -1;
-        private int healthSampleFrame = -1;
-        private float ghostHealth, ghostRelease, damageVisibleUntil;
+        private float mapVisibility = 1, kitVisibility;
+        private float equipmentUntil;
+        private bool hasDestination;
         private (int slot, int loaded) lastEquipment;
 
-        private static readonly Color Panel = new(0.059f, 0.078f, 0.079f, 0.87f);
-        private static readonly Color Edge = new(0.37f, 0.42f, 0.40f, 0.72f);
-        private static readonly Color Muted = new(0.63f, 0.67f, 0.63f);
-        private static readonly Color Paper = new(0.91f, 0.90f, 0.83f);
-        private static readonly Color Danger = new(0.91f, 0.45f, 0.35f);
+        internal static readonly Color Panel = new(0.059f, 0.078f, 0.079f, 0.87f);
+        internal static readonly Color Edge = new(0.37f, 0.42f, 0.40f, 0.72f);
+        internal static readonly Color Muted = new(0.63f, 0.67f, 0.63f);
+        internal static readonly Color Paper = new(0.91f, 0.90f, 0.83f);
+        internal static readonly Color Danger = new(0.91f, 0.45f, 0.35f);
+        internal static float ScreenScale => Mathf.Max(.01f, Mathf.Min(1.5f, Mathf.Min(Screen.width / 840f, Screen.height / 520f)));
+        private static float FadeDamping => 1f - Mathf.Exp(-Mathf.Min(Time.unscaledDeltaTime, .08f) * 15f);
 
         private readonly CostaMap map;
+        private readonly CostaHudMeters meters;
         private GUIStyle title;
         private GUIStyle small;
         private GUIStyle centered;
         private GUIStyle resultTitle;
-        private GUIStyle speedStyle;
         private readonly GUIContent measure = new();
         private readonly string[] slotLabels = new string[3];
         private (int Heavy, bool HeavyOwned, bool PistolOwned, bool Portuguese, bool Keys)? slotState;
@@ -36,21 +34,34 @@ namespace CostaLivre
         private (int Weapon, int Loaded, int Capacity, bool Reloading, bool Portuguese)? ammoState;
         private string weaponTitle, ammoText;
 
-        internal HarborHud(CostaMap map)
+        internal HarborHud(CostaMap map, Scene scene)
         {
             this.map = map;
+            meters = new CostaHudMeters(scene);
+        }
+
+        internal void HideMeters() => meters.Hide();
+        internal void Release() => meters.Release();
+
+        internal void UpdateMeters(float speed, float stamina, int health, int armor, Mode mode,
+            bool danger, bool touch)
+        {
+            float damping = FadeDamping;
+            mapVisibility = Approach(mapVisibility, mode == Mode.Full ||
+                mode == Mode.Contextual && (speed >= 0 || hasDestination || danger), damping);
+            meters.Update(speed, stamina, health, armor, mode, danger, touch, mapVisibility, damping);
         }
 
         internal bool DrawRun(Camera view, Vector3 player, float heading, Vector3? destination, Vector3 viewport, float side,
-            string objective, float timer, int wantedLevel, string notice, string prompt, float stamina, float arrest, float speed,
-            int health, int armor, HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1)
+            string objective, float timer, int wantedLevel, string notice, string prompt, float arrest, bool driving,
+            HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1)
         {
             Matrix4x4 old = GUI.matrix;
             Begin(out float width, out float height);
             bool miniMapClicked = false;
+            hasDestination = destination.HasValue;
 
             Color color = GUI.color;
-            bool driving = speed >= 0;
             bool full = mode == Mode.Full;
             bool contextual = mode == Mode.Contextual;
             bool danger = wantedLevel > 0 || arrest > 0 || aiming;
@@ -60,7 +71,7 @@ namespace CostaLivre
                 map.DrawCompass(new Rect((width - compassWidth) * .5f, 2f, compassWidth, 16f),
                     view, heading, player, destination);
             }
-            float damping = 1 - Mathf.Exp(-Mathf.Min(Time.unscaledDeltaTime, .08f) * 15);
+            float damping = FadeDamping;
             var equipment = (arsenal.Slot, arsenal.Loaded);
             if (equipment != lastEquipment)
             {
@@ -68,18 +79,8 @@ namespace CostaLivre
                 equipmentUntil = Time.unscaledTime + 2.6f;
             }
 
-            mapVisibility = Approach(mapVisibility, full || (contextual && (driving || destination.HasValue || danger)), damping);
             kitVisibility = Approach(kitVisibility, (!driving && (full || arsenal.Reloading ||
                 (contextual && (danger || Time.unscaledTime < equipmentUntil)))) || (driving && aiming && arsenal.HasFirearm), damping);
-            staminaVisibility = Approach(staminaVisibility, !driving && (full || stamina < .97f), damping);
-            SampleHealth(health);
-            bool recentlyDamaged = Time.unscaledTime < damageVisibleUntil;
-            healthVisibility = Approach(healthVisibility, health >= 0 &&
-                (full || health <= 25 || recentlyDamaged || (contextual && danger)), damping);
-            armorVisibility = Approach(armorVisibility, armor >= 0 && (full || (contextual && (danger || armor < CostaSession.PoliceArmor))), damping);
-            speedVisibility = Approach(speedVisibility, driving, damping);
-            if (driving)
-                displayedSpeed = speed;
 
             if (mapVisibility > 0)
             {
@@ -118,40 +119,12 @@ namespace CostaLivre
                 Chip(statusX, statusY, status, Paper, statusMaxW);
             }
 
-            float stackHeight = 50 * speedVisibility + 27 * staminaVisibility + 29 * healthVisibility + 27 * armorVisibility;
-            float meterY = touch ? 39 + 119 * mapVisibility : height - 24 - stackHeight;
             if (cash >= 0)
             {
-                float cashY = touch ? height - 38 : meterY - 30;
+                float cashY = touch ? height - 38 : height - 54 - meters.StackHeight;
                 Rect cashRect = new(18, cashY, 152, 24);
                 Box(cashRect, Panel);
                 Label(new Rect(26, cashY, 136, 24), $"$ {cash:N0}", small, new Color(0.46f, 0.88f, 0.56f));
-            }
-            if (speedVisibility > 0)
-            {
-                GUI.color = Fade(color, speedVisibility);
-                DrawSpeedometer(18, meterY, displayedSpeed);
-                meterY += 50 * speedVisibility;
-            }
-            if (staminaVisibility > 0)
-            {
-                GUI.color = Fade(color, staminaVisibility);
-                DrawMeter(18, meterY, L("Stamina", "Fôlego"), stamina, HarborBlockout.Mint);
-                meterY += 27 * staminaVisibility;
-            }
-            if (healthVisibility > 0 && health >= 0)
-            {
-                GUI.color = Fade(color, healthVisibility);
-                Color hpColor = health > 55 ? new Color(0.42f, 0.80f, 0.54f)
-                    : health > 25 ? HarborBlockout.Amber : Danger;
-                DrawMeter(18, meterY, L($"Health {health}", $"Vida {health}"), health / 100f, hpColor, 152, 26, ghostHealth);
-                meterY += 29 * healthVisibility;
-            }
-            if (armorVisibility > 0 && armor >= 0)
-            {
-                GUI.color = Fade(color, armorVisibility);
-                DrawMeter(18, meterY, L($"Armor {armor}", $"Colete {armor}"),
-                    armor / (float)CostaSession.PoliceArmor, HarborBlockout.Mint, 152, 24);
             }
             if (kitVisibility > 0)
             {
@@ -190,7 +163,7 @@ namespace CostaLivre
             return miniMapClicked;
         }
 
-        private static float Approach(float value, bool visible, float damping)
+        internal static float Approach(float value, bool visible, float damping)
         {
             float target = visible ? 1 : 0;
             float next = Mathf.Lerp(value, target, damping);
@@ -199,58 +172,6 @@ namespace CostaLivre
 
         private static Color Fade(Color color, float visibility) =>
             new(color.r, color.g, color.b, color.a * visibility);
-
-        private void DrawSpeedometer(float x, float y, float speed)
-        {
-            float kmh = speed * 3.6f;
-            Box(new Rect(x, y, 152, 46), Panel);
-            Label(new Rect(x + 10, y + 3, 86, 32), $"{kmh:0}", speedStyle, Paper);
-            Label(new Rect(x + 96, y + 11, 48, 22), "km/h", small, Muted);
-            Box(new Rect(x + 10, y + 38, 132, 4), Edge);
-            Box(new Rect(x + 10, y + 38, 132 * Mathf.Clamp01(kmh / 160f), 4),
-                kmh > 110f ? Danger : HarborBlockout.Amber);
-        }
-
-        private void SampleHealth(int health)
-        {
-            if (healthSampleFrame == Time.frameCount)
-                return;
-            healthSampleFrame = Time.frameCount;
-
-            float current = Mathf.Clamp01(health / 100f);
-            float now = Time.unscaledTime;
-            if (sampledHealth < 0 || health < 0 || health > sampledHealth)
-            {
-                ghostHealth = current;
-                ghostRelease = 0f;
-                damageVisibleUntil = 0f;
-            }
-            else if (health < sampledHealth)
-            {
-                ghostHealth = Mathf.Max(ghostHealth, Mathf.Clamp01(sampledHealth / 100f));
-                ghostRelease = now + DamageHold;
-                damageVisibleUntil = now + DamageVisibility;
-            }
-            else if (now >= ghostRelease)
-            {
-                float blend = 1f - Mathf.Exp(-Mathf.Min(Time.unscaledDeltaTime, .08f) / DamageFade);
-                ghostHealth = Mathf.Lerp(ghostHealth, current, blend);
-                if (ghostHealth - current < .002f)
-                    ghostHealth = current;
-            }
-            sampledHealth = health;
-        }
-
-        private void DrawMeter(float x, float y, string text, float progress, Color color, float meterWidth = 117, float meterHeight = 24, float trailingProgress = 0f)
-        {
-            Box(new Rect(x, y, meterWidth, meterHeight), Panel);
-            Label(new Rect(x + 7, y, meterWidth - 14, meterHeight - 4), text, small, Paper);
-            Rect track = new(x + 7, y + meterHeight - 5, meterWidth - 14, 3);
-            Box(track, Edge);
-            if (trailingProgress > progress)
-                Box(new Rect(track.x, track.y, track.width * trailingProgress, track.height), new Color(1f, .89f, .64f));
-            Box(new Rect(track.x, track.y, track.width * Mathf.Clamp01(progress), track.height), color);
-        }
 
         private float TextWidth(string text, float maxWidth)
         {
@@ -359,10 +280,9 @@ namespace CostaLivre
                 small = MakeStyle(12, FontStyle.Bold, TextAnchor.MiddleLeft);
                 centered = MakeStyle(12, FontStyle.Bold, TextAnchor.MiddleCenter);
                 resultTitle = MakeStyle(37, FontStyle.Bold, TextAnchor.MiddleLeft);
-                speedStyle = MakeStyle(25, FontStyle.Bold, TextAnchor.MiddleLeft);
             }
 
-            float scale = Mathf.Min(Screen.width / 840f, Screen.height / 520f, 1.5f);
+            float scale = ScreenScale;
             width = Screen.width / scale;
             height = Screen.height / scale;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));

@@ -1,0 +1,238 @@
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using static CostaLivre.CostaText;
+
+namespace CostaLivre
+{
+    internal sealed class CostaHudMeters
+    {
+        private const float DamageHold = .38f;
+        private const float DamageFade = .19f;
+        private const float DamageVisibility = 4f;
+        private const float Width = 152f;
+        private const int MaximumSpeedLabel = 360;
+        private static readonly Color Healthy = new(.42f, .80f, .54f);
+        private static readonly Color DamageTrail = new(1f, .89f, .64f);
+
+        private sealed class Meter
+        {
+            internal readonly CanvasGroup Group;
+            internal readonly RectTransform Layout;
+            internal readonly Text Label;
+            internal readonly Image Bar;
+            internal readonly Image Trail;
+            private readonly float barWidth;
+            private float fill = -1f, trail = -1f;
+
+            internal Meter(Transform parent, Font font, string name, float height, bool speed = false, bool ghost = false)
+            {
+                Layout = Element(parent, name, 0, 0, Width, height);
+                Group = Layout.gameObject.AddComponent<CanvasGroup>();
+                Group.alpha = 0;
+                Group.interactable = false;
+                Group.blocksRaycasts = false;
+                ColorPanel(Layout, "Background", 0, 0, Width, height, HarborHud.Panel);
+                float inset = speed ? 10 : 7;
+                barWidth = Width - inset * 2;
+                float y = speed ? 38 : height - 5;
+                float trackHeight = speed ? 4 : 3;
+                ColorPanel(Layout, "Track", inset, y, barWidth, trackHeight, HarborHud.Edge);
+                if (ghost)
+                    Trail = ColorPanel(Layout, "Delayed damage", inset, y, 0, trackHeight, DamageTrail);
+                Bar = ColorPanel(Layout, "Fill", inset, y, 0, trackHeight, HarborBlockout.Mint);
+                Label = MakeLabel(Layout, font, "Label", inset, speed ? 3 : 0, speed ? 86 : barWidth,
+                    speed ? 32 : height - 4, speed ? 25 : 12, HarborHud.Paper);
+                if (speed)
+                    MakeLabel(Layout, font, "Unit", 96, 11, 48, 22, 12, HarborHud.Muted).text = "km/h";
+            }
+
+            internal void Show(bool show, float damping)
+            {
+                float alpha = HarborHud.Approach(Group.alpha, show, damping);
+                if (alpha != Group.alpha)
+                    Group.alpha = alpha;
+                if (Layout.gameObject.activeSelf != (alpha > 0))
+                    Layout.gameObject.SetActive(alpha > 0);
+            }
+
+            internal void SetValue(string label, float value, Color color, float ghost = 0f)
+            {
+                if (Label.text != label)
+                    Label.text = label;
+                if (Bar.color != color)
+                    Bar.color = color;
+                float clamped = Mathf.Clamp01(value);
+                if (clamped != fill)
+                {
+                    fill = clamped;
+                    Bar.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, barWidth * fill);
+                }
+                if (Trail != null && ghost != trail)
+                {
+                    trail = ghost;
+                    Trail.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, barWidth * trail);
+                }
+            }
+        }
+
+        private readonly Canvas canvas;
+        private readonly Meter speed, stamina, health, armor;
+        private readonly string[] speeds = new string[MaximumSpeedLabel + 1];
+        private readonly string[] healthEn = Labels("Health", 100);
+        private readonly string[] healthPt = Labels("Vida", 100);
+        private readonly string[] armorEn = Labels("Armor", CostaSession.PoliceArmor);
+        private readonly string[] armorPt = Labels("Colete", CostaSession.PoliceArmor);
+        private int sampledHealth = -1, sampledArmor = -1;
+        private float ghostHealth, ghostRelease, damageVisibleUntil, armorVisibleUntil, displayedSpeed;
+
+        internal float StackHeight => 50 * speed.Group.alpha + 27 * stamina.Group.alpha +
+            29 * health.Group.alpha + 27 * armor.Group.alpha;
+
+        internal CostaHudMeters(Scene scene)
+        {
+            GameObject hud = new("HUD status meters", typeof(RectTransform), typeof(Canvas));
+            SceneManager.MoveGameObjectToScene(hud, scene);
+            canvas = hud.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.pixelPerfect = true;
+            canvas.enabled = false;
+            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            speed = new Meter(hud.transform, font, "Speed", 46, speed: true);
+            stamina = new Meter(hud.transform, font, "Stamina", 24);
+            health = new Meter(hud.transform, font, "Health", 26, ghost: true);
+            armor = new Meter(hud.transform, font, "Armor", 24);
+            for (int i = 0; i < speeds.Length; i++)
+                speeds[i] = i.ToString();
+        }
+
+        internal void Hide()
+        {
+            if (canvas.enabled)
+                canvas.enabled = false;
+        }
+
+        internal void Release()
+        {
+            if (canvas != null)
+                Object.Destroy(canvas.gameObject);
+        }
+
+        internal void Update(float speedMeters, float staminaRatio, int healthValue, int armorValue,
+            HarborHud.Mode mode, bool danger, bool touch, float mapAlpha, float damping)
+        {
+            float now = Time.unscaledTime;
+            bool driving = speedMeters >= 0f;
+            bool full = mode == HarborHud.Mode.Full;
+            bool contextual = mode == HarborHud.Mode.Contextual;
+            SampleDamage(healthValue, armorValue, now);
+            speed.Show(driving, damping);
+            stamina.Show(!driving && (full || staminaRatio < .97f), damping);
+            health.Show(healthValue >= 0 && (full || now < damageVisibleUntil || contextual && danger), damping);
+            armor.Show(armorValue >= 0 && (full || now < armorVisibleUntil || contextual && danger), damping);
+
+            if (driving)
+                displayedSpeed = speedMeters;
+            float kmh = displayedSpeed * 3.6f;
+            if (speed.Group.alpha > 0f)
+                speed.SetValue(speeds[Mathf.Clamp(Mathf.RoundToInt(kmh), 0, MaximumSpeedLabel)],
+                    kmh / 160f, kmh > 110f ? HarborHud.Danger : HarborBlockout.Amber);
+            if (stamina.Group.alpha > 0f)
+                stamina.SetValue(L("Stamina", "Fôlego"), staminaRatio, HarborBlockout.Mint);
+            if (healthValue >= 0 && health.Group.alpha > 0f)
+                health.SetValue((Portuguese ? healthPt : healthEn)[Mathf.Clamp(healthValue, 0, 100)], healthValue / 100f,
+                    healthValue > 55 ? Healthy : healthValue > 25 ? HarborBlockout.Amber : HarborHud.Danger, ghostHealth);
+            if (armorValue >= 0 && armor.Group.alpha > 0f)
+                armor.SetValue((Portuguese ? armorPt : armorEn)[Mathf.Clamp(armorValue, 0, CostaSession.PoliceArmor)],
+                    armorValue / (float)CostaSession.PoliceArmor, HarborBlockout.Mint);
+
+            float scale = HarborHud.ScreenScale;
+            if (canvas.scaleFactor != scale)
+                canvas.scaleFactor = scale;
+            float top = touch ? 39f + 119f * mapAlpha : Screen.height / scale - 24f - StackHeight;
+            Place(speed, ref top, 50);
+            Place(stamina, ref top, 27);
+            Place(health, ref top, 29);
+            Place(armor, ref top, 27);
+            bool visible = StackHeight > 0f;
+            if (canvas.enabled != visible)
+                canvas.enabled = visible;
+        }
+
+        private void SampleDamage(int healthValue, int armorValue, float now)
+        {
+            float current = Mathf.Clamp01(healthValue / 100f);
+            if (sampledHealth < 0 || healthValue < 0 || healthValue > sampledHealth)
+            {
+                ghostHealth = current;
+                ghostRelease = damageVisibleUntil = 0f;
+            }
+            else if (healthValue < sampledHealth)
+            {
+                ghostHealth = Mathf.Max(ghostHealth, sampledHealth / 100f);
+                ghostRelease = now + DamageHold;
+                damageVisibleUntil = now + DamageVisibility;
+            }
+            else if (now >= ghostRelease && ghostHealth > current)
+            {
+                float blend = 1f - Mathf.Exp(-Mathf.Min(Time.unscaledDeltaTime, .08f) / DamageFade);
+                ghostHealth = Mathf.Lerp(ghostHealth, current, blend);
+                if (ghostHealth - current < .002f)
+                    ghostHealth = current;
+            }
+            if (sampledArmor < 0 || armorValue < 0 || armorValue > sampledArmor)
+                armorVisibleUntil = 0f;
+            else if (armorValue < sampledArmor)
+                armorVisibleUntil = now + DamageVisibility;
+            sampledHealth = healthValue;
+            sampledArmor = armorValue;
+        }
+
+        private static void Place(Meter meter, ref float y, float row)
+        {
+            Vector2 position = new(18f, -y);
+            if (meter.Layout.anchoredPosition != position)
+                meter.Layout.anchoredPosition = position;
+            y += row * meter.Group.alpha;
+        }
+
+        private static string[] Labels(string prefix, int maximum)
+        {
+            var values = new string[maximum + 1];
+            for (int i = 0; i < values.Length; i++)
+                values[i] = $"{prefix} {i}";
+            return values;
+        }
+
+        private static RectTransform Element(Transform parent, string name, float x, float y, float width, float height)
+        {
+            var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+            rect.SetParent(parent, false);
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+            rect.anchoredPosition = new Vector2(x, -y);
+            rect.sizeDelta = new Vector2(width, height);
+            return rect;
+        }
+
+        private static Image ColorPanel(Transform parent, string name, float x, float y, float width, float height, Color color)
+        {
+            Image graphic = Element(parent, name, x, y, width, height).gameObject.AddComponent<Image>();
+            graphic.color = color;
+            graphic.raycastTarget = false;
+            return graphic;
+        }
+
+        private static Text MakeLabel(Transform parent, Font font, string name, float x, float y,
+            float width, float height, int size, Color color)
+        {
+            Text label = Element(parent, name, x, y, width, height).gameObject.AddComponent<Text>();
+            label.font = font;
+            label.fontSize = size;
+            label.fontStyle = FontStyle.Bold;
+            label.alignment = TextAnchor.MiddleLeft;
+            label.color = color;
+            label.raycastTarget = false;
+            return label;
+        }
+    }
+}

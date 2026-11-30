@@ -517,7 +517,7 @@ namespace CostaLivre
             cityMap.Prepare();
             gunShop = new CostaGunShop();
             BuildAtms();
-            hud = new HarborHud(cityMap);
+            hud = new HarborHud(cityMap, gameObject.scene);
             cinematics = new CostaCinematics(followCamera, transform);
             bagPanel = new CostaBagPanel(harbor, transform);
             yield return 0.74f;
@@ -753,6 +753,7 @@ namespace CostaLivre
             if (!pause)
                 sideJobs?.Cancel();
             inMenu = true;
+            hud?.HideMeters();
             pauseMenu = pause;
             cityTitleVisible = false;
             titleCheckpointChecked = titleCheckpointReady = titleCheckpointVisible = false;
@@ -980,6 +981,7 @@ namespace CostaLivre
         {
             InputSystem.onActionChange -= TrackPromptDevice;
             haptics.Stop();
+            hud?.HideMeters();
             EndPhotoMode();
             move?.actionMap.Disable();
             SetCursor(false);
@@ -1014,6 +1016,7 @@ namespace CostaLivre
             urbanAudio?.Release();
             effects?.Release();
             bagPanel?.Release();
+            hud?.Release();
             cityMap?.Release();
             encounter?.Dispose();
             atmosphere?.Release();
@@ -2058,6 +2061,7 @@ namespace CostaLivre
         {
             effects.Play(Cue.PanelOpen, 0.32f);
             overlay = screen;
+            hud?.HideMeters();
             if (screen == FieldOverlay.Map)
                 cityMap.ResetPan();
             if (screen is FieldOverlay.Bag or FieldOverlay.Vendor)
@@ -2522,6 +2526,7 @@ namespace CostaLivre
             if (photoActive)
             {
                 haptics.Stop();
+                hud?.HideMeters();
                 menu.UpdateFocus(photoDepthOfField, photoPivot, photoAperture);
                 return;
             }
@@ -2539,6 +2544,16 @@ namespace CostaLivre
             menu.UpdateAdaptiveResolution(!quiet);
             bool closeShot = cinematics?.Active == true;
             bool online = session?.Online == true;
+            if (!quiet && !closeShot && football == null && minigames?.BlocksWorld != true &&
+                !session.UsesChaosRounds && (!online || session.Local.playing))
+            {
+                bool combat = heat > 0 || danger > 0 || aimingPose || !online && encounter.Combat;
+                hud.UpdateMeters(car != null ? car.Speed : -1f, stamina / FullStamina,
+                    online ? session.Local.health : encounter.Health, IsPolice ? session.Local.armor : -1,
+                    menu.HudMode, combat, CostaTouch.Available);
+            }
+            else
+                hud?.HideMeters();
             bool gameplayHaptics = !quiet && !closeShot && Application.isFocused && Time.timeScale > 0 &&
                 football == null && minigames?.BlocksWorld != true && (!online || session.Local.playing);
             if (gameplayHaptics)
@@ -3882,10 +3897,9 @@ namespace CostaLivre
                 : sideJobs?.Active == true ? sideJobs.Timer
                 : session.Online ? session.ActivityTime : jobs.Remaining);
             if (hud.DrawRun(followCamera, position, MapHeading, destination, viewport, side, objective, clock,
-                session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt, stamina / FullStamina,
+                session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
-                car != null ? car.Speed : -1, session.Online ? session.Local.health : encounter.Health,
-                IsPolice ? session.Local.armor : -1, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash))
+                car != null, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash))
             {
                 OpenOverlay(FieldOverlay.Map);
             }

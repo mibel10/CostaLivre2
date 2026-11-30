@@ -231,6 +231,9 @@ namespace CostaLivre
         private Vector3 gestureTarget;
         private float gestureEnds;
         private float impactStrength;
+        private float hitstopUntil;
+        private float lastInputTime;
+        private bool afkActive;
         private bool wasHitVisible;
         private bool wasKillVisible;
         private float lastUnloadAt;
@@ -1710,6 +1713,8 @@ namespace CostaLivre
             city.Animate(followCamera.transform.position, followCamera.farClipPlane);
             city.UpdateHouseDoors(jobs, session.Online);
             bool interaction = !Sliding && Pressed(interact, TouchControl.Use);
+            if (interaction || Pressed(shoulderSwap, TouchControl.Shoulder) || Pressed(jump, TouchControl.Jump))
+                lastInputTime = Time.unscaledTime;
             if (car == null && (CurrentSeat >= 0 || CurrentLift >= 0))
             {
                 if (interaction && CurrentSeat >= 0)
@@ -2043,6 +2048,8 @@ namespace CostaLivre
                 shotFiredThisFrame = true;
                 CameraKick(arsenal.Slot is 1 or 4 ? .54f : arsenal.Slot == 5 ? .18f : .36f);
                 pitch = Mathf.Clamp(pitch - (arsenal.Slot == 4 ? 4f : arsenal.Slot == 1 ? 3.5f : arsenal.Slot == 3 ? 2f : arsenal.Slot == 2 ? 1.2f : 1.5f), -25f, 55f);
+                if (!session.Online && arsenal.KillVisible)
+                    hitstopUntil = Time.unscaledTime + 0.07f;
                 if (session.Online)
                     ResolveOnlineCampaignShot(playerBody.Root.position + Vector3.up * (crouching ? 0.90f : 1.22f));
                 if (arsenal.HasFirearm)
@@ -2868,6 +2875,12 @@ namespace CostaLivre
 
         private void PositionCamera(bool aiming, bool snap = false)
         {
+            if (Time.unscaledTime < hitstopUntil)
+                Time.timeScale = 0.05f;
+            else if (Time.timeScale != 1f && !inMenu)
+                Time.timeScale = 1f;
+            afkActive = !session.Online && !inMenu && overlay == FieldOverlay.None && !deathScreen.BlocksGameplay
+                && Time.unscaledTime - lastInputTime > 45f;
             float dt = Mathf.Min(Time.deltaTime, 0.10f);
             float quick = 1f - Mathf.Exp(-dt * 16f);
             Quaternion rotation = Quaternion.Euler(pitch, yaw, driving && car != null ? Mathf.Clamp(-car.Slip * 0.12f, -2f, 2f) : 0f);
@@ -2918,6 +2931,8 @@ namespace CostaLivre
             Vector3 direction = offset / Mathf.Max(distance, 0.001f);
             float surveyedDistance = CameraClearance(pivot, direction, distance + CameraWallCushion, cameraVehicle);
             boomDistance = SmoothCameraBoom(boomDistance, distance, surveyedDistance, dt, aiming, snap);
+            if (afkActive)
+                yaw = Mathf.Repeat(yaw + 4f * dt, 360f);
             followCamera.transform.SetPositionAndRotation(pivot + direction * boomDistance, rotation);
             float speedFov = driving ? Mathf.InverseLerp(2, car.TopSpeed, car.Speed) * 11.5f + (car.NitroActive ? 6f : 0)
                 : FootSpeedFov(groundVelocity.magnitude, verticalSpeed, grounded);

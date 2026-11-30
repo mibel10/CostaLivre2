@@ -487,7 +487,12 @@ namespace CostaLivre
             string endpoint = null;
             if (internet)
             {
-                if (CostaNorayRoom.TryCode(invite.Trim(), out _))
+                if (CostaMpsRooms.TryCode(invite.Trim(), out _))
+                {
+                    endpoint = CostaMpsRooms.Service;
+                    address = invite.Trim();
+                }
+                else if (CostaNorayRoom.TryCode(invite.Trim(), out _))
                 {
                     endpoint = CostaNorayRoom.Service;
                     address = invite.Trim();

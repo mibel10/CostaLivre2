@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Unity.Services.Multiplayer;
 using UnityEngine;
 
 namespace CostaLivre
@@ -32,6 +33,8 @@ namespace CostaLivre
             internal string Address;       // IPv4 for LAN, room code for Internet
             internal int Port;
             internal string RelayEndpoint; // HTTPS/WSS server URL for Internet rooms
+            internal string LegacyCode;
+            internal string LegacyRelay;
             internal long LastSeenMs;
         }
 
@@ -68,11 +71,15 @@ namespace CostaLivre
         private readonly object gate = new();
         private readonly Dictionary<string, RoomEntry> lanRooms = new(StringComparer.Ordinal);
         private readonly List<RoomEntry> internetRooms = new();
+        private readonly List<RoomEntry> mpsRooms = new();
         private UdpClient listener;
         private CancellationTokenSource cancel;
+        private CancellationTokenSource mpsCancel;
         private bool listening;
+        private bool refreshingMps;
         private volatile bool refreshingInternet;
         private float nextInternetPoll;
+        private float nextMpsPoll;
         private string lastInternetStatus = "";
 
         internal bool RefreshingInternet => refreshingInternet;
@@ -138,6 +145,11 @@ namespace CostaLivre
             PruneStaleLan(nowMs);
 
             float now = Time.unscaledTime;
+            if ((force || now >= nextMpsPoll) && !refreshingMps)
+            {
+                nextMpsPoll = now + 5f;
+                _ = FetchMpsRoomsAsync();
+            }
             if (!force && now < nextInternetPoll)
                 return;
             nextInternetPoll = now + 4.0f;
@@ -163,7 +175,15 @@ namespace CostaLivre
                 foreach (var entry in lanRooms.Values)
                     output.Add(entry);
                 for (int i = 0; i < internetRooms.Count; i++)
-                    output.Add(internetRooms[i]);
+                {
+                    var oldRoom = internetRooms[i];
+                    bool replaced = mpsRooms.Exists(room =>
+                        string.Equals(room.LegacyCode, oldRoom.Address, StringComparison.OrdinalIgnoreCase)
+                        && SameRelay(room.LegacyRelay, oldRoom.RelayEndpoint));
+                    if (!replaced)
+                        output.Add(oldRoom);
+                }
+                output.AddRange(mpsRooms);
             }
             output.Sort((a, b) =>
             {
@@ -293,6 +313,67 @@ namespace CostaLivre
             }
         }
 
+        private static bool SameRelay(string first, string second)
+        {
+            return Uri.TryCreate(first, UriKind.Absolute, out Uri a)
+                && Uri.TryCreate(second, UriKind.Absolute, out Uri b)
+                && string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase)
+                && a.Port == b.Port;
+        }
+
+        private async Task FetchMpsRoomsAsync()
+        {
+            refreshingMps = true;
+            mpsCancel?.Dispose();
+            mpsCancel = new CancellationTokenSource();
+            try
+            {
+                var result = await CostaMpsRooms.Query(mpsCancel.Token).ConfigureAwait(false);
+                var fresh = new List<RoomEntry>();
+                foreach (ISessionInfo session in result.Sessions)
+                {
+                    if (session == null || session.Properties == null
+                        || !session.Properties.TryGetValue(CostaMpsRooms.RelayProperty, out SessionProperty relay)
+                        || !session.Properties.TryGetValue(CostaMpsRooms.CodeProperty, out SessionProperty code)
+                        || !CostaInternetRoom.TryEndpoint(relay?.Value, out _)
+                        || !CostaInternetRoom.ValidCode(code?.Value, 10, CostaInternetRoom.UpperHex))
+                        continue;
+
+                    bool locked = session.Properties.TryGetValue(CostaMpsRooms.LockedProperty, out SessionProperty lockProperty)
+                        && lockProperty?.Value == "1";
+                    fresh.Add(new RoomEntry
+                    {
+                        Key = "mps:" + session.Id,
+                        Name = string.IsNullOrWhiteSpace(session.Name) ? "Santa Luz" : session.Name,
+                        HostName = "Jogador",
+                        Players = Mathf.Clamp(session.MaxPlayers - session.AvailableSlots, 1, session.MaxPlayers),
+                        MaxPlayers = Mathf.Max(2, session.MaxPlayers),
+                        IsLan = false,
+                        Locked = locked,
+                        Address = session.Id,
+                        Port = 0,
+                        RelayEndpoint = CostaMpsRooms.Service,
+                        LegacyCode = code.Value,
+                        LegacyRelay = relay.Value,
+                        LastSeenMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                    });
+                }
+                lock (gate)
+                {
+                    mpsRooms.Clear();
+                    mpsRooms.AddRange(fresh);
+                }
+            }
+            catch
+            {
+                // Keep the last successful list while the MPS service is unavailable.
+            }
+            finally
+            {
+                refreshingMps = false;
+            }
+        }
+
         public void Dispose()
         {
             listening = false;
@@ -301,6 +382,9 @@ namespace CostaLivre
             cancel = null;
             listener?.Dispose();
             listener = null;
+            mpsCancel?.Cancel();
+            mpsCancel?.Dispose();
+            mpsCancel = null;
         }
     }
 }

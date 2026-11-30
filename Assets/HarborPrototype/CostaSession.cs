@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Unity.Services.Multiplayer;
 using UnityEngine;
 using static CostaLivre.CostaText;
 
@@ -350,6 +352,10 @@ namespace CostaLivre
         private CancellationTokenSource connectionCancellation;
         private CostaInternetRoom internetRoom;
         private CostaNorayRoom norayRoom;
+        private ISession mpsSession;
+        private Task<IHostSession> creatingMpsSession;
+        private CancellationTokenSource mpsCancellation;
+        private bool mpsHostAttempted;
         private float connectDeadline;
         private int identity;
         private int nextIdentity;
@@ -418,8 +424,9 @@ namespace CostaLivre
         internal bool[] Alarms { get; private set; }
         internal bool Hosting => listener != null;
         internal string RelayAddress { get; private set; } = "";
-        internal string RoomCode => norayRoom?.Code ?? internetRoom?.Code ?? "";
-        internal string RoomInvite => norayRoom?.Code ?? (RoomCode.Length > 0 ? RelayAddress + "/join/" + RoomCode : "");
+        internal string RoomCode => mpsSession?.Code ?? norayRoom?.Code ?? internetRoom?.Code ?? "";
+        internal string RoomInvite => mpsSession != null ? CostaMpsRooms.InvitePrefix + mpsSession.Code
+            : norayRoom?.Code ?? (RoomCode.Length > 0 ? RelayAddress + "/join/" + RoomCode : "");
         internal float WorldHour
         {
             get
@@ -515,11 +522,23 @@ namespace CostaLivre
             Uri relay = null;
             IPAddress ip = null;
             bool useNoray = relayAddress == CostaNorayRoom.Service;
+            bool useMps = relayAddress == CostaMpsRooms.Service;
+            bool mpsByCode = CostaMpsRooms.TryCode(address, out string mpsCode);
+            if (useMps)
+                RelayAddress = CostaMpsRooms.Service;
             if (useNoray)
             {
                 if (!host && !CostaNorayRoom.TryCode(address, out address))
                 {
                     status = L("Paste a valid room invitation.", "Cole um convite de sala válido.");
+                    return;
+                }
+            }
+            else if (useMps)
+            {
+                if (host || string.IsNullOrWhiteSpace(address) && !mpsByCode)
+                {
+                    status = L("Enter a valid MPS room invite.", "Informe um convite de sala MPS válido.");
                     return;
                 }
             }
@@ -589,6 +608,8 @@ namespace CostaLivre
                     norayRoom = new CostaNorayRoom();
                     connecting = norayRoom.Connect(host, address, port, token);
                 }
+                else if (useMps)
+                    connecting = ConnectMpsRoom(mpsByCode ? mpsCode : address.Trim(), mpsByCode, token);
                 else if (relay == null)
                     connecting = CostaWire.ConnectTcp(host ? IPAddress.Loopback : ip, port, token);
                 else
@@ -605,7 +626,7 @@ namespace CostaLivre
                         connecting = internetRoom.Claim(port, claimCode, token);
                 }
                 float connectTimeout = host && relay != null && string.IsNullOrEmpty(claimCode)
-                    ? CostaInternetRoom.HostConnectTimeout : useNoray || relay != null ? 18f : 8f;
+                    ? CostaInternetRoom.HostConnectTimeout : useMps ? 60f : useNoray || relay != null ? 18f : 8f;
                 connectDeadline = Time.realtimeSinceStartup + connectTimeout;
                 status = L("Connecting…", "Conectando…");
                 lastClock = Time.realtimeSinceStartup;
@@ -659,8 +680,51 @@ namespace CostaLivre
                 TickHost(now, delta, elapsed);
             }
             TickClient(now, localPose);
+            TickMpsRoom();
             if (Online && !Hosting)
                 traffic?.Present(trafficTarget, cityEventTarget, WorldHour);
+        }
+
+        private void TickMpsRoom()
+        {
+            if (requestedHost && internetRoom != null && connection != null && !mpsHostAttempted)
+            {
+                mpsHostAttempted = true;
+                mpsCancellation = new CancellationTokenSource();
+                creatingMpsSession = CostaMpsRooms.Create(hostedRoomName, hostedPublicRoom,
+                    hostedPassword.Length > 0, RelayAddress, internetRoom.Code, mpsCancellation.Token);
+            }
+
+            if (creatingMpsSession == null || !creatingMpsSession.IsCompleted)
+                return;
+            if (creatingMpsSession.Status == TaskStatus.RanToCompletion)
+                mpsSession = creatingMpsSession.Result;
+            else if (mpsCancellation == null || !mpsCancellation.IsCancellationRequested)
+            {
+                _ = creatingMpsSession.Exception;
+                status = L("Room is playable, but MPS listing is unavailable.", "A sala está jogável, mas não foi possível publicá-la no MPS.");
+            }
+            creatingMpsSession = null;
+            mpsCancellation?.Dispose();
+            mpsCancellation = null;
+        }
+
+        private async Task<CostaWire> ConnectMpsRoom(string target, bool byCode, CancellationToken token)
+        {
+            ISession joined = await CostaMpsRooms.Join(target, byCode, token);
+            token.ThrowIfCancellationRequested();
+            if (!CostaMpsRooms.TryGetLegacyTransport(joined, out string endpoint, out string code)
+                || !CostaInternetRoom.TryEndpoint(endpoint, out Uri relay))
+            {
+                await CostaMpsRooms.Leave(joined);
+                throw new InvalidOperationException("This MPS session does not yet have a Costa Livre relay room.");
+            }
+
+            mpsSession = joined;
+            joinedRelayAddress = relay.GetLeftPart(UriPartial.Authority);
+            joinedRoomCode = code;
+            RelayAddress = joinedRelayAddress;
+            return await CostaInternetRoom.Join(relay, code, token).ConfigureAwait(false);
         }
 
         private void TickClient(float now, Avatar localPose)
@@ -680,6 +744,8 @@ namespace CostaLivre
                         return;
                     }
                     nextWatchdog = now + 10f;
+                    if (requestedHost && internetRoom != null && !mpsHostAttempted)
+                        TickMpsRoom();
                 }
                 else if (connecting.IsFaulted || connecting.IsCanceled || now >= connectDeadline)
                 {
@@ -2643,6 +2709,16 @@ namespace CostaLivre
         public void Dispose()
         {
             PasswordRejected = false;
+            mpsCancellation?.Cancel();
+            mpsCancellation?.Dispose();
+            mpsCancellation = null;
+            creatingMpsSession = null;
+            mpsHostAttempted = false;
+            if (mpsSession != null)
+            {
+                _ = CostaMpsRooms.Leave(mpsSession);
+                mpsSession = null;
+            }
             interiors?.UseLocalWorld(false);
             clientIdentity?.Dispose();
             clientIdentity = null;

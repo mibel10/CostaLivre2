@@ -116,9 +116,9 @@ namespace CostaLivre
         internal void Update(Vector3 viewer, float hour, bool dangerActive)
         {
             float dt = Time.deltaTime;
-            bool checkPool = Time.unscaledTime >= nextPoolCheck;
+            bool checkPool = Time.time >= nextPoolCheck;
             if (checkPool)
-                nextPoolCheck = Time.unscaledTime + 0.45f;
+                nextPoolCheck = Time.time + 0.45f;
 
             bool night = hour >= 20f || hour < 6f;
 
@@ -173,9 +173,9 @@ namespace CostaLivre
                     float spd = panicking ? 4.8f : c.Speed;
                     Vector3 dir = toTarget.normalized;
                     float travel = Mathf.Min(spd * dt, toTarget.magnitude);
-                    if (Time.unscaledTime >= c.NextObstacleCheck)
+                    if (Time.time >= c.NextObstacleCheck)
                     {
-                        c.NextObstacleCheck = Time.unscaledTime + 0.22f;
+                        c.NextObstacleCheck = Time.time + 0.22f;
                         if (Physics.SphereCast(pos + Vector3.up * .8f, .24f, dir, out _, Mathf.Max(travel + .14f, 0.85f),
                             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                         {

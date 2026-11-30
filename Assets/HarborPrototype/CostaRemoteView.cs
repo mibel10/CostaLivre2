@@ -61,7 +61,7 @@ namespace CostaLivre
 
         internal void Refresh(CostaSession session, CostaVehicle[] cars, Camera camera)
         {
-            float now = Time.unscaledTime;
+            float now = Time.time;
             GeometryUtility.CalculateFrustumPlanes(camera, viewPlanes);
             foreach (CostaSession.Avatar avatar in session.Players)
             {
@@ -167,7 +167,7 @@ namespace CostaLivre
                     }
                     Vector3 frameMovement = position - before;
                     frameMovement.y = 0;
-                    float dt = Mathf.Max(0.001f, Time.unscaledDeltaTime);
+                    float dt = Mathf.Max(0.001f, Time.deltaTime);
                     Vector3 oldVelocity = model.Velocity;
                     Vector3 measured = continuous ? Vector3.ClampMagnitude(frameMovement / dt, 7.5f) : Vector3.zero;
                     model.Velocity = Vector3.Lerp(oldVelocity, measured, 1 - Mathf.Exp(-dt * 10f));
@@ -255,11 +255,11 @@ namespace CostaLivre
                     effects.PlayShot(shotClips[avatar.shotWeapon], model.Body.Root.position + Vector3.up * 1.22f, .42f,
                         avatar.shotWeapon == HarborArsenal.Knife);
                     if (avatar.shotWeapon == HarborArsenal.Knife)
-                        model.KnifeSwingUntil = Time.unscaledTime + HarborArsenal.KnifeSwingTime;
+                        model.KnifeSwingUntil = Time.time + HarborArsenal.KnifeSwingTime;
                     else
                     {
                         model.Flash.localPosition = Vector3.forward * 0.50f;
-                        model.FlashUntil = Time.unscaledTime + 0.055f;
+                        model.FlashUntil = Time.time + 0.055f;
                     }
                 }
             }
@@ -296,13 +296,13 @@ namespace CostaLivre
             if (model.ActiveWeapon != null && !model.ActiveWeapon.activeSelf)
                 model.ActiveWeapon.SetActive(true);
             bool knife = model.Weapon == HarborArsenal.Knife;
-            model.AimPitch = Mathf.Lerp(model.AimPitch, avatar.aimPitch, 1 - Mathf.Exp(-Time.unscaledDeltaTime * 17f));
+            model.AimPitch = Mathf.Lerp(model.AimPitch, avatar.aimPitch, 1 - Mathf.Exp(-Time.deltaTime * 17f));
             if (model.Weapon >= 0 && avatar.rollPose < 0)
             {
                 if (knife)
                 {
-                    float swing = Time.unscaledTime < model.KnifeSwingUntil
-                        ? 1 - (model.KnifeSwingUntil - Time.unscaledTime) / HarborArsenal.KnifeSwingTime : -1;
+                    float swing = Time.time < model.KnifeSwingUntil
+                        ? 1 - (model.KnifeSwingUntil - Time.time) / HarborArsenal.KnifeSwingTime : -1;
                     model.Body.HoldKnife(avatar.running && avatar.jumpPose < 0, swing);
                 }
                 else
@@ -315,13 +315,13 @@ namespace CostaLivre
             if (avatar.reloadProgress >= 0 && model.Weapon >= 0 && !knife && avatar.rollPose < 0)
                 model.ReloadProgress = model.ReloadProgress < 0 ? avatar.reloadProgress : Mathf.Min(
                     avatar.reloadProgress + .075f, Mathf.Max(avatar.reloadProgress, model.ReloadProgress +
-                    Time.unscaledDeltaTime / HarborArsenal.ShotRules(model.Weapon).reload));
+                    Time.deltaTime / HarborArsenal.ShotRules(model.Weapon).reload));
             else
                 model.ReloadProgress = -1;
             if (!model.Reload.Apply(model.ReloadProgress, model.Body, model.Mount, effects))
                 model.Mount.SetPositionAndRotation(model.Body.WeaponHand,
                     model.Body.Root.rotation * Quaternion.Euler(knife ? 20f : model.AimPitch, 0, 0));
-            model.Flash.gameObject.SetActive(Time.unscaledTime < model.FlashUntil);
+            model.Flash.gameObject.SetActive(Time.time < model.FlashUntil);
         }
 
         private void EnsureWeaponTemplates()

@@ -124,7 +124,7 @@ namespace CostaLivre
         internal void Update(float speedMeters, float staminaRatio, int healthValue, int armorValue,
             HarborHud.Mode mode, bool danger, bool touch, float mapAlpha, float damping)
         {
-            float now = Time.unscaledTime;
+            float now = Time.time;
             bool driving = speedMeters >= 0f;
             bool full = mode == HarborHud.Mode.Full;
             bool contextual = mode == HarborHud.Mode.Contextual;
@@ -180,7 +180,7 @@ namespace CostaLivre
             }
             else if (now >= ghostRelease && ghostHealth > current)
             {
-                float blend = 1f - Mathf.Exp(-Mathf.Min(Time.unscaledDeltaTime, .08f) / DamageFade);
+                float blend = 1f - Mathf.Exp(-Mathf.Min(Time.deltaTime, .08f) / DamageFade);
                 ghostHealth = Mathf.Lerp(ghostHealth, current, blend);
                 if (ghostHealth - current < .002f)
                     ghostHealth = current;

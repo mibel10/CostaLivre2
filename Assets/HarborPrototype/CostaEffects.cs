@@ -159,7 +159,7 @@ namespace CostaLivre
 
         internal void CombatFeedback(Vector3 from, int damage)
         {
-            float now = Time.unscaledTime;
+            float now = Time.time;
             if (damage > 0)
             {
                 bool sound = now - hurtAt > .085f;
@@ -191,7 +191,7 @@ namespace CostaLivre
         internal void UpdateCriticalHealth(int health)
         {
             float target = CriticalHealthTarget(health);
-            float blend = 1f - Mathf.Exp(-8f * Mathf.Min(.08f, Time.unscaledDeltaTime));
+            float blend = 1f - Mathf.Exp(-8f * Mathf.Min(.08f, Time.deltaTime));
             CriticalHealth = Mathf.Lerp(CriticalHealth, target, blend);
             if (target == 0f && CriticalHealth < .01f)
                 CriticalHealth = 0f;
@@ -202,13 +202,13 @@ namespace CostaLivre
             if (CriticalHealth > 0f)
             {
                 Color original = GUI.color;
-                float pulse = .78f + .22f * Mathf.Sin(Time.unscaledTime * 6f);
+                float pulse = .78f + .22f * Mathf.Sin(Time.time * 6f);
                 GUI.color = new Color(.45f, .06f, .055f, .25f * pulse * CriticalHealth);
                 GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), criticalVignette);
                 GUI.color = original;
             }
-            float damage = Mathf.Clamp01(1 - (Time.unscaledTime - hurtAt) / .86f) * strength;
-            float pressure = Mathf.Clamp01(1 - (Time.unscaledTime - pressureAt) / .39f);
+            float damage = Mathf.Clamp01(1 - (Time.time - hurtAt) / .86f) * strength;
+            float pressure = Mathf.Clamp01(1 - (Time.time - pressureAt) / .39f);
             if (damage <= 0 && pressure <= 0)
                 return;
 
@@ -299,7 +299,7 @@ namespace CostaLivre
         {
             float speed = vehicle != null ? Mathf.Clamp01(vehicle.Speed / vehicle.TopSpeed) : 0;
             float load = Mathf.Clamp01(Mathf.Abs(throttle));
-            float blend = 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime);
+            float blend = 1f - Mathf.Exp(-8f * Time.deltaTime);
             float volume = vehicle == null ? 0 : 0.07f + speed * 0.15f + load * 0.09f;
             engineGain = Mathf.Lerp(engineGain, volume, blend);
             enginePitch = Mathf.Lerp(enginePitch, 0.75f + speed * 0.85f + load * 0.19f, blend);
@@ -324,7 +324,7 @@ namespace CostaLivre
 
         internal void Brake(float previousSpeed, float speed)
         {
-            float now = Time.unscaledTime;
+            float now = Time.time;
             if (previousSpeed < 4f || previousSpeed - speed < 1.8f || now < nextBrake)
                 return;
             Play(Cue.Brake, Mathf.Lerp(0.22f, 0.57f, Mathf.Clamp01(previousSpeed / 19f)));
@@ -333,10 +333,10 @@ namespace CostaLivre
 
         internal void Skid(float slip, float speed)
         {
-            if (slip < 5 || speed < 5.5f || Time.unscaledTime < nextBrake)
+            if (slip < 5 || speed < 5.5f || Time.time < nextBrake)
                 return;
             Play(Cue.Brake, Mathf.Lerp(.12f, .36f, Mathf.InverseLerp(5, 13, slip)));
-            nextBrake = Time.unscaledTime + .45f;
+            nextBrake = Time.time + .45f;
         }
 
         internal void Release()

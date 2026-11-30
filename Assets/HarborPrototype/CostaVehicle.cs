@@ -21,6 +21,7 @@ namespace CostaLivre
         private readonly float homeYaw;
         private readonly BoxCollider body;
         private readonly Collider[] nearbyColliders = new Collider[16];
+        private readonly Collider[] npcHitBuffer = new Collider[16];
         private readonly Transform[] wheels;
         private readonly Transform[] doors = new Transform[2];
         private readonly float[] doorUpdated = new float[2];
@@ -565,6 +566,7 @@ namespace CostaLivre
             float effectiveGrip = TireGrip * CombatGripFactor;
             float effectiveTop = TopSpeed * CombatTopSpeedFactor;
             float top = boosting ? effectiveTop * NitroSpeedMultiplier : effectiveTop;
+            float request = Mathf.Clamp(input.x, -1, 1);
             bool handbrakeDrift = braking && Speed > 7f && Mathf.Abs(request) > .12f && input.y >= -0.2f;
             Drifting = handbrakeDrift && Mathf.Abs(slip) > 6f;
             float target = handbrakeDrift ? speed - 1.4f * dt : braking ? 0 : input.y >= 0 ? top * input.y : ReverseSpeed * input.y;
@@ -576,7 +578,6 @@ namespace CostaLivre
                 : Mathf.Abs(input.y) > 0.03f ? accelBase * Mathf.Lerp(.64f, 1, effectiveGrip) : 4.4f;
             speed = Mathf.MoveTowards(speed, target, acceleration * dt);
             float y = Root.eulerAngles.y;
-            float request = Mathf.Clamp(input.x, -1, 1);
             float steeringResponse = request * steeringInput < 0 ? 28f : IsBike ? 20f : 18f;
             steeringInput = Mathf.Lerp(steeringInput, request, 1f - Mathf.Exp(-dt * steeringResponse));
             float rollingTurn = Mathf.Lerp(.68f, 1f, Mathf.InverseLerp(.03f, 0.9f, Speed));

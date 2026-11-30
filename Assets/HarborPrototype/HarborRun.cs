@@ -141,6 +141,11 @@ namespace CostaLivre
         private HarborArsenal arsenal;
         private CostaEffects effects;
         private CostaUrbanAudio urbanAudio;
+        private CostaAudioDirector audioDirector;
+        private CostaTireTracks tireTracks;
+        private CostaVivoxVoice vivoxVoice;
+        private readonly CostaAchievements achievements = new();
+        private float nextRoutineTick;
         private HarborWeather.Conditions worldWeather;
         private float cityNight;
         private float lastCarNight = -1f;
@@ -2898,9 +2903,9 @@ namespace CostaLivre
                 && Time.unscaledTime - lastInputTime > 45f;
             float dt = Mathf.Min(Time.deltaTime, 0.10f);
             float quick = 1f - Mathf.Exp(-dt * 16f);
-            Quaternion rotation = Quaternion.Euler(pitch, yaw, driving && car != null ? Mathf.Clamp(-car.Slip * 0.12f, -2f, 2f) : 0f);
-            Vector3 focus = vehicleMotion.Active ? playerModel.position : player.transform.position;
             bool driving = car != null && !vehicleMotion.Active;
+            Quaternion rotation = Quaternion.Euler(pitch, yaw, driving ? Mathf.Clamp(-car.Slip * 0.12f, -2f, 2f) : 0f);
+            Vector3 focus = vehicleMotion.Active ? playerModel.position : player.transform.position;
             CostaVehicle cameraVehicle = car ?? vehicleMotion.Vehicle;
             float drivingBlend = driving ? 1f : !vehicleMotion.Active ? 0f : vehicleMotion.Entering
                 ? Mathf.SmoothStep(0f, 1f, vehicleMotion.Progress)
@@ -2920,6 +2925,7 @@ namespace CostaLivre
             cameraHeight = snap ? height : Mathf.Lerp(cameraHeight, height, quick);
             cameraAim = snap ? (aiming ? 1 : 0) : Mathf.Lerp(cameraAim, aiming ? 1 : 0, quick);
             shoulder = snap ? shoulderSide : Mathf.Lerp(shoulder, shoulderSide, 1f - Mathf.Exp(-dt * 19f));
+            Vector3 pivot = focus + Vector3.up * cameraHeight;
             if (!driving && !vehicleMotion.Active)
             {
                 Vector3 left = followCamera.transform.right * -1f;
@@ -2936,7 +2942,6 @@ namespace CostaLivre
                 cameraLead = cameraLeadVelocity = Vector3.zero;
             if (dt > 0)
                 cameraLead = Vector3.SmoothDamp(cameraLead, lead, ref cameraLeadVelocity, 0.115f, 14f, dt);
-            Vector3 pivot = focus + Vector3.up * cameraHeight;
             Vector3 footOffset = Vector3.Lerp(new Vector3(0.80f * shoulder, 0.32f, rolling ? -3.95f : -3.65f),
                 new Vector3(0.54f * shoulder, 0.10f, -2.05f), cameraAim);
             float vehicleDistance = cameraVehicle?.IsBike == true ? 5.35f : 6.45f;
@@ -4129,12 +4134,12 @@ namespace CostaLivre
             DrawFloatingIcons();
             DrawFloatingItemIcons();
             if (tireTracks == null) { var go = new GameObject("TireTracks"); tireTracks = go.AddComponent<CostaTireTracks>(); }
-            if (car != null && car.Speed > 5f) { bool sliding = car.Drifting || car.NitroActive; if (sliding || car.Speed > 18f) tireTracks.Emit(car.transform.position, car.transform.forward, car.Speed, sliding); }
-            if (car != null && car.NitroActive) tireTracks.Emit(car.transform.position - car.transform.forward * 1.2f, car.transform.forward, car.Speed, true);
-            if (car != null && car.Speed > 8f) CostaBreakableGlass.TryBreak(car.transform.position + car.transform.forward * 1.8f, car.transform.forward * car.Speed);
+            if (car != null && car.Speed > 5f) { bool sliding = car.Drifting || car.NitroActive; if (sliding || car.Speed > 18f) tireTracks.Emit(car.Root.position, car.Root.forward, car.Speed, sliding); }
+            if (car != null && car.NitroActive) tireTracks.Emit(car.Root.position - car.Root.forward * 1.2f, car.Root.forward, car.Speed, true);
+            if (car != null && car.Speed > 8f) CostaBreakableGlass.TryBreak(car.Root.position + car.Root.forward * 1.8f, car.Root.forward * car.Speed);
             if (audioDirector == null) audioDirector = gameObject.AddComponent<CostaAudioDirector>();
             audioDirector.Tick(session != null ? session.Local.wantedLevel : 0, encounter != null && encounter.Active, car != null);
-            achievements.OnCash(ledger.Account.cash); achievements.Draw();
+            achievements.OnCash(CurrentCash); achievements.Draw();
             hostages?.DrawHud(followCamera, soloLootSite, soloLootProgress,
                 soloLootSite >= 0 ? hostages.GetLootSpeedMultiplier(soloLootSite) : 1f);
             DrawIntimidationHud();

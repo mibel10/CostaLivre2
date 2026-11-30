@@ -61,6 +61,40 @@ namespace CostaLivre
         private readonly Dictionary<string,string> captions = new(StringComparer.Ordinal);
         private readonly string first;
 
+        internal CostaCampaign(string start, Node[] objectives)
+        {
+            if (string.IsNullOrWhiteSpace(start) || objectives == null || objectives.Length == 0)
+                throw new ArgumentException("A campanha precisa de um nó inicial e objetivos.");
+            first = start;
+            foreach (Node node in objectives)
+            {
+                if (node == null || string.IsNullOrWhiteSpace(node.id) || !nodes.TryAdd(node.id, node))
+                    throw new ArgumentException("Nó de campanha inválido ou duplicado.");
+                foreach (Choice choice in node.choices ?? Array.Empty<Choice>())
+                    if (choice == null || string.IsNullOrWhiteSpace(choice.id) || !captions.TryAdd(choice.id, choice.Caption))
+                        throw new ArgumentException("Escolha de campanha inválida ou duplicada.");
+            }
+            if (!nodes.ContainsKey(first))
+                throw new ArgumentException("Nó inicial da campanha não existe.");
+            foreach (Node node in objectives)
+                foreach (Choice choice in node.choices ?? Array.Empty<Choice>())
+                    if (string.IsNullOrWhiteSpace(choice.next) || !nodes.ContainsKey(choice.next))
+                        throw new ArgumentException("Destino de campanha inexistente: " + choice.next);
+        }
+
+        internal Node Current(Progress progress) =>
+            progress?.node != null && nodes.TryGetValue(progress.node, out Node node) ? node : nodes[first];
+
+        private static Progress Branch(Progress old, Choice choice) => new()
+        {
+            node = choice.next,
+            flags = (old?.flags ?? 0) | choice.earns,
+            journalist = (old?.journalist ?? 0) + choice.journalist,
+            mechanic = (old?.mechanic ?? 0) + choice.mechanic,
+            inspector = (old?.inspector ?? 0) + choice.inspector,
+            decisions = old?.decisions ?? Array.Empty<string>()
+        };
+
         internal static CostaCampaign Load()
         {
             CostaCampaignDefinition definition = Resources.Load<CostaCampaignDefinition>("Harbor/CampaignDefinition");

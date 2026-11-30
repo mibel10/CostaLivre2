@@ -22,7 +22,7 @@ namespace CostaLivre
             {
                 var npc = npcs[i];
                 if (npc == null || !npc.Alive) continue;
-                if (npc.Alerted || npc.IsLaunched) continue;
+                if (npc.IsIntimidated || npc.IsLaunched) continue;
                 Vector3 target = PreferredSpot(i, hour);
                 Vector3 to = target - npc.transform.position;
                 to.y = 0;

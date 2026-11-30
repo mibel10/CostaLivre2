@@ -17,6 +17,9 @@ namespace CostaLivre
         private static float clickedAt = -10;
         private static int lastButton;
         private const float DoubleClickWindow = .18f;
+        private static readonly (int Identity, float At)[] recentButtons = new (int, float)[32];
+        private static int recentButtonCount;
+        private static int nextRecentButton;
         private static readonly GUIContent content = new();
 
         internal static void Update(bool capturing, bool confirmTouchOnRelease = false)
@@ -139,9 +142,16 @@ namespace CostaLivre
 
         internal static bool TryActivateButton(int identity, float now)
         {
-            float elapsed = now - clickedAt;
-            if (identity == lastButton && elapsed >= 0f && elapsed < DoubleClickWindow)
-                return false;
+            for (int i = 0; i < recentButtonCount; i++)
+            {
+                var recent = recentButtons[i];
+                float elapsed = now - recent.At;
+                if (identity == recent.Identity && elapsed >= 0f && elapsed < DoubleClickWindow)
+                    return false;
+            }
+            recentButtons[nextRecentButton] = (identity, now);
+            nextRecentButton = (nextRecentButton + 1) % recentButtons.Length;
+            recentButtonCount = Mathf.Min(recentButtonCount + 1, recentButtons.Length);
             clickedAt = now;
             lastButton = identity;
             return true;

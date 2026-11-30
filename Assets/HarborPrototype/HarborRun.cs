@@ -1946,6 +1946,7 @@ namespace CostaLivre
                     {
                         score.Combat();
                         livingWorld?.AlertDanger(player.transform.position, 36f);
+                        CameraKick(arsenal.Slot is 1 or 4 ? .54f : arsenal.Slot == 5 ? .18f : .36f);
                         if (session.Online)
                             session.Fire(arsenal.Slot, arsenal.ShotDirection, CaptureNetworkPose());
                         else
@@ -2014,6 +2015,7 @@ namespace CostaLivre
             {
                 attackBufferedUntil = 0f;
                 shotFiredThisFrame = true;
+                CameraKick(arsenal.Slot is 1 or 4 ? .54f : arsenal.Slot == 5 ? .18f : .36f);
                 if (arsenal.HasFirearm)
                 {
                     score.Combat();
@@ -2885,7 +2887,7 @@ namespace CostaLivre
             float surveyedDistance = CameraClearance(pivot, direction, distance + CameraWallCushion, cameraVehicle);
             boomDistance = SmoothCameraBoom(boomDistance, distance, surveyedDistance, dt, aiming, snap);
             followCamera.transform.SetPositionAndRotation(pivot + direction * boomDistance, rotation);
-            float speedFov = driving ? Mathf.InverseLerp(2, car.TopSpeed, car.Speed) * 10f + (car.NitroActive ? 4f : 0)
+            float speedFov = driving ? Mathf.InverseLerp(2, car.TopSpeed, car.Speed) * 11.5f + (car.NitroActive ? 6f : 0)
                 : FootSpeedFov(groundVelocity.magnitude, verticalSpeed, grounded);
             float fov = Mathf.Lerp(DefaultFov + speedFov, arsenal.AimFov, cameraAim);
             followCamera.fieldOfView = snap ? fov : Mathf.Lerp(followCamera.fieldOfView, fov, quick);
@@ -3365,8 +3367,10 @@ namespace CostaLivre
             if (npc != null && npc.Alive)
             {
                 Vector3 impulse = (hit.point - player.transform.position).normalized * (arsenal.KnifeEquipped ? 4.5f : 7.5f);
+                bool wasAlive = npc.Alive;
+
                 npc.TakeHit(damage, hit.point, hit.normal, impulse);
-                arsenal.ShowHit();
+                arsenal.ShowHit(wasAlive && !npc.Alive);
                 livingWorld?.AlertDanger(hit.point, 18f);
                 if (!npc.Alive)
                     StartPursuit(0.25f, combat: true);
@@ -3398,9 +3402,14 @@ namespace CostaLivre
 
         private bool HitGuard(Collider hit, int damage)
         {
-            if (!session.Online && encounter.Hit(hit, damage))
+            if (!session.Online && encounter.Hit(hit, damage, out bool contractKill))
             {
-                arsenal.ShowHit();
+                arsenal.ShowHit(contractKill);
+                return true;
+            }
+            if (campaignRunner != null && campaignRunner.TryHit(hit, damage, out bool campaignKill))
+            {
+                arsenal.ShowHit(campaignKill);
                 return true;
             }
             if (policeSystem != null && policeSystem.TryHit(hit, damage))

@@ -140,12 +140,12 @@ namespace CostaLivre
             RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.18f, 0.24f, 0.38f) * nightBoost,
                 Color.Lerp(blueSky, new Color(0.74f, 0.44f, 0.48f), sunset * (1 - weather.Clouds)), skyLight);
             RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.13f, 0.17f, 0.26f) * nightBoost, warmHorizon, skyLight);
-            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.08f, 0.10f, 0.15f) * nightBoost, ground, skyLight);
-            Color haze = Color.Lerp(new Color(0.56f, 0.78f, 0.87f), new Color(0.45f, 0.56f, 0.64f), weather.Clouds);
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.075f, 0.095f, 0.145f) * nightBoost, ground, skyLight);
+            Color haze = Color.Lerp(new Color(0.55f, 0.77f, 0.86f), new Color(0.43f, 0.54f, 0.62f), weather.Clouds);
             haze = Color.Lerp(new Color(0.11f, 0.16f, 0.27f),
                 Color.Lerp(haze, new Color(0.92f, 0.56f, 0.42f), sunset * (1 - weather.Clouds) * 0.82f), skyLight);
             RenderSettings.fogColor = haze;
-            RenderSettings.fogDensity = 0.0024f + weather.Mist * 0.0052f + weather.Rain * 0.0030f;
+            RenderSettings.fogDensity = 0.0021f + weather.Mist * 0.0048f + weather.Rain * 0.0028f;
             bool volumetric = supportsAtmosphere && preset >= 3;
             if (RenderSettings.fog == volumetric)
                 RenderSettings.fog = !volumetric;

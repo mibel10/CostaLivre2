@@ -74,6 +74,7 @@ namespace CostaLivre
         private readonly Weapon[] weapons = System.Array.ConvertAll(weaponRules, rule => rule.Copy());
         private readonly Transform mount;
         private readonly Transform flash;
+        private readonly Light muzzleLight;
         private readonly LineRenderer tracer;
         private readonly Material tracerMaterial;
         private readonly CostaJobs economy;
@@ -175,6 +176,13 @@ namespace CostaLivre
             }
 
             flash = harbor.WeaponFlash(mount);
+            muzzleLight = flash.gameObject.AddComponent<Light>();
+            muzzleLight.type = LightType.Point;
+            muzzleLight.range = 6f;
+            muzzleLight.intensity = 2.2f;
+            muzzleLight.color = HarborBlockout.Amber;
+            muzzleLight.shadows = LightShadows.None;
+            muzzleLight.enabled = false;
             tracer = new GameObject("Shot tracer").AddComponent<LineRenderer>();
             tracer.transform.SetParent(mount, false);
             tracer.useWorldSpace = true;
@@ -354,6 +362,7 @@ namespace CostaLivre
             {
                 flash.position = muzzle;
                 flash.gameObject.SetActive(true);
+                if (muzzleLight != null) muzzleLight.enabled = true;
                 tracer.SetPosition(0, muzzle);
                 tracer.SetPosition(1, tracerEnd);
                 tracer.enabled = true;
@@ -376,6 +385,7 @@ namespace CostaLivre
         internal void HideEffects()
         {
             flash.gameObject.SetActive(false);
+            if (muzzleLight != null) muzzleLight.enabled = false;
             tracer.enabled = false;
         }
 

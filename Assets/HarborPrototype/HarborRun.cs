@@ -231,6 +231,8 @@ namespace CostaLivre
         private Vector3 gestureTarget;
         private float gestureEnds;
         private float impactStrength;
+        private bool wasHitVisible;
+        private bool wasKillVisible;
         private float lastUnloadAt;
         private CostaCampaignRunner campaignRunner;
         private CostaWorldBeacon worldBeacon;
@@ -1962,6 +1964,7 @@ namespace CostaLivre
                         score.Combat();
                         livingWorld?.AlertDanger(player.transform.position, 36f);
                         CameraKick(arsenal.Slot is 1 or 4 ? .54f : arsenal.Slot == 5 ? .18f : .36f);
+                        pitch = Mathf.Clamp(pitch - (arsenal.Slot == 4 ? 4f : arsenal.Slot == 1 ? 3.5f : arsenal.Slot == 3 ? 2f : arsenal.Slot == 2 ? 1.2f : 1.5f), -25f, 55f);
                         if (session.Online)
                         {
                             ResolveOnlineCampaignShot(playerBody.Root.position + Vector3.up * 1.22f);
@@ -2034,6 +2037,7 @@ namespace CostaLivre
                 attackBufferedUntil = 0f;
                 shotFiredThisFrame = true;
                 CameraKick(arsenal.Slot is 1 or 4 ? .54f : arsenal.Slot == 5 ? .18f : .36f);
+                pitch = Mathf.Clamp(pitch - (arsenal.Slot == 4 ? 4f : arsenal.Slot == 1 ? 3.5f : arsenal.Slot == 3 ? 2f : arsenal.Slot == 2 ? 1.2f : 1.5f), -25f, 55f);
                 if (session.Online)
                     ResolveOnlineCampaignShot(playerBody.Root.position + Vector3.up * (crouching ? 0.90f : 1.22f));
                 if (arsenal.HasFirearm)
@@ -4122,6 +4126,12 @@ namespace CostaLivre
             float clock = rooftopRace?.seconds ?? (parkourCheckpoint.HasValue ? Mathf.Max(0, CostaParkourCourses.Duration - (Time.time - soloParkourStarted))
                 : sideJobs?.Active == true ? sideJobs.Timer
                 : session.Online ? session.ActivityTime : jobs.Remaining);
+            if (arsenal.HitVisible && !wasHitVisible)
+                effects.Play(Cue.Alert, 0.25f);
+            if (arsenal.KillVisible && !wasKillVisible)
+                effects.Play(Cue.Reward, 0.35f);
+            wasHitVisible = arsenal.HitVisible;
+            wasKillVisible = arsenal.KillVisible;
             if (hud.DrawRun(followCamera, position, MapHeading, destination, viewport, side, objective, clock,
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,

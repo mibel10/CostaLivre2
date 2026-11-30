@@ -27,11 +27,17 @@ namespace CostaLivre
         private float gameplayFov;
         private Action ended;
         private bool previousBrain;
+        private CinemachineBrain.UpdateMethods previousBrainUpdate;
+        private const float SkipBlendSeconds = .44f;
+        private float skipElapsed = -1f;
+        private Pose skipFrom;
+        private float skipFromFov;
         private float elapsed, mouth;
         private int activeLine = -1;
         private string subtitle;
         private GUIStyle caption, skip;
         internal bool Active => sequence != null;
+        internal bool FocusActive => Active && skipElapsed < 0f && elapsed < clips[^1].start;
 
         internal CostaCinematics(Camera camera, Transform parent)
         {
@@ -66,9 +72,11 @@ namespace CostaLivre
             gameplayFov = camera.fieldOfView;
             ended = finish;
             elapsed = mouth = 0;
+            skipElapsed = -1f;
             activeLine = -1;
             subtitle = "";
             previousBrain = brain.enabled;
+            previousBrainUpdate = brain.UpdateMethod;
             brain.UpdateMethod = CinemachineBrain.UpdateMethods.ManualUpdate;
             brain.enabled = true;
             timeline = ScriptableObject.CreateInstance<TimelineAsset>();
@@ -119,11 +127,22 @@ namespace CostaLivre
         {
             if (!Active)
                 return;
+            if (skipElapsed >= 0f)
+            {
+                skipElapsed += Mathf.Min(Time.unscaledDeltaTime, .05f);
+                float blend = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(skipElapsed / SkipBlendSeconds));
+                camera.transform.SetPositionAndRotation(Vector3.Lerp(skipFrom.position, gameplay.position, blend),
+                    Quaternion.Slerp(skipFrom.rotation, gameplay.rotation, blend));
+                camera.fieldOfView = Mathf.Lerp(skipFromFov, gameplayFov, blend);
+                if (blend >= 1f)
+                    Finish();
+                return;
+            }
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true
                 || Keyboard.current?.spaceKey.wasPressedThisFrame == true
                 || Gamepad.current?.buttonEast.wasPressedThisFrame == true)
             {
-                Finish();
+                Skip();
                 return;
             }
 
@@ -232,15 +251,20 @@ namespace CostaLivre
         {
             if (!Active)
                 return;
+            float exitBlend = skipElapsed >= 0f ? Mathf.Clamp01(skipElapsed / SkipBlendSeconds) :
+                Mathf.InverseLerp((float)clips[^1].start, (float)clips[^1].end, elapsed);
+            float visibility = 1f - Mathf.SmoothStep(0f, 1f, exitBlend);
             Rect safe = Screen.safeArea;
             float scale = Mathf.Min(safe.width / 780f, safe.height / 520f);
             float top = Screen.height - safe.yMax;
-            float band = 47 * scale;
+            float band = 47 * scale * visibility;
             Color old = GUI.color;
-            GUI.color = new Color(.025f, .038f, .044f, .86f);
+            GUI.color = new Color(.025f, .038f, .044f, .86f * visibility);
             GUI.DrawTexture(new Rect(0, 0, Screen.width, top + band), Texture2D.whiteTexture);
             GUI.DrawTexture(new Rect(0, Screen.height - safe.yMin - band * 1.4f, Screen.width, safe.yMin + band * 1.4f), Texture2D.whiteTexture);
             GUI.color = old;
+            if (skipElapsed >= 0f || exitBlend > 0f)
+                return;
             caption ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = true, fontStyle = FontStyle.Bold };
             caption.fontSize = Mathf.Max(14, Mathf.RoundToInt(scale * 20));
             if (!string.IsNullOrEmpty(subtitle))
@@ -250,7 +274,23 @@ namespace CostaLivre
             skip.fontSize = Mathf.Max(12, Mathf.RoundToInt(scale * 14));
             if (CostaUi.Button(new Rect(safe.xMax - 127 * scale, top + 6 * scale, 113 * scale, 32 * scale),
                 L("Skip", "Pular"), skip))
-                Finish();
+                Skip();
+        }
+
+        private void Skip()
+        {
+            if (skipElapsed >= 0f)
+                return;
+
+            skipFrom = new Pose(camera.transform.position, camera.transform.rotation);
+            skipFromFov = camera.fieldOfView;
+            skipElapsed = 0f;
+            voice.Stop();
+            actor.ClearExpression();
+            brain.enabled = false;
+            director.Stop();
+            camera.transform.SetPositionAndRotation(skipFrom.position, skipFrom.rotation);
+            camera.fieldOfView = skipFromFov;
         }
 
         internal void Finish()
@@ -286,6 +326,7 @@ namespace CostaLivre
             }
             UnityEngine.Object.Destroy(track);
             UnityEngine.Object.Destroy(timeline);
+            brain.UpdateMethod = previousBrainUpdate;
             brain.enabled = previousBrain;
             clips = null;
             cameras = null;

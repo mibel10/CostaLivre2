@@ -2483,7 +2483,7 @@ namespace CostaLivre
             score.Update(menu.MusicVolume, quiet, heat, danger, !quiet && encounter?.Combat == true);
             menu.UpdateAdaptiveResolution(!quiet);
             bool closeShot = cinematics?.Active == true;
-            menu.UpdateFocus(closeShot, closeShot ? playerBody.Head.position : Vector3.zero);
+            menu.UpdateFocus(cinematics?.FocusActive == true, closeShot ? playerBody.Head.position : Vector3.zero);
             if (!worldReady)
                 return;
             if (inMenu || closeShot || deathScreen.BlocksGameplay || football != null)

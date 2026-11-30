@@ -1532,6 +1532,11 @@ namespace CostaLivre
                 PositionCamera(false);
                 return;
             }
+            if (interaction && !UsingContractObjective()
+                && session.CrewInteraction(player.transform.position, car != null) < 0
+                && TryLoot())
+                interaction = false;
+
             if (interaction && car == null && CostaSession.AtBank(player.transform.position))
             {
                 bankingMessage = "";
@@ -2170,11 +2175,7 @@ namespace CostaLivre
         private void UpdateCityJobs(bool takeAction)
         {
             if (session.Online)
-            {
-                if (takeAction)
-                    TryLoot();
                 return;
-            }
 
             if (harborJob && state == RunState.Escape)
             {
@@ -2257,8 +2258,6 @@ namespace CostaLivre
 
             if (takeAction && !missionInteraction)
             {
-                if (TryLoot())
-                    return;
                 int property = jobs.NearbyProperty(player.transform.position);
                 if (property >= 0 && !jobs.Owned(property))
                     if (jobs.Buy(property))
@@ -2276,34 +2275,33 @@ namespace CostaLivre
         private void UpdateContractWeapon() =>
             arsenal.SetLoanerPistol(!session.Online && encounter.Combat && !jobs.OwnsWeapon(0));
 
+        private bool CanReachRobbery() => !IsPolice && car == null && state != RunState.Escape && rollClock <= 0;
+
         private bool TryLoot()
         {
-            if (IsPolice || car != null || state == RunState.Escape)
+            if (!CanReachRobbery())
                 return false;
             int site = robberies.Nearby(player.transform.position);
             if (site < 0)
                 return false;
+            if (!robberies.Ready(site, session.Online ? session.Sites : null) || !CurrentBag.CanLoot(site))
+                return true;
+
             if (session.Online)
             {
+                if (session.Alarms?[site] == true || session.CrewTask != null)
+                    return true;
                 session.Request("loot", site);
                 hostages?.NotifyRobberyStarted(site);
             }
-            else if (robberies.Ready(site))
+            else if (soloLootSite != site)
             {
-                if (!jobs.Bag.CanLoot(site))
-                {
-                    ShowWorldNotice(L("Not enough space in your backpack.", "Espaço insuficiente na mochila."));
-                    return true;
-                }
-                if (soloLootSite != site)
-                {
-                    soloLootSite = site;
-                    soloLootProgress = 0.01f;
-                    hostages?.NotifyRobberyStarted(site);
-                    GestureAt(HarborCharacter.Gesture.Reach, CostaRobberies.PickupTarget(site));
-                    ShowWorldNotice(L("Hold position! Aim or fire upward to speed up looting.",
-                        "Mantenha posição! Mire ou atire para o alto para acelerar o saque."));
-                }
+                soloLootSite = site;
+                soloLootProgress = 0.01f;
+                hostages?.NotifyRobberyStarted(site);
+                GestureAt(HarborCharacter.Gesture.Reach, CostaRobberies.PickupTarget(site));
+                ShowWorldNotice(L("Stay near the display until the loot is collected.",
+                    "Fique perto da vitrine até concluir a coleta."));
             }
             return true;
         }
@@ -3770,6 +3768,24 @@ namespace CostaLivre
                     : L($"{use} Join as lookout", $"{use} Entrar como vigia");
             }
 
+            int robbery = CanReachRobbery() && !UsingContractObjective()
+                ? robberies.Nearby(player.transform.position) : -1;
+            if (robbery >= 0)
+            {
+                if (!robberies.Ready(robbery, session.Online ? session.Sites : null))
+                    return L("This location is restocking", "Local repondo os itens");
+                if (!CurrentBag.CanLoot(robbery))
+                    return L("Not enough room in the backpack", "Mochila sem espaço para o saque");
+                if (session.Online && session.CrewTask is { preparing: true } order && order.site == robbery)
+                    return L("Robbery preparation", "Preparação do roubo");
+                if (session.Online && session.Alarms?[robbery] == true)
+                    return L("Robbery in progress", "Roubo em andamento");
+                if (soloLootSite == robbery && !session.Online)
+                    return L("Collecting loot…", "Coletando saque…");
+                string title = CostaRobberies.Sites[robbery].Name;
+                return L($"{use} Start robbery · {title}", $"{use} Iniciar roubo · {title}");
+            }
+
             if (CanOpenCampaign())
                 return L($"{use} Campaign",$"{use} Campanha");
             if (CanOpenWorkshop())
@@ -3830,23 +3846,6 @@ namespace CostaLivre
             city.Interiors.FindAction(player.transform.position, CurrentSeat, CurrentLift, InteriorHour, out string interior, out _);
             if (interior.Length > 0)
                 return CurrentLift >= 0 ? interior : $"{use} {interior}";
-
-            int robbery = robberies.Nearby(player.transform.position);
-            if (!IsPolice && state != RunState.Escape && robbery >= 0)
-            {
-                if (!robberies.Ready(robbery, session.Online ? session.Sites : null))
-                    return L("This location is restocking", "Local repondo os itens");
-                if (!CurrentBag.CanLoot(robbery))
-                    return L("Not enough room in the backpack", "Mochila sem espaço para o saque");
-                if (session.Online && session.CrewTask is { preparing: true } order && order.site == robbery)
-                    return L("Robbery preparation", "Preparação do roubo");
-                if (session.Online && session.Alarms?[robbery] == true)
-                    return L("Robbery in progress", "Roubo em andamento");
-                if (session.Online)
-                    return L($"{use} Start robbery", $"{use} Iniciar roubo");
-                string title = CostaRobberies.Sites[robbery].Name;
-                return L($"{use} Take loot · {title}", $"{use} Pegar saque · {title}");
-            }
 
             if (!session.Online && stealthHeist != null && stealthHeist.Prompt.Length > 0)
                 return stealthHeist.Prompt;

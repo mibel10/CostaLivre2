@@ -537,11 +537,17 @@ namespace CostaLivre
             }
             if (!avatar.moving && desired.sqrMagnitude > .01f)
             {
-                Vector3 fallback = desired.normalized * Mathf.Min(travel, 0.35f);
-                avatar.pos += fallback;
-                avatar.yaw = angle;
-                avatar.moving = true;
-                avatar.running = suspect != null;
+                Vector3 fallbackDir = desired.normalized;
+                float fallbackDist = Mathf.Min(travel, 0.35f);
+                Vector3 fallbackNext = avatar.pos + fallbackDir * fallbackDist;
+                if (Supported(fallbackNext) && !Physics.SphereCast(avatar.pos + Vector3.up * .86f, .34f,
+                    fallbackDir, out _, Mathf.Max(fallbackDist, .6f), Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                {
+                    avatar.pos = fallbackNext;
+                    avatar.yaw = angle;
+                    avatar.moving = true;
+                    avatar.running = suspect != null;
+                }
             }
         }
 

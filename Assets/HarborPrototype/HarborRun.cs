@@ -4126,6 +4126,9 @@ namespace CostaLivre
             effects.DrawCombat(followCamera, player.transform.position);
             DrawFloatingIcons();
             DrawFloatingItemIcons();
+            if (tireTracks == null) { var go = new GameObject("TireTracks"); tireTracks = go.AddComponent<CostaTireTracks>(); }
+            if (car != null && car.Speed > 5f) { bool sliding = car.Drifting || car.NitroActive; if (sliding || car.Speed > 18f) tireTracks.Emit(car.transform.position, car.transform.forward, car.Speed, sliding); }
+            achievements.OnCash(ledger.Account.cash); achievements.Draw();
             hostages?.DrawHud(followCamera, soloLootSite, soloLootProgress,
                 soloLootSite >= 0 ? hostages.GetLootSpeedMultiplier(soloLootSite) : 1f);
             DrawIntimidationHud();

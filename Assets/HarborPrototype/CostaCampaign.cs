@@ -144,29 +144,6 @@ namespace CostaLivre
             return ledger.SaveCampaign(account,old.node,serial,progress,choice.pay + bonus,snapshot);
         }
 
-        internal bool TryAdvanceDirect(CostaLedger ledger, CostaLedger.Account account, int index, int serial = 0,
-            CostaCheckpoint snapshot = null)
-        {
-            Node node = Current(account?.campaign);
-            if (account == null || node == null || node.ending != 0 || index < 0 ||
-                index >= (node.choices?.Length ?? 0) || !Available(node.choices[index], account.campaign))
-                return false;
-            Choice choice = node.choices[index];
-            Progress old = account.campaign ?? new Progress();
-            string[] trail = old.decisions ?? Array.Empty<string>();
-            Array.Resize(ref trail, trail.Length + 1);
-            trail[^1] = choice.id;
-            Progress progress = Branch(old, choice);
-            progress.decisions = trail;
-            if (snapshot != null)
-            {
-                snapshot.node = progress.node;
-                snapshot.atObjective = choice.optional;
-            }
-            int bonus = choice.bonusFlags != 0 && (old.flags & choice.bonusFlags) == choice.bonusFlags
-                ? choice.bonusPay : 0;
-            return ledger.SaveCampaign(account, old.node, serial, progress, choice.pay + bonus, snapshot);
-        }
 
         internal static bool TryPoint(string anchor,out Vector3 point)
         {

@@ -1013,9 +1013,6 @@ namespace CostaLivre
                             peer.Pose.doorCar = -1;
                             peer.Pose.doorTime = 0;
                             peer.DoorUntil = 0;
-                            // Validate territory state consistency after migration
-                            if (territories != null)
-                                territories.ApplyPlayerMask(peer.Account?.territoryMask ?? 0);
                             peer.Evidence = saved.Evidence;
                             peer.Weapons = saved.Weapons;
                             peer.Bag.Replace(saved.Bag.Amounts);
@@ -1383,9 +1380,19 @@ namespace CostaLivre
                     if (now >= peer.NextCashPickup && peer.Account != null && peer.Pose.playing
                         && peer.Pose.vehicle < 0 && Mathf.Abs(peer.Pose.pos.y) < 2f)
                     {
-                        peer.NextCashPickup = now + 4f;
-                        int gain = Mathf.Clamp(msg.index, 1, 200);
-                        peer.Account.cash += gain;
+                        bool nearSource = false;
+                        Vector3 pp = peer.Pose.pos;
+                        for (int si = 0; si < CostaRobberies.Sites.Length; si++)
+                        {
+                            if ((CostaRobberies.Sites[si].Point - pp).sqrMagnitude < 64f)
+                            { nearSource = true; break; }
+                        }
+                        if (nearSource)
+                        {
+                            peer.NextCashPickup = now + 4f;
+                            int gain = Mathf.Clamp(msg.index, 1, 200);
+                            peer.Account.cash += gain;
+                        }
                     }
                     break;
                 case "side_job_start":
@@ -1416,7 +1423,7 @@ namespace CostaLivre
                                 type = "chat", protocol = Protocol, name = peer.Pose.name, chatText = clean
                             });
                             foreach (Peer recipient in peers)
-                                if (recipient.Ready)
+                                if (recipient.Ready && (recipient.Pose.pos - peer.Pose.pos).sqrMagnitude <= 60f * 60f)
                                     recipient.Wire?.Send(packet);
                         }
                     }

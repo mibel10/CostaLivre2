@@ -656,11 +656,11 @@ namespace CostaLivre
                 if (Speed >= 3.5f)
                 {
                     Vector3 sweepCenter = center + direction * (distance + 0.35f);
-                    Collider[] hits = Physics.OverlapBox(sweepCenter, halves + Vector3.one * 0.15f, Root.rotation,
+                    int hitCount = Physics.OverlapBoxNonAlloc(sweepCenter, halves + Vector3.one * 0.15f, npcHitBuffer, Root.rotation,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
-                    for (int h = 0; h < hits.Length; h++)
+                    for (int h = 0; h < hitCount; h++)
                     {
-                        CostaNpcReactions npc = hits[h].GetComponentInParent<CostaNpcReactions>();
+                        CostaNpcReactions npc = npcHitBuffer[h].GetComponentInParent<CostaNpcReactions>();
                         if (npc != null && npc.Alive && !npc.IsLaunched)
                         {
                             Vector3 launch = direction * Speed * 1.2f + Vector3.up * Mathf.Clamp(Speed * 0.45f, 3.8f, 9.5f);

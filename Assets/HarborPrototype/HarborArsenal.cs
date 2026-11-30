@@ -87,6 +87,7 @@ namespace CostaLivre
         private float reloadedAt;
         private float flashUntil;
         private float hitUntil;
+        private float killUntil;
         private float knifeSwingUntil;
 
         private Weapon Current => weapons[slot];

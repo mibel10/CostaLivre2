@@ -231,6 +231,7 @@ namespace CostaLivre
         private Vector3 gestureTarget;
         private float gestureEnds;
         private float impactStrength;
+        private float lastUnloadAt;
         private CostaCampaignRunner campaignRunner;
         private CostaWorldBeacon worldBeacon;
         private float displayedReload = -1;
@@ -805,6 +806,11 @@ namespace CostaLivre
             titleShownAt = Time.unscaledTime;
             menuStage.gameObject.SetActive(!pause);
             Time.timeScale = session?.Online == true ? 1 : 0;
+            if (Time.unscaledTime - lastUnloadAt > 30f)
+            {
+                lastUnloadAt = Time.unscaledTime;
+                Resources.UnloadUnusedAssets();
+            }
             SetCursor(false);
             if (!pause)
                 UpdateMenuPreview();

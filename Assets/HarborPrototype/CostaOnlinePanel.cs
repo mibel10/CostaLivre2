@@ -92,6 +92,7 @@ namespace CostaLivre
             if (session?.Online == true)
             {
                 joiningListedRoom = null;
+                pendingLockedRoom = null;
                 if (pendingRoomInvite != null)
                 {
                     CostaFriends.RemoveRoomInvite(pendingRoomInvite.SenderId, pendingRoomInvite.Code);
@@ -400,11 +401,22 @@ namespace CostaLivre
                     if (Button(new Rect(x + 240, yy + 3, 84, 28), L("Join", "Entrar"), canJoin))
                     {
                         pendingRoomInvite = roomInvite;
-                        SavePlayerPrefs();
+                        pendingLockedRoom = new CostaRoomBrowser.RoomEntry
+                        {
+                            Key = "friend:" + roomInvite.SenderId,
+                            Name = roomInvite.RoomName,
+                            HostName = roomInvite.SenderName,
+                            Players = 1,
+                            MaxPlayers = CostaSession.MaxPlayers,
+                            IsLan = false,
+                            Locked = true,
+                            Address = CostaMpsRooms.InvitePrefix + roomInvite.Code,
+                            Port = 0,
+                            RelayEndpoint = CostaMpsRooms.Service
+                        };
+                        joinPassword = "";
                         tab = LobbyTab.Matches;
                         joiningListedRoom = null;
-                        connect(name, CostaMpsRooms.InvitePrefix + roomInvite.Code, 0, false,
-                            CostaMpsRooms.Service, roomInvite.RoomName, true, "", CostaChaosMode.Normal);
                     }
                     if (Button(new Rect(x + 330, yy + 3, 56, 28), "×", true))
                         CostaFriends.RemoveRoomInvite(roomInvite.SenderId, roomInvite.Code);
@@ -512,7 +524,7 @@ namespace CostaLivre
             {
                 Fill(new Rect(x + 8, listY, 390, 152), RowBg);
                 Label(new Rect(x + 18, listY + 12, 370, 24),
-                    L("Password required: ", "Senha necessária: ") + pendingLockedRoom.Name, labels, Gold);
+                    L("Room password (if required): ", "Senha da sala (se exigida): ") + pendingLockedRoom.Name, labels, Gold);
                 joinPassword = Input(new Rect(x + 18, listY + 46, 370, 34), joinPassword, 16, 7, TouchScreenKeyboardType.Default);
                 if (Button(new Rect(x + 18, listY + 96, 178, 34), L("Join room", "Entrar na sala"), !connecting))
                 {

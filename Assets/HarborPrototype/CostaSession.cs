@@ -713,19 +713,28 @@ namespace CostaLivre
         private async Task<CostaWire> ConnectMpsRoom(string target, bool byCode, CancellationToken token)
         {
             ISession joined = await CostaMpsRooms.Join(target, byCode, token);
-            token.ThrowIfCancellationRequested();
-            if (!CostaMpsRooms.TryGetLegacyTransport(joined, out string endpoint, out string code)
-                || !CostaInternetRoom.TryEndpoint(endpoint, out Uri relay))
+            CostaWire wire = null;
+            try
             {
-                await CostaMpsRooms.Leave(joined);
-                throw new InvalidOperationException("This MPS session does not yet have a Costa Livre relay room.");
-            }
+                token.ThrowIfCancellationRequested();
+                if (!CostaMpsRooms.TryGetLegacyTransport(joined, out string endpoint, out string code)
+                    || !CostaInternetRoom.TryEndpoint(endpoint, out Uri relay))
+                    throw new InvalidOperationException("This MPS session does not yet have a Costa Livre relay room.");
 
-            mpsSession = joined;
-            joinedRelayAddress = relay.GetLeftPart(UriPartial.Authority);
-            joinedRoomCode = code;
-            RelayAddress = joinedRelayAddress;
-            return await CostaInternetRoom.Join(relay, code, token).ConfigureAwait(false);
+                wire = await CostaInternetRoom.Join(relay, code, token);
+                token.ThrowIfCancellationRequested();
+                joinedRelayAddress = relay.GetLeftPart(UriPartial.Authority);
+                joinedRoomCode = code;
+                RelayAddress = joinedRelayAddress;
+                mpsSession = joined;
+                return wire;
+            }
+            catch
+            {
+                wire?.Dispose();
+                await CostaMpsRooms.Leave(joined);
+                throw;
+            }
         }
 
         private void TickClient(float now, Avatar localPose)

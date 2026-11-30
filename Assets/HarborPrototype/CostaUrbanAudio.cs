@@ -27,6 +27,7 @@ namespace CostaLivre
         private readonly Transform root;
         private readonly AudioSource wind;
         private readonly AudioSource streets;
+        private readonly AudioLowPassFilter[] ambientFilters;
         private readonly CostaSpatialAudio.Voice siren;
         private readonly Motor[] motors;
         private readonly CostaVehicle[] selected;
@@ -52,6 +53,7 @@ namespace CostaLivre
             root.SetParent(parent, false);
             wind = Bed("Coastal wind");
             streets = Bed("Distant traffic");
+            ambientFilters = new[] { AddAmbientFilter(wind), AddAmbientFilter(streets) };
             siren = space.LoopVoice("Street siren");
             motors = new Motor[Application.isMobilePlatform ? 2 : 3];
             selected = new CostaVehicle[motors.Length];
@@ -75,6 +77,27 @@ namespace CostaLivre
             source.volume = 0;
             source.priority = 158;
             return source;
+        }
+
+        private static AudioLowPassFilter AddAmbientFilter(AudioSource source)
+        {
+            var filter = source.gameObject.AddComponent<AudioLowPassFilter>();
+            filter.lowpassResonanceQ = 1f;
+            filter.enabled = false;
+            return filter;
+        }
+
+        internal void SetCriticalHealth(float severity)
+        {
+            bool audible = severity > .015f;
+            float cutoff = Mathf.Lerp(20000f, 2450f, severity);
+            foreach (AudioLowPassFilter filter in ambientFilters)
+            {
+                if (filter.enabled != audible)
+                    filter.enabled = audible;
+                if (audible && !Mathf.Approximately(filter.cutoffFrequency, cutoff))
+                    filter.cutoffFrequency = cutoff;
+            }
         }
 
         internal void Update(Vector3 player, float activity, float night, float rain, int heat,

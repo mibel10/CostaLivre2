@@ -2598,6 +2598,8 @@ namespace CostaLivre
             {
                 haptics.Stop();
                 hud?.HideMeters();
+                effects?.UpdateCriticalHealth(-1);
+                urbanAudio?.SetCriticalHealth(0f);
                 menu.UpdateFocus(photoDepthOfField, photoPivot, photoAperture);
                 return;
             }
@@ -2634,6 +2636,10 @@ namespace CostaLivre
             menu.UpdateFocus(cinematics?.FocusActive == true, closeShot ? playerBody.Head.position : Vector3.zero);
             if (!worldReady)
                 return;
+            bool showCriticalHealth = !quiet && !closeShot && football == null &&
+                minigames?.BlocksWorld != true && !session.UsesChaosRounds && (!online || session.Local.playing);
+            effects.UpdateCriticalHealth(showCriticalHealth ? (online ? session.Local.health : encounter.Health) : -1);
+            urbanAudio.SetCriticalHealth(effects.CriticalHealth);
             if (Application.isMobilePlatform)
                 effects.SetMobileParticleTier(menu.MobileParticleTier);
             if (inMenu || closeShot || deathScreen.BlocksGameplay || football != null)

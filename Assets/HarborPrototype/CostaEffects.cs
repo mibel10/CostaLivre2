@@ -63,6 +63,8 @@ namespace CostaLivre
         private float strength;
         private Vector3 sourcePoint;
         private Texture2D edgeFade;
+        private readonly Texture2D criticalVignette;
+        internal float CriticalHealth { get; private set; }
 
         internal CostaEffects(Transform parent, Transform listener, HarborBlockout art)
         {
@@ -73,6 +75,7 @@ namespace CostaLivre
             spatialAudio = new CostaSpatialAudio(parent, listener, acousticScene, surfaces);
             engine = spatialAudio.LoopVoice("Local vehicle engine");
             particles = new CostaImpactParticles(parent);
+            criticalVignette = CostaDeathScreen.CreateVignette("Critical health vignette");
             CostaNpcReactions.BindEffects(this, particles);
             Get(Cue.Discovery);
         }
@@ -153,8 +156,28 @@ namespace CostaLivre
             nextPressure = 0;
         }
 
+        internal static float CriticalHealthTarget(int health) =>
+            health is > 0 and < 20 ? Mathf.Lerp(.28f, 1f, 1f - health / 20f) : 0f;
+
+        internal void UpdateCriticalHealth(int health)
+        {
+            float target = CriticalHealthTarget(health);
+            float blend = 1f - Mathf.Exp(-8f * Mathf.Min(.08f, Time.unscaledDeltaTime));
+            CriticalHealth = Mathf.Lerp(CriticalHealth, target, blend);
+            if (target == 0f && CriticalHealth < .01f)
+                CriticalHealth = 0f;
+        }
+
         internal void DrawCombat(Camera camera)
         {
+            if (CriticalHealth > 0f)
+            {
+                Color original = GUI.color;
+                float pulse = .78f + .22f * Mathf.Sin(Time.unscaledTime * 6f);
+                GUI.color = new Color(.45f, .06f, .055f, .25f * pulse * CriticalHealth);
+                GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), criticalVignette);
+                GUI.color = original;
+            }
             float damage = Mathf.Clamp01(1 - (Time.unscaledTime - hurtAt) / .86f) * strength;
             float pressure = Mathf.Clamp01(1 - (Time.unscaledTime - pressureAt) / .39f);
             if (damage <= 0 && pressure <= 0)
@@ -247,6 +270,7 @@ namespace CostaLivre
         {
             particles.Release();
             Object.Destroy(edgeFade);
+            Object.Destroy(criticalVignette);
             spatialAudio.Release();
             footsteps.Release();
             feedback.Stop();

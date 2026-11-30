@@ -316,12 +316,12 @@ namespace CostaLivre
             subtitleStyle.fontSize = subSize;
         }
 
-        private static Texture2D CreateVignette()
+        internal static Texture2D CreateVignette(string name = "Death vignette")
         {
             const int size = 64;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
-                name = "Death vignette",
+                name = name,
                 wrapMode = TextureWrapMode.Clamp
             };
             var pixels = new Color32[size * size];

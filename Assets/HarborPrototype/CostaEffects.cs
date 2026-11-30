@@ -18,28 +18,29 @@ namespace CostaLivre
             private int variant;
             private bool left;
 
-            internal void Update(CostaEffects effects, Transform character, float meters, bool grounded, bool running, bool crouched)
+            internal bool Update(CostaEffects effects, Transform character, float meters, bool grounded, bool running, bool crouched)
             {
                 if (!grounded || meters > 1.5f)
                 {
                     distance = 0;
-                    return;
+                    return false;
                 }
                 if (meters <= 0.001f)
                 {
                     distance = Mathf.Min(distance, 0.28f);
-                    return;
+                    return false;
                 }
 
                 float stride = crouched ? 0.80f : running ? 1.92f : 1.04f;
                 distance += meters;
                 if (distance < stride)
-                    return;
+                    return false;
 
                 distance %= stride;
                 left = !left;
                 Vector3 foot = character.position + character.right * (left ? -.13f : .13f);
                 effects.Step(foot, crouched ? .24f : running ? .54f : .39f, ref variant);
+                return true;
             }
         }
 

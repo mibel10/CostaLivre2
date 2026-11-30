@@ -266,6 +266,7 @@ namespace CostaLivre
             landingDuration = Mathf.Lerp(.14f, .43f, landingSeverity);
             landing = landingDuration;
             effects.PlayAt(Cue.Land, player.transform.position + Vector3.up * .2f, Mathf.Lerp(.28f, .68f, landingSeverity));
+            haptics.Play(CostaHaptics.Cue.Land, Mathf.Lerp(.22f, .84f, landingSeverity));
             CameraKick(Mathf.Lerp(.075f, .56f, landingSeverity));
             if (session.Online)
                 return;
@@ -288,6 +289,7 @@ namespace CostaLivre
             sprintRecoveryDelay = .75f;
             ResizeController(1.0f);
             effects.PlayAt(Cue.Roll, player.transform.position + Vector3.up * .25f, .45f);
+            haptics.Play(CostaHaptics.Cue.Roll, .55f);
         }
 
         private Vector3 UpdateParkourCamera(float delta, bool snap)

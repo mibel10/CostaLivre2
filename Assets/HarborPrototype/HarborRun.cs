@@ -153,6 +153,7 @@ namespace CostaLivre
         private int shownCompletion;
         private Light menuKey, menuFill;
         private CostaEffects.Footfalls footfalls;
+        private readonly CostaHaptics haptics = new();
         private float engineThrottle;
         private bool vehicleBraking;
         private GameObject cargo;
@@ -255,6 +256,7 @@ namespace CostaLivre
         private bool sprintToggled;
         private bool crouchToggled;
         private bool gamepad;
+        private Gamepad promptGamepad;
         private bool pursuit;
         private float blockedExitUntil;
         private int wantedLevel;
@@ -949,11 +951,14 @@ namespace CostaLivre
             {
                 case Gamepad pad:
                     gamepad = true;
+                    promptGamepad = pad;
                     padBindings.SetDevice(pad);
                     break;
                 case Keyboard:
                 case Mouse:
                     gamepad = false;
+                    promptGamepad = null;
+                    haptics.Stop();
                     break;
             }
         }
@@ -961,6 +966,7 @@ namespace CostaLivre
         private void OnDisable()
         {
             InputSystem.onActionChange -= TrackPromptDevice;
+            haptics.Stop();
             EndPhotoMode();
             move?.actionMap.Disable();
             SetCursor(false);
@@ -1010,6 +1016,8 @@ namespace CostaLivre
 
         private void OnApplicationFocus(bool focused)
         {
+            if (!focused)
+                haptics.Stop();
             if (photoActive)
             {
                 Cursor.lockState = focused ? CursorLockMode.Locked : CursorLockMode.None;
@@ -2489,6 +2497,7 @@ namespace CostaLivre
         {
             if (photoActive)
             {
+                haptics.Stop();
                 menu.UpdateFocus(photoDepthOfField, photoPivot, photoAperture);
                 return;
             }
@@ -2505,6 +2514,13 @@ namespace CostaLivre
             score.Update(menu.MusicVolume, quiet, heat, danger, !quiet && encounter?.Combat == true);
             menu.UpdateAdaptiveResolution(!quiet);
             bool closeShot = cinematics?.Active == true;
+            bool online = session?.Online == true;
+            bool gameplayHaptics = !quiet && !closeShot && Application.isFocused && Time.timeScale > 0 &&
+                football == null && minigames?.BlocksWorld != true && (!online || session.Local.playing);
+            if (gameplayHaptics)
+                haptics.Update(gamepad ? promptGamepad : null, online ? session.Local.health : encounter.Health, worldWeather.Flash);
+            else
+                haptics.Stop();
             menu.UpdateFocus(cinematics?.FocusActive == true, closeShot ? playerBody.Head.position : Vector3.zero);
             if (!worldReady)
                 return;
@@ -2883,7 +2899,9 @@ namespace CostaLivre
             }
             walking = actualVelocity.sqrMagnitude > 0.10f || rolling;
             runningPose = running && walking;
-            footfalls.Update(effects, playerModel, planarMoved.magnitude, grounded && wasGrounded && !rolling, runningPose, crouching);
+            if (footfalls.Update(effects, playerModel, planarMoved.magnitude, grounded && wasGrounded && !rolling, runningPose, crouching)
+                && runningPose)
+                haptics.Play(CostaHaptics.Cue.HeavyStep, .58f);
 
             if (rolling)
             {

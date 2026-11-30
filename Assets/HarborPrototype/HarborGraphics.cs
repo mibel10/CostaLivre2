@@ -305,9 +305,9 @@ namespace CostaLivre
             daylight.Apply(hour, Preset, weather);
         }
 
-        internal void UpdateFocus(bool closeShot, Vector3 subject)
+        internal void UpdateFocus(bool closeShot, Vector3 subject, float? aperture = null)
         {
-            bool enabled = closeShot && Preset >= 3 && !Application.isMobilePlatform &&
+            bool enabled = closeShot && (Preset >= 3 || aperture.HasValue) && !Application.isMobilePlatform &&
                 cameraData.renderPostProcessing && volume != null &&
                 (cameraData.volumeLayerMask.value & (1 << volume.gameObject.layer)) != 0;
             if (focusVolume == null)
@@ -333,7 +333,10 @@ namespace CostaLivre
             if (enabled)
             {
                 Transform view = camera.transform;
+                depthOfField.aperture.value = aperture ?? 4f;
                 float distance = Mathf.Clamp(Vector3.Dot(subject - view.position, view.forward), .4f, 18f);
+                if (aperture.HasValue)
+                    distance = Mathf.Min(camera.farClipPlane, 150f);
                 if (Physics.Raycast(view.position, view.forward, out RaycastHit hit, distance,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                     distance = Mathf.Max(.4f, hit.distance);

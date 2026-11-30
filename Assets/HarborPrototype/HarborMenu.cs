@@ -87,7 +87,8 @@ namespace CostaLivre
         internal void UpdateAdaptiveResolution(bool inGameplay) => graphics.UpdateAdaptiveResolution(inGameplay);
         internal void FlushGraphics() => graphics.Flush();
         internal void SetWorldHour(float? hour, HarborWeather.Conditions weather) => graphics.SetWorldHour(hour, weather);
-        internal void UpdateFocus(bool closeShot, Vector3 subject) => graphics.UpdateFocus(closeShot, subject);
+        internal void UpdateFocus(bool closeShot, Vector3 subject, float? aperture = null) =>
+            graphics.UpdateFocus(closeShot, subject, aperture);
         internal int GraphicsPreset => graphics.Preset;
         internal HarborHud.Mode HudMode { get; private set; } =
             (HarborHud.Mode)Mathf.Clamp(PlayerPrefs.GetInt("CostaHudMode", 1), 0, 2);

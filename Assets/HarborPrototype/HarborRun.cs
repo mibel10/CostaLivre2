@@ -291,6 +291,7 @@ namespace CostaLivre
             string roomName = "", bool publicRoom = true, string password = "", CostaChaosMode chaosMode = CostaChaosMode.Normal) =>
             WithWorld(() =>
             {
+                EndPhotoMode();
                 CaptureSoloVehicles();
                 soloConnectionPending = true;
                 SetChaosCourse(host && chaosMode == CostaChaosMode.Rounds);
@@ -925,6 +926,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            EndPhotoMode();
             move?.actionMap.Disable();
             SetCursor(false);
         }
@@ -973,6 +975,12 @@ namespace CostaLivre
 
         private void OnApplicationFocus(bool focused)
         {
+            if (photoActive)
+            {
+                Cursor.lockState = focused ? CursorLockMode.Locked : CursorLockMode.None;
+                Cursor.visible = !focused;
+                return;
+            }
             cinematics?.SetFocused(focused);
             if (!focused)
             {
@@ -1321,6 +1329,8 @@ namespace CostaLivre
 
         private void Update()
         {
+            if (UpdatePhotoMode())
+                return;
             menu.SaveGraphicsIfDue();
             harbor.SetUltraVisuals(menu.Ultra, menu.FullTextures);
             if (worldLoadFailed)
@@ -2433,6 +2443,11 @@ namespace CostaLivre
 
         private void LateUpdate()
         {
+            if (photoActive)
+            {
+                menu.UpdateFocus(photoDepthOfField, photoPivot, photoAperture);
+                return;
+            }
             if (worldReady && !inMenu && shownCompletion != jobs.CompletionSerial)
             {
                 shownCompletion = jobs.CompletionSerial;
@@ -3471,6 +3486,11 @@ namespace CostaLivre
 
         private void OnGUI()
         {
+            if (photoActive)
+            {
+                DrawPhotoMode();
+                return;
+            }
             if (blockingWorldLoad || worldLoadFailed)
             {
                 loadingScreen.Draw(loadingPhase, loadingProgress, worldLoadFailed, ReloadScene);

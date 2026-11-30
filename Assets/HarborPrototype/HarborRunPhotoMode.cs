@@ -1,0 +1,180 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using static CostaLivre.CostaText;
+
+namespace CostaLivre
+{
+    public sealed partial class HarborRun
+    {
+        private bool photoActive, photoOrbit, photoHelp, photoDepthOfField;
+        private Pose photoRestorePose;
+        private float photoRestoreFov, photoRestoreTimeScale;
+        private CursorLockMode photoRestoreCursor;
+        private bool photoRestoreCursorVisible;
+        private Vector3 photoPivot;
+        private float photoYaw, photoPitch, photoRadius, photoSpeed, photoAperture;
+
+        private bool IsSinglePlayer => session != null && !session.Online &&
+            !session.Hosting && !session.Connecting && !session.Migrating && !soloConnectionPending;
+
+        private bool UpdatePhotoMode()
+        {
+            Keyboard keys = Keyboard.current;
+            Gamepad pad = Gamepad.current;
+            bool toggle = keys?.f6Key.wasPressedThisFrame == true;
+            bool padEnter = pad != null && pad.leftStickButton.isPressed && pad.rightStickButton.isPressed &&
+                (pad.leftStickButton.wasPressedThisFrame || pad.rightStickButton.wasPressedThisFrame);
+
+            if (photoActive && (!IsSinglePlayer || toggle || pad?.selectButton.wasPressedThisFrame == true ||
+                keys?.escapeKey.wasPressedThisFrame == true))
+            {
+                EndPhotoMode();
+                return true;
+            }
+            if (!photoActive)
+            {
+                if ((!toggle && !padEnter) || !Application.isFocused || !IsSinglePlayer || !worldReady || worldLoading || inMenu ||
+                    overlay != FieldOverlay.None || cinematics?.Active == true || football != null ||
+                    minigames?.BlocksWorld == true || deathScreen.BlocksGameplay || vehicleMotion.Active ||
+                    pausedForFocus || ParkourActive || state is RunState.Delivered or RunState.Caught)
+                    return false;
+                gamepad = padEnter;
+                BeginPhotoMode();
+                return true;
+            }
+            if (!Application.isFocused)
+                return true;
+
+            float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
+            Vector2 cameraInput = Mouse.current?.delta.ReadValue() ?? Vector2.zero;
+            if (cameraInput.sqrMagnitude > 0f || keys?.anyKey.wasPressedThisFrame == true)
+                gamepad = false;
+            else if (pad != null && (pad.leftStick.ReadValue().sqrMagnitude > .01f ||
+                pad.rightStick.ReadValue().sqrMagnitude > .01f))
+                gamepad = true;
+            cameraInput *= .16f;
+            if (pad != null)
+                cameraInput += pad.rightStick.ReadValue() * (145f * dt);
+            photoYaw = Mathf.Repeat(photoYaw + cameraInput.x, 360f);
+            photoPitch = Mathf.Clamp(photoPitch - cameraInput.y, -85f, 85f);
+            Quaternion rotation = Quaternion.Euler(photoPitch, photoYaw, 0f);
+
+            float speedChange = (Mouse.current?.scroll.ReadValue().y ?? 0f) / 120f;
+            if (pad?.dpad.up.wasPressedThisFrame == true)
+                speedChange++;
+            if (pad?.dpad.down.wasPressedThisFrame == true)
+                speedChange--;
+            photoSpeed = Mathf.Clamp(photoSpeed * Mathf.Pow(1.25f, speedChange), .5f, 36f);
+
+            Vector2 input = pad?.leftStick.ReadValue() ?? Vector2.zero;
+            float rise = 0f;
+            if (keys != null)
+            {
+                input.x += PhotoAxis(keys.dKey.isPressed, keys.aKey.isPressed);
+                input.y += PhotoAxis(keys.wKey.isPressed, keys.sKey.isPressed);
+                rise += PhotoAxis(keys.eKey.isPressed, keys.qKey.isPressed);
+            }
+            if (pad != null)
+                rise += pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue();
+
+            if (keys?.oKey.wasPressedThisFrame == true || pad?.rightStickButton.wasPressedThisFrame == true)
+            {
+                photoOrbit = !photoOrbit;
+                if (photoOrbit)
+                {
+                    Vector3 fromPivot = followCamera.transform.position - photoPivot;
+                    photoRadius = Mathf.Clamp(fromPivot.magnitude, 1f, 40f);
+                    if (fromPivot.sqrMagnitude > .01f)
+                    {
+                        Vector3 angles = Quaternion.LookRotation(-fromPivot).eulerAngles;
+                        photoYaw = angles.y;
+                        photoPitch = Mathf.Clamp(Mathf.DeltaAngle(0f, angles.x), -85f, 85f);
+                        rotation = Quaternion.Euler(photoPitch, photoYaw, 0f);
+                    }
+                }
+            }
+
+            Vector3 position;
+            if (photoOrbit)
+            {
+                photoYaw = Mathf.Repeat(photoYaw + input.x * 60f * dt, 360f);
+                photoPitch = Mathf.Clamp(photoPitch + rise * 45f * dt, -85f, 85f);
+                rotation = Quaternion.Euler(photoPitch, photoYaw, 0f);
+                photoRadius = Mathf.Clamp(photoRadius - input.y * photoSpeed * dt, 1f, 40f);
+                position = photoPivot - rotation * Vector3.forward * photoRadius;
+            }
+            else
+            {
+                Vector3 direction = rotation * new Vector3(input.x, 0f, input.y) + Vector3.up * rise;
+                position = followCamera.transform.position + Vector3.ClampMagnitude(direction, 1f) * (photoSpeed * dt);
+            }
+            followCamera.transform.SetPositionAndRotation(position, rotation);
+
+            float fovAxis = PhotoAxis(keys?.rightBracketKey.isPressed == true || pad?.dpad.right.isPressed == true,
+                keys?.leftBracketKey.isPressed == true || pad?.dpad.left.isPressed == true);
+            followCamera.fieldOfView = Mathf.Clamp(followCamera.fieldOfView + fovAxis * 42f * dt, 20f, 100f);
+            float apertureAxis = PhotoAxis(keys?.periodKey.isPressed == true || pad?.rightShoulder.isPressed == true,
+                keys?.commaKey.isPressed == true || pad?.leftShoulder.isPressed == true);
+            photoAperture = Mathf.Clamp(photoAperture + apertureAxis * 8f * dt, 1f, 16f);
+            if (keys?.fKey.wasPressedThisFrame == true || pad?.buttonNorth.wasPressedThisFrame == true)
+                photoDepthOfField = !photoDepthOfField;
+            if (keys?.hKey.wasPressedThisFrame == true || pad?.startButton.wasPressedThisFrame == true)
+                photoHelp = !photoHelp;
+            return true;
+        }
+
+
+        private void BeginPhotoMode()
+        {
+            Transform view = followCamera.transform;
+            photoRestorePose = new Pose(view.position, view.rotation);
+            photoRestoreFov = followCamera.fieldOfView;
+            photoRestoreTimeScale = Time.timeScale;
+            photoRestoreCursor = Cursor.lockState;
+            photoRestoreCursorVisible = Cursor.visible;
+            Vector3 angles = view.eulerAngles;
+            photoYaw = angles.y;
+            photoPitch = Mathf.Clamp(Mathf.DeltaAngle(0f, angles.x), -85f, 85f);
+            photoPivot = playerBody.Head.position;
+            photoSpeed = 5f;
+            photoAperture = 4f;
+            photoOrbit = false;
+            photoHelp = true;
+            photoActive = true;
+            photoDepthOfField = false;
+            Time.timeScale = 0f;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+
+        private void EndPhotoMode()
+        {
+            if (!photoActive)
+                return;
+            photoActive = false;
+            followCamera.transform.SetPositionAndRotation(photoRestorePose.position, photoRestorePose.rotation);
+            followCamera.fieldOfView = photoRestoreFov;
+            Time.timeScale = photoRestoreTimeScale;
+            Cursor.lockState = photoRestoreCursor;
+            Cursor.visible = photoRestoreCursorVisible;
+        }
+
+        private void DrawPhotoMode()
+        {
+            if (!photoHelp || Event.current.type != EventType.Repaint)
+                return;
+
+            Rect area = Screen.safeArea;
+            bool pad = Gamepad.current != null && (gamepad || Keyboard.current == null);
+            string instructions = pad
+                ? L("Sticks: fly / look   Triggers: height   R3: orbit   D-pad: speed / FOV\nY / △: depth of field   LB / RB: aperture   Start: hide   Select: exit",
+                    "Analógicos: voo / mira   Gatilhos: altura   R3: órbita   D-pad: velocidade / FOV\nY / △: profundidade de campo   LB / RB: abertura   Start: ocultar   Select: sair")
+                : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   H: hide   F6 / Esc: exit",
+                    "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   H: ocultar   F6 / Esc: sair");
+            GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 72),
+                L("Photo mode", "Modo foto") + "\n" + instructions);
+        }
+
+        private static float PhotoAxis(bool positive, bool negative) => (positive ? 1f : 0f) - (negative ? 1f : 0f);
+    }
+}

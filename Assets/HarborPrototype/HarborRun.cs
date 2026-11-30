@@ -3524,6 +3524,15 @@ namespace CostaLivre
 
         private void ReloadScene() => SceneManager.LoadSceneAsync(gameObject.scene.buildIndex);
 
+        private float MapHeading
+        {
+            get
+            {
+                Vector3 forward = (car != null ? car.Root : playerModel).forward;
+                return Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+            }
+        }
+
         private void DrawInterface()
         {
             if (inMenu)
@@ -3549,7 +3558,7 @@ namespace CostaLivre
             }
             if (overlay == FieldOverlay.Map)
             {
-                cityMap.DrawFull(player.transform.position, yaw, MissionLocation(), closeOverlay,
+                cityMap.DrawFull(player.transform.position, MapHeading, MissionLocation(), closeOverlay,
                     session.Campaign != null ? () => OpenOverlay(FieldOverlay.Campaign) : null);
                 return;
             }
@@ -3705,7 +3714,7 @@ namespace CostaLivre
             float clock = rooftopRace?.seconds ?? (parkourCheckpoint.HasValue ? Mathf.Max(0, CostaParkourCourses.Duration - (Time.time - soloParkourStarted))
                 : sideJobs?.Active == true ? sideJobs.Timer
                 : session.Online ? session.ActivityTime : jobs.Remaining);
-            if (hud.DrawRun(position, yaw, destination, viewport, side, objective, clock,
+            if (hud.DrawRun(position, MapHeading, destination, viewport, side, objective, clock,
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt, stamina / FullStamina,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
                 car != null ? car.Speed : -1, session.Online ? session.Local.health : encounter.Health,

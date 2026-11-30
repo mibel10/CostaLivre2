@@ -123,8 +123,6 @@ namespace CostaLivre
         private Texture2D mapBase;
         private Vector2 mapCenter = Overview;
         private float zoom = 1f;
-        private float miniHeading;
-        private bool headingReady;
         private readonly NavMeshPath path = new();
         private readonly Vector3[] route = new Vector3[96];
         private Vector3 routeFrom, routeTo;
@@ -205,33 +203,23 @@ namespace CostaLivre
             if (Event.current.type != EventType.Repaint)
                 return;
             EnsureStyles();
-            float blend = 1 - Mathf.Exp(-Time.unscaledDeltaTime * 8f);
-            miniHeading = headingReady ? Mathf.LerpAngle(miniHeading, heading, blend) : heading;
-            headingReady = true;
             Fill(new Rect(rect.x - 1, rect.y - 19, rect.width + 2, rect.height + 20), Frame);
             Label(new Rect(rect.x + 5, rect.y - 18, rect.width - 10, 17), CostaCity.RegionName(player), markerText, Text);
             GUI.BeginGroup(rect);
             Vector2 size = rect.size;
             Vector2 center = size * .5f;
             var projection = new Projection(new Vector2(player.x, player.z), size, Mathf.Min(size.x, size.y) / 82f);
-            Matrix4x4 before = GUI.matrix;
-            GUI.matrix = before
-                * Matrix4x4.TRS(center, Quaternion.Euler(0, 0, -miniHeading), Vector3.one)
-                * Matrix4x4.TRS(-center, Quaternion.identity, Vector3.one);
-            Fill(new Rect(-size.x, -size.y, size.x * 3, size.y * 3), Water);
+            Fill(new Rect(Vector2.zero, size), Water);
             GUI.DrawTexture(projection.Area(MapBounds), mapBase);
             DrawTerritories(projection);
             Vector3? goal = Waypoint ?? objective;
             if (goal is Vector3 location)
                 DrawRoute(player, location, projection, Waypoint.HasValue ? Route : Accent);
-            GUI.matrix = before;
 
-            float angle = -miniHeading * Mathf.Deg2Rad;
-            float sine = Mathf.Sin(angle), cosine = Mathf.Cos(angle);
             for (int i = 0; i < Points.Length; i++)
             {
                 Pin pin = Points[i];
-                Vector2 point = Rotated(projection.Point(pin.Position), center, sine, cosine);
+                Vector2 point = projection.Point(pin.Position);
                 if (Inside(point, size, 7))
                 {
                     PinDot(point, ColorFor(pin.Type), pin.Type == Kind.Shop ? 7 : 5);
@@ -240,31 +228,31 @@ namespace CostaLivre
             }
             if (goal is Vector3 target)
             {
-                Vector2 destination = Constrain(Rotated(projection.Point(target), center, sine, cosine), size, 9);
+                Vector2 destination = Constrain(projection.Point(target), size, 9);
                 Color color = Waypoint.HasValue ? Route : Accent;
                 PinDot(destination, color, 8);
                 DrawAltitude(destination, target.y - player.y, color);
             }
             if (EventPoint is Vector3 eventPoint)
             {
-                Vector2 mark = Rotated(projection.Point(eventPoint), center, sine, cosine);
+                Vector2 mark = projection.Point(eventPoint);
                 PinDot(Constrain(mark, size, 10), EventColor, 10);
             }
             if (PoliceSearchCenter is Vector3 searchCenter)
             {
-                Vector2 searchPt = Rotated(projection.Point(searchCenter), center, sine, cosine);
+                Vector2 searchPt = projection.Point(searchCenter);
                 PinDot(Constrain(searchPt, size, 10), new Color(0.28f, 0.56f, 0.98f, 0.45f), 22);
             }
             for (int i = 0; Alarms != null && i < Mathf.Min(Alarms.Length, CostaRobberies.Sites.Length); i++)
             {
                 if (!Alarms[i])
                     continue;
-                Vector2 alarm = Rotated(projection.Point(CostaRobberies.Sites[i].Point), center, sine, cosine);
+                Vector2 alarm = projection.Point(CostaRobberies.Sites[i].Point);
                 DrawAlarm(Constrain(alarm, size, 10));
             }
-            Vector2 north = Constrain(Rotated(center + Vector2.up * -size.y, center, sine, cosine), size, 9);
+            Vector2 north = new(center.x, 9);
             Label(new Rect(north.x - 5, north.y - 8, 14, 16), "N", markerText, Text);
-            PlayerArrow(center, 0);
+            PlayerArrow(center, heading);
             GUI.EndGroup();
         }
 
@@ -297,12 +285,6 @@ namespace CostaLivre
         {
             PinDot(position, AlarmColor, 14);
             Label(new Rect(position.x - 3, position.y - 8, 9, 16), "!", markerText, Frame);
-        }
-
-        private static Vector2 Rotated(Vector2 p, Vector2 center, float s, float c)
-        {
-            Vector2 d = p - center;
-            return center + new Vector2(d.x * c - d.y * s, d.x * s + d.y * c);
         }
 
         private void DrawAltitude(Vector2 p, float relative, Color color)

@@ -1769,6 +1769,7 @@ namespace CostaLivre
                             car = null;
                             player.enabled = true;
                             Vector3 safeExit = wreckedCar.Root.position + wreckedCar.Root.right * 2.2f + Vector3.up * 0.2f;
+                            player.enabled = true;
                             player.transform.position = safeExit;
                             vehicleMotion.Clear();
                             playerModel.gameObject.SetActive(true);

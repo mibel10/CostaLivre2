@@ -121,6 +121,8 @@ namespace CostaLivre
 
         private readonly IReadOnlyList<Rect> buildings;
         private Texture2D mapBase;
+        private Texture2D pinTexture, ringTexture, arrowTexture, objectiveTexture;
+        private Material minimapMaterial;
         private Vector2 mapCenter = Overview;
         private float zoom = 1f;
         private readonly NavMeshPath path = new();

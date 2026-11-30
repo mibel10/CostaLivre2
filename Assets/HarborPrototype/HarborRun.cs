@@ -293,6 +293,8 @@ namespace CostaLivre
             closeOverlay = CloseOverlay;
             deploy = () => WithWorld(StartRun);
             resume = ResumeRun;
+            continueTitle = ContinueFromTitle;
+            restartTitle = RestartFromTitle;
             quit = Application.Quit;
             returnHome = ReturnToMainMenu;
             selectJob = index => WithWorld(() => SelectJob(index));
@@ -328,14 +330,14 @@ namespace CostaLivre
             }
         }
 
-        private void WithWorld(System.Action play)
+        private void WithWorld(System.Action play, bool showLoading = true)
         {
             if (worldReady)
                 play();
             else if (!worldLoadFailed)
             {
                 afterWorldLoad = play;
-                if (play != null && !blockingWorldLoad)
+                if (play != null && showLoading && !blockingWorldLoad)
                 {
                     blockingWorldLoad = true;
                     loadingScreen.Begin();
@@ -675,19 +677,28 @@ namespace CostaLivre
 
         private void UpdateMenuPreview()
         {
-            bool live = worldReady && menu.LiveTitle && !pauseMenu && !menu.OnlinePage && !menu.LoadoutPage
+            if (menu.DeployPage)
+                PrepareTitleCheckpoint();
+            bool savedLocation = menu.DeployPage && menu.SavedLocationTitle && CanContinueTitle && worldReady;
+            bool live = worldReady && (menu.LiveTitle || savedLocation) && !pauseMenu && !menu.OnlinePage && !menu.LoadoutPage
                 && session?.Online != true;
+            bool becameLive = live && !cityTitleVisible;
+            bool wasSavedLocation = titleCheckpointVisible;
+            titleCheckpointVisible = live && savedLocation;
             if (live != cityTitleVisible)
             {
                 cityTitleVisible = live;
                 menuStage.gameObject.SetActive(!live);
-                if (live)
-                    titleBackdrop.Begin();
             }
+            if (live && !titleCheckpointVisible && (becameLive || wasSavedLocation))
+                titleBackdrop.Begin();
             if (live)
             {
-                titleBackdrop.Position(followCamera);
-                city.Animate(followCamera.transform.position, followCamera.farClipPlane);
+                if (titleCheckpointVisible)
+                    PositionSavedTitleCamera();
+                else
+                    titleBackdrop.Position(followCamera);
+                city.Animate(followCamera.transform.position, followCamera.farClipPlane, title: true);
                 return;
             }
 
@@ -744,6 +755,8 @@ namespace CostaLivre
             inMenu = true;
             pauseMenu = pause;
             cityTitleVisible = false;
+            titleCheckpointChecked = titleCheckpointReady = titleCheckpointVisible = false;
+            titleContinueAt = -1f;
             titleShownAt = Time.unscaledTime;
             menuStage.gameObject.SetActive(!pause);
             Time.timeScale = session?.Online == true ? 1 : 0;
@@ -1325,7 +1338,7 @@ namespace CostaLivre
         private void ApplyWorldHour()
         {
             float? hour = null;
-            if (!inMenu || pauseMenu)
+            if (!inMenu || pauseMenu || titleCheckpointVisible || TitleContinuing)
                 hour = session.Online ? session.WorldHour : HarborDaylight.Advance(HarborDaylight.StartHour, soloDaySeconds);
             else if (cityTitleVisible)
                 hour = titleBackdrop.Hour;
@@ -1372,6 +1385,8 @@ namespace CostaLivre
 
         private void Update()
         {
+            if (TickTitleContinue())
+                return;
             if (UpdatePhotoMode())
                 return;
             menu.SaveGraphicsIfDue();
@@ -1431,7 +1446,7 @@ namespace CostaLivre
                 return;
             if (inMenu)
             {
-                if (!Application.isMobilePlatform && !worldReady && !worldLoading && menu.LiveTitle &&
+                if (!worldReady && !worldLoading && (HasTitleCheckpoint || !Application.isMobilePlatform && menu.LiveTitle) &&
                     Time.unscaledTime > titleShownAt + 1.2f)
                     WithWorld(null);
                 if (menu.CapturingKey)
@@ -1444,7 +1459,9 @@ namespace CostaLivre
                 if (menu.DeployPage && (restart.WasPressedThisFrame() ||
                     !Application.isMobilePlatform && Keyboard.current?.enterKey.wasPressedThisFrame == true))
                 {
-                    if (CanResume())
+                    if (!pauseMenu && CanContinueTitle)
+                        ContinueFromTitle();
+                    else if (CanResume())
                         ResumeRun();
                     else
                         deploy();
@@ -1782,11 +1799,7 @@ namespace CostaLivre
                 Vector3 seatWorld = car.Root.TransformPoint(car.GetSeatLocalOffset(localSeat));
                 player.transform.position = car.Root.position;
                 if (car.IsBike)
-                {
-                    Quaternion attitude = car.Root.rotation * Quaternion.Euler(11, 0, car.RiderLean);
-                    playerModel.SetPositionAndRotation(seatWorld - attitude * Vector3.up * 0.94f, attitude);
-                    playerBody.Ride();
-                }
+                    PositionBikeRider(seatWorld);
 
                 // Drive-by free aim & shooting (Pistol = 0, SMG = 2)
                 bool canDriveBy = (arsenal.Slot == 0 || arsenal.Slot == 2) && arsenal.Owned(arsenal.Slot);
@@ -2090,7 +2103,8 @@ namespace CostaLivre
                 playerBody.Sit();
                 arsenal.SetVisible(false);
             }
-            interiors.Stream(player.transform.position,hour,running || pauseMenu,menu.GraphicsPreset <= 1 || menu.AdaptiveWorldTier >= 2,
+            interiors.Stream(player.transform.position,hour,running || pauseMenu || titleCheckpointVisible,
+                menu.GraphicsPreset <= 1 || menu.AdaptiveWorldTier >= 2,
                 running && overlay == FieldOverlay.None ? 1 : 0);
         }
 
@@ -2576,6 +2590,13 @@ namespace CostaLivre
             arsenal.SetVisible(false);
         }
 
+        private void PositionBikeRider(Vector3 seatWorld)
+        {
+            Quaternion attitude = car.Root.rotation * Quaternion.Euler(11, 0, car.RiderLean);
+            playerModel.SetPositionAndRotation(seatWorld - attitude * Vector3.up * .94f, attitude);
+            playerBody.Ride();
+        }
+
         private CostaVehicle NearbyVehicle()
         {
             CostaVehicle result = null;
@@ -2708,15 +2729,7 @@ namespace CostaLivre
             Vector3 offset = rotation * cameraOffset + cameraLead;
             float distance = offset.magnitude;
             Vector3 direction = offset / Mathf.Max(distance, 0.001f);
-            int hitCount = Physics.SphereCastNonAlloc(pivot, 0.17f, direction, cameraHits, distance,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < hitCount; i++)
-            {
-                RaycastHit obstacle = cameraHits[i];
-                if (obstacle.collider == player || (cameraVehicle != null && cameraVehicle.OwnsCollider(obstacle.collider)))
-                    continue;
-                distance = Mathf.Min(distance, Mathf.Max(0.14f, obstacle.distance - 0.07f));
-            }
+            distance = CameraClearance(pivot, direction, distance, cameraVehicle);
 
             float recovery = 1f - Mathf.Exp(-dt * (aiming ? 14f : 8f));
             boomDistance = snap || distance < boomDistance ? distance : Mathf.Lerp(boomDistance, distance, recovery);
@@ -2725,6 +2738,19 @@ namespace CostaLivre
                 : Mathf.InverseLerp(2.6f, 7.3f, groundVelocity.magnitude) * 6.5f;
             float fov = Mathf.Lerp(DefaultFov + speedFov, arsenal.AimFov, cameraAim);
             followCamera.fieldOfView = snap ? fov : Mathf.Lerp(followCamera.fieldOfView, fov, quick);
+        }
+
+        private float CameraClearance(Vector3 pivot, Vector3 direction, float distance, CostaVehicle cameraVehicle)
+        {
+            int hitCount = Physics.SphereCastNonAlloc(pivot, .17f, direction, cameraHits, distance,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hitCount; i++)
+            {
+                RaycastHit obstacle = cameraHits[i];
+                if (obstacle.collider != player && (cameraVehicle == null || !cameraVehicle.OwnsCollider(obstacle.collider)))
+                    distance = Mathf.Min(distance, Mathf.Max(.14f, obstacle.distance - .07f));
+            }
+            return distance;
         }
 
         private void MovePlayer(bool aiming)
@@ -3599,7 +3625,7 @@ namespace CostaLivre
                 CostaUi.DrawPointer();
                 return;
             }
-            if (cityTitleVisible)
+            if (cityTitleVisible && !titleCheckpointVisible && !TitleContinuing)
                 titleBackdrop.DrawTransition();
             if (!deathScreen.BlocksGameplay)
                 DrawInterface();
@@ -3611,6 +3637,8 @@ namespace CostaLivre
                 transitions.Draw();
                 deathScreen.Draw();
             }
+            if (TitleContinuing)
+                return;
             if (inMenu || overlay != FieldOverlay.None)
                 CostaUi.DrawPointer();
             else if (CostaTouch.Available && minigames?.BlocksWorld != true && !deathScreen.BlocksGameplay)
@@ -3638,8 +3666,21 @@ namespace CostaLivre
                     menu.DrawPause(CanResume(), online, deploy, resume, returnHome, session?.UsesChaosRounds == true ? null : OpenFootballLobby,
                         jobs, selectJob, onlinePanel, OwnsWeapon, touch);
                 else
-                    menu.Draw(CanResume(), deploy, resume, CanStartSoloFootball ? StartSoloFootball : null,
+                {
+                    if (TitleContinuing && Event.current.type != EventType.Repaint)
+                        return;
+                    Color original = GUI.color;
+                    bool input = GUI.enabled;
+                    if (TitleContinuing)
+                    {
+                        GUI.color = new Color(original.r, original.g, original.b, original.a * (1f - TitleContinueProgress));
+                        GUI.enabled = false;
+                    }
+                    menu.Draw(CanResume() || CanContinueTitle, restartTitle, continueTitle, CanStartSoloFootball ? StartSoloFootball : null,
                         quit, jobs, selectJob, onlinePanel, OwnsWeapon, online, touch);
+                    GUI.enabled = input;
+                    GUI.color = original;
+                }
                 return;
             }
             if (overlay == FieldOverlay.Football)

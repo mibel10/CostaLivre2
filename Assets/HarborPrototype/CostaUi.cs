@@ -122,7 +122,7 @@ namespace CostaLivre
             if (Event.current.type == EventType.Repaint && identity == lastButton && time < 1)
             {
                 Color old = GUI.color;
-                GUI.color = new Color(1,.83f,.59f,.24f * (1-time));
+                GUI.color = new Color(1,.83f,.59f,old.a * .24f * (1-time));
                 GUI.DrawTexture(new Rect(area.x, area.yMax - 2, area.width * Mathf.Lerp(.44f, 1, time), 2),
                     Texture2D.whiteTexture);
                 GUI.color = old;

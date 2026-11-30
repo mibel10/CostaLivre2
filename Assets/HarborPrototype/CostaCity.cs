@@ -509,11 +509,12 @@ namespace CostaLivre
             }
         }
 
-        internal void Animate(Vector3 observer, float drawDistance)
+        internal void Animate(Vector3 observer, float drawDistance, bool title = false)
         {
             if (wheel == null)
                 return;
-            wheelAngle = Mathf.Repeat(wheelAngle + Time.deltaTime * 7f, 360f);
+            float delta = title ? Time.unscaledDeltaTime : Time.deltaTime;
+            wheelAngle = Mathf.Repeat(wheelAngle + delta * 7f, 360f);
             // Reflections can still see the wheel from a nearby capture outside the camera frustum.
             float visibleRange = Mathf.Max(200f, drawDistance + 16f);
             if ((observer - wheel.position).sqrMagnitude > visibleRange * visibleRange)

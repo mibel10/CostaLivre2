@@ -94,6 +94,7 @@ namespace CostaLivre
             (HarborHud.Mode)Mathf.Clamp(PlayerPrefs.GetInt("CostaHudMode", 1), 0, 2);
         private int titleBackground = Mathf.Clamp(PlayerPrefs.GetInt("CostaCityTitle", -1), -1, 1);
         internal bool LiveTitle => titleBackground < 0 ? !Application.isMobilePlatform && GraphicsPreset >= 2 : titleBackground == 1;
+        internal bool SavedLocationTitle => titleBackground != 0;
         internal bool LoadoutPage => page == ScreenPage.Loadout;
         internal int MirrorQuality { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt("CostaMirrorQuality", 0), 0, 4);
 
@@ -890,6 +891,7 @@ namespace CostaLivre
         private static void Fill(Rect bounds, Color color)
         {
             Color before = GUI.color;
+            color.a *= before.a;
             GUI.color = color;
             GUI.DrawTexture(bounds, Texture2D.whiteTexture);
             GUI.color = before;

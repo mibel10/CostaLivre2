@@ -73,7 +73,7 @@ namespace CostaLivre
 
         private float checkpointRetry;
 
-        private bool RestoreCheckpoint()
+        private bool RestoreCheckpoint(bool notify = true)
         {
             if (session.Online || session.Hosting || jobs.InProgress ||
                 jobs.Account.checkpoint is not CostaCheckpoint saved || !saved.Valid(session.Campaign?.Current(jobs.Account.campaign).id) ||
@@ -113,7 +113,8 @@ namespace CostaLivre
 
             PositionCamera(false, true);
             ApplyWorldHour();
-            transitions.Begin(L("Stage restored", "Etapa restaurada"), 1.35f, .83f);
+            if (notify)
+                transitions.Begin(L("Stage restored", "Etapa restaurada"), 1.35f, .83f);
             return true;
         }
     }

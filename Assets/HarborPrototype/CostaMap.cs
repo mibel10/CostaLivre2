@@ -502,7 +502,10 @@ namespace CostaLivre
                 journal();
 
             Rect board = new(27, 62, width - 299, height - 104);
-            Rect legend = new(board.xMax + 17, 62, 254, board.height);
+            float legendW = 254f;
+            float legendX = board.xMax + 17;
+            if (legendX + legendW > Screen.width - 10) legendX = Mathf.Max(10, Screen.width - legendW - 10);
+            Rect legend = new(legendX, 62, legendW, Mathf.Min(board.height, Screen.height - 72));
             Fill(legend, Frame);
             GUI.BeginGroup(board);
             Vector2 size = board.size;

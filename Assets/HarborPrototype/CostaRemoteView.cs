@@ -125,14 +125,21 @@ namespace CostaLivre
                     {
                         Quaternion rotation = car.Root.rotation * Quaternion.Euler(11, 0, car.RiderLean);
                         Vector3 seat = car.Root.TransformPoint(car.GetSeatLocalOffset(avatar.seatIndex));
-                        model.Body.Root.SetPositionAndRotation(seat - rotation * Vector3.up * 0.94f, rotation);
+                        Vector3 target = seat - rotation * Vector3.up * 0.94f;
+                        float t = 1f - Mathf.Exp(-Time.deltaTime * 14f);
+                        model.Body.Root.SetPositionAndRotation(Vector3.Lerp(model.Body.Root.position, target, t),
+                            Quaternion.Slerp(model.Body.Root.rotation, rotation, t));
                         if (InView(model.Body.Root.position))
                             model.Body.Ride();
                     }
                     else if (openPassenger)
                     {
                         Vector3 seat = car.Root.TransformPoint(car.GetSeatLocalOffset(avatar.seatIndex));
-                        model.Body.Root.SetPositionAndRotation(seat - Vector3.up * 0.94f, Quaternion.Euler(0, avatar.yaw, 0));
+                        Vector3 target = seat - Vector3.up * 0.94f;
+                        Quaternion rot = Quaternion.Euler(0, avatar.yaw, 0);
+                        float t = 1f - Mathf.Exp(-Time.deltaTime * 14f);
+                        model.Body.Root.SetPositionAndRotation(Vector3.Lerp(model.Body.Root.position, target, t),
+                            Quaternion.Slerp(model.Body.Root.rotation, rot, t));
                         if (InView(model.Body.Root.position))
                         {
                             model.Body.Animate(HarborCharacter.Motion.Idle);

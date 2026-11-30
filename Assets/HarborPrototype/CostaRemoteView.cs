@@ -29,6 +29,7 @@ namespace CostaLivre
             internal Quaternion BlendRotation;
             internal float BlendStart;
             internal float BlendDuration;
+            internal float SlideDustAt;
             internal bool WasTransitioning;
             internal GUIContent Name = new();
             internal bool NameInPortuguese;
@@ -151,13 +152,18 @@ namespace CostaLivre
                     if (continuous && (position - camera.transform.position).sqrMagnitude < 17f * 17f)
                     {
                         Vector3 moved = position - before;
-                        bool onGround = avatar.jumpPose < 0 && avatar.rollPose < 0;
+                        bool onGround = avatar.jumpPose < 0 && avatar.rollPose < 0 && !avatar.sliding;
                         model.Footfalls.Update(effects, body, new Vector2(moved.x, moved.z).magnitude,
                             onGround && avatar.moving, avatar.running, avatar.crouched);
                         if (previous.jumpPose is >= 0 and < 0.78f && avatar.jumpPose >= 0.78f)
                             effects.PlayAt(CostaEffects.Cue.Land, position + Vector3.up * .20f, .26f);
                         if (previous.rollPose < 0 && avatar.rollPose >= 0)
                             effects.PlayAt(CostaEffects.Cue.Roll, position + Vector3.up * .24f, .28f);
+                        if (avatar.sliding && moved.sqrMagnitude > .0001f && now >= model.SlideDustAt)
+                        {
+                            model.SlideDustAt = now + .09f;
+                            effects.SlideDust(position, body.forward, 1f - avatar.slideProgress);
+                        }
                     }
                     Vector3 frameMovement = position - before;
                     frameMovement.y = 0;
@@ -176,6 +182,13 @@ namespace CostaLivre
                     {
                         model.ActiveWeapon?.SetActive(false);
                         model.Body.PoseParkour(avatar.parkour, avatar.parkourPoint, avatar.parkourProgress);
+                        continue;
+                    }
+                    if (avatar.sliding)
+                    {
+                        model.ActiveWeapon?.SetActive(false);
+                        float progress = avatar.slideProgress + (now - model.SnapshotTime) / CostaSlide.Duration;
+                        model.Body.PoseSlide(Mathf.Clamp01(progress));
                         continue;
                     }
                     if (avatar.rollPose >= 0)

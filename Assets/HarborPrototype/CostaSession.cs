@@ -15,7 +15,7 @@ namespace CostaLivre
     {
         internal const int DefaultPort = 7777;
         internal const int MaxPlayers = 16;
-        private const int Protocol = 25;
+        private const int Protocol = 26;
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
@@ -43,6 +43,8 @@ namespace CostaLivre
             public float aimPitch;
             public float jumpPose = -1;
             public float rollPose = -1;
+            public bool sliding;
+            public float slideProgress;
             public float landingCompression;
             public int gesture;
             public float gestureProgress;
@@ -266,6 +268,8 @@ namespace CostaLivre
             internal float RollUntil;
             internal float NextRoll;
             internal bool ReportedRoll;
+            internal Vector3 SprintVelocity, SlideDirection;
+            internal float SlideStarted;
             internal bool SprintExhausted;
             internal float TravelSlack = 1.6f;
             internal int ViolationStreak;
@@ -1164,6 +1168,12 @@ namespace CostaLivre
                     ? (now - peer.LandedAt) / Mathf.Lerp(0.14f, 0.43f, peer.LandingSeverity) : 1;
                 peer.Pose.landingCompression = landProgress < 1
                     ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(landProgress)) * Mathf.Lerp(0.23f, 1f, peer.LandingSeverity) : 0;
+                if (peer.Pose.sliding)
+                {
+                    float elapsedSlide = now - peer.SlideStarted;
+                    peer.Pose.sliding = elapsedSlide < CostaSlide.Duration + CostaSlide.PacketGrace;
+                    peer.Pose.slideProgress = peer.Pose.sliding ? Mathf.Clamp01(elapsedSlide / CostaSlide.Duration) : 0f;
+                }
                 if (now >= peer.GestureEnds)
                     peer.Pose.gesture = 0;
                 else
@@ -1414,7 +1424,7 @@ namespace CostaLivre
                         Fire(peer, msg.index, msg.direction, now);
                     break;
                 case "reload":
-                    if (msg.index != HarborArsenal.Knife && CanEquip(peer, msg.index)
+                    if (!avatar.sliding && msg.index != HarborArsenal.Knife && CanEquip(peer, msg.index)
                         && avatar.equipped == msg.index && peer.UsedRounds[msg.index] > 0 && peer.ReloadEnds[msg.index] == 0)
                         peer.ReloadEnds[msg.index] = now + HarborArsenal.ShotRules(msg.index).reload;
                     break;
@@ -1511,7 +1521,7 @@ namespace CostaLivre
 
         private static bool CanCollect(Peer peer, int site, float now) =>
             !peer.Pose.police && peer.Pose.playing && peer.Pose.vehicle < 0
-            && peer.Pose.rollPose < 0 && now >= peer.HeldUntil && now >= peer.DoorUntil
+            && peer.Pose.rollPose < 0 && !peer.Pose.sliding && now >= peer.HeldUntil && now >= peer.DoorUntil
             && Near(peer.Pose.pos, CostaRobberies.Sites[site].Point, 2.55f);
 
         private bool RobberyAlarm(int site, float now) => robbers[site] != null && now >= crews[site].AlarmAt;
@@ -1591,7 +1601,7 @@ namespace CostaLivre
         private void UseInterior(Peer peer, int key, float now)
         {
             Avatar avatar = peer.Pose;
-            if (interiors == null || avatar.vehicle >= 0 || avatar.rollPose >= 0
+            if (interiors == null || avatar.vehicle >= 0 || avatar.rollPose >= 0 || avatar.sliding
                 || avatar.lift >= 0 || now < peer.NextInteriorUse || avatar.seat < 0 && !Supported(avatar.pos))
                 return;
             if (avatar.seat < 0 && (key & 7) == (int)CostaInteriors.Action.Sit)
@@ -1689,14 +1699,33 @@ namespace CostaLivre
                 supported = Supported(pose.pos);
                 bool reportsRoll = Finite(pose.rollPose) && pose.rollPose >= 0;
                 bool startsRoll = reportsRoll && !peer.ReportedRoll && !pose.crouched && now >= peer.NextRoll
-                    && peer.Stamina >= 0.70f && (Supported(avatar.pos) || supported && peer.AirborneSince >= 0);
+                    && !avatar.sliding && peer.Stamina >= 0.70f &&
+                    (Supported(avatar.pos) || supported && peer.AirborneSince >= 0);
                 bool rolling = reportsRoll && (startsRoll || now < peer.RollUntil);
                 if (!rolling)
                     pose.rollPose = -1;
-                bool allowedSprint = pose.running && !rolling && !pose.crouched
+                float sprintSpeed = HarborArsenal.SprintSpeed(avatar.equipped);
+                Vector3 slideDirection = avatar.sliding ? peer.SlideDirection
+                    : pose.sliding ? peer.SprintVelocity.normalized : Vector3.zero;
+                bool followsSlide = planar < .06f || Vector3.Dot(movement, slideDirection) >= planar * .52f;
+                float slideAge = now - peer.SlideStarted;
+                bool requestsSlide = pose.sliding && pose.crouched && !reportsRoll && !pose.aiming &&
+                    !pose.running && pose.parkour == CostaParkour.Move.None && followsSlide;
+                bool startsSlide = requestsSlide && !avatar.sliding && avatar.running && !avatar.aiming && supported &&
+                    peer.AirborneSince < 0f && now >= peer.NextRoll && now >= peer.RollUntil &&
+                    peer.Stamina >= CostaSlide.Cost && peer.SprintVelocity.sqrMagnitude >= sprintSpeed * sprintSpeed * .55f * .55f;
+                bool slideWindow = avatar.sliding && slideAge < CostaSlide.Duration + CostaSlide.PacketGrace;
+                pose.sliding = startsSlide || requestsSlide && slideWindow && (supported || peer.AirborneSince < 0f);
+                bool allowedSprint = pose.running && !rolling && !pose.crouched && !pose.sliding
                     && !peer.SprintExhausted && peer.Stamina > 0;
                 float speed = Mathf.Max(FootSpeed(avatar, avatar.running && !peer.SprintExhausted, avatar.equipped),
                     FootSpeed(pose, allowedSprint, avatar.equipped));
+                if (startsSlide || slideWindow && followsSlide)
+                {
+                    // The displacement can include frames from before this packet arrived.
+                    float progress = startsSlide ? 0f : (slideAge - elapsed - .08f) / CostaSlide.Duration;
+                    speed = Mathf.Max(speed, CostaSlide.Speed(CostaSlide.EntrySpeed(sprintSpeed), progress));
+                }
                 if (!ValidateParkour(peer, pose, now, elapsed, out float traversalSpeed))
                 {
                     CorrectPose(peer, now);
@@ -1715,6 +1744,15 @@ namespace CostaLivre
 
                 peer.TravelSlack = slack;
                 peer.ReportedRoll = reportsRoll;
+                peer.SprintVelocity = allowedSprint && supported ? new Vector3(movement.x, 0f, movement.z) / elapsed : Vector3.zero;
+                if (startsSlide)
+                {
+                    peer.SlideStarted = now;
+                    peer.SlideDirection = slideDirection;
+                    peer.NextRoll = now + CostaSlide.Cooldown;
+                    peer.Stamina = Mathf.Max(0, peer.Stamina - CostaSlide.Cost);
+                    peer.RecoverAfter = now + .75f;
+                }
                 if (startsRoll)
                 {
                     peer.RollUntil = now + 0.75f;
@@ -1816,6 +1854,9 @@ namespace CostaLivre
             avatar.aimPitch = Finite(pose.aimPitch) ? Mathf.Clamp(pose.aimPitch, -25f, 55f) : 0;
             avatar.jumpPose = Finite(pose.jumpPose) ? Mathf.Clamp(pose.jumpPose, -1, 1) : -1;
             avatar.rollPose = Finite(pose.rollPose) ? Mathf.Clamp(pose.rollPose, -1, 1) : -1;
+            avatar.sliding = avatar.vehicle < 0 && pose.sliding;
+            if (!avatar.sliding)
+                avatar.slideProgress = 0f;
             avatar.parkour = avatar.vehicle < 0 ? pose.parkour : CostaParkour.Move.None;
             avatar.parkourPoint = avatar.parkour != CostaParkour.Move.None ? pose.parkourPoint : default;
             avatar.parkourProgress = avatar.parkour != CostaParkour.Move.None ? pose.parkourProgress : 0;
@@ -1919,6 +1960,9 @@ namespace CostaLivre
             peer.Pose.gesture = 0;
             peer.RollUntil = 0;
             peer.ReportedRoll = false;
+            peer.Pose.sliding = false;
+            peer.Pose.slideProgress = 0f;
+            peer.SprintVelocity = Vector3.zero;
             peer.TravelSlack = 0.55f;
             peer.ParkourLast = peer.Pose.parkour = CostaParkour.Move.None;
             peer.ParkourUntil = peer.ParkourReady = 0;
@@ -1927,6 +1971,9 @@ namespace CostaLivre
         private void CorrectPose(Peer peer, float now)
         {
             peer.ParkourLast = peer.Pose.parkour = CostaParkour.Move.None;
+            peer.Pose.sliding = false;
+            peer.Pose.slideProgress = 0f;
+            peer.SprintVelocity = Vector3.zero;
             peer.Pose.revision++;
             peer.LastPose = now;
             peer.TravelSlack = 1.6f;
@@ -1972,7 +2019,8 @@ namespace CostaLivre
         private void Fire(Peer shooter, int weapon, Vector3 direction, float now)
         {
             if (!CanEquip(shooter, weapon) || shooter.Pose.equipped != weapon
-                || shooter.Pose.rollPose >= 0 || shooter.Pose.parkour is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun
+                || shooter.Pose.rollPose >= 0 || shooter.Pose.sliding ||
+                shooter.Pose.parkour is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun
                 || now + 0.025f < shooter.NextShot
                 || !Finite(direction.x) || !Finite(direction.y) || !Finite(direction.z)
                 || direction.sqrMagnitude < 0.85f || direction.sqrMagnitude > 1.15f)
@@ -2203,7 +2251,8 @@ namespace CostaLivre
 
         private Peer ArrestTarget(Peer officer, int id, float now)
         {
-            if (!officer.Pose.police || !officer.Pose.playing || officer.Pose.vehicle >= 0 || now < officer.DoorUntil)
+            if (!officer.Pose.police || !officer.Pose.playing || officer.Pose.vehicle >= 0 ||
+                officer.Pose.sliding || now < officer.DoorUntil)
                 return null;
             foreach (Peer target in peers)
             {

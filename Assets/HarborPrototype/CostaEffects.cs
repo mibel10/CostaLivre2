@@ -83,6 +83,9 @@ namespace CostaLivre
 
         internal void WarmSteps(int surface) => footsteps.Warm(surface);
 
+        internal void SlideDust(Vector3 position, Vector3 direction, float strength) =>
+            particles.SlideDust(position, direction, strength, Application.isMobilePlatform);
+
         private void Step(Vector3 foot, float volume, ref int variant)
         {
             const float far = 23f;

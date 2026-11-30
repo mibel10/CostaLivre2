@@ -53,7 +53,7 @@ namespace CostaLivre
                 return true;
 
             CostaParkourCourses.Course course = CostaParkourCourses.All[msg.index];
-            if (!course.AtStartingLine(peer.Pose.pos) || peer.Pose.rollPose >= 0 || !Supported(peer.Pose.pos))
+            if (!course.AtStartingLine(peer.Pose.pos) || peer.Pose.rollPose >= 0 || peer.Pose.sliding || !Supported(peer.Pose.pos))
                 return true;
 
             for (int i = 0; i < parkourRaces.Length; i++)

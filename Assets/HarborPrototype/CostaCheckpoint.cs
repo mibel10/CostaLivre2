@@ -30,7 +30,7 @@ namespace CostaLivre
     {
         private CostaCheckpoint CaptureCheckpoint(string node)
         {
-            if (session.Online || session.Hosting || wantedLevel != 0 || pursuit || vehicleMotion.Active ||
+            if (session.Online || session.Hosting || wantedLevel != 0 || pursuit || vehicleMotion.Active || Sliding ||
                 soloSeat >= 0 || soloLift >= 0 || encounter.Active || encounter.Health <= 0 ||
                 (car == null ? !grounded || groundVelocity.sqrMagnitude > .64f : car.Speed > .8f))
                 return null;

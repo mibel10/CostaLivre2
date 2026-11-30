@@ -21,7 +21,7 @@ namespace CostaLivre
 
         private int NearbyParkourStart()
         {
-            if (car != null || !grounded || ParkourActive || rollClock > 0)
+            if (car != null || !grounded || ParkourActive || rollClock > 0 || Sliding)
                 return -1;
             if (session.Online && (!session.CanJoinRooftopRace ||
                 session.RooftopRace?.phase is CostaSession.ParkourRacePhase.Running or CostaSession.ParkourRacePhase.Results))

@@ -137,6 +137,15 @@ namespace CostaLivre
             Emit(dust, mobile ? 10 : 20, position, Vector3.up, new Color(.40f, .38f, .35f, .43f), 3.3f, 2.0f, 1.75f, 1);
         }
 
+        internal void SlideDust(Vector3 position, Vector3 direction, float strength, bool mobile)
+        {
+            if (dust == null)
+                return;
+            Emit(dust, mobile ? 2 : 4, position - direction * .26f, (Vector3.up * .45f - direction).normalized,
+                new Color(.62f, .55f, .45f, Mathf.Lerp(.14f, .40f, strength)),
+                Mathf.Lerp(.72f, 2.5f, strength), .35f, .7f, 1);
+        }
+
         private void Emit(ParticleSystem system, int count, Vector3 point, Vector3 normal, Color color,
             float speed, float size, float life, int style)
         {

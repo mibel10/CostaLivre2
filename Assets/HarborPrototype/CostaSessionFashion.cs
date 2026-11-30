@@ -7,7 +7,7 @@ namespace CostaLivre
         private void HandleFashion(Peer peer, Frame frame)
         {
             Avatar avatar = peer.Pose;
-            if (avatar.vehicle >= 0 || avatar.rollPose >= 0 || avatar.health <= 0 || !Supported(avatar.pos))
+            if (avatar.vehicle >= 0 || avatar.rollPose >= 0 || avatar.sliding || avatar.health <= 0 || !Supported(avatar.pos))
             {
                 SetNotice(peer, 43);
                 return;

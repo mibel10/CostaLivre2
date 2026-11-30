@@ -606,6 +606,20 @@ namespace CostaLivre
             AlignLimb(leftThigh, leftCalf, leftFoot, Root.TransformPoint(new Vector3(-0.16f, 0.085f, -0.02f)), Root.forward);
         }
 
+        internal void PoseSlide(float progress)
+        {
+            Animate(Motion.Idle, progress: 0f);
+            float settle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.68f, 1f, progress));
+            mesh.transform.localPosition = Vector3.down * Mathf.Lerp(.55f, .38f, settle);
+            Chest.rotation = Quaternion.AngleAxis(Mathf.Lerp(-25f, 6f, settle), Root.right) * Chest.rotation;
+            AlignLimb(rightThigh, rightCalf, rightFoot,
+                Root.TransformPoint(new Vector3(.19f, .085f, Mathf.Lerp(.59f, .02f, settle))), Root.forward);
+            AlignLimb(leftThigh, leftCalf, leftFoot,
+                Root.TransformPoint(new Vector3(-.21f, .085f, Mathf.Lerp(.29f, -.06f, settle))), Root.forward);
+            AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(new Vector3(.30f, .57f, .23f)), Root.right);
+            AlignArm(leftShoulder, leftElbow, leftHand, Root.TransformPoint(new Vector3(-.34f, .38f, -.15f)), -Root.right);
+        }
+
         internal void Sit()
         {
             Animate(Motion.Idle, progress: 0, snap: true);

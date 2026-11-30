@@ -1071,6 +1071,7 @@ namespace CostaLivre
                     ? grounded ? Mathf.Lerp(0.78f, 1f, 1 - landing / landingDuration) : Mathf.Min(jumpClock / 0.8f, 0.77f)
                     : -1;
             pose.rollPose = rollClock > 0 ? 1 - rollClock / RollDuration : -1;
+            pose.sliding = car == null && Sliding;
             pose.moving = !inMenu && overlay == FieldOverlay.None && walking;
             pose.running = !inMenu && overlay == FieldOverlay.None && runningPose;
             pose.bikeLean = car != null ? car.RiderLean : 0;
@@ -1278,6 +1279,7 @@ namespace CostaLivre
 
             if (netRevision != avatar.revision)
             {
+                bool keepSlideCrouch = Sliding && avatar.crouched && avatar.vehicle < 0;
                 netRevision = avatar.revision;
                 vehicleMotion.Begin(avatar, cars);
                 state = RunState.FindCargo;
@@ -1295,6 +1297,11 @@ namespace CostaLivre
                 verticalSpeed = -2.3f;
                 rollClock = 0;
                 ResetFootMotion();
+                if (keepSlideCrouch)
+                {
+                    crouching = crouchToggled = true;
+                    ResizeController(CostaSlide.Height);
+                }
                 yaw = avatar.yaw;
                 if (!inMenu && football == null && !vehicleMotion.Active)
                     PositionCamera(false, true);
@@ -1592,7 +1599,7 @@ namespace CostaLivre
                 shoulderSide = -shoulderSide;
             city.Animate(followCamera.transform.position, followCamera.farClipPlane);
             city.UpdateHouseDoors(jobs, session.Online);
-            bool interaction = Pressed(interact, TouchControl.Use);
+            bool interaction = !Sliding && Pressed(interact, TouchControl.Use);
             if (car == null && (CurrentSeat >= 0 || CurrentLift >= 0))
             {
                 if (interaction && CurrentSeat >= 0)
@@ -1870,7 +1877,7 @@ namespace CostaLivre
                 attackBufferedUntil = Time.unscaledTime + FootInputBuffer;
             }
 
-            bool aiming = !ParkourActive && arsenal.Armed && !arsenal.Reloading && rollClock <= 0 && Held(aim, TouchControl.Aim)
+            bool aiming = !ParkourActive && !Sliding && arsenal.Armed && !arsenal.Reloading && rollClock <= 0 && Held(aim, TouchControl.Aim)
                 && (touch.Down(TouchControl.Aim) || Cursor.lockState == CursorLockMode.Locked || aim.activeControl?.device is Gamepad);
             aimingPose = aiming;
             UpdateThreaten(aiming);
@@ -1881,10 +1888,12 @@ namespace CostaLivre
             if (ParkourActive || deathScreen.BlocksGameplay)
                 return;
 
-            bool fireEnabled = rollClock <= 0 && (!arsenal.KnifeEquipped || !crouching) && !recapturing;
+            bool slideLocked = Sliding;
+            interaction &= !slideLocked;
+            bool fireEnabled = !slideLocked && rollClock <= 0 && (!arsenal.KnifeEquipped || !crouching) && !recapturing;
             bool firePressed = fireEnabled && Time.unscaledTime < attackBufferedUntil;
             bool fireHeld = fireEnabled && attackInput && Held(shoot, TouchControl.Fire);
-            if (Pressed(reload, TouchControl.Reload) || arsenal.Loaded == 0 && (firePressed || fireHeld))
+            if (!slideLocked && (Pressed(reload, TouchControl.Reload) || arsenal.Loaded == 0 && (firePressed || fireHeld)))
             {
                 if (!session.Online)
                     arsenal.Reload();
@@ -1905,7 +1914,7 @@ namespace CostaLivre
                 displayedReload = -1;
             bool shotFiredThisFrame = false;
             if (arsenal.Update(followCamera, playerBody, pitch, firePressed,
-                fireHeld || firePressed, aiming, crouching, ResolveSoloHit, effects, displayedReload, rollClock <= 0))
+                fireHeld || firePressed, aiming, crouching, ResolveSoloHit, effects, displayedReload, !slideLocked && rollClock <= 0))
             {
                 attackBufferedUntil = 0f;
                 shotFiredThisFrame = true;
@@ -1937,7 +1946,8 @@ namespace CostaLivre
 
             if (!session.Online && soloLootSite >= 0)
             {
-                if (car != null || robberies.Nearby(player.transform.position) != soloLootSite || !robberies.Ready(soloLootSite))
+                if (car != null || slideLocked || robberies.Nearby(player.transform.position) != soloLootSite ||
+                    !robberies.Ready(soloLootSite))
                 {
                     soloLootSite = -1;
                     soloLootProgress = 0f;
@@ -1964,7 +1974,7 @@ namespace CostaLivre
 
             if (!session.Online && stealthHeist != null)
             {
-                bool kickPressed = Pressed(reload, TouchControl.Reload);
+                bool kickPressed = !slideLocked && Pressed(reload, TouchControl.Reload);
                 bool stealthUsed = stealthHeist.Update(
                     player.transform.position,
                     new Vector2(groundVelocity.x, groundVelocity.z).magnitude,
@@ -2696,12 +2706,13 @@ namespace CostaLivre
             vehicleCameraBlend = snap ? drivingBlend : Mathf.Lerp(vehicleCameraBlend, drivingBlend,
                 1f - Mathf.Exp(-dt * 8f));
             bool rolling = !driving && rollClock > 0;
-            float height = rolling ? 1.03f : crouching ? 0.97f : 1.42f;
+            bool sliding = !driving && Sliding;
+            float height = sliding ? .72f : rolling ? 1.03f : crouching ? 0.97f : 1.42f;
             height = Mathf.Lerp(height, cameraVehicle?.IsBike == true ? 1.78f : 2.05f, vehicleCameraBlend);
             float air = driving && (session?.ChaosRule == CostaChaosRule.BouncyCars || session?.UsesChaosRounds == true)
                 ? Mathf.Clamp01(car.Root.position.y / 1.5f) : 0f;
             height += air * .46f;
-            if (!driving && !rolling && !vehicleMotion.Active)
+            if (!driving && !rolling && !sliding && !vehicleMotion.Active)
                 height += grounded ? -0.12f * landingSeverity * Mathf.Clamp01(landing / landingDuration)
                     : Mathf.Clamp(verticalSpeed * 0.034f, -0.30f, session?.ChaosRule == CostaChaosRule.LowGravity ? .27f : .17f);
             cameraHeight = snap ? height : Mathf.Lerp(cameraHeight, height, quick);
@@ -2760,12 +2771,13 @@ namespace CostaLivre
             Quaternion heading = Quaternion.Euler(0, yaw, 0);
             Vector3 direction = heading * new Vector3(input.x, 0, input.y);
 
-            if (Pressed(crouchKey, TouchControl.Crouch))
+            if (!Sliding && Pressed(crouchKey, TouchControl.Crouch))
             {
-                crouchToggled = !crouchToggled;
+                TryStartSlide(aiming);
+                crouchToggled = Sliding || !crouchToggled;
                 sprintToggled = false;
             }
-            else if (Pressed(sprint, TouchControl.Sprint))
+            else if (!Sliding && Pressed(sprint, TouchControl.Sprint))
             {
                 sprintToggled = !sprintToggled;
                 if (sprintToggled)
@@ -2779,17 +2791,18 @@ namespace CostaLivre
                 rollBufferedUntil = now + FootInputBuffer;
 
             rollCooldown = Mathf.Max(0, rollCooldown - step);
-            if (TraverseParkour(direction, sprintToggled && !crouching, now < jumpBufferedUntil, aiming, step))
+            bool sliding = Sliding;
+            if (!sliding && TraverseParkour(direction, sprintToggled && !crouching, now < jumpBufferedUntil, aiming, step))
                 return;
 
-            if (rollClock <= 0)
+            if (rollClock <= 0 && !sliding)
             {
                 if (grounded && crouchToggled)
                     crouching = true;
                 else if (!crouchToggled && crouching && CanStand())
                     crouching = false;
 
-                float height = Mathf.MoveTowards(player.height, crouching ? 1.16f : 1.8f, step * 6f);
+                float height = Mathf.MoveTowards(player.height, crouching ? CostaSlide.Height : 1.8f, step * 6f);
                 if (height != player.height)
                     ResizeController(height);
             }
@@ -2842,7 +2855,12 @@ namespace CostaLivre
             float turnAngle = 0;
             float brakeWeight = 0;
             Vector3 velocity;
-            if (rolling)
+            if (sliding)
+            {
+                velocity = slideDirection * CostaSlide.Speed(slideEntrySpeed, SlideProgress);
+                playerModel.rotation = Quaternion.LookRotation(slideDirection);
+            }
+            else if (rolling)
             {
                 float progress = 1 - rollClock / RollDuration;
                 velocity = rollDirection * Mathf.Lerp(7.3f, 2.0f, Mathf.SmoothStep(0f, 1f, progress));
@@ -2925,9 +2943,16 @@ namespace CostaLivre
             }
             walking = actualVelocity.sqrMagnitude > 0.10f || rolling;
             runningPose = running && walking;
-            if (footfalls.Update(effects, playerModel, planarMoved.magnitude, grounded && wasGrounded && !rolling, runningPose, crouching)
+            if (footfalls.Update(effects, playerModel, planarMoved.magnitude, grounded && wasGrounded && !rolling && !sliding, runningPose, crouching)
                 && runningPose)
                 haptics.Play(CostaHaptics.Cue.HeavyStep, .58f);
+
+            if (sliding)
+            {
+                bool stopped = Vector3.Dot(actualVelocity, slideDirection) < velocity.magnitude * .48f;
+                UpdateSlide(now, step, stopped || knockbackTimer > 0f);
+                return;
+            }
 
             if (rolling)
             {
@@ -3004,7 +3029,7 @@ namespace CostaLivre
 
         private void GestureAt(HarborCharacter.Gesture kind, Vector3 target = default)
         {
-            if (car != null || !grounded || rollClock > 0)
+            if (car != null || !grounded || rollClock > 0 || Sliding)
                 return;
             gesture = kind;
             gestureTarget = target;
@@ -3431,6 +3456,7 @@ namespace CostaLivre
         {
             if (car != null || knockbackTimer > 0.4f)
                 return;
+            CancelSlide();
             knockbackVelocity = new Vector3(impulse.x, 0f, impulse.z);
             verticalSpeed = Mathf.Max(verticalSpeed, impulse.y);
             knockbackTimer = 1.25f;
@@ -3556,7 +3582,11 @@ namespace CostaLivre
             interiorNoticeUntil = Time.unscaledTime + 4.2f;
         }
 
-        private void ClearFootInput() => jumpBufferedUntil = rollBufferedUntil = attackBufferedUntil = 0f;
+        private void ClearFootInput()
+        {
+            jumpBufferedUntil = rollBufferedUntil = attackBufferedUntil = 0f;
+            CancelSlide();
+        }
 
         private void SetCursor(bool locked)
         {

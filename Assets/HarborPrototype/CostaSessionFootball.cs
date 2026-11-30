@@ -93,7 +93,7 @@ namespace CostaLivre
         private static bool CanEnterFootball(Peer peer, float now) =>
             peer != null && peer.Ready && peer.Wire != null && !peer.Wire.Closed && peer.Football == null &&
             peer.Pose.playing && peer.Pose.health > 0 && peer.Pose.vehicle < 0 && peer.Pose.seat < 0 &&
-            peer.Pose.lift < 0 && peer.Pose.rollPose < 0 && peer.Pose.wantedLevel == 0 &&
+            peer.Pose.lift < 0 && peer.Pose.rollPose < 0 && !peer.Pose.sliding && peer.Pose.wantedLevel == 0 &&
             peer.ArrestTarget == 0 && peer.Pose.arrestThreat <= 0 &&
             now >= peer.HeldUntil && now >= peer.DoorUntil && Supported(peer.Pose.pos);
 

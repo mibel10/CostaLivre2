@@ -6,10 +6,10 @@ namespace CostaLivre
 {
     internal sealed class CostaHaptics
     {
-        internal enum Cue { HeavyStep, Land, Roll, Impact, Thunder, Heartbeat }
+        internal enum Cue { HeavyStep, Land, Roll, Impact, Thunder, Heartbeat, Slide }
 
-        private const int CueCount = (int)Cue.Heartbeat + 1;
-        private static readonly float[] Durations = { .11f, .23f, .32f, .24f, .88f, .38f };
+        private const int CueCount = (int)Cue.Slide + 1;
+        private static readonly float[] Durations = { .11f, .23f, .32f, .24f, .88f, .38f, CostaSlide.Duration };
         private readonly Pulse[] pulses = new Pulse[CueCount];
         private Gamepad device;
         private float nextBeat;
@@ -86,6 +86,8 @@ namespace CostaLivre
             }
         }
 
+        internal void Stop(Cue cue) => pulses[(int)cue] = default;
+
         internal void Stop()
         {
             if (device == null)
@@ -113,6 +115,7 @@ namespace CostaLivre
                 Cue.Thunder => new Vector2(Mathf.SmoothStep(0, 1, Mathf.Min(t * 8, decay)),
                     .40f * Mathf.Sin(t * Mathf.PI) * decay),
                 Cue.Heartbeat => new Vector2(Beat(t, 0, .30f) + .62f * Beat(t, .42f, .32f), .15f * Beat(t, 0, .20f)),
+                Cue.Slide => new Vector2(.52f * decay, (.30f + .19f * Mathf.Sin(t * 53f)) * decay * decay),
                 _ => Vector2.zero
             };
         }

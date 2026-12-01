@@ -570,8 +570,11 @@ namespace CostaLivre
                             out _, 4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                             ? Quaternion.Euler(0, 55, 0) * target : left;
                     }
-                    Quaternion desired = Quaternion.LookRotation(target);
-                    car.Root.rotation = Quaternion.RotateTowards(car.Root.rotation, desired, dt * 85f);
+                    if (target.sqrMagnitude > 0.0001f)
+                    {
+                        Quaternion desired = Quaternion.LookRotation(target);
+                        car.Root.rotation = Quaternion.RotateTowards(car.Root.rotation, desired, dt * 85f);
+                    }
                     car.Speed = Mathf.MoveTowards(car.Speed, 15.5f, dt * 11f);
                     Vector3 direction = car.Root.forward;
                     float travel = car.Speed * dt;
@@ -604,7 +607,9 @@ namespace CostaLivre
                 helicopter.rotation = Quaternion.Slerp(helicopter.rotation, Quaternion.LookRotation(look), dt * 2f);
 
             Transform light = heliSpotlight.transform;
-            light.rotation = Quaternion.LookRotation(LastKnownPosition + Vector3.up - light.position);
+            Vector3 spotDir = LastKnownPosition + Vector3.up - light.position;
+            if (spotDir.sqrMagnitude > 0.0001f)
+                light.rotation = Quaternion.LookRotation(spotDir);
             Vector3 beam = playerEye - light.position;
             float beamSq = beam.sqrMagnitude;
             if (beamSq <= heliSpotRangeSq && beamSq > 0.001f

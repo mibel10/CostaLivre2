@@ -342,14 +342,17 @@ namespace CostaLivre
         private async Task FetchMpsRoomsAsync()
         {
             refreshingMps = true;
+            try { mpsCancel?.Cancel(); } catch { }
             mpsCancel?.Dispose();
             mpsCancel = new CancellationTokenSource();
             try
             {
-                var result = await CostaMpsRooms.Query(mpsCancel.Token).ConfigureAwait(false);
+                var result = await CostaMpsRooms.Query(mpsCancel.Token);
                 var fresh = new List<RoomEntry>();
-                foreach (ISessionInfo session in result.Sessions)
+                if (result?.Sessions != null)
                 {
+                    foreach (ISessionInfo session in result.Sessions)
+                    {
                     if (session == null || session.Properties == null
                         || !session.Properties.TryGetValue(CostaMpsRooms.RelayProperty, out SessionProperty relay)
                         || !session.Properties.TryGetValue(CostaMpsRooms.CodeProperty, out SessionProperty code)
@@ -375,6 +378,7 @@ namespace CostaLivre
                         LegacyRelay = relay?.Value ?? "",
                         LastSeenMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
                     });
+                    }
                 }
                 lock (gate)
                 {

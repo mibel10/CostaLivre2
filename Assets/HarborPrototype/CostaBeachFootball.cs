@@ -520,7 +520,10 @@ namespace CostaLivre
                 CostaFootballMatch.RunnerView runner = view.runners[i];
                 HarborCharacter body = bodies[i];
                 body.Root.position = Vector3.Lerp(body.Root.position, Origin + World(runner.position), actorBlend);
-                Quaternion facing = Quaternion.LookRotation(World(runner.facing));
+                Vector3 facingDir = World(runner.facing);
+                Quaternion facing = facingDir.sqrMagnitude > 0.0001f
+                    ? Quaternion.LookRotation(facingDir)
+                    : body.Root.rotation;
                 body.Root.rotation = snap ? facing : Quaternion.RotateTowards(body.Root.rotation, facing, delta * 850f);
                 float speed = runner.velocity.magnitude;
                 var motion = speed < .20f ? HarborCharacter.Motion.Idle :
@@ -547,7 +550,10 @@ namespace CostaLivre
             Vector3 desired = aim + Vector3.up * lift - World(CostaFootballMatch.Forward(side)) * (lift * .83f);
             float blend = snap ? 1f : 1f - Mathf.Exp(-Mathf.Min(delta, .10f) * 8.5f);
             Vector3 position = Vector3.Lerp(camera.transform.position, desired, blend);
-            Quaternion rotation = Quaternion.LookRotation(aim - position);
+            Vector3 lookDir = aim - position;
+            Quaternion rotation = lookDir.sqrMagnitude > 0.0001f
+                ? Quaternion.LookRotation(lookDir)
+                : camera.transform.rotation;
             camera.transform.SetPositionAndRotation(position, Quaternion.Slerp(camera.transform.rotation, rotation, blend));
             camera.fieldOfView = Mathf.Lerp(camera.fieldOfView, 65f, blend);
         }

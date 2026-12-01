@@ -50,6 +50,8 @@ namespace CostaLivre
 
         internal static async Task EnsureReady(CancellationToken token)
         {
+            // Lê PlayerPrefs na main thread antes do primeiro await.
+            string savedName = PlayerPrefs.GetString("CostaMultiplayerName", "");
             await initialization.WaitAsync(token);
             try
             {
@@ -60,7 +62,6 @@ namespace CostaLivre
                 initialization.Release();
             }
 
-            string savedName = PlayerPrefs.GetString("CostaMultiplayerName", "");
             if (!string.IsNullOrWhiteSpace(savedName))
                 await SyncPlayerNameInternalAsync(savedName, token);
         }

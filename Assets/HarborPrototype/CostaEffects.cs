@@ -106,7 +106,7 @@ namespace CostaLivre
         private void Step(Vector3 foot, float volume, ref int variant)
         {
             const float far = 23f;
-            if ((foot - spatialAudio.Listener).sqrMagnitude >= far * far)
+            if (spatialAudio == null || spatialAudio.Listener == null || (foot - spatialAudio.Listener).sqrMagnitude >= far * far)
                 return;
             var floor = acousticScene.FloorAt(foot, surfaces, out Vector3 contact, out Vector3 normal);
             float pitch = variation.Next(ref volume);
@@ -204,7 +204,7 @@ namespace CostaLivre
                 Color original = GUI.color;
                 float pulse = .78f + .22f * Mathf.Sin(Time.time * 6f);
                 GUI.color = new Color(.45f, .06f, .055f, .25f * pulse * CriticalHealth);
-                GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), criticalVignette);
+                if (criticalVignette != null) GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), criticalVignette);
                 GUI.color = original;
             }
             float damage = Mathf.Clamp01(1 - (Time.time - hurtAt) / .86f) * strength;
@@ -297,9 +297,9 @@ namespace CostaLivre
 
         internal void Drive(CostaVehicle vehicle, float throttle, bool nitroActive = false, bool drifting = false)
         {
-            float speed = vehicle != null ? Mathf.Clamp01(vehicle.Speed / vehicle.TopSpeed) : 0;
+            float speed = vehicle != null ? Mathf.Clamp01(vehicle.TopSpeed > 0f ? vehicle.Speed / vehicle.TopSpeed : 0f) : 0;
             float load = Mathf.Clamp01(Mathf.Abs(throttle));
-            float blend = 1f - Mathf.Exp(-8f * Time.deltaTime);
+            float blend = 1f - Mathf.Exp(-8f * Mathf.Max(0f, Time.deltaTime));
             float volume = vehicle == null ? 0 : 0.07f + speed * 0.15f + load * 0.09f;
             engineGain = Mathf.Lerp(engineGain, volume, blend);
             enginePitch = Mathf.Lerp(enginePitch, 0.75f + speed * 0.85f + load * 0.19f, blend);
@@ -342,9 +342,9 @@ namespace CostaLivre
         internal void Release()
         {
             particles.Release();
-            Object.Destroy(edgeFade);
-            Object.Destroy(threatArc);
-            Object.Destroy(criticalVignette);
+            if (edgeFade != null) Object.Destroy(edgeFade);
+            if (threatArc != null) Object.Destroy(threatArc);
+            if (criticalVignette != null) Object.Destroy(criticalVignette);
             spatialAudio.Release();
             footsteps.Release();
             feedback.Stop();

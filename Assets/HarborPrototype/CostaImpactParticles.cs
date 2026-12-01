@@ -137,6 +137,7 @@ namespace CostaLivre
                 if (bloodPoolMaterial == null)
                 {
                     Shader s = material != null ? material.shader : Shader.Find("Universal Render Pipeline/Lit");
+                    if (s == null) return;
                     bloodPoolMaterial = new Material(s) { color = new Color(0.38f, 0.02f, 0.03f, 0.92f) };
                 }
                 r.sharedMaterial = bloodPoolMaterial;

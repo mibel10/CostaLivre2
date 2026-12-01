@@ -500,8 +500,10 @@ namespace CostaLivre
             if (signFont == null)
             {
                 signFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                signMaterial = new Material(Resources.Load<Shader>("Harbor/CitySign"));
-                signMaterial.mainTexture = signFont.material.mainTexture;
+                Shader signShader = Resources.Load<Shader>("Harbor/CitySign");
+                if (signFont == null || signShader == null) return;
+                signMaterial = new Material(signShader);
+                if (signFont.material != null) signMaterial.mainTexture = signFont.material.mainTexture;
                 if (Application.isPlaying)
                     Font.textureRebuilt += RefreshSignAtlas;
             }

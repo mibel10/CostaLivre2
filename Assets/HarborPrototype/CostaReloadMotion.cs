@@ -30,7 +30,7 @@ namespace CostaLivre
 
         internal bool Apply(float progress, HarborCharacter body, Transform mount, CostaEffects effects)
         {
-            if (progress < 0 || model == null || part == null)
+            if (progress < 0 || model == null || part == null || body == null || mount == null)
             {
                 if (previous >= 0)
                     ClearPose();

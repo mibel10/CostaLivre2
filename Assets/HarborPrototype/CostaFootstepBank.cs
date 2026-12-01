@@ -18,6 +18,7 @@ namespace CostaLivre
             if (index >= previous)
                 index++;
             previous = index;
+            if ((int)surface < 0 || (int)surface >= clips.GetLength(0)) return null;
             return clips[(int)surface, index] ??= Build(surface, index);
         }
 

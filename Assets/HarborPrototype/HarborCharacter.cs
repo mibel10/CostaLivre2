@@ -725,7 +725,7 @@ namespace CostaLivre
             Vector3 flex = Vector3.ProjectOnPlane(bendDirection, axis);
             if (flex.sqrMagnitude < 0.0001f)
                 flex = Vector3.ProjectOnPlane(elbow.position - shoulder.position, axis);
-            flex.Normalize();
+            if (flex.sqrMagnitude > 0f) flex.Normalize();
             float along = (upper * upper - lower * lower + distance * distance) / (2 * distance);
             float bend = Mathf.Sqrt(Mathf.Max(0, upper * upper - along * along));
             Vector3 elbowPosition = shoulder.position + axis * along + flex * bend;

@@ -155,7 +155,8 @@ namespace CostaLivre
             Vector3 location = Location(player);
             return CostaJobs.Near(player, location, step.Radius)
                 && Accessible(player, location, step.Mode == Action.Seize ? cars[step.Vehicle] : null);
-        }
+                    if (item == null || !item.activeSelf || (item.transform.position - location).sqrMagnitude > 0.0001f)
+                        continue;
 
         internal bool ReservesVehicle(int index)
         {

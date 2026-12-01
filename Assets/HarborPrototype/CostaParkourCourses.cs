@@ -38,6 +38,7 @@ namespace CostaLivre
 
             internal Vector3 Checkpoint(int index)
             {
+                if (Roofs == null || index < 0 || index >= Roofs.Length) return Start;
                 Roof roof = Roofs[index];
                 return Start + new Vector3(roof.X, roof.Height + .045f, roof.Z);
             }
@@ -49,7 +50,7 @@ namespace CostaLivre
             {
                 Vector3 local = point - Start;
                 return Mathf.Abs(local.x) <= 13f && local.z >= -9f &&
-                    local.z <= Roofs[^1].Z + 10f && local.y >= -.15f && local.y <= 14f;
+                    (Roofs == null || Roofs.Length == 0 || local.z <= Roofs[^1].Z + 10f) && local.y >= -.15f && local.y <= 14f;
             }
 
             internal bool Reached(int index, Vector3 feet)

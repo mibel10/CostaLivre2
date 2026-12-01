@@ -344,7 +344,7 @@ namespace CostaLivre
                 return false;
 
             // Sample the swept box against the upright player capsule, including its rounded sides.
-            int steps = Mathf.Max(1, Mathf.CeilToInt(travel.magnitude / (radius * .5f)));
+            int steps = Mathf.Max(1, Mathf.CeilToInt(travel.magnitude / Mathf.Max(0.01f, radius * .5f)));
             for (int step = 0; step <= steps; step++)
             {
                 Vector3 foot = start - localTravel * (step / (float)steps);
@@ -480,7 +480,7 @@ namespace CostaLivre
                 Vector3 halves = body.size * 0.5f - Vector3.one * 0.075f;
                 int overlaps = Physics.OverlapBoxNonAlloc(center, halves, nearbyColliders, rotation,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-                for (int i = 0; i < overlaps; i++)
+                for (int i = 0; i < Mathf.Min(overlaps, nearbyColliders.Length); i++)
                 {
                     Collider obstacle = nearbyColliders[i];
                     if (Vector3.Dot(direction, obstacle.ClosestPoint(center) - center) > 0.01f
@@ -648,6 +648,7 @@ namespace CostaLivre
                             Root.position += tangent * slideDistance;
                             speed *= slideFriction;
                             slip *= .45f;
+                            distance = 0;
                         }
                         else
                             speed = slip = 0;
@@ -659,7 +660,7 @@ namespace CostaLivre
                     Vector3 sweepCenter = center + direction * (distance + 0.35f);
                     int hitCount = Physics.OverlapBoxNonAlloc(sweepCenter, halves + Vector3.one * 0.15f, npcHitBuffer, Root.rotation,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
-                    for (int h = 0; h < hitCount; h++)
+                    for (int h = 0; h < Mathf.Min(hitCount, npcHitBuffer.Length); h++)
                     {
                         CostaNpcReactions npc = npcHitBuffer[h].GetComponentInParent<CostaNpcReactions>();
                         if (npc != null && npc.Alive && !npc.IsLaunched)
@@ -690,11 +691,11 @@ namespace CostaLivre
                 nextGroundSample = Time.unscaledTime + .07f;
                 for (int i = 0; i < wheels.Length; i++)
                 {
-                    Vector3 wheel = Root.TransformPoint(Vector3.Scale(wheelRest[i], shell.localScale));
+                    Vector3 wheel = (shell != null ? shell : Root).TransformPoint(Vector3.Scale(wheelRest[i], shell != null ? shell.localScale : Vector3.one));
                     int n = Physics.RaycastNonAlloc(wheel + Vector3.up * .38f, Vector3.down, contacts, 1.02f,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                     float offset = -.095f;
-                    for (int j = 0; j < n; j++)
+                    for (int j = 0; j < Mathf.Min(n, contacts.Length); j++)
                     {
                         RaycastHit hit = contacts[j];
                         if (OwnsCollider(hit.collider) || hit.normal.y < .65f)
@@ -775,7 +776,8 @@ namespace CostaLivre
             for (int i = 0; i < wheels.Length; i++)
             {
                 wheelSpin[i] += distance * 163.7f;
-                wheels[i].localRotation = Quaternion.Euler(wheelSpin[i], wheels[i].localPosition.z > 0 ? steeringInput * 28f : 0f, 0f);
+                bool frontWheel = IsBike ? wheels[i].localPosition.z < 0f : wheels[i].localPosition.z > 0f;
+                wheels[i].localRotation = Quaternion.Euler(wheelSpin[i], frontWheel ? steeringInput * 28f : 0f, 0f);
             }
         }
 

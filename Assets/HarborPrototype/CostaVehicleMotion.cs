@@ -35,7 +35,7 @@ namespace CostaLivre
             center = vehicleCenter;
             heading = Quaternion.Euler(0, yaw, 0);
             endsAt = Time.realtimeSinceStartup + secondsLeft;
-            previousProgress = Mathf.Max(0f, 1f - secondsLeft / (entering ? EnterTime : ExitTime));
+            previousProgress = Mathf.Clamp01(1f - secondsLeft / (entering ? EnterTime : ExitTime));
         }
 
         internal void Begin(CostaSession.Avatar avatar, CostaVehicle[] cars)

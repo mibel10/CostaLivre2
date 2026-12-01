@@ -28,9 +28,10 @@ namespace CostaLivre
             float speed = groundVelocity.magnitude;
             if (!runningPose || aiming || !grounded || crouching || ParkourActive || rollClock > 0f ||
                 rollCooldown > 0f || knockbackTimer > 0f || stamina < CostaSlide.Cost ||
-                speed < HarborArsenal.SprintSpeed(arsenal.Slot) * .70f)
+                speed < HarborArsenal.SprintSpeed(arsenal.Slot) * .70f || HarborArsenal.SprintSpeed(arsenal.Slot) <= 0f)
                 return;
 
+            if (speed <= 0f) return;
             slideDirection = groundVelocity / speed;
             slideEntrySpeed = CostaSlide.EntrySpeed(speed);
             slideRemaining = CostaSlide.Duration;

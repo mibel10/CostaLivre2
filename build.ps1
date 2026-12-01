@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Script de build automatizado do Costa Livre 2 para Android, Windows, Linux e Xbox em Dev Mode (UWP .appx).
 .EXAMPLE
@@ -54,6 +54,7 @@ function Invoke-UnityBuild([string]$BuildTarget, [string]$Method, [string]$LogNa
     Write-Host "    Log: $log"
     $args = @(
         "-batchmode",
+        "-nographics",
         "-quit",
         "-projectPath", "`"$ProjectRoot`"",
         "-buildTarget", $BuildTarget,

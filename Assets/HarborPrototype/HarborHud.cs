@@ -119,7 +119,7 @@ namespace CostaLivre
                 if (wantedState != state)
                 {
                     wantedState = state;
-                    wantedText = new string('★', wantedLevel) + new string('☆', CostaSession.MaxWanted - wantedLevel)
+                    wantedText = new string('★', Mathf.Clamp(wantedLevel, 0, CostaSession.MaxWanted)) + new string('☆', Mathf.Max(0, CostaSession.MaxWanted - Mathf.Clamp(wantedLevel, 0, CostaSession.MaxWanted)))
                         + L("   WANTED", "   PROCURADO");
                 }
                 float flash = Mathf.Clamp01(1f - (Time.unscaledTime - wantedFlashAt) / .72f);

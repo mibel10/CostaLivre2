@@ -23,7 +23,7 @@ namespace CostaLivre
             area = right > left && top > bottom
                 ? Rect.MinMaxRect(left, bottom, right, top)
                 : new Rect(Vector2.zero, display);
-            Scale = Mathf.Max(.01f, Mathf.Min(1.5f, Mathf.Min(area.width / 840f, area.height / 520f)));
+            Scale = Mathf.Max(.5f, Mathf.Min(1.5f, Mathf.Min(area.width / 840f, area.height / 520f)));
         }
 
         internal Vector2 ViewportPoint(float x, float y) =>

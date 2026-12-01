@@ -89,7 +89,7 @@ namespace CostaLivre
             return -1;
         }
 
-        internal Entry GetEntry(int index) => entries[index];
+        internal Entry GetEntry(int index) => index >= 0 && index < entries.Count ? entries[index] : default;
 
         internal string Label(int index) => CostaText.L(entries[index].En, entries[index].Pt);
 

@@ -146,8 +146,7 @@ namespace CostaLivre.Scenarios.Editor
             lines.Add("");
             foreach (var i in issues)
                 lines.Add("- [" + i.scene + "] " + i.go + " :: " + i.msg);
-            File.WriteAllText("QA_EXTREME_AUDIT_REPORT.md", string.Join("
-", lines));
+            File.WriteAllText("QA_EXTREME_AUDIT_REPORT.md", string.Join("\n", lines));
         }
     }
 }

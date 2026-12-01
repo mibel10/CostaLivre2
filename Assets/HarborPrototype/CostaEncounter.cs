@@ -156,7 +156,7 @@ namespace CostaLivre
             return CostaJobs.Near(player, location, step.Radius)
                 && Accessible(player, location, step.Mode == Action.Seize ? cars[step.Vehicle] : null);
                     if (item == null || !item.activeSelf || (item.transform.position - location).sqrMagnitude > 0.0001f)
-                        continue;
+                    if (!item.activeSelf)
 
         internal bool ReservesVehicle(int index)
         {
@@ -215,7 +215,7 @@ namespace CostaLivre
                 if (loot == null) return;
                 foreach (GameObject item in loot)
                 {
-                    if (item == null || !item.activeSelf || item.transform.position != location)
+                    if (item == null || !item.activeSelf || (item.transform.position - location).sqrMagnitude > 0.0001f)
                         continue;
                     item.SetActive(false);
                     CarryingLoot = true;

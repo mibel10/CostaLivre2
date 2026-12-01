@@ -540,16 +540,15 @@ namespace CostaLivre
             slot.Health = boss ? 140 : 65;
             slot.FireCooldown = UnityEngine.Random.Range(0.7f, 1.4f);
             slot.ThinkAt = 0f;
-            slot.Active = true;
             slot.Body.Root.position = spawn;
             slot.Body.Root.localScale = boss ? Vector3.one * 1.10f : Vector3.one;
             slot.Body.Root.gameObject.SetActive(true);
             if (!slot.Agent.Warp(spawn))
             {
-                slot.Active = false;
                 slot.Body.Root.gameObject.SetActive(false);
                 return;
             }
+            slot.Active = true;
 
             bandanaProps.SetColor(BaseColor, FactionSolidColor(faction));
             slot.Bandana.SetPropertyBlock(bandanaProps);

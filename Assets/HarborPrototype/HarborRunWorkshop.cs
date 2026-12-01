@@ -90,8 +90,8 @@ namespace CostaLivre
             workshopCamera.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(focus-eye,Vector3.up));
             if (styleChanged)
             {
-                workshopModel.ApplyBuild(build);
-                SetWorkshopLayer(workshopModel.Root);
+                if (workshopModel != null) workshopModel.ApplyBuild(build);
+                if (workshopModel != null) SetWorkshopLayer(workshopModel.Root);
             }
         }
 

@@ -64,7 +64,7 @@ namespace CostaLivre
             previewVehicleIndex = vehicleIndex;
             CostaVehicle source = cars[vehicleIndex];
             workshopModel = new CostaVehicle(harbor, transform, PreviewSite, 0, source.OriginalPaint, style: source.VisualStyle, preview: true);
-            long build = session.Online ? source.Build : jobs.Account.mods[vehicleIndex];
+            long build = session.Online ? source.Build : (vehicleIndex >= 0 && vehicleIndex < jobs.Account.mods.Length ? jobs.Account.mods[vehicleIndex] : 0);
             workshopModel.ApplyBuild(build);
             SetWorkshopLayer(workshopModel.Root);
 
@@ -108,6 +108,7 @@ namespace CostaLivre
             int ownedMask = CurrentOwnedVehicles;
             var listing = CostaDealership.Catalog[dealerSelection];
             bool owned = (ownedMask & (1 << listing.VehicleIndex)) != 0;
+            if (listing.VehicleIndex < 0 || listing.VehicleIndex >= cars.Length) return;
             CostaVehicle vehicle = cars[listing.VehicleIndex];
 
             if (workshopImage != null)

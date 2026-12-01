@@ -22,7 +22,7 @@ namespace CostaLivre
             if (now - gpuAt > 1.7) gpu = 0;
             if (cpuMs > 0) { cpu = Smooth(cpu,cpuMs); cpuAt = now; }
             if (gpuMs > 0) { gpu = Smooth(gpu,gpuMs); gpuAt = now; }
-            double budget=1000d/target;
+            double budget = target > 0 ? 1000d / target : 1000d;
             double work=Math.Max(cpu,gpu);
             Bottleneck=memory ? Pressure.Memory : gpu>budget*.8 && gpu>cpu*1.12 ? Pressure.Gpu
                 : cpu>budget*.8 && cpu>gpu*1.10 ? Pressure.Cpu

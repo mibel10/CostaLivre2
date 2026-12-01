@@ -67,6 +67,7 @@ namespace CostaLivre
 
         internal static (float range, float interval, int damage, int magazine, float reload, int pellets, float spread) ShotRules(int index)
         {
+            if (index < 0 || index >= weaponRules.Length) return default;
             Weapon weapon = weaponRules[index];
             return (weapon.Range, weapon.Interval, weapon.Damage, weapon.Capacity, weapon.ReloadTime, weapon.Pellets, weapon.Spread);
         }
@@ -153,7 +154,8 @@ namespace CostaLivre
         internal void SyncAmmo(int[] loaded, bool[] reloading)
         {
             hostReloading = reloading;
-            for (int i = 0; i < weapons.Length; i++)
+            if (loaded == null) return;
+            for (int i = 0; i < weapons.Length && i < loaded.Length; i++)
                 weapons[i].Loaded = loaded[i];
         }
         internal bool HitVisible => Time.time < hitUntil;
@@ -392,8 +394,12 @@ namespace CostaLivre
         public void Dispose()
         {
             foreach (Weapon weapon in weapons)
-                UnityEngine.Object.Destroy(weapon.Shot);
-            UnityEngine.Object.Destroy(tracerMaterial);
+                if (weapon.Shot != null) UnityEngine.Object.Destroy(weapon.Shot);
+            if (tracer != null) UnityEngine.Object.Destroy(tracer.gameObject);
+            if (mount != null) UnityEngine.Object.Destroy(mount.gameObject);
+            if (flash != null) UnityEngine.Object.Destroy(flash.gameObject);
+            if (muzzleLight != null) UnityEngine.Object.Destroy(muzzleLight.gameObject);
+            if (tracerMaterial != null) UnityEngine.Object.Destroy(tracerMaterial);
         }
 
         internal static AudioClip MakeShot(string name, int index)

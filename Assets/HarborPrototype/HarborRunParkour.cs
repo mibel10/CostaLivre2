@@ -59,6 +59,7 @@ namespace CostaLivre
             if (soloParkourCity < 0)
                 return;
 
+            if (soloParkourCity < 0 || soloParkourCity >= CostaParkourCourses.All.Length) return;
             CostaParkourCourses.Course course = CostaParkourCourses.All[soloParkourCity];
             float elapsed = Time.time - soloParkourStarted;
             Vector3 point = player.transform.position;

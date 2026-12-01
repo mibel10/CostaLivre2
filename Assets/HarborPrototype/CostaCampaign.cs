@@ -147,7 +147,7 @@ namespace CostaLivre
                 return false;
             if (node.objective != "loot")
                 return true;
-            if (bag == null || bag.Count <= 0)
+            if (bag == null || bag.Count <= 0 || bag.Amounts == null)
                 return false;
             return node.loot < 0 || node.loot < bag.Amounts.Length && bag.Amounts[node.loot] > 0;
         }

@@ -162,7 +162,7 @@ namespace CostaLivre
                 if (time < clips[i + 1].start || time > clips[i + 1].end)
                     continue;
                 var shot = sequence.shots[i];
-                float t = Mathf.SmoothStep(0, 1, (time - (float)clips[i + 1].start) / shot.seconds);
+                float t = shot.seconds > 0 ? Mathf.SmoothStep(0, 1, (time - (float)clips[i + 1].start) / shot.seconds) : 0f;
                 Vector3 focus = World(shot.lookAt);
                 Vector3 eye = World(Vector3.Lerp(shot.start, shot.finish, t));
                 Vector3 direction = eye - focus;

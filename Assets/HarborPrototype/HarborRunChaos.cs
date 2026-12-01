@@ -39,6 +39,7 @@ namespace CostaLivre
                 return;
             }
             var state = session.Chaos;
+            if (state == null || chaosFlag == null) return;
             Vector3 position = state.flagPoint + Vector3.up * (state.flagOwner == 0 ? 0 : .95f);
             float blend = displayedFlagOwner != state.flagOwner || (chaosFlag.position - position).sqrMagnitude > 36f
                 ? 1f : 1f - Mathf.Exp(-Time.unscaledDeltaTime * 21f);
@@ -143,8 +144,9 @@ namespace CostaLivre
             if (next != shownChaosGate)
             {
                 shownChaosGate = next;
-                for (int i = 0; i < chaosGates.Length; i++)
-                    chaosGates[i].SetActive(i == next);
+                if (chaosGates != null)
+                    for (int i = 0; i < chaosGates.Length; i++)
+                        chaosGates[i].SetActive(i == next);
             }
             if (car == null)
             {
@@ -276,6 +278,7 @@ namespace CostaLivre
                 {
                     if (entry.id != avatar.id)
                         continue;
+                    if (avatar.vehicle < 0 || avatar.vehicle >= cars.Length || cars[avatar.vehicle] == null) continue;
                     Vector3 point = followCamera.WorldToScreenPoint(cars[avatar.vehicle].Root.position + Vector3.up * 2.25f);
                     if (point.z > 0 && point.x > 0 && point.x < Screen.width && point.y > 0 && point.y < Screen.height)
                     {

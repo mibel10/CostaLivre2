@@ -45,7 +45,7 @@ namespace CostaLivre
         {
             yield return null;
             CostaCampaign campaign = CostaCampaign.Load();
-            Require(campaign != null && campaign.Current(null).id == "intro", "authored campaign startup");
+            Require(campaign != null && campaign.Current(null).id == "m1_carga", "authored campaign startup");
             string ledgerFile = Path.Combine(Path.GetTempPath(), $"costa-polish-{Guid.NewGuid():N}.json");
             try
             {
@@ -55,9 +55,9 @@ namespace CostaLivre
                 Require(account.cash == 4500 && account.checkpoint == null, "version 1 save without checkpoint");
                 CostaCampaign.TryPoint("press", out Vector3 press);
                 CostaCampaign.TryPoint("workshop", out Vector3 workshop);
-                Require(!campaign.TryAdvance(ledger, account, 1, "intro", 1, workshop, false, null), "branch position validation");
-                var checkpoint = new CostaCheckpoint { node = "intro", health = 81, position = press, stamina = 3, atObjective = true };
-                Require(campaign.TryAdvance(ledger, account, 1, "intro", 1, press, false, null, snapshot: checkpoint)
+                Require(!campaign.TryAdvance(ledger, account, 1, "m1_carga", 1, workshop, false, null), "branch position validation");
+                var checkpoint = new CostaCheckpoint { node = "m1_carga", health = 81, position = press, stamina = 3, atObjective = true };
+                Require(campaign.TryAdvance(ledger, account, 1, "m1_carga", 1, press, false, null, snapshot: checkpoint)
                     && account.campaign.node == "rui" && account.checkpoint.node == "rui" && !account.checkpoint.atObjective,
                     "atomic branch and checkpoint");
                 Require(campaign.TryAdvance(ledger, account, 2, "rui", 2, workshop, false, null)
@@ -198,7 +198,7 @@ namespace CostaLivre
                 yield return null;
             }
             Require(guest.Local.playing, "host accepted guest deployment");
-            guest.CampaignRequest("intro", 0);
+            guest.CampaignRequest("m1_carga", 0);
             expires = Time.realtimeSinceStartupAsDouble + 5;
             while (guest.CurrentNotice.Length == 0 && Time.realtimeSinceStartupAsDouble < expires)
             {

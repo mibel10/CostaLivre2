@@ -65,7 +65,7 @@ namespace CostaLivre
 
         private void UpdateNetworkFootball(Vector2 move, bool sprinting, CostaFootballMatch.Action actions)
         {
-            football.PresentNetwork(session.Football, Time.unscaledDeltaTime);
+            if (football != null) football.PresentNetwork(session.Football, Time.unscaledDeltaTime);
             if (leavingFootball || football.Finished)
                 return;
 

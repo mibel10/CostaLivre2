@@ -29,6 +29,7 @@ namespace CostaLivre
             {
                 bool atCheckpoint = CanOpenCampaign();
                 var options = node.choices;
+                if (options == null) return;
                 for (int i = 0; i < options.Length; i++)
                 {
                     GUI.enabled = atCheckpoint && CostaCampaign.Available(options[i], progress);

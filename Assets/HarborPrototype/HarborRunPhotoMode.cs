@@ -135,7 +135,7 @@ namespace CostaLivre
             Vector3 angles = view.eulerAngles;
             photoYaw = angles.y;
             photoPitch = Mathf.Clamp(Mathf.DeltaAngle(0f, angles.x), -85f, 85f);
-            photoPivot = playerBody.Head.position;
+            photoPivot = (playerBody != null && playerBody.Head != null) ? playerBody.Head.position : Vector3.zero;
             photoSpeed = 5f;
             photoAperture = 4f;
             ClearFootInput();

@@ -213,10 +213,15 @@ namespace CostaLivre
             }
 
             float dt = Mathf.Min(Time.deltaTime, 0.10f);
+            aimBlend = Mathf.MoveTowards(aimBlend, 0f, dt * 6.8f);
             if (snap)
             {
                 aimBlend = crouchDrop = lateralLean = pitchLean = 0;
                 footBlend[0] = footBlend[1] = 0;
+                footHeightCorrection[0] = footHeightCorrection[1] = 0f;
+                footNormal[0] = footNormal[1] = Vector3.up;
+                turnLean = 0;
+                accessoryPitch = accessoryRoll = accessPitchVelocity = accessRollVelocity = 0;
                 ClearFootContacts();
             }
             blend = Mathf.MoveTowards(blend, 1, dt / Mathf.Max(blendDuration, 0.01f));
@@ -608,7 +613,10 @@ namespace CostaLivre
 
         internal void PoseSlide(float progress)
         {
-            Animate(Motion.Idle, progress: 0f);
+            if (activeMotion != Motion.Idle)
+                Animate(Motion.Idle, progress: 0f);
+            else
+                Animate(Motion.Idle);
             float settle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.68f, 1f, progress));
             mesh.transform.localPosition = Vector3.down * Mathf.Lerp(.55f, .38f, settle);
             Chest.rotation = Quaternion.AngleAxis(Mathf.Lerp(-25f, 6f, settle), Root.right) * Chest.rotation;
@@ -622,7 +630,10 @@ namespace CostaLivre
 
         internal void Sit()
         {
-            Animate(Motion.Idle, progress: 0, snap: true);
+            if (activeMotion != Motion.Idle || blend < 1f)
+                Animate(Motion.Idle, progress: 0, snap: true);
+            else
+                Animate(Motion.Idle);
             mesh.transform.localPosition = Vector3.down * .53f;
             AlignLimb(rightThigh, rightCalf, rightFoot, Root.TransformPoint(new(.19f,.06f,.43f)), Root.forward);
             AlignLimb(leftThigh, leftCalf, leftFoot, Root.TransformPoint(new(-.19f,.06f,.43f)), Root.forward);
@@ -632,7 +643,10 @@ namespace CostaLivre
 
         internal void Ride()
         {
-            Animate(Motion.Idle, progress: 0, snap: true);
+            if (activeMotion != Motion.Idle || blend < 1f)
+                Animate(Motion.Idle, progress: 0, snap: true);
+            else
+                Animate(Motion.Idle);
             AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(new Vector3(0.29f, 1.17f, 0.47f)), Root.right);
             AlignArm(leftShoulder, leftElbow, leftHand, Root.TransformPoint(new Vector3(-0.29f, 1.17f, 0.47f)), -Root.right);
             AlignLimb(rightThigh, rightCalf, rightFoot, Root.TransformPoint(new Vector3(0.26f, 0.41f, 0.04f)), Root.forward);
@@ -647,7 +661,10 @@ namespace CostaLivre
                 return;
             }
 
-            Animate(Motion.Idle, progress: 0);
+            if (activeMotion != Motion.Idle)
+                Animate(Motion.Idle, progress: 0f);
+            else
+                Animate(Motion.Idle);
             float reach = entering ? Ease((progress - 0.26f) / 0.12f) * (1 - Ease((progress - 0.56f) / 0.16f))
                 : 1 - Ease((progress - 0.31f) / 0.42f);
             float knock = entering && !bike ? Pulse(progress, 0.29f, 0.43f) : 0;

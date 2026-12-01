@@ -1,5 +1,6 @@
 using System.IO;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using Unity.AI.Navigation;

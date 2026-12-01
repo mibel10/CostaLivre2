@@ -1,5 +1,6 @@
 using System.IO;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using Unity.AI.Navigation;
@@ -201,7 +202,7 @@ namespace CostaLivre.Scenarios.Editor
             for (int r=0;r<6;r++)
                 for (int c=0;c<12;c++)
                     ScenarioBuilder.Box("Slot_"+r+"_"+c, new Vector3(-60+c*11f,0.02f,-120+r*12f), new Vector3(2.2f,0.02f,4.5f), M("M_Line",Color.white), root.transform, false);
-            var rv = root.AddComponent<AudioReverbZone>(); rv.reverbPreset = AudioReverbPreset.Stadium; rv.minDistance=10; rv.maxDistance=80;
+            var rv = root.AddComponent<AudioReverbZone>(); rv.reverbPreset = AudioReverbPreset.Arena; rv.minDistance=10; rv.maxDistance=80;
             Finish(folder, root, "ID37_EstadioFutebol");
         }
 
@@ -670,7 +671,7 @@ namespace CostaLivre.Scenarios.Editor
                 ScenarioBuilder.Box("Cam_"+c, new Vector3(-18+c*12f,3.8f,14), new Vector3(0.3f,0.3f,0.5f), metal, root.transform, false);
             // entrance
             ScenarioBuilder.Box("Entrance", new Vector3(0,1.5f,15), new Vector3(6,3,0.2f), glass, root.transform, false);
-            var rv = root.AddComponent<AudioReverbZone>(); rv.reverbPreset = AudioReverbPreset.Supermarket; rv.minDistance=5; rv.maxDistance=30;
+            var rv = root.AddComponent<AudioReverbZone>(); rv.reverbPreset = AudioReverbPreset.Room; rv.minDistance=5; rv.maxDistance=30;
             Finish(folder, root, "ID256_Supermercado");
         }
 

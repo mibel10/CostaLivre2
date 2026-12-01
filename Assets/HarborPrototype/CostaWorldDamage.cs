@@ -139,6 +139,8 @@ namespace CostaLivre
     /// </summary>
     internal sealed class CostaKnockdownProp : MonoBehaviour
     {
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
         private Collider propCollider;
         private Vector3 restLocalPos;
         private Quaternion restLocalRot;
@@ -146,6 +148,7 @@ namespace CostaLivre
         private Rigidbody rb;
         private Renderer[] renderers;
         private Color[] originalColors;
+        private MaterialPropertyBlock mpb;
         private float settleAt;
         private float respawnAt;
         private Camera cachedCamera;
@@ -163,8 +166,12 @@ namespace CostaLivre
             prop.originalLayer = collider.gameObject.layer;
             prop.renderers = propRoot.GetComponentsInChildren<Renderer>();
             prop.originalColors = new Color[prop.renderers.Length];
+            prop.mpb = new MaterialPropertyBlock();
             for (int i = 0; i < prop.renderers.Length; i++)
-                prop.originalColors[i] = prop.renderers[i].material.color;
+            {
+                Renderer r = prop.renderers[i];
+                prop.originalColors[i] = r != null && r.sharedMaterial != null ? r.sharedMaterial.color : Color.white;
+            }
         }
 
         internal void KnockDown(Vector3 carVelocity, Vector3 hitPoint)
@@ -206,8 +213,16 @@ namespace CostaLivre
             {
                 float fade = Mathf.Clamp01((respawnAt - Time.time) / 3f);
                 for (int i = 0; i < renderers.Length; i++)
-                    if (renderers[i] != null)
-                        renderers[i].material.color = new Color(originalColors[i].r, originalColors[i].g, originalColors[i].b, originalColors[i].a * fade);
+                {
+                    Renderer r = renderers[i];
+                    if (r == null) continue;
+                    Color c = originalColors[i];
+                    c.a *= fade;
+                    r.GetPropertyBlock(mpb);
+                    mpb.SetColor(BaseColorId, c);
+                    mpb.SetColor(ColorId, c);
+                    r.SetPropertyBlock(mpb);
+                }
             }
             if (Time.time >= respawnAt)
             {
@@ -233,8 +248,14 @@ namespace CostaLivre
             transform.localPosition = restLocalPos;
             transform.localRotation = restLocalRot;
             for (int i = 0; i < renderers.Length; i++)
-                if (renderers[i] != null)
-                    renderers[i].material.color = originalColors[i];
+            {
+                Renderer r = renderers[i];
+                if (r == null) continue;
+                r.GetPropertyBlock(mpb);
+                mpb.SetColor(BaseColorId, originalColors[i]);
+                mpb.SetColor(ColorId, originalColors[i]);
+                r.SetPropertyBlock(mpb);
+            }
             if (propCollider != null)
             {
                 propCollider.gameObject.layer = originalLayer;

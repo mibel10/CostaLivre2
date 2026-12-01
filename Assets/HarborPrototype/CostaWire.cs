@@ -25,6 +25,7 @@ namespace CostaLivre
         private int outCount;
         private byte[] latestState;
         private int closed;
+        private int dropWarnTick;
 
         internal bool Closed => Volatile.Read(ref closed) != 0;
 
@@ -71,15 +72,24 @@ namespace CostaLivre
             return true;
         }
 
-        internal void Send(string text)
+        internal void Send(string text, bool critical = true)
         {
             if (Closed)
                 return;
 
             int length = Encoding.UTF8.GetByteCount(text);
-            if (length > Limit || Interlocked.Increment(ref outCount) > 96)
+            if (length > Limit)
             {
-                Dispose();
+                if (critical) Dispose();
+                else WarnDrop("length");
+                return;
+            }
+
+            if (Interlocked.Increment(ref outCount) > 96)
+            {
+                Interlocked.Decrement(ref outCount);
+                if (critical) Dispose();
+                else WarnDrop("queue");
                 return;
             }
 
@@ -88,14 +98,15 @@ namespace CostaLivre
                 pending.Release();
         }
 
-        internal void SendState(byte[] shared, string personal)
+        internal void SendState(byte[] shared, string personal, bool critical = true)
         {
             int length = shared.Length - 1 + Encoding.UTF8.GetByteCount(personal);
             if (Closed)
                 return;
             if (length > Limit)
             {
-                Dispose();
+                if (critical) Dispose();
+                else WarnDrop("state-length");
                 return;
             }
 
@@ -250,6 +261,16 @@ namespace CostaLivre
             {
                 Dispose();
             }
+        }
+
+        private void WarnDrop(string reason)
+        {
+            int tick = Environment.TickCount;
+            int prev = Volatile.Read(ref dropWarnTick);
+            if (tick - prev < 5000)
+                return;
+            if (Interlocked.CompareExchange(ref dropWarnTick, tick, prev) == prev)
+                UnityEngine.Debug.LogWarning($"[CostaWire] Dropped non-critical message ({reason}).");
         }
 
         public void Dispose()

@@ -185,6 +185,30 @@ namespace CostaLivre
 
         private void ResetChaos()
         {
+            foreach (Peer peer in peers)
+            {
+                if (peer.ChaosCar >= 0)
+                {
+                    ReleaseVehicle(peer);
+                    int index = peer.ChaosCar;
+                    if (index >= 0 && index < hostCars.Length)
+                        ResetChaosCar(index, sceneVehicles[index].Home, initialHomes[index]);
+                    peer.ChaosCar = -1;
+                }
+                peer.ChaosVote = CostaChaosRule.None;
+                peer.ChaosEntered = false;
+                peer.ChaosCompeting = false;
+                peer.ChaosPedals = 0;
+                peer.ChaosTeamSlot = 0;
+                peer.ChaosDriveAt = float.NegativeInfinity;
+                peer.ChaosDrive = Vector2.zero;
+                peer.ChaosPush = Vector3.zero;
+                peer.ChaosScore.id = 0;
+                peer.ChaosScore.progress = peer.ChaosScore.place = 0;
+                peer.ChaosScore.team = 0;
+                peer.ChaosScore.name = null;
+                peer.ChaosScore.eliminated = false;
+            }
             hostChaos = receivedChaos = null;
             chaosVoteUntil = 0;
             chaosPhaseUntil = 0;

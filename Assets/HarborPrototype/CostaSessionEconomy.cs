@@ -36,6 +36,7 @@ namespace CostaLivre
 
         private CostaLedger ledger;
         private int nextTransaction;
+        private readonly System.Collections.Generic.Dictionary<int, float> nextGarageSummon = new();
         internal int BankPersonal { get; private set; }
         internal int BankBusiness { get; private set; }
         internal int OwnedVehicles { get; private set; }
@@ -44,7 +45,7 @@ namespace CostaLivre
         internal void BankRequest(CostaLedger.Operation op, int amount, int recipient)
         {
             Send(new Frame { type = "bank", index = (int)op, amount = amount, id = recipient,
-                transaction = ++nextTransaction });
+                transaction = NextTransaction() });
         }
 
         internal bool TryBankRecipient(int index,out RosterEntry result,out int count)
@@ -85,7 +86,7 @@ namespace CostaLivre
         internal CostaCampaign.Progress Narrative { get; private set; }
 
         internal void CampaignRequest(string checkpoint,int choice) =>
-            Send(new Frame { type = "campaign", name = checkpoint, index = choice, transaction = ++nextTransaction });
+            Send(new Frame { type = "campaign", name = checkpoint, index = choice, transaction = NextTransaction() });
 
         private void ReceiveCampaign(Peer peer,Frame msg)
         {
@@ -104,7 +105,7 @@ namespace CostaLivre
 
         internal void WorkshopRequest(int vehicle,CostaBuildTuning.Part part,int value,bool bank) =>
             Send(new Frame { type = "workshop", id = vehicle, index = (int)part, option = value, amount = bank ? 1 : 0,
-                transaction = ++nextTransaction });
+                transaction = NextTransaction() });
 
         private void ReceiveWorkshop(Peer peer,Frame msg)
         {
@@ -154,7 +155,8 @@ namespace CostaLivre
             }
         }
 
-        private bool Reward(Peer peer, int amount) => amount > 0 && ledger.Apply(peer.Account,CostaLedger.Operation.Reward,amount);
+        private bool Reward(Peer peer, int amount) =>
+            amount > 0 && peer?.Account != null && ledger != null && ledger.Apply(peer.Account, CostaLedger.Operation.Reward, amount);
 
         private void StartSideJob(Peer peer)
         {
@@ -169,7 +171,8 @@ namespace CostaLivre
         {
             foreach (Peer peer in peers)
             {
-                if (!peer.Ready || peer.SideJob?.Active != true || peer.Football != null)
+                if (peer?.Account == null || !peer.Ready || peer.Pose == null || !peer.Pose.playing
+                    || peer.SideJob?.Active != true || peer.Football != null)
                     continue;
                 var (point, inCar, taxiDriver, speed) = SideJobPosition(peer);
                 var (notice, pay) = peer.SideJob.Update(elapsed, point, inCar, taxiDriver, speed, ledger, peer.Account);
@@ -201,13 +204,13 @@ namespace CostaLivre
         private bool Purchase(Peer peer,int amount,int weapon) => ledger.Apply(peer.Account,CostaLedger.Operation.Purchase,amount,weapon:weapon);
 
         internal void DealerRequest(int vehicleIndex, bool bank) =>
-            Send(new Frame { type = "dealer", id = vehicleIndex, amount = bank ? 1 : 0, transaction = ++nextTransaction });
+            Send(new Frame { type = "dealer", id = vehicleIndex, amount = bank ? 1 : 0, transaction = NextTransaction() });
 
         internal void GarageSummonRequest(int vehicleIndex) =>
-            Send(new Frame { type = "garage", id = vehicleIndex, transaction = ++nextTransaction });
+            Send(new Frame { type = "garage", id = vehicleIndex, transaction = NextTransaction() });
 
         internal void CollectVaultRequest() =>
-            Send(new Frame { type = "vault", transaction = ++nextTransaction });
+            Send(new Frame { type = "vault", transaction = NextTransaction() });
 
         private void ReceiveDealer(Peer peer, Frame msg)
         {
@@ -223,11 +226,24 @@ namespace CostaLivre
 
         private void ReceiveGarageSummon(Peer peer, Frame msg)
         {
-            if (peer.Account == null || peer.Pose == null) return;
+            if (peer?.Account == null || peer.Pose == null) return;
             int idx = msg.id;
-            if (peer.Pose.vehicle >= 0 || idx < 0 || idx >= hostCars.Length
+            if (msg.transaction <= 0 || peer.Pose.vehicle >= 0 || idx < 0 || idx >= hostCars.Length
                 || (peer.Account.ownedVehicles & (1 << idx)) == 0
-                || hostCars[idx] == null || hostCars[idx].driver != 0)
+                || hostCars[idx] == null || hostCars[idx].driver != 0 || sceneVehicles == null || idx >= sceneVehicles.Length
+                || sceneVehicles[idx] == null)
+            {
+                SetNotice(peer, 37);
+                return;
+            }
+            if (!AtBank(peer.Pose.pos) && !CostaDealership.AtGarage(peer.Pose.pos, null, true))
+            {
+                SetNotice(peer, 37);
+                return;
+            }
+            float now = Time.time;
+            int summonKey = peer.Pose?.id ?? 0;
+            if (summonKey != 0 && nextGarageSummon.TryGetValue(summonKey, out float next) && now < next)
             {
                 SetNotice(peer, 37);
                 return;
@@ -245,17 +261,26 @@ namespace CostaLivre
             sceneVehicles[idx].ApplyBuild(hostCars[idx].tune);
             if (sceneVehicles[idx].SetAuthoritativePose(spot, heading))
                 Physics.SyncTransforms();
+            if (summonKey != 0)
+                nextGarageSummon[summonKey] = now + 8f;
             SetNotice(peer, 36);
         }
 
         private void ReceiveCollectVault(Peer peer, Frame msg)
         {
-            if (peer.Account == null || peer.Pose == null) return;
+            if (peer?.Account == null || peer.Pose == null) return;
             if (peer.Pose.vehicle >= 0 || msg.transaction <= 0
                 || (!AtBank(peer.Pose.pos) && !CostaDealership.AtGarage(peer.Pose.pos, null, true)))
                 return;
             bool ok = ledger.CollectTerritoryVault(peer.Account, msg.transaction, out _);
             SetNotice(peer, ok ? 36 : 37);
+        }
+
+        private int NextTransaction()
+        {
+            if (nextTransaction >= int.MaxValue)
+                nextTransaction = 0;
+            return ++nextTransaction;
         }
     }
 }

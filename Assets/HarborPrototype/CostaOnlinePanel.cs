@@ -14,6 +14,7 @@ namespace CostaLivre
             string relay, string roomName, bool publicRoom, string password, CostaChaosMode chaosMode);
 
         private CostaSession session;
+        private CostaVivoxVoice vivox;
         private readonly ConnectHandler connect;
         private readonly CostaRoomBrowser browser = new();
         private readonly List<CostaRoomBrowser.RoomEntry> discovered = new();
@@ -84,6 +85,7 @@ namespace CostaLivre
         }
 
         internal void AttachSession(CostaSession readySession) => session = readySession;
+        internal void AttachVivox(CostaVivoxVoice voice) => vivox = voice;
         internal void Release() => browser.Dispose();
 
         internal void Draw(float x, float y, float height, Action play)
@@ -100,7 +102,9 @@ namespace CostaLivre
             Fill(new Rect(x - 9, y, 424, 3), Turquoise);
             Label(new Rect(x + 8, y + 4, 395, 42), "Multiplayer", title, Text);
             float row = y + 50;
-            if (session?.Online == true)
+            bool online = session?.Online == true;
+            bool connecting = session?.Connecting == true;
+            if (online)
             {
                 joiningListedRoom = null;
                 pendingLockedRoom = null;
@@ -111,18 +115,33 @@ namespace CostaLivre
                 }
             }
             else
-                socialOpen = false;
-            if (session?.Online != true && joiningListedRoom != null && session?.PasswordRejected == true)
             {
-                pendingLockedRoom = joiningListedRoom;
-                joinPassword = "";
-                tab = LobbyTab.Matches;
-                joiningListedRoom = null;
+                socialOpen = false;
+                if (session?.PasswordRejected == true)
+                {
+                    if (joiningListedRoom != null)
+                    {
+                        pendingLockedRoom = joiningListedRoom;
+                        joinPassword = "";
+                        tab = LobbyTab.Matches;
+                        joiningListedRoom = null;
+                    }
+                    else if (tab != LobbyTab.Manual || inputError != (session?.Status ?? ""))
+                    {
+                        tab = LobbyTab.Manual;
+                        inputError = session?.Status ?? inputError;
+                    }
+                }
+                else if (!connecting && joiningListedRoom != null
+                    && !string.IsNullOrEmpty(session?.Status)
+                    && session.Status != L("Connecting…", "Conectando…"))
+                {
+                    joiningListedRoom = null;
+                }
             }
 
-            if (session?.Online != true)
+            if (!online)
             {
-                bool connecting = session?.Connecting == true;
                 if (!hasChosenName && !connecting)
                 {
                     DrawNameSetup(x, row, y + panelHeight - 40);
@@ -233,22 +252,33 @@ namespace CostaLivre
                 session.Leave();
                 return;
             }
+            float voiceY = row + 134;
             if (session.NetworkRoundTrip > 0 && session.Chaos == null)
             {
                 int rttKey = Mathf.RoundToInt(session.NetworkRoundTrip * 10f);
                 float kib = session.NetworkBytesPerSecond / 1024f;
                 int kibKey = Mathf.RoundToInt(kib * 10f);
                 int ent = session.NetworkEntities;
-                bool pt = Portuguese;
-                if (rttKey != lobbyRttKey || kibKey != lobbyRttKibKey || ent != lobbyRttEntities || pt != lobbyRttPortuguese)
+                bool ptRtt = Portuguese;
+                if (rttKey != lobbyRttKey || kibKey != lobbyRttKibKey || ent != lobbyRttEntities || ptRtt != lobbyRttPortuguese)
                 {
                     lobbyRttKey = rttKey;
                     lobbyRttKibKey = kibKey;
                     lobbyRttEntities = ent;
-                    lobbyRttPortuguese = pt;
+                    lobbyRttPortuguese = ptRtt;
                     lobbyRttText = $"RTT {session.NetworkRoundTrip:0} ms · {kib:0.0} KiB/s · {ent} {L("entities", "entidades")}";
                 }
                 Label(new Rect(x + 8, row + 134, 386, 21), lobbyRttText, labels, Gold);
+                voiceY = row + 156;
+            }
+            if (vivox != null && session.Chaos == null)
+            {
+                string vStatus = vivox.Status;
+                Label(new Rect(x + 8, voiceY, 220, 20), vStatus, labels, vivox.IsInChannel ? Turquoise : Muted);
+                if (Button(new Rect(x + 232, voiceY - 2, 80, 24), vivox.InputMuted ? L("Unmute", "Ativar mic") : L("Mute", "Mutar mic"), true))
+                    vivox.ToggleMicMute();
+                if (Button(new Rect(x + 318, voiceY - 2, 80, 24), vivox.OutputMuted ? L("Unmute out", "Ativar som") : L("Mute out", "Mutar som"), true))
+                    vivox.ToggleOutputMute();
             }
             if (session.RoomCode.Length > 0)
             {
@@ -701,7 +731,9 @@ namespace CostaLivre
                         inputError = "";
                     }
                 }
-                if (Button(new Rect(x + 8, y + 114, 390, 36),
+                Label(new Rect(x + 8, y + 106, 220, 20), L("PASSWORD (OPTIONAL)", "SENHA (OPCIONAL)"), labels, Muted);
+                joinPassword = Input(new Rect(x + 8, y + 128, 390, 32), joinPassword, 16, 7, TouchScreenKeyboardType.Default);
+                if (Button(new Rect(x + 8, y + 168, 390, 36),
                     showServer ? L("Save server", "Salvar servidor") : L("Join by code", "Entrar por código"), !connecting))
                 {
                     if (showServer) SaveServer();
@@ -714,7 +746,9 @@ namespace CostaLivre
                 Label(new Rect(x + 306, y + 38, 86, 20), L("PORT", "PORTA"), labels, Muted);
                 ip = Input(new Rect(x + 8, y + 62, 286, 34), ip, 15, 2, TouchScreenKeyboardType.NumbersAndPunctuation);
                 port = Input(new Rect(x + 306, y + 62, 92, 34), port, 5, 3, TouchScreenKeyboardType.NumberPad);
-                if (Button(new Rect(x + 8, y + 110, 390, 36), L("Join by IP", "Entrar por IP"), !connecting))
+                Label(new Rect(x + 8, y + 102, 220, 20), L("PASSWORD (OPTIONAL)", "SENHA (OPCIONAL)"), labels, Muted);
+                joinPassword = Input(new Rect(x + 8, y + 124, 390, 32), joinPassword, 16, 7, TouchScreenKeyboardType.Default);
+                if (Button(new Rect(x + 8, y + 164, 390, 36), L("Join by IP", "Entrar por IP"), !connecting))
                     StartManualJoin();
             }
         }

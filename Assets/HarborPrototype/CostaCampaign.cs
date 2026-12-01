@@ -25,6 +25,7 @@ namespace CostaLivre
             public string node;
             public int flags;
             public int journalist, mechanic, inspector;
+            public int stage;
             public string[] decisions = Array.Empty<string>();
         }
 
@@ -70,6 +71,17 @@ namespace CostaLivre
             {
                 if (node == null || string.IsNullOrWhiteSpace(node.id) || !nodes.TryAdd(node.id, node))
                     throw new ArgumentException("Nó de campanha inválido ou duplicado.");
+                Stage[] stages = node.stages ?? Array.Empty<Stage>();
+                for (int i = 0; i < stages.Length; i++)
+                {
+                    Stage stage = stages[i];
+                    if (stage == null)
+                        throw new ArgumentException("Etapa de campanha inválida em " + node.id + ".");
+                    if (stage.targetCount < 0 || stage.wantedStars < 0 || !float.IsFinite(stage.timeLimit) || stage.timeLimit < 0f)
+                        throw new ArgumentException("Valores inválidos na etapa de campanha em " + node.id + ".");
+                }
+                if (node.ending != 0 && stages.Length > 0)
+                    throw new ArgumentException("Nó final não pode ter etapas: " + node.id + ".");
                 foreach (Choice choice in node.choices ?? Array.Empty<Choice>())
                     if (choice == null || string.IsNullOrWhiteSpace(choice.id) || !captions.TryAdd(choice.id, choice.Caption))
                         throw new ArgumentException("Escolha de campanha inválida ou duplicada.");
@@ -87,11 +99,12 @@ namespace CostaLivre
 
         private static Progress Branch(Progress old, Choice choice) => new()
         {
-            node = choice.next,
-            flags = (old?.flags ?? 0) | choice.earns,
-            journalist = (old?.journalist ?? 0) + choice.journalist,
-            mechanic = (old?.mechanic ?? 0) + choice.mechanic,
-            inspector = (old?.inspector ?? 0) + choice.inspector,
+            node = choice?.next,
+            flags = (old?.flags ?? 0) | (choice?.earns ?? 0),
+            journalist = (old?.journalist ?? 0) + (choice?.journalist ?? 0),
+            mechanic = (old?.mechanic ?? 0) + (choice?.mechanic ?? 0),
+            inspector = (old?.inspector ?? 0) + (choice?.inspector ?? 0),
+            stage = 0,
             decisions = old?.decisions ?? Array.Empty<string>()
         };
 
@@ -117,6 +130,8 @@ namespace CostaLivre
 
         internal static bool Available(Choice choice,Progress progress)
         {
+            if (choice == null)
+                return false;
             int flags = progress?.flags ?? 0;
             int trust = choice.contact switch
             {
@@ -130,20 +145,28 @@ namespace CostaLivre
 
         internal static string Dialogue(Node node, Progress progress)
         {
-            if (node.dialogue != null)
+            if (node?.dialogue != null)
+            {
+                int flags = progress?.flags ?? 0;
                 foreach (ConditionalDialogue dialogue in node.dialogue)
-                    if (dialogue != null && ((progress?.flags ?? 0) & dialogue.flags) == dialogue.flags)
+                    if (dialogue != null && (flags & dialogue.flags) == dialogue.flags)
                         return L(dialogue.en, dialogue.pt);
-            return node.Title;
+            }
+            return node?.Title ?? "";
         }
 
         internal bool Checkpoint(Progress progress,Vector3 position,bool driving,CostaBag bag,float vehicleSpeed = 0)
         {
             Node node = Current(progress);
-            if (node.ending != 0 || !TryPoint(node.anchor,out Vector3 point) ||
-                Mathf.Abs(position.y-point.y) > 1.2f || (position-point).sqrMagnitude > 4.2f*4.2f)
+            if (node == null || node.ending != 0 || string.IsNullOrEmpty(node.anchor)
+                || !TryPoint(node.anchor, out Vector3 point)
+                || !float.IsFinite(position.x) || !float.IsFinite(position.y) || !float.IsFinite(position.z)
+                || !float.IsFinite(vehicleSpeed) || vehicleSpeed < 0f)
                 return false;
-            if (node.objective == "vehicle" && (!driving || node.stoppedVehicle && vehicleSpeed > .8f) || node.objective != "vehicle" && driving)
+            if (Mathf.Abs(position.y - point.y) > 1.2f || (position - point).sqrMagnitude > 4.2f * 4.2f)
+                return false;
+            if (node.objective == "vehicle" && (!driving || node.stoppedVehicle && vehicleSpeed > .8f)
+                || node.objective != "vehicle" && driving)
                 return false;
             if (node.objective != "loot")
                 return true;
@@ -155,27 +178,38 @@ namespace CostaLivre
         internal bool TryAdvance(CostaLedger ledger,CostaLedger.Account account, int index, string checkpoint, int serial,
             Vector3 position,bool driving,CostaBag bag,float vehicleSpeed = 0, CostaCheckpoint snapshot = null)
         {
-            if (account == null)
+            if (ledger == null || account == null || string.IsNullOrEmpty(checkpoint) || serial < 0)
                 return false;
-            Node node = Current(account.campaign);
-            if (index < 0 || index >= (node.choices?.Length ?? 0) || checkpoint != node.id ||
-                !Checkpoint(account.campaign,position,driving,bag,vehicleSpeed) || !Available(node.choices[index],account.campaign))
+            Progress old = account.campaign ?? new Progress();
+            Node node = Current(old);
+            Choice[] choices = node?.choices;
+            if (node == null || node.ending != 0 || choices == null || index < 0 || index >= choices.Length
+                || !string.Equals(checkpoint, node.id, StringComparison.Ordinal))
                 return false;
-            Choice choice = node.choices[index];
-            Progress old = account.campaign ?? new();
-            string[] trail = old.decisions ?? Array.Empty<string>();
-            Array.Resize(ref trail,trail.Length+1);
-            trail[^1] = choice.id;
-            Progress progress = Branch(old,choice);
+            Choice choice = choices[index];
+            if (choice == null || string.IsNullOrWhiteSpace(choice.next) || !nodes.ContainsKey(choice.next))
+                return false;
+            if (!Checkpoint(old, position, driving, bag, vehicleSpeed) || !Available(choice, old))
+                return false;
+            if (snapshot != null && !snapshot.Valid(old.node ?? node.id))
+                return false;
+            string[] prior = old.decisions ?? Array.Empty<string>();
+            string[] trail = new string[prior.Length + 1];
+            Array.Copy(prior, 0, trail, 0, prior.Length);
+            trail[prior.Length] = choice.id;
+            Progress progress = Branch(old, choice);
             progress.decisions = trail;
+            if (progress.node == null || !nodes.ContainsKey(progress.node))
+                return false;
             if (snapshot != null)
             {
                 snapshot.node = progress.node;
                 snapshot.atObjective = choice.optional;
             }
             int bonus = choice.bonusFlags != 0 && (old.flags & choice.bonusFlags) == choice.bonusFlags
-                ? choice.bonusPay : 0;
-            return ledger.SaveCampaign(account,old.node,serial,progress,choice.pay + bonus,snapshot);
+                ? Math.Max(0, choice.bonusPay) : 0;
+            int reward = Math.Max(0, choice.pay) + bonus;
+            return ledger.SaveCampaign(account, old.node, serial, progress, reward, snapshot);
         }
 
 

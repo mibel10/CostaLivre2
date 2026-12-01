@@ -94,8 +94,8 @@ namespace CostaLivre
                     CostaWire local = await CostaWire.ConnectTcp(IPAddress.Loopback, localPort, token).ConfigureAwait(false);
                     Code = "CL2N-" + id;
                     // Transfer ownership of the reader to the room loop.
-                    _ = ReadPorts(reader);
-                    _ = Run();
+                    Observe(ReadPorts(reader), "ReadPorts(host)");
+                    Observe(Run(), "Run(host)");
                     return local;
                 }
 
@@ -105,7 +105,7 @@ namespace CostaLivre
                     token.ThrowIfCancellationRequested();
                 reader.Dispose();
                 Peer peer = AddPeer(port);
-                _ = Run();
+                Observe(Run(), "Run(client)");
                 return peer.Wire;
             }
         }
@@ -163,6 +163,11 @@ namespace CostaLivre
                 {
                     Dispose();
                 }
+                catch (Exception error)
+                {
+                    UnityEngine.Debug.LogWarning($"[CostaNorayRoom] ReadPorts failed: {error}");
+                    Dispose();
+                }
             }
         }
 
@@ -172,7 +177,8 @@ namespace CostaLivre
             var channel = new Kcp(0x434C324E, (bytes, length) => udp.Send(bytes, length, endpoint));
             channel.SetMtu(Mtu);
             channel.SetNoDelay(1, 20, 2, false);
-            channel.SetWindowSize(64, 64);
+            // Kcp clamps rcv_wnd to at least WND_RCV (128); keep send window modest for relay backpressure.
+            channel.SetWindowSize(64, (uint)Kcp.WND_RCV);
             var peer = new Peer { Channel = channel, Wire = new CostaWire(), LastPacket = clock.ElapsedMilliseconds };
             peers.Add(port, peer);
             return peer;
@@ -213,7 +219,7 @@ namespace CostaLivre
                     foreach (var entry in peers)
                     {
                         Peer peer = entry.Value;
-                        if (peer.Wire.Closed || now - peer.LastPacket > 12000 || peer.Channel.WaitSnd > 256)
+                        if (peer.Wire.Closed || peer.Channel.state < 0 || now - peer.LastPacket > 12000 || peer.Channel.WaitSnd > 256)
                         {
                             peer.Wire.Dispose();
                             expired.Add(entry.Key);
@@ -225,8 +231,22 @@ namespace CostaLivre
                             peer.NextHandshake = now + 125;
                         }
                         for (int i = 0; i < 8 && peer.Channel.WaitSnd < 64 && peer.Wire.TakeOutgoing(out byte[] frame); i++)
-                            if (peer.Channel.Send(frame, 0, frame.Length) < 0)
+                        {
+                            try
+                            {
+                                if (peer.Channel.Send(frame, 0, frame.Length) < 0)
+                                {
+                                    peer.Wire.Dispose();
+                                    break;
+                                }
+                            }
+                            catch (Exception error)
+                            {
+                                UnityEngine.Debug.LogWarning($"[CostaNorayRoom] Send failed for peer {entry.Key}: {error}");
                                 peer.Wire.Dispose();
+                                break;
+                            }
+                        }
                         peer.Channel.Update((uint)now);
                         while (peer.Channel.PeekSize() > 0)
                         {
@@ -248,21 +268,43 @@ namespace CostaLivre
             catch (Exception error) when (CostaWire.NetworkException(error))
             {
             }
+            catch (Exception error)
+            {
+                UnityEngine.Debug.LogWarning($"[CostaNorayRoom] Run failed: {error}");
+            }
             finally
             {
                 foreach (Peer peer in peers.Values)
                     peer.Wire.Dispose();
+                DisposeGuests();
                 Dispose();
             }
         }
 
         internal bool TryAccept(out CostaWire wire) => guests.TryDequeue(out wire);
+        private static void Observe(Task task, string label)
+        {
+            if (task == null)
+                return;
+            task.ContinueWith(t =>
+            {
+                Exception error = t.Exception?.GetBaseException() ?? t.Exception;
+                UnityEngine.Debug.LogWarning($"[CostaNorayRoom] {label}: {error}");
+            }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+        }
+
+        private void DisposeGuests()
+        {
+            while (guests.TryDequeue(out CostaWire wire))
+                wire?.Dispose();
+        }
 
         public void Dispose()
         {
             if (Interlocked.Exchange(ref disposed, 1) != 0)
                 return;
             Volatile.Write(ref ended, 1);
+            DisposeGuests();
             control.Dispose();
             udp.Dispose();
         }

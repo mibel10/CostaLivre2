@@ -81,7 +81,8 @@ namespace CostaLivre
 
         private void TickParkourRaces(float now)
         {
-            parkourRewards.RemoveWhere(item => ledger.GrantFashion(item.Account, CostaFashion.Source.Parkour, item.City));
+            parkourRewards.RemoveWhere(item => item.Account == null ||
+                ledger.GrantFashion(item.Account, CostaFashion.Source.Parkour, item.City));
             foreach (Peer peer in peers)
                 if (peer.Ready)
                     peer.Pose.parkourRace = 0;
@@ -166,7 +167,8 @@ namespace CostaLivre
             racer.Finish = Mathf.Max(0, Mathf.Lerp(sampleStart, now, entryFraction) - race.StartAt);
             race.Racers.Sort((a, b) => (a.Finish < 0 ? float.PositiveInfinity : a.Finish)
                 .CompareTo(b.Finish < 0 ? float.PositiveInfinity : b.Finish));
-            if (!ledger.GrantFashion(peer.Account, CostaFashion.Source.Parkour, city))
+            if (peer.Account != null &&
+                !ledger.GrantFashion(peer.Account, CostaFashion.Source.Parkour, city))
                 parkourRewards.Add((peer.Account, city));
         }
 
@@ -301,7 +303,8 @@ namespace CostaLivre
         {
             Array.Clear(parkourRaces, 0, parkourRaces.Length);
             if (ledger != null)
-                parkourRewards.RemoveWhere(item => ledger.GrantFashion(item.Account, CostaFashion.Source.Parkour, item.City));
+                parkourRewards.RemoveWhere(item => item.Account == null ||
+                    ledger.GrantFashion(item.Account, CostaFashion.Source.Parkour, item.City));
             parkourRewards.Clear();
             RooftopRace = null;
         }

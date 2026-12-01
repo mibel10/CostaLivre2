@@ -56,6 +56,11 @@ namespace CostaLivre
                 Mathf.Abs(request.direction.x) > 1.01f || Mathf.Abs(request.direction.y) > 1.01f ||
                 request.option is < 0 or > 3)
                 return;
+            if (hostCars[peer.ChaosCar].driver != peer.Pose.id)
+            {
+                LeaveChaosRound(peer, now);
+                return;
+            }
             peer.ChaosDrive = new Vector2(Mathf.Clamp(request.direction.x, -1, 1), Mathf.Clamp(request.direction.y, -1, 1));
             peer.ChaosPedals = (int)request.option;
             peer.ChaosDriveAt = now;
@@ -355,6 +360,11 @@ namespace CostaLivre
         {
             Peer carrier = hostChaos.flagOwner == 0 ? null :
                 peers.Find(peer => peer.ChaosCar >= 0 && peer.Pose.id == hostChaos.flagOwner);
+            if (carrier == null && hostChaos.flagOwner != 0)
+            {
+                DropChaosFlag(hostChaos.flagPoint, now);
+                nextFlagPickup = Mathf.Max(nextFlagPickup, now + .38f);
+            }
             if (carrier != null)
             {
                 Vector3 position = hostCars[carrier.ChaosCar].pos;
@@ -384,7 +394,7 @@ namespace CostaLivre
                         continue;
                     Vector3 position = hostCars[peer.ChaosCar].pos;
                     float reach = (position - hostChaos.flagPoint).sqrMagnitude;
-                    if (reach <= distance && position.y < 1.6f)
+                    if (reach < distance && position.y < 1.6f)
                     {
                         closest = peer;
                         distance = reach;
@@ -463,10 +473,18 @@ namespace CostaLivre
 
         private void LeaveChaosRound(Peer peer, float now)
         {
-            if (peer.ChaosCar >= 0 && hostChaos.flagOwner == peer.Pose.id)
+            if (hostChaos != null && peer.ChaosCar >= 0 && hostChaos.flagOwner == peer.Pose.id)
                 DropChaosFlag(hostCars[peer.ChaosCar].pos, now);
             peer.ChaosEntered = false;
             peer.ChaosCompeting = false;
+            peer.ChaosDrive = Vector2.zero;
+            peer.ChaosDriveAt = float.NegativeInfinity;
+            peer.ChaosPedals = 0;
+            peer.ChaosPush = Vector3.zero;
+            peer.ChaosTeamSlot = 0;
+            peer.ChaosScore.progress = peer.ChaosScore.place = 0;
+            peer.ChaosScore.eliminated = false;
+            peer.ChaosScore.team = 0;
             ReleaseChaosCar(peer);
         }
 

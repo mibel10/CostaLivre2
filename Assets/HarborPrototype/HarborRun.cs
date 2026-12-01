@@ -313,6 +313,8 @@ namespace CostaLivre
             harbor.Mirrors = new CostaMirrors(followCamera);
             atmosphere = new HarborWeather(transform);
             onlinePanel = new CostaOnlinePanel(Connect);
+            vivoxVoice = gameObject.AddComponent<CostaVivoxVoice>();
+            onlinePanel.AttachVivox(vivoxVoice);
             loadingScreen = new HarborLoadingScreen();
             score = new CostaScore(transform);
             StartCoroutine(score.Load());
@@ -1260,6 +1262,7 @@ namespace CostaLivre
                     deathScreen.Cancel();
             sideJobs?.Cancel();
                     wasOnline = false;
+                    vivoxVoice?.Leave();
                     for (int i=0;i<cars.Length;i++)
                     {
                         cars[i].Root.gameObject.SetActive(true);
@@ -1343,6 +1346,7 @@ namespace CostaLivre
                 arsenal.SetLoanerPistol(false);
 
                 wasOnline = true;
+                vivoxVoice?.Begin(session.Local?.name ?? PlayerPrefs.GetString("CostaMultiplayerName", "Player"), followCamera != null ? followCamera.transform : null);
                 vivoxVoice?.JoinProximity(session.RoomCode);
                 soloSeat = soloLift = -1;
                 jobs.SetOnlineDoors(true);

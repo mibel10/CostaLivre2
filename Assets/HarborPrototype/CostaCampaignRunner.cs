@@ -65,6 +65,17 @@ namespace CostaLivre
         internal bool Failed => failed;
         internal bool ReadyForChoice => Current == null || Current.ending != 0 ||
             (nodeId != null && nodeId == Current.id && complete);
+        internal int CompletedStages
+        {
+            get
+            {
+                CostaCampaign.Node node = Current;
+                int total = node?.stages?.Length ?? 0;
+                if (node == null || node.ending != 0 || total == 0)
+                    return total;
+                return complete ? total : Mathf.Clamp(stageIndex, 0, total);
+            }
+        }
 
         private CostaCampaign.Node Current => campaign?.Current(progress?.Invoke());
 
@@ -76,10 +87,11 @@ namespace CostaLivre
                 if (node == null || node.ending != 0 || !CostaCampaign.TryPoint(node.anchor, out Vector3 anchor))
                     return null;
                 CostaCampaign.Stage[] stages = node.stages;
-                if (stages != null && stageIndex < stages.Length &&
-                    stages[stageIndex].type == CostaCampaign.StageType.EscapePolice)
+                int idx = Mathf.Clamp(stageIndex, 0, (stages?.Length ?? 1) - 1);
+                if (stages != null && idx >= 0 && idx < stages.Length && stages[idx] != null &&
+                    stages[idx].type == CostaCampaign.StageType.EscapePolice)
                     return null;
-                if (stages != null && stageIndex < stages.Length && stages[stageIndex].type == CostaCampaign.StageType.CombatEliminate)
+                if (stages != null && idx >= 0 && idx < stages.Length && stages[idx] != null && stages[idx].type == CostaCampaign.StageType.CombatEliminate)
                 {
                     Vector3? closest = null;
                     float distance = float.PositiveInfinity;
@@ -112,24 +124,27 @@ namespace CostaLivre
                 if (node.ending != 0 || stages == null || stages.Length == 0)
                     return node.Title;
                 bool pt = CostaText.Portuguese;
-                if (cachedStatus != null && cachedStatusNode == (node.id?.GetHashCode() ?? 0)
-                    && cachedStatusStage == stageIndex && cachedStatusComplete == complete
+                int clampedStage = Mathf.Clamp(stageIndex, 0, stages.Length - 1);
+            CostaCampaign.Stage currentStage = stages[clampedStage];
+            if (cachedStatus != null && cachedStatusNode == (node.id?.GetHashCode() ?? 0)
+                    && cachedStatusStage == clampedStage && cachedStatusComplete == complete
                     && cachedStatusPortuguese == pt
-                    && (stages[stageIndex].type != CostaCampaign.StageType.CombatEliminate || cachedStatusKills == kills))
+                    && (currentStage?.type != CostaCampaign.StageType.CombatEliminate || cachedStatusKills == kills))
                     return cachedStatus;
-                string result;
-                if (complete)
-                    result = L("Mission complete · return to the marker", "Missão concluída · volte ao marcador");
-                else
-                {
-                    CostaCampaign.Stage stage = stages[Mathf.Clamp(stageIndex, 0, stages.Length - 1)];
-                    result = stage.type == CostaCampaign.StageType.CombatEliminate
-                        ? $"{stage.Title} · {Mathf.Min(kills, stage.targetCount)}/{stage.targetCount}"
-                        : stage.Title;
-                }
+            string result;
+            if (complete)
+                result = L("Mission complete · return to the marker", "Missão concluída · volte ao marcador");
+            else if (currentStage == null)
+                result = node.Title;
+            else
+            {
+                result = currentStage.type == CostaCampaign.StageType.CombatEliminate
+                    ? $"{currentStage.Title} · {Mathf.Min(Mathf.Max(0, kills), Mathf.Max(1, currentStage.targetCount))}/{Mathf.Max(1, currentStage.targetCount)}"
+                    : currentStage.Title;
+            }
                 cachedStatus = result;
                 cachedStatusNode = node.id?.GetHashCode() ?? 0;
-                cachedStatusStage = stageIndex;
+                cachedStatusStage = clampedStage;
                 cachedStatusKills = kills;
                 cachedStatusComplete = complete;
                 cachedStatusPortuguese = pt;
@@ -143,10 +158,11 @@ namespace CostaLivre
             if (node == null || node.ending != 0 || failed || complete || !CostaCampaign.TryPoint(node.anchor, out Vector3 anchor))
                 return "";
             CostaCampaign.Stage[] stages = node.stages;
-            if (stages == null || stageIndex >= stages.Length)
+            int idx = Mathf.Clamp(stageIndex, 0, (stages?.Length ?? 1) - 1);
+            if (stages == null || idx < 0 || idx >= stages.Length)
                 return "";
-            CostaCampaign.Stage stage = stages[stageIndex];
-            if (!CostaJobs.Near(player, anchor, 4.5f))
+            CostaCampaign.Stage stage = stages[idx];
+            if (stage == null || !CostaJobs.Near(player, anchor, 4.5f))
                 return "";
             return stage.type switch
             {
@@ -195,19 +211,34 @@ namespace CostaLivre
             if (failed || complete || node.ending != 0)
                 return false;
             CostaCampaign.Stage[] stages = node.stages;
-            if (stages == null || stageIndex >= stages.Length)
+            if (stages == null || stages.Length == 0)
             {
                 complete = true;
+                ClearScene();
+                return false;
+            }
+            stageIndex = Mathf.Clamp(stageIndex, 0, stages.Length);
+            if (stageIndex >= stages.Length)
+            {
+                complete = true;
+                ClearScene();
                 return false;
             }
             if (!CostaCampaign.TryPoint(node.anchor, out Vector3 anchor))
             {
                 complete = true;
+                ClearScene();
                 return false;
             }
 
             CostaCampaign.Stage stage = stages[stageIndex];
-            elapsed += delta;
+            if (stage == null)
+            {
+                CompleteStage();
+                return false;
+            }
+            if (float.IsFinite(delta) && delta > 0f)
+                elapsed += delta;
             if (stage.timeLimit > 0f && elapsed > stage.timeLimit)
             {
                 Fail();
@@ -262,19 +293,21 @@ namespace CostaLivre
         internal bool TryHit(Collider hit, int damage, out bool kill)
         {
             kill = false;
-            if (hit == null)
+            if (hit == null || damage <= 0)
                 return false;
             foreach (Guard guard in guards)
             {
-                if (guard.Health <= 0 || guard.Hitbox != hit)
+                if (guard == null || guard.Health <= 0 || guard.Hitbox != hit)
                     continue;
                 guard.Health -= damage;
                 if (guard.Health <= 0)
                 {
-                    guard.Character.Root.gameObject.SetActive(false);
+                    guard.Health = 0;
+                    if (guard.Character?.Root != null)
+                        guard.Character.Root.gameObject.SetActive(false);
                     kill = true;
-                    kills++;
-                    health = Mathf.Min(100, health + 4);
+                    kills = Mathf.Max(0, kills + 1);
+                    health = Mathf.Clamp(health + 4, 0, 100);
                     notice?.Invoke(L("Campaign target down", "Alvo da campanha eliminado"));
                 }
                 return true;
@@ -306,7 +339,7 @@ namespace CostaLivre
 
         private void CompleteStage()
         {
-            stageIndex++;
+            stageIndex = Mathf.Max(0, stageIndex + 1);
             kills = 0;
             elapsed = 0;
             escapeStarted = false;
@@ -314,8 +347,10 @@ namespace CostaLivre
             ClearScene();
             CostaCampaign.Node node = Current;
             CostaCampaign.Stage[] stages = node?.stages;
-            if (stages == null || stageIndex >= stages.Length)
+            int total = stages?.Length ?? 0;
+            if (total == 0 || stageIndex >= total)
             {
+                stageIndex = total;
                 complete = true;
                 notice?.Invoke(L("Mission complete · return to the marker", "Missão concluída · volte ao marcador"));
             }
@@ -334,9 +369,14 @@ namespace CostaLivre
 
         private void SpawnGuards(Vector3 anchor, int count)
         {
+            if (root == null)
+                return;
+            int spawnCount = Mathf.Clamp(count, 0, GuardOffsets.Length);
+            if (spawnCount <= 0)
+                return;
             scene = new GameObject("Campaign objective");
             scene.transform.SetParent(root, false);
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < spawnCount; i++)
             {
                 Vector3 point = Walkable(anchor + GuardOffsets[i]);
                 HarborCharacter character = art.Person("Campaign guard", scene.transform, point,
@@ -373,7 +413,9 @@ namespace CostaLivre
                     continue;
                 guard.FlashTime -= delta;
                 guard.Flash.SetActive(guard.FlashTime > 0f);
-                Transform enemy = guard.Character.Root;
+                Transform enemy = guard.Character?.Root;
+                if (enemy == null)
+                    continue;
                 Vector3 toward = player - enemy.position;
                 toward.y = 0f;
                 bool aiming = toward.sqrMagnitude < 24f * 24f && Accessible(enemy.position, player);

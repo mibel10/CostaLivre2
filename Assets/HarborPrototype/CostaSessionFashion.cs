@@ -16,7 +16,7 @@ namespace CostaLivre
             if (frame.type == "fashion_buy")
             {
                 if (shop < 0 || !CostaFashion.TryGet(frame.index, out CostaFashion.Piece piece) ||
-                    piece.City != shop || !ledger.BuyFashion(peer.Account, piece.Id))
+                    piece.City != shop || peer.Account == null || !ledger.BuyFashion(peer.Account, piece.Id))
                     SetNotice(peer, 43);
                 return;
             }

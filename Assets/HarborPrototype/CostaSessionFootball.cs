@@ -155,10 +155,32 @@ namespace CostaLivre
 
         private static void LeaveFootball(Peer peer, float now)
         {
-            if (peer.Football == null)
+            FootballGame game = peer.Football;
+            if (game == null)
                 return;
-            peer.Football.Seats[peer.FootballSide] = null;
+            if (peer.FootballSide is >= 0 and < 2 && game.Seats[peer.FootballSide] == peer)
+            {
+                if (game.View.winner == peer.FootballSide && game.RewardAccount == null)
+                    game.RewardAccount = peer.Account;
+                game.Seats[peer.FootballSide] = null;
+            }
+            else
+            {
+                for (int side = 0; side < game.Seats.Length; side++)
+                    if (game.Seats[side] == peer)
+                    {
+                        if (game.View.winner == side && game.RewardAccount == null)
+                            game.RewardAccount = peer.Account;
+                        game.Seats[side] = null;
+                        break;
+                    }
+            }
             peer.Football = null;
+            peer.FootballSide = 0;
+            peer.FootballMove = Vector2.zero;
+            peer.FootballSprint = false;
+            peer.FootballActions = CostaFootballMatch.Action.None;
+            peer.FootballInputAt = float.NegativeInfinity;
             peer.Pose.playing = true;
             ResetMotion(peer);
             peer.Pose.revision++;
@@ -195,16 +217,19 @@ namespace CostaLivre
                         footballGames.RemoveAt(i);
                     continue;
                 }
-                game.Accumulator += Mathf.Min(elapsed, .20f);
-                while (game.Accumulator >= CostaFootballMatch.Step)
+                if (game.ReturnAt == 0)
                 {
-                    game.Accumulator -= CostaFootballMatch.Step;
-                    game.Match.Tick(game.InputFor(0, now), game.InputFor(1, now));
+                    game.Accumulator += Mathf.Min(elapsed, .20f);
+                    while (game.Accumulator >= CostaFootballMatch.Step)
+                    {
+                        game.Accumulator -= CostaFootballMatch.Step;
+                        game.Match.Tick(game.InputFor(0, now), game.InputFor(1, now));
+                    }
+                    game.Match.Capture(game.View);
                 }
-                game.Match.Capture(game.View);
-                for (int side = 0; side < game.Seats.Length; side++)
-                    if (game.View.runners != null && side >= 0 && side < game.View.runners.Length)
-                    game.View.runners[side].name = game.Seats[side]?.Pose?.name;
+                if (game.View.runners != null)
+                    for (int side = 0; side < game.Seats.Length && side < game.View.runners.Length; side++)
+                        game.View.runners[side].name = game.Seats[side]?.Pose?.name;
                 if (game.View.winner >= 0 && game.ReturnAt == 0)
                 {
                     game.ReturnAt = now + 12f;
@@ -241,8 +266,9 @@ namespace CostaLivre
             FootballInviteFrom = frame.footballInviteFrom;
             FootballInvited = frame.footballInvited;
             var state = frame.football;
-            Football = state?.id > 0 && frame.footballSide is 0 or 1 && state.runners?.Length == 2 ? state : null;
-            FootballSide = frame.footballSide;
+            bool valid = state?.id > 0 && frame.footballSide is 0 or 1 && state.runners?.Length == 2;
+            Football = valid ? state : null;
+            FootballSide = valid ? frame.footballSide : 0;
         }
 
         private void ResetFootball()

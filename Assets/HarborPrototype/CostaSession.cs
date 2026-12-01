@@ -17,6 +17,10 @@ namespace CostaLivre
     {
         internal const int DefaultPort = 7777;
         internal const int MaxPlayers = 16;
+        private const int MaxPendingPeers = 8;
+        private const float AuthTimeout = 6f;
+        private const int MaxCommandsPerWindow = 40;
+        private const float CommandWindowSeconds = 1f;
         private const int Protocol = 26;
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
@@ -258,6 +262,8 @@ namespace CostaLivre
             internal int Weapons;
             internal float LastPacket;
             internal float LastPose;
+            internal int CommandCount;
+            internal float CommandWindowStart;
             internal float AirborneSince = -1;
             internal float TakeoffHeight;
             internal float FallPeak;
@@ -909,7 +915,8 @@ namespace CostaLivre
                 Reloading = frame.reloading;
                 Bag.Replace(frame.bag);
                 nextWatchdog = now + 9f;
-                status = requestedHost ? L("Hosting", "Hospedando") : L("Connected", "Conectado");
+                status = requestedHost && !string.IsNullOrEmpty(mpsStatusWarning) ? mpsStatusWarning
+                    : requestedHost ? L("Hosting", "Hospedando") : L("Connected", "Conectado");
             }
 
             if (connection.Closed || now >= nextWatchdog)
@@ -1031,7 +1038,12 @@ namespace CostaLivre
         {
             for (int i = 0; i < 3 && TryAcceptPeer(out var wire); i++)
             {
-                if (peers.Count >= MaxPlayers)
+                int readyPeers = 0, pendingPeers = 0;
+                for (int p = 0; p < peers.Count; p++)
+                {
+                    if (peers[p].Ready) readyPeers++; else pendingPeers++;
+                }
+                if (readyPeers >= MaxPlayers || pendingPeers >= MaxPendingPeers)
                     _ = wire.Reject(JsonUtility.ToJson(new Frame { type = "full", protocol = Protocol }));
                 else
                 {
@@ -1058,7 +1070,8 @@ namespace CostaLivre
             for (int index = peers.Count - 1; index >= 0; index--)
             {
                 Peer peer = peers[index];
-                if (peer.Wire.Closed || now - peer.LastPacket > 10f)
+                float packetTimeout = peer.Ready ? 10f : AuthTimeout;
+                if (peer.Wire.Closed || now - peer.LastPacket > packetTimeout)
                 {
                     LeaveFootball(peer, now);
                     LeaveChaosRound(peer, now);
@@ -1086,6 +1099,16 @@ namespace CostaLivre
                         break;
                     }
                     peer.LastPacket = now;
+                    if (peer.Ready)
+                    {
+                        if (now - peer.CommandWindowStart >= CommandWindowSeconds)
+                        {
+                            peer.CommandWindowStart = now;
+                            peer.CommandCount = 0;
+                        }
+                        if (++peer.CommandCount > MaxCommandsPerWindow)
+                            continue;
+                    }
                     if (!peer.Ready)
                     {
                         if (!VerifyIdentity(peer.Challenge, message, out string resumeKey)
@@ -1094,7 +1117,7 @@ namespace CostaLivre
                             peer.Wire.Dispose();
                             break;
                         }
-                        if (hostedPassword.Length > 0 && peers.Exists(other => other.Ready)
+                        if (hostedPassword.Length > 0
                             && !string.Equals(message.password ?? "", hostedPassword, StringComparison.Ordinal))
                         {
                             _ = peer.Wire.Reject(JsonUtility.ToJson(new Frame { type = "wrong_password", protocol = Protocol }));
@@ -1396,6 +1419,7 @@ namespace CostaLivre
 
         private void Handle(Peer peer, Frame msg, float now)
         {
+            if (msg == null || string.IsNullOrEmpty(msg.type)) return;
             Avatar avatar = peer.Pose;
             if (msg.type == "ping")
             {

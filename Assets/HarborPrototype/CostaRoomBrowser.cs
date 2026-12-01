@@ -121,20 +121,24 @@ namespace CostaLivre
         {
             if (listening)
                 return;
-            listening = true;
-            cancel = new CancellationTokenSource();
             try
             {
+                cancel?.Dispose();
+                cancel = new CancellationTokenSource();
                 listener = new UdpClient();
                 listener.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 listener.ExclusiveAddressUse = false;
                 listener.Client.Bind(new IPEndPoint(IPAddress.Any, DiscoveryPort));
+                listening = true;
                 _ = ReceiveLanLoop(cancel.Token);
             }
             catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
             {
                 listener?.Dispose();
                 listener = null;
+                cancel?.Dispose();
+                cancel = null;
+                listening = false;
             }
         }
 

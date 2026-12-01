@@ -156,6 +156,7 @@ namespace CostaLivre
             Vector3 location = Location(player);
             return CostaJobs.Near(player, location, step.Radius)
                 && Accessible(player, location, step.Mode == Action.Seize ? cars[step.Vehicle] : null);
+        }
 
         internal bool ReservesVehicle(int index)
         {
@@ -245,6 +246,7 @@ namespace CostaLivre
             kill = false;
             if (!Combat || opponents == null)
                 return false;
+            bool complete = false;
             foreach (Opponent opponent in opponents)
             {
                 if (opponent.Hitbox != hit || opponent.Health <= 0)
@@ -255,8 +257,10 @@ namespace CostaLivre
                     opponent.DespawnAt = Time.time + 0.6f;
                     kill = true;
                     if (--remaining == 0)
-                        Complete();
+                        complete = true;
                 }
+                if (complete)
+                    Complete();
                 return true;
             }
             return false;

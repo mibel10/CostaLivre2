@@ -132,32 +132,45 @@ namespace CostaLivre
 
         internal void StartDrift(Action<int, string> rewardCallback)
         {
+            var districts = CostaCity.Districts;
+            if (districts == null || districts.Length < 1)
+            {
+                rewardCallback?.Invoke(0, L("Drift unavailable.", "Drift indisponível."));
+                return;
+            }
             Active = Mode.Drift;
             onReward = rewardCallback;
             driftScore = 0f;
             raceTimer = 45f;
             checkpointIndex = 0;
+            float center = districts[0].Center;
             raceWaypoints = new[]
             {
-                new Vector3(-20f, 0f, CostaCity.Districts[0].Center + 18f),
-                new Vector3(12f, 0f, CostaCity.Districts[0].Center + 18f),
-                new Vector3(12f, 0f, CostaCity.Districts[0].Center - 18f),
-                new Vector3(-20f, 0f, CostaCity.Districts[0].Center - 8f)
+                new Vector3(-20f, 0f, center + 18f),
+                new Vector3(12f, 0f, center + 18f),
+                new Vector3(12f, 0f, center - 18f),
+                new Vector3(-20f, 0f, center - 8f)
             };
         }
 
         internal void StartStreetRace(Action<int, string> rewardCallback)
         {
+            var districts = CostaCity.Districts;
+            if (districts == null || districts.Length < 3)
+            {
+                rewardCallback?.Invoke(0, L("Race unavailable.", "Corrida indisponível."));
+                return;
+            }
             Active = Mode.StreetRace;
             onReward = rewardCallback;
             raceTimer = 0f;
             checkpointIndex = 0;
             raceWaypoints = new[]
             {
-                new Vector3(-30f, 0f, CostaCity.Districts[1].Center + 45f),
-                new Vector3(-30f, 0f, CostaCity.Districts[2].Center - 35f),
-                new Vector3(18f, 0f, CostaCity.Districts[2].Center),
-                new Vector3(-30f, 0f, CostaCity.Districts[2].Center + 45f)
+                new Vector3(-30f, 0f, districts[1].Center + 45f),
+                new Vector3(-30f, 0f, districts[2].Center - 35f),
+                new Vector3(18f, 0f, districts[2].Center),
+                new Vector3(-30f, 0f, districts[2].Center + 45f)
             };
         }
 

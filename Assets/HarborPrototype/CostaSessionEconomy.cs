@@ -62,7 +62,8 @@ namespace CostaLivre
 
         private void ReceiveBank(Peer peer, Frame msg)
         {
-            if (msg.index < 0 || msg.index > (int)CostaLedger.Operation.Transfer || msg.transaction <= 0
+            if (peer.Account == null || peer.Pose == null
+                || msg.index < 0 || msg.index > (int)CostaLedger.Operation.Transfer || msg.transaction <= 0
                 || peer.Pose.vehicle >= 0 || !AtBank(peer.Pose.pos))
                 return;
             Peer recipient = msg.index == (int)CostaLedger.Operation.Transfer
@@ -88,7 +89,7 @@ namespace CostaLivre
 
         private void ReceiveCampaign(Peer peer,Frame msg)
         {
-            if (Campaign == null || msg.transaction <= 0 || string.IsNullOrEmpty(msg.name)) return;
+            if (peer.Account == null || peer.Pose == null || Campaign == null || msg.transaction <= 0 || string.IsNullOrEmpty(msg.name)) return;
             int vehicle = peer.Pose.vehicle;
             bool driving = vehicle >= 0;
             if (driving && (vehicle >= hostCars.Length || hostCars[vehicle].driver != peer.Pose.id))
@@ -107,6 +108,7 @@ namespace CostaLivre
 
         private void ReceiveWorkshop(Peer peer,Frame msg)
         {
+            if (peer.Account == null || peer.Pose == null) return;
             int i = msg.id;
             var part = (CostaBuildTuning.Part)msg.index;
             if (i < 0 || i >= sceneVehicles.Length || i != peer.Pose.vehicle || msg.transaction <= 0
@@ -209,6 +211,7 @@ namespace CostaLivre
 
         private void ReceiveDealer(Peer peer, Frame msg)
         {
+            if (peer.Account == null || peer.Pose == null) return;
             int idx = msg.id;
             if (peer.Pose.vehicle >= 0 || msg.transaction <= 0
                 || !CostaDealership.AtDealership(peer.Pose.pos)
@@ -220,6 +223,7 @@ namespace CostaLivre
 
         private void ReceiveGarageSummon(Peer peer, Frame msg)
         {
+            if (peer.Account == null || peer.Pose == null) return;
             int idx = msg.id;
             if (peer.Pose.vehicle >= 0 || idx < 0 || idx >= hostCars.Length
                 || (peer.Account.ownedVehicles & (1 << idx)) == 0
@@ -246,6 +250,7 @@ namespace CostaLivre
 
         private void ReceiveCollectVault(Peer peer, Frame msg)
         {
+            if (peer.Account == null || peer.Pose == null) return;
             if (peer.Pose.vehicle >= 0 || msg.transaction <= 0
                 || (!AtBank(peer.Pose.pos) && !CostaDealership.AtGarage(peer.Pose.pos, null, true)))
                 return;

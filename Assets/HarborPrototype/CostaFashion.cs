@@ -107,11 +107,19 @@ namespace CostaLivre
             return mask;
         }
 
-        internal static Vector3 ShopPoint(int city) => city == 0
-            ? new Vector3(-24.6f, 0, 27.1f)
-            : new Vector3(13.5f, 0, CostaCity.Districts[city - 1].Center - 8.2f);
+        internal static Vector3 ShopPoint(int city)
+        {
+            if (city <= 0 || CostaCity.Districts == null || city - 1 >= CostaCity.Districts.Length)
+                return new Vector3(-24.6f, 0, 27.1f);
+            return new Vector3(13.5f, 0, CostaCity.Districts[city - 1].Center - 8.2f);
+        }
 
-        internal static Vector3 HomePoint(int home) => CostaCity.Estate[home] + new Vector3(-4.3f, 0, 2.65f);
+        internal static Vector3 HomePoint(int home)
+        {
+            if (CostaCity.Estate == null || (uint)home >= (uint)CostaCity.Estate.Length)
+                return Vector3.zero;
+            return CostaCity.Estate[home] + new Vector3(-4.3f, 0, 2.65f);
+        }
 
         internal static int NearbyShop(Vector3 position)
         {

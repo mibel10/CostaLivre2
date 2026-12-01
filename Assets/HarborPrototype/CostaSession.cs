@@ -1491,9 +1491,9 @@ namespace CostaLivre
                         }
                         if (nearSource)
                         {
-                            peer.NextCashPickup = now + 4f;
                             int gain = Mathf.Clamp(msg.index, 1, 200);
-                            peer.Account.cash += gain;
+                            if (Reward(peer, gain))
+                                peer.NextCashPickup = now + 4f;
                         }
                     }
                     break;

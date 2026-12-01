@@ -235,8 +235,7 @@ namespace CostaLivre
 
         internal void SetActiveForOnline(bool online)
         {
-            if (!online)
-                ResetAll();
+            ResetAll();
             root.gameObject.SetActive(!online);
         }
 
@@ -244,7 +243,11 @@ namespace CostaLivre
         {
             foreach (Officer officer in officers)
                 officer.Character.Release();
-            Object.Destroy(shotClip);
+            if (shotClip != null)
+            {
+                Object.Destroy(shotClip);
+                shotClip = null;
+            }
         }
 
         internal bool TryHit(Collider hit, int damage)

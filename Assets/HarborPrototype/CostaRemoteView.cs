@@ -454,6 +454,18 @@ namespace CostaLivre
             model.Flash.gameObject.SetActive(false);
             model.FlashUntil = model.KnifeSwingUntil = 0;
             model.WasTransitioning = false;
+            model.SnapshotTime = 0;
+            model.BlendPosition = Vector3.zero;
+            model.BlendRotation = Quaternion.identity;
+            model.BlendStart = 0;
+            model.BlendDuration = 0;
+            model.SlideDustAt = 0;
+            model.Velocity = Vector3.zero;
+            model.AimPitch = 0;
+            model.Footfalls = default;
+            model.LastShot = 0;
+            model.NameWidth = 0;
+            model.NameInPortuguese = false;
             model.Body.Root.gameObject.SetActive(false);
             model.State = null;
             parked.Push(model);

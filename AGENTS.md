@@ -6,10 +6,37 @@
 
 ## Compatibilidade com o multiplayer
 
-Planeje toda mudança considerando como ela afeta o multiplayer. Ao alterar ações de jogadores ou estado compartilhado, preserve a validação pelo anfitrião e a sincronização entre os clientes. Verifique o comportamento alterado em uma sessão com anfitrião e cliente quando a mudança afetar a partida em rede.
+- Planeje toda mudança considerando como ela afeta o multiplayer. Ao alterar ações de jogadores ou estado compartilhado, preserve a validação pelo anfitrião e a sincronização entre os clientes.
+- Verifique o comportamento alterado em uma sessão com anfitrião e cliente quando a mudança afetar a partida em rede.
+- O anfitrião é autoritativo; clientes aplicam estado recebido. Não mover lógica de validação para o cliente.
 
-## Commits e envio ao GitHub
+## Commits
 
-Faça um commit para cada mudança concluída. Use uma mensagem curta e específica que diga o que mudou, como `Corrige sincronização da mochila`. Separe mudanças independentes em commits próprios.
+- Faça um commit para cada mudança concluída. Mensagem curta e específica (ex.: `Corrige sincronização da mochila`). Separe mudanças independentes em commits próprios.
+- Faça push para `origin/main` (`https://github.com/mibel10/CostaLivre2.git`) somente quando o usuário pedir explicitamente. Não faça push sem autorização.
 
-Envie cada commit ao repositório [mibel10/CostaLivre2](https://github.com/mibel10/CostaLivre2) com `git push`. A mudança só está concluída quando o envio ao GitHub for confirmado.
+## Ambiente e estrutura
+
+- Unity `6000.3.29f1` (ProjectSettings/ProjectVersion.txt). Cena principal: `Assets/Scenes/HarborRun.unity`.
+- Código de gameplay/mundo/multiplayer/UI: `Assets/HarborPrototype/` (controlador principal `HarborRun.cs`, sessão `CostaSession.cs`).
+- Editor/build scripts: `Assets/Editor/` (`CostaPlatformBuild.cs`, `CostaUwpBuild.cs`).
+- Transporte de rede legado (Kcp) em `Assets/HarborPrototype/ThirdParty/Kcp/`. Servidor relay (Node): `Server/relay/` (`npm ci && npm start`, porta padrão 7777; compatível com `render.yaml`).
+- UGS: Authentication, Core, Vivox, Multiplayer (MPS), Friends — pacotes em `Packages/manifest.json`.
+- Builds locais vão em `Builds/` (ignorado). Cache de importação em `Library/` (ignorado). Não commitar.
+
+## Artefatos a preservar
+
+- `.utmp/` e `CostaLivre2-main.slnx` são não rastreados e devem ser preservados (não deletar, não commitar).
+
+## Comandos
+
+- Relay local: `cd Server/relay && npm ci && npm start`.
+- Build Android (CLI): `unity -batchmode -quit -projectPath "$PWD" -buildTarget Android -executeMethod CostaLivre.Editor.CostaPlatformBuild.Android`.
+- Build Windows/Linux: ver README.md (Unity batchmode) ou `build.ps1 -Target windows|linux|android|xbox|all`.
+- Não execute builds da Unity a menos que o usuário peça; o projeto é grande e o CI (GitHub Actions, workflow_dispatch) faz isso.
+
+## Notas
+
+- Idioma do código/comentários: português. Mensagens de commit em português.
+- Ao editar C#, preserve estilo existente (sem reformatação em massa). Edições cirúrgicas.
+- Sem testes automatizados versionados além do Unity Test Framework; verificação é manual no Editor (Play) e em sessão host+cliente.

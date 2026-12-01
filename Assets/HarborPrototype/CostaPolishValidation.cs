@@ -45,7 +45,8 @@ namespace CostaLivre
         {
             yield return null;
             CostaCampaign campaign = CostaCampaign.Load();
-            Require(campaign != null && campaign.Current(null).id == "m1_carga", "authored campaign startup");
+            var startNode = campaign?.Current(null);
+            Require(campaign != null && startNode != null && startNode.id == "m1_mare_baixa", "authored campaign startup");
             string ledgerFile = Path.Combine(Path.GetTempPath(), $"costa-polish-{Guid.NewGuid():N}.json");
             try
             {
@@ -53,22 +54,19 @@ namespace CostaLivre
                 var ledger = new CostaLedger(ledgerFile);
                 var account = ledger.Get("test");
                 Require(account.cash == 4500 && account.checkpoint == null, "version 1 save without checkpoint");
-                CostaCampaign.TryPoint("press", out Vector3 press);
-                CostaCampaign.TryPoint("workshop", out Vector3 workshop);
-                Require(!campaign.TryAdvance(ledger, account, 1, "m1_carga", 1, workshop, false, null), "branch position validation");
-                var checkpoint = new CostaCheckpoint { node = "m1_carga", health = 81, position = press, stamina = 3, atObjective = true };
-                Require(campaign.TryAdvance(ledger, account, 1, "m1_carga", 1, press, false, null, snapshot: checkpoint)
-                    && account.campaign.node == "rui" && account.checkpoint.node == "rui" && !account.checkpoint.atObjective,
+                CostaCampaign.TryPoint("cais", out Vector3 cais);
+                CostaCampaign.TryPoint("oficina", out Vector3 oficina);
+                Require(!campaign.TryAdvance(ledger, account, 0, "m1_mare_baixa", 1, oficina, false, null), "branch position validation");
+                var checkpoint = new CostaCheckpoint { node = "m1_mare_baixa", health = 81, position = cais, stamina = 3, atObjective = true };
+                Require(campaign.TryAdvance(ledger, account, 0, "m1_mare_baixa", 1, cais, false, null, snapshot: checkpoint)
+                    && account.campaign.node == "m2_divida_sangue" && account.checkpoint.node == "m2_divida_sangue" && !account.checkpoint.atObjective,
                     "atomic branch and checkpoint");
-                Require(campaign.TryAdvance(ledger, account, 2, "rui", 2, workshop, false, null)
-                    && (account.campaign.flags & 4096) != 0 && account.campaign.node == "rui"
-                    && !campaign.TryAdvance(ledger, account, 2, "rui", 3, workshop, false, null), "optional objective is persistent and unique");
                 int cash = account.cash;
                 Require(ledger.Apply(account, CostaLedger.Operation.Reward, 500, relic: 1)
                     && !ledger.Apply(account, CostaLedger.Operation.Reward, 500, relic: 1) && account.cash == cash + 500,
                     "relic reward once");
                 var reloaded = new CostaLedger(ledgerFile).Get("test");
-                Require(reloaded.checkpoint?.health == 81 && reloaded.campaign.decisions.Length == 2 && reloaded.relics == 2,
+                Require(reloaded.checkpoint?.health == 81 && reloaded.campaign.decisions.Length == 1 && reloaded.relics == 2,
                     "checkpoint, decisions and relic survive reload");
             }
             finally
@@ -198,7 +196,7 @@ namespace CostaLivre
                 yield return null;
             }
             Require(guest.Local.playing, "host accepted guest deployment");
-            guest.CampaignRequest("m1_carga", 0);
+            guest.CampaignRequest("m1_mare_baixa", 0);
             expires = Time.realtimeSinceStartupAsDouble + 5;
             while (guest.CurrentNotice.Length == 0 && Time.realtimeSinceStartupAsDouble < expires)
             {

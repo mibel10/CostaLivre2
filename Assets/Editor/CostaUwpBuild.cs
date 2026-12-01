@@ -22,7 +22,7 @@ namespace CostaLivre.Editor
 
             if (EditorUserBuildSettings.activeBuildTarget != target)
             {
-                bool switched = EditorUserBuildSettings.SwitchActiveBuildTarget(group, target);
+                bool switched = EditorUserBuildSettings.SwitchActiveBuildTarget(NamedBuildTarget.WindowsStoreApps, target);
                 if (!switched)
                     throw new InvalidOperationException("Failed to switch active build target to WSAPlayer.");
             }
@@ -111,7 +111,6 @@ namespace CostaLivre.Editor
                 {
                     scenes = scenes,
                     target = target,
-                    targetGroup = group,
                     locationPathName = output,
                     options = BuildOptions.None
                 });

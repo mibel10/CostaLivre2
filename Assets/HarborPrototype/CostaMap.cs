@@ -327,7 +327,7 @@ namespace CostaLivre
             {
                 Pin pin = Points[i];
                 Vector2 point = Rotated(projection.Point(pin.Position), center, sine, cosine);
-                if (Inside(point, size, 7))
+                if (Inside(point, size, 7) && InsideMask(point, size))
                 {
                     PinIcon(point, pin.Type, 8);
                     DrawAltitude(point, pin.Position.y - player.y, ColorFor(pin.Type));
@@ -390,7 +390,7 @@ namespace CostaLivre
             Fill(new Rect(Vector2.zero, size), Water);
             var fallback = new Projection(new Vector2(player.x, player.z), size, scale);
             Matrix4x4 fallbackMatrix = GUI.matrix;
-            GUIUtility.RotateAroundPivot(Mathf.Atan2(-sine, cosine) * Mathf.Rad2Deg, size * .5f);
+            GUIUtility.RotateAroundPivot(Mathf.Atan2(sine, cosine) * Mathf.Rad2Deg, size * .5f);
             GUI.DrawTexture(fallback.Area(MapBounds), mapBase);
             GUI.matrix = fallbackMatrix;
         }
@@ -412,7 +412,7 @@ namespace CostaLivre
                 {
                     Vector2 pivot = Rotated(r.center, center, sine, cosine);
                     Matrix4x4 matrix = GUI.matrix;
-                    GUIUtility.RotateAroundPivot(Mathf.Atan2(-sine, cosine) * Mathf.Rad2Deg, pivot);
+                    GUIUtility.RotateAroundPivot(Mathf.Atan2(sine, cosine) * Mathf.Rad2Deg, pivot);
                     r = new Rect(pivot.x - r.width * .5f, pivot.y - r.height * .5f, r.width, r.height);
                     DrawTerritory(r, zones[i], i == contested, pulse);
                     GUI.matrix = matrix;
@@ -961,7 +961,7 @@ namespace CostaLivre
                 for (int x = 0; x < size; x++)
                 {
                     float u = (x + .5f) / size;
-                    float halfWidth = Mathf.Lerp(.34f, .03f, Mathf.Clamp01(v));
+                    float halfWidth = Mathf.Lerp(.03f, .34f, Mathf.Clamp01(v));
                     float alpha = Mathf.Abs(u - .5f) <= halfWidth && v > .10f && v < .92f
                         ? Mathf.Clamp01((halfWidth - Mathf.Abs(u - .5f)) / .06f) : 0f;
                     pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
@@ -1005,6 +1005,18 @@ namespace CostaLivre
         private static bool Inside(Vector2 p, Vector2 size, float padding)
         {
             return p.x > padding && p.y > padding && p.x < size.x - padding && p.y < size.y - padding;
+        }
+
+        private static bool InsideMask(Vector2 p, Vector2 size, float radius = 0.16f)
+        {
+            // Aplica a máscara arredondada do minimapa (cantos) aos ícones.
+            Vector2 centered = new Vector2(p.x / Mathf.Max(0.001f, size.x) - 0.5f,
+                p.y / Mathf.Max(0.001f, size.y) - 0.5f);
+            Vector2 corner = new Vector2(Mathf.Abs(centered.x) - (0.5f - radius),
+                Mathf.Abs(centered.y) - (0.5f - radius));
+            if (corner.x <= 0f || corner.y <= 0f)
+                return true;
+            return new Vector2(corner.x, corner.y).magnitude <= radius;
         }
 
         private static Vector2 Constrain(Vector2 point, Vector2 size, float padding)

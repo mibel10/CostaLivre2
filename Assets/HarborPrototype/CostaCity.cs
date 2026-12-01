@@ -747,8 +747,8 @@ namespace CostaLivre
 
             float gap = spacing - width - .32f;
             float edge = first.x + width * .5f + .16f;
-            int treads = Mathf.CeilToInt((upper - lower) / 1.75f);
-            float run = gap / treads;
+            int treads = Mathf.Max(1, Mathf.CeilToInt((upper - lower) / 1.75f));
+            float run = gap / Mathf.Max(1, treads);
             float climb = (upper - lower) / treads;
             for (int i = 0; i < treads; i++)
             {
@@ -765,12 +765,12 @@ namespace CostaLivre
             float facade = center.z + side * depth * .5f;
             float z = facade + side * depthOfTread * .5f;
             float lastRise = roof - .50f;
-            int treads = Mathf.CeilToInt((lastRise - firstRise) / 1.95f) + 1;
-            float run = Mathf.Min(1.22f, (width - lastRun) / (treads - 1));
+            int treads = Mathf.Max(2, Mathf.CeilToInt((lastRise - firstRise) / 1.95f) + 1);
+            float run = Mathf.Min(1.22f, (width - lastRun) / Mathf.Max(1, treads - 1));
             float start = center.x - width * .5f;
             for (int i = 0; i < treads; i++)
             {
-                float top = Mathf.Lerp(firstRise, lastRise, (float)i / (treads - 1));
+                float top = Mathf.Lerp(firstRise, lastRise, (float)i / Mathf.Max(1, treads - 1));
                 float length = i == treads - 1 ? lastRun : run;
                 art.Box("Roof access terrace", new Vector3(start + i * run + length * .5f, top * .5f, z),
                     new Vector3(length + .01f, top, depthOfTread), i == 0 ? Turquoise : Stone,

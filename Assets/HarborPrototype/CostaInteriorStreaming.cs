@@ -101,7 +101,7 @@ namespace CostaLivre
                 float dz = viewer.z - Mathf.Clamp(viewer.z, p.Front, p.Back);
                 float horizontal = dx*dx + dz*dz;
                 bool inside = p.Contains(viewer, .5f);
-                int nearest = Mathf.Clamp(Mathf.FloorToInt((viewer.y - CostaInteriorPlan.Base + .16f) / CostaInteriorPlan.Rise), 0, p.Levels - 1);
+                int nearest = Mathf.Clamp(Mathf.FloorToInt((viewer.y - CostaInteriorPlan.Base + .16f) / CostaInteriorPlan.Rise), 0, Mathf.Max(0, p.Levels - 1));
                 for (int level = 0; level < building.Rooms.Length; level++)
                 {
                     RoomSet room = building.Rooms[level];

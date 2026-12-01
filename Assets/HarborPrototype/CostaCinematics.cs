@@ -229,6 +229,7 @@ namespace CostaLivre
 
         private void Position(int index, Vector3 position, Quaternion rotation, float lens)
         {
+            if (cameras == null || index < 0 || index >= cameras.Length || cameras[index] == null) return;
             cameras[index].transform.SetPositionAndRotation(position, rotation);
             var settings = cameras[index].Lens;
             settings.FieldOfView = lens;

@@ -13,6 +13,7 @@ namespace CostaLivre
 
         internal void Tick(int wantedLevel, bool inCombat, bool driving)
         {
+            if (gameObject == null) return;
             if (music == null)
             {
                 music = gameObject.AddComponent<AudioSource>();

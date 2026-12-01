@@ -40,7 +40,7 @@ namespace CostaLivre
                 Bounds bounds = finish.Bounds;
                 float top = bounds.max.y;
                 if (top < highest || top > feet.y + (finish.Floor == Floor.Water ? .27f : .18f) ||
-                    finish.Floor == Floor.Water && (!supported || top - hit.point.y > .27f))
+                    (finish.Floor == Floor.Water && (!supported || top - hit.point.y > .27f)))
                     continue;
                 if (feet.x >= bounds.min.x && feet.x <= bounds.max.x
                     && feet.z >= bounds.min.z && feet.z <= bounds.max.z)

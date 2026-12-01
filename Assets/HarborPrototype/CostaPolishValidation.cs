@@ -173,13 +173,22 @@ namespace CostaLivre
             port = ((IPEndPoint)reserve.LocalEndpoint).Port;
             reserve.Stop();
             const string identityKey = "CostaResumeIdentity";
+            bool hadIdentity = PlayerPrefs.HasKey(identityKey);
             string identity = PlayerPrefs.GetString(identityKey, "");
             session.Start("PolishHost", "127.0.0.1", port, true);
-            string hostIdentity = PlayerPrefs.GetString(identityKey, "");
             using (var guestIdentity = new RSACryptoServiceProvider(2048))
                 PlayerPrefs.SetString(identityKey, guestIdentity.ToXmlString(true));
-            guest.Start("PolishGuest", "127.0.0.1", port, false);
-            PlayerPrefs.SetString(identityKey, identity.Length == 0 ? hostIdentity : identity);
+            try
+            {
+                guest.Start("PolishGuest", "127.0.0.1", port, false);
+            }
+            finally
+            {
+                if (hadIdentity)
+                    PlayerPrefs.SetString(identityKey, identity);
+                else
+                    PlayerPrefs.DeleteKey(identityKey);
+            }
             expires = Time.realtimeSinceStartupAsDouble + 20;
             while ((!session.Online || !guest.Online) && Time.realtimeSinceStartupAsDouble < expires)
             {

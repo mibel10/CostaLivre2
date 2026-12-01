@@ -2,15 +2,15 @@ using System.IO;
 using UnityEngine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
-using UnityEngine.AI;
+using Unity.AI.Navigation;
 using CostaLivre.Scenarios;
 
 namespace CostaLivre.Scenarios.Editor
 {
     public static class Scenario_Generators_Remaining
     {
-        static Material M(string n, Color c, float met = 0f, float sm = 0.5f, Color? em = null)
-            => ScenarioBuilder.Mat(n, c, met, sm, em);
+        static Material M(string n, Color c, float met = 0f, float sm = 0.5f, Color? em = null, bool transparent = false)
+            => ScenarioBuilder.Mat(n, c, met, sm, em, transparent);
 
         static void SaveMat(Material m, string folder) { ScenarioBuilder.EnsureFolder(folder + "/Materials"); AssetDatabase.CreateAsset(m, folder + "/Materials/" + m.name + ".mat"); }
 

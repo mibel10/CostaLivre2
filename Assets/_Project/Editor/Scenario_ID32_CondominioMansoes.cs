@@ -2,7 +2,7 @@ using System.IO;
 using UnityEngine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
-using UnityEngine.AI;
+using Unity.AI.Navigation;
 using CostaLivre.Scenarios;
 
 namespace CostaLivre.Scenarios.Editor
@@ -154,7 +154,7 @@ namespace CostaLivre.Scenarios.Editor
             ScenarioBuilder.Box("Balcony", new Vector3(0f, 5.0f, 7.5f), new Vector3(12f, 0.3f, 2f), concrete, m.transform);
 
             // pool (infinity)
-            var pool = ScenarioBuilder.Box("Pool", new Vector3(6f, 0.1f, 9f), new Vector3(8f, 0.2f, 4f), pool, m.transform, false);
+            var poolObject = ScenarioBuilder.Box("Pool", new Vector3(6f, 0.1f, 9f), new Vector3(8f, 0.2f, 4f), pool, m.transform, false);
             ScenarioBuilder.Box("PoolEdge", new Vector3(6f, 0.2f, 11.1f), new Vector3(8.2f, 0.4f, 0.2f), concrete, m.transform);
 
             // driveway

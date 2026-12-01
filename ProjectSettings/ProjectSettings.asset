@@ -837,7 +837,7 @@ PlayerSettings:
   webWasm2023: 0
   webEnableSubmoduleStrippingCompatibility: 0
   scriptingDefineSymbols:
-    Android: SENTIS_ANALYTICS_ENABLED
+    Android: SENTIS_ANALYTICS_ENABLED;COSTA_VIVOX
     Standalone: SENTIS_ANALYTICS_ENABLED;APP_UI_EDITOR_ONLY;COSTA_VIVOX
   additionalCompilerArguments: {}
   platformArchitecture: {}

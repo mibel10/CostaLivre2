@@ -501,6 +501,14 @@ namespace CostaLivre
             Send(new Frame { type = "chat", chatText = clean });
         }
 
+        internal void PushExternalChat(string sender, string text, bool system = false)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return;
+            string cleanSender = string.IsNullOrWhiteSpace(sender) ? "Player" : sender.Trim();
+            PushChat(cleanSender, text.Trim(), system);
+        }
+
         private void PushChat(string sender, string text, bool system = false)
         {
             chatLog.Add(new ChatMessage(sender, text, Time.unscaledTime, system));

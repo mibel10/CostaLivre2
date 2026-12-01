@@ -43,20 +43,21 @@ namespace CostaLivre
                         new CostaCampaign.Choice { id = "c1_rui_manifest", en = "Sell the manifest to Rui 'Chave' (+$2,500)", pt = "Vender o manifesto para Rui \"Chave\" (+$2.500)", next = "m2_divida_sangue", pay = 2500, earns = FlagRuiManifest, mechanic = 1, contact = 1 }
                     }),
 
-                Mission("m2_divida_sangue", "oficina", 1, "Blood Debt", "Dívida de Sangue", "Duda · Oficina",
-                    "Varela's collectors came for the workshop. Take the marked car, hit the collectors, and make sure Duda keeps breathing.",
-                    "Os cobradores do Varela vieram atrás da oficina. Pegue o carro marcado, acerte os cobradores e garanta que Duda continue respirando.",
+                Mission("m2_divida_sangue", "porto", 1, "Bay Rescue", "Resgate na Baia", "Rafa · Porto",
+                    "The debt became a kidnapping: Duda was dragged to a port warehouse. Storm the place, get her out, and bring the marked car back before the net closes.",
+                    "A cobrança virou sequestro: Duda foi levada para um galpão no porto. Invada o lugar, tire ela de lá e traga o carro marcado de volta antes que o cerco feche.",
                     new[]
                     {
-                        Reach("oficina", "Reach the workshop", "Chegue à oficina"),
-                        Combat("oficina", 5, "Take down Varela's collectors", "Derrube os cobradores do Varela"),
-                        Delivery("oficina", "Park the marked car in the bay", "Estacione o carro marcado na baia"),
-                        Decision("oficina", "Choose Duda's fate", "Escolha o destino de Duda")
+                        Reach("porto", "Reach the port warehouse", "Chegue ao galpão do porto"),
+                        Combat("porto", 5, "Eliminate the kidnapping crew", "Elimine os capangas do sequestro"),
+                        Loot("porto", "Grab the marked car key", "Pegue a chave do carro marcado"),
+                        Delivery("oficina", "Bring the marked car back to the workshop", "Leve o carro marcado de volta à oficina"),
+                        Decision("oficina", "Choose Duda's future", "Escolha o futuro de Duda")
                     },
                     new[]
                     {
-                        new CostaCampaign.Choice { id = "c2_salvar_duda", en = "Pay Duda's debt and keep her alive (+$2,800)", pt = "Pagar a dívida de Duda e mantê-la viva (+$2.800)", next = "m3_correio_noturno", pay = 2800, earns = FlagNandoAlive, mechanic = 1, contact = 1 },
-                        new CostaCampaign.Choice { id = "c2_tomar_oficina", en = "Take the workshop keys for yourself (+$3,400)", pt = "Tomar as chaves da oficina para você (+$3.400)", next = "m3_correio_noturno", pay = 3400, inspector = 1, contact = 2 }
+                        new CostaCampaign.Choice { id = "c2_reconstruir_oficina", en = "Rebuild the workshop with Duda (+$3,000)", pt = "Reconstruir a oficina com Duda (+$3.000)", next = "m3_correio_noturno", pay = 3000, earns = FlagNandoAlive, mechanic = 1, contact = 1 },
+                        new CostaCampaign.Choice { id = "c2_tomar_divida", en = "Take the workshop and use the debt against Varela (+$4,000)", pt = "Tomar a oficina e usar a dívida contra Varela (+$4.000)", next = "m3_correio_noturno", pay = 4000, inspector = 1, contact = 2 }
                     }),
 
                 Mission("m3_correio_noturno", "beco", 1, "Night Courier", "Correio Noturno", "Lia · Beco",

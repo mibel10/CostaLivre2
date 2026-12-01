@@ -88,11 +88,19 @@ jobs:
         if: matrix.platform == 'Xbox'
         shell: pwsh
         run: |
+          if (-not (Test-Path 'C:\UnityEditor')) {
+            Write-Host "C:\UnityEditor não existe neste runner; pulando etapa de baselib."
+            exit 0
+          }
           Write-Host "baselib encontrados:"
           Get-ChildItem C:\UnityEditor -Recurse -Filter 'baselib*' -ErrorAction SilentlyContinue |
             ForEach-Object { Write-Host $_.FullName }
 
           $unity = Get-ChildItem C:\UnityEditor -Directory | Select-Object -First 1
+          if (-not $unity) {
+            Write-Host "Nenhuma pasta de versão em C:\UnityEditor; pulando."
+            exit 0
+          }
           $uap = Join-Path $unity.FullName 'Editor\Data\PlaybackEngines\MetroSupport\Players\UAP\il2cpp'
           $dest = Join-Path $uap 'x64\Master\baselib.dll.lib'
 

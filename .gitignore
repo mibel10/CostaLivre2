@@ -20,3 +20,6 @@
 # OS files
 .DS_Store
 Thumbs.db
+
+# Audit/agent temp artifacts
+.tmp_*

@@ -6,6 +6,8 @@ namespace CostaLivre
     {
         private AudioSource music;
         private AudioSource radio;
+        private AudioClip musicClip;
+        private AudioClip beepClip;
         private float nextRadio;
         private int lastWanted;
         private static readonly string[] radioPt = { "Central, suspeito em fuga.", "Todas as unidades, atenção.", "Código 2 na área.", "Reforço solicitado.", "Suspeito armado, cuidado." };
@@ -18,7 +20,8 @@ namespace CostaLivre
             {
                 music = gameObject.AddComponent<AudioSource>();
                 music.loop = true; music.volume = 0.18f; music.spatialBlend = 0f;
-                music.clip = MakeTone(110f, 220f);
+                musicClip = MakeTone(110f, 220f);
+                music.clip = musicClip;
                 music.Play();
             }
             float target = inCombat || wantedLevel >= 3 ? 0.32f : wantedLevel > 0 ? 0.24f : driving ? 0.20f : 0.16f;
@@ -41,7 +44,14 @@ namespace CostaLivre
         private void PlayRadioBeep()
         {
             if (radio == null) { radio = gameObject.AddComponent<AudioSource>(); radio.spatialBlend = 0f; }
-            radio.PlayOneShot(MakeBeep(), 0.35f);
+            if (beepClip == null) beepClip = MakeBeep();
+            radio.PlayOneShot(beepClip, 0.35f);
+        }
+
+        private void OnDestroy()
+        {
+            if (musicClip != null) Destroy(musicClip);
+            if (beepClip != null) Destroy(beepClip);
         }
 
         private static AudioClip MakeTone(float a, float b)

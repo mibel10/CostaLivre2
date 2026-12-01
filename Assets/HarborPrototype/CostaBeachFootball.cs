@@ -564,10 +564,17 @@ namespace CostaLivre
             Rect panel = new(x, y, width, 82f);
             GUI.Box(panel, GUIContent.none);
             int seconds = view.Seconds;
-            string clock = view.goldenGoal ? L("Golden goal", "Gol de ouro") : $"{seconds / 60}:{seconds % 60:00}";
             string opponent = string.IsNullOrEmpty(view.runners[1 - side].name) ? "BOT" : view.runners[1 - side].name;
-            string score = $"{L("You", "Você")} {view.runners[side].goals}  ·  {clock}  ·  {view.runners[1 - side].goals} {opponent}";
-            GUI.Label(new Rect(x, y, width, 38f), score, scoreStyle);
+            bool dirty = cachedScore == null || cachedSide != side || cachedScoreS0 != view.runners[side].goals || cachedScoreS1 != view.runners[1 - side].goals
+                || cachedSeconds != seconds || cachedGoldenGoal != view.goldenGoal || cachedOpponentName != opponent;
+            if (dirty)
+            {
+                string clock = view.goldenGoal ? L("Golden goal", "Gol de ouro") : $"{seconds / 60}:{seconds % 60:00}";
+                cachedScore = $"{L(\"You\", \"Você\")} {view.runners[side].goals}  ·  {clock}  ·  {view.runners[1 - side].goals} {opponent}";
+                cachedSide = side; cachedScoreS0 = view.runners[side].goals; cachedScoreS1 = view.runners[1 - side].goals;
+                cachedSeconds = seconds; cachedGoldenGoal = view.goldenGoal; cachedOpponentName = opponent;
+            }
+            GUI.Label(new Rect(x, y, width, 38f), cachedScore, scoreStyle);
             string state = Finished ? view.winner == side ? L("You won", "Você venceu") : L("Opponent won", "O adversário venceu")
                 : view.kickoff ? view.lastScorer < 0 ? L("First to 3", "Primeiro a fazer 3")
                     : view.lastScorer == side ? L("Your goal", "Seu gol") : L("Opponent goal", "Gol do adversário")

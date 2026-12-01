@@ -398,7 +398,6 @@ namespace CostaLivre
             if (tracer != null) UnityEngine.Object.Destroy(tracer.gameObject);
             if (mount != null) UnityEngine.Object.Destroy(mount.gameObject);
             if (flash != null) UnityEngine.Object.Destroy(flash.gameObject);
-            if (muzzleLight != null) UnityEngine.Object.Destroy(muzzleLight.gameObject);
             if (tracerMaterial != null) UnityEngine.Object.Destroy(tracerMaterial);
         }
 

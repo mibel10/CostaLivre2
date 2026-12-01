@@ -117,9 +117,10 @@ namespace CostaLivre
         internal void Update(Vector3 viewer, float hour, bool dangerActive)
         {
             float dt = Time.deltaTime;
-            bool checkPool = Time.time >= nextPoolCheck;
+            float now = Time.time;
+            bool checkPool = now >= nextPoolCheck;
             if (checkPool)
-                nextPoolCheck = Time.time + 0.45f;
+                nextPoolCheck = now + 0.45f;
 
             bool night = hour >= 20f || hour < 6f;
 
@@ -152,10 +153,10 @@ namespace CostaLivre
                 Vector3 pos = c.Body.Root.position;
                 float viewerDistSq = (pos - viewer).sqrMagnitude;
                 if (dangerActive && viewerDistSq < 24f * 24f)
-                    c.PanicUntil = Mathf.Max(c.PanicUntil, Time.time + 3.5f);
+                    c.PanicUntil = Mathf.Max(c.PanicUntil, now + 3.5f);
 
-                bool panicking = Time.time < c.PanicUntil;
-                if (!panicking && Time.time < c.PauseUntil)
+                bool panicking = now < c.PanicUntil;
+                if (!panicking && now < c.PauseUntil)
                 {
                     c.Body.AnimateDistance(HarborCharacter.Motion.Idle, viewerDistSq);
                     continue;
@@ -165,7 +166,7 @@ namespace CostaLivre
                 toTarget.y = 0f;
                 if (toTarget.sqrMagnitude < 0.4f)
                 {
-                    c.PauseUntil = Time.time + Random.Range(2f, 5.5f);
+                    c.PauseUntil = now + Random.Range(2f, 5.5f);
                     c.Target = c.Home + new Vector3(Random.Range(-10f, 10f), 0f, Random.Range(-10f, 10f));
                     c.Body.AnimateDistance(HarborCharacter.Motion.Idle, viewerDistSq);
                 }
@@ -174,14 +175,14 @@ namespace CostaLivre
                     float spd = panicking ? 4.8f : c.Speed;
                     Vector3 dir = toTarget.normalized;
                     float travel = Mathf.Min(spd * dt, toTarget.magnitude);
-                    if (Time.time >= c.NextObstacleCheck)
+                    if (now >= c.NextObstacleCheck)
                     {
-                        c.NextObstacleCheck = Time.time + 0.22f;
+                        c.NextObstacleCheck = now + 0.22f;
                         if (Physics.SphereCast(pos + Vector3.up * .8f, .24f, dir, out _, Mathf.Max(travel + .14f, 0.85f),
                             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                         {
                             c.Target = c.Home + new Vector3(Random.Range(-10f, 10f), 0f, Random.Range(-10f, 10f));
-                            c.PauseUntil = Time.time + .4f;
+                            c.PauseUntil = now + .4f;
                             c.Body.AnimateDistance(HarborCharacter.Motion.Idle, viewerDistSq);
                             continue;
                         }
@@ -194,22 +195,22 @@ namespace CostaLivre
                 }
             }
 
-            UpdateDynamicEvents(viewer, hour);
+            UpdateDynamicEvents(viewer, hour, now);
         }
 
-        private void UpdateDynamicEvents(Vector3 viewer, float hour)
+        private void UpdateDynamicEvents(Vector3 viewer, float hour, float now)
         {
-            if (ActiveEventPoint.HasValue && Time.time >= eventEndsAt)
+            if (ActiveEventPoint.HasValue && now >= eventEndsAt)
                 ClearEvent();
 
-            if (!ActiveEventPoint.HasValue && Time.time >= nextEventAt)
+            if (!ActiveEventPoint.HasValue && now >= nextEventAt)
             {
-                SpawnOrganicEvent(viewer, hour);
-                nextEventAt = Time.time + 55f;
+                SpawnOrganicEvent(viewer, hour, now);
+                nextEventAt = now + 55f;
             }
         }
 
-        private void SpawnOrganicEvent(Vector3 viewer, float hour)
+        private void SpawnOrganicEvent(Vector3 viewer, float hour, float now)
         {
             Vector3 chosen = EventSites[0];
             int nearby = 0;
@@ -230,7 +231,7 @@ namespace CostaLivre
             CurrentEvent = night ? EventType.NightParty : (EventType)Random.Range(0, 4);
             ActiveEventPoint = chosen;
             EventClaimed = false;
-            eventEndsAt = Time.time + 75f;
+            eventEndsAt = now + 75f;
             ActiveEventTitle = CurrentEvent switch
             {
                 EventType.StreetFair => L("Street Market Pop-up", "Feira Relâmpago"),

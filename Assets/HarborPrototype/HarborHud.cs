@@ -17,6 +17,8 @@ namespace CostaLivre
         internal static readonly Color Muted = new(0.63f, 0.67f, 0.63f);
         internal static readonly Color Paper = new(0.91f, 0.90f, 0.83f);
         internal static readonly Color Danger = new(0.91f, 0.45f, 0.35f);
+        private static readonly Color MissionOverlay = new(0.03f, 0.045f, 0.046f, 0.58f);
+        private static readonly Color ResultOverlay = new(0.03f, 0.045f, 0.046f, 0.71f);
         private static float FadeDamping => 1f - Mathf.Exp(-Mathf.Min(Time.unscaledDeltaTime, .08f) * 15f);
 
         private readonly CostaMap map;
@@ -33,8 +35,14 @@ namespace CostaLivre
         private (int Weapon, int Loaded, int Capacity, bool Reloading, bool Portuguese)? ammoState;
         private string weaponTitle, ammoText;
         private int lastCash = -1;
+        private string cashText;
         private int cashAnimAmount;
         private float cashAnimUntil;
+        private int bannerTimer = int.MinValue;
+        private string bannerCache;
+        private string bannerObjective;
+        private int timerChipValue = int.MinValue;
+        private string timerChipText;
         private int lastWantedLevel;
         private float wantedFlashAt;
         private GUIStyle missionButton;
@@ -133,27 +141,45 @@ namespace CostaLivre
                 float bannerWidth = Mathf.Min(width - 40f, 560f);
                 float bannerY = wantedLevel > 0 ? (touch ? 66 : 54) : (touch ? 34 : 23);
                 float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 2.6f);
-                string banner = timer >= 0 ? Mathf.CeilToInt(timer).ToString() + "s   " + objective : objective;
-                CenterChip(width, bannerY, banner, Paper, bannerWidth);
+                int timerCeil = timer >= 0 ? Mathf.CeilToInt(timer) : -1;
+                if (bannerTimer != timerCeil || !ReferenceEquals(bannerObjective, objective))
+                {
+                    bannerTimer = timerCeil;
+                    bannerObjective = objective;
+                    bannerCache = timerCeil >= 0 ? timerCeil.ToString() + "s   " + objective : objective;
+                }
+                CenterChip(width, bannerY, bannerCache, Paper, bannerWidth);
                 Box(new Rect(width * .5f - bannerWidth * .25f, bannerY + 26,
                     bannerWidth * .5f, 2f),
                     new Color(0.92f, 0.66f, 0.39f, .75f * pulse));
             }
             else if (timer >= 0)
-                Chip(statusX, statusY, $"{Mathf.CeilToInt(timer)}s", Paper, statusMaxW);
+            {
+                int t = Mathf.CeilToInt(timer);
+                if (t != timerChipValue)
+                {
+                    timerChipValue = t;
+                    timerChipText = t.ToString() + "s";
+                }
+                Chip(statusX, statusY, timerChipText, Paper, statusMaxW);
+            }
 
             if (cash >= 0)
             {
-                if (lastCash >= 0 && cash != lastCash)
+                if (cash != lastCash)
                 {
-                    cashAnimAmount = cash - lastCash;
-                    cashAnimUntil = Time.unscaledTime + 1.55f;
+                    if (lastCash >= 0)
+                    {
+                        cashAnimAmount = cash - lastCash;
+                        cashAnimUntil = Time.unscaledTime + 1.55f;
+                    }
+                    lastCash = cash;
+                    cashText = "$ " + cash.ToString("N0");
                 }
-                lastCash = cash;
                 float cashY = touch ? height - 38 : height - 54 - meters.StackHeight;
                 Rect cashRect = new(18, cashY, 152, 24);
                 Box(cashRect, Panel);
-                Label(new Rect(26, cashY, 136, 24), $"$ {cash:N0}", small, new Color(0.46f, 0.88f, 0.56f));
+                Label(new Rect(26, cashY, 136, 24), cashText, small, new Color(0.46f, 0.88f, 0.56f));
                 if (Time.unscaledTime < cashAnimUntil && cashAnimAmount != 0)
                 {
                     float age = 1f - (cashAnimUntil - Time.unscaledTime) / 1.55f;
@@ -306,7 +332,7 @@ namespace CostaLivre
             SafeAreaFitter safe = Begin();
             float width = safe.Width;
             float height = safe.Height;
-            Box(safe.FullScreenInHud, new Color(0.03f, 0.045f, 0.046f, 0.58f));
+            Box(safe.FullScreenInHud, MissionOverlay);
             Rect card = new((width - 470) / 2, (height - 184) / 2, 470, 184);
             Box(card, Panel);
             Box(new Rect(card.x, card.y, card.width, 3), accent);
@@ -323,7 +349,7 @@ namespace CostaLivre
             SafeAreaFitter safe = Begin();
             float width = safe.Width;
             float height = safe.Height;
-            Box(safe.FullScreenInHud, new Color(0.03f, 0.045f, 0.046f, 0.71f));
+            Box(safe.FullScreenInHud, ResultOverlay);
             Rect card = new((width - 450) / 2, (height - 148) / 2, 450, 148);
             Box(card, Panel);
             Box(new Rect(card.x, card.y, card.width, 2), accent);

@@ -27,11 +27,19 @@ namespace CostaLivre.Editor
             if (!BuildPipeline.IsBuildTargetSupported(group, target))
                 throw new InvalidOperationException($"Unity build support for {target} is unavailable.");
 
+            string[] scenes = EditorBuildSettings.scenes
+                .Where(scene => scene.enabled && !string.IsNullOrWhiteSpace(scene.path))
+                .Select(scene => scene.path)
+                .ToArray();
+            if (scenes.Length == 0)
+                throw new InvalidOperationException($"No enabled scenes found in EditorBuildSettings for {target} build.");
+
             string output = Environment.GetEnvironmentVariable("COSTA_BUILD_OUTPUT");
             output = Path.GetFullPath(string.IsNullOrWhiteSpace(output) ? defaultOutput : output);
             string outputDir = Path.GetDirectoryName(output);
             if (!string.IsNullOrEmpty(outputDir)) Directory.CreateDirectory(outputDir);
-            bool appBundle = EditorUserBuildSettings.buildAppBundle;
+
+            bool previousAppBundle = EditorUserBuildSettings.buildAppBundle;
             bool useCompactIl2Cpp = target == BuildTarget.Android &&
                 Environment.GetEnvironmentVariable("COSTA_ANDROID_COMPACT_IL2CPP") == "1";
             var previousCodeGeneration = useCompactIl2Cpp
@@ -46,25 +54,31 @@ namespace CostaLivre.Editor
                     PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, Il2CppCodeGeneration.OptimizeSize);
                     Debug.Log("Android IL2CPP: optimizing generated code size for this build.");
                 }
+
                 BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
                 {
-                    scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray(),
+                    scenes = scenes,
                     target = target,
                     locationPathName = output,
                     options = BuildOptions.None,
                     extraScriptingDefines = StripCrossCompiledStp
                         ? new[] { "COSTA_STP_NO_DIRECT3D" } : Array.Empty<string>()
                 });
+
+                if (report == null)
+                    throw new InvalidOperationException($"{target} build returned no report.");
                 if (report.summary.result != BuildResult.Succeeded)
-                    throw new InvalidOperationException($"{target} build {report.summary.result}.");
-                Debug.Log($"{target} build saved at {output}");
+                    throw new InvalidOperationException(
+                        $"{target} build {report.summary.result} ({report.summary.totalErrors} errors, {report.summary.totalWarnings} warnings) at {output}.");
+
+                Debug.Log($"{target} build saved at {output} ({report.summary.totalWarnings} warnings, {report.summary.totalTime}).");
             }
             finally
             {
                 if (useCompactIl2Cpp)
                     PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, previousCodeGeneration);
                 StripCrossCompiledStp = false;
-                EditorUserBuildSettings.buildAppBundle = appBundle;
+                EditorUserBuildSettings.buildAppBundle = previousAppBundle;
             }
 
             // GameCI validates this exact success marker for custom build methods.

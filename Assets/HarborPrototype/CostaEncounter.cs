@@ -88,7 +88,6 @@ namespace CostaLivre
                 return cars[step.Vehicle].Root.position;
             if (step.Mode == Action.Collect && loot != null)
             {
-                if (loot == null) return step.Point;
                 Vector3 closest = step.Point;
                 float distance = float.PositiveInfinity;
                 foreach (GameObject item in loot)
@@ -135,7 +134,8 @@ namespace CostaLivre
         internal string Prompt(Vector3 player, string use)
         {
             CostaJobs.Step step = jobs.Current;
-            if (!CostaJobs.Near(player, Location(player), step.Radius))
+            Vector3 location = Location(player);
+            if (!CostaJobs.Near(player, location, step.Radius))
                 return "";
             if (step.Mode == Action.Breach)
             {
@@ -144,7 +144,8 @@ namespace CostaLivre
             }
             if (step.Mode == Action.DeliverVehicle)
                 return L("Bring the marked vehicle here", "Traga o veículo marcado até aqui");
-            return ClaimsUse(player) ? $"{use} {step.Title}" : "";
+            return Accessible(player, location, step.Mode == Action.Seize ? cars[step.Vehicle] : null)
+                ? $"{use} {step.Title}" : "";
         }
 
         internal bool ClaimsUse(Vector3 player)
@@ -155,8 +156,6 @@ namespace CostaLivre
             Vector3 location = Location(player);
             return CostaJobs.Near(player, location, step.Radius)
                 && Accessible(player, location, step.Mode == Action.Seize ? cars[step.Vehicle] : null);
-                    if (item == null || !item.activeSelf || (item.transform.position - location).sqrMagnitude > 0.0001f)
-                    if (!item.activeSelf)
 
         internal bool ReservesVehicle(int index)
         {
@@ -212,7 +211,7 @@ namespace CostaLivre
             if (step.Mode == Action.Collect)
             {
                 Vector3 location = Location(player);
-                if (loot == null) return;
+                if (loot == null) return null;
                 foreach (GameObject item in loot)
                 {
                     if (item == null || !item.activeSelf || (item.transform.position - location).sqrMagnitude > 0.0001f)
@@ -305,8 +304,7 @@ namespace CostaLivre
                     break;
                 case Action.Fight:
                     opponents = new Opponent[step.Count];
-                    for (int i = 0; i < opponents.Length; i++)
-                        if (i >= GuardOffsets.Length) break;
+                    for (int i = 0; i < opponents.Length && i < GuardOffsets.Length; i++)
                         opponents[i] = CreateOpponent(Walkable(step.Point + GuardOffsets[i]), i);
                     break;
                 case Action.Seize:

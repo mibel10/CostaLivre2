@@ -98,8 +98,12 @@ namespace CostaLivre
                 CostaParkourCourses.Course course = CostaParkourCourses.All[city];
                 if (race.Phase is ParkourRacePhase.Waiting or ParkourRacePhase.Countdown)
                 {
-                    race.Racers.RemoveAll(racer => !CanRunParkour(racer.Peer, now) ||
-                        !course.AtStartingLine(racer.Peer.Pose.pos));
+                    for (int r = race.Racers.Count - 1; r >= 0; r--)
+                    {
+                        ParkourRacer racer = race.Racers[r];
+                        if (!CanRunParkour(racer.Peer, now) || !course.AtStartingLine(racer.Peer.Pose.pos))
+                            race.Racers.RemoveAt(r);
+                    }
                     if (race.Phase == ParkourRacePhase.Countdown)
                     {
                         if (now >= race.StartAt)

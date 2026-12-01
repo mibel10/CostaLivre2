@@ -112,8 +112,15 @@ namespace CostaLivre.Scenarios
         public static Light AddLight(string name, Transform parent, Vector3 pos, LightType type, Color color, float intensity, float range = 20f, bool shadows = true)
         {
             var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = pos;
+            if (parent != null)
+            {
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = pos;
+            }
+            else
+            {
+                go.transform.position = pos;
+            }
             var l = go.AddComponent<Light>();
             l.type = type;
             l.color = color;
@@ -126,8 +133,15 @@ namespace CostaLivre.Scenarios
         public static AudioSource AddAudio(string name, Transform parent, Vector3 pos, AudioClip clip, bool loop, float volume, float minDist = 2f, float maxDist = 40f)
         {
             var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = pos;
+            if (parent != null)
+            {
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = pos;
+            }
+            else
+            {
+                go.transform.position = pos;
+            }
             var a = go.AddComponent<AudioSource>();
             a.clip = clip;
             a.loop = loop;
@@ -142,17 +156,24 @@ namespace CostaLivre.Scenarios
         public static ParticleSystem AddParticles(string name, Transform parent, Vector3 pos, int count, Color color, float size, float lifetime, bool loop)
         {
             var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = pos;
+            if (parent != null)
+            {
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = pos;
+            }
+            else
+            {
+                go.transform.position = pos;
+            }
             var ps = go.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.startColor = color;
             main.startSize = size;
             main.startLifetime = lifetime;
-            main.maxParticles = count * 4;
+            main.maxParticles = Mathf.Max(1, count) * 4;
             main.loop = loop;
             var em = ps.emission;
-            em.rateOverTime = count;
+            em.rateOverTime = Mathf.Max(0, count);
             var sh = ps.shape;
             sh.shapeType = ParticleSystemShapeType.Cone;
             return ps;
@@ -160,23 +181,32 @@ namespace CostaLivre.Scenarios
 
         public static void SavePrefab(GameObject go, string path)
         {
-            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
-            PrefabUtility.SaveAsPrefabAsset(go, path);
+            if (go == null) throw new ArgumentNullException(nameof(go));
+            if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("Prefab path is required.", nameof(path));
+            string normalized = path.Replace('\\', '/');
+            string dir = System.IO.Path.GetDirectoryName(normalized);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                System.IO.Directory.CreateDirectory(dir);
+                EnsureFolder(dir);
+            }
+            PrefabUtility.SaveAsPrefabAsset(go, normalized);
         }
 
         public static void EnsureFolder(string path)
         {
-            if (!AssetDatabase.IsValidFolder(path))
+            if (string.IsNullOrWhiteSpace(path)) return;
+            string normalized = path.Replace('\\', '/').TrimEnd('/');
+            if (AssetDatabase.IsValidFolder(normalized)) return;
+            var parts = normalized.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0) return;
+            string cur = parts[0];
+            for (int i = 1; i < parts.Length; i++)
             {
-                var parts = path.Split('/');
-                string cur = parts[0];
-                for (int i = 1; i < parts.Length; i++)
-                {
-                    string next = cur + "/" + parts[i];
-                    if (!AssetDatabase.IsValidFolder(next))
-                        AssetDatabase.CreateFolder(cur, parts[i]);
-                    cur = next;
-                }
+                string next = cur + "/" + parts[i];
+                if (!AssetDatabase.IsValidFolder(next))
+                    AssetDatabase.CreateFolder(cur, parts[i]);
+                cur = next;
             }
         }
     }

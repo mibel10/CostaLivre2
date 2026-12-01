@@ -417,9 +417,13 @@ namespace CostaLivre
                 ref accessPitchVelocity, 0.115f, 150, dt);
             accessoryRoll = Mathf.SmoothDamp(accessoryRoll, lateralLean * -0.82f,
                 ref accessRollVelocity, 0.14f, 130, dt);
-            foreach (var item in attachments)
-                item.Anchor.localRotation = item.Neutral * Quaternion.Euler(
-                    accessoryPitch * item.Response, 0, accessoryRoll * item.Response);
+            for (int i = 0; i < attachments.Count; i++)
+            {
+                var item = attachments[i];
+                if (item.Anchor != null)
+                    item.Anchor.localRotation = item.Neutral * Quaternion.Euler(
+                        accessoryPitch * item.Response, 0, accessoryRoll * item.Response);
+            }
         }
 
         internal void RegisterAttachment(Transform anchor, float response) =>

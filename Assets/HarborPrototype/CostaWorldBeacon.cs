@@ -5,6 +5,7 @@ namespace CostaLivre
     internal sealed class CostaWorldBeacon
     {
         private static readonly Color Tint = new(0.96f, 0.68f, 0.36f);
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
         private readonly Transform root;
         private readonly Transform beam;
         private readonly Transform ring;
@@ -20,8 +21,8 @@ namespace CostaLivre
             {
                 name = "Objective beacon material"
             };
-            if (material.HasProperty("_Color"))
-                material.SetColor("_Color", new Color(Tint.r, Tint.g, Tint.b, .44f));
+            if (material.HasProperty(ColorId))
+                material.SetColor(ColorId, new Color(Tint.r, Tint.g, Tint.b, .44f));
             beam = Primitive("Beacon beam", PrimitiveType.Cylinder, new Vector3(0, 3.4f, 0),
                 new Vector3(0.72f, 3.4f, 0.72f));
             ring = Primitive("Beacon ring", PrimitiveType.Cylinder, new Vector3(0, 0.07f, 0),
@@ -46,8 +47,8 @@ namespace CostaLivre
             if (!visible)
                 return;
             float pulse = .5f + .5f * Mathf.Sin(time * 2.8f);
-            if (material.HasProperty("_Color"))
-                material.SetColor("_Color", new Color(Tint.r, Tint.g, Tint.b, .20f + pulse * .26f));
+            if (material.HasProperty(ColorId))
+                material.SetColor(ColorId, new Color(Tint.r, Tint.g, Tint.b, .20f + pulse * .26f));
             beam.localScale = new Vector3(.58f + pulse * .18f, 3.4f, .58f + pulse * .18f);
             beam.Rotate(0f, 24f * Time.deltaTime, 0f, Space.Self);
             ring.localScale = new Vector3(3.6f + pulse * 1.6f, .012f, 3.6f + pulse * 1.6f);

@@ -42,6 +42,8 @@ namespace CostaLivre
         private readonly System.Random random = new();
         private readonly MaterialPropertyBlock light = new();
         private readonly MaterialPropertyBlock hazard = new();
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         private readonly CityEvent incident = new();
         private float nextEvent = 24;
         private float accumulator;
@@ -303,7 +305,7 @@ namespace CostaLivre
             if (incident.site >= 0)
             {
                 float pulse = .16f + Mathf.Pow(.5f + .5f * Mathf.Sin(Time.unscaledTime * 9f), 4) * 1.15f;
-                hazard.SetColor("_EmissionColor", new Color(1,.41f,.08f) * pulse);
+                hazard.SetColor(EmissionColorId, new Color(1,.41f,.08f) * pulse);
                 beacons[incident.site, incident.kind].SetPropertyBlock(hazard);
             }
             if (mask == previousSignalMask)
@@ -315,8 +317,8 @@ namespace CostaLivre
             {
                 Color tint = c == 0 ? new Color(1,.12f,.06f) : c == 1 ? new Color(1,.57f,.07f) : new Color(.12f,1,.30f);
                 bool lit = c == SignalColor(i, a == 1, hour);
-                light.SetColor("_BaseColor", tint * (lit ? .78f : .13f));
-                light.SetColor("_EmissionColor", lit ? tint * 1.65f : Color.black);
+                light.SetColor(BaseColorId, tint * (lit ? .78f : .13f));
+                light.SetColor(EmissionColorId, lit ? tint * 1.65f : Color.black);
                 lamps[i,a,c].SetPropertyBlock(light);
             }
         }

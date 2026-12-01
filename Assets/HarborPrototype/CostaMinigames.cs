@@ -39,6 +39,12 @@ namespace CostaLivre
         private float fishWait;
         private float fishTension;
         private string statusText = "";
+        private string cachedWorldHudStatus = "";
+        private Mode cachedHudMode;
+        private int cachedHudDriftScore = int.MinValue;
+        private int cachedHudRaceTimerTenths = int.MinValue;
+        private int cachedHudCheckpoint = -1;
+        private int cachedHudWaypoints = -1;
 
         private GUIStyle titleStyle;
         private GUIStyle bodyStyle;
@@ -52,11 +58,39 @@ namespace CostaLivre
             get
             {
                 if (Active == Mode.Drift)
-                    return L($"DRIFT · {driftScore:0} pts · {raceTimer:0}s", $"DRIFT · {driftScore:0} pts · {raceTimer:0}s");
+                {
+                    int drift = Mathf.RoundToInt(driftScore);
+                    int timer = Mathf.CeilToInt(raceTimer);
+                    if (cachedHudMode != Mode.Drift || cachedHudDriftScore != drift || cachedHudRaceTimerTenths != timer)
+                    {
+                        cachedHudMode = Mode.Drift;
+                        cachedHudDriftScore = drift;
+                        cachedHudRaceTimerTenths = timer;
+                        cachedWorldHudStatus = L($"DRIFT · {drift:0} pts · {timer:0}s", $"DRIFT · {drift:0} pts · {timer:0}s");
+                    }
+                    return cachedWorldHudStatus;
+                }
                 if (Active == Mode.StreetRace && raceWaypoints != null)
-                    return L($"RACE · {checkpointIndex}/{raceWaypoints.Length} · {raceTimer:0.0}s",
-                        $"CORRIDA · {checkpointIndex}/{raceWaypoints.Length} · {raceTimer:0.0}s");
-                return "";
+                {
+                    int timerTenths = Mathf.RoundToInt(raceTimer * 10f);
+                    int waypoints = raceWaypoints.Length;
+                    if (cachedHudMode != Mode.StreetRace || cachedHudCheckpoint != checkpointIndex || cachedHudWaypoints != waypoints || cachedHudRaceTimerTenths != timerTenths)
+                    {
+                        cachedHudMode = Mode.StreetRace;
+                        cachedHudCheckpoint = checkpointIndex;
+                        cachedHudWaypoints = waypoints;
+                        cachedHudRaceTimerTenths = timerTenths;
+                        cachedWorldHudStatus = L($"RACE · {checkpointIndex}/{waypoints} · {raceTimer:0.0}s",
+                            $"CORRIDA · {checkpointIndex}/{waypoints} · {raceTimer:0.0}s");
+                    }
+                    return cachedWorldHudStatus;
+                }
+                if (cachedHudMode != Mode.None)
+                {
+                    cachedHudMode = Mode.None;
+                    cachedWorldHudStatus = "";
+                }
+                return cachedWorldHudStatus;
             }
         }
 

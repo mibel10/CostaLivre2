@@ -834,23 +834,7 @@ namespace CostaLivre
                         surfaceEvents.Enqueue(surface);
                     continue;
                 }
-                if (frame == null || frame.type != "state" || frame.protocol != Protocol || frame.players == null
-                    || frame.players.Length > MaxPlayers + 1 || !ValidVehicleSlice(frame) || frame.roster?.Length != frame.humans
-                    || Array.Exists(frame.players, avatar => avatar == null || avatar.vehicle < -1 || avatar.vehicle >= sceneVehicles.Length
-                        || avatar.doorCar < -1 || avatar.doorCar >= sceneVehicles.Length
-                        || avatar.parkourRace < 0 || avatar.parkourRace > parkourRaces.Length
-                        || !CostaFashion.Valid(avatar.fashion)
-                        || avatar.wantedLevel < 0 || avatar.wantedLevel > MaxWanted || !CostaInteriors.ValidRider(avatar.lift, avatar.seat))
-                    || Array.Exists(frame.vehicles, vehicle => vehicle == null || !CostaBuildTuning.Valid(vehicle.tune)
-                        || !Finite(vehicle.nitroCharge) || vehicle.nitroCharge is < 0 or > 1)
-                    || interiors != null && !CostaInteriors.Valid(frame.interiors)
-                    || frame.sites?.Length != restock.Length || frame.alarms?.Length != restock.Length
-                    || frame.crewSlots?.Length != restock.Length
-                    || frame.dispatch?.active == true && (frame.dispatch.site < 0 || frame.dispatch.site >= restock.Length)
-                    || frame.opportunity?.active == true && (frame.opportunity.site < 0 || frame.opportunity.site >= restock.Length)
-                    || frame.crew?.role > 0 && (frame.crew.role > 3 || frame.crew.site < 0 || frame.crew.site >= restock.Length)
-                    || frame.loaded?.Length != HarborArsenal.WeaponNames.Length
-                    || frame.reloading?.Length != HarborArsenal.WeaponNames.Length)
+                if (InvalidStateFrame(frame))
                 {
                     Dispose();
                     status = L("Incompatible session.", "Sessão incompatível.");
@@ -987,6 +971,48 @@ namespace CostaLivre
                 nextPose = now + Interval;
                 Send(new Frame { type = "pose", pose = localPose });
             }
+        }
+
+        private bool InvalidStateFrame(Frame frame)
+        {
+            if (frame == null || frame.type != "state" || frame.protocol != Protocol || frame.players == null
+                || frame.players.Length > MaxPlayers + 1 || !ValidVehicleSlice(frame) || frame.roster?.Length != frame.humans)
+                return true;
+            for (int i = 0; i < frame.players.Length; i++)
+            {
+                Avatar avatar = frame.players[i];
+                if (avatar == null || avatar.vehicle < -1 || avatar.vehicle >= sceneVehicles.Length
+                    || avatar.doorCar < -1 || avatar.doorCar >= sceneVehicles.Length
+                    || avatar.parkourRace < 0 || avatar.parkourRace > parkourRaces.Length
+                    || !CostaFashion.Valid(avatar.fashion)
+                    || avatar.wantedLevel < 0 || avatar.wantedLevel > MaxWanted || !CostaInteriors.ValidRider(avatar.lift, avatar.seat))
+                    return true;
+            }
+            if (frame.vehicles != null)
+            {
+                for (int i = 0; i < frame.vehicles.Length; i++)
+                {
+                    Vehicle vehicle = frame.vehicles[i];
+                    if (vehicle == null || !CostaBuildTuning.Valid(vehicle.tune)
+                        || !Finite(vehicle.nitroCharge) || vehicle.nitroCharge is < 0 or > 1)
+                        return true;
+                }
+            }
+            if (interiors != null && !CostaInteriors.Valid(frame.interiors))
+                return true;
+            int siteCount = restock.Length;
+            if (frame.sites?.Length != siteCount || frame.alarms?.Length != siteCount || frame.crewSlots?.Length != siteCount)
+                return true;
+            if (frame.dispatch?.active == true && (frame.dispatch.site < 0 || frame.dispatch.site >= siteCount))
+                return true;
+            if (frame.opportunity?.active == true && (frame.opportunity.site < 0 || frame.opportunity.site >= siteCount))
+                return true;
+            if (frame.crew?.role > 0 && (frame.crew.role > 3 || frame.crew.site < 0 || frame.crew.site >= siteCount))
+                return true;
+            if (frame.loaded?.Length != HarborArsenal.WeaponNames.Length
+                || frame.reloading?.Length != HarborArsenal.WeaponNames.Length)
+                return true;
+            return false;
         }
 
         private bool TryAcceptPeer(out CostaWire wire)
@@ -2680,17 +2706,20 @@ namespace CostaLivre
 
         private static string SafeName(string value)
         {
-            string result = "";
-            if (value != null)
-                foreach (char ch in value)
-                {
-                    if (char.IsLetterOrDigit(ch) || ch == ' ' || ch == '-' || ch == '_')
-                        result += ch;
-                    if (result.Length == 20)
-                        break;
-                }
-            result = result.Trim();
-            return result.Length > 0 ? result : "Santa Luz";
+            if (value == null)
+                return "Santa Luz";
+            char[] buffer = new char[20];
+            int count = 0;
+            for (int i = 0; i < value.Length && count < 20; i++)
+            {
+                char ch = value[i];
+                if (char.IsLetterOrDigit(ch) || ch == ' ' || ch == '-' || ch == '_')
+                    buffer[count++] = ch;
+            }
+            int start = 0;
+            while (start < count && buffer[start] == ' ') start++;
+            while (count > start && buffer[count - 1] == ' ') count--;
+            return count > start ? new string(buffer, start, count - start) : "Santa Luz";
         }
 
         private void Send(Frame frame) => connection?.Send(JsonUtility.ToJson(frame));

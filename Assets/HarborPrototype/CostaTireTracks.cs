@@ -44,12 +44,15 @@ namespace CostaLivre
         private void LateUpdate()
         {
             float now = Time.time;
-            for (int i = segments.Count - 1; i >= 0; i--)
+            for (int i = segments.Count - 1; i >= 0;)
             {
-                if (now < segments[i].until) continue;
+                if (now < segments[i].until) { i--; continue; }
                 var lr = segments[i].lr;
                 if (lr != null) { lr.enabled = false; pool.Enqueue(lr); }
-                segments.RemoveAt(i);
+                int last = segments.Count - 1;
+                if (i < last) segments[i] = segments[last];
+                segments.RemoveAt(last);
+                // recheck swapped element at i
             }
         }
     }

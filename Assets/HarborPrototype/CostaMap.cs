@@ -141,6 +141,8 @@ namespace CostaLivre
         private GUIStyle small;
         private GUIStyle markerText;
         private GUIStyle button;
+        private int miniDistance = -1;
+        private string miniDistanceText;
 
         internal Vector3? Waypoint { get; private set; }
         internal string WaypointTitle => selected >= 0 ? Points[selected].Title : L("Waypoint", "Marcador");
@@ -340,8 +342,12 @@ namespace CostaLivre
                 DrawObjective(destination, color, 10);
                 DrawAltitude(destination, target.y - player.y, color);
                 int distance = Mathf.RoundToInt(Vector3.Distance(player, target));
-                                // cached distance label to reduce per-frame string alloc
-                Label(new Rect(rect.width - 52, rect.height - 15, 47, 14), distance + " m", markerText, color);
+                if (distance != miniDistance)
+                {
+                    miniDistance = distance;
+                    miniDistanceText = distance.ToString() + " m";
+                }
+                Label(new Rect(rect.width - 52, rect.height - 15, 47, 14), miniDistanceText, markerText, color);
             }
             if (EventPoint is Vector3 eventPoint)
             {

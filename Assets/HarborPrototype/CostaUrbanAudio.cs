@@ -173,6 +173,7 @@ namespace CostaLivre
             System.Array.Clear(selected, 0, selected.Length);
             if (active)
             {
+                Vector3 listenerPos = space.Listener;
                 for (int i = 0; i < selected.Length; i++)
                 {
                     CostaVehicle closest = null;
@@ -189,7 +190,7 @@ namespace CostaLivre
                                 || vehicles == parked && item.Speed < .32f
                                 || System.Array.IndexOf(selected, item) >= 0)
                                 continue;
-                            float separation = (space.Listener - item.Root.position).sqrMagnitude;
+                            float separation = (listenerPos - item.Root.position).sqrMagnitude;
                             if (separation < distance)
                             {
                                 distance = separation;

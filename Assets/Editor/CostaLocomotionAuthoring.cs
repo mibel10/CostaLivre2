@@ -15,15 +15,28 @@ namespace CostaLivre.Editor
         [MenuItem("Costa Livre/Animação/Reconstruir Blend Tree direcional")]
         public static void Rebuild()
         {
-            AnimationClip[] clips = Resources.LoadAll<AnimationClip>("Harbor/Walker");
-            AnimationClip Find(string name) => clips.FirstOrDefault(clip => clip.name.Equals(name, StringComparison.OrdinalIgnoreCase)
-                || clip.name.EndsWith("|" + name, StringComparison.OrdinalIgnoreCase));
+            AnimationClip[] clips = Resources.LoadAll<AnimationClip>("Harbor/Walker") ?? Array.Empty<AnimationClip>();
+            AnimationClip Find(string name) => clips.FirstOrDefault(clip => clip != null &&
+                (clip.name.Equals(name, StringComparison.OrdinalIgnoreCase)
+                || clip.name.EndsWith("|" + name, StringComparison.OrdinalIgnoreCase)));
             AnimationClip walk = Find("walk");
             AnimationClip run = Find("run");
-            if (walk == null || run == null) return;
+            if (walk == null || run == null)
+            {
+                Debug.LogWarning($"Costa locomotion: missing required clips (walk={(walk != null)}, run={(run != null)}). Rebuild skipped.");
+                return;
+            }
+
             AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(Output);
             if (controller == null)
                 controller = AnimatorController.CreateAnimatorControllerAtPath(Output);
+            if (controller == null)
+            {
+                Debug.LogError($"Costa locomotion: could not load or create AnimatorController at {Output}.");
+                return;
+            }
+            if (controller.layers == null || controller.layers.Length == 0)
+                controller.AddLayer("Base Layer");
             var machine = controller.layers[0].stateMachine;
             foreach (ChildAnimatorState previous in machine.states)
             {
@@ -105,13 +118,24 @@ namespace CostaLivre.Editor
 
         private static void AuthorSideStep(AnimationClip source, AnimationClip clip, float side)
         {
-            GameObject rig = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Model));
+            GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(Model);
+            if (model == null)
+            {
+                Debug.LogWarning($"Costa locomotion: model not found at {Model}; side-step authoring skipped for {clip.name}.");
+                return;
+            }
+
+            GameObject rig = UnityEngine.Object.Instantiate(model);
             try
             {
                 string[] names = { "thigh_L", "thigh_R", "calf_L", "calf_R", "foot_L", "foot_R" };
-                Transform[] limbs = names.Select(name => rig.GetComponentsInChildren<Transform>()
+                Transform[] limbs = names.Select(name => rig.GetComponentsInChildren<Transform>(true)
                     .FirstOrDefault(bone => bone.name == name)).ToArray();
-                if (limbs.Any(l => l == null)) return;
+                if (limbs.Any(l => l == null))
+                {
+                    Debug.LogWarning($"Costa locomotion: missing limb bones for {clip.name}; side-step authoring skipped.");
+                    return;
+                }
                 var curves = new AnimationCurve[limbs.Length, 4];
                 for (int bone = 0; bone < limbs.Length; bone++)
                     for (int axis = 0; axis < 4; axis++)

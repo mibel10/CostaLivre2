@@ -104,11 +104,29 @@ namespace CostaLivre
             }
         }
 
+        private Account FindByKey(string key)
+        {
+            Account[] accounts = book.accounts;
+            for (int i = 0; i < accounts.Length; i++)
+                if (accounts[i].key == key)
+                    return accounts[i];
+            return null;
+        }
+
+        private bool ContainsAccount(Account account)
+        {
+            Account[] accounts = book.accounts;
+            for (int i = 0; i < accounts.Length; i++)
+                if (ReferenceEquals(accounts[i], account))
+                    return true;
+            return false;
+        }
+
         internal Account Get(string key, int initial = 4500)
         {
             lock (gate)
             {
-                Account a = Array.Find(book.accounts, item => item.key == key);
+                Account a = FindByKey(key);
                 if (a != null)
                     return a;
                 a = new Account { key = key, cash = Mathf.Clamp(initial, 0, Limit) };
@@ -232,7 +250,7 @@ namespace CostaLivre
             lock (gate)
             {
                 if (!available || bankWrite != null || amount <= 0 || amount > Limit || serial < 0
-                    || serial != 0 && serial <= account.serial || !Array.Exists(book.accounts,a => a == account))
+                    || serial != 0 && serial <= account.serial || !ContainsAccount(account))
                     return false;
                 if (relic >= 0 && (op != Operation.Reward || relic >= 12 || (account.relics & (1 << relic)) != 0))
                     return false;
@@ -245,7 +263,7 @@ namespace CostaLivre
                     case Operation.ToPersonal: business -= amount; personal += amount; break;
                     case Operation.Transfer:
                         if (target == null || target == account || target.personal > Limit - amount
-                            || !Array.Exists(book.accounts,a => a == target))
+                            || !ContainsAccount(target))
                             return false;
                         personal -= amount; break;
                     case Operation.Reward: cash += amount; break;
@@ -300,7 +318,7 @@ namespace CostaLivre
         {
             lock(gate)
             {
-                if (!available || bankWrite != null || !Array.Exists(book.accounts,a => a == account)) return false;
+                if (!available || bankWrite != null || !ContainsAccount(account)) return false;
                 var prior = (account.autoProperty, account.nextPropertyFee,account.personal,account.history);
                 if (automatic.HasValue)
                 {
@@ -327,7 +345,7 @@ namespace CostaLivre
             lock (gate)
             {
                 if (!available || bankWrite != null || account.campaign?.node != expected || serial < 0 || serial != 0 && serial <= account.serial
-                    || !Array.Exists(book.accounts,a => a == account) || reward < 0 || account.cash > Limit-reward
+                    || !ContainsAccount(account) || reward < 0 || account.cash > Limit-reward
                     || checkpoint != null && !checkpoint.Valid(progress?.node))
                     return false;
                 var previous = (account.campaign, account.cash, account.serial, account.history, account.checkpoint);
@@ -347,7 +365,7 @@ namespace CostaLivre
             lock (gate)
             {
                 if (!available || bankWrite != null || checkpoint == null ||
-                    !checkpoint.Valid(account.campaign?.node ?? checkpoint.node) || !Array.Exists(book.accounts, a => a == account))
+                    !checkpoint.Valid(account.campaign?.node ?? checkpoint.node) || !ContainsAccount(account))
                     return false;
                 CostaCheckpoint prior = account.checkpoint;
                 account.checkpoint = checkpoint;
@@ -377,7 +395,7 @@ namespace CostaLivre
             lock (gate)
             {
                 if (!available || bankWrite != null || account == null ||
-                    !Array.Exists(book.accounts, entry => entry == account) || account.cash < price ||
+                    !ContainsAccount(account) || account.cash < price ||
                     price > 0 && (account.fashionOwned & items) != 0 ||
                     look.HasValue && !CostaFashion.OwnsLook(account.fashionOwned, look.Value))
                     return false;
@@ -405,7 +423,7 @@ namespace CostaLivre
                 if (!available || bankWrite != null || vehicleIndex < 0 || vehicleIndex >= 16
                     || price <= 0 || price > Limit || serial < 0 || serial != 0 && serial <= account.serial
                     || (account.ownedVehicles & (1 << vehicleIndex)) != 0
-                    || !Array.Exists(book.accounts, a => a == account))
+                    || !ContainsAccount(account))
                     return false;
                 int cash = account.cash, personal = account.personal;
                 if (fromBank) personal -= price; else cash -= price;
@@ -431,7 +449,7 @@ namespace CostaLivre
             {
                 if (!available || bankWrite != null || vehicleIndex < 0 || vehicleIndex >= 16
                     || (account.ownedVehicles & (1 << vehicleIndex)) == 0
-                    || !Array.Exists(book.accounts, a => a == account))
+                    || !ContainsAccount(account))
                     return false;
                 int prev = account.activeGarageVehicle;
                 account.activeGarageVehicle = vehicleIndex;
@@ -446,7 +464,7 @@ namespace CostaLivre
         {
             lock (gate)
             {
-                if (!available || bankWrite != null || !Array.Exists(book.accounts, a => a == account))
+                if (!available || bankWrite != null || !ContainsAccount(account))
                     return false;
                 int prevMask = account.territoryMask;
                 int prevVault = account.territoryVault;
@@ -467,7 +485,7 @@ namespace CostaLivre
             {
                 if (!available || bankWrite != null || account.territoryVault <= 0
                     || serial < 0 || serial != 0 && serial <= account.serial
-                    || !Array.Exists(book.accounts, a => a == account))
+                    || !ContainsAccount(account))
                     return false;
                 int amount = Mathf.Min(account.territoryVault, Limit - account.cash);
                 if (amount <= 0)

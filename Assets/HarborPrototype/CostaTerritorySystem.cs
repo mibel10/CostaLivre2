@@ -116,6 +116,24 @@ namespace CostaLivre
         internal int DamageThisFrame { get; private set; }
         internal Vector3? DamageSource { get; private set; }
         internal string Banner { get; private set; } = "";
+        private int bannerOutsideSec = int.MinValue;
+        private int bannerWarZone = -1;
+        private int bannerWarWave = -1;
+        private int bannerWarAlive = -1;
+        private bool bannerWarDefense;
+        private int bannerDefZone = -2;
+        private int bannerDefSec = int.MinValue;
+
+        private void InvalidateBannerCache()
+        {
+            bannerOutsideSec = int.MinValue;
+            bannerWarZone = -1;
+            bannerWarWave = -1;
+            bannerWarAlive = -1;
+            bannerWarDefense = false;
+            bannerDefZone = -2;
+            bannerDefSec = int.MinValue;
+        }
 
         internal CostaTerritorySystem(HarborBlockout art, Transform parent, int savedMask)
         {

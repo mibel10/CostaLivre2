@@ -42,9 +42,11 @@ namespace CostaLivre.Editor
             Directory.CreateDirectory(output);
 
             string[] scenes = EditorBuildSettings.scenes
-                .Where(scene => scene.enabled)
+                .Where(scene => scene.enabled && !string.IsNullOrWhiteSpace(scene.path))
                 .Select(scene => scene.path)
                 .ToArray();
+            if (scenes.Length == 0)
+                throw new InvalidOperationException("No enabled scenes found in EditorBuildSettings for UWP build.");
 
             var savedProps = new List<(SerializedObject Obj, string PropName, int IntValue, bool BoolValue, bool IsBool)>();
             try
@@ -69,7 +71,7 @@ namespace CostaLivre.Editor
                     }
                 }
 
-                var touchedObjects = new List<SerializedObject>();
+                var touchedObjects = new HashSet<UnityEngine.Object>();
                 foreach (string guid in AssetDatabase.FindAssets("t:UniversalRenderPipelineAsset", new[] { "Assets/Settings" }))
                 {
                     var asset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(AssetDatabase.GUIDToAssetPath(guid));
@@ -83,7 +85,7 @@ namespace CostaLivre.Editor
                     if (so.ApplyModifiedPropertiesWithoutUndo())
                     {
                         EditorUtility.SetDirty(asset);
-                        touchedObjects.Add(so);
+                        touchedObjects.Add(asset);
                     }
                 }
 
@@ -98,7 +100,7 @@ namespace CostaLivre.Editor
                     if (so.ApplyModifiedPropertiesWithoutUndo())
                     {
                         EditorUtility.SetDirty(renderer);
-                        touchedObjects.Add(so);
+                        touchedObjects.Add(renderer);
                     }
                 }
 
@@ -114,10 +116,12 @@ namespace CostaLivre.Editor
                     options = BuildOptions.None
                 });
 
+                if (report == null)
+                    throw new InvalidOperationException("UWP build returned no report.");
                 if (report.summary.result != BuildResult.Succeeded)
-                    throw new InvalidOperationException($"UWP build failed: {report.summary.result} ({report.summary.totalErrors} errors).");
+                    throw new InvalidOperationException($"UWP build failed: {report.summary.result} ({report.summary.totalErrors} errors, {report.summary.totalWarnings} warnings).");
 
-                Debug.Log($"UWP Visual Studio project generated at {output}");
+                Debug.Log($"UWP Visual Studio project generated at {output} ({report.summary.totalWarnings} warnings, {report.summary.totalTime}).");
             }
             finally
             {

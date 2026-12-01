@@ -161,6 +161,18 @@ namespace CostaLivre
             vehicle.chaosVerticalSpeed = bounce ? 2.8f : 0;
         }
 
+        private static bool ValidChaosScores(ChaosScore[] scores)
+        {
+            int maxProgress = CostaChaosCourse.Checkpoints.Length;
+            for (int i = 0; i < scores.Length; i++)
+            {
+                ChaosScore score = scores[i];
+                if (score == null || score.team is < 0 or > 1 || score.progress < 0 || score.progress > maxProgress)
+                    return false;
+            }
+            return true;
+        }
+
         private void ReadChaos(ChaosView state)
         {
             receivedChaos = state != null && state.mode is CostaChaosMode.Free or CostaChaosMode.Rounds &&
@@ -168,8 +180,7 @@ namespace CostaLivre
                 state.challenge is CostaChaosChallenge.Race or CostaChaosChallenge.Arena or CostaChaosChallenge.Flag &&
                 state.teamScores?.Length == 2 && Finite(state.flagPoint.x) && Finite(state.flagPoint.y) && Finite(state.flagPoint.z) &&
                 (int)state.phase is >= 0 and <= 4 && state.scores != null && state.scores.Length > 0 && state.scores.Length <= MaxPlayers &&
-                !Array.Exists(state.scores, score => score == null || score.team is < 0 or > 1 || score.progress < 0 ||
-                    score.progress > CostaChaosCourse.Checkpoints.Length) ? state : null;
+                ValidChaosScores(state.scores) ? state : null;
         }
 
         private void ResetChaos()

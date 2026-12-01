@@ -13,6 +13,7 @@ namespace CostaLivre.Editor
 
         static CostaPolishValidationRunner()
         {
+            EditorApplication.playModeStateChanged -= OnPlayMode;
             EditorApplication.playModeStateChanged += OnPlayMode;
         }
 
@@ -40,10 +41,20 @@ namespace CostaLivre.Editor
             var world = UnityEngine.Object.FindAnyObjectByType<HarborRun>();
             if (world == null)
             {
+                Debug.LogError("CostaPolishValidationRunner: HarborRun not found in scene after entering Play Mode.");
                 Finish(1);
                 return;
             }
-            world.ValidatePolish(Finish);
+
+            try
+            {
+                world.ValidatePolish(Finish);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                Finish(1);
+            }
         }
 
         private static void Finish(int result)

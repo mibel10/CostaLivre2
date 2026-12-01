@@ -18,19 +18,22 @@ namespace CostaLivre
         internal static void Tick(System.Collections.Generic.List<CostaNpcReactions> npcs, float hour)
         {
             if (npcs == null) return;
+            float dt = Time.deltaTime;
+            float maxStep = 0.4f * dt;
             for (int i = 0; i < npcs.Count; i++)
             {
                 var npc = npcs[i];
                 if (npc == null || !npc.Alive) continue;
                 if (npc.IsIntimidated || npc.IsLaunched) continue;
-                Vector3 target = PreferredSpot(i, hour);
-                Vector3 to = target - npc.transform.position;
-                to.y = 0;
-                if (to.sqrMagnitude < 4f) continue;
-                if (to.sqrMagnitude > 200f * 200f) continue;
-                npc.transform.position += to.normalized * Mathf.Min(to.magnitude, 0.4f * Time.deltaTime);
-                if (to.sqrMagnitude > 0.01f)
-                    npc.transform.rotation = Quaternion.Slerp(npc.transform.rotation, Quaternion.LookRotation(to.normalized), Time.deltaTime * 2f);
+                Transform t = npc.transform;
+                Vector3 to = PreferredSpot(i, hour) - t.position;
+                to.y = 0f;
+                float sq = to.sqrMagnitude;
+                if (sq < 4f || sq > 40000f) continue;
+                float mag = Mathf.Sqrt(sq);
+                Vector3 dir = to / mag;
+                t.position += dir * Mathf.Min(mag, maxStep);
+                t.rotation = Quaternion.Slerp(t.rotation, Quaternion.LookRotation(dir), dt * 2f);
             }
         }
     }

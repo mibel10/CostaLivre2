@@ -18,8 +18,6 @@ namespace CostaLivre
         private float nextChaosDrive;
         private float lastChaosSpeed;
         private GUIStyle chaosHeading;
-        private CostaNpcReactions[] aimTargets;
-        private float aimTargetsAt;
 
         private void SetChaosCourse(bool visible)
         {
@@ -57,17 +55,15 @@ namespace CostaLivre
                 cameraInput = Vector2.Scale(cameraInput, new Vector2(166f, 126f)) * (Time.deltaTime * menu.Sensitivity);
                 if (aimingPose)
                 {
-                    if (Time.unscaledTime >= aimTargetsAt)
-                    {
-                        aimTargets = FindObjectsByType<CostaNpcReactions>(FindObjectsSortMode.None);
-                        aimTargetsAt = Time.unscaledTime + 0.25f;
-                    }
                     Transform view = followCamera.transform;
                     float best = 12f;
                     Vector3 desired = Vector3.zero;
-                    if (aimTargets != null)
-                        foreach (CostaNpcReactions npc in aimTargets)
+                    var npcList = CostaNpcReactions.Active;
+                    if (npcList != null)
+                    {
+                        for (int i = 0; i < npcList.Count; i++)
                         {
+                            CostaNpcReactions npc = npcList[i];
                             if (npc == null || !npc.Alive) continue;
                             Vector3 to = npc.transform.position + Vector3.up * 1.1f - view.position;
                             float distance = to.magnitude;
@@ -80,6 +76,7 @@ namespace CostaLivre
                                 desired = to;
                             }
                         }
+                    }
                     if (desired != Vector3.zero)
                     {
                         cameraInput *= 0.6f;

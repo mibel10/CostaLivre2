@@ -35,8 +35,9 @@ namespace CostaLivre
                     _ => asphalt.Contains(hit.collider) ? Floor.Asphalt : Floor.Stone
                 });
             }
-            foreach (var finish in floorFinishes)
+            for (int i = 0; i < floorFinishes.Count; i++)
             {
+                var finish = floorFinishes[i];
                 Bounds bounds = finish.Bounds;
                 float top = bounds.max.y;
                 if (top < highest || top > feet.y + (finish.Floor == Floor.Water ? .27f : .18f) ||

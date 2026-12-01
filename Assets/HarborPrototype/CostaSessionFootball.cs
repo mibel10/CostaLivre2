@@ -221,8 +221,17 @@ namespace CostaLivre
                 peer.FootballOffer.Wire == null || peer.FootballOffer.Wire.Closed))
                 peer.FootballOffer = null;
             snapshot.footballInviteFrom = peer.FootballOffer?.Pose.id ?? 0;
-            snapshot.footballInvited = peers.Find(candidate => candidate.FootballOffer == peer &&
-                now < candidate.FootballOfferUntil)?.Pose.id ?? 0;
+            int footballInvited = 0;
+            for (int i = 0; i < peers.Count; i++)
+            {
+                Peer candidate = peers[i];
+                if (candidate.FootballOffer == peer && now < candidate.FootballOfferUntil)
+                {
+                    footballInvited = candidate.Pose.id;
+                    break;
+                }
+            }
+            snapshot.footballInvited = footballInvited;
             snapshot.footballSide = peer.FootballSide;
             snapshot.football = peer.Football?.View;
         }

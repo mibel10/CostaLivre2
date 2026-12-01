@@ -119,7 +119,8 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                     float3 offset = positionWS - _CostaFogLights[i].xyz;
                     float squared = dot(offset, offset);
                     float range = _CostaFogLights[i].w;
-                    float rangeFade = saturate(1 - squared / (range * range));
+                    float range2 = range * range;
+                    float rangeFade = saturate(1 - squared / range2);
                     float direction = -offset.y * rsqrt(max(0.001, squared));
                     float cone = smoothstep(_CostaFogLightColor.w, 0.866, direction);
                     radiance += cone * rangeFade * rangeFade / max(1, squared);

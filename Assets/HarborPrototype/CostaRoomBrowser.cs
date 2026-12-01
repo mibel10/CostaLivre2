@@ -167,6 +167,26 @@ namespace CostaLivre
                 _ = FetchInternetRoomsAsync(relayUrl.Trim());
         }
 
+        private static readonly Comparison<RoomEntry> RoomOrder = CompareRooms;
+
+        private static int CompareRooms(RoomEntry a, RoomEntry b)
+        {
+            int lanCmp = b.IsLan.CompareTo(a.IsLan);
+            return lanCmp != 0 ? lanCmp : b.Players.CompareTo(a.Players);
+        }
+
+        private bool IsReplacedByMps(RoomEntry oldRoom)
+        {
+            for (int i = 0; i < mpsRooms.Count; i++)
+            {
+                RoomEntry room = mpsRooms[i];
+                if (string.Equals(room.LegacyCode, oldRoom.Address, StringComparison.OrdinalIgnoreCase)
+                    && SameRelay(room.LegacyRelay, oldRoom.RelayEndpoint))
+                    return true;
+            }
+            return false;
+        }
+
         internal void GetRooms(List<RoomEntry> output)
         {
             output.Clear();
@@ -176,20 +196,14 @@ namespace CostaLivre
                     output.Add(entry);
                 for (int i = 0; i < internetRooms.Count; i++)
                 {
-                    var oldRoom = internetRooms[i];
-                    bool replaced = mpsRooms.Exists(room =>
-                        string.Equals(room.LegacyCode, oldRoom.Address, StringComparison.OrdinalIgnoreCase)
-                        && SameRelay(room.LegacyRelay, oldRoom.RelayEndpoint));
-                    if (!replaced)
+                    RoomEntry oldRoom = internetRooms[i];
+                    if (!IsReplacedByMps(oldRoom))
                         output.Add(oldRoom);
                 }
-                output.AddRange(mpsRooms);
+                for (int i = 0; i < mpsRooms.Count; i++)
+                    output.Add(mpsRooms[i]);
             }
-            output.Sort((a, b) =>
-            {
-                int lanCmp = b.IsLan.CompareTo(a.IsLan);
-                return lanCmp != 0 ? lanCmp : b.Players.CompareTo(a.Players);
-            });
+            output.Sort(RoomOrder);
         }
 
         private void PruneStaleLan(long nowMs)

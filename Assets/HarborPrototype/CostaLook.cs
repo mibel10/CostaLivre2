@@ -16,6 +16,8 @@ namespace CostaLivre
         private readonly Dictionary<Transform, Matrix4x4> fashionBindPose = new();
         private readonly List<GameObject>[] equipped = new List<GameObject>[CostaFashion.Slots];
         private readonly MaterialPropertyBlock tint = new();
+        private readonly Dictionary<int, Texture2D> wardrobeTextures = new();
+        private readonly List<Renderer> tintRenderers = new(8);
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorProperty = Shader.PropertyToID("_Color");
         private int current = -1;
@@ -52,7 +54,13 @@ namespace CostaLivre
             if (lastTexture != textureIndex)
             {
                 lastTexture = textureIndex;
-                body.WearTexture(Resources.Load<Texture2D>($"Harbor/Wardrobe/look-{textureIndex}"));
+                if (!wardrobeTextures.TryGetValue(textureIndex, out Texture2D texture))
+                {
+                    texture = Resources.Load<Texture2D>($"Harbor/Wardrobe/look-{textureIndex}");
+                    if (texture != null)
+                        wardrobeTextures[textureIndex] = texture;
+                }
+                body.WearTexture(texture);
             }
             foreach (GameObject part in civilianDetails)
                 if (part != null)
@@ -107,8 +115,10 @@ namespace CostaLivre
 
         private void TintPiece(GameObject model, Color color)
         {
-            foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>(includeInactive: true))
+            model.GetComponentsInChildren(includeInactive: true, tintRenderers);
+            for (int i = 0; i < tintRenderers.Count; i++)
             {
+                Renderer renderer = tintRenderers[i];
                 Color shade = renderer.sharedMaterial.color * color;
                 renderer.GetPropertyBlock(tint);
                 tint.SetColor(BaseColor, shade);

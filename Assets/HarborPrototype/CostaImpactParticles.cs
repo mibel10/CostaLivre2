@@ -125,6 +125,14 @@ namespace CostaLivre
             Emit(dust, 4, position, Vector3.up, new Color(0.45f, 0.03f, 0.04f, 0.45f),
                 0.8f, 0.28f, 0.9f, 1);
 
+            if (bloodPoolMaterial == null)
+            {
+                Shader s = material != null ? material.shader : Shader.Find("Universal Render Pipeline/Lit");
+                if (s != null)
+                    bloodPoolMaterial = new Material(s) { color = new Color(0.38f, 0.02f, 0.03f, 0.92f) };
+            }
+            if (bloodPoolMaterial == null)
+                return;
             GameObject pool = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             pool.name = "Blood pool";
             UnityEngine.Object.Destroy(pool.GetComponent<Collider>());
@@ -134,12 +142,6 @@ namespace CostaLivre
             Renderer r = pool.GetComponent<Renderer>();
             if (r != null)
             {
-                if (bloodPoolMaterial == null)
-                {
-                    Shader s = material != null ? material.shader : Shader.Find("Universal Render Pipeline/Lit");
-                    if (s == null) return;
-                    bloodPoolMaterial = new Material(s) { color = new Color(0.38f, 0.02f, 0.03f, 0.92f) };
-                }
                 r.sharedMaterial = bloodPoolMaterial;
                 r.shadowCastingMode = ShadowCastingMode.Off;
             }

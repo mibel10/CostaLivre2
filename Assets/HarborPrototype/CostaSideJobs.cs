@@ -43,23 +43,46 @@ namespace CostaLivre
         private int basePay;
         private int pendingPay;
         private float payoutRetry;
+        private string cachedHud = "";
+        private JobType cachedHudJob;
+        private bool cachedHudBoarded;
+        private bool cachedHudPending;
+        private bool cachedHudPortuguese;
+        private int cachedHudStreak;
 
         internal View Current { get; private set; }
         internal bool Active => Current.job != JobType.None;
         internal Vector3? Destination => Active ? Current.target : null;
         internal float Timer => Current.paymentPending ? -1f : Current.seconds;
 
-        internal string HudStatus => Current.paymentPending
-            ? L("Confirming payment…", "Confirmando pagamento…")
-            : Current.job switch
+        internal string HudStatus
+        {
+            get
             {
-                JobType.Taxi when Current.boarded =>
-                    L($"Taxi · Drop off passenger (x{Current.streak + 1})", $"Táxi · Leve o passageiro (x{Current.streak + 1})"),
-                JobType.Taxi => L("Taxi · Pick up passenger", "Táxi · Busque o passageiro"),
-                JobType.Delivery =>
-                    L($"Delivery · Drop package (x{Current.streak + 1})", $"Entrega · Entregue a encomenda (x{Current.streak + 1})"),
-                _ => ""
-            };
+                bool pt = CostaText.Portuguese;
+                if (cachedHudJob == Current.job && cachedHudBoarded == Current.boarded &&
+                    cachedHudPending == Current.paymentPending && cachedHudStreak == Current.streak &&
+                    cachedHudPortuguese == pt)
+                    return cachedHud;
+                cachedHudJob = Current.job;
+                cachedHudBoarded = Current.boarded;
+                cachedHudPending = Current.paymentPending;
+                cachedHudStreak = Current.streak;
+                cachedHudPortuguese = pt;
+                cachedHud = Current.paymentPending
+                    ? L("Confirming payment…", "Confirmando pagamento…")
+                    : Current.job switch
+                    {
+                        JobType.Taxi when Current.boarded =>
+                            L($"Taxi · Drop off passenger (x{Current.streak + 1})", $"Táxi · Leve o passageiro (x{Current.streak + 1})"),
+                        JobType.Taxi => L("Taxi · Pick up passenger", "Táxi · Busque o passageiro"),
+                        JobType.Delivery =>
+                            L($"Delivery · Drop package (x{Current.streak + 1})", $"Entrega · Entregue a encomenda (x{Current.streak + 1})"),
+                        _ => ""
+                    };
+                return cachedHud;
+            }
+        }
 
         internal CostaSideJobs() => Current = idle;
 

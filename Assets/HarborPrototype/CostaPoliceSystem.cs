@@ -50,6 +50,10 @@ namespace CostaLivre
         private float nextAiTick;
         private float searchTimer;
         private float hideTimer;
+        private int lastPatrolFlash = -1;
+        private float heliSpotCos;
+        private float heliSpotRangeSq;
+        private static readonly Vector3 PatrolBoxHalfExtents = new(.92f, .45f, .08f);
 
         internal Vector3 LastKnownPosition { get; private set; }
         internal bool PlayerSpotted { get; private set; }
@@ -68,7 +72,7 @@ namespace CostaLivre
             this.effects = effects;
             root = new GameObject("Tactical police system").transform;
             root.SetParent(parent, false);
-            if (posts == null) posts = Array.Empty<Transform>();
+            if (posts == null) posts = Array.Empty<Vector3>();
             officers = new Officer[posts.Length + 4];
             for (int i = 0; i < officers.Length; i++)
                 officers[i] = CreateOfficer(i, posts.Length > 0 ? (i < posts.Length ? posts[i] : posts[i % posts.Length]) : null, i >= posts.Length);
@@ -182,6 +186,8 @@ namespace CostaLivre
             heliSpotlight.intensity = 10f;
             heliSpotlight.color = new Color(0.92f, 0.96f, 1f);
             heliSpotlight.shadows = LightShadows.None;
+            heliSpotCos = Mathf.Cos(heliSpotlight.spotAngle * .5f * Mathf.Deg2Rad);
+            heliSpotRangeSq = heliSpotlight.range * heliSpotlight.range;
             heli.SetActive(false);
             helicopter = heli.transform;
         }
@@ -215,6 +221,7 @@ namespace CostaLivre
                         o.Agent.ResetPath();
                 }
             }
+            lastPatrolFlash = -1;
             for (int i = 0; i < patrolCars.Length; i++)
             {
                 patrolCars[i].Active = false;
@@ -302,6 +309,9 @@ namespace CostaLivre
                     patrolCars[i].Root.LookAt(new Vector3(playerPos.x, spawn.y, playerPos.z));
                     patrolCars[i].Active = true;
                     patrolCars[i].Root.gameObject.SetActive(true);
+                    bool flashRed = lastPatrolFlash == 1;
+                    patrolCars[i].Beacons[0].SetActive(flashRed);
+                    patrolCars[i].Beacons[1].SetActive(!flashRed);
                 }
                 else if (!shouldBeActive && patrolCars[i].Active)
                 {
@@ -495,19 +505,21 @@ namespace CostaLivre
             // Search & Escape logic
             if (anySaw)
             {
+                if (!PlayerSpotted)
+                    StatusBanner = L("POLICE IN PURSUIT", "POLÍCIA NA COLA");
                 PlayerSpotted = true;
                 hideTimer = 0f;
                 searchTimer = 0f;
                 EscapeProgress = 0f;
-                StatusBanner = L("POLICE IN PURSUIT", "POLÍCIA NA COLA");
             }
             else
             {
+                if (PlayerSpotted)
+                    StatusBanner = L("HIDDEN · EVADING", "OCULTO · DESPISTANDO");
                 PlayerSpotted = false;
                 hideTimer += dt;
                 float escapeDuration = 8f + wantedLevel * 4f;
                 EscapeProgress = Mathf.Clamp01(hideTimer / escapeDuration);
-                StatusBanner = L("HIDDEN · EVADING", "OCULTO · DESPISTANDO");
                 if (hideTimer >= escapeDuration)
                 {
                     wantedLevel = 0;
@@ -526,13 +538,20 @@ namespace CostaLivre
         private void UpdatePatrolCars(float dt)
         {
             bool flashRed = Mathf.Repeat(Time.time * 4.5f, 1f) < 0.5f;
+            int flashState = flashRed ? 1 : 0;
+            bool flashChanged = flashState != lastPatrolFlash;
+            if (flashChanged)
+                lastPatrolFlash = flashState;
             for (int i = 0; i < patrolCars.Length; i++)
             {
                 PatrolCar car = patrolCars[i];
                 if (!car.Active)
                     continue;
-                car.Beacons[0].SetActive(flashRed);
-                car.Beacons[1].SetActive(!flashRed);
+                if (flashChanged)
+                {
+                    car.Beacons[0].SetActive(flashRed);
+                    car.Beacons[1].SetActive(!flashRed);
+                }
 
                 Vector3 toTarget = LastKnownPosition - car.Root.position;
                 toTarget.y = 0f;
@@ -554,7 +573,7 @@ namespace CostaLivre
                     Vector3 direction = car.Root.forward;
                     float travel = car.Speed * dt;
                     if (Physics.BoxCast(car.Root.position + Vector3.up * .66f + direction * 2.2f,
-                        new Vector3(.92f, .45f, .08f), direction, out RaycastHit obstacle, car.Root.rotation,
+                        PatrolBoxHalfExtents, direction, out RaycastHit obstacle, car.Root.rotation,
                         travel + .15f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                     {
                         travel = Mathf.Max(0, obstacle.distance - .15f);
@@ -584,8 +603,9 @@ namespace CostaLivre
             Transform light = heliSpotlight.transform;
             light.rotation = Quaternion.LookRotation(LastKnownPosition + Vector3.up - light.position);
             Vector3 beam = playerEye - light.position;
-            if (beam.sqrMagnitude <= heliSpotlight.range * heliSpotlight.range
-                && Vector3.Dot(light.forward, beam.normalized) >= Mathf.Cos(heliSpotlight.spotAngle * .5f * Mathf.Deg2Rad)
+            float beamSq = beam.sqrMagnitude;
+            if (beamSq <= heliSpotRangeSq && beamSq > 0.001f
+                && Vector3.Dot(light.forward, beam / Mathf.Sqrt(beamSq)) >= heliSpotCos
                 && !Physics.Linecast(light.position, playerEye, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 anySaw = true;

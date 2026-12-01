@@ -36,6 +36,7 @@ namespace CostaLivre
 
         private readonly HashSet<string> unlocked = new();
         private readonly List<Notification> notifications = new();
+        private GUIStyle notificationStyle;
         private int robberyCount;
         private int killCount;
         private bool nitroUsed;
@@ -98,8 +99,8 @@ namespace CostaLivre
                 GUI.color = new Color(0.08f, 0.10f, 0.14f, 0.88f * alpha);
                 GUI.DrawTexture(r, Texture2D.whiteTexture);
                 GUI.color = new Color(1f, 0.84f, 0.35f, alpha);
-                GUIStyle style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 14, fontStyle = FontStyle.Bold };
-                GUI.Label(r, n.text, style);
+                notificationStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 14, fontStyle = FontStyle.Bold };
+                GUI.Label(r, n.text, notificationStyle);
                 GUI.color = prev;
                 y += 38f;
             }

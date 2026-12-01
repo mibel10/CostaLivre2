@@ -163,9 +163,9 @@ namespace CostaLivre
                 var glowRenderer = glow.GetComponent<Renderer>();
                 Material mat = workshopArt.RunningLightMaterial(glowRenderer.sharedMaterial);
                 glowRenderer.sharedMaterial = mat;
-                var glowBlock = new MaterialPropertyBlock();
-                glowBlock.SetColor("_EmissionColor", neon * 2.6f);
-                glowRenderer.SetPropertyBlock(glowBlock);
+                paintBlock.SetColor("_EmissionColor", neon * 2.6f);
+                glowRenderer.SetPropertyBlock(paintBlock);
+                paintBlock.Clear();
                 glowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             if (HasNitro(build))

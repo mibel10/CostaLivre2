@@ -42,7 +42,9 @@ namespace CostaLivre
         private string cachedStatus;
         private int cachedStatusNode;
         private int cachedStatusStage;
+        private int cachedStatusKills;
         private bool cachedStatusComplete;
+        private bool cachedStatusPortuguese;
 
         internal CostaCampaignRunner(HarborBlockout art, Transform parent, CostaEffects effects, CostaCampaign campaign,
             Func<CostaCampaign.Progress> progress, Action<int> escalate, Action<string> notice)
@@ -109,9 +111,11 @@ namespace CostaLivre
                 CostaCampaign.Stage[] stages = node.stages;
                 if (node.ending != 0 || stages == null || stages.Length == 0)
                     return node.Title;
+                bool pt = CostaText.Portuguese;
                 if (cachedStatus != null && cachedStatusNode == (node.id?.GetHashCode() ?? 0)
                     && cachedStatusStage == stageIndex && cachedStatusComplete == complete
-                    && (stages[stageIndex].type != CostaCampaign.StageType.CombatEliminate || cachedStatus.Contains($"{Mathf.Min(kills, stages[stageIndex].targetCount)}")))
+                    && cachedStatusPortuguese == pt
+                    && (stages[stageIndex].type != CostaCampaign.StageType.CombatEliminate || cachedStatusKills == kills))
                     return cachedStatus;
                 string result;
                 if (complete)
@@ -126,7 +130,9 @@ namespace CostaLivre
                 cachedStatus = result;
                 cachedStatusNode = node.id?.GetHashCode() ?? 0;
                 cachedStatusStage = stageIndex;
+                cachedStatusKills = kills;
                 cachedStatusComplete = complete;
+                cachedStatusPortuguese = pt;
                 return result;
             }
         }
@@ -155,14 +161,15 @@ namespace CostaLivre
         {
             DamageTaken = 0;
             DamageSource = null;
-            CostaCampaign.Node node = Current;
+            CostaCampaign.Progress prog = progress?.Invoke();
+            CostaCampaign.Node node = campaign?.Current(prog);
             if (node == null)
             {
                 ClearScene();
                 return false;
             }
 
-            int decisions = progress?.Invoke()?.decisions?.Length ?? 0;
+            int decisions = prog?.decisions?.Length ?? 0;
             if (node.id != nodeId)
             {
                 nodeId = node.id;

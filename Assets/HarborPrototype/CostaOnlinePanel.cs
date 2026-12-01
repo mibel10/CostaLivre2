@@ -60,6 +60,17 @@ namespace CostaLivre
         private GUIStyle labels;
         private GUIStyle title;
         private GUIStyle buttons;
+        private bool lobbyStatusPolice;
+        private int lobbyStatusPoliceCount = -1;
+        private int lobbyStatusPoliceLimit = -1;
+        private int lobbyStatusHumanCount = -1;
+        private bool lobbyStatusPortuguese;
+        private string lobbyStatusText;
+        private int lobbyRttKey = int.MinValue;
+        private int lobbyRttKibKey = int.MinValue;
+        private int lobbyRttEntities = int.MinValue;
+        private bool lobbyRttPortuguese;
+        private string lobbyRttText;
         private TouchScreenKeyboard keyboard;
         private int editing;
 
@@ -188,10 +199,20 @@ namespace CostaLivre
                 return;
             }
             bool police = session.Local.police;
-            string role = police ? L("Police", "Policial") : L("Criminal", "Criminoso");
-            Label(new Rect(x + 8, row - 2, 388, 30),
-                $"{role}   ·   {L("Police", "Policiais")} {session.PoliceCount}/{session.PoliceLimit}   ·   {session.HumanCount} {L("players", "jogadores")}",
-                labels, Gold);
+            bool pt = Portuguese;
+            if (police != lobbyStatusPolice || session.PoliceCount != lobbyStatusPoliceCount
+                || session.PoliceLimit != lobbyStatusPoliceLimit || session.HumanCount != lobbyStatusHumanCount
+                || pt != lobbyStatusPortuguese || lobbyStatusText == null)
+            {
+                lobbyStatusPolice = police;
+                lobbyStatusPoliceCount = session.PoliceCount;
+                lobbyStatusPoliceLimit = session.PoliceLimit;
+                lobbyStatusHumanCount = session.HumanCount;
+                lobbyStatusPortuguese = pt;
+                string role = police ? L("Police", "Policial") : L("Criminal", "Criminoso");
+                lobbyStatusText = $"{role}   ·   {L("Police", "Policiais")} {session.PoliceCount}/{session.PoliceLimit}   ·   {session.HumanCount} {L("players", "jogadores")}";
+            }
+            Label(new Rect(x + 8, row - 2, 388, 30), lobbyStatusText, labels, Gold);
             bool canJoinPolice = police || (session.PoliceCount < session.PoliceLimit
                 && session.Local.wantedLevel <= 0 && session.Bag.Count <= 0);
             if (Button(new Rect(x + 8, row + 32, 224, 31),
@@ -213,9 +234,22 @@ namespace CostaLivre
                 return;
             }
             if (session.NetworkRoundTrip > 0 && session.Chaos == null)
-                Label(new Rect(x + 8, row + 134, 386, 21),
-                    $"RTT {session.NetworkRoundTrip:0} ms · {session.NetworkBytesPerSecond / 1024f:0.0} KiB/s · "
-                    + $"{session.NetworkEntities} {L("entities", "entidades")}", labels, Gold);
+            {
+                int rttKey = Mathf.RoundToInt(session.NetworkRoundTrip * 10f);
+                float kib = session.NetworkBytesPerSecond / 1024f;
+                int kibKey = Mathf.RoundToInt(kib * 10f);
+                int ent = session.NetworkEntities;
+                bool pt = Portuguese;
+                if (rttKey != lobbyRttKey || kibKey != lobbyRttKibKey || ent != lobbyRttEntities || pt != lobbyRttPortuguese)
+                {
+                    lobbyRttKey = rttKey;
+                    lobbyRttKibKey = kibKey;
+                    lobbyRttEntities = ent;
+                    lobbyRttPortuguese = pt;
+                    lobbyRttText = $"RTT {session.NetworkRoundTrip:0} ms · {kib:0.0} KiB/s · {ent} {L("entities", "entidades")}";
+                }
+                Label(new Rect(x + 8, row + 134, 386, 21), lobbyRttText, labels, Gold);
+            }
             if (session.RoomCode.Length > 0)
             {
                 Label(new Rect(x + 8, row + 70, 224, 25), L("ROOM ", "SALA ") + session.RoomCode, labels, Gold);

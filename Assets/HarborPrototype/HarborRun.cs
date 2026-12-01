@@ -91,6 +91,8 @@ namespace CostaLivre
         private int CurrentSeat => session.Online ? session.Local.seat : soloSeat;
         private int CurrentLift => session.Online ? session.Local.lift : soloLift;
         private GUIStyle elevatorButton;
+        private GUIStyle floatingIconStyle;
+        private GUIStyle floatingItemStyle;
         private CostaOnlinePanel onlinePanel;
         private CostaRemoteView remotes;
         private CostaBagPanel bagPanel;
@@ -3980,25 +3982,27 @@ namespace CostaLivre
             if (Event.current.type != EventType.Repaint || followCamera == null)
                 return;
             Color previous = GUI.color;
-            GUIStyle style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 11, fontStyle = FontStyle.Bold };
+            floatingIconStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 11, fontStyle = FontStyle.Bold };
+            Vector3 camPos = followCamera.transform.position;
             for (int i = 0; i < city.HouseDoors.Length; i++)
             {
                 GameObject door = city.HouseDoors[i];
                 if (door == null || !door.activeInHierarchy)
                     continue;
                 Vector3 point = door.transform.position + Vector3.up * 0.6f;
-                float distance = Vector3.Distance(followCamera.transform.position, point);
-                if (distance > 28f)
+                float sqrDistance = (camPos - point).sqrMagnitude;
+                if (sqrDistance > 784f)
                     continue;
-                if (Physics.Linecast(followCamera.transform.position, point, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (Physics.Linecast(camPos, point, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                     continue;
                 Vector3 screen = followCamera.WorldToScreenPoint(point);
                 if (screen.z < 0)
                     continue;
+                float distance = Mathf.Sqrt(sqrDistance);
                 float alpha = Mathf.Clamp01(1f - (distance - 6f) / 22f);
                 float bob = Mathf.Sin(Time.unscaledTime * 2.4f + i) * 3f;
                 GUI.color = new Color(0.95f, 0.88f, 0.62f, alpha);
-                GUI.Label(new Rect(screen.x - 40f, Screen.height - screen.y - 12f + bob, 80f, 16f), L("Door", "Porta"), style);
+                GUI.Label(new Rect(screen.x - 40f, Screen.height - screen.y - 12f + bob, 80f, 16f), L("Door", "Porta"), floatingIconStyle);
             }
             GUI.color = previous;
         }
@@ -4007,23 +4011,25 @@ namespace CostaLivre
         {
             if (Event.current.type != EventType.Repaint || followCamera == null)
                 return;
-            GUIStyle style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 10, fontStyle = FontStyle.Bold };
+            floatingItemStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 10, fontStyle = FontStyle.Bold };
             Color previous = GUI.color;
+            Vector3 camPos = followCamera.transform.position;
             for (int i = 0; i < CostaRobberies.Sites.Length; i++)
             {
                 Vector3 point = CostaRobberies.Sites[i].Point + Vector3.up * 0.8f;
-                float distance = Vector3.Distance(followCamera.transform.position, point);
-                if (distance > 20f)
+                float sqrDistance = (camPos - point).sqrMagnitude;
+                if (sqrDistance > 400f)
                     continue;
-                if (Physics.Linecast(followCamera.transform.position, point, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (Physics.Linecast(camPos, point, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                     continue;
                 Vector3 screen = followCamera.WorldToScreenPoint(point);
                 if (screen.z < 0)
                     continue;
+                float distance = Mathf.Sqrt(sqrDistance);
                 float alpha = Mathf.Clamp01(1f - (distance - 4f) / 16f);
                 float bob = Mathf.Sin(Time.unscaledTime * 2f + i * 0.7f) * 2.5f;
                 GUI.color = new Color(0.9f, 0.5f, 0.3f, alpha);
-                GUI.Label(new Rect(screen.x - 30f, Screen.height - screen.y - 8f + bob, 60f, 14f), L("Loot", "Saque"), style);
+                GUI.Label(new Rect(screen.x - 30f, Screen.height - screen.y - 8f + bob, 60f, 14f), L("Loot", "Saque"), floatingItemStyle);
             }
             GUI.color = previous;
         }

@@ -185,7 +185,9 @@ namespace kcp2k
                 Segment seg = rcv_queue.Dequeue();
 
                 // copy segment data into our buffer
-                Buffer.BlockCopy(seg.data.GetBuffer(), 0, buffer, offset, (int)seg.data.Position);
+                int segLen = (int)seg.data.Position;
+                if (offset + segLen > buffer.Length) segLen = Math.Max(0, buffer.Length - offset);
+                if (segLen > 0) Buffer.BlockCopy(seg.data.GetBuffer(), 0, buffer, offset, segLen);
                 offset += (int)seg.data.Position;
 
                 len += (int)seg.data.Position;
@@ -700,7 +702,7 @@ namespace kcp2k
         {
             if (size + space > mtu)
             {
-                output(buffer, size);
+                if (output != null) output(buffer, size);
                 size = 0;
             }
         }
@@ -711,7 +713,7 @@ namespace kcp2k
             // flush buffer up to 'offset' (<= MTU)
             if (size > 0)
             {
-                output(buffer, size);
+                if (output != null) output(buffer, size);
             }
         }
 

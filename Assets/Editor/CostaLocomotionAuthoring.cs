@@ -16,10 +16,11 @@ namespace CostaLivre.Editor
         public static void Rebuild()
         {
             AnimationClip[] clips = Resources.LoadAll<AnimationClip>("Harbor/Walker");
-            AnimationClip Find(string name) => clips.Last(clip => clip.name.Equals(name, StringComparison.OrdinalIgnoreCase)
+            AnimationClip Find(string name) => clips.FirstOrDefault(clip => clip.name.Equals(name, StringComparison.OrdinalIgnoreCase)
                 || clip.name.EndsWith("|" + name, StringComparison.OrdinalIgnoreCase));
             AnimationClip walk = Find("walk");
             AnimationClip run = Find("run");
+            if (walk == null || run == null) return;
             AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(Output);
             if (controller == null)
                 controller = AnimatorController.CreateAnimatorControllerAtPath(Output);
@@ -109,14 +110,16 @@ namespace CostaLivre.Editor
             {
                 string[] names = { "thigh_L", "thigh_R", "calf_L", "calf_R", "foot_L", "foot_R" };
                 Transform[] limbs = names.Select(name => rig.GetComponentsInChildren<Transform>()
-                    .First(bone => bone.name == name)).ToArray();
+                    .FirstOrDefault(bone => bone.name == name)).ToArray();
+                if (limbs.Any(l => l == null)) return;
                 var curves = new AnimationCurve[limbs.Length, 4];
                 for (int bone = 0; bone < limbs.Length; bone++)
                     for (int axis = 0; axis < 4; axis++)
                         curves[bone, axis] = new AnimationCurve();
 
-                Vector3 forward = Vector3.ProjectOnPlane(rig.GetComponentsInChildren<Transform>()
-                    .First(bone => bone.name == "toe_L").position - limbs[4].position, Vector3.up).normalized;
+                var toe = rig.GetComponentsInChildren<Transform>().FirstOrDefault(bone => bone.name == "toe_L");
+                Vector3 forward = toe != null ? Vector3.ProjectOnPlane(toe.position - limbs[4].position, Vector3.up).normalized : Vector3.forward;
+                if (forward == Vector3.zero) forward = Vector3.forward;
                 Vector3 right = Vector3.Cross(Vector3.up, forward);
                 int frames = Mathf.Max(2, Mathf.CeilToInt(source.length * 30));
                 var previous = new Quaternion[limbs.Length];

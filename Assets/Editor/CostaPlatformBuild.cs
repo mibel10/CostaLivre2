@@ -29,7 +29,8 @@ namespace CostaLivre.Editor
 
             string output = Environment.GetEnvironmentVariable("COSTA_BUILD_OUTPUT");
             output = Path.GetFullPath(string.IsNullOrWhiteSpace(output) ? defaultOutput : output);
-            Directory.CreateDirectory(Path.GetDirectoryName(output));
+            string outputDir = Path.GetDirectoryName(output);
+            if (!string.IsNullOrEmpty(outputDir)) Directory.CreateDirectory(outputDir);
             bool appBundle = EditorUserBuildSettings.buildAppBundle;
             bool useCompactIl2Cpp = target == BuildTarget.Android &&
                 Environment.GetEnvironmentVariable("COSTA_ANDROID_COMPACT_IL2CPP") == "1";

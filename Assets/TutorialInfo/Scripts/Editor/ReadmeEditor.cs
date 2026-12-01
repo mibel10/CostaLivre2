@@ -69,8 +69,10 @@ public class ReadmeEditor : Editor
     static void LoadLayout()
     {
         var assembly = typeof(EditorApplication).Assembly;
-        var windowLayoutType = assembly.GetType("UnityEditor.WindowLayout", true);
+        var windowLayoutType = assembly.GetType("UnityEditor.WindowLayout", false);
+        if (windowLayoutType == null) return;
         var method = windowLayoutType.GetMethod("LoadWindowLayout", BindingFlags.Public | BindingFlags.Static);
+        if (method == null) return;
         method.Invoke(null, new object[] { Path.Combine(Application.dataPath, "TutorialInfo/Layout.wlt"), false });
     }
 

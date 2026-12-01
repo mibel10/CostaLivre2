@@ -33,7 +33,7 @@ namespace kcp2k
         // return an element to the pool
         public void Return(T item)
         {
-            objectResetter(item);
+            try { objectResetter(item); } catch { }
             objects.Push(item);
         }
 

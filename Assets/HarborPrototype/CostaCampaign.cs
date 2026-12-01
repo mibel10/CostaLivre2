@@ -200,6 +200,18 @@ namespace CostaLivre
                 "museu" => CostaCity.Museum + new Vector3(3.2f,0,-4.5f),
                 "oficina" => CostaBuildTuning.CityWorkshop + new Vector3(.9f,0,-5.4f),
                 "praca" => new(-31,0,76),
+                "favela" => new(CostaCity.HighwayX - 18f,0,CostaCity.Districts[1].Center + 24f),
+                "praia" => new(42f,0,18f),
+                "porto" => HarborBlockout.Cargo + new Vector3(8f,0,-6f),
+                "ponte" => new(CostaCity.HighwayX - 6f,0,CostaCity.Districts[0].Center + 55f),
+                "galpao" => new(-30f,0,153f),
+                "mirante" => new(-86f,0,168f),
+                "beco" => new(-18f,0,62f),
+                "cemiterio" => new(-112f,0,142f),
+                "estaleiro" => new(34f,0,34f),
+                "marina" => new(54f,0,44f),
+                "rodovia" => new(CostaCity.HighwayX,0,CostaCity.Districts[1].Center - 30f),
+                "safehouse" => HarborBlockout.Safehouse,
                 _ => default
             };
             return point.sqrMagnitude > 0;

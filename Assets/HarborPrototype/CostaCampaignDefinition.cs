@@ -6,138 +6,290 @@ namespace CostaLivre
     [CreateAssetMenu(menuName = "Costa Livre/Campanha ramificada")]
     public sealed class CostaCampaignDefinition : ScriptableObject
     {
-        [SerializeField] private string start = "intro";
+        [SerializeField] private string start = "m1_mare_baixa";
         [SerializeField] private CostaCampaign.Node[] objectives;
 
         internal CostaCampaign Compile() => new(start, objectives);
 
         internal static CostaCampaign CreateDefaultCampaign()
         {
+            const int FlagLiaManifest = 1 << 0;
+            const int FlagRuiManifest = 1 << 1;
+            const int FlagNandoAlive = 1 << 2;
+            const int FlagVarelaExposed = 1 << 3;
+            const int FlagPortAlliance = 1 << 4;
+            const int FlagWarPath = 1 << 5;
+            const int FlagCleanPath = 1 << 6;
+            const int FlagGhostPath = 1 << 7;
+            const int FlagMarinaSecured = 1 << 8;
+            const int FlagHotelTaken = 1 << 9;
+
             CostaCampaign.Node[] nodes =
             {
-                Mission("m1_carga", "cais", 1, "Hot Cargo", "Carga Quente", "Ação · Cais",
-                    "Hit the quay depot, clear the guards and escape with the case.",
-                    "Invada o depósito do cais, elimine os guardas e fuja com a maleta.",
+                Mission("m1_mare_baixa", "cais", 1, "Low Tide", "Maré Baixa", "Rafa · Cais",
+                    "Duda called in an old debt: grab the locked manifest at the quay before Varela's men wipe the place clean. Whatever is inside is bigger than a smuggling run.",
+                    "Duda cobrou uma dívida antiga: pegue o manifesto trancado no cais antes que os homens do Varela limpem o lugar. O que estiver dentro é maior que um contrabando comum.",
                     new[]
                     {
-                        Reach("cais", "Reach the quay depot", "Chegue ao depósito do cais"),
-                        Combat("cais", 4, "Eliminate the guards", "Elimine os guardas"),
-                        Loot("cais", "Collect the case", "Recolha a maleta"),
-                        Escape(1, "Lose the police", "Despiste a polícia")
+                        Reach("cais", "Reach the quay warehouse", "Chegue ao galpão do cais"),
+                        Combat("cais", 4, "Eliminate Varela's enforcers", "Elimine os capangas do Varela"),
+                        Loot("cais", "Collect the cargo manifest", "Recolha o manifesto das cargas"),
+                        Escape(1, "Lose the port police", "Despiste a polícia portuária"),
+                        Decision("cais", "Decide who gets the manifest", "Decida quem recebe o manifesto")
                     },
-                    new[] { Choice("c1_carga", "Deliver the cargo (+$2,500)", "Entregar a carga (+$2.500)", "m2_oficina", 2500) }),
+                    new[]
+                    {
+                        new CostaCampaign.Choice { id = "c1_lia_manifest", en = "Give the manifest to Lia Navarro (+$2,500)", pt = "Entregar o manifesto para Lia Navarro (+$2.500)", next = "m2_divida_sangue", pay = 2500, earns = FlagLiaManifest, journalist = 1, contact = 0 },
+                        new CostaCampaign.Choice { id = "c1_rui_manifest", en = "Sell the manifest to Rui 'Chave' (+$2,500)", pt = "Vender o manifesto para Rui \"Chave\" (+$2.500)", next = "m2_divida_sangue", pay = 2500, earns = FlagRuiManifest, mechanic = 1, contact = 1 }
+                    }),
 
-                Mission("m2_oficina", "oficina", 1, "Workshop Debt", "Dívida na Oficina", "Ação · Oficina",
-                    "Take the marked car to the workshop bay in Santa Luz.",
-                    "Leve o carro marcado até a baia da oficina em Santa Luz.",
+                Mission("m2_divida_sangue", "oficina", 1, "Blood Debt", "Dívida de Sangue", "Duda · Oficina",
+                    "Varela's collectors came for the workshop. Take the marked car, hit the collectors, and make sure Duda keeps breathing.",
+                    "Os cobradores do Varela vieram atrás da oficina. Pegue o carro marcado, acerte os cobradores e garanta que Duda continue respirando.",
                     new[]
                     {
                         Reach("oficina", "Reach the workshop", "Chegue à oficina"),
-                        Delivery("oficina", "Deliver the vehicle", "Entregue o veículo")
-                    },
-                    new[] { Choice("c2_oficina", "Settle the debt (+$3,000)", "Quitar a dívida (+$3.000)", "m3_golpe", 3000) }),
-
-                Mission("m3_golpe", "praca", 1, "First Score", "Primeiro Golpe", "Ação · Joalheria",
-                    "Clear the jewelers and decide who receives the cargo.",
-                    "Limpe a joalheria e decida quem recebe a carga.",
-                    new[]
-                    {
-                        Reach("praca", "Reach the jeweler", "Chegue à joalheria"),
-                        Combat("praca", 5, "Eliminate the security", "Elimine os seguranças"),
-                        Decision("praca", "Choose a contact", "Escolha um contato")
+                        Combat("oficina", 5, "Take down Varela's collectors", "Derrube os cobradores do Varela"),
+                        Delivery("oficina", "Park the marked car in the bay", "Estacione o carro marcado na baia"),
+                        Decision("oficina", "Choose Duda's fate", "Escolha o destino de Duda")
                     },
                     new[]
                     {
-                        Choice("c3_lia", "Hand the cargo to Lia", "Entregar a carga à Lia", "m4_comboio", 3500),
-                        Choice("c3_rui", "Hand the cargo to Rui", "Entregar a carga ao Rui", "m4_comboio", 3500)
+                        new CostaCampaign.Choice { id = "c2_salvar_duda", en = "Pay Duda's debt and keep her alive (+$2,800)", pt = "Pagar a dívida de Duda e mantê-la viva (+$2.800)", next = "m3_correio_noturno", pay = 2800, earns = FlagNandoAlive, mechanic = 1, contact = 1 },
+                        new CostaCampaign.Choice { id = "c2_tomar_oficina", en = "Take the workshop keys for yourself (+$3,400)", pt = "Tomar as chaves da oficina para você (+$3.400)", next = "m3_correio_noturno", pay = 3400, inspector = 1, contact = 2 }
                     }),
 
-                Mission("m4_comboio", "calado", 2, "Highway Convoy", "Comboio na Rodovia", "Ação · Rodovia",
-                    "Intercept the convoy in Calado City and shake the heat.",
-                    "Intercepte o comboio em Calado City e despiste a polícia.",
+                Mission("m3_correio_noturno", "beco", 1, "Night Courier", "Correio Noturno", "Lia · Beco",
+                    "A courier carries a drive with Varela's bribe routes. Intercept him in the alley, grab the drive, and vanish before the patrol closes in.",
+                    "Um mensageiro carrega um drive com as rotas de propina do Varela. Intercepte-o no beco, pegue o drive e suma antes que a patrulha feche o cerco.",
                     new[]
                     {
-                        Reach("calado", "Reach Calado City", "Chegue a Calado City"),
-                        Delivery("calado", "Intercept the vehicle", "Intercepte o veículo"),
-                        Escape(2, "Lose the convoy police", "Despiste a polícia do comboio")
-                    },
-                    new[] { Choice("c4_comboio", "Secure the convoy (+$4,500)", "Garantir o comboio (+$4.500)", "m5_museu", 4500) }),
-
-                Mission("m5_museu", "museu", 2, "Museum Break-In", "Invasão ao Museu", "Ação · Museu",
-                    "Storm the Santa Luz Museum, take the artifact and disappear.",
-                    "Invada o Museu de Santa Luz, leve o artefato e desapareça.",
-                    new[]
-                    {
-                        Reach("museu", "Reach the museum", "Chegue ao museu"),
-                        Combat("museu", 6, "Eliminate the guards", "Elimine os guardas"),
-                        Loot("museu", "Collect the artifact", "Recolha o artefato"),
-                        Escape(2, "Lose the police", "Despiste a polícia")
-                    },
-                    new[] { Choice("c5_museu", "Extract the artifact (+$5,500)", "Extrair o artefato (+$5.500)", "m6_cerco", 5500) }),
-
-                Mission("m6_cerco", "antutu", 2, "Antutu Siege", "Cerco em Antutu", "Ação · Antutu",
-                    "Survive the siege and choose how the crew answers the police.",
-                    "Sobreviva ao cerco e escolha como a crew responde à polícia.",
-                    new[]
-                    {
-                        Reach("antutu", "Reach Antutu City", "Chegue a Antutu City"),
-                        Combat("antutu", 8, "Survive the waves", "Sobreviva às ondas"),
-                        Decision("antutu", "Choose your path", "Escolha seu caminho")
+                        Reach("beco", "Reach the alley drop point", "Chegue ao ponto de entrega no beco"),
+                        Combat("beco", 4, "Eliminate the escort", "Elimine a escolta"),
+                        Loot("beco", "Grab the data drive", "Pegue o drive de dados"),
+                        Escape(1, "Lose the patrol", "Despiste a patrulha")
                     },
                     new[]
                     {
-                        Choice("c6_celia", "Deal with Inspector Célia", "Acordo com a Inspetora Célia", "m7_retomada", 6000),
-                        Choice("c6_guerra", "Total war", "Guerra Total", "m7_retomada", 6000)
+                        Choice("c3_entregar_drive", "Deliver the drive (+$3,200)", "Entregar o drive (+$3.200)", "m4_comboio_fantasma", 3200)
                     }),
 
-                Mission("m7_retomada", "cais", 3, "Take Back the Quay", "Retomada do Cais", "Ação · Cais",
-                    "Retake the warehouses and push the rival crew out for good.",
-                    "Retome os armazéns e expulse a crew rival de vez.",
+                Mission("m4_comboio_fantasma", "rodovia", 1, "Ghost Convoy", "Comboio Fantasma", "Rui · Rodovia",
+                    "Varela is moving dirty cash through the coastal highway. Intercept the convoy, survive the escort, and escape the roadblock.",
+                    "Varela está movendo dinheiro sujo pela rodovia costeira. Intercepte o comboio, sobreviva à escolta e fuja do bloqueio.",
                     new[]
                     {
-                        Reach("cais", "Reach the warehouses", "Chegue aos armazéns"),
-                        Combat("cais", 8, "Clear the warehouses", "Limpe os armazéns")
+                        Reach("rodovia", "Reach the coastal highway", "Chegue à rodovia costeira"),
+                        Combat("rodovia", 6, "Break the convoy escort", "Quebre a escolta do comboio"),
+                        Delivery("rodovia", "Steal and deliver the convoy car", "Roube e entregue o carro do comboio"),
+                        Escape(2, "Escape the roadblock", "Fuja do bloqueio")
                     },
-                    new[] { Choice("c7_retomada", "Claim the quay (+$7,000)", "Dominar o cais (+$7.000)", "m8_assalto", 7000) }),
+                    new[]
+                    {
+                        Choice("c4_comboio", "Secure the convoy cash (+$4,200)", "Garantir o dinheiro do comboio (+$4.200)", "m5_gaiola_vidro", 4200)
+                    }),
 
-                Mission("m8_assalto", "hotel", 3, "The Grand Score", "O Grande Assalto", "Ação · Grand Hotel",
-                    "Crack the Grand Hotel vault and escape the three-star response.",
-                    "Arrombe o cofre do Grand Hotel e fuja da resposta três estrelas.",
+                Mission("m5_gaiola_vidro", "museu", 2, "Glass Cage", "Gaiola de Vidro", "Lia · Museu",
+                    "The harbor inspector keeps a ledger inside the Santa Luz Museum gala. Infiltrate, take the ledger, and get out before the alarm locks the city down.",
+                    "O inspetor do porto guarda um livro-caixa dentro da gala do Museu de Santa Luz. Infiltre-se, pegue o livro e saia antes que o alarme tranque a cidade.",
+                    new[]
+                    {
+                        Reach("museu", "Reach the museum gala", "Chegue à gala do museu"),
+                        Combat("museu", 5, "Neutralize the private security", "Neutralize a segurança privada"),
+                        Loot("museu", "Steal the inspector's ledger", "Roube o livro-caixa do inspetor"),
+                        Escape(2, "Lose the police response", "Despiste a resposta policial")
+                    },
+                    new[]
+                    {
+                        new CostaCampaign.Choice { id = "c5_expor", en = "Leak the ledger through Lia (+$4,800)", pt = "Vazar o livro pela Lia (+$4.800)", next = "m6_cerco_favela", pay = 4800, earns = FlagVarelaExposed, journalist = 1, contact = 0 },
+                        new CostaCampaign.Choice { id = "c5_chantagear", en = "Blackmail Varela's network (+$5,400)", pt = "Chantagear a rede do Varela (+$5.400)", next = "m6_cerco_favela", pay = 5400, mechanic = 1, contact = 1 }
+                    }),
+
+                Mission("m6_cerco_favela", "favela", 2, "Hill Siege", "Cerco na Favela", "Nando · Morro",
+                    "Varela's militia climbed the hill to burn the community that sheltered you. Hold the line, protect the locals, and push them back.",
+                    "A milícia do Varela subiu o morro para queimar a comunidade que te abrigou. Segure a linha, proteja os moradores e empurre eles de volta.",
+                    new[]
+                    {
+                        Reach("favela", "Reach the hill community", "Chegue à comunidade do morro"),
+                        Combat("favela", 7, "Repel the first wave", "Repila a primeira onda"),
+                        Combat("favela", 5, "Break the militia captain's guard", "Quebre a guarda do capitão da milícia"),
+                        Decision("favela", "Choose how to end the siege", "Escolha como terminar o cerco")
+                    },
+                    new[]
+                    {
+                        new CostaCampaign.Choice { id = "c6_proteger", en = "Secure the hill and protect the locals (+$5,200)", pt = "Proteger o morro e os moradores (+$5.200)", next = "m7_ponte_chamas", pay = 5200, earns = FlagPortAlliance, journalist = 1, contact = 0 },
+                        new CostaCampaign.Choice { id = "c6_saquear", en = "Loot the militia stash and leave (+$6,000)", pt = "Saquear o estoque da milícia e ir embora (+$6.000)", next = "m7_ponte_chamas", pay = 6000, inspector = 1, contact = 2 }
+                    }),
+
+                Mission("m7_ponte_chamas", "ponte", 2, "Bridge on Fire", "Ponte em Chamas", "Rafa · Ponte",
+                    "A convoy carrying evidence is crossing the coastal bridge. Ambush it, take the evidence, and survive the firestorm.",
+                    "Um comboio com evidências está cruzando a ponte costeira. Faça a emboscada, pegue as evidências e sobreviva à tempestade de fogo.",
+                    new[]
+                    {
+                        Reach("ponte", "Reach the coastal bridge", "Chegue à ponte costeira"),
+                        Combat("ponte", 6, "Ambush the convoy guards", "Embosque os guardas do comboio"),
+                        Loot("ponte", "Recover the evidence crate", "Recupere a caixa de evidências"),
+                        Escape(2, "Escape the burning bridge", "Fuja da ponte em chamas")
+                    },
+                    new[]
+                    {
+                        Choice("c7_ponte", "Secure the evidence (+$5,800)", "Garantir as evidências (+$5.800)", "m8_hotel_sombras", 5800)
+                    }),
+
+                Mission("m8_hotel_sombras", "hotel", 2, "Hotel of Shadows", "Hotel das Sombras", "Lia · Hotel",
+                    "Varela's accountant is hiding in the Grand Hotel. Break in, crack the safe, and choose what to do with the names inside.",
+                    "O contador do Varela está escondido no Grand Hotel. Invada, arrombe o cofre e escolha o que fazer com os nomes lá dentro.",
                     new[]
                     {
                         Reach("hotel", "Reach the Grand Hotel", "Chegue ao Grand Hotel"),
-                        Loot("hotel", "Crack the vault", "Arrombe o cofre"),
-                        Escape(3, "Escape the police", "Fuja da polícia")
+                        Combat("hotel", 6, "Clear the hotel security", "Limpe a segurança do hotel"),
+                        Loot("hotel", "Crack the accountant's safe", "Arrombe o cofre do contador"),
+                        Escape(3, "Escape the hotel lockdown", "Fuja do bloqueio do hotel")
                     },
-                    new[] { Choice("c8_assalto", "Finish the heist (+$9,000)", "Concluir o assalto (+$9.000)", "m9_acerto", 9000) }),
+                    new[]
+                    {
+                        new CostaCampaign.Choice { id = "c8_entregar", en = "Give the names to Inspector Célia (+$6,500)", pt = "Entregar os nomes à Inspetora Célia (+$6.500)", next = "m9_porto_fantasma", pay = 6500, earns = FlagHotelTaken, inspector = 1, contact = 2 },
+                        new CostaCampaign.Choice { id = "c8_vender", en = "Sell the names to the highest bidder (+$7,200)", pt = "Vender os nomes para o maior lance (+$7.200)", next = "m9_porto_fantasma", pay = 7200, mechanic = 1, contact = 1 }
+                    }),
 
-                Mission("m9_acerto", "vice", 3, "Reckoning", "Acerto de Contas", "Ação · Vice City",
-                    "Face the boss in Vice City and decide the future of the coast.",
-                    "Enfrente o chefe em Vice City e decida o futuro do litoral.",
+                Mission("m9_porto_fantasma", "porto", 3, "Ghost Port", "Porto Fantasma", "Rui · Porto",
+                    "Take back the smuggling pier. Hit the guards, steal the cargo truck, and prove Santa Luz belongs to you.",
+                    "Retome o píer de contrabando. Acerte os guardas, roube o caminhão de carga e prove que Santa Luz pertence a você.",
+                    new[]
+                    {
+                        Reach("porto", "Reach the smuggling pier", "Chegue ao píer de contrabando"),
+                        Combat("porto", 7, "Clear the pier guards", "Limpe os guardas do píer"),
+                        Delivery("porto", "Steal the cargo truck", "Roube o caminhão de carga"),
+                        Escape(2, "Escape the port pursuit", "Fuja da perseguição no porto")
+                    },
+                    new[]
+                    {
+                        Choice("c9_porto", "Claim the pier (+$7,500)", "Tomar o píer (+$7.500)", "m10_tempestade_mirante", 7500)
+                    }),
+
+                Mission("m10_tempestade_mirante", "mirante", 3, "Storm at the Lookout", "Tempestade no Mirante", "Célia · Mirante",
+                    "Varela's spotters control the lookout above the city. Climb up, silence them, and recover the radio codes.",
+                    "Os olheiros do Varela controlam o mirante acima da cidade. Suba, silencie eles e recupere os códigos de rádio.",
+                    new[]
+                    {
+                        Reach("mirante", "Reach the lookout", "Chegue ao mirante"),
+                        Combat("mirante", 6, "Silence the spotters", "Silencie os olheiros"),
+                        Loot("mirante", "Recover the radio codes", "Recupere os códigos de rádio"),
+                        Decision("mirante", "Choose your next move", "Escolha seu próximo passo")
+                    },
+                    new[]
+                    {
+                        new CostaCampaign.Choice { id = "c10_guerra", en = "Call for open war (+$7,800)", pt = "Chamar guerra aberta (+$7.800)", next = "m11_livro_varela", pay = 7800, earns = FlagWarPath, inspector = 1, contact = 2 },
+                        new CostaCampaign.Choice { id = "c10_furtivo", en = "Plan a silent strike (+$7,200)", pt = "Planejar um ataque silencioso (+$7.200)", next = "m11_livro_varela", pay = 7200, journalist = 1, contact = 0 }
+                    }),
+
+                Mission("m11_livro_varela", "press", 3, "Varela's Book", "O Livro de Varela", "Lia · Imprensa",
+                    "The final proof is in the press office: a black book with every bribe in Santa Luz. Get in, take it, and survive the cleanup crew.",
+                    "A prova final está no escritório da imprensa: um livro preto com cada propina em Santa Luz. Entre, pegue-o e sobreviva à equipe de limpeza.",
+                    new[]
+                    {
+                        Reach("press", "Reach the press office", "Chegue ao escritório da imprensa"),
+                        Combat("press", 6, "Fight through the cleanup crew", "Lute contra a equipe de limpeza"),
+                        Loot("press", "Take Varela's black book", "Pegue o livro preto do Varela"),
+                        Escape(2, "Escape with the book", "Fuja com o livro")
+                    },
+                    new[]
+                    {
+                        Choice("c11_livro", "Secure the black book (+$8,500)", "Garantir o livro preto (+$8.500)", "m12_cerco_vice", 8500)
+                    }),
+
+                Mission("m12_cerco_vice", "vice", 3, "Siege of Vice City", "Cerco a Vice City", "Rafa · Vice City",
+                    "Varela retreated to Vice City with his last loyalists. Hit hard, break his escort, and force him into the open.",
+                    "Varela recuou para Vice City com seus últimos leais. Ataque forte, quebre a escolta dele e force-o a sair do esconderijo.",
                     new[]
                     {
                         Reach("vice", "Reach Vice City", "Chegue a Vice City"),
-                        Combat("vice", 6, "Defeat the boss and escort", "Derrote o chefe e a escolta"),
-                        Decision("vice", "Choose the ending", "Escolha o final")
+                        Combat("vice", 8, "Break Varela's outer guard", "Quebre a guarda externa do Varela"),
+                        Combat("vice", 6, "Crush the inner escort", "Destrua a escolta interna"),
+                        Decision("vice", "Decide Varela's fate", "Decida o destino do Varela")
                     },
                     new[]
                     {
-                        Choice("c9_rei", "Take the crown", "Assumir o trono", "end_rei", 12000),
-                        Choice("c9_limpa", "Clean up the coast", "Limpar a costa", "end_limpa", 12000),
-                        Choice("c9_fuga", "Run for the horizon", "Fugir para o horizonte", "end_fuga", 12000)
+                        new CostaCampaign.Choice { id = "c12_capturar", en = "Capture Varela alive (+$9,000)", pt = "Capturar Varela vivo (+$9.000)", next = "m13_sangue_marina", pay = 9000, earns = FlagCleanPath, inspector = 1, contact = 2 },
+                        new CostaCampaign.Choice { id = "c12_exec", en = "End Varela's reign now (+$9,800)", pt = "Acabar com o reinado do Varela agora (+$9.800)", next = "m13_sangue_marina", pay = 9800, earns = FlagWarPath, mechanic = 1, contact = 1 }
+                    }),
+
+                Mission("m13_sangue_marina", "marina", 4, "Blood at the Marina", "Sangue na Marina", "Rafa · Marina",
+                    "With Varela gone, the vacuum turns bloody. A rival crew is stealing your boats at the marina. Take them down and secure the docks.",
+                    "Com Varela fora, o vácuo vira sangue. Uma crew rival está roubando seus barcos na marina. Derrube eles e garanta as docas.",
+                    new[]
+                    {
+                        Reach("marina", "Reach the marina", "Chegue à marina"),
+                        Combat("marina", 7, "Defeat the rival crew", "Derrote a crew rival"),
+                        Loot("marina", "Recover the stolen cargo", "Recupere a carga roubada"),
+                        Escape(2, "Escape the marina shootout", "Fuja do tiroteio na marina")
+                    },
+                    new[]
+                    {
+                        new CostaCampaign.Choice { id = "c13_marina", en = "Secure the marina (+$10,000)", pt = "Garantir a marina (+$10.000)", next = "m14_ultima_travessia", pay = 10000, earns = FlagMarinaSecured }
+                    }),
+
+                Mission("m14_ultima_travessia", "safehouse", 4, "The Last Crossing", "A Última Travessia", "Duda · Safehouse",
+                    "The final run is set. Pick up the cash, deliver the armored car, and survive one last police sweep before the endgame.",
+                    "A corrida final está pronta. Pegue o dinheiro, entregue o carro blindado e sobreviva a uma última varredura policial antes do fim.",
+                    new[]
+                    {
+                        Reach("safehouse", "Reach the safehouse", "Chegue ao esconderijo"),
+                        Loot("safehouse", "Collect the emergency cash", "Recolha o dinheiro de emergência"),
+                        Delivery("delivery", "Deliver the armored car", "Entregue o carro blindado"),
+                        Escape(3, "Survive the final police sweep", "Sobreviva à varredura policial final")
+                    },
+                    new[]
+                    {
+                        Choice("c14_travessia", "Prepare for the final move (+$11,000)", "Preparar o movimento final (+$11.000)", "m15_juizo_santa_luz", 11000)
+                    }),
+
+                Mission("m15_juizo_santa_luz", "praca", 4, "Judgment in Santa Luz", "Juízo em Santa Luz", "Rafa · Praça",
+                    "Every faction wants the black book. Meet them in the plaza, survive the crossfire, and decide what Santa Luz becomes.",
+                    "Toda facção quer o livro preto. Encontre-os na praça, sobreviva ao fogo cruzado e decida no que Santa Luz vai se tornar.",
+                    new[]
+                    {
+                        Reach("praca", "Reach Santa Luz plaza", "Chegue à praça de Santa Luz"),
+                        Combat("praca", 8, "Survive the crossfire", "Sobreviva ao fogo cruzado"),
+                        Combat("praca", 6, "Defeat the last enforcers", "Derrote os últimos capangas"),
+                        Decision("praca", "Choose the future of Santa Luz", "Escolha o futuro de Santa Luz")
+                    },
+                    new[]
+                    {
+                        new CostaCampaign.Choice { id = "c15_rei", en = "Take the crown of the coast", pt = "Tomar a coroa da costa", next = "m16_mare_alta", pay = 12000, earns = FlagWarPath },
+                        new CostaCampaign.Choice { id = "c15_limpa", en = "Hand the book to justice", pt = "Entregar o livro à justiça", next = "m16_mare_alta", pay = 12000, earns = FlagCleanPath, inspector = 1, contact = 2 },
+                        new CostaCampaign.Choice { id = "c15_fantasma", en = "Disappear with the proof", pt = "Desaparecer com a prova", next = "m16_mare_alta", pay = 12000, earns = FlagGhostPath }
+                    }),
+
+                Mission("m16_mare_alta", "cais", 4, "High Tide", "Maré Alta", "Rafa · Cais",
+                    "One last job decides everything. Reach the quay, break the final blockade, and escape Santa Luz's destiny.",
+                    "Um último trabalho decide tudo. Chegue ao cais, quebre o bloqueio final e escape do destino de Santa Luz.",
+                    new[]
+                    {
+                        Reach("cais", "Reach the final quay", "Chegue ao cais final"),
+                        Combat("cais", 8, "Break the final blockade", "Quebre o bloqueio final"),
+                        Escape(3, "Escape the final pursuit", "Fuja da perseguição final"),
+                        Decision("cais", "Choose your ending", "Escolha seu final")
+                    },
+                    new[]
+                    {
+                        new CostaCampaign.Choice { id = "c16_rei", en = "Rule Santa Luz", pt = "Dominar Santa Luz", next = "end_rei", pay = 15000, needs = FlagWarPath },
+                        new CostaCampaign.Choice { id = "c16_limpa", en = "Clean the coast", pt = "Limpar a costa", next = "end_limpa", pay = 15000, needs = FlagCleanPath },
+                        new CostaCampaign.Choice { id = "c16_fantasma", en = "Vanish into the horizon", pt = "Sumir no horizonte", next = "end_fuga", pay = 15000, needs = FlagGhostPath },
+                        new CostaCampaign.Choice { id = "c16_rei_fallback", en = "Claim what's left", pt = "Ficar com o que sobrou", next = "end_rei", pay = 12000, excludes = FlagWarPath | FlagCleanPath | FlagGhostPath }
                     }),
 
                 Ending("end_rei", 1, "King of the Coast", "Rei do Litoral", "Campanha concluída",
-                    "You rule Santa Luz. Every dock, hotel and highway answers to your crew.",
-                    "Você domina Santa Luz. Cada cais, hotel e rodovia responde à sua crew."),
+                    "Santa Luz kneels. The docks, the hotels, and the highway answer to your name.",
+                    "Santa Luz se curva. Os cais, os hotéis e a rodovia respondem ao seu nome."),
                 Ending("end_limpa", 2, "Clean Coast", "Costa Limpa", "Campanha concluída",
-                    "The cartel falls and the coast gets a rare second chance.",
-                    "O cartel cai e o litoral ganha uma rara segunda chance."),
-                Ending("end_fuga", 3, "Horizon Escape", "Fuga para o Horizonte", "Campanha concluída",
-                    "You leave Santa Luz behind with a full tank and no regrets.",
-                    "Você deixa Santa Luz para trás com o tanque cheio e sem arrependimentos.")
+                    "The black book burns the old empire. Santa Luz gets a chance to breathe again.",
+                    "O livro preto queima o velho império. Santa Luz ganha a chance de respirar de novo."),
+                Ending("end_fuga", 3, "Ghost Tide", "Maré Fantasma", "Campanha concluída",
+                    "You disappear with the proof, the cash, and the last laugh. Santa Luz never sees you coming again.",
+                    "Você some com a prova, o dinheiro e a última risada. Santa Luz nunca mais te vê chegando.")
             };
-            return new CostaCampaign("m1_carga", nodes);
+            return new CostaCampaign("m1_mare_baixa", nodes);
         }
 
         private static CostaCampaign.Node Mission(string id, string anchor, int act, string en, string pt,
@@ -155,7 +307,7 @@ namespace CostaLivre
         private static CostaCampaign.Node Ending(string id, int ending, string en, string pt, string speaker,
             string dialogueEn, string dialoguePt) => new()
         {
-            id = id, ending = ending, act = 3, en = en, pt = pt, speaker = speaker,
+            id = id, ending = ending, act = 4, en = en, pt = pt, speaker = speaker,
             dialogue = new[]
             {
                 new CostaCampaign.ConditionalDialogue { en = dialogueEn, pt = dialoguePt }

@@ -58,11 +58,11 @@ namespace CostaLivre
             return true;
         }
 
-        internal static bool FromSite(int site, int item) => item == -1 || Array.IndexOf(SiteContents[site], item) >= 0;
+        internal static bool FromSite(int site, int item) => site >= 0 && site < SiteContents.Length && (item == -1 || Array.IndexOf(SiteContents[site], item) >= 0);
 
         internal bool TransferLoot(int site, CostaBag recipient)
         {
-            if (!recipient.CanLoot(site))
+            if (recipient == null || !recipient.CanLoot(site))
                 return false;
             int[] contents = SiteContents[site];
             for (int i = 0; i < contents.Length; i++)

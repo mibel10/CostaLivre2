@@ -146,8 +146,8 @@ namespace CostaLivre
                 health.SetValue((Portuguese ? healthPt : healthEn)[Mathf.Clamp(healthValue, 0, 100)], healthValue / 100f,
                     healthValue > 55 ? Healthy : healthValue > 25 ? HarborBlockout.Amber : HarborHud.Danger, ghostHealth);
             if (armorValue >= 0 && armor.Group.alpha > 0f)
-                armor.SetValue((Portuguese ? armorPt : armorEn)[Mathf.Clamp(armorValue, 0, CostaSession.PoliceArmor)],
-                    armorValue / (float)CostaSession.PoliceArmor, HarborBlockout.Mint);
+                armor.SetValue((Portuguese ? armorPt : armorEn)[Mathf.Clamp(armorValue, 0, Mathf.Max(0, CostaSession.PoliceArmor))],
+                    CostaSession.PoliceArmor > 0 ? armorValue / (float)CostaSession.PoliceArmor : 0f, HarborBlockout.Mint);
 
             SafeAreaFitter safe = SafeAreaFitter.Current;
             safe.Fit(content);

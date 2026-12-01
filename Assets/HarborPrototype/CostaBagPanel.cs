@@ -100,7 +100,7 @@ namespace CostaLivre
                 }
             }
 
-            if (selected < 0 || bag.Amounts[selected] == 0 || filter != 0 && Category(selected) != filter)
+            if (selected < 0 || (selected >= bag.Amounts.Length) || bag.Amounts[selected] == 0 || (filter != 0 && Category(selected) != filter))
             {
                 selected = -1;
                 foreach (int id in order)
@@ -252,7 +252,7 @@ namespace CostaLivre
             moved |= (at - dragOrigin).sqrMagnitude > 36;
             if (release)
             {
-                if (moved && bag.Amounts[drag] > 0)
+                if (drag >= 0 && drag < bag.Amounts.Length && moved && bag.Amounts[drag] > 0)
                 {
                     if (vendor && drop.Contains(at))
                         sell(drag);

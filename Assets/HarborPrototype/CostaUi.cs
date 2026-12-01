@@ -184,7 +184,7 @@ namespace CostaLivre
         {
             float result = GUI.HorizontalSlider(area, value, min, max);
             if (active && held && Event.current.type == EventType.Repaint && area.Contains(Position))
-                return Mathf.Lerp(min, max, (Position.x - area.x) / area.width);
+                return area.width > 0f ? Mathf.Lerp(min, max, (Position.x - area.x) / area.width) : result;
             return result;
         }
 

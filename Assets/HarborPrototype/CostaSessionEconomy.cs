@@ -160,6 +160,8 @@ namespace CostaLivre
 
         private void StartSideJob(Peer peer)
         {
+            if (peer?.Account == null || peer.Pose == null || !peer.Ready || peer.Wire == null)
+                return;
             var (point, _, taxiDriver, _) = SideJobPosition(peer);
             if (CostaSideJobs.AtStand(point) == CostaSideJobs.JobType.None)
                 return;
@@ -192,7 +194,7 @@ namespace CostaLivre
 
         private static void SendSideJobNotice(Peer peer, CostaSideJobs.Notice notice, int pay)
         {
-            if (notice != CostaSideJobs.Notice.None)
+            if (notice != CostaSideJobs.Notice.None && peer?.Wire != null && peer.SideJob != null)
             {
                 peer.Wire.Send(JsonUtility.ToJson(new Frame
                 {
@@ -201,7 +203,9 @@ namespace CostaLivre
                 }));
             }
         }
-        private bool Purchase(Peer peer,int amount,int weapon) => ledger.Apply(peer.Account,CostaLedger.Operation.Purchase,amount,weapon:weapon);
+        private bool Purchase(Peer peer,int amount,int weapon) =>
+            amount > 0 && peer?.Account != null && ledger != null
+            && ledger.Apply(peer.Account,CostaLedger.Operation.Purchase,amount,weapon:weapon);
 
         internal void DealerRequest(int vehicleIndex, bool bank) =>
             Send(new Frame { type = "dealer", id = vehicleIndex, amount = bank ? 1 : 0, transaction = NextTransaction() });
@@ -229,6 +233,7 @@ namespace CostaLivre
             if (peer?.Account == null || peer.Pose == null) return;
             int idx = msg.id;
             if (msg.transaction <= 0 || peer.Pose.vehicle >= 0 || idx < 0 || idx >= hostCars.Length
+                || peer.Account.mods == null || idx >= peer.Account.mods.Length
                 || (peer.Account.ownedVehicles & (1 << idx)) == 0
                 || hostCars[idx] == null || hostCars[idx].driver != 0 || sceneVehicles == null || idx >= sceneVehicles.Length
                 || sceneVehicles[idx] == null)

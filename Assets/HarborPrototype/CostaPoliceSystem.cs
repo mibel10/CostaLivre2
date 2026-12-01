@@ -75,7 +75,7 @@ namespace CostaLivre
             if (posts == null) posts = Array.Empty<Vector3>();
             officers = new Officer[posts.Length + 4];
             for (int i = 0; i < officers.Length; i++)
-                officers[i] = CreateOfficer(i, posts.Length > 0 ? (i < posts.Length ? posts[i] : posts[i % posts.Length]) : null, i >= posts.Length);
+                officers[i] = CreateOfficer(i, posts.Length > 0 ? (i < posts.Length ? posts[i] : posts[i % posts.Length]) : Vector3.zero, i >= posts.Length);
 
             BuildPatrolCars();
             BuildRoadblocks();

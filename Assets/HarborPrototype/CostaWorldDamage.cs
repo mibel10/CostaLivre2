@@ -36,7 +36,7 @@ namespace CostaLivre
             surfaces[collider] = surface;
             if (durability <= 0)
                 return;
-            indices.Add(collider, pieces.Count);
+            indices[collider] = pieces.Count;
             pieces.Add(new Piece
             {
                 Index = pieces.Count, Object = target, Limit = durability, Material = surface, Collider = collider,

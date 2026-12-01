@@ -23,12 +23,6 @@ namespace CostaLivre.Scenarios.Editor
                 Debug.Log("===== QA AUDIT PASS " + pass + " =====");
                 AuditScenes(scenes);
                 AuditPrefabs(prefabs);
-                // Apply safe auto-fixes
-                AutoFix(scenes, prefabs);
-                // Re-audit
-                issues.Clear();
-                AuditScenes(scenes);
-                AuditPrefabs(prefabs);
                 WriteReport(pass);
                 Debug.Log("Pass " + pass + " issues: " + issues.Count);
                 if (issues.Count == 0) { Debug.Log("ZERO DEFECTS reached on pass " + pass); break; }
@@ -43,12 +37,45 @@ namespace CostaLivre.Scenarios.Editor
             issues.Clear();
             AuditScenes(scenes);
             AuditPrefabs(prefabs);
+            WriteReport(1);
+            Debug.Log("Audit issues: " + issues.Count);
+        }
+
+        [MenuItem("Costa Livre/QA/Apply Extreme Audit Auto-Fixes...", false, 201)]
+        public static void RunAutoFix()
+        {
+            string[] scenes = GetSceneFiles();
+            string[] prefabs = GetPrefabFiles();
+            if (HasModifiedOpenScenes())
+            {
+                EditorUtility.DisplayDialog("Extreme Audit - Auto-Fix cancelado",
+                    "Há cenas abertas com alterações não salvas. Salve-as ou feche-as antes de aplicar correções; nenhuma alteração foi feita.", "OK");
+                return;
+            }
+            if (!EditorUtility.DisplayDialog("Confirmar Auto-Fix",
+                    "Esta ação pode alterar e salvar cenas e prefabs do projeto. Deseja continuar?", "Aplicar correções", "Cancelar"))
+                return;
+
             AutoFix(scenes, prefabs);
             issues.Clear();
             AuditScenes(scenes);
             AuditPrefabs(prefabs);
             WriteReport(1);
-            Debug.Log("Audit issues: " + issues.Count);
+            Debug.Log("Audit issues after explicit Auto-Fix: " + issues.Count);
+        }
+
+        static bool HasModifiedOpenScenes()
+        {
+            for (int i = 0; i < EditorSceneManager.sceneCount; i++)
+                if (EditorSceneManager.GetSceneAt(i).isDirty) return true;
+            return false;
+        }
+
+        static bool IsSceneOpen(string path)
+        {
+            for (int i = 0; i < EditorSceneManager.sceneCount; i++)
+                if (string.Equals(EditorSceneManager.GetSceneAt(i).path, path, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
         }
 
         static string[] GetSceneFiles()
@@ -70,10 +97,12 @@ namespace CostaLivre.Scenarios.Editor
                 if (string.IsNullOrEmpty(s)) continue;
                 try
                 {
-                    var scene = EditorSceneManager.OpenScene(s, OpenSceneMode.Single);
+                    bool wasOpen = IsSceneOpen(s);
+                    var scene = EditorSceneManager.OpenScene(s, OpenSceneMode.Additive);
                     if (!scene.IsValid()) continue;
                     foreach (var root in scene.GetRootGameObjects())
                         AuditGO(root, s);
+                    if (!wasOpen) EditorSceneManager.CloseScene(scene, true);
                 }
                 catch (Exception ex)
                 {
@@ -149,12 +178,14 @@ namespace CostaLivre.Scenarios.Editor
                 if (string.IsNullOrEmpty(s)) continue;
                 try
                 {
-                    var scene = EditorSceneManager.OpenScene(s, OpenSceneMode.Single);
+                    bool wasOpen = IsSceneOpen(s);
+                    var scene = EditorSceneManager.OpenScene(s, OpenSceneMode.Additive);
                     if (!scene.IsValid()) continue;
                     bool changed = false;
                     foreach (var root in scene.GetRootGameObjects())
                         changed |= FixGO(root);
                     if (changed) EditorSceneManager.SaveScene(scene);
+                    if (!wasOpen) EditorSceneManager.CloseScene(scene, true);
                 }
                 catch (Exception ex)
                 {

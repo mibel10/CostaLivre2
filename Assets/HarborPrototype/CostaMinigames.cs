@@ -191,7 +191,7 @@ namespace CostaLivre
                 return;
             if (car == null)
             {
-                Active = Mode.None;
+                FinishWorldActivity(0, L("Drift/Race cancelled: vehicle unavailable.", "Drift/corrida cancelado: veículo indisponível."));
                 return;
             }
 
@@ -213,8 +213,7 @@ namespace CostaLivre
                         PlayerPrefs.SetInt("CostaBest_Drift", Mathf.RoundToInt(driftScore));
                         PlayerPrefs.Save();
                     }
-                    Active = Mode.None;
-                    onReward?.Invoke(reward, L($"Drift finished: {driftScore:0} pts (+${reward})",
+                    FinishWorldActivity(reward, L($"Drift finished: {driftScore:0} pts (+${reward})",
                         $"Drift concluído: {driftScore:0} pts (+${reward})"));
                 }
             }
@@ -227,12 +226,20 @@ namespace CostaLivre
                     if (checkpointIndex >= raceWaypoints.Length)
                     {
                         int reward = raceTimer < 38f ? 1400 : raceTimer < 55f ? 900 : 500;
-                        Active = Mode.None;
-                        onReward?.Invoke(reward, L($"Race won in {raceTimer:0.0}s (+${reward})",
+                        FinishWorldActivity(reward, L($"Race won in {raceTimer:0.0}s (+${reward})",
                             $"Corrida concluída em {raceTimer:0.0}s (+${reward})"));
                     }
                 }
             }
+        }
+
+        private void FinishWorldActivity(int reward, string message)
+        {
+            Active = Mode.None;
+            raceWaypoints = null;
+            Action<int, string> callback = onReward;
+            onReward = null;
+            callback?.Invoke(reward, message);
         }
 
         internal void UpdateUiActivity()

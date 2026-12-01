@@ -162,8 +162,13 @@ namespace CostaLivre
             if (Closed || size <= 4 || size > Limit + 4)
                 return false;
             int length = (frame[0] << 24) | (frame[1] << 16) | (frame[2] << 8) | frame[3];
-            if (length != size - 4 || Interlocked.Increment(ref inCount) > 96)
+            if (length != size - 4)
                 return false;
+            if (Interlocked.Increment(ref inCount) > 96)
+            {
+                Interlocked.Decrement(ref inCount);
+                return false;
+            }
             incoming.Enqueue(Encoding.UTF8.GetString(frame, 4, length));
             return true;
         }
@@ -200,6 +205,13 @@ namespace CostaLivre
                 byte[] payload = Array.Empty<byte>();
                 while (!Closed)
                 {
+                    if (websocket != null)
+                    {
+                        if (!await ReadWebSocketFrame().ConfigureAwait(false))
+                            break;
+                        continue;
+                    }
+
                     await ReadExact(header, header.Length).ConfigureAwait(false);
                     int length = (header[0] << 24) | (header[1] << 16) | (header[2] << 8) | header[3];
                     if (length <= 0 || length > Limit || Interlocked.Increment(ref inCount) > 96)
@@ -220,26 +232,48 @@ namespace CostaLivre
             }
         }
 
+        private async Task<bool> ReadWebSocketFrame()
+        {
+            byte[] frame = new byte[Limit + 4];
+            int total = 0;
+            while (true)
+            {
+                var chunk = new ArraySegment<byte>(frame, total, frame.Length - total);
+                var result = await websocket.ReceiveAsync(chunk, cancel.Token).ConfigureAwait(false);
+                if (result.MessageType != WebSocketMessageType.Binary || result.Count == 0)
+                    throw new EndOfStreamException();
+                total += result.Count;
+                if (total > Limit + 4)
+                    throw new InvalidDataException("WebSocket frame exceeds the wire limit.");
+                if (result.EndOfMessage)
+                    break;
+                if (total == frame.Length)
+                    throw new InvalidDataException("WebSocket message exceeds the wire limit.");
+            }
+
+            if (total < 5)
+                throw new InvalidDataException("Incomplete WebSocket wire frame.");
+            int length = (frame[0] << 24) | (frame[1] << 16) | (frame[2] << 8) | frame[3];
+            if (length <= 0 || length > Limit || length != total - 4)
+                throw new InvalidDataException("WebSocket wire framing mismatch.");
+            if (Interlocked.Increment(ref inCount) > 96)
+            {
+                Interlocked.Decrement(ref inCount);
+                return false;
+            }
+            incoming.Enqueue(Encoding.UTF8.GetString(frame, 4, length));
+            return true;
+        }
+
         private async Task ReadExact(byte[] buffer, int length)
         {
             int offset = 0;
             while (offset < length)
             {
-                if (websocket != null)
-                {
-                    var chunk = new ArraySegment<byte>(buffer, offset, length - offset);
-                    var result = await websocket.ReceiveAsync(chunk, cancel.Token).ConfigureAwait(false);
-                    if (result.MessageType != WebSocketMessageType.Binary || (result.Count == 0 && result.EndOfMessage))
-                        throw new EndOfStreamException();
-                    offset += result.Count;
-                }
-                else
-                {
-                    int size = await stream.ReadAsync(buffer, offset, length - offset, cancel.Token).ConfigureAwait(false);
-                    if (size == 0)
-                        throw new EndOfStreamException();
-                    offset += size;
-                }
+                int size = await stream.ReadAsync(buffer, offset, length - offset, cancel.Token).ConfigureAwait(false);
+                if (size == 0)
+                    throw new EndOfStreamException();
+                offset += size;
             }
         }
 

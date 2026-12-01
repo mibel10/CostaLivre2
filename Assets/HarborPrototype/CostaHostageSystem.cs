@@ -164,6 +164,8 @@ namespace CostaLivre
                 Hostage h = pool[activeSite, n];
                 if (!h.Alive || h.Hitbox != collider)
                     continue;
+                if (h.Body == null || h.Body.Root == null)
+                    return false;
                 h.Health -= damage;
                 h.Body.Root.GetComponent<CostaNpcReactions>()?.TakeHit(damage, h.CurrentPos + Vector3.up * 1.1f, Vector3.up, Vector3.back * 4f);
                 h.Fear = Mathf.Clamp01(h.Fear + 0.35f);
@@ -242,6 +244,8 @@ namespace CostaLivre
             for (int n = 0; n < NpcsPerSite; n++)
             {
                 Hostage h = pool[activeSite, n];
+                if (h.Body == null || h.Body.Root == null)
+                    continue;
                 if (!h.Alive)
                 {
                     if (Time.time >= h.RespawnAt && distToSite > 18f)
@@ -342,7 +346,7 @@ namespace CostaLivre
                 float targetYaw = siteAlerted[activeSite] && lookDir.sqrMagnitude > 0.04f
                     ? Mathf.Atan2(lookDir.x, lookDir.z) * Mathf.Rad2Deg
                     : h.HomeYaw;
-                if (h.Body != null) h.Body.Root.position = h.CurrentPos;
+                h.Body.Root.position = h.CurrentPos;
                 h.Body.Root.rotation = Quaternion.Slerp(h.Body.Root.rotation, Quaternion.Euler(0f, targetYaw, 0f), delta * 7f);
 
                 bool crouched = h.Fear >= 0.60f && !h.ArmedReacting;
@@ -444,7 +448,7 @@ namespace CostaLivre
             for (int n = 0; n < NpcsPerSite; n++)
             {
                 Hostage h = pool[site, n];
-                if (h.Alive)
+                if (h.Alive && h.Body != null && h.Body.Root != null)
                     h.Body.Root.gameObject.SetActive(visible);
             }
         }

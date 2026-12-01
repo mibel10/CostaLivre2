@@ -570,7 +570,7 @@ namespace CostaLivre
             if (dirty)
             {
                 string clock = view.goldenGoal ? L("Golden goal", "Gol de ouro") : $"{seconds / 60}:{seconds % 60:00}";
-                cachedScore = $"{L(\"You\", \"Você\")} {view.runners[side].goals}  ·  {clock}  ·  {view.runners[1 - side].goals} {opponent}";
+                cachedScore = $"{L("You", "Você")} {view.runners[side].goals}  ·  {clock}  ·  {view.runners[1 - side].goals} {opponent}";
                 cachedSide = side; cachedScoreS0 = view.runners[side].goals; cachedScoreS1 = view.runners[1 - side].goals;
                 cachedSeconds = seconds; cachedGoldenGoal = view.goldenGoal; cachedOpponentName = opponent;
             }

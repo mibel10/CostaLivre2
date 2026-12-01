@@ -752,18 +752,24 @@ namespace CostaLivre
             // Liang-Barsky: mantém a rota inteiramente dentro da moldura do minimapa.
             Vector2 delta = to - from;
             float t0 = 0f, t1 = 1f;
-            float[] p = { -delta.x, delta.x, -delta.y, delta.y };
-            float[] q = { from.x - bounds.xMin, bounds.xMax - from.x, from.y - bounds.yMin, bounds.yMax - from.y };
             for (int i = 0; i < 4; i++)
             {
-                if (Mathf.Abs(p[i]) < 0.00001f)
+                float p, q;
+                switch (i)
                 {
-                    if (q[i] < 0f)
+                    case 0: p = -delta.x; q = from.x - bounds.xMin; break;
+                    case 1: p = delta.x; q = bounds.xMax - from.x; break;
+                    case 2: p = -delta.y; q = from.y - bounds.yMin; break;
+                    default: p = delta.y; q = bounds.yMax - from.y; break;
+                }
+                if (Mathf.Abs(p) < 0.00001f)
+                {
+                    if (q < 0f)
                         return false;
                     continue;
                 }
-                float r = q[i] / p[i];
-                if (p[i] < 0f)
+                float r = q / p;
+                if (p < 0f)
                     t0 = Mathf.Max(t0, r);
                 else
                     t1 = Mathf.Min(t1, r);

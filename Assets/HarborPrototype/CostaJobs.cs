@@ -146,7 +146,8 @@ namespace CostaLivre
         {
             var doorCollider = door != null ? door.GetComponent<Collider>() : null;
             if (doorCollider != null) doorCollider.enabled = solid;
-            door.GetComponent<UnityEngine.AI.NavMeshObstacle>().enabled = solid;
+            var obstacle = door != null ? door.GetComponent<UnityEngine.AI.NavMeshObstacle>() : null;
+            if (obstacle != null) obstacle.enabled = solid;
         }
 
         internal bool Completed(int job) => (Account.completedJobs & (1 << job)) != 0;

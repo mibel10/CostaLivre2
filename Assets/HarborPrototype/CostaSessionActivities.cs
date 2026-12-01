@@ -58,6 +58,7 @@ namespace CostaLivre
                         if (robbers[site] != null || !nextFalseAlarm && now < restock[site])
                             continue;
                         opportunity = new CityOpportunity { active = true, site = site, falseAlarm = nextFalseAlarm };
+                        Opportunity = opportunity;
                         opportunityEnds = now + 75;
                         nextFalseAlarm = !nextFalseAlarm;
                         break;
@@ -85,6 +86,7 @@ namespace CostaLivre
         private void EndOpportunity(float now)
         {
             opportunity = null;
+            Opportunity = null;
             nextOpportunity = now + 90;
         }
 
@@ -348,11 +350,13 @@ namespace CostaLivre
             if (dispatch != null && now >= dispatchEnds)
             {
                 dispatch = null;
+                PoliceDispatch = null;
                 nextDispatch = now + 22;
             }
             if (dispatch == null && now >= nextDispatch && CountPolice() > 0)
             {
                 dispatch = new Dispatch { active = true, site = UnityEngine.Random.Range(0, robbers.Length), guard = UnityEngine.Random.value < .5f };
+                PoliceDispatch = dispatch;
                 dispatchEnds = now + 90;
             }
             foreach (Peer officer in peers)
@@ -382,6 +386,7 @@ namespace CostaLivre
                     continue;
                 SetNotice(officer, 15);
                 dispatch = null;
+                PoliceDispatch = null;
                 nextDispatch = now + 22;
                 foreach (Peer peer in peers)
                     peer.DispatchSince = -1;

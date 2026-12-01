@@ -13,6 +13,9 @@ namespace CostaLivre
         private bool dealerBank = true;
         private string dealerMessage = "";
         private float nextGarageSummonAt;
+        private int pendingWorkshopVehicle = -1;
+        private Vector3 pendingWorkshopPosition;
+        private float pendingWorkshopUntil;
         private int previewVehicleIndex = -1;
         private float previewSpin;
 
@@ -174,6 +177,7 @@ namespace CostaLivre
 
         private void DrawGarage()
         {
+            CompletePendingWorkshopEntry();
             DrawServiceFrame(L("PERSONAL GARAGE", "GARAGEM PRÓPRIA"), 468);
             if (overlay != FieldOverlay.Garage) { EndServiceFrame(); return; }
 
@@ -215,6 +219,12 @@ namespace CostaLivre
                 }
                 if (CostaUi.Button(new Rect(414, 314, 185, 36), L("Open Workshop", "Abrir Oficina"), serviceButton))
                 {
+                    if (session.Online && garageSelection >= 0 && garageSelection < cars.Length)
+                    {
+                        pendingWorkshopVehicle = garageSelection;
+                        pendingWorkshopPosition = cars[garageSelection].Root.position;
+                        pendingWorkshopUntil = Time.unscaledTime + 8f;
+                    }
                     SummonOwnedVehicle(garageSelection, enterAfter: true);
                 }
             }
@@ -240,6 +250,8 @@ namespace CostaLivre
             }
             if (session.Online)
             {
+                if (!enterAfter)
+                    pendingWorkshopVehicle = -1;
                 session.GarageSummonRequest(vehicleIndex);
                 return;
             }
@@ -268,6 +280,29 @@ namespace CostaLivre
             }
             else
                 ShowWorldNotice(L("No clear road space nearby.", "Sem espaço livre na rua por perto."));
+        }
+
+        private void CompletePendingWorkshopEntry()
+        {
+            if (pendingWorkshopVehicle < 0)
+                return;
+            int index = pendingWorkshopVehicle;
+            if (Time.unscaledTime >= pendingWorkshopUntil || index >= cars.Length)
+            {
+                pendingWorkshopVehicle = -1;
+                return;
+            }
+
+            CostaVehicle vehicle = cars[index];
+            // O deslocamento chega pelo estado autoritativo do anfitrião.
+            // Iniciamos a entrada só depois da entrega validada pelo host.
+            if ((vehicle.Root.position - pendingWorkshopPosition).sqrMagnitude < 0.25f)
+                return;
+
+            pendingWorkshopVehicle = -1;
+            CloseOverlay();
+            EnterVehicle(vehicle);
+            OpenWorkshop();
         }
 
         private void CollectTerritoryVault()

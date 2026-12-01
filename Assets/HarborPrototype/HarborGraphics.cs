@@ -168,6 +168,7 @@ namespace CostaLivre
 
         internal void SetShadows(int quality)
         {
+            quality = Mathf.Clamp(quality, 0, Shadows.Length - 1);
             if (quality == ShadowQuality)
                 return;
             ShadowQuality = quality;

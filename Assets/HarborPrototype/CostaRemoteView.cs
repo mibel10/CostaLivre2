@@ -176,7 +176,8 @@ namespace CostaLivre
                     frameMovement.y = 0;
                     float dt = Mathf.Max(0.001f, Time.deltaTime);
                     Vector3 oldVelocity = model.Velocity;
-                    Vector3 measured = continuous ? Vector3.ClampMagnitude(frameMovement / dt, 7.5f) : Vector3.zero;
+                    float maxMeasured = HarborArsenal.SprintSpeed(avatar.equipped) + 0.75f;
+                    Vector3 measured = continuous ? Vector3.ClampMagnitude(frameMovement / dt, maxMeasured) : Vector3.zero;
                     model.Velocity = Vector3.Lerp(oldVelocity, measured, 1 - Mathf.Exp(-dt * 10f));
                     if (!InView(position))
                         continue;
@@ -203,10 +204,19 @@ namespace CostaLivre
                     else if (avatar.jumpPose >= 0)
                         model.Body.Animate(HarborCharacter.Motion.Jump, progress: avatar.jumpPose, snap: !continuous);
                     else
+                    {
+                        float gait = HarborArsenal.GaitSpeed(avatar.equipped, avatar.running, avatar.aiming, avatar.crouched);
+                        float maxSpeed = avatar.running
+                            ? HarborArsenal.SprintSpeed(avatar.equipped)
+                            : HarborArsenal.WalkSpeed(avatar.equipped, avatar.aiming);
+                        float pace = Mathf.Clamp(new Vector2(model.Velocity.x, model.Velocity.z).magnitude / Mathf.Max(0.1f, maxSpeed), 0.28f, 1f);
                         model.Body.Animate(avatar.moving ? (avatar.running ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Walk)
-                            : HarborCharacter.Motion.Idle, HarborArsenal.GaitSpeed(avatar.equipped, avatar.running, avatar.aiming, avatar.crouched), snap: !continuous);
+                            : HarborCharacter.Motion.Idle, gait * pace, snap: !continuous);
+                    }
                     bool grounded = avatar.jumpPose < 0 || avatar.jumpPose >= 0.78f;
                     grounded = grounded && avatar.rollPose < 0;
+                    if (grounded && avatar.rollPose < 0 && avatar.vehicle < 0)
+                        model.Body.DirectionalGait(model.Velocity, HarborArsenal.SprintSpeed(avatar.equipped), 0f, 0f);
                     if (avatar.rollPose < 0)
                         model.Body.BodyMotion(model.Velocity, (model.Velocity - oldVelocity) / dt,
                             grounded, avatar.crouched, avatar.landingCompression, 0);

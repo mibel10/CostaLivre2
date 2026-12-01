@@ -279,18 +279,21 @@ namespace CostaLivre
 
         internal void Speak(float mouth, float expression, float progress, Vector3 target)
         {
-            if (jaw != null)
-                jaw.rotation = Quaternion.AngleAxis(Mathf.Clamp01(mouth) * 20, Root.right) * jaw.parent.rotation * jawRest;
+            mouth = Mathf.Clamp01(mouth);
+            expression = Mathf.Clamp(expression, -1f, 1f);
+            progress = Mathf.Clamp01(progress);
+            if (jaw != null && jaw.parent != null)
+                jaw.rotation = Quaternion.AngleAxis(mouth * 20, Root.right) * jaw.parent.rotation * jawRest;
             float emphasis = Mathf.Sin(progress * Mathf.PI);
             Head.rotation = Quaternion.AngleAxis(expression * emphasis * 7 + mouth * 1.75f, Root.right) * Head.rotation;
-            if (leftEye != null && rightEye != null)
+            if (leftEye != null && rightEye != null && leftEye.parent != null && rightEye.parent != null)
             {
                 Quaternion look = Quaternion.AngleAxis(emphasis * expression * 9, Root.up);
                 leftEye.rotation = look * leftEye.parent.rotation * leftEyeRest;
                 rightEye.rotation = look * rightEye.parent.rotation * rightEyeRest;
             }
             if (progress is > .08f and < .88f && target != Root.position)
-                PlayGesture(Gesture.Reach, (progress - .08f) / .8f, target, .4f + .2f * expression);
+                PlayGesture(Gesture.Reach, (progress - .08f) / .8f, target, .4f + .2f * Mathf.Max(0f, expression));
         }
 
         internal void ClearExpression()

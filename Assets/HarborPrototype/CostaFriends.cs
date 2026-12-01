@@ -5,14 +5,16 @@ using System.Threading.Tasks;
 using Unity.Services.Authentication;
 using Unity.Services.Friends;
 using Unity.Services.Friends.Models;
+using Unity.Services.Friends.Notifications;
 using Unity.Services.Friends.Options;
 using UnityEngine;
+using static CostaLivre.CostaText;
 
 namespace CostaLivre
 {
     /// <summary>
-    /// Small client-side facade for UGS Friends. Friendship changes and invites are sent
-    /// through UGS; the host still validates every game connection in CostaWire.
+    /// Fachada client-side para UGS Friends. Amizades, presença e convites passam pelo UGS;
+    /// a validação da partida continua autoritativa no anfitrião via CostaWire.
     /// </summary>
     internal static class CostaFriends
     {
@@ -24,6 +26,14 @@ namespace CostaLivre
             public string type;
             public string code;
             public string roomName;
+        }
+
+        [Serializable]
+        private sealed class PresenceActivity
+        {
+            public PresenceActivity() { }
+
+            public string status;
         }
 
         internal sealed class Person
@@ -43,6 +53,7 @@ namespace CostaLivre
 
         private static readonly object InviteLock = new();
         private static readonly List<RoomInvite> IncomingInvites = new();
+        private static readonly Queue<string> ToastQueue = new();
         private static IFriendsService service;
         private static Task initializeTask;
         private static bool busy;
@@ -51,6 +62,16 @@ namespace CostaLivre
         internal static string Status { get; private set; } = "";
         internal static bool Ready => service != null;
         internal static bool Busy => busy;
+        internal static string PlayerName => CostaMpsRooms.PlayerDisplayName;
+        internal static int IncomingRequestCount => service?.IncomingFriendRequests?.Count ?? 0;
+        internal static int IncomingInviteCount
+        {
+            get
+            {
+                lock (InviteLock)
+                    return IncomingInvites.Count;
+            }
+        }
         internal static string PlayerId
         {
             get
@@ -94,7 +115,7 @@ namespace CostaLivre
         {
             try
             {
-                Status = "Connecting to Friends…";
+                Status = L("Connecting to Friends…", "Conectando ao Friends…");
                 await CostaMpsRooms.EnsureReady(CancellationToken.None);
                 IFriendsService candidate = FriendsService.Instance;
                 await candidate.InitializeAsync(new InitializeOptions()
@@ -103,13 +124,18 @@ namespace CostaLivre
                     .WithEvents(true));
                 candidate.MessageReceived -= OnMessageReceived;
                 candidate.MessageReceived += OnMessageReceived;
+                candidate.RelationshipAdded -= OnRelationshipAdded;
+                candidate.RelationshipAdded += OnRelationshipAdded;
+                candidate.RelationshipDeleted -= OnRelationshipDeleted;
+                candidate.RelationshipDeleted += OnRelationshipDeleted;
                 service = candidate;
                 Status = "";
+                _ = SetPresenceAsync(Availability.Online, "Menu");
             }
             catch (Exception ex)
             {
                 service = null;
-                Status = "Friends unavailable: " + ex.Message;
+                Status = L("Friends unavailable: ", "Friends indisponível: ") + ex.Message;
             }
         }
 
@@ -134,12 +160,73 @@ namespace CostaLivre
                 Member member = relationship?.Member;
                 if (member == null || string.IsNullOrEmpty(member.Id))
                     continue;
-                string displayName = member.Profile?.Name;
-                if (string.IsNullOrWhiteSpace(displayName))
-                    displayName = ShortId(member.Id);
-                string availability = member.Presence == null
-                    ? "Unknown" : member.Presence.Availability.ToString();
+                string displayName = ResolveMemberName(member);
+                string availability = FormatPresence(member.Presence);
                 output.Add(new Person { Id = member.Id, Name = displayName, Availability = availability });
+            }
+        }
+
+        private static string ResolveMemberName(Member member)
+        {
+            string profileName = member?.Profile?.Name;
+            if (!string.IsNullOrWhiteSpace(profileName))
+                return profileName.Trim();
+            return ShortId(member?.Id);
+        }
+
+        private static string FormatPresence(Presence presence)
+        {
+            if (presence == null)
+                return L("Unknown", "Desconhecido");
+
+            string baseState = presence.Availability switch
+            {
+                Availability.Online => L("Online", "Online"),
+                Availability.Busy => L("In room", "Na sala"),
+                Availability.Away => L("Away", "Ausente"),
+                Availability.Invisible => L("Offline", "Offline"),
+                Availability.Offline => L("Offline", "Offline"),
+                _ => L("Unknown", "Desconhecido")
+            };
+
+            try
+            {
+                PresenceActivity activity = presence.GetActivity<PresenceActivity>();
+                if (activity != null && !string.IsNullOrWhiteSpace(activity.status)
+                    && presence.Availability is Availability.Online or Availability.Busy)
+                    return activity.status.Trim();
+            }
+            catch (Exception)
+            {
+                // Presença sem objeto de atividade estruturado.
+            }
+
+            return baseState;
+        }
+
+        internal static bool TryDequeueToast(out string message)
+        {
+            lock (InviteLock)
+            {
+                if (ToastQueue.Count > 0)
+                {
+                    message = ToastQueue.Dequeue();
+                    return true;
+                }
+            }
+            message = null;
+            return false;
+        }
+
+        private static void EnqueueToast(string message)
+        {
+            if (string.IsNullOrWhiteSpace(message))
+                return;
+            lock (InviteLock)
+            {
+                if (ToastQueue.Count >= 12)
+                    ToastQueue.Dequeue();
+                ToastQueue.Enqueue(message);
             }
         }
 
@@ -159,28 +246,61 @@ namespace CostaLivre
         }
 
         internal static void Refresh() =>
-            Run(current => current.ForceRelationshipsRefreshAsync(), "Friends refreshed.");
+            Run(current => current.ForceRelationshipsRefreshAsync(), L("Friends refreshed.", "Lista de amigos atualizada."));
 
-        internal static void AddFriend(string playerId) =>
-            Run(async current => { await current.AddFriendAsync(playerId.Trim()); }, "Friend request sent.");
+        internal static void AddFriend(string idOrName)
+        {
+            string clean = (idOrName ?? "").Trim();
+            Run(async current =>
+            {
+                if (clean.Contains("#"))
+                    await current.AddFriendByNameAsync(clean);
+                else
+                    await current.AddFriendAsync(clean);
+            }, L("Friend request sent.", "Pedido de amizade enviado."));
+        }
 
         internal static void AcceptFriend(string playerId) =>
-            Run(async current => { await current.AddFriendAsync(playerId); }, "Friend request accepted.");
+            Run(async current => { await current.AddFriendAsync(playerId); }, L("Friend request accepted.", "Pedido de amizade aceito."));
 
         internal static void DeclineFriend(string playerId) =>
-            Run(async current => { await current.DeleteIncomingFriendRequestAsync(playerId); }, "Request declined.");
+            Run(async current => { await current.DeleteIncomingFriendRequestAsync(playerId); }, L("Request declined.", "Pedido recusado."));
 
         internal static void RemoveFriend(string playerId) =>
-            Run(async current => { await current.DeleteFriendAsync(playerId); }, "Friend removed.");
+            Run(async current => { await current.DeleteFriendAsync(playerId); }, L("Friend removed.", "Amigo removido."));
 
         internal static void CancelFriendRequest(string playerId) =>
-            Run(async current => { await current.DeleteOutgoingFriendRequestAsync(playerId); }, "Request canceled.");
+            Run(async current => { await current.DeleteOutgoingFriendRequestAsync(playerId); }, L("Request canceled.", "Pedido cancelado."));
+
+        internal static void SetPresence(Availability availability, string activityText)
+        {
+            if (service == null)
+                return;
+            _ = SetPresenceAsync(availability, activityText);
+        }
+
+        private static async Task SetPresenceAsync(Availability availability, string activityText)
+        {
+            try
+            {
+                if (service == null)
+                    return;
+                string clean = string.IsNullOrWhiteSpace(activityText) ? "" : activityText.Trim();
+                if (clean.Length > 48)
+                    clean = clean.Substring(0, 48);
+                await service.SetPresenceAsync(availability, new PresenceActivity { status = clean });
+            }
+            catch (Exception)
+            {
+                // Falha silenciosa de presença não deve interromper o fluxo do jogo.
+            }
+        }
 
         internal static void SendRoomInvite(string playerId, string inviteCode, string roomName)
         {
             if (!TryInviteCode(inviteCode, out string code))
             {
-                Status = "This room does not have an MPS invite code.";
+                Status = L("This room does not have an MPS invite code.", "Esta sala não possui código MPS para convite.");
                 return;
             }
 
@@ -192,7 +312,7 @@ namespace CostaLivre
                     code = CostaMpsRooms.InvitePrefix + code,
                     roomName = string.IsNullOrWhiteSpace(roomName) ? "Costa Livre 2" : roomName.Trim()
                 });
-            }, "Room invite sent.");
+            }, L("Room invite sent.", "Convite de sala enviado."));
         }
 
         private static void Run(Func<IFriendsService, Task> action, string success)
@@ -224,7 +344,45 @@ namespace CostaLivre
             }
         }
 
-        private static void OnMessageReceived(Unity.Services.Friends.Notifications.IMessageReceivedEvent evt)
+        private static void OnRelationshipAdded(IRelationshipAddedEvent evt)
+        {
+            try
+            {
+                Relationship rel = evt?.Relationship;
+                if (rel == null)
+                    return;
+                string name = ResolveMemberName(rel.Member);
+                if (rel.Type == RelationshipType.FriendRequest)
+                {
+                    bool isIncoming = false;
+                    if (service?.IncomingFriendRequests != null)
+                    {
+                        for (int i = 0; i < service.IncomingFriendRequests.Count; i++)
+                        {
+                            if (service.IncomingFriendRequests[i]?.Id == rel.Id)
+                            {
+                                isIncoming = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (isIncoming)
+                        EnqueueToast(L($"Friend request from {name}", $"Pedido de amizade de {name}"));
+                }
+                else if (rel.Type == RelationshipType.Friend)
+                {
+                    EnqueueToast(L($"{name} is now your friend!", $"{name} agora é seu amigo!"));
+                }
+            }
+            catch (Exception) { }
+        }
+
+        private static void OnRelationshipDeleted(IRelationshipDeletedEvent evt)
+        {
+            // Lista local de relacionamentos já é mantida pelo SDK Friends.
+        }
+
+        private static void OnMessageReceived(IMessageReceivedEvent evt)
         {
             try
             {
@@ -246,6 +404,7 @@ namespace CostaLivre
                     }
                 }
 
+                string cleanRoom = string.IsNullOrWhiteSpace(message.roomName) ? "Costa Livre 2" : message.roomName.Trim();
                 lock (InviteLock)
                 {
                     IncomingInvites.RemoveAll(invite => invite.SenderId == evt.UserId);
@@ -254,11 +413,12 @@ namespace CostaLivre
                         SenderId = evt.UserId,
                         SenderName = senderName,
                         Code = code,
-                        RoomName = string.IsNullOrWhiteSpace(message.roomName) ? "Costa Livre 2" : message.roomName
+                        RoomName = cleanRoom
                     });
                     if (IncomingInvites.Count > 20)
                         IncomingInvites.RemoveAt(0);
                 }
+                EnqueueToast(L($"Room invite from {senderName}: {cleanRoom}", $"Convite de {senderName}: {cleanRoom}"));
             }
             catch (Exception)
             {

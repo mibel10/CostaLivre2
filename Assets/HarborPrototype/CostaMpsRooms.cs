@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Unity.Services.Authentication;
 using Unity.Services.Core;
 using Unity.Services.Multiplayer;
+using UnityEngine;
 
 namespace CostaLivre
 {
@@ -17,6 +18,25 @@ namespace CostaLivre
         internal const string LockedProperty = "costa_locked";
 
         private static readonly SemaphoreSlim initialization = new(1, 1);
+        private static readonly SemaphoreSlim nameSyncLock = new(1, 1);
+        private static string lastSyncedName = "";
+
+        internal static string PlayerDisplayName
+        {
+            get
+            {
+                try
+                {
+                    return AuthenticationService.Instance.IsSignedIn
+                        ? (AuthenticationService.Instance.PlayerName ?? "")
+                        : "";
+                }
+                catch (Exception)
+                {
+                    return "";
+                }
+            }
+        }
 
         internal static bool TryCode(string invite, out string code)
         {
@@ -33,17 +53,95 @@ namespace CostaLivre
             await initialization.WaitAsync(token);
             try
             {
-                if (UnityServices.State != ServicesInitializationState.Initialized)
-                    await UnityServices.InitializeAsync();
-                token.ThrowIfCancellationRequested();
-                if (!AuthenticationService.Instance.IsSignedIn)
-                    await AuthenticationService.Instance.SignInAnonymouslyAsync();
-                token.ThrowIfCancellationRequested();
+                await EnsureSignedInCoreAsync(token);
             }
             finally
             {
                 initialization.Release();
             }
+
+            string savedName = PlayerPrefs.GetString("CostaMultiplayerName", "");
+            if (!string.IsNullOrWhiteSpace(savedName))
+                await SyncPlayerNameInternalAsync(savedName, token);
+        }
+
+        private static async Task EnsureSignedInCoreAsync(CancellationToken token)
+        {
+            if (UnityServices.State != ServicesInitializationState.Initialized)
+                await UnityServices.InitializeAsync();
+            token.ThrowIfCancellationRequested();
+            if (!AuthenticationService.Instance.IsSignedIn)
+                await AuthenticationService.Instance.SignInAnonymouslyAsync();
+            token.ThrowIfCancellationRequested();
+        }
+
+        internal static void BeginSyncPlayerName(string rawName)
+        {
+            if (string.IsNullOrWhiteSpace(rawName))
+                return;
+            _ = SyncPlayerNameAsync(rawName, CancellationToken.None);
+        }
+
+        internal static async Task<string> SyncPlayerNameAsync(string rawName, CancellationToken token = default)
+        {
+            await EnsureReady(token);
+            return await SyncPlayerNameInternalAsync(rawName, token);
+        }
+
+        private static async Task<string> SyncPlayerNameInternalAsync(string rawName, CancellationToken token)
+        {
+            string clean = SanitizePlayerName(rawName);
+            if (string.IsNullOrEmpty(clean))
+                return PlayerDisplayName;
+
+            await nameSyncLock.WaitAsync(token);
+            try
+            {
+                string current = PlayerDisplayName;
+                if (clean == lastSyncedName && !string.IsNullOrEmpty(current)
+                    && current.StartsWith(clean + "#", StringComparison.OrdinalIgnoreCase))
+                    return current;
+
+                if (!string.IsNullOrEmpty(current)
+                    && current.StartsWith(clean + "#", StringComparison.OrdinalIgnoreCase))
+                {
+                    lastSyncedName = clean;
+                    return current;
+                }
+
+                string updated = await AuthenticationService.Instance.UpdatePlayerNameAsync(clean);
+                lastSyncedName = clean;
+                return updated ?? PlayerDisplayName;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[UGS Auth] Falha ao sincronizar nome do jogador: " + ex.Message);
+                return PlayerDisplayName;
+            }
+            finally
+            {
+                nameSyncLock.Release();
+            }
+        }
+
+        internal static string SanitizePlayerName(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                return "";
+            char[] buffer = new char[40];
+            int length = 0;
+            string trimmed = raw.Trim();
+            for (int i = 0; i < trimmed.Length && length < buffer.Length; i++)
+            {
+                char c = trimmed[i];
+                if (char.IsLetterOrDigit(c) || c == '_' || c == '-' || c == '.')
+                    buffer[length++] = c;
+                else if (char.IsWhiteSpace(c) && length > 0 && buffer[length - 1] != '_')
+                    buffer[length++] = '_';
+            }
+            while (length > 0 && buffer[length - 1] == '_')
+                length--;
+            return length >= 2 ? new string(buffer, 0, length) : "";
         }
 
         internal static async Task<IHostSession> Create(string name, bool isPublic, bool locked,

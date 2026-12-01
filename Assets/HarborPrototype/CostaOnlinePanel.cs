@@ -168,7 +168,11 @@ namespace CostaLivre
                     joiningListedRoom = null;
                 }
 
-                if (TabButton(new Rect(x + 302, row, 96, 30), L("Friends", "Amigos"), tab == LobbyTab.Friends, !connecting))
+                int socialBadge = CostaFriends.IncomingRequestCount + CostaFriends.IncomingInviteCount;
+                string friendsTabLabel = socialBadge > 0
+                    ? $"{L("Friends", "Amigos")} ({socialBadge})"
+                    : L("Friends", "Amigos");
+                if (TabButton(new Rect(x + 302, row, 96, 30), friendsTabLabel, tab == LobbyTab.Friends, !connecting))
                 {
                     tab = LobbyTab.Friends;
                     inputError = "";
@@ -205,7 +209,11 @@ namespace CostaLivre
             }
 
             // Connected lobby UI
-            if (Button(new Rect(x + 280, y + 10, 118, 28), L("Friends", "Amigos"), true))
+            int connectedBadge = CostaFriends.IncomingRequestCount + CostaFriends.IncomingInviteCount;
+            string connectedFriendsLabel = connectedBadge > 0
+                ? $"{L("Friends", "Amigos")} ({connectedBadge})"
+                : L("Friends", "Amigos");
+            if (Button(new Rect(x + 280, y + 10, 118, 28), connectedFriendsLabel, true))
             {
                 socialOpen = true;
                 friendsTab = FriendsTab.Friends;
@@ -252,7 +260,20 @@ namespace CostaLivre
                 session.Leave();
                 return;
             }
-            float voiceY = row + 134;
+            if (session.RoomCode.Length > 0)
+            {
+                Label(new Rect(x + 8, row + 70, 224, 25), L("ROOM ", "SALA ") + session.RoomCode, labels, Gold);
+                if (Button(new Rect(x + 242, row + 69, 156, 28),
+                    Time.unscaledTime < copiedUntil ? L("Copied", "Copiado") : L("Copy invite", "Copiar convite"), true))
+                {
+                    GUIUtility.systemCopyBuffer = session.RoomInvite;
+                    copiedUntil = Time.unscaledTime + 2f;
+                }
+            }
+            else if (session.Chaos == null)
+                Label(new Rect(x + 8, row + 70, 388, 25), L("WARDROBE", "VESTUÁRIO"), labels, Muted);
+
+            float sectionY = (!police && !canJoinPolice) ? row + 118 : row + 99;
             if (session.NetworkRoundTrip > 0 && session.Chaos == null)
             {
                 int rttKey = Mathf.RoundToInt(session.NetworkRoundTrip * 10f);
@@ -268,45 +289,38 @@ namespace CostaLivre
                     lobbyRttPortuguese = ptRtt;
                     lobbyRttText = $"RTT {session.NetworkRoundTrip:0} ms · {kib:0.0} KiB/s · {ent} {L("entities", "entidades")}";
                 }
-                Label(new Rect(x + 8, row + 134, 386, 21), lobbyRttText, labels, Gold);
-                voiceY = row + 156;
+                Label(new Rect(x + 8, sectionY, 386, 19), lobbyRttText, labels, Gold);
+                sectionY += 20;
             }
             if (vivox != null && session.Chaos == null)
             {
-                string vStatus = vivox.Status;
-                Label(new Rect(x + 8, voiceY, 220, 20), vStatus, labels, vivox.IsInChannel ? Turquoise : Muted);
-                if (Button(new Rect(x + 232, voiceY - 2, 80, 24), vivox.InputMuted ? L("Unmute", "Ativar mic") : L("Mute", "Mutar mic"), true))
+                string vStatus = vivox.IsInChannel
+                    ? $"{vivox.Status} ({vivox.ParticipantCount})"
+                    : vivox.Status;
+                Label(new Rect(x + 8, sectionY, 174, 22), vStatus, labels, vivox.IsInChannel ? Turquoise : Muted);
+                if (Button(new Rect(x + 184, sectionY - 1, 56, 23), vivox.ProximityMode ? "3D" : L("Group", "Grupo"), true))
+                    vivox.SetProximityMode(!vivox.ProximityMode);
+                if (Button(new Rect(x + 244, sectionY - 1, 74, 23), vivox.InputMuted ? L("Mic Off", "Mic Mudo") : L("Mic On", "Mic OK"), true))
                     vivox.ToggleMicMute();
-                if (Button(new Rect(x + 318, voiceY - 2, 80, 24), vivox.OutputMuted ? L("Unmute out", "Ativar som") : L("Mute out", "Mutar som"), true))
+                if (Button(new Rect(x + 322, sectionY - 1, 76, 23), vivox.OutputMuted ? L("Out Off", "Som Mudo") : L("Out On", "Som OK"), true))
                     vivox.ToggleOutputMute();
+                sectionY += 26;
             }
-            if (session.RoomCode.Length > 0)
-            {
-                Label(new Rect(x + 8, row + 70, 224, 25), L("ROOM ", "SALA ") + session.RoomCode, labels, Gold);
-                if (Button(new Rect(x + 242, row + 69, 156, 28),
-                    Time.unscaledTime < copiedUntil ? L("Copied", "Copiado") : L("Copy invite", "Copiar convite"), true))
-                {
-                    GUIUtility.systemCopyBuffer = session.RoomInvite;
-                    copiedUntil = Time.unscaledTime + 2f;
-                }
-            }
-            else if (session.Chaos == null)
-                Label(new Rect(x + 8, row + 70, 388, 25), L("WARDROBE", "VESTUÁRIO"), labels, Muted);
             if (session.Chaos != null)
-                DrawChaosVoting(x, row + 101f, session.Chaos);
+                DrawChaosVoting(x, sectionY, session.Chaos);
             else for (int i = 0; i < Powers.Length; i++)
             {
                 int index = Outfit / Powers[i] % 3;
-                float yy = row + 101 + i * 32;
-                Label(new Rect(x + 8, yy, 260, 26), OutfitLabel(i, index), labels, Text);
-                if (Button(new Rect(x + 280, yy, 54, 30), "‹", !police))
+                float yy = sectionY + i * 24;
+                Label(new Rect(x + 8, yy, 260, 22), OutfitLabel(i, index), labels, Text);
+                if (Button(new Rect(x + 280, yy, 54, 22), "‹", !police))
                     Change(i, index, -1);
-                if (Button(new Rect(x + 344, yy, 54, 30), "›", !police))
+                if (Button(new Rect(x + 344, yy, 54, 22), "›", !police))
                     Change(i, index, 1);
             }
-            if (Button(new Rect(x + 8, row + 272, 184, 40), L("Play", "Jogar"), true))
+            if (Button(new Rect(x + 8, row + 286, 184, 36), L("Play", "Jogar"), true))
                 play();
-            Label(new Rect(x + 200, row + 270, 198, 40), session.CurrentNotice, labels, Gold);
+            Label(new Rect(x + 200, row + 284, 198, 38), session.CurrentNotice, labels, Gold);
         }
 
         private void DrawFriendsPanel(float x, float y, bool connecting, bool connected)
@@ -324,21 +338,40 @@ namespace CostaLivre
                 CostaFriends.Refresh();
 
             string ownId = CostaFriends.PlayerId;
-            Label(new Rect(x + 8, top + 25, 275, 22),
-                ownId.Length == 0 ? L("Player ID unavailable", "ID indisponível") : L("Your ID: ", "Seu ID: ") + ShortPlayerId(ownId),
-                labels, Muted);
-            if (ownId.Length > 0 && Button(new Rect(x + 286, top + 24, 112, 25), L("Copy ID", "Copiar ID"), true))
+            string ownName = CostaFriends.PlayerName;
+            if (!string.IsNullOrEmpty(ownName))
             {
-                GUIUtility.systemCopyBuffer = ownId;
-                copiedUntil = Time.unscaledTime + 2f;
+                Label(new Rect(x + 8, top + 25, 196, 22), L("You: ", "Você: ") + ownName, labels, Text);
+                if (Button(new Rect(x + 208, top + 24, 102, 25), L("Copy Name", "Copiar Nome"), true))
+                {
+                    GUIUtility.systemCopyBuffer = ownName;
+                    copiedUntil = Time.unscaledTime + 2f;
+                }
+                if (ownId.Length > 0 && Button(new Rect(x + 314, top + 24, 84, 25), L("Copy ID", "Copiar ID"), true))
+                {
+                    GUIUtility.systemCopyBuffer = ownId;
+                    copiedUntil = Time.unscaledTime + 2f;
+                }
+            }
+            else
+            {
+                Label(new Rect(x + 8, top + 25, 275, 22),
+                    ownId.Length == 0 ? L("Player ID unavailable", "ID indisponível") : L("Your ID: ", "Seu ID: ") + ShortPlayerId(ownId),
+                    labels, Muted);
+                if (ownId.Length > 0 && Button(new Rect(x + 286, top + 24, 112, 25), L("Copy ID", "Copiar ID"), true))
+                {
+                    GUIUtility.systemCopyBuffer = ownId;
+                    copiedUntil = Time.unscaledTime + 2f;
+                }
             }
 
             friendId = Input(new Rect(x + 8, top + 54, 284, 30), friendId, 64, 9, TouchScreenKeyboardType.Default);
-            if (Button(new Rect(x + 300, top + 54, 98, 30), L("Add ID", "Adicionar"), !connecting && !CostaFriends.Busy))
+            if (Button(new Rect(x + 300, top + 54, 98, 30), L("Add", "Adicionar"), !connecting && !CostaFriends.Busy))
             {
                 string cleanId = (friendId ?? "").Trim();
-                if (cleanId.Length < 8 || cleanId == ownId)
-                    inputError = L("Enter another player's valid ID.", "Informe o ID válido de outro jogador.");
+                bool looksLikeName = cleanId.Contains("#") && cleanId.Length >= 3;
+                if ((!looksLikeName && cleanId.Length < 8) || cleanId == ownId || string.Equals(cleanId, ownName, StringComparison.OrdinalIgnoreCase))
+                    inputError = L("Enter Name#1234 or another player's ID.", "Informe Nome#1234 ou o ID de outro jogador.");
                 else
                 {
                     inputError = "";
@@ -352,17 +385,21 @@ namespace CostaLivre
                 labels, inputError.Length > 0 ? Gold : Muted);
 
             float tabsY = top + 108;
+            int reqCount = CostaFriends.IncomingRequestCount;
+            int invCount = CostaFriends.IncomingInviteCount;
+            string reqLabel = reqCount > 0 ? $"{L("Requests", "Pedidos")} ({reqCount})" : L("Requests", "Pedidos");
+            string invLabel = invCount > 0 ? $"{L("Invites", "Convites")} ({invCount})" : L("Invites", "Convites");
             if (TabButton(new Rect(x + 8, tabsY, 126, 26), L("Friends", "Amigos"), friendsTab == FriendsTab.Friends, true))
             {
                 friendsTab = FriendsTab.Friends;
                 friendsListPage = 0;
             }
-            if (TabButton(new Rect(x + 140, tabsY, 126, 26), L("Requests", "Pedidos"), friendsTab == FriendsTab.Requests, true))
+            if (TabButton(new Rect(x + 140, tabsY, 126, 26), reqLabel, friendsTab == FriendsTab.Requests, true))
             {
                 friendsTab = FriendsTab.Requests;
                 friendsListPage = 0;
             }
-            if (TabButton(new Rect(x + 272, tabsY, 126, 26), L("Invites", "Convites"), friendsTab == FriendsTab.Invites, true))
+            if (TabButton(new Rect(x + 272, tabsY, 126, 26), invLabel, friendsTab == FriendsTab.Invites, true))
             {
                 friendsTab = FriendsTab.Invites;
                 friendsListPage = 0;
@@ -465,7 +502,7 @@ namespace CostaLivre
                     if (Button(new Rect(x + 240, yy + 3, 84, 28), L("Join", "Entrar"), canJoin))
                     {
                         pendingRoomInvite = roomInvite;
-                        pendingLockedRoom = new CostaRoomBrowser.RoomEntry
+                        var inviteEntry = new CostaRoomBrowser.RoomEntry
                         {
                             Key = "friend:" + roomInvite.SenderId,
                             Name = roomInvite.RoomName,
@@ -473,14 +510,16 @@ namespace CostaLivre
                             Players = 1,
                             MaxPlayers = CostaSession.MaxPlayers,
                             IsLan = false,
-                            Locked = true,
+                            Locked = false,
                             Address = CostaMpsRooms.InvitePrefix + roomInvite.Code,
                             Port = 0,
                             RelayEndpoint = CostaMpsRooms.Service
                         };
+                        pendingLockedRoom = null;
                         joinPassword = "";
+                        socialOpen = false;
                         tab = LobbyTab.Matches;
-                        joiningListedRoom = null;
+                        JoinDiscoveredRoom(inviteEntry, "");
                     }
                     if (Button(new Rect(x + 330, yy + 3, 56, 28), "×", true))
                         CostaFriends.RemoveRoomInvite(roomInvite.SenderId, roomInvite.Code);
@@ -564,6 +603,8 @@ namespace CostaLivre
                     PlayerPrefs.SetString(NameKey, name);
                     PlayerPrefs.SetInt(NameChosenKey, 1);
                     PlayerPrefs.Save();
+                    CostaMpsRooms.BeginSyncPlayerName(name);
+                    vivox?.SetDisplayName(name);
                     browser.Poll(ConfiguredRelay, force: true);
                 }
             }
@@ -832,6 +873,8 @@ namespace CostaLivre
                 hasChosenName = true;
                 PlayerPrefs.SetString(NameKey, name);
                 PlayerPrefs.SetInt(NameChosenKey, 1);
+                CostaMpsRooms.BeginSyncPlayerName(name);
+                vivox?.SetDisplayName(name);
             }
             PlayerPrefs.SetString("CostaRoomName", (roomName ?? "").Trim());
             PlayerPrefs.Save();

@@ -308,7 +308,9 @@ namespace CostaLivre
             if (!CostaTouch.Available)
                 return;
             Rect panel = PanelBounds();
-            foreach (var finger in Touchscreen.current.touches)
+            var touchscreen = Touchscreen.current;
+            if (touchscreen == null) return;
+            foreach (var finger in touchscreen.touches)
             {
                 if (!finger.press.isPressed)
                     continue;

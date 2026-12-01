@@ -342,7 +342,7 @@ namespace CostaLivre
                 float targetYaw = siteAlerted[activeSite] && lookDir.sqrMagnitude > 0.04f
                     ? Mathf.Atan2(lookDir.x, lookDir.z) * Mathf.Rad2Deg
                     : h.HomeYaw;
-                h.Body.Root.position = h.CurrentPos;
+                if (h.Body != null) h.Body.Root.position = h.CurrentPos;
                 h.Body.Root.rotation = Quaternion.Slerp(h.Body.Root.rotation, Quaternion.Euler(0f, targetYaw, 0f), delta * 7f);
 
                 bool crouched = h.Fear >= 0.60f && !h.ArmedReacting;

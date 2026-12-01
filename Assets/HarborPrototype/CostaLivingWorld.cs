@@ -65,7 +65,8 @@ namespace CostaLivre
             {
                 Vector3 home = Anchors[i % Anchors.Length];
                 HarborCharacter body = art.Person($"Citizen {i + 1}", root, home, Color.white);
-                body.WearTexture(Resources.Load<Texture2D>($"Harbor/Wardrobe/look-{(i % 20) + 1}"));
+                var lookTexture = Resources.Load<Texture2D>($"Harbor/Wardrobe/look-{(i % 20) + 1}");
+        if (lookTexture != null) body.WearTexture(lookTexture);
                 CostaNpcReactions reactions = CostaNpcReactions.Attach(body.Root.gameObject, body, 55f,
                     Random.Range(0.15f, 0.75f), canDropCash: true);
                 body.Root.gameObject.SetActive(false);
@@ -267,7 +268,7 @@ namespace CostaLivre
         internal void Release()
         {
             foreach (Citizen citizen in citizens)
-                citizen.Body.Release();
+                citizen.Body?.Release();
         }
 
         internal string EventPrompt(Vector3 playerPos, string useKey)

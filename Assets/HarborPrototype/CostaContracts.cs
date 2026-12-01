@@ -8,7 +8,7 @@ namespace CostaLivre
 {
     internal static class CostaContracts
     {
-        private static readonly float Calado = CostaCity.Districts[0].Center;
+        private static readonly float Calado = CostaCity.Districts != null && CostaCity.Districts.Length > 0 ? CostaCity.Districts[0].Center : 0f;
         private static readonly float Antutu = CostaCity.Districts[1].Center;
         private static readonly float Vice = CostaCity.Districts[2].Center;
 

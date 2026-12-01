@@ -384,7 +384,7 @@ namespace CostaLivre
                     Mathf.Max(0.001f, size.y * MapBounds.width));
                 minimapMaterial.SetFloat("_Radius", 0.16f);
                 minimapMaterial.SetColor("_WaterColor", Water);
-                Graphics.DrawTexture(new Rect(Vector2.zero, size), mapBase, minimapMaterial);
+                if (mapBase != null) Graphics.DrawTexture(new Rect(Vector2.zero, size), mapBase, minimapMaterial);
                 return;
             }
             Fill(new Rect(Vector2.zero, size), Water);
@@ -1010,8 +1010,8 @@ namespace CostaLivre
         private static Vector2 Constrain(Vector2 point, Vector2 size, float padding)
         {
             Vector2 local = point - size / 2;
-            float ratio = Mathf.Max(Mathf.Abs(local.x) / (size.x / 2 - padding),
-                Mathf.Abs(local.y) / (size.y / 2 - padding));
+            float ratio = Mathf.Max(Mathf.Abs(local.x) / Mathf.Max(0.001f, size.x / 2 - padding),
+                Mathf.Abs(local.y) / Mathf.Max(0.001f, size.y / 2 - padding));
             return size / 2 + local / Mathf.Max(1, ratio);
         }
 

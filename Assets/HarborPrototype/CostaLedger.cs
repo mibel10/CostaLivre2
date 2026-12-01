@@ -98,7 +98,7 @@ namespace CostaLivre
                         return false;
                 return true;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            catch (Exception)
             {
                 return false;
             }

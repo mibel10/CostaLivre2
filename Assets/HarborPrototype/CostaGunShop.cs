@@ -39,7 +39,8 @@ namespace CostaLivre
                 close();
             Write(new Rect(box.x + 22, box.y + 62, 480, 25), L("BALANCE  ", "SALDO  ") + Money(cash), label, Accent);
 
-            for (int i = 0; i < CostaJobs.WeaponPrices.Length; i++)
+            if (CostaJobs.WeaponPrices == null) return;
+        for (int i = 0; i < CostaJobs.WeaponPrices.Length; i++)
             {
                 float y = box.y + 99 + i * 44;
                 Fill(new Rect(box.x + 20, y, box.width - 40, 36), Metal);

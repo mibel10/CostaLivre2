@@ -88,11 +88,12 @@ namespace CostaLivre
                 return cars[step.Vehicle].Root.position;
             if (step.Mode == Action.Collect && loot != null)
             {
+                if (loot == null) return step.Point;
                 Vector3 closest = step.Point;
                 float distance = float.PositiveInfinity;
                 foreach (GameObject item in loot)
                 {
-                    if (!item.activeSelf)
+                    if (item == null || !item.activeSelf)
                         continue;
                     Vector3 point = item.transform.position;
                     float separation = (player - point).sqrMagnitude;
@@ -210,9 +211,10 @@ namespace CostaLivre
             if (step.Mode == Action.Collect)
             {
                 Vector3 location = Location(player);
+                if (loot == null) return;
                 foreach (GameObject item in loot)
                 {
-                    if (!item.activeSelf || item.transform.position != location)
+                    if (item == null || !item.activeSelf || item.transform.position != location)
                         continue;
                     item.SetActive(false);
                     CarryingLoot = true;
@@ -303,6 +305,7 @@ namespace CostaLivre
                 case Action.Fight:
                     opponents = new Opponent[step.Count];
                     for (int i = 0; i < opponents.Length; i++)
+                        if (i >= GuardOffsets.Length) break;
                         opponents[i] = CreateOpponent(Walkable(step.Point + GuardOffsets[i]), i);
                     break;
                 case Action.Seize:

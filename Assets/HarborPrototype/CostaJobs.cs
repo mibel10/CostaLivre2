@@ -125,7 +125,7 @@ namespace CostaLivre
         internal int Credits => Account.cash;
         internal int Active { get; private set; } = -1;
         internal bool InProgress => Active >= 0;
-        internal Step Current => List[Active].Steps[stage];
+        internal Step Current => InProgress && Active < List.Length && stage >= 0 && stage < List[Active].Steps.Length ? List[Active].Steps[stage] : default;
         internal int StepNumber => stage + 1;
         internal float Remaining => deadline > 0 ? Mathf.Max(0, deadline - Time.time) : -1;
         internal string Notice => Time.time < messageUntil ? L(noticeEn, noticePt) : "";
@@ -144,7 +144,8 @@ namespace CostaLivre
 
         private static void SetDoorObstacle(GameObject door, bool solid)
         {
-            door.GetComponent<Collider>().enabled = solid;
+            var doorCollider = door != null ? door.GetComponent<Collider>() : null;
+            if (doorCollider != null) doorCollider.enabled = solid;
             door.GetComponent<UnityEngine.AI.NavMeshObstacle>().enabled = solid;
         }
 

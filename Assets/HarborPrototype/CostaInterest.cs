@@ -30,8 +30,8 @@ namespace CostaLivre
         {
             if (count == next.Length)
             {
-                Array.Resize(ref next,count*2);
-                Array.Resize(ref points,count*2);
+                if (count > 0 && count <= int.MaxValue / 2) Array.Resize(ref next,count*2);
+                if (count > 0 && count <= int.MaxValue / 2) Array.Resize(ref points,count*2);
             }
             if (!useHash)
             {

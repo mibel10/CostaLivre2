@@ -477,8 +477,8 @@ namespace CostaLivre
 
         internal void Restart()
         {
-            match.Reset();
-            match.Capture(view);
+            if (match != null) match.Reset();
+            if (match != null) match.Capture(view);
             accumulator = 0;
             queuedActions = CostaFootballMatch.Action.None;
             Present(0, true);
@@ -486,6 +486,7 @@ namespace CostaLivre
 
         internal void Tick(Vector2 move, bool sprint, CostaFootballMatch.Action actions, float delta)
         {
+            if (match == null) return;
             queuedActions |= actions;
             accumulator += Mathf.Min(delta, .20f);
             while (accumulator >= CostaFootballMatch.Step)
@@ -498,7 +499,7 @@ namespace CostaLivre
                     match.Tick(match.BotInput(0), input);
                 queuedActions = CostaFootballMatch.Action.None;
             }
-            match.Capture(view);
+            if (match != null) match.Capture(view);
             Present(delta, false);
         }
 

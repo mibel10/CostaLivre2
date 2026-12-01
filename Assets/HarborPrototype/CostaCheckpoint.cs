@@ -17,7 +17,7 @@ namespace CostaLivre
 
         internal bool Valid(string expected) => node == expected && !string.IsNullOrEmpty(node) &&
             Point(position) && (vehicle < 0 || Point(vehiclePosition)) && vehicle is >= -1 and < 16 &&
-            health is > 0 and <= 100 && float.IsFinite(yaw) && float.IsFinite(pitch) &&
+            health is > 0 and <= 100 && float.IsFinite(yaw) && yaw is >= -180 and <= 180 && float.IsFinite(pitch) && pitch is >= -90 and <= 90 &&
             float.IsFinite(stamina) && stamina >= 0 && double.IsFinite(daylight) && daylight >= 0 &&
             float.IsFinite(vehicleYaw) && float.IsFinite(damage.x) && float.IsFinite(damage.y) &&
             damage.x is >= 0 and <= 1 && damage.y is >= 0 and <= 1;
@@ -98,7 +98,7 @@ namespace CostaLivre
             pitch = Mathf.Clamp(saved.pitch, -68, 78);
             stamina = Mathf.Clamp(saved.stamina, 0, FullStamina);
             soloDaySeconds = saved.daylight;
-            encounter.RestoreHealth(saved.health - encounter.Health);
+            if (encounter != null) encounter.RestoreHealth(saved.health - encounter.Health);
             player.enabled = true;
 
             if (saved.vehicle >= 0)

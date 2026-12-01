@@ -91,7 +91,7 @@ namespace CostaLivre
             return piece.Id != 0;
         }
 
-        internal static Piece ForCity(int city, Slot slot) => Catalog[city * Slots + (int)slot];
+        internal static Piece ForCity(int city, Slot slot) => (city * Slots + (int)slot) is >= 0 and < Catalog.Length ? Catalog[city * Slots + (int)slot] : default;
         internal static Color Tint(Piece piece, int variant) => Palette[piece.City, variant];
         internal static int Code(long look, Slot slot) => (int)(look >> ((int)slot * SlotBits)) & SlotMask;
         internal static int PieceId(int code) => code >> 2;

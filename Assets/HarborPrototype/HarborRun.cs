@@ -147,6 +147,11 @@ namespace CostaLivre
         private CostaTireTracks tireTracks;
         private CostaVivoxVoice vivoxVoice;
         private readonly CostaAchievements achievements = new();
+        private float onlineJoinedAt;
+        private string socialToastText = "";
+        private float socialToastUntil;
+        private GUIStyle socialToastStyle;
+        private float hurtPulse;
         private float nextRoutineTick;
         private HarborWeather.Conditions worldWeather;
         private float cityNight;
@@ -1218,6 +1223,8 @@ namespace CostaLivre
                 effects.CombatFeedback(harm.Source, harm.Amount);
                 score.Combat();
                 CameraKick(Mathf.Lerp(.15f, .68f, Mathf.Clamp01(harm.Amount / 60f)));
+                hurtPulse = Mathf.Clamp01(hurtPulse + Mathf.Lerp(0.28f, 0.72f, harm.Amount / 55f));
+                haptics.Play(CostaHaptics.Cue.Impact, Mathf.Lerp(0.3f, 0.85f, harm.Amount / 55f));
             }
             if (session.HitMarkerPending)
             {
@@ -1232,9 +1239,9 @@ namespace CostaLivre
             switch (session.NoticeEvent)
             {
                 case 3: case 4: effects.Play(Cue.Cuffs); break;
-                case 5: effects.Play(Cue.Loot); break;
-                case 7: effects.Play(Cue.Sale); break;
-                case 8: effects.Play(Cue.Purchase); break;
+                case 5: effects.Play(Cue.Loot); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
+                case 7: effects.Play(Cue.Sale); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
+                case 8: effects.Play(Cue.Purchase); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
                 case 11:
                     effects.Play(Cue.Wasted, 0.72f);
                     deathScreen.BeginMultiplayer();
@@ -1263,6 +1270,7 @@ namespace CostaLivre
             sideJobs?.Cancel();
                     wasOnline = false;
                     vivoxVoice?.Leave();
+                    CostaFriends.SetPresence(Unity.Services.Friends.Models.Availability.Online, "Menu");
                     for (int i=0;i<cars.Length;i++)
                     {
                         cars[i].Root.gameObject.SetActive(true);
@@ -1346,8 +1354,12 @@ namespace CostaLivre
                 arsenal.SetLoanerPistol(false);
 
                 wasOnline = true;
+                onlineJoinedAt = Time.unscaledTime;
+                string presenceRoom = string.IsNullOrWhiteSpace(session.RoomName) ? L("In match", "Em partida") : session.RoomName;
+                CostaFriends.SetPresence(Unity.Services.Friends.Models.Availability.Busy, presenceRoom);
                 vivoxVoice?.Begin(session.Local?.name ?? PlayerPrefs.GetString("CostaMultiplayerName", "Player"), followCamera != null ? followCamera.transform : null);
-                vivoxVoice?.JoinProximity(session.RoomCode);
+                if (session.RoomCode.Length > 0)
+                    vivoxVoice?.JoinRoom(session.RoomCode);
                 soloSeat = soloLift = -1;
                 jobs.SetOnlineDoors(true);
                 city.UpdateHouseDoors(jobs, true, snap: true);
@@ -1360,6 +1372,23 @@ namespace CostaLivre
                 CloseOverlay();
                 menu.ShowOnline();
                 ShowMenu();
+            }
+
+            if (vivoxVoice != null)
+            {
+                if (session.RoomCode.Length > 0)
+                    vivoxVoice.JoinRoom(session.RoomCode);
+                else if (Time.unscaledTime - onlineJoinedAt > 2.5f && string.IsNullOrEmpty(vivoxVoice.DesiredRoom))
+                {
+                    string fallbackRoom = string.IsNullOrWhiteSpace(session.RoomName) ? "santaluz" : session.RoomName;
+                    vivoxVoice.JoinRoom("lan-" + fallbackRoom);
+                }
+
+                while (vivoxVoice.TryDequeueTextMessage(out var vivoxMsg))
+                {
+                    string sender = vivoxMsg.IsDirect ? "[DM] " + vivoxMsg.SenderName : vivoxMsg.SenderName;
+                    session.PushExternalChat(sender, vivoxMsg.Text, vivoxMsg.SystemNotice);
+                }
             }
 
             CostaSession.Avatar avatar = session.Local;
@@ -1527,6 +1556,7 @@ namespace CostaLivre
                 CostaUi.Update(false);
             if (blockingWorldLoad || worldLoadFailed)
                 return;
+            UpdateSocialAndFeel();
             if (football?.Networked == false)
             {
                 if (football.BotContinuation)
@@ -3953,8 +3983,10 @@ namespace CostaLivre
                 titleBackdrop.DrawTransition();
             if (!deathScreen.BlocksGameplay)
                 DrawInterface();
+            DrawSocialToast();
             if (!inMenu && overlay == FieldOverlay.None)
             {
+                DrawHurtVignette();
                 DrawOnlineChat();
                 DrawFootballInvitation();
                 transitions.DrawDiscovery();
@@ -3968,6 +4000,63 @@ namespace CostaLivre
             else if (CostaTouch.Available && minigames?.BlocksWorld != true && !deathScreen.BlocksGameplay)
                 touch.Draw(car != null, !session.Online && (state == RunState.Caught || state == RunState.Delivered),
                     TouchNitro, TouchVehicleHop);
+        }
+
+        private void UpdateSocialAndFeel()
+        {
+            hurtPulse = Mathf.MoveTowards(hurtPulse, 0f, Time.unscaledDeltaTime * 2.4f);
+            if (CostaFriends.TryDequeueToast(out string toast))
+            {
+                socialToastText = toast;
+                socialToastUntil = Time.unscaledTime + 4.5f;
+                effects?.Play(Cue.Alert, 0.2f);
+            }
+        }
+
+        private void DrawHurtVignette()
+        {
+            if (hurtPulse <= 0.01f || Event.current.type != EventType.Repaint)
+                return;
+            Color old = GUI.color;
+            float alpha = hurtPulse * 0.34f;
+            GUI.color = new Color(0.86f, 0.12f, 0.10f, alpha);
+            float w = Screen.width;
+            float h = Screen.height;
+            float border = Mathf.Min(w, h) * 0.045f;
+            GUI.DrawTexture(new Rect(0, 0, w, border), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(0, h - border, w, border), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(0, border, border, h - border * 2f), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(w - border, border, border, h - border * 2f), Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+
+        private void DrawSocialToast()
+        {
+            if (string.IsNullOrEmpty(socialToastText) || Time.unscaledTime >= socialToastUntil
+                || Event.current.type != EventType.Repaint)
+                return;
+            float remaining = socialToastUntil - Time.unscaledTime;
+            float alpha = Mathf.Clamp01(remaining * 2f) * Mathf.Clamp01((4.5f - remaining) * 5f);
+            socialToastStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 14,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = false
+            };
+            float width = Mathf.Clamp(socialToastStyle.CalcSize(new GUIContent(socialToastText)).x + 36f, 220f, Screen.width * 0.65f);
+            float height = 34f;
+            float x = (Screen.width - width) * 0.5f;
+            float y = 18f;
+            Color old = GUI.color;
+            GUI.color = new Color(0.04f, 0.07f, 0.10f, 0.90f * alpha);
+            GUI.DrawTexture(new Rect(x, y, width, height), Texture2D.whiteTexture);
+            GUI.color = new Color(0.18f, 0.82f, 0.80f, alpha);
+            GUI.DrawTexture(new Rect(x, y, width, 3f), Texture2D.whiteTexture);
+            socialToastStyle.normal.textColor = new Color(0.96f, 0.95f, 0.90f, alpha);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(x + 12f, y + 3f, width - 24f, height - 4f), socialToastText, socialToastStyle);
+            GUI.color = old;
         }
 
         private void ReloadScene() => SceneManager.LoadSceneAsync(gameObject.scene.buildIndex);

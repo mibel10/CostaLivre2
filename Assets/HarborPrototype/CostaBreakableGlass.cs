@@ -36,14 +36,14 @@ namespace CostaLivre
                 for (int s = 0; s < 6; s++)
                 {
                     GameObject shard = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    shard.transform.position = point + Random.insideUnitSphere * 0.4f;
-                    shard.transform.localScale = Vector3.one * Random.Range(0.03f, 0.09f);
+                    shard.transform.position = point + UnityEngine.Random.insideUnitSphere * 0.4f;
+                    shard.transform.localScale = Vector3.one * UnityEngine.Random.Range(0.03f, 0.09f);
                     var sr = shard.GetComponent<Renderer>();
                     if (sr != null && shardMaterial != null) sr.sharedMaterial = shardMaterial;
                     Rigidbody rb = shard.AddComponent<Rigidbody>();
                     rb.mass = 0.05f;
                     rb.AddExplosionForce(120f, point, 2f);
-                    Object.Destroy(shard, 4f);
+                    UnityEngine.Object.Destroy(shard, 4f);
                 }
                 break;
             }

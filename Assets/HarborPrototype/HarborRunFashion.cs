@@ -83,7 +83,7 @@ namespace CostaLivre
                 fashionNotice = string.IsNullOrEmpty(session.CurrentNotice)
                     ? L("The host did not confirm the change", "O anfitrião não confirmou a alteração") : session.CurrentNotice;
             }
-            long fashionOutfit = session.Online ? session.Local.outfit : (onlinePanel != null ? onlinePanel.Outfit : 0);
+            int fashionOutfit = session.Online ? session.Local.outfit : (onlinePanel != null ? onlinePanel.Outfit : 0);
             menuLook.Apply(fashionOutfit, false, fashionDraft);
             menuBody.Animate(HarborCharacter.Motion.Idle);
             Vector3 facing = menuBody.Root.forward;
@@ -100,7 +100,7 @@ namespace CostaLivre
         {
             menuWeaponMount.gameObject.SetActive(true);
             menuStage.gameObject.SetActive(false);
-            long fashionOutfit2 = session.Online ? session.Local.outfit : (onlinePanel != null ? onlinePanel.Outfit : 0);
+            int fashionOutfit2 = session.Online ? session.Local.outfit : (onlinePanel != null ? onlinePanel.Outfit : 0);
             localLook.Apply(fashionOutfit2, IsPolice, EquippedFashion);
             PositionCamera(false, true);
         }

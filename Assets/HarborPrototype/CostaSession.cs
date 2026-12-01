@@ -923,8 +923,7 @@ namespace CostaLivre
                 Reloading = frame.reloading;
                 Bag.Replace(frame.bag);
                 nextWatchdog = now + 9f;
-                status = requestedHost && !string.IsNullOrEmpty(mpsStatusWarning) ? mpsStatusWarning
-                    : requestedHost ? L("Hosting", "Hospedando") : L("Connected", "Conectado");
+                status = requestedHost ? L("Hosting", "Hospedando") : L("Connected", "Conectado");
             }
 
             if (connection.Closed || now >= nextWatchdog)
@@ -936,7 +935,8 @@ namespace CostaLivre
                 {
                     int localId = Local.id;
                     int elected = int.MaxValue;
-                    foreach (Peer peer in peers ?? Array.Empty<Peer>())
+                    if (peers != null)
+                        foreach (Peer peer in peers)
                         if (peer != null && peer.Ready && peer.Pose != null && peer.Pose.id > 0
                             && peer.Pose.id != sessionHostId && peer.Pose.id < elected)
                             elected = peer.Pose.id;

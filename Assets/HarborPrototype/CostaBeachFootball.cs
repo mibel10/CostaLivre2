@@ -425,6 +425,13 @@ namespace CostaLivre
         private CostaFootballMatch.Action queuedActions;
         private GUIStyle scoreStyle;
         private GUIStyle messageStyle;
+        private string cachedScore;
+        private string cachedOpponentName;
+        private int cachedSide = -1;
+        private int cachedScoreS0;
+        private int cachedScoreS1;
+        private int cachedSeconds;
+        private bool cachedGoldenGoal;
         internal bool Networked => match == null;
         internal bool BotContinuation { get; private set; }
         internal bool Finished => view.winner >= 0;

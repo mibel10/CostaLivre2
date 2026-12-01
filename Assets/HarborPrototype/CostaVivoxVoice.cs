@@ -43,6 +43,8 @@ namespace CostaLivre
         private const float RetryMaxSeconds = 30f;
         private const float JoinTimeoutSeconds = 12f;
         private const float TextSendCooldownSeconds = 0.35f;
+        private const float PttHangSeconds = 0.25f;
+        private const string PttPrefKey = "CostaVoicePtt";
 
         private readonly Dictionary<string, VivoxParticipant> participants = new();
         private readonly Queue<IncomingTextMessage> incomingMessages = new();
@@ -56,6 +58,11 @@ namespace CostaLivre
         private bool pendingJoin;
         private bool inputMuted;
         private bool outputMuted;
+        private bool pushToTalk = true;
+        private bool pttHeld;
+        private float pttReleaseAt;
+        private bool? appliedInputMuted;
+        private bool? appliedOutputMuted;
         private bool proximityMode;
         private bool eventsBound;
         private float nextPosUpdate;
@@ -73,6 +80,9 @@ namespace CostaLivre
         internal bool IsInChannel => !destroyed && loggedIn && !string.IsNullOrEmpty(currentChannel);
         internal bool InputMuted => inputMuted;
         internal bool OutputMuted => outputMuted;
+        internal bool PushToTalk => pushToTalk;
+        internal bool PushToTalkActive => !pushToTalk || pttHeld || Time.unscaledTime < pttReleaseAt;
+        internal bool IsTransmitting => IsInChannel && !inputMuted && PushToTalkActive;
         internal bool ProximityMode => proximityMode;
         internal int ParticipantCount => participants.Count;
         internal VoiceState State { get; private set; } = VoiceState.Disabled;
@@ -80,6 +90,7 @@ namespace CostaLivre
 
         private void Awake()
         {
+            pushToTalk = PlayerPrefs.GetInt(PttPrefKey, 1) != 0;
             if (State == VoiceState.Disabled)
                 Status = L("Voice off", "Voz desligada");
         }
@@ -247,6 +258,8 @@ namespace CostaLivre
             loggedIn = false;
             joining = false;
             currentChannel = null;
+            appliedInputMuted = null;
+            appliedOutputMuted = null;
             ClearParticipants();
             if (!string.IsNullOrEmpty(desiredChannel))
             {
@@ -526,6 +539,37 @@ namespace CostaLivre
             if (loggedIn) SetState(VoiceState.Ready, L("Voice left", "Voz encerrada"));
         }
 
+        internal void SetPushToTalk(bool enabled)
+        {
+            if (pushToTalk == enabled)
+                return;
+            pushToTalk = enabled;
+            pttHeld = false;
+            pttReleaseAt = 0f;
+            PlayerPrefs.SetInt(PttPrefKey, enabled ? 1 : 0);
+            PlayerPrefs.Save();
+            ApplyMuteState();
+        }
+
+        internal void SetPushToTalkHeld(bool held)
+        {
+            if (destroyed || !pushToTalk)
+                return;
+            if (held)
+            {
+                bool changed = !pttHeld;
+                pttHeld = true;
+                pttReleaseAt = Time.unscaledTime + PttHangSeconds;
+                if (changed)
+                    ApplyMuteState();
+            }
+            else if (pttHeld)
+            {
+                pttHeld = false;
+                pttReleaseAt = Time.unscaledTime + PttHangSeconds;
+            }
+        }
+
         internal void ToggleMicMute()
         {
             inputMuted = !inputMuted;
@@ -541,18 +585,27 @@ namespace CostaLivre
         private void ApplyMuteState()
         {
             if (!Available) return;
-            try
+            bool effectiveInputMute = inputMuted || (pushToTalk && !PushToTalkActive);
+            if (appliedInputMuted != effectiveInputMute)
             {
-                if (inputMuted) VivoxService.Instance.MuteInputDevice();
-                else VivoxService.Instance.UnmuteInputDevice();
+                try
+                {
+                    if (effectiveInputMute) VivoxService.Instance.MuteInputDevice();
+                    else VivoxService.Instance.UnmuteInputDevice();
+                    appliedInputMuted = effectiveInputMute;
+                }
+                catch (Exception e) { Debug.LogWarning("[Vivox] Mic mute failed: " + e.Message); }
             }
-            catch (Exception e) { Debug.LogWarning("[Vivox] Mic mute failed: " + e.Message); }
-            try
+            if (appliedOutputMuted != outputMuted)
             {
-                if (outputMuted) VivoxService.Instance.MuteOutputDevice();
-                else VivoxService.Instance.UnmuteOutputDevice();
+                try
+                {
+                    if (outputMuted) VivoxService.Instance.MuteOutputDevice();
+                    else VivoxService.Instance.UnmuteOutputDevice();
+                    appliedOutputMuted = outputMuted;
+                }
+                catch (Exception e) { Debug.LogWarning("[Vivox] Output mute failed: " + e.Message); }
             }
-            catch (Exception e) { Debug.LogWarning("[Vivox] Output mute failed: " + e.Message); }
         }
 
         private void ScheduleRetry(string status)
@@ -566,6 +619,12 @@ namespace CostaLivre
         private void Update()
         {
             if (destroyed) return;
+
+            if (pushToTalk && !pttHeld && pttReleaseAt > 0f && Time.unscaledTime >= pttReleaseAt)
+            {
+                pttReleaseAt = 0f;
+                ApplyMuteState();
+            }
 
             if (joining && Time.unscaledTime - joinStartedAt > JoinTimeoutSeconds)
             {
@@ -628,6 +687,8 @@ namespace CostaLivre
                 initializing = false;
                 joining = false;
                 currentChannel = null;
+                appliedInputMuted = null;
+                appliedOutputMuted = null;
                 SetState(VoiceState.Disabled, "Vivox disabled");
             }
         }
@@ -697,6 +758,9 @@ namespace CostaLivre
         internal bool IsInChannel => false;
         internal bool InputMuted => false;
         internal bool OutputMuted => false;
+        internal bool PushToTalk => true;
+        internal bool PushToTalkActive => false;
+        internal bool IsTransmitting => false;
         internal bool ProximityMode => false;
         internal int ParticipantCount => 0;
         internal VoiceState State => VoiceState.Disabled;
@@ -704,6 +768,8 @@ namespace CostaLivre
         internal string CurrentChannel => "";
         internal string DesiredRoom => "";
         internal void SetProximityMode(bool enabled) { }
+        internal void SetPushToTalk(bool enabled) { }
+        internal void SetPushToTalkHeld(bool held) { }
         internal void SetListener(Transform listener) { }
         internal void SetDisplayName(string playerName) { }
         internal void Begin(string playerName, Transform listener) { }

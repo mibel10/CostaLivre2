@@ -146,6 +146,9 @@ namespace CostaLivre
         private CostaAudioDirector audioDirector;
         private CostaTireTracks tireTracks;
         private CostaVivoxVoice vivoxVoice;
+        private InputAction pushToTalkKey;
+        private int pushToTalkBindingIndex = -1;
+        private bool touchPttHeld;
         private readonly CostaAchievements achievements = new();
         private float onlineJoinedAt;
         private string socialToastText = "";
@@ -976,6 +979,7 @@ namespace CostaLivre
             vehicleKey = AddButton(map, "Enter or exit vehicle", "<Keyboard>/f", "<Gamepad>/buttonNorth");
             threatenKey = AddButton(map, "Threaten NPC", "<Keyboard>/t");
             holsterKey = AddButton(map, "Holster weapon", "<Keyboard>/h");
+            pushToTalkKey = AddButton(map, "Push to talk", "<Keyboard>/b", "<Gamepad>/leftStickPress");
             for (int i = 0; i < weaponSlots.Length; i++)
                 weaponSlots[i] = AddButton(map, $"Weapon slot {i + 1}", $"<Keyboard>/{i + 1}");
 
@@ -1005,6 +1009,8 @@ namespace CostaLivre
             bindings.Add(shoulderSwap, "Shoulder", "Swap shoulder", "Trocar ombro", 2);
             bindings.Add(openMenu, "Menu", "Open menu", "Abrir menu", 2);
             bindings.Add(restart, "Restart", "Restart run", "Reiniciar", 2);
+            bindings.Add(pushToTalkKey, "PushToTalk", "Push to talk", "Falar (PTT)", 2);
+            pushToTalkBindingIndex = bindings.Count - 1;
 
             padBindings = new CostaPadBindings(sprint, jump, roll, interact, reload, shoot, aim,
                 nextWeapon, previousWeapon, crouchKey, mapKey, bagKey, openMenu, jobsBoard, shoulderSwap);
@@ -1269,7 +1275,8 @@ namespace CostaLivre
                     deathScreen.Cancel();
             sideJobs?.Cancel();
                     wasOnline = false;
-                    vivoxVoice?.Leave();
+                    if (vivoxVoice != null) vivoxVoice.Leave();
+                    touchPttHeld = false;
                     CostaFriends.SetPresence(Unity.Services.Friends.Models.Availability.Online, "Menu");
                     for (int i=0;i<cars.Length;i++)
                     {
@@ -1357,9 +1364,12 @@ namespace CostaLivre
                 onlineJoinedAt = Time.unscaledTime;
                 string presenceRoom = string.IsNullOrWhiteSpace(session.RoomName) ? L("In match", "Em partida") : session.RoomName;
                 CostaFriends.SetPresence(Unity.Services.Friends.Models.Availability.Busy, presenceRoom);
-                vivoxVoice?.Begin(session.Local?.name ?? PlayerPrefs.GetString("CostaMultiplayerName", "Player"), followCamera != null ? followCamera.transform : null);
-                if (session.RoomCode.Length > 0)
-                    vivoxVoice?.JoinRoom(session.RoomCode);
+                if (vivoxVoice != null)
+                {
+                    vivoxVoice.Begin(session.Local?.name ?? PlayerPrefs.GetString("CostaMultiplayerName", "Player"), followCamera != null ? followCamera.transform : null);
+                    if (session.RoomCode.Length > 0)
+                        vivoxVoice.JoinRoom(session.RoomCode);
+                }
                 soloSeat = soloLift = -1;
                 jobs.SetOnlineDoors(true);
                 city.UpdateHouseDoors(jobs, true, snap: true);
@@ -1389,6 +1399,10 @@ namespace CostaLivre
                     string sender = vivoxMsg.IsDirect ? "[DM] " + vivoxMsg.SenderName : vivoxMsg.SenderName;
                     session.PushExternalChat(sender, vivoxMsg.Text, vivoxMsg.SystemNotice);
                 }
+
+                bool pttHeld = touchPttHeld || (!chatOpen && !inMenu && overlay == FieldOverlay.None
+                    && !deathScreen.BlocksGameplay && pushToTalkKey != null && pushToTalkKey.IsPressed());
+                vivoxVoice.SetPushToTalkHeld(pttHeld);
             }
 
             CostaSession.Avatar avatar = session.Local;

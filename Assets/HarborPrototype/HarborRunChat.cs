@@ -45,7 +45,8 @@ namespace CostaLivre
 
             if (!chatOpen)
             {
-                if (Keyboard.current?.tKey.wasPressedThisFrame == true)
+                if (!inMenu && overlay == FieldOverlay.None && !deathScreen.BlocksGameplay
+                    && Keyboard.current?.tKey.wasPressedThisFrame == true)
                 {
                     OpenChat();
                     return true;
@@ -173,11 +174,16 @@ namespace CostaLivre
             if (vivoxVoice != null && session.Online && (chatOpen || vivoxVoice.IsInChannel))
             {
                 vivoxVoice.CopyActiveSpeakers(activeSpeakers);
-                if (activeSpeakers.Count > 0 || chatOpen || vivoxVoice.InputMuted)
+                if (activeSpeakers.Count > 0 || chatOpen || vivoxVoice.InputMuted || vivoxVoice.PushToTalk)
                 {
-                    string micTag = vivoxVoice.IsInChannel
-                        ? (vivoxVoice.InputMuted ? L("MIC MUTED", "MIC MUDO") : L("VOICE ON", "VOZ ATIVA"))
-                        : vivoxVoice.Status;
+                    string pttBind = pushToTalkBindingIndex >= 0 && bindings != null ? bindings.Name(pushToTalkBindingIndex) : "B";
+                    string micTag = !vivoxVoice.IsInChannel
+                        ? vivoxVoice.Status
+                        : vivoxVoice.InputMuted
+                            ? L("MIC MUTED", "MIC MUDO")
+                            : vivoxVoice.PushToTalk
+                                ? (vivoxVoice.IsTransmitting ? L("TRANSMITTING", "TRANSMITINDO") : $"PTT [{pttBind}]")
+                                : L("VOICE ON", "VOZ ATIVA");
                     string pillText = activeSpeakers.Count > 0
                         ? micTag + " · " + string.Join(", ", activeSpeakers)
                         : micTag;
@@ -185,7 +191,7 @@ namespace CostaLivre
                     Color old = GUI.color;
                     GUI.color = new Color(0.04f, 0.08f, 0.11f, 0.78f);
                     GUI.DrawTexture(new Rect(x, pillY, boxW, 20f), Texture2D.whiteTexture);
-                    voicePillStyle.normal.textColor = activeSpeakers.Count > 0
+                    voicePillStyle.normal.textColor = (vivoxVoice.IsTransmitting && vivoxVoice.PushToTalk) || activeSpeakers.Count > 0
                         ? new Color(0.24f, 0.92f, 0.78f)
                         : vivoxVoice.InputMuted
                             ? new Color(0.96f, 0.56f, 0.42f)
@@ -198,6 +204,7 @@ namespace CostaLivre
 
             if (chatOpen)
             {
+                touchPttHeld = false;
                 Rect inputRect = new(x, bottomY - 4f, boxW - 76f, 28f);
                 GUI.SetNextControlName("CostaChatInput");
                 chatDraft = GUI.TextField(inputRect, chatDraft, 160, chatInputStyle);
@@ -213,9 +220,45 @@ namespace CostaLivre
             {
                 if (CostaUi.Button(new Rect(x, bottomY - 4f, 72f, 28f), "Chat", chatInputStyle))
                     OpenChat();
+
+                if (vivoxVoice != null && vivoxVoice.IsInChannel && vivoxVoice.PushToTalk)
+                {
+                    Rect pttRect = new(x + 78f, bottomY - 4f, 108f, 28f);
+                    bool held = IsTouchHoldingGuiRect(pttRect, scale);
+                    touchPttHeld = held;
+                    Color old = GUI.color;
+                    GUI.color = held ? new Color(0.18f, 0.82f, 0.80f, 0.92f) : new Color(0.08f, 0.14f, 0.18f, 0.85f);
+                    GUI.DrawTexture(pttRect, Texture2D.whiteTexture);
+                    GUI.color = old;
+                    GUI.Label(pttRect, held ? L("Talking…", "Falando…") : L("Hold PTT", "Segurar PTT"), voicePillStyle);
+                }
+                else
+                {
+                    touchPttHeld = false;
+                }
             }
 
             GUI.matrix = prev;
+        }
+
+        private static bool IsTouchHoldingGuiRect(Rect guiRect, float scale)
+        {
+            Touchscreen ts = Touchscreen.current;
+            if (ts == null)
+                return false;
+            var touches = ts.touches;
+            for (int i = 0; i < touches.Count; i++)
+            {
+                var touchControl = touches[i];
+                if (!touchControl.press.isPressed)
+                    continue;
+                Vector2 pos = touchControl.position.ReadValue();
+                float gx = pos.x / scale;
+                float gy = (Screen.height - pos.y) / scale;
+                if (guiRect.Contains(new Vector2(gx, gy)))
+                    return true;
+            }
+            return false;
         }
     }
 }

@@ -297,12 +297,14 @@ namespace CostaLivre
                 string vStatus = vivox.IsInChannel
                     ? $"{vivox.Status} ({vivox.ParticipantCount})"
                     : vivox.Status;
-                Label(new Rect(x + 8, sectionY, 174, 22), vStatus, labels, vivox.IsInChannel ? Turquoise : Muted);
-                if (Button(new Rect(x + 184, sectionY - 1, 56, 23), vivox.ProximityMode ? "3D" : L("Group", "Grupo"), true))
+                Label(new Rect(x + 8, sectionY, 154, 22), vStatus, labels, vivox.IsInChannel ? Turquoise : Muted);
+                if (Button(new Rect(x + 164, sectionY - 1, 46, 23), vivox.ProximityMode ? "3D" : L("Group", "Grupo"), true))
                     vivox.SetProximityMode(!vivox.ProximityMode);
-                if (Button(new Rect(x + 244, sectionY - 1, 74, 23), vivox.InputMuted ? L("Mic Off", "Mic Mudo") : L("Mic On", "Mic OK"), true))
+                if (Button(new Rect(x + 214, sectionY - 1, 66, 23), vivox.PushToTalk ? "PTT" : L("Open", "Aberto"), true))
+                    vivox.SetPushToTalk(!vivox.PushToTalk);
+                if (Button(new Rect(x + 284, sectionY - 1, 55, 23), vivox.InputMuted ? L("Mic Off", "Mic ✕") : L("Mic", "Mic ✓"), true))
                     vivox.ToggleMicMute();
-                if (Button(new Rect(x + 322, sectionY - 1, 76, 23), vivox.OutputMuted ? L("Out Off", "Som Mudo") : L("Out On", "Som OK"), true))
+                if (Button(new Rect(x + 343, sectionY - 1, 55, 23), vivox.OutputMuted ? L("Out Off", "Som ✕") : L("Out", "Som ✓"), true))
                     vivox.ToggleOutputMute();
                 sectionY += 26;
             }

@@ -26,9 +26,9 @@ namespace CostaLivre
         private bool HostUsesChaosRounds => hostChaos?.mode == CostaChaosMode.Rounds;
         internal bool UsesChaosRounds => Chaos?.mode == CostaChaosMode.Rounds;
         internal bool NeedsChaosCourse => HostUsesChaosRounds || UsesChaosRounds;
-        private bool ChaosArena => hostChaos.challenge == CostaChaosChallenge.Arena;
+        private bool ChaosArena => hostChaos != null && hostChaos.challenge == CostaChaosChallenge.Arena;
         private bool ChaosFlag => hostChaos.challenge == CostaChaosChallenge.Flag;
-        private bool NeedsRival => hostChaos.challenge != CostaChaosChallenge.Race;
+        private bool NeedsRival => hostChaos != null && hostChaos.challenge != CostaChaosChallenge.Race;
 
         internal static string ChaosChallengeName(CostaChaosChallenge challenge) => challenge switch
         {

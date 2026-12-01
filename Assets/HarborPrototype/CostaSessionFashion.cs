@@ -20,7 +20,7 @@ namespace CostaLivre
                     SetNotice(peer, 43);
                 return;
             }
-            if ((shop >= 0 || CostaFashion.AtWardrobe(avatar.pos, peer.Account.properties)) &&
+            if ((shop >= 0 || (peer.Account != null && CostaFashion.AtWardrobe(avatar.pos, peer.Account.properties))) &&
                 ledger.EquipFashion(peer.Account, frame.option))
                 avatar.fashion = peer.Account.fashionEquipped;
             else

@@ -203,7 +203,8 @@ namespace CostaLivre
                 }
                 game.Match.Capture(game.View);
                 for (int side = 0; side < game.Seats.Length; side++)
-                    game.View.runners[side].name = game.Seats[side]?.Pose.name;
+                    if (game.View.runners != null && side >= 0 && side < game.View.runners.Length)
+                    game.View.runners[side].name = game.Seats[side]?.Pose?.name;
                 if (game.View.winner >= 0 && game.ReturnAt == 0)
                 {
                     game.ReturnAt = now + 12f;

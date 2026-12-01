@@ -420,7 +420,7 @@ namespace CostaLivre
         internal int[] Loaded { get; private set; }
         internal bool[] Reloading { get; private set; }
         internal bool Online => Local != null && connection != null && !connection.Closed;
-        internal bool Connecting => connecting != null || (connection != null && Local == null);
+        internal bool Connecting => connecting != null || (connection != null && !connection.Closed && Local == null);
         internal bool[] Alarms { get; private set; }
         internal bool Hosting => listener != null;
         internal string RelayAddress { get; private set; } = "";
@@ -465,7 +465,7 @@ namespace CostaLivre
             sceneVehicles = vehicles ?? Array.Empty<CostaVehicle>();
             initialHomes = new int[sceneVehicles.Length];
             for (int i = 0; i < sceneVehicles.Length; i++)
-                initialHomes[i] = Mathf.RoundToInt(vehicles[i].Root.eulerAngles.y);
+                initialHomes[i] = sceneVehicles[i] != null ? Mathf.RoundToInt(sceneVehicles[i].Root.eulerAngles.y) : 0;
         }
 
         internal void Start(string name, string address, int port, bool host, string relayAddress = null,
@@ -669,7 +669,7 @@ namespace CostaLivre
                 return;
             }
 
-            if (internetRoom?.Ended == true || norayRoom?.Ended == true && connecting == null)
+            if ((internetRoom?.Ended == true || norayRoom?.Ended == true) && connecting == null)
             {
                 DisposeAfterConnectionLoss();
                 status = L("The relay disconnected.", "O servidor intermediário desconectou.");
@@ -937,7 +937,7 @@ namespace CostaLivre
                 {
                     int localId = Local.id;
                     int elected = int.MaxValue;
-                    foreach (Peer peer in peers)
+                    foreach (Peer peer in peers ?? Array.Empty<Peer>())
                         if (peer != null && peer.Ready && peer.Pose != null && peer.Pose.id > 0
                             && peer.Pose.id != sessionHostId && peer.Pose.id < elected)
                             elected = peer.Pose.id;

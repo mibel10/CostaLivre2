@@ -66,7 +66,9 @@ namespace CostaLivre
                 || peer.Pose.vehicle >= 0 || !AtBank(peer.Pose.pos))
                 return;
             Peer recipient = msg.index == (int)CostaLedger.Operation.Transfer
-                ? peers.Find(other => other.Ready && other.Pose.id == msg.id) : null;
+                ? peers.Find(other => other.Ready && other.Pose != null && other.Pose.id == msg.id) : null;
+            if (recipient != null && recipient.Account == null)
+                recipient = null;
             bool accepted = ledger.BeginBank(peer.Account,(CostaLedger.Operation)msg.index,msg.amount,msg.transaction,
                 recipient?.Account, success =>
                 {
@@ -221,7 +223,7 @@ namespace CostaLivre
             int idx = msg.id;
             if (peer.Pose.vehicle >= 0 || idx < 0 || idx >= hostCars.Length
                 || (peer.Account.ownedVehicles & (1 << idx)) == 0
-                || hostCars[idx].driver != 0)
+                || hostCars[idx] == null || hostCars[idx].driver != 0)
             {
                 SetNotice(peer, 37);
                 return;

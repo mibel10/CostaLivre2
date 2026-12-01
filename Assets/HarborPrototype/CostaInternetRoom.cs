@@ -76,7 +76,7 @@ namespace CostaLivre
 
         internal static bool ValidCode(string value, int size, string alphabet)
         {
-            if (value.Length != size)
+            if (value == null || value.Length != size)
                 return false;
             foreach (char character in value)
                 if (alphabet.IndexOf(character) < 0)

@@ -167,7 +167,7 @@ namespace CostaLivre
                 (int)state.rule is >= 0 and <= 3 && state.votes?.Length == 3 &&
                 state.challenge is CostaChaosChallenge.Race or CostaChaosChallenge.Arena or CostaChaosChallenge.Flag &&
                 state.teamScores?.Length == 2 && Finite(state.flagPoint.x) && Finite(state.flagPoint.y) && Finite(state.flagPoint.z) &&
-                (int)state.phase is >= 0 and <= 4 && state.scores != null && state.scores.Length <= MaxPlayers &&
+                (int)state.phase is >= 0 and <= 4 && state.scores != null && state.scores.Length > 0 && state.scores.Length <= MaxPlayers &&
                 !Array.Exists(state.scores, score => score == null || score.team is < 0 or > 1 || score.progress < 0 ||
                     score.progress > CostaChaosCourse.Checkpoints.Length) ? state : null;
         }

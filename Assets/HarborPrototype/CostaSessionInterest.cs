@@ -72,15 +72,15 @@ namespace CostaLivre
                 else
                 {
                     int id = index-active.Count;
-                    visible |= 1u<<id;
+                    if (id is >= 0 and < 32) visible |= 1u<<id;
                 }
             }
-            if (peer.Pose.vehicle >= 0) visible |= 1u<<peer.Pose.vehicle;
-            if (peer.Pose.doorCar >= 0) visible |= 1u<<peer.Pose.doorCar;
+            if (peer.Pose.vehicle is >= 0 and < 32) visible |= 1u<<peer.Pose.vehicle;
+            if (peer.Pose.doorCar is >= 0 and < 32) visible |= 1u<<peer.Pose.doorCar;
             foreach (Avatar avatar in relevantPlayers)
             {
-                if (avatar.vehicle >= 0) visible |= 1u<<avatar.vehicle;
-                if (avatar.doorCar >= 0) visible |= 1u<<avatar.doorCar;
+                if (avatar.vehicle is >= 0 and < 32) visible |= 1u<<avatar.vehicle;
+                if (avatar.doorCar is >= 0 and < 32) visible |= 1u<<avatar.doorCar;
             }
             // The transport can replace a pending snapshot, so each vehicle slice
             // must stand alone, including stationary cars.

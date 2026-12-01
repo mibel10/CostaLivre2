@@ -353,8 +353,8 @@ namespace CostaLivre
                         Address = session.Id,
                         Port = 0,
                         RelayEndpoint = CostaMpsRooms.Service,
-                        LegacyCode = code.Value,
-                        LegacyRelay = relay.Value,
+                        LegacyCode = code?.Value ?? "",
+                        LegacyRelay = relay?.Value ?? "",
                         LastSeenMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
                     });
                 }

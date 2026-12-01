@@ -168,6 +168,7 @@ namespace CostaLivre
 
         internal bool Ready(int site, bool[] network = null)
         {
+            if (site < 0 || site >= available.Length) return false;
             return network != null && site < network.Length ? network[site] : Time.time >= available[site];
         }
 

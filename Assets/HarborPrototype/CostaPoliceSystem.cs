@@ -68,9 +68,10 @@ namespace CostaLivre
             this.effects = effects;
             root = new GameObject("Tactical police system").transform;
             root.SetParent(parent, false);
+            if (posts == null) posts = Array.Empty<Transform>();
             officers = new Officer[posts.Length + 4];
             for (int i = 0; i < officers.Length; i++)
-                officers[i] = CreateOfficer(i, i < posts.Length ? posts[i] : posts[i % posts.Length], i >= posts.Length);
+                officers[i] = CreateOfficer(i, posts.Length > 0 ? (i < posts.Length ? posts[i] : posts[i % posts.Length]) : null, i >= posts.Length);
 
             BuildPatrolCars();
             BuildRoadblocks();

@@ -78,6 +78,8 @@ namespace CostaLivre
             view.goldenGoal = GoldenGoal;
             view.ball = Ball;
             view.velocity = BallVelocity;
+            if (view.runners == null || view.runners.Length != Runners.Length)
+                view.runners = new CostaFootballMatch.RunnerView[Runners.Length];
             for (int i = 0; i < Runners.Length; i++)
             {
                 Runner runner = Runners[i];

@@ -197,6 +197,7 @@ namespace CostaLivre
             payoutRetry -= dt;
             if (payoutRetry > 0f || ledger.BankWritePending)
                 return default;
+            if (pendingPay > CostaLedger.Limit) pendingPay = CostaLedger.Limit;
             if (!ledger.Apply(account, CostaLedger.Operation.Reward, pendingPay))
             {
                 payoutRetry = 2f;

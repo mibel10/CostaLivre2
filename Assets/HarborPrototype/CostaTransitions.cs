@@ -62,7 +62,7 @@ namespace CostaLivre
             float sizeLimit = safe.width / (name.Length * 1.02f);
             discoveryHeading.fontSize = Mathf.Max(10, Mathf.FloorToInt(Mathf.Min(safe.height * .043f, sizeLimit, 50f)));
             float gap = Mathf.Lerp(.26f, .08f, appear) * discoveryHeading.fontSize;
-            float width = (name.Length - 1) * gap;
+            float width = Mathf.Max(0, (name.Length - 1) * gap);
             System.Span<float> advances = stackalloc float[name.Length];
             for (int i = 0; i < name.Length; i++)
             {

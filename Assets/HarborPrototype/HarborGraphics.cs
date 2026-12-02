@@ -39,6 +39,11 @@ namespace CostaLivre
         private readonly HarborDaylight daylight;
         private readonly Volume volume;
         private readonly VolumeProfile originalVolume;
+        private Volume weatherVolume;
+        private VolumeProfile weatherProfile;
+        private Bloom weatherBloom;
+        private ColorAdjustments weatherColor;
+        private Vignette weatherVignette;
         private Volume focusVolume;
         private VolumeProfile focusProfile;
         private DepthOfField depthOfField;
@@ -338,6 +343,41 @@ namespace CostaLivre
             worldHour = hour;
             weather = conditions;
             daylight.Apply(hour, Preset, weather);
+            ApplyWeatherVolume(hour);
+        }
+
+        private void ApplyWeatherVolume(float? hour)
+        {
+            if (volume == null)
+                return;
+            bool enabled = hour.HasValue && !Extreme && Preset > 0;
+            if (!enabled)
+            {
+                if (weatherVolume != null)
+                    weatherVolume.weight = 0f;
+                return;
+            }
+            if (weatherVolume == null)
+            {
+                var stage = new GameObject("Coastal post-processing") { layer = volume.gameObject.layer };
+                stage.transform.SetParent(volume.transform, false);
+                weatherVolume = stage.AddComponent<Volume>();
+                weatherVolume.isGlobal = true;
+                weatherVolume.priority = volume.priority + .5f;
+                weatherProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+                weatherVolume.sharedProfile = weatherProfile;
+                weatherBloom = weatherProfile.Add<Bloom>();
+                weatherColor = weatherProfile.Add<ColorAdjustments>();
+                weatherVignette = weatherProfile.Add<Vignette>();
+            }
+            float night = HarborDaylight.CityNight(hour.Value);
+            float strength = (Preset + 1f) / (MaxPreset + 1f);
+            weatherVolume.weight = 1f;
+            weatherBloom.intensity.Override(Preset >= (Application.isMobilePlatform ? 3 : 2) ? .23f * strength : 0f);
+            weatherColor.contrast.Override(Mathf.Lerp(6f, 13f, night) * strength);
+            weatherColor.saturation.Override(Mathf.Lerp(9f, -8f, night) * strength);
+            weatherColor.colorFilter.Override(Color.Lerp(Color.white, new Color(.85f, .92f, 1f), night * strength));
+            weatherVignette.intensity.Override(.15f * strength);
         }
 
         internal void UpdateFocus(bool closeShot, Vector3 subject, float? aperture = null)
@@ -385,6 +425,15 @@ namespace CostaLivre
 
         internal void Release()
         {
+            if (weatherVolume != null)
+                Object.Destroy(weatherVolume.gameObject);
+            if (weatherProfile != null)
+            {
+                Object.Destroy(weatherBloom);
+                Object.Destroy(weatherColor);
+                Object.Destroy(weatherVignette);
+                Object.Destroy(weatherProfile);
+            }
             if (focusVolume != null)
                 Object.Destroy(focusVolume.gameObject);
             if (depthOfField != null)
@@ -461,6 +510,7 @@ namespace CostaLivre
             if (volume != null)
                 volume.sharedProfile = ultra && pipeline?.volumeProfile != null ? pipeline.volumeProfile : originalVolume;
             daylight.Apply(worldHour, Preset, weather);
+            ApplyWeatherVolume(worldHour);
             HarborAtmosphereFeature.Enabled = Preset >= 3 && !Extreme && !Application.isMobilePlatform;
             cameraData.antialiasing = Preset >= 3 ? AntialiasingMode.SubpixelMorphologicalAntiAliasing :
                 Preset >= 1 ? AntialiasingMode.FastApproximateAntialiasing : AntialiasingMode.None;

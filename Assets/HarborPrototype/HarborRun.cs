@@ -1523,6 +1523,7 @@ namespace CostaLivre
                 hour = titleBackdrop.Hour;
             var weather = hour.HasValue ? HarborWeather.Conditions.At(hour.Value) : default;
             worldWeather = weather;
+            atmosphere.TickThunder(hour, weather, effects, haptics);
             menu.SetWorldHour(hour, weather);
             atmosphere.Apply(hour, weather, followCamera, menu.GraphicsPreset, harbor, menu.MobileParticleTier);
             harbor.SetWaterDaylight(hour ?? HarborDaylight.StartHour);
@@ -2833,7 +2834,7 @@ namespace CostaLivre
             bool gameplayHaptics = !quiet && !closeShot && Application.isFocused && Time.timeScale > 0 &&
                 football == null && minigames?.BlocksWorld != true && (!online || session.Local.playing);
             if (gameplayHaptics)
-                haptics.Update(gamepad ? promptGamepad : null, online ? session.Local.health : encounter.Health, worldWeather.Flash);
+                haptics.Update(gamepad ? promptGamepad : null, online ? session.Local.health : encounter.Health);
             else
                 haptics.Stop();
             menu.UpdateFocus(cinematics?.FocusActive == true, closeShot ? playerBody.Head.position : Vector3.zero);
@@ -4060,6 +4061,7 @@ namespace CostaLivre
             DrawSocialToast();
             if (!inMenu && overlay == FieldOverlay.None)
             {
+                atmosphere?.DrawLens(worldWeather.Rain, menu.GraphicsPreset);
                 DrawHurtVignette();
                 DrawOnlineChat();
                 DrawFootballInvitation();

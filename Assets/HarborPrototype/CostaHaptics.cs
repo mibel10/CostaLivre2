@@ -14,7 +14,6 @@ namespace CostaLivre
         private Gamepad device;
         private float nextBeat;
         private int previousHealth = -1;
-        private bool lightning;
         private Vector2 motors;
 
         private struct Pulse
@@ -30,7 +29,7 @@ namespace CostaLivre
             pulses[(int)cue] = new Pulse { Started = Time.unscaledTime, Strength = Mathf.Clamp01(strength) };
         }
 
-        internal void Update(Gamepad active, int health, float flash)
+        internal void Update(Gamepad active, int health)
         {
             if (active == null || !active.added || !active.enabled)
             {
@@ -42,16 +41,11 @@ namespace CostaLivre
             {
                 Stop();
                 device = active;
-                lightning = flash > .12f;
             }
 
             if (previousHealth >= 0 && health < previousHealth)
                 Play(Cue.Impact, Mathf.Lerp(.32f, 1f, Mathf.InverseLerp(1, 45, previousHealth - health)));
             previousHealth = health;
-            bool flashing = flash > .12f;
-            if (flashing && !lightning)
-                Play(Cue.Thunder, .64f);
-            lightning = flashing;
 
             float now = Time.unscaledTime;
             if (health is > 0 and <= 25)
@@ -98,7 +92,6 @@ namespace CostaLivre
             motors = Vector2.zero;
             nextBeat = 0;
             previousHealth = -1;
-            lightning = false;
             Array.Clear(pulses, 0, pulses.Length);
         }
 

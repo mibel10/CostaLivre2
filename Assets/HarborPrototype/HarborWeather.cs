@@ -56,6 +56,69 @@ namespace CostaLivre
         private int rainLevel = -1;
         private Vector3 priorCenter;
         private float rainRange;
+        private Texture2D lensDrop;
+        private bool lightning;
+        private float thunderAt = float.PositiveInfinity;
+
+        internal void TickThunder(float? hour, Conditions conditions, CostaEffects effects, CostaHaptics haptics)
+        {
+            if (!hour.HasValue)
+            {
+                lightning = false;
+                thunderAt = float.PositiveInfinity;
+                return;
+            }
+            bool flashing = conditions.Flash > .12f;
+            if (flashing && !lightning)
+            {
+                float distance = Mathf.Lerp(320f, 1050f, Mathf.PingPong(hour.Value * 1.3f, 1f));
+                thunderAt = Time.unscaledTime + distance / 343f;
+            }
+            lightning = flashing;
+            if (Time.unscaledTime < thunderAt)
+                return;
+            thunderAt = float.PositiveInfinity;
+            effects.Play(CostaEffects.Cue.Thunder, .47f);
+            haptics.Play(CostaHaptics.Cue.Thunder, .64f);
+        }
+
+        internal void DrawLens(float intensity, int preset)
+        {
+            if (Event.current.type != EventType.Repaint || intensity < .62f || preset == 0)
+                return;
+            if (lensDrop == null)
+            {
+                const int size = 32;
+                lensDrop = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "Rain lens droplet" };
+                var pixels = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                    for (int x = 0; x < size; x++)
+                    {
+                        Vector2 offset = new(x / 15.5f - 1f, y / 15.5f - 1f);
+                        float r = offset.magnitude;
+                        float rim = Mathf.Clamp01(1f - Mathf.Abs(r - .76f) * 9f);
+                        float highlight = Mathf.InverseLerp(-.8f, .6f, offset.y - offset.x * .5f);
+                        pixels[y * size + x] = new Color(.76f, .89f, .97f, rim * highlight);
+                    }
+                lensDrop.SetPixels(pixels);
+                lensDrop.Apply(false, true);
+            }
+            Color previous = GUI.color;
+            int count = Application.isMobilePlatform || preset < 3 ? 5 : 12;
+            float now = Time.unscaledTime;
+            float scale = Mathf.Min(Screen.width, Screen.height) * .055f;
+            for (int i = 0; i < count; i++)
+            {
+                float cycle = now * (.33f + i * .019f) + i * .73f;
+                float age = Mathf.Repeat(cycle, 1f);
+                float x = Mathf.Repeat(i * .618f + Mathf.Floor(cycle) * .392f + .072f, 1f);
+                float y = Mathf.Repeat(i * .315f + Mathf.Floor(cycle) * .233f, .72f) + age * .23f;
+                float alpha = Mathf.Sin(age * Mathf.PI) * Mathf.InverseLerp(.62f, 1f, intensity) * .32f;
+                GUI.color = new Color(1f, 1f, 1f, alpha);
+                GUI.DrawTexture(new Rect(x * Screen.width, y * Screen.height, scale, scale * (1f + age)), lensDrop);
+            }
+            GUI.color = previous;
+        }
 
         internal HarborWeather(Transform root) => this.root = root;
 
@@ -238,6 +301,7 @@ namespace CostaLivre
             if (rain != null)
                 Object.Destroy(rain.gameObject);
             Object.Destroy(rainMaterial);
+            Object.Destroy(lensDrop);
             if (probes != null)
                 foreach (ReflectionProbe probe in probes)
                     Object.Destroy(probe.gameObject);

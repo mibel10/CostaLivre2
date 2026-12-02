@@ -9,7 +9,7 @@ namespace CostaLivre
             Jump = 3, Land, Roll, Lock, DoorOpen, DoorShut, Mount, Brake,
             Equip, PanelOpen, PanelClose, Loot, Sale, Purchase, Alert, Cuffs, Reward, CarEngine, BikeEngine,
             Concrete, MetalHit, Wood, Glass, Earth, Blast, Incoming, Hurt, ReloadOut, ReloadIn, ReloadDone, LiftChime,
-            Wasted, Discovery
+            Wasted, Discovery, Thunder
         }
 
         internal struct Footfalls
@@ -45,7 +45,7 @@ namespace CostaLivre
         }
 
         private const int Rate = 22050;
-        private readonly AudioClip[] bank = new AudioClip[(int)Cue.Discovery + 1];
+        private readonly AudioClip[] bank = new AudioClip[(int)Cue.Thunder + 1];
         private readonly AudioSource feedback;
         private readonly CostaSpatialAudio spatialAudio;
         private readonly CostaAcousticScene acousticScene;
@@ -378,6 +378,7 @@ namespace CostaLivre
                 Cue.Blast => 0.70f,
                 Cue.Wasted => 1.55f,
                 Cue.Discovery => 1.24f,
+                Cue.Thunder => 2.6f,
                 Cue.ReloadOut or Cue.ReloadIn or Cue.ReloadDone => .13f,
                 _ => 1f
             };
@@ -424,6 +425,8 @@ namespace CostaLivre
                         * Fade(time, 21) * Mathf.Clamp01(time * 53),
                     Cue.Blast => (.87f * low + .51f * Wave(time, 66 - 72 * time)) * Fade(time, 8)
                         + .35f * high * Fade(time, 20),
+                    Cue.Thunder => (.74f * low + .28f * Wave(time, 37f) + .15f * Wave(time, 53f))
+                        * Mathf.Clamp01(time * 13f) * (Fade(time, 1.75f) + .32f * Fade(time - .58f, 2.4f)),
                     Cue.ReloadOut => .54f * Metal(time, high, 680),
                     Cue.ReloadIn => .72f * Metal(time, high, 940) + .16f * low * Fade(time, 30),
                     Cue.ReloadDone => .62f * Metal(time, high, 1290),

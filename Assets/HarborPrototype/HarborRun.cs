@@ -1261,6 +1261,13 @@ namespace CostaLivre
                 case 5: achievements.OnRobbery(); progression.Award(150); effects.Play(Cue.Loot); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
                 case 7: effects.Play(Cue.Sale); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
                 case CostaSession.VehiclePurchasedNotice: achievements.OnCarPurchase(); effects.Play(Cue.Purchase); break;
+                case CostaSession.EscapedHeatNotice:
+                    achievements.Unlock("escape_3star");
+                    progression.Award(90);
+                    break;
+                case CostaSession.SurvivedSiegeNotice:
+                    achievements.Unlock("survive_siege");
+                    break;
                 case CostaSession.SideJobPaidNotice: progression.Award(120); break;
                 case 39: progression.Award(225); break;
                 case 8: effects.Play(Cue.Purchase); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
@@ -1356,6 +1363,11 @@ namespace CostaLivre
             }
 
             bool joined = !wasOnline;
+            if (joined)
+            {
+                StopSplitScreen();
+                FinishCampaignReplay();
+            }
             if (joined)
             {
                 deathScreen.Cancel();
@@ -1625,6 +1637,8 @@ namespace CostaLivre
                 CostaUi.Update(false);
             if (blockingWorldLoad || worldLoadFailed)
                 return;
+            if (secondPlayer != null && (!CanSplitScreen || secondPad?.added != true || secondPad != Gamepad.all[1]))
+                StopSplitScreen();
             UpdateSocialAndFeel();
             if (football?.Networked == false)
             {
@@ -1698,7 +1712,7 @@ namespace CostaLivre
                         deploy();
                 }
                 else if (Pressed(openMenu, TouchControl.Menu) || jobsBoard.WasPressedThisFrame()
-                    || Gamepad.current?.buttonEast.wasPressedThisFrame == true)
+                    || CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true)
                 {
                     if (!menu.DeployPage)
                         menu.ShowDeploy();
@@ -1715,7 +1729,7 @@ namespace CostaLivre
                 if (overlay == FieldOverlay.Workshop) UpdateWorkshopCamera();
                 else if (overlay is FieldOverlay.Dealership or FieldOverlay.Garage) UpdateShowroomCamera();
                 else if (overlay == FieldOverlay.Fashion) UpdateFashionPreview();
-                if (Gamepad.current?.buttonEast.wasPressedThisFrame == true || Pressed(openMenu, TouchControl.Menu) || (overlay == FieldOverlay.Map && Pressed(mapKey, TouchControl.Map))
+                if (CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true || Pressed(openMenu, TouchControl.Menu) || (overlay == FieldOverlay.Map && Pressed(mapKey, TouchControl.Map))
                     || (overlay == FieldOverlay.Bag && Pressed(bagKey, TouchControl.Bag)))
                     CloseOverlay();
                 return;

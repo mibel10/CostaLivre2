@@ -33,6 +33,7 @@ namespace CostaLivre
                 return;
 
             secondPad = Gamepad.all[1];
+            CostaUi.PreferredPad = Gamepad.all[0];
             var devices = new List<InputDevice> { Gamepad.all[0] };
             if (Keyboard.current != null) devices.Add(Keyboard.current);
             if (Mouse.current != null) devices.Add(Mouse.current);
@@ -90,17 +91,13 @@ namespace CostaLivre
             secondPlayer = null;
             secondCamera = null;
             secondPad = null;
+            CostaUi.PreferredPad = null;
         }
 
         private void UpdateSplitScreen()
         {
             if (secondPlayer == null)
                 return;
-            if (!CanSplitScreen || secondPad?.added != true || secondPad != Gamepad.all[1])
-            {
-                StopSplitScreen();
-                return;
-            }
             if (inMenu || pausedForFocus || overlay != FieldOverlay.None || deathScreen.BlocksGameplay)
                 return;
 

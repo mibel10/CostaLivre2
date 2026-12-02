@@ -173,6 +173,9 @@ namespace CostaLivre
                             {
                                 progression.Award(225);
                                 CloseOverlay();
+                                if (campaign.Current(CampaignProgress).act > node.act &&
+                                    CostaCampaign.TryPoint(node.anchor, out Vector3 focus))
+                                    StartCampaignShowcase(focus);
                             }
                             else
                                 ShowWorldNotice(L("Campaign could not be saved.", "Não foi possível salvar a campanha."));

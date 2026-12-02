@@ -6,6 +6,8 @@ namespace CostaLivre
 {
     internal static class CostaUi
     {
+        internal static Gamepad PreferredPad { get; set; }
+        internal static Gamepad MenuPad => PreferredPad ?? Gamepad.current;
         private static Vector2 pointer;
         private static readonly List<Vector2> focusTargets = new();
         private static int focusFrame = -1;
@@ -66,7 +68,7 @@ namespace CostaLivre
             menuTouchId = -1;
             if (capturing)
                 return;
-            Gamepad pad = Gamepad.current;
+            Gamepad pad = MenuPad;
             Mouse mouseInput = Mouse.current;
             if (pad == null || mouseInput?.delta.ReadValue().sqrMagnitude > 0.1f
                 || mouseInput?.leftButton.wasPressedThisFrame == true)

@@ -27,6 +27,8 @@ namespace CostaLivre
         internal const int MaxWanted = 6;
         internal const int VehiclePurchasedNotice = 44;
         internal const int SideJobPaidNotice = 46;
+        internal const int EscapedHeatNotice = 47;
+        internal const int SurvivedSiegeNotice = 48;
         internal const float HeatDecayTime = 27f;
         private const float ArrestTime = 1.25f;
         private const int PoliceKit = (1 << 0) | (1 << 3);
@@ -294,6 +296,8 @@ namespace CostaLivre
             internal float HeldUntil;
             internal float DoorUntil;
             internal float HeatUntil;
+            internal int PursuitPeak;
+            internal float SiegeStarted = -1f;
             internal float NextCrime;
  internal float NextCashPickup;
             internal float NextInteriorUse;
@@ -2428,7 +2432,15 @@ namespace CostaLivre
             if (combat && now < peer.NextCrime)
                 return;
             peer.NextCrime = now + 6f;
+            if (peer.Pose.wantedLevel == 0)
+            {
+                peer.PursuitPeak = 0;
+                peer.SiegeStarted = -1f;
+            }
             peer.Pose.wantedLevel = Mathf.Min(MaxWanted, peer.Pose.wantedLevel + 1);
+            peer.PursuitPeak = Mathf.Max(peer.PursuitPeak, peer.Pose.wantedLevel);
+            if (peer.Pose.wantedLevel >= 5 && peer.SiegeStarted < 0f)
+                peer.SiegeStarted = now;
         }
 
         private void DecayHeat(Peer peer, float now)
@@ -2445,6 +2457,14 @@ namespace CostaLivre
                     return;
                 }
             avatar.wantedLevel--;
+            if (peer.SiegeStarted >= 0f && now - peer.SiegeStarted >= 60f && avatar.wantedLevel == 4)
+                SetNotice(peer, SurvivedSiegeNotice);
+            if (avatar.wantedLevel == 0 && peer.PursuitPeak >= 3)
+            {
+                SetNotice(peer, EscapedHeatNotice);
+                peer.PursuitPeak = 0;
+                peer.SiegeStarted = -1f;
+            }
             peer.HeatUntil = now + HeatDecayTime;
         }
 
@@ -2533,6 +2553,8 @@ namespace CostaLivre
             peer.Pose.jumpPose = peer.Pose.rollPose = -1;
             peer.Pose.crouched = peer.Pose.moving = peer.Pose.running = false;
             peer.Pose.wantedLevel = !police && peer.Bag.Count > 0 ? 1 : 0;
+            peer.PursuitPeak = 0;
+            peer.SiegeStarted = -1f;
             peer.ArrestTarget = 0;
             peer.Pose.arrestProgress = 0;
             peer.Pose.pos = police ? PoliceSpawn + Vector3.right * (peer.Pose.id % 4) : FindCriminalSpawn();
@@ -2681,6 +2703,8 @@ namespace CostaLivre
                 case 39: return L("Campaign checkpoint saved.","Progresso da campanha salvo.");
                 case 42: return L("Beach football invite is unavailable.", "Convite para o futebol indisponível.");
                 case 43: return L("Wardrobe update was declined.", "A alteração no guarda-roupa foi recusada.");
+                case EscapedHeatNotice: return L("Police evaded.", "Polícia despistada.");
+                case SurvivedSiegeNotice: return L("Siege survived.", "Cerco sobrevivido.");
                 case CargoDeliveredNotice: return L("Valuable cargo delivered. Reward paid.", "Carga valiosa entregue. Recompensa recebida.");
                 case VehiclePurchasedNotice: return L("Vehicle sent to your garage.", "Veículo entregue na sua garagem.");
                 default: return CostaInteriors.Notice(code);

@@ -4228,7 +4228,7 @@ namespace CostaLivre
             if (cityTitleVisible && !titleCheckpointVisible && !TitleContinuing)
                 titleBackdrop.DrawTransition();
             if (!deathScreen.BlocksGameplay)
-                DrawInterface();
+                DesenharInterfaceComDiagnostico();
             DrawSocialToast();
             if (!inMenu && overlay == FieldOverlay.None)
             {
@@ -4247,6 +4247,41 @@ namespace CostaLivre
             else if (CostaTouch.Available && minigames?.BlocksWorld != true && !deathScreen.BlocksGameplay)
                 touch.Draw(car != null, !session.Online && (state == RunState.Caught || state == RunState.Delivered),
                     TouchNitro, TouchVehicleHop);
+        }
+
+        private float proximoLogHudMobile;
+
+        private void DesenharInterfaceComDiagnostico()
+        {
+            if (!Application.isMobilePlatform)
+            {
+                DrawInterface();
+                return;
+            }
+            Matrix4x4 matriz = GUI.matrix;
+            Color cor = GUI.color, conteudo = GUI.contentColor, fundo = GUI.backgroundColor;
+            bool habilitado = GUI.enabled;
+            try
+            {
+                DrawInterface();
+            }
+            catch (System.Exception erro) when (erro is not ExitGUIException && !inMenu && overlay == FieldOverlay.None)
+            {
+                if (Time.unscaledTime >= proximoLogHudMobile)
+                {
+                    proximoLogHudMobile = Time.unscaledTime + 5f;
+                    Debug.LogWarning($"HUD mobile interrompido ({Screen.width}x{Screen.height}, área {Screen.safeArea}, " +
+                        $"foco {Application.isFocused}, online {session?.Online == true}): {erro}", this);
+                }
+            }
+            finally
+            {
+                GUI.matrix = matriz;
+                GUI.color = cor;
+                GUI.contentColor = conteudo;
+                GUI.backgroundColor = fundo;
+                GUI.enabled = habilitado;
+            }
         }
 
         private void UpdateSocialAndFeel()

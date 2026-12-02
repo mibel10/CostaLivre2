@@ -74,7 +74,7 @@ namespace CostaLivre
 
         internal CostaTouch()
         {
-            layoutArea = Screen.safeArea;
+            FitLayout();
             for (int i = 0; i < centers.Length; i++)
             {
                 centers[i] = new Vector2(
@@ -88,7 +88,7 @@ namespace CostaLivre
 
         private void FitLayout()
         {
-            Rect safe = Screen.safeArea;
+            Rect safe = new SafeAreaFitter(Screen.safeArea, Screen.width, Screen.height).Area;
             if (!safe.Equals(layoutArea))
                 layoutArea = safe;
         }
@@ -214,6 +214,7 @@ namespace CostaLivre
         {
             if (Event.current.type != EventType.Repaint)
                 return;
+            FitLayout();
             for (int i = 0; i < sizes.Length; i++)
                 if (Visible(i, driving, retry, nitro, hop))
                     DrawButton(i, down[i], driving, false);

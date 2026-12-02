@@ -54,8 +54,6 @@ namespace CostaLivre
                 }
                 return true;
             }
-            if (criadorHost.Dono != 0 && !peers.Exists(p => p.Ready && p.Pose.id == criadorHost.Dono))
-                criadorHost = new CostaProvas.Criador();
             switch (msg.type)
             {
                 case "prova_nova" when msg.index is >= 0 and <= 2:
@@ -82,6 +80,8 @@ namespace CostaLivre
 
         private void AtualizarProvas(float agora)
         {
+            if (criadorHost.Dono != 0 && !peers.Exists(p => p.Ready && p.Pose.id == criadorHost.Dono))
+                criadorHost = new CostaProvas.Criador();
             foreach (Peer peer in peers)
             {
                 if (!PodeUsarProvas(peer, agora) || string.IsNullOrEmpty(peer.ResumeKey))

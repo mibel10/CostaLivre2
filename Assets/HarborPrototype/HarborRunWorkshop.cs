@@ -32,7 +32,8 @@ namespace CostaLivre
             workshopMessage = "";
             selectedPart = Part.Wheels;
             selectedValue = CostaBuildTuning.Option(car.Build,selectedPart);
-            workshopModel = new CostaVehicle(harbor,transform,PreviewSite,0,car.OriginalPaint,style:car.VisualStyle,preview:true);
+            workshopModel = new CostaVehicle(harbor, transform, PreviewSite, 0, car.OriginalPaint,
+                style: car.VisualStyle, preview: true, entregaOrla: car.TemAcabamentoDaOrla);
             workshopImage = new RenderTexture(496,280,16) { antiAliasing = 1 };
             workshopCamera = new GameObject("Workshop inspection camera").AddComponent<Camera>();
             workshopCamera.transform.SetParent(transform,false);

@@ -50,7 +50,10 @@ namespace CostaLivre
             secondPlayer.radius = player.radius;
             secondPlayer.center = player.center;
             secondPlayer.stepOffset = player.stepOffset;
-            secondBody = harbor.Person("Modelo do jogador 2", runner.transform, runner.transform.position, new Color(.24f, .59f, .53f));
+            secondBody = harbor.Person("Modelo do jogador 2", runner.transform, runner.transform.position, new Color(.90f, .91f, .88f));
+            var visualDoSegundo = new CostaLook(harbor, secondBody);
+            visualDoSegundo.DefinirPerfil(1);
+            visualDoSegundo.Apply(11, false);
             secondBody.EnableDirectionalBlendTree();
             secondArsenal = new HarborArsenal(harbor, secondBody.Root, blockoutShader, jobs);
             secondArsenal.Select(arsenal.Slot);

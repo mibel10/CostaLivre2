@@ -85,7 +85,7 @@ namespace CostaLivre
         }
 
         internal CostaVehicle(HarborBlockout art, Transform parent, Vector3 position, float yaw, Color paint,
-            bool service = false, Style style = Style.Sedan, bool traffic = false, bool preview = false)
+            bool service = false, Style style = Style.Sedan, bool traffic = false, bool preview = false, bool entregaOrla = false)
         {
             this.style = style;
             Root = new GameObject(service ? "Police cruiser" : style.ToString()).transform;
@@ -114,7 +114,7 @@ namespace CostaLivre
             }
             else
             {
-                BuildCar(art, paint, service, !traffic && !preview, !traffic);
+                BuildCar(art, paint, service, !traffic && !preview, !traffic, entregaOrla);
                 Vector3 scale = style == Style.Compact ? new Vector3(0.88f, 1.04f, 0.84f)
                     : style == Style.Executive ? new Vector3(1.03f, 1.04f, 1.12f) : Vector3.one;
                 shell.localScale = scale;
@@ -163,7 +163,7 @@ namespace CostaLivre
             if (preview) body.enabled = false;
         }
 
-        private void BuildCar(HarborBlockout art, Color paint, bool service, bool mirrors, bool detailed)
+        private void BuildCar(HarborBlockout art, Color paint, bool service, bool mirrors, bool detailed, bool entregaOrla)
         {
             Color rubber = new(0.075f, 0.078f, 0.081f);
             Color trim = new(0.16f, 0.18f, 0.20f);
@@ -181,7 +181,9 @@ namespace CostaLivre
                     new(-1.86f, 0.93f, 0.29f, 0.94f), new(-0.75f, 0.97f, 0.26f, 0.92f),
                     new(1.01f, 0.97f, 0.26f, 0.87f), new(1.91f, 0.92f, 0.31f, 0.78f),
                     new(2.20f, 0.76f, 0.35f, 0.65f));
-                art.FinishedModel(shell, "Glazing", window, HarborBlockout.Finish.Glass, new(-1.32f, 0.75f, 0.86f, 0.96f),
+                art.FinishedModel(shell, "Glazing", entregaOrla ? new Color(.19f, .35f, .40f, .19f) : window,
+                    entregaOrla ? HarborBlockout.Finish.VidroTransparente : HarborBlockout.Finish.Glass,
+                    new(-1.32f, 0.75f, 0.86f, 0.96f),
                     new(-0.72f, 0.74f, 0.89f, 1.40f), new(0.51f, 0.72f, 0.85f, 1.40f),
                     new(1.04f, 0.80f, 0.84f, 0.91f));
                 art.FinishedModel(shell, "Roof", paint, HarborBlockout.Finish.Paint, new(-0.79f, 0.70f, 1.39f, 1.43f),
@@ -266,6 +268,8 @@ namespace CostaLivre
                 Part(art, shell, PrimitiveType.Cube, "Lightbar", new(0.34f, 1.52f, 0),
                     new(0.64f, 0.12f, 0.23f), new Color(0.13f, 0.28f, 0.56f));
             }
+            if (entregaOrla)
+                MontarAcabamentoDaEntrega(art);
         }
 
         private void BuildCompactBody(HarborBlockout art, Color paint, Color glass, Color trim)
@@ -919,7 +923,7 @@ namespace CostaLivre
             {
                 "Tire" => HarborBlockout.Finish.Rubber,
                 "Door skin" => HarborBlockout.Finish.Paint,
-                "Alloy rim" or "Alloy spoke" or "Brake rotor" or "Engine" => HarborBlockout.Finish.Metal,
+                "Alloy rim" or "Alloy spoke" or "Brake rotor" or "Engine" or "Door handle" => HarborBlockout.Finish.Metal,
                 _ => HarborBlockout.Finish.Standard
             };
             GameObject part = art.Part(parent, type, name, center, size, color, finish: finish);

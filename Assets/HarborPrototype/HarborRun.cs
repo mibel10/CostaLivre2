@@ -647,7 +647,8 @@ namespace CostaLivre
             cars[3] = new(harbor, transform, new Vector3(-61, 0, 93), 90, new Color(0.24f, 0.31f, 0.39f), true);
             yield return .76f;
             cars[4] = new(harbor, transform, new Vector3(-13, 0, -18), 90, new Color(0.34f, 0.41f, 0.47f));
-            cars[5] = new(harbor, transform, new Vector3(65, 0, 104), 0, new Color(0.45f, 0.43f, 0.36f));
+            cars[5] = new(harbor, transform, new Vector3(65, 0, 104), 0,
+                new Color(.24f, .39f, .42f), entregaOrla: true);
             cars[6] = new(harbor, transform, new Vector3(-40, 0, 51), 270, new Color(0.63f, 0.23f, 0.14f), style: CostaVehicle.Style.Super);
             cars[7] = new(harbor, transform, new Vector3(59, 0, 87), 90, new Color(0.28f, 0.40f, 0.52f), style: CostaVehicle.Style.Track);
             yield return .77f;
@@ -1347,6 +1348,7 @@ namespace CostaLivre
                     remotes.Clear();
                     arsenal.SetOnlineWeapons(null);
                     localLook.Apply(onlinePanel.Outfit, false, jobs.Account.fashionEquipped);
+                    localLook.DefinirPerfil(0);
                     jobs.SetOnlineDoors(false);
                     city.UpdateHouseDoors(jobs, false, snap: true);
                     jobs.ResumeAfterSession();
@@ -1560,6 +1562,7 @@ namespace CostaLivre
                 EquipWeapon(pendingBuy);
                 pendingBuy = -1;
             }
+            localLook.DefinirPerfil(avatar.id - 1);
             localLook.Apply(avatar.outfit, avatar.police, avatar.fashion);
             remotes.Refresh(session, cars, followCamera);
             robberies.Refresh(session.Sites);

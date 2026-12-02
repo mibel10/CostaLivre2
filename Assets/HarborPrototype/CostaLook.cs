@@ -11,7 +11,9 @@ namespace CostaLivre
         private readonly GameObject[][] options;
         private readonly GameObject[] civilianDetails;
         private readonly GameObject hair;
+        private readonly Vector3 escalaOriginalDoCabelo;
         private readonly GameObject legacyVest;
+        private readonly Renderer etiqueta;
         private readonly Dictionary<int, List<GameObject>> pieces = new();
         private readonly Dictionary<Transform, Matrix4x4> fashionBindPose = new();
         private readonly List<GameObject>[] equipped = new List<GameObject>[CostaFashion.Slots];
@@ -24,6 +26,7 @@ namespace CostaLivre
         private long currentFashion;
         private bool isPolice;
         private int lastTexture = -1;
+        private int perfil = -1;
 
         internal CostaLook(HarborBlockout art, HarborCharacter body)
         {
@@ -33,11 +36,28 @@ namespace CostaLivre
                 if (bone != null)
                     fashionBindPose[bone] = bone.worldToLocalMatrix * body.Root.localToWorldMatrix;
             police = art.PoliceUniform(body);
-            civilianDetails = BuildCivilianDetails(art, body, out GameObject vest);
+            civilianDetails = BuildCivilianDetails(art, body, out GameObject vest, out etiqueta);
             legacyVest = vest;
             hair = BuildHair(art, body);
+            escalaOriginalDoCabelo = hair.transform.localScale;
             options = new[] { BuildHats(art, body), BuildAccessories(art, body) };
+            DefinirPerfil(0);
             Apply(0, false);
+        }
+
+        internal void DefinirPerfil(int jogador)
+        {
+            int variante = jogador & 1;
+            if (variante == perfil)
+                return;
+            perfil = variante;
+            hair.transform.localScale = variante == 0 ? escalaOriginalDoCabelo :
+                Vector3.Scale(escalaOriginalDoCabelo, new Vector3(.97f, .77f, 1.04f));
+            etiqueta.GetPropertyBlock(tint);
+            Color cor = variante == 0 ? new(.20f, .67f, .61f) : new(.83f, .42f, .24f);
+            tint.SetColor(BaseColor, cor);
+            tint.SetColor(ColorProperty, cor);
+            etiqueta.SetPropertyBlock(tint);
         }
 
         internal void Apply(int outfit, bool policeRole, long fashion = 0)
@@ -251,10 +271,14 @@ namespace CostaLivre
             quiff.localRotation = Quaternion.Euler(-12f, 0f, 0f);
             art.Part(scalp, PrimitiveType.Cube, "Hair nape", new(0, -0.028f, -0.092f),
                 new(0.142f, 0.082f, 0.045f), darkHair);
+            var mecha = art.Part(scalp, PrimitiveType.Sphere, "Mecha lateral", new(-.037f, .060f, .064f),
+                new(.093f, .058f, .122f), Color.Lerp(darkHair, hairHighlight, .65f));
+            mecha.transform.localRotation = Quaternion.Euler(-13f, -25f, 0f);
             return scalp.gameObject;
         }
 
-        private static GameObject[] BuildCivilianDetails(HarborBlockout art, HarborCharacter body, out GameObject vestModel)
+        private static GameObject[] BuildCivilianDetails(HarborBlockout art, HarborCharacter body,
+            out GameObject vestModel, out Renderer etiqueta)
         {
             var parts = new System.Collections.Generic.List<GameObject>(4);
 
@@ -263,8 +287,8 @@ namespace CostaLivre
             Color browColor = new(0.12f, 0.09f, 0.075f);
             for (int side = -1; side <= 1; side += 2)
             {
-                var brow = art.Part(brows, PrimitiveType.Cube, "Eyebrow", new(side * 0.036f, 0, 0),
-                    new(0.036f, 0.009f, 0.012f), browColor).transform;
+                var brow = art.Part(brows, PrimitiveType.Sphere, "Sobrancelha", new(side * .036f, 0, 0),
+                    new(.041f, .008f, .012f), browColor).transform;
                 brow.localRotation = Quaternion.Euler(0, side * 14f, side * -5f);
             }
 
@@ -276,7 +300,7 @@ namespace CostaLivre
             Color gold = new(0.88f, 0.70f, 0.32f);
             Color leather = new(0.22f, 0.15f, 0.11f);
             art.Part(vest, PrimitiveType.Cube, "Recessed front seam", new(0, -0.055f, 0.016f),
-                new(0.017f, 0.28f, 0.012f), fabric);
+                new(0.017f, 0.28f, 0.012f), fabric, finish: HarborBlockout.Finish.Tecido);
             art.Part(vest, PrimitiveType.Cube, "Zipper pull", new(0, 0.073f, 0.027f),
                 new(0.012f, 0.026f, 0.012f), gold, finish: HarborBlockout.Finish.Metal);
 
@@ -297,7 +321,8 @@ namespace CostaLivre
             for (int side = -1; side <= 1; side += 2)
             {
                 var collar = art.Part(vest, PrimitiveType.Cube, "Collar facing",
-                    new(side * 0.062f, 0.168f, 0.008f), new(0.052f, 0.105f, 0.028f), fabric).transform;
+                    new(side * 0.062f, 0.168f, 0.008f), new(0.052f, 0.105f, 0.028f), fabric,
+                    finish: HarborBlockout.Finish.Tecido).transform;
                 collar.localRotation = Quaternion.Euler(0, side * 11, side * -26);
                 body.RegisterAttachment(collar, 0.22f);
                 var lapel = art.Part(vest, PrimitiveType.Cube, "Jacket lapel",
@@ -310,6 +335,9 @@ namespace CostaLivre
                     new(side * 0.105f, -0.086f, 0.020f), new(0.012f, 0.012f, 0.008f), gold, finish: HarborBlockout.Finish.Metal);
             }
 
+            etiqueta = art.Part(vest, PrimitiveType.Cube, "Etiqueta de tecido da jaqueta",
+                new(-.109f, -.134f, .019f), new(.037f, .020f, .008f), Color.white,
+                finish: HarborBlockout.Finish.Tecido).GetComponent<Renderer>();
             parts.Add(vest.gameObject);
 
             // Wristwatch on left forearm/wrist

@@ -86,7 +86,7 @@ namespace CostaLivre
                         break;
                     case BuildPart.Mirrors: mesh.localScale = target.Scale * (1 + level*.11f); break;
                     case BuildPart.WindowTint:
-                        paintBlock.SetColor(BaseColor, level > 0 ? new Color(0.03f, 0.045f, 0.06f) : target.Mesh.sharedMaterial.color);
+                        paintBlock.SetColor(BaseColor, level > 0 ? new Color(.03f, .045f, .06f, .64f) : target.Mesh.sharedMaterial.color);
                         paintBlock.SetFloat(Smoothness, level > 0 ? 0.96f : 0.90f);
                         break;
                 }
@@ -132,6 +132,8 @@ namespace CostaLivre
             }
             int seats = Option(build,BuildPart.Seats);
             int cabin = Option(build,BuildPart.CabinLight);
+            if (bancosDaEntrega != null)
+                bancosDaEntrega.SetActive(seats == 0);
             if (!IsBike && seats > 0)
                 for (int side=-1;side<=1;side+=2)
                 {

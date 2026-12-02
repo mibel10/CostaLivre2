@@ -8,7 +8,7 @@ namespace CostaLivre
     internal sealed class HarborBlockout
     {
         internal CostaMirrors Mirrors { get; set; }
-        internal enum Finish { Standard, Glass, Paint, Metal, Rubber }
+        internal enum Finish { Standard, Glass, Paint, Metal, Rubber, Tecido, VidroTransparente }
         internal static readonly Vector3 Spawn = new(-11, 0, -14);
         internal static readonly Vector3 Cargo = new(17, 0, 12);
         internal static readonly Vector3 Safehouse = new(-20, 0, -11);
@@ -923,6 +923,12 @@ namespace CostaLivre
                 material.SetFloat("_BumpScale", surface == "Walker" ? 0.42f : 0.72f);
                 material.EnableKeyword("_NORMALMAP");
             }
+            if (surface == "Walker")
+            {
+                material.SetFloat("_Metallic", 0f);
+                material.SetFloat("_Smoothness", .52f);
+                material.SetFloat("_BumpScale", .55f);
+            }
             surfaces.Add(key, material);
             if (detailedSurfaces)
                 ApplySurfaceDetail(surface, material);
@@ -1038,24 +1044,25 @@ namespace CostaLivre
             var key = (color, finish);
             if (!palette.TryGetValue(key, out Material material))
             {
-                material = new Material(finish == Finish.Standard ? shader : surfaceTemplate.shader);
+                Shader acabamento = finish == Finish.VidroTransparente ? Resources.Load<Shader>("Harbor/CoastalAutoGlass") : null;
+                material = new Material(acabamento != null ? acabamento : finish == Finish.Standard ? shader : surfaceTemplate.shader);
                 material.color = color;
                 float smoothness = finish switch
                 {
                     Finish.Glass => 0.92f, Finish.Paint => 0.78f, Finish.Metal => 0.58f,
-                    Finish.Rubber => 0.08f, _ => 0.25f
+                    Finish.Rubber => .14f, Finish.Tecido => .19f, Finish.VidroTransparente => .82f, _ => .25f
                 };
                 material.SetFloat("_Smoothness", smoothness);
                 material.SetFloat("_Metallic", finish == Finish.Metal ? 0.76f : finish == Finish.Paint ? 0.24f : 0f);
-                if (finish == Finish.Paint || finish == Finish.Metal)
+                if (finish is Finish.Paint or Finish.Metal or Finish.Tecido or Finish.Rubber)
                 {
                     if (detailTemplate == null)
                         detailTemplate = Resources.Load<Material>("Harbor/HarborSurfaceResponseUltra");
                     if (detailTemplate != null)
                     {
                         material.SetTexture("_BumpMap", detailTemplate.GetTexture("_DetailNormalMap"));
-                        material.SetTextureScale("_BaseMap", Vector2.one * (finish == Finish.Paint ? 6 : 2));
-                        material.SetFloat("_BumpScale", finish == Finish.Paint ? 0.15f : 0.32f);
+                        material.SetTextureScale("_BaseMap", Vector2.one * (finish is Finish.Paint or Finish.Tecido ? 6 : 2));
+                        material.SetFloat("_BumpScale", finish switch { Finish.Paint => .17f, Finish.Tecido => .42f, _ => .32f });
                         material.EnableKeyword("_NORMALMAP");
                     }
                 }

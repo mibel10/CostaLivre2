@@ -90,6 +90,7 @@ namespace CostaLivre
                 if (!models.TryGetValue(avatar.id, out Rendered model))
                 {
                     model = parked.Count > 0 ? parked.Pop() : Create(avatar.pos);
+                    model.Look.DefinirPerfil(avatar.id - 1);
                     ResetVisualState(model, avatar, now);
                     model.LastShot = avatar.shotNumber;
                     models.Add(avatar.id, model);

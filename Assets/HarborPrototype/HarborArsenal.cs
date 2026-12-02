@@ -289,7 +289,7 @@ namespace CostaLivre
         }
 
         internal bool Update(Camera camera, HarborCharacter body, float pitch, bool triggerPressed, bool triggerHeld, bool aiming, bool crouching,
-            Action<RaycastHit, int, bool> applyHit, CostaEffects effects, float onlineReload, bool canPoseReload)
+            Action<RaycastHit, int, bool> applyHit, CostaEffects effects, float onlineReload, bool canPoseReload, Vector3 peek = default)
         {
             if (!Armed)
                 return false;
@@ -335,6 +335,9 @@ namespace CostaLivre
             effects.PlayShot(weapon.Shot, muzzle, .42f);
             // Start collision checks at the shoulder so the visual barrel cannot bypass cover.
             Vector3 origin = mount.parent.position + Vector3.up * (crouching ? 0.90f : 1.22f);
+            if (onlineWeapons.HasValue == false && peek != Vector3.zero && !Physics.Linecast(origin, origin + peek,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                origin += peek;
             Vector3 aimPoint = Physics.Raycast(view, out RaycastHit aimHit, weapon.Range,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide)
                 ? aimHit.point : view.GetPoint(weapon.Range);

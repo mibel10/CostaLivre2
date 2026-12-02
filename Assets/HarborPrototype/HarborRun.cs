@@ -2172,7 +2172,8 @@ namespace CostaLivre
 
             bool slideLocked = Sliding;
             interaction &= !slideLocked;
-            bool fireEnabled = !slideLocked && rollClock <= 0 && (!arsenal.KnifeEquipped || !crouching) && !recapturing;
+            bool fireEnabled = !slideLocked && rollClock <= 0 && (!arsenal.KnifeEquipped || !crouching) && !recapturing
+                && (normalCobertura == Vector3.zero || espiada != Vector3.zero);
             bool firePressed = fireEnabled && Time.unscaledTime < attackBufferedUntil;
             bool fireHeld = fireEnabled && attackInput && Held(shoot, TouchControl.Fire);
             if (!slideLocked && (Pressed(reload, TouchControl.Reload) || arsenal.Loaded == 0 && (firePressed || fireHeld)))
@@ -2196,7 +2197,7 @@ namespace CostaLivre
                 displayedReload = -1;
             bool shotFiredThisFrame = false;
             if (arsenal.Update(followCamera, playerBody, pitch, firePressed,
-                fireHeld || firePressed, aiming, crouching, ResolveSoloHit, effects, displayedReload, !slideLocked && rollClock <= 0))
+                fireHeld || firePressed, aiming, crouching, ResolveSoloHit, effects, displayedReload, !slideLocked && rollClock <= 0, espiada))
             {
                 attackBufferedUntil = 0f;
                 shotFiredThisFrame = true;
@@ -2748,6 +2749,9 @@ namespace CostaLivre
 
         private void StopPursuit()
         {
+            LimparCobertura();
+            if (cityMap != null)
+                cityMap.PoliceSearchCenter = null;
             wantedLevel = 0;
             recoveryMissionStar = false;
             arrestProgress = 0;
@@ -3069,6 +3073,8 @@ namespace CostaLivre
             cameraAim = snap ? (aiming ? 1 : 0) : Mathf.Lerp(cameraAim, aiming ? 1 : 0, quick);
             shoulder = snap ? shoulderSide : Mathf.Lerp(shoulder, shoulderSide, 1f - Mathf.Exp(-dt * 19f));
             Vector3 pivot = focus + Vector3.up * cameraHeight;
+            if (!driving && normalCobertura != Vector3.zero && aiming)
+                pivot += espiada;
             if (!driving && !vehicleMotion.Active)
             {
                 Vector3 left = followCamera.transform.right * -1f;
@@ -3187,6 +3193,7 @@ namespace CostaLivre
                     ResizeController(height);
             }
 
+            direction = LinhaDaCobertura(direction, heading * Vector3.forward, aiming);
             if (grounded && !crouching && rollClock <= 0 && rollCooldown <= 0 && stamina >= 0.75f && now < rollBufferedUntil)
                 BeginFootRoll(direction.sqrMagnitude > 0.01f ? direction.normalized : heading * Vector3.forward);
 
@@ -3684,7 +3691,7 @@ namespace CostaLivre
             heatUntil = Time.time + CostaSession.HeatDecayTime;
             if (!combat || Time.time >= nextCrime)
             {
-                policeSystem?.OnCrimeCommitted(player.transform.position, ref wantedLevel, combat);
+                policeSystem?.OnCrimeCommitted(player.transform.position, ref wantedLevel, combat, car);
                 if (policeSystem == null)
                     wantedLevel = Mathf.Min(CostaSession.MaxWanted, wantedLevel + 1);
                 nextCrime = Time.time + 6f;
@@ -3707,8 +3714,8 @@ namespace CostaLivre
             pursuitPeak = Mathf.Max(pursuitPeak, wantedLevel);
             if (wantedLevel >= 5)
                 siegeSeconds += Time.deltaTime;
-            bool active = policeSystem.Update(player.transform.position, car != null, car?.Speed ?? 0f,
-                rollClock > 0, ref wantedLevel, out bool arrested);
+            bool active = policeSystem.Update(player.transform.position, car, car?.Speed ?? 0f,
+                rollClock > 0, car == null && crouching, car == null ? espiada : Vector3.zero, ref wantedLevel, out bool arrested);
             arrestProgress = policeSystem.ArrestProgress;
 
             if (policeSystem.DamageThisFrame > 0)
@@ -3841,6 +3848,9 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true)
         {
+            LimparCobertura();
+            if (cityMap != null)
+                cityMap.PoliceSearchCenter = null;
             soloLootSite = -1;
             soloLootProgress = 0f;
             soloParkourCity = -1;
@@ -4465,7 +4475,7 @@ namespace CostaLivre
                     1 => L("Stranded vehicle ahead", "Veículo avariado à frente"),
                     _ => L("Street delivery in progress", "Entrega em andamento na via")
                 };
-            if (notice.Length == 0 && pursuit && policeSystem != null && policeSystem.StatusBanner.Length > 0)
+            if (!session.Online && pursuit && policeSystem != null && policeSystem.StatusBanner.Length > 0)
                 notice = policeSystem.StatusBanner;
             if (notice.Length == 0 && !session.Online && territories != null && territories.Banner.Length > 0)
                 notice = territories.Banner;
@@ -4476,8 +4486,6 @@ namespace CostaLivre
                     ? L($"NITRO BOOST · {car.NitroCharge:P0}", $"NITRO ATIVO · {car.NitroCharge:P0}")
                     : CostaTouch.Available ? L($"Nitro ready ({car.NitroCharge:P0}) · Hold ≫", $"Nitro pronto ({car.NitroCharge:P0}) · Segure ≫")
                     : L($"Nitro ready ({car.NitroCharge:P0}) · Hold Shift", $"Nitro pronto ({car.NitroCharge:P0}) · Segure Shift");
-            cityMap.PoliceSearchCenter = !session.Online && pursuit && policeSystem != null && !policeSystem.PlayerSpotted
-                ? policeSystem.LastKnownPosition : null;
             float clock = rooftopRace?.seconds ?? (parkourCheckpoint.HasValue ? Mathf.Max(0, CostaParkourCourses.Duration - (Time.time - soloParkourStarted))
                 : sideJobs?.Active == true ? sideJobs.Timer
                 : session.Online ? session.ActivityTime : jobs.Remaining);

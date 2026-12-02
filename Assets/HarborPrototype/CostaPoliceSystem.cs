@@ -49,6 +49,8 @@ namespace CostaLivre
 
         private float nextAiTick;
         private float searchTimer;
+        private CostaVehicle veiculoDescrito;
+        private string descricaoBusca = "";
         private float hideTimer;
         private int lastPatrolFlash = -1;
         private float heliSpotCos;
@@ -194,6 +196,8 @@ namespace CostaLivre
 
         internal void ResetAll()
         {
+            veiculoDescrito = null;
+            descricaoBusca = "";
             ArrestProgress = 0f;
             EscapeProgress = 0f;
             PlayerSpotted = false;
@@ -267,9 +271,11 @@ namespace CostaLivre
             return false;
         }
 
-        internal void OnCrimeCommitted(Vector3 playerPos, ref int wantedLevel, bool lethal)
+        internal void OnCrimeCommitted(Vector3 playerPos, ref int wantedLevel, bool lethal, CostaVehicle vehicle = null)
         {
             LastKnownPosition = playerPos;
+            veiculoDescrito = vehicle;
+            descricaoBusca = Descricao(vehicle);
             PlayerSpotted = true;
             hideTimer = 0f;
             int minLevel = lethal ? 2 : 1;
@@ -356,9 +362,11 @@ namespace CostaLivre
 
         internal bool Update(
             Vector3 playerPos,
-            bool inVehicle,
+            CostaVehicle vehicle,
             float vehicleSpeed,
             bool playerInvulnerable,
+            bool crouching,
+            Vector3 peek,
             ref int wantedLevel,
             out bool arrested)
         {
@@ -366,6 +374,7 @@ namespace CostaLivre
             DamageSource = null;
             arrested = false;
 
+            bool inVehicle = vehicle != null;
             if (wantedLevel <= 0)
             {
                 AnimateIdle();
@@ -377,12 +386,15 @@ namespace CostaLivre
             if (tickAi)
             {
                 nextAiTick = Time.time + 0.22f;
-                EnsureReinforcements(wantedLevel, playerPos);
+                EnsureReinforcements(wantedLevel, PlayerSpotted ? playerPos : LastKnownPosition);
             }
 
             bool anySaw = false;
             bool closeArrest = false;
-            Vector3 eyeTarget = playerPos + Vector3.up * (inVehicle ? 1.6f : 1.25f);
+            Vector3 eyeTarget = playerPos + Vector3.up * (inVehicle ? 1.6f : crouching ? .9f : 1.25f) + peek;
+            bool changedVehicle = veiculoDescrito != null && veiculoDescrito != vehicle;
+            float recognition = !PlayerSpotted && changedVehicle ? (inVehicle ? 12f : 15f) : 46f;
+            bool flanking = crouching && wantedLevel >= 2 && !inVehicle;
 
             for (int i = 0; i < officers.Length; i++)
             {
@@ -396,7 +408,7 @@ namespace CostaLivre
                 Vector3 oPos = o.Agent.transform.position;
                 Vector3 oEye = oPos + Vector3.up * 1.45f;
                 float distSq = (oPos - playerPos).sqrMagnitude;
-                bool hasLos = distSq < 46f * 46f && !Physics.Linecast(oEye, eyeTarget,
+                bool hasLos = distSq < recognition * recognition && !Physics.Linecast(oEye, eyeTarget,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
 
                 if (hasLos)
@@ -411,7 +423,18 @@ namespace CostaLivre
                 if (tickAi)
                 {
                     Vector3 goal = hasLos ? playerPos : LastKnownPosition;
-                    if (armed && hasLos && distSq < combatDist * combatDist && distSq > 5.5f * 5.5f)
+                    if (armed && flanking && (i & 1) == 1 && (oPos - goal).sqrMagnitude < 34f * 34f)
+                    {
+                        Vector3 lateral = Vector3.Cross(Vector3.up, (goal - oPos).normalized);
+                        Vector3 flank = goal + lateral * ((i & 2) == 0 ? 7f : -7f);
+                        if (NavMesh.SamplePosition(flank, out NavMeshHit route, 3.2f, NavMesh.AllAreas))
+                            o.Agent.SetDestination(route.position);
+                    }
+                    else if (!hasLos && searchTimer > 2f && NavMesh.SamplePosition(goal + Quaternion.Euler(0f,
+                        90f * i + 18f * Mathf.Floor(searchTimer / 4f), 0f) * Vector3.forward * (5f + 2f * (i % 3)),
+                        out NavMeshHit search, 3.5f, NavMesh.AllAreas))
+                        o.Agent.SetDestination(search.position);
+                    else if (armed && hasLos && distSq < combatDist * combatDist && distSq > 5.5f * 5.5f)
                     {
                         // Strafe laterally for cover/movement instead of running into the player
                         Vector3 toPlayer = (playerPos - oPos).normalized;
@@ -489,7 +512,7 @@ namespace CostaLivre
             }
 
             UpdatePatrolCars(dt);
-            UpdateHelicopter(eyeTarget, ref anySaw, dt);
+            UpdateHelicopter(eyeTarget, ref anySaw, dt, !changedVehicle || PlayerSpotted);
 
             if (closeArrest)
             {
@@ -508,8 +531,12 @@ namespace CostaLivre
             // Search & Escape logic
             if (anySaw)
             {
-                if (!PlayerSpotted)
-                    StatusBanner = L("POLICE IN PURSUIT", "POLÍCIA NA COLA");
+                if (!PlayerSpotted || veiculoDescrito != vehicle)
+                {
+                    veiculoDescrito = vehicle;
+                    descricaoBusca = Descricao(vehicle);
+                }
+                StatusBanner = L("POLICE ON SIGHT", "POLÍCIA EM CONTATO");
                 PlayerSpotted = true;
                 hideTimer = 0f;
                 searchTimer = 0f;
@@ -517,11 +544,16 @@ namespace CostaLivre
             }
             else
             {
-                if (PlayerSpotted)
-                    StatusBanner = L("HIDDEN · EVADING", "OCULTO · DESPISTANDO");
+                if (PlayerSpotted && descricaoBusca.Length == 0)
+                {
+                    veiculoDescrito = vehicle;
+                    descricaoBusca = Descricao(vehicle);
+                }
                 PlayerSpotted = false;
                 hideTimer += dt;
-                float escapeDuration = 8f + wantedLevel * 4f;
+                float escapeDuration = (8f + wantedLevel * 4f) * (changedVehicle ? .64f : crouching ? .84f : 1f);
+                int seconds = Mathf.Max(0, Mathf.CeilToInt(escapeDuration - hideTimer));
+                StatusBanner = L($"SEARCH · {descricaoBusca} · {seconds}s", $"BUSCA · {descricaoBusca} · {seconds}s");
                 EscapeProgress = Mathf.Clamp01(hideTimer / escapeDuration);
                 if (hideTimer >= escapeDuration)
                 {
@@ -594,7 +626,21 @@ namespace CostaLivre
             }
         }
 
-        private void UpdateHelicopter(Vector3 playerEye, ref bool anySaw, float dt)
+        private static string Descricao(CostaVehicle vehicle)
+        {
+            if (vehicle == null)
+                return L("suspect on foot", "suspeito a pé");
+            return vehicle.VisualStyle switch
+            {
+                CostaVehicle.Style.Compact => L("compact", "compacto"),
+                CostaVehicle.Style.Executive => L("executive sedan", "sedã executivo"),
+                CostaVehicle.Style.Super or CostaVehicle.Style.Track => L("sports car", "carro esportivo"),
+                CostaVehicle.Style.StreetBike or CostaVehicle.Style.Cruiser => L("motorcycle", "moto"),
+                _ => L("sedan", "sedã")
+            };
+        }
+
+        private void UpdateHelicopter(Vector3 playerEye, ref bool anySaw, float dt, bool recognizable)
         {
             if (!helicopter.gameObject.activeSelf)
                 return;
@@ -612,7 +658,7 @@ namespace CostaLivre
                 light.rotation = Quaternion.LookRotation(spotDir);
             Vector3 beam = playerEye - light.position;
             float beamSq = beam.sqrMagnitude;
-            if (beamSq <= heliSpotRangeSq && beamSq > 0.001f
+            if (recognizable && beamSq <= heliSpotRangeSq && beamSq > 0.001f
                 && Vector3.Dot(light.forward, beam / Mathf.Sqrt(beamSq)) >= heliSpotCos
                 && !Physics.Linecast(light.position, playerEye, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {

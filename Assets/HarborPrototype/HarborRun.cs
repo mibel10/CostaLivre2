@@ -474,6 +474,8 @@ namespace CostaLivre
             city = new CostaCity(harbor, transform);
             foreach (float part in city.Build())
                 yield return Mathf.Lerp(0.14f, 0.69f, part);
+            modeloDaLancha = CostaArquipelago.Construir(harbor, transform);
+            MostrarLancha(direto: true);
             BuildFashionStands();
             CostaParkourCourses.Build(harbor, transform);
             CostaEntregaOrla.MontarRota(harbor, transform);
@@ -1412,7 +1414,8 @@ namespace CostaLivre
                 soloResumable = CanResume();
                 soloHarborJob = harborJob;
                 soloState = state;
-                soloPosition = player.transform.position;
+                soloPosition = barcoSolo.ABordo(1) ? CostaArquipelago.CaisMaisProximo(barcoSolo.pos) : player.transform.position;
+                barcoSolo = new CostaArquipelago.Barco();
                 soloYaw = yaw;
                 soloPitch = pitch;
                 soloEscapeElapsed = state == RunState.Escape ? Time.time - escapeStartedAt : 0;
@@ -1705,6 +1708,7 @@ namespace CostaLivre
             {
                 deathScreen.Tick(pausedForFocus || inMenu);
                 TickNetwork();
+                MostrarLancha();
                 AtualizarPlacarDaOrla();
                 ApresentarAtividadesDaSala();
                 if (returnToFootballRoom)
@@ -1730,8 +1734,8 @@ namespace CostaLivre
                 UpdateInteriors();
             }
             touch.Update(!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay,
-                car != null, worldReady && !session.Online && (state == RunState.Caught || state == RunState.Delivered),
-                TouchNitro, TouchVehicleHop);
+                car != null || EstouNaLancha, worldReady && !session.Online && (state == RunState.Caught || state == RunState.Delivered),
+                TouchNitro, TouchVehicleHop, navegando: EstouNaLancha);
             bool onlineText = inMenu && menu.OnlinePage && onlinePanel.TextEntryOpen;
             bool menuBack = (inMenu || overlay != FieldOverlay.None) &&
                 (CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true || Pressed(openMenu, TouchControl.Menu));
@@ -1849,7 +1853,7 @@ namespace CostaLivre
                 ApplyVehiclePresentation();
             }
 
-            if (session.Online && jobsBoard.WasPressedThisFrame())
+            if (session.Online && !EstouNaLancha && jobsBoard.WasPressedThisFrame())
             {
                 OpenFootballLobby();
                 return;
@@ -1894,6 +1898,17 @@ namespace CostaLivre
                 SummonOwnedVehicle(FindFirstOwnedVehicle());
             }
             if (session.Online && session.Local.held > 0)
+                return;
+            bool interagirLancha = Pressed(interact, TouchControl.Use) || vehicleKey.WasPressedThisFrame();
+            if (EstouNaLancha)
+            {
+                if (interagirLancha)
+                    UsarLancha();
+                if (EstouNaLancha)
+                    AtualizarNavegacao();
+                return;
+            }
+            if (interagirLancha && UsarLancha())
                 return;
 
             bool recapturing = Cursor.lockState != CursorLockMode.Locked && Mouse.current?.leftButton.wasPressedThisFrame == true;
@@ -2908,10 +2923,10 @@ namespace CostaLivre
 
         private void ApplyVehiclePresentation()
         {
-            player.enabled = car == null && !vehicleMotion.Active;
+            player.enabled = car == null && !vehicleMotion.Active && !EstouNaLancha;
             playerModel.localPosition = Vector3.zero;
             playerModel.gameObject.SetActive(vehicleMotion.Active || car == null || car.IsBike);
-            arsenal.SetVisible(car == null && !vehicleMotion.Active && session?.UsesChaosRounds != true);
+            arsenal.SetVisible(car == null && !vehicleMotion.Active && !EstouNaLancha && session?.UsesChaosRounds != true);
         }
 
         private void LateUpdate()
@@ -2945,7 +2960,8 @@ namespace CostaLivre
                 !session.UsesChaosRounds && (!online || session.Local.playing))
             {
                 bool combat = heat > 0 || danger > 0 || aimingPose || !online && encounter.Combat;
-                hud.UpdateMeters(car != null ? car.Speed : -1f, stamina / MaxStamina,
+                float velocidade = EstouNaLancha ? Mathf.Abs(Lancha.velocidade) : car != null ? car.Speed : -1f;
+                hud.UpdateMeters(velocidade, stamina / MaxStamina,
                     online ? session.Local.health : Mathf.RoundToInt(100f * encounter.Health / encounter.MaximumHealth), IsPolice ? session.Local.armor : -1,
                     menu.HudMode, combat, CostaTouch.Available);
             }
@@ -3935,6 +3951,8 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true)
         {
+            if (!session.Online)
+                barcoSolo = new CostaArquipelago.Barco();
             LimparCobertura();
             if (cityMap != null)
                 cityMap.PoliceSearchCenter = null;
@@ -4245,8 +4263,8 @@ namespace CostaLivre
             if (inMenu || overlay != FieldOverlay.None)
                 CostaUi.DrawPointer();
             else if (CostaTouch.Available && minigames?.BlocksWorld != true && !deathScreen.BlocksGameplay)
-                touch.Draw(car != null, !session.Online && (state == RunState.Caught || state == RunState.Delivered),
-                    TouchNitro, TouchVehicleHop);
+                touch.Draw(car != null || EstouNaLancha, !session.Online && (state == RunState.Caught || state == RunState.Delivered),
+                    TouchNitro, TouchVehicleHop, navegando: EstouNaLancha);
         }
 
         private float proximoLogHudMobile;
@@ -4347,7 +4365,7 @@ namespace CostaLivre
         {
             get
             {
-                Vector3 forward = (car != null ? car.Root : playerModel).forward;
+                Vector3 forward = (EstouNaLancha ? modeloDaLancha : car != null ? car.Root : playerModel).forward;
                 return Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
             }
         }
@@ -4567,7 +4585,10 @@ namespace CostaLivre
             string objective = "";
             string entregaOrla = StatusEntregaOrla();
             string sala = StatusDaSala();
-            if (rooftopRace != null)
+            if (EstouNaLancha)
+                objective = Lancha.destinoIlha ? L("Sail to Heron Island", "Navegue até a Ilha das Garças")
+                    : L("Return to Santa Luz", "Volte à marina de Santa Luz");
+            else if (rooftopRace != null)
                 objective = RooftopRaceObjective(rooftopRace);
             else if (entregaOrla.Length > 0)
                 objective = entregaOrla;
@@ -4653,11 +4674,13 @@ namespace CostaLivre
             hud.DrawRun(followCamera, position, MapHeading, destination, viewport, side, objective, clock,
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
-                car != null, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash);
+                car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash);
         }
 
         private Vector3? MissionLocation()
         {
+            if (DestinoDaLancha is Vector3 cais)
+                return cais;
             if (harborJob)
                 return state == RunState.Escape ? HarborBlockout.Safehouse : HarborBlockout.Cargo;
             if (!session.Online && jobs.InProgress)
@@ -4684,6 +4707,9 @@ namespace CostaLivre
         private string InteractionPrompt(Vector3 target)
         {
             string use = CostaTouch.Available ? L("Use", "Usar") : gamepad ? padBindings.Badge(3) : bindings.Name(3);
+            string lancha = AvisoDaLancha(use, player.transform.position);
+            if (lancha.Length > 0)
+                return lancha;
             if (PodeAbrirInicioDoPorto())
                 return L($"{use} Begin Dock Shift", $"{use} Iniciar Turno do Cais");
             string entrega = PromptEntregaOrla(use, player.transform.position);

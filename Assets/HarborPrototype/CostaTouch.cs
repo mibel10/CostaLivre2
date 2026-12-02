@@ -112,7 +112,7 @@ namespace CostaLivre
             Move = Look = stickOffset = Vector2.zero;
         }
 
-        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false)
+        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false)
         {
             var screen = Touchscreen.current;
             if (!Available || !gameplay || screen == null)
@@ -144,7 +144,7 @@ namespace CostaLivre
                 {
                     for (int i = sizes.Length - 1; i >= 0; i--)
                     {
-                        if (fingers[i] < 0 && Visible(i, driving, retry, nitro, hop) && Bounds(i).Contains(p))
+                        if (fingers[i] < 0 && Visible(i, driving, retry, nitro, hop, navegando) && Bounds(i).Contains(p))
                         {
                             button = i;
                             fingers[i] = id;
@@ -155,7 +155,7 @@ namespace CostaLivre
                     if (button < 0 && lookFinger < 0 && p.x > Screen.width * .33f && !retry)
                         lookFinger = id;
                 }
-                if (button >= 0 && Visible(button, driving, retry, nitro, hop))
+                if (button >= 0 && Visible(button, driving, retry, nitro, hop, navegando))
                 {
                     down[button] = true;
                     if (button == (int)Control.Move)
@@ -181,11 +181,13 @@ namespace CostaLivre
                 lookFinger = -1;
         }
 
-        private static bool Visible(int index, bool driving, bool retry, bool nitro = true, bool hop = true)
+        private static bool Visible(int index, bool driving, bool retry, bool nitro = true, bool hop = true, bool navegando = false)
         {
             Control control = (Control)index;
             if (retry)
                 return control == Control.Retry || control == Control.Menu;
+            if (navegando)
+                return control is Control.Move or Control.Jump or Control.Use or Control.Map or Control.Bag or Control.Menu;
             if (control == Control.Retry)
                 return false;
             if (!driving)
@@ -210,13 +212,13 @@ namespace CostaLivre
         internal static Vector2 ScreenPoint(Vector2 p) => new(p.x, Screen.height - p.y);
         private static string Title(int i) => L(English[i], PortugueseNames[i]);
 
-        internal void Draw(bool driving, bool retry, bool nitro = false, bool hop = false)
+        internal void Draw(bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false)
         {
             if (Event.current.type != EventType.Repaint)
                 return;
             FitLayout();
             for (int i = 0; i < sizes.Length; i++)
-                if (Visible(i, driving, retry, nitro, hop))
+                if (Visible(i, driving, retry, nitro, hop, navegando))
                     DrawButton(i, down[i], driving, false);
         }
 

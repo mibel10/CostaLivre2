@@ -1,0 +1,138 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using static CostaLivre.CostaText;
+using TouchControl = CostaLivre.CostaTouch.Control;
+
+namespace CostaLivre
+{
+    public sealed partial class HarborRun
+    {
+        private CostaArquipelago.Barco barcoSolo = new();
+        private Transform modeloDaLancha;
+        private float proximoComandoBarco;
+        private CostaArquipelago.Barco Lancha => session?.Online == true ? session.BarcoDaSessao : barcoSolo;
+        private int MeuAssento => session?.Online == true ? session.Local.id : 1;
+        private bool EstouNaLancha => Lancha?.ABordo(MeuAssento) == true;
+
+        private void MostrarLancha(bool direto = false)
+        {
+            var lancha = Lancha;
+            if (lancha == null || modeloDaLancha == null)
+                return;
+            float blend = direto || session?.Online != true ||
+                (modeloDaLancha.position - lancha.pos).sqrMagnitude > 50f ? 1f :
+                1f - Mathf.Exp(-18f * Time.unscaledDeltaTime);
+            modeloDaLancha.position = Vector3.Lerp(modeloDaLancha.position, lancha.pos, blend);
+            modeloDaLancha.rotation = Quaternion.Slerp(modeloDaLancha.rotation, Quaternion.Euler(0, lancha.rumo, 0), blend);
+        }
+
+        private Vector3? DestinoDaLancha => EstouNaLancha
+            ? Lancha.destinoIlha ? CostaArquipelago.Atracadouro : CostaArquipelago.Porto
+            : null;
+
+        private string AvisoDaLancha(string usar, Vector3 pos)
+        {
+            var barco = Lancha;
+            if (barco == null || secondPlayer != null || session?.UsesChaosRounds == true)
+                return "";
+            if (barco.ABordo(MeuAssento))
+                return CostaArquipelago.Atracado(barco, out _)
+                    ? L($"{usar} Disembark", $"{usar} Desembarcar")
+                    : barco.piloto == MeuAssento ? L("Slow down at the dock to moor", "Reduza junto ao cais para atracar")
+                    : L("Passenger · Wait for the boat to dock", "Passageiro · Aguarde a atracação");
+            Vector3 cais = CostaArquipelago.CaisMaisProximo(pos);
+            if (car != null || !CostaArquipelago.Terra(pos) || Mathf.Abs(pos.y - cais.y) > .8f ||
+                !CostaJobs.Near(pos, cais, 2.45f))
+                return "";
+            if (barco.piloto == 0)
+                return L($"{usar} Board the launch", $"{usar} Embarcar na lancha");
+            return barco.passageiro == 0 && CostaArquipelago.Atracado(barco, out Vector3 amarra) && amarra == cais
+                ? L($"{usar} Board as passenger", $"{usar} Embarcar como passageiro")
+                : L("Launch in use", "Lancha em uso");
+        }
+
+        private bool UsarLancha()
+        {
+            if (secondPlayer != null || car != null || vehicleMotion.Active || session.UsesChaosRounds)
+                return false;
+            var barco = Lancha;
+            if (barco == null)
+                return false;
+            if (barco.ABordo(MeuAssento))
+            {
+                if (!CostaArquipelago.Atracado(barco, out Vector3 cais))
+                    return true;
+                if (session.Online)
+                    session.Request("barco_usar");
+                else
+                {
+                    CostaArquipelago.Liberar(barco, MeuAssento);
+                    MoverAoCais(cais);
+                }
+                return true;
+            }
+            Vector3 pe = player.transform.position;
+            Vector3 entrada = CostaArquipelago.CaisMaisProximo(pe);
+            if (!grounded || !CostaArquipelago.Terra(pe) || Mathf.Abs(pe.y - entrada.y) > .8f ||
+                !CostaJobs.Near(pe, entrada, 2.45f))
+                return false;
+            if (session.Online)
+                session.Request("barco_usar");
+            else if (CostaArquipelago.Embarcar(barco, MeuAssento, pe))
+            {
+                player.enabled = false;
+                player.transform.position = barco.Assento(MeuAssento);
+                arsenal.SetVisible(false);
+            }
+            return true;
+        }
+
+        private void MoverAoCais(Vector3 cais)
+        {
+            player.enabled = false;
+            player.transform.position = cais;
+            grounded = true;
+            verticalSpeed = -2.3f;
+            ResetFootMotion();
+            ApplyVehiclePresentation();
+        }
+
+        private void AtualizarNavegacao()
+        {
+            var barco = Lancha;
+            int id = MeuAssento;
+            if (barco.piloto == id)
+            {
+                Vector2 comando = MovementInput();
+                if (Gamepad.current != null && move.activeControl?.device is not Keyboard && !touch.Down(TouchControl.Move))
+                {
+                    float manete = accelerate.ReadValue<float>() - reverse.ReadValue<float>();
+                    if (Mathf.Abs(manete) > .03f)
+                        comando.y = manete;
+                }
+                if (Held(jump, TouchControl.Jump))
+                    comando.y = 0f;
+                if (!session.Online)
+                    CostaArquipelago.Navegar(barco, comando.y, comando.x, Mathf.Min(Time.deltaTime, .1f));
+                else if (Time.unscaledTime >= proximoComandoBarco)
+                {
+                    proximoComandoBarco = Time.unscaledTime + .07f;
+                    session.PilotarBarco(comando);
+                }
+            }
+            MostrarLancha();
+            player.enabled = false;
+            player.transform.position = barco.Assento(id);
+            playerModel.rotation = Quaternion.Euler(0, barco.rumo, 0);
+            playerBody.Animate(HarborCharacter.Motion.Idle);
+            arsenal.SetVisible(false);
+            Vector3 foco = modeloDaLancha.position + Vector3.up * 1.1f;
+            Vector3 alvo = foco - modeloDaLancha.forward * 6.8f + Vector3.up * 2.5f;
+            float passo = 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime);
+            followCamera.transform.position = Vector3.Lerp(followCamera.transform.position, alvo, passo);
+            followCamera.transform.rotation = Quaternion.Slerp(followCamera.transform.rotation,
+                Quaternion.LookRotation(foco - alvo), passo);
+            yaw = barco.rumo;
+        }
+    }
+}

@@ -73,7 +73,12 @@ namespace CostaLivre
             return position.z >= HighwayStart ? Districts.Length : Districts.Length + 1;
         }
 
-        internal static string RegionName(Vector3 position) => RegionName(RegionAt(position));
+        internal static string RegionName(Vector3 position)
+        {
+            Vector2 plano = new(position.x, position.z);
+            return CostaArquipelago.Ilha.Contains(plano) || CostaArquipelago.Passarela.Contains(plano)
+                ? CostaText.L("HERON ISLAND", "ILHA DAS GARÇAS") : RegionName(RegionAt(position));
+        }
 
         internal static string RegionName(int region) => region < Districts.Length ? Districts[region].Name :
             region == Districts.Length ? CostaText.L("COASTAL HIGHWAY", "RODOVIA COSTEIRA") : "SANTA LUZ";
@@ -168,7 +173,8 @@ namespace CostaLivre
             Barrier(new(-152, 1.15f, 52), new(0.5f, 2.3f, 232));
             Edge(-152, HighwayX - HighwayWidth / 2, HighwayStart);
             Edge(HighwayX + HighwayWidth / 2, 78, HighwayStart);
-            Barrier(new(78, 1.15f, 95), new(0.5f, 2.3f, 146));
+            BordaDaMarina(22f, CostaArquipelago.SulDaMarina);
+            BordaDaMarina(CostaArquipelago.NorteDaMarina, 168f);
             Barrier(new(-63.5f, 1.15f, -64), new(177, 2.3f, 0.5f));
             Barrier(new(25, 1.15f, -43), new(0.5f, 2.3f, 42));
             Barrier(new(51.5f, 1.15f, 22), new(53, 2.3f, 0.5f));
@@ -574,6 +580,9 @@ namespace CostaLivre
             art.Box("City ground", new Vector3(x, -0.25f, z), new Vector3(width, 0.50f, depth),
                 new Color(0.24f, 0.25f, 0.27f), true, "Asphalt", new Vector2(width / 2.3f, depth / 2.3f));
         }
+
+        private void BordaDaMarina(float inicio, float fim) =>
+            Barrier(new Vector3(78f, 1.15f, (inicio + fim) * .5f), new Vector3(.5f, 2.3f, fim - inicio));
 
         private void BuildWorkshop()
         {

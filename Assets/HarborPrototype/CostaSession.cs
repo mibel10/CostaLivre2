@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 28;
+        internal const int Protocol = 29;
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
@@ -154,6 +154,7 @@ namespace CostaLivre
             public bool hasWorldHour;
             public float worldHour;
             public int temporalDaOrla;
+            public CostaArquipelago.Barco barco;
             public string name;
             public string password;
             public string chatText;
@@ -210,6 +211,7 @@ namespace CostaLivre
             public bool hasWorldHour = true;
             public float worldHour;
             public int temporalDaOrla;
+            public CostaArquipelago.Barco barco;
             public int hostId;
             public int humans, policeCount;
             public RosterEntry[] roster;
@@ -945,6 +947,7 @@ namespace CostaLivre
                 GolpeAtual = frame.golpe;
                 EntregaNaOrla = frame.entregaOrla is { id: > 0 } ? frame.entregaOrla : null;
                 TemporalDaOrla = Mathf.Clamp(frame.temporalDaOrla, 0, 32) / 32f;
+                BarcoDaSessao = frame.barco;
                 LevandoCaixa = frame.caixaFesta;
                 Evidence = frame.evidence;
                 CrewTask = frame.crew?.role > 0 ? frame.crew : null;
@@ -1071,7 +1074,8 @@ namespace CostaLivre
         private bool InvalidStateFrame(Frame frame)
         {
             if (frame == null || frame.type != "state" || frame.protocol != Protocol || frame.players == null
-                || frame.players.Length > MaxPlayers + 1 || !ValidVehicleSlice(frame) || frame.roster?.Length != frame.humans)
+                || frame.players.Length > MaxPlayers + 1 || !ValidVehicleSlice(frame) || frame.roster?.Length != frame.humans ||
+                !ValidarBarco(frame.barco))
                 return true;
             for (int i = 0; i < frame.players.Length; i++)
             {
@@ -1164,7 +1168,10 @@ namespace CostaLivre
                     LeaveFootball(peer, now);
                     LeaveChaosRound(peer, now);
                     if (peer.Ready)
+                    {
                         WithdrawParkourRace(peer);
+                        RetirarDoBarco(peer, CostaArquipelago.CaisMaisProximo(barcoHost.pos));
+                    }
                     LargarEntregaOrla(peer);
                     ReleaseVehicle(peer);
                     if (interiors != null && peer.Ready && peer.Pose.lift >= 0)
@@ -1281,6 +1288,7 @@ namespace CostaLivre
                 Rebalance();
             TickFootball(now, elapsed);
             TickParkourRaces(now);
+            AtualizarBarco(now, delta);
             TickChaos(now, delta);
             if (hostedPublicRoom)
             {
@@ -1440,6 +1448,7 @@ namespace CostaLivre
             IndexEntities();
             world.worldHour = WorldHour;
             world.temporalDaOrla = Mathf.RoundToInt(32f * temporalDaOrlaHost);
+            world.barco = barcoHost;
             world.hostId = identity;
             world.interiors = interiors?.States;
             world.dispatch = dispatch;
@@ -1534,6 +1543,8 @@ namespace CostaLivre
                 peer.Snapshot.pong = msg.index;
                 return;
             }
+            if (ProcessarBarco(peer, msg, now))
+                return;
             if (!HostUsesChaosRounds && (HandleFootball(peer, msg, now) || peer.Football != null))
                 return;
             if (HandleParkourRace(peer, msg, now) || HandleChaos(peer, msg, now))
@@ -2433,6 +2444,7 @@ namespace CostaLivre
             if (victim.Pose.health <= 0)
             {
                 WithdrawParkourRace(victim);
+                RetirarDoBarco(victim);
                 victim.Pose.wantedLevel = 0;
                 victim.Pose.carryingLoot = false;
                 victim.Pose.health = 100;
@@ -2619,6 +2631,7 @@ namespace CostaLivre
             if (officer.Wire != null)
                 officer.Evidence += target.Bag.Count;
             target.Bag.Clear();
+            RetirarDoBarco(target);
             target.Pose.seat = target.Pose.lift = -1;
             target.Pose.wantedLevel = 0;
             target.Pose.arrestThreat = 0;
@@ -2638,6 +2651,7 @@ namespace CostaLivre
         private void SetRole(Peer peer, bool police)
         {
             ReleaseVehicle(peer);
+            RetirarDoBarco(peer);
             peer.Pose.police = police;
             if (police)
                 peer.Pose.squad = 0;
@@ -2750,7 +2764,8 @@ namespace CostaLivre
 
         private static bool ValidPoint(Vector3 point) => Finite(point.x) && Finite(point.y) && Finite(point.z)
             && point.y >= -0.9f && point.y <= 38
-            && (point.x >= -153 && point.x <= 79 && point.z >= -65 && point.z <= 169 || CostaCity.OnRegionalLand(point));
+            && (point.x >= -153 && point.x <= 79 && point.z >= -65 && point.z <= 169 ||
+                CostaCity.OnRegionalLand(point) || CostaArquipelago.Terra(point));
 
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
@@ -2934,6 +2949,7 @@ namespace CostaLivre
             ResetCargoEvent();
             LimparAtividadesDaSala();
             LimparEntregaOrla();
+            ResetTravessia();
             TemporalDaOrla = temporalDaOrlaHost = 0f;
             destinoRetomada = null;
             suspendeuConectado = retomandoConexao = false;

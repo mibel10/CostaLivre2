@@ -1,0 +1,61 @@
+using UnityEngine;
+
+namespace CostaLivre
+{
+    internal static class CostaTvSettings
+    {
+        private const string Escala = "CostaTvHud";
+        private const string Legenda = "CostaTvLegenda";
+        private const string Margem = "CostaTvMargem";
+        private const string Acoes = "CostaTvAcoes";
+
+        internal static int Hud { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt(Escala, 0), 0, 3);
+        internal static int Legendas { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt(Legenda, 0), 0, 3);
+        internal static int AreaSegura { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt(Margem, 0), 0, 4);
+        private static int acoes = PlayerPrefs.GetInt(Acoes, 6) & 7;
+
+        internal static float EscalaHud => 1f + Hud * .10f;
+        internal static float EscalaLegendas => 1f + Legendas * .20f;
+        internal static bool AlternarMira => (acoes & 1) != 0;
+        internal static bool AlternarCorrida => (acoes & 2) != 0;
+        internal static bool AlternarAgachar => (acoes & 4) != 0;
+
+        internal static void MudarHud(int direction)
+        {
+            Hud = Mathf.Clamp(Hud + direction, 0, 3);
+            Salvar(Escala, Hud);
+        }
+
+        internal static void MudarLegendas(int direction)
+        {
+            Legendas = Mathf.Clamp(Legendas + direction, 0, 3);
+            Salvar(Legenda, Legendas);
+        }
+
+        internal static void MudarArea(int direction)
+        {
+            AreaSegura = Mathf.Clamp(AreaSegura + direction, 0, 4);
+            Salvar(Margem, AreaSegura);
+        }
+
+        internal static void MudarAcao(int bit)
+        {
+            acoes ^= bit;
+            Salvar(Acoes, acoes);
+        }
+
+        internal static Rect AplicarMargem(Rect safe)
+        {
+            float margem = AreaSegura * .015f;
+            float x = safe.width * margem;
+            float y = safe.height * margem;
+            return Rect.MinMaxRect(safe.xMin + x, safe.yMin + y, safe.xMax - x, safe.yMax - y);
+        }
+
+        private static void Salvar(string key, int value)
+        {
+            PlayerPrefs.SetInt(key, value);
+            PlayerPrefs.Save();
+        }
+    }
+}

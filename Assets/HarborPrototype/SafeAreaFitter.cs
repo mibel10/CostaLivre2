@@ -11,9 +11,11 @@ namespace CostaLivre
         internal float Height => area.height / Scale;
         internal Vector2 TopLeft => new(area.xMin, display.y - area.yMax);
 
-        internal static SafeAreaFitter Current => new(Screen.safeArea, Screen.width, Screen.height);
+        internal Rect Area => area;
+        internal static Rect AreaDaTela => CostaTvSettings.AplicarMargem(Screen.safeArea);
+        internal static SafeAreaFitter Current => new(AreaDaTela, Screen.width, Screen.height, CostaTvSettings.EscalaHud);
 
-        internal SafeAreaFitter(Rect safeArea, int width, int height)
+        internal SafeAreaFitter(Rect safeArea, int width, int height, float interfaceScale = 1f)
         {
             display = new Vector2(Mathf.Max(1, width), Mathf.Max(1, height));
             float left = Mathf.Clamp(safeArea.xMin, 0, display.x);
@@ -23,7 +25,9 @@ namespace CostaLivre
             area = right > left && top > bottom
                 ? Rect.MinMaxRect(left, bottom, right, top)
                 : new Rect(Vector2.zero, display);
-            Scale = Mathf.Max(.5f, Mathf.Min(1.5f, Mathf.Min(area.width / 840f, area.height / 520f)));
+            float baseScale = Mathf.Max(.5f, Mathf.Min(1.5f, Mathf.Min(area.width / 840f, area.height / 520f)));
+            float maxFit = Mathf.Min(area.width / 745f, area.height / (CostaTouch.Available ? 470f : 420f));
+            Scale = Mathf.Max(.35f, Mathf.Min(baseScale * interfaceScale, Mathf.Max(baseScale, maxFit)));
         }
 
         internal Vector2 ViewportPoint(float x, float y) =>

@@ -1133,6 +1133,8 @@ namespace CostaLivre
             harbor?.ReleaseMaterials();
         }
 
+        private bool aplicativoSuspenso;
+
         private void OnApplicationFocus(bool focused)
         {
             if (!bootReady)
@@ -1156,7 +1158,7 @@ namespace CostaLivre
                 if (pausedForFocus)
                     Time.timeScale = 0;
             }
-            else if (pausedForFocus)
+            else if (pausedForFocus && !aplicativoSuspenso && !ControlesInterrompidos)
             {
                 pausedForFocus = false;
                 if (!inMenu && overlay == FieldOverlay.None && minigames?.BlocksWorld != true && !deathScreen.BlocksGameplay)
@@ -1166,11 +1168,30 @@ namespace CostaLivre
 
         private void OnApplicationPause(bool paused)
         {
-            if (!paused || !bootReady || !Application.isMobilePlatform)
+            if (!bootReady || aplicativoSuspenso == paused)
                 return;
+            aplicativoSuspenso = paused;
+            session?.SuspenderConexao(paused);
+            cinematics?.SetFocused(!paused);
+            if (!paused)
+            {
+                if (pausedForFocus && Application.isFocused && !ControlesInterrompidos)
+                {
+                    pausedForFocus = false;
+                    if (!inMenu && overlay == FieldOverlay.None && minigames?.BlocksWorld != true && !deathScreen.BlocksGameplay)
+                        Time.timeScale = 1f;
+                }
+                return;
+            }
+
             haptics.Stop();
-            menu.FlushGraphics();
-            PauseForInterruption();
+            menu?.FlushGraphics();
+            ClearFootInput();
+            if (!PauseForInterruption() && session?.Online != true && !inMenu && overlay == FieldOverlay.None)
+            {
+                pausedForFocus = true;
+                Time.timeScale = 0f;
+            }
         }
 
         private void HandleHudDeviceChange(InputDevice device, InputDeviceChange change)
@@ -1183,7 +1204,8 @@ namespace CostaLivre
             padBindings.SetDevice(null);
             haptics.Stop();
             ClearFootInput();
-            PauseForInterruption();
+            if (secondPlayer == null)
+                PauseForInterruption();
         }
 
         private bool PauseForInterruption()
@@ -1284,7 +1306,7 @@ namespace CostaLivre
 
             if (!session.Online)
             {
-                if (session.Migrating)
+                if (session.Migrating || session.ReconectandoPorSuspensao)
                     return;
                 if (soloConnectionPending && !session.Connecting && !session.Hosting)
                 {
@@ -1645,8 +1667,8 @@ namespace CostaLivre
                 CostaUi.Update(false);
             if (blockingWorldLoad || worldLoadFailed)
                 return;
-            if (secondPlayer != null && (!CanSplitScreen || secondPad?.added != true || secondPad != Gamepad.all[1]))
-                StopSplitScreen();
+            if (aplicativoSuspenso || AtualizarControlesLocais())
+                return;
             UpdateSocialAndFeel();
             if (football?.Networked == false)
             {
@@ -2097,14 +2119,14 @@ namespace CostaLivre
 
                 // Drive-by free aim & shooting (Pistol = 0, SMG = 2)
                 bool canDriveBy = (arsenal.Slot == 0 || arsenal.Slot == 2) && arsenal.Owned(arsenal.Slot);
-                if (!canDriveBy && (Held(aim, TouchControl.Aim) || Pressed(shoot, TouchControl.Fire)))
+                if (!canDriveBy && (EntradaDeMira() || Pressed(shoot, TouchControl.Fire)))
                 {
                     if (arsenal.Owned(2)) EquipWeapon(2);
                     else if (arsenal.Owned(0)) EquipWeapon(0);
                     canDriveBy = (arsenal.Slot == 0 || arsenal.Slot == 2) && arsenal.Owned(arsenal.Slot);
                 }
-                bool driveByAiming = canDriveBy && !arsenal.Reloading && Held(aim, TouchControl.Aim)
-                    && (touch.Down(TouchControl.Aim) || Cursor.lockState == CursorLockMode.Locked || aim.activeControl?.device is Gamepad);
+                bool driveByAiming = canDriveBy && !arsenal.Reloading && EntradaDeMira()
+                    && (CostaTvSettings.AlternarMira || touch.Down(TouchControl.Aim) || Cursor.lockState == CursorLockMode.Locked || aim.activeControl?.device is Gamepad);
                 aimingPose = driveByAiming;
 
                 bool reversing = car.SignedSpeed < -.6f || reverseCameraBlend > .5f && car.SignedSpeed < .1f;
@@ -2170,8 +2192,8 @@ namespace CostaLivre
                 attackBufferedUntil = Time.unscaledTime + FootInputBuffer;
             }
 
-            bool aiming = !ParkourActive && !Sliding && arsenal.Armed && !arsenal.Reloading && rollClock <= 0 && Held(aim, TouchControl.Aim)
-                && (touch.Down(TouchControl.Aim) || Cursor.lockState == CursorLockMode.Locked || aim.activeControl?.device is Gamepad);
+            bool aiming = !ParkourActive && !Sliding && arsenal.Armed && !arsenal.Reloading && rollClock <= 0 && EntradaDeMira()
+                && (CostaTvSettings.AlternarMira || touch.Down(TouchControl.Aim) || Cursor.lockState == CursorLockMode.Locked || aim.activeControl?.device is Gamepad);
             aimingPose = aiming;
             UpdateThreaten(aiming);
             MovePlayer(aiming);
@@ -2950,6 +2972,8 @@ namespace CostaLivre
 
         private void EnterVehicle(CostaVehicle vehicle)
         {
+            LimparCobertura();
+            miraAlternada = false;
             soloParkourCity = -1;
             aimingPose = false;
             car = vehicle;
@@ -3168,16 +3192,23 @@ namespace CostaLivre
             Quaternion heading = Quaternion.Euler(0, yaw, 0);
             Vector3 direction = heading * new Vector3(input.x, 0, input.y);
 
-            if (!Sliding && Pressed(crouchKey, TouchControl.Crouch))
+            if (!Sliding)
             {
-                TryStartSlide(aiming);
-                crouchToggled = Sliding || !crouchToggled;
-                sprintToggled = false;
-            }
-            else if (!Sliding && Pressed(sprint, TouchControl.Sprint))
-            {
-                sprintToggled = !sprintToggled;
-                if (sprintToggled)
+                bool agachar = Pressed(crouchKey, TouchControl.Crouch);
+                bool correr = Pressed(sprint, TouchControl.Sprint);
+                if (agachar)
+                {
+                    TryStartSlide(aiming);
+                    crouchToggled = Sliding || !CostaTvSettings.AlternarAgachar || !crouchToggled;
+                    sprintToggled = false;
+                }
+                else if (!CostaTvSettings.AlternarAgachar)
+                    crouchToggled = Held(crouchKey, TouchControl.Crouch);
+                if (!agachar && correr && CostaTvSettings.AlternarCorrida)
+                    sprintToggled = !sprintToggled;
+                else if (!CostaTvSettings.AlternarCorrida)
+                    sprintToggled = Held(sprint, TouchControl.Sprint);
+                if (sprintToggled && correr && !agachar)
                     crouchToggled = false;
             }
 
@@ -3728,6 +3759,7 @@ namespace CostaLivre
             bool active = policeSystem.Update(player.transform.position, car, car?.Speed ?? 0f,
                 rollClock > 0, car == null && crouching, car == null ? espiada : Vector3.zero, ref wantedLevel, out bool arrested);
             arrestProgress = policeSystem.ArrestProgress;
+            cityMap.PoliceSearchCenter = active && !policeSystem.PlayerSpotted ? policeSystem.LastKnownPosition : null;
 
             if (policeSystem.DamageThisFrame > 0)
             {
@@ -4057,6 +4089,8 @@ namespace CostaLivre
         private void ClearFootInput()
         {
             jumpBufferedUntil = rollBufferedUntil = attackBufferedUntil = 0f;
+            miraAlternada = false;
+            LimparCobertura();
             CancelSlide();
         }
 
@@ -4090,6 +4124,12 @@ namespace CostaLivre
                 loadingScreen.Draw(loadingPhase, loadingProgress, worldLoadFailed, ReloadScene);
                 if (worldLoadFailed)
                     CostaUi.DrawPointer();
+                return;
+            }
+
+            if (ControlesInterrompidos)
+            {
+                MostrarReconexaoControles();
                 return;
             }
 

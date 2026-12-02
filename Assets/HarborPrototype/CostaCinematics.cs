@@ -255,10 +255,10 @@ namespace CostaLivre
             float exitBlend = skipElapsed >= 0f ? Mathf.Clamp01(skipElapsed / SkipBlendSeconds) :
                 Mathf.InverseLerp((float)clips[^1].start, (float)clips[^1].end, elapsed);
             float visibility = 1f - Mathf.SmoothStep(0f, 1f, exitBlend);
-            Rect safe = Screen.safeArea;
+            Rect safe = SafeAreaFitter.AreaDaTela;
             float scale = Mathf.Min(safe.width / 780f, safe.height / 520f);
             float top = Screen.height - safe.yMax;
-            float band = 47 * scale * visibility;
+            float band = 47 * scale * visibility * CostaTvSettings.EscalaLegendas;
             Color old = GUI.color;
             GUI.color = new Color(.025f, .038f, .044f, .86f * visibility);
             GUI.DrawTexture(new Rect(0, 0, Screen.width, top + band), Texture2D.whiteTexture);
@@ -267,7 +267,7 @@ namespace CostaLivre
             if (skipElapsed >= 0f || exitBlend > 0f)
                 return;
             caption ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = true, fontStyle = FontStyle.Bold };
-            caption.fontSize = Mathf.Max(14, Mathf.RoundToInt(scale * 20));
+            caption.fontSize = Mathf.Max(14, Mathf.RoundToInt(scale * 20 * CostaTvSettings.EscalaLegendas));
             if (!string.IsNullOrEmpty(subtitle))
                 GUI.Label(new Rect(safe.x + safe.width * .10f, Screen.height - safe.yMin - band * 1.36f,
                     safe.width * .80f, band * 1.14f), subtitle, caption);

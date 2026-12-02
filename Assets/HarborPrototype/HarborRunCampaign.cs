@@ -149,7 +149,8 @@ namespace CostaLivre
             }
             GUI.Label(new Rect(18, 51, 570, 25), $"{L("Mission", "Missão")} · {node.Title}   ·   {node.speaker}");
             campaignProse ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
-            GUI.Label(new Rect(18, 89, 555, 75), CostaCampaign.Dialogue(node, progress), campaignProse);
+            campaignProse.fontSize = Mathf.RoundToInt(16f * CostaTvSettings.EscalaLegendas);
+            GUI.Label(new Rect(18, 86, 555, 80), CostaCampaign.Dialogue(node, progress), campaignProse);
             if (campaignRunner != null && node.ending == 0)
                 GUI.Label(new Rect(18, 148, 570, 21), campaignRunner.Status);
             if (!session.Online && campaign.PodeIniciarPorto(progress))

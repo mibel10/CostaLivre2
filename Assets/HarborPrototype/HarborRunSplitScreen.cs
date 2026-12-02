@@ -13,7 +13,11 @@ namespace CostaLivre
         private HarborCharacter secondBody;
         private HarborArsenal secondArsenal;
         private Camera secondCamera;
-        private Gamepad secondPad;
+        private Gamepad secondPad, primeiroPad;
+        private bool esperandoControles;
+        private float escalaAntesDosControles;
+        private GUIStyle reconectarControlesStyle, reconectarBotao;
+        private bool ControlesInterrompidos => esperandoControles && secondPlayer != null;
         private Rect singleViewport;
         private float secondYaw, secondPitch, secondFall;
         private int secondHealth, secondCash;
@@ -32,13 +36,9 @@ namespace CostaLivre
             if (!CanSplitScreen)
                 return;
 
+            primeiroPad = Gamepad.all[0];
             secondPad = Gamepad.all[1];
-            CostaUi.PreferredPad = Gamepad.all[0];
-            var devices = new List<InputDevice> { Gamepad.all[0] };
-            if (Keyboard.current != null) devices.Add(Keyboard.current);
-            if (Mouse.current != null) devices.Add(Mouse.current);
-            if (Touchscreen.current != null) devices.Add(Touchscreen.current);
-            controls.devices = new ReadOnlyArray<InputDevice>(devices.ToArray());
+            LimitarControlesLocais();
 
             var runner = new GameObject("Jogador 2") { layer = LayerMask.NameToLayer("Ignore Raycast") };
             runner.transform.SetParent(transform, false);
@@ -76,6 +76,7 @@ namespace CostaLivre
             if (secondPlayer == null)
                 return;
 
+            RestaurarRelogioLocal();
             if (followCamera != null)
                 followCamera.rect = singleViewport;
             if (controls != null)
@@ -90,8 +91,107 @@ namespace CostaLivre
             }
             secondPlayer = null;
             secondCamera = null;
-            secondPad = null;
+            primeiroPad = secondPad = null;
             CostaUi.PreferredPad = null;
+        }
+
+        private static bool ControleConectado(Gamepad pad) => pad != null && pad.added && pad.enabled;
+
+        private void LimitarControlesLocais()
+        {
+            CostaUi.PreferredPad = primeiroPad;
+            var devices = new List<InputDevice>(4);
+            if (ControleConectado(primeiroPad)) devices.Add(primeiroPad);
+            if (Keyboard.current != null) devices.Add(Keyboard.current);
+            if (Mouse.current != null) devices.Add(Mouse.current);
+            if (Touchscreen.current != null) devices.Add(Touchscreen.current);
+            controls.devices = new ReadOnlyArray<InputDevice>(devices.ToArray());
+        }
+
+        private void RestaurarRelogioLocal()
+        {
+            if (!esperandoControles)
+                return;
+            esperandoControles = false;
+            if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !aplicativoSuspenso)
+                Time.timeScale = escalaAntesDosControles;
+        }
+
+        private bool AtualizarControlesLocais()
+        {
+            if (secondPlayer == null)
+                return false;
+            if (session.Online || football != null)
+            {
+                StopSplitScreen();
+                return false;
+            }
+            if (ControleConectado(primeiroPad) && ControleConectado(secondPad))
+            {
+                if (esperandoControles)
+                {
+                    LimitarControlesLocais();
+                    if (pausedForFocus && Application.isFocused && !aplicativoSuspenso && !inMenu && overlay == FieldOverlay.None)
+                    {
+                        pausedForFocus = false;
+                        escalaAntesDosControles = Mathf.Max(escalaAntesDosControles, 1f);
+                    }
+                    RestaurarRelogioLocal();
+                    ClearFootInput();
+                    if (!inMenu && overlay == FieldOverlay.None && Application.isFocused)
+                        SetCursor(true);
+                }
+                return false;
+            }
+
+            if (!esperandoControles)
+            {
+                esperandoControles = true;
+                escalaAntesDosControles = Time.timeScale;
+                Time.timeScale = 0f;
+                haptics.Stop();
+                SetCursor(false);
+                LimitarControlesLocais();
+            }
+
+            CostaUi.Update(false);
+            foreach (Gamepad pad in Gamepad.all)
+            {
+                if (!ControleConectado(pad) || !pad.buttonSouth.wasPressedThisFrame ||
+                    ControleConectado(primeiroPad) && pad == primeiroPad || ControleConectado(secondPad) && pad == secondPad)
+                    continue;
+                if (!ControleConectado(primeiroPad)) primeiroPad = pad;
+                else secondPad = pad;
+                break;
+            }
+            return true;
+        }
+
+        private void MostrarReconexaoControles()
+        {
+            SafeAreaFitter safe = SafeAreaFitter.Current;
+            Rect area = safe.Area;
+            float w = Mathf.Min(area.width - 24f, 470f * safe.Scale);
+            float y = Screen.height - area.center.y - 60f * safe.Scale;
+            Rect panel = new(area.center.x - w * .5f, y, w, 120f * safe.Scale);
+            Color previous = GUI.color;
+            GUI.color = new Color(.035f, .06f, .08f, .96f);
+            GUI.DrawTexture(panel, Texture2D.whiteTexture);
+            GUI.color = previous;
+            reconectarControlesStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = true, fontStyle = FontStyle.Bold };
+            reconectarControlesStyle.fontSize = Mathf.RoundToInt(17f * safe.Scale);
+            reconectarBotao ??= new GUIStyle(GUI.skin.button);
+            reconectarBotao.fontSize = Mathf.RoundToInt(15f * safe.Scale);
+            string slot = ControleConectado(primeiroPad) ? "2" : "1";
+            GUI.Label(new Rect(panel.x + 12f, y + 8f * safe.Scale, w - 24f, 51f * safe.Scale),
+                L($"Player {slot} · Connect a controller and press A", $"Jogador {slot} · Conecte um controle e aperte A"), reconectarControlesStyle);
+            if (CostaUi.Button(new Rect(area.center.x - w * .25f, y + 65f * safe.Scale, w * .5f, 36f * safe.Scale),
+                    L("End split screen", "Encerrar 2P"), reconectarBotao))
+            {
+                StopSplitScreen();
+                if (!inMenu && overlay == FieldOverlay.None)
+                    ShowMenu(pause: true);
+            }
         }
 
         private void UpdateSplitScreen()
@@ -173,7 +273,8 @@ namespace CostaLivre
         {
             if (Event.current.type != EventType.Repaint)
                 return;
-            splitLabel ??= new GUIStyle(GUI.skin.label) { fontSize = 15, fontStyle = FontStyle.Bold };
+            splitLabel ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold };
+            splitLabel.fontSize = Mathf.RoundToInt(15f * SafeAreaFitter.Current.Scale);
             DrawSplitPlayer(0f, "P1", encounter.Health, arsenal, CurrentCash);
             DrawSplitPlayer(Screen.height * .5f, "P2", secondHealth, secondArsenal, secondCash);
         }
@@ -181,7 +282,9 @@ namespace CostaLivre
         private void DrawSplitPlayer(float top, string name, int health, HarborArsenal weapon, int cash)
         {
             string weaponName = weapon.Armed && weapon.Slot >= 0 ? HarborArsenal.WeaponNames[weapon.Slot] : L("Unarmed", "Desarmado");
-            GUI.Label(new Rect(16, top + 13, 395, 27), $"{name}   ♥ {health}   {weaponName}   $ {cash:N0}", splitLabel);
+            SafeAreaFitter safe = SafeAreaFitter.Current;
+            GUI.Label(new Rect(safe.TopLeft.x + 16f * safe.Scale, top + safe.TopLeft.y + 13f * safe.Scale,
+                395f * safe.Scale, 27f * safe.Scale), $"{name}   ♥ {health}   {weaponName}   $ {cash:N0}", splitLabel);
             float x = Screen.width * .5f;
             float y = top + Screen.height * .25f;
             GUI.DrawTexture(new Rect(x - 6, y, 12, 1), Texture2D.whiteTexture);

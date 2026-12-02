@@ -8,7 +8,7 @@ namespace CostaLivre
     internal sealed class HarborMenu
     {
         private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements }
-        private enum SettingsPage { Controls, Graphics, Display, Language }
+        private enum SettingsPage { Controls, Graphics, Display, Language, Accessibility }
 
         private static readonly Color Paper = new(0.99f, 0.96f, 0.91f);
         private static readonly Color Grey = new(0.76f, 0.84f, 0.85f);
@@ -43,7 +43,7 @@ namespace CostaLivre
             {
                 get
                 {
-                    Rect safe = Screen.safeArea;
+                    Rect safe = SafeAreaFitter.AreaDaTela;
                     if (safe.width <= 0 || safe.height <= 0)
                         safe = new Rect(0, 0, Mathf.Max(1, Screen.width), Mathf.Max(1, Screen.height));
                     return new MenuFrame(safe);
@@ -480,12 +480,16 @@ namespace CostaLivre
                 settings = SettingsPage.Controls;
             if (MenuButton(new Rect(x + 115, tab, 105, 39), L("Graphics", "Gráficos"), settings == SettingsPage.Graphics))
                 settings = SettingsPage.Graphics;
-            if (MenuButton(new Rect(x + 225, tab, 142, 39), L("Display & sound", "Tela e som"), settings == SettingsPage.Display))
+            if (MenuButton(new Rect(x + 225, tab, 122, 39), L("Display & sound", "Tela e som"), settings == SettingsPage.Display))
                 settings = SettingsPage.Display;
-            if (MenuButton(new Rect(x + 372, tab, 98, 39), L("Language", "Idioma"), settings == SettingsPage.Language))
+            if (MenuButton(new Rect(x + 352, tab, 77, 39), L("Language", "Idioma"), settings == SettingsPage.Language))
                 settings = SettingsPage.Language;
 
-            if (CostaTouch.Available && MenuButton(new Rect(x + 475, tab, 113, 39), L("Touch layout", "Toque"), false))
+            if (MenuButton(new Rect(x + 434, tab, 153, 39), L("Accessibility", "Acessibilidade"), settings == SettingsPage.Accessibility))
+                settings = SettingsPage.Accessibility;
+
+            if (settings == SettingsPage.Controls && CostaTouch.Available &&
+                MenuButton(new Rect(x + 427, tab + 88, 160, 25), L("Touch layout", "Posição do toque"), false))
                 editTouch = true;
 
             if (settings == SettingsPage.Controls && MenuButton(new Rect(x + 326, tab + 51, 262, 25),
@@ -504,6 +508,9 @@ namespace CostaLivre
                 case SettingsPage.Display:
                     DrawDisplay(x, y);
                     break;
+                case SettingsPage.Accessibility:
+                    DrawAccessibility(x, y);
+                    break;
                 case SettingsPage.Language:
                     if (MenuButton(new Rect(x, y, 155, 38), "English", !Portuguese))
                         Language(false);
@@ -511,6 +518,42 @@ namespace CostaLivre
                         Language(true);
                     break;
             }
+        }
+
+        private void DrawAccessibility(float x, float y)
+        {
+            DrawTvStep(x, y, L("HUD size", "Tamanho do HUD"), $"{CostaTvSettings.EscalaHud:P0}",
+                CostaTvSettings.Hud, 3, CostaTvSettings.MudarHud);
+            DrawTvStep(x, y + 42, L("Subtitle size", "Tamanho das legendas"), $"{CostaTvSettings.EscalaLegendas:P0}",
+                CostaTvSettings.Legendas, 3, CostaTvSettings.MudarLegendas);
+            DrawTvStep(x, y + 84, L("TV safe area margin", "Margem da área segura da TV"), $"{CostaTvSettings.AreaSegura * 1.5f:0.#}%",
+                CostaTvSettings.AreaSegura, 4, CostaTvSettings.MudarArea);
+            DrawActionMode(x, y + 136, L("Aim", "Mira"), CostaTvSettings.AlternarMira, 1);
+            DrawActionMode(x, y + 178, L("Sprint", "Corrida"), CostaTvSettings.AlternarCorrida, 2);
+            DrawActionMode(x, y + 220, L("Crouch", "Agachar"), CostaTvSettings.AlternarAgachar, 4);
+        }
+
+        private void DrawTvStep(float x, float y, string name, string value, int index, int max, Action<int> change)
+        {
+            Text(new Rect(x, y, 270, 34), name, label, Paper);
+            bool enabled = GUI.enabled;
+            GUI.enabled = enabled && index > 0;
+            if (MenuButton(new Rect(x + 270, y, 58, 34), "−", false, true))
+                change(-1);
+            GUI.enabled = enabled;
+            Text(new Rect(x + 343, y, 65, 34), value, label, Paper);
+            GUI.enabled = enabled && index < max;
+            if (MenuButton(new Rect(x + 414, y, 58, 34), "+", false, true))
+                change(1);
+            GUI.enabled = enabled;
+        }
+
+        private void DrawActionMode(float x, float y, string name, bool alternate, int bit)
+        {
+            Text(new Rect(x, y, 245, 34), name, label, Paper);
+            string mode = alternate ? L("Toggle", "Alternar") : L("Hold", "Segurar");
+            if (MenuButton(new Rect(x + 270, y, 202, 34), mode, alternate))
+                CostaTvSettings.MudarAcao(bit);
         }
 
         private void DrawControls(float x, float y)

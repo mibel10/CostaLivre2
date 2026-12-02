@@ -1,0 +1,254 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using static CostaLivre.CostaText;
+
+namespace CostaLivre
+{
+    public sealed partial class HarborRun
+    {
+        private readonly CostaBanda bandaSolo = new();
+        private readonly CostaAderecosVivos aderecosVivos = new();
+        private readonly AudioSource[] audioDosPalcos = new AudioSource[3];
+        private readonly AudioClip[,] notasDaBanda = new AudioClip[3, 3];
+        private readonly int[] ultimasNotasDaBanda = new int[3];
+        private int sessaoDaBanda, palcoAberto, ultimoPulsoDaBanda = -1;
+        private int ultimoQuadroDaBanda = -1;
+        private CostaBanda.Vista bandaSoloVista, bandaVistaAnterior;
+        private float bandaVistaEm;
+
+        private CostaBanda.Vista BandaAtual
+        {
+            get
+            {
+                if (session.Online)
+                    return session.BandaRecebida;
+                if (ultimoQuadroDaBanda != Time.frameCount)
+                {
+                    ultimoQuadroDaBanda = Time.frameCount;
+                    bandaSoloVista = bandaSolo.Para(Time.unscaledTime);
+                }
+                return bandaSoloVista;
+            }
+        }
+
+        private void MontarPalcos()
+        {
+            for (int i = 0; i < CostaBanda.Locais.Length; i++)
+            {
+                Vector3 p = CostaBanda.Locais[i];
+                if (i > 0)
+                {
+                    harbor.Box("Piso do palco", p + new Vector3(0, .02f, 1.65f), new(4.9f, .04f, 3.1f), new(.24f,.19f,.14f), bake: false);
+                    var placa = harbor.Sign(CostaBanda.Local(i), p + new Vector3(0, 2.28f, 2.85f), .47f, HarborBlockout.Amber);
+                    if (placa != null)
+                        aderecosVivos.Adicionar(placa.gameObject, CostaAderecosVivos.Tipo.Placa);
+                }
+                var tecido = harbor.Box("Tecido do palco", p + new Vector3(1.7f, 1.39f, 2.52f), new(.52f, 1.3f, .08f),
+                    new(.19f,.58f,.54f), finish: HarborBlockout.Finish.Tecido, bake: false);
+                aderecosVivos.Adicionar(tecido, CostaAderecosVivos.Tipo.Tecido);
+                AudioSource fonte = new GameObject("Som do palco").AddComponent<AudioSource>();
+                fonte.transform.SetParent(transform, false);
+                fonte.transform.position = p + Vector3.up * .7f;
+                fonte.spatialBlend = .83f;
+                fonte.rolloffMode = AudioRolloffMode.Linear;
+                fonte.minDistance = 3f;
+                fonte.maxDistance = 24f;
+                audioDosPalcos[i] = fonte;
+            }
+        }
+
+        private bool PertoDoShow() => car == null && !session.UsesChaosRounds && CostaBanda.Perto(player.transform.position) > 0;
+
+        private bool UsarPalco()
+        {
+            if (!PertoDoShow())
+                return false;
+            AbrirBanda(CostaBanda.Perto(player.transform.position));
+            return true;
+        }
+
+        private void AbrirBanda(int palco)
+        {
+            palcoAberto = palco;
+            OpenOverlay(FieldOverlay.Banda);
+        }
+
+        private void AtualizarPalcos()
+        {
+            float agora = Time.unscaledTime;
+            if (!session.Online)
+            {
+                var solo = BandaAtual;
+                if (solo != null && CostaBanda.Perto(player.transform.position) != solo.local)
+                    bandaSolo.Sair(1);
+                bandaSolo.Atualizar(agora);
+            }
+            var banda = BandaAtual;
+            if (!ReferenceEquals(bandaVistaAnterior, banda))
+            {
+                bandaVistaAnterior = banda;
+                bandaVistaEm = agora;
+            }
+            if (banda == null)
+            {
+                sessaoDaBanda = 0;
+                return;
+            }
+            if (banda.id != sessaoDaBanda)
+            {
+                sessaoDaBanda = banda.id;
+                ultimoPulsoDaBanda = -1;
+                Array.Clear(ultimasNotasDaBanda, 0, ultimasNotasDaBanda.Length);
+            }
+            if ((followCamera.transform.position - CostaBanda.Locais[banda.local]).sqrMagnitude > 25f * 25f)
+                return;
+            AudioSource som = audioDosPalcos[banda.local];
+            float tempo = TempoDaBanda(banda);
+            if (banda.fase == CostaBanda.Fase.Tocando && tempo >= 0)
+            {
+                int pulso = Mathf.FloorToInt(tempo / CostaBanda.Intervalo);
+                if (pulso < CostaBanda.Batidas && pulso != ultimoPulsoDaBanda)
+                {
+                    ultimoPulsoDaBanda = pulso;
+                    som.PlayOneShot(NotaDePalco(0, 1), .17f);
+                }
+            }
+            for (int i = 0; i < CostaBanda.Instrumentos; i++)
+                if (banda.sequencias[i] != ultimasNotasDaBanda[i] && banda.notas[i] is >= 0 and < 3)
+                {
+                    ultimasNotasDaBanda[i] = banda.sequencias[i];
+                    som.PlayOneShot(NotaDePalco(i, banda.notas[i]), .66f);
+                }
+        }
+
+        private float TempoDaBanda(CostaBanda.Vista banda) => banda.tempo +
+            (session.Online && banda.fase == CostaBanda.Fase.Tocando ? Mathf.Min(.22f, Time.unscaledTime - bandaVistaEm) : 0f);
+
+        private AudioClip NotaDePalco(int instrumento, int nota)
+        {
+            if (notasDaBanda[instrumento, nota] != null)
+                return notasDaBanda[instrumento, nota];
+            const int hz = 22050;
+            float tom = (instrumento == 0 ? 105f : instrumento == 1 ? 110f : 277.18f) * Mathf.Pow(2f, nota * 2f / 12f);
+            var amostras = new float[instrumento == 0 ? 3308 : 6615];
+            for (int i = 0; i < amostras.Length; i++)
+            {
+                float t = i / (float)hz;
+                float fundamental = Mathf.Sin(t * tom * Mathf.PI * 2f);
+                float parcial = Mathf.Sin(t * tom * (instrumento == 0 ? 16f : 4f) * Mathf.PI);
+                amostras[i] = (fundamental * .67f + parcial * .19f) * Mathf.Min(1f, t * 340f) *
+                    Mathf.Exp(-t * (instrumento == 0 ? 31f : 15f)) * (1f - i / (float)amostras.Length);
+            }
+            AudioClip clip = AudioClip.Create($"Instrumento {instrumento + 1} · nota {nota + 1}", amostras.Length, 1, hz, false);
+            clip.SetData(amostras, 0);
+            notasDaBanda[instrumento, nota] = clip;
+            return clip;
+        }
+
+        private void LiberarNotasDaBanda()
+        {
+            foreach (AudioClip clip in notasDaBanda)
+                if (clip != null)
+                    Destroy(clip);
+        }
+
+        private void DesenharBanda()
+        {
+            var banda = BandaAtual;
+            int eu = session.Online ? session.Local.id : 1;
+            DrawServiceFrame(CostaBanda.Local(palcoAberto), 362);
+            if (banda != null && banda.local != palcoAberto)
+                GUI.Label(new Rect(22, 70, 566, 28), L("The band is playing at another venue.", "A banda está em outro palco."));
+            else if (banda?.fase == CostaBanda.Fase.Tocando)
+                DesenharRitmo(banda, eu);
+            else if (banda?.fase == CostaBanda.Fase.Resultado)
+                GUI.Label(new Rect(22, 64, 566, 28), L($"Band score · {banda.notasCertas}", $"Placar da banda · {banda.notasCertas}"));
+            else
+                DesenharInscricaoDaBanda(banda, eu);
+
+            if (palcoAberto == 0)
+                for (int i = 1; i < CostaBanda.Locais.Length; i++)
+                    if (CostaUi.Button(new Rect(22 + (i - 1) * 288, 304, 273, 35), L("Mark ", "Marcar ") + CostaBanda.Local(i), serviceButton))
+                    {
+                        cityMap.Marcar(CostaBanda.Locais[i]);
+                        CloseOverlay();
+                    }
+            EndServiceFrame();
+        }
+
+        private void DesenharInscricaoDaBanda(CostaBanda.Vista banda, int eu)
+        {
+            if (palcoAberto > 0 && !session.Online)
+            {
+                GUI.Label(new Rect(22, 70, 560, 28), L("Concerts require two musicians in one room.", "Shows exigem dois músicos na mesma sala."));
+                return;
+            }
+            bool enabled = GUI.enabled;
+            int presentes = 0;
+            for (int i = 0; i < CostaBanda.Instrumentos; i++)
+            {
+                int ocupante = banda?.musicos[i] ?? 0;
+                if (ocupante > 0) presentes++;
+                GUI.enabled = enabled && (ocupante == 0 || ocupante == eu);
+                string rotulo = CostaBanda.Instrumento(i) + (ocupante == eu ? " ✓" : ocupante > 0 ? " · " + L("Taken", "Ocupado") : "");
+                if (CostaUi.Button(new Rect(22 + i * 187, 77, 179, 46), rotulo, serviceButton))
+                {
+                    if (session.Online) session.Request("banda_inscrever", palcoAberto * 3 + i);
+                    else bandaSolo.Inscrever(eu, palcoAberto, i, Time.unscaledTime);
+                }
+            }
+            GUI.enabled = enabled && banda?.lider == eu && (palcoAberto == 0 || presentes >= 2);
+            if (CostaUi.Button(new Rect(22, 143, 270, 42), L("Begin performance", "Começar apresentação"), serviceButton) && banda != null)
+            {
+                if (session.Online) session.Request("banda_iniciar", banda.id);
+                else bandaSolo.Iniciar(eu, banda.id, Time.unscaledTime);
+            }
+            GUI.enabled = enabled;
+            if (banda != null && Array.IndexOf(banda.musicos, eu) >= 0 &&
+                CostaUi.Button(new Rect(309, 143, 274, 42), L("Leave band", "Sair da banda"), serviceButton))
+            {
+                if (session.Online) session.Request("banda_sair");
+                else bandaSolo.Sair(eu);
+            }
+        }
+
+        private void DesenharRitmo(CostaBanda.Vista banda, int eu)
+        {
+            int instrumento = Array.IndexOf(banda.musicos, eu);
+            float tempo = TempoDaBanda(banda);
+            if (tempo < -.28f)
+            {
+                GUI.Label(new Rect(22, 64, 568, 30), L($"Starting in {Mathf.CeilToInt(-tempo)}", $"Começa em {Mathf.CeilToInt(-tempo)}"));
+                return;
+            }
+            GUI.Label(new Rect(22, 63, 570, 32), L($"Band score · {banda.notasCertas}", $"Placar da banda · {banda.notasCertas}"));
+            if (instrumento < 0)
+                return;
+            int alvo = Mathf.Clamp(Mathf.RoundToInt(tempo / CostaBanda.Intervalo), 0, CostaBanda.Batidas - 1);
+            if (alvo <= banda.batidas[instrumento])
+                alvo++;
+            if (alvo >= CostaBanda.Batidas)
+                return;
+            int notaCorreta = CostaBanda.NotaDaBatida(instrumento, alvo);
+            float ate = alvo * CostaBanda.Intervalo - tempo;
+            string hora = Mathf.Abs(ate) <= .23f ? L("NOW", "AGORA") : L("Next beat", "Próxima batida");
+            GUI.Label(new Rect(22, 99, 568, 30), $"{CostaBanda.Instrumento(instrumento)} · {alvo + 1}/{CostaBanda.Batidas} · {hora}");
+            Color cor = GUI.color;
+            for (int i = 0; i < 3; i++)
+            {
+                GUI.color = i == notaCorreta ? (Mathf.Abs(ate) <= .23f ? HarborBlockout.Mint : HarborBlockout.Amber) : cor;
+                bool tocar = CostaUi.Button(new Rect(22 + i * 187, 151, 178, 62), $"{i + 1}", serviceButton, focusId: 0x6210001 + i);
+                var teclado = Keyboard.current;
+                if (Event.current.type == EventType.Repaint && teclado != null)
+                    tocar |= i == 0 ? teclado.digit1Key.wasPressedThisFrame : i == 1 ? teclado.digit2Key.wasPressedThisFrame : teclado.digit3Key.wasPressedThisFrame;
+                if (!tocar)
+                    continue;
+                if (session.Online) session.EnviarNota(banda.id, i);
+                else if (bandaSolo.Tocar(eu, banda.id, i, Time.unscaledTime))
+                    ultimoQuadroDaBanda = -1;
+            }
+            GUI.color = cor;
+        }
+    }
+}

@@ -13,7 +13,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
     {
-        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada }
+        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
         private sealed class Guard
@@ -474,7 +474,7 @@ namespace CostaLivre
             city = new CostaCity(harbor, transform);
             foreach (float part in city.Build())
                 yield return Mathf.Lerp(0.14f, 0.69f, part);
-            modeloDaLancha = CostaArquipelago.Construir(harbor, transform);
+            modeloDaLancha = CostaArquipelago.Construir(harbor, transform, aderecosVivos);
             caixaDoNaufragio = CostaNaufragio.Montar(harbor);
             clubeSolo.nome = Mathf.Clamp(PlayerPrefs.GetInt("CostaNomeDoClube", 0), 0, 3);
             clubeSolo.cor = Mathf.Clamp(PlayerPrefs.GetInt("CostaCorDoClube", 0), 0, 3);
@@ -482,6 +482,7 @@ namespace CostaLivre
             sedeDaOrla = new CostaSede(harbor, transform);
             MontarComercio();
             CostaInvestigacao.Montar(harbor, transform);
+            MontarPalcos();
             MontarBoteco();
             naufragioSolo = PlayerPrefs.GetInt("CostaNaufragioConcluido", 0) == 1
                 ? CostaNaufragio.Etapa.Concluida : CostaNaufragio.Etapa.Pedido;
@@ -1108,6 +1109,7 @@ namespace CostaLivre
         private void OnDestroy()
         {
             deathScreen.Release();
+            LiberarNotasDaBanda();
             football?.Release();
             if (inMenu || overlay != FieldOverlay.None || minigames?.BlocksWorld == true)
                 Time.timeScale = 1;
@@ -1732,6 +1734,8 @@ namespace CostaLivre
                 AnimarComercio();
                 AtualizarProvaLocal();
                 AtualizarTemporadaSolo();
+                AtualizarPalcos();
+                aderecosVivos.Atualizar(player.transform.position, followCamera.transform.position, session.TemporalDaOrla);
                 MostrarLancha();
                 bool mostrarCaixa = MissaoDaIlha == CostaNaufragio.Etapa.Busca;
                 if (caixaDoNaufragio.activeSelf != mostrarCaixa)
@@ -1979,6 +1983,8 @@ namespace CostaLivre
             if (interaction && UsarComercio())
                 return;
             if (interaction && UsarInvestigacao())
+                return;
+            if (interaction && UsarPalco())
                 return;
             if (interaction && arsenal.KnifeEquipped)
             {
@@ -4578,6 +4584,11 @@ namespace CostaLivre
                 DesenharTemporada();
                 return;
             }
+            if (overlay == FieldOverlay.Banda)
+            {
+                DesenharBanda();
+                return;
+            }
             if (overlay == FieldOverlay.Campaign)
             {
                 DrawCampaign();
@@ -4848,6 +4859,8 @@ namespace CostaLivre
                 return CostaSede.Perto(player.transform.position, CostaInvestigacao.Arquivo)
                     ? L($"{use} Waterfront archive", $"{use} Arquivo da Orla")
                     : L($"{use} Investigate", $"{use} Investigar");
+            if (PertoDoShow())
+                return $"{use} {CostaBanda.Local(CostaBanda.Perto(player.transform.position))}";
             string lancha = AvisoDaLancha(use, player.transform.position);
             if (lancha.Length > 0)
                 return lancha;

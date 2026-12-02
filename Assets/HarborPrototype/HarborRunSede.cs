@@ -58,7 +58,7 @@ namespace CostaLivre
 
         private void DesenharSede()
         {
-            DrawServiceFrame(CostaSede.Nome(ClubeAtual.nome), 386);
+            DrawServiceFrame(CostaSede.Nome(ClubeAtual.nome), 430);
             GUI.Label(new Rect(22, 60, 570, 24), L("Today's plan · ", "Programação · ") + CostaSede.Agenda(ClubeAtual.agenda));
             bool habilitado = GUI.enabled;
             GUI.enabled = habilitado && (!session.Online || session.AdministraClube);
@@ -113,6 +113,9 @@ namespace CostaLivre
                 cityMap.MarcarBoteco();
                 CloseOverlay();
             }
+            if (overlay == FieldOverlay.Sede &&
+                CostaUi.Button(new Rect(22, 381, 564, 34), L("Band rehearsal and concerts", "Ensaio e shows"), serviceButton))
+                AbrirBanda(0);
             EndServiceFrame();
         }
 

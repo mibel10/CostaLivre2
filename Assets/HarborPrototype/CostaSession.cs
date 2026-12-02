@@ -167,6 +167,7 @@ namespace CostaLivre
             public float worldHour;
             public int temporalDaOrla;
             public CostaInvestigacao.Noticia[] noticias;
+            public CostaBanda.Vista banda;
             public CostaArquipelago.Barco barco;
             public CostaSede.Configuracao clube;
             public CostaLigaDaOrla.Tabela liga;
@@ -235,6 +236,7 @@ namespace CostaLivre
             public float worldHour;
             public int temporalDaOrla;
             public CostaInvestigacao.Noticia[] noticias;
+            public CostaBanda.Vista banda;
             public CostaArquipelago.Barco barco;
             public CostaSede.Configuracao clube;
             public CostaLigaDaOrla.Tabela liga;
@@ -991,6 +993,7 @@ namespace CostaLivre
                 ComercioRecebido = frame.comercio;
                 CadernoRecebido = frame.investigacao;
                 NoticiasRecebidas = frame.noticias;
+                BandaRecebida = CostaBanda.Valida(frame.banda) && Finite(frame.banda.tempo) ? frame.banda : null;
                 EstiloGaragem = Mathf.Clamp(frame.estiloGaragem, 0, 3);
                 JogoDoBairro = frame.mesaBairro is { id: > 0, lado: >= 0 and <= 1 } ? frame.mesaBairro : null;
                 NaufragioRecebido = (CostaNaufragio.Etapa)Mathf.Clamp(frame.naufragio, 0, 3);
@@ -1343,6 +1346,7 @@ namespace CostaLivre
             TickParkourRaces(now);
             AtualizarBarco(now, delta);
             AtualizarProvas(now);
+            AtualizarBandaHost(now);
             AtualizarMergulho(now, delta);
             AtualizarMesas(now, delta);
             TickChaos(now, delta);
@@ -1505,6 +1509,7 @@ namespace CostaLivre
             world.worldHour = WorldHour;
             world.temporalDaOrla = Mathf.RoundToInt(32f * temporalDaOrlaHost);
             world.noticias = noticiasDaSala.ToArray();
+            world.banda = bandaHost.Para(now);
             world.barco = barcoHost;
             world.clube = clubeHost;
             world.liga = ligaHost.Vista;
@@ -1611,6 +1616,8 @@ namespace CostaLivre
                 return;
             }
             if (ComandoDeProva(peer, msg, now))
+                return;
+            if (ComandoDeBanda(peer, msg, now))
                 return;
             if (ProcessarBarco(peer, msg, now))
                 return;
@@ -3060,6 +3067,8 @@ namespace CostaLivre
             ProvaRecebida = null;
             temporadaHost = new CostaTemporada();
             TemporadaRecebida = null;
+            BandaRecebida = null;
+            bandaHost = new CostaBanda();
             System.Array.Clear(mesasDoBairro, 0, mesasDoBairro.Length);
             JogoDoBairro = null;
             idDaMesa = 0;

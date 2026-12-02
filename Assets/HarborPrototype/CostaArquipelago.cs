@@ -101,7 +101,7 @@ namespace CostaLivre
         internal static bool PosicaoValida(Vector3 pos) => pos.x >= AguaNavegavel.xMin && pos.x <= AguaNavegavel.xMax &&
             pos.z >= AguaNavegavel.yMin && pos.z <= AguaNavegavel.yMax && Mathf.Abs(pos.y - AmarraDaMarina.y) < .1f;
 
-        internal static Transform Construir(HarborBlockout arte, Transform pai)
+        internal static Transform Construir(HarborBlockout arte, Transform pai, CostaAderecosVivos aderecos)
         {
             Color areia = new(.77f, .70f, .52f), madeira = new(.47f, .33f, .23f);
             Color pedra = new(.49f, .49f, .42f), telha = new(.55f, .23f, .17f);
@@ -129,10 +129,12 @@ namespace CostaLivre
             for (int i = 1; i <= 3; i++)
             {
                 Vector3 ponto = Vector3.Lerp(AmarraDaMarina, AmarraDaIlha, i * .25f);
-                arte.Box("Boia vermelha", ponto + new Vector3(0, .14f, -3f), new Vector3(.38f, .57f, .38f),
+                var vermelha = arte.Box("Boia vermelha", ponto + new Vector3(0, .14f, -3f), new Vector3(.38f, .57f, .38f),
                     new Color(.83f, .29f, .18f), bake: false);
-                arte.Box("Boia verde", ponto + new Vector3(0, .14f, 3f), new Vector3(.38f, .57f, .38f),
+                var verde = arte.Box("Boia verde", ponto + new Vector3(0, .14f, 3f), new Vector3(.38f, .57f, .38f),
                     new Color(.28f, .67f, .42f), bake: false);
+                aderecos.Adicionar(vermelha, CostaAderecosVivos.Tipo.Boia);
+                aderecos.Adicionar(verde, CostaAderecosVivos.Tipo.Boia);
             }
             for (int i = 0; i < 5; i++)
             {
@@ -148,7 +150,13 @@ namespace CostaLivre
             {
                 float x = 148f + i * 7.5f;
                 arte.Box("Jardim da vila", new(x, .20f, 76), new(2.2f, .4f, 1.15f), pedra);
-                arte.Box("Vegetação costeira", new(x, .45f, 76), new(1.85f, .36f, .83f), new Color(.28f, .46f, .29f));
+                for (int folha = -1; folha <= 1; folha++)
+                {
+                    var grupo = arte.Box("Folhas costeiras", new(x + folha * .48f, .48f, 76), new(.67f, .27f, .83f),
+                        new Color(.28f, .46f, .29f), bake: false);
+                    grupo.transform.localRotation = Quaternion.Euler(0, folha * 22f, folha * 13f);
+                    aderecos.Adicionar(grupo, CostaAderecosVivos.Tipo.Folha);
+                }
             }
             var lancha = new GameObject("Lancha da travessia").transform;
             lancha.SetParent(pai, false);

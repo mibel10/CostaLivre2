@@ -1,0 +1,135 @@
+using UnityEngine;
+using static CostaLivre.CostaText;
+using Etapa = CostaLivre.CostaNaufragio.Etapa;
+using Toque = CostaLivre.CostaTouch.Control;
+
+namespace CostaLivre
+{
+    public sealed partial class HarborRun
+    {
+        private Etapa naufragioSolo;
+        private bool mergulhoSolo;
+        private GameObject caixaDoNaufragio;
+        private float arSolo, proximoNado;
+        private bool Mergulhando => session?.Online == true ? session.Local.mergulhando : mergulhoSolo;
+        private Etapa MissaoDaIlha => session?.Online == true ? session.NaufragioRecebido : naufragioSolo;
+        private Vector3? ObjetivoDoNaufragio => MissaoDaIlha switch
+        {
+            Etapa.Busca => Mergulhando ? CostaNaufragio.Caixa : CostaNaufragio.Cais,
+            Etapa.Entrega => Mergulhando ? CostaNaufragio.Entrada : CostaNaufragio.Morador,
+            _ => null
+        };
+
+        private string AlvoNaufragio(string usar)
+        {
+            if (EstouNaLancha || car != null || secondPlayer != null || session.UsesChaosRounds)
+                return "";
+            Vector3 pe = player.transform.position;
+            if (Mergulhando)
+            {
+                if (MissaoDaIlha == Etapa.Busca && CostaNaufragio.Perto(pe, CostaNaufragio.Caixa, 1.4f))
+                    return L($"{usar} Recover the keepsake box", $"{usar} Recolher a caixa de lembranças");
+                if (CostaNaufragio.Perto(pe, CostaNaufragio.Entrada, 2f))
+                    return L($"{usar} Surface at the dock", $"{usar} Subir para o cais");
+                return "";
+            }
+            if (CostaNaufragio.Perto(pe, CostaNaufragio.Morador, 2.5f))
+                return MissaoDaIlha switch
+                {
+                    Etapa.Pedido => L($"{usar} Talk to Dona Luzia about the wreck", $"{usar} Falar com Dona Luzia sobre o naufrágio"),
+                    Etapa.Entrega => L($"{usar} Return the box to Dona Luzia", $"{usar} Devolver a caixa a Dona Luzia"),
+                    _ => ""
+                };
+            return (MissaoDaIlha is Etapa.Busca or Etapa.Entrega) && CostaNaufragio.Perto(pe, CostaNaufragio.Cais, 1.8f)
+                ? L($"{usar} Dive by the dock", $"{usar} Mergulhar junto ao cais") : "";
+        }
+
+        private bool UsarNaufragio()
+        {
+            if (AlvoNaufragio(" ").Length == 0)
+                return false;
+            if (session.Online)
+            {
+                session.Request("ilha_usar");
+                return true;
+            }
+            Vector3 pe = player.transform.position;
+            if (mergulhoSolo)
+            {
+                if (naufragioSolo == Etapa.Busca && CostaNaufragio.Perto(pe, CostaNaufragio.Caixa, 1.4f))
+                    naufragioSolo = Etapa.Entrega;
+                else
+                    VoltarDoMergulhoSolo();
+            }
+            else if (CostaNaufragio.Perto(pe, CostaNaufragio.Morador, 2.5f))
+            {
+                naufragioSolo = naufragioSolo == Etapa.Pedido ? Etapa.Busca : Etapa.Concluida;
+                if (naufragioSolo == Etapa.Concluida)
+                {
+                    PlayerPrefs.SetInt("CostaNaufragioConcluido", 1);
+                    PlayerPrefs.Save();
+                    ShowWorldNotice(L("Dona Luzia recovered her keepsakes", "Dona Luzia recuperou suas lembranças"));
+                }
+            }
+            else
+            {
+                arSolo = CostaNaufragio.Folego;
+                mergulhoSolo = true;
+                player.enabled = false;
+                player.transform.position = CostaNaufragio.Entrada;
+            }
+            return true;
+        }
+
+        private void VoltarDoMergulhoSolo()
+        {
+            mergulhoSolo = false;
+            MoverAoCais(CostaNaufragio.Cais);
+        }
+
+        private void AtualizarNado()
+        {
+            Vector2 eixo = MovementInput();
+            float altura = (Held(jump, Toque.Jump) ? 1f : 0f) - (Held(roll, Toque.Roll) ? 1f : 0f);
+            Vector3 comando = Vector3.ClampMagnitude(new Vector3(eixo.x, altura, eixo.y), 1f);
+            if (session.Online)
+            {
+                if (Time.unscaledTime >= proximoNado)
+                {
+                    proximoNado = Time.unscaledTime + .075f;
+                    session.NadarNaSessao(comando);
+                }
+                player.transform.position = session.Local.pos;
+                yaw = session.Local.yaw;
+            }
+            else
+            {
+                arSolo -= Time.deltaTime;
+                if (arSolo <= 0)
+                {
+                    VoltarDoMergulhoSolo();
+                    return;
+                }
+                player.transform.position = CostaNaufragio.Nadar(player.transform.position, comando, Time.deltaTime);
+                if (eixo.sqrMagnitude > .04f)
+                    yaw = Mathf.Atan2(eixo.x, eixo.y) * Mathf.Rad2Deg;
+            }
+            playerModel.rotation = Quaternion.Euler(0, yaw, 0);
+            playerBody.Animate(HarborCharacter.Motion.Idle);
+            arsenal.SetVisible(false);
+            Vector3 foco = player.transform.position + Vector3.up * .55f;
+            Vector3 vista = foco + new Vector3(0, 1.9f, -4.2f);
+            followCamera.transform.SetPositionAndRotation(vista, Quaternion.LookRotation(foco - vista));
+        }
+
+        private void PintarAguaDoNaufragio()
+        {
+            if (!Mergulhando || Event.current.type != EventType.Repaint)
+                return;
+            Color anterior = GUI.color;
+            GUI.color = new Color(.05f, .39f, .49f, .27f);
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = anterior;
+        }
+    }
+}

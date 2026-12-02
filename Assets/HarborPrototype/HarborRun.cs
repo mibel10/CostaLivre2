@@ -475,6 +475,9 @@ namespace CostaLivre
             foreach (float part in city.Build())
                 yield return Mathf.Lerp(0.14f, 0.69f, part);
             modeloDaLancha = CostaArquipelago.Construir(harbor, transform);
+            caixaDoNaufragio = CostaNaufragio.Montar(harbor);
+            naufragioSolo = PlayerPrefs.GetInt("CostaNaufragioConcluido", 0) == 1
+                ? CostaNaufragio.Etapa.Concluida : CostaNaufragio.Etapa.Pedido;
             MostrarLancha(direto: true);
             BuildFashionStands();
             CostaParkourCourses.Build(harbor, transform);
@@ -1414,7 +1417,9 @@ namespace CostaLivre
                 soloResumable = CanResume();
                 soloHarborJob = harborJob;
                 soloState = state;
-                soloPosition = barcoSolo.ABordo(1) ? CostaArquipelago.CaisMaisProximo(barcoSolo.pos) : player.transform.position;
+                soloPosition = mergulhoSolo ? CostaNaufragio.Cais :
+                    barcoSolo.ABordo(1) ? CostaArquipelago.CaisMaisProximo(barcoSolo.pos) : player.transform.position;
+                mergulhoSolo = false;
                 barcoSolo = new CostaArquipelago.Barco();
                 soloYaw = yaw;
                 soloPitch = pitch;
@@ -1709,6 +1714,9 @@ namespace CostaLivre
                 deathScreen.Tick(pausedForFocus || inMenu);
                 TickNetwork();
                 MostrarLancha();
+                bool mostrarCaixa = MissaoDaIlha == CostaNaufragio.Etapa.Busca;
+                if (caixaDoNaufragio.activeSelf != mostrarCaixa)
+                    caixaDoNaufragio.SetActive(mostrarCaixa);
                 AtualizarPlacarDaOrla();
                 ApresentarAtividadesDaSala();
                 if (returnToFootballRoom)
@@ -1900,6 +1908,16 @@ namespace CostaLivre
             if (session.Online && session.Local.held > 0)
                 return;
             bool interagirLancha = Pressed(interact, TouchControl.Use) || vehicleKey.WasPressedThisFrame();
+            if (Mergulhando)
+            {
+                if (interagirLancha)
+                    UsarNaufragio();
+                if (Mergulhando)
+                    AtualizarNado();
+                return;
+            }
+            if (interagirLancha && UsarNaufragio())
+                return;
             if (EstouNaLancha)
             {
                 if (interagirLancha)
@@ -2923,10 +2941,10 @@ namespace CostaLivre
 
         private void ApplyVehiclePresentation()
         {
-            player.enabled = car == null && !vehicleMotion.Active && !EstouNaLancha;
+            player.enabled = car == null && !vehicleMotion.Active && !EstouNaLancha && !Mergulhando;
             playerModel.localPosition = Vector3.zero;
             playerModel.gameObject.SetActive(vehicleMotion.Active || car == null || car.IsBike);
-            arsenal.SetVisible(car == null && !vehicleMotion.Active && !EstouNaLancha && session?.UsesChaosRounds != true);
+            arsenal.SetVisible(car == null && !vehicleMotion.Active && !EstouNaLancha && !Mergulhando && session?.UsesChaosRounds != true);
         }
 
         private void LateUpdate()
@@ -3951,6 +3969,7 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true)
         {
+            mergulhoSolo = false;
             if (!session.Online)
                 barcoSolo = new CostaArquipelago.Barco();
             LimparCobertura();
@@ -4245,6 +4264,7 @@ namespace CostaLivre
             }
             if (cityTitleVisible && !titleCheckpointVisible && !TitleContinuing)
                 titleBackdrop.DrawTransition();
+            PintarAguaDoNaufragio();
             if (!deathScreen.BlocksGameplay)
                 DesenharInterfaceComDiagnostico();
             DrawSocialToast();
@@ -4588,6 +4608,12 @@ namespace CostaLivre
             if (EstouNaLancha)
                 objective = Lancha.destinoIlha ? L("Sail to Heron Island", "Navegue até a Ilha das Garças")
                     : L("Return to Santa Luz", "Volte à marina de Santa Luz");
+            else if (ObjetivoDoNaufragio.HasValue)
+                objective = Mergulhando
+                    ? L($"Shipwreck · Air {Mathf.CeilToInt(session.Online ? session.ArDoMergulho : arSolo)}s",
+                        $"Naufrágio · Ar {Mathf.CeilToInt(session.Online ? session.ArDoMergulho : arSolo)} s")
+                    : MissaoDaIlha == CostaNaufragio.Etapa.Busca ? L("Dive from the island dock", "Mergulhe a partir do atracadouro")
+                    : L("Return to Dona Luzia", "Volte até Dona Luzia");
             else if (rooftopRace != null)
                 objective = RooftopRaceObjective(rooftopRace);
             else if (entregaOrla.Length > 0)
@@ -4681,6 +4707,8 @@ namespace CostaLivre
         {
             if (DestinoDaLancha is Vector3 cais)
                 return cais;
+            if (ObjetivoDoNaufragio is Vector3 naufragio)
+                return naufragio;
             if (harborJob)
                 return state == RunState.Escape ? HarborBlockout.Safehouse : HarborBlockout.Cargo;
             if (!session.Online && jobs.InProgress)
@@ -4707,6 +4735,9 @@ namespace CostaLivre
         private string InteractionPrompt(Vector3 target)
         {
             string use = CostaTouch.Available ? L("Use", "Usar") : gamepad ? padBindings.Badge(3) : bindings.Name(3);
+            string naufragio = AlvoNaufragio(use);
+            if (naufragio.Length > 0 || Mergulhando)
+                return naufragio;
             string lancha = AvisoDaLancha(use, player.transform.position);
             if (lancha.Length > 0)
                 return lancha;

@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 29;
+        internal const int Protocol = 30;
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
@@ -95,6 +95,7 @@ namespace CostaLivre
             public float parkourProgress;
             public int parkourRace;
             public bool arrestProtected;
+            public bool mergulhando;
         }
 
         [Serializable]
@@ -201,6 +202,8 @@ namespace CostaLivre
             public GolpeVista golpe;
             public EntregaOrlaVista entregaOrla;
             public bool caixaFesta;
+            public int naufragio;
+            public float arMergulho;
         }
 
         [Serializable]
@@ -262,6 +265,8 @@ namespace CostaLivre
             public GolpeVista golpe;
             public EntregaOrlaVista entregaOrla;
             public bool caixaFesta;
+            public int naufragio;
+            public float arMergulho;
             public int[] loaded = new int[HarborArsenal.WeaponNames.Length];
             public bool[] reloading = new bool[HarborArsenal.WeaponNames.Length];
         }
@@ -275,6 +280,8 @@ namespace CostaLivre
             internal string ResumeKey;
             internal bool CaixaFesta, AtividadesDaSala;
             internal float PrazoCaixa;
+            internal float NadoAte, ArAte;
+            internal Vector3 ComandoMergulho;
             internal byte[] Challenge;
             internal CostaLedger.Account Account;
             internal CostaLedger.Entry[] SentHistory;
@@ -948,6 +955,8 @@ namespace CostaLivre
                 EntregaNaOrla = frame.entregaOrla is { id: > 0 } ? frame.entregaOrla : null;
                 TemporalDaOrla = Mathf.Clamp(frame.temporalDaOrla, 0, 32) / 32f;
                 BarcoDaSessao = frame.barco;
+                NaufragioRecebido = (CostaNaufragio.Etapa)Mathf.Clamp(frame.naufragio, 0, 3);
+                ArDoMergulho = Finite(frame.arMergulho) ? Mathf.Clamp(frame.arMergulho, 0f, CostaNaufragio.Folego) : 0f;
                 LevandoCaixa = frame.caixaFesta;
                 Evidence = frame.evidence;
                 CrewTask = frame.crew?.role > 0 ? frame.crew : null;
@@ -1171,6 +1180,7 @@ namespace CostaLivre
                     {
                         WithdrawParkourRace(peer);
                         RetirarDoBarco(peer, CostaArquipelago.CaisMaisProximo(barcoHost.pos));
+                        SairDoMergulho(peer);
                     }
                     LargarEntregaOrla(peer);
                     ReleaseVehicle(peer);
@@ -1289,6 +1299,7 @@ namespace CostaLivre
             TickFootball(now, elapsed);
             TickParkourRaces(now);
             AtualizarBarco(now, delta);
+            AtualizarMergulho(now, delta);
             TickChaos(now, delta);
             if (hostedPublicRoom)
             {
@@ -1505,6 +1516,7 @@ namespace CostaLivre
                 snapshot.golpe = VistaGolpe(peer, now);
                 snapshot.entregaOrla = VistaEntregaOrla(peer, now);
                 snapshot.caixaFesta = peer.CaixaFesta;
+                SnapshotNaufragio(peer, snapshot, now);
                 for (int i = 0; i < snapshot.loaded.Length; i++)
                 {
                     snapshot.loaded[i] = HarborArsenal.ShotRules(i).magazine - peer.UsedRounds[i];
@@ -1544,6 +1556,8 @@ namespace CostaLivre
                 return;
             }
             if (ProcessarBarco(peer, msg, now))
+                return;
+            if (ComandoNaufragio(peer, msg, now))
                 return;
             if (!HostUsesChaosRounds && (HandleFootball(peer, msg, now) || peer.Football != null))
                 return;
@@ -2445,6 +2459,7 @@ namespace CostaLivre
             {
                 WithdrawParkourRace(victim);
                 RetirarDoBarco(victim);
+                SairDoMergulho(victim, false);
                 victim.Pose.wantedLevel = 0;
                 victim.Pose.carryingLoot = false;
                 victim.Pose.health = 100;
@@ -2632,6 +2647,7 @@ namespace CostaLivre
                 officer.Evidence += target.Bag.Count;
             target.Bag.Clear();
             RetirarDoBarco(target);
+            SairDoMergulho(target, false);
             target.Pose.seat = target.Pose.lift = -1;
             target.Pose.wantedLevel = 0;
             target.Pose.arrestThreat = 0;
@@ -2652,6 +2668,7 @@ namespace CostaLivre
         {
             ReleaseVehicle(peer);
             RetirarDoBarco(peer);
+            SairDoMergulho(peer, false);
             peer.Pose.police = police;
             if (police)
                 peer.Pose.squad = 0;
@@ -2950,6 +2967,9 @@ namespace CostaLivre
             LimparAtividadesDaSala();
             LimparEntregaOrla();
             ResetTravessia();
+            equipeNaufragio.Clear();
+            NaufragioRecebido = etapaNaufragio = CostaNaufragio.Etapa.Pedido;
+            ArDoMergulho = 0f;
             TemporalDaOrla = temporalDaOrlaHost = 0f;
             destinoRetomada = null;
             suspendeuConectado = retomandoConexao = false;

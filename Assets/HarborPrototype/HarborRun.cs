@@ -4651,8 +4651,8 @@ namespace CostaLivre
                     : L("Return to Santa Luz", "Volte à marina de Santa Luz");
             else if (ObjetivoDoNaufragio.HasValue)
                 objective = Mergulhando
-                    ? L($"Shipwreck · Air {Mathf.CeilToInt(session.Online ? session.ArDoMergulho : arSolo)}s",
-                        $"Naufrágio · Ar {Mathf.CeilToInt(session.Online ? session.ArDoMergulho : arSolo)} s")
+                    ? L($"Air {Mathf.CeilToInt(session.Online ? session.ArDoMergulho : arSolo)}s · Jump up · Roll down",
+                        $"Ar {Mathf.CeilToInt(session.Online ? session.ArDoMergulho : arSolo)} s · Pular sobe · Rolar desce")
                     : MissaoDaIlha == CostaNaufragio.Etapa.Busca ? L("Dive from the island dock", "Mergulhe a partir do atracadouro")
                     : L("Return to Dona Luzia", "Volte até Dona Luzia");
             else if (rooftopRace != null)

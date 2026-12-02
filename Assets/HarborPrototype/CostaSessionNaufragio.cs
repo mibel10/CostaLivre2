@@ -43,13 +43,23 @@ namespace CostaLivre
             }
             if (CostaNaufragio.Perto(jogador.pos, CostaNaufragio.Morador, 2.5f) && Supported(jogador.pos))
             {
+                if (!membro && peer.Account?.naufragioConcluido == false)
+                {
+                    if (etapaNaufragio == Etapa.Concluida)
+                        equipeNaufragio.Clear();
+                    else
+                        equipeNaufragio.RemoveAll(chave => !peers.Exists(p => p.Ready && p.ResumeKey == chave) &&
+                            !disconnected.ContainsKey(chave));
+                    if (equipeNaufragio.Count == 0)
+                        etapaNaufragio = Etapa.Pedido;
+                }
                 if (!membro && equipeNaufragio.Count < 2 && etapaNaufragio <= Etapa.Busca &&
-                    !string.IsNullOrEmpty(peer.ResumeKey))
+                    !string.IsNullOrEmpty(peer.ResumeKey) && peer.Account?.naufragioConcluido == false)
                 {
                     equipeNaufragio.Add(peer.ResumeKey);
                     etapaNaufragio = Etapa.Busca;
                 }
-                else if (membro && etapaNaufragio == Etapa.Entrega)
+                else if (membro && etapaNaufragio == Etapa.Entrega && ledger.RegistrarNaufragio(equipeNaufragio))
                     etapaNaufragio = Etapa.Concluida;
             }
             else if (CostaNaufragio.Perto(jogador.pos, CostaNaufragio.Cais, 1.8f) &&
@@ -99,7 +109,8 @@ namespace CostaLivre
 
         private void SnapshotNaufragio(Peer peer, PlayerSnapshot snapshot, float agora)
         {
-            snapshot.naufragio = equipeNaufragio.Contains(peer.ResumeKey) ? (int)etapaNaufragio : 0;
+            snapshot.naufragio = peer.Account?.naufragioConcluido == true ? (int)Etapa.Concluida :
+                equipeNaufragio.Contains(peer.ResumeKey) ? (int)etapaNaufragio : 0;
             snapshot.arMergulho = peer.Pose.mergulhando ? Mathf.Max(0, peer.ArAte - agora) : 0f;
         }
     }

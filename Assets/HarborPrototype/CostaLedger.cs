@@ -30,6 +30,7 @@ namespace CostaLivre
             public int weapons;
             public int properties;
             public int estiloCasa, estiloGaragem;
+            public bool naufragioConcluido;
             public int completedJobs;
             public int[] soloBag;
             public bool soloMigrated;
@@ -434,6 +435,33 @@ namespace CostaLivre
                 if (Write())
                     return true;
                 atual = anterior;
+                return false;
+            }
+        }
+
+        internal bool RegistrarNaufragio(IReadOnlyList<string> equipe)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || equipe.Count is < 1 or > 2)
+                    return false;
+                var alteradas = new List<Account>(2);
+                foreach (string chave in equipe)
+                {
+                    Account conta = FindByKey(chave);
+                    if (conta == null)
+                        return false;
+                    if (!conta.naufragioConcluido)
+                        alteradas.Add(conta);
+                }
+                if (alteradas.Count == 0)
+                    return true;
+                foreach (var conta in alteradas)
+                    conta.naufragioConcluido = true;
+                if (Write())
+                    return true;
+                foreach (var conta in alteradas)
+                    conta.naufragioConcluido = false;
                 return false;
             }
         }

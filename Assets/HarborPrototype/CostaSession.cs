@@ -25,13 +25,15 @@ namespace CostaLivre
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
         internal CostaInvestigacao.Noticia[] NoticiasRecebidas { get; private set; }
+        internal long InicioDaAusencia { get; private set; }
         private readonly List<CostaInvestigacao.Noticia> noticiasDaSala = new(5);
 
         private void RegistrarNoticia(int tipo, string nome)
         {
             if (noticiasDaSala.Count == 5)
                 noticiasDaSala.RemoveAt(4);
-            noticiasDaSala.Insert(0, new CostaInvestigacao.Noticia { tipo = tipo, nome = nome });
+            noticiasDaSala.Insert(0, new CostaInvestigacao.Noticia { tipo = tipo, nome = nome,
+                momento = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
         }
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
@@ -487,7 +489,11 @@ namespace CostaLivre
         internal void SuspenderConexao(bool suspenso)
         {
             if (suspenso)
+            {
                 suspendeuConectado = Local != null && !explicitLeave;
+                if (suspendeuConectado)
+                    InicioDaAusencia = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            }
             else if (suspendeuConectado)
             {
                 suspendeuConectado = false;
@@ -500,9 +506,12 @@ namespace CostaLivre
             if (janelaRetomada <= 0f || now > janelaRetomada || explicitLeave || Hosting ||
                 destinoRetomada is not { } destino)
                 return false;
+            long ausencia = InicioDaAusencia;
             StartInternal(destino.Name, destino.Address, destino.Port, false, destino.Relay, "", true, destino.Password, null);
             destinoRetomada = destino;
             retomandoConexao = Connecting;
+            if (retomandoConexao)
+                InicioDaAusencia = ausencia;
             janelaRetomada = 0f;
             if (retomandoConexao)
                 status = L("Reconnecting to your room…", "Reconectando à sua sala…");
@@ -3062,6 +3071,7 @@ namespace CostaLivre
             ComercioRecebido = default;
             CadernoRecebido = default;
             NoticiasRecebidas = null;
+            InicioDaAusencia = 0;
             noticiasDaSala.Clear();
             criadorHost = new CostaProvas.Criador();
             ProvaRecebida = null;

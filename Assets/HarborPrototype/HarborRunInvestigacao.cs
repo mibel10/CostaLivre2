@@ -5,6 +5,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
+        private HarborCharacter[] testemunhasDaOrla;
         private CostaInvestigacao.Caderno CadernoAtual => session.Online ? session.CadernoRecebido : jobs.Account.investigacao;
         private Vector3? AlvoInvestigacao => CadernoAtual is { caso: < 2, etapa: > 0 } c ? CostaInvestigacao.Alvo(c) : null;
 
@@ -57,7 +58,11 @@ namespace CostaLivre
                     GUI.Label(new Rect(22, 261, 568, 23), L("No recorded events", "Sem acontecimentos registrados"));
                 else
                     for (int i = 0; i < noticias.Length && i < 5; i++)
-                        GUI.Label(new Rect(22, 262 + i * 24, 567, 23), CostaInvestigacao.NoticiaDaSala(noticias[i]));
+                    {
+                        string retorno = session.InicioDaAusencia > 0 && noticias[i].momento >= session.InicioDaAusencia
+                            ? L("While away · ", "Durante a ausência · ") : "";
+                        GUI.Label(new Rect(22, 262 + i * 24, 567, 23), retorno + CostaInvestigacao.NoticiaDaSala(noticias[i]));
+                    }
             }
             EndServiceFrame();
             if (escolha < 0)

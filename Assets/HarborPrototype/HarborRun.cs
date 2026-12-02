@@ -481,7 +481,7 @@ namespace CostaLivre
             clubeSolo.agenda = Mathf.Clamp(PlayerPrefs.GetInt("CostaAgendaDoClube", 0), 0, 2);
             sedeDaOrla = new CostaSede(harbor, transform);
             MontarComercio();
-            CostaInvestigacao.Montar(harbor, transform);
+            testemunhasDaOrla = CostaInvestigacao.Montar(harbor, transform);
             MontarPalcos();
             MontarBoteco();
             naufragioSolo = PlayerPrefs.GetInt("CostaNaufragioConcluido", 0) == 1
@@ -1110,6 +1110,7 @@ namespace CostaLivre
         {
             deathScreen.Release();
             LiberarNotasDaBanda();
+            LiberarMoradoresDaOrla();
             football?.Release();
             if (inMenu || overlay != FieldOverlay.None || minigames?.BlocksWorld == true)
                 Time.timeScale = 1;

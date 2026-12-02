@@ -14,7 +14,7 @@ namespace CostaLivre
         internal struct Caderno { public int caso, etapa, escolhas; }
 
         [Serializable]
-        internal struct Noticia { public int tipo; public string nome; }
+        internal struct Noticia { public int tipo; public string nome; public long momento; }
 
         internal static string Caso(int caso) => caso == 0 ? L("The missing cargo", "A carga desaparecida") :
             L("Lights over the lookout", "Luzes no mirante");
@@ -61,8 +61,9 @@ namespace CostaLivre
 
         internal static bool ProtegeFonte(Caderno c, int caso) => (c.escolhas & (2 << (caso * 2))) != 0;
 
-        internal static void Montar(HarborBlockout arte, Transform pai)
+        internal static HarborCharacter[] Montar(HarborBlockout arte, Transform pai)
         {
+            var testemunhas = new HarborCharacter[Testemunhas.Length];
             arte.Sign("ARQUIVO DA ORLA", Arquivo + new Vector3(0, 1.65f, .9f), .45f, HarborBlockout.Mint);
             for (int i = 0; i < Pistas.Length; i++)
             {
@@ -72,8 +73,11 @@ namespace CostaLivre
                     var morador = arte.Person("Testemunha", pai, Testemunhas[2 * i + j] + Vector3.forward,
                         j == 0 ? HarborBlockout.Mint : HarborBlockout.Amber);
                     morador.Root.rotation = Quaternion.Euler(0, 180, 0);
+                    morador.Animate(HarborCharacter.Motion.Idle, snap: true);
+                    testemunhas[2 * i + j] = morador;
                 }
             }
+            return testemunhas;
         }
     }
 }

@@ -14,6 +14,15 @@ namespace CostaLivre
 
         private readonly MoradorDaBanca[] moradoresDaBanca = new MoradorDaBanca[6];
 
+        private void LiberarMoradoresDaOrla()
+        {
+            foreach (var morador in moradoresDaBanca)
+                morador.corpo?.Release();
+            if (testemunhasDaOrla != null)
+                foreach (var testemunha in testemunhasDaOrla)
+                    testemunha?.Release();
+        }
+
         private void MontarComercio()
         {
             for (int i = 0; i < CostaComercio.Pontos.Length; i++)

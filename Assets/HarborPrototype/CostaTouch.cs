@@ -57,11 +57,14 @@ namespace CostaLivre
 
         internal Vector2 Move { get; private set; }
         internal Vector2 Look { get; private set; }
+        private static bool? forceEnabled;
+
         internal static bool ForceEnabled
         {
-            get => PlayerPrefs.GetInt("CostaTouchForce", 0) == 1;
+            get => forceEnabled ??= PlayerPrefs.GetInt("CostaTouchForce", 0) == 1;
             set
             {
+                forceEnabled = value;
                 PlayerPrefs.SetInt("CostaTouchForce", value ? 1 : 0);
                 PlayerPrefs.Save();
             }

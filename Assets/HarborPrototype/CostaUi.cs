@@ -7,6 +7,10 @@ namespace CostaLivre
     internal static class CostaUi
     {
         private static Vector2 pointer;
+        private static readonly List<Vector2> focusTargets = new();
+        private static int focusFrame = -1;
+        private static Vector2 previousDirection;
+        private static float nextFocusMove;
         private static bool active;
         private static bool click;
         private static bool held;
@@ -69,22 +73,62 @@ namespace CostaLivre
                 active = false;
             if (pad == null)
                 return;
-            Vector2 move = pad.leftStick.ReadValue();
-            if (move.sqrMagnitude < 0.03f)
-                move = pad.dpad.ReadValue();
-            if (!active && (move.sqrMagnitude > 0.03f || pad.buttonSouth.wasPressedThisFrame))
+            Vector2 move = pad.dpad.ReadValue();
+            if (move.sqrMagnitude < .16f)
+                move = pad.leftStick.ReadValue();
+            Vector2 direction = move.sqrMagnitude < .20f ? Vector2.zero :
+                Mathf.Abs(move.x) >= Mathf.Abs(move.y) ? new Vector2(Mathf.Sign(move.x), 0f) :
+                new Vector2(0f, -Mathf.Sign(move.y));
+            bool validTargets = focusTargets.Count > 0 && focusFrame >= Time.frameCount - 1;
+            if (!active && (direction != Vector2.zero || pad.buttonSouth.wasPressedThisFrame))
             {
                 active = true;
-                Vector2 mouse = Mouse.current?.position.ReadValue() ?? new Vector2(Screen.width / 2f, Screen.height / 2f);
+                Vector2 mouse = mouseInput?.position.ReadValue() ?? new Vector2(Screen.width / 2f, Screen.height / 2f);
                 pointer = new Vector2(mouse.x, Screen.height - mouse.y);
+                if (validTargets)
+                    SnapToButton(Vector2.zero);
             }
             if (!active)
                 return;
-            pointer += new Vector2(move.x, -move.y) * (Mathf.Min(Screen.width, Screen.height) * 0.8f * Time.unscaledDeltaTime);
-            pointer.x = Mathf.Clamp(pointer.x, 2, Screen.width - 2);
-            pointer.y = Mathf.Clamp(pointer.y, 2, Screen.height - 2);
+            if (validTargets)
+            {
+                if (direction != Vector2.zero && (direction != previousDirection || Time.unscaledTime >= nextFocusMove))
+                {
+                    SnapToButton(direction);
+                    nextFocusMove = Time.unscaledTime + (direction == previousDirection ? .14f : .30f);
+                }
+                else if (pad.buttonSouth.wasPressedThisFrame)
+                    SnapToButton(Vector2.zero);
+            }
+            else
+            {
+                pointer += new Vector2(move.x, -move.y) * (Mathf.Min(Screen.width, Screen.height) * .8f * Time.unscaledDeltaTime);
+                pointer.x = Mathf.Clamp(pointer.x, 2, Screen.width - 2);
+                pointer.y = Mathf.Clamp(pointer.y, 2, Screen.height - 2);
+            }
+            previousDirection = direction;
             click = pad.buttonSouth.wasPressedThisFrame;
             held = pad.buttonSouth.isPressed;
+        }
+
+        private static void SnapToButton(Vector2 direction)
+        {
+            Vector2 best = pointer;
+            float score = float.PositiveInfinity;
+            foreach (Vector2 target in focusTargets)
+            {
+                Vector2 offset = target - pointer;
+                float forward = Vector2.Dot(offset, direction);
+                if (direction != Vector2.zero && forward < 2f)
+                    continue;
+                float distance = offset.sqrMagnitude;
+                float cost = direction == Vector2.zero ? distance : distance / forward;
+                if (cost >= score)
+                    continue;
+                score = cost;
+                best = target;
+            }
+            pointer = best;
         }
 
         internal static bool Pick(Rect area)
@@ -108,6 +152,17 @@ namespace CostaLivre
 
         internal static bool Button(Rect area, string label, GUIStyle style, bool nativeOnly = false)
         {
+            if (Event.current.type == EventType.Repaint && !nativeOnly && GUI.enabled && Gamepad.current != null)
+            {
+                if (focusFrame != Time.frameCount)
+                {
+                    focusTargets.Clear();
+                    focusFrame = Time.frameCount;
+                }
+                Vector2 target = GUIUtility.GUIToScreenPoint(area.center);
+                if (target.x >= 0f && target.x < Screen.width && target.y >= 0f && target.y < Screen.height)
+                    focusTargets.Add(target);
+            }
             int identity = unchecked(label.GetHashCode() * 397 ^ (int)area.x * 31 ^ (int)area.y * 17 ^ (int)area.width * 13 ^ (int)area.height);
             if (!buttonScales.TryGetValue(identity, out float scale))
                 scale = 1f;
@@ -127,7 +182,7 @@ namespace CostaLivre
             bool pressed;
             if (nativeOnly)
                 pressed = GUI.Button(drawArea, label, style);
-            else if (!touch)
+            else if (!touch || !TouchPointer)
                 pressed = GUI.Button(drawArea, label, style) || Pick(area);
             else
             {

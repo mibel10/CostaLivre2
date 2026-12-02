@@ -53,10 +53,10 @@ namespace CostaLivre
                 // Apply the gameplay deadzone once, before the stick's default processor.
                 cameraInput = ShapeGamepadLook(stick.ReadUnprocessedValue());
                 cameraInput = Vector2.Scale(cameraInput, new Vector2(166f, 126f)) * (Time.deltaTime * menu.Sensitivity);
-                if (aimingPose)
+                if (gamepad && aimingPose)
                 {
                     Transform view = followCamera.transform;
-                    float best = 12f;
+                    float best = 6f;
                     Vector3 desired = Vector3.zero;
                     var npcList = CostaNpcReactions.Active;
                     if (npcList != null)
@@ -70,7 +70,8 @@ namespace CostaLivre
                             if (distance < 0.5f || distance > 45f) continue;
                             to /= distance;
                             float angle = Vector3.Angle(view.forward, to);
-                            if (angle < best)
+                            if (angle < best && !Physics.Linecast(view.position, view.position + to * (distance - .45f),
+                                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                             {
                                 best = angle;
                                 desired = to;
@@ -79,12 +80,13 @@ namespace CostaLivre
                     }
                     if (desired != Vector3.zero)
                     {
-                        cameraInput *= 0.6f;
+                        cameraInput *= .85f;
                         Vector3 euler = Quaternion.LookRotation(desired).eulerAngles;
                         float targetPitch = euler.x > 180f ? euler.x - 360f : euler.x;
                         targetPitch = Mathf.Clamp(-targetPitch, -25f, 55f);
-                        yaw = Mathf.LerpAngle(yaw, euler.y, 0.08f);
-                        pitch = Mathf.Lerp(pitch, targetPitch, 0.08f);
+                        float pull = (1f - Mathf.Exp(-4f * Time.deltaTime)) * (1f - best / 6f);
+                        yaw = Mathf.LerpAngle(yaw, euler.y, pull);
+                        pitch = Mathf.Lerp(pitch, targetPitch, pull);
                     }
                 }
             }

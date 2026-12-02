@@ -54,6 +54,12 @@ namespace CostaLivre
 
         internal string Name(int i) => promptNames[i] ??= Describe(i);
 
+        internal string Badge(int i)
+        {
+            string button = Name(i);
+            return button is "A" or "B" or "X" or "Y" or "LB" or "RB" ? "[" + button + "]" : button;
+        }
+
         private string Describe(int i)
         {
             string path = actions[i].bindings[indices[i]].effectivePath;

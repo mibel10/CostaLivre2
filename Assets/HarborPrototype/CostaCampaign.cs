@@ -94,6 +94,16 @@ namespace CostaLivre
                         throw new ArgumentException("Destino de campanha inexistente: " + choice.next);
         }
 
+        internal System.Collections.Generic.IEnumerable<Node> CompletedMissions(Progress progress)
+        {
+            var completed = new HashSet<string>();
+            foreach (string decision in progress?.decisions ?? Array.Empty<string>())
+                foreach (var node in nodes.Values)
+                    if (node.stages != null && node.stages.Length > 0 && node.choices != null &&
+                        Array.Exists(node.choices, choice => choice?.id == decision) && completed.Add(node.id))
+                        yield return node;
+        }
+
         internal Node Current(Progress progress) =>
             progress?.node != null && nodes.TryGetValue(progress.node, out Node node) ? node : nodes[first];
 

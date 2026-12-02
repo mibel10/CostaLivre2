@@ -148,8 +148,9 @@ namespace CostaLivre
         internal int Capacity => Armed ? Current.Capacity : 0;
         internal float AimFov => Armed ? Current.AimFov : 66f;
         internal Vector3 ShotDirection { get; private set; }
+        internal float ReloadSpeed { get; set; } = 1f;
         internal float ReloadProgress => HasFirearm && !onlineWeapons.HasValue && reloadedAt > Time.time
-            ? Mathf.Clamp01(1 - (reloadedAt - Time.time) / Current.ReloadTime) : -1;
+            ? Mathf.Clamp01(1 - (reloadedAt - Time.time) * ReloadSpeed / Current.ReloadTime) : -1;
         internal bool Reloading => Armed && (onlineWeapons.HasValue ? hostReloading?[slot] == true : reloadedAt > 0);
         internal void SyncAmmo(int[] loaded, bool[] reloading)
         {
@@ -284,7 +285,7 @@ namespace CostaLivre
         internal void Reload()
         {
             if (!onlineWeapons.HasValue && HasFirearm && !Reloading && Current.Loaded < Current.Capacity)
-                reloadedAt = Time.time + Current.ReloadTime;
+                reloadedAt = Time.time + Current.ReloadTime / ReloadSpeed;
         }
 
         internal bool Update(Camera camera, HarborCharacter body, float pitch, bool triggerPressed, bool triggerHeld, bool aiming, bool crouching,

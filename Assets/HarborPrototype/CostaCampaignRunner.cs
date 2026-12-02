@@ -14,6 +14,7 @@ namespace CostaLivre
             internal CapsuleCollider Hitbox;
             internal GameObject Flash;
             internal int Health = 70;
+            internal bool Boss;
             internal float AimTime, AimInterval, FlashTime;
             }
 
@@ -63,6 +64,21 @@ namespace CostaLivre
         internal int DamageTaken { get; private set; }
         internal Vector3? DamageSource { get; private set; }
         internal bool Failed => failed;
+        internal bool Complete => complete;
+        internal bool Active => nodeId != null && !failed && !complete;
+        internal int BossHealth
+        {
+            get
+            {
+                foreach (Guard guard in guards)
+                    if (guard.Boss)
+                        return guard.Health;
+                return 0;
+            }
+        }
+        internal const int BossMaxHealth = 245;
+        internal event Action<Vector3> Showcase;
+        private int observedAct;
         internal bool ReadyForChoice => Current == null || Current.ending != 0 ||
             (nodeId != null && nodeId == Current.id && complete);
         internal int CompletedStages
@@ -199,6 +215,10 @@ namespace CostaLivre
                 sawWanted = false;
                 health = 100;
                 ClearScene();
+                if (node.act != observedAct && CostaCampaign.TryPoint(node.anchor, out Vector3 focus)
+                    && (player - focus).sqrMagnitude < 80f * 80f)
+                    Showcase?.Invoke(focus);
+                observedAct = node.act;
             }
             else if (decisions != decisionCount)
             {
@@ -252,10 +272,16 @@ namespace CostaLivre
                         CompleteStage();
                     break;
                 case CostaCampaign.StageType.CombatEliminate:
+                    int targetCount = Mathf.Clamp(stage.targetCount, 1, GuardOffsets.Length);
+                    bool decisive = node.act is >= 2 and <= 4 && IsLastCombat(stages, stageIndex);
                     if (guards.Count == 0 && (player - anchor).sqrMagnitude < 68f * 68f)
-                        SpawnGuards(anchor, Mathf.Clamp(stage.targetCount, 1, GuardOffsets.Length));
+                    {
+                        SpawnGuards(anchor, targetCount, decisive);
+                        if (decisive && guards.Count > 0)
+                            Showcase?.Invoke(guards[0].Character.Root.position);
+                    }
                     TickGuards(player, invulnerable, delta);
-                    if (kills >= Mathf.Max(1, stage.targetCount))
+                    if (!failed && kills >= guards.Count && guards.Count > 0)
                         CompleteStage();
                     break;
                 case CostaCampaign.StageType.VehicleDelivery:
@@ -308,6 +334,8 @@ namespace CostaLivre
                     kill = true;
                     kills = Mathf.Max(0, kills + 1);
                     health = Mathf.Clamp(health + 4, 0, 100);
+                    if (guard.Boss)
+                        Showcase?.Invoke(guard.Character.Root.position);
                     notice?.Invoke(L("Campaign target down", "Alvo da campanha eliminado"));
                 }
                 return true;
@@ -367,11 +395,19 @@ namespace CostaLivre
             notice?.Invoke(L("Mission failed", "Missão falhou"));
         }
 
-        private void SpawnGuards(Vector3 anchor, int count)
+        private static bool IsLastCombat(CostaCampaign.Stage[] stages, int current)
+        {
+            for (int i = current + 1; i < stages.Length; i++)
+                if (stages[i]?.type == CostaCampaign.StageType.CombatEliminate)
+                    return false;
+            return true;
+        }
+
+        private void SpawnGuards(Vector3 anchor, int count, bool bossEncounter)
         {
             if (root == null)
                 return;
-            int spawnCount = Mathf.Clamp(count, 0, GuardOffsets.Length);
+            int spawnCount = Mathf.Clamp(bossEncounter ? Mathf.Max(3, count) : count, 0, GuardOffsets.Length);
             if (spawnCount <= 0)
                 return;
             scene = new GameObject("Campaign objective");
@@ -379,8 +415,11 @@ namespace CostaLivre
             for (int i = 0; i < spawnCount; i++)
             {
                 Vector3 point = Walkable(anchor + GuardOffsets[i]);
-                HarborCharacter character = art.Person("Campaign guard", scene.transform, point,
-                    new Color(0.52f, 0.21f, 0.18f));
+                bool boss = bossEncounter && i == 0;
+                HarborCharacter character = art.Person(boss ? "Armored campaign target" : "Campaign guard", scene.transform, point,
+                    boss ? new Color(.16f, .22f, .31f) : new Color(.52f, .21f, .18f));
+                if (boss)
+                    character.Root.localScale *= 1.15f;
                 CapsuleCollider hitbox = character.Root.gameObject.AddComponent<CapsuleCollider>();
                 hitbox.center = Vector3.up * 0.91f;
                 hitbox.radius = 0.32f;
@@ -398,6 +437,7 @@ namespace CostaLivre
                 guards.Add(new Guard
                 {
                     Character = character, Hitbox = hitbox, Flash = flash,
+                    Boss = boss, Health = boss ? BossMaxHealth : 70,
                     AimInterval = 1.65f + .18f * i
                 });
             }

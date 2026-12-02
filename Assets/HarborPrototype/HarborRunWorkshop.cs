@@ -170,7 +170,7 @@ namespace CostaLivre
             if (CostaUi.Button(new Rect(13,405,149,33),workshopBank ? L("Bank account","Conta bancária") : L("Cash","Dinheiro"),serviceButton))
                 workshopBank = !workshopBank;
             GUI.enabled = old != next;
-            if (CostaUi.Button(new Rect(171,405,190,33),L("Buy","Comprar")+$"  ${CostaBuildTuning.Price(selectedPart,selectedValue):N0}",serviceButton))
+            if (CostaUi.Button(new Rect(171,405,190,33),L("Buy","Comprar")+$"  ${ShopPrice(CostaBuildTuning.Price(selectedPart,selectedValue)):N0}",serviceButton))
                 BuyWorkshop(vehicle,old,next);
             GUI.enabled = true;
             GUI.Label(new Rect(370,406,231,22),session.Online ? session.CurrentNotice : workshopMessage);
@@ -187,7 +187,7 @@ namespace CostaLivre
             if (session.Online)
                 session.WorkshopRequest(workshopCar,selectedPart,selectedValue,workshopBank);
             else if (CostaSession.CanTune(old,selectedPart,selectedValue,jobs.Account) &&
-                jobs.Ledger.Apply(jobs.Account,CostaLedger.Operation.Workshop,CostaBuildTuning.Price(selectedPart,selectedValue),
+                jobs.Ledger.Apply(jobs.Account,CostaLedger.Operation.Workshop,ShopPrice(CostaBuildTuning.Price(selectedPart,selectedValue)),
                     vehicle:workshopCar,build:next,fromBank:workshopBank))
             {
                 v.ApplyBuild(next);

@@ -130,12 +130,15 @@ namespace CostaLivre
         internal float Volume { get; private set; } = PlayerPrefs.GetFloat("HarborVolume", 0.85f);
 
         private readonly CostaAchievements achievements;
+        private readonly CostaProgression progression;
+        private bool showSkills;
 
-        internal HarborMenu(CostaBindings bindings, CostaPadBindings padBindings, Camera camera, Light sun, Volume volume, CostaAchievements achievements)
+        internal HarborMenu(CostaBindings bindings, CostaPadBindings padBindings, Camera camera, Light sun, Volume volume, CostaAchievements achievements, CostaProgression progression)
         {
             this.bindings = bindings;
             this.padBindings = padBindings;
             this.achievements = achievements;
+            this.progression = progression;
             graphics = new HarborGraphics(camera, sun, volume);
             ApplyFrameSettings();
             int fullscreen = PlayerPrefs.GetInt("CostaFullscreen", -1);
@@ -235,7 +238,7 @@ namespace CostaLivre
 
         internal void DrawPause(bool resume, bool sessionActive, Action deploy, Action continueRun,
             Action home, Action football, CostaJobs jobs, Action<int> selectJob, CostaOnlinePanel online,
-            Func<int, bool> ownsWeapon, CostaTouch touch)
+            Func<int, bool> ownsWeapon, CostaTouch touch, Action splitScreen, bool splitActive)
         {
             if (editTouch)
             {
@@ -254,7 +257,7 @@ namespace CostaLivre
                 Quaternion.identity, new Vector3(frame.Scale, frame.Scale, 1));
 
             float cardWidth = DeployPage ? 440 : 624;
-            float cardHeight = DeployPage ? 410 : 459;
+            float cardHeight = DeployPage ? (splitScreen != null ? 451 : 410) : 459;
             float left = (frame.Width - cardWidth) * 0.5f;
             float top = (frame.Height - cardHeight) * 0.5f + PageOffset();
             float x = left + 16;
@@ -284,7 +287,10 @@ namespace CostaLivre
                     ShowOnline();
                 if (MenuButton(new Rect(x, top + 286, cardWidth - 32, 42), L("Achievements", "Conquistas"), false))
                     OpenPage(ScreenPage.Achievements);
-                if (MenuButton(new Rect(x, top + 344, cardWidth - 32, 42), L("Main menu", "Menu principal"), false))
+                if (splitScreen != null && MenuButton(new Rect(x, top + 334, cardWidth - 32, 38),
+                        L("Split Screen (2P)", "Tela Dividida (2P)"), splitActive))
+                    splitScreen();
+                if (MenuButton(new Rect(x, top + (splitScreen != null ? 384 : 344), cardWidth - 32, 42), L("Main menu", "Menu principal"), false))
                     home();
             }
             else
@@ -329,7 +335,13 @@ namespace CostaLivre
                     break;
                 case ScreenPage.Achievements:
                     Text(new Rect(x, top, 465, 63), L("Achievements", "Conquistas"), headline, Paper);
-                    achievements.DrawPanel(x, top + 76);
+                    if (MenuButton(new Rect(x + 357, top + 19, 226, 34),
+                            showSkills ? L("Achievements", "Conquistas") : L("Skills", "Habilidades"), false))
+                        showSkills = !showSkills;
+                    if (showSkills)
+                        progression.Draw(x, top + 76, button);
+                    else
+                        achievements.DrawPanel(x, top + 76);
                     break;
                 case ScreenPage.Online:
                     online.Draw(x, top, height, continueRun);

@@ -150,12 +150,17 @@ namespace CostaLivre
         private int pushToTalkBindingIndex = -1;
         private bool touchPttHeld;
         private readonly CostaAchievements achievements = new();
+        private readonly CostaProgression progression = new();
+        private bool HasSoloPerk(CostaProgression.Perk perk) => session?.Online != true && progression.Has(perk);
+        private float StaminaMultiplier => HasSoloPerk(CostaProgression.Perk.Stamina) ? 1.35f : 1f;
+        private float MaxStamina => FullStamina * StaminaMultiplier;
+        private int ShopPrice(int price) => HasSoloPerk(CostaProgression.Perk.Influence)
+            ? Mathf.RoundToInt(price * .85f) : price;
         private float onlineJoinedAt;
         private string socialToastText = "";
         private float socialToastUntil;
         private GUIStyle socialToastStyle;
         private float hurtPulse;
-        private float nextRoutineTick;
         private HarborWeather.Conditions worldWeather;
         private float cityNight;
         private float lastCarNight = -1f;
@@ -299,6 +304,7 @@ namespace CostaLivre
         private void Awake()
         {
             achievements.Load();
+            progression.Load();
             if (!ValidateSceneBindings())
             {
                 enabled = false;
@@ -317,7 +323,7 @@ namespace CostaLivre
 #endif
             followCamera.cullingMask &= ~CostaItemPreview.Mask;
             sun.cullingMask &= ~CostaItemPreview.Mask;
-            menu = new HarborMenu(bindings, padBindings, followCamera, sun, volume, achievements);
+            menu = new HarborMenu(bindings, padBindings, followCamera, sun, volume, achievements, progression);
             uiClickAudio = new CostaUiClickAudio(transform);
             jobs = new CostaJobs();
             harbor = new HarborBlockout(transform, blockoutShader);
@@ -520,7 +526,7 @@ namespace CostaLivre
                 },
                 benchPos =>
                 {
-                    stamina = FullStamina;
+                    stamina = MaxStamina;
                     encounter.RestoreHealth(15);
                     ShowWorldNotice(L("Rested on bench (+15 HP & stamina)", "Descansou no banco (+15 Vida e fôlego)"));
                 },
@@ -673,8 +679,10 @@ namespace CostaLivre
                     StartPursuit(.45f);
                 },
                 message => ShowWorldNotice(message));
+            campaignRunner.Showcase += StartCampaignShowcase;
             worldBeacon = new CostaWorldBeacon(transform);
             onlinePanel.AttachSession(session);
+            cityMap.Session = session;
             remotes = new CostaRemoteView(harbor, transform, effects);
         }
 
@@ -1107,6 +1115,8 @@ namespace CostaLivre
             hud?.Release();
             cityMap?.Release();
             encounter?.Dispose();
+            StopSplitScreen();
+            FinishCampaignReplay();
             campaignRunner?.Dispose();
             worldBeacon?.Dispose();
             atmosphere?.Release();
@@ -1248,9 +1258,11 @@ namespace CostaLivre
             switch (session.NoticeEvent)
             {
                 case 3: case 4: effects.Play(Cue.Cuffs); break;
-                case 5: achievements.OnRobbery(); effects.Play(Cue.Loot); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
+                case 5: achievements.OnRobbery(); progression.Award(150); effects.Play(Cue.Loot); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
                 case 7: effects.Play(Cue.Sale); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
                 case CostaSession.VehiclePurchasedNotice: achievements.OnCarPurchase(); effects.Play(Cue.Purchase); break;
+                case CostaSession.SideJobPaidNotice: progression.Award(120); break;
+                case 39: progression.Award(225); break;
                 case 8: effects.Play(Cue.Purchase); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
                 case 11:
                     effects.Play(Cue.Wasted, 0.72f);
@@ -1414,7 +1426,7 @@ namespace CostaLivre
             if (staminaRefill != session.StaminaRefill)
             {
                 staminaRefill = session.StaminaRefill;
-                stamina = FullStamina;
+                stamina = MaxStamina;
             }
             if (avatar.held > 0 && overlay != FieldOverlay.None)
                 CloseOverlay();
@@ -1566,6 +1578,8 @@ namespace CostaLivre
         private void UpdatePlayFeedback()
         {
             int heat = session.Online ? session.Local.wantedLevel : wantedLevel;
+            encounter.SetMaximumHealth(HasSoloPerk(CostaProgression.Perk.Vitality) ? 125 : 100);
+            arsenal.ReloadSpeed = HasSoloPerk(CostaProgression.Perk.FastHands) ? 1.3f : 1f;
             if (audioDirector == null)
                 audioDirector = gameObject.AddComponent<CostaAudioDirector>();
             audioDirector.Tick(heat, encounter != null && encounter.Active, car != null);
@@ -1595,8 +1609,8 @@ namespace CostaLivre
                 tireTracks.Emit(car.Root.position, car.Root.forward, car.Speed, sliding);
             if (car.NitroActive)
                 tireTracks.Emit(car.Root.position - car.Root.forward * 1.2f, car.Root.forward, car.Speed, true);
-            if (!session.Online && car.Speed > 8f)
-                CostaBreakableGlass.TryBreak(car.Root.position + car.Root.forward * 1.8f, car.Root.forward * car.Speed);
+            if (!session.Online)
+                harbor.Damage.BreakGlassAtBumper(car.Root.position, car.Root.eulerAngles.y, car.SignedSpeed, car.BodyLength);
         }
 
         private void Update()
@@ -1683,9 +1697,10 @@ namespace CostaLivre
                     else
                         deploy();
                 }
-                else if (Pressed(openMenu, TouchControl.Menu) || jobsBoard.WasPressedThisFrame())
+                else if (Pressed(openMenu, TouchControl.Menu) || jobsBoard.WasPressedThisFrame()
+                    || Gamepad.current?.buttonEast.wasPressedThisFrame == true)
                 {
-                    if (pauseMenu && !menu.DeployPage)
+                    if (!menu.DeployPage)
                         menu.ShowDeploy();
                     else if (CanResume())
                         ResumeRun();
@@ -1700,7 +1715,7 @@ namespace CostaLivre
                 if (overlay == FieldOverlay.Workshop) UpdateWorkshopCamera();
                 else if (overlay is FieldOverlay.Dealership or FieldOverlay.Garage) UpdateShowroomCamera();
                 else if (overlay == FieldOverlay.Fashion) UpdateFashionPreview();
-                if (Pressed(openMenu, TouchControl.Menu) || (overlay == FieldOverlay.Map && Pressed(mapKey, TouchControl.Map))
+                if (Gamepad.current?.buttonEast.wasPressedThisFrame == true || Pressed(openMenu, TouchControl.Menu) || (overlay == FieldOverlay.Map && Pressed(mapKey, TouchControl.Map))
                     || (overlay == FieldOverlay.Bag && Pressed(bagKey, TouchControl.Bag)))
                     CloseOverlay();
                 return;
@@ -1724,6 +1739,12 @@ namespace CostaLivre
                 return;
             }
             UpdatePlayFeedback();
+            UpdateSplitScreen();
+            if (CampaignShowcaseActive)
+            {
+                TickCampaignShowcase();
+                return;
+            }
             if (HandleChatInput())
                 return;
             if (session.UsesChaosRounds)
@@ -1734,6 +1755,7 @@ namespace CostaLivre
             if (!session.Online)
             {
                 livingWorld?.Update(player.transform.position, InteriorHour, pursuit);
+                CostaDailyRoutines.Tick(CostaNpcReactions.Active, InteriorHour);
                 minigames?.UpdateWorldActivity(player.transform.position, car);
                 UpdateTerritories();
             }
@@ -1813,11 +1835,7 @@ namespace CostaLivre
             bool interaction = !Sliding && Pressed(interact, TouchControl.Use);
             if (interaction || Pressed(shoulderSwap, TouchControl.Shoulder) || Pressed(jump, TouchControl.Jump))
                 lastInputTime = Time.unscaledTime;
-            if (Time.time >= nextRoutineTick)
-            {
-                nextRoutineTick = Time.time + 5f;
-                CostaDailyRoutines.Tick(CostaNpcReactions.Active, InteriorHour);
-            }
+
             if (car == null && (CurrentSeat >= 0 || CurrentLift >= 0))
             {
                 if (interaction && CurrentSeat >= 0)
@@ -1941,6 +1959,8 @@ namespace CostaLivre
             {
                 var (jobNotice, pay) = sideJobs.Update(Time.deltaTime, jobPosition, car != null, taxiDriver,
                     car?.Speed ?? 0f, jobs.Ledger, jobs.Account);
+                if (jobNotice == CostaSideJobs.Notice.Paid)
+                    progression.Award(120);
                 if (jobNotice != CostaSideJobs.Notice.None)
                     ShowWorldNotice(CostaSideJobs.FormatNotice(jobNotice, pay, sideJobs.Current.streak));
                 if (interaction && sideJobs.TryStart(jobPosition, taxiDriver) is var started && started != CostaSideJobs.Notice.None)
@@ -2023,7 +2043,8 @@ namespace CostaLivre
                     bool infiniteNitro = session.ChaosRule == CostaChaosRule.InfiniteNitro;
                     if (session.ChaosRule == CostaChaosRule.BouncyCars && Pressed(roll, TouchControl.Roll))
                         session.Request("chaos_hop");
-                    if (car.Drive(steering, braking, nitro, infiniteNitro) || pendingVehicleSync)
+                    if (car.Drive(steering, braking, nitro, infiniteNitro,
+                            nitroMultiplier: HasSoloPerk(CostaProgression.Perk.Nitro) ? 1.35f : 1f) || pendingVehicleSync)
                         Physics.SyncTransforms();
                     float speedLoss = previousSpeed - car.Speed;
                     if (speedLoss > Mathf.Max(2.6f, Time.deltaTime * 24f))
@@ -2214,6 +2235,7 @@ namespace CostaLivre
                         if (robberies.Take(completed, jobs))
                         {
                             achievements.OnRobbery();
+                            progression.Award(150);
                             GestureAt(HarborCharacter.Gesture.PickUp, CostaRobberies.PickupTarget(completed));
                             cargoPack.SetActive(true);
                             effects.Play(Cue.Loot);
@@ -2423,7 +2445,7 @@ namespace CostaLivre
                     nextSoloTreatment = Time.unscaledTime + 35;
                     bool hospital = CostaInteriorPlan.All[CostaInteriors.BuildingOf(key)].Purpose == CostaInteriorPlan.Use.Hospital;
                     encounter.RestoreHealth(hospital ? 65 : 12);
-                    stamina = FullStamina;
+                    stamina = MaxStamina;
                     notice = 34;
                 }
             }
@@ -2518,7 +2540,7 @@ namespace CostaLivre
                 worldBeacon?.Set(null);
                 return false;
             }
-            worldBeacon?.Set(campaignRunner.Objective);
+            worldBeacon?.Set(session.Online ? session.CargoEvent?.point ?? campaignRunner.Objective : campaignRunner.Objective);
             worldBeacon?.Update(Time.unscaledTime);
             int wanted = session.Online ? session.Local.wantedLevel : wantedLevel;
             bool consumed = campaignRunner.Step(player.transform.position, car != null, car?.Speed ?? 0,
@@ -2532,6 +2554,11 @@ namespace CostaLivre
                 CameraKick(Mathf.Lerp(.15f, .58f, impactStrength));
                 if (!session.Online)
                     encounter.TakeDamage(campaignRunner.DamageTaken);
+            }
+            if (suspendedCampaign != null && (campaignRunner.Complete || campaignRunner.Failed))
+            {
+                FinishCampaignReplay();
+                ShowWorldNotice(L("Replay ended", "Replay encerrado"));
             }
             if (campaignRunner.Failed && !session.Online)
                 encounter.RestoreHealth(100);
@@ -2689,7 +2716,7 @@ namespace CostaLivre
         {
             if (!session.Online)
             {
-                if (!jobs.BuyWeapon(index))
+                if (!jobs.BuyWeapon(index, ShopPrice))
                     return false;
                 effects.Play(Cue.Purchase);
                 return true;
@@ -2810,6 +2837,8 @@ namespace CostaLivre
             if (worldReady && !inMenu && shownCompletion != jobs.CompletionSerial)
             {
                 shownCompletion = jobs.CompletionSerial;
+                if (!session.Online)
+                    progression.Award(160);
                 transitions.Begin(L("Mission complete", "Missão concluída"), 2.2f, .27f);
             }
             bool quiet = !worldReady || inMenu || worldLoading || pausedForFocus || deathScreen.BlocksGameplay ||
@@ -2819,14 +2848,14 @@ namespace CostaLivre
                 : Mathf.Max(arrestProgress, pursuit ? .30f : 0);
             score.Update(menu.MusicVolume, quiet, heat, danger, !quiet && encounter?.Combat == true);
             menu.UpdateAdaptiveResolution(!quiet);
-            bool closeShot = cinematics?.Active == true;
+            bool closeShot = cinematics?.Active == true || CampaignShowcaseActive;
             bool online = session?.Online == true;
-            if (!quiet && !closeShot && football == null && minigames?.BlocksWorld != true &&
+            if (!quiet && !closeShot && secondPlayer == null && football == null && minigames?.BlocksWorld != true &&
                 !session.UsesChaosRounds && (!online || session.Local.playing))
             {
                 bool combat = heat > 0 || danger > 0 || aimingPose || !online && encounter.Combat;
-                hud.UpdateMeters(car != null ? car.Speed : -1f, stamina / FullStamina,
-                    online ? session.Local.health : encounter.Health, IsPolice ? session.Local.armor : -1,
+                hud.UpdateMeters(car != null ? car.Speed : -1f, stamina / MaxStamina,
+                    online ? session.Local.health : Mathf.RoundToInt(100f * encounter.Health / encounter.MaximumHealth), IsPolice ? session.Local.armor : -1,
                     menu.HudMode, combat, CostaTouch.Available);
             }
             else
@@ -3158,7 +3187,7 @@ namespace CostaLivre
             {
                 sprintRecoveryDelay -= step;
                 if (sprintRecoveryDelay <= 0)
-                    stamina = Mathf.Min(FullStamina, stamina + step * 0.85f);
+                    stamina = Mathf.Min(MaxStamina, stamina + step * 0.85f * StaminaMultiplier);
             }
 
             if (grounded)
@@ -3588,9 +3617,10 @@ namespace CostaLivre
                 }
             }
 
-            bool broken = harbor.Damage.Hit(hit.collider, damage);
+            var surface = harbor.Damage.Resolve(hit.collider);
+            bool broken = harbor.Damage.Hit(hit.collider, surface == CostaWorldDamage.Surface.Glass ? int.MaxValue : damage);
             if (primary || broken)
-                effects.SurfaceHit(harbor.Damage.Resolve(hit.collider), hit.point, hit.normal, broken,
+                effects.SurfaceHit(surface, hit.point, hit.normal, broken,
                     followCamera.transform.position);
         }
 
@@ -3598,7 +3628,11 @@ namespace CostaLivre
         {
             arsenal.ShowHit(kill);
             if (kill)
+            {
                 achievements.OnKill();
+                if (suspendedCampaign == null)
+                    progression.Award(25);
+            }
         }
 
         private bool HitGuard(Collider hit, int damage)
@@ -3685,6 +3719,7 @@ namespace CostaLivre
                 pursuit = false;
                 if (jobs.Bag.Count == 0)
                     worldInteractive?.AddReputation(player.transform.position, 20);
+                progression.Award(45 + pursuitPeak * 15);
                 if (pursuitPeak >= 3) achievements.Unlock("escape_3star");
                 if (siegeSeconds >= 60f) achievements.Unlock("survive_siege");
                 ShowWorldNotice(L("Police evaded!", "Polícia despistada!"));
@@ -3763,7 +3798,7 @@ namespace CostaLivre
             rollClock = rollCooldown = 0;
             grounded = true;
             verticalSpeed = -2.3f;
-            stamina = FullStamina;
+            stamina = MaxStamina;
             sprintRecoveryDelay = 0;
             ResetFootMotion();
 
@@ -3835,7 +3870,7 @@ namespace CostaLivre
             playerModel.rotation = Quaternion.Euler(0, yaw, 0);
             cargo.SetActive(harborJob);
             cargoPack.SetActive(jobs.Bag.Count > 0);
-            stamina = FullStamina;
+            stamina = MaxStamina;
             sprintRecoveryDelay = 0;
             escapeSeconds = 0;
             arsenal.Reset();
@@ -3891,7 +3926,7 @@ namespace CostaLivre
             if (!TrySpendSolo(price))
                 return;
             encounter.RestoreHealth(healAmount);
-            stamina = Mathf.Min(FullStamina, stamina + FullStamina * staminaBoost);
+            stamina = Mathf.Min(MaxStamina, stamina + MaxStamina * staminaBoost);
             worldInteractive?.AddReputation(player.transform.position, 10);
             ShowWorldNotice(L($"{item} (-${price} · +{healAmount} HP)", $"{item} (-${price} · +{healAmount} Vida)"));
         }
@@ -4026,7 +4061,7 @@ namespace CostaLivre
                 var arena = football;
                 arena.Draw(gamepad,
                     mobile ? L("Jump", "Pular") : gamepad ? padBindings.Name(1) : bindings.Name(1),
-                    mobile ? L("Use", "Usar") : gamepad ? padBindings.Name(3) : bindings.Name(3),
+                    mobile ? L("Use", "Usar") : gamepad ? padBindings.Badge(3) : bindings.Name(3),
                     mobile ? L("Roll", "Rolar") : gamepad ? padBindings.Name(2) : bindings.Name(2),
                     gamepad ? padBindings.Name(12) : "ESC", ExitFootball, arena.Networked ? null : RestartSoloFootball);
                 if (mobile && football != null)
@@ -4044,7 +4079,7 @@ namespace CostaLivre
                 }
                 else
                 {
-                    cityMap.EventPoint = session?.Online == true ? null : livingWorld?.ActiveEventPoint;
+                    cityMap.EventPoint = session?.Online == true ? session.CargoEvent?.point : livingWorld?.ActiveEventPoint;
                     cityMap.EventTitle = livingWorld?.ActiveEventTitle;
                 }
             }
@@ -4210,7 +4245,7 @@ namespace CostaLivre
                 bool online = session?.Online == true;
                 if (pauseMenu)
                     menu.DrawPause(CanResume(), online, deploy, resume, returnHome, session?.UsesChaosRounds == true ? null : OpenFootballLobby,
-                        jobs, selectJob, onlinePanel, OwnsWeapon, touch);
+                        jobs, selectJob, onlinePanel, OwnsWeapon, touch, CanSplitScreen || secondPlayer != null ? ToggleSplitScreen : null, secondPlayer != null);
                 else
                 {
                     if (TitleContinuing && Event.current.type != EventType.Repaint)
@@ -4277,7 +4312,7 @@ namespace CostaLivre
             }
             if (overlay == FieldOverlay.Shop)
             {
-                gunShop.Draw(CurrentCash, arsenal, BuyWeapon, EquipWeapon, closeOverlay);
+                gunShop.Draw(CurrentCash, arsenal, BuyWeapon, EquipWeapon, closeOverlay, ShopPrice);
                 return;
             }
             if (overlay == FieldOverlay.Bag || overlay == FieldOverlay.Vendor)
@@ -4288,6 +4323,11 @@ namespace CostaLivre
             if (minigames != null && minigames.BlocksWorld)
             {
                 minigames.DrawUi();
+                return;
+            }
+            if (secondPlayer != null)
+            {
+                DrawSplitHud();
                 return;
             }
             if (session.UsesChaosRounds)
@@ -4302,6 +4342,11 @@ namespace CostaLivre
                     campaignRunner.Retry();
                 return;
             }
+            if (CampaignShowcaseActive)
+            {
+                DrawCampaignShowcase();
+                return;
+            }
             if (state != RunState.Delivered && state != RunState.Caught && hud.MiniMapPressed())
             {
                 OpenOverlay(FieldOverlay.Map);
@@ -4310,6 +4355,8 @@ namespace CostaLivre
             if (Event.current.type != EventType.Repaint)
                 return;
 
+            if (campaignRunner?.BossHealth > 0)
+                hud.DrawBossHealth(campaignRunner.BossHealth, CostaCampaignRunner.BossMaxHealth);
             effects.DrawCombat(followCamera, player.transform.position);
             DrawFloatingIcons();
             DrawFloatingItemIcons();
@@ -4342,7 +4389,12 @@ namespace CostaLivre
             Vector3? missionLocation = parkourCheckpoint ?? minigames?.CurrentWaypoint ?? sideJobs?.Destination ?? MissionLocation();
             Vector3? destination = parkourCheckpoint ?? cityMap.Waypoint ?? missionLocation;
             string objective = "";
-            if (rooftopRace != null)
+            if (session.Online && session.CargoEvent is { } cargoEvent)
+                objective = cargoEvent.carrier > 0
+                    ? L($"Valuable cargo · {cargoEvent.carrierName} · {cargoEvent.seconds}s",
+                        $"Carga valiosa · {cargoEvent.carrierName} · {cargoEvent.seconds}s")
+                    : L($"Valuable cargo · Collect · {cargoEvent.seconds}s", $"Carga valiosa · Recolher · {cargoEvent.seconds}s");
+            else if (rooftopRace != null)
                 objective = RooftopRaceObjective(rooftopRace);
             else if (parkourCheckpoint.HasValue)
             {
@@ -4424,6 +4476,8 @@ namespace CostaLivre
                 return state == RunState.Escape ? HarborBlockout.Safehouse : HarborBlockout.Cargo;
             if (!session.Online && jobs.InProgress)
                 return encounter.Active ? encounter.Location(player.transform.position) : jobs.Current.Point;
+            if (session.Online && session.CargoEvent is { } cargoEvent)
+                return cargoEvent.point;
             if (session.TryActivity(out Vector3 activity, out _))
                 return activity;
             if (CurrentBag.Count == 0 && campaignRunner != null && !cityMap.Waypoint.HasValue
@@ -4439,7 +4493,7 @@ namespace CostaLivre
 
         private string InteractionPrompt(Vector3 target)
         {
-            string use = CostaTouch.Available ? L("Use", "Usar") : gamepad ? padBindings.Name(3) : bindings.Name(3);
+            string use = CostaTouch.Available ? L("Use", "Usar") : gamepad ? padBindings.Badge(3) : bindings.Name(3);
             if (session.Online && session.Local.held > 0)
                 return L($"Detained · {session.Local.held}s", $"Detido · {session.Local.held}s");
             if (vehicleMotion.Active)
@@ -4564,7 +4618,7 @@ namespace CostaLivre
             }
             if (NearbyVehicle() != null)
             {
-                string vehKey = CostaTouch.Available ? L("Use", "Usar") : gamepad ? padBindings.Name(3) : bindings.NameByKey("Vehicle");
+                string vehKey = CostaTouch.Available ? L("Use", "Usar") : gamepad ? padBindings.Badge(3) : bindings.NameByKey("Vehicle");
                 return L($"{vehKey} Enter vehicle", $"{vehKey} Entrar no veículo");
             }
             if (!CostaTouch.Available && !gamepad && Cursor.lockState != CursorLockMode.Locked)

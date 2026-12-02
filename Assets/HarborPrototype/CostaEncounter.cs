@@ -43,7 +43,18 @@ namespace CostaLivre
         private const float BreachSeconds = 1.8f;
 
         internal int Health { get; private set; } = 100;
-        internal void RestoreHealth(int amount) => Health = Mathf.Clamp(Health + amount, 0, 100);
+        internal int MaximumHealth { get; private set; } = 100;
+
+        internal void SetMaximumHealth(int maximum)
+        {
+            if (maximum == MaximumHealth)
+                return;
+            if (Health > 0)
+                Health = Mathf.Clamp(Health + maximum - MaximumHealth, 1, maximum);
+            MaximumHealth = maximum;
+        }
+
+        internal void RestoreHealth(int amount) => Health = Mathf.Clamp(Health + amount, 0, MaximumHealth);
         internal void TakeDamage(int amount) => Health = Mathf.Max(0, Health - amount);
         internal bool Active => jobs.Active >= CostaJobs.OriginalCount;
         internal bool Combat => Active && jobs.Current.Mode == Action.Fight;
@@ -62,7 +73,7 @@ namespace CostaLivre
         internal void Reset()
         {
             ClearFleeingDriver();
-            Health = 100;
+            Health = MaximumHealth;
             CarryingLoot = false;
             SceneChanged();
         }

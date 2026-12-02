@@ -64,6 +64,18 @@ namespace CostaLivre
             meters.Update(speed, stamina, health, armor, mode, danger, touch, mapVisibility, damping);
         }
 
+        internal void DrawBossHealth(int health, int maximum)
+        {
+            Matrix4x4 previous = GUI.matrix;
+            SafeAreaFitter safe = Begin();
+            float width = Mathf.Min(280f, safe.Width * .33f);
+            float x = (safe.Width - width) * .5f;
+            Label(new Rect(x, 117, width, 18), L("Armored target", "Alvo blindado"), centered, Paper);
+            Box(new Rect(x, 137, width, 8), Panel);
+            Box(new Rect(x, 137, width * health / maximum, 8), Danger);
+            GUI.matrix = previous;
+        }
+
         private Rect MiniMapRect => new(18, 39 - (1 - mapVisibility) * 8, 152, 112);
 
         internal bool MiniMapPressed()
@@ -135,7 +147,7 @@ namespace CostaLivre
 
             float statusMaxW = Mathf.Min(290f, width * .34f);
             float statusX = width - statusMaxW - 18;
-            float statusY = 18;
+            float statusY = 22;
             if (wantedLevel > 0)
             {
                 if (wantedLevel != lastWantedLevel)
@@ -224,7 +236,7 @@ namespace CostaLivre
             }
 
             if (notice.Length > 0)
-                CenterChip(width, wantedLevel > 0 ? 91 : 61, notice, HarborBlockout.Mint, 410);
+                CenterChip(width, touch ? 171 : wantedLevel > 0 ? 91 : 61, notice, HarborBlockout.Mint, 410);
             if (prompt.Length > 0)
                 CenterChip(width, touch ? height * 0.60f : height - 38, prompt, Paper, width - 36);
 

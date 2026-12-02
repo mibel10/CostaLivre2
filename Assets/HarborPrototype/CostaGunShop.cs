@@ -15,7 +15,7 @@ namespace CostaLivre
         private GUIStyle label;
         private GUIStyle button;
 
-        internal void Draw(int cash, HarborArsenal weapons, Func<int, bool> buy, Action<int> equip, Action close)
+        internal void Draw(int cash, HarborArsenal weapons, Func<int, bool> buy, Action<int> equip, Action close, Func<int, int> priceFor)
         {
             if (title == null)
             {
@@ -46,8 +46,9 @@ namespace CostaLivre
                 Fill(new Rect(box.x + 20, y, box.width - 40, 36), Metal);
                 Write(new Rect(box.x + 34, y, 178, 36), Weapon(i), label, Paper);
                 bool owned = weapons.Owned(i);
-                bool available = owned || cash >= CostaJobs.WeaponPrices[i];
-                Write(new Rect(box.x + 209, y, 145, 36), owned ? L("Owned", "Comprada") : Money(CostaJobs.WeaponPrices[i]),
+                int price = priceFor(CostaJobs.WeaponPrices[i]);
+                bool available = owned || cash >= price;
+                Write(new Rect(box.x + 209, y, 145, 36), owned ? L("Owned", "Comprada") : Money(price),
                     label, Paper);
                 string action = i == weapons.Slot ? L("Equipped", "Equipada") : owned ? L("Equip", "Equipar") : L("Buy", "Comprar");
                 if (Button(new Rect(box.xMax - 147, y + 4, 121, 28), action, available && weapons.Slot != i))

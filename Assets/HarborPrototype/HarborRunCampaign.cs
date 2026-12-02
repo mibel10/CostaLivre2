@@ -6,9 +6,104 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         private GUIStyle campaignProse;
+        private CostaCampaignRunner suspendedCampaign;
+        private int replayPage;
+        private bool replayList;
+        private float showcaseUntil;
+        private Vector3 showcaseFocus;
+
+        private void StartCampaignShowcase(Vector3 point)
+        {
+            if (session.Online || inMenu || overlay != FieldOverlay.None)
+                return;
+            showcaseFocus = point + Vector3.up * 1.2f;
+            showcaseUntil = Time.unscaledTime + 3f;
+        }
+
+        private bool CampaignShowcaseActive => Time.unscaledTime < showcaseUntil && !inMenu && !session.Online
+            && overlay == FieldOverlay.None && !deathScreen.BlocksGameplay && !pausedForFocus;
+
+        private void TickCampaignShowcase()
+        {
+            float elapsed = 3f - (showcaseUntil - Time.unscaledTime);
+            Vector3 toward = player.transform.position - showcaseFocus;
+            toward.y = 0f;
+            if (toward.sqrMagnitude < .1f)
+                toward = -player.transform.forward;
+            Vector3 offset = Quaternion.Euler(0f, Mathf.Lerp(-17f, 17f, elapsed / 3f), 0f) * toward.normalized;
+            Vector3 destination = showcaseFocus + offset * 6.5f + Vector3.up * 1.7f;
+            Vector3 delta = destination - showcaseFocus;
+            if (Physics.SphereCast(showcaseFocus, .14f, delta.normalized, out RaycastHit wall, delta.magnitude,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                destination = showcaseFocus + delta.normalized * Mathf.Max(.3f, wall.distance - .2f);
+            followCamera.transform.SetPositionAndRotation(destination, Quaternion.LookRotation(showcaseFocus - destination));
+        }
+
+        private void DrawCampaignShowcase()
+        {
+            if (Event.current.type != EventType.Repaint)
+                return;
+            Color old = GUI.color;
+            GUI.color = Color.black;
+            float bar = Screen.height * .085f;
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, bar), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(0, Screen.height - bar, Screen.width, bar), Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+
+        private void StartCampaignReplay(CostaCampaign.Node node)
+        {
+            if (session.Online || suspendedCampaign != null)
+                return;
+            var replay = new CostaCampaign.Progress { node = node.id };
+            suspendedCampaign = campaignRunner;
+            campaignRunner = new CostaCampaignRunner(harbor, transform, effects, session.Campaign, () => replay,
+                stars =>
+                {
+                    wantedLevel = Mathf.Max(wantedLevel, stars);
+                    StartPursuit(.45f);
+                }, ShowWorldNotice);
+            campaignRunner.Showcase += StartCampaignShowcase;
+            replayList = false;
+            CloseOverlay();
+        }
+
+        private void FinishCampaignReplay()
+        {
+            if (suspendedCampaign == null)
+                return;
+            campaignRunner.Dispose();
+            campaignRunner = suspendedCampaign;
+            suspendedCampaign = null;
+            showcaseUntil = 0f;
+        }
+
+        private void DrawReplayList(CostaCampaign campaign, CostaCampaign.Progress progress)
+        {
+            if (CostaUi.Button(new Rect(18, 54, 205, 31), L("Back to journal", "Voltar ao diário"), serviceButton))
+                replayList = false;
+            const int pageSize = 5;
+            int index = 0;
+            foreach (var mission in campaign.CompletedMissions(progress))
+            {
+                int row = index++ - replayPage * pageSize;
+                if (row < 0 || row >= pageSize)
+                    continue;
+                if (CostaUi.Button(new Rect(18, 96 + row * 43, 577, 36), mission.Title, serviceButton))
+                {
+                    StartCampaignReplay(mission);
+                    return;
+                }
+            }
+            if (replayPage > 0 && CostaUi.Button(new Rect(18, 324, 120, 27), L("Previous", "Anterior"), serviceButton))
+                replayPage--;
+            if (index > (replayPage + 1) * pageSize &&
+                CostaUi.Button(new Rect(474, 324, 120, 27), L("Next", "Próxima"), serviceButton))
+                replayPage++;
+        }
         private CostaCampaign.Progress CampaignProgress => session.Online ? session.Narrative : jobs.Account.campaign;
 
-        private bool CanOpenCampaign() => session.Campaign != null
+        private bool CanOpenCampaign() => suspendedCampaign == null && session.Campaign != null
             && (campaignRunner == null || campaignRunner.ReadyForChoice)
             && session.Campaign.Checkpoint(CampaignProgress, player.transform.position, car != null, CurrentBag,
                 car?.Speed ?? 0);
@@ -20,6 +115,32 @@ namespace CostaLivre
             var progress = CampaignProgress;
             var node = campaign.Current(progress);
             DrawServiceFrame(L("ACTION CAMPAIGN · SANTA LUZ", "CAMPANHA DE AÇÃO · SANTA LUZ"), 360);
+            if (overlay != FieldOverlay.Campaign)
+            {
+                EndServiceFrame();
+                return;
+            }
+            if (replayList && !session.Online && suspendedCampaign == null)
+            {
+                DrawReplayList(campaign, progress);
+                EndServiceFrame();
+                return;
+            }
+            if (!session.Online && suspendedCampaign != null)
+            {
+                if (CostaUi.Button(new Rect(18, 74, 210, 36), L("End replay", "Encerrar replay"), serviceButton))
+                {
+                    FinishCampaignReplay();
+                    CloseOverlay();
+                }
+                EndServiceFrame();
+                return;
+            }
+            if (!session.Online && CostaUi.Button(new Rect(18, 321, 221, 28), L("Completed missions", "Missões concluídas"), serviceButton))
+            {
+                replayPage = 0;
+                replayList = true;
+            }
             GUI.Label(new Rect(18, 51, 570, 25), $"{L("Mission", "Missão")} · {node.Title}   ·   {node.speaker}");
             campaignProse ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
             GUI.Label(new Rect(18, 89, 555, 75), CostaCampaign.Dialogue(node, progress), campaignProse);
@@ -29,7 +150,11 @@ namespace CostaLivre
             {
                 bool atCheckpoint = CanOpenCampaign();
                 var options = node.choices;
-                if (options == null) return;
+                if (options == null)
+                {
+                    EndServiceFrame();
+                    return;
+                }
                 for (int i = 0; i < options.Length; i++)
                 {
                     GUI.enabled = atCheckpoint && CostaCampaign.Available(options[i], progress);
@@ -46,6 +171,7 @@ namespace CostaLivre
                             else if (campaign.TryAdvance(jobs.Ledger, jobs.Account, i, node.id, 0, player.transform.position,
                                 car != null, CurrentBag, car?.Speed ?? 0, checkpoint))
                             {
+                                progression.Award(225);
                                 CloseOverlay();
                             }
                             else

@@ -155,12 +155,13 @@ namespace CostaLivre
 
         internal bool OwnsWeapon(int slot) => slot >= 0 && slot < WeaponPrices.Length && (Account.weapons & (1 << slot)) != 0;
 
-        internal bool BuyWeapon(int slot)
+        internal bool BuyWeapon(int slot, System.Func<int, int> priceFor)
         {
-            if (slot < 0 || slot >= WeaponPrices.Length || OwnsWeapon(slot) || Credits < WeaponPrices[slot])
+            if (slot < 0 || slot >= WeaponPrices.Length || OwnsWeapon(slot))
                 return false;
 
-            return Ledger.Apply(Account,CostaLedger.Operation.Purchase,WeaponPrices[slot],weapon:slot);
+            int price = priceFor(WeaponPrices[slot]);
+            return Credits >= price && Ledger.Apply(Account,CostaLedger.Operation.Purchase,price,weapon:slot);
         }
 
         private float pausedAt;

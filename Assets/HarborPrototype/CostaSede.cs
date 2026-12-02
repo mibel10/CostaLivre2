@@ -47,14 +47,7 @@ namespace CostaLivre
             arte.Box("Terraço do clube", Clube + new Vector3(0, .018f, .4f), new Vector3(8.8f, .036f, 4.25f), new Color(.52f,.44f,.34f));
             var faixa = arte.Box("Faixa do clube", Clube + new Vector3(0, 2.46f, 2.40f), new Vector3(7.8f, .55f, .11f),
                 Color.white, finish: HarborBlockout.Finish.Paint).GetComponent<Renderer>();
-            var placa = new GameObject("Nome do clube");
-            placa.transform.SetParent(pai, false);
-            placa.transform.position = Clube + new Vector3(0, 2.46f, 2.31f);
-            letreiro = placa.AddComponent<TextMesh>();
-            letreiro.anchor = TextAnchor.MiddleCenter;
-            letreiro.fontSize = 32;
-            letreiro.characterSize = .16f;
-            letreiro.color = new Color(.07f,.09f,.10f);
+            letreiro = arte.Sign(Nome(0), Clube + new Vector3(0, 2.46f, 2.31f), .72f, new Color(.07f,.09f,.10f));
             var tapete = arte.Box("Tapete personalizável", Casa + Vector3.up * .023f, new Vector3(2.2f,.032f,1.1f),
                 Color.white, finish: HarborBlockout.Finish.Tecido).GetComponent<Renderer>();
             var bancada = arte.Box("Bancada personalizável da garagem", Garagem + new Vector3(0,.47f,1.35f),
@@ -92,7 +85,12 @@ namespace CostaLivre
             if (chave == estado)
                 return;
             estado = chave;
-            letreiro.text = Nome(nome);
+            if (letreiro != null)
+            {
+                string legenda = Nome(nome);
+                letreiro.font.RequestCharactersInTexture(legenda, letreiro.fontSize, letreiro.fontStyle);
+                letreiro.text = legenda;
+            }
             Pintar(0, cor);
             Pintar(1, casa);
             Pintar(2, garagem);

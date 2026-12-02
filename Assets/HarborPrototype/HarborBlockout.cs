@@ -495,13 +495,13 @@ namespace CostaLivre
                 new Color(0.09f, 0.12f, 0.13f), 90);
         }
 
-        internal void Sign(string caption, Vector3 position, float size, Color color, float yaw = 0)
+        internal TextMesh Sign(string caption, Vector3 position, float size, Color color, float yaw = 0)
         {
             if (signFont == null)
             {
                 signFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
                 Shader signShader = Resources.Load<Shader>("Harbor/CitySign");
-                if (signFont == null || signShader == null) return;
+                if (signFont == null || signShader == null) return null;
                 signMaterial = new Material(signShader);
                 if (signFont.material != null) signMaterial.mainTexture = signFont.material.mainTexture;
                 if (Application.isPlaying)
@@ -525,6 +525,7 @@ namespace CostaLivre
             if (renderer == null)
                 renderer = plaque.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = signMaterial;
+            return type;
         }
 
         private void RefreshSignAtlas(Font font)

@@ -88,6 +88,7 @@ namespace CostaLivre
         internal void UpdateWorldAudio(bool inWorld) => spatialAudio.Update(inWorld);
 
         internal void WarmSteps(int surface) => footsteps.Warm(surface);
+        internal CostaAcousticScene.Floor SuperficieDePasso(Vector3 ponto) => acousticScene.FloorAt(ponto, surfaces);
 
         internal void SetMobileParticleTier(int tier) => particles.SetMobileBudget(tier);
 

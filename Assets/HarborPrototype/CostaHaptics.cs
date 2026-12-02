@@ -6,10 +6,11 @@ namespace CostaLivre
 {
     internal sealed class CostaHaptics
     {
-        internal enum Cue { HeavyStep, Land, Roll, Impact, Thunder, Heartbeat, Slide }
+        internal enum Cue { HeavyStep, Land, Roll, Impact, Thunder, Heartbeat, Slide, SandStep, WoodStep, WaterStep, VehicleImpact }
 
-        private const int CueCount = (int)Cue.Slide + 1;
-        private static readonly float[] Durations = { .11f, .23f, .32f, .24f, .88f, .38f, CostaSlide.Duration };
+        private const int CueCount = (int)Cue.VehicleImpact + 1;
+        private static readonly float[] Durations = { .11f, .23f, .32f, .24f, .88f, .38f, CostaSlide.Duration,
+            .13f, .16f, .19f, .33f };
         private readonly Pulse[] pulses = new Pulse[CueCount];
         private Gamepad device;
         private float nextBeat;
@@ -29,7 +30,7 @@ namespace CostaLivre
             pulses[(int)cue] = new Pulse { Started = Time.unscaledTime, Strength = Mathf.Clamp01(strength) };
         }
 
-        internal void Update(Gamepad active, int health)
+        internal void Update(Gamepad active, int health, float intensidade, float motor = 0f, bool lancha = false)
         {
             if (active == null || !active.added || !active.enabled)
             {
@@ -63,7 +64,8 @@ namespace CostaLivre
                 pulses[(int)Cue.Heartbeat] = default;
             }
 
-            Vector2 output = Vector2.zero;
+            float marcha = .65f + .35f * Mathf.Sin(now * (lancha ? 23f : 37f));
+            Vector2 output = new Vector2(motor * .19f * marcha, motor * (lancha ? .045f : .087f));
             for (int i = 0; i < pulses.Length; i++)
             {
                 Pulse pulse = pulses[i];
@@ -73,6 +75,7 @@ namespace CostaLivre
                 Vector2 envelope = Envelope((Cue)i, age) * pulse.Strength;
                 output = Vector2.Max(output, envelope);
             }
+            output *= Mathf.Clamp01(intensidade);
             if ((output - motors).sqrMagnitude > .0001f || output == Vector2.zero && motors != Vector2.zero)
             {
                 motors = output;
@@ -109,6 +112,10 @@ namespace CostaLivre
                     .40f * Mathf.Sin(t * Mathf.PI) * decay),
                 Cue.Heartbeat => new Vector2(Beat(t, 0, .30f) + .62f * Beat(t, .42f, .32f), .15f * Beat(t, 0, .20f)),
                 Cue.Slide => new Vector2(.52f * decay, (.30f + .19f * Mathf.Sin(t * 53f)) * decay * decay),
+                Cue.SandStep => new Vector2(.34f * decay, .08f * decay * decay),
+                Cue.WoodStep => new Vector2(.36f * decay * decay, .42f * decay * (1f - .6f * Mathf.Sin(t * 16f))),
+                Cue.WaterStep => new Vector2(.16f * decay, .32f * Mathf.Sin(t * Mathf.PI) * decay),
+                Cue.VehicleImpact => new Vector2(decay * decay, .70f * decay * decay * decay),
                 _ => Vector2.zero
             };
         }

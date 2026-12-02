@@ -130,6 +130,7 @@ namespace CostaLivre
         internal float Sensitivity { get; private set; } = PlayerPrefs.GetFloat("HarborSensitivity", 1f);
         internal float MusicVolume { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaMusicVolume", .58f));
         internal float CameraShake { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaCameraShake", 0.65f));
+        internal float IntensidadeVibracao { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaVibracao", .75f));
         internal float Volume { get; private set; } = PlayerPrefs.GetFloat("HarborVolume", 0.85f);
 
         private readonly CostaAchievements achievements;
@@ -841,6 +842,14 @@ namespace CostaLivre
             {
                 MusicVolume = music;
                 PlayerPrefs.SetFloat("CostaMusicVolume", music);
+            }
+            Text(new Rect(x + 245, frame + 113, 185, 20),
+                L($"Vibration {IntensidadeVibracao:P0}", $"Vibração {IntensidadeVibracao:P0}"), label, Paper);
+            float vibracao = GraphicsSlider(new Rect(x + 245, frame + 135, 147, 23), IntensidadeVibracao, 0f, 1f);
+            if (!Mathf.Approximately(IntensidadeVibracao, vibracao))
+            {
+                IntensidadeVibracao = vibracao;
+                PlayerPrefs.SetFloat("CostaVibracao", vibracao);
             }
 
             float hudY = frame + 168;

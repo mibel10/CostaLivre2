@@ -503,7 +503,8 @@ namespace CostaLivre
             ResetPan();
         }
 
-        internal void DrawFull(Vector3 player, float heading, Vector3? objective, System.Action close, System.Action journal = null)
+        internal void DrawFull(Vector3 player, float heading, Vector3? objective, System.Action close,
+            System.Action journal = null, System.Action provas = null)
         {
             EnsureStyles();
             Matrix4x4 previous = GUI.matrix;
@@ -522,6 +523,8 @@ namespace CostaLivre
 
             if (journal != null && Button(new Rect(width-250,18,105,29),L("Journal","Diário"),false))
                 journal();
+            if (provas != null && Button(new Rect(width - 368, 18, 105, 29), L("Courses", "Provas"), false))
+                provas();
 
             DesenharFiltros(width);
             Rect board = new(27, 94, width - 299, height - 136);

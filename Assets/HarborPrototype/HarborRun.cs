@@ -13,7 +13,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
     {
-        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao }
+        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
         private sealed class Guard
@@ -1730,6 +1730,7 @@ namespace CostaLivre
                 TickNetwork();
                 AtualizarSede();
                 AnimarComercio();
+                AtualizarProvaLocal();
                 MostrarLancha();
                 bool mostrarCaixa = MissaoDaIlha == CostaNaufragio.Etapa.Busca;
                 if (caixaDoNaufragio.activeSelf != mostrarCaixa)
@@ -2186,6 +2187,8 @@ namespace CostaLivre
                             nitroMultiplier: HasSoloPerk(CostaProgression.Perk.Nitro) ? 1.35f : 1f) || pendingVehicleSync)
                         Physics.SyncTransforms();
                     float speedLoss = previousSpeed - car.Speed;
+                    if (car.DriveObstacle != null && speedLoss > 3f)
+                        haptics.Play(CostaHaptics.Cue.VehicleImpact, Mathf.InverseLerp(2f, 22f, car.ImpactSpeed));
                     if (speedLoss > Mathf.Max(2.6f, Time.deltaTime * 24f))
                         CameraKick(Mathf.Clamp01(speedLoss / 16f) * 0.62f);
                     bool brakeStarted = braking && Pressed(jump, TouchControl.Jump) && previousSpeed > 5f;
@@ -3015,7 +3018,12 @@ namespace CostaLivre
             bool gameplayHaptics = !quiet && !closeShot && Application.isFocused && Time.timeScale > 0 &&
                 football == null && minigames?.BlocksWorld != true && (!online || session.Local.playing);
             if (gameplayHaptics)
-                haptics.Update(gamepad ? promptGamepad : null, online ? session.Local.health : encounter.Health);
+            {
+                float motor = EstouNaLancha ? Mathf.InverseLerp(.4f, 8f, Mathf.Abs(Lancha.velocidade)) :
+                    CanUseDrivingControls ? Mathf.Clamp01(.28f * Mathf.Abs(engineThrottle) + .72f * car.Speed / car.TopSpeed) : 0f;
+                haptics.Update(gamepad ? promptGamepad : null, online ? session.Local.health : encounter.Health,
+                    menu.IntensidadeVibracao, motor, EstouNaLancha);
+            }
             else
                 haptics.Stop();
             menu.UpdateFocus(cinematics?.FocusActive == true, closeShot ? playerBody.Head.position : Vector3.zero);
@@ -3489,7 +3497,13 @@ namespace CostaLivre
             runningPose = running && walking;
             if (footfalls.Update(effects, playerModel, planarMoved.magnitude, grounded && wasGrounded && !rolling && !sliding, runningPose, crouching)
                 && runningPose)
-                haptics.Play(CostaHaptics.Cue.HeavyStep, .58f);
+                haptics.Play(effects.SuperficieDePasso(player.transform.position) switch
+                {
+                    CostaAcousticScene.Floor.Water => CostaHaptics.Cue.WaterStep,
+                    CostaAcousticScene.Floor.Wood => CostaHaptics.Cue.WoodStep,
+                    CostaAcousticScene.Floor.Earth => CostaHaptics.Cue.SandStep,
+                    _ => CostaHaptics.Cue.HeavyStep
+                }, .58f);
 
             if (sliding)
             {
@@ -4549,7 +4563,13 @@ namespace CostaLivre
             if (overlay == FieldOverlay.Map)
             {
                 cityMap.DrawFull(player.transform.position, MapHeading, MissionLocation(), closeOverlay,
-                    session.Campaign != null ? () => OpenOverlay(FieldOverlay.Campaign) : null);
+                    session.Campaign != null ? () => OpenOverlay(FieldOverlay.Campaign) : null,
+                    session.UsesChaosRounds ? null : () => OpenOverlay(FieldOverlay.Provas));
+                return;
+            }
+            if (overlay == FieldOverlay.Provas)
+            {
+                DesenharProvas();
                 return;
             }
             if (overlay == FieldOverlay.Campaign)
@@ -4663,7 +4683,10 @@ namespace CostaLivre
             string objective = "";
             string entregaOrla = StatusEntregaOrla();
             string sala = StatusDaSala();
-            if (EstouNaLancha)
+            string prova = StatusDaProva();
+            if (prova.Length > 0)
+                objective = prova;
+            else if (EstouNaLancha)
                 objective = Lancha.destinoIlha ? L("Sail to Heron Island", "Navegue até a Ilha das Garças")
                     : L("Return to Santa Luz", "Volte à marina de Santa Luz");
             else if (ObjetivoDoNaufragio.HasValue)
@@ -4767,6 +4790,8 @@ namespace CostaLivre
                 return cais;
             if (ObjetivoDoNaufragio is Vector3 naufragio)
                 return naufragio;
+            if (CheckpointDaProva is Vector3 checkpointDaProva)
+                return checkpointDaProva;
             if (AlvoInvestigacao is Vector3 pista)
                 return pista;
             if (harborJob)

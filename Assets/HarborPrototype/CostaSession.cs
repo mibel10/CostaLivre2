@@ -222,6 +222,7 @@ namespace CostaLivre
             public CostaJogosDeBairro.Vista mesaBairro;
             public CostaComercio.Conta comercio;
             public CostaInvestigacao.Caderno investigacao;
+            public CostaProvas.Vista provaCriada;
         }
 
         [Serializable]
@@ -291,6 +292,9 @@ namespace CostaLivre
             public int estiloCasa, estiloGaragem;
             public CostaJogosDeBairro.Vista mesaBairro;
             public int[] loaded = new int[HarborArsenal.WeaponNames.Length];
+            public CostaComercio.Conta comercio;
+            public CostaInvestigacao.Caderno investigacao;
+            public CostaProvas.Vista provaCriada;
             public bool[] reloading = new bool[HarborArsenal.WeaponNames.Length];
         }
 
@@ -1001,6 +1005,7 @@ namespace CostaLivre
                     continue;
                 retomandoConexao = false;
                 ReadFootball(frame);
+                ProvaRecebida = frame.provaCriada;
                 ReadParkourRace(frame.parkourRace);
                 ReadChaos(frame.chaos);
                 SideJob = frame.sideJob;
@@ -1332,6 +1337,7 @@ namespace CostaLivre
             TickFootball(now, elapsed);
             TickParkourRaces(now);
             AtualizarBarco(now, delta);
+            AtualizarProvas(now);
             AtualizarMergulho(now, delta);
             AtualizarMesas(now, delta);
             TickChaos(now, delta);
@@ -1557,6 +1563,7 @@ namespace CostaLivre
                 snapshot.estiloCasa = peer.Account.estiloCasa;
                 snapshot.comercio = peer.Account.comercio;
                 snapshot.investigacao = peer.Account.investigacao;
+                snapshot.provaCriada = criadorHost.Para(peer.Pose.id, now);
                 snapshot.estiloGaragem = peer.Account.estiloGaragem;
                 snapshot.mesaBairro = VistaDaMesa(peer, now);
                 for (int i = 0; i < snapshot.loaded.Length; i++)
@@ -1597,6 +1604,8 @@ namespace CostaLivre
                 peer.Snapshot.pong = msg.index;
                 return;
             }
+            if (ComandoDeProva(peer, msg, now))
+                return;
             if (ProcessarBarco(peer, msg, now))
                 return;
             if (ComandoNaufragio(peer, msg, now))
@@ -3041,6 +3050,8 @@ namespace CostaLivre
             CadernoRecebido = default;
             NoticiasRecebidas = null;
             noticiasDaSala.Clear();
+            criadorHost = new CostaProvas.Criador();
+            ProvaRecebida = null;
             System.Array.Clear(mesasDoBairro, 0, mesasDoBairro.Length);
             JogoDoBairro = null;
             idDaMesa = 0;

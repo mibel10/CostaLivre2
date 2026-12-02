@@ -156,6 +156,7 @@ namespace CostaLivre
             public float worldHour;
             public int temporalDaOrla;
             public CostaArquipelago.Barco barco;
+            public CostaSede.Configuracao clube;
             public string name;
             public string password;
             public string chatText;
@@ -204,6 +205,7 @@ namespace CostaLivre
             public bool caixaFesta;
             public int naufragio;
             public float arMergulho;
+            public int estiloCasa, estiloGaragem;
         }
 
         [Serializable]
@@ -215,6 +217,7 @@ namespace CostaLivre
             public float worldHour;
             public int temporalDaOrla;
             public CostaArquipelago.Barco barco;
+            public CostaSede.Configuracao clube;
             public int hostId;
             public int humans, policeCount;
             public RosterEntry[] roster;
@@ -267,6 +270,7 @@ namespace CostaLivre
             public bool caixaFesta;
             public int naufragio;
             public float arMergulho;
+            public int estiloCasa, estiloGaragem;
             public int[] loaded = new int[HarborArsenal.WeaponNames.Length];
             public bool[] reloading = new bool[HarborArsenal.WeaponNames.Length];
         }
@@ -955,6 +959,9 @@ namespace CostaLivre
                 EntregaNaOrla = frame.entregaOrla is { id: > 0 } ? frame.entregaOrla : null;
                 TemporalDaOrla = Mathf.Clamp(frame.temporalDaOrla, 0, 32) / 32f;
                 BarcoDaSessao = frame.barco;
+                ClubeDaSessao = frame.clube;
+                EstiloCasa = Mathf.Clamp(frame.estiloCasa, 0, 3);
+                EstiloGaragem = Mathf.Clamp(frame.estiloGaragem, 0, 3);
                 NaufragioRecebido = (CostaNaufragio.Etapa)Mathf.Clamp(frame.naufragio, 0, 3);
                 ArDoMergulho = Finite(frame.arMergulho) ? Mathf.Clamp(frame.arMergulho, 0f, CostaNaufragio.Folego) : 0f;
                 LevandoCaixa = frame.caixaFesta;
@@ -1460,6 +1467,7 @@ namespace CostaLivre
             world.worldHour = WorldHour;
             world.temporalDaOrla = Mathf.RoundToInt(32f * temporalDaOrlaHost);
             world.barco = barcoHost;
+            world.clube = clubeHost;
             world.hostId = identity;
             world.interiors = interiors?.States;
             world.dispatch = dispatch;
@@ -1517,6 +1525,8 @@ namespace CostaLivre
                 snapshot.entregaOrla = VistaEntregaOrla(peer, now);
                 snapshot.caixaFesta = peer.CaixaFesta;
                 SnapshotNaufragio(peer, snapshot, now);
+                snapshot.estiloCasa = peer.Account.estiloCasa;
+                snapshot.estiloGaragem = peer.Account.estiloGaragem;
                 for (int i = 0; i < snapshot.loaded.Length; i++)
                 {
                     snapshot.loaded[i] = HarborArsenal.ShotRules(i).magazine - peer.UsedRounds[i];
@@ -1558,6 +1568,8 @@ namespace CostaLivre
             if (ProcessarBarco(peer, msg, now))
                 return;
             if (ComandoNaufragio(peer, msg, now))
+                return;
+            if (ComandoSede(peer, msg, now))
                 return;
             if (!HostUsesChaosRounds && (HandleFootball(peer, msg, now) || peer.Football != null))
                 return;
@@ -2967,6 +2979,9 @@ namespace CostaLivre
             LimparAtividadesDaSala();
             LimparEntregaOrla();
             ResetTravessia();
+            clubeHost = new CostaSede.Configuracao();
+            ClubeDaSessao = null;
+            EstiloCasa = EstiloGaragem = 0;
             equipeNaufragio.Clear();
             NaufragioRecebido = etapaNaufragio = CostaNaufragio.Etapa.Pedido;
             ArDoMergulho = 0f;

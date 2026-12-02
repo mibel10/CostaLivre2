@@ -29,6 +29,7 @@ namespace CostaLivre
             public bool autoProperty;
             public int weapons;
             public int properties;
+            public int estiloCasa, estiloGaragem;
             public int completedJobs;
             public int[] soloBag;
             public bool soloMigrated;
@@ -419,6 +420,23 @@ namespace CostaLivre
         internal bool BuyFashion(Account account, int id) =>
             CostaFashion.TryGet(id, out CostaFashion.Piece piece) && piece.Unlock == CostaFashion.Source.Shop &&
             SaveFashion(account, CostaFashion.Bit(id), null, piece.Price);
+
+        internal bool DecorarImovel(Account conta, bool garagem, int estilo)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || conta == null || (conta.properties & 1) == 0 ||
+                    !ContainsAccount(conta) || estilo is < 0 or > 3)
+                    return false;
+                ref int atual = ref (garagem ? ref conta.estiloGaragem : ref conta.estiloCasa);
+                int anterior = atual;
+                atual = estilo;
+                if (Write())
+                    return true;
+                atual = anterior;
+                return false;
+            }
+        }
 
         internal bool EquipFashion(Account account, long look) => SaveFashion(account, 0, look, 0);
 

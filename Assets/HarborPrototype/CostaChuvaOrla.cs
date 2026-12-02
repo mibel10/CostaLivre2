@@ -1,0 +1,182 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace CostaLivre
+{
+    internal sealed class CostaChuvaOrla
+    {
+        private static readonly int Molhado = Shader.PropertyToID("_Molhado");
+        private static readonly int Chuva = Shader.PropertyToID("_Chuva");
+        private static readonly int Detalhe = Shader.PropertyToID("_Detalhe");
+        private static readonly int Noite = Shader.PropertyToID("_Noite");
+        private readonly GameObject raiz;
+        private readonly Material materialPocas, materialGotas;
+        private readonly Mesh malhaPocas;
+        private readonly MeshRenderer pocas;
+        private readonly ParticleSystem gotas;
+        private readonly System.Random acasoDasGotas = new();
+        private float proximaEmissao;
+        private int orcamentoAnterior = -1;
+
+        internal CostaChuvaOrla(Transform pai)
+        {
+            raiz = new GameObject("Poças e respingos da orla");
+            raiz.transform.SetParent(pai, false);
+            if (Resources.Load<Shader>("Harbor/CoastalPuddle") is Shader shaderPocas)
+            {
+                materialPocas = new Material(shaderPocas);
+                malhaPocas = MontarPocas();
+                raiz.AddComponent<MeshFilter>().sharedMesh = malhaPocas;
+                pocas = raiz.AddComponent<MeshRenderer>();
+                pocas.sharedMaterial = materialPocas;
+                pocas.shadowCastingMode = ShadowCastingMode.Off;
+                pocas.receiveShadows = false;
+                pocas.reflectionProbeUsage = ReflectionProbeUsage.BlendProbesAndSkybox;
+                pocas.enabled = false;
+            }
+            if (Resources.Load<Shader>("Harbor/CoastalSpray") is Shader shaderGotas)
+            {
+                materialGotas = new Material(shaderGotas);
+                var emissor = new GameObject("Respingos dos pneus e goteiras");
+                emissor.SetActive(false);
+                emissor.transform.SetParent(raiz.transform, false);
+                gotas = emissor.AddComponent<ParticleSystem>();
+                var parametros = gotas.main;
+                parametros.playOnAwake = false;
+                parametros.useUnscaledTime = true;
+                parametros.simulationSpace = ParticleSystemSimulationSpace.World;
+                parametros.gravityModifier = .66f;
+                parametros.startSpeed = 0f;
+                parametros.maxParticles = 140;
+                var emissao = gotas.emission;
+                emissao.enabled = false;
+                var mutacao = gotas.colorOverLifetime;
+                var cores = new Gradient();
+                cores.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+                    new[] { new GradientAlphaKey(.9f, 0), new GradientAlphaKey(.55f, .55f), new GradientAlphaKey(0, 1) });
+                mutacao.enabled = true;
+                mutacao.color = cores;
+                var renderizador = gotas.GetComponent<ParticleSystemRenderer>();
+                renderizador.sharedMaterial = materialGotas;
+                renderizador.SetActiveVertexStreams(new System.Collections.Generic.List<ParticleSystemVertexStream>
+                {
+                    ParticleSystemVertexStream.Position, ParticleSystemVertexStream.Color, ParticleSystemVertexStream.UV
+                });
+                renderizador.shadowCastingMode = ShadowCastingMode.Off;
+                renderizador.receiveShadows = false;
+                emissor.SetActive(true);
+                gotas.Play();
+            }
+        }
+
+        private static Mesh MontarPocas()
+        {
+            const int quantidade = 20;
+            var vertices = new Vector3[quantidade * 4];
+            var uv = new Vector2[vertices.Length];
+            var indices = new int[quantidade * 6];
+            var acaso = new System.Random(718);
+            for (int i = 0; i < quantidade; i++)
+            {
+                bool baia = i >= 15;
+                float x = baia ? 59.8f + (i & 1) * 1.2f : 64.9f + i % 3 * 1.24f;
+                float z = 44f + (baia ? (i - 15) * 6.8f : i * 2.14f) + (float)acaso.NextDouble();
+                float largura = .36f + (float)acaso.NextDouble() * .62f;
+                float comprimento = .47f + (float)acaso.NextDouble() * 1.05f;
+                int vertice = i * 4, indice = i * 6;
+                vertices[vertice] = new(x - largura, .011f, z - comprimento);
+                vertices[vertice + 1] = new(x - largura, .011f, z + comprimento);
+                vertices[vertice + 2] = new(x + largura, .011f, z + comprimento);
+                vertices[vertice + 3] = new(x + largura, .011f, z - comprimento);
+                uv[vertice] = Vector2.zero;
+                uv[vertice + 1] = Vector2.up;
+                uv[vertice + 2] = Vector2.one;
+                uv[vertice + 3] = Vector2.right;
+                indices[indice] = indices[indice + 3] = vertice;
+                indices[indice + 1] = vertice + 1;
+                indices[indice + 2] = indices[indice + 4] = vertice + 2;
+                indices[indice + 5] = vertice + 3;
+            }
+            return new Mesh { name = "Poças da avenida da orla", vertices = vertices, uv = uv, triangles = indices };
+        }
+
+        internal void Atualizar(float molhado, float chuva, Vector3 observador, float noite, int preset, int mobileTier,
+            CostaAcousticScene acustica, CostaVehicle local, CostaVehicle[] frota, CostaVehicle[] trafego)
+        {
+            if (pocas != null)
+            {
+                pocas.enabled = molhado > .06f;
+                if (pocas.enabled)
+                {
+                    materialPocas.SetFloat(Molhado, molhado);
+                    materialPocas.SetFloat(Chuva, chuva);
+                    materialPocas.SetFloat(Noite, noite);
+                    materialPocas.SetFloat(Detalhe, preset >= 3 && (!Application.isMobilePlatform || mobileTier == 0) ? 1 : 0);
+                }
+            }
+            if (gotas == null || molhado <= .13f || Time.unscaledTime < proximaEmissao)
+                return;
+            bool economico = preset < 3 || Application.isMobilePlatform && mobileTier > 0;
+            proximaEmissao = Time.unscaledTime + (economico ? .14f : .085f);
+            int limite = economico ? 72 : 140;
+            if (orcamentoAnterior != limite)
+            {
+                orcamentoAnterior = limite;
+                var parametros = gotas.main;
+                parametros.maxParticles = limite;
+            }
+            if (chuva > .18f && (observador - CostaEntregaOrla.Marquise).sqrMagnitude < 32f * 32f)
+            {
+                Vector3 borda = CostaEntregaOrla.Marquise - Vector3.forward * (CostaEntregaOrla.TamanhoMarquise.z * .5f);
+                for (int i = 0; i < (economico ? 1 : 3); i++)
+                {
+                    gotas.Emit(new ParticleSystem.EmitParams
+                    {
+                        position = borda + Vector3.right * Valor(-2f, 2f),
+                        velocity = new Vector3(0, -Valor(2.1f, 3.1f), -.13f),
+                        startLifetime = .53f,
+                        startSize = Valor(.024f, .052f),
+                        startColor = new Color(.78f, .87f, .93f, .70f)
+                    }, 1);
+                }
+            }
+            int disponiveis = economico ? 2 : 4;
+            if (EmitirVeiculo(local))
+                disponiveis--;
+            EmitirFrota(frota);
+            EmitirFrota(trafego);
+
+            void EmitirFrota(CostaVehicle[] carros)
+            {
+                if (carros == null)
+                    return;
+                foreach (CostaVehicle carro in carros)
+                {
+                    if (disponiveis == 0)
+                        break;
+                    if (carro != local && EmitirVeiculo(carro))
+                        disponiveis--;
+                }
+            }
+
+            bool EmitirVeiculo(CostaVehicle carro)
+            {
+                if (carro == null || !carro.Root.gameObject.activeInHierarchy || carro.Speed < 3f ||
+                    (carro.Root.position - observador).sqrMagnitude > 32f * 32f)
+                    return false;
+                carro.EmitirSpray(gotas, acustica, molhado, economico, acasoDasGotas);
+                return true;
+            }
+        }
+
+        private float Valor(float minimo, float maximo) => Mathf.Lerp(minimo, maximo, (float)acasoDasGotas.NextDouble());
+
+        internal void Release()
+        {
+            Object.Destroy(raiz);
+            Object.Destroy(materialPocas);
+            Object.Destroy(materialGotas);
+            Object.Destroy(malhaPocas);
+        }
+    }
+}

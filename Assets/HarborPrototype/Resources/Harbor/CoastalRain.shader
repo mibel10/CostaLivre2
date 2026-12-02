@@ -16,6 +16,7 @@ Shader "CostaLivre/CoastalRain"
             struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float3 positionWS : TEXCOORD1; };
             float4 _CostaMistColor;
+            float4 _CostaAbrigoChuva;
 
             Varyings Vertex(Attributes input)
             {
@@ -33,6 +34,9 @@ Shader "CostaLivre/CoastalRain"
                 half lengthFade = smoothstep(0, 0.28, input.uv.y) * smoothstep(0, 0.32, 1 - input.uv.y);
                 half alpha = edge * lengthFade * smoothstep(0.4, 2.6, distanceToCamera) *
                     (1 - smoothstep(17, 26, distanceToCamera));
+                float pertoDoAbrigo = 1 - smoothstep(2.2, 5.0, distance(input.positionWS.xz, _CostaAbrigoChuva.xz));
+                float sobTeto = 1 - smoothstep(2.2, 2.8, input.positionWS.y - _CostaAbrigoChuva.y);
+                alpha *= 1 - _CostaAbrigoChuva.w * pertoDoAbrigo * sobTeto;
                 return half4(_CostaMistColor.rgb * 0.75 + 0.06, alpha * 0.44);
             }
             ENDHLSL

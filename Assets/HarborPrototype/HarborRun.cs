@@ -1583,10 +1583,15 @@ namespace CostaLivre
             else if (cityTitleVisible)
                 hour = titleBackdrop.Hour;
             var weather = hour.HasValue ? HarborWeather.Conditions.At(hour.Value) : default;
+            float naturalWet = weather.Wet;
+            Vector3 observador = player != null ? player.transform.position : followCamera.transform.position;
+            if (session.Online && session.TemporalDaOrla > 0f)
+                weather = weather.ComTemporalDaOrla(session.TemporalDaOrla, observador);
             worldWeather = weather;
             atmosphere.TickThunder(hour, weather, effects, haptics);
             menu.SetWorldHour(hour, weather);
-            atmosphere.Apply(hour, weather, followCamera, menu.GraphicsPreset, harbor, menu.MobileParticleTier);
+            atmosphere.Apply(hour, weather, followCamera, menu.GraphicsPreset, harbor, menu.MobileParticleTier,
+                observador, car, cars, traffic?.VehiclesForAudio, !inMenu || pauseMenu);
             harbor.SetWaterDaylight(hour ?? HarborDaylight.StartHour, weather.Rain, menu.GraphicsPreset);
             float exposure = city?.VenueLighting.Update(followCamera.transform.position,
                 player != null ? player.transform.position : followCamera.transform.position, menu.GraphicsPreset) ?? 0f;
@@ -1603,7 +1608,7 @@ namespace CostaLivre
                 lastStreetLightBudget = lightBudget;
                 harbor.UpdateStreetLights(night, viewerPos, lightBudget);
             }
-            float grip = Mathf.Lerp(1, .64f, weather.Wet);
+            float grip = Mathf.Lerp(1, .64f, naturalWet);
             if (cars != null && (Mathf.Abs(night - lastCarNight) > 0.005f || Mathf.Abs(grip - lastCarGrip) > 0.005f))
             {
                 lastCarNight = night;
@@ -2970,7 +2975,7 @@ namespace CostaLivre
             effects.Drive(driving ? car : null, driving && car != null ? engineThrottle : 0, driving && car != null && car.NitroActive, driving && car != null && car.Drifting);
             float ambience = inMenu && !pauseMenu || pausedForFocus ? 0 : quiet ? .31f : 1;
             Vector3 listenerArea = car != null ? car.Root.position : player.transform.position;
-            urbanAudio.Update(listenerArea, ambience, cityNight, worldWeather.Rain, heat, car,
+            urbanAudio.Update(listenerArea, ambience, cityNight, worldWeather.Rain, atmosphere.AbrigoDaChuva, heat, car,
                 ambience > .05f && heat > 0 ? NearbyPoliceVehicle(listenerArea) : null, score.CombatBlend);
             harbor.Damage.Animate();
             harbor.Mirrors.Tick(menu.GraphicsPreset, menu.MirrorQuality, !quiet && cinematics?.Active != true, car);
@@ -4218,7 +4223,7 @@ namespace CostaLivre
             DrawSocialToast();
             if (!inMenu && overlay == FieldOverlay.None)
             {
-                atmosphere?.DrawLens(worldWeather.Rain, menu.GraphicsPreset);
+                atmosphere?.DrawLens(worldWeather.Rain * (1f - atmosphere.AbrigoDaChuva), menu.GraphicsPreset);
                 DrawHurtVignette();
                 DrawOnlineChat();
                 DrawFootballInvitation();

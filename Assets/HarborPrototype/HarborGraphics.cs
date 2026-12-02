@@ -338,7 +338,11 @@ namespace CostaLivre
 
         internal void SetWorldHour(float? hour, HarborWeather.Conditions conditions)
         {
-            if (worldHour == hour || (worldHour.HasValue && hour.HasValue && Mathf.Abs(worldHour.Value - hour.Value) < 0.0025f))
+            bool horaIgual = worldHour == hour || (worldHour.HasValue && hour.HasValue &&
+                Mathf.Abs(worldHour.Value - hour.Value) < .0025f);
+            if (horaIgual && Mathf.Abs(weather.Rain - conditions.Rain) < .015f &&
+                Mathf.Abs(weather.Clouds - conditions.Clouds) < .015f && Mathf.Abs(weather.Mist - conditions.Mist) < .015f &&
+                Mathf.Abs(weather.Flash - conditions.Flash) < .015f)
                 return;
             worldHour = hour;
             weather = conditions;

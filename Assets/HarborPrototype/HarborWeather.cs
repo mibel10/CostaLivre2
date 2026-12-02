@@ -29,6 +29,15 @@ namespace CostaLivre
                 return new Conditions(rain, mist, clouds, wet, flash * rain);
             }
 
+            internal Conditions ComTemporalDaOrla(float intensidade, Vector3 observador)
+            {
+                float perto = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(38f, 130f,
+                    Vector2.Distance(new Vector2(observador.x, observador.z), new Vector2(58f, 56f))));
+                float temporal = intensidade * perto;
+                return new Conditions(Mathf.Max(Rain, temporal), Mathf.Max(Mist, temporal * .35f),
+                    Mathf.Max(Clouds, temporal * .89f), Mathf.Max(Wet, temporal), Flash);
+            }
+
             private static float Window(float hour, float start, float peak, float hold, float end) =>
                 Mathf.SmoothStep(0, 1, Mathf.InverseLerp(start, peak, hour)) *
                 (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(hold, end, hour)));
@@ -59,6 +68,31 @@ namespace CostaLivre
         private Texture2D lensDrop;
         private bool lightning;
         private float thunderAt = float.PositiveInfinity;
+        private float proximaSondagemAbrigo;
+        private Vector3 ultimaSondagemAbrigo;
+        private float coberturaDoSolo;
+        private CostaChuvaOrla chuvaDaOrla;
+        private static readonly int AbrigoShader = Shader.PropertyToID("_CostaAbrigoChuva");
+        internal float AbrigoDaChuva { get; private set; }
+
+        private void AtualizarAbrigo(Vector3 observador, CostaVehicle carro, bool ativo)
+        {
+            if (!ativo && AbrigoDaChuva <= 0f)
+                return;
+            if (ativo && (Time.unscaledTime >= proximaSondagemAbrigo ||
+                (observador - ultimaSondagemAbrigo).sqrMagnitude > 1.44f))
+            {
+                ultimaSondagemAbrigo = observador;
+                proximaSondagemAbrigo = Time.unscaledTime + .14f;
+                Vector3 cabeca = observador + Vector3.up * 1.37f;
+                coberturaDoSolo = CostaEntregaOrla.AbrigoDaColeta.Contains(cabeca) ||
+                    Physics.Raycast(cabeca, Vector3.up, 7f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? .85f : 0f;
+            }
+            float cabine = carro != null && !carro.IsBike ? (carro.GlassMask == 0 ? 1f : .55f) : 0f;
+            float alvo = ativo ? Mathf.Max(cabine, coberturaDoSolo) : 0f;
+            AbrigoDaChuva = Mathf.MoveTowards(AbrigoDaChuva, alvo, Time.unscaledDeltaTime * 4.8f);
+            Shader.SetGlobalVector(AbrigoShader, new Vector4(observador.x, observador.y, observador.z, AbrigoDaChuva));
+        }
 
         internal void TickThunder(float? hour, Conditions conditions, CostaEffects effects, CostaHaptics haptics)
         {
@@ -122,8 +156,10 @@ namespace CostaLivre
 
         internal HarborWeather(Transform root) => this.root = root;
 
-        internal void Apply(float? hour, Conditions weather, Camera camera, int preset, HarborBlockout art, int mobileTier)
+        internal void Apply(float? hour, Conditions weather, Camera camera, int preset, HarborBlockout art, int mobileTier,
+            Vector3 observador, CostaVehicle carro, CostaVehicle[] frota, CostaVehicle[] trafego, bool emJogo)
         {
+            AtualizarAbrigo(observador, carro, emJogo && weather.Rain > .015f);
             float wet = Mathf.Round(weather.Wet * 32) / 32;
             if (wet != lastWet)
             {
@@ -171,6 +207,11 @@ namespace CostaLivre
                         : ParticleSystemStopBehavior.StopEmittingAndClear);
             }
 
+            if (weather.Wet > .06f && emJogo && chuvaDaOrla == null)
+                chuvaDaOrla = new CostaChuvaOrla(root);
+            chuvaDaOrla?.Atualizar(emJogo ? weather.Wet : 0f, emJogo ? weather.Rain : 0f, observador,
+                hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f,
+                preset, mobileTier, art.Acoustics, carro, frota, trafego);
             UpdateReflections(hour.HasValue && preset >= 4, camera.transform.position, preset);
         }
 
@@ -273,7 +314,7 @@ namespace CostaLivre
             Vector3[] centers =
             {
                 new(0, 0, 2), new(-60, 0, 37), new(-10, 0, 42), new(-108, 0, 88),
-                new(-50, 0, 97), new(40, 0, 107), new(0, 0, 265), new(0, 0, 495), new(0, 0, 721)
+                new(-50, 0, 97), new(40, 0, 107), new(64, 0, 55), new(0, 0, 265), new(0, 0, 495), new(0, 0, 721)
             };
             probes = new ReflectionProbe[centers.Length];
             for (int i = 0; i < probes.Length; i++)
@@ -301,6 +342,8 @@ namespace CostaLivre
             if (rain != null)
                 Object.Destroy(rain.gameObject);
             Object.Destroy(rainMaterial);
+            chuvaDaOrla?.Release();
+            Shader.SetGlobalVector(AbrigoShader, Vector4.zero);
             Object.Destroy(lensDrop);
             if (probes != null)
                 foreach (ReflectionProbe probe in probes)

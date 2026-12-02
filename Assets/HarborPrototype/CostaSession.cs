@@ -153,6 +153,7 @@ namespace CostaLivre
             public int notice;
             public bool hasWorldHour;
             public float worldHour;
+            public int temporalDaOrla;
             public string name;
             public string password;
             public string chatText;
@@ -208,6 +209,7 @@ namespace CostaLivre
             public int protocol = Protocol;
             public bool hasWorldHour = true;
             public float worldHour;
+            public int temporalDaOrla;
             public int hostId;
             public int humans, policeCount;
             public RosterEntry[] roster;
@@ -395,6 +397,8 @@ namespace CostaLivre
         private double worldHourReceivedAt;
         private float receivedWorldHour;
         private bool hasWorldHour;
+        private float temporalDaOrlaHost;
+        internal float TemporalDaOrla { get; private set; }
         private readonly Queue<int> noticeEvents = new();
         private bool requestedHost;
         private float noticeUntil;
@@ -940,6 +944,7 @@ namespace CostaLivre
                 ProjetoAtual = frame.projeto;
                 GolpeAtual = frame.golpe;
                 EntregaNaOrla = frame.entregaOrla is { id: > 0 } ? frame.entregaOrla : null;
+                TemporalDaOrla = Mathf.Clamp(frame.temporalDaOrla, 0, 32) / 32f;
                 LevandoCaixa = frame.caixaFesta;
                 Evidence = frame.evidence;
                 CrewTask = frame.crew?.role > 0 ? frame.crew : null;
@@ -1380,6 +1385,10 @@ namespace CostaLivre
                 AtualizarProjeto(now);
                 AtualizarEntregaOrla(now);
             }
+            float intensidadeDaOrla = !HostUsesChaosRounds &&
+                entregaOrlaHost?.Fase is CostaEntregaOrla.Fase.Coleta or CostaEntregaOrla.Fase.Transporte ? 1f : 0f;
+            temporalDaOrlaHost = Mathf.MoveTowards(temporalDaOrlaHost, intensidadeDaOrla,
+                delta * (intensidadeDaOrla > 0 ? .24f : .075f));
             if (now < nextSnapshot)
                 return;
             nextSnapshot = now + Interval;
@@ -1430,6 +1439,7 @@ namespace CostaLivre
                 return;
             IndexEntities();
             world.worldHour = WorldHour;
+            world.temporalDaOrla = Mathf.RoundToInt(32f * temporalDaOrlaHost);
             world.hostId = identity;
             world.interiors = interiors?.States;
             world.dispatch = dispatch;
@@ -2924,6 +2934,7 @@ namespace CostaLivre
             ResetCargoEvent();
             LimparAtividadesDaSala();
             LimparEntregaOrla();
+            TemporalDaOrla = temporalDaOrlaHost = 0f;
             destinoRetomada = null;
             suspendeuConectado = retomandoConexao = false;
             janelaRetomada = 0f;

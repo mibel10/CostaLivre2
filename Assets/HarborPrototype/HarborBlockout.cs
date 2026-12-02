@@ -949,8 +949,8 @@ namespace CostaLivre
 
         private void ApplyAsphalt(Color tint, Material material)
         {
-            material.color = Color.Lerp(tint, tint * new Color(0.65f, 0.69f, 0.73f, 1), wetness);
-            material.SetFloat("_Smoothness", Mathf.Lerp(0.28f, 1f, wetness));
+            material.color = Color.Lerp(tint, tint * new Color(.54f, .60f, .66f, 1), wetness);
+            material.SetFloat("_Smoothness", Mathf.Lerp(.28f, .86f, wetness));
             material.SetFloat("_BumpScale", Mathf.Lerp(detailedSurfaces ? 0.82f : 0.65f, 0.36f, wetness));
         }
 

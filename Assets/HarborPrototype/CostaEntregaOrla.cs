@@ -11,6 +11,10 @@ namespace CostaLivre
         internal const float Raio = 2.8f;
         internal static readonly Vector3 Coleta = new(57.7f, 0, 46.7f);
         internal static readonly Vector3 Destino = new(57.5f, 0, 70);
+        internal static readonly Vector3 Marquise = new(57.5f, 2.32f, 47.22f);
+        internal static readonly Vector3 TamanhoMarquise = new(4.20f, .14f, 2.60f);
+        internal static readonly Bounds AbrigoDaColeta = new(Marquise - Vector3.up * 1.19f,
+            new Vector3(TamanhoMarquise.x, 2.4f, TamanhoMarquise.z));
         internal static readonly Vector3[] PontosSeguros =
         {
             Coleta,
@@ -44,6 +48,11 @@ namespace CostaLivre
                     new Vector3(6.8f, .024f, .20f), destaque);
             }
             arte.Sign("COLETA", Coleta + new Vector3(0, 1.45f, .6f), .12f, destaque);
+            arte.Part(rota, PrimitiveType.Cube, "Marquise da coleta", Marquise, TamanhoMarquise, destaque,
+                finish: HarborBlockout.Finish.Metal);
+            for (int lado = -1; lado <= 1; lado += 2)
+                arte.Part(rota, PrimitiveType.Cube, "Coluna da marquise", Marquise + new Vector3(lado * 2f, -1.18f, .95f),
+                    new Vector3(.12f, 2.25f, .13f), reboco);
             arte.Sign("TELHADOS", new Vector3(52.75f, 1.35f, 48.75f), .12f, destaque);
             arte.Sign("ENTREGAS", Destino + new Vector3(0, 1.5f, .8f), .13f, destaque);
             arte.Part(rota, PrimitiveType.Cube, "Área de entrega", Destino + Vector3.up * .021f,

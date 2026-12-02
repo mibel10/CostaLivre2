@@ -27,6 +27,8 @@ namespace CostaLivre
         private readonly Transform root;
         private readonly AudioSource wind;
         private readonly AudioSource streets;
+        private readonly AudioSource chuvaNaRua;
+        private readonly AudioLowPassFilter filtroDaChuva;
         private readonly AudioLowPassFilter[] ambientFilters;
         private readonly CostaSpatialAudio.Voice siren;
         private readonly Motor[] motors;
@@ -53,6 +55,8 @@ namespace CostaLivre
             root.SetParent(parent, false);
             wind = Bed("Coastal wind");
             streets = Bed("Distant traffic");
+            chuvaNaRua = Bed("Chuva na rua e na cabine");
+            filtroDaChuva = AddAmbientFilter(chuvaNaRua);
             ambientFilters = new[] { AddAmbientFilter(wind), AddAmbientFilter(streets) };
             siren = space.LoopVoice("Street siren");
             motors = new Motor[Application.isMobilePlatform ? 2 : 3];
@@ -100,7 +104,7 @@ namespace CostaLivre
             }
         }
 
-        internal void Update(Vector3 player, float activity, float night, float rain, int heat,
+        internal void Update(Vector3 player, float activity, float night, float rain, float abrigoDaChuva, int heat,
             CostaVehicle localCar, Vector3? officer, float combatBlend)
         {
             if (pending != null)
@@ -127,6 +131,7 @@ namespace CostaLivre
             float bedPresence = presence * Mathf.Lerp(1f, .64f, combatBlend);
             MixBed(wind, bedPresence * (0.15f + .11f * coast + .13f * rain) * (1 - enclosure * .86f) * gust, blend);
             MixBed(streets, bedPresence * density * dayTraffic * (.25f - .07f * rain) * (1 - enclosure * .81f), blend);
+            AtualizarChuva(rain, abrigoDaChuva, localCar != null && !localCar.IsBike, bedPresence, blend);
 
             if (now >= motorsAt)
             {
@@ -302,8 +307,49 @@ namespace CostaLivre
                 source.Stop();
         }
 
+        private void AtualizarChuva(float chuva, float abrigo, bool cabine, float presenca, float blend)
+        {
+            if (chuva > .035f && presenca > .02f && chuvaNaRua.clip == null)
+                chuvaNaRua.clip = CriarLoopChuva();
+            filtroDaChuva.enabled = abrigo > .025f || chuvaNaRua.isPlaying;
+            float corte = Mathf.Lerp(15200f, cabine ? 1250f : 3200f, abrigo);
+            filtroDaChuva.cutoffFrequency = Mathf.Lerp(filtroDaChuva.cutoffFrequency, corte, blend);
+            MixBed(chuvaNaRua, presenca * chuva * Mathf.Lerp(.56f, cabine ? .51f : .38f, abrigo), blend);
+        }
+
+        private static AudioClip CriarLoopChuva()
+        {
+            const int taxa = 24000;
+            const int duracao = taxa * 5;
+            const int transicao = taxa / 12;
+            var amostras = new float[duracao + transicao];
+            var acaso = new System.Random(321);
+            float grave = 0f, medio = 0f, gotas = 0f;
+            for (int i = 0; i < amostras.Length; i++)
+            {
+                float ruido = (float)(acaso.NextDouble() * 2 - 1);
+                grave += (ruido - grave) * .024f;
+                medio += (ruido - medio) * .29f;
+                gotas *= .87f;
+                if (acaso.NextDouble() < .014)
+                    gotas += (float)(acaso.NextDouble() * .23 - .115);
+                amostras[i] = grave * .66f + medio * .24f + (ruido - medio) * .095f + gotas;
+            }
+            var loop = new float[duracao];
+            System.Array.Copy(amostras, loop, duracao);
+            for (int i = 0; i < transicao; i++)
+                loop[i] = Mathf.Lerp(amostras[duracao + i], amostras[i], i / (float)transicao);
+            var clip = AudioClip.Create("Chuva e gotas no teto", duracao, 1, taxa, false);
+            clip.SetData(loop, 0);
+            return clip;
+        }
+
         private float Between(float min, float max) => Mathf.Lerp(min, max, (float)random.NextDouble());
 
-        internal void Release() => Object.Destroy(root.gameObject);
+        internal void Release()
+        {
+            Object.Destroy(chuvaNaRua.clip);
+            Object.Destroy(root.gameObject);
+        }
     }
 }

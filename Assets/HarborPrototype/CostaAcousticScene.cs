@@ -13,6 +13,7 @@ namespace CostaLivre
         private readonly Dictionary<PhysicsMaterial, Floor?> materialFloors = new();
 
         internal void AddAsphalt(Collider floor) => asphalt.Add(floor);
+        internal bool EhAsfalto(Collider piso) => asphalt.Contains(piso);
         internal void AddFloor(Bounds bounds, Floor floor) => floorFinishes.Add((bounds, floor));
 
         internal Floor FloorAt(Vector3 feet, CostaWorldDamage damage) => FloorAt(feet, damage, out _, out _);

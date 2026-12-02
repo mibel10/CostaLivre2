@@ -31,6 +31,7 @@ namespace CostaLivre
             public int properties;
             public int estiloCasa, estiloGaragem;
             public bool naufragioConcluido;
+            public CostaComercio.Conta comercio;
             public int completedJobs;
             public int[] soloBag;
             public bool soloMigrated;
@@ -435,6 +436,22 @@ namespace CostaLivre
                 if (Write())
                     return true;
                 atual = anterior;
+                return false;
+            }
+        }
+
+        internal bool OperarComercio(Account conta, int local, int acao)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || conta == null || !ContainsAccount(conta))
+                    return false;
+                var anterior = (conta.comercio, conta.cash);
+                if (!CostaComercio.Aplicar(ref conta.comercio, ref conta.cash, local, acao, DateTimeOffset.UtcNow.ToUnixTimeSeconds()))
+                    return false;
+                if (Write())
+                    return true;
+                (conta.comercio, conta.cash) = anterior;
                 return false;
             }
         }

@@ -13,7 +13,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
     {
-        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro }
+        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
         private sealed class Guard
@@ -480,6 +480,7 @@ namespace CostaLivre
             clubeSolo.cor = Mathf.Clamp(PlayerPrefs.GetInt("CostaCorDoClube", 0), 0, 3);
             clubeSolo.agenda = Mathf.Clamp(PlayerPrefs.GetInt("CostaAgendaDoClube", 0), 0, 2);
             sedeDaOrla = new CostaSede(harbor, transform);
+            MontarComercio();
             MontarBoteco();
             naufragioSolo = PlayerPrefs.GetInt("CostaNaufragioConcluido", 0) == 1
                 ? CostaNaufragio.Etapa.Concluida : CostaNaufragio.Etapa.Pedido;
@@ -1727,6 +1728,7 @@ namespace CostaLivre
                 deathScreen.Tick(pausedForFocus || inMenu);
                 TickNetwork();
                 AtualizarSede();
+                AnimarComercio();
                 MostrarLancha();
                 bool mostrarCaixa = MissaoDaIlha == CostaNaufragio.Etapa.Busca;
                 if (caixaDoNaufragio.activeSelf != mostrarCaixa)
@@ -1970,6 +1972,8 @@ namespace CostaLivre
             if (interaction && UsarSede())
                 return;
             if (interaction && UsarBoteco())
+                return;
+            if (interaction && UsarComercio())
                 return;
             if (interaction && arsenal.KnifeEquipped)
             {
@@ -4524,6 +4528,11 @@ namespace CostaLivre
                 DesenharJogosBairro();
                 return;
             }
+            if (overlay == FieldOverlay.Comercio)
+            {
+                DesenharComercio();
+                return;
+            }
             if (overlay == FieldOverlay.Fashion)
             {
                 DrawFashion();
@@ -4786,6 +4795,9 @@ namespace CostaLivre
                 return sede == 2 ? L($"{use} Decorate home", $"{use} Decorar casa") : L($"{use} Decorate garage", $"{use} Decorar garagem");
             if (car == null && CostaSede.Perto(player.transform.position, CostaSede.Boteco))
                 return L($"{use} Neighborhood games", $"{use} Jogos de bairro");
+            int comercio = car == null && !session.UsesChaosRounds ? CostaComercio.Perto(player.transform.position) : -1;
+            if (comercio >= 0)
+                return $"{use} {CostaComercio.Nome(comercio)}";
             string lancha = AvisoDaLancha(use, player.transform.position);
             if (lancha.Length > 0)
                 return lancha;

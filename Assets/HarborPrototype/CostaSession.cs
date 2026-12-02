@@ -21,7 +21,8 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 30;
+        internal const int Protocol = 31;
+        internal CostaComercio.Conta ComercioRecebido { get; private set; }
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
@@ -208,6 +209,7 @@ namespace CostaLivre
             public float arMergulho;
             public int estiloCasa, estiloGaragem;
             public CostaJogosDeBairro.Vista mesaBairro;
+            public CostaComercio.Conta comercio;
         }
 
         [Serializable]
@@ -967,6 +969,7 @@ namespace CostaLivre
                 BarcoDaSessao = frame.barco;
                 ClubeDaSessao = frame.clube;
                 EstiloCasa = Mathf.Clamp(frame.estiloCasa, 0, 3);
+                ComercioRecebido = frame.comercio;
                 EstiloGaragem = Mathf.Clamp(frame.estiloGaragem, 0, 3);
                 JogoDoBairro = frame.mesaBairro is { id: > 0, lado: >= 0 and <= 1 } ? frame.mesaBairro : null;
                 NaufragioRecebido = (CostaNaufragio.Etapa)Mathf.Clamp(frame.naufragio, 0, 3);
@@ -1536,6 +1539,7 @@ namespace CostaLivre
                 snapshot.caixaFesta = peer.CaixaFesta;
                 SnapshotNaufragio(peer, snapshot, now);
                 snapshot.estiloCasa = peer.Account.estiloCasa;
+                snapshot.comercio = peer.Account.comercio;
                 snapshot.estiloGaragem = peer.Account.estiloGaragem;
                 snapshot.mesaBairro = VistaDaMesa(peer, now);
                 for (int i = 0; i < snapshot.loaded.Length; i++)
@@ -1584,6 +1588,14 @@ namespace CostaLivre
                 return;
             if (ComandoJogosBairro(peer, msg, now))
                 return;
+            if (msg.type is "comercio_0" or "comercio_1" or "comercio_2")
+            {
+                int local = CostaComercio.Perto(avatar.pos);
+                if (!HostUsesChaosRounds && PodeCompetir(peer, now) && avatar.vehicle < 0 &&
+                    now >= peer.DoorUntil && local >= 0 && local == msg.index && Supported(avatar.pos))
+                    ledger.OperarComercio(peer.Account, local, msg.type[^1] - '0');
+                return;
+            }
             if (!HostUsesChaosRounds && (HandleFootball(peer, msg, now) || peer.Football != null))
                 return;
             if (HandleParkourRace(peer, msg, now) || HandleChaos(peer, msg, now))
@@ -2995,6 +3007,7 @@ namespace CostaLivre
             clubeHost = new CostaSede.Configuracao();
             ClubeDaSessao = null;
             EstiloCasa = EstiloGaragem = 0;
+            ComercioRecebido = default;
             System.Array.Clear(mesasDoBairro, 0, mesasDoBairro.Length);
             JogoDoBairro = null;
             idDaMesa = 0;

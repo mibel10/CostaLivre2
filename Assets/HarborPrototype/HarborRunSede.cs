@@ -58,7 +58,7 @@ namespace CostaLivre
 
         private void DesenharSede()
         {
-            DrawServiceFrame(CostaSede.Nome(ClubeAtual.nome), 340);
+            DrawServiceFrame(CostaSede.Nome(ClubeAtual.nome), 386);
             GUI.Label(new Rect(22, 60, 570, 24), L("Today's plan · ", "Programação · ") + CostaSede.Agenda(ClubeAtual.agenda));
             bool habilitado = GUI.enabled;
             GUI.enabled = habilitado && (!session.Online || session.AdministraClube);
@@ -69,6 +69,44 @@ namespace CostaLivre
             if (CostaUi.Button(new Rect(398, 105, 188, 40), L("Change agenda", "Trocar programação"), serviceButton))
                 AlterarClube(2);
             GUI.enabled = habilitado;
+            if (session.Online && session.LigaRecebida is { } liga)
+            {
+                string proxima = liga.rodada is >= 0 and < 3 ? CostaLigaDaOrla.Quadra(liga.rodada) :
+                    L("Season complete", "Temporada concluída");
+                GUI.Label(new Rect(22, 157, 575, 24), L("Waterfront league · ", "Liga da Orla · ") + proxima);
+                int[] times = { 0, 1, 2 };
+                System.Array.Sort(times, (a, b) =>
+                {
+                    int pontos = liga.pontos[b].CompareTo(liga.pontos[a]);
+                    return pontos != 0 ? pontos : liga.saldo[b].CompareTo(liga.saldo[a]);
+                });
+                for (int pos = 0; pos < times.Length; pos++)
+                {
+                    int time = times[pos];
+                    GUI.Label(new Rect(22, 185 + pos * 23, 570, 22),
+                        $"{pos + 1}. {CostaLigaDaOrla.Bairro(time)}  ·  {liga.pontos[time]} pts  ·  " +
+                        L($"{liga.gols[time]} goals", $"{liga.gols[time]} gols"));
+                }
+                if (!string.IsNullOrEmpty(liga.artilheiro))
+                    GUI.Label(new Rect(22, 256, 560, 24), L("Top scorer · ", "Artilharia · ") + $"{liga.artilheiro} · {liga.golsDoArtilheiro}");
+                if (liga.rodada < 3 && !liga.emAndamento &&
+                    CostaUi.Button(new Rect(22, 288, 260, 36), L("Invite for league match", "Convidar para a rodada"), serviceButton))
+                    AbrirFutebol(true);
+                if (liga.rodada == 3 && session.AdministraClube &&
+                    CostaUi.Button(new Rect(22, 288, 260, 36), L("New season", "Nova temporada"), serviceButton))
+                    session.Request("liga_reiniciar");
+            }
+            if (CostaUi.Button(new Rect(307, 288, 279, 36), L("Play beach football", "Jogar futebol de areia"), serviceButton))
+            {
+                if (session.Online)
+                    AbrirFutebol(false);
+                else
+                {
+                    CloseOverlay();
+                    futebolDaSedeSolo = true;
+                    StartSoloFootball();
+                }
+            }
             EndServiceFrame();
         }
 

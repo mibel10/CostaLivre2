@@ -56,6 +56,7 @@ namespace CostaLivre
         internal sealed class View
         {
             public int id, owner, winner, lastScorer, remaining, kickoffSide, lastKick;
+            public int liga;
             public float restartIn, pickupDelay, shield;
             internal int Seconds => (remaining + TicksPerSecond - 1) / TicksPerSecond;
             public bool kickoff, goldenGoal;
@@ -449,11 +450,12 @@ namespace CostaLivre
             root = new GameObject("Arena de futebol de areia").transform;
             scene = SceneManager.CreateScene($"Futebol de areia {root.GetInstanceID()}");
             SceneManager.MoveGameObjectToScene(root.gameObject, scene);
-            root.position = Origin;
+            int rodada = Mathf.Clamp(view.liga - 1, 0, 2);
+            root.position = Origin + Vector3.right * (rodada * 60f);
             BuildPitch();
             for (int i = 0; i < bodies.Length; i++)
             {
-                bodies[i] = art.Person(i == 0 ? "Football player" : "Football opponent", root, Origin, Teams[i]);
+                bodies[i] = art.Person(i == 0 ? "Football player" : "Football opponent", root, root.position, Teams[i]);
                 Part(PrimitiveType.Cylinder, "Team marker", default, new(.94f, .025f, .94f), Teams[i],
                     bodies[i].Root);
             }
@@ -526,7 +528,7 @@ namespace CostaLivre
             {
                 CostaFootballMatch.RunnerView runner = view.runners[i];
                 HarborCharacter body = bodies[i];
-                body.Root.position = Vector3.Lerp(body.Root.position, Origin + World(runner.position), actorBlend);
+                body.Root.position = Vector3.Lerp(body.Root.position, root.position + World(runner.position), actorBlend);
                 Vector3 facingDir = World(runner.facing);
                 Quaternion facing = facingDir.sqrMagnitude > 0.0001f
                     ? Quaternion.LookRotation(facingDir)
@@ -539,7 +541,7 @@ namespace CostaLivre
                     snap: snap);
                 body.DirectionalGait(World(runner.velocity), 6.7f, 0, 0);
             }
-            Vector3 ballPosition = Origin + World(view.ball);
+            Vector3 ballPosition = root.position + World(view.ball);
             ball.position = Vector3.Lerp(ball.position, ballPosition + Vector3.up * CostaFootballMatch.BallRadius, actorBlend);
             Vector3 spin = Vector3.Cross(Vector3.up, World(view.velocity));
             if (spin.sqrMagnitude > .01f)
@@ -553,7 +555,7 @@ namespace CostaLivre
             focus += Vector2.ClampMagnitude(towardGoal * .13f, 1.85f);
             float spread = Vector2.Distance(runnerPosition, view.ball);
             float lift = Mathf.Lerp(7.8f, 15.7f, Mathf.InverseLerp(1.2f, 19f, spread));
-            Vector3 aim = Origin + World(focus) + Vector3.up * .35f;
+            Vector3 aim = root.position + World(focus) + Vector3.up * .35f;
             Vector3 desired = aim + Vector3.up * lift - World(CostaFootballMatch.Forward(side)) * (lift * .83f);
             float blend = snap ? 1f : 1f - Mathf.Exp(-Mathf.Min(delta, .10f) * 8.5f);
             Vector3 position = Vector3.Lerp(camera.transform.position, desired, blend);
@@ -593,6 +595,12 @@ namespace CostaLivre
                     : view.lastScorer == side ? L("Your goal", "Seu gol") : L("Opponent goal", "Gol do adversário")
                 : view.owner == side ? L("Ball at your feet", "Bola no seu pé")
                     : view.owner >= 0 ? L("Opponent on the ball", "Bola com o adversário") : L("Loose ball", "Bola livre");
+            if (view.liga is >= 1 and <= 3)
+            {
+                int rodada = view.liga - 1;
+                state = $"{CostaLigaDaOrla.Quadra(rodada)} · {CostaLigaDaOrla.Bairro(CostaLigaDaOrla.Mandante(rodada))} × " +
+                    $"{CostaLigaDaOrla.Bairro(CostaLigaDaOrla.Visitante(rodada))} · {state}";
+            }
             GUI.Label(new Rect(x, y + 36f, width, 20f), state, messageStyle);
             string controls = L($"{shoot} Shoot  ·  {tap} Tap  ·  {tackle} Tackle",
                 $"{shoot} Chutar  ·  {tap} Toque curto  ·  {tackle} Desarmar");

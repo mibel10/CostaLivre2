@@ -8,16 +8,20 @@ namespace CostaLivre
         private const int FootballPageSize = 5;
         private int footballPage;
         private bool leavingFootball, returnToFootballRoom;
+        private bool lobbyDaLiga;
         private float nextFootballInput;
         private CostaFootballMatch.Action footballActions;
 
-        private void OpenFootballLobby()
+        private void OpenFootballLobby() => AbrirFutebol(false);
+
+        private void AbrirFutebol(bool liga)
         {
             if (!session.Online || !enteredOnlineWorld || deathScreen.BlocksGameplay)
                 return;
             inMenu = pauseMenu = false;
             menuStage.gameObject.SetActive(false);
             footballPage = 0;
+            lobbyDaLiga = liga;
             OpenOverlay(FieldOverlay.Football);
         }
 
@@ -109,7 +113,8 @@ namespace CostaLivre
             float height = Mathf.Min(safe.height - 16f, 350f);
             float x = safe.center.x - width * .5f;
             float y = Screen.height - safe.center.y - height * .5f;
-            GUI.Box(new Rect(x, y, width, height), L("Beach football · 1v1", "Futebol de areia · 1x1"));
+            GUI.Box(new Rect(x, y, width, height), lobbyDaLiga
+                ? L("Waterfront league · 1v1", "Liga da Orla · 1x1") : L("Beach football · 1v1", "Futebol de areia · 1x1"));
             int from = session.FootballInviteFrom;
             if (from > 0)
             {
@@ -156,7 +161,7 @@ namespace CostaLivre
                     break;
                 if (CostaUi.Button(new Rect(x + 13f, y + 58f + row * 33f, width - 26f, 29f),
                     L($"Invite {entry.name}", $"Convidar {entry.name}"), GUI.skin.button))
-                    session.Request("football_invite", entry.id);
+                    session.Request(lobbyDaLiga ? "football_liga" : "football_invite", entry.id);
                 row++;
             }
             if (count == 0)

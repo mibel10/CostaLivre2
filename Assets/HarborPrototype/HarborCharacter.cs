@@ -206,8 +206,8 @@ namespace CostaLivre
                 phases[requested] = sameGait && !snap ? Clock : 0;
                 for (int i = 0; i < tracks.Length; i++)
                     blendFrom[i] = mixer.GetInputWeight(i);
-                blendDuration = motion == Motion.Roll ? 0.055f : motion == Motion.Jump ? 0.085f :
-                    activeMotion >= Motion.Jump ? 0.13f : 0.19f;
+                blendDuration = motion == Motion.Roll ? .055f : motion == Motion.Jump ? .085f :
+                    activeMotion >= Motion.Jump ? .16f : activeMotion == Motion.Run && motion == Motion.Idle ? .24f : .19f;
                 activeMotion = motion;
                 blend = snap ? 1 : 0;
             }

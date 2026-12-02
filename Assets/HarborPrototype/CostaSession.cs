@@ -157,6 +157,7 @@ namespace CostaLivre
             public int temporalDaOrla;
             public CostaArquipelago.Barco barco;
             public CostaSede.Configuracao clube;
+            public CostaLigaDaOrla.Tabela liga;
             public string name;
             public string password;
             public string chatText;
@@ -218,6 +219,7 @@ namespace CostaLivre
             public int temporalDaOrla;
             public CostaArquipelago.Barco barco;
             public CostaSede.Configuracao clube;
+            public CostaLigaDaOrla.Tabela liga;
             public int hostId;
             public int humans, policeCount;
             public RosterEntry[] roster;
@@ -284,6 +286,7 @@ namespace CostaLivre
             internal string ResumeKey;
             internal bool CaixaFesta, AtividadesDaSala;
             internal float PrazoCaixa;
+            internal bool ConviteDaLiga;
             internal float NadoAte, ArAte;
             internal Vector3 ComandoMergulho;
             internal byte[] Challenge;
@@ -1468,6 +1471,7 @@ namespace CostaLivre
             world.temporalDaOrla = Mathf.RoundToInt(32f * temporalDaOrlaHost);
             world.barco = barcoHost;
             world.clube = clubeHost;
+            world.liga = ligaHost.Vista;
             world.hostId = identity;
             world.interiors = interiors?.States;
             world.dispatch = dispatch;

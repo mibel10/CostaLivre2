@@ -911,6 +911,12 @@ namespace CostaLivre
             bool recoveredMatch = football.BotContinuation;
             football.Release();
             football = null;
+            if (futebolDaSedeSolo)
+            {
+                futebolDaSedeSolo = false;
+                ResumeRun(restored: true);
+                return;
+            }
             if (recoveredMatch && session.Online)
             {
                 ResumeRun(restored: true);
@@ -919,6 +925,8 @@ namespace CostaLivre
             returnToFootballRoom = recoveredMatch && (session.Migrating || session.Connecting || session.Hosting);
             ShowMenu(pause: recoveredMatch && pauseMenu);
         }
+
+        private bool futebolDaSedeSolo;
 
         private void StartRun()
         {

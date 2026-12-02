@@ -13,6 +13,7 @@ namespace CostaLivre
             internal float Accumulator;
             internal float ReturnAt;
             internal CostaLedger.Account RewardAccount;
+            internal int Rodada = -1;
 
             internal CostaFootballMatch.Input InputFor(int side, float now)
             {
@@ -52,6 +53,8 @@ namespace CostaLivre
         }
         internal int FootballInviteFrom { get; private set; }
         internal int FootballInvited { get; private set; }
+        private CostaLigaDaOrla ligaHost = new();
+        internal CostaLigaDaOrla.Tabela LigaRecebida { get; private set; }
 
         internal void SendFootballInput(Vector2 move, bool sprint, CostaFootballMatch.Action actions)
         {
@@ -69,7 +72,13 @@ namespace CostaLivre
             switch (frame.type)
             {
                 case "football_invite":
-                    InviteFootball(peer, frame.index, now);
+                case "football_liga":
+                    InviteFootball(peer, frame.index, now, frame.type == "football_liga");
+                    return true;
+                case "liga_reiniciar":
+                    if (peer.Pose.id == identity && CanEnterFootball(peer, now) && CostaSede.Perto(peer.Pose.pos, CostaSede.Clube) &&
+                        ligaHost.Vista.rodada == 3 && !ligaHost.Vista.emAndamento)
+                        ligaHost = new CostaLigaDaOrla();
                     return true;
                 case "football_accept":
                     AcceptFootball(peer, frame.index, now);
@@ -97,14 +106,15 @@ namespace CostaLivre
             peer.ArrestTarget == 0 && peer.Pose.arrestThreat <= 0 &&
             now >= peer.HeldUntil && now >= peer.DoorUntil && Supported(peer.Pose.pos);
 
-        private void InviteFootball(Peer inviter, int targetId, float now)
+        private void InviteFootball(Peer inviter, int targetId, float now, bool liga)
         {
             if (now < inviter.NextFootballInvite || inviter.Pose.id == targetId)
                 return;
             inviter.NextFootballInvite = now + .6f;
             Peer invited = peers.Find(candidate => candidate.Ready && candidate.Pose.id == targetId);
             if (!CanEnterFootball(inviter, now) || !CanEnterFootball(invited, now) ||
-                invited.FootballOffer != null && now < invited.FootballOfferUntil)
+                invited.FootballOffer != null && now < invited.FootballOfferUntil ||
+                liga && (!CostaSede.Perto(inviter.Pose.pos, CostaSede.Clube) || !CostaSede.Perto(invited.Pose.pos, CostaSede.Clube)))
             {
                 SetNotice(inviter, 42);
                 return;
@@ -113,6 +123,7 @@ namespace CostaLivre
                 if (candidate.FootballOffer == inviter)
                     candidate.FootballOffer = null;
             invited.FootballOffer = inviter;
+            invited.ConviteDaLiga = liga;
             invited.FootballOfferUntil = now + 25f;
         }
 
@@ -129,6 +140,17 @@ namespace CostaLivre
                 return;
             }
             var game = new FootballGame();
+            if (guest.ConviteDaLiga)
+            {
+                if (!CostaSede.Perto(inviter.Pose.pos, CostaSede.Clube) || !CostaSede.Perto(guest.Pose.pos, CostaSede.Clube) ||
+                    !ligaHost.Reservar(out int rodada))
+                {
+                    SetNotice(guest, 42);
+                    return;
+                }
+                game.Rodada = rodada;
+                game.View.liga = rodada + 1;
+            }
             game.View.id = ++nextFootballId;
             EnterFootball(inviter, game, 0);
             EnterFootball(guest, game, 1);
@@ -204,6 +226,11 @@ namespace CostaLivre
             for (int i = footballGames.Count - 1; i >= 0; i--)
             {
                 FootballGame game = footballGames[i];
+                if (game.Rodada >= 0 && game.ReturnAt == 0 && (game.Seats[0] == null || game.Seats[1] == null))
+                {
+                    ligaHost.Cancelar(game.Rodada);
+                    game.Rodada = -1;
+                }
                 if (game.RewardAccount != null && ledger.GrantFashion(game.RewardAccount, CostaFashion.Source.Football))
                     game.RewardAccount = null;
                 if (game.ReturnAt > 0 && now >= game.ReturnAt)
@@ -232,6 +259,12 @@ namespace CostaLivre
                         game.View.runners[side].name = game.Seats[side]?.Pose?.name;
                 if (game.View.winner >= 0 && game.ReturnAt == 0)
                 {
+                    if (game.Rodada >= 0)
+                    {
+                        Peer a = game.Seats[0], b = game.Seats[1];
+                        ligaHost.Registrar(game.Rodada, game.View.winner, game.View.runners[0].goals, game.View.runners[1].goals,
+                            a.ResumeKey, a.Pose.name, b.ResumeKey, b.Pose.name);
+                    }
                     game.ReturnAt = now + 12f;
                     game.RewardAccount = game.Seats[game.View.winner]?.Account;
                     if (game.RewardAccount != null && ledger.GrantFashion(game.RewardAccount, CostaFashion.Source.Football))
@@ -263,6 +296,8 @@ namespace CostaLivre
 
         private void ReadFootball(Frame frame)
         {
+            LigaRecebida = frame.liga?.pontos?.Length == 3 && frame.liga.gols?.Length == 3 && frame.liga.saldo?.Length == 3
+                ? frame.liga : null;
             FootballInviteFrom = frame.footballInviteFrom;
             FootballInvited = frame.footballInvited;
             var state = frame.football;
@@ -273,6 +308,8 @@ namespace CostaLivre
 
         private void ResetFootball()
         {
+            ligaHost = new CostaLigaDaOrla();
+            LigaRecebida = null;
             interruptedFootball = null;
             footballGames.Clear();
             Football = null;

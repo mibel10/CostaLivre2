@@ -74,6 +74,14 @@ namespace CostaLivre
         private string lobbyRttText;
         private TouchScreenKeyboard keyboard;
         private int editing;
+        private string controllerText;
+        private int controllerTextLimit;
+        private bool controllerUpperCase;
+
+        internal bool NativeKeyboardOpen => keyboard?.status == TouchScreenKeyboard.Status.Visible;
+        internal bool TextEntryOpen => controllerText != null || NativeKeyboardOpen;
+
+        internal void CancelControllerText() => controllerText = null;
 
         internal int Outfit { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt("CostaOutfit", 0), 0, 242);
         internal CostaOnlinePanel(ConnectHandler connect)
@@ -157,10 +165,17 @@ namespace CostaLivre
                 title = Style(32, TextAnchor.MiddleLeft);
                 buttons = Style(14, TextAnchor.MiddleCenter);
             }
+            if (controllerText != null)
+            {
+                DrawControllerKeyboard(x, y);
+                return;
+            }
             float panelHeight = Mathf.Min(height - y - 16, 412);
             Fill(new Rect(x - 9, y, 424, panelHeight), Board);
             Fill(new Rect(x - 9, y, 424, 3), Turquoise);
             Label(new Rect(x + 8, y + 4, 395, 42), "Multiplayer", title, Text);
+            if (NativeKeyboardOpen)
+                return;
             float row = y + 50;
             bool online = session?.Online == true;
             bool connecting = session?.Connecting == true;
@@ -510,9 +525,11 @@ namespace CostaLivre
                     float yy = listY + (i - start) * 37;
                     Fill(new Rect(x + 8, yy, 390, 34), RowBg);
                     Label(new Rect(x + 16, yy + 2, 205, 29), person.Name + "  ·  " + person.Availability, labels, Text);
-                    if (canInvite && Button(new Rect(x + 226, yy + 3, 82, 28), L("Invite", "Convidar"), !CostaFriends.Busy))
+                    if (canInvite && Button(new Rect(x + 226, yy + 3, 82, 28), L("Invite", "Convidar"),
+                        !CostaFriends.Busy, HashCode.Combine(person.Id, "invite")))
                         CostaFriends.SendRoomInvite(person.Id, session.RoomInvite, session.RoomName);
-                    if (Button(new Rect(x + 314, yy + 3, 78, 28), L("Remove", "Remover"), !CostaFriends.Busy))
+                    if (Button(new Rect(x + 314, yy + 3, 78, 28), L("Remove", "Remover"),
+                        !CostaFriends.Busy, HashCode.Combine(person.Id, "remove")))
                         CostaFriends.RemoveFriend(person.Id);
                 }
                 if (socialFriends.Count == 0)
@@ -574,7 +591,8 @@ namespace CostaLivre
                     Label(new Rect(x + 16, yy + 1, 220, 31),
                         roomInvite.SenderName + " · " + roomInvite.RoomName, labels, Text);
                     bool canJoin = !connected && !connecting;
-                    if (Button(new Rect(x + 240, yy + 3, 84, 28), L("Join", "Entrar"), canJoin))
+                    if (Button(new Rect(x + 240, yy + 3, 84, 28), L("Join", "Entrar"), canJoin,
+                        HashCode.Combine(roomInvite.SenderId, roomInvite.Code, "join")))
                     {
                         pendingRoomInvite = roomInvite;
                         var inviteEntry = new CostaRoomBrowser.RoomEntry
@@ -596,7 +614,8 @@ namespace CostaLivre
                         tab = LobbyTab.Matches;
                         JoinDiscoveredRoom(inviteEntry, "");
                     }
-                    if (Button(new Rect(x + 330, yy + 3, 56, 28), "×", true))
+                    if (Button(new Rect(x + 330, yy + 3, 56, 28), "×", true,
+                        HashCode.Combine(roomInvite.SenderId, roomInvite.Code, "dismiss")))
                         CostaFriends.RemoveRoomInvite(roomInvite.SenderId, roomInvite.Code);
                 }
                 if (receivedRoomInvites.Count == 0)
@@ -957,14 +976,74 @@ namespace CostaLivre
 
         private string Input(Rect rect, string value, int limit, int field, TouchScreenKeyboardType type)
         {
-            if (!TouchScreenKeyboard.isSupported)
-                return GUI.TextField(rect, value, limit);
-            if (CostaUi.Button(rect, value, GUI.skin.textField))
+            const int fieldFocus = 0x5F000000;
+            if (TouchScreenKeyboard.isSupported)
             {
-                keyboard = TouchScreenKeyboard.Open(value, type, false, false, false, false, "", limit);
-                editing = field;
+                if (CostaUi.Button(rect, value, GUI.skin.textField, focusId: fieldFocus + field))
+                {
+                    keyboard = TouchScreenKeyboard.Open(value, type, false, false, false, false, "", limit);
+                    editing = field;
+                    if (keyboard == null && CostaUi.NavigatingWithPad)
+                        OpenControllerKeyboard(value, limit, field);
+                }
+                return value;
             }
-            return value;
+            string result = GUI.TextField(rect, value, limit);
+            if (CostaUi.FocusArea(rect, fieldFocus + field))
+                OpenControllerKeyboard(result, limit, field);
+            return result;
+        }
+
+        private void OpenControllerKeyboard(string value, int limit, int field)
+        {
+            controllerText = value;
+            controllerTextLimit = limit;
+            controllerUpperCase = false;
+            editing = field;
+        }
+
+        private static readonly string[] ControllerKeys =
+        {
+            "1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm-_.", ":/@#?&=%+"
+        };
+
+        private void DrawControllerKeyboard(float x, float y)
+        {
+            Fill(new Rect(x - 9, y, 424, 310), Board);
+            Label(new Rect(x + 8, y + 8, 390, 34), L("Enter text", "Digite o texto"), title, Text);
+            Rect valueArea = new(x + 8, y + 50, 390, 33);
+            Fill(valueArea, RowBg);
+            string shown = editing is 7 or 8 ? new string('•', controllerText.Length) : controllerText;
+            Label(new Rect(valueArea.x + 8, valueArea.y, valueArea.width - 16, valueArea.height),
+                shown.Length > 38 ? "…" + shown.Substring(shown.Length - 37) : shown, labels, Text);
+            for (int row = 0; row < ControllerKeys.Length; row++)
+                for (int column = 0; column < ControllerKeys[row].Length; column++)
+                {
+                    char key = ControllerKeys[row][column];
+                    if (controllerUpperCase)
+                        key = char.ToUpperInvariant(key);
+                    Rect cell = new(x + 8 + column * 39f, y + 95 + row * 31f, 36, 28);
+                    if (Button(cell, key.ToString(), true) && controllerText.Length < controllerTextLimit)
+                        controllerText += key;
+                }
+            float footer = y + 256;
+            if (TabButton(new Rect(x + 8, footer, 48, 36), "Aa", controllerUpperCase, true))
+                controllerUpperCase = !controllerUpperCase;
+            if (Button(new Rect(x + 61, footer, 77, 36), L("Space", "Espaço"), true) &&
+                controllerText.Length < controllerTextLimit)
+                controllerText += " ";
+            if (Button(new Rect(x + 143, footer, 75, 36), L("Delete", "Apagar"), controllerText.Length > 0))
+                controllerText = controllerText.Substring(0, controllerText.Length - 1);
+            if (Button(new Rect(x + 223, footer, 82, 36), L("Cancel", "Cancelar"), true))
+            {
+                CancelControllerText();
+                return;
+            }
+            if (Button(new Rect(x + 310, footer, 88, 36), L("Confirm", "Confirmar"), true))
+            {
+                ApplyText(controllerText);
+                CancelControllerText();
+            }
         }
 
         private void ReadKeyboard()
@@ -972,21 +1051,24 @@ namespace CostaLivre
             if (keyboard == null || keyboard.status == TouchScreenKeyboard.Status.Visible)
                 return;
             if (keyboard.status == TouchScreenKeyboard.Status.Done)
-            {
-                switch (editing)
-                {
-                    case 1: name = keyboard.text; break;
-                    case 2: ip = keyboard.text; break;
-                    case 3: port = keyboard.text; break;
-                    case 4: relay = keyboard.text; break;
-                    case 5: invite = keyboard.text; break;
-                    case 6: roomName = keyboard.text; break;
-                    case 7: joinPassword = keyboard.text; break;
-                    case 8: roomPassword = keyboard.text; break;
-                    case 9: friendId = keyboard.text; break;
-                }
-            }
+                ApplyText(keyboard.text);
             keyboard = null;
+        }
+
+        private void ApplyText(string text)
+        {
+            switch (editing)
+            {
+                case 1: name = text; break;
+                case 2: ip = text; break;
+                case 3: port = text; break;
+                case 4: relay = text; break;
+                case 5: invite = text; break;
+                case 6: roomName = text; break;
+                case 7: joinPassword = text; break;
+                case 8: roomPassword = text; break;
+                case 9: friendId = text; break;
+            }
         }
 
         private bool SaveServer()
@@ -1044,13 +1126,13 @@ namespace CostaLivre
             return result;
         }
 
-        private bool Button(Rect area, string value, bool active)
+        private bool Button(Rect area, string value, bool active, int? focusId = null)
         {
             Fill(area, active ? new Color(0.18f, 0.30f, 0.34f) : new Color(0.10f, 0.15f, 0.18f));
             bool old = GUI.enabled;
             GUI.enabled = old && active;
             buttons.normal.textColor = active ? Text : Muted;
-            bool result = CostaUi.Button(area, value, buttons);
+            bool result = CostaUi.Button(area, value, buttons, focusId: focusId);
             GUI.enabled = old;
             return result;
         }

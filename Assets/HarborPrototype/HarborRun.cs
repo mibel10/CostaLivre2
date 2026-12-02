@@ -1722,8 +1722,19 @@ namespace CostaLivre
             touch.Update(!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay,
                 car != null, worldReady && !session.Online && (state == RunState.Caught || state == RunState.Delivered),
                 TouchNitro, TouchVehicleHop);
+            bool onlineText = inMenu && menu.OnlinePage && onlinePanel.TextEntryOpen;
+            bool menuBack = (inMenu || overlay != FieldOverlay.None) &&
+                (CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true || Pressed(openMenu, TouchControl.Menu));
+            if (onlineText && menuBack && !pausedForFocus)
+                onlinePanel.CancelControllerText();
             if (inMenu || overlay != FieldOverlay.None)
-                CostaUi.Update(menu.CapturingKey, confirmTouchOnRelease: inMenu);
+            {
+                int scope = inMenu ? 100 + menu.NavigationPage + (pauseMenu ? 64 : 0) : (int)overlay;
+                if (onlineText)
+                    scope += 128;
+                CostaUi.Update(menu.CapturingKey || onlineText && onlinePanel.NativeKeyboardOpen,
+                    confirmTouchOnRelease: inMenu, scope: scope);
+            }
             if (pausedForFocus)
                 return;
             if (inMenu)
@@ -1738,6 +1749,8 @@ namespace CostaLivre
                         UpdateMenuPreview();
                     return;
                 }
+                if (onlineText)
+                    return;
                 if (menu.DeployPage && (restart.WasPressedThisFrame() ||
                     !Application.isMobilePlatform && Keyboard.current?.enterKey.wasPressedThisFrame == true))
                 {
@@ -1748,8 +1761,7 @@ namespace CostaLivre
                     else
                         deploy();
                 }
-                else if (Pressed(openMenu, TouchControl.Menu) || jobsBoard.WasPressedThisFrame()
-                    || CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true)
+                else if (menuBack || jobsBoard.WasPressedThisFrame())
                 {
                     if (!menu.DeployPage)
                         menu.ShowDeploy();
@@ -1766,8 +1778,9 @@ namespace CostaLivre
                 if (overlay == FieldOverlay.Workshop) UpdateWorkshopCamera();
                 else if (overlay is FieldOverlay.Dealership or FieldOverlay.Garage) UpdateShowroomCamera();
                 else if (overlay == FieldOverlay.Fashion) UpdateFashionPreview();
-                if (CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true || Pressed(openMenu, TouchControl.Menu) || (overlay == FieldOverlay.Map && Pressed(mapKey, TouchControl.Map))
-                    || (overlay == FieldOverlay.Bag && Pressed(bagKey, TouchControl.Bag)))
+                // O direcional navega pelo painel. O controle fecha com B.
+                if (menuBack || overlay == FieldOverlay.Map && PainelAtalhoSemControle(mapKey, TouchControl.Map) ||
+                    overlay == FieldOverlay.Bag && PainelAtalhoSemControle(bagKey, TouchControl.Bag))
                     CloseOverlay();
                 return;
             }
@@ -2409,6 +2422,9 @@ namespace CostaLivre
             Time.timeScale = 1;
             SetCursor(true);
         }
+
+        private bool PainelAtalhoSemControle(InputAction action, TouchControl control) =>
+            touch.Pressed(control) || action.WasPressedThisFrame() && action.activeControl?.device is Keyboard;
 
         private float InteriorHour => session.Online ? session.WorldHour
             : HarborDaylight.Advance(HarborDaylight.StartHour,soloDaySeconds);

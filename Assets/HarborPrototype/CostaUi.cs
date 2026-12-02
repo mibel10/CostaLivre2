@@ -9,8 +9,10 @@ namespace CostaLivre
         internal static Gamepad PreferredPad { get; set; }
         internal static Gamepad MenuPad => PreferredPad ?? Gamepad.current;
         private static Vector2 pointer;
-        private static readonly List<Vector2> focusTargets = new();
+        private static readonly List<(int Id, Vector2 Point)> focusTargets = new();
         private static int focusFrame = -1;
+        private static int focusScope = -1;
+        private static int? focusedId;
         private static Vector2 previousDirection;
         private static float nextFocusMove;
         private static bool active;
@@ -30,8 +32,21 @@ namespace CostaLivre
         private static readonly GUIContent content = new();
         private static readonly Dictionary<int, float> buttonScales = new();
 
-        internal static void Update(bool capturing, bool confirmTouchOnRelease = false)
+        internal static bool NavigatingWithPad => active && !TouchPointer;
+        internal static float FocusOffsetY { get; set; }
+
+        internal static void Update(bool capturing, bool confirmTouchOnRelease = false, int scope = 0)
         {
+            bool changedScreen = focusScope != scope;
+            if (changedScreen)
+            {
+                focusScope = scope;
+                focusTargets.Clear();
+                focusedId = null;
+                previousDirection = Vector2.zero;
+            }
+            if (TouchPointer)
+                active = false;
             click = held = TouchPointer = menuTouchClick = false;
             if (!confirmTouchOnRelease || !Application.isFocused)
                 menuTouchId = -1;
@@ -66,12 +81,16 @@ namespace CostaLivre
                 }
             }
             menuTouchId = -1;
-            if (capturing)
+            if (capturing || !Application.isFocused)
+            {
+                active = false;
                 return;
+            }
             Gamepad pad = MenuPad;
             Mouse mouseInput = Mouse.current;
-            if (pad == null || mouseInput?.delta.ReadValue().sqrMagnitude > 0.1f
-                || mouseInput?.leftButton.wasPressedThisFrame == true)
+            bool usingMouse = mouseInput?.delta.ReadValue().sqrMagnitude > 0.1f ||
+                mouseInput?.leftButton.wasPressedThisFrame == true;
+            if (pad == null || usingMouse)
                 active = false;
             if (pad == null)
                 return;
@@ -82,34 +101,47 @@ namespace CostaLivre
                 Mathf.Abs(move.x) >= Mathf.Abs(move.y) ? new Vector2(Mathf.Sign(move.x), 0f) :
                 new Vector2(0f, -Mathf.Sign(move.y));
             bool validTargets = focusTargets.Count > 0 && focusFrame >= Time.frameCount - 1;
-            if (!active && (direction != Vector2.zero || pad.buttonSouth.wasPressedThisFrame))
+            bool enteredWithPad = !active && (direction != Vector2.zero || pad.buttonSouth.wasPressedThisFrame ||
+                !usingMouse && (mouseInput == null || Keyboard.current == null));
+            if (enteredWithPad)
             {
                 active = true;
                 Vector2 mouse = mouseInput?.position.ReadValue() ?? new Vector2(Screen.width / 2f, Screen.height / 2f);
                 pointer = new Vector2(mouse.x, Screen.height - mouse.y);
-                if (validTargets)
-                    SnapToButton(Vector2.zero);
             }
             if (!active)
                 return;
             if (validTargets)
             {
-                if (direction != Vector2.zero && (direction != previousDirection || Time.unscaledTime >= nextFocusMove))
+                int item = -1;
+                for (int i = 0; i < focusTargets.Count; i++)
+                    if (focusTargets[i].Id == focusedId)
+                    {
+                        item = i;
+                        break;
+                    }
+                if (item < 0)
+                {
+                    (focusedId, pointer) = focusTargets[0];
+                    nextFocusMove = Time.unscaledTime + .30f;
+                }
+                else
+                    pointer = focusTargets[item].Point;
+                if (item >= 0 && direction != Vector2.zero && (direction != previousDirection || Time.unscaledTime >= nextFocusMove))
                 {
                     SnapToButton(direction);
                     nextFocusMove = Time.unscaledTime + (direction == previousDirection ? .14f : .30f);
                 }
-                else if (pad.buttonSouth.wasPressedThisFrame)
-                    SnapToButton(Vector2.zero);
             }
             else
             {
+                focusedId = null;
                 pointer += new Vector2(move.x, -move.y) * (Mathf.Min(Screen.width, Screen.height) * .8f * Time.unscaledDeltaTime);
                 pointer.x = Mathf.Clamp(pointer.x, 2, Screen.width - 2);
                 pointer.y = Mathf.Clamp(pointer.y, 2, Screen.height - 2);
             }
             previousDirection = direction;
-            click = pad.buttonSouth.wasPressedThisFrame;
+            click = !changedScreen && pad.buttonSouth.wasPressedThisFrame;
             held = pad.buttonSouth.isPressed;
         }
 
@@ -117,18 +149,19 @@ namespace CostaLivre
         {
             Vector2 best = pointer;
             float score = float.PositiveInfinity;
-            foreach (Vector2 target in focusTargets)
+            foreach (var target in focusTargets)
             {
-                Vector2 offset = target - pointer;
+                Vector2 offset = target.Point - pointer;
                 float forward = Vector2.Dot(offset, direction);
-                if (direction != Vector2.zero && forward < 2f)
+                if (forward < 2f)
                     continue;
-                float distance = offset.sqrMagnitude;
-                float cost = direction == Vector2.zero ? distance : distance / forward;
+                float lateral = Mathf.Abs(direction.x != 0f ? offset.y : offset.x);
+                float cost = forward + 3f * lateral + lateral * lateral / forward;
                 if (cost >= score)
                     continue;
                 score = cost;
-                best = target;
+                best = target.Point;
+                focusedId = target.Id;
             }
             pointer = best;
         }
@@ -152,20 +185,59 @@ namespace CostaLivre
 
         internal static bool NativeButton(Rect area, string label) => Button(area, label, GUI.skin.button, nativeOnly: true);
 
-        internal static bool Button(Rect area, string label, GUIStyle style, bool nativeOnly = false)
+        private static bool ControlFocused(Rect area, int id)
         {
-            if (Event.current.type == EventType.Repaint && !nativeOnly && GUI.enabled && Gamepad.current != null)
+            if (Event.current.type != EventType.Repaint || !GUI.enabled || MenuPad == null)
+                return false;
+            if (focusFrame != Time.frameCount)
             {
-                if (focusFrame != Time.frameCount)
-                {
-                    focusTargets.Clear();
-                    focusFrame = Time.frameCount;
-                }
-                Vector2 target = GUIUtility.GUIToScreenPoint(area.center);
-                if (target.x >= 0f && target.x < Screen.width && target.y >= 0f && target.y < Screen.height)
-                    focusTargets.Add(target);
+                focusTargets.Clear();
+                focusFrame = Time.frameCount;
             }
+            Vector2 target = GUIUtility.GUIToScreenPoint(area.center);
+            if (target.x < 0f || target.x >= Screen.width || target.y < 0f || target.y >= Screen.height)
+                return false;
+            focusTargets.Add((id, target));
+            return NavigatingWithPad && focusedId == id;
+        }
+
+        internal static bool FocusArea(Rect area, int id)
+        {
+            if (!ControlFocused(area, id))
+                return false;
+            DrawFocus(area);
+            if (!click)
+                return false;
+            click = false;
+            Clicked?.Invoke();
+            return true;
+        }
+
+        private static void DrawFocus(Rect area)
+        {
+            Color previous = GUI.color;
+            GUI.color = new Color(.06f, .08f, .10f, previous.a);
+            DrawBorder(area, 4f);
+            GUI.color = new Color(1f, .85f, .48f, previous.a);
+            DrawBorder(area, 2f);
+            GUI.color = previous;
+        }
+
+        private static void DrawBorder(Rect area, float size)
+        {
+            Texture2D pixel = Texture2D.whiteTexture;
+            GUI.DrawTexture(new Rect(area.x, area.y, area.width, size), pixel);
+            GUI.DrawTexture(new Rect(area.x, area.yMax - size, area.width, size), pixel);
+            GUI.DrawTexture(new Rect(area.x, area.y, size, area.height), pixel);
+            GUI.DrawTexture(new Rect(area.xMax - size, area.y, size, area.height), pixel);
+        }
+
+        internal static bool Button(Rect area, string label, GUIStyle style, bool nativeOnly = false, int? focusId = null)
+        {
             int identity = unchecked(label.GetHashCode() * 397 ^ (int)area.x * 31 ^ (int)area.y * 17 ^ (int)area.width * 13 ^ (int)area.height);
+            int id = focusId ?? unchecked(label.GetHashCode() * 397 ^ (int)area.x * 31 ^
+                Mathf.RoundToInt(area.y - FocusOffsetY) * 17);
+            bool focused = !nativeOnly && ControlFocused(area, id);
             if (!buttonScales.TryGetValue(identity, out float scale))
                 scale = 1f;
             bool hovering = active && area.Contains(Position);
@@ -185,7 +257,19 @@ namespace CostaLivre
             if (nativeOnly)
                 pressed = GUI.Button(drawArea, label, style);
             else if (!touch || !TouchPointer)
-                pressed = GUI.Button(drawArea, label, style) || Pick(area);
+            {
+                pressed = GUI.Button(drawArea, label, style);
+                if (NavigatingWithPad)
+                {
+                    if (focused && click)
+                    {
+                        pressed = true;
+                        click = false;
+                    }
+                }
+                else
+                    pressed |= Pick(area);
+            }
             else
             {
                 if (Event.current.type == EventType.Repaint)
@@ -217,6 +301,8 @@ namespace CostaLivre
                     Texture2D.whiteTexture);
                 GUI.color = old;
             }
+            if (focused)
+                DrawFocus(area);
             return pressed;
         }
 
@@ -247,7 +333,8 @@ namespace CostaLivre
 
         internal static void DrawPointer()
         {
-            if (!active || CostaTouch.Available && Gamepad.current == null || Event.current.type != EventType.Repaint)
+            if (!active || NavigatingWithPad && focusedId.HasValue || CostaTouch.Available && MenuPad == null ||
+                Event.current.type != EventType.Repaint)
                 return;
             Matrix4x4 matrix = GUI.matrix;
             Color color = GUI.color;

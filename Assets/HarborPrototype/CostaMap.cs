@@ -533,7 +533,6 @@ namespace CostaLivre
                 input.Use();
             }
             Gamepad pad = CostaUi.MenuPad;
-            bool movendoMapa = pad != null && pad.rightStick.ReadValue().sqrMagnitude > .05f;
             if (pad != null && input.type == EventType.Repaint)
             {
                 Vector2 stick = pad.rightStick.ReadValue();
@@ -542,14 +541,14 @@ namespace CostaLivre
                     mapCenter += new Vector2(-stick.x, stick.y) * 180f * Time.unscaledDeltaTime / pixelsPerMeter;
                     ClampCenter();
                 }
-                if (pad.buttonWest.wasPressedThisFrame)
-                    PickDestination(new Projection(mapCenter, size, pixelsPerMeter), size * .5f, size);
                 float zoomInput = pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue();
                 if (Mathf.Abs(zoomInput) > 0.05f)
                 {
                     zoom = Mathf.Clamp(zoom * (1f + zoomInput * Time.unscaledDeltaTime * 2f), 0.90f, 12f);
                     pixelsPerMeter = Mathf.Min(size.x / 245f, size.y / 900f) * zoom;
                 }
+                if (pad.buttonWest.wasPressedThisFrame)
+                    PickDestination(new Projection(mapCenter, size, pixelsPerMeter), size * .5f, size);
             }
             projection = new Projection(mapCenter, size, pixelsPerMeter);
             if (!CostaUi.TouchPointer && onMap && input.type == EventType.MouseDown && input.button == 0)
@@ -563,8 +562,6 @@ namespace CostaLivre
                 PanTouch(mapArea, pixelsPerMeter);
                 projection = new Projection(mapCenter, size, pixelsPerMeter);
             }
-            if (!CostaUi.TouchPointer && CostaUi.Pick(mapArea))
-                PickDestination(projection, CostaUi.Position, size);
             DrawBase(size, projection);
             DrawTerritories(projection);
             if (objective is Vector3 tracked)
@@ -615,9 +612,13 @@ namespace CostaLivre
                     Label(new Rect(mark.x + 12f, mark.y - 12f, 180f, 19f), L("Last seen", "Último avistamento"), markerText, police);
                 }
             }
-            if (movendoMapa && input.type == EventType.Repaint)
-                PinDot(size * .5f, Route, 9, ring: true);
             PlayerArrow(projection.Point(player), heading);
+            if (pad != null && input.type == EventType.Repaint && (CostaUi.NavigatingWithPad ||
+                pad.rightStick.ReadValue().sqrMagnitude > .05f || pad.buttonWest.wasPressedThisFrame))
+            {
+                PinDot(size * .5f, new Color(.06f, .08f, .10f), 13, ring: true);
+                PinDot(size * .5f, Route, 9, ring: true);
+            }
             Label(new Rect(11, 8, 54, 24), "N ↑", small, Text);
             DrawSquad(projection, size);
             GUI.EndGroup();
@@ -650,7 +651,9 @@ namespace CostaLivre
                 Label(new Rect(lx, legend.yMax - 122, legend.width - 30, 23), $"{WaypointTitle} ({distM} m)", small, Route);
             }
             else
-                Label(new Rect(lx, legend.yMax - 122, legend.width - 30, 23), L("Click to set a waypoint", "Clique para marcar"), small, Muted);
+                Label(new Rect(lx, legend.yMax - 122, legend.width - 30, 23), CostaUi.NavigatingWithPad
+                    ? L("X: mark map center", "X: marcar centro do mapa")
+                    : L("Click to set a waypoint", "Clique para marcar"), small, Muted);
             if (Button(new Rect(lx, legend.yMax - 94, 41, 31), "−", false))
                 zoom = Mathf.Max(0.90f, zoom / 1.25f);
             if (Button(new Rect(lx + 48, legend.yMax - 94, 41, 31), "+", false))

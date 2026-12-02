@@ -9,6 +9,8 @@ namespace CostaLivre
     {
         private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements }
         private enum SettingsPage { Controls, Graphics, Display, Language, Accessibility }
+        internal int NavigationPage => (int)page * 8 + (page == ScreenPage.Options ? (int)settings : 0);
+        internal bool OnlinePage => page == ScreenPage.Online;
 
         private static readonly Color Paper = new(0.99f, 0.96f, 0.91f);
         private static readonly Color Grey = new(0.76f, 0.84f, 0.85f);
@@ -225,15 +227,21 @@ namespace CostaLivre
 
             GUI.matrix = original * Matrix4x4.TRS(new Vector3(left, topInset, 0),
                 Quaternion.identity, new Vector3(frame.Scale, frame.Scale, 1));
+            bool inputEnabled = GUI.enabled;
+            GUI.enabled = inputEnabled && !(OnlinePage && online.TextEntryOpen);
             DrawNavigation(frame, sessionActive, quit);
+            GUI.enabled = inputEnabled;
 
-            top += PageOffset();
+            float offset = PageOffset();
+            top += offset;
+            CostaUi.FocusOffsetY = offset;
             if (DeployPage)
                 DrawDeploy(x, Mathf.Min(stacked ? top : top + (height - top) * 0.21f, height - 257f),
                     resume, sessionActive, deploy, continueRun, football);
             else
                 DrawPage(x, top, height, jobs, selectJob, online, ownsWeapon, sessionActive, continueRun);
 
+            CostaUi.FocusOffsetY = 0;
             GUI.matrix = original;
         }
 
@@ -260,7 +268,8 @@ namespace CostaLivre
             float cardWidth = DeployPage ? 440 : 624;
             float cardHeight = DeployPage ? (splitScreen != null ? 451 : 410) : 459;
             float left = (frame.Width - cardWidth) * 0.5f;
-            float top = (frame.Height - cardHeight) * 0.5f + PageOffset();
+            CostaUi.FocusOffsetY = PageOffset();
+            float top = (frame.Height - cardHeight) * 0.5f + CostaUi.FocusOffsetY;
             float x = left + 16;
             Fill(new Rect(left, top, cardWidth, cardHeight), new Color(0.042f, 0.068f, 0.115f, 0.95f));
             GUI.DrawTexture(new Rect(left, top, cardWidth, 3), accentBar);
@@ -296,12 +305,14 @@ namespace CostaLivre
             }
             else
             {
-                if (MenuButton(new Rect(x, top + 12, 150, 35), L("Back to pause", "Voltar à pausa"), false))
+                if (!(OnlinePage && online.TextEntryOpen) &&
+                    MenuButton(new Rect(x, top + 12, 150, 35), L("Back to pause", "Voltar à pausa"), false))
                     ShowDeploy();
                 else
                     DrawPage(x, top + 50, frame.Height, jobs, selectJob, online, ownsWeapon, sessionActive, continueRun);
             }
 
+            CostaUi.FocusOffsetY = 0;
             GUI.matrix = original;
         }
 
@@ -359,9 +370,6 @@ namespace CostaLivre
                 GUI.DrawTexture(new Rect(0, 0, frame.Width, 3), accentBar);
                 Fill(new Rect(24, 38, end - 24, 1), Line);
                 Text(new Rect(24, 7, 290, 29), "COSTA LIVRE 2", subhead, Paper);
-                if (MenuButton(new Rect(end - 82, 5, 82, 30), L("Quit", "Sair"), false))
-                    quit();
-
                 float gap = 6;
                 int count = sessionActive ? 5 : 6;
                 float width = Mathf.Min(152, (end - 24 - (count - 1) * gap) / count);
@@ -379,6 +387,8 @@ namespace CostaLivre
                 }
                 Tab(new Rect(x, 43, width, 34), ScreenPage.Online, "Multiplayer");
                 Tab(new Rect(x + width + gap, 43, width, 34), ScreenPage.Achievements, L("Achievements", "Conquistas"));
+                if (MenuButton(new Rect(end - 82, 5, 82, 30), L("Quit", "Sair"), false))
+                    quit();
                 return;
             }
 

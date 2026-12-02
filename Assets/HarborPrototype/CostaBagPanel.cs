@@ -60,11 +60,11 @@ namespace CostaLivre
             }
             Matrix4x4 before = GUI.matrix;
             Rect screen = new(0, 0, Screen.width, Screen.height);
-            Rect safe = Screen.safeArea;
+            Rect safe = SafeAreaFitter.AreaDaTela;
             if (safe.width <= 0 || safe.height <= 0)
                 safe = screen;
             Box(screen, new Color(0.03f, 0.06f, 0.07f, 0.74f));
-            float scale = Mathf.Min(safe.width / 840f, safe.height / 560f, 1.6f);
+            float scale = Mathf.Min(safe.width / 740f, safe.height / 525f, 1.8f);
             float width = safe.width / scale;
             float height = safe.height / scale;
             GUI.matrix = before * Matrix4x4.TRS(new Vector3(safe.x, Screen.height - safe.yMax, 0),
@@ -118,15 +118,17 @@ namespace CostaLivre
                 int quantity = bag.Amounts[id];
                 if (quantity <= 0 || filter != 0 && Category(id) != filter)
                     continue;
-                float y = bounds.y + 120 + visible++ * 35;
-                Rect slot = slots[id] = new(bounds.x + 24, y, 350, 34);
+                float y = bounds.y + 120 + visible++ * 31;
+                Rect slot = slots[id] = new(bounds.x + 24, y, 350, 30);
                 Box(slot, id == selected ? Color.Lerp(Row, new Color(.35f,.29f,.21f), .3f +
                     .7f * Mathf.Clamp01((Time.unscaledTime - selectedAt) * 6)) : Row);
                 if (id == selected)
                     Box(new Rect(slot.x, slot.y, 3, slot.height), Gold);
-                Text(new Rect(slot.x + 13, y, 45, 34), $"{quantity}×", label, Gold);
-                Text(new Rect(slot.x + 57, y, 200, 34), CostaBag.Catalog[id].Title, label, Ink);
-                Text(new Rect(slot.xMax - 88, y, 85, 34), Money(CostaBag.Catalog[id].Price), label, Detail);
+                Text(new Rect(slot.x + 13, y, 45, slot.height), $"{quantity}×", label, Gold);
+                Text(new Rect(slot.x + 57, y, 200, slot.height), CostaBag.Catalog[id].Title, label, Ink);
+                Text(new Rect(slot.xMax - 88, y, 85, slot.height), Money(CostaBag.Catalog[id].Price), label, Detail);
+                if (CostaUi.FocusArea(slot, 0x5B000000 + id))
+                    Select(id);
             }
             if (visible == 0)
                 Text(new Rect(bounds.x + 25, bounds.y + 145, 349, 34), L("No items here.", "Nenhum item aqui."), label, Detail);
@@ -138,7 +140,18 @@ namespace CostaLivre
                 Rect inspectArea = new(showcase.center.x - 114, showcase.y, 228, 208);
                 Rect zoomOut = new(showcase.x + 7, showcase.y + 7, 29, 27);
                 Rect zoomIn = new(showcase.xMax - 36, showcase.y + 7, 29, 27);
-                HandlePreviewInput(inspectArea, zoomOut, zoomIn);
+                if (CostaUi.NavigatingWithPad && Event.current.type == EventType.Repaint)
+                {
+                    inspecting = false;
+                    Vector2 stick = CostaUi.MenuPad.rightStick.ReadValue();
+                    if (stick.sqrMagnitude > .05f)
+                    {
+                        rotation = Mathf.Repeat(rotation - stick.x * 125f * Time.unscaledDeltaTime, 360f);
+                        tilt = Mathf.Clamp(tilt - stick.y * 90f * Time.unscaledDeltaTime, -55f, 55f);
+                    }
+                }
+                else if (!CostaUi.NavigatingWithPad)
+                    HandlePreviewInput(inspectArea, zoomOut, zoomIn);
                 if (Event.current.type == EventType.Repaint)
                     GUI.DrawTexture(new Rect(inspectArea.x, inspectArea.y, 228, 228),
                         preview.Render(selected, rotation, tilt, previewFov));
@@ -163,11 +176,16 @@ namespace CostaLivre
                     sell(-1);
             }
             else
-                Text(new Rect(showcase.x, bounds.y + 340, 279, 34), L("Drag to reorder", "Arraste para reorganizar"), label, Detail);
+                Text(new Rect(showcase.x, bounds.y + 340, 279, 34), CostaUi.NavigatingWithPad
+                    ? L("A: inspect · Right stick: rotate", "A: inspecionar · Analógico D: girar")
+                    : L("Drag to reorder", "Arraste para reorganizar"), label, Detail);
             Text(new Rect(showcase.x, bounds.yMax - 39, 279, 27),
                 L("Total value  ", "Valor total  ") + Money(bag.Value), label, Gold);
 
-            HandleDrag(bag, vendor, sell, drop);
+            if (CostaUi.NavigatingWithPad)
+                drag = -1;
+            else
+                HandleDrag(bag, vendor, sell, drop);
             GUI.matrix = before;
         }
 

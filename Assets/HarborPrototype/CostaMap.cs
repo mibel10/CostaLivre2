@@ -8,7 +8,10 @@ namespace CostaLivre
 {
     internal sealed class CostaMap
     {
-        private enum Kind { Landmark, Shop, Robbery, Home, Safehouse, Vendor, Parkour, Police }
+        private enum Kind { Landmark, Shop, Robbery, Home, Safehouse, Vendor, Parkour, Police, Travessia }
+        private enum Filtro { Todos, Servicos, Provas, Travessias }
+        private const string ChaveFiltro = "CostaMapaFiltro";
+        private Filtro filtro = (Filtro)Mathf.Clamp(PlayerPrefs.GetInt(ChaveFiltro, 0), 0, (int)Filtro.Travessias);
 
         private readonly struct Pin
         {
@@ -117,7 +120,10 @@ namespace CostaLivre
             new(new Vector3(-72f, 0f, CostaCity.Districts[2].Center - 14f), Kind.Landmark, "Vice Nights Club", "Boate Vice Nights"),
             new(CostaParkourCourses.All[0]), new(CostaParkourCourses.All[1]),
             new(CostaParkourCourses.All[2]), new(CostaParkourCourses.All[3]),
-            new(CostaParkourCourses.All[4]), new(CostaParkourCourses.All[5])
+            new(CostaParkourCourses.All[4]), new(CostaParkourCourses.All[5]),
+            new(CostaArquipelago.Porto, Kind.Travessia, "Santa Luz marina", "Marina de Santa Luz"),
+            new(CostaArquipelago.Atracadouro, Kind.Travessia, "Heron Island dock", "Atracadouro da Ilha das Garças"),
+            new(CostaArquipelago.Vila, Kind.Travessia, "Heron Island village", "Vila da Ilha das Garças")
         };
 
         private readonly IReadOnlyList<Rect> buildings;
@@ -152,7 +158,7 @@ namespace CostaLivre
             this.buildings = buildings;
         }
 
-        private static readonly Rect MapBounds = Rect.MinMaxRect(-154, -68, 80, CostaCity.HighwayEnd + 4);
+        private static readonly Rect MapBounds = Rect.MinMaxRect(-154, -68, CostaArquipelago.Ilha.xMax + 4, CostaCity.HighwayEnd + 4);
 
         internal void Prepare()
         {
@@ -310,6 +316,7 @@ namespace CostaLivre
             float scale = Mathf.Min(size.x, size.y) / 82f;
             var projection = new Projection(new Vector2(player.x, player.z), size, scale);
             DrawMiniatureMap(size, player, scale, cosine, sine);
+            DesenharTravessia(projection, size, center, sine, cosine);
 
             DrawTerritories(projection, center, sine, cosine);
 
@@ -504,11 +511,12 @@ namespace CostaLivre
             if (journal != null && Button(new Rect(width-250,18,105,29),L("Journal","Diário"),false))
                 journal();
 
-            Rect board = new(27, 62, width - 299, height - 104);
+            DesenharFiltros(width);
+            Rect board = new(27, 94, width - 299, height - 136);
             float legendW = 254f;
             float legendX = board.xMax + 17;
             if (legendX + legendW > width - 10f) legendX = Mathf.Max(10f, width - legendW - 10f);
-            Rect legend = new(legendX, 62, legendW, Mathf.Min(board.height, height - 72f));
+            Rect legend = new(legendX, 94, legendW, board.height);
             Fill(legend, Frame);
             GUI.BeginGroup(board);
             Vector2 size = board.size;
@@ -564,6 +572,7 @@ namespace CostaLivre
                 projection = new Projection(mapCenter, size, pixelsPerMeter);
             }
             DrawBase(size, projection);
+            DesenharTravessia(projection, size, size * .5f, 0, 1);
             DrawTerritories(projection);
             if (objective is Vector3 tracked)
                 PinDot(projection.Point(tracked), Accent, 9);
@@ -575,14 +584,21 @@ namespace CostaLivre
             for (int i = 0; i < Points.Length; i++)
             {
                 Pin pin = Points[i];
+                if (!VisivelNoFiltro(pin.Type))
+                    continue;
                 Vector2 center = projection.Point(pin.Position);
                 if (!Inside(center, size, 7))
                     continue;
                 Rect hit = new(center.x - 10, center.y - 10, 20, 20);
                 PinIcon(center, pin.Type, selected == i || hit.Contains(input.mousePosition) ? 13 : 10);
                 bool isDistrict = pin.Title is "Calado City" or "Antutu City" or "Vice City";
-                if (isDistrict || zoom > 4.7f || hit.Contains(input.mousePosition) || selected == i)
-                    Label(new Rect(center.x + 8, center.y - 8, 168, 16), pin.Title, markerText, Text);
+                if (isDistrict || filtro == Filtro.Travessias || zoom > 4.7f || hit.Contains(input.mousePosition) || selected == i)
+                {
+                    float altura = pin.Type != Kind.Travessia ? -8f :
+                        pin.Position == CostaArquipelago.Porto ? -27f :
+                        pin.Position == CostaArquipelago.Atracadouro ? 2f : 18f;
+                    Label(new Rect(center.x + 8, center.y + altura, 168, 16), pin.Title, markerText, Text);
+                }
             }
             if (EventPoint is Vector3 eventPoint)
             {
@@ -636,6 +652,8 @@ namespace CostaLivre
             DrawLegend(lx, ly + 144, ColorFor(Kind.Vendor), L("Loot exchange", "Posto de venda"), Kind.Vendor);
             DrawLegend(lx, ly + 164, AlarmColor, L("Robbery in progress", "Roubo em andamento"));
             DrawLegend(lx, ly + 184, ColorFor(Kind.Parkour), L("Rooftop route", "Percurso de parkour"), Kind.Parkour);
+            if (Territories == null)
+                DrawLegend(lx, ly + 204, CostaArquipelago.Azul, L("Boat crossing", "Travessia de lancha"), Kind.Travessia);
             if (Territories != null)
             {
                 Label(new Rect(lx, ly + 207, legend.width - 30, 18),
@@ -649,22 +667,22 @@ namespace CostaLivre
             if (Waypoint.HasValue)
             {
                 int distM = Mathf.RoundToInt(Vector3.Distance(player, Waypoint.Value));
-                Label(new Rect(lx, legend.yMax - 122, legend.width - 30, 23), $"{WaypointTitle} ({distM} m)", small, Route);
+                Label(new Rect(lx, legend.yMax - 100, legend.width - 30, 23), $"{WaypointTitle} ({distM} m)", small, Route);
             }
             else
-                Label(new Rect(lx, legend.yMax - 122, legend.width - 30, 23), CostaUi.NavigatingWithPad
+                Label(new Rect(lx, legend.yMax - 100, legend.width - 30, 23), CostaUi.NavigatingWithPad
                     ? L("X: mark map center", "X: marcar centro do mapa")
                     : L("Click to set a waypoint", "Clique para marcar"), small, Muted);
-            if (Button(new Rect(lx, legend.yMax - 94, 41, 31), "−", false))
+            if (Button(new Rect(lx, legend.yMax - 73, 41, 31), "−", false))
                 zoom = Mathf.Max(0.90f, zoom / 1.25f);
-            if (Button(new Rect(lx + 48, legend.yMax - 94, 41, 31), "+", false))
+            if (Button(new Rect(lx + 48, legend.yMax - 73, 41, 31), "+", false))
                 zoom = Mathf.Min(12f, zoom * 1.25f);
-            if (Button(new Rect(lx + 96, legend.yMax - 94, 123, 31), L("Center player", "Centralizar"), false))
+            if (Button(new Rect(lx + 96, legend.yMax - 73, 123, 31), L("Center player", "Centralizar"), false))
             {
                 mapCenter = new Vector2(player.x, player.z);
                 ClampCenter();
             }
-            if (Waypoint.HasValue && Button(new Rect(lx, legend.yMax - 48, 219, 31), L("Clear waypoint", "Limpar marcador"), false))
+            if (Waypoint.HasValue && Button(new Rect(lx, legend.yMax - 37, 219, 31), L("Clear waypoint", "Limpar marcador"), false))
                 ClearWaypoint();
 
             if (pad != null)
@@ -678,7 +696,7 @@ namespace CostaLivre
 
         private static bool OnLand(Vector3 position)
         {
-            return CostaCity.OnRegionalLand(position) || (position.x >= -152 && position.z >= -64 && position.z <= 168
+            return CostaArquipelago.Terra(position) || CostaCity.OnRegionalLand(position) || (position.x >= -152 && position.z >= -64 && position.z <= 168
                 && position.x <= (position.z >= 22 ? 78 : 25));
         }
 
@@ -694,6 +712,9 @@ namespace CostaLivre
         {
             paint(new Rect(-152, 22, 230, 146), Land);
             paint(new Rect(-152, -64, 177, 86), Land);
+            paint(CostaArquipelago.Ilha, Land);
+            paint(CostaArquipelago.PierDaMarina, Street);
+            paint(CostaArquipelago.Passarela, Street);
             paint(new Rect(26, 97, 40, 47), new Color(0.21f, 0.28f, 0.24f));
             for (int x = -150; x <= 70; x += 20)
                 paint(new Rect(x, 22, 0.46f, 146), Grid);
@@ -731,6 +752,7 @@ namespace CostaLivre
                 case Kind.Home: return new Color(0.59f, 0.76f, 0.92f);
                 case Kind.Safehouse: return new Color(0.60f, 0.82f, 0.56f);
                 case Kind.Police: return new Color(0.38f, 0.62f, 1f);
+                case Kind.Travessia: return CostaArquipelago.Azul;
                 default: return new Color(0.78f, 0.81f, 0.72f);
             }
         }
@@ -825,6 +847,8 @@ namespace CostaLivre
             float closest = 13 * 13;
             for (int i = 0; i < Points.Length; i++)
             {
+                if (!VisivelNoFiltro(Points[i].Type))
+                    continue;
                 Vector2 pin = projection.Point(Points[i].Position);
                 float distance = (pin - mouse).sqrMagnitude;
                 if (distance < closest && Inside(pin, size, 7))
@@ -1060,8 +1084,59 @@ namespace CostaLivre
 
         private void ClampCenter()
         {
-            mapCenter.x = Mathf.Clamp(mapCenter.x, -151, 77);
+            mapCenter.x = Mathf.Clamp(mapCenter.x, -151, CostaArquipelago.Ilha.xMax);
             mapCenter.y = Mathf.Clamp(mapCenter.y, -64, CostaCity.HighwayEnd);
+        }
+
+        private bool VisivelNoFiltro(Kind tipo) => filtro switch
+        {
+            Filtro.Servicos => tipo is Kind.Shop or Kind.Vendor or Kind.Home or Kind.Police or Kind.Safehouse,
+            Filtro.Provas => tipo == Kind.Parkour,
+            Filtro.Travessias => tipo == Kind.Travessia,
+            _ => true
+        };
+
+        private void DesenharFiltros(float largura)
+        {
+            float botoes = Mathf.Min(125f, (largura - 60f) / 4f);
+            for (int i = 0; i <= (int)Filtro.Travessias; i++)
+            {
+                var escolha = (Filtro)i;
+                string nome = escolha switch
+                {
+                    Filtro.Servicos => L("Services", "Serviços"),
+                    Filtro.Provas => L("Races", "Provas"),
+                    Filtro.Travessias => L("Crossings", "Travessias"),
+                    _ => L("All", "Todos")
+                };
+                if (!Button(new Rect(27 + i * botoes, 57, botoes - 5f, 28), nome, filtro == escolha) || filtro == escolha)
+                    continue;
+                filtro = escolha;
+                PlayerPrefs.SetInt(ChaveFiltro, i);
+                PlayerPrefs.Save();
+                if (escolha == Filtro.Travessias)
+                {
+                    Vector3 meio = (CostaArquipelago.Porto + CostaArquipelago.Atracadouro) * .5f;
+                    mapCenter = new Vector2(meio.x, meio.z);
+                    zoom = Mathf.Max(4f, zoom);
+                }
+            }
+        }
+
+        private static void DesenharTravessia(Projection projecao, Vector2 tamanho, Vector2 centro, float seno, float cosseno)
+        {
+            if (Event.current.type != EventType.Repaint)
+                return;
+            Vector2 de = Rotated(projecao.Point(CostaArquipelago.Porto), centro, seno, cosseno);
+            Vector2 ate = Rotated(projecao.Point(CostaArquipelago.Atracadouro), centro, seno, cosseno);
+            Rect limites = new(Vector2.one, tamanho - Vector2.one * 2f);
+            for (int i = 0; i < 9; i++)
+            {
+                Vector2 inicio = Vector2.Lerp(de, ate, i / 9f);
+                Vector2 fim = Vector2.Lerp(de, ate, (i + .67f) / 9f);
+                if (ClipSegment(limites, ref inicio, ref fim))
+                    RoadLine(inicio, fim, 2.6f, CostaArquipelago.Azul);
+            }
         }
 
         private void ClearWaypoint()

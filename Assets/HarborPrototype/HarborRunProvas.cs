@@ -9,6 +9,7 @@ namespace CostaLivre
         private readonly CostaProvas.Criador criadorSolo = new();
         private int colegaDaProva;
         private CostaProvas.Vista vistaProvaSolo;
+        private CostaWorldBeacon farolDaProva;
         private int quadroDaVista = -1;
         private CostaProvas.Vista VistaProva
         {
@@ -25,6 +26,15 @@ namespace CostaLivre
             }
         }
         private Vector3? CheckpointDaProva => VistaProva is { inscrito: true, acabou: false, expirou: false } vista ? vista.alvo : null;
+
+        private void MostrarCheckpointDaProva()
+        {
+            Vector3? checkpoint = CheckpointDaTemporada ?? CheckpointDaProva;
+            if (checkpoint.HasValue)
+                farolDaProva ??= new CostaWorldBeacon(transform);
+            farolDaProva?.Set(checkpoint);
+            farolDaProva?.Update(Time.unscaledTime);
+        }
 
         private bool EmModoLocal(Modo modo) => modo switch
         {
@@ -106,12 +116,13 @@ namespace CostaLivre
                         vista.convite ? L("Accept invitation", "Aceitar convite") : L("Test course", "Testar prova"), serviceButton))
                 {
                     AcaoDaProva("iniciar", vista.criador);
+                    cityMap.ClearWaypoint();
                     CloseOverlay();
                 }
                 if (vista.inscrito && !vista.acabou && !vista.expirou &&
-                    CostaUi.Button(new Rect(298, 154, 285, 39), L("Mark next checkpoint", "Marcar próximo checkpoint"), serviceButton))
+                    CostaUi.Button(new Rect(298, 154, 285, 39), L("Follow checkpoints", "Seguir checkpoints"), serviceButton))
                 {
-                    cityMap.Marcar(vista.alvo);
+                    cityMap.ClearWaypoint();
                     CloseOverlay();
                 }
                 if (vista.acabou || vista.outroTempo > 0)

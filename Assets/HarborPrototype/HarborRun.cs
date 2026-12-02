@@ -1145,6 +1145,7 @@ namespace CostaLivre
             FinishCampaignReplay();
             campaignRunner?.Dispose();
             worldBeacon?.Dispose();
+            farolDaProva?.Dispose();
             atmosphere?.Release();
             venues?.Release();
             livingWorld?.Release();
@@ -1735,6 +1736,7 @@ namespace CostaLivre
                 AnimarComercio();
                 AtualizarProvaLocal();
                 AtualizarTemporadaSolo();
+                MostrarCheckpointDaProva();
                 AtualizarPalcos();
                 aderecosVivos.Atualizar(player.transform.position, followCamera.transform.position, session.TemporalDaOrla);
                 MostrarLancha();
@@ -4696,7 +4698,8 @@ namespace CostaLivre
 
             CostaSession.ParkourRaceView rooftopRace = session.RooftopRace;
             Vector3? parkourCheckpoint = RooftopCheckpoint(rooftopRace);
-            Vector3? missionLocation = parkourCheckpoint ?? minigames?.CurrentWaypoint ?? sideJobs?.Destination ?? MissionLocation();
+            Vector3? missionLocation = CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
+                minigames?.CurrentWaypoint ?? sideJobs?.Destination ?? MissionLocation();
             Vector3? destination = parkourCheckpoint ?? cityMap.Waypoint ?? missionLocation;
             string objective = "";
             string entregaOrla = StatusEntregaOrla();

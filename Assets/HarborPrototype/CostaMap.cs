@@ -125,7 +125,13 @@ namespace CostaLivre
             new(CostaArquipelago.Atracadouro, Kind.Travessia, "Heron Island dock", "Atracadouro da Ilha das Garças"),
             new(CostaArquipelago.Vila, Kind.Travessia, "Heron Island village", "Vila da Ilha das Garças"),
             new(CostaSede.Clube, Kind.Landmark, "Waterfront clubhouse", "Sede do Clube da Orla"),
-            new(CostaSede.Boteco, Kind.Landmark, "Waterfront bar", "Boteco da Orla")
+            new(CostaSede.Boteco, Kind.Landmark, "Waterfront bar", "Boteco da Orla"),
+            new(CostaComercio.Pontos[0], Kind.Shop, "Waterfront snack bar", "Lanchonete da Orla"),
+            new(CostaComercio.Pontos[1], Kind.Shop, "Lookout market", "Mercado do Mirante"),
+            new(CostaComercio.Pontos[2], Kind.Shop, "Heron Island stall", "Banca das Garças"),
+            new(CostaInvestigacao.Arquivo, Kind.Landmark, "Waterfront archive", "Arquivo da Orla"),
+            new(CostaBanda.Locais[1], Kind.Landmark, "Waterfront square", "Praça da Orla"),
+            new(CostaBanda.Locais[2], Kind.Landmark, "Lookout stage", "Palco do Mirante")
         };
 
         private readonly IReadOnlyList<Rect> buildings;
@@ -1154,7 +1160,7 @@ namespace CostaLivre
             }
         }
 
-        private void ClearWaypoint()
+        internal void ClearWaypoint()
         {
             Waypoint = null;
             selected = -1;

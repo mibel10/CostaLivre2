@@ -57,9 +57,9 @@ namespace CostaLivre
                 GUI.Label(new Rect(22, 150, 570, 24), L($"Last stage {v.ultimoTempo:F2}s", $"Última etapa {v.ultimoTempo:F2}s"));
             if (v.ativo)
             {
-                if (CostaUi.Button(new Rect(22, 192, 265, 42), L("Mark checkpoint", "Marcar checkpoint"), serviceButton))
+                if (CostaUi.Button(new Rect(22, 192, 265, 42), L("Follow checkpoints", "Seguir checkpoints"), serviceButton))
                 {
-                    cityMap.Marcar(v.alvo);
+                    cityMap.ClearWaypoint();
                     CloseOverlay();
                 }
                 if (CostaUi.Button(new Rect(305, 192, 277, 42), L("Cancel attempt", "Cancelar tentativa"), serviceButton))
@@ -78,7 +78,7 @@ namespace CostaLivre
                         criadorSolo.Cancelar(1);
                         temporadaSolo.Inscrever(PilotoSolo, L("You", "Você"), v.etapa);
                     }
-                    cityMap.Marcar(v.alvo);
+                    cityMap.ClearWaypoint();
                     CloseOverlay();
                 }
             }

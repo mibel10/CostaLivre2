@@ -53,7 +53,7 @@ namespace CostaLivre
 
         private void StartCampaignReplay(CostaCampaign.Node node)
         {
-            if (session.Online || suspendedCampaign != null)
+            if (session.Online || suspendedCampaign != null || segundaFrentePorto)
                 return;
             var replay = new CostaCampaign.Progress { node = node.id };
             suspendedCampaign = campaignRunner;
@@ -64,6 +64,7 @@ namespace CostaLivre
                     StartPursuit(.45f);
                 }, ShowWorldNotice);
             campaignRunner.Showcase += StartCampaignShowcase;
+            PrepararCampanhaPorto();
             replayList = false;
             CloseOverlay();
         }
@@ -72,6 +73,11 @@ namespace CostaLivre
         {
             if (suspendedCampaign == null)
                 return;
+            if (segundaFrentePorto)
+            {
+                MoverFrentePorto(rafaPorto, yawRafaPorto);
+                AplicarAtorPorto(false, null);
+            }
             campaignRunner.Dispose();
             campaignRunner = suspendedCampaign;
             suspendedCampaign = null;
@@ -146,6 +152,18 @@ namespace CostaLivre
             GUI.Label(new Rect(18, 89, 555, 75), CostaCampaign.Dialogue(node, progress), campaignProse);
             if (campaignRunner != null && node.ending == 0)
                 GUI.Label(new Rect(18, 148, 570, 21), campaignRunner.Status);
+            if (!session.Online && campaign.PodeIniciarPorto(progress))
+            {
+                bool enabled = GUI.enabled;
+                GUI.enabled = enabled && !jobs.InProgress && car == null &&
+                    CostaJobs.Near(player.transform.position, CostaCampaign.EntradaPorto, 4.2f);
+                bool iniciar = CostaUi.Button(new Rect(18, 187, 577, 36),
+                    L("Begin Dock Shift", "Iniciar Turno do Cais"), serviceButton);
+                GUI.enabled = enabled;
+                if (iniciar)
+                    TentarIniciarArcoPorto();
+                GUI.Label(new Rect(18, 232, 577, 25), L("Meet Lia at the quay radio shed.", "Encontre Lia no posto de rádio do cais."));
+            }
             if (node.ending == 0)
             {
                 bool atCheckpoint = CanOpenCampaign();

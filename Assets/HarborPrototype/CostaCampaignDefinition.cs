@@ -9,7 +9,7 @@ namespace CostaLivre
         [SerializeField] private string start = "m1_mare_baixa";
         [SerializeField] private CostaCampaign.Node[] objectives;
 
-        internal CostaCampaign Compile() => new(start, objectives);
+        internal CostaCampaign Compile() => new(start, ComArcoPortuario(objectives));
 
         internal static CostaCampaign CreateDefaultCampaign()
         {
@@ -290,7 +290,89 @@ namespace CostaLivre
                     "You disappear with the proof, the cash, and the last laugh. Santa Luz never sees you coming again.",
                     "Você some com a prova, o dinheiro e a última risada. Santa Luz nunca mais te vê chegando.")
             };
-            return new CostaCampaign("m1_mare_baixa", nodes);
+            return new CostaCampaign("m1_mare_baixa", ComArcoPortuario(nodes));
+        }
+
+        private static CostaCampaign.Node[] ComArcoPortuario(CostaCampaign.Node[] baseNodes)
+        {
+            if (baseNodes == null)
+                return null;
+            var arco = new[]
+            {
+                Solo(Mission(CostaCampaign.InicioPorto, "porto_radio", 5, "Dock Shift", "Turno do Cais", "Lia · Porto",
+                    "The dock crews are locked out. Get the shift records from the radio shed and decide who will run the pier.",
+                    "As equipes foram barradas no cais. Pegue os registros no posto de rádio e decida quem vai operar o píer.",
+                    new[] { Reach("porto_radio", "Reach the radio shed", "Chegue ao posto de rádio"),
+                        Loot("porto_radio", "Recover the shift records", "Recupere os registros do turno") },
+                    new[]
+                    {
+                        new CostaCampaign.Choice { id = "porto_escolha_coop", en = "Back the dockworker cooperative", pt = "Apoiar a cooperativa dos estivadores",
+                            next = "porto_fase_coop", earns = CostaCampaign.RotaCooperativa },
+                        new CostaCampaign.Choice { id = "porto_escolha_oficina", en = "Back the independent mechanics", pt = "Apoiar os mecânicos independentes",
+                            next = "porto_fase_oficina", earns = CostaCampaign.RotaOficina }
+                    })),
+                MissaoOperacao(true),
+                MissaoOperacao(false),
+                MissaoAbertura(true),
+                MissaoAbertura(false),
+                Solo(Ending("porto_final_coop", 4, "The Open Pier", "O Píer Aberto", "Lia · Cooperativa",
+                    "The pier is open again. Lia will keep a first-aid post at the harbor.",
+                    "O píer voltou a abrir. Lia manterá um posto de primeiros socorros no porto.")),
+                Solo(Ending("porto_final_oficina", 5, "Independent Harbor", "Porto Independente", "Rui · Oficina",
+                    "Rui kept the gate open. His crew will supply ammunition at the harbor.",
+                    "Rui manteve o portão aberto. A equipe dele fornecerá munição no porto."))
+            };
+            var all = new CostaCampaign.Node[baseNodes.Length + arco.Length];
+            Array.Copy(baseNodes, all, baseNodes.Length);
+            Array.Copy(arco, 0, all, baseNodes.Length, arco.Length);
+            return all;
+        }
+
+        private static CostaCampaign.Node MissaoOperacao(bool cooperativa)
+        {
+            string id = cooperativa ? "porto_fase_coop" : "porto_fase_oficina";
+            string acesso = cooperativa ? "porto_grade" : "porto_gerador";
+            string frente = cooperativa ? "porto_patio" : "porto_estiva";
+            return Solo(Mission(id, acesso, 5, "Two Stations", "Duas Frentes", cooperativa ? "Lia e Rafa" : "Rui e Rafa",
+                "Rafa opens the approach. Switch to your ally to release the loading bay. Meet Rafa at the open gate.",
+                "Rafa abre o acesso. Assuma o aliado para liberar o pátio de carga e retome Rafa junto ao portão aberto.",
+                new[]
+                {
+                    Frente(acesso, frente, 1, "Authorize entry and switch to the ally", "Autorize a entrada e assuma o aliado"),
+                    Loot(frente, "Release the loading bay", "Libere o pátio de carga"),
+                    Frente(frente, acesso, 2, "Switch back to Rafa", "Retome Rafa no portão"),
+                    Decision(acesso, "Confirm the gate is clear", "Confirme o portão liberado")
+                },
+                new[] { Choice("porto_operacao_" + id, "Proceed to the pier", "Prossiga ao píer",
+                    cooperativa ? "porto_abertura_coop" : "porto_abertura_oficina", 900) }));
+        }
+
+        private static CostaCampaign.Node MissaoAbertura(bool cooperativa)
+        {
+            string local = cooperativa ? "porto_patio" : "porto_estiva";
+            string rota = cooperativa ? "coop" : "oficina";
+            return Solo(Mission("porto_abertura_" + rota, local, 5, "Opening the Gate", "Portão Aberto", "Rafa · Porto",
+                "Secure the site, recover the opening permit and hand the port back to the crew you chose.",
+                "Proteja o local, recupere a autorização e devolva o porto à equipe que você escolheu.",
+                new[]
+                {
+                    Combat(local, cooperativa ? 3 : 4, "Secure the pier", "Proteja o píer"),
+                    Loot(local, "Recover the opening permit", "Recupere a autorização de abertura"),
+                    Decision(local, "Hand over the keys", "Entregue as chaves")
+                },
+                new[] { Choice("porto_fim_" + rota, "Open the gate", "Abra o portão", "porto_final_" + rota, 1700) }));
+        }
+
+        private static CostaCampaign.Stage Frente(string anchor, string transfer, int character, string en, string pt) => new()
+        {
+            type = CostaCampaign.StageType.PortSwitch, anchor = anchor, transfer = transfer, targetCount = character, en = en, pt = pt
+        };
+
+        private static CostaCampaign.Node Solo(CostaCampaign.Node node)
+        {
+            node.soloOnly = true;
+            node.act = 5;
+            return node;
         }
 
         private static CostaCampaign.Node Mission(string id, string anchor, int act, string en, string pt,

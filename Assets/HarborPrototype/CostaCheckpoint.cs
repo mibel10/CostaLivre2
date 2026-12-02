@@ -14,13 +14,19 @@ namespace CostaLivre
         public float yaw, pitch, stamina, vehicleYaw;
         public double daylight;
         public bool atObjective;
+        public bool operacaoSalva, segundaFrente;
+        public int etapaOperacao;
+        public Vector3 posicaoRafa;
+        public float rotacaoRafa;
 
         internal bool Valid(string expected) => node == expected && !string.IsNullOrEmpty(node) &&
             Point(position) && (vehicle < 0 || Point(vehiclePosition)) && vehicle is >= -1 and < 16 &&
-            health is > 0 and <= 100 && float.IsFinite(yaw) && yaw is >= -180 and <= 180 && float.IsFinite(pitch) && pitch is >= -90 and <= 90 &&
+            health is > 0 and <= 125 && float.IsFinite(yaw) && yaw is >= -180 and <= 180 && float.IsFinite(pitch) && pitch is >= -90 and <= 90 &&
             float.IsFinite(stamina) && stamina >= 0 && double.IsFinite(daylight) && daylight >= 0 &&
             float.IsFinite(vehicleYaw) && float.IsFinite(damage.x) && float.IsFinite(damage.y) &&
-            damage.x is >= 0 and <= 1 && damage.y is >= 0 and <= 1;
+            damage.x is >= 0 and <= 1 && damage.y is >= 0 and <= 1 &&
+            (!operacaoSalva || etapaOperacao is >= 1 and <= 4 && (!segundaFrente ||
+                Point(posicaoRafa) && float.IsFinite(rotacaoRafa) && vehicle == -1));
 
         private static bool Point(Vector3 value) =>
             value.x is > -700 and < 700 && value.y is > -3 and < 140 && value.z is > -300 and < 1060;
@@ -41,7 +47,7 @@ namespace CostaLivre
                 return null;
             var checkpoint = new CostaCheckpoint
             {
-                node = node, position = position, yaw = yaw, pitch = pitch, health = encounter.Health,
+                node = node, position = position, yaw = Mathf.DeltaAngle(0f, yaw), pitch = pitch, health = encounter.Health,
                 stamina = stamina, daylight = soloDaySeconds, atObjective = true
             };
             if (car != null)
@@ -96,7 +102,7 @@ namespace CostaLivre
             airbornePeak = saved.position.y;
             yaw = saved.yaw;
             pitch = Mathf.Clamp(saved.pitch, -68, 78);
-            stamina = Mathf.Clamp(saved.stamina, 0, FullStamina);
+            stamina = Mathf.Clamp(saved.stamina, 0, MaxStamina);
             soloDaySeconds = saved.daylight;
             if (encounter != null) encounter.RestoreHealth(saved.health - encounter.Health);
             player.enabled = true;
@@ -111,6 +117,7 @@ namespace CostaLivre
                 player.transform.position = vehicle.Root.position;
             }
 
+            RestaurarFrentes(saved);
             PositionCamera(false, true);
             ApplyWorldHour();
             if (notify)

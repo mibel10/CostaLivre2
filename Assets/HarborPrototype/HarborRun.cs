@@ -680,6 +680,7 @@ namespace CostaLivre
                 },
                 message => ShowWorldNotice(message));
             campaignRunner.Showcase += StartCampaignShowcase;
+            PrepararCampanhaPorto();
             worldBeacon = new CostaWorldBeacon(transform);
             onlinePanel.AttachSession(session);
             cityMap.Session = session;
@@ -1127,6 +1128,8 @@ namespace CostaLivre
             ReleaseWorkshop();
             city?.Interiors.Release();
             traffic?.Release();
+            rafaAguardando?.Release();
+            aliadoPorto?.Release();
             harbor?.ReleaseMaterials();
         }
 
@@ -1333,6 +1336,8 @@ namespace CostaLivre
                         yaw = soloYaw;
                         pitch = soloPitch;
                         playerModel.rotation = Quaternion.Euler(0, yaw, 0);
+                        if (segundaFrentePorto && jobs.Account.checkpoint?.segundaFrente == true)
+                            AplicarAtorPorto(true, jobs.Account.checkpoint.node);
                         if (soloDrivenCar != null)
                         {
                             soloDrivenCar.ApplyNetwork(soloDrivenPosition, soloDrivenYaw, 0, true);
@@ -1847,6 +1852,7 @@ namespace CostaLivre
 
             if (Pressed(shoulderSwap, TouchControl.Shoulder))
                 shoulderSide = -shoulderSide;
+            AtualizarPorto();
             city.Animate(followCamera.transform.position, followCamera.farClipPlane);
             city.UpdateHouseDoors(jobs, session.Online);
             bool interaction = !Sliding && Pressed(interact, TouchControl.Use);
@@ -1909,8 +1915,10 @@ namespace CostaLivre
                 EnterParkourRoute(parkourCity);
                 return;
             }
+            if (interaction && car == null && ServicoPorto(true).Length > 0)
+                return;
             TrySaveStage();
-            if (interaction && CanOpenCampaign())
+            if (interaction && (CanOpenCampaign() || PodeAbrirInicioDoPorto()))
             {
                 OpenOverlay(FieldOverlay.Campaign);
                 return;
@@ -2562,7 +2570,7 @@ namespace CostaLivre
             worldBeacon?.Update(Time.unscaledTime);
             int wanted = session.Online ? session.Local.wantedLevel : wantedLevel;
             bool consumed = campaignRunner.Step(player.transform.position, car != null, car?.Speed ?? 0,
-                use, deathScreen.BlocksGameplay, wanted, Time.deltaTime);
+                use, deathScreen.BlocksGameplay, wanted, Time.deltaTime, normalCobertura != Vector3.zero, espiada);
             if (campaignRunner.DamageTaken > 0)
             {
                 Vector3 source = campaignRunner.DamageSource ?? player.transform.position;
@@ -4453,6 +4461,10 @@ namespace CostaLivre
             Vector3 target = destination ?? position;
             string prompt = InteractionPrompt(missionLocation ?? position);
             if (prompt.Length == 0 && car == null)
+                prompt = ServicoPorto(false);
+            if (prompt.Length == 0 && car == null && normalCobertura != Vector3.zero)
+                prompt = espiada != Vector3.zero ? L("Peeking", "Espiando") : L("In cover · Aim to peek", "Em cobertura · Mire para espiar");
+            if (prompt.Length == 0 && car == null)
                 prompt = venues.Prompt(position);
             if (prompt.Length == 0 && car != null && session.ChaosRule == CostaChaosRule.BouncyCars &&
                 (!session.Online || session.Local.seatIndex == 0))
@@ -4503,6 +4515,8 @@ namespace CostaLivre
                 return encounter.Active ? encounter.Location(player.transform.position) : jobs.Current.Point;
             if (session.Online && session.CargoEvent is { } cargoEvent)
                 return cargoEvent.point;
+            if (!session.Online && session.Campaign?.PodeIniciarPorto(CampaignProgress) == true && !harborJob)
+                return CostaCampaign.EntradaPorto;
             if (session.TryActivity(out Vector3 activity, out _))
                 return activity;
             if (CurrentBag.Count == 0 && campaignRunner != null && !cityMap.Waypoint.HasValue
@@ -4519,6 +4533,8 @@ namespace CostaLivre
         private string InteractionPrompt(Vector3 target)
         {
             string use = CostaTouch.Available ? L("Use", "Usar") : gamepad ? padBindings.Badge(3) : bindings.Name(3);
+            if (PodeAbrirInicioDoPorto())
+                return L($"{use} Begin Dock Shift", $"{use} Iniciar Turno do Cais");
             if (session.Online && session.Local.held > 0)
                 return L($"Detained · {session.Local.held}s", $"Detido · {session.Local.held}s");
             if (vehicleMotion.Active)

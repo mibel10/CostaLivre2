@@ -217,10 +217,15 @@ namespace CostaLivre
             return harbor.WeaponModel(parent, index, ModelLengths[index], ModelColors[index]);
         }
 
-        internal void Reset()
+        internal void SuprirCarregadores()
         {
             foreach (Weapon weapon in weapons)
                 weapon.Loaded = weapon.Capacity;
+        }
+
+        internal void Reset()
+        {
+            SuprirCarregadores();
             nextShot = 0;
             hitUntil = 0;
             SelectDefault();

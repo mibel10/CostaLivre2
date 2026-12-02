@@ -15,6 +15,9 @@ namespace CostaLivre
             internal GameObject Flash;
             internal int Health = 70;
             internal bool Boss;
+            internal int Flanco;
+            internal float ReverFlanco;
+            internal NavMeshAgent Agent;
             internal float AimTime, AimInterval, FlashTime;
             }
 
@@ -78,6 +81,15 @@ namespace CostaLivre
         }
         internal const int BossMaxHealth = 245;
         internal event Action<Vector3> Showcase;
+        internal Func<string, CostaCampaign.Stage, int, bool> TrocarFrente;
+        private CostaCheckpoint retomadaOperacao;
+        private bool protegidoNaCobertura;
+        private Vector3 alturaEspiada;
+        internal void RetomarOperacao(CostaCheckpoint checkpoint)
+        {
+            retomadaOperacao = checkpoint;
+            nodeId = null;
+        }
         private int observedAct;
         internal bool ReadyForChoice => Current == null || Current.ending != 0 ||
             (nodeId != null && nodeId == Current.id && complete);
@@ -93,6 +105,7 @@ namespace CostaLivre
             }
         }
 
+        internal string NoAtual => Current?.id;
         private CostaCampaign.Node Current => campaign?.Current(progress?.Invoke());
 
         internal Vector3? Objective
@@ -104,10 +117,14 @@ namespace CostaLivre
                     return null;
                 CostaCampaign.Stage[] stages = node.stages;
                 int idx = Mathf.Clamp(stageIndex, 0, (stages?.Length ?? 1) - 1);
-                if (stages != null && idx >= 0 && idx < stages.Length && stages[idx] != null &&
-                    stages[idx].type == CostaCampaign.StageType.EscapePolice)
-                    return null;
-                if (stages != null && idx >= 0 && idx < stages.Length && stages[idx] != null && stages[idx].type == CostaCampaign.StageType.CombatEliminate)
+                if (!complete && stages != null && idx >= 0 && idx < stages.Length && stages[idx] != null)
+                {
+                    if (stages[idx].type == CostaCampaign.StageType.EscapePolice)
+                        return null;
+                    if (node.soloOnly && CostaCampaign.TryPoint(stages[idx].anchor, out Vector3 stagePoint))
+                        anchor = stagePoint;
+                }
+                if (!complete && stages != null && idx >= 0 && idx < stages.Length && stages[idx] != null && stages[idx].type == CostaCampaign.StageType.CombatEliminate)
                 {
                     Vector3? closest = null;
                     float distance = float.PositiveInfinity;
@@ -178,10 +195,13 @@ namespace CostaLivre
             if (stages == null || idx < 0 || idx >= stages.Length)
                 return "";
             CostaCampaign.Stage stage = stages[idx];
+            if (node.soloOnly && stage != null && CostaCampaign.TryPoint(stage.anchor, out Vector3 authored))
+                anchor = authored;
             if (stage == null || !CostaJobs.Near(player, anchor, 4.5f))
                 return "";
             return stage.type switch
             {
+                CostaCampaign.StageType.PortSwitch => L($"{use} Switch character", $"{use} Trocar de personagem"),
                 CostaCampaign.StageType.LootCollect => L($"{use} Collect", $"{use} Recolher"),
                 CostaCampaign.StageType.KeyChoice => L($"{use} Decide", $"{use} Decidir"),
                 CostaCampaign.StageType.VehicleDelivery => L("Park the marked vehicle here", "Estacione o veículo marcado aqui"),
@@ -189,8 +209,10 @@ namespace CostaLivre
             };
         }
 
-        internal bool Step(Vector3 player, bool driving, float speed, bool use, bool invulnerable, int wanted, float delta)
+        internal bool Step(Vector3 player, bool driving, float speed, bool use, bool invulnerable, int wanted, float delta, bool inCover = false, Vector3 peek = default)
         {
+            protegidoNaCobertura = inCover;
+            alturaEspiada = peek;
             DamageTaken = 0;
             DamageSource = null;
             CostaCampaign.Progress prog = progress?.Invoke();
@@ -206,7 +228,9 @@ namespace CostaLivre
             {
                 nodeId = node.id;
                 decisionCount = decisions;
-                stageIndex = 0;
+                stageIndex = retomadaOperacao != null && retomadaOperacao.node == node.id && retomadaOperacao.operacaoSalva
+                    ? retomadaOperacao.etapaOperacao : 0;
+                retomadaOperacao = null;
                 kills = 0;
                 elapsed = 0;
                 complete = node.ending != 0 || node.stages == null || node.stages.Length == 0;
@@ -264,6 +288,8 @@ namespace CostaLivre
                 Fail();
                 return false;
             }
+            if (node.soloOnly && CostaCampaign.TryPoint(stage.anchor, out Vector3 authored))
+                anchor = authored;
             bool near = CostaJobs.Near(player, anchor, 4.5f);
             switch (stage.type)
             {
@@ -305,6 +331,14 @@ namespace CostaLivre
                         sawWanted = true;
                     if ((sawWanted || elapsed > 4f) && wanted == 0)
                         CompleteStage();
+                    break;
+                case CostaCampaign.StageType.PortSwitch:
+                    if (near && !driving && use)
+                    {
+                        if (TrocarFrente?.Invoke(node.id, stage, stageIndex + 1) == true)
+                            CompleteStage();
+                        return true;
+                    }
                     break;
                 case CostaCampaign.StageType.KeyChoice:
                     if (near)
@@ -434,8 +468,19 @@ namespace CostaLivre
                 GameObject flash = art.WeaponFlash(muzzle).gameObject;
                 flash.SetActive(false);
                 enemyShot ??= HarborArsenal.MakeShot("Campaign guard", 0);
+                NavMeshAgent agent = null;
+                if (nodeId?.StartsWith("porto_", StringComparison.Ordinal) == true && !boss && (i & 1) != 0)
+                {
+                    agent = character.Root.gameObject.AddComponent<NavMeshAgent>();
+                    agent.speed = 3.3f;
+                    agent.angularSpeed = 540f;
+                    agent.stoppingDistance = 1.15f;
+                    agent.updateRotation = false;
+                    agent.radius = .32f;
+                }
                 guards.Add(new Guard
                 {
+                    Agent = agent, Flanco = (i & 2) == 0 ? 1 : -1,
                     Character = character, Hitbox = hitbox, Flash = flash,
                     Boss = boss, Health = boss ? BossMaxHealth : 70,
                     AimInterval = 1.65f + .18f * i
@@ -458,7 +503,26 @@ namespace CostaLivre
                     continue;
                 Vector3 toward = player - enemy.position;
                 toward.y = 0f;
-                bool aiming = toward.sqrMagnitude < 24f * 24f && Accessible(enemy.position, player);
+                Vector3 alvo = player + alturaEspiada;
+                bool aiming = toward.sqrMagnitude < 24f * 24f && (protegidoNaCobertura
+                    ? !Physics.Linecast(enemy.position + Vector3.up * 1.3f, alvo + Vector3.up * .9f,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                    : Accessible(enemy.position, alvo));
+                if (guard.Agent != null && guard.Agent.isOnNavMesh)
+                {
+                    guard.ReverFlanco -= delta;
+                    if (guard.ReverFlanco <= 0f && toward.sqrMagnitude is > 15f and < 28f * 28f)
+                    {
+                        guard.ReverFlanco = 1.05f;
+                        Vector3 lateral = Vector3.Cross(Vector3.up, toward.normalized) * (6f * guard.Flanco);
+                        if (NavMesh.SamplePosition(player + lateral - toward.normalized * 5f, out NavMeshHit flank, 3.3f, NavMesh.AllAreas))
+                            guard.Agent.SetDestination(flank.position);
+                    }
+                    bool moving = guard.Agent.velocity.sqrMagnitude > .4f;
+                    guard.Character.Animate(moving ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Idle);
+                    if (moving && !aiming)
+                        enemy.rotation = Quaternion.LookRotation(guard.Agent.velocity.normalized);
+                }
                 if (!aiming)
                 {
                     guard.AimTime = 0f;

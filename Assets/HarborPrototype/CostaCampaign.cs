@@ -7,12 +7,12 @@ namespace CostaLivre
 {
     public sealed class CostaCampaign
     {
-        public enum StageType { ReachLocation, CombatEliminate, VehicleDelivery, LootCollect, EscapePolice, KeyChoice }
+        public enum StageType { ReachLocation, CombatEliminate, VehicleDelivery, LootCollect, EscapePolice, KeyChoice, PortSwitch }
 
         [Serializable] public sealed class Stage
         {
             public StageType type = StageType.ReachLocation;
-            public string anchor;
+            public string anchor, transfer;
             public string en, pt;
             public int targetCount = 1;
             public int wantedStars;
@@ -44,7 +44,7 @@ namespace CostaLivre
             public string id, anchor, en, pt, speaker, objective;
             public string cinematic;
             [Tooltip("Exige que o veículo chegue parado.")]
-            public bool stoppedVehicle;
+            public bool stoppedVehicle, soloOnly;
             public ConditionalDialogue[] dialogue;
             public Stage[] stages;
             public int act, loot = -1, ending;
@@ -61,6 +61,10 @@ namespace CostaLivre
         private readonly Dictionary<string,Node> nodes = new(StringComparer.Ordinal);
         private readonly Dictionary<string,string> captions = new(StringComparer.Ordinal);
         private readonly string first;
+        internal const string InicioPorto = "porto_turno";
+        internal const int RotaCooperativa = 1 << 20;
+        internal const int RotaOficina = 1 << 21;
+        internal static readonly Vector3 EntradaPorto = HarborBlockout.Cargo + new Vector3(-1f, 0f, -4f);
 
         internal CostaCampaign(string start, Node[] objectives)
         {
@@ -106,6 +110,24 @@ namespace CostaLivre
 
         internal Node Current(Progress progress) =>
             progress?.node != null && nodes.TryGetValue(progress.node, out Node node) ? node : nodes[first];
+
+        internal bool PodeIniciarPorto(Progress progress)
+        {
+            Node node = Current(progress);
+            return nodes.ContainsKey(InicioPorto) && node.ending != 0 && !node.soloOnly;
+        }
+
+        internal bool IniciarPorto(CostaLedger ledger, CostaLedger.Account account, CostaCheckpoint snapshot)
+        {
+            Progress old = account.campaign;
+            if (!PodeIniciarPorto(old) || snapshot == null || !snapshot.Valid(old.node) ||
+                !CostaJobs.Near(snapshot.position, EntradaPorto, 4.2f) || snapshot.vehicle >= 0)
+                return false;
+            var next = Branch(old, new Choice { next = InicioPorto });
+            snapshot.node = InicioPorto;
+            snapshot.atObjective = false;
+            return ledger.SaveCampaign(account, old.node, 0, next, 0, snapshot);
+        }
 
         private static Progress Branch(Progress old, Choice choice) => new()
         {
@@ -196,6 +218,8 @@ namespace CostaLivre
             if (node == null || node.ending != 0 || choices == null || index < 0 || index >= choices.Length
                 || !string.Equals(checkpoint, node.id, StringComparison.Ordinal))
                 return false;
+            if (node.soloOnly && snapshot == null)
+                return false;
             Choice choice = choices[index];
             if (choice == null || string.IsNullOrWhiteSpace(choice.next) || !nodes.ContainsKey(choice.next))
                 return false;
@@ -215,6 +239,8 @@ namespace CostaLivre
             {
                 snapshot.node = progress.node;
                 snapshot.atObjective = choice.optional;
+                snapshot.operacaoSalva = false;
+                snapshot.segundaFrente = false;
             }
             int bonus = choice.bonusFlags != 0 && (old.flags & choice.bonusFlags) == choice.bonusFlags
                 ? Math.Max(0, choice.bonusPay) : 0;
@@ -247,6 +273,11 @@ namespace CostaLivre
                 "favela" => new(CostaCity.HighwayX - 18f,0,CostaCity.Districts[1].Center + 24f),
                 "praia" => new(42f,0,18f),
                 "porto" => HarborBlockout.Cargo + new Vector3(8f,0,-6f),
+                "porto_radio" => EntradaPorto,
+                "porto_grade" => new(19f, 0f, 14f),
+                "porto_gerador" => new(2f, 0f, 0.4f),
+                "porto_patio" => new(-1f, 0f, 5.5f),
+                "porto_estiva" => new(19f, 0f, -13f),
                 "ponte" => new(CostaCity.HighwayX - 6f,0,CostaCity.Districts[0].Center + 55f),
                 "galpao" => new(-30f,0,153f),
                 "mirante" => new(-86f,0,168f),

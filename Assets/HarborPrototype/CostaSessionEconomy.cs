@@ -225,7 +225,7 @@ namespace CostaLivre
                 || !CostaDealership.FindListing(idx, out var listing))
                 return;
             bool ok = ledger.BuyVehicle(peer.Account, idx, listing.Price, msg.transaction, msg.amount == 1);
-            SetNotice(peer, ok ? 36 : 37);
+            SetNotice(peer, ok ? VehiclePurchasedNotice : 37);
         }
 
         private void ReceiveGarageSummon(Peer peer, Frame msg)

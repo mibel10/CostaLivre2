@@ -7,7 +7,7 @@ namespace CostaLivre
 {
     internal sealed class HarborMenu
     {
-        private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online }
+        private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements }
         private enum SettingsPage { Controls, Graphics, Display, Language }
 
         private static readonly Color Paper = new(0.99f, 0.96f, 0.91f);
@@ -129,10 +129,13 @@ namespace CostaLivre
         internal float CameraShake { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaCameraShake", 0.65f));
         internal float Volume { get; private set; } = PlayerPrefs.GetFloat("HarborVolume", 0.85f);
 
-        internal HarborMenu(CostaBindings bindings, CostaPadBindings padBindings, Camera camera, Light sun, Volume volume)
+        private readonly CostaAchievements achievements;
+
+        internal HarborMenu(CostaBindings bindings, CostaPadBindings padBindings, Camera camera, Light sun, Volume volume, CostaAchievements achievements)
         {
             this.bindings = bindings;
             this.padBindings = padBindings;
+            this.achievements = achievements;
             graphics = new HarborGraphics(camera, sun, volume);
             ApplyFrameSettings();
             int fullscreen = PlayerPrefs.GetInt("CostaFullscreen", -1);
@@ -251,7 +254,7 @@ namespace CostaLivre
                 Quaternion.identity, new Vector3(frame.Scale, frame.Scale, 1));
 
             float cardWidth = DeployPage ? 440 : 624;
-            float cardHeight = DeployPage ? 361 : 459;
+            float cardHeight = DeployPage ? 410 : 459;
             float left = (frame.Width - cardWidth) * 0.5f;
             float top = (frame.Height - cardHeight) * 0.5f + PageOffset();
             float x = left + 16;
@@ -279,7 +282,9 @@ namespace CostaLivre
                     ShowJobs();
                 if (MenuButton(new Rect(x + 209, top + 237, 199, 42), "Multiplayer", false))
                     ShowOnline();
-                if (MenuButton(new Rect(x, top + 293, cardWidth - 32, 42), L("Main menu", "Menu principal"), false))
+                if (MenuButton(new Rect(x, top + 286, cardWidth - 32, 42), L("Achievements", "Conquistas"), false))
+                    OpenPage(ScreenPage.Achievements);
+                if (MenuButton(new Rect(x, top + 344, cardWidth - 32, 42), L("Main menu", "Menu principal"), false))
                     home();
             }
             else
@@ -322,6 +327,10 @@ namespace CostaLivre
                     if (!sessionActive)
                         DrawJobs(x, top, jobs, selectJob);
                     break;
+                case ScreenPage.Achievements:
+                    Text(new Rect(x, top, 465, 63), L("Achievements", "Conquistas"), headline, Paper);
+                    achievements.DrawPanel(x, top + 76);
+                    break;
                 case ScreenPage.Online:
                     online.Draw(x, top, height, continueRun);
                     break;
@@ -341,7 +350,7 @@ namespace CostaLivre
                     quit();
 
                 float gap = 6;
-                int count = sessionActive ? 4 : 5;
+                int count = sessionActive ? 5 : 6;
                 float width = Mathf.Min(152, (end - 24 - (count - 1) * gap) / count);
                 float x = 24;
                 Tab(new Rect(x, 43, width, 34), ScreenPage.Deploy, L("Play", "Jogar"));
@@ -356,6 +365,7 @@ namespace CostaLivre
                     x += width + gap;
                 }
                 Tab(new Rect(x, 43, width, 34), ScreenPage.Online, "Multiplayer");
+                Tab(new Rect(x + width + gap, 43, width, 34), ScreenPage.Achievements, L("Achievements", "Conquistas"));
                 return;
             }
 
@@ -371,6 +381,7 @@ namespace CostaLivre
             if (!sessionActive)
                 Tab(new Rect(38, rail + 150, 162, 43), ScreenPage.Jobs, L("Jobs", "Missões"));
             Tab(new Rect(38, rail + (sessionActive ? 150 : 200), 162, 43), ScreenPage.Online, "Multiplayer");
+            Tab(new Rect(38, rail + (sessionActive ? 200 : 250), 162, 43), ScreenPage.Achievements, L("Achievements", "Conquistas"));
             if (MenuButton(new Rect(38, frame.Height - 84, 162, 42), L("Quit", "Sair"), false))
                 quit();
         }

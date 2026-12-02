@@ -38,25 +38,39 @@ namespace CostaLivre
         private readonly List<Notification> notifications = new();
         private GUIStyle notificationStyle;
         private int robberyCount;
-        private int killCount;
-        private bool nitroUsed;
 
-        internal void Reset()
+        internal void Load()
         {
-            unlocked.Clear();
-            notifications.Clear();
-            robberyCount = 0;
-            killCount = 0;
-            nitroUsed = false;
+            foreach (var entry in defs)
+                if (PlayerPrefs.GetInt("CostaAch." + entry.id, 0) == 1)
+                    unlocked.Add(entry.id);
+            robberyCount = Mathf.Clamp(PlayerPrefs.GetInt("CostaAch.RobberyCount", 0), 0, 10);
+        }
+
+        internal void DrawPanel(float x, float top)
+        {
+            for (int i = 0; i < defs.Length; i++)
+            {
+                var entry = defs[i];
+                float left = x + i / 5 * 288f;
+                float y = top + i % 5 * 43f;
+                string status = unlocked.Contains(entry.id)
+                    ? L("Unlocked", "Desbloqueada") : L("Locked", "Bloqueada");
+                GUI.Label(new Rect(left, y, 280, 21), entry.icon + "  " + L(entry.en, entry.pt));
+                GUI.Label(new Rect(left + 18, y + 19, 260, 17), status);
+            }
         }
 
         internal bool Unlock(string id)
         {
-            if (string.IsNullOrEmpty(id) || !unlocked.Add(id))
+            if (string.IsNullOrEmpty(id) || unlocked.Contains(id))
                 return false;
             for (int i = 0; i < defs.Length; i++)
             {
                 if (defs[i].id != id) continue;
+                unlocked.Add(id);
+                PlayerPrefs.SetInt("CostaAch." + id, 1);
+                PlayerPrefs.Save();
                 string name = L(defs[i].en, defs[i].pt);
                 notifications.Add(new Notification
                 {
@@ -70,17 +84,21 @@ namespace CostaLivre
 
         internal void OnRobbery()
         {
+            if (robberyCount >= 10)
+                return;
             robberyCount++;
+            PlayerPrefs.SetInt("CostaAch.RobberyCount", robberyCount);
             if (robberyCount == 1) Unlock("first_robbery");
-            if (robberyCount >= 10) Unlock("10_robberies");
+            else if (robberyCount == 10) Unlock("10_robberies");
+            else PlayerPrefs.Save();
         }
 
-        internal void OnKill() { killCount++; if (killCount == 1) Unlock("first_kill"); }
+        internal void OnKill() => Unlock("first_kill");
         internal void OnCash(int cash) { if (cash >= 50000) Unlock("50k_cash"); }
-        internal void OnWanted(int level) { if (level >= 5) Unlock("max_wanted"); }
+        internal void OnWanted(int level, int max) { if (level >= max) Unlock("max_wanted"); }
         internal void OnCarPurchase() => Unlock("buy_car");
         internal void OnCampaignEnd() => Unlock("finish_campaign");
-        internal void OnNitro() { if (!nitroUsed) { nitroUsed = true; Unlock("nitro_master"); } }
+        internal void OnNitro() => Unlock("nitro_master");
 
         internal void Draw()
         {

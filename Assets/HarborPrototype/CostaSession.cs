@@ -25,6 +25,7 @@ namespace CostaLivre
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
+        internal const int VehiclePurchasedNotice = 44;
         internal const float HeatDecayTime = 27f;
         private const float ArrestTime = 1.25f;
         private const int PoliceKit = (1 << 0) | (1 << 3);
@@ -2659,6 +2660,7 @@ namespace CostaLivre
                 case 39: return L("Campaign checkpoint saved.","Progresso da campanha salvo.");
                 case 42: return L("Beach football invite is unavailable.", "Convite para o futebol indisponível.");
                 case 43: return L("Wardrobe update was declined.", "A alteração no guarda-roupa foi recusada.");
+                case VehiclePurchasedNotice: return L("Vehicle sent to your garage.", "Veículo entregue na sua garagem.");
                 default: return CostaInteriors.Notice(code);
             }
         }

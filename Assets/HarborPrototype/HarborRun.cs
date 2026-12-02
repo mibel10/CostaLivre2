@@ -251,6 +251,8 @@ namespace CostaLivre
         private bool afkActive;
         private bool wasHitVisible;
         private bool wasKillVisible;
+        private int pursuitPeak;
+        private float siegeSeconds;
         private float lastUnloadAt;
         private CostaCampaignRunner campaignRunner;
         private CostaWorldBeacon worldBeacon;
@@ -296,6 +298,7 @@ namespace CostaLivre
 
         private void Awake()
         {
+            achievements.Load();
             if (!ValidateSceneBindings())
             {
                 enabled = false;
@@ -314,7 +317,7 @@ namespace CostaLivre
 #endif
             followCamera.cullingMask &= ~CostaItemPreview.Mask;
             sun.cullingMask &= ~CostaItemPreview.Mask;
-            menu = new HarborMenu(bindings, padBindings, followCamera, sun, volume);
+            menu = new HarborMenu(bindings, padBindings, followCamera, sun, volume, achievements);
             uiClickAudio = new CostaUiClickAudio(transform);
             jobs = new CostaJobs();
             harbor = new HarborBlockout(transform, blockoutShader);
@@ -1235,7 +1238,7 @@ namespace CostaLivre
             if (session.HitMarkerPending)
             {
                 session.HitMarkerPending = false;
-                arsenal.ShowHit(session.HitMarkerKill);
+                RegisterCombatHit(session.HitMarkerKill);
             }
             if (session.Pressure.HasValue && harm.Amount == 0)
             {
@@ -1245,8 +1248,9 @@ namespace CostaLivre
             switch (session.NoticeEvent)
             {
                 case 3: case 4: effects.Play(Cue.Cuffs); break;
-                case 5: effects.Play(Cue.Loot); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
+                case 5: achievements.OnRobbery(); effects.Play(Cue.Loot); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
                 case 7: effects.Play(Cue.Sale); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
+                case CostaSession.VehiclePurchasedNotice: achievements.OnCarPurchase(); effects.Play(Cue.Purchase); break;
                 case 8: effects.Play(Cue.Purchase); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
                 case 11:
                     effects.Play(Cue.Wasted, 0.72f);
@@ -1565,6 +1569,11 @@ namespace CostaLivre
                 audioDirector = gameObject.AddComponent<CostaAudioDirector>();
             audioDirector.Tick(heat, encounter != null && encounter.Active, car != null);
             achievements.OnCash(CurrentCash);
+            achievements.OnWanted(heat, session.Online ? CostaSession.MaxWanted : 5);
+            if (session.Campaign?.Current(CampaignProgress)?.ending > 0)
+                achievements.OnCampaignEnd();
+            if (car?.NitroActive == true && CanUseDrivingControls)
+                achievements.OnNitro();
             if (arsenal.HitVisible && !wasHitVisible)
                 effects.Play(Cue.Alert, 0.25f);
             if (arsenal.KillVisible && !wasKillVisible)
@@ -2203,6 +2212,7 @@ namespace CostaLivre
                         soloLootProgress = 0f;
                         if (robberies.Take(completed, jobs))
                         {
+                            achievements.OnRobbery();
                             GestureAt(HarborCharacter.Gesture.PickUp, CostaRobberies.PickupTarget(completed));
                             cargoPack.SetActive(true);
                             effects.Play(Cue.Loot);
@@ -3537,7 +3547,7 @@ namespace CostaLivre
             if (Physics.Raycast(origin, direction, out RaycastHit hit, range,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide)
                 && campaignRunner.TryHit(hit.collider, damage, out bool kill))
-                arsenal.ShowHit(kill);
+                RegisterCombatHit(kill);
         }
 
         private void ResolveSoloHit(RaycastHit hit, int damage, bool primary)
@@ -3553,7 +3563,7 @@ namespace CostaLivre
                 bool wasAlive = npc.Alive;
 
                 npc.TakeHit(damage, hit.point, hit.normal, impulse);
-                arsenal.ShowHit(wasAlive && !npc.Alive);
+                RegisterCombatHit(wasAlive && !npc.Alive);
                 livingWorld?.AlertDanger(hit.point, 18f);
                 if (!npc.Alive)
                     StartPursuit(0.25f, combat: true);
@@ -3583,16 +3593,23 @@ namespace CostaLivre
                     followCamera.transform.position);
         }
 
+        private void RegisterCombatHit(bool kill)
+        {
+            arsenal.ShowHit(kill);
+            if (kill)
+                achievements.OnKill();
+        }
+
         private bool HitGuard(Collider hit, int damage)
         {
             if (!session.Online && encounter.Hit(hit, damage, out bool contractKill))
             {
-                arsenal.ShowHit(contractKill);
+                RegisterCombatHit(contractKill);
                 return true;
             }
             if (campaignRunner != null && campaignRunner.TryHit(hit, damage, out bool campaignKill))
             {
-                arsenal.ShowHit(campaignKill);
+                RegisterCombatHit(campaignKill);
                 return true;
             }
             if (policeSystem != null && policeSystem.TryHit(hit, damage))
@@ -3624,6 +3641,8 @@ namespace CostaLivre
                 return;
 
             pursuit = true;
+            pursuitPeak = 0;
+            siegeSeconds = 0f;
             effects.Play(Cue.Alert, 0.42f);
             nextPursuitUpdate = Time.time + delay;
         }
@@ -3633,6 +3652,9 @@ namespace CostaLivre
             if (policeSystem == null)
                 return;
 
+            pursuitPeak = Mathf.Max(pursuitPeak, wantedLevel);
+            if (wantedLevel >= 5)
+                siegeSeconds += Time.deltaTime;
             bool active = policeSystem.Update(player.transform.position, car != null, car?.Speed ?? 0f,
                 rollClock > 0, ref wantedLevel, out bool arrested);
             arrestProgress = policeSystem.ArrestProgress;
@@ -3662,6 +3684,8 @@ namespace CostaLivre
                 pursuit = false;
                 if (jobs.Bag.Count == 0)
                     worldInteractive?.AddReputation(player.transform.position, 20);
+                if (pursuitPeak >= 3) achievements.Unlock("escape_3star");
+                if (siegeSeconds >= 60f) achievements.Unlock("survive_siege");
                 ShowWorldNotice(L("Police evaded!", "Polícia despistada!"));
             }
         }

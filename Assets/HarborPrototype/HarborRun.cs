@@ -1853,6 +1853,7 @@ namespace CostaLivre
             if (Pressed(shoulderSwap, TouchControl.Shoulder))
                 shoulderSide = -shoulderSide;
             AtualizarPorto();
+            ApresentarAtividadesDaSala();
             city.Animate(followCamera.transform.position, followCamera.farClipPlane);
             city.UpdateHouseDoors(jobs, session.Online);
             bool interaction = !Sliding && Pressed(interact, TouchControl.Use);
@@ -1915,6 +1916,8 @@ namespace CostaLivre
                 EnterParkourRoute(parkourCity);
                 return;
             }
+            if (interaction && UsarAtividadeDaSala())
+                interaction = false;
             if (interaction && car == null && ServicoPorto(true).Length > 0)
                 return;
             TrySaveStage();
@@ -1966,7 +1969,7 @@ namespace CostaLivre
                 }
             }
             cargoPack.SetActive(CurrentBag.Count > 0 || state == RunState.Escape
-                || !session.Online && encounter.CarryingLoot);
+                || !session.Online && encounter.CarryingLoot || session.Online && session.LevandoCaixa);
             cityMap.CheckWaypoint(player.transform.position);
             bool taxiDriver = CanUseDrivingControls && !car.IsBike;
             Vector3 jobPosition = player.transform.position;
@@ -2566,7 +2569,7 @@ namespace CostaLivre
                 worldBeacon?.Set(null);
                 return false;
             }
-            worldBeacon?.Set(session.Online ? session.CargoEvent?.point ?? campaignRunner.Objective : campaignRunner.Objective);
+            worldBeacon?.Set(session.Online ? ObjetivoDaSala(player.transform.position) ?? session.CargoEvent?.point ?? campaignRunner.Objective : campaignRunner.Objective);
             worldBeacon?.Update(Time.unscaledTime);
             int wanted = session.Online ? session.Local.wantedLevel : wantedLevel;
             bool consumed = campaignRunner.Step(player.transform.position, car != null, car?.Speed ?? 0,
@@ -4107,7 +4110,14 @@ namespace CostaLivre
             if (cityMap != null)
             {
                 cityMap.Alarms = session?.Alarms;
-                if (session != null && session.TryMapOpportunity(out Vector3 point, out string title))
+                Vector3? agenda = session == null ? null : ObjetivoDaSala(player != null ? player.transform.position : Vector3.zero, mapa: true);
+                if (agenda.HasValue)
+                {
+                    cityMap.EventPoint = agenda;
+                    cityMap.EventTitle = session.GolpeAtual?.participante == true
+                        ? CostaSession.NomeGolpe(session.GolpeAtual.id) : L("Waterfront festival", "Festa da orla");
+                }
+                else if (session != null && session.TryMapOpportunity(out Vector3 point, out string title))
                 {
                     cityMap.EventPoint = point;
                     cityMap.EventTitle = title;
@@ -4115,7 +4125,8 @@ namespace CostaLivre
                 else
                 {
                     cityMap.EventPoint = session?.Online == true ? session.CargoEvent?.point : livingWorld?.ActiveEventPoint;
-                    cityMap.EventTitle = livingWorld?.ActiveEventTitle;
+                    cityMap.EventTitle = session?.Online == true && session.CargoEvent != null
+                        ? L("Valuable cargo", "Carga valiosa") : livingWorld?.ActiveEventTitle;
                 }
             }
             if (cinematics?.Active == true)
@@ -4424,7 +4435,10 @@ namespace CostaLivre
             Vector3? missionLocation = parkourCheckpoint ?? minigames?.CurrentWaypoint ?? sideJobs?.Destination ?? MissionLocation();
             Vector3? destination = parkourCheckpoint ?? cityMap.Waypoint ?? missionLocation;
             string objective = "";
-            if (session.Online && session.CargoEvent is { } cargoEvent)
+            string sala = StatusDaSala();
+            if (session.Online && session.GolpeAtual?.participante == true)
+                objective = sala;
+            else if (session.Online && session.CargoEvent is { } cargoEvent)
                 objective = cargoEvent.carrier > 0
                     ? L($"Valuable cargo · {cargoEvent.carrierName} · {cargoEvent.seconds}s",
                         $"Carga valiosa · {cargoEvent.carrierName} · {cargoEvent.seconds}s")
@@ -4450,6 +4464,8 @@ namespace CostaLivre
                 objective = escaping ? L("Reach the safehouse", "Vá ao esconderijo") : L("Retrieve the case", "Recolha a maleta");
             else if (!session.Online && jobs.InProgress)
                 objective = encounter.Active ? encounter.Status : jobs.Current.Title;
+            else if (sala.Length > 0)
+                objective = sala;
             else if (session.TryActivity(out _, out string activity))
                 objective = activity;
             else if (CurrentBag.Count == 0 && campaignRunner != null && campaignRunner.Status.Length > 0)
@@ -4513,6 +4529,8 @@ namespace CostaLivre
                 return state == RunState.Escape ? HarborBlockout.Safehouse : HarborBlockout.Cargo;
             if (!session.Online && jobs.InProgress)
                 return encounter.Active ? encounter.Location(player.transform.position) : jobs.Current.Point;
+            if (session.Online && ObjetivoDaSala(player.transform.position) is Vector3 sala)
+                return sala;
             if (session.Online && session.CargoEvent is { } cargoEvent)
                 return cargoEvent.point;
             if (!session.Online && session.Campaign?.PodeIniciarPorto(CampaignProgress) == true && !harborJob)
@@ -4535,6 +4553,9 @@ namespace CostaLivre
             string use = CostaTouch.Available ? L("Use", "Usar") : gamepad ? padBindings.Badge(3) : bindings.Name(3);
             if (PodeAbrirInicioDoPorto())
                 return L($"{use} Begin Dock Shift", $"{use} Iniciar Turno do Cais");
+            string promptDaSala = PromptDaSala(use, player.transform.position);
+            if (promptDaSala.Length > 0)
+                return promptDaSala;
             if (session.Online && session.Local.held > 0)
                 return L($"Detained · {session.Local.held}s", $"Detido · {session.Local.held}s");
             if (vehicleMotion.Active)

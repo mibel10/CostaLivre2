@@ -158,6 +158,7 @@ namespace CostaLivre
             public string chatText;
             public int hostId;
             public string challenge;
+            public bool atividadesDaSala;
             public string publicKey;
             public string signature;
             public Avatar pose;
@@ -177,6 +178,8 @@ namespace CostaLivre
             public Dispatch dispatch;
             public CityOpportunity opportunity;
             public CargoEventView cargoEvent;
+            public ProjetoVista projeto;
+            public bool atividadesDisponiveis;
             public Vector3 direction;
             public int[] scenery;
             public CostaTraffic.Car[] traffic;
@@ -193,6 +196,8 @@ namespace CostaLivre
             public ParkourRaceView parkourRace;
             public ChaosView chaos;
             public CostaSideJobs.View sideJob;
+            public GolpeVista golpe;
+            public bool caixaFesta;
         }
 
         [Serializable]
@@ -212,6 +217,8 @@ namespace CostaLivre
             public Dispatch dispatch;
             public CityOpportunity opportunity;
             public CargoEventView cargoEvent;
+            public ProjetoVista projeto;
+            public bool atividadesDisponiveis;
             public int[] scenery;
             public CostaTraffic.Car[] traffic;
             public CostaTraffic.CityEvent cityEvent;
@@ -247,6 +254,8 @@ namespace CostaLivre
             public int footballSide, footballInviteFrom, footballInvited;
             public ParkourRaceView parkourRace;
             public CostaSideJobs.View sideJob;
+            public GolpeVista golpe;
+            public bool caixaFesta;
             public int[] loaded = new int[HarborArsenal.WeaponNames.Length];
             public bool[] reloading = new bool[HarborArsenal.WeaponNames.Length];
         }
@@ -258,6 +267,8 @@ namespace CostaLivre
             internal Avatar Pose;
             internal bool Ready;
             internal string ResumeKey;
+            internal bool CaixaFesta, AtividadesDaSala;
+            internal float PrazoCaixa;
             internal byte[] Challenge;
             internal CostaLedger.Account Account;
             internal CostaLedger.Entry[] SentHistory;
@@ -420,6 +431,35 @@ namespace CostaLivre
         private float migrationAt = -1f;
         private bool migrationWillHost;
         internal bool Migrating => migrationAt >= 0f;
+        private (string Name, string Address, int Port, string Relay, string Password)? destinoRetomada;
+        private bool suspendeuConectado, retomandoConexao;
+        private float janelaRetomada;
+        internal bool ReconectandoPorSuspensao => retomandoConexao && Connecting;
+
+        internal void SuspenderConexao(bool suspenso)
+        {
+            if (suspenso)
+                suspendeuConectado = Online;
+            else if (suspendeuConectado)
+            {
+                suspendeuConectado = false;
+                janelaRetomada = Time.realtimeSinceStartup + 12f;
+            }
+        }
+
+        private bool TentarReconectarDaSuspensao(float now)
+        {
+            if (janelaRetomada <= 0f || now > janelaRetomada || explicitLeave || Hosting ||
+                destinoRetomada is not { } destino)
+                return false;
+            StartInternal(destino.Name, destino.Address, destino.Port, false, destino.Relay, "", true, destino.Password, null);
+            destinoRetomada = destino;
+            retomandoConexao = Connecting;
+            janelaRetomada = 0f;
+            if (retomandoConexao)
+                status = L("Reconnecting to your room…", "Reconectando à sua sala…");
+            return retomandoConexao;
+        }
 
         internal Avatar[] Players { get; private set; } = Array.Empty<Avatar>();
         internal Vehicle[] Cars { get; private set; }
@@ -488,6 +528,8 @@ namespace CostaLivre
         {
             StartInternal(name, address, port, host, relayAddress, roomName, publicRoom, password,
                 claimCode: null, chaosMode: chaosMode);
+            if (!host && Connecting)
+                destinoRetomada = (name, address, port, relayAddress, password);
         }
 
         internal void Leave()
@@ -694,6 +736,8 @@ namespace CostaLivre
 
             if ((internetRoom?.Ended == true || norayRoom?.Ended == true) && connecting == null)
             {
+                if (TentarReconectarDaSuspensao(now))
+                    return;
                 DisposeAfterConnectionLoss();
                 status = L("The relay disconnected.", "O servidor intermediário desconectou.");
                 return;
@@ -832,7 +876,10 @@ namespace CostaLivre
                 if (frame != null && frame.protocol == Protocol && frame.type == "notice")
                 {
                     noticeEvents.Enqueue(frame.notice);
-                    Notice = FormatNotice(frame.notice);
+                    bool golpe = frame.notice is GolpePago or GolpeEncerrado or GolpeEmEspera;
+                    Notice = golpe ? ResumoGolpe(frame) : FormatNotice(frame.notice);
+                    if (golpe)
+                        PushChat("", Notice, system: true);
                     noticeUntil = now + 4.2f;
                     continue;
                 }
@@ -881,6 +928,10 @@ namespace CostaLivre
                 PoliceDispatch = frame.dispatch?.active == true ? frame.dispatch : null;
                 Opportunity = frame.opportunity?.active == true ? frame.opportunity : null;
                 CargoEvent = frame.cargoEvent;
+                AtividadesDisponiveis = frame.atividadesDisponiveis;
+                ProjetoAtual = frame.projeto;
+                GolpeAtual = frame.golpe;
+                LevandoCaixa = frame.caixaFesta;
                 Evidence = frame.evidence;
                 CrewTask = frame.crew?.role > 0 ? frame.crew : null;
                 availableCrewSlots = frame.crewSlots;
@@ -890,6 +941,7 @@ namespace CostaLivre
                         Local = avatar;
                 if (Local == null)
                     continue;
+                retomandoConexao = false;
                 ReadFootball(frame);
                 ReadParkourRace(frame.parkourRace);
                 ReadChaos(frame.chaos);
@@ -940,6 +992,8 @@ namespace CostaLivre
 
             if (connection.Closed || now >= nextWatchdog)
             {
+                if (TentarReconectarDaSuspensao(now))
+                    return;
                 if (!explicitLeave && !Hosting && Local != null
                     && !string.IsNullOrEmpty(joinedRelayAddress)
                     && joinedRelayAddress != CostaNorayRoom.Service
@@ -1144,6 +1198,7 @@ namespace CostaLivre
                             break;
                         }
                         peer.ResumeKey = resumeKey;
+                        peer.AtividadesDaSala = message.atividadesDaSala;
                         peer.Account = ledger.Get(resumeKey);
                         peer.Weapons = peer.Account.weapons;
                         peer.Challenge = null;
@@ -1309,6 +1364,11 @@ namespace CostaLivre
                 traffic.UpdateSignals(hour);
             }
             TickCargoEvent(now);
+            if (!HostUsesChaosRounds)
+            {
+                AtualizarGolpes(now);
+                AtualizarProjeto(now);
+            }
             if (now < nextSnapshot)
                 return;
             nextSnapshot = now + Interval;
@@ -1364,6 +1424,8 @@ namespace CostaLivre
             world.dispatch = dispatch;
             world.opportunity = opportunity;
             world.cargoEvent = hostCargo;
+            world.projeto = projetoHost;
+            world.atividadesDisponiveis = !HostUsesChaosRounds;
             world.scenery = scenery?.Capture();
             world.traffic = traffic?.Cars;
             world.cityEvent = traffic?.Incident;
@@ -1410,6 +1472,8 @@ namespace CostaLivre
                 WriteFootball(peer, snapshot, now);
                 WriteParkourRace(peer, snapshot, now);
                 snapshot.sideJob = peer.SideJob?.Current;
+                snapshot.golpe = VistaGolpe(peer, now);
+                snapshot.caixaFesta = peer.CaixaFesta;
                 for (int i = 0; i < snapshot.loaded.Length; i++)
                 {
                     snapshot.loaded[i] = HarborArsenal.ShotRules(i).magazine - peer.UsedRounds[i];
@@ -1465,6 +1529,11 @@ namespace CostaLivre
             }
             if (HostUsesChaosRounds && msg.type is not ("chat" or "outfit"))
                 return;
+            if (msg.type == "golpe_iniciar")
+            {
+                IniciarGolpe(peer, msg.index, now);
+                return;
+            }
             if (msg.type == "squad")
             {
                 ChangeSquad(peer, msg.index);
@@ -1583,6 +1652,12 @@ namespace CostaLivre
                     break;
                 case "crew":
                     UseCrew(peer, msg.index, now);
+                    break;
+                case "golpe_usar":
+                    InteragirGolpe(peer, now);
+                    break;
+                case "projeto_usar":
+                    InteragirProjeto(peer, now);
                     break;
                 case "loot":
                     StartRobbery(peer, msg.index, now);
@@ -2705,6 +2780,7 @@ namespace CostaLivre
                 case 43: return L("Wardrobe update was declined.", "A alteração no guarda-roupa foi recusada.");
                 case EscapedHeatNotice: return L("Police evaded.", "Polícia despistada.");
                 case SurvivedSiegeNotice: return L("Siege survived.", "Cerco sobrevivido.");
+                case FestaConcluida: return L("The waterfront festival is open!", "A festa da orla está aberta!");
                 case CargoDeliveredNotice: return L("Valuable cargo delivered. Reward paid.", "Carga valiosa entregue. Recompensa recebida.");
                 case VehiclePurchasedNotice: return L("Vehicle sent to your garage.", "Veículo entregue na sua garagem.");
                 default: return CostaInteriors.Notice(code);
@@ -2745,7 +2821,7 @@ namespace CostaLivre
                 RSAParameters identityKey = clientIdentity.ExportParameters(false);
                 Send(new Frame
                 {
-                    type = "hello", protocol = Protocol, name = playerName, password = clientPassword,
+                    type = "hello", protocol = Protocol, name = playerName, password = clientPassword, atividadesDaSala = true,
                     publicKey = Convert.ToBase64String(identityKey.Modulus),
                     signature = Convert.ToBase64String(clientIdentity.SignData(nonce, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
                 });
@@ -2828,6 +2904,10 @@ namespace CostaLivre
         public void Dispose()
         {
             ResetCargoEvent();
+            LimparAtividadesDaSala();
+            destinoRetomada = null;
+            suspendeuConectado = retomandoConexao = false;
+            janelaRetomada = 0f;
             PasswordRejected = false;
             mpsCancellation?.Cancel();
             mpsCancellation?.Dispose();

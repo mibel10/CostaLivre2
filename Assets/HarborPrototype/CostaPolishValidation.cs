@@ -237,6 +237,29 @@ namespace CostaLivre
             }
             Require(guest.Local.squad == squad, "guest joins squad through host");
 
+            Require(session.AtividadesDisponiveis && guest.AtividadesDisponiveis, "room activities advertised to current clients");
+            int beforeHeist = guest.Cash;
+            session.PedirGolpe(0);
+            expires = Time.realtimeSinceStartupAsDouble + 5;
+            while (guest.GolpeAtual == null && Time.realtimeSinceStartupAsDouble < expires)
+            {
+                guest.Tick(pose);
+                yield return null;
+            }
+            Require(guest.GolpeAtual is { participante: true, equipe: 2, fase: 0 } && guest.Cash == beforeHeist,
+                "heist lobby start is replicated without paying before the escape");
+
+            var nextProject = typeof(CostaSession).GetField("proximoProjeto",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            nextProject.SetValue(session, Time.realtimeSinceStartup);
+            expires = Time.realtimeSinceStartupAsDouble + 5;
+            while (guest.ProjetoAtual == null && Time.realtimeSinceStartupAsDouble < expires)
+            {
+                guest.Tick(pose);
+                yield return null;
+            }
+            Require(guest.ProjetoAtual is { festa: false, entregas: 0 }, "the host opens and replicates the waterfront project");
+
             var nextCargo = typeof(CostaSession).GetField("nextCargo",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             nextCargo.SetValue(session, Time.realtimeSinceStartup);

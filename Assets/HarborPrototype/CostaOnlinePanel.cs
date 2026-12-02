@@ -101,6 +101,20 @@ namespace CostaLivre
                     current > 0 ? L("Leave squad", "Sair do esquadrão") : L("Create squad", "Criar esquadrão"), false))
                 session.RequestSquad(current > 0 ? 0 : session.Local.id);
 
+            if (current > 0 && !session.Local.police && session.AtividadesDisponiveis)
+            {
+                if (session.GolpeAtual is { } golpe)
+                    Label(new Rect(x + 8, y + 221, 395, 43),
+                        $"{CostaSession.NomeGolpe(golpe.id)} · {golpe.feitos}/{golpe.total} · {golpe.segundos}s", labels, Gold);
+                else
+                {
+                    if (Button(new Rect(x + 8, y + 221, 192, 40), CostaSession.NomeGolpe(0), true))
+                        session.PedirGolpe(0);
+                    if (Button(new Rect(x + 205, y + 221, 196, 40), CostaSession.NomeGolpe(1), true))
+                        session.PedirGolpe(1);
+                    Label(new Rect(x + 8, y + 264, 395, 24), L("Heists require 2–4 squad members", "Golpes exigem 2–4 pessoas no esquadrão"), labels, Gold);
+                }
+            }
             const int pageSize = 4;
             int seen = 0;
             var shown = new System.Collections.Generic.HashSet<int>();

@@ -60,7 +60,10 @@ namespace CostaLivre
                     etapaNaufragio = Etapa.Busca;
                 }
                 else if (membro && etapaNaufragio == Etapa.Entrega && ledger.RegistrarNaufragio(equipeNaufragio))
+                {
                     etapaNaufragio = Etapa.Concluida;
+                    RegistrarNoticia(1, jogador.name);
+                }
             }
             else if (CostaNaufragio.Perto(jogador.pos, CostaNaufragio.Cais, 1.8f) &&
                 membro && (etapaNaufragio is Etapa.Busca or Etapa.Entrega) && Supported(jogador.pos))

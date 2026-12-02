@@ -23,6 +23,16 @@ namespace CostaLivre
         private const float CommandWindowSeconds = 1f;
         internal const int Protocol = 31;
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
+        internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
+        internal CostaInvestigacao.Noticia[] NoticiasRecebidas { get; private set; }
+        private readonly List<CostaInvestigacao.Noticia> noticiasDaSala = new(5);
+
+        private void RegistrarNoticia(int tipo, string nome)
+        {
+            if (noticiasDaSala.Count == 5)
+                noticiasDaSala.RemoveAt(4);
+            noticiasDaSala.Insert(0, new CostaInvestigacao.Noticia { tipo = tipo, nome = nome });
+        }
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
@@ -156,6 +166,7 @@ namespace CostaLivre
             public bool hasWorldHour;
             public float worldHour;
             public int temporalDaOrla;
+            public CostaInvestigacao.Noticia[] noticias;
             public CostaArquipelago.Barco barco;
             public CostaSede.Configuracao clube;
             public CostaLigaDaOrla.Tabela liga;
@@ -210,6 +221,7 @@ namespace CostaLivre
             public int estiloCasa, estiloGaragem;
             public CostaJogosDeBairro.Vista mesaBairro;
             public CostaComercio.Conta comercio;
+            public CostaInvestigacao.Caderno investigacao;
         }
 
         [Serializable]
@@ -220,6 +232,7 @@ namespace CostaLivre
             public bool hasWorldHour = true;
             public float worldHour;
             public int temporalDaOrla;
+            public CostaInvestigacao.Noticia[] noticias;
             public CostaArquipelago.Barco barco;
             public CostaSede.Configuracao clube;
             public CostaLigaDaOrla.Tabela liga;
@@ -970,6 +983,8 @@ namespace CostaLivre
                 ClubeDaSessao = frame.clube;
                 EstiloCasa = Mathf.Clamp(frame.estiloCasa, 0, 3);
                 ComercioRecebido = frame.comercio;
+                CadernoRecebido = frame.investigacao;
+                NoticiasRecebidas = frame.noticias;
                 EstiloGaragem = Mathf.Clamp(frame.estiloGaragem, 0, 3);
                 JogoDoBairro = frame.mesaBairro is { id: > 0, lado: >= 0 and <= 1 } ? frame.mesaBairro : null;
                 NaufragioRecebido = (CostaNaufragio.Etapa)Mathf.Clamp(frame.naufragio, 0, 3);
@@ -1478,6 +1493,7 @@ namespace CostaLivre
             IndexEntities();
             world.worldHour = WorldHour;
             world.temporalDaOrla = Mathf.RoundToInt(32f * temporalDaOrlaHost);
+            world.noticias = noticiasDaSala.ToArray();
             world.barco = barcoHost;
             world.clube = clubeHost;
             world.liga = ligaHost.Vista;
@@ -1540,6 +1556,7 @@ namespace CostaLivre
                 SnapshotNaufragio(peer, snapshot, now);
                 snapshot.estiloCasa = peer.Account.estiloCasa;
                 snapshot.comercio = peer.Account.comercio;
+                snapshot.investigacao = peer.Account.investigacao;
                 snapshot.estiloGaragem = peer.Account.estiloGaragem;
                 snapshot.mesaBairro = VistaDaMesa(peer, now);
                 for (int i = 0; i < snapshot.loaded.Length; i++)
@@ -1592,8 +1609,21 @@ namespace CostaLivre
             {
                 int local = CostaComercio.Perto(avatar.pos);
                 if (!HostUsesChaosRounds && PodeCompetir(peer, now) && avatar.vehicle < 0 &&
-                    now >= peer.DoorUntil && local >= 0 && local == msg.index && Supported(avatar.pos))
-                    ledger.OperarComercio(peer.Account, local, msg.type[^1] - '0');
+                    now >= peer.DoorUntil && local >= 0 && local == msg.index && Supported(avatar.pos) &&
+                    ledger.OperarComercio(peer.Account, local, msg.type[^1] - '0') && msg.type == "comercio_0")
+                    RegistrarNoticia(2, avatar.name);
+                return;
+            }
+            if (msg.type == "investigar")
+            {
+                if (!HostUsesChaosRounds && PodeCompetir(peer, now) && avatar.vehicle < 0 &&
+                    now >= peer.DoorUntil && peer.Account != null && Supported(avatar.pos))
+                {
+                    var c = peer.Account.investigacao;
+                    if (msg.index is >= 0 and < 16 && msg.index / 2 == c.caso * 4 + c.etapa &&
+                        ledger.AvancarInvestigacao(peer.Account, msg.index & 1, avatar.pos) && c.etapa == 3)
+                        RegistrarNoticia(3, avatar.name);
+                }
                 return;
             }
             if (!HostUsesChaosRounds && (HandleFootball(peer, msg, now) || peer.Football != null))
@@ -3008,6 +3038,9 @@ namespace CostaLivre
             ClubeDaSessao = null;
             EstiloCasa = EstiloGaragem = 0;
             ComercioRecebido = default;
+            CadernoRecebido = default;
+            NoticiasRecebidas = null;
+            noticiasDaSala.Clear();
             System.Array.Clear(mesasDoBairro, 0, mesasDoBairro.Length);
             JogoDoBairro = null;
             idDaMesa = 0;

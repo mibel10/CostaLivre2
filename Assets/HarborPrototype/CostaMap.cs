@@ -153,6 +153,11 @@ namespace CostaLivre
         private string miniDistanceText;
 
         internal Vector3? Waypoint { get; private set; }
+        internal void Marcar(Vector3 ponto)
+        {
+            selected = -1;
+            Waypoint = ponto;
+        }
         internal string WaypointTitle => selected >= 0 ? Points[selected].Title : L("Waypoint", "Marcador");
         internal void MarcarBoteco()
         {

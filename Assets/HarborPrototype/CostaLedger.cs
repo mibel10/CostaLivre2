@@ -32,6 +32,7 @@ namespace CostaLivre
             public int estiloCasa, estiloGaragem;
             public bool naufragioConcluido;
             public CostaComercio.Conta comercio;
+            public CostaInvestigacao.Caderno investigacao;
             public int completedJobs;
             public int[] soloBag;
             public bool soloMigrated;
@@ -436,6 +437,22 @@ namespace CostaLivre
                 if (Write())
                     return true;
                 atual = anterior;
+                return false;
+            }
+        }
+
+        internal bool AvancarInvestigacao(Account conta, int escolha, Vector3 onde)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || conta == null || !ContainsAccount(conta))
+                    return false;
+                var anterior = conta.investigacao;
+                if (!CostaInvestigacao.Avancar(ref conta.investigacao, escolha, onde))
+                    return false;
+                if (Write())
+                    return true;
+                conta.investigacao = anterior;
                 return false;
             }
         }

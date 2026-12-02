@@ -13,7 +13,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
     {
-        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio }
+        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
         private sealed class Guard
@@ -481,6 +481,7 @@ namespace CostaLivre
             clubeSolo.agenda = Mathf.Clamp(PlayerPrefs.GetInt("CostaAgendaDoClube", 0), 0, 2);
             sedeDaOrla = new CostaSede(harbor, transform);
             MontarComercio();
+            CostaInvestigacao.Montar(harbor, transform);
             MontarBoteco();
             naufragioSolo = PlayerPrefs.GetInt("CostaNaufragioConcluido", 0) == 1
                 ? CostaNaufragio.Etapa.Concluida : CostaNaufragio.Etapa.Pedido;
@@ -1974,6 +1975,8 @@ namespace CostaLivre
             if (interaction && UsarBoteco())
                 return;
             if (interaction && UsarComercio())
+                return;
+            if (interaction && UsarInvestigacao())
                 return;
             if (interaction && arsenal.KnifeEquipped)
             {
@@ -4533,6 +4536,11 @@ namespace CostaLivre
                 DesenharComercio();
                 return;
             }
+            if (overlay == FieldOverlay.Investigacao)
+            {
+                DesenharInvestigacao();
+                return;
+            }
             if (overlay == FieldOverlay.Fashion)
             {
                 DrawFashion();
@@ -4759,6 +4767,8 @@ namespace CostaLivre
                 return cais;
             if (ObjetivoDoNaufragio is Vector3 naufragio)
                 return naufragio;
+            if (AlvoInvestigacao is Vector3 pista)
+                return pista;
             if (harborJob)
                 return state == RunState.Escape ? HarborBlockout.Safehouse : HarborBlockout.Cargo;
             if (!session.Online && jobs.InProgress)
@@ -4798,6 +4808,10 @@ namespace CostaLivre
             int comercio = car == null && !session.UsesChaosRounds ? CostaComercio.Perto(player.transform.position) : -1;
             if (comercio >= 0)
                 return $"{use} {CostaComercio.Nome(comercio)}";
+            if (PertoDaInvestigacao())
+                return CostaSede.Perto(player.transform.position, CostaInvestigacao.Arquivo)
+                    ? L($"{use} Waterfront archive", $"{use} Arquivo da Orla")
+                    : L($"{use} Investigate", $"{use} Investigar");
             string lancha = AvisoDaLancha(use, player.transform.position);
             if (lancha.Length > 0)
                 return lancha;

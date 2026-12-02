@@ -108,12 +108,12 @@ namespace CostaLivre
             wheels = new Transform[IsBike ? 2 : 4];
             if (IsBike)
             {
-                BuildBike(art, paint);
+                BuildBike(art, paint, !traffic);
                 collisionSize = new Vector3(0.73f, 1.20f, 2.33f);
             }
             else
             {
-                BuildCar(art, paint, service, !traffic && !preview);
+                BuildCar(art, paint, service, !traffic && !preview, !traffic);
                 Vector3 scale = style == Style.Compact ? new Vector3(0.88f, 1.04f, 0.84f)
                     : style == Style.Executive ? new Vector3(1.03f, 1.04f, 1.12f) : Vector3.one;
                 shell.localScale = scale;
@@ -162,7 +162,7 @@ namespace CostaLivre
             if (preview) body.enabled = false;
         }
 
-        private void BuildCar(HarborBlockout art, Color paint, bool service, bool mirrors)
+        private void BuildCar(HarborBlockout art, Color paint, bool service, bool mirrors, bool detailed)
         {
             Color rubber = new(0.075f, 0.078f, 0.081f);
             Color trim = new(0.16f, 0.18f, 0.20f);
@@ -170,13 +170,17 @@ namespace CostaLivre
             bool super = style == Style.Super || style == Style.Track;
             if (super)
                 BuildSuperBody(art, paint, window);
+            else if (style == Style.Compact)
+                BuildCompactBody(art, paint, window, trim);
+            else if (style == Style.Executive)
+                BuildExecutiveBody(art, paint, window);
             else
             {
                 art.FinishedModel(shell, "Sculpted body", paint, HarborBlockout.Finish.Paint, new(-2.23f, 0.73f, 0.36f, 0.76f),
                     new(-1.86f, 0.93f, 0.29f, 0.94f), new(-0.75f, 0.97f, 0.26f, 0.92f),
                     new(1.01f, 0.97f, 0.26f, 0.87f), new(1.91f, 0.92f, 0.31f, 0.78f),
                     new(2.20f, 0.76f, 0.35f, 0.65f));
-                art.FinishedModel(shell, "Glass cabin", window, HarborBlockout.Finish.Glass, new(-1.32f, 0.75f, 0.86f, 0.96f),
+                art.FinishedModel(shell, "Glazing", window, HarborBlockout.Finish.Glass, new(-1.32f, 0.75f, 0.86f, 0.96f),
                     new(-0.72f, 0.74f, 0.89f, 1.40f), new(0.51f, 0.72f, 0.85f, 1.40f),
                     new(1.04f, 0.80f, 0.84f, 0.91f));
                 art.FinishedModel(shell, "Roof", paint, HarborBlockout.Finish.Paint, new(-0.79f, 0.70f, 1.39f, 1.43f),
@@ -192,9 +196,14 @@ namespace CostaLivre
                     Transform wheel = new GameObject("Wheel").transform;
                     wheel.SetParent(shell, false);
                     wheel.localPosition = new Vector3(side * 0.93f, 0.35f, axle * 1.40f);
+                    if (style == Style.Executive)
+                        wheel.localPosition += new Vector3(0, 0, axle * .10f);
                     wheels[count++] = wheel;
                     Part(art, wheel, PrimitiveType.Cylinder, "Tire", Vector3.zero, new(0.70f, 0.14f, 0.70f), rubber, 90);
-                    Part(art, wheel, PrimitiveType.Cylinder, "Alloy rim", new(side * 0.146f, 0, 0),
+                    if (detailed)
+                        BuildWheelDetails(art, wheel, side, style == Style.Track);
+                    else
+                        Part(art, wheel, PrimitiveType.Cylinder, "Alloy rim", new(side * 0.146f, 0, 0),
                         new(0.42f, 0.018f, 0.42f), new Color(0.51f, 0.53f, 0.54f), 90);
                 }
 
@@ -213,14 +222,42 @@ namespace CostaLivre
                     new(0.38f, 0.16f, 0.13f), new Color(0.83f, 0.83f, 0.73f));
                 Part(art, shell, PrimitiveType.Cube, "Tail light", new(side * 0.60f, 0.68f, -2.146f),
                     new(0.43f, 0.16f, 0.13f), new Color(0.45f, 0.075f, 0.060f));
-                Part(art, shell, PrimitiveType.Cube, "Mirror", new(side * 0.87f, 1.06f, 0.61f),
+                if (detailed)
+                {
+                    Part(art, shell, PrimitiveType.Cube, "DRL", new(side * .60f, .61f, 2.187f),
+                        new(.30f, .028f, .016f), Color.white);
+                    Part(art, shell, PrimitiveType.Cube, "Rear LED", new(side * .60f, .69f, -2.22f),
+                        new(.35f, .026f, .016f), new Color(.90f, .10f, .08f));
+                }
+                Part(art, shell, PrimitiveType.Sphere, "Mirror", new(side * 0.87f, 1.06f, 0.61f),
                     new(0.24f, 0.11f, 0.18f), trim);
                 if (mirrors)
                     art.Mirrors?.Install(shell, new Vector3(side * .895f, 1.06f, .506f),
                         new Vector3(side * .22f, .03f, -1), new Vector2(.205f, .086f), this);
             }
 
-            Part(art, shell, PrimitiveType.Cube, "Grille", new(0, 0.53f, 2.19f), new(0.74f, 0.22f, 0.045f), trim);
+            if (style == Style.Executive || style == Style.Sedan)
+            {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Part(art, shell, PrimitiveType.Cube, "Grille trim", new(side * .223f, .53f, 2.20f),
+                        new(.39f, .19f, .05f), style == Style.Executive ? Color.gray : trim);
+                    Part(art, shell, PrimitiveType.Cube, "Grille", new(side * .223f, .53f, 2.231f),
+                        new(.34f, .145f, .020f), rubber);
+                }
+            }
+            else
+                Part(art, shell, PrimitiveType.Cube, "Lower intake", new(0, .44f, 2.21f), new(.84f, .13f, .052f), trim);
+
+            if (detailed && style != Style.Compact)
+            {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    AddExhaust(art, side * .60f, .34f, -2.23f, .12f);
+                    if (super)
+                        AddExhaust(art, side * .76f, .34f, -2.23f, .12f);
+                }
+            }
             if (service)
             {
                 Part(art, shell, PrimitiveType.Cube, "Lightbar", new(-0.34f, 1.52f, 0),
@@ -228,6 +265,62 @@ namespace CostaLivre
                 Part(art, shell, PrimitiveType.Cube, "Lightbar", new(0.34f, 1.52f, 0),
                     new(0.64f, 0.12f, 0.23f), new Color(0.13f, 0.28f, 0.56f));
             }
+        }
+
+        private void BuildCompactBody(HarborBlockout art, Color paint, Color glass, Color trim)
+        {
+            art.FinishedModel(shell, "Sculpted body", paint, HarborBlockout.Finish.Paint,
+                new(-2.23f, .83f, .35f, .96f), new(-1.81f, .95f, .26f, .99f),
+                new(.76f, .95f, .26f, .92f), new(1.69f, .88f, .28f, .77f), new(2.20f, .72f, .35f, .63f));
+            art.FinishedModel(shell, "Glazing", glass, HarborBlockout.Finish.Glass,
+                new(-2.11f, .78f, .91f, 1.04f), new(-1.84f, .72f, .92f, 1.42f),
+                new(.13f, .70f, .89f, 1.42f), new(1.04f, .80f, .86f, .91f));
+            art.FinishedModel(shell, "Roof", paint, HarborBlockout.Finish.Paint,
+                new(-1.91f, .70f, 1.39f, 1.43f), new(-1.71f, .74f, 1.40f, 1.46f), new(.20f, .70f, 1.39f, 1.43f));
+            Part(art, shell, PrimitiveType.Cube, "Roof spoiler", new(0, 1.39f, -2.00f), new(1.44f, .055f, .24f), trim);
+        }
+
+        private void BuildExecutiveBody(HarborBlockout art, Color paint, Color glass)
+        {
+            art.FinishedModel(shell, "Sculpted body", paint, HarborBlockout.Finish.Paint,
+                new(-2.20f, .82f, .34f, .80f), new(-1.69f, .95f, .28f, .94f),
+                new(-.84f, .98f, .26f, .93f), new(.95f, .96f, .25f, .88f),
+                new(1.84f, .91f, .29f, .81f), new(2.20f, .78f, .34f, .71f));
+            art.FinishedModel(shell, "Glazing", glass, HarborBlockout.Finish.Glass,
+                new(-1.70f, .77f, .87f, .91f), new(-.73f, .73f, .89f, 1.37f),
+                new(.15f, .72f, .88f, 1.39f), new(.84f, .78f, .86f, .90f));
+            art.FinishedModel(shell, "Roof", paint, HarborBlockout.Finish.Paint,
+                new(-1.40f, .68f, 1.03f, 1.08f), new(-.74f, .71f, 1.35f, 1.41f),
+                new(.06f, .71f, 1.36f, 1.42f), new(.31f, .68f, 1.32f, 1.37f));
+            for (int side = -1; side <= 1; side += 2)
+                Part(art, shell, PrimitiveType.Cube, "Chrome beltline", new(side * .76f, .92f, -.45f),
+                    new(.034f, .023f, 2.05f), new Color(.67f, .71f, .74f));
+        }
+
+        private void AddExhaust(HarborBlockout art, float x, float y, float z, float diameter)
+        {
+            Transform pipe = Part(art, shell, PrimitiveType.Cylinder, "Exhaust", new(x, y, z),
+                new(diameter, .08f, diameter), new Color(.42f, .46f, .49f)).transform;
+            pipe.localRotation = Quaternion.Euler(90, 0, 0);
+        }
+
+        private static void BuildWheelDetails(HarborBlockout art, Transform wheel, int side, bool track)
+        {
+            Color alloy = new(.51f, .54f, .57f);
+            Part(art, wheel, PrimitiveType.Cylinder, "Brake rotor", new(side * .13f, 0, 0),
+                new(.36f, .018f, .36f), new Color(.23f, .25f, .27f), 90);
+            Part(art, wheel, PrimitiveType.Cylinder, "Alloy rim", new(side * .159f, 0, 0),
+                new(.135f, .022f, .135f), alloy, 90);
+            for (int i = 0; i < 5; i++)
+            {
+                Quaternion rotation = Quaternion.Euler(i * 72f, 0, 0);
+                Vector3 center = new Vector3(side * .161f, 0, 0) + rotation * new Vector3(0, .126f, 0);
+                var spoke = Part(art, wheel, PrimitiveType.Cube, "Alloy spoke", center, new(.021f, .19f, .027f), alloy);
+                spoke.transform.localRotation = rotation;
+            }
+            Part(art, wheel.parent, PrimitiveType.Cube, "Brake caliper",
+                wheel.localPosition + new Vector3(side * .148f, .10f, -.12f), new(.034f, .12f, .075f),
+                track ? new Color(.79f, .08f, .05f) : new Color(.22f, .24f, .26f));
         }
 
         private void BuildSuperBody(HarborBlockout art, Color paint, Color glass)
@@ -238,22 +331,38 @@ namespace CostaLivre
                 new(-0.62f, 1.00f, 0.22f, 0.77f), new(0.95f, 0.97f, 0.22f, 0.67f),
                 new(1.85f, 0.98f, 0.25f, 0.57f), new(2.23f, 0.69f, 0.31f, 0.49f));
             art.FinishedModel(shell, "Swept glazing", glass, HarborBlockout.Finish.Glass, new(-1.68f, 0.62f, 0.77f, 0.83f),
-                new(-0.85f, 0.66f, 0.76f, track ? 1.20f : 1.07f), new(0.24f, 0.61f, 0.70f, 1.13f),
+                new(track ? -.85f : -.32f, 0.66f, 0.76f, track ? 1.20f : 1.07f), new(0.48f, 0.61f, 0.70f, 1.13f),
                 new(1.27f, 0.66f, 0.65f, 0.69f));
             art.FinishedModel(shell, "Swept roof", paint, HarborBlockout.Finish.Paint, new(-0.87f, 0.52f, 1.08f, 1.18f),
                 new(-0.51f, 0.60f, 1.13f, 1.22f), new(0.30f, 0.55f, 1.10f, 1.19f));
+            Color dark = new(.085f, .096f, .105f);
+            Part(art, shell, PrimitiveType.Cube, "Front splitter", new(0, .30f, 2.09f), new(1.61f, .036f, .32f), dark);
+            Part(art, shell, PrimitiveType.Cube, "Rear diffuser", new(0, .31f, -2.10f), new(1.56f, .075f, .37f), dark);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Part(art, shell, PrimitiveType.Cube, "Side intake", new(side * .99f, .61f, -.70f),
+                    new(.06f, .23f, .38f), dark);
+                if (track)
+                {
+                    Part(art, shell, PrimitiveType.Cube, "Wing endplate", new(side * .94f, 1.35f, -1.87f),
+                        new(.045f, .17f, .38f), dark);
+                    Part(art, shell, PrimitiveType.Cube, "Canard", new(side * .87f, .48f, 1.96f),
+                        new(.26f, .038f, .21f), dark);
+                }
+            }
             if (track)
             {
+                Part(art, shell, PrimitiveType.Cube, "Hood duct", new(0, .665f, 1.36f), new(.34f, .028f, .30f), dark);
                 Color carbon = new(0.11f, 0.13f, 0.15f);
-                Part(art, shell, PrimitiveType.Cube, "Rear wing", new(0, 1.15f, -1.88f),
+                Part(art, shell, PrimitiveType.Cube, "Rear wing", new(0, 1.35f, -1.88f),
                     new(1.92f, 0.055f, 0.38f), carbon);
                 foreach (int side in new[] { -1, 1 })
-                    Part(art, shell, PrimitiveType.Cube, "Wing mount", new(side * 0.64f, 0.99f, -1.91f),
-                        new(0.09f, 0.32f, 0.12f), carbon);
+                    Part(art, shell, PrimitiveType.Cube, "Wing mount", new(side * 0.64f, 1.10f, -1.91f),
+                        new(0.09f, 0.50f, 0.12f), carbon);
             }
         }
 
-        private void BuildBike(HarborBlockout art, Color paint)
+        private void BuildBike(HarborBlockout art, Color paint, bool detailed)
         {
             bool cruiser = style == Style.Cruiser;
             Color rubber = new(0.067f, 0.073f, 0.076f);
@@ -269,9 +378,20 @@ namespace CostaLivre
                 Part(art, wheel, PrimitiveType.Cylinder, "Brake rotor", Vector3.zero, new(0.45f, 0.100f, 0.45f), engineColor, 90);
             }
 
-            art.FinishedModel(shell, "Tank and fairing", paint, HarborBlockout.Finish.Paint, new(-0.98f, 0.14f, 0.62f, 0.74f),
-                new(-0.36f, 0.25f, 0.51f, 0.80f), new(0.30f, cruiser ? 0.24f : 0.29f, 0.42f, 0.99f),
-                new(0.75f, 0.17f, 0.53f, 0.87f));
+            if (cruiser)
+            {
+                art.FinishedModel(shell, "Tank and fairing", paint, HarborBlockout.Finish.Paint,
+                    new(-.20f, .11f, .66f, .77f), new(.14f, .24f, .61f, .95f),
+                    new(.39f, .22f, .61f, .99f), new(.61f, .095f, .67f, .81f));
+            }
+            else
+            {
+                art.FinishedModel(shell, "Tank and fairing", paint, HarborBlockout.Finish.Paint,
+                    new(-1.06f, .10f, .81f, .95f), new(-.48f, .20f, .70f, .88f),
+                    new(.30f, .28f, .40f, 1.01f), new(.73f, .22f, .43f, .98f), new(1.07f, .08f, .74f, .83f));
+                art.FinishedModel(shell, "Windshield", new Color(.19f, .29f, .34f), HarborBlockout.Finish.Glass,
+                    new(.47f, .15f, .97f, 1.20f), new(.69f, .15f, .94f, 1.11f), new(.94f, .13f, .85f, .94f));
+            }
             art.Model(shell, "Saddle", rubber, new(-0.82f, 0.15f, 0.79f, 0.87f),
                 new(-0.38f, 0.20f, 0.77f, 0.85f), new(0.04f, 0.15f, 0.77f, 0.83f));
             Part(art, shell, PrimitiveType.Cube, "Engine", new(0, 0.48f, -0.04f),
@@ -282,10 +402,20 @@ namespace CostaLivre
             {
                 Transform fork = art.Part(shell, PrimitiveType.Cylinder, "Fork", new(side * 0.112f, 0.65f, axle - 0.10f),
                     new(0.043f, 0.33f, 0.043f), engineColor).transform;
-                fork.localRotation = Quaternion.Euler(-18, 0, 0);
+                fork.localRotation = Quaternion.Euler(cruiser ? -29 : -18, 0, 0);
             }
-            Part(art, shell, PrimitiveType.Sphere, "Headlamp", new(0, 0.87f, 0.87f),
-                new(0.25f, 0.18f, 0.12f), new Color(0.85f, 0.84f, 0.71f));
+            Color led = new(.85f, .89f, .92f);
+            if (cruiser)
+                Part(art, shell, PrimitiveType.Sphere, "Headlamp", new(0, .87f, .87f), new(.25f, .25f, .14f), led);
+            else
+                for (int side = -1; side <= 1; side += 2)
+                    Part(art, shell, PrimitiveType.Sphere, "Headlamp", new(side * .12f, .82f, 1.0f), new(.18f, .066f, .13f), led);
+            if (detailed)
+            {
+                AddExhaust(art, .23f, cruiser ? .36f : .65f, -.88f, .11f);
+                if (cruiser)
+                    AddExhaust(art, .24f, .48f, -.82f, .11f);
+            }
             Part(art, shell, PrimitiveType.Cube, "Tail lamp", new(0, 0.74f, -0.98f),
                 new(0.22f, 0.076f, 0.085f), new Color(0.48f, 0.065f, 0.060f));
         }
@@ -781,17 +911,19 @@ namespace CostaLivre
             }
         }
 
-        private static void Part(HarborBlockout art, Transform parent, PrimitiveType type, string name,
+        private static GameObject Part(HarborBlockout art, Transform parent, PrimitiveType type, string name,
             Vector3 center, Vector3 size, Color color, float z = 0)
         {
             var finish = name switch
             {
                 "Tire" => HarborBlockout.Finish.Rubber,
                 "Door skin" => HarborBlockout.Finish.Paint,
-                "Alloy rim" or "Brake rotor" or "Engine" => HarborBlockout.Finish.Metal,
+                "Alloy rim" or "Alloy spoke" or "Brake rotor" or "Engine" => HarborBlockout.Finish.Metal,
                 _ => HarborBlockout.Finish.Standard
             };
-            art.Part(parent, type, name, center, size, color, finish: finish).transform.localRotation = Quaternion.Euler(0, 0, z);
+            GameObject part = art.Part(parent, type, name, center, size, color, finish: finish);
+            part.transform.localRotation = Quaternion.Euler(0, 0, z);
+            return part;
         }
     }
 }

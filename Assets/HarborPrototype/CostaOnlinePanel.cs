@@ -94,11 +94,11 @@ namespace CostaLivre
         private void DrawSquads(float x, float y)
         {
             int current = session.Local.squad;
-            Label(new Rect(x + 8, y, 370, 28),
+            Label(new Rect(x + 8, y, 196, 28),
                 current > 0 ? L($"Squad #{current}", $"Esquadrão #{current}") : L("Open squads", "Esquadrões abertos"),
                 labels, Gold);
-            if (!session.Local.police && Button(new Rect(x + 366, y, 188, 29),
-                    current > 0 ? L("Leave squad", "Sair do esquadrão") : L("Create squad", "Criar esquadrão"), false))
+            if (!session.Local.police && Button(new Rect(x + 208, y, 188, 29),
+                    current > 0 ? L("Leave squad", "Sair do esquadrão") : L("Create squad", "Criar esquadrão"), true))
                 session.RequestSquad(current > 0 ? 0 : session.Local.id);
 
             if (current > 0 && !session.Local.police && session.AtividadesDisponiveis)
@@ -108,9 +108,14 @@ namespace CostaLivre
                         $"{CostaSession.NomeGolpe(golpe.id)} · {golpe.feitos}/{golpe.total} · {golpe.segundos}s", labels, Gold);
                 else
                 {
-                    if (Button(new Rect(x + 8, y + 221, 192, 40), CostaSession.NomeGolpe(0), true))
+                    int membros = 0;
+                    foreach (var member in session.SquadRoster)
+                        if (member?.squad == current)
+                            membros++;
+                    bool podeComecar = membros is >= 2 and <= 4;
+                    if (Button(new Rect(x + 8, y + 221, 192, 40), CostaSession.NomeGolpe(0), podeComecar))
                         session.PedirGolpe(0);
-                    if (Button(new Rect(x + 205, y + 221, 196, 40), CostaSession.NomeGolpe(1), true))
+                    if (Button(new Rect(x + 205, y + 221, 196, 40), CostaSession.NomeGolpe(1), podeComecar))
                         session.PedirGolpe(1);
                     Label(new Rect(x + 8, y + 264, 395, 24), L("Heists require 2–4 squad members", "Golpes exigem 2–4 pessoas no esquadrão"), labels, Gold);
                 }
@@ -129,17 +134,17 @@ namespace CostaLivre
                 foreach (var member in session.SquadRoster)
                     if (member?.squad == entry.squad)
                         count++;
-                Rect rect = new(x + 8, y + 40 + row * 34, 546, 30);
+                Rect rect = new(x + 8, y + 40 + row * 34, 387, 30);
                 string caption = $"#{entry.squad}  ·  {entry.name}  ·  {count}/4";
                 if (entry.squad == current || count >= 4 || session.Local.police)
                     Label(rect, caption, labels, Gold);
-                else if (Button(rect, L($"Join {caption}", $"Entrar {caption}"), false))
+                else if (Button(rect, L($"Join {caption}", $"Entrar {caption}"), true))
                     session.RequestSquad(entry.squad);
             }
-            if (squadPage > 0 && Button(new Rect(x + 8, y + 185, 110, 28), L("Previous", "Anterior"), false))
+            if (squadPage > 0 && Button(new Rect(x + 8, y + 185, 110, 28), L("Previous", "Anterior"), true))
                 squadPage--;
             if (seen > (squadPage + 1) * pageSize &&
-                Button(new Rect(x + 444, y + 185, 110, 28), L("Next", "Próxima"), false))
+                Button(new Rect(x + 285, y + 185, 110, 28), L("Next", "Próxima"), true))
                 squadPage++;
         }
 

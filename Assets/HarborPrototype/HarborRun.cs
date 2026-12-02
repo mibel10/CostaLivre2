@@ -1134,6 +1134,7 @@ namespace CostaLivre
         }
 
         private bool aplicativoSuspenso;
+        private float escalaAntesDaSuspensao = 1f;
 
         private void OnApplicationFocus(bool focused)
         {
@@ -1154,16 +1155,29 @@ namespace CostaLivre
                 if (Application.isMobilePlatform && PauseForInterruption())
                     return;
                 SetCursor(false);
-                pausedForFocus = session?.Online != true && !inMenu && overlay == FieldOverlay.None;
-                if (pausedForFocus)
-                    Time.timeScale = 0;
+                if (session?.Online != true && !inMenu && overlay == FieldOverlay.None)
+                    PausarPorFoco();
             }
-            else if (pausedForFocus && !aplicativoSuspenso && !ControlesInterrompidos)
-            {
-                pausedForFocus = false;
-                if (!inMenu && overlay == FieldOverlay.None && minigames?.BlocksWorld != true && !deathScreen.BlocksGameplay)
-                    Time.timeScale = 1;
-            }
+            else
+                RestaurarDoFoco();
+        }
+
+        private void PausarPorFoco()
+        {
+            if (pausedForFocus || ControlesInterrompidos)
+                return;
+            escalaAntesDaSuspensao = Time.timeScale;
+            pausedForFocus = true;
+            Time.timeScale = 0f;
+        }
+
+        private void RestaurarDoFoco()
+        {
+            if (!pausedForFocus || aplicativoSuspenso || ControlesInterrompidos || !Application.isFocused)
+                return;
+            pausedForFocus = false;
+            if (!inMenu && overlay == FieldOverlay.None && minigames?.BlocksWorld != true)
+                Time.timeScale = escalaAntesDaSuspensao;
         }
 
         private void OnApplicationPause(bool paused)
@@ -1175,12 +1189,7 @@ namespace CostaLivre
             cinematics?.SetFocused(!paused);
             if (!paused)
             {
-                if (pausedForFocus && Application.isFocused && !ControlesInterrompidos)
-                {
-                    pausedForFocus = false;
-                    if (!inMenu && overlay == FieldOverlay.None && minigames?.BlocksWorld != true && !deathScreen.BlocksGameplay)
-                        Time.timeScale = 1f;
-                }
+                RestaurarDoFoco();
                 return;
             }
 
@@ -1188,10 +1197,7 @@ namespace CostaLivre
             menu?.FlushGraphics();
             ClearFootInput();
             if (!PauseForInterruption() && session?.Online != true && !inMenu && overlay == FieldOverlay.None)
-            {
-                pausedForFocus = true;
-                Time.timeScale = 0f;
-            }
+                PausarPorFoco();
         }
 
         private void HandleHudDeviceChange(InputDevice device, InputDeviceChange change)
@@ -1657,7 +1663,7 @@ namespace CostaLivre
 
         private void Update()
         {
-            if (TickTitleContinue())
+            if (aplicativoSuspenso || TickTitleContinue())
                 return;
             if (UpdatePhotoMode())
                 return;
@@ -1667,7 +1673,7 @@ namespace CostaLivre
                 CostaUi.Update(false);
             if (blockingWorldLoad || worldLoadFailed)
                 return;
-            if (aplicativoSuspenso || AtualizarControlesLocais())
+            if (AtualizarControlesLocais())
                 return;
             UpdateSocialAndFeel();
             if (football?.Networked == false)
@@ -1690,6 +1696,7 @@ namespace CostaLivre
             {
                 deathScreen.Tick(pausedForFocus || inMenu);
                 TickNetwork();
+                ApresentarAtividadesDaSala();
                 if (returnToFootballRoom)
                 {
                     if (session.Online)
@@ -1875,7 +1882,6 @@ namespace CostaLivre
             if (Pressed(shoulderSwap, TouchControl.Shoulder))
                 shoulderSide = -shoulderSide;
             AtualizarPorto();
-            ApresentarAtividadesDaSala();
             city.Animate(followCamera.transform.position, followCamera.farClipPlane);
             city.UpdateHouseDoors(jobs, session.Online);
             bool interaction = !Sliding && Pressed(interact, TouchControl.Use);
@@ -3850,6 +3856,13 @@ namespace CostaLivre
 
         private void RespawnAtHospital(bool fromContract)
         {
+            if (segundaFrentePorto && suspendedCampaign == null && RestoreCheckpoint(notify: false))
+            {
+                ShowWorldNotice(L("Both fronts restored", "As duas frentes voltaram ao checkpoint"));
+                return;
+            }
+            if (segundaFrentePorto)
+                AplicarAtorPorto(false, null);
             wantedLevel = 0;
             pursuit = false;
             arrestProgress = 0;

@@ -104,7 +104,11 @@ namespace CostaLivre
             pitch = Mathf.Clamp(saved.pitch, -68, 78);
             stamina = Mathf.Clamp(saved.stamina, 0, MaxStamina);
             soloDaySeconds = saved.daylight;
-            if (encounter != null) encounter.RestoreHealth(saved.health - encounter.Health);
+            if (encounter != null)
+            {
+                encounter.SetMaximumHealth(HasSoloPerk(CostaProgression.Perk.Vitality) ? 125 : 100);
+                encounter.RestoreHealth(saved.health - encounter.Health);
+            }
             player.enabled = true;
 
             if (saved.vehicle >= 0)

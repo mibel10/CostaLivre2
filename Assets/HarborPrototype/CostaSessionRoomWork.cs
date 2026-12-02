@@ -71,7 +71,7 @@ namespace CostaLivre
         internal static readonly Vector3 PracaDaOrla = new(18f, 0f, 34f);
         internal static readonly Vector3[] CaixasDaFesta = { new(16f, 0f, 52f), new(11f, 0f, 29f) };
         internal const int MetaDaFesta = 6;
-        private const int GolpePago = 49, GolpeEncerrado = 50, GolpeEmEspera = 51, FestaConcluida = 52;
+        private const int GolpePago = 49, GolpeEncerrado = 50, GolpeEmEspera = 51, FestaConcluida = 52, GolpeEquipeInsuficiente = 53;
 
         private readonly Dictionary<int, Golpe> golpes = new();
         private readonly List<int> golpesEncerrados = new();
@@ -105,7 +105,10 @@ namespace CostaLivre
                 golpe.Membros.Add(new MembroGolpe { Chave = peer.ResumeKey, Presente = peer });
             }
             if (golpe.Membros.Count is < 2 or > 4)
+            {
+                SetNotice(lider, GolpeEquipeInsuficiente);
                 return;
+            }
             golpes.Add(squad, golpe);
         }
 

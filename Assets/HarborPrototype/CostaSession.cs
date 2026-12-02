@@ -439,7 +439,7 @@ namespace CostaLivre
         internal void SuspenderConexao(bool suspenso)
         {
             if (suspenso)
-                suspendeuConectado = Online;
+                suspendeuConectado = Local != null && !explicitLeave;
             else if (suspendeuConectado)
             {
                 suspendeuConectado = false;
@@ -2780,6 +2780,7 @@ namespace CostaLivre
                 case 43: return L("Wardrobe update was declined.", "A alteração no guarda-roupa foi recusada.");
                 case EscapedHeatNotice: return L("Police evaded.", "Polícia despistada.");
                 case SurvivedSiegeNotice: return L("Siege survived.", "Cerco sobrevivido.");
+                case GolpeEquipeInsuficiente: return L("Heists need 2–4 squad members on a supported version.", "Golpes exigem 2–4 pessoas no esquadrão com suporte a golpes.");
                 case FestaConcluida: return L("The waterfront festival is open!", "A festa da orla está aberta!");
                 case CargoDeliveredNotice: return L("Valuable cargo delivered. Reward paid.", "Carga valiosa entregue. Recompensa recebida.");
                 case VehiclePurchasedNotice: return L("Vehicle sent to your garage.", "Veículo entregue na sua garagem.");

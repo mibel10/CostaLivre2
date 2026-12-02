@@ -14,7 +14,7 @@ namespace CostaLivre
         private HarborArsenal secondArsenal;
         private Camera secondCamera;
         private Gamepad secondPad, primeiroPad;
-        private bool esperandoControles;
+        private bool esperandoControles, miraAlternadaP2;
         private float escalaAntesDosControles;
         private GUIStyle reconectarControlesStyle, reconectarBotao;
         private bool ControlesInterrompidos => esperandoControles && secondPlayer != null;
@@ -59,6 +59,7 @@ namespace CostaLivre
             secondFall = 0f;
             secondHealth = 100;
             secondCash = 0;
+            miraAlternadaP2 = false;
 
             secondCamera = new GameObject("Câmera do jogador 2").AddComponent<Camera>();
             secondCamera.transform.SetParent(transform, false);
@@ -113,8 +114,13 @@ namespace CostaLivre
             if (!esperandoControles)
                 return;
             esperandoControles = false;
-            if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !aplicativoSuspenso)
-                Time.timeScale = escalaAntesDosControles;
+            if (!inMenu && overlay == FieldOverlay.None && !aplicativoSuspenso)
+            {
+                if (pausedForFocus)
+                    escalaAntesDaSuspensao = escalaAntesDosControles > 0f ? escalaAntesDosControles : escalaAntesDaSuspensao;
+                else
+                    Time.timeScale = escalaAntesDosControles;
+            }
         }
 
         private bool AtualizarControlesLocais()
@@ -131,13 +137,10 @@ namespace CostaLivre
                 if (esperandoControles)
                 {
                     LimitarControlesLocais();
-                    if (pausedForFocus && Application.isFocused && !aplicativoSuspenso && !inMenu && overlay == FieldOverlay.None)
-                    {
-                        pausedForFocus = false;
-                        escalaAntesDosControles = Mathf.Max(escalaAntesDosControles, 1f);
-                    }
                     RestaurarRelogioLocal();
+                    RestaurarDoFoco();
                     ClearFootInput();
+                    miraAlternadaP2 = false;
                     if (!inMenu && overlay == FieldOverlay.None && Application.isFocused)
                         SetCursor(true);
                 }
@@ -230,7 +233,10 @@ namespace CostaLivre
             secondBody.Root.localPosition = Vector3.zero;
             secondBody.Root.rotation = heading;
             secondBody.Animate(moveInput.sqrMagnitude > .02f ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Idle);
-            bool aiming = secondPad.leftTrigger.isPressed && secondArsenal.HasFirearm;
+            if (CostaTvSettings.AlternarMira && secondPad.leftTrigger.wasPressedThisFrame)
+                miraAlternadaP2 = !miraAlternadaP2;
+            bool aiming = (CostaTvSettings.AlternarMira ? miraAlternadaP2 : secondPad.leftTrigger.isPressed)
+                && secondArsenal.HasFirearm;
             secondBody.HoldWeapon(aiming, secondPitch, secondArsenal.HasFirearm);
             PositionSecondCamera();
             if (secondPad.buttonWest.wasPressedThisFrame)

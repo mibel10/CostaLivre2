@@ -6,7 +6,9 @@ namespace CostaLivre
     internal sealed partial class CostaSession
     {
         private CostaProvas.Criador criadorHost = new();
+        private CostaTemporada temporadaHost = new();
         internal CostaProvas.Vista ProvaRecebida { get; private set; }
+        internal CostaTemporada.Vista TemporadaRecebida { get; private set; }
 
         private bool EmModoDeProva(Peer peer, Modo modo) => modo switch
         {
@@ -28,11 +30,30 @@ namespace CostaLivre
 
         private bool ComandoDeProva(Peer peer, Frame msg, float agora)
         {
-            if (!msg.type.StartsWith("prova_", System.StringComparison.Ordinal))
+            bool temporada = msg.type.StartsWith("temporada_", System.StringComparison.Ordinal);
+            if (!temporada && !msg.type.StartsWith("prova_", System.StringComparison.Ordinal))
                 return false;
-            if (!PodeUsarProvas(peer, agora))
+            if (!PodeUsarProvas(peer, agora) || string.IsNullOrEmpty(peer.ResumeKey))
                 return true;
             int id = peer.Pose.id;
+            if (temporada)
+            {
+                switch (msg.type)
+                {
+                    case "temporada_inscrever" when msg.index / 4 == temporadaHost.Numero && msg.index >= 4:
+                        temporadaHost.Inscrever(peer.ResumeKey, peer.Pose.name, msg.index % 4);
+                        if (temporadaHost.Estado(peer.ResumeKey).ativo)
+                            criadorHost.Cancelar(id);
+                        break;
+                    case "temporada_cancelar" when msg.index == temporadaHost.Numero:
+                        temporadaHost.Cancelar(peer.ResumeKey);
+                        break;
+                    case "temporada_nova" when id == identity && msg.index == temporadaHost.Numero:
+                        temporadaHost.Reiniciar();
+                        break;
+                }
+                return true;
+            }
             if (criadorHost.Dono != 0 && !peers.Exists(p => p.Ready && p.Pose.id == criadorHost.Dono))
                 criadorHost = new CostaProvas.Criador();
             switch (msg.type)
@@ -52,7 +73,7 @@ namespace CostaLivre
                 case "prova_convidar" when peers.Exists(p => p.Ready && p.Pose.id == msg.index):
                     criadorHost.Convidar(id, msg.index, agora);
                     break;
-                case "prova_iniciar" when msg.index == criadorHost.Dono:
+                case "prova_iniciar" when msg.index == criadorHost.Dono && !temporadaHost.Estado(peer.ResumeKey).ativo:
                     criadorHost.Iniciar(id, agora);
                     break;
             }
@@ -61,11 +82,20 @@ namespace CostaLivre
 
         private void AtualizarProvas(float agora)
         {
-            if (criadorHost.Publicado == null)
-                return;
             foreach (Peer peer in peers)
-                if (PodeUsarProvas(peer, agora) && EmModoDeProva(peer, criadorHost.Tipo))
+            {
+                if (!PodeUsarProvas(peer, agora) || string.IsNullOrEmpty(peer.ResumeKey))
+                    continue;
+                var estado = temporadaHost.Estado(peer.ResumeKey);
+                if (estado.ativo)
+                {
+                    Modo modo = CostaTemporada.ModoDaEtapa(estado.etapa);
+                    if (EmModoDeProva(peer, modo) && temporadaHost.Avancar(peer.ResumeKey, PosicaoDeProva(peer, modo), agora))
+                        RegistrarNoticia(4, peer.Pose.name);
+                }
+                else if (criadorHost.Publicado != null && EmModoDeProva(peer, criadorHost.Tipo))
                     criadorHost.Atualizar(peer.Pose.id, PosicaoDeProva(peer, criadorHost.Tipo), agora);
+            }
         }
     }
 }

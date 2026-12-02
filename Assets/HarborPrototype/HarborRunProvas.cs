@@ -58,7 +58,8 @@ namespace CostaLivre
                     case "ponto": criadorSolo.Editar(1, PosicaoDeProva(criadorSolo.Tipo), false); break;
                     case "apagar": criadorSolo.Editar(1, default, true); break;
                     case "publicar": criadorSolo.Publicar(1); break;
-                    case "iniciar": criadorSolo.Iniciar(1, Time.unscaledTime); break;
+                    case "iniciar" when !temporadaSolo.Estado(PilotoSolo).ativo:
+                        criadorSolo.Iniciar(1, Time.unscaledTime); break;
                 }
         }
 
@@ -119,6 +120,8 @@ namespace CostaLivre
                 if (session.Online && vista.criador == eu)
                     DesenharConviteDaProva();
             }
+            if (CostaUi.Button(new Rect(22, 304, 560, 31), L("Coastal Championship", "Campeonato da Orla"), serviceButton))
+                OpenOverlay(FieldOverlay.Temporada);
             EndServiceFrame();
         }
 

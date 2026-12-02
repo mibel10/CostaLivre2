@@ -223,6 +223,7 @@ namespace CostaLivre
             public CostaComercio.Conta comercio;
             public CostaInvestigacao.Caderno investigacao;
             public CostaProvas.Vista provaCriada;
+            public CostaTemporada.Vista temporada;
         }
 
         [Serializable]
@@ -295,6 +296,7 @@ namespace CostaLivre
             public CostaComercio.Conta comercio;
             public CostaInvestigacao.Caderno investigacao;
             public CostaProvas.Vista provaCriada;
+            public CostaTemporada.Vista temporada;
             public bool[] reloading = new bool[HarborArsenal.WeaponNames.Length];
         }
 
@@ -1006,6 +1008,7 @@ namespace CostaLivre
                 retomandoConexao = false;
                 ReadFootball(frame);
                 ProvaRecebida = frame.provaCriada;
+                TemporadaRecebida = frame.temporada;
                 ReadParkourRace(frame.parkourRace);
                 ReadChaos(frame.chaos);
                 SideJob = frame.sideJob;
@@ -1219,6 +1222,8 @@ namespace CostaLivre
                         RetirarDoBarco(peer, CostaArquipelago.CaisMaisProximo(barcoHost.pos));
                         SairDoMergulho(peer);
                         SairDaMesa(peer, now);
+                        if (!string.IsNullOrEmpty(peer.ResumeKey))
+                            temporadaHost.Cancelar(peer.ResumeKey);
                     }
                     LargarEntregaOrla(peer);
                     ReleaseVehicle(peer);
@@ -1564,6 +1569,7 @@ namespace CostaLivre
                 snapshot.comercio = peer.Account.comercio;
                 snapshot.investigacao = peer.Account.investigacao;
                 snapshot.provaCriada = criadorHost.Para(peer.Pose.id, now);
+                snapshot.temporada = temporadaHost.Para(peer.ResumeKey, now);
                 snapshot.estiloGaragem = peer.Account.estiloGaragem;
                 snapshot.mesaBairro = VistaDaMesa(peer, now);
                 for (int i = 0; i < snapshot.loaded.Length; i++)
@@ -3052,6 +3058,8 @@ namespace CostaLivre
             noticiasDaSala.Clear();
             criadorHost = new CostaProvas.Criador();
             ProvaRecebida = null;
+            temporadaHost = new CostaTemporada();
+            TemporadaRecebida = null;
             System.Array.Clear(mesasDoBairro, 0, mesasDoBairro.Length);
             JogoDoBairro = null;
             idDaMesa = 0;

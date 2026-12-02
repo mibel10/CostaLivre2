@@ -7,7 +7,7 @@ namespace CostaLivre
     {
         private const int Rate = 22050;
         private const int Variants = 4;
-        internal const int Floors = (int)Floor.Water + 1;
+        internal const int Floors = (int)Floor.Sand + 1;
 
         private readonly AudioClip[,] clips = new AudioClip[Floors, Variants];
         private readonly System.Random choice = new();
@@ -51,19 +51,22 @@ namespace CostaLivre
                 float thump = (Bass(t, (70 + 4 * variant) * weight) * .56f + bass * 1.45f) * heel;
                 float sample = surface switch
                 {
-                    Floor.Asphalt => thump * .65f + (.51f * edge + .23f * grit + .27f * grain) * (heel * .73f + toe * .74f),
+                    Floor.Asphalt => thump * .73f + (.66f * edge + .30f * grit + .17f * grain) * (heel * .68f + toe * .80f),
                     Floor.Earth => thump * .47f + (.38f * bass + .47f * grain + .21f * grit) * (heel + toe * .85f)
                         + grit * edge * .17f * Envelope(t - toeDelay * .52f, 24),
-                    Floor.Wood => thump * .65f + Resonance(t, 181 * weight, 25) * .27f
-                        + Resonance(t, 315 * weight, 34) * .15f + (.32f * grain + .17f * edge) * toe,
+                    Floor.Wood => thump * .57f + Resonance(t, 181 * weight, 22) * .31f
+                        + Resonance(t, 315 * weight, 30) * .21f + (.27f * grain + .19f * edge) * toe,
                     Floor.Metal => thump * .43f + Resonance(t, 487 * weight, 17) * .23f
                         + Resonance(t, 782 * weight, 23) * .16f + Resonance(t - toeDelay, 1061 * weight, 29) * .12f
                         + (.22f * edge + .14f * grit) * (heel + toe * .51f),
                     Floor.Carpet => thump * .40f + (.71f * bass + .20f * grain) * (heel * .55f + toe * .68f),
                     Floor.Grass => thump * .32f + (.58f * edge + .22f * grit + .24f * grain) *
                         (heel * .32f + toe * .57f + Envelope(t - toeDelay * .52f, 19) * .34f),
-                    Floor.Water => thump * .38f + (.63f * edge + .41f * grain) *
-                        (heel * .49f + Envelope(t - toeDelay, 24) * .70f) + Resonance(t - toeDelay, 610 * weight, 49) * .16f,
+                    Floor.Water => thump * .29f + (.70f * edge + .33f * grain) *
+                        (heel * .43f + Envelope(t - toeDelay, 22) * .76f) +
+                        Resonance(t - toeDelay, 610 * weight, 38) * .24f,
+                    Floor.Sand => thump * .28f + (.44f * grain + .26f * grit + .18f * edge) *
+                        (heel * .67f + Envelope(t - toeDelay, 24) * 1.05f),
                     _ => thump * .66f + (.35f * edge + .31f * grain) * (heel + toe * .58f)
                         + Resonance(t, 421 * weight, 59) * .14f
                 };

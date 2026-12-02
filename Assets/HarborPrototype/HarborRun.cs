@@ -13,7 +13,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
     {
-        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas }
+        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
         private sealed class Guard
@@ -1731,6 +1731,7 @@ namespace CostaLivre
                 AtualizarSede();
                 AnimarComercio();
                 AtualizarProvaLocal();
+                AtualizarTemporadaSolo();
                 MostrarLancha();
                 bool mostrarCaixa = MissaoDaIlha == CostaNaufragio.Etapa.Busca;
                 if (caixaDoNaufragio.activeSelf != mostrarCaixa)
@@ -3501,7 +3502,7 @@ namespace CostaLivre
                 {
                     CostaAcousticScene.Floor.Water => CostaHaptics.Cue.WaterStep,
                     CostaAcousticScene.Floor.Wood => CostaHaptics.Cue.WoodStep,
-                    CostaAcousticScene.Floor.Earth => CostaHaptics.Cue.SandStep,
+                    CostaAcousticScene.Floor.Earth or CostaAcousticScene.Floor.Sand => CostaHaptics.Cue.SandStep,
                     _ => CostaHaptics.Cue.HeavyStep
                 }, .58f);
 
@@ -4572,6 +4573,11 @@ namespace CostaLivre
                 DesenharProvas();
                 return;
             }
+            if (overlay == FieldOverlay.Temporada)
+            {
+                DesenharTemporada();
+                return;
+            }
             if (overlay == FieldOverlay.Campaign)
             {
                 DrawCampaign();
@@ -4684,7 +4690,10 @@ namespace CostaLivre
             string entregaOrla = StatusEntregaOrla();
             string sala = StatusDaSala();
             string prova = StatusDaProva();
-            if (prova.Length > 0)
+            string temporada = StatusTemporada();
+            if (temporada.Length > 0)
+                objective = temporada;
+            else if (prova.Length > 0)
                 objective = prova;
             else if (EstouNaLancha)
                 objective = Lancha.destinoIlha ? L("Sail to Heron Island", "Navegue até a Ilha das Garças")
@@ -4790,6 +4799,8 @@ namespace CostaLivre
                 return cais;
             if (ObjetivoDoNaufragio is Vector3 naufragio)
                 return naufragio;
+            if (CheckpointDaTemporada is Vector3 checkpointDaTemporada)
+                return checkpointDaTemporada;
             if (CheckpointDaProva is Vector3 checkpointDaProva)
                 return checkpointDaProva;
             if (AlvoInvestigacao is Vector3 pista)

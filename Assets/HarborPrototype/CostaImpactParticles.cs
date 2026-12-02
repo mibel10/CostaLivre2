@@ -173,13 +173,17 @@ namespace CostaLivre
             {
                 Floor.Grass => new(.33f, .51f, .19f, .70f),
                 Floor.Earth => new(.54f, .38f, .24f, .36f),
+                Floor.Sand => new(.73f, .59f, .38f, .44f),
+                Floor.Asphalt => new(.31f, .34f, .37f, .21f),
                 Floor.Wood => new(.68f, .49f, .32f, .65f),
                 Floor.Water => new(.60f, .84f, .93f, .65f),
                 _ => new(.58f, .56f, .52f, .30f)
             };
             bool dropsOrChips = floor is Floor.Grass or Floor.Wood or Floor.Water;
-            Emit(dropsOrChips ? chips : dust, mobile ? 1 : 3, position, normal, tint,
-                floor == Floor.Water ? 1.65f : .65f, dropsOrChips ? .028f : .16f, .28f, dropsOrChips ? 0 : 1);
+            int quantidade = mobile || floor == Floor.Asphalt ? 1 : 3;
+            float velocidade = floor == Floor.Water ? 1.65f : floor == Floor.Sand ? .43f : .65f;
+            Emit(dropsOrChips ? chips : dust, quantidade, position, normal, tint,
+                velocidade, dropsOrChips ? .028f : .16f, .28f, dropsOrChips ? 0 : 1);
         }
 
         private void Emit(ParticleSystem system, int count, Vector3 point, Vector3 normal, Color color,

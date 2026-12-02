@@ -105,9 +105,9 @@ namespace CostaLivre
         {
             Color areia = new(.77f, .70f, .52f), madeira = new(.47f, .33f, .23f);
             Color pedra = new(.49f, .49f, .42f), telha = new(.55f, .23f, .17f);
-            Piso("Cais da marina", PierDaMarina, .08f, madeira);
-            Piso("Atracadouro da ilha", Passarela, .08f, madeira);
-            Piso("Terreno da Ilha das Garças", Ilha, 0f, areia);
+            Piso("Cais da marina", PierDaMarina, .08f, madeira, CostaAcousticScene.Floor.Wood);
+            Piso("Atracadouro da ilha", Passarela, .08f, madeira, CostaAcousticScene.Floor.Wood);
+            Piso("Terreno da Ilha das Garças", Ilha, 0f, areia, CostaAcousticScene.Floor.Sand);
             foreach (Rect cais in new[] { PierDaMarina, Passarela })
             {
                 Mureta(cais.xMin == PierDaMarina.xMin ? cais.xMax : cais.xMin, cais.center.y, .20f, cais.height);
@@ -119,7 +119,11 @@ namespace CostaLivre
             Mureta(Ilha.xMax, Ilha.center.y, .25f, Ilha.height);
             Mureta(Ilha.xMin, (Ilha.yMin + Passarela.yMin) * .5f, .25f, Passarela.yMin - Ilha.yMin);
             Mureta(Ilha.xMin, (Ilha.yMax + Passarela.yMax) * .5f, .25f, Ilha.yMax - Passarela.yMax);
-            arte.Box("Caminho da vila", new(153, .011f, 62), new(19, .022f, 2.9f), pedra, bake: false);
+            var caminho = arte.Box("Caminho da vila", new(153, .011f, 62), new(19, .022f, 2.9f), pedra, bake: false);
+            arte.MarkFootFloor(caminho, CostaAcousticScene.Floor.Stone);
+            var raso = arte.Box("Poça salgada", new(146.5f, .018f, 72f), new(3.9f, .036f, 4.3f),
+                new Color(.29f, .63f, .67f, .65f), finish: HarborBlockout.Finish.VidroTransparente, bake: false);
+            arte.MarkFootFloor(raso, CostaAcousticScene.Floor.Water);
             arte.Sign("MARINA DE SANTA LUZ", Porto + new Vector3(-2f, 1.8f, 1.9f), .17f, Azul);
             arte.Sign("ILHA DAS GARÇAS", Vila + new Vector3(-6f, 1.9f, 2f), .17f, Azul);
             for (int i = 1; i <= 3; i++)
@@ -156,9 +160,12 @@ namespace CostaLivre
             arte.Part(lancha, PrimitiveType.Cube, "Banco", new Vector3(0, .71f, -.18f), new Vector3(.99f, .31f, .44f), madeira);
             return lancha;
 
-            void Piso(string nome, Rect area, float altura, Color cor) =>
-                arte.Box(nome, new Vector3(area.center.x, altura - .54f, area.center.y),
+            void Piso(string nome, Rect area, float altura, Color cor, CostaAcousticScene.Floor som)
+            {
+                var piso = arte.Box(nome, new Vector3(area.center.x, altura - .54f, area.center.y),
                     new Vector3(area.width, 1.08f, area.height), cor, true, "Concrete");
+                arte.MarkFootFloor(piso, som);
+            }
 
             void Mureta(float x, float z, float largura, float fundo)
             {

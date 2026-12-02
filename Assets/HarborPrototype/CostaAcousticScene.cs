@@ -5,7 +5,7 @@ namespace CostaLivre
 {
     internal sealed class CostaAcousticScene
     {
-        internal enum Floor { Stone, Asphalt, Earth, Wood, Metal, Carpet, Grass, Water }
+        internal enum Floor { Stone, Asphalt, Earth, Wood, Metal, Carpet, Grass, Water, Sand }
 
         private readonly List<Bounds> rooms = new();
         private readonly List<(Bounds Bounds, Floor Floor)> floorFinishes = new();
@@ -63,7 +63,7 @@ namespace CostaLivre
                 return null;
             if (!materialFloors.TryGetValue(material, out Floor? floor))
             {
-                floor = System.Enum.TryParse(material.name, true, out Floor named) && named is >= Floor.Stone and <= Floor.Water
+                floor = System.Enum.TryParse(material.name, true, out Floor named) && named is >= Floor.Stone and <= Floor.Sand
                     ? named : null;
                 materialFloors.Add(material, floor);
             }

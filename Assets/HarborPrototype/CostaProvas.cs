@@ -135,6 +135,12 @@ namespace CostaLivre
             internal void Atualizar(int id, Vector3 posicao, float agora) =>
                 ObterVolta(id)?.Avancar(Publicado, posicao, agora);
 
+            internal void Cancelar(int id)
+            {
+                if (id == Dono) voltaDoDono = null;
+                else if (id == Convidado) voltaDoConvidado = null;
+            }
+
             private Volta ObterVolta(int id) => id == Dono ? voltaDoDono : id == Convidado ? voltaDoConvidado : null;
 
             internal Vista Para(int id, float agora)

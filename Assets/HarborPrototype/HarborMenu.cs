@@ -92,7 +92,7 @@ namespace CostaLivre
             graphics.UpdateFocus(closeShot, subject, aperture);
         internal int GraphicsPreset => graphics.Preset;
         internal HarborHud.Mode HudMode { get; private set; } =
-            (HarborHud.Mode)Mathf.Clamp(PlayerPrefs.GetInt("CostaHudMode", 1), 0, 2);
+            (HarborHud.Mode)Mathf.Clamp(PlayerPrefs.GetInt("CostaHudMode", 0), 0, 2);
         private int titleBackground = Mathf.Clamp(PlayerPrefs.GetInt("CostaCityTitle", -1), -1, 1);
         internal bool LiveTitle => titleBackground < 0 ? !Application.isMobilePlatform && GraphicsPreset >= 2 : titleBackground == 1;
         internal bool SavedLocationTitle => titleBackground != 0;
@@ -463,6 +463,10 @@ namespace CostaLivre
 
             if (CostaTouch.Available && MenuButton(new Rect(x + 475, tab, 113, 39), L("Touch layout", "Toque"), false))
                 editTouch = true;
+
+            if (settings == SettingsPage.Controls && MenuButton(new Rect(x + 326, tab + 51, 262, 25),
+                    L("Force Touch Controls", "Forçar Controles Touch"), CostaTouch.ForceEnabled))
+                CostaTouch.ForceEnabled = !CostaTouch.ForceEnabled;
 
             float y = tab + 51;
             switch (settings)

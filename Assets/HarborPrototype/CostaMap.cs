@@ -123,7 +123,6 @@ namespace CostaLivre
         private Texture2D mapBase;
         private Texture2D pinTexture, ringTexture, arrowTexture, objectiveTexture;
         private Texture2D[] kindIcons;
-        private Material minimapMaterial;
         private Vector2 mapCenter = Overview;
         private float zoom = 1f;
         private readonly NavMeshPath path = new();
@@ -190,13 +189,7 @@ namespace CostaLivre
             arrowTexture = BuildArrowTexture();
             objectiveTexture = BuildObjectiveTexture();
             kindIcons = BuildKindIcons();
-            Shader minimapShader = Resources.Load<Shader>("Harbor/CostaMinimap");
-            if (minimapShader != null)
-            {
-                minimapMaterial = new Material(minimapShader) { name = "Costa minimap material" };
-                minimapMaterial.mainTexture = mapBase;
-                minimapMaterial.SetColor("_WaterColor", Water);
-            }
+
         }
 
         internal void Release()
@@ -209,8 +202,6 @@ namespace CostaLivre
             foreach (Texture2D icon in kindIcons ?? System.Array.Empty<Texture2D>())
                 if (icon != null)
                     Object.Destroy(icon);
-            if (minimapMaterial != null)
-                Object.Destroy(minimapMaterial);
         }
 
         internal void CheckWaypoint(Vector3 position)
@@ -378,21 +369,6 @@ namespace CostaLivre
         {
             if (Event.current.type != EventType.Repaint)
                 return;
-            if (minimapMaterial != null && mapBase != null)
-            {
-                minimapMaterial.mainTexture = mapBase;
-                minimapMaterial.SetVector("_PlayerUV", new Vector4(
-                    (player.x - MapBounds.xMin) / MapBounds.width,
-                    (player.z - MapBounds.yMin) / MapBounds.height, 0, 0));
-                minimapMaterial.SetVector("_CosSin", new Vector4(cosine, -sine, 0, 0));
-                minimapMaterial.SetFloat("_Zoom", size.y / Mathf.Max(0.001f, scale * MapBounds.height));
-                minimapMaterial.SetFloat("_Aspect", size.x * MapBounds.height /
-                    Mathf.Max(0.001f, size.y * MapBounds.width));
-                minimapMaterial.SetFloat("_Radius", 0.16f);
-                minimapMaterial.SetColor("_WaterColor", Water);
-                if (mapBase != null) Graphics.DrawTexture(new Rect(Vector2.zero, size), mapBase, minimapMaterial);
-                return;
-            }
             Fill(new Rect(Vector2.zero, size), Water);
             var fallback = new Projection(new Vector2(player.x, player.z), size, scale);
             Matrix4x4 fallbackMatrix = GUI.matrix;

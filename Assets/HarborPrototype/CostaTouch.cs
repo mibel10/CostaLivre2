@@ -57,7 +57,17 @@ namespace CostaLivre
 
         internal Vector2 Move { get; private set; }
         internal Vector2 Look { get; private set; }
-        internal static bool Available => Application.isMobilePlatform && Touchscreen.current != null;
+        internal static bool ForceEnabled
+        {
+            get => PlayerPrefs.GetInt("CostaTouchForce", 0) == 1;
+            set
+            {
+                PlayerPrefs.SetInt("CostaTouchForce", value ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+        }
+
+        internal static bool Available => Application.isMobilePlatform || ForceEnabled;
 
         internal CostaTouch()
         {
@@ -101,7 +111,8 @@ namespace CostaLivre
 
         internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false)
         {
-            if (!Available || !gameplay)
+            var screen = Touchscreen.current;
+            if (!Available || !gameplay || screen == null)
             {
                 ResetInput();
                 return;
@@ -112,7 +123,7 @@ namespace CostaLivre
             Array.Clear(down, 0, down.Length);
             Move = Look = stickOffset = Vector2.zero;
             bool keepLook = false;
-            foreach (var finger in Touchscreen.current.touches)
+            foreach (var finger in screen.touches)
             {
                 int id = finger.touchId.ReadValue();
                 int button = Array.IndexOf(fingers, id);
@@ -276,9 +287,9 @@ namespace CostaLivre
             Rect scaledToolbar = new(toolbarRect.x * scale, toolbarRect.y * scale,
                 toolbarRect.width * scale, toolbarRect.height * scale);
 
-            if (Available)
+            if (Available && Touchscreen.current is { } screen)
             {
-                foreach (var finger in Touchscreen.current.touches)
+                foreach (var finger in screen.touches)
                 {
                     int id = finger.touchId.ReadValue();
                     Vector2 p = ScreenPoint(finger.position.ReadValue());

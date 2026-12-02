@@ -1558,6 +1558,37 @@ namespace CostaLivre
             }
         }
 
+        private void UpdatePlayFeedback()
+        {
+            int heat = session.Online ? session.Local.wantedLevel : wantedLevel;
+            if (audioDirector == null)
+                audioDirector = gameObject.AddComponent<CostaAudioDirector>();
+            audioDirector.Tick(heat, encounter != null && encounter.Active, car != null);
+            achievements.OnCash(CurrentCash);
+            if (arsenal.HitVisible && !wasHitVisible)
+                effects.Play(Cue.Alert, 0.25f);
+            if (arsenal.KillVisible && !wasKillVisible)
+                effects.Play(Cue.Reward, 0.35f);
+            wasHitVisible = arsenal.HitVisible;
+            wasKillVisible = arsenal.KillVisible;
+
+            if (car == null || car.Speed <= 5f)
+                return;
+            if (tireTracks == null)
+            {
+                var tracks = new GameObject("TireTracks");
+                tracks.transform.SetParent(transform);
+                tireTracks = tracks.AddComponent<CostaTireTracks>();
+            }
+            bool sliding = car.Drifting || car.NitroActive;
+            if (sliding || car.Speed > 18f)
+                tireTracks.Emit(car.Root.position, car.Root.forward, car.Speed, sliding);
+            if (car.NitroActive)
+                tireTracks.Emit(car.Root.position - car.Root.forward * 1.2f, car.Root.forward, car.Speed, true);
+            if (!session.Online && car.Speed > 8f)
+                CostaBreakableGlass.TryBreak(car.Root.position + car.Root.forward * 1.8f, car.Root.forward * car.Speed);
+        }
+
         private void Update()
         {
             if (TickTitleContinue())
@@ -1682,6 +1713,7 @@ namespace CostaLivre
                     CoastIdleVehicles();
                 return;
             }
+            UpdatePlayFeedback();
             if (HandleChatInput())
                 return;
             if (session.UsesChaosRounds)
@@ -1771,7 +1803,11 @@ namespace CostaLivre
             bool interaction = !Sliding && Pressed(interact, TouchControl.Use);
             if (interaction || Pressed(shoulderSwap, TouchControl.Shoulder) || Pressed(jump, TouchControl.Jump))
                 lastInputTime = Time.unscaledTime;
-            if (Time.time >= nextRoutineTick) { nextRoutineTick = Time.time + 5f; CostaDailyRoutines.Tick(CostaNpcReactions.Active, (Time.time / 60f) % 24f); }
+            if (Time.time >= nextRoutineTick)
+            {
+                nextRoutineTick = Time.time + 5f;
+                CostaDailyRoutines.Tick(CostaNpcReactions.Active, InteriorHour);
+            }
             if (car == null && (CurrentSeat >= 0 || CurrentLift >= 0))
             {
                 if (interaction && CurrentSeat >= 0)
@@ -4240,19 +4276,18 @@ namespace CostaLivre
                     campaignRunner.Retry();
                 return;
             }
+            if (state != RunState.Delivered && state != RunState.Caught && hud.MiniMapPressed())
+            {
+                OpenOverlay(FieldOverlay.Map);
+                return;
+            }
             if (Event.current.type != EventType.Repaint)
                 return;
 
             effects.DrawCombat(followCamera, player.transform.position);
             DrawFloatingIcons();
             DrawFloatingItemIcons();
-            if (tireTracks == null) { var go = new GameObject("TireTracks"); tireTracks = go.AddComponent<CostaTireTracks>(); }
-            if (car != null && car.Speed > 5f) { bool sliding = car.Drifting || car.NitroActive; if (sliding || car.Speed > 18f) tireTracks.Emit(car.Root.position, car.Root.forward, car.Speed, sliding); }
-            if (car != null && car.NitroActive) tireTracks.Emit(car.Root.position - car.Root.forward * 1.2f, car.Root.forward, car.Speed, true);
-            if (car != null && car.Speed > 8f) CostaBreakableGlass.TryBreak(car.Root.position + car.Root.forward * 1.8f, car.Root.forward * car.Speed);
-            if (audioDirector == null) audioDirector = gameObject.AddComponent<CostaAudioDirector>();
-            audioDirector.Tick(session != null ? session.Local.wantedLevel : 0, encounter != null && encounter.Active, car != null);
-            achievements.OnCash(CurrentCash); achievements.Draw();
+            achievements.Draw();
             hostages?.DrawHud(followCamera, soloLootSite, soloLootProgress,
                 soloLootSite >= 0 ? hostages.GetLootSpeedMultiplier(soloLootSite) : 1f);
             DrawIntimidationHud();
@@ -4351,19 +4386,10 @@ namespace CostaLivre
             float clock = rooftopRace?.seconds ?? (parkourCheckpoint.HasValue ? Mathf.Max(0, CostaParkourCourses.Duration - (Time.time - soloParkourStarted))
                 : sideJobs?.Active == true ? sideJobs.Timer
                 : session.Online ? session.ActivityTime : jobs.Remaining);
-            if (arsenal.HitVisible && !wasHitVisible)
-                effects.Play(Cue.Alert, 0.25f);
-            if (arsenal.KillVisible && !wasKillVisible)
-                effects.Play(Cue.Reward, 0.35f);
-            wasHitVisible = arsenal.HitVisible;
-            wasKillVisible = arsenal.KillVisible;
-            if (hud.DrawRun(followCamera, position, MapHeading, destination, viewport, side, objective, clock,
+            hud.DrawRun(followCamera, position, MapHeading, destination, viewport, side, objective, clock,
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
-                car != null, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash))
-            {
-                OpenOverlay(FieldOverlay.Map);
-            }
+                car != null, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash);
         }
 
         private Vector3? MissionLocation()

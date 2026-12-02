@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using static CostaLivre.CostaText;
 
@@ -9,7 +10,6 @@ namespace CostaLivre
         internal enum Mode { Full, Contextual, Minimal }
         private float mapVisibility = 1, kitVisibility;
         private float equipmentUntil;
-        private bool hasDestination;
         private (int slot, int loaded) lastEquipment;
 
         internal static readonly Color Panel = new(0.059f, 0.078f, 0.079f, 0.87f);
@@ -60,12 +60,43 @@ namespace CostaLivre
             bool danger, bool touch)
         {
             float damping = FadeDamping;
-            mapVisibility = Approach(mapVisibility, mode == Mode.Full ||
-                mode == Mode.Contextual && (speed >= 0 || hasDestination || danger), damping);
+            mapVisibility = Approach(mapVisibility, mode != Mode.Minimal, damping);
             meters.Update(speed, stamina, health, armor, mode, danger, touch, mapVisibility, damping);
         }
 
-        internal bool DrawRun(Camera view, Vector3 player, float heading, Vector3? destination, Vector3 viewport, float side,
+        private Rect MiniMapRect => new(18, 39 - (1 - mapVisibility) * 8, 152, 112);
+
+        internal bool MiniMapPressed()
+        {
+            Event input = Event.current;
+            if (mapVisibility <= .3f || !GUI.enabled ||
+                input.type != EventType.MouseDown && input.type != EventType.Repaint)
+                return false;
+
+            Matrix4x4 previous = GUI.matrix;
+            Begin();
+            Rect area = MiniMapRect;
+            area.yMin -= 19;
+            bool pressed = input.type == EventType.MouseDown && input.button == 0 && area.Contains(input.mousePosition);
+            if (input.type == EventType.Repaint && CostaTouch.Available && Touchscreen.current is { } screen)
+            {
+                foreach (var finger in screen.touches)
+                {
+                    if (finger.press.wasPressedThisFrame && area.Contains(GUIUtility.ScreenToGUIPoint(
+                            CostaTouch.ScreenPoint(finger.position.ReadValue()))))
+                    {
+                        pressed = true;
+                        break;
+                    }
+                }
+            }
+            GUI.matrix = previous;
+            if (pressed && input.type == EventType.MouseDown)
+                input.Use();
+            return pressed;
+        }
+
+        internal void DrawRun(Camera view, Vector3 player, float heading, Vector3? destination, Vector3 viewport, float side,
             string objective, float timer, int wantedLevel, string notice, string prompt, float arrest, bool driving,
             HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1)
         {
@@ -73,8 +104,6 @@ namespace CostaLivre
             SafeAreaFitter safe = Begin();
             float width = safe.Width;
             float height = safe.Height;
-            bool miniMapClicked = false;
-            hasDestination = destination.HasValue;
 
             Color color = GUI.color;
             bool full = mode == Mode.Full;
@@ -83,7 +112,7 @@ namespace CostaLivre
             if (mode != Mode.Minimal)
             {
                 float compassWidth = Mathf.Min(width * .32f, 280f);
-                map.DrawCompass(new Rect((width - compassWidth) * .5f, 2f, compassWidth, 16f),
+                map.DrawCompass(new Rect((width - compassWidth) * .5f, 4f, compassWidth, 16f),
                     view, heading, player, destination);
             }
             float damping = FadeDamping;
@@ -99,22 +128,13 @@ namespace CostaLivre
 
             if (mapVisibility > 0)
             {
-                Rect miniRect = new(18, 39 - (1 - mapVisibility) * 8, 152, 112);
                 GUI.color = Fade(color, mapVisibility);
-                map.DrawMini(miniRect, player, heading, destination, wantedLevel);
+                map.DrawMini(MiniMapRect, player, heading, destination, wantedLevel);
                 GUI.color = color;
-                Rect clickRect = new(17, 20, 154, 132);
-                if (mapVisibility > 0.3f && ((Event.current.type == EventType.MouseDown && Event.current.button == 0 && clickRect.Contains(Event.current.mousePosition))
-                    || (CostaTouch.Available && CostaUi.Pick(clickRect))))
-                {
-                    miniMapClicked = true;
-                    if (Event.current.type == EventType.MouseDown)
-                        Event.current.Use();
-                }
             }
 
-            float statusX = touch ? 186 : width - 308;
-            float statusMaxW = touch ? Mathf.Min(290f, width - 204f) : 290f;
+            float statusMaxW = Mathf.Min(290f, width * .34f);
+            float statusX = width - statusMaxW - 18;
             float statusY = 18;
             if (wantedLevel > 0)
             {
@@ -138,8 +158,8 @@ namespace CostaLivre
                 lastWantedLevel = 0;
             if (objective.Length > 0)
             {
-                float bannerWidth = Mathf.Min(width - 40f, 560f);
-                float bannerY = wantedLevel > 0 ? (touch ? 66 : 54) : (touch ? 34 : 23);
+                float bannerWidth = Mathf.Min(width - 354f, 560f);
+                float bannerY = wantedLevel > 0 ? 58 : 28;
                 float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 2.6f);
                 int timerCeil = timer >= 0 ? Mathf.CeilToInt(timer) : -1;
                 if (bannerTimer != timerCeil || !ReferenceEquals(bannerObjective, objective))
@@ -162,6 +182,7 @@ namespace CostaLivre
                     timerChipText = t.ToString() + "s";
                 }
                 Chip(statusX, statusY, timerChipText, Paper, statusMaxW);
+                statusY += 29;
             }
 
             if (cash >= 0)
@@ -176,7 +197,7 @@ namespace CostaLivre
                     lastCash = cash;
                     cashText = "$ " + cash.ToString("N0");
                 }
-                float cashY = touch ? height - 38 : height - 54 - meters.StackHeight;
+                float cashY = touch ? 39f + 119f * mapVisibility + meters.StackHeight + 8f : height - 54 - meters.StackHeight;
                 Rect cashRect = new(18, cashY, 152, 24);
                 Box(cashRect, Panel);
                 Label(new Rect(26, cashY, 136, 24), cashText, small, new Color(0.46f, 0.88f, 0.56f));
@@ -187,13 +208,13 @@ namespace CostaLivre
                     Color deltaColor = cashAnimAmount > 0
                         ? new Color(0.46f, 0.88f, 0.56f, 1f - age * .75f)
                         : new Color(0.91f, 0.45f, 0.35f, 1f - age * .75f);
-                    Label(new Rect(26, cashY - 18 - age * 10f, 150, 19), delta, small, deltaColor);
+                    Label(new Rect(26, touch ? cashY + 24 + age * 10f : cashY - 18 - age * 10f, 150, 19), delta, small, deltaColor);
                 }
             }
             if (kitVisibility > 0)
             {
                 GUI.color = Fade(color, kitVisibility);
-                DrawLoadout(width, height + (1 - kitVisibility) * 8, arsenal, touch, gamepad);
+                DrawLoadout(width, height + (1 - kitVisibility) * 8, arsenal, touch, gamepad, Mathf.Max(44, statusY + 42));
             }
             GUI.color = color;
             if ((arsenal.HasFirearm || arsenal.KnifeEquipped) && ((!driving && full) || aiming || arsenal.HitVisible || arsenal.KillVisible))
@@ -203,7 +224,7 @@ namespace CostaLivre
             }
 
             if (notice.Length > 0)
-                CenterChip(width, touch ? 85 : 20, notice, HarborBlockout.Mint, 410);
+                CenterChip(width, wantedLevel > 0 ? 91 : 61, notice, HarborBlockout.Mint, 410);
             if (prompt.Length > 0)
                 CenterChip(width, touch ? height * 0.60f : height - 38, prompt, Paper, width - 36);
 
@@ -228,7 +249,6 @@ namespace CostaLivre
                     size, distance, HarborBlockout.Amber);
             }
             GUI.matrix = old;
-            return miniMapClicked;
         }
 
         internal static float Approach(float value, bool visible, float damping)
@@ -268,11 +288,11 @@ namespace CostaLivre
             DrawChip((width - size) / 2, y, size, text, color);
         }
 
-        private void DrawLoadout(float width, float height, HarborArsenal arsenal, bool touch, bool gamepad)
+        private void DrawLoadout(float width, float height, HarborArsenal arsenal, bool touch, bool gamepad, float touchTop)
         {
             float slotWidth = touch ? 90 : 114;
-            float start = touch ? 18 : width - 24 - slotWidth * 3;
-            float slotsY = touch ? 249 : height - 59;
+            float start = width - (touch ? 18 : 24) - slotWidth * 3;
+            float slotsY = touch ? touchTop + 50 : height - 59;
             var equipment = (arsenal.Heavy, arsenal.Owned(arsenal.Heavy), arsenal.Owned(0), Portuguese, !touch && !gamepad);
             bool changed = slotState != equipment;
             slotState = equipment;

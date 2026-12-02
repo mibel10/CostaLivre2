@@ -13,7 +13,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
     {
-        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao }
+        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
         private sealed class Guard
@@ -480,6 +480,7 @@ namespace CostaLivre
             clubeSolo.cor = Mathf.Clamp(PlayerPrefs.GetInt("CostaCorDoClube", 0), 0, 3);
             clubeSolo.agenda = Mathf.Clamp(PlayerPrefs.GetInt("CostaAgendaDoClube", 0), 0, 2);
             sedeDaOrla = new CostaSede(harbor, transform);
+            MontarBoteco();
             naufragioSolo = PlayerPrefs.GetInt("CostaNaufragioConcluido", 0) == 1
                 ? CostaNaufragio.Etapa.Concluida : CostaNaufragio.Etapa.Pedido;
             MostrarLancha(direto: true);
@@ -1968,6 +1969,8 @@ namespace CostaLivre
                 interaction = false;
             if (interaction && UsarSede())
                 return;
+            if (interaction && UsarBoteco())
+                return;
             if (interaction && arsenal.KnifeEquipped)
             {
                 foreach (CostaNpcReactions npc in CostaNpcReactions.Active)
@@ -2473,6 +2476,8 @@ namespace CostaLivre
 
         private void CloseOverlay()
         {
+            if (overlay == FieldOverlay.JogosBairro && session?.Online == true)
+                session.Request("bairro_sair");
             if (overlay is FieldOverlay.Workshop or FieldOverlay.Dealership or FieldOverlay.Garage) ReleaseWorkshop();
             if (overlay == FieldOverlay.Fashion) ReleaseFashion();
             if (overlay != FieldOverlay.None)
@@ -3161,6 +3166,8 @@ namespace CostaLivre
             }
         }
 
+        private float proximaTrocaAutomaticaDeOmbro;
+
         private void PositionCamera(bool aiming, bool snap = false)
         {
             if (Time.unscaledTime < hitstopUntil)
@@ -3196,13 +3203,17 @@ namespace CostaLivre
             Vector3 pivot = focus + Vector3.up * cameraHeight;
             if (!driving && normalCobertura != Vector3.zero && aiming)
                 pivot += espiada;
-            if (!driving && !vehicleMotion.Active)
+            if (!driving && !vehicleMotion.Active && Time.unscaledTime >= proximaTrocaAutomaticaDeOmbro)
             {
                 Vector3 left = followCamera.transform.right * -1f;
                 Vector3 right = followCamera.transform.right;
                 float leftDist = Physics.Raycast(pivot, left, 1.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? 0.4f : 1f;
                 float rightDist = Physics.Raycast(pivot, right, 1.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? 0.4f : 1f;
-                shoulderSide = leftDist < rightDist ? 0.5f : rightDist < leftDist ? -0.5f : shoulderSide;
+                if (leftDist != rightDist)
+                {
+                    shoulderSide = leftDist < rightDist ? .5f : -.5f;
+                    proximaTrocaAutomaticaDeOmbro = Time.unscaledTime + .27f;
+                }
             }
             Vector3 lead = driving ? car.Root.forward * Mathf.Clamp(car.SignedSpeed * (aiming ? .025f : .069f), -.75f, 2.5f)
                 + car.Root.right * Mathf.Clamp(car.Slip * 0.03f, -0.9f, 0.9f)
@@ -3253,7 +3264,7 @@ namespace CostaLivre
             if (snap)
                 return hardLimit;
             float target = Mathf.Min(desired, Mathf.Max(.14f, surveyedDistance - CameraWallCushion));
-            float damping = target < current ? (aiming ? 24f : 17f) : (aiming ? 14f : 8f);
+            float damping = target < current ? (aiming ? 24f : 19f) : (aiming ? 12f : 6f);
             float next = Mathf.Lerp(current, target, 1f - Mathf.Exp(-dt * damping));
             return Mathf.Min(next, hardLimit);
         }
@@ -4508,6 +4519,11 @@ namespace CostaLivre
                 DesenharDecoracao();
                 return;
             }
+            if (overlay == FieldOverlay.JogosBairro)
+            {
+                DesenharJogosBairro();
+                return;
+            }
             if (overlay == FieldOverlay.Fashion)
             {
                 DrawFashion();
@@ -4768,6 +4784,8 @@ namespace CostaLivre
                 return L($"{use} Clubhouse", $"{use} Sede do clube");
             if (sede > 1 && (session.Online ? (session.FashionHomes & 1) != 0 : jobs.Owned(0)))
                 return sede == 2 ? L($"{use} Decorate home", $"{use} Decorar casa") : L($"{use} Decorate garage", $"{use} Decorar garagem");
+            if (car == null && CostaSede.Perto(player.transform.position, CostaSede.Boteco))
+                return L($"{use} Neighborhood games", $"{use} Jogos de bairro");
             string lancha = AvisoDaLancha(use, player.transform.position);
             if (lancha.Length > 0)
                 return lancha;

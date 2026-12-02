@@ -107,6 +107,12 @@ namespace CostaLivre
                     StartSoloFootball();
                 }
             }
+            if (overlay == FieldOverlay.Sede &&
+                CostaUi.Button(new Rect(22, 337, 564, 34), L("Mark the waterfront bar", "Marcar o Boteco da Orla"), serviceButton))
+            {
+                cityMap.MarcarBoteco();
+                CloseOverlay();
+            }
             EndServiceFrame();
         }
 

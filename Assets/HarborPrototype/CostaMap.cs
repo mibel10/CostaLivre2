@@ -123,7 +123,9 @@ namespace CostaLivre
             new(CostaParkourCourses.All[4]), new(CostaParkourCourses.All[5]),
             new(CostaArquipelago.Porto, Kind.Travessia, "Santa Luz marina", "Marina de Santa Luz"),
             new(CostaArquipelago.Atracadouro, Kind.Travessia, "Heron Island dock", "Atracadouro da Ilha das Garças"),
-            new(CostaArquipelago.Vila, Kind.Travessia, "Heron Island village", "Vila da Ilha das Garças")
+            new(CostaArquipelago.Vila, Kind.Travessia, "Heron Island village", "Vila da Ilha das Garças"),
+            new(CostaSede.Clube, Kind.Landmark, "Waterfront clubhouse", "Sede do Clube da Orla"),
+            new(CostaSede.Boteco, Kind.Landmark, "Waterfront bar", "Boteco da Orla")
         };
 
         private readonly IReadOnlyList<Rect> buildings;
@@ -152,6 +154,11 @@ namespace CostaLivre
 
         internal Vector3? Waypoint { get; private set; }
         internal string WaypointTitle => selected >= 0 ? Points[selected].Title : L("Waypoint", "Marcador");
+        internal void MarcarBoteco()
+        {
+            selected = System.Array.FindIndex(Points, pin => pin.Position == CostaSede.Boteco);
+            Waypoint = CostaSede.Boteco;
+        }
 
         internal CostaMap(IReadOnlyList<Rect> buildings)
         {

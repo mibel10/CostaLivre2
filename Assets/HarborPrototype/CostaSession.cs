@@ -207,6 +207,7 @@ namespace CostaLivre
             public int naufragio;
             public float arMergulho;
             public int estiloCasa, estiloGaragem;
+            public CostaJogosDeBairro.Vista mesaBairro;
         }
 
         [Serializable]
@@ -273,6 +274,7 @@ namespace CostaLivre
             public int naufragio;
             public float arMergulho;
             public int estiloCasa, estiloGaragem;
+            public CostaJogosDeBairro.Vista mesaBairro;
             public int[] loaded = new int[HarborArsenal.WeaponNames.Length];
             public bool[] reloading = new bool[HarborArsenal.WeaponNames.Length];
         }
@@ -287,6 +289,7 @@ namespace CostaLivre
             internal bool CaixaFesta, AtividadesDaSala;
             internal float PrazoCaixa;
             internal bool ConviteDaLiga;
+            internal MesaBairro MesaDoBairro;
             internal float NadoAte, ArAte;
             internal Vector3 ComandoMergulho;
             internal byte[] Challenge;
@@ -965,6 +968,7 @@ namespace CostaLivre
                 ClubeDaSessao = frame.clube;
                 EstiloCasa = Mathf.Clamp(frame.estiloCasa, 0, 3);
                 EstiloGaragem = Mathf.Clamp(frame.estiloGaragem, 0, 3);
+                JogoDoBairro = frame.mesaBairro is { id: > 0, lado: >= 0 and <= 1 } ? frame.mesaBairro : null;
                 NaufragioRecebido = (CostaNaufragio.Etapa)Mathf.Clamp(frame.naufragio, 0, 3);
                 ArDoMergulho = Finite(frame.arMergulho) ? Mathf.Clamp(frame.arMergulho, 0f, CostaNaufragio.Folego) : 0f;
                 LevandoCaixa = frame.caixaFesta;
@@ -1191,6 +1195,7 @@ namespace CostaLivre
                         WithdrawParkourRace(peer);
                         RetirarDoBarco(peer, CostaArquipelago.CaisMaisProximo(barcoHost.pos));
                         SairDoMergulho(peer);
+                        SairDaMesa(peer, now);
                     }
                     LargarEntregaOrla(peer);
                     ReleaseVehicle(peer);
@@ -1310,6 +1315,7 @@ namespace CostaLivre
             TickParkourRaces(now);
             AtualizarBarco(now, delta);
             AtualizarMergulho(now, delta);
+            AtualizarMesas(now, delta);
             TickChaos(now, delta);
             if (hostedPublicRoom)
             {
@@ -1531,6 +1537,7 @@ namespace CostaLivre
                 SnapshotNaufragio(peer, snapshot, now);
                 snapshot.estiloCasa = peer.Account.estiloCasa;
                 snapshot.estiloGaragem = peer.Account.estiloGaragem;
+                snapshot.mesaBairro = VistaDaMesa(peer, now);
                 for (int i = 0; i < snapshot.loaded.Length; i++)
                 {
                     snapshot.loaded[i] = HarborArsenal.ShotRules(i).magazine - peer.UsedRounds[i];
@@ -1574,6 +1581,8 @@ namespace CostaLivre
             if (ComandoNaufragio(peer, msg, now))
                 return;
             if (ComandoSede(peer, msg, now))
+                return;
+            if (ComandoJogosBairro(peer, msg, now))
                 return;
             if (!HostUsesChaosRounds && (HandleFootball(peer, msg, now) || peer.Football != null))
                 return;
@@ -2986,6 +2995,9 @@ namespace CostaLivre
             clubeHost = new CostaSede.Configuracao();
             ClubeDaSessao = null;
             EstiloCasa = EstiloGaragem = 0;
+            System.Array.Clear(mesasDoBairro, 0, mesasDoBairro.Length);
+            JogoDoBairro = null;
+            idDaMesa = 0;
             equipeNaufragio.Clear();
             NaufragioRecebido = etapaNaufragio = CostaNaufragio.Etapa.Pedido;
             ArDoMergulho = 0f;

@@ -65,6 +65,12 @@ namespace CostaLivre
                 Require(ledger.Apply(account, CostaLedger.Operation.Reward, 500, relic: 1)
                     && !ledger.Apply(account, CostaLedger.Operation.Reward, 500, relic: 1) && account.cash == cash + 500,
                     "relic reward once");
+                var partner = ledger.Get("partner");
+                int partnerCash = partner.cash;
+                Require(!ledger.RewardGroup(new[] { account, account }, 3000), "duplicate group payout rejected");
+                Require(ledger.RewardGroup(new[] { account, partner }, 3000)
+                    && account.cash == cash + 2000 && partner.cash == partnerCash + 1500
+                    && account.history[^1].id == partner.history[^1].id, "group payout written as one transfer");
                 var reloaded = new CostaLedger(ledgerFile).Get("test");
                 Require(reloaded.checkpoint?.health == 81 && reloaded.campaign.decisions.Length == 1 && reloaded.relics == 2,
                     "checkpoint, decisions and relic survive reload");
@@ -213,6 +219,35 @@ namespace CostaLivre
                 yield return null;
             }
             Require(guest.CurrentNotice.Length > 0 && guest.Narrative?.node == null, "host rejects campaign from outside checkpoint");
+            int squad = session.Local.id;
+            session.RequestSquad(squad);
+            expires = Time.realtimeSinceStartupAsDouble + 5;
+            while (session.Local.squad != squad && Time.realtimeSinceStartupAsDouble < expires)
+            {
+                guest.Tick(pose);
+                yield return null;
+            }
+            Require(session.Local.squad == squad, "host creates squad from lobby");
+            guest.RequestSquad(squad);
+            expires = Time.realtimeSinceStartupAsDouble + 5;
+            while (guest.Local.squad != squad && Time.realtimeSinceStartupAsDouble < expires)
+            {
+                guest.Tick(pose);
+                yield return null;
+            }
+            Require(guest.Local.squad == squad, "guest joins squad through host");
+
+            var nextCargo = typeof(CostaSession).GetField("nextCargo",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            nextCargo.SetValue(session, Time.realtimeSinceStartup);
+            expires = Time.realtimeSinceStartupAsDouble + 5;
+            while (guest.CargoEvent == null && Time.realtimeSinceStartupAsDouble < expires)
+            {
+                guest.Tick(pose);
+                yield return null;
+            }
+            Require(guest.CargoEvent?.seconds > 0 && guest.CargoEvent.point == CostaRobberies.PickupTarget(0),
+                "host starts and replicates cargo event");
             session.Dispose();
             yield return null;
             yield return null;

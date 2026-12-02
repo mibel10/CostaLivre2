@@ -116,7 +116,8 @@ namespace CostaLivre
             new(new Vector3(14f, 0f, CostaCity.Districts[2].Center + 12f), Kind.Shop, "Neon Arcade", "Arcade Neon"),
             new(new Vector3(-72f, 0f, CostaCity.Districts[2].Center - 14f), Kind.Landmark, "Vice Nights Club", "Boate Vice Nights"),
             new(CostaParkourCourses.All[0]), new(CostaParkourCourses.All[1]),
-            new(CostaParkourCourses.All[2]), new(CostaParkourCourses.All[3])
+            new(CostaParkourCourses.All[2]), new(CostaParkourCourses.All[3]),
+            new(CostaParkourCourses.All[4]), new(CostaParkourCourses.All[5])
         };
 
         private readonly IReadOnlyList<Rect> buildings;

@@ -13,7 +13,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
     {
-        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion }
+        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
         private sealed class Guard
@@ -1705,6 +1705,7 @@ namespace CostaLivre
             {
                 deathScreen.Tick(pausedForFocus || inMenu);
                 TickNetwork();
+                AtualizarPlacarDaOrla();
                 ApresentarAtividadesDaSala();
                 if (returnToFootballRoom)
                 {
@@ -2624,7 +2625,10 @@ namespace CostaLivre
                 worldBeacon?.Set(null);
                 return false;
             }
-            worldBeacon?.Set(session.Online ? ObjetivoDaSala(player.transform.position) ?? session.CargoEvent?.point ?? campaignRunner.Objective : campaignRunner.Objective);
+            worldBeacon?.Set(session.Online
+                ? RooftopCheckpoint(session.RooftopRace) ?? ObjetivoDaSala(player.transform.position) ??
+                    session.CargoEvent?.point ?? campaignRunner.Objective
+                : campaignRunner.Objective);
             worldBeacon?.Update(Time.unscaledTime);
             int wanted = session.Online ? session.Local.wantedLevel : wantedLevel;
             bool consumed = campaignRunner.Step(player.transform.position, car != null, car?.Speed ?? 0,
@@ -4191,7 +4195,12 @@ namespace CostaLivre
             {
                 cityMap.Alarms = session?.Alarms;
                 Vector3? agenda = session == null ? null : ObjetivoDaSala(player != null ? player.transform.position : Vector3.zero, mapa: true);
-                if (agenda.HasValue)
+                if (session?.RooftopRace is { } prova && RooftopCheckpoint(prova) is Vector3 portao)
+                {
+                    cityMap.EventPoint = portao;
+                    cityMap.EventTitle = CostaParkourCourses.All[prova.city].Name;
+                }
+                else if (agenda.HasValue)
                 {
                     cityMap.EventPoint = agenda;
                     cityMap.EventTitle = ObjetivoEntregaOrla().HasValue ? CostaEntregaOrla.Nome :
@@ -4396,6 +4405,11 @@ namespace CostaLivre
                 DrawFootballLobby();
                 return;
             }
+            if (overlay == FieldOverlay.PlacarDaOrla)
+            {
+                DesenharPlacarDaOrla();
+                return;
+            }
             if (overlay == FieldOverlay.Fashion)
             {
                 DrawFashion();
@@ -4518,7 +4532,9 @@ namespace CostaLivre
             string objective = "";
             string entregaOrla = StatusEntregaOrla();
             string sala = StatusDaSala();
-            if (entregaOrla.Length > 0)
+            if (rooftopRace != null)
+                objective = RooftopRaceObjective(rooftopRace);
+            else if (entregaOrla.Length > 0)
                 objective = entregaOrla;
             else if (session.Online && session.GolpeAtual?.participante == true)
                 objective = sala;
@@ -4527,8 +4543,6 @@ namespace CostaLivre
                     ? L($"Valuable cargo · {cargoEvent.carrierName} · {cargoEvent.seconds}s",
                         $"Carga valiosa · {cargoEvent.carrierName} · {cargoEvent.seconds}s")
                     : L($"Valuable cargo · Collect · {cargoEvent.seconds}s", $"Carga valiosa · Recolher · {cargoEvent.seconds}s");
-            else if (rooftopRace != null)
-                objective = RooftopRaceObjective(rooftopRace);
             else if (parkourCheckpoint.HasValue)
             {
                 var route = CostaParkourCourses.All[soloParkourCity];
@@ -4697,12 +4711,13 @@ namespace CostaLivre
             if (FashionAvailable(player.transform.position, out int clothesShop))
                 return clothesShop >= 0 ? L($"{use} Fitting room", $"{use} Provador")
                     : L($"{use} Wardrobe", $"{use} Guarda-roupa");
-            if (NearbyParkourStart() >= 0)
+            int largada = NearbyParkourStart();
+            if (largada >= 0)
             {
                 if (session.Online)
-                    return session.RooftopRace != null
-                        ? L($"{use} Leave rooftop lineup", $"{use} Sair da fila do parkour")
-                        : L($"{use} Join rooftop race", $"{use} Entrar na corrida de parkour");
+                    return session.RooftopRace?.city == largada
+                        ? L($"{use} Leave the lineup", $"{use} Sair da fila")
+                        : $"{use} {CostaParkourCourses.All[largada].Name}";
                 return L($"{use} Start rooftop route", $"{use} Iniciar percurso pelos telhados");
             }
             if (!session.Online && car == null && livingWorld != null)

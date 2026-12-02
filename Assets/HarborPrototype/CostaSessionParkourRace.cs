@@ -13,11 +13,20 @@ namespace CostaLivre
         [Serializable]
         internal sealed class ParkourRaceView
         {
-            public int city, gate, racers, place;
+            public int city, gate, racers, place, rodada, votos;
             public ParkourRacePhase phase;
-            public bool withdrawn, sharedPlace, tiedWinner;
+            public bool withdrawn, sharedPlace, tiedWinner, votou, voltando, aPe;
             public float seconds, finish;
             public string winner;
+            public ResultadoProva[] resultados;
+        }
+
+        [Serializable]
+        internal sealed class ResultadoProva
+        {
+            public string nome;
+            public float tempo;
+            public bool abandonou;
         }
 
         private sealed class ParkourRacer
@@ -26,6 +35,8 @@ namespace CostaLivre
             internal int Gate;
             internal float Finish = -1;
             internal bool Withdrawn;
+            internal bool Votou, SaiuNaTroca;
+            internal int CarroInicial = -1;
 
             internal ParkourRacer(Peer peer) => Peer = peer;
         }
@@ -34,26 +45,41 @@ namespace CostaLivre
         {
             internal readonly List<ParkourRacer> Racers = new();
             internal readonly float LobbyUntil;
+            internal readonly int Rodada;
+            internal readonly bool Revanche;
+            internal int Votos;
+            internal ResultadoProva[] Resultados;
             internal float StartAt, ResultsUntil;
             internal ParkourRacePhase Phase;
 
-            internal ParkourRace(float now) => LobbyUntil = now + ParkourJoinTime;
+            internal ParkourRace(float now, int rodada, bool revanche = false)
+            {
+                Rodada = rodada;
+                Revanche = revanche;
+                LobbyUntil = now + (revanche ? 65f : ParkourJoinTime);
+            }
         }
 
         private readonly ParkourRace[] parkourRaces = new ParkourRace[CostaParkourCourses.All.Length];
         private readonly HashSet<(CostaLedger.Account Account, int City)> parkourRewards = new();
+        private int numeroDaRodada;
         internal ParkourRaceView RooftopRace { get; private set; }
         internal bool CanJoinRooftopRace => Online && Chaos?.mode != CostaChaosMode.Rounds && Football == null;
 
         private bool HandleParkourRace(Peer peer, Frame msg, float now)
         {
+            if (msg.type == "parkour_revanche")
+            {
+                VotarRevanche(peer, msg.index, msg.amount, now);
+                return true;
+            }
             if (msg.type != "parkour_join")
                 return false;
-            if (HostUsesChaosRounds || !CanRunParkour(peer, now) || msg.index < 0 || msg.index >= parkourRaces.Length)
+            if (HostUsesChaosRounds || msg.index < 0 || msg.index >= parkourRaces.Length)
                 return true;
 
             CostaParkourCourses.Course course = CostaParkourCourses.All[msg.index];
-            if (!course.AtStartingLine(peer.Pose.pos) || peer.Pose.rollPose >= 0 || peer.Pose.sliding || !Supported(peer.Pose.pos))
+            if (!ProntoNaLargada(peer, course, now))
                 return true;
 
             for (int i = 0; i < parkourRaces.Length; i++)
@@ -67,17 +93,78 @@ namespace CostaLivre
                 return true;
             }
 
-            ParkourRace race = parkourRaces[msg.index] ??= new ParkourRace(now);
+            ParkourRace race = parkourRaces[msg.index] ??= new ParkourRace(now, ++numeroDaRodada);
+            if (now >= race.LobbyUntil && race.Phase == ParkourRacePhase.Waiting ||
+                course.NaOrla && (race.Revanche || race.Racers.Count >= 2))
+                return true;
             if ((race.Phase is ParkourRacePhase.Waiting or ParkourRacePhase.Countdown) &&
                 (race.Phase != ParkourRacePhase.Countdown || now < race.StartAt))
                 race.Racers.Add(new ParkourRacer(peer));
             return true;
         }
 
-        private static bool CanRunParkour(Peer peer, float now) =>
+        private static bool PodeCompetir(Peer peer, float now) =>
             peer.Ready && peer.Wire != null && !peer.Wire.Closed && peer.Football == null &&
-            peer.Pose.playing && peer.Pose.health > 0 && peer.Pose.vehicle < 0 && peer.Pose.seat < 0 &&
-            peer.Pose.lift < 0 && now >= peer.HeldUntil && now >= peer.DoorUntil;
+            peer.Pose.playing && peer.Pose.health > 0 && peer.Pose.seat < 0 && peer.Pose.lift < 0 && now >= peer.HeldUntil;
+
+        private static bool CanRunParkour(Peer peer, float now) =>
+            PodeCompetir(peer, now) && peer.Pose.vehicle < 0 && now >= peer.DoorUntil;
+
+        private bool ProntoNaLargada(Peer peer, CostaParkourCourses.Course course, float now, bool exigirSolo = true)
+        {
+            if (!course.AtStartingLine(peer.Pose.pos))
+                return false;
+            if (course.Mista)
+                return PodeCompetir(peer, now) && now >= peer.DoorUntil && DirigeCarroDaProva(peer, peer.Pose.vehicle) &&
+                    Mathf.Abs(hostCars[peer.Pose.vehicle].speed) <= 1f;
+            return CanRunParkour(peer, now) &&
+                (!exigirSolo || peer.Pose.rollPose < 0 && !peer.Pose.sliding && Supported(peer.Pose.pos));
+        }
+
+        private bool DirigeCarroDaProva(Peer peer, int carro) =>
+            carro >= 0 && carro < hostCars.Length && peer.Pose.vehicle == carro && peer.Pose.seatIndex == 0 &&
+            hostCars[carro].driver == peer.Pose.id && !hostCars[carro].wrecked && !sceneVehicles[carro].IsBike;
+
+        private bool ContinuaCircuitoMisto(ParkourRacer corredor, CostaParkourCourses.Course curso, float agora)
+        {
+            Peer peer = corredor.Peer;
+            if (!PodeCompetir(peer, agora))
+                return false;
+            if (corredor.Gate <= CostaParkourCourses.PortaoTroca)
+                return DirigeCarroDaProva(peer, corredor.CarroInicial);
+            Vector3 troca = curso.Checkpoint(CostaParkourCourses.PortaoTroca);
+            if (peer.Pose.vehicle >= 0)
+                return !corredor.SaiuNaTroca && DirigeCarroDaProva(peer, corredor.CarroInicial) &&
+                    CostaJobs.Near(peer.Pose.pos, troca, 4f);
+            if (!corredor.SaiuNaTroca)
+                corredor.SaiuNaTroca = Mathf.Abs(peer.Pose.pos.y - troca.y) <= 1f &&
+                    CostaJobs.Near(peer.Pose.pos, troca, 5.5f);
+            return corredor.SaiuNaTroca;
+        }
+
+        internal void PedirRevancheDaOrla(ParkourRaceView vista) =>
+            Send(new Frame { type = "parkour_revanche", index = vista.city, amount = vista.rodada });
+
+        private void VotarRevanche(Peer peer, int indice, int rodada, float agora)
+        {
+            if (HostUsesChaosRounds || indice < 0 || indice >= parkourRaces.Length ||
+                !CostaParkourCourses.All[indice].NaOrla || !PodeCompetir(peer, agora))
+                return;
+            ParkourRace corrida = parkourRaces[indice];
+            if (corrida?.Phase != ParkourRacePhase.Results || corrida.Rodada != rodada || agora >= corrida.ResultsUntil)
+                return;
+            ParkourRacer corredor = corrida.Racers.Find(item => item.Peer == peer);
+            if (corredor == null || corredor.Votou)
+                return;
+            corredor.Votou = true;
+            corrida.Votos++;
+            if (corrida.Racers.Count != 2 || !corrida.Racers.TrueForAll(item => item.Votou && PodeCompetir(item.Peer, agora)))
+                return;
+            var revanche = new ParkourRace(agora, ++numeroDaRodada, revanche: true);
+            foreach (ParkourRacer inscrito in corrida.Racers)
+                revanche.Racers.Add(new ParkourRacer(inscrito.Peer));
+            parkourRaces[indice] = revanche;
+        }
 
         private void TickParkourRaces(float now)
         {
@@ -102,19 +189,37 @@ namespace CostaLivre
                     for (int r = race.Racers.Count - 1; r >= 0; r--)
                     {
                         ParkourRacer racer = race.Racers[r];
-                        if (!CanRunParkour(racer.Peer, now) || !course.AtStartingLine(racer.Peer.Pose.pos))
+                        if (race.Revanche ? !PodeCompetir(racer.Peer, now) :
+                            !ProntoNaLargada(racer.Peer, course, now, exigirSolo: false))
                             race.Racers.RemoveAt(r);
+                    }
+                    if (race.Revanche && race.Racers.Count < 2)
+                    {
+                        parkourRaces[city] = null;
+                        continue;
                     }
                     if (race.Phase == ParkourRacePhase.Countdown)
                     {
-                        if (now >= race.StartAt)
-                            race.Racers.RemoveAll(racer => !Supported(racer.Peer.Pose.pos));
-                        if (race.Racers.Count < 2)
+                        bool largadaValida = race.Racers.Count >= 2;
+                        if (race.Revanche)
+                            largadaValida &= race.Racers.TrueForAll(racer => ProntoNaLargada(racer.Peer, course, now));
+                        else if (now >= race.StartAt)
+                        {
+                            race.Racers.RemoveAll(racer => !ProntoNaLargada(racer.Peer, course, now));
+                            largadaValida = race.Racers.Count >= 2;
+                        }
+                        if (!largadaValida)
                             race.Phase = ParkourRacePhase.Waiting;
                         else if (now >= race.StartAt)
+                        {
+                            if (course.Mista)
+                                foreach (ParkourRacer inscrito in race.Racers)
+                                    inscrito.CarroInicial = inscrito.Peer.Pose.vehicle;
                             race.Phase = ParkourRacePhase.Running;
+                        }
                     }
-                    else if (race.Phase == ParkourRacePhase.Waiting && race.Racers.Count >= 2)
+                    else if (race.Phase == ParkourRacePhase.Waiting && race.Racers.Count >= 2 &&
+                        (!course.NaOrla || race.Racers.TrueForAll(racer => ProntoNaLargada(racer.Peer, course, now))))
                     {
                         race.StartAt = now + ParkourCountdown;
                         race.Phase = ParkourRacePhase.Countdown;
@@ -125,8 +230,9 @@ namespace CostaLivre
                 if (race.Phase == ParkourRacePhase.Running)
                 {
                     foreach (ParkourRacer racer in race.Racers)
-                        if (racer.Finish < 0 && (!CanRunParkour(racer.Peer, now) ||
-                            !course.InCourse(racer.Peer.Pose.pos) || now >= race.StartAt + CostaParkourCourses.Duration))
+                        if (racer.Finish < 0 && !racer.Withdrawn &&
+                            (!(course.Mista ? ContinuaCircuitoMisto(racer, course, now) : CanRunParkour(racer.Peer, now)) ||
+                            !course.InCourse(racer.Peer.Pose.pos) || now >= race.StartAt + course.Tempo))
                             racer.Withdrawn = true;
                     foreach (ParkourRacer racer in race.Racers)
                         if (!racer.Withdrawn && racer.Finish < 0)
@@ -134,7 +240,12 @@ namespace CostaLivre
                     if (race.Racers.TrueForAll(racer => racer.Withdrawn || racer.Finish >= 0))
                     {
                         race.Phase = ParkourRacePhase.Results;
-                        race.ResultsUntil = now + 10f;
+                        race.ResultsUntil = now + (course.NaOrla ? 24f : 10f);
+                        if (course.NaOrla)
+                            race.Resultados = race.Racers.ConvertAll(item => new ResultadoProva
+                            {
+                                nome = item.Peer.Pose.name, tempo = item.Finish, abandonou = item.Withdrawn
+                            }).ToArray();
                     }
                 }
                 if (race.Phase == ParkourRacePhase.Results && now >= race.ResultsUntil)
@@ -145,16 +256,24 @@ namespace CostaLivre
         private void AdvanceParkourRace(Peer peer, Vector3 previous, float previousAt, float now, bool supported)
         {
             int city = peer.Pose.parkourRace - 1;
-            if (!supported || city < 0)
+            if (city < 0)
                 return;
 
             ParkourRace race = parkourRaces[city];
-            if (race?.Phase != ParkourRacePhase.Running || now >= race.StartAt + CostaParkourCourses.Duration)
+            CostaParkourCourses.Course course = CostaParkourCourses.All[city];
+            if (race?.Phase != ParkourRacePhase.Running || now >= race.StartAt + course.Tempo)
                 return;
             ParkourRacer racer = race.Racers.Find(entry => entry.Peer == peer);
             if (racer == null || racer.Withdrawn || racer.Finish >= 0)
                 return;
-            CostaParkourCourses.Course course = CostaParkourCourses.All[city];
+            if (course.Mista && racer.Gate <= CostaParkourCourses.PortaoTroca)
+            {
+                if (!DirigeCarroDaProva(peer, racer.CarroInicial) || racer.Gate == CostaParkourCourses.PortaoTroca &&
+                    Mathf.Abs(hostCars[racer.CarroInicial].speed) > 1f)
+                    return;
+            }
+            else if (!supported || course.Mista && !racer.SaiuNaTroca)
+                return;
             if (!course.InCourse(peer.Pose.pos) || !course.Reached(racer.Gate, peer.Pose.pos))
                 return;
 
@@ -167,7 +286,7 @@ namespace CostaLivre
             racer.Finish = Mathf.Max(0, Mathf.Lerp(sampleStart, now, entryFraction) - race.StartAt);
             race.Racers.Sort((a, b) => (a.Finish < 0 ? float.PositiveInfinity : a.Finish)
                 .CompareTo(b.Finish < 0 ? float.PositiveInfinity : b.Finish));
-            if (peer.Account != null &&
+            if (!course.NaOrla && peer.Account != null &&
                 !ledger.GrantFashion(peer.Account, CostaFashion.Source.Parkour, city))
                 parkourRewards.Add((peer.Account, city));
         }
@@ -190,7 +309,7 @@ namespace CostaLivre
                 return displacement;
             float travel = 1;
             foreach (Avatar other in Players)
-                if (other.id != Local.id && other.parkourRace == race)
+                if (other.id != Local.id && other.vehicle < 0 && other.parkourRace == race)
                     travel = Mathf.Min(travel, RacerTravel(feet, displacement, other.pos));
             return new Vector3(displacement.x * travel, displacement.y, displacement.z * travel);
         }
@@ -203,7 +322,7 @@ namespace CostaLivre
             Vector3 displacement = target - avatar.pos;
             float distance = new Vector2(displacement.x, displacement.z).magnitude;
             foreach (Peer other in peers)
-                if (other != peer && other.Ready && other.Pose.parkourRace == avatar.parkourRace &&
+                if (other != peer && other.Ready && other.Pose.vehicle < 0 && other.Pose.parkourRace == avatar.parkourRace &&
                     (1f - RacerTravel(avatar.pos, displacement, other.Pose.pos)) * distance > .025f)
                     return true;
             return false;
@@ -248,12 +367,13 @@ namespace CostaLivre
                 ParkourRacer racer = race?.Racers.Find(entry => entry.Peer == peer);
                 if (racer == null)
                     continue;
+                var curso = CostaParkourCourses.All[city];
                 float time = race.Phase switch
                 {
                     ParkourRacePhase.Waiting => race.LobbyUntil - now,
                     ParkourRacePhase.Countdown => race.StartAt - now,
-                    ParkourRacePhase.Running => race.StartAt + CostaParkourCourses.Duration - now,
-                    _ => 0
+                    ParkourRacePhase.Running => race.StartAt + curso.Tempo - now,
+                    _ => curso.NaOrla ? race.ResultsUntil - now : 0f
                 };
                 int place = 0;
                 bool shared = false;
@@ -281,6 +401,8 @@ namespace CostaLivre
                 snapshot.parkourRace = new ParkourRaceView
                 {
                     city = city, gate = racer.Gate, racers = race.Racers.Count, phase = race.Phase,
+                    rodada = race.Rodada, votou = racer.Votou, voltando = race.Revanche, aPe = racer.SaiuNaTroca,
+                    votos = race.Votos, resultados = race.Resultados,
                     seconds = Mathf.Max(0, time), finish = racer.Finish, withdrawn = racer.Withdrawn,
                     place = place, sharedPlace = shared,
                     winner = race.Phase == ParkourRacePhase.Results && race.Racers[0].Finish >= 0
@@ -297,7 +419,10 @@ namespace CostaLivre
             RooftopRace = view != null && view.city >= 0 && view.city < parkourRaces.Length &&
                 view.gate >= 0 && view.gate <= CostaParkourCourses.All[view.city].Count &&
                 view.racers >= 1 && view.racers <= MaxPlayers && view.place >= 0 && view.place <= view.racers &&
-                (int)view.phase is >= 0 and <= 3 && Finite(view.seconds) && Finite(view.finish) ? view : null;
+                (int)view.phase is >= 0 and <= 3 && Finite(view.seconds) && Finite(view.finish) &&
+                (view.resultados == null || view.resultados.Length == 0 || view.resultados.Length == 2 &&
+                    view.resultados[0] != null && view.resultados[1] != null &&
+                    Finite(view.resultados[0].tempo) && Finite(view.resultados[1].tempo)) ? view : null;
 
         private void ResetParkourRaces()
         {
@@ -306,6 +431,7 @@ namespace CostaLivre
                 parkourRewards.RemoveWhere(item => item.Account == null ||
                     ledger.GrantFashion(item.Account, CostaFashion.Source.Parkour, item.City));
             parkourRewards.Clear();
+            numeroDaRodada = 0;
             RooftopRace = null;
         }
     }

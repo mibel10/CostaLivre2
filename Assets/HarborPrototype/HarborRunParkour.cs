@@ -21,10 +21,19 @@ namespace CostaLivre
 
         private int NearbyParkourStart()
         {
-            if (car != null || !grounded || ParkourActive || rollClock > 0 || Sliding)
-                return -1;
             if (session.Online && (!session.CanJoinRooftopRace ||
                 session.RooftopRace?.phase is CostaSession.ParkourRacePhase.Running or CostaSession.ParkourRacePhase.Results))
+                return -1;
+            if (car != null)
+            {
+                if (!session.Online || session.Local.seatIndex != 0 || vehicleMotion.Active || car.IsBike || car.Speed > 1f)
+                    return -1;
+                foreach (var prova in CostaParkourCourses.All)
+                    if (prova.Mista && prova.AtStartingLine(car.Root.position))
+                        return prova.City;
+                return -1;
+            }
+            if (!grounded || ParkourActive || rollClock > 0 || Sliding)
                 return -1;
             return CostaParkourCourses.NearbyStart(player.transform.position, session.Online);
         }
@@ -92,9 +101,12 @@ namespace CostaLivre
         {
             if (race == null)
                 return SoloParkourCheckpoint;
-            if (race.phase is CostaSession.ParkourRacePhase.Waiting or CostaSession.ParkourRacePhase.Countdown)
-                return CostaParkourCourses.All[race.city].Start;
             var route = CostaParkourCourses.All[race.city];
+            if (race.phase is CostaSession.ParkourRacePhase.Waiting or CostaSession.ParkourRacePhase.Countdown)
+                return route.Start;
+            if (route.Mista && race.phase == CostaSession.ParkourRacePhase.Running &&
+                !race.withdrawn && race.gate > CostaParkourCourses.PortaoTroca && !race.aPe)
+                return route.Checkpoint(CostaParkourCourses.PortaoTroca);
             return race.phase == CostaSession.ParkourRacePhase.Running && !race.withdrawn && race.gate < route.Count
                 ? route.Checkpoint(race.gate) : null;
         }
@@ -119,6 +131,22 @@ namespace CostaLivre
             if (race.finish >= 0)
                 return L($"Finished in {race.finish:0.00}s · Confirming place",
                     $"Chegada em {race.finish:0.00} s · Confirmando posição");
+            if (route.NaOrla)
+            {
+                if (race.phase == CostaSession.ParkourRacePhase.Waiting && race.voltando)
+                    return route.Mista ? L("Rematch · Return to the grid driving", "Revanche · Voltem de carro à largada")
+                        : L("Rematch · Return to the start", "Revanche · Voltem à largada");
+                if (race.phase == CostaSession.ParkourRacePhase.Countdown)
+                    return L($"Hold at the line · Start in {Mathf.CeilToInt(race.seconds)}",
+                        $"Fique na largada · Saída em {Mathf.CeilToInt(race.seconds)}");
+                if (route.Mista && race.phase == CostaSession.ParkourRacePhase.Running)
+                {
+                    if (race.gate == CostaParkourCourses.PortaoTroca)
+                        return L("Stop the car in the changeover area", "Pare o carro na área de troca");
+                    if (race.gate > CostaParkourCourses.PortaoTroca && !race.aPe)
+                        return L("Get out and continue over the rooftops", "Saia do carro e siga pelos telhados");
+                }
+            }
             return race.phase switch
             {
                 CostaSession.ParkourRacePhase.Waiting => L($"{route.Name} · Waiting for friends",

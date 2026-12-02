@@ -88,6 +88,47 @@ namespace CostaLivre
         internal void AttachVivox(CostaVivoxVoice voice) => vivox = voice;
         internal void Release() => browser.Dispose();
 
+        private bool showSquad;
+        private int squadPage;
+
+        private void DrawSquads(float x, float y)
+        {
+            int current = session.Local.squad;
+            Label(new Rect(x + 8, y, 370, 28),
+                current > 0 ? L($"Squad #{current}", $"Esquadrão #{current}") : L("Open squads", "Esquadrões abertos"),
+                labels, Gold);
+            if (!session.Local.police && Button(new Rect(x + 366, y, 188, 29),
+                    current > 0 ? L("Leave squad", "Sair do esquadrão") : L("Create squad", "Criar esquadrão"), false))
+                session.RequestSquad(current > 0 ? 0 : session.Local.id);
+
+            const int pageSize = 4;
+            int seen = 0;
+            var shown = new System.Collections.Generic.HashSet<int>();
+            foreach (var entry in session.SquadRoster)
+            {
+                if (entry == null || entry.squad <= 0 || !shown.Add(entry.squad))
+                    continue;
+                int row = seen++ - squadPage * pageSize;
+                if (row < 0 || row >= pageSize)
+                    continue;
+                int count = 0;
+                foreach (var member in session.SquadRoster)
+                    if (member?.squad == entry.squad)
+                        count++;
+                Rect rect = new(x + 8, y + 40 + row * 34, 546, 30);
+                string caption = $"#{entry.squad}  ·  {entry.name}  ·  {count}/4";
+                if (entry.squad == current || count >= 4 || session.Local.police)
+                    Label(rect, caption, labels, Gold);
+                else if (Button(rect, L($"Join {caption}", $"Entrar {caption}"), false))
+                    session.RequestSquad(entry.squad);
+            }
+            if (squadPage > 0 && Button(new Rect(x + 8, y + 185, 110, 28), L("Previous", "Anterior"), false))
+                squadPage--;
+            if (seen > (squadPage + 1) * pageSize &&
+                Button(new Rect(x + 444, y + 185, 110, 28), L("Next", "Próxima"), false))
+                squadPage++;
+        }
+
         internal void Draw(float x, float y, float height, Action play)
         {
             ReadKeyboard();
@@ -215,10 +256,23 @@ namespace CostaLivre
                 : L("Friends", "Amigos");
             if (Button(new Rect(x + 280, y + 10, 118, 28), connectedFriendsLabel, true))
             {
+                showSquad = false;
                 socialOpen = true;
                 friendsTab = FriendsTab.Friends;
                 friendsListPage = 0;
                 CostaFriends.BeginInitialize();
+            }
+            if (Button(new Rect(x + 405, y + 10, 145, 28),
+                    showSquad ? L("Lobby", "Sala") : L("Squads", "Esquadrões"), true))
+            {
+                showSquad = !showSquad;
+                socialOpen = false;
+                squadPage = 0;
+            }
+            if (showSquad)
+            {
+                DrawSquads(x, row);
+                return;
             }
             if (socialOpen)
             {

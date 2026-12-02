@@ -53,6 +53,7 @@ namespace CostaLivre
         internal Vector2 Damage => new(frontDamage, rearDamage);
         internal float Speed => Mathf.Abs(speed);
         internal float SignedSpeed => speed;
+        internal float BodyLength => collisionSize.z;
         internal bool IsBike => style == Style.StreetBike || style == Style.Cruiser;
         internal float ExitOffset => IsBike ? 0.91f : 1.64f;
         internal float RiderLean => Mathf.DeltaAngle(0, shell.localEulerAngles.z);
@@ -673,7 +674,7 @@ namespace CostaLivre
             return true;
         }
 
-        internal bool Drive(Vector2 input, bool braking, bool nitro = false, bool infiniteNitro = false, float elapsed = -1f)
+        internal bool Drive(Vector2 input, bool braking, bool nitro = false, bool infiniteNitro = false, float elapsed = -1f, float nitroMultiplier = 1f)
         {
             DriveObstacle = null;
             float dt = elapsed < 0 ? Time.deltaTime : elapsed;
@@ -683,7 +684,7 @@ namespace CostaLivre
                 && (infiniteNitro || HasNitro && NitroCharge > (NitroActive ? 0f : NitroThreshold));
             NitroActive = boosting;
             if (HasNitro && !infiniteNitro)
-                NitroCharge = StepNitro(NitroCharge, boosting, dt);
+                NitroCharge = StepNitro(NitroCharge, boosting, dt * (boosting ? 1f / nitroMultiplier : nitroMultiplier));
 
             float before = speed;
             if (Wrecked)

@@ -1,0 +1,159 @@
+using System;
+using UnityEngine;
+using static CostaLivre.CostaText;
+
+namespace CostaLivre
+{
+    internal sealed partial class CostaSession
+    {
+        [Serializable]
+        internal sealed class CargoEventView
+        {
+            public Vector3 point;
+            public int carrier;
+            public string carrierName;
+            public int seconds;
+        }
+
+        private const int CargoPrize = 2500;
+        private const float CargoInterval = 180f;
+        private static readonly Vector3 CargoPickup = CostaRobberies.PickupTarget(0);
+        private static readonly Vector3 CargoDrop = HarborBlockout.Safehouse;
+        private float nextCargo;
+        private float cargoExpires;
+        private float nextCargoPayment;
+        private Peer cargoCarrier;
+        private CargoEventView hostCargo;
+        internal CargoEventView CargoEvent { get; private set; }
+        internal RosterEntry[] SquadRoster => bankRoster;
+
+        internal void RequestSquad(int id) => Request("squad", id);
+
+        private void ChangeSquad(Peer peer, int id)
+        {
+            if (HostUsesChaosRounds)
+                return;
+            if (id == 0)
+            {
+                peer.Pose.squad = 0;
+                return;
+            }
+            if (peer.Pose.police)
+                return;
+            if (id == peer.Pose.id)
+            {
+                if (peer.Pose.squad == 0)
+                {
+                    int count = 0;
+                    foreach (Peer other in peers)
+                        if (other.Ready && other.Pose.squad == id)
+                            count++;
+                    if (count < 4)
+                        peer.Pose.squad = id;
+                }
+                return;
+            }
+            int members = 0;
+            foreach (Peer other in peers)
+                if (other.Ready && !other.Pose.police && other.Pose.squad == id)
+                    members++;
+            if (members is > 0 and < 4)
+                peer.Pose.squad = id;
+        }
+
+        private static bool SquadMates(Peer first, Peer second) =>
+            first != second && first.Pose.squad > 0 && first.Pose.squad == second.Pose.squad &&
+            !first.Pose.police && !second.Pose.police;
+
+        private int RobberySquadPay(Peer peer, int amount)
+        {
+            if (amount > 0)
+                foreach (Peer other in peers)
+                    if (other.Ready && other.Pose.playing && SquadMates(peer, other)
+                        && (peer.Pose.pos - other.Pose.pos).sqrMagnitude < 85f * 85f)
+                        return amount + amount / 5;
+            return amount;
+        }
+
+        private void TickCargoEvent(float now)
+        {
+            if (hostChaos?.mode == CostaChaosMode.Rounds || CountPlayers() == 0)
+            {
+                ResetCargoEvent();
+                return;
+            }
+            if (nextCargo == 0)
+                nextCargo = now + CargoInterval;
+            if (hostCargo == null)
+            {
+                if (now < nextCargo)
+                    return;
+                hostCargo = new CargoEventView { point = CargoPickup };
+                cargoExpires = now + 100f;
+                nextCargo = now + CargoInterval;
+            }
+            if (now >= cargoExpires)
+            {
+                hostCargo = null;
+                cargoCarrier = null;
+                return;
+            }
+
+            hostCargo.seconds = Mathf.CeilToInt(cargoExpires - now);
+            if (cargoCarrier != null && (!peers.Contains(cargoCarrier) || !CanCarryCargo(cargoCarrier, now)))
+                cargoCarrier = null;
+
+            if (cargoCarrier == null)
+            {
+                hostCargo.carrier = 0;
+                hostCargo.carrierName = null;
+                hostCargo.point = CargoPickup;
+                foreach (Peer peer in peers)
+                {
+                    if (!CanCarryCargo(peer, now) || !CostaJobs.Near(peer.Pose.pos, CargoPickup, 4.5f))
+                        continue;
+                    cargoCarrier = peer;
+                    hostCargo.carrier = peer.Pose.id;
+                    hostCargo.carrierName = peer.Pose.name;
+                    break;
+                }
+                return;
+            }
+
+            hostCargo.point = CargoDrop;
+            if (!CostaJobs.Near(cargoCarrier.Pose.pos, CargoDrop, 5f) || now < nextCargoPayment)
+                return;
+
+            var team = new System.Collections.Generic.List<Peer>(4) { cargoCarrier };
+            foreach (Peer other in peers)
+                if (CanCarryCargo(other, now) && SquadMates(cargoCarrier, other) &&
+                    (other.Pose.pos - CargoDrop).sqrMagnitude < 55f * 55f)
+                    team.Add(other);
+            int pool = team.Count > 1 ? CargoPrize + CargoPrize / 5 : CargoPrize;
+            var accounts = new CostaLedger.Account[team.Count];
+            for (int i = 0; i < team.Count; i++)
+                accounts[i] = team[i].Account;
+            if (ledger == null || !ledger.RewardGroup(accounts, pool))
+            {
+                nextCargoPayment = now + 2f;
+                return;
+            }
+            foreach (Peer member in team)
+                SetNotice(member, CargoDeliveredNotice);
+            hostCargo = null;
+            cargoCarrier = null;
+        }
+
+        private static bool CanCarryCargo(Peer peer, float now) =>
+            peer.Ready && peer.Pose.playing && !peer.Pose.police && peer.Pose.health > 0 && now >= peer.HeldUntil;
+
+        private const int CargoDeliveredNotice = 45;
+
+        private void ResetCargoEvent()
+        {
+            hostCargo = CargoEvent = null;
+            cargoCarrier = null;
+            nextCargo = nextCargoPayment = 0;
+        }
+    }
+}

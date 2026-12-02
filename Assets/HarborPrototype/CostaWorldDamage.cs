@@ -28,6 +28,23 @@ namespace CostaLivre
         private readonly MaterialPropertyBlock color = new();
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         private int[] snapshot;
+        private readonly Collider[] vehicleGlassHits = new Collider[24];
+
+        internal void BreakGlassAtBumper(Vector3 position, float yaw, float speed, float length)
+        {
+            if (Mathf.Abs(speed) <= 8f)
+                return;
+            Vector3 bumper = position + Vector3.up * .75f +
+                Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * (Mathf.Sign(speed) * length * .5f);
+            int count = Physics.OverlapSphereNonAlloc(bumper, .8f, vehicleGlassHits,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                Collider hit = vehicleGlassHits[i];
+                if (Resolve(hit) == Surface.Glass)
+                    Hit(hit, int.MaxValue);
+            }
+        }
 
         internal void Mark(GameObject target, Surface surface, int durability)
         {
@@ -56,7 +73,7 @@ namespace CostaLivre
             Piece piece = pieces[index];
             if (piece.Damage >= piece.Limit)
                 return false;
-            Set(piece, Mathf.Min(piece.Limit, piece.Damage + Mathf.Max(0, power)));
+            Set(piece, piece.Damage + Mathf.Clamp(power, 0, piece.Limit - piece.Damage));
             return piece.Damage >= piece.Limit;
         }
 

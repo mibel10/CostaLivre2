@@ -12,6 +12,9 @@ namespace CostaLivre
         {
             public int id;
             public string name;
+            public int squad;
+            public Vector3 position;
+            public bool playing;
         }
 
         private readonly List<RosterEntry> roster = new(MaxPlayers);
@@ -25,6 +28,9 @@ namespace CostaLivre
                 {
                     peer.Roster.id=peer.Pose.id;
                     peer.Roster.name=peer.Pose.name;
+                    peer.Roster.squad = peer.Pose.squad;
+                    peer.Roster.position = peer.Pose.pos;
+                    peer.Roster.playing = peer.Pose.playing;
                     roster.Add(peer.Roster);
                 }
             Copy(roster,ref world.roster);

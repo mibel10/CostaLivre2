@@ -361,8 +361,26 @@ namespace CostaLivre
             Vector2 northDirection = Rotated(new Vector2(0, -1), Vector2.zero, sine, cosine);
             Vector2 north = center + northDirection * (Mathf.Min(size.x, size.y) * .5f - 10f);
             Label(new Rect(north.x - 6, north.y - 8, 14, 16), "N", markerText, Text);
+            DrawSquad(projection, size, sine, cosine);
             PlayerArrow(center, 0f);
             GUI.EndGroup();
+        }
+
+        internal CostaSession Session { get; set; }
+
+        private void DrawSquad(Projection projection, Vector2 size, float sine = 0f, float cosine = 1f)
+        {
+            if (Session?.Online != true || Session.Local == null || Session.Local.squad <= 0)
+                return;
+            foreach (var member in Session.SquadRoster)
+            {
+                if (member == null || !member.playing || member.id == Session.Local.id || member.squad != Session.Local.squad)
+                    continue;
+                Vector2 mark = Rotated(projection.Point(member.position), size * .5f, sine, cosine);
+                Vector2 point = Constrain(mark, size, 9);
+                PinDot(point, new Color(.37f, .90f, .48f), 10, ring: true);
+                PinDot(point, new Color(.96f, .78f, .32f), 5);
+            }
         }
 
         private void DrawMiniatureMap(Vector2 size, Vector3 player, float scale, float cosine, float sine)
@@ -584,6 +602,7 @@ namespace CostaLivre
             }
             PlayerArrow(projection.Point(player), heading);
             Label(new Rect(11, 8, 54, 24), "N ↑", small, Text);
+            DrawSquad(projection, size);
             GUI.EndGroup();
 
             float lx = legend.x + 15;

@@ -314,6 +314,45 @@ namespace CostaLivre
             }
         }
 
+        internal bool RewardGroup(IReadOnlyList<Account> members, int total)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || members.Count is < 1 or > 4 || total < members.Count)
+                    return false;
+                int share = total / members.Count;
+                int remainder = total % members.Count;
+                for (int i = 0; i < members.Count; i++)
+                {
+                    Account member = members[i];
+                    if (member == null || !ContainsAccount(member) || member.cash > Limit - share - (i == 0 ? remainder : 0))
+                        return false;
+                    for (int j = 0; j < i; j++)
+                        if (ReferenceEquals(member, members[j]))
+                            return false;
+                }
+
+                var prior = new Entry[members.Count][];
+                string id = Guid.NewGuid().ToString("N");
+                for (int i = 0; i < members.Count; i++)
+                {
+                    Account member = members[i];
+                    int amount = share + (i == 0 ? remainder : 0);
+                    prior[i] = member.history;
+                    member.cash += amount;
+                    Append(member, Operation.Reward, amount, id);
+                }
+                if (Write())
+                    return true;
+                for (int i = 0; i < members.Count; i++)
+                {
+                    members[i].cash -= share + (i == 0 ? remainder : 0);
+                    members[i].history = prior[i];
+                }
+                return false;
+            }
+        }
+
         internal bool PropertyBilling(Account account, int amount, long day, bool? automatic = null)
         {
             lock(gate)

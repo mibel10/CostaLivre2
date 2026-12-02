@@ -256,7 +256,7 @@ namespace CostaLivre
                 {
                     if (!CrewAvailable(partner, now) || (partner != crew.Collector && partner != crew.Lookout && partner != crew.Driver && partner != seller))
                         continue;
-                    if (!Reward(partner,400))
+                    if (!Reward(partner, SquadMates(seller, partner) ? 480 : 400))
                         continue;
                     SetNotice(partner, 21);
                 }

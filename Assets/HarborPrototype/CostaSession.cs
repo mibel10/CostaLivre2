@@ -26,6 +26,7 @@ namespace CostaLivre
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
         internal const int VehiclePurchasedNotice = 44;
+        internal const int SideJobPaidNotice = 46;
         internal const float HeatDecayTime = 27f;
         private const float ArrestTime = 1.25f;
         private const int PoliceKit = (1 << 0) | (1 << 3);
@@ -41,6 +42,7 @@ namespace CostaLivre
             public Vector3 pos;
             public float yaw;
             public bool police;
+            public int squad;
             public bool crouched;
             public bool standing = true;
             public bool playing;
@@ -172,6 +174,7 @@ namespace CostaLivre
             public int[] crewSlots;
             public Dispatch dispatch;
             public CityOpportunity opportunity;
+            public CargoEventView cargoEvent;
             public Vector3 direction;
             public int[] scenery;
             public CostaTraffic.Car[] traffic;
@@ -206,6 +209,7 @@ namespace CostaLivre
             public int[] crewSlots;
             public Dispatch dispatch;
             public CityOpportunity opportunity;
+            public CargoEventView cargoEvent;
             public int[] scenery;
             public CostaTraffic.Car[] traffic;
             public CostaTraffic.CityEvent cityEvent;
@@ -830,6 +834,8 @@ namespace CostaLivre
                 }
                 if (frame != null && frame.protocol == Protocol && frame.type == "side_job_notice")
                 {
+                    if ((CostaSideJobs.Notice)frame.index == CostaSideJobs.Notice.Paid)
+                        noticeEvents.Enqueue(SideJobPaidNotice);
                     Notice = CostaSideJobs.FormatNotice((CostaSideJobs.Notice)frame.index, frame.amount, frame.notice);
                     noticeUntil = now + 4.2f;
                     continue;
@@ -870,6 +876,7 @@ namespace CostaLivre
                 Alarms = frame.alarms;
                 PoliceDispatch = frame.dispatch?.active == true ? frame.dispatch : null;
                 Opportunity = frame.opportunity?.active == true ? frame.opportunity : null;
+                CargoEvent = frame.cargoEvent;
                 Evidence = frame.evidence;
                 CrewTask = frame.crew?.role > 0 ? frame.crew : null;
                 availableCrewSlots = frame.crewSlots;
@@ -1297,6 +1304,7 @@ namespace CostaLivre
                 traffic.Simulate(delta, hour, chase, elapsed);
                 traffic.UpdateSignals(hour);
             }
+            TickCargoEvent(now);
             if (now < nextSnapshot)
                 return;
             nextSnapshot = now + Interval;
@@ -1351,6 +1359,7 @@ namespace CostaLivre
             world.interiors = interiors?.States;
             world.dispatch = dispatch;
             world.opportunity = opportunity;
+            world.cargoEvent = hostCargo;
             world.scenery = scenery?.Capture();
             world.traffic = traffic?.Cars;
             world.cityEvent = traffic?.Incident;
@@ -1452,6 +1461,11 @@ namespace CostaLivre
             }
             if (HostUsesChaosRounds && msg.type is not ("chat" or "outfit"))
                 return;
+            if (msg.type == "squad")
+            {
+                ChangeSquad(peer, msg.index);
+                return;
+            }
             if (msg.type == "side_job_cancel")
             {
                 peer.SideJob?.Cancel();
@@ -1572,7 +1586,7 @@ namespace CostaLivre
                 case "sell":
                     if (!avatar.police && avatar.vehicle < 0 && AtVendor(avatar.pos))
                     {
-                        int amount = peer.Bag.PriceOfSale(msg.index);
+                        int amount = RobberySquadPay(peer, peer.Bag.PriceOfSale(msg.index));
                         if (Reward(peer,amount))
                         {
                             peer.Bag.Sell(msg.index);
@@ -2015,6 +2029,8 @@ namespace CostaLivre
                     car.nitroCharge = CostaVehicle.StepNitro(car.nitroCharge, boosting, elapsed);
                 car.nitroActive = boosting;
                 car.chaosBraking = pose.braking;
+                if (moving)
+                    scenery?.BreakGlassAtBumper(acceptedPoint, pose.yaw, acceptedSpeed, rules.BodyLength);
                 avatar.running = avatar.standing = false;
             }
 
@@ -2283,7 +2299,8 @@ namespace CostaLivre
                 }
                 if (scenery != null && cover.collider != null)
                 {
-                    bool broken = scenery.Hit(cover.collider, damage);
+                    int force = scenery.Resolve(cover.collider) == CostaWorldDamage.Surface.Glass ? int.MaxValue : damage;
+                    bool broken = scenery.Hit(cover.collider, force);
                     if (!sentSurface || broken)
                     {
                         BroadcastImpact(cover, broken);
@@ -2292,6 +2309,8 @@ namespace CostaLivre
                 }
                 return;
             }
+            if (SquadMates(shooter, victim))
+                return;
             int absorbed = Mathf.Min(victim.Pose.armor, (damage + 1) / 2);
             victim.Pose.armor -= absorbed;
             victim.Pose.health -= damage - absorbed;
@@ -2500,6 +2519,8 @@ namespace CostaLivre
         {
             ReleaseVehicle(peer);
             peer.Pose.police = police;
+            if (police)
+                peer.Pose.squad = 0;
             if (police && peer.NextPayroll == 0) peer.NextPayroll = Time.realtimeSinceStartup+300;
             peer.Pose.seat = peer.Pose.lift = -1;
             peer.DispatchSince = -1;
@@ -2660,6 +2681,7 @@ namespace CostaLivre
                 case 39: return L("Campaign checkpoint saved.","Progresso da campanha salvo.");
                 case 42: return L("Beach football invite is unavailable.", "Convite para o futebol indisponível.");
                 case 43: return L("Wardrobe update was declined.", "A alteração no guarda-roupa foi recusada.");
+                case CargoDeliveredNotice: return L("Valuable cargo delivered. Reward paid.", "Carga valiosa entregue. Recompensa recebida.");
                 case VehiclePurchasedNotice: return L("Vehicle sent to your garage.", "Veículo entregue na sua garagem.");
                 default: return CostaInteriors.Notice(code);
             }
@@ -2781,6 +2803,7 @@ namespace CostaLivre
 
         public void Dispose()
         {
+            ResetCargoEvent();
             PasswordRejected = false;
             mpsCancellation?.Cancel();
             mpsCancellation?.Dispose();

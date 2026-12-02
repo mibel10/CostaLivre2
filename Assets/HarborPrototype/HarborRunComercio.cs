@@ -88,7 +88,8 @@ namespace CostaLivre
             int acao = -1;
             if (nivel == 0)
             {
-                GUI.enabled = enabled && (local == 0 || CostaComercio.Nivel(conta, local - 1) >= 2 && conta.clientes >= local * 5);
+                GUI.enabled = enabled && CurrentCash >= CostaComercio.Precos[local] &&
+                    (local == 0 || CostaComercio.Nivel(conta, local - 1) >= 2 && conta.clientes >= local * 5);
                 if (CostaUi.Button(new Rect(22, 143, 290, 42), L($"Open for ${CostaComercio.Precos[local]}", $"Abrir por ${CostaComercio.Precos[local]}"), serviceButton))
                     acao = 0;
                 if (local > 0)
@@ -96,7 +97,7 @@ namespace CostaLivre
             }
             else
             {
-                GUI.enabled = enabled && nivel < 3;
+                GUI.enabled = enabled && nivel < 3 && CurrentCash >= CostaComercio.Custo(conta, local);
                 if (CostaUi.Button(new Rect(22, 143, 270, 42), L($"Upgrade ${CostaComercio.Custo(conta, local)}", $"Melhorar ${CostaComercio.Custo(conta, local)}"), serviceButton))
                     acao = 1;
                 GUI.enabled = enabled && agora >= conta.proximoAtendimento;

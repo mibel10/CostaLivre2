@@ -48,6 +48,8 @@ namespace CostaLivre
         {
             if (!session.Online)
                 return null;
+            if (ObjetivoEntregaOrla() is Vector3 entrega)
+                return entrega;
             var golpe = session.GolpeAtual;
             if (golpe?.participante == true && !golpe.pausa && !golpe.concluido)
                 return golpe.temAlternativa && (from - golpe.alternativa).sqrMagnitude < (from - golpe.ponto).sqrMagnitude
@@ -109,6 +111,7 @@ namespace CostaLivre
 
         private void ApresentarAtividadesDaSala()
         {
+            ApresentarEntregaOrla();
             var projeto = session.Online ? session.ProjetoAtual : null;
             if (projeto != null && palcoDaFesta == null)
                 MontarFestaDaOrla();

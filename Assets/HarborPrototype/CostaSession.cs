@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        private const int Protocol = 26;
+        internal const int Protocol = 27;
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = 6;
@@ -197,6 +197,7 @@ namespace CostaLivre
             public ChaosView chaos;
             public CostaSideJobs.View sideJob;
             public GolpeVista golpe;
+            public EntregaOrlaVista entregaOrla;
             public bool caixaFesta;
         }
 
@@ -255,6 +256,7 @@ namespace CostaLivre
             public ParkourRaceView parkourRace;
             public CostaSideJobs.View sideJob;
             public GolpeVista golpe;
+            public EntregaOrlaVista entregaOrla;
             public bool caixaFesta;
             public int[] loaded = new int[HarborArsenal.WeaponNames.Length];
             public bool[] reloading = new bool[HarborArsenal.WeaponNames.Length];
@@ -844,6 +846,12 @@ namespace CostaLivre
             {
                 TrackNetwork(text,now);
                 Frame frame = Parse(text);
+                if (Local == null && frame?.type == "challenge" && frame.protocol != Protocol)
+                {
+                    Dispose();
+                    status = L("Update the game to match the host's version.", "Use a mesma versão do jogo que o anfitrião.");
+                    return;
+                }
                 if (frame != null && frame.protocol == Protocol && frame.type == "full")
                 {
                     Dispose();
@@ -931,6 +939,7 @@ namespace CostaLivre
                 AtividadesDisponiveis = frame.atividadesDisponiveis;
                 ProjetoAtual = frame.projeto;
                 GolpeAtual = frame.golpe;
+                EntregaNaOrla = frame.entregaOrla is { id: > 0 } ? frame.entregaOrla : null;
                 LevandoCaixa = frame.caixaFesta;
                 Evidence = frame.evidence;
                 CrewTask = frame.crew?.role > 0 ? frame.crew : null;
@@ -1151,6 +1160,7 @@ namespace CostaLivre
                     LeaveChaosRound(peer, now);
                     if (peer.Ready)
                         WithdrawParkourRace(peer);
+                    LargarEntregaOrla(peer);
                     ReleaseVehicle(peer);
                     if (interiors != null && peer.Ready && peer.Pose.lift >= 0)
                         peer.Pose.pos = interiors.Landing(peer.Pose.lift,peer.Pose.pos);
@@ -1368,6 +1378,7 @@ namespace CostaLivre
             {
                 AtualizarGolpes(now);
                 AtualizarProjeto(now);
+                AtualizarEntregaOrla(now);
             }
             if (now < nextSnapshot)
                 return;
@@ -1473,6 +1484,7 @@ namespace CostaLivre
                 WriteParkourRace(peer, snapshot, now);
                 snapshot.sideJob = peer.SideJob?.Current;
                 snapshot.golpe = VistaGolpe(peer, now);
+                snapshot.entregaOrla = VistaEntregaOrla(peer, now);
                 snapshot.caixaFesta = peer.CaixaFesta;
                 for (int i = 0; i < snapshot.loaded.Length; i++)
                 {
@@ -1658,6 +1670,9 @@ namespace CostaLivre
                     break;
                 case "projeto_usar":
                     InteragirProjeto(peer, now);
+                    break;
+                case "entrega_orla":
+                    InteragirEntregaOrla(peer, msg, now);
                     break;
                 case "loot":
                     StartRobbery(peer, msg.index, now);
@@ -2782,6 +2797,8 @@ namespace CostaLivre
                 case SurvivedSiegeNotice: return L("Siege survived.", "Cerco sobrevivido.");
                 case GolpeEquipeInsuficiente: return L("Heists need 2–4 squad members on a supported version.", "Golpes exigem 2–4 pessoas no esquadrão com suporte a golpes.");
                 case FestaConcluida: return L("The waterfront festival is open!", "A festa da orla está aberta!");
+                case EntregaOrlaPaga: return L("Delivery complete. Both players were paid.", "Entrega concluída. A dupla recebeu a recompensa.");
+                case EntregaOrlaPagamentoPendente: return L("Payment unavailable. Try delivering again.", "Pagamento indisponível. Tente entregar de novo.");
                 case CargoDeliveredNotice: return L("Valuable cargo delivered. Reward paid.", "Carga valiosa entregue. Recompensa recebida.");
                 case VehiclePurchasedNotice: return L("Vehicle sent to your garage.", "Veículo entregue na sua garagem.");
                 default: return CostaInteriors.Notice(code);
@@ -2906,6 +2923,7 @@ namespace CostaLivre
         {
             ResetCargoEvent();
             LimparAtividadesDaSala();
+            LimparEntregaOrla();
             destinoRetomada = null;
             suspendeuConectado = retomandoConexao = false;
             janelaRetomada = 0f;

@@ -242,7 +242,8 @@ namespace CostaLivre
                         continue;
                     string text = Encoding.UTF8.GetString(result.Buffer);
                     LanBeacon beacon = JsonUtility.FromJson<LanBeacon>(text);
-                    if (beacon == null || beacon.magic != Magic || beacon.port is < 1 or > 65535)
+                    if (beacon == null || beacon.magic != Magic || beacon.protocol != CostaSession.Protocol ||
+                        beacon.port is < 1 or > 65535)
                         continue;
                     string ip = result.RemoteEndPoint.Address.ToString();
                     string key = $"lan:{ip}:{beacon.port}";

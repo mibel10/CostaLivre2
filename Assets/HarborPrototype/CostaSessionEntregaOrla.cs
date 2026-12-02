@@ -1,0 +1,152 @@
+using System;
+using UnityEngine;
+using Fase = CostaLivre.CostaEntregaOrla.Fase;
+using Acao = CostaLivre.CostaEntregaOrla.Acao;
+
+namespace CostaLivre
+{
+    internal sealed partial class CostaSession
+    {
+        [Serializable]
+        internal sealed class EntregaOrlaVista
+        {
+            public int id, inscritos, portador, pontoSeguro, segundos;
+            public Fase fase;
+            public bool participante;
+        }
+
+        private sealed class EntregaOrla
+        {
+            internal int Id, Inscritos, PontoSeguro;
+            internal Fase Fase;
+            internal float Ate, ProximaTentativa;
+            internal Peer Portador;
+            internal readonly string[] Chaves = new string[2];
+            internal readonly CostaLedger.Account[] Contas = new CostaLedger.Account[2];
+
+            internal bool Participa(Peer peer) =>
+                !string.IsNullOrEmpty(peer.ResumeKey) && Array.IndexOf(Chaves, peer.ResumeKey) >= 0;
+        }
+
+        private const int EntregaOrlaPaga = 54, EntregaOrlaPagamentoPendente = 55;
+        private const int PremioEntregaOrla = 600;
+        private const float EsperaEntregaOrla = 60f, DuracaoEntregaOrla = 240f, IntervaloEntregaOrla = 25f;
+        private EntregaOrla entregaOrlaHost;
+        private int proximaEntregaOrla;
+        internal EntregaOrlaVista EntregaNaOrla { get; private set; }
+
+        internal void UsarEntregaOrla(Acao acao)
+        {
+            if (EntregaNaOrla is { id: > 0 } entrega)
+                Send(new Frame { type = "entrega_orla", index = entrega.id, amount = (int)acao });
+        }
+
+        private void AtualizarEntregaOrla(float agora)
+        {
+            if (entregaOrlaHost == null)
+            {
+                if (peers.Exists(peer => peer.Ready))
+                    entregaOrlaHost = new EntregaOrla { Id = ++proximaEntregaOrla, Ate = float.PositiveInfinity };
+                return;
+            }
+            var entrega = entregaOrlaHost;
+            if (agora >= entrega.Ate || entrega.Fase == Fase.Convite && entrega.Inscritos > 0 &&
+                !peers.Exists(peer => peer.Ready && !peer.Wire.Closed && entrega.Participa(peer)))
+            {
+                entregaOrlaHost = null;
+                return;
+            }
+            Peer portador = entrega.Portador;
+            if (portador == null)
+                return;
+            if (!CanCarryCargo(portador, agora) || portador.Football != null || portador.Wire.Closed)
+            {
+                entrega.Portador = null;
+                return;
+            }
+            if (!AtividadeAPe(portador, agora) || !Supported(portador.Pose.pos))
+                return;
+            for (int i = 0; i < CostaEntregaOrla.PontosSeguros.Length; i++)
+                if (CostaEntregaOrla.Perto(portador.Pose.pos, CostaEntregaOrla.PontosSeguros[i], 1.25f))
+                {
+                    entrega.PontoSeguro = i;
+                    break;
+                }
+        }
+
+        private void LargarEntregaOrla(Peer peer)
+        {
+            if (entregaOrlaHost?.Portador == peer)
+                entregaOrlaHost.Portador = null;
+        }
+
+        private void InteragirEntregaOrla(Peer peer, Frame pedido, float agora)
+        {
+            var entrega = entregaOrlaHost;
+            if (peer.Account == null || string.IsNullOrEmpty(peer.ResumeKey) ||
+                entrega == null || entrega.Id != pedido.index || agora >= entrega.Ate ||
+                !AtividadeAPe(peer, agora) || !Supported(peer.Pose.pos))
+                return;
+
+            Vector3 pos = peer.Pose.pos;
+            switch ((Acao)pedido.amount)
+            {
+                case Acao.Aceitar when entrega.Fase == Fase.Convite && !entrega.Participa(peer) &&
+                    CostaEntregaOrla.Perto(pos, CostaEntregaOrla.Coleta):
+                    entrega.Chaves[entrega.Inscritos] = peer.ResumeKey;
+                    entrega.Contas[entrega.Inscritos++] = peer.Account;
+                    entrega.Ate = agora + EsperaEntregaOrla;
+                    if (entrega.Inscritos == entrega.Chaves.Length)
+                    {
+                        entrega.Fase = Fase.Coleta;
+                        entrega.Ate = agora + DuracaoEntregaOrla;
+                    }
+                    break;
+                case Acao.Recolher when (entrega.Fase is Fase.Coleta or Fase.Transporte) &&
+                    entrega.Portador == null && entrega.Participa(peer) &&
+                    CostaEntregaOrla.Perto(pos, CostaEntregaOrla.PontosSeguros[entrega.PontoSeguro]):
+                    entrega.Portador = peer;
+                    entrega.Fase = Fase.Transporte;
+                    break;
+                case Acao.Entregar when entrega.Fase == Fase.Transporte && entrega.Portador == peer &&
+                    agora >= entrega.ProximaTentativa && CostaEntregaOrla.Perto(pos, CostaEntregaOrla.Destino):
+                    if (ledger == null || !ledger.RewardGroup(entrega.Contas, PremioEntregaOrla))
+                    {
+                        entrega.ProximaTentativa = agora + 1.5f;
+                        SetNotice(peer, EntregaOrlaPagamentoPendente);
+                        break;
+                    }
+                    entrega.Fase = Fase.Concluida;
+                    entrega.Portador = null;
+                    entrega.Ate = agora + IntervaloEntregaOrla;
+                    foreach (Peer membro in peers)
+                        if (membro.Ready && entrega.Participa(membro))
+                            SetNotice(membro, EntregaOrlaPaga);
+                    break;
+            }
+        }
+
+        private EntregaOrlaVista VistaEntregaOrla(Peer peer, float agora)
+        {
+            var entrega = entregaOrlaHost;
+            if (entrega == null)
+                return null;
+            bool participa = entrega.Participa(peer);
+            if (!participa && entrega.Fase != Fase.Convite)
+                return null;
+            return new EntregaOrlaVista
+            {
+                id = entrega.Id, fase = entrega.Fase, inscritos = entrega.Inscritos, participante = participa,
+                portador = entrega.Portador?.Pose.id ?? 0, pontoSeguro = entrega.PontoSeguro,
+                segundos = float.IsPositiveInfinity(entrega.Ate) ? 0 : Mathf.Max(0, Mathf.CeilToInt(entrega.Ate - agora))
+            };
+        }
+
+        private void LimparEntregaOrla()
+        {
+            EntregaNaOrla = null;
+            entregaOrlaHost = null;
+            proximaEntregaOrla = 0;
+        }
+    }
+}

@@ -476,6 +476,7 @@ namespace CostaLivre
                 yield return Mathf.Lerp(0.14f, 0.69f, part);
             BuildFashionStands();
             CostaParkourCourses.Build(harbor, transform);
+            CostaEntregaOrla.MontarRota(harbor, transform);
 
             loadingPhase = L("Preparing vehicles and contracts", "Preparando veículos e missões");
             yield return 0.69f;
@@ -1908,6 +1909,8 @@ namespace CostaLivre
                 PositionCamera(false);
                 return;
             }
+            if (interaction && UsarEntregaOrla())
+                interaction = false;
             if (interaction && arsenal.KnifeEquipped)
             {
                 foreach (CostaNpcReactions npc in CostaNpcReactions.Active)
@@ -4183,8 +4186,9 @@ namespace CostaLivre
                 if (agenda.HasValue)
                 {
                     cityMap.EventPoint = agenda;
-                    cityMap.EventTitle = session.GolpeAtual?.participante == true
-                        ? CostaSession.NomeGolpe(session.GolpeAtual.id) : L("Waterfront festival", "Festa da orla");
+                    cityMap.EventTitle = ObjetivoEntregaOrla().HasValue ? CostaEntregaOrla.Nome :
+                        session.GolpeAtual?.participante == true ? CostaSession.NomeGolpe(session.GolpeAtual.id) :
+                        L("Waterfront festival", "Festa da orla");
                 }
                 else if (session != null && session.TryMapOpportunity(out Vector3 point, out string title))
                 {
@@ -4504,8 +4508,11 @@ namespace CostaLivre
             Vector3? missionLocation = parkourCheckpoint ?? minigames?.CurrentWaypoint ?? sideJobs?.Destination ?? MissionLocation();
             Vector3? destination = parkourCheckpoint ?? cityMap.Waypoint ?? missionLocation;
             string objective = "";
+            string entregaOrla = StatusEntregaOrla();
             string sala = StatusDaSala();
-            if (session.Online && session.GolpeAtual?.participante == true)
+            if (entregaOrla.Length > 0)
+                objective = entregaOrla;
+            else if (session.Online && session.GolpeAtual?.participante == true)
                 objective = sala;
             else if (session.Online && session.CargoEvent is { } cargoEvent)
                 objective = cargoEvent.carrier > 0
@@ -4622,6 +4629,9 @@ namespace CostaLivre
             string use = CostaTouch.Available ? L("Use", "Usar") : gamepad ? padBindings.Badge(3) : bindings.Name(3);
             if (PodeAbrirInicioDoPorto())
                 return L($"{use} Begin Dock Shift", $"{use} Iniciar Turno do Cais");
+            string entrega = PromptEntregaOrla(use, player.transform.position);
+            if (entrega.Length > 0)
+                return entrega;
             string promptDaSala = PromptDaSala(use, player.transform.position);
             if (promptDaSala.Length > 0)
                 return promptDaSala;

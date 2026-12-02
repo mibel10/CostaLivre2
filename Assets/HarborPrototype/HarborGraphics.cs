@@ -380,6 +380,15 @@ namespace CostaLivre
             weatherVignette.intensity.Override(.15f * strength);
         }
 
+        internal void AdaptarExposicao(float exposure)
+        {
+            if (weatherColor == null)
+                return;
+            float target = Extreme || Preset < 1 ? 0f : exposure;
+            float value = Mathf.MoveTowards(weatherColor.postExposure.value, target, Time.unscaledDeltaTime * .33f);
+            weatherColor.postExposure.Override(value);
+        }
+
         internal void UpdateFocus(bool closeShot, Vector3 subject, float? aperture = null)
         {
             bool enabled = closeShot && (Preset >= 3 || aperture.HasValue) && !Application.isMobilePlatform &&

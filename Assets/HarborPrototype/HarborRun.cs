@@ -1550,7 +1550,10 @@ namespace CostaLivre
             atmosphere.TickThunder(hour, weather, effects, haptics);
             menu.SetWorldHour(hour, weather);
             atmosphere.Apply(hour, weather, followCamera, menu.GraphicsPreset, harbor, menu.MobileParticleTier);
-            harbor.SetWaterDaylight(hour ?? HarborDaylight.StartHour);
+            harbor.SetWaterDaylight(hour ?? HarborDaylight.StartHour, weather.Rain, menu.GraphicsPreset);
+            float exposure = city?.VenueLighting.Update(followCamera.transform.position,
+                player != null ? player.transform.position : followCamera.transform.position, menu.GraphicsPreset) ?? 0f;
+            menu.AdaptarExposicao(inMenu ? 0f : exposure);
             float night = hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0;
             cityNight = night;
             Vector3 viewerPos = followCamera.transform.position;

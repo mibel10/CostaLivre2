@@ -966,11 +966,13 @@ namespace CostaLivre
                 ApplyAsphalt(road.Color, road.Material);
         }
 
-        internal void SetWaterDaylight(float hour)
+        internal void SetWaterDaylight(float hour, float rain, int preset)
         {
             if (water == null)
                 return;
             float light = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-0.25f, 0.40f, HarborDaylight.SolarHeight(hour)));
+            float tide = Mathf.Sin(hour * (Mathf.PI / 6.2f)) * .19f + rain * .08f;
+            water.SetVector("_Coast", new Vector4(tide, rain, preset > 1 ? 1f : 0f, 0f));
             if (Mathf.Abs(waterDaylight - light) < 0.005f)
                 return;
             waterDaylight = light;

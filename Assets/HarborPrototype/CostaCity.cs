@@ -140,6 +140,7 @@ namespace CostaLivre
             "CAFÉ BAHIA", "SORVETERIA", "MODA PRAIA", "MERCADINHO",
             "BRISA LOUNGE", "TROPICAL CLUB", "GALERIA LUZ", "CHURRASCARIA"
         };
+        internal readonly CostaVenueLighting VenueLighting = new();
         private readonly HarborBlockout art;
         private readonly Transform root;
         private Transform wheel;
@@ -440,6 +441,14 @@ namespace CostaLivre
             {
                 case 0:
                     Venue("MERCADO DO CAIS", new Vector3(-69, 0, z + 9), 23, 16, 8, new Color(0.90f, 0.77f, 0.50f), district.Accent);
+                    var mercado = new Bounds(new Vector3(-69f, 1.65f, z + 15f), new Vector3(22f, 3.3f, 15.4f));
+                    VenueLighting.Add(root, mercado, new Color(1f, .79f, .54f), new Color(.48f, .77f, 1f), 4.2f);
+                    for (int fixture = -1; fixture <= 1; fixture++)
+                    {
+                        Vector3 pos = mercado.center + new Vector3(fixture * 5f, 1.54f, 0f);
+                        art.NeonTrim(pos, new Vector3(3.2f, .05f, .19f), new Color(1f, .84f, .62f));
+                        art.Wear(0, new Vector3(pos.x, .045f, pos.z), new Vector2(4.3f, 2.2f), Quaternion.Euler(90f, 0f, 0f));
+                    }
                     art.Mural(1, new Vector3(-69f, 2.3f, z + 16.95f), new Vector2(5.4f, 2.5f), 180f);
                     for (int i = 0; i < 3; i++)
                     {
@@ -596,15 +605,15 @@ namespace CostaLivre
             for (int t = 0; t < 3; t++)
                 art.Box("Tire stack", c + new Vector3(-7.0f, 0.25f + t * 0.38f, 2.4f), new Vector3(0.85f, 0.36f, 0.85f),
                     new Color(0.14f, 0.15f, 0.17f), true);
-            // Warm interior ceiling light
-            GameObject lampObj = new("Workshop light");
-            lampObj.transform.SetParent(root, false);
-            lampObj.transform.position = c + new Vector3(-2.5f, 4.2f, 0f);
-            Light light = lampObj.AddComponent<Light>();
-            light.type = LightType.Point;
-            light.color = new Color(1f, 0.90f, 0.72f);
-            light.range = 14f;
-            light.intensity = 5.5f;
+            var oficina = new Bounds(c + new Vector3(-2.5f, 2.2f, 0f), new Vector3(11.3f, 4.4f, 8.5f));
+            VenueLighting.Add(root, oficina, new Color(.69f, .86f, 1f), new Color(1f, .71f, .45f), 5.2f);
+            for (int lado = -1; lado <= 1; lado += 2)
+            {
+                art.NeonTrim(c + new Vector3(-2.5f, 4.4f, lado * 2.7f), new Vector3(6f, .08f, .15f),
+                    new Color(.66f, .86f, 1f));
+                art.Wear(0, c + new Vector3(-2.8f, .067f, lado * 1.9f), new Vector2(2f, 1.65f),
+                    Quaternion.Euler(90f, 0f, 0f));
+            }
         }
 
         private void Barrier(Vector3 position, Vector3 size)

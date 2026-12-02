@@ -6,6 +6,7 @@ Shader "CostaLivre/CoastalWater"
         _Shallow ("Shallow turquoise", Color) = (0.08, 0.64, 0.67, 1)
         _Sky ("Sky reflection", Color) = (0.30, 0.71, 0.86, 1)
         _Daylight ("Daylight", Range(0, 1)) = 1
+        _Coast ("Maré, chuva e detalhe", Vector) = (0, 0, 1, 0)
     }
 
     SubShader
@@ -28,6 +29,7 @@ Shader "CostaLivre/CoastalWater"
                 half4 _Shallow;
                 half4 _Sky;
                 half _Daylight;
+                float4 _Coast;
             CBUFFER_END
 
             struct Attributes
@@ -47,11 +49,12 @@ Shader "CostaLivre/CoastalWater"
             Varyings Vertex(Attributes input)
             {
                 Varyings output;
-                VertexPositionInputs position = GetVertexPositionInputs(input.positionOS.xyz);
-                output.positionCS = position.positionCS;
-                output.positionWS = position.positionWS;
+                float3 world = TransformObjectToWorld(input.positionOS.xyz);
+                world.y += _Coast.x;
+                output.positionCS = TransformWorldToHClip(world);
+                output.positionWS = world;
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
-                output.fog = ComputeFogFactor(position.positionCS.z);
+                output.fog = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
 
@@ -64,17 +67,27 @@ Shader "CostaLivre/CoastalWater"
                 float2 slope = float2(0.049, 0.031) * cos(dot(waterPosition, float2(1.1, 0.7)) - time * 1.18);
                 slope += float2(-0.035, 0.059) * cos(dot(waterPosition, float2(-0.8, 1.35)) + time * 1.52);
                 slope += distanceFade * float2(0.064, -0.028) * cos(dot(waterPosition, float2(4.8, -2.1)) + time * 2.45);
+                slope *= lerp(0.8, 2.45, _Coast.y);
                 float3 normal = normalize(input.normalWS + float3(slope.x, 0, slope.y));
                 half fresnel = 0.04h + 0.87h * pow(1.0h - saturate(dot(normal, view)), 4.0h);
                 Light sun = GetMainLight();
                 half alignment = saturate(dot(reflect(-view, normal), sun.direction));
                 half sparkle = 0.32h * pow(alignment, 32.0h) + 0.52h * pow(alignment, 110.0h);
                 half tint = 0.92h + 0.10h * sin(dot(waterPosition, float2(0.44, -0.23)) + time * 0.35);
-                half shallow = 1.0h - smoothstep(23.5h, 46.0h, (half)waterPosition.x);
+                float costa = waterPosition.y < 62.0 ? 25.0 : 78.0;
+                float d = waterPosition.x - costa - _Coast.x * 4.0;
+                float quebra = sin(waterPosition.y * 0.7 + time * 2.0) * (0.35 + _Coast.y);
+                half shallow = 1.0h - smoothstep(0.0, 17.0, d);
                 half3 waterBase = lerp(_Deep.rgb, _Shallow.rgb, shallow * 0.85h) * tint;
-                half shoreFoam = (1.0h - smoothstep(24.2h, 26.8h, (half)waterPosition.x))
-                    * smoothstep(0.25h, 0.85h, (half)(0.5 + 0.5 * sin(waterPosition.y * 1.4 + time * 1.9 + slope.x * 8.0)));
-                half3 color = lerp(waterBase, _Sky.rgb, fresnel * 0.82h) + sun.color * sparkle + half3(0.86h, 0.94h, 0.95h) * (shoreFoam * 0.24h);
+                half espuma = (1.0h - smoothstep(0.12, 1.7 + _Coast.y * 3.5, abs(d - quebra)))
+                    * smoothstep(0.24, 0.85, sin(waterPosition.y * 1.9 + time * 2.8 + d * 1.53) * 0.5 + 0.5);
+                if (_Coast.z > 0.0)
+                {
+                    float vagas = sin(d * 2.8 - time * (1.3 + _Coast.y * 1.8) + waterPosition.y * 0.42);
+                    espuma += smoothstep(0.81, 0.99, vagas) * exp(-abs(d) * 0.19) * _Coast.y * 0.55h;
+                }
+                half3 color = lerp(waterBase, _Sky.rgb, fresnel * 0.82h) + sun.color * sparkle
+                    + half3(0.86h, 0.94h, 0.95h) * (espuma * (0.29h + _Coast.y * 0.46h));
                 color *= lerp(half3(0.14h, 0.24h, 0.42h), half3(1, 1, 1), _Daylight);
                 return half4(MixFog(color, input.fog), 1.0h);
             }

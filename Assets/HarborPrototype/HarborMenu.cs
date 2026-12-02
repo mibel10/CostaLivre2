@@ -87,6 +87,7 @@ namespace CostaLivre
         internal int MobileParticleTier => graphics.MobileParticleTier;
         internal void UpdateAdaptiveResolution(bool inGameplay) => graphics.UpdateAdaptiveResolution(inGameplay);
         internal void FlushGraphics() => graphics.Flush();
+        internal void AdaptarExposicao(float exposure) => graphics.AdaptarExposicao(exposure);
         internal void SetWorldHour(float? hour, HarborWeather.Conditions weather) => graphics.SetWorldHour(hour, weather);
         internal void UpdateFocus(bool closeShot, Vector3 subject, float? aperture = null) =>
             graphics.UpdateFocus(closeShot, subject, aperture);

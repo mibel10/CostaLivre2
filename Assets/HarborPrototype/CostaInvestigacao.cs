@@ -13,6 +13,15 @@ namespace CostaLivre
         [Serializable]
         internal struct Caderno { public int caso, etapa, escolhas; }
 
+        internal static Caderno Validar(Caderno caderno)
+        {
+            if (caderno.caso is < 0 or > 2 || caderno.etapa is < 0 or > 3 ||
+                (caderno.caso == 2 && caderno.etapa != 0))
+                return default;
+            caderno.escolhas &= 0b1111;
+            return caderno;
+        }
+
         [Serializable]
         internal struct Noticia { public int tipo; public string nome; public long momento; }
 

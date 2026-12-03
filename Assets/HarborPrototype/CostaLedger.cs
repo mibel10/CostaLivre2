@@ -92,6 +92,7 @@ namespace CostaLivre
                     return false;
                 var keys = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
                 foreach (Account a in result.accounts)
+                {
                     if (a == null || string.IsNullOrEmpty(a.key) || a.cash is < 0 or > Limit
                         || a.personal is < 0 or > Limit || a.business is < 0 or > Limit
                         || a.mods?.Length != 16 || a.history == null || a.history.Length > 12 || a.serial < 0 || !keys.Add(a.key)
@@ -101,6 +102,8 @@ namespace CostaLivre
                             || entry.utc < 0 || entry.utc > 253402300799L || !Enum.IsDefined(typeof(Operation), entry.operation))
                         || a.soloMigrated && (a.soloBag == null || (a.soloBag.Length != CostaBag.Catalog.Length && a.soloBag.Length != CostaBag.LegacyCatalogSize)))
                         return false;
+                    a.investigacao = CostaInvestigacao.Validar(a.investigacao);
+                }
                 return true;
             }
             catch (Exception)

@@ -7,7 +7,7 @@ namespace CostaLivre
     {
         private HarborCharacter[] testemunhasDaOrla;
         private CostaInvestigacao.Caderno CadernoAtual => session.Online ? session.CadernoRecebido : jobs.Account.investigacao;
-        private Vector3? AlvoInvestigacao => CadernoAtual is { caso: < 2, etapa: > 0 } c ? CostaInvestigacao.Alvo(c) : null;
+        private Vector3? AlvoInvestigacao => CadernoAtual is { caso: >= 0 and < 2, etapa: > 0 and <= 3 } c ? CostaInvestigacao.Alvo(c) : null;
 
         private bool PertoDaInvestigacao() => car == null && !session.UsesChaosRounds &&
             (CostaSede.Perto(player.transform.position, CostaInvestigacao.Arquivo) ||

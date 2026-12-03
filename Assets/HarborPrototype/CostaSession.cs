@@ -1000,7 +1000,7 @@ namespace CostaLivre
                 ClubeDaSessao = frame.clube;
                 EstiloCasa = Mathf.Clamp(frame.estiloCasa, 0, 3);
                 ComercioRecebido = frame.comercio;
-                CadernoRecebido = frame.investigacao;
+                CadernoRecebido = CostaInvestigacao.Validar(frame.investigacao);
                 NoticiasRecebidas = frame.noticias;
                 BandaRecebida = CostaBanda.Valida(frame.banda) && Finite(frame.banda.tempo) ? frame.banda : null;
                 EstiloGaragem = Mathf.Clamp(frame.estiloGaragem, 0, 3);

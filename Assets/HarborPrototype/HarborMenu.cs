@@ -674,20 +674,20 @@ namespace CostaLivre
             GUI.enabled = old;
             float coluna = x + 353;
             GUI.enabled = old && !padBindings.Waiting;
-            AjusteControle(coluna, y + 66, L("Steering deadzone", "Zona morta da direção"), "CostaDirecaoZona", ref direcaoZona, .03f, .35f);
-            AjusteControle(coluna, y + 106, L("Steering sensitivity", "Sensibilidade da direção"), "CostaDirecaoGanho", ref direcaoGanho, .45f, 1.8f);
-            AjusteControle(coluna, y + 146, L("Camera deadzone", "Zona morta da câmera"), "CostaCameraZona", ref cameraZona, .03f, .35f);
-            AjusteControle(coluna, y + 186, L("Horizontal look", "Câmera horizontal"), "CostaCameraHorizontal", ref cameraHorizontal, .35f, 2.1f);
-            AjusteControle(coluna, y + 226, L("Vertical look", "Câmera vertical"), "CostaCameraVertical", ref cameraVertical, .35f, 2.1f);
-            AjusteControle(x, y + 253, L("Aim assist · 0 = off", "Assistência de mira · 0 = desligada"),
+            AjusteControle(coluna, y + 65, L("Steering deadzone", "Zona morta da direção"), "CostaDirecaoZona", ref direcaoZona, .03f, .35f);
+            AjusteControle(coluna, y + 99, L("Steering sensitivity", "Sensibilidade da direção"), "CostaDirecaoGanho", ref direcaoGanho, .45f, 1.8f);
+            AjusteControle(coluna, y + 133, L("Camera deadzone", "Zona morta da câmera"), "CostaCameraZona", ref cameraZona, .03f, .35f);
+            AjusteControle(coluna, y + 167, L("Horizontal look", "Câmera horizontal"), "CostaCameraHorizontal", ref cameraHorizontal, .35f, 2.1f);
+            AjusteControle(coluna, y + 201, L("Vertical look", "Câmera vertical"), "CostaCameraVertical", ref cameraVertical, .35f, 2.1f);
+            AjusteControle(x, y + 231, L("Aim assist · 0 = off", "Assistência de mira · 0 = desligada"),
                 "CostaAssistenciaMira", ref assistenciaMira, 0f, 1f);
-            AjusteControle(coluna, y + 266, L("Camera sway", "Balanço da câmera"), "CostaBalancoCamera", ref balancoCamera, 0f, 1f);
-            if (MenuButton(new Rect(x, y + 307, 164, 27), L("Grip vibration", "Vibração de aderência"), VibracaoAderencia))
+            AjusteControle(coluna, y + 235, L("Camera sway", "Balanço da câmera"), "CostaBalancoCamera", ref balancoCamera, 0f, 1f);
+            if (MenuButton(new Rect(x, y + 273, 164, 27), L("Grip vibration", "Vibração de aderência"), VibracaoAderencia))
             {
                 VibracaoAderencia = !VibracaoAderencia;
                 PlayerPrefs.SetInt("CostaVibracaoAderencia", VibracaoAderencia ? 1 : 0);
             }
-            if (MenuButton(new Rect(x + 172, y + 307, 164, 27), L("Collision vibration", "Vibração de impacto"), VibracaoColisao))
+            if (MenuButton(new Rect(x + 172, y + 273, 164, 27), L("Collision vibration", "Vibração de impacto"), VibracaoColisao))
             {
                 VibracaoColisao = !VibracaoColisao;
                 PlayerPrefs.SetInt("CostaVibracaoColisao", VibracaoColisao ? 1 : 0);

@@ -287,7 +287,7 @@ namespace CostaLivre
                     case Operation.Reward: cash += amount; break;
                     case Operation.Payroll: personal += amount; break;
                     case Operation.Workshop:
-                        if (vehicle < 0 || vehicle >= account.mods.Length || build < 0)
+                        if (vehicle < 0 || vehicle >= account.mods.Length || !CostaBuildTuning.Valid(build))
                             return false;
                         if (fromBank) personal -= amount; else cash -= amount;
                         break;

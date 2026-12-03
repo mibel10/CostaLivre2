@@ -92,6 +92,34 @@ namespace CostaLivre
                 Directory.CreateDirectory(ledgerFile + ".1.new");
                 Require(!backup.Apply(recovered, CostaLedger.Operation.Reward, 123) && recovered.cash == account.cash &&
                     new CostaLedger(ledgerFile).Get("test").cash == account.cash, "failed write preserves the last valid balance");
+
+                string progressoPath = Path.Combine(diretorio, "progresso.json");
+                File.Copy(ledgerFile, progressoPath);
+                var progresso = new CostaLedger(progressoPath);
+                var jogador = progresso.Get("test");
+                const int veiculo = 4;
+                long preparacao = CostaBuildTuning.Change(0, CostaBuildTuning.Part.Nitro, 1);
+                var inicio = new CostaCheckpoint { node = "m1_mare_baixa", health = 81, position = cais, stamina = 3, atObjective = true };
+                Require(progresso.BuyVehicle(jogador, veiculo, 900) &&
+                    progresso.Apply(jogador, CostaLedger.Operation.Workshop, 200, vehicle: veiculo, build: preparacao) &&
+                    !progresso.Apply(jogador, CostaLedger.Operation.Workshop, 200, vehicle: veiculo, build: long.MaxValue) &&
+                    jogador.cash == 3400 &&
+                    progresso.SalvarUltimoFrete(jogador, 1) &&
+                    campaign.TryAdvance(progresso, jogador, 0, "m1_mare_baixa", 1, cais, false, null, snapshot: inicio),
+                    "compra, preparação válida, frete e missão gravados no mesmo livro");
+                int saldo = jogador.cash;
+                Require(progresso.IniciarAutosave(jogador, livre), "autosave junto ao progresso");
+                progresso.FinishBank(wait: true);
+                var salvo = new CostaLedger(progressoPath).Get("test");
+                Require(ProgressoCompleto(salvo) && salvo.retomadaLivre?.position == cais, "progresso completo após recarregar");
+                File.WriteAllText(progressoPath + ".0", "incompleto");
+                var restaurado = new CostaLedger(progressoPath).Get("test");
+                Require(ProgressoCompleto(restaurado) && restaurado.retomadaLivre == null, "progresso completo recuperado do slot anterior");
+
+                bool ProgressoCompleto(CostaLedger.Account conta) =>
+                    conta.cash == saldo && conta.ownedVehicles == (1 << veiculo) && conta.activeGarageVehicle == veiculo &&
+                    conta.mods[veiculo] == preparacao && conta.ultimoFrete == 1 && conta.campaign?.node == "m2_divida_sangue" &&
+                    conta.checkpoint?.node == conta.campaign.node;
             }
             finally
             {

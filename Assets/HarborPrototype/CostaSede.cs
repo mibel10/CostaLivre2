@@ -66,6 +66,10 @@ namespace CostaLivre
             var fonte = new GameObject(nome).AddComponent<AudioSource>();
             fonte.transform.SetParent(pai, false);
             fonte.transform.position = ponto;
+            CostaAudioMix.Roteiar(fonte, CostaAudioMix.Canal.Ambiente);
+            fonte.playOnAwake = false;
+            fonte.priority = 165;
+            fonte.dopplerLevel = 0f;
             fonte.clip = clip;
             fonte.loop = true;
             fonte.spatialBlend = 1f;

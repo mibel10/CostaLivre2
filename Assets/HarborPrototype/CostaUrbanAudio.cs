@@ -74,6 +74,7 @@ namespace CostaLivre
         {
             AudioSource source = new GameObject(name).AddComponent<AudioSource>();
             source.transform.SetParent(root, false);
+            CostaAudioMix.Roteiar(source, CostaAudioMix.Canal.Ambiente);
             source.playOnAwake = false;
             source.loop = true;
             source.spatialBlend = 0;
@@ -91,16 +92,20 @@ namespace CostaLivre
             return filter;
         }
 
-        internal void SetCriticalHealth(float severity)
+        internal AudioClip AmostraDeMotor(bool moto) => clips[moto ? 3 : 2];
+
+        private float saudeCritica;
+
+        internal void SetCriticalHealth(float severity) => saudeCritica = Mathf.Clamp01(severity);
+
+        private void AtualizarFiltroDaRua(float clausura, float blend)
         {
-            bool audible = severity > .015f;
-            float cutoff = Mathf.Lerp(20000f, 2450f, severity);
+            float abafamento = Mathf.Max(saudeCritica, clausura);
+            float corte = Mathf.Lerp(20000f, 2450f, abafamento);
             foreach (AudioLowPassFilter filter in ambientFilters)
             {
-                if (filter.enabled != audible)
-                    filter.enabled = audible;
-                if (audible && !Mathf.Approximately(filter.cutoffFrequency, cutoff))
-                    filter.cutoffFrequency = cutoff;
+                filter.cutoffFrequency = Mathf.Lerp(filter.cutoffFrequency, corte, blend);
+                filter.enabled = abafamento > .025f || filter.cutoffFrequency < 19400f;
             }
         }
 
@@ -124,6 +129,8 @@ namespace CostaLivre
             float blend = 1 - Mathf.Exp(-6 * dt);
             presence = Mathf.Lerp(presence, activity, blend);
             float enclosure = space.Enclosure;
+            bool cabine = localCar != null && !localCar.IsBike;
+            AtualizarFiltroDaRua(Mathf.Max(enclosure * .87f, cabine ? .68f : 0f), blend);
             float density = CityDensity(player);
             float dayTraffic = Mathf.Lerp(1, .34f, night);
             float coast = Mathf.Clamp01(Mathf.InverseLerp(27, -40, player.z));
@@ -131,7 +138,7 @@ namespace CostaLivre
             float bedPresence = presence * Mathf.Lerp(1f, .64f, combatBlend);
             MixBed(wind, bedPresence * (0.15f + .11f * coast + .13f * rain) * (1 - enclosure * .86f) * gust, blend);
             MixBed(streets, bedPresence * density * dayTraffic * (.25f - .07f * rain) * (1 - enclosure * .81f), blend);
-            AtualizarChuva(rain, abrigoDaChuva, localCar != null && !localCar.IsBike, bedPresence, blend);
+            AtualizarChuva(rain, abrigoDaChuva, cabine, bedPresence, blend);
 
             if (now >= motorsAt)
             {
@@ -153,7 +160,8 @@ namespace CostaLivre
                         clip = (clip + 1) % 3;
                     lastConversation = clip;
                     space.Play(clips[5 + clip], speaker.position + Vector3.up * 1.56f,
-                        .30f * Mathf.Lerp(1, .66f, night), 2.3f, 22f, 133, Between(.96f, 1.04f));
+                        .30f * Mathf.Lerp(1, .66f, night), 2.3f, 22f, 133, Between(.96f, 1.04f),
+                        CostaAudioMix.Canal.Ambiente);
                 }
             }
         }
@@ -249,7 +257,8 @@ namespace CostaLivre
             {
                 AudioClip clip = clips[car.IsBike ? 3 : 2];
                 if (clip != null && clip.loadState == AudioDataLoadState.Loaded)
-                    motor.Voice.Play(clip, point, gain, 3.5f, 45, 144, motor.Pitch, true, space);
+                    motor.Voice.Play(clip, point, gain, 3.5f, 45, 144, motor.Pitch, true, space,
+                        CostaAudioMix.Canal.Veiculos);
             }
             if (motor.Voice.Playing)
             {
@@ -279,7 +288,8 @@ namespace CostaLivre
             }
             Vector3 point = heat > 0 ? officer ?? OnRoad(player, player.z > CostaCity.HighwayStart ? 46 : 35) : incident;
             if (!siren.Playing)
-                siren.Play(clips[4], point, sirenGain, 9, 145, 109, 1, true, space);
+                siren.Play(clips[4], point, sirenGain, 9, 145, 109, 1, true, space,
+                    CostaAudioMix.Canal.Ambiente);
             siren.Move(point, sirenGain, 1);
             siren.Update(space, blend, .16f);
         }

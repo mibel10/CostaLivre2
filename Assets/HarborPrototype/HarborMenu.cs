@@ -159,10 +159,8 @@ namespace CostaLivre
             PlayerPrefs.GetInt("CostaVibracaoAderencia", 1)) == 1;
 
         internal float Sensitivity { get; private set; } = PlayerPrefs.GetFloat("HarborSensitivity", 1f);
-        internal float MusicVolume { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaMusicVolume", .58f));
         internal float CameraShake { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaCameraShake", 0.65f));
         internal float IntensidadeVibracao { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaVibracao", .75f));
-        internal float Volume { get; private set; } = PlayerPrefs.GetFloat("HarborVolume", 0.85f);
         internal bool MostrarFps { get; private set; } = PlayerPrefs.GetInt("CostaMostrarFps", 0) != 0;
         internal int Velocimetro { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt("CostaVelocimetro", 0), 0, 2);
 
@@ -220,7 +218,6 @@ namespace CostaLivre
             }
             accentBar.SetPixels32(barPixels);
             accentBar.Apply(false, true);
-            AudioListener.volume = Volume;
         }
 
         internal void Draw(bool resume, Action deploy, Action continueRun, Action football, Action quit, CostaJobs jobs, Action<int> selectJob,
@@ -969,22 +966,26 @@ namespace CostaLivre
 
         private void DrawAudio(float x, float y)
         {
-            Text(new Rect(x, y + 4, 280, 24), L($"Master volume   {Volume:P0}", $"Volume geral   {Volume:P0}"), label, Paper);
-            float volume = GraphicsSlider(new Rect(x, y + 32, 229, 27), Volume, 0f, 1f);
-            if (!Mathf.Approximately(Volume, volume))
-            {
-                Volume = volume;
-                AudioListener.volume = Volume;
-                PlayerPrefs.SetFloat("HarborVolume", volume);
-            }
+            DrawAudioLevel(x, y, CostaAudioMix.Canal.Geral, L("Master", "Geral"));
+            DrawAudioLevel(x + 260, y, CostaAudioMix.Canal.Musica, L("Music", "Música"));
+            DrawAudioLevel(x, y + 58, CostaAudioMix.Canal.Veiculos, L("Vehicles", "Veículos"));
+            DrawAudioLevel(x + 260, y + 58, CostaAudioMix.Canal.Personagem, L("Character", "Personagem"));
+            DrawAudioLevel(x, y + 116, CostaAudioMix.Canal.Efeitos, L("Effects", "Efeitos"));
+            DrawAudioLevel(x + 260, y + 116, CostaAudioMix.Canal.Ambiente, L("Ambience", "Ambiente"));
+            DrawAudioLevel(x, y + 174, CostaAudioMix.Canal.Interface, L("Interface", "Interface"));
+            DrawAudioLevel(x + 260, y + 174, CostaAudioMix.Canal.Dialogo, L("Dialogue", "Diálogo"));
+        }
 
-            Text(new Rect(x + 245, y + 4, 215, 20), L($"Music  {MusicVolume:P0}", $"Música  {MusicVolume:P0}"), label, Paper);
-            float music = GraphicsSlider(new Rect(x + 245, y + 32, 229, 23), MusicVolume, 0, 1);
-            if (!Mathf.Approximately(MusicVolume, music))
-            {
-                MusicVolume = music;
-                PlayerPrefs.SetFloat("CostaMusicVolume", music);
-            }
+        private void DrawAudioLevel(float x, float y, CostaAudioMix.Canal canal, string nome)
+        {
+            float nivel = CostaAudioMix.Nivel(canal);
+            Text(new Rect(x, y, 230, 24), $"{nome}   {nivel:P0}", label, Paper);
+            nivel = GraphicsSlider(new Rect(x + 36, y + 24, 156, 25), nivel, 0, 1);
+            if (MenuButton(new Rect(x, y + 24, 30, 25), "−", false, centered: true))
+                nivel -= .10f;
+            if (MenuButton(new Rect(x + 198, y + 24, 30, 25), "+", false, centered: true))
+                nivel += .10f;
+            CostaAudioMix.Ajustar(canal, nivel);
         }
 
         private void SetHud(Rect rect, string label, HarborHud.Mode mode)

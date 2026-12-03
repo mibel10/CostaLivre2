@@ -161,7 +161,7 @@ namespace CostaLivre
             float loss = lastChaosSpeed - car.Speed;
             if (loss > 3f)
                 CameraKick(Mathf.InverseLerp(3f, 16f, loss) * .57f);
-            effects.Brake(lastChaosSpeed, car.Speed);
+            effects.Brake(car, lastChaosSpeed, car.Speed);
             lastChaosSpeed = car.Speed;
             PositionCamera(false);
         }

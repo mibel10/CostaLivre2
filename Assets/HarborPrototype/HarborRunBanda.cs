@@ -50,6 +50,9 @@ namespace CostaLivre
                 AudioSource fonte = new GameObject("Som do palco").AddComponent<AudioSource>();
                 fonte.transform.SetParent(transform, false);
                 fonte.transform.position = p + Vector3.up * .7f;
+                CostaAudioMix.Roteiar(fonte, CostaAudioMix.Canal.Musica);
+                fonte.playOnAwake = false;
+                fonte.dopplerLevel = 0f;
                 fonte.spatialBlend = .83f;
                 fonte.rolloffMode = AudioRolloffMode.Linear;
                 fonte.minDistance = 3f;

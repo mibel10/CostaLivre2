@@ -9,6 +9,7 @@ namespace CostaLivre
     {
         internal int LoadedFloors { get; private set; }
         private int nucleoEmExposicao = -1;
+        private int proximaZonaSonora = -1;
 
         internal void ApresentarNucleoDoBanco(int capitulo)
         {
@@ -100,8 +101,7 @@ namespace CostaLivre
                     }
                 }
             }
-            if (rethink)
-                UpdateAmbience(viewer, running ? audioVolume : 0);
+            UpdateAmbience(viewer, running ? audioVolume : 0, rethink);
         }
 
         private static void AtualizarLuzes(RoomSet room, CostaInteriorPlan plan, int switches, Vector3 viewer,
@@ -429,49 +429,63 @@ namespace CostaLivre
             LoadedFloors--;
         }
 
-        private void UpdateAmbience(Vector3 viewer, float volume)
+        private void UpdateAmbience(Vector3 viewer, float volume, bool localizar)
         {
-            int zone = -1;
-            if (volume > 0)
+            if (volume <= 0f)
+                proximaZonaSonora = -1;
+            else if (localizar)
+            {
+                proximaZonaSonora = -1;
                 for (int i = 0; i < buildings.Length; i++)
                     if (buildings[i].Plan.Contains(viewer) && viewer.y < buildings[i].Plan.Height)
                     {
-                        zone = i;
+                        proximaZonaSonora = i;
                         break;
                     }
+            }
 
-            if (zone >= 0 && ambience == null)
+            if (proximaZonaSonora >= 0 && ambience == null)
             {
                 ambience = new GameObject("Acústica interior").AddComponent<AudioSource>();
                 ambience.transform.SetParent(root, false);
+                CostaAudioMix.Roteiar(ambience, CostaAudioMix.Canal.Ambiente);
+                ambience.reverbZoneMix = 0f;
+                ambience.priority = 159;
                 ambience.loop = true;
                 ambience.playOnAwake = false;
+                ambience.volume = 0f;
             }
             if (ambience == null)
                 return;
-            if (zone != ambienceZone)
+
+            float dt = Mathf.Min(.1f, Time.unscaledDeltaTime);
+            if (proximaZonaSonora != ambienceZone)
             {
-                ambienceZone = zone;
+                ambience.volume = Mathf.MoveTowards(ambience.volume, 0f, dt * .55f);
+                if (ambience.volume > 0f)
+                    return;
+                ambienceZone = proximaZonaSonora;
                 ambience.Stop();
                 ambience.clip = null;
             }
-            if (zone < 0)
+            if (ambienceZone < 0)
                 return;
             if (ambience.clip == null)
             {
-                int clip = buildings[zone].Plan.Purpose switch
+                int clip = buildings[ambienceZone].Plan.Purpose switch
                 {
                     CostaInteriorPlan.Use.Garage => 2,
                     CostaInteriorPlan.Use.Hotel or CostaInteriorPlan.Use.Restaurant or CostaInteriorPlan.Use.Shop => 1,
                     _ => 0
                 };
-                if (ambienceRequests[clip].isDone && ambienceRequests[clip].asset is AudioClip asset)
+                if (ambienceRequests[clip].isDone && ambienceRequests[clip].asset is AudioClip asset &&
+                    asset.loadState == AudioDataLoadState.Loaded)
                 {
                     ambience.clip = asset;
                     ambience.Play();
                 }
             }
-            ambience.volume = volume * .12f;
+            ambience.volume = Mathf.MoveTowards(ambience.volume, volume * .12f, dt * .32f);
         }
 
         internal void Release()

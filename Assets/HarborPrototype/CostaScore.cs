@@ -56,6 +56,7 @@ namespace CostaLivre
                         continue;
                     var source = new GameObject("Score " + Tracks[i]).AddComponent<AudioSource>();
                     source.transform.SetParent(root, false);
+                    CostaAudioMix.Roteiar(source, CostaAudioMix.Canal.Musica);
                     source.clip = clip;
                     source.loop = true;
                     source.playOnAwake = false;

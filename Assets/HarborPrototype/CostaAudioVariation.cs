@@ -42,6 +42,7 @@ namespace CostaLivre
                 audio.spatialBlend = 0f;
                 audio.reverbZoneMix = 0f;
                 audio.priority = 104;
+                CostaAudioMix.Roteiar(audio, CostaAudioMix.Canal.Interface);
                 audio.clip = clip;
                 voices[i] = audio;
             }

@@ -83,6 +83,8 @@ namespace CostaLivre
         {
             var som = new GameObject(nome).AddComponent<AudioSource>();
             som.transform.SetParent(pai, false);
+            CostaAudioMix.Roteiar(som, CostaAudioMix.Canal.Musica);
+            som.dopplerLevel = 0f;
             som.clip = faixa;
             som.playOnAwake = false;
             som.loop = true;
@@ -235,8 +237,8 @@ namespace CostaLivre
                 amostraFrete = radioDoFrete.timeSamples;
                 radioDoFrete.Stop();
             }
-            radioDoFrete.volume = menu.MusicVolume * .65f;
-            palcoDoFrete.volume = soloFrete ? menu.MusicVolume * .7f : 0f;
+            radioDoFrete.volume = CostaAudioMix.GanhoLocalDaMusica * .65f;
+            palcoDoFrete.volume = soloFrete ? CostaAudioMix.GanhoLocalDaMusica * .7f : 0f;
         }
 
         // O último checkpoint guarda a chegada; os três comandos do guindaste são refeitos ao reiniciar.

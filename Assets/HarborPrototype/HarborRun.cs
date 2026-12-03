@@ -1715,7 +1715,7 @@ namespace CostaLivre
             arsenal.ReloadSpeed = HasSoloPerk(CostaProgression.Perk.FastHands) ? 1.3f : 1f;
             if (audioDirector == null)
                 audioDirector = gameObject.AddComponent<CostaAudioDirector>();
-            audioDirector.Tick(heat, encounter != null && encounter.Active, car != null,
+            audioDirector.Tick(heat,
                 session.Online ? session.Local.procuraFase : policeSystem?.Fase ?? FaseProcura.Nenhuma);
             achievements.OnCash(CurrentCash);
             achievements.OnWanted(heat, session.Online ? CostaSession.MaxWanted : PerfilProcurado.MaxSolo);
@@ -1749,6 +1749,7 @@ namespace CostaLivre
 
         private void Update()
         {
+            CostaAudioMix.Aplicar();
             RestaurarCameraDeDisparo(followCamera, ref rotacaoAntesDoDisparo);
             RestaurarCameraDeDisparo(secondCamera, ref rotacaoAntesDoDisparoP2);
             if (aplicativoSuspenso || trocandoSlot)
@@ -2282,8 +2283,8 @@ namespace CostaLivre
                     bool brakeStarted = braking && Pressed(jump, TouchControl.Jump) && previousSpeed > 5f;
                     if (brakeStarted)
                         CameraKick(Mathf.InverseLerp(5f, 23f, previousSpeed) * .20f);
-                    effects.Brake(previousSpeed, brakeStarted ? 0 : car.Speed);
-                    effects.Skid(car.Slip, car.Speed);
+                    effects.Brake(car, previousSpeed, brakeStarted ? 0 : car.Speed);
+                    effects.Skid(car, car.Slip, car.Speed);
                 }
                 else
                 {
@@ -3113,7 +3114,7 @@ namespace CostaLivre
                 : Mathf.Max(arrestProgress, pursuit ? .30f : 0);
             float musica = soloFrete && (radioDoFrete?.isPlaying == true || palcoDoFrete?.isPlaying == true &&
                 (followCamera.transform.position - MesaDoShow).sqrMagnitude < 30f * 30f) ? .18f : 1f;
-            score.Update(menu.MusicVolume * musica, quiet, heat, danger, !quiet && encounter?.Combat == true);
+            score.Update(CostaAudioMix.GanhoLocalDaMusica * musica, quiet, heat, danger, !quiet && encounter?.Combat == true);
             menu.UpdateAdaptiveResolution(!quiet);
             if (!quiet && !closeShot && secondPlayer == null && football == null && minigames?.BlocksWorld != true &&
                 !session.UsesChaosRounds && (!online || session.Local.playing))
@@ -3159,7 +3160,10 @@ namespace CostaLivre
             bool driving = !inMenu && overlay == FieldOverlay.None && !pausedForFocus && !vehicleMotion.Active && !deathScreen.BlocksGameplay
                 && state != RunState.Caught && state != RunState.Delivered;
             effects.UpdateWorldAudio(!inMenu || pauseMenu);
-            effects.Drive(driving ? car : null, driving && car != null ? engineThrottle : 0, driving && car != null && car.NitroActive, driving && car != null && car.Drifting);
+            CostaVehicle veiculoSonoro = driving ? car : null;
+            effects.Drive(veiculoSonoro, veiculoSonoro != null ? engineThrottle : 0f,
+                veiculoSonoro != null ? urbanAudio.AmostraDeMotor(veiculoSonoro.IsBike) : null,
+                veiculoSonoro?.NitroActive == true, veiculoSonoro?.Drifting == true);
             float ambience = inMenu && !pauseMenu || pausedForFocus ? 0 : quiet ? .31f : 1;
             Vector3 listenerArea = car != null ? car.Root.position : player.transform.position;
             urbanAudio.Update(listenerArea, ambience, cityNight, worldWeather.Rain, atmosphere.AbrigoDaChuva, heat, car,

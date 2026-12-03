@@ -32,10 +32,12 @@ namespace CostaLivre
             internal bool Playing => source.isPlaying;
             internal int Priority => source.priority;
             internal Vector3 Position => source.transform.position;
+            internal float Relevancia(Vector3 listener) => CostaSpatialAudio.Relevancia(volume, Position, listener,
+                source.minDistance, source.maxDistance);
             internal void Stop() => source.Stop();
 
             internal void Play(AudioClip clip, Vector3 point, float gain, float near, float far, int priority,
-                float pitch, bool loop, CostaSpatialAudio audio)
+                float pitch, bool loop, CostaSpatialAudio audio, CostaAudioMix.Canal canal)
             {
                 source.Stop();
                 source.transform.position = point;
@@ -45,8 +47,9 @@ namespace CostaLivre
                 source.priority = priority;
                 source.minDistance = near;
                 source.maxDistance = far;
+                CostaAudioMix.Roteiar(source, canal);
                 volume = gain;
-                obstruction = targetObstruction = audio.Obstruction(point, far);
+                obstruction = targetObstruction = audio.Obstruction(point, far, loop) ?? 0f;
                 sampleAt = Time.unscaledTime + .095f;
                 Apply();
                 source.Play();
@@ -66,8 +69,10 @@ namespace CostaLivre
                 float now = Time.unscaledTime;
                 if (now >= sampleAt)
                 {
-                    targetObstruction = audio.Obstruction(Position, source.maxDistance);
-                    sampleAt = now + interval;
+                    float? amostra = audio.Obstruction(Position, source.maxDistance, source.loop);
+                    if (amostra.HasValue)
+                        targetObstruction = amostra.Value;
+                    sampleAt = now + (amostra.HasValue ? interval : .03f);
                 }
                 obstruction = Mathf.Lerp(obstruction, targetObstruction, blend);
                 Apply();
@@ -94,6 +99,8 @@ namespace CostaLivre
         private float enclosure;
         private float targetEnclosure;
         private float roomSampleAt;
+        private int quadroRaios = -1;
+        private int raiosEfeitos, raiosContinuos;
 
         internal CostaSpatialAudio(Transform parent, Transform listener, CostaAcousticScene scene, CostaWorldDamage surfaces)
         {
@@ -126,7 +133,8 @@ namespace CostaLivre
         internal Vector3 Listener => listener.position;
         internal Voice LoopVoice(string name) => new(root, name);
 
-        internal void Play(AudioClip clip, Vector3 point, float gain, float near, float far, int priority, float pitch = 1)
+        internal void Play(AudioClip clip, Vector3 point, float gain, float near, float far, int priority,
+            float pitch = 1, CostaAudioMix.Canal canal = CostaAudioMix.Canal.Efeitos)
         {
             if (clip == null || clip.loadState != AudioDataLoadState.Loaded || gain <= 0
                 || (point - Listener).sqrMagnitude >= far * far)
@@ -141,15 +149,24 @@ namespace CostaLivre
                     slot = index;
                     break;
                 }
-                if (transients[index].Priority > transients[slot].Priority)
+                if (transients[index].Priority > transients[slot].Priority ||
+                    transients[index].Priority == transients[slot].Priority &&
+                    transients[index].Relevancia(Listener) < transients[slot].Relevancia(Listener))
                     slot = index;
             }
-            if (transients[slot].Playing && priority > transients[slot].Priority)
-                return;
+            if (transients[slot].Playing)
+            {
+                if (priority > transients[slot].Priority || priority == transients[slot].Priority &&
+                    Relevancia(gain, point, Listener, near, far) <= transients[slot].Relevancia(Listener))
+                    return;
+            }
 
-            transients[slot].Play(clip, point, gain, near, far, priority, pitch, false, this);
+            transients[slot].Play(clip, point, gain, near, far, priority, pitch, false, this, canal);
             next = (slot + 1) % transients.Length;
         }
+
+        private static float Relevancia(float gain, Vector3 point, Vector3 listener, float near, float far)
+            => gain * (1f - Mathf.InverseLerp(near, far, Vector3.Distance(point, listener)));
 
         internal void Update(bool inWorld)
         {
@@ -174,20 +191,38 @@ namespace CostaLivre
                 voice.Update(this, blend, Application.isMobilePlatform ? .20f : .13f);
         }
 
-        private float Obstruction(Vector3 point, float far)
+        private float? Obstruction(Vector3 point, float far, bool loop)
         {
             Vector3 delta = Listener - point;
             float length = delta.magnitude;
             if (length < .45f || length >= far)
                 return 0;
+            if (!ConsumirRaios(loop, 1))
+                return null;
             Vector3 direction = delta / length;
             float center = TransmissionLoss(point, direction, length);
-            if (center == 0 || Application.isMobilePlatform || length > 18f)
+            if (center == 0 || Application.isMobilePlatform || length > 18f || !ConsumirRaios(loop, 2))
                 return center;
             Vector3 side = Vector3.Cross(direction, Vector3.up) * .23f;
             float left = TransmissionLoss(point - side, direction, length);
             float right = TransmissionLoss(point + side, direction, length);
             return .62f * center + .19f * (left + right);
+        }
+
+        private bool ConsumirRaios(bool loop, int quantidade)
+        {
+            bool mobile = Application.isMobilePlatform;
+            if (quadroRaios != Time.frameCount)
+            {
+                quadroRaios = Time.frameCount;
+                raiosEfeitos = mobile ? 3 : 8;
+                raiosContinuos = mobile ? 2 : 6;
+            }
+            ref int saldo = ref (loop ? ref raiosContinuos : ref raiosEfeitos);
+            if (saldo < quantidade)
+                return false;
+            saldo -= quantidade;
+            return true;
         }
 
         private float TransmissionLoss(Vector3 start, Vector3 direction, float length)

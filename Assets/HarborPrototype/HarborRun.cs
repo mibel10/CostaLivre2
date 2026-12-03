@@ -1609,7 +1609,10 @@ namespace CostaLivre
         {
             if (touch.Down(TouchControl.Move) || move.activeControl?.device is Keyboard)
                 return;
-            if (move.activeControl is UnityEngine.InputSystem.Controls.StickControl stick)
+            var stick = move.activeControl as UnityEngine.InputSystem.Controls.StickControl;
+            if (stick == null && entrada == Vector2.zero && gamepad)
+                stick = promptGamepad?.leftStick ?? Gamepad.current?.leftStick;
+            if (stick != null)
             {
                 float eixo = stick.ReadUnprocessedValue().x;
                 entrada.x = Mathf.Sign(eixo) * Mathf.Clamp01(

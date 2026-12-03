@@ -48,7 +48,10 @@ namespace CostaLivre
         private void ReadGameplayLook(bool recapturing)
         {
             Vector2 cameraInput = look.ReadValue<Vector2>();
-            if (look.activeControl is StickControl stick && stick.device is Gamepad)
+            StickControl stick = look.activeControl as StickControl;
+            if (stick == null && cameraInput == Vector2.zero && gamepad)
+                stick = promptGamepad?.rightStick ?? Gamepad.current?.rightStick;
+            if (stick?.device is Gamepad)
             {
                 // Apply the gameplay deadzone once, before the stick's default processor.
                 cameraInput = ShapeGamepadLook(stick.ReadUnprocessedValue(), menu.ZonaCamera);

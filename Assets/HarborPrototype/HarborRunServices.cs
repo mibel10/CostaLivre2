@@ -27,8 +27,9 @@ namespace CostaLivre
             GUI.Label(new Rect(frame.x+18,frame.y+12,448,29),title);
             serviceButton ??= new GUIStyle(GUI.skin.button) { fontSize = 15 };
             GUI.BeginGroup(frame);
-            if (CostaUi.Button(new Rect(500,10,102,30),L("Close","Fechar"),serviceButton))
-                CloseOverlay();
+            string voltar = paineisAnteriores.Count > 0 ? L("Back", "Voltar") : L("Close", "Fechar");
+            if (CostaUi.Button(new Rect(500,10,102,30), voltar, serviceButton))
+                VoltarPainel();
             return frame;
         }
 

@@ -110,16 +110,21 @@ namespace CostaLivre
         private string noticePt = "";
 
         internal CostaBag Bag { get; }
-        internal readonly CostaLedger Ledger = new(System.IO.Path.Combine(Application.persistentDataPath,"CostaBank-v1.json"));
+        internal readonly CostaLedger Ledger;
         internal CostaLedger.Account Account { get; }
 
         internal CostaJobs()
         {
-            Bag = CostaBag.Load();
-            Account = Ledger.Get("solo", PlayerPrefs.GetInt("CostaCredits",4500));
-            Ledger.MigrateSolo(Account, PlayerPrefs.GetInt("CostaArsenal",0),
-                PlayerPrefs.GetInt("CostaOwned",0), PlayerPrefs.GetInt("CostaCompleted",0)
-                    | (PlayerPrefs.GetInt("CostaPortPaid",0) != 0 ? PortCompletion : 0), Bag.Amounts);
+            int slot = CostaSlots.Atual;
+            Ledger = new CostaLedger(CostaSlots.ArquivoDoSaldo(slot));
+            bool legado = slot == 0;
+            Bag = legado ? CostaBag.Load() : new CostaBag();
+            Account = Ledger.Get("solo", legado ? PlayerPrefs.GetInt("CostaCredits", 4500) : 4500);
+            int armas = legado ? PlayerPrefs.GetInt("CostaArsenal", 0) : 0;
+            int imoveis = legado ? PlayerPrefs.GetInt("CostaOwned", 0) : 0;
+            int concluidas = legado ? PlayerPrefs.GetInt("CostaCompleted",0)
+                | (PlayerPrefs.GetInt("CostaPortPaid",0) != 0 ? PortCompletion : 0) : 0;
+            Ledger.MigrateSolo(Account, armas, imoveis, concluidas, Bag.Amounts);
             Bag.Replace(Account.soloBag);
         }
         internal int DailyPropertyCost => ((Owned(0)?1:0)+(Owned(1)?1:0)+(Owned(2)?1:0))*100;
@@ -166,19 +171,23 @@ namespace CostaLivre
             return Credits >= price && Ledger.Apply(Account,CostaLedger.Operation.Purchase,price,weapon:slot);
         }
 
-        private float pausedAt;
+        private float pausedAt, inicioDoContrato;
 
         internal void PauseForSession() => pausedAt = Time.time;
 
         internal void ResumeAfterSession()
         {
+            float pausa = Time.time - pausedAt;
             if (deadline > 0)
-                deadline += Time.time - pausedAt;
+                deadline += pausa;
+            if (InProgress)
+                inicioDoContrato += pausa;
         }
 
         internal void Select(int job)
         {
             Active = job;
+            inicioDoContrato = Time.time;
             stage = 0;
             deadline = 0;
         }
@@ -210,6 +219,7 @@ namespace CostaLivre
         }
 
         internal int CompletionSerial { get; private set; }
+        internal (string titulo, int etapas, int segundos, int premio) UltimoContrato { get; private set; }
 
         internal void CompleteStep()
         {
@@ -220,6 +230,7 @@ namespace CostaLivre
             stage++;
             if (stage == job.Steps.Length)
             {
+                int premio = 0;
                 if (!Completed(Active))
                 {
                     if (!Ledger.SaveSolo(Account, job.Reward, completed: 1 << Active))
@@ -228,12 +239,14 @@ namespace CostaLivre
                         Select(-1);
                         return;
                     }
+                    premio = job.Reward;
                     Message($"Job complete   + {Money(job.Reward)}", $"Missão concluída   + {Money(job.Reward)}");
                 }
                 else
                 {
                     Message("Job complete", "Missão concluída");
                 }
+                UltimoContrato = (job.Title, job.Steps.Length, Mathf.Max(0, Mathf.RoundToInt(Time.time - inicioDoContrato)), premio);
                 CompletionSerial++;
                 Select(-1);
             }

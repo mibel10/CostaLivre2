@@ -73,7 +73,7 @@ namespace CostaLivre
         {
             int idx = CityIndex(pos);
             cityRep[idx] = Mathf.Clamp(cityRep[idx] + amount, 0, 1000);
-            PlayerPrefs.SetInt($"CostaCityRep_{idx}", cityRep[idx]);
+            PlayerPrefs.SetInt(CostaSlots.ChaveProgresso($"CostaCityRep_{idx}"), cityRep[idx]);
             PlayerPrefs.Save();
         }
 
@@ -86,7 +86,7 @@ namespace CostaLivre
         private void LoadProgress()
         {
             for (int i = 0; i < cityRep.Length; i++)
-                cityRep[i] = PlayerPrefs.GetInt($"CostaCityRep_{i}", 0);
+                cityRep[i] = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso($"CostaCityRep_{i}"), 0);
             collectiblesFound = 0;
         }
 
@@ -212,7 +212,7 @@ namespace CostaLivre
             for (int i = 0; i < secrets.Length; i++)
             {
                 string id = $"CostaSecret_{i}";
-                bool found = (savedRelics & (1 << i)) != 0 || PlayerPrefs.GetInt(id, 0) != 0;
+                bool found = (savedRelics & (1 << i)) != 0 || PlayerPrefs.GetInt(CostaSlots.ChaveProgresso(id), 0) != 0;
                 if (found)
                     collectiblesFound++;
 

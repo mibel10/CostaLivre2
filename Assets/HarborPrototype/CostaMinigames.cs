@@ -182,7 +182,7 @@ namespace CostaLivre
             onReward = rewardCallback;
             sessionTimer = duration;
             score = 0;
-            bestScore = PlayerPrefs.GetInt(prefKey, 0);
+            bestScore = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso(prefKey), 0);
             cursorDir = 1f;
             actionFinger = -1;
         }
@@ -209,10 +209,10 @@ namespace CostaLivre
                 if (raceTimer <= 0f)
                 {
                     int reward = Mathf.RoundToInt(Mathf.Clamp(driftScore * 0.45f, 0f, 1800f));
-                    int best = PlayerPrefs.GetInt("CostaBest_Drift", 0);
+                    int best = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaBest_Drift"), 0);
                     if (driftScore > best)
                     {
-                        PlayerPrefs.SetInt("CostaBest_Drift", Mathf.RoundToInt(driftScore));
+                        PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaBest_Drift"), Mathf.RoundToInt(driftScore));
                         PlayerPrefs.Save();
                     }
                     FinishWorldActivity(reward, L($"Drift finished: {driftScore:0} pts (+${reward})",
@@ -336,7 +336,7 @@ namespace CostaLivre
             };
             if (score > bestScore)
             {
-                PlayerPrefs.SetInt(prefKey, score);
+                PlayerPrefs.SetInt(CostaSlots.ChaveProgresso(prefKey), score);
                 PlayerPrefs.Save();
             }
             int cash = finished == Mode.Basketball ? score * 35

@@ -52,9 +52,9 @@ namespace CostaLivre
                 case 1: clubeSolo.cor = (clubeSolo.cor + 1) % 4; break;
                 case 2: clubeSolo.agenda = (clubeSolo.agenda + 1) % 3; break;
             }
-            PlayerPrefs.SetInt("CostaNomeDoClube", clubeSolo.nome);
-            PlayerPrefs.SetInt("CostaCorDoClube", clubeSolo.cor);
-            PlayerPrefs.SetInt("CostaAgendaDoClube", clubeSolo.agenda);
+            PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaNomeDoClube"), clubeSolo.nome);
+            PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaCorDoClube"), clubeSolo.cor);
+            PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaAgendaDoClube"), clubeSolo.agenda);
             PlayerPrefs.Save();
         }
 

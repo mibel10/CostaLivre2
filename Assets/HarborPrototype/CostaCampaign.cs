@@ -108,6 +108,37 @@ namespace CostaLivre
                         yield return node;
         }
 
+        internal int PorcentagemPrincipal(Progress progress)
+        {
+            Node atual = Current(progress);
+            if (atual.ending != 0 || atual.soloOnly)
+                return 100;
+
+            var concluidas = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string escolha in progress?.decisions ?? Array.Empty<string>())
+                foreach (Node node in nodes.Values)
+                    if (node != atual && !node.soloOnly && node.stages?.Length > 0 && node.choices != null &&
+                        Array.Exists(node.choices, opcao => opcao.id == escolha && !opcao.optional))
+                        concluidas.Add(node.id);
+
+            int restantes = MissoesAteOFinal(atual, new HashSet<string>(StringComparer.Ordinal), new Dictionary<string, int>(StringComparer.Ordinal));
+            return Mathf.FloorToInt(100f * concluidas.Count / Math.Max(1, concluidas.Count + restantes));
+        }
+
+        private int MissoesAteOFinal(Node node, HashSet<string> visitados, Dictionary<string, int> contagens)
+        {
+            if (contagens.TryGetValue(node.id, out int salvo))
+                return salvo;
+            if (node.ending != 0 || node.soloOnly || !visitados.Add(node.id))
+                return 0;
+            int restantes = 0;
+            foreach (Choice escolha in node.choices ?? Array.Empty<Choice>())
+                if (!escolha.optional)
+                    restantes = Math.Max(restantes, MissoesAteOFinal(nodes[escolha.next], visitados, contagens));
+            visitados.Remove(node.id);
+            return contagens[node.id] = (node.stages?.Length > 0 ? 1 : 0) + restantes;
+        }
+
         internal Node Current(Progress progress) =>
             progress?.node != null && nodes.TryGetValue(progress.node, out Node node) ? node : nodes[first];
 

@@ -15,14 +15,14 @@ namespace CostaLivre
 
         internal void Load()
         {
-            xp = Mathf.Max(0, PlayerPrefs.GetInt("CostaProgress.XP"));
-            perks = PlayerPrefs.GetInt("CostaProgress.Perks") & 31;
+            xp = Mathf.Max(0, PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaProgress.XP")));
+            perks = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaProgress.Perks")) & 31;
         }
 
         internal void Award(int amount)
         {
             xp = Mathf.Min(1000000, xp + amount);
-            PlayerPrefs.SetInt("CostaProgress.XP", xp);
+            PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaProgress.XP"), xp);
             PlayerPrefs.Save();
         }
 
@@ -62,7 +62,7 @@ namespace CostaLivre
                 if (CostaUi.Button(row, names[i] + (owned ? "  ✓" : ""), button))
                 {
                     perks |= 1 << i;
-                    PlayerPrefs.SetInt("CostaProgress.Perks", perks);
+                    PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaProgress.Perks"), perks);
                     PlayerPrefs.Save();
                 }
                 GUI.enabled = enabled;

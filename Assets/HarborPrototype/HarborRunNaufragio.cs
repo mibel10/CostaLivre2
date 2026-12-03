@@ -68,7 +68,7 @@ namespace CostaLivre
                 naufragioSolo = naufragioSolo == Etapa.Pedido ? Etapa.Busca : Etapa.Concluida;
                 if (naufragioSolo == Etapa.Concluida)
                 {
-                    PlayerPrefs.SetInt("CostaNaufragioConcluido", 1);
+                    PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaNaufragioConcluido"), 1);
                     PlayerPrefs.Save();
                     ShowWorldNotice(L("Dona Luzia recovered her keepsakes", "Dona Luzia recuperou suas lembranças"));
                 }

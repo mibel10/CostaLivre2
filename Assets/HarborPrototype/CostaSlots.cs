@@ -1,0 +1,90 @@
+using System.IO;
+using System.Threading.Tasks;
+using UnityEngine;
+using static CostaLivre.CostaText;
+
+namespace CostaLivre
+{
+    internal static class CostaSlots
+    {
+        internal const int Quantidade = 3;
+        private static int? atual;
+        private static readonly object gravacaoPrevia = new();
+        internal static int Atual => atual ??= LerSelecionado();
+        private static string Raiz => Application.persistentDataPath;
+        private static CostaArquivoTransacional Selecao() => new(Path.Combine(Raiz, "CostaSlotSelecionado"));
+
+        internal static string ArquivoDoSaldo(int slot) => Path.Combine(Raiz,
+            slot == 0 ? "CostaBank-v1.json" : $"CostaBank-solo-{slot + 1}.json");
+
+        private static int LerSelecionado() =>
+            Selecao().Ler(ValidarSelecao)?[0] ?? 0;
+
+        private static byte[] ValidarSelecao(byte[] dados) =>
+            dados.Length == 1 && dados[0] < Quantidade ? dados : null;
+
+        internal static void AtivarSelecionado() => atual = LerSelecionado();
+
+        internal static bool Selecionar(int slot)
+        {
+            if (slot is < 0 or >= Quantidade)
+                return false;
+            var arquivo = Selecao();
+            arquivo.Ler(ValidarSelecao);
+            return arquivo.Gravar(new[] { (byte)slot });
+        }
+
+        internal static string ChaveProgresso(string chave) => Atual == 0 ? chave : $"CostaSlot{Atual + 1}.{chave}";
+
+        internal static bool TemCampanha(CostaLedger.Account conta) =>
+            !string.IsNullOrEmpty(conta?.campaign?.node) || conta?.checkpoint != null;
+
+        internal static string Local(CostaLedger.Account conta)
+        {
+            var checkpoint = conta?.retomadaLivre ?? conta?.checkpoint;
+            return checkpoint != null ? CostaCity.RegionName(checkpoint.position) : "";
+        }
+
+        internal static string Resumir(CostaLedger.Account conta, CostaCampaign campanha)
+        {
+            if (conta == null)
+                return L("Empty slot", "Slot vazio");
+            int porcentagem = campanha.PorcentagemPrincipal(conta.campaign);
+            string regiao = Local(conta);
+            string progresso = L($"Main story {porcentagem}%", $"Campanha principal {porcentagem}%");
+            return regiao.Length > 0 ? progresso + "  ·  " + regiao : progresso;
+        }
+
+        internal static CostaArquivoTransacional ArquivoDaPrevia(int slot) =>
+            new(Path.Combine(Raiz, $"CostaPrevia-solo-{slot + 1}"));
+
+        internal static void GravarPrevia(int slot, byte[] jpeg)
+        {
+            var arquivo = ArquivoDaPrevia(slot);
+            _ = Task.Run(() =>
+            {
+                lock (gravacaoPrevia)
+                {
+                    arquivo.Ler(ValidarPrevia);
+                    arquivo.Gravar(jpeg);
+                }
+            });
+        }
+
+        internal static Texture2D LerPrevia(int slot)
+        {
+            byte[] jpeg = ArquivoDaPrevia(slot).Ler(ValidarPrevia);
+            if (jpeg == null)
+                return null;
+            var textura = new Texture2D(2, 2, TextureFormat.RGB24, false);
+            if (textura.LoadImage(jpeg, markNonReadable: true))
+                return textura;
+            Object.Destroy(textura);
+            return null;
+        }
+
+        internal static byte[] ValidarPrevia(byte[] bytes) =>
+            bytes.Length is > 4 and <= 192 * 1024 && bytes[0] == 0xff && bytes[1] == 0xd8 &&
+            bytes[^2] == 0xff && bytes[^1] == 0xd9 ? bytes : null;
+    }
+}

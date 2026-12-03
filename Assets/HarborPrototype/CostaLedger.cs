@@ -66,6 +66,12 @@ namespace CostaLivre
         private bool staging;
         private Action<bool> publishBank;
         internal bool BankWritePending => bankWrite != null;
+        internal bool Disponivel => available;
+
+        internal Account ContaSoloExistente
+        {
+            get { lock (gate) return FindByKey("solo"); }
+        }
 
         internal CostaLedger(string path)
         {

@@ -2940,6 +2940,8 @@ namespace CostaLivre
                 case EntregaOrlaPaga: return L("Delivery complete. Both players were paid.", "Entrega concluída. A dupla recebeu a recompensa.");
                 case EntregaOrlaPagamentoPendente: return L("Payment unavailable. Try delivering again.", "Pagamento indisponível. Tente entregar de novo.");
                 case CargoDeliveredNotice: return L("Valuable cargo delivered. Reward paid.", "Carga valiosa entregue. Recompensa recebida.");
+                case TemporadaReiniciada: return L("New championship season started.", "Nova temporada do campeonato iniciada.");
+                case TemporadaReinicioRecusado: return L("Cannot start a new season right now.", "Não foi possível iniciar uma nova temporada agora.");
                 case VehiclePurchasedNotice: return L("Vehicle sent to your garage.", "Veículo entregue na sua garagem.");
                 default: return CostaInteriors.Notice(code);
             }

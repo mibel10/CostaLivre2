@@ -5,6 +5,8 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
+        private const int TemporadaReiniciada = 190, TemporadaReinicioRecusado = 191;
+
         private CostaProvas.Criador criadorHost = new();
         private CostaTemporada temporadaHost = new();
         internal CostaProvas.Vista ProvaRecebida { get; private set; }
@@ -33,6 +35,16 @@ namespace CostaLivre
             bool temporada = msg.type.StartsWith("temporada_", System.StringComparison.Ordinal);
             if (!temporada && !msg.type.StartsWith("prova_", System.StringComparison.Ordinal))
                 return false;
+            if (msg.type == "temporada_nova")
+            {
+                if (peer.Pose.id == identity)
+                {
+                    bool reiniciou = msg.index == temporadaHost.Numero && PodeUsarProvas(peer, agora) &&
+                        !string.IsNullOrEmpty(peer.ResumeKey) && temporadaHost.Reiniciar();
+                    SetNotice(peer, reiniciou ? TemporadaReiniciada : TemporadaReinicioRecusado);
+                }
+                return true;
+            }
             if (!PodeUsarProvas(peer, agora) || string.IsNullOrEmpty(peer.ResumeKey))
                 return true;
             int id = peer.Pose.id;
@@ -47,9 +59,6 @@ namespace CostaLivre
                         break;
                     case "temporada_cancelar" when msg.index == temporadaHost.Numero:
                         temporadaHost.Cancelar(peer.ResumeKey);
-                        break;
-                    case "temporada_nova" when id == identity && msg.index == temporadaHost.Numero:
-                        temporadaHost.Reiniciar();
                         break;
                 }
                 return true;

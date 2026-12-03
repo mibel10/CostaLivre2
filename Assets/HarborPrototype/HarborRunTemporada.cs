@@ -82,11 +82,21 @@ namespace CostaLivre
                     CloseOverlay();
                 }
             }
-            if ((v.terminou || v.eliminado) && (!session.Online || session.AdministraClube) &&
-                CostaUi.Button(new Rect(22, 251, 265, 42), L("New season", "Nova temporada"), serviceButton))
+            if (!session.Online || session.AdministraClube)
             {
-                if (session.Online) session.Request("temporada_nova", v.numero);
-                else temporadaSolo.Reiniciar();
+                bool habilitado = GUI.enabled;
+                GUI.enabled = habilitado && v.podeReiniciar;
+                if (CostaUi.Button(new Rect(22, 251, 265, 42), L("New season", "Nova temporada"), serviceButton))
+                {
+                    if (session.Online) session.Request("temporada_nova", v.numero);
+                    else temporadaSolo.Reiniciar();
+                }
+                GUI.enabled = habilitado;
+                string aviso = session.Online ? session.CurrentNotice : "";
+                if (aviso.Length == 0 && !v.podeReiniciar)
+                    aviso = L("A result is required and all attempts must be inactive.",
+                        "É preciso ter um resultado e nenhuma tentativa em andamento.");
+                GUI.Label(new Rect(22, 300, 560, 25), aviso);
             }
             EndServiceFrame();
         }

@@ -25,7 +25,7 @@ namespace CostaLivre
         {
             public int numero, etapa, proximo, pontos, pontosDoLider;
             public float tempo, ultimoTempo;
-            public bool ativo, terminou, eliminado;
+            public bool ativo, terminou, eliminado, podeReiniciar;
             public string lider;
             public Vector3 alvo;
         }
@@ -113,7 +113,7 @@ namespace CostaLivre
             return true;
         }
 
-        internal bool Reiniciar()
+        private bool PodeReiniciar()
         {
             bool resultados = false;
             foreach (Registro registro in inscricoes.Values)
@@ -122,7 +122,12 @@ namespace CostaLivre
                     return false;
                 resultados |= registro.Finalizou || registro.Eliminado;
             }
-            if (!resultados)
+            return resultados;
+        }
+
+        internal bool Reiniciar()
+        {
+            if (!PodeReiniciar())
                 return false;
             inscricoes.Clear();
             lider = null;
@@ -141,6 +146,7 @@ namespace CostaLivre
                 ativo = r?.Volta != null, terminou = r?.Finalizou == true, eliminado = r?.Eliminado == true,
                 tempo = inicio < 0f ? 0f : Mathf.Max(0f, agora - inicio), ultimoTempo = r?.UltimoTempo ?? 0,
                 alvo = etapa <= Final ? etapas[etapa].portoes[proximo] : Vector3.zero,
+                podeReiniciar = PodeReiniciar(),
                 lider = lider?.Nome ?? "", pontosDoLider = lider?.Pontos ?? 0
             };
         }

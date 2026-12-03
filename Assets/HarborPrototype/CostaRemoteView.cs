@@ -24,6 +24,7 @@ namespace CostaLivre
             internal Mesh[] UniformMeshes;
             internal Transform Mount;
             internal Transform Flash;
+            internal Renderer FlashRenderer;
             internal int Weapon = -1;
             internal readonly CostaReloadMotion Reload = new();
             internal float ReloadProgress = -1;
@@ -71,6 +72,7 @@ namespace CostaLivre
         private GUIStyle nameTag;
         private GameObject[] weapons;
         private AudioClip[] shotClips;
+        private readonly MaterialPropertyBlock flashColor = new();
 
         internal CostaRemoteView(HarborBlockout art, Transform root, CostaEffects effects)
         {
@@ -289,6 +291,7 @@ namespace CostaLivre
             model.Mount = new GameObject("Remote weapon mount").transform;
             model.Mount.SetParent(body.Root, false);
             model.Flash = art.WeaponFlash(model.Mount);
+            model.FlashRenderer = model.Flash.GetComponent<Renderer>();
             model.UniformMeshes = body.Root.GetComponentsInChildren<MeshFilter>(true)
                 .Where(filter => filter.name == "Front vest" || filter.name == "Back vest")
                 .Select(filter => filter.sharedMesh).ToArray();
@@ -307,15 +310,19 @@ namespace CostaLivre
                     && (model.Body.Root.position - listener).sqrMagnitude < 93f * 93f)
                 {
                     EnsureWeaponTemplates();
-                    effects.PlayShot(shotClips[avatar.shotWeapon], model.Body.Root.position + Vector3.up * 1.22f, .42f,
+                    var resposta = CostaRespostaArma.Para(avatar.shotWeapon);
+                    effects.PlayShot(shotClips[avatar.shotWeapon], model.Body.Root.position + Vector3.up * 1.22f, resposta.Volume,
                         avatar.shotWeapon == HarborArsenal.Knife);
                     if (avatar.shotWeapon == HarborArsenal.Knife)
                         model.KnifeSwingUntil = Time.time + HarborArsenal.KnifeSwingTime;
-                    else
+                    else if (avatar.equipped == avatar.shotWeapon)
                     {
-                        model.Flash.localPosition = Vector3.forward * 0.50f;
-                        model.FlashUntil = Time.time + 0.055f;
+                        model.Flash.localPosition = HarborArsenal.PosicaoVisualDoClarao(avatar.shotWeapon);
+                        resposta.AplicarClarao(model.Flash, model.FlashRenderer, flashColor);
+                        model.FlashUntil = Time.time + resposta.DuracaoClarao;
                     }
+                    else
+                        model.FlashUntil = 0f;
                 }
             }
         }

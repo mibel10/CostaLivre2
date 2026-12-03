@@ -1740,6 +1740,8 @@ namespace CostaLivre
 
         private void Update()
         {
+            RestaurarCameraDeDisparo(followCamera, ref rotacaoAntesDoDisparo);
+            RestaurarCameraDeDisparo(secondCamera, ref rotacaoAntesDoDisparoP2);
             if (aplicativoSuspenso)
                 return;
             CostaPreferencias.Atualizar();
@@ -2317,8 +2319,7 @@ namespace CostaLivre
                     {
                         score.Combat();
                         livingWorld?.AlertDanger(player.transform.position, 36f);
-                        CameraKick(arsenal.Slot is 1 or 4 ? .54f : arsenal.Slot == 5 ? .18f : .36f);
-                        pitch = Mathf.Clamp(pitch - (arsenal.Slot == 4 ? 4f : arsenal.Slot == 1 ? 3.5f : arsenal.Slot == 3 ? 2f : arsenal.Slot == 2 ? 1.2f : 1.5f), -25f, 55f);
+                        AplicarRecuoDeMira();
                         if (session.Online)
                         {
                             ResolveOnlineCampaignShot(playerBody.Root.position + Vector3.up * 1.22f);
@@ -2391,8 +2392,7 @@ namespace CostaLivre
             {
                 attackBufferedUntil = 0f;
                 shotFiredThisFrame = true;
-                CameraKick(arsenal.Slot is 1 or 4 ? .54f : arsenal.Slot == 5 ? .18f : .36f);
-                pitch = Mathf.Clamp(pitch - (arsenal.Slot == 4 ? 4f : arsenal.Slot == 1 ? 3.5f : arsenal.Slot == 3 ? 2f : arsenal.Slot == 2 ? 1.2f : 1.5f), -25f, 55f);
+                AplicarRecuoDeMira();
                 if (!session.Online && arsenal.KillVisible)
                     hitstopUntil = Time.unscaledTime + 0.07f;
                 if (session.Online)
@@ -3146,6 +3146,35 @@ namespace CostaLivre
                 ambience > .05f && heat > 0 ? NearbyPoliceVehicle(listenerArea) : null, score.CombatBlend);
             harbor.Damage.Animate();
             harbor.Mirrors.Tick(menu.GraphicsPreset, menu.MirrorQuality, !quiet && cinematics?.Active != true, car);
+            if (!quiet && !closeShot && football == null && minigames?.BlocksWorld != true && Application.isFocused)
+            {
+                ApresentarRecuo(followCamera, arsenal, ref rotacaoAntesDoDisparo);
+                ApresentarRecuo(secondCamera, secondArsenal, ref rotacaoAntesDoDisparoP2);
+            }
+        }
+
+        private Quaternion? rotacaoAntesDoDisparo, rotacaoAntesDoDisparoP2;
+
+        private void AplicarRecuoDeMira() =>
+            pitch = Mathf.Clamp(pitch - CostaRespostaArma.Para(arsenal.Slot).RecuoDeMira, -25f, 55f);
+
+        private void ApresentarRecuo(Camera camera, HarborArsenal arma, ref Quaternion? rotacao)
+        {
+            if (camera == null || arma == null || menu.CameraShake <= 0f)
+                return;
+            Vector3 giro = arma.RecuoVisual * menu.CameraShake;
+            if (giro == Vector3.zero)
+                return;
+            // A pose de apresentação só entra depois dos raycasts e da captura de estado.
+            rotacao = camera.transform.rotation;
+            camera.transform.rotation = rotacao.Value * Quaternion.Euler(giro);
+        }
+
+        private static void RestaurarCameraDeDisparo(Camera camera, ref Quaternion? rotacao)
+        {
+            if (rotacao.HasValue && camera != null)
+                camera.transform.rotation = rotacao.Value;
+            rotacao = null;
         }
 
         private Vector3? NearbyPoliceVehicle(Vector3 observer)

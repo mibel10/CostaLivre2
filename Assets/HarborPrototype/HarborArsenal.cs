@@ -49,6 +49,7 @@ namespace CostaLivre
         internal const float AimWalkSpeed = 2.65f;
         internal static readonly string[] WeaponNames = { "Pistol", "Shotgun", "SMG", "Rifle", "Sniper", "Knife" };
         private static readonly float[] ModelLengths = { 0.31f, 0.77f, 0.49f, 0.68f, 0.91f };
+        internal static Vector3 PosicaoVisualDoClarao(int slot) => new(0, .026f, ModelLengths[slot]);
         private static readonly Color[] ModelColors =
         {
             new(0.27f, 0.29f, 0.30f), new(0.35f, 0.28f, 0.21f),
@@ -75,6 +76,8 @@ namespace CostaLivre
         private readonly Weapon[] weapons = System.Array.ConvertAll(weaponRules, rule => rule.Copy());
         private readonly Transform mount;
         private readonly Transform flash;
+        private readonly Renderer flashRenderer;
+        private readonly MaterialPropertyBlock flashColor = new();
         private readonly Light muzzleLight;
         private readonly LineRenderer tracer;
         private readonly Material tracerMaterial;
@@ -91,6 +94,8 @@ namespace CostaLivre
         private float hitUntil;
         private float killUntil;
         private float knifeSwingUntil;
+        private CostaRecuoVisual recuoVisual;
+        private bool recuoParaEsquerda;
 
         private Weapon Current => weapons[slot];
 
@@ -147,6 +152,7 @@ namespace CostaLivre
         internal int Loaded => Armed ? Current.Loaded : 0;
         internal int Capacity => Armed ? Current.Capacity : 0;
         internal float AimFov => Armed ? Current.AimFov : 66f;
+        internal Vector3 RecuoVisual => recuoVisual.Amostrar(Time.unscaledTime);
         internal Vector3 ShotDirection { get; private set; }
         internal float ReloadSpeed { get; set; } = 1f;
         internal float ReloadProgress => HasFirearm && !onlineWeapons.HasValue && reloadedAt > Time.time
@@ -179,6 +185,7 @@ namespace CostaLivre
             }
 
             flash = harbor.WeaponFlash(mount);
+            flashRenderer = flash.GetComponent<Renderer>();
             muzzleLight = flash.gameObject.AddComponent<Light>();
             muzzleLight.type = LightType.Point;
             muzzleLight.range = 6f;
@@ -242,6 +249,7 @@ namespace CostaLivre
             reloadMotion.Attach(index >= 0 && index < Knife ? weapons[index].Model : null, index);
             reloadedAt = 0;
             knifeSwingUntil = 0;
+            recuoVisual = default;
             for (int i = 0; i < weapons.Length; i++)
                 weapons[i].Model.gameObject.SetActive(i == slot);
             HideEffects();
@@ -313,11 +321,13 @@ namespace CostaLivre
             Weapon weapon = Current;
             if (!(weapon.Automatic ? triggerHeld : triggerPressed) || Reloading || Time.time < nextShot)
                 return false;
+            var resposta = CostaRespostaArma.Para(slot);
             if (KnifeEquipped)
             {
                 nextShot = Time.time + weapon.Interval;
                 knifeSwingUntil = Time.time + KnifeSwingTime;
-                effects.PlayShot(weapon.Shot, mount.position, .42f, melee: true);
+                effects.PlayShot(weapon.Shot, mount.position, resposta.Volume, melee: true);
+                RegistrarRecuo(resposta, aiming);
                 ShotDirection = mount.parent.forward;
                 Vector3 knifeOrigin = mount.parent.position + Vector3.up * KnifeHitHeight;
                 if (!onlineWeapons.HasValue && Physics.SphereCast(knifeOrigin, 0.42f, ShotDirection, out RaycastHit strike, weapon.Range,
@@ -337,7 +347,8 @@ namespace CostaLivre
 
             Ray view = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0));
             Vector3 muzzle = weapon.Muzzle.position;
-            effects.PlayShot(weapon.Shot, muzzle, .42f);
+            effects.PlayShot(weapon.Shot, muzzle, resposta.Volume);
+            RegistrarRecuo(resposta, aiming);
             // Start collision checks at the shoulder so the visual barrel cannot bypass cover.
             Vector3 origin = mount.parent.position + Vector3.up * (crouching ? 0.90f : 1.22f);
             if (onlineWeapons.HasValue == false && peek != Vector3.zero && !Physics.Linecast(origin, origin + peek,
@@ -372,14 +383,27 @@ namespace CostaLivre
             if (Vector3.Dot(tracerEnd - muzzle, forward) > 0.08f)
             {
                 flash.position = muzzle;
+                resposta.AplicarClarao(flash, flashRenderer, flashColor);
                 flash.gameObject.SetActive(true);
-                if (muzzleLight != null) muzzleLight.enabled = true;
+                muzzleLight.color = resposta.Cor;
+                muzzleLight.intensity = Mathf.Min(2.2f, resposta.EscalaClarao.x * 16f);
+                muzzleLight.enabled = true;
+                tracer.startWidth = resposta.LarguraRastro;
+                tracer.endWidth = resposta.LarguraRastro * .48f;
+                tracerMaterial.color = resposta.Cor;
+                tracerMaterial.SetColor("_EmissionColor", resposta.Cor * 1.5f);
                 tracer.SetPosition(0, muzzle);
                 tracer.SetPosition(1, tracerEnd);
                 tracer.enabled = true;
-                flashUntil = Time.time + 0.055f;
+                flashUntil = Time.time + resposta.DuracaoClarao;
             }
             return true;
+        }
+
+        private void RegistrarRecuo(CostaRespostaArma resposta, bool aiming)
+        {
+            recuoParaEsquerda = !recuoParaEsquerda;
+            recuoVisual.Disparar(resposta, Time.unscaledTime, aiming, recuoParaEsquerda);
         }
 
         internal static Vector2 Scatter(int pellet, int pellets, float spread, bool aiming) =>
@@ -417,15 +441,18 @@ namespace CostaLivre
             AudioClip clip = AudioClip.Create(name + " shot", sampleCount, 1, rate, false);
             float[] samples = new float[sampleCount];
             System.Random noise = new(43 + index);
-            float tone = 135 - index * 12;
+            var resposta = CostaRespostaArma.Para(index);
             for (int i = 0; i < samples.Length; i++)
             {
                 float t = (float)i / rate;
-                float burst = (float)(noise.NextDouble() * 2 - 1) * Mathf.Exp(-t * (55 + index * 5));
-                float body = Mathf.Sin(2 * Mathf.PI * (tone * t - 220 * t * t)) * Mathf.Exp(-t * 39);
+                float burst = (float)(noise.NextDouble() * 2 - 1) * Mathf.Exp(-t * (index == Knife ? 80 : 78 - resposta.Cauda * 38));
+                float body = Mathf.Sin(2 * Mathf.PI * (resposta.Tom * t - 190 * t * t)) * Mathf.Exp(-t * 36);
+                float brilho = Mathf.Sin(2 * Mathf.PI * resposta.Tom * 3.1f * t) * Mathf.Exp(-t * 116);
+                float envelope = Mathf.Min(1f, i / 9f) * Mathf.Clamp01((sampleCount - i) / 190f);
                 samples[i] = index == Knife
                     ? burst * 0.27f * Mathf.Sin(Mathf.PI * i / sampleCount)
-                    : (burst * 0.48f + body * 0.34f) * Mathf.Min(1f, i / 9f);
+                    : (burst * .43f + body * (.19f + resposta.Cauda * .23f) + brilho * (.17f - resposta.Cauda * .14f))
+                        * envelope;
             }
             clip.SetData(samples, 0);
             return clip;

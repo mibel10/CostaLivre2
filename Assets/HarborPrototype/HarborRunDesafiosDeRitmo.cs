@@ -7,11 +7,6 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private static bool PreviaDeRitmoDisponivel => true;
-#else
-        private static bool PreviaDeRitmoDisponivel => false;
-#endif
         internal static Vector3 PracaDoDesafio => new(12f, 0f, CostaCity.Districts[0].Center - 18f);
         private const int PalcoDoRefrao = 2;
         private readonly CostaDesafioDeRitmo desafioDeRitmo = new();
@@ -34,7 +29,7 @@ namespace CostaLivre
         private Quaternion rotacaoAntesDoDesafio;
         private float fovAntesDoDesafio;
 
-        private bool PodeIniciarDesafio => PreviaDeRitmoDisponivel && worldReady && enteredRun && !inMenu && !pausedForFocus &&
+        private bool PodeIniciarDesafio => worldReady && enteredRun && !inMenu && !pausedForFocus &&
             Application.isFocused && !session.Online && !session.Hosting && !session.Connecting &&
             !session.Migrating && secondPlayer == null && car == null && !EstouNaLancha && !Mergulhando &&
             !vehicleMotion.Active && !ParkourActive && !Sliding && !FreteAtivo &&
@@ -52,8 +47,6 @@ namespace CostaLivre
 
         private void MontarCenaDosConvidados()
         {
-            if (!PreviaDeRitmoDisponivel)
-                return;
 #if UNITY_EDITOR
             const string pasta = "Assets/HarborPrototype/ArteConvidados/";
             modeloDio ??= UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(pasta + "DioBrando.fbx");
@@ -71,7 +64,7 @@ namespace CostaLivre
                 return;
             if (cenaDeRitmo == null || !cenaDeRitmo.Ativar(missao, player.transform, modeloDio, modeloManon, modeloDaniela))
             {
-                ShowWorldNotice(L("Guest models unavailable for this preview.", "Modelos dos convidados indisponíveis nesta prévia."));
+                ShowWorldNotice(L("Guest models unavailable for this challenge.", "Modelos dos convidados indisponíveis para este desafio."));
                 return;
             }
             escalaAntesDoDesafio = Time.timeScale;
@@ -230,8 +223,8 @@ namespace CostaLivre
 
             DrawServiceFrame(NomeDoDesafio(desafio.Tipo), 186, SairDoPainelDoDesafio, rodape: true);
             GUI.Label(new Rect(22, 37, 570, 24), desafioUsaRelogioDeAudio
-                ? L("Development preview · music and visual cues", "Prévia de desenvolvimento · música e marcações visuais")
-                : L("Development preview · visual beat", "Prévia de desenvolvimento · batida visual"));
+                ? L("Music and visual cues", "Música e marcações visuais")
+                : L("Visual beat", "Batida visual"));
             GUI.Label(new Rect(22, 59, 570, 24), instrucoes);
             int total = desafio.Rodadas * CostaDesafioDeRitmo.Respostas;
             GUI.Label(new Rect(22, 81, 570, 23), L(

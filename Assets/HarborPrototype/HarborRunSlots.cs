@@ -105,7 +105,7 @@ namespace CostaLivre
         private IEnumerator CapturarPreviaDoSlot(int slot, CostaCheckpoint checkpoint)
         {
             yield return new WaitForEndOfFrame();
-            // A interação pode abrir a prévia de desenvolvimento depois de agendar a captura neste quadro.
+            // A interação pode iniciar a cena do desafio depois de agendar a captura neste quadro.
             if (desafioDeRitmo.Ativo || quadroDeSaidaDoDesafio == Time.frameCount)
             {
                 proximaPreviaDoSlot = Time.unscaledTime + 2f;

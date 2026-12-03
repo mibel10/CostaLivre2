@@ -15,7 +15,6 @@ internal sealed class CostaConvidadosNoBuild : IProcessSceneWithReport
         if (report == null)
             return;
 
-        bool desenvolvimento = (report.summary.options & BuildOptions.Development) != 0;
         foreach (GameObject raiz in scene.GetRootGameObjects())
             foreach (HarborRun jogo in raiz.GetComponentsInChildren<HarborRun>(true))
             {
@@ -33,9 +32,9 @@ internal sealed class CostaConvidadosNoBuild : IProcessSceneWithReport
             SerializedProperty propriedade = dados.FindProperty(campo);
             if (propriedade == null)
                 throw new BuildFailedException($"Campo ausente para convidado: {campo}.");
-            T recurso = desenvolvimento ? AssetDatabase.LoadAssetAtPath<T>(Pasta + arquivo) : null;
-            if (desenvolvimento && recurso == null)
-                throw new BuildFailedException($"Recurso de prévia ausente ou inválido: {Pasta}{arquivo}.");
+            T recurso = AssetDatabase.LoadAssetAtPath<T>(Pasta + arquivo);
+            if (recurso == null)
+                throw new BuildFailedException($"Recurso dos desafios de ritmo ausente ou inválido: {Pasta}{arquivo}.");
             propriedade.objectReferenceValue = recurso;
         }
     }

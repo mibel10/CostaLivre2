@@ -1,9 +1,10 @@
-# Trilhas das prévias de desenvolvimento
+# Trilhas dos desafios de ritmo
 
 Os MP3 vieram dos anexos originais fornecidos pelo usuário. As cópias sob
 `Assets/HarborPrototype/ArteConvidados/` mantêm os bytes originais e ficam fora
-de `Resources`. O callback de build referencia os arquivos apenas em builds
-de desenvolvimento. Não alterar esse gate sem validação e autorização de publicação.
+de `Resources`. Na cena HarborRun, o callback de build inclui as duas faixas
+e os três modelos nas builds normais e de desenvolvimento. O Editor carrega os
+mesmos arquivos ao abrir o jogo em Play Mode.
 
 | Missão e arquivo original | Bytes | MP3 | SHA-256 |
 | --- | ---: | --- | --- |

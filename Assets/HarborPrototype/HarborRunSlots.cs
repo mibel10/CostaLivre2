@@ -1,0 +1,146 @@
+using System.Collections;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+using static CostaLivre.CostaText;
+
+namespace CostaLivre
+{
+    public sealed partial class HarborRun
+    {
+        private bool trocandoSlot;
+        private float proximaPreviaDoSlot;
+        private CostaCheckpoint previaDoCheckpoint;
+        private bool PodeVerPreviaDeCarregamento => menu.DeployPage && (session == null || IsSinglePlayer);
+
+        private bool PodeTrocarSlot => !trocandoSlot && inMenu && !pauseMenu && !TitleContinuing &&
+            (session == null || IsSinglePlayer) && football == null && !blockingWorldLoad;
+
+        private bool TrocarSlot(int slot)
+        {
+            int cena = gameObject.scene.buildIndex;
+            if (!PodeTrocarSlot || cena < 0 || !Application.CanStreamedLevelBeLoaded(cena))
+                return false;
+            int anterior = CostaSlots.Atual;
+            if (slot == anterior)
+                return true;
+
+            jobs.Ledger.FinishBank(wait: true);
+            CostaPreferencias.Encerrar();
+            if (!CostaSlots.Selecionar(slot))
+                return false;
+            try
+            {
+                trocandoSlot = SceneManager.LoadSceneAsync(cena) != null;
+            }
+            catch (System.ArgumentException)
+            {
+                trocandoSlot = false;
+            }
+            if (!trocandoSlot)
+                CostaSlots.Selecionar(anterior);
+            return trocandoSlot;
+        }
+
+        private void AbrirCampanhaDoMenu() => WithWorld(EntrarNaCampanha);
+        private void AbrirModoLivreDoMenu() => WithWorld(EntrarNoModoLivre);
+
+        private void EntrarNaCampanha()
+        {
+            if (!IsSinglePlayer || navigationBuild != null)
+                return;
+            FinishCampaignReplay();
+            bool restaurado = RestaurarUltimoFrete(retomarSalvo: true) || RestoreCheckpoint(notify: false);
+            if (!restaurado)
+            {
+                if (segundaFrentePorto)
+                    AplicarAtorPorto(false, null);
+                ResetRun();
+            }
+            enteredRun = true;
+            skipCheckpointOnStart = false;
+            ResumeRun(restaurado);
+            if (!restaurado && !CostaSlots.TemCampanha(jobs.Account))
+                TryCinematic("SantaLuzArrival");
+        }
+
+        private void EntrarNoModoLivre()
+        {
+            if (!IsSinglePlayer || navigationBuild != null)
+                return;
+            FinishCampaignReplay();
+            if (segundaFrentePorto)
+                AplicarAtorPorto(false, null);
+            if (FreteAtivo)
+            {
+                etapaFrete = FreteEtapa.Disponivel;
+                animacaoFrete = 0;
+                AtualizarCenarioFrete();
+            }
+            bool restaurado = RestoreCheckpoint(notify: false, livre: true);
+            if (!restaurado)
+                ResetRun();
+            enteredRun = true;
+            skipCheckpointOnStart = false;
+            ResumeRun(restaurado);
+        }
+
+        private void AtualizarPreviaDoSlot()
+        {
+            if (!IsSinglePlayer || inMenu || !enteredRun || pausedForFocus || overlay != FieldOverlay.None ||
+                Time.unscaledTime < proximaPreviaDoSlot || Application.isBatchMode ||
+                cinematics?.Active == true || CampaignShowcaseActive || deathScreen.Active ||
+                wantedLevel > 0 || !Application.isFocused || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+                return;
+
+            CostaCheckpoint checkpoint = jobs.Account.retomadaLivre ?? jobs.Account.checkpoint;
+            if (checkpoint == null || checkpoint == previaDoCheckpoint ||
+                (checkpoint.position - player.transform.position).sqrMagnitude > 100f)
+                return;
+
+            previaDoCheckpoint = checkpoint;
+            proximaPreviaDoSlot = Time.unscaledTime + 180f;
+            StartCoroutine(CapturarPreviaDoSlot(CostaSlots.Atual));
+        }
+
+        private IEnumerator CapturarPreviaDoSlot(int slot)
+        {
+            yield return new WaitForEndOfFrame();
+            if (!IsSinglePlayer || inMenu || overlay != FieldOverlay.None || !Application.isFocused)
+                yield break;
+
+            RenderTexture anterior = RenderTexture.active;
+            RenderTexture tela = null, pequena = null;
+            Texture2D imagem = null;
+            try
+            {
+                const int largura = 320;
+                int altura = Mathf.Clamp(Mathf.RoundToInt(largura * Screen.height / (float)Mathf.Max(1, Screen.width)), 90, 240);
+                tela = RenderTexture.GetTemporary(Screen.width, Screen.height, 0, RenderTextureFormat.ARGB32);
+                pequena = RenderTexture.GetTemporary(largura, altura, 0, RenderTextureFormat.ARGB32);
+                ScreenCapture.CaptureScreenshotIntoRenderTexture(tela);
+                Graphics.Blit(tela, pequena);
+                RenderTexture.active = pequena;
+                imagem = new Texture2D(largura, altura, TextureFormat.RGB24, false);
+                imagem.ReadPixels(new Rect(0, 0, largura, altura), 0, 0, false);
+                byte[] jpeg = imagem.EncodeToJPG(72);
+                if (jpeg != null && CostaSlots.ValidarPrevia(jpeg) != null)
+                    CostaSlots.GravarPrevia(slot, jpeg);
+            }
+            catch (System.Exception erro) when (erro is UnityException or System.ArgumentException)
+            {
+                Debug.LogWarning(L("Could not capture a save preview.", "Não foi possível capturar a prévia do save."));
+            }
+            finally
+            {
+                RenderTexture.active = anterior;
+                if (imagem != null)
+                    Destroy(imagem);
+                if (pequena != null)
+                    RenderTexture.ReleaseTemporary(pequena);
+                if (tela != null)
+                    RenderTexture.ReleaseTemporary(tela);
+            }
+        }
+    }
+}

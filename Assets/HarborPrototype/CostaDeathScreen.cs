@@ -274,7 +274,11 @@ namespace CostaLivre
 
             if (subtitle.Length > 0 && subAlpha > 0.001f)
             {
-                Rect subRect = new(w * 0.08f, bandY + bandHeight * 0.67f, w * 0.84f, bandHeight * 0.28f);
+                Rect safe = SafeAreaFitter.AreaDaTela;
+                if (safe.width <= 0)
+                    safe = new Rect(0, 0, w, h);
+                Rect subRect = new(safe.xMin + safe.width * .06f, bandY + bandHeight * .62f,
+                    safe.width * .88f, bandHeight * .38f);
                 GUI.color = new Color(0f, 0f, 0f, subAlpha * 0.75f);
                 GUI.Label(new Rect(subRect.x + 1.5f, subRect.y + 1.5f, subRect.width, subRect.height), subtitle, subtitleStyle);
                 GUI.color = new Color(0.93f, 0.93f, 0.92f, subAlpha * 0.95f);
@@ -309,7 +313,8 @@ namespace CostaLivre
                 subtitleStyle = new GUIStyle(GUI.skin.label)
                 {
                     alignment = TextAnchor.MiddleCenter,
-                    fontStyle = FontStyle.Bold
+                    fontStyle = FontStyle.Bold,
+                    wordWrap = true
                 };
                 subtitleStyle.normal.textColor = Color.white;
             }

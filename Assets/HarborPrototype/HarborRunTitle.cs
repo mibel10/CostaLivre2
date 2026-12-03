@@ -28,7 +28,7 @@ namespace CostaLivre
                 return;
 
             titleCheckpointChecked = true;
-            titleCheckpointReady = RestaurarUltimoFrete(retomarSalvo: true) || RestoreAutoCheckpoint(notify: false);
+            titleCheckpointReady = HasFreeCheckpoint && RestoreCheckpoint(notify: false, livre: true);
             if (titleCheckpointReady)
                 SetCursor(false);
         }

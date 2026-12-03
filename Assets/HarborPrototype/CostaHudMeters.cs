@@ -19,7 +19,7 @@ namespace CostaLivre
         {
             internal readonly CanvasGroup Group;
             internal readonly RectTransform Layout;
-            internal readonly Text Label;
+            internal readonly Text Label, Unit;
             internal readonly Image Bar;
             internal readonly Image Trail;
             private readonly float barWidth;
@@ -44,7 +44,10 @@ namespace CostaLivre
                 Label = MakeLabel(Layout, font, "Label", inset, speed ? 3 : 0, speed ? 86 : barWidth,
                     speed ? 32 : height - 4, speed ? 25 : 12, HarborHud.Paper);
                 if (speed)
-                    MakeLabel(Layout, font, "Unit", 96, 11, 48, 22, 12, HarborHud.Muted).text = "km/h";
+                {
+                    Unit = MakeLabel(Layout, font, "Unit", 96, 11, 48, 22, 12, HarborHud.Muted);
+                    Unit.text = "km/h";
+                }
             }
 
             internal void Show(bool show, float damping)
@@ -122,14 +125,14 @@ namespace CostaLivre
         }
 
         internal void Update(float speedMeters, float staminaRatio, int healthValue, int armorValue,
-            HarborHud.Mode mode, bool danger, bool touch, float mapAlpha, float damping)
+            HarborHud.Mode mode, bool danger, bool touch, float mapAlpha, float damping, int velocimetro)
         {
             float now = Time.time;
             bool driving = speedMeters >= 0f;
             bool full = mode == HarborHud.Mode.Full;
             bool contextual = mode == HarborHud.Mode.Contextual;
             SampleDamage(healthValue, armorValue, now);
-            speed.Show(driving, damping);
+            speed.Show(driving && velocimetro != 2, damping);
             stamina.Show(!driving && (full || staminaRatio < .97f), damping);
             health.Show(healthValue >= 0 && (full || now < damageVisibleUntil || contextual && danger), damping);
             armor.Show(armorValue >= 0 && (full || now < armorVisibleUntil || contextual && danger), damping);
@@ -138,8 +141,14 @@ namespace CostaLivre
                 displayedSpeed = speedMeters;
             float kmh = displayedSpeed * 3.6f;
             if (speed.Group.alpha > 0f)
-                speed.SetValue(speeds[Mathf.Clamp(Mathf.RoundToInt(kmh), 0, MaximumSpeedLabel)],
+            {
+                string unidade = velocimetro == 1 ? "mph" : "km/h";
+                if (speed.Unit.text != unidade && velocimetro != 2)
+                    speed.Unit.text = unidade;
+                float valor = speed.Unit.text == "mph" ? displayedSpeed * 2.236936f : kmh;
+                speed.SetValue(speeds[Mathf.Clamp(Mathf.RoundToInt(valor), 0, MaximumSpeedLabel)],
                     kmh / 160f, kmh > 110f ? HarborHud.Danger : HarborBlockout.Amber);
+            }
             if (stamina.Group.alpha > 0f)
                 stamina.SetValue(L("Stamina", "Fôlego"), staminaRatio, HarborBlockout.Mint);
             if (healthValue >= 0 && health.Group.alpha > 0f)

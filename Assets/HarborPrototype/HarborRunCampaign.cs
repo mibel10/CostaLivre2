@@ -184,6 +184,7 @@ namespace CostaLivre
                             session.CampaignRequest(node.id, i);
                         else
                         {
+                            int saldoAnterior = jobs.Credits;
                             CostaCheckpoint checkpoint = CaptureCheckpoint(node.id);
                             if (checkpoint == null)
                                 ShowWorldNotice(L("Stop in a safe place to save the campaign.", "Pare em um lugar seguro para salvar a campanha."));
@@ -192,6 +193,13 @@ namespace CostaLivre
                             {
                                 progression.Award(225);
                                 CloseOverlay();
+                                if (!options[i].optional)
+                                {
+                                    int etapas = node.stages?.Length ?? 0;
+                                    string saldo = Money(jobs.Credits - saldoAnterior);
+                                    transitions.Begin(L("Mission complete", "Missão concluída"), 4.2f, .19f,
+                                        L($"{node.Title}\n{etapas} stages  ·  +{saldo}", $"{node.Title}\n{etapas} etapas  ·  +{saldo}"));
+                                }
                                 if (campaign.Current(CampaignProgress).act > node.act &&
                                     CostaCampaign.TryPoint(node.anchor, out Vector3 focus))
                                     StartCampaignShowcase(focus);

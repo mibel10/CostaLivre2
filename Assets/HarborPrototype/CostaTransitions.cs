@@ -8,7 +8,8 @@ namespace CostaLivre
         private float length = 1;
         private float cover;
         private string title = "";
-        private GUIStyle heading;
+        private GUIStyle heading, resultadoDetalhe;
+        private string resultado = "";
 
         private const float DiscoveryDuration = 3.1f;
         private int region = -1, candidateRegion = -1, discoveryRegion = -1;
@@ -102,12 +103,13 @@ namespace CostaLivre
             return letters;
         }
 
-        internal void Begin(string caption, float duration, float opacity)
+        internal void Begin(string caption, float duration, float opacity, string detalhe = "")
         {
             began = Time.unscaledTime;
             length = duration;
             cover = opacity;
             title = caption;
+            resultado = detalhe;
         }
 
         internal void Draw()
@@ -132,8 +134,27 @@ namespace CostaLivre
                 float y = Screen.height * .32f + offset;
                 GUI.Label(new Rect(0, y, Screen.width, heading.fontSize * 2), title, heading);
                 GUI.DrawTexture(new Rect(Screen.width*.5f - 31, y + heading.fontSize * 1.64f, 62, 2), Texture2D.whiteTexture);
+                if (resultado.Length > 0)
+                    DesenharResultado(y + heading.fontSize * 1.88f, visible);
             }
             GUI.color = previous;
+        }
+        private void DesenharResultado(float y, float alpha)
+        {
+            Rect safe = SafeAreaFitter.AreaDaTela;
+            if (safe.width <= 0 || safe.height <= 0)
+                safe = new Rect(0, 0, Screen.width, Screen.height);
+            resultadoDetalhe ??= new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter, wordWrap = true, fontStyle = FontStyle.Bold
+            };
+            resultadoDetalhe.fontSize = Mathf.Clamp(Mathf.RoundToInt(safe.height * .029f), 13, 34);
+            float width = Mathf.Min(safe.width * .8f, 39f * resultadoDetalhe.fontSize);
+            Rect painel = new(safe.center.x - width * .5f, y, width, resultadoDetalhe.fontSize * 3.5f);
+            GUI.color = new Color(.027f, .05f, .063f, .88f * alpha);
+            GUI.DrawTexture(painel, Texture2D.whiteTexture);
+            GUI.color = new Color(.99f, .91f, .78f, alpha);
+            GUI.Label(painel, resultado, resultadoDetalhe);
         }
     }
 }

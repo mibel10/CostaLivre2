@@ -11,15 +11,20 @@ namespace CostaLivre
         private static readonly Color Muted = new(0.77f, 0.83f, 0.83f);
         private static readonly Color Amber = new(1f, 0.72f, 0.45f);
         private ResourceRequest imageRequest;
-        private Texture2D fade;
+        private Texture2D fade, previa;
         private GUIStyle title, label, percent, button;
         private float displayed;
         private float started;
 
-        internal void Begin()
+        internal void Begin(int slot = -1)
         {
             started = Time.unscaledTime;
-            imageRequest = Resources.LoadAsync<Texture2D>("Harbor/SantaLuzLoading");
+            displayed = 0f;
+            if (previa != null)
+                UnityEngine.Object.Destroy(previa);
+            previa = slot >= 0 ? CostaSlots.LerPrevia(slot) : null;
+            if (previa == null)
+                imageRequest ??= Resources.LoadAsync<Texture2D>("Harbor/SantaLuzLoading");
         }
 
         internal void Draw(string phase, float progress, bool failed, Action retry)
@@ -29,7 +34,8 @@ namespace CostaLivre
 
             Rect screen = new(0, 0, Screen.width, Screen.height);
             Paint(screen, Night);
-            if (imageRequest is { isDone: true, asset: Texture2D artwork })
+            Texture2D artwork = previa ?? (imageRequest is { isDone: true } ? imageRequest.asset as Texture2D : null);
+            if (artwork != null)
             {
                 float travel = Mathf.SmoothStep(0, 1, (Time.unscaledTime - started) / 18);
                 float overscan = .035f * travel * Screen.width;
@@ -58,7 +64,9 @@ namespace CostaLivre
             float panelWidth = Mathf.Min(550, width - margin * 2);
             float top = height - 163;
             Paint(new Rect(margin, top, 39, 3), Amber);
-            GUI.Label(new Rect(margin - 1, top + 9, panelWidth + 5, 67), "Santa Luz", title);
+            string nome = previa == null ? "Santa Luz" : L("Save preview", "Prévia da partida");
+            GUI.Label(new Rect(margin, top + 2, panelWidth, 25), nome, label);
+            GUI.Label(new Rect(margin - 1, top + 24, panelWidth + 5, 54), "Costa Livre 2", title);
             GUI.Label(new Rect(margin, top + 78, panelWidth - 54, 41),
                 failed ? L("Could not load the city.", "Não foi possível carregar a cidade.") : phase, label);
             if (failed)
@@ -86,12 +94,13 @@ namespace CostaLivre
         {
             if (imageRequest is { isDone: true, asset: Texture2D artwork })
                 Resources.UnloadAsset(artwork);
+            UnityEngine.Object.Destroy(previa);
             UnityEngine.Object.Destroy(fade);
         }
 
         private void CreateStyles()
         {
-            title = Style(58, Paper, TextAnchor.MiddleLeft);
+            title = Style(49, Paper, TextAnchor.MiddleLeft);
             label = Style(16, Muted, TextAnchor.MiddleLeft);
             label.wordWrap = true;
             percent = Style(17, Amber, TextAnchor.MiddleRight);

@@ -7,10 +7,10 @@ using PlayerPrefs = CostaLivre.CostaPreferencias;
 
 namespace CostaLivre
 {
-    internal sealed class HarborMenu
+    internal sealed partial class HarborMenu
     {
-        private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements }
-        private enum SettingsPage { Controls, Graphics, Display, Language, Accessibility }
+        private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements, Saves }
+        private enum SettingsPage { Controls, Graphics, Display, Language, Accessibility, Audio }
         internal int NavigationPage => (int)page * 8 + (page == ScreenPage.Options ? (int)settings : 0);
         internal bool OnlinePage => page == ScreenPage.Online;
 
@@ -163,6 +163,8 @@ namespace CostaLivre
         internal float CameraShake { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaCameraShake", 0.65f));
         internal float IntensidadeVibracao { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaVibracao", .75f));
         internal float Volume { get; private set; } = PlayerPrefs.GetFloat("HarborVolume", 0.85f);
+        internal bool MostrarFps { get; private set; } = PlayerPrefs.GetInt("CostaMostrarFps", 0) != 0;
+        internal int Velocimetro { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt("CostaVelocimetro", 0), 0, 2);
 
         private readonly CostaAchievements achievements;
         private readonly CostaProgression progression;
@@ -267,8 +269,11 @@ namespace CostaLivre
             float offset = PageOffset();
             top += offset;
             CostaUi.FocusOffsetY = offset;
-            if (DeployPage)
-                DrawDeploy(x, Mathf.Min(stacked ? top : top + (height - top) * 0.21f, height - 257f),
+            if (DeployPage && !sessionActive && abrirCampanha != null)
+                DesenharInicio(frame, x, Mathf.Min(stacked ? top : top + (height - top) * .15f, height - 297f),
+                    jobs, football);
+            else if (DeployPage)
+                DrawDeploy(x, Mathf.Min(stacked ? top : top + (height - top) * .21f, height - 257f),
                     resume, sessionActive, deploy, continueRun, football);
             else
                 DrawPage(x, top, height, jobs, selectJob, online, ownsWeapon, sessionActive, continueRun);
@@ -386,6 +391,9 @@ namespace CostaLivre
                         progression.Draw(x, top + 76, button);
                     else
                         achievements.DrawPanel(x, top + 76);
+                    break;
+                case ScreenPage.Saves:
+                    DesenharSlots(x, top, height);
                     break;
                 case ScreenPage.Online:
                     online.Draw(x, top, height, continueRun);
@@ -518,16 +526,17 @@ namespace CostaLivre
         {
             Text(new Rect(x, top - 5, 380, 62), L("Options", "Opções"), headline, Paper);
             float tab = top + 63;
-            if (MenuButton(new Rect(x, tab, 110, 39), L("Controls", "Controles"), settings == SettingsPage.Controls))
+            if (MenuButton(new Rect(x, tab, 101, 39), L("Controls", "Controles"), settings == SettingsPage.Controls))
                 settings = SettingsPage.Controls;
-            if (MenuButton(new Rect(x + 115, tab, 105, 39), L("Graphics", "Gráficos"), settings == SettingsPage.Graphics))
+            if (MenuButton(new Rect(x + 106, tab, 91, 39), L("Graphics", "Gráficos"), settings == SettingsPage.Graphics))
                 settings = SettingsPage.Graphics;
-            if (MenuButton(new Rect(x + 225, tab, 122, 39), L("Display & sound", "Tela e som"), settings == SettingsPage.Display))
+            if (MenuButton(new Rect(x + 202, tab, 75, 39), L("Display", "Tela"), settings == SettingsPage.Display))
                 settings = SettingsPage.Display;
-            if (MenuButton(new Rect(x + 352, tab, 77, 39), L("Language", "Idioma"), settings == SettingsPage.Language))
+            if (MenuButton(new Rect(x + 282, tab, 73, 39), L("Audio", "Áudio"), settings == SettingsPage.Audio))
+                settings = SettingsPage.Audio;
+            if (MenuButton(new Rect(x + 360, tab, 77, 39), L("Language", "Idioma"), settings == SettingsPage.Language))
                 settings = SettingsPage.Language;
-
-            if (MenuButton(new Rect(x + 434, tab, 153, 39), L("Accessibility", "Acessibilidade"), settings == SettingsPage.Accessibility))
+            if (MenuButton(new Rect(x + 442, tab, 145, 39), L("Accessibility", "Acessibilidade"), settings == SettingsPage.Accessibility))
                 settings = SettingsPage.Accessibility;
 
             if (settings == SettingsPage.Controls && CostaTouch.Available &&
@@ -549,6 +558,9 @@ namespace CostaLivre
                     break;
                 case SettingsPage.Display:
                     DrawDisplay(x, y);
+                    break;
+                case SettingsPage.Audio:
+                    DrawAudio(x, y);
                     break;
                 case SettingsPage.Accessibility:
                     DrawAccessibility(x, y);
@@ -892,41 +904,40 @@ namespace CostaLivre
                 ApplyFrameSettings();
             }
 
-            Text(new Rect(x, frame + 53, 280, 24), L($"Master volume   {Volume:P0}", $"Volume geral   {Volume:P0}"), label, Paper);
-            float volume = GraphicsSlider(new Rect(x, frame + 82, 229, 27), Volume, 0f, 1f);
-            if (!Mathf.Approximately(Volume, volume))
-            {
-                Volume = volume;
-                AudioListener.volume = Volume;
-                PlayerPrefs.SetFloat("HarborVolume", volume);
-            }
-
-            Text(new Rect(x + 245, frame + 53, 170, 24),
+            Text(new Rect(x, frame + 53, 170, 24),
                 L($"Camera shake {CameraShake:P0}", $"Tremor da câmera {CameraShake:P0}"), label, Paper);
-            float shake = GraphicsSlider(new Rect(x + 245, frame + 82, 147, 27), CameraShake, 0f, 1f);
+            float shake = GraphicsSlider(new Rect(x, frame + 82, 147, 27), CameraShake, 0f, 1f);
             if (!Mathf.Approximately(CameraShake, shake))
             {
                 CameraShake = shake;
                 PlayerPrefs.SetFloat("CostaCameraShake", shake);
             }
 
-            Text(new Rect(x, frame + 113, 215, 20), L($"Music  {MusicVolume:P0}", $"Música  {MusicVolume:P0}"), label, Paper);
-            float music = GraphicsSlider(new Rect(x, frame + 135, 229, 23), MusicVolume, 0, 1);
-            if (!Mathf.Approximately(MusicVolume, music))
-            {
-                MusicVolume = music;
-                PlayerPrefs.SetFloat("CostaMusicVolume", music);
-            }
-            Text(new Rect(x + 245, frame + 113, 185, 20),
+            Text(new Rect(x + 245, frame + 53, 185, 20),
                 L($"Vibration {IntensidadeVibracao:P0}", $"Vibração {IntensidadeVibracao:P0}"), label, Paper);
-            float vibracao = GraphicsSlider(new Rect(x + 245, frame + 135, 147, 23), IntensidadeVibracao, 0f, 1f);
+            float vibracao = GraphicsSlider(new Rect(x + 245, frame + 82, 147, 23), IntensidadeVibracao, 0f, 1f);
             if (!Mathf.Approximately(IntensidadeVibracao, vibracao))
             {
                 IntensidadeVibracao = vibracao;
                 PlayerPrefs.SetFloat("CostaVibracao", vibracao);
             }
 
-            float hudY = frame + 168;
+            if (MenuButton(new Rect(x, frame + 110, 202, 36), L("FPS counter", "Contador de FPS"), MostrarFps))
+            {
+                MostrarFps = !MostrarFps;
+                PlayerPrefs.SetInt("CostaMostrarFps", MostrarFps ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+            string unidade = Velocimetro switch { 1 => "mph", 2 => L("Off", "Desligado"), _ => "km/h" };
+            if (MenuButton(new Rect(x + 213, frame + 110, 232, 36),
+                L("Speedometer · ", "Velocímetro · ") + unidade, Velocimetro != 2))
+            {
+                Velocimetro = (Velocimetro + 1) % 3;
+                PlayerPrefs.SetInt("CostaVelocimetro", Velocimetro);
+                PlayerPrefs.Save();
+            }
+
+            float hudY = frame + 153;
             Text(new Rect(x, hudY, 108, 32), "HUD", label, Paper);
             SetHud(new Rect(x + 113, hudY, 103, 32), L("Full", "Completo"), HarborHud.Mode.Full);
             SetHud(new Rect(x + 223, hudY, 112, 32), L("Contextual", "Contextual"), HarborHud.Mode.Contextual);
@@ -956,6 +967,26 @@ namespace CostaLivre
             }
         }
 
+        private void DrawAudio(float x, float y)
+        {
+            Text(new Rect(x, y + 4, 280, 24), L($"Master volume   {Volume:P0}", $"Volume geral   {Volume:P0}"), label, Paper);
+            float volume = GraphicsSlider(new Rect(x, y + 32, 229, 27), Volume, 0f, 1f);
+            if (!Mathf.Approximately(Volume, volume))
+            {
+                Volume = volume;
+                AudioListener.volume = Volume;
+                PlayerPrefs.SetFloat("HarborVolume", volume);
+            }
+
+            Text(new Rect(x + 245, y + 4, 215, 20), L($"Music  {MusicVolume:P0}", $"Música  {MusicVolume:P0}"), label, Paper);
+            float music = GraphicsSlider(new Rect(x + 245, y + 32, 229, 23), MusicVolume, 0, 1);
+            if (!Mathf.Approximately(MusicVolume, music))
+            {
+                MusicVolume = music;
+                PlayerPrefs.SetFloat("CostaMusicVolume", music);
+            }
+        }
+
         private void SetHud(Rect rect, string label, HarborHud.Mode mode)
         {
             if (MenuButton(rect, label, HudMode == mode))
@@ -981,6 +1012,7 @@ namespace CostaLivre
 
         internal void Release()
         {
+            LiberarPrevias();
             graphics.Release();
             PlayerPrefs.Save();
             UnityEngine.Object.Destroy(gradient);

@@ -293,6 +293,7 @@ namespace CostaLivre
 
         private void Awake()
         {
+            CostaSlots.AtivarSelecionado();
             achievements.Load();
             progression.Load();
             if (!ValidateSceneBindings())
@@ -316,6 +317,7 @@ namespace CostaLivre
             menu = new HarborMenu(bindings, padBindings, followCamera, sun, volume, achievements, progression);
             uiClickAudio = new CostaUiClickAudio(transform);
             jobs = new CostaJobs();
+            menu.ConfigurarInicio(TrocarSlot, AbrirCampanhaDoMenu, AbrirModoLivreDoMenu, () => PodeTrocarSlot);
             harbor = new HarborBlockout(transform, blockoutShader);
             harbor.Mirrors = new CostaMirrors(followCamera);
             atmosphere = new HarborWeather(transform);
@@ -395,7 +397,7 @@ namespace CostaLivre
                 if (play != null && showLoading && !blockingWorldLoad)
                 {
                     blockingWorldLoad = true;
-                    loadingScreen.Begin();
+                    loadingScreen.Begin(PodeVerPreviaDeCarregamento ? CostaSlots.Atual : -1);
                     SetCursor(false);
                 }
 
@@ -440,7 +442,7 @@ namespace CostaLivre
             if (worldLoadFailed)
             {
                 if (!blockingWorldLoad)
-                    loadingScreen.Begin();
+                    loadingScreen.Begin(PodeVerPreviaDeCarregamento ? CostaSlots.Atual : -1);
                 yield break;
             }
 
@@ -467,15 +469,15 @@ namespace CostaLivre
                 yield return Mathf.Lerp(0.14f, 0.69f, part);
             modeloDaLancha = CostaArquipelago.Construir(harbor, transform, aderecosVivos);
             caixaDoNaufragio = CostaNaufragio.Montar(harbor);
-            clubeSolo.nome = Mathf.Clamp(PlayerPrefs.GetInt("CostaNomeDoClube", 0), 0, 3);
-            clubeSolo.cor = Mathf.Clamp(PlayerPrefs.GetInt("CostaCorDoClube", 0), 0, 3);
-            clubeSolo.agenda = Mathf.Clamp(PlayerPrefs.GetInt("CostaAgendaDoClube", 0), 0, 2);
+            clubeSolo.nome = Mathf.Clamp(PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaNomeDoClube"), 0), 0, 3);
+            clubeSolo.cor = Mathf.Clamp(PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaCorDoClube"), 0), 0, 3);
+            clubeSolo.agenda = Mathf.Clamp(PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaAgendaDoClube"), 0), 0, 2);
             sedeDaOrla = new CostaSede(harbor, transform);
             MontarComercio();
             testemunhasDaOrla = CostaInvestigacao.Montar(harbor, transform);
             MontarPalcos();
             MontarBoteco();
-            naufragioSolo = PlayerPrefs.GetInt("CostaNaufragioConcluido", 0) == 1
+            naufragioSolo = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaNaufragioConcluido"), 0) == 1
                 ? CostaNaufragio.Etapa.Concluida : CostaNaufragio.Etapa.Pedido;
             MostrarLancha(direto: true);
             BuildFashionStands();
@@ -965,12 +967,12 @@ namespace CostaLivre
         {
             if (string.IsNullOrEmpty(id) || cinematics == null || session.Online || session.Hosting || session.Connecting ||
                 wantedLevel > 0 || pursuit || encounter.Active || jobs.InProgress || harborJob && state == RunState.Escape ||
-                PlayerPrefs.GetInt("CostaCinematic." + id, 0) != 0)
+                PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaCinematic." + id), 0) != 0)
                 return false;
             CostaCinematic asset = Resources.Load<CostaCinematic>("Harbor/Cinematics/" + id);
             if (!cinematics.Play(asset, playerBody, player, () =>
             {
-                PlayerPrefs.SetInt("CostaCinematic." + id, 1);
+                PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaCinematic." + id), 1);
                 PlayerPrefs.Save();
                 SetCursor(true);
             }))
@@ -1738,9 +1740,10 @@ namespace CostaLivre
         {
             RestaurarCameraDeDisparo(followCamera, ref rotacaoAntesDoDisparo);
             RestaurarCameraDeDisparo(secondCamera, ref rotacaoAntesDoDisparoP2);
-            if (aplicativoSuspenso)
+            if (aplicativoSuspenso || trocandoSlot)
                 return;
             CostaPreferencias.Atualizar();
+            MedirFpsDoHud();
             if (TickTitleContinue())
                 return;
             if (UpdatePhotoMode())
@@ -1806,6 +1809,7 @@ namespace CostaLivre
                     return;
                 }
                 UpdatePropertyBilling();
+                AtualizarPreviaDoSlot();
                 if (!session.Online && !inMenu && overlay == FieldOverlay.None)
                     soloDaySeconds += Time.deltaTime;
                 ApplyWorldHour();
@@ -1847,7 +1851,9 @@ namespace CostaLivre
                 if (menu.DeployPage && (restart.WasPressedThisFrame() ||
                     !Application.isMobilePlatform && Keyboard.current?.enterKey.wasPressedThisFrame == true))
                 {
-                    if (!pauseMenu && CanContinueTitle)
+                    if (!pauseMenu && PodeTrocarSlot)
+                        AbrirCampanhaDoMenu();
+                    else if (!pauseMenu && CanContinueTitle)
                         ContinueFromTitle();
                     else if (CanResume())
                         ResumeRun();
@@ -3053,7 +3059,10 @@ namespace CostaLivre
                 shownCompletion = jobs.CompletionSerial;
                 if (!session.Online)
                     progression.Award(160);
-                transitions.Begin(L("Mission complete", "Missão concluída"), 2.2f, .27f);
+                var (titulo, etapas, segundos, premio) = jobs.UltimoContrato;
+                transitions.Begin(L("Mission complete", "Missão concluída"), 4.2f, .19f,
+                    L($"{titulo}\n{etapas} stages  ·  {segundos}s  ·  +{Money(premio)}",
+                        $"{titulo}\n{etapas} etapas  ·  {segundos}s  ·  +{Money(premio)}"));
             }
             bool quiet = !worldReady || inMenu || worldLoading || pausedForFocus || deathScreen.BlocksGameplay ||
                 overlay != FieldOverlay.None || state == RunState.Delivered || state == RunState.Caught;
@@ -3089,7 +3098,7 @@ namespace CostaLivre
                 float velocidade = EstouNaLancha ? Mathf.Abs(Lancha.velocidade) : car != null ? car.Speed : -1f;
                 hud.UpdateMeters(velocidade, stamina / MaxStamina,
                     online ? session.Local.health : Mathf.RoundToInt(100f * encounter.Health / encounter.MaximumHealth), IsPolice ? session.Local.armor : -1,
-                    menu.HudMode, combat, CostaTouch.Available);
+                    menu.HudMode, combat, CostaTouch.Available, menu.Velocimetro);
             }
             else
                 hud?.HideMeters();
@@ -4059,14 +4068,15 @@ namespace CostaLivre
             arsenal.HideEffects();
             arsenal.SetVisible(false);
             effects.Play(Cue.Wasted, 0.78f);
-            bool canAfford = jobs.Credits >= 150;
             string detail = fromContract
-                ? L("Contract failed  ·  Taken to Coastal Hospital", "Contrato falhou  ·  Levado ao Hospital Costeiro")
-                : canAfford
-                    ? L("Taken to Coastal Hospital  ·  -$150", "Levado ao Hospital Costeiro  ·  -$150")
-                    : L("Emergency care at Coastal Hospital", "Atendimento de emergência no Hospital Costeiro");
+                ? L("Contract interrupted", "Contrato interrompido")
+                : FreteAtivo || segundaFrentePorto
+                    ? L("Mission in progress", "Missão em andamento")
+                    : L("Returning to Santa Luz", "Retornando a Santa Luz");
             arsenal.CancelarRecarga();
-            deathScreen.BeginSolo(detail, () => RespawnAtHospital(fromContract));
+            string regiao = CostaCity.RegionName(player.transform.position);
+            string situacao = L($"{regiao}  ·  Wanted level {wantedLevel}", $"{regiao}  ·  Procurado nível {wantedLevel}");
+            deathScreen.BeginSolo(detail + "\n" + situacao, () => RespawnAtHospital(fromContract));
         }
 
         private void RespawnAtHospital(bool fromContract)
@@ -4598,6 +4608,8 @@ namespace CostaLivre
 
         private void DrawInterface()
         {
+            if (trocandoSlot)
+                return;
             if (inMenu)
             {
                 bool online = session?.Online == true;
@@ -4918,7 +4930,35 @@ namespace CostaLivre
             hud.DrawRun(followCamera, position, MapHeading, destination, viewport, side, objective, clock,
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
-                car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash, AtalhosHudXbox());
+                car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash, AtalhosHudXbox(), menu.MostrarFps ? textoFpsHud : null);
+        }
+
+        private int quadrosHud, ultimosFps;
+        private float segundosHud;
+        private string textoFpsHud;
+
+        private void MedirFpsDoHud()
+        {
+            if (!menu.MostrarFps || !worldReady || inMenu || pausedForFocus || blockingWorldLoad)
+            {
+                quadrosHud = 0;
+                segundosHud = 0;
+                textoFpsHud = null;
+                return;
+            }
+
+            quadrosHud++;
+            segundosHud += Time.unscaledDeltaTime;
+            if (segundosHud < .5f)
+                return;
+            int fps = Mathf.RoundToInt(quadrosHud / segundosHud);
+            if (fps != ultimosFps || textoFpsHud == null)
+            {
+                ultimosFps = fps;
+                textoFpsHud = $"{fps} FPS";
+            }
+            quadrosHud = 0;
+            segundosHud = 0;
         }
 
         private (string mapa, string mochila, string pausa, bool portugues) atalhosXbox;

@@ -57,11 +57,11 @@ namespace CostaLivre
         internal void Release() => meters.Release();
 
         internal void UpdateMeters(float speed, float stamina, int health, int armor, Mode mode,
-            bool danger, bool touch)
+            bool danger, bool touch, int velocimetro)
         {
             float damping = FadeDamping;
             mapVisibility = Approach(mapVisibility, mode != Mode.Minimal, damping);
-            meters.Update(speed, stamina, health, armor, mode, danger, touch, mapVisibility, damping);
+            meters.Update(speed, stamina, health, armor, mode, danger, touch, mapVisibility, damping, velocimetro);
         }
 
         internal void DrawBossHealth(int health, int maximum)
@@ -111,7 +111,7 @@ namespace CostaLivre
 
         internal void DrawRun(Camera view, Vector3 player, float heading, Vector3? destination, Vector3 viewport, float side,
             string objective, float timer, int wantedLevel, string notice, string prompt, float arrest, bool driving,
-            HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1, string atalhosTv = "")
+            HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1, string atalhosTv = "", string fps = null)
         {
             Matrix4x4 old = GUI.matrix;
             var layout = CostaHudLayout.Current;
@@ -150,6 +150,8 @@ namespace CostaLivre
             float statusMaxW = layout.Android ? CostaHudLayout.LarguraMedidor : Mathf.Min(290f, width * .34f);
             float statusX = layout.Android ? layout.ColunaDireita : width - statusMaxW - 18;
             float statusY = 22;
+            if (!string.IsNullOrEmpty(fps))
+                DrawChip(width - 84f, 2f, 66f, fps, Paper, 18f);
             if (wantedLevel > 0)
             {
                 if (wantedLevel != lastWantedLevel)

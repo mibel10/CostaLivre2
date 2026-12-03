@@ -53,11 +53,15 @@ namespace CostaLivre
         private ParticleSystem rain;
         private Material rainMaterial;
         private ReflectionProbe[] probes;
+        private static readonly int ReflexoVidro = Shader.PropertyToID("_CostaReflexoVidro");
+        private int presetDoVidro = -1;
         private ReflectionProbe capturing;
         private ReflectionProbe lastCaptured;
+        private bool captureChangesRegion;
         private float nextProbeSearch;
         private int captureId;
         private float nextCapture;
+        private float nextRegionCapture;
         private float lastWet = -1;
         private int previousBudget = -1;
         private int rainPreset = -1;
@@ -212,7 +216,7 @@ namespace CostaLivre
             chuvaDaOrla?.Atualizar(emJogo ? weather.Wet : 0f, emJogo ? weather.Rain : 0f, observador,
                 hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f,
                 preset, mobileTier, art.Acoustics, carro, frota, trafego);
-            UpdateReflections(hour.HasValue && preset >= 4, camera.transform.position, preset);
+            UpdateReflections(hour.HasValue, camera.transform.position, preset);
         }
 
         private void CreateRain()
@@ -262,35 +266,50 @@ namespace CostaLivre
             emitter.SetActive(true);
         }
 
-        private void UpdateReflections(bool active, Vector3 view, int preset)
+        private void UpdateReflections(bool worldVisible, Vector3 view, int preset)
         {
-            int budget = active ? preset : 0;
+            if (presetDoVidro != preset)
+            {
+                presetDoVidro = preset;
+                Shader.SetGlobalFloat(ReflexoVidro, Application.isMobilePlatform
+                    ? (preset >= 3 ? .55f : 0f) : preset >= 2 ? .85f : 0f);
+            }
+            int budget = worldVisible && !Application.isMobilePlatform &&
+                SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && preset >= 3 ? preset : 0;
             if (previousBudget != budget)
             {
                 previousBudget = budget;
-                if (active && probes == null)
+                if (budget > 0 && probes == null)
                     CreateProbes();
                 if (probes != null)
                     foreach (ReflectionProbe probe in probes)
-                    {
-                        probe.enabled = active;
-                        if (active)
-                            probe.resolution = preset >= 4 ? 128 : 64;
-                    }
+                        probe.enabled = false;
                 capturing = null;
                 lastCaptured = null;
                 nextCapture = 0;
+                nextRegionCapture = 0;
                 nextProbeSearch = 0;
             }
             float now = Time.unscaledTime;
-            if (!active || now < nextProbeSearch)
+            if (budget == 0 || now < nextProbeSearch)
                 return;
             nextProbeSearch = now + 0.6f;
-            if (capturing != null && captureId >= 0 && !capturing.IsFinishedRendering(captureId))
-                return;
+            if (capturing != null)
+            {
+                if (!capturing.IsFinishedRendering(captureId))
+                    return;
+                if (captureChangesRegion && capturing.enabled)
+                {
+                    if (lastCaptured != null)
+                        lastCaptured.enabled = false;
+                    lastCaptured = capturing;
+                    lastCaptured.intensity = 1f;
+                }
+                capturing = null;
+            }
 
             ReflectionProbe nearest = null;
-            float distance = 110 * 110;
+            float distance = 76f * 76f;
             foreach (ReflectionProbe probe in probes)
             {
                 float squared = (probe.transform.position - view).sqrMagnitude;
@@ -300,13 +319,36 @@ namespace CostaLivre
                     distance = squared;
                 }
             }
-            if (nearest == null || (nearest == lastCaptured && now < nextCapture))
+            if (nearest == null)
+            {
+                if (lastCaptured != null)
+                    lastCaptured.enabled = false;
+                lastCaptured = null;
+                return;
+            }
+            if (lastCaptured != null && nearest != lastCaptured &&
+                (lastCaptured.transform.position - view).sqrMagnitude < distance + 400f)
+                nearest = lastCaptured;
+            if (now < (nearest == lastCaptured ? nextCapture : nextRegionCapture))
                 return;
 
+            captureChangesRegion = nearest != lastCaptured;
+            if (captureChangesRegion)
+            {
+                nearest.intensity = 0f;
+                nearest.resolution = budget >= 4 ? 128 : 64;
+                nearest.enabled = true;
+            }
             capturing = nearest;
-            lastCaptured = nearest;
             captureId = capturing.RenderProbe();
-            nextCapture = now + (preset >= 4 ? 10 : 16);
+            nextRegionCapture = now + 3f;
+            if (captureId < 0)
+            {
+                if (captureChangesRegion)
+                    capturing.enabled = false;
+                capturing = null;
+            }
+            nextCapture = now + (budget >= 4 ? 12 : 20);
         }
 
         private void CreateProbes()
@@ -332,7 +374,8 @@ namespace CostaLivre
                 probe.hdr = true;
                 probe.nearClipPlane = 0.2f;
                 probe.farClipPlane = 85;
-                probe.shadowDistance = 23;
+                probe.shadowDistance = 0f;
+                probe.enabled = false;
                 probes[i] = probe;
             }
         }
@@ -344,6 +387,7 @@ namespace CostaLivre
             Object.Destroy(rainMaterial);
             chuvaDaOrla?.Release();
             Shader.SetGlobalVector(AbrigoShader, Vector4.zero);
+            Shader.SetGlobalFloat(ReflexoVidro, 0f);
             Object.Destroy(lensDrop);
             if (probes != null)
                 foreach (ReflectionProbe probe in probes)

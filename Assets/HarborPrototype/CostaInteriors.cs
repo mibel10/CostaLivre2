@@ -255,7 +255,7 @@ namespace CostaLivre
                 pivot.SetParent(root, false);
                 pivot.position = center;
                 art.Part(pivot, PrimitiveType.Cube, "Revolving glass wings", Vector3.zero,
-                    new(span-.12f,2.57f,.085f), Glass, true, HarborBlockout.Finish.Glass);
+                    new(span-.12f,2.57f,.085f), Glass, true, HarborBlockout.Finish.VidroPredio);
                 art.Part(pivot, PrimitiveType.Cylinder, "Revolving spindle", Vector3.zero,
                     new(.17f,1.28f,.17f), Metal, true);
                 building.Doors = new[] { pivot };
@@ -267,9 +267,9 @@ namespace CostaLivre
                 building.Doors = new[]
                 {
                     art.Part(root, PrimitiveType.Cube, "Left sliding glass", center + Vector3.left * span/4,
-                        new(span/2+.012f,2.57f,.085f), Glass, true, HarborBlockout.Finish.Glass).transform,
+                        new(span/2+.012f,2.57f,.085f), Glass, true, HarborBlockout.Finish.VidroPredio).transform,
                     art.Part(root, PrimitiveType.Cube, "Right sliding glass", center + Vector3.right * span/4,
-                        new(span/2+.012f,2.57f,.085f), Glass, true, HarborBlockout.Finish.Glass).transform
+                        new(span/2+.012f,2.57f,.085f), Glass, true, HarborBlockout.Finish.VidroPredio).transform
                 };
         }
 

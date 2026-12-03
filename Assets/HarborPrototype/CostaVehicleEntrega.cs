@@ -5,27 +5,38 @@ namespace CostaLivre
 {
     internal sealed partial class CostaVehicle
     {
-        private GameObject bancosDaEntrega;
-        internal bool TemAcabamentoDaOrla => bancosDaEntrega != null;
+        private GameObject bancosOriginais;
+        internal bool TemAcabamentoDaOrla { get; private set; }
+
+        private void MontarBancos(HarborBlockout arte, Color tecido, float z, float y, float escala)
+        {
+            Color grafite = new(.10f, .13f, .15f);
+            bancosOriginais = new GameObject("Bancos originais");
+            bancosOriginais.transform.SetParent(shell, false);
+            for (int lado = -1; lado <= 1; lado += 2)
+            {
+                float x = lado * .43f * escala;
+                arte.Part(bancosOriginais.transform, PrimitiveType.Cube, "Almofada do banco",
+                    new(x, y, z), new Vector3(.39f, .15f, .46f) * escala, tecido, finish: Acabamento.Tecido);
+                var encosto = arte.Part(bancosOriginais.transform, PrimitiveType.Cube, "Encosto do banco",
+                    new(x, y + .20f * escala, z - .23f * escala), new Vector3(.37f, .39f, .11f) * escala,
+                    tecido, finish: Acabamento.Tecido);
+                encosto.transform.localRotation = Quaternion.Euler(-12, 0, 0);
+                arte.Part(bancosOriginais.transform, PrimitiveType.Cube, "Apoio de cabeça",
+                    new(x, y + .44f * escala, z - .28f * escala), new Vector3(.22f, .13f, .10f) * escala,
+                    grafite, finish: Acabamento.Tecido);
+            }
+        }
 
         private void MontarAcabamentoDaEntrega(HarborBlockout arte)
         {
             Color grafite = new(.10f, .13f, .15f);
-            Color areia = new(.47f, .34f, .23f);
             Color metal = new(.53f, .60f, .60f);
             Color turquesa = new(.18f, .78f, .70f);
-            bancosDaEntrega = new GameObject("Bancos da entrega");
-            bancosDaEntrega.transform.SetParent(shell, false);
+            TemAcabamentoDaOrla = true;
+            MontarBancos(arte, new Color(.47f, .34f, .23f), -.11f, .81f, 1f);
             for (int lado = -1; lado <= 1; lado += 2)
             {
-                float x = lado * .43f;
-                arte.Part(bancosDaEntrega.transform, PrimitiveType.Cube, "Almofada do banco",
-                    new(x, .81f, -.11f), new(.39f, .15f, .46f), areia, finish: Acabamento.Tecido);
-                var encosto = arte.Part(bancosDaEntrega.transform, PrimitiveType.Cube, "Encosto do banco",
-                    new(x, 1.01f, -.34f), new(.37f, .39f, .11f), areia, finish: Acabamento.Tecido);
-                encosto.transform.localRotation = Quaternion.Euler(-12, 0, 0);
-                arte.Part(bancosDaEntrega.transform, PrimitiveType.Cube, "Apoio de cabeça",
-                    new(x, 1.25f, -.39f), new(.22f, .13f, .10f), grafite, finish: Acabamento.Tecido);
                 Transform porta = doors[DoorIndex(lado)];
                 arte.Part(porta, PrimitiveType.Cube, "Faixa da equipe da orla",
                     new(lado * .025f, .007f, -.60f), new(.018f, .076f, 1.12f), turquesa);

@@ -14,10 +14,12 @@ Shader "CostaLivre/CoastalAutoGlass"
             Blend SrcAlpha OneMinusSrcAlpha
             ZWrite Off
             HLSLPROGRAM
+            #pragma target 3.0
             #pragma vertex Vertex
             #pragma fragment Fragment
             #pragma multi_compile_fog
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            half _CostaReflexoVidro;
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
                 half _Smoothness;
@@ -44,9 +46,20 @@ Shader "CostaLivre/CoastalAutoGlass"
                 half3 normal = normalize(input.normalWS);
                 half3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 half edge = 1.0h - saturate(dot(normal, view));
-                half rim = edge * edge * _Smoothness;
-                half3 tint = _BaseColor.rgb + rim * half3(0.22h, 0.28h, 0.30h);
-                return half4(MixFog(tint, input.fog), saturate(_BaseColor.a + 0.28h * rim));
+                half rim = edge * edge;
+                half refletividade = lerp(0.13h, 0.73h, rim) * _Smoothness;
+                half3 reflexo = half3(0.22h, 0.28h, 0.30h);
+                UNITY_BRANCH
+                if (_CostaReflexoVidro > 0.0h)
+                {
+                    half mip = PerceptualRoughnessToMipmapLevel(1.0h - _Smoothness);
+                    half4 encoded = SAMPLE_TEXTURECUBE_LOD(_GlossyEnvironmentCubeMap,
+                        sampler_GlossyEnvironmentCubeMap, reflect(-view, normal), mip);
+                    half3 ambiente = DecodeHDREnvironment(encoded, _GlossyEnvironmentCubeMap_HDR);
+                    reflexo = lerp(reflexo, ambiente, _CostaReflexoVidro);
+                }
+                return half4(MixFog(lerp(_BaseColor.rgb, reflexo, refletividade), input.fog),
+                    saturate(_BaseColor.a + 0.49h * rim));
             }
             ENDHLSL
         }

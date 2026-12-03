@@ -67,7 +67,8 @@ namespace CostaLivre
 
         internal void Tick(int preset, int quality, bool active, CostaVehicle car)
         {
-            int requested = MirrorResolution(preset, quality);
+            bool mobile = Application.isMobilePlatform;
+            int requested = mobile && quality == 0 ? 0 : MirrorResolution(preset, quality);
             if (requested != resolution)
             {
                 foreach (Slot slot in slots)
@@ -125,11 +126,11 @@ namespace CostaLivre
             if (nearest == null)
                 return;
 
-            nextCapture = now + (preset >= 3 ? .085f : preset == 2 ? .14f : .20f);
+            nextCapture = now + (mobile ? .26f : preset >= 3 ? .085f : preset == 2 ? .14f : .20f);
             int index = nearest.Slot;
             if (index < 0)
             {
-                int limit = preset >= 2 ? slots.Length : 1;
+                int limit = !mobile && preset >= 2 ? slots.Length : 1;
                 index = 0;
                 for (int i = 1; i < limit; i++)
                     if (slots[i].Surface == null || slots[i].Time < slots[index].Time)

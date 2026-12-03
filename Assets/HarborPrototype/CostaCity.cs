@@ -678,7 +678,7 @@ namespace CostaLivre
                         new Vector3(wing * .12f, 1.46f, .44f), color, true, "Concrete", Vector2.one);
                 GameObject pane = art.Box("Lobby glazing",
                     new Vector3(wallX, 1.67f, front - 0.12f),
-                    new Vector3(wing * 0.76f + .03f, 1.47f, 0.055f), Glass, true, bake: false, finish: HarborBlockout.Finish.Glass);
+                    new Vector3(wing * 0.76f + .03f, 1.47f, 0.055f), Glass, true, bake: false, finish: HarborBlockout.Finish.VidroPredio);
                 art.Damage.Mark(pane, CostaWorldDamage.Surface.Glass, 10);
                 art.Box("Metal entry column", new Vector3(entry.x + side * 1.53f, 1.58f, front - 0.22f),
                     new Vector3(0.18f, 3.16f, 0.18f), trim, finish: HarborBlockout.Finish.Metal);
@@ -721,7 +721,7 @@ namespace CostaLivre
                         art.Box("Upper facade mullion",new(x-bayWidth/2+.19f,y+1.57f,front+.21f),
                             new(.38f,1.48f,.42f),color,true,"Concrete");
                         art.Box("Upper window glazing",new(x+.19f,y+1.57f,front+.14f),
-                            new(bayWidth-.38f,1.48f,.08f),Glass,true,finish:HarborBlockout.Finish.Glass);
+                            new(bayWidth-.38f,1.48f,.08f),Glass,true,finish:HarborBlockout.Finish.VidroPredio);
                     }
                 }
             }

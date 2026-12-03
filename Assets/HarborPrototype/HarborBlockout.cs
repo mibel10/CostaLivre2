@@ -9,7 +9,7 @@ namespace CostaLivre
     {
         internal CostaMirrors Mirrors { get; set; }
         internal GameObject PortaoDoPier { get; private set; }
-        internal enum Finish { Standard, Glass, Paint, Metal, Rubber, Tecido, VidroTransparente }
+        internal enum Finish { Standard, Glass, Paint, Metal, Rubber, Tecido, VidroTransparente, VidroPredio }
         internal static readonly Vector3 Spawn = new(-11, 0, -14);
         internal static readonly Vector3 Cargo = new(17, 0, 12);
         internal static readonly Vector3 Safehouse = new(-20, 0, -11);
@@ -568,7 +568,7 @@ namespace CostaLivre
                 Acoustics.AddAsphalt(box.GetComponent<Collider>());
             if (solid && (surface == "Steel" || surface == "Asphalt"))
                 Damage.Mark(box, surface == "Steel" ? CostaWorldDamage.Surface.Metal : CostaWorldDamage.Surface.Concrete, 0);
-            if (collectingCity && bake && Mathf.Max(size.x, size.z) <= RenderCellSize)
+            if (collectingCity && bake && !VidroTransparente(finish) && Mathf.Max(size.x, size.z) <= RenderCellSize)
                 decoration.Add(box);
             if (solid && bake)
             {
@@ -1038,10 +1038,22 @@ namespace CostaLivre
             models.Add(mesh);
             part.AddComponent<MeshFilter>().sharedMesh = mesh;
             Renderer renderer = part.AddComponent<MeshRenderer>();
+            AplicarAcabamento(renderer, color, finish);
+            return part.transform;
+        }
+
+        private static bool VidroTransparente(Finish finish) => finish is Finish.VidroTransparente or Finish.VidroPredio;
+
+        private void AplicarAcabamento(Renderer renderer, Color color, Finish finish)
+        {
             renderer.sharedMaterial = SolidMaterial(color, finish);
             if (finish != Finish.Standard)
                 renderer.reflectionProbeUsage = ReflectionProbeUsage.BlendProbesAndSkybox;
-            return part.transform;
+            if (VidroTransparente(finish))
+            {
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+            }
         }
 
         private Material SolidMaterial(Color color, Finish finish)
@@ -1049,16 +1061,19 @@ namespace CostaLivre
             var key = (color, finish);
             if (!palette.TryGetValue(key, out Material material))
             {
-                Shader acabamento = finish == Finish.VidroTransparente ? Resources.Load<Shader>("Harbor/CoastalAutoGlass") : null;
+                Shader acabamento = VidroTransparente(finish) ? Resources.Load<Shader>("Harbor/CoastalAutoGlass") : null;
                 material = new Material(acabamento != null ? acabamento : finish == Finish.Standard ? shader : surfaceTemplate.shader);
+                if (acabamento != null && color.a >= 1f)
+                    color.a = finish == Finish.VidroPredio ? .32f : .24f;
                 material.color = color;
                 float smoothness = finish switch
                 {
-                    Finish.Glass => 0.92f, Finish.Paint => 0.78f, Finish.Metal => 0.58f,
-                    Finish.Rubber => .14f, Finish.Tecido => .19f, Finish.VidroTransparente => .82f, _ => .25f
+                    Finish.Glass => .92f, Finish.Paint => .85f, Finish.Metal => .58f,
+                    Finish.Rubber => .14f, Finish.Tecido => .19f,
+                    Finish.VidroTransparente => .84f, Finish.VidroPredio => .91f, _ => .25f
                 };
                 material.SetFloat("_Smoothness", smoothness);
-                material.SetFloat("_Metallic", finish == Finish.Metal ? 0.76f : finish == Finish.Paint ? 0.24f : 0f);
+                material.SetFloat("_Metallic", finish == Finish.Metal ? .76f : finish == Finish.Paint ? .30f : 0f);
                 if (finish is Finish.Paint or Finish.Metal or Finish.Tecido or Finish.Rubber)
                 {
                     if (detailTemplate == null)
@@ -1097,11 +1112,9 @@ namespace CostaLivre
             }
 
             Renderer renderer = part.GetComponent<Renderer>();
-            renderer.sharedMaterial = SolidMaterial(color, finish);
-            if (finish != Finish.Standard)
-                renderer.reflectionProbeUsage = ReflectionProbeUsage.BlendProbesAndSkybox;
             if (!solid)
                 renderer.shadowCastingMode = parent == root ? ShadowCastingMode.Off : ShadowCastingMode.On;
+            AplicarAcabamento(renderer, color, finish);
             return part;
         }
     }

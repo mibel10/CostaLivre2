@@ -170,13 +170,14 @@ namespace CostaLivre
             Color rubber = new(0.075f, 0.078f, 0.081f);
             Color trim = new(0.16f, 0.18f, 0.20f);
             Color window = new(0.13f, 0.22f, 0.25f);
+            var vidro = detailed ? HarborBlockout.Finish.VidroTransparente : HarborBlockout.Finish.Glass;
             bool super = style == Style.Super || style == Style.Track;
             if (style == Style.Kombi)
             {
                 art.FinishedModel(shell, "Carroceria da Kombi", paint, HarborBlockout.Finish.Paint,
                     new(-2.17f, .91f, .38f, 1.21f), new(-1.91f, .98f, .30f, 1.28f),
                     new(1.89f, .98f, .30f, 1.23f), new(2.14f, .91f, .40f, 1.16f));
-                art.FinishedModel(shell, "Vidros da Kombi", window, HarborBlockout.Finish.Glass,
+                art.FinishedModel(shell, "Vidros da Kombi", window, vidro,
                     new(-1.92f, .89f, 1.18f, 1.80f), new(1.89f, .89f, 1.18f, 1.80f));
                 art.FinishedModel(shell, "Teto da Kombi", new Color(.87f,.81f,.69f), HarborBlockout.Finish.Paint,
                     new(-1.96f, .87f, 1.80f, 1.96f), new(1.93f, .87f, 1.80f, 1.96f));
@@ -186,11 +187,11 @@ namespace CostaLivre
                             new(.055f,.64f,.12f), paint);
             }
             else if (super)
-                BuildSuperBody(art, paint, window);
+                BuildSuperBody(art, paint, window, vidro);
             else if (style == Style.Compact)
-                BuildCompactBody(art, paint, window, trim);
+                BuildCompactBody(art, paint, window, trim, vidro);
             else if (style == Style.Executive)
-                BuildExecutiveBody(art, paint, window);
+                BuildExecutiveBody(art, paint, window, vidro);
             else
             {
                 art.FinishedModel(shell, "Sculpted body", paint, HarborBlockout.Finish.Paint, new(-2.23f, 0.73f, 0.36f, 0.76f),
@@ -198,7 +199,7 @@ namespace CostaLivre
                     new(1.01f, 0.97f, 0.26f, 0.87f), new(1.91f, 0.92f, 0.31f, 0.78f),
                     new(2.20f, 0.76f, 0.35f, 0.65f));
                 art.FinishedModel(shell, "Glazing", entregaOrla ? new Color(.19f, .35f, .40f, .19f) : window,
-                    entregaOrla ? HarborBlockout.Finish.VidroTransparente : HarborBlockout.Finish.Glass,
+                    vidro,
                     new(-1.32f, 0.75f, 0.86f, 0.96f),
                     new(-0.72f, 0.74f, 0.89f, 1.40f), new(0.51f, 0.72f, 0.85f, 1.40f),
                     new(1.04f, 0.80f, 0.84f, 0.91f));
@@ -286,14 +287,18 @@ namespace CostaLivre
             }
             if (entregaOrla)
                 MontarAcabamentoDaEntrega(art);
+            else if (detailed)
+                MontarBancos(art, style == Style.Kombi ? new Color(.37f, .31f, .25f) : new Color(.17f, .20f, .22f),
+                    style == Style.Kombi ? 1.21f : -.11f, style == Style.Kombi ? 1.03f : super ? .64f : .81f,
+                    super ? .72f : 1f);
         }
 
-        private void BuildCompactBody(HarborBlockout art, Color paint, Color glass, Color trim)
+        private void BuildCompactBody(HarborBlockout art, Color paint, Color glass, Color trim, HarborBlockout.Finish vidro)
         {
             art.FinishedModel(shell, "Sculpted body", paint, HarborBlockout.Finish.Paint,
                 new(-2.23f, .83f, .35f, .96f), new(-1.81f, .95f, .26f, .99f),
                 new(.76f, .95f, .26f, .92f), new(1.69f, .88f, .28f, .77f), new(2.20f, .72f, .35f, .63f));
-            art.FinishedModel(shell, "Glazing", glass, HarborBlockout.Finish.Glass,
+            art.FinishedModel(shell, "Glazing", glass, vidro,
                 new(-2.11f, .78f, .91f, 1.04f), new(-1.84f, .72f, .92f, 1.42f),
                 new(.13f, .70f, .89f, 1.42f), new(1.04f, .80f, .86f, .91f));
             art.FinishedModel(shell, "Roof", paint, HarborBlockout.Finish.Paint,
@@ -301,13 +306,13 @@ namespace CostaLivre
             Part(art, shell, PrimitiveType.Cube, "Roof spoiler", new(0, 1.39f, -2.00f), new(1.44f, .055f, .24f), trim);
         }
 
-        private void BuildExecutiveBody(HarborBlockout art, Color paint, Color glass)
+        private void BuildExecutiveBody(HarborBlockout art, Color paint, Color glass, HarborBlockout.Finish vidro)
         {
             art.FinishedModel(shell, "Sculpted body", paint, HarborBlockout.Finish.Paint,
                 new(-2.20f, .82f, .34f, .80f), new(-1.69f, .95f, .28f, .94f),
                 new(-.84f, .98f, .26f, .93f), new(.95f, .96f, .25f, .88f),
                 new(1.84f, .91f, .29f, .81f), new(2.20f, .78f, .34f, .71f));
-            art.FinishedModel(shell, "Glazing", glass, HarborBlockout.Finish.Glass,
+            art.FinishedModel(shell, "Glazing", glass, vidro,
                 new(-1.70f, .77f, .87f, .91f), new(-.73f, .73f, .89f, 1.37f),
                 new(.15f, .72f, .88f, 1.39f), new(.84f, .78f, .86f, .90f));
             art.FinishedModel(shell, "Roof", paint, HarborBlockout.Finish.Paint,
@@ -344,14 +349,14 @@ namespace CostaLivre
                 track ? new Color(.79f, .08f, .05f) : new Color(.22f, .24f, .26f));
         }
 
-        private void BuildSuperBody(HarborBlockout art, Color paint, Color glass)
+        private void BuildSuperBody(HarborBlockout art, Color paint, Color glass, HarborBlockout.Finish vidro)
         {
             bool track = style == Style.Track;
             art.FinishedModel(shell, "Wedge body", paint, HarborBlockout.Finish.Paint,
                 new(-2.24f, 0.80f, 0.32f, 0.72f), new(-1.63f, 1.04f, 0.24f, 0.87f),
                 new(-0.62f, 1.00f, 0.22f, 0.77f), new(0.95f, 0.97f, 0.22f, 0.67f),
                 new(1.85f, 0.98f, 0.25f, 0.57f), new(2.23f, 0.69f, 0.31f, 0.49f));
-            art.FinishedModel(shell, "Swept glazing", glass, HarborBlockout.Finish.Glass, new(-1.68f, 0.62f, 0.77f, 0.83f),
+            art.FinishedModel(shell, "Swept glazing", glass, vidro, new(-1.68f, 0.62f, 0.77f, 0.83f),
                 new(track ? -.85f : -.32f, 0.66f, 0.76f, track ? 1.20f : 1.07f), new(0.48f, 0.61f, 0.70f, 1.13f),
                 new(1.27f, 0.66f, 0.65f, 0.69f));
             art.FinishedModel(shell, "Swept roof", paint, HarborBlockout.Finish.Paint, new(-0.87f, 0.52f, 1.08f, 1.18f),
@@ -410,7 +415,8 @@ namespace CostaLivre
                 art.FinishedModel(shell, "Tank and fairing", paint, HarborBlockout.Finish.Paint,
                     new(-1.06f, .10f, .81f, .95f), new(-.48f, .20f, .70f, .88f),
                     new(.30f, .28f, .40f, 1.01f), new(.73f, .22f, .43f, .98f), new(1.07f, .08f, .74f, .83f));
-                art.FinishedModel(shell, "Windshield", new Color(.19f, .29f, .34f), HarborBlockout.Finish.Glass,
+                art.FinishedModel(shell, "Windshield", new Color(.19f, .29f, .34f),
+                    detailed ? HarborBlockout.Finish.VidroTransparente : HarborBlockout.Finish.Glass,
                     new(.47f, .15f, .97f, 1.20f), new(.69f, .15f, .94f, 1.11f), new(.94f, .13f, .85f, .94f));
             }
             art.Model(shell, "Saddle", rubber, new(-0.82f, 0.15f, 0.79f, 0.87f),

@@ -66,8 +66,8 @@ namespace CostaLivre
                 {
                     case BuildPart.Paint:
                         paintBlock.SetColor(BaseColor,bodyColor);
-                        paintBlock.SetFloat(Metallic,paint == 1 || paint == 3 ? .78f : .16f);
-                        paintBlock.SetFloat(Smoothness,paint == 2 ? .16f : paint == 0 ? .64f : .88f);
+                        paintBlock.SetFloat(Metallic,paint == 1 || paint == 3 ? .78f : paint == 2 ? .16f : .30f);
+                        paintBlock.SetFloat(Smoothness,paint == 2 ? .16f : paint == 0 ? .85f : .88f);
                         paintBlock.SetFloat(Coat,paint == 3 ? 1 : 0);
                         break;
                     case BuildPart.Tires: mesh.localScale = target.Scale * (1 + level*.028f); break;
@@ -132,8 +132,8 @@ namespace CostaLivre
             }
             int seats = Option(build,BuildPart.Seats);
             int cabin = Option(build,BuildPart.CabinLight);
-            if (bancosDaEntrega != null)
-                bancosDaEntrega.SetActive(seats == 0);
+            if (bancosOriginais != null)
+                bancosOriginais.SetActive(seats == 0);
             if (!IsBike && seats > 0)
                 for (int side=-1;side<=1;side+=2)
                 {

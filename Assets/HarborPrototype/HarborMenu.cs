@@ -103,6 +103,7 @@ namespace CostaLivre
         internal void SetWorldHour(float? hour, HarborWeather.Conditions weather) => graphics.SetWorldHour(hour, weather);
         internal void UpdateFocus(bool closeShot, Vector3 subject, float? aperture = null) =>
             graphics.UpdateFocus(closeShot, subject, aperture);
+        internal void UpdateMotionBlur(bool inGameplay) => graphics.UpdateMotionBlur(inGameplay);
         internal int GraphicsPreset => graphics.Preset;
         internal HarborHud.Mode HudMode { get; private set; } =
             (HarborHud.Mode)Mathf.Clamp(PlayerPrefs.GetInt("CostaHudMode", 0), 0, 2);
@@ -785,12 +786,19 @@ namespace CostaLivre
             bool compatible = graphics.StpSupported;
             string stp = !compatible ? L("Unavailable", "Indisponível") :
                 graphics.StpEnabled ? L("On", "Ligado") : L("Off", "Desligado");
-            Text(new Rect(options, y + 211, 145, 32), "Unity STP", label, Paper);
+            Text(new Rect(options, y + 211, 59, 32), "STP", label, Paper);
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && compatible;
-            if (MenuButton(new Rect(options + 147, y + 211, 115, 32), stp, graphics.StpEnabled && compatible, true))
+            if (MenuButton(new Rect(options + 57, y + 211, 89, 32), stp, graphics.StpEnabled && compatible, true))
                 graphics.ToggleStp();
             GUI.enabled = enabled;
+            if (MenuButton(new Rect(options + 152, y + 211, 110, 32), L("Extreme potato", "Batata extremo"), graphics.Extreme, true))
+            {
+                graphics.SetExtreme();
+                frameCap = 60;
+                vsync = false;
+                ApplyFrameSettings();
+            }
             string adaptive = !graphics.AdaptiveSupported ? L("Unavailable", "Indisponível") :
                 graphics.AdaptiveResolution ? L("On", "Ligada") : L("Off", "Desligada");
             Text(new Rect(inset, y + 252, 147, 32), L("Adaptive resolution", "Resolução adaptativa"), label, Paper);
@@ -798,12 +806,16 @@ namespace CostaLivre
             if (MenuButton(new Rect(inset + 147, y + 252, 115, 32), adaptive, graphics.AdaptiveResolution, true))
                 graphics.ToggleAdaptiveResolution();
             GUI.enabled = enabled;
-            if (MenuButton(new Rect(options,y+252,157,32),L("EXTREME POTATO","BATATA EXTREMO"),graphics.Extreme,true))
-            {
-                graphics.SetExtreme();
-                frameCap=60; vsync=false;
-                ApplyFrameSettings();
-            }
+            int blur = graphics.MotionBlurPercent;
+            string blurAmount = !graphics.MotionBlurSupported ? L("Unavailable", "Indisponível") :
+                blur == 0 ? L("Off", "Desligado") : $"{blur}%";
+            GUI.enabled = enabled && graphics.MotionBlurSupported;
+            if (MenuButton(new Rect(options, y + 252, 200, 32), L("Motion blur", "Desfoque de movimento") + " · " + blurAmount, false, true))
+                graphics.SetMotionBlur(blur >= 100 ? 0 : (blur / 25 + 1) * 25);
+            GUI.enabled = enabled && blur > 0;
+            if (MenuButton(new Rect(options + 206, y + 252, 56, 32), L("Off", "Desligar"), false, true))
+                graphics.SetMotionBlur(0);
+            GUI.enabled = enabled;
             if (MenuButton(new Rect(inset,y+289,124,29),L("Lock scale","Travar escala"),graphics.ScaleLocked,true))
                 graphics.ToggleScaleLock();
             if (MenuButton(new Rect(inset+135,y+289,135,29),L("Lock world","Travar mundo"),graphics.WorldLocked,true))

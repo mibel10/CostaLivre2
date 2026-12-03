@@ -3073,6 +3073,7 @@ namespace CostaLivre
                 hud?.HideMeters();
                 effects?.UpdateCriticalHealth(-1);
                 urbanAudio?.SetCriticalHealth(0f);
+                menu.UpdateMotionBlur(false);
                 menu.UpdateFocus(photoDepthOfField, photoPivot, photoAperture);
                 return;
             }
@@ -3107,6 +3108,7 @@ namespace CostaLivre
                 hud?.HideMeters();
             bool gameplayHaptics = !quiet && !closeShot && Application.isFocused && Time.timeScale > 0 &&
                 football == null && minigames?.BlocksWorld != true && (!online || session.Local.playing);
+            menu.UpdateMotionBlur(gameplayHaptics && secondPlayer == null);
             if (gameplayHaptics)
             {
                 float motor = EstouNaLancha ? Mathf.InverseLerp(.4f, 8f, Mathf.Abs(Lancha.velocidade)) :

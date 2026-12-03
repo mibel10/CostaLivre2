@@ -23,6 +23,7 @@ namespace CostaLivre
         private const string LegacyFsrKey = "CostaFsrEnabled";
         private const string AdaptiveKey = "CostaAdaptiveResolution";
         private const string DistanceKey = "CostaViewDistance";
+        private const string MotionBlurKey = "CostaMotionBlur";
 
         private static readonly int[] Distances = { 85, 135, 200, 280, 420 };
         private static readonly int[] Scales = { 50, 70, 85, 95, 100 };
@@ -46,6 +47,7 @@ namespace CostaLivre
         private Bloom weatherBloom;
         private ColorAdjustments weatherColor;
         private Vignette weatherVignette;
+        private MotionBlur motionBlur;
         private Volume focusVolume;
         private VolumeProfile focusProfile;
         private DepthOfField depthOfField;
@@ -87,6 +89,9 @@ namespace CostaLivre
         internal int TextureQuality { get; private set; }
         internal int ResolutionPercent { get; private set; }
         internal int Distance { get; private set; }
+        internal int MotionBlurPercent { get; private set; }
+        internal bool MotionBlurSupported => !Extreme && Preset > 0 && cameraData.renderPostProcessing && volume != null &&
+            (cameraData.volumeLayerMask.value & (1 << volume.gameObject.layer)) != 0;
         internal bool StpEnabled { get; private set; }
         internal bool StpSupported => pipeline != null && STP.IsSupported() &&
 #if COSTA_STP_NO_DIRECT3D
@@ -124,6 +129,7 @@ namespace CostaLivre
             TextureQuality = Mathf.Clamp(PlayerPrefs.GetInt(TextureKey, Textures[Preset]), 0, 3);
             ResolutionPercent = RoundScale(PlayerPrefs.GetInt(ScaleKey, Application.isMobilePlatform ? 100 : Scales[Preset]));
             Distance = Mathf.Clamp(PlayerPrefs.GetInt(DistanceKey, Distances[Preset]), MinDistance, MaxDistance);
+            MotionBlurPercent = Mathf.Clamp(PlayerPrefs.GetInt(MotionBlurKey), 0, 100);
             StpEnabled = PlayerPrefs.GetInt(StpKey, PlayerPrefs.GetInt(LegacyFsrKey, 0)) != 0;
             AdaptiveResolution = PlayerPrefs.GetInt(AdaptiveKey, 1) != 0;
             Extreme = PlayerPrefs.GetInt("CostaExtremePotato",0)!=0;
@@ -212,6 +218,15 @@ namespace CostaLivre
             Distance = distance;
             camera.farClipPlane = distance;
             QueueSave();
+        }
+
+        internal void SetMotionBlur(int percent)
+        {
+            int amount = Mathf.Clamp(percent, 0, 100);
+            if (MotionBlurPercent == amount)
+                return;
+            MotionBlurPercent = amount;
+            PlayerPrefs.SetInt(MotionBlurKey, amount);
         }
 
         internal void ToggleStp()
@@ -438,6 +453,31 @@ namespace CostaLivre
             depthOfField.active = focusVolume.weight > 0f;
         }
 
+        internal void UpdateMotionBlur(bool inGameplay)
+        {
+            bool enabled = inGameplay && MotionBlurPercent > 0 && MotionBlurSupported &&
+                weatherVolume != null && weatherVolume.weight > 0f;
+            if (motionBlur == null)
+            {
+                if (!enabled)
+                    return;
+                motionBlur = weatherProfile.Add<MotionBlur>(true);
+                motionBlur.mode.value = MotionBlurMode.CameraOnly;
+            }
+
+            motionBlur.active = enabled;
+            if (!enabled)
+            {
+                motionBlur.intensity.value = 0f;
+                return;
+            }
+
+            bool leve = Application.isMobilePlatform || Preset <= ConsolePerformancePreset;
+            motionBlur.quality.value = leve ? MotionBlurQuality.Low : MotionBlurQuality.Medium;
+            motionBlur.clamp.value = leve ? .024f : .04f;
+            motionBlur.intensity.value = MotionBlurPercent * (leve ? .0022f : .0042f);
+        }
+
         internal void Release()
         {
             if (weatherVolume != null)
@@ -447,6 +487,7 @@ namespace CostaLivre
                 Object.Destroy(weatherBloom);
                 Object.Destroy(weatherColor);
                 Object.Destroy(weatherVignette);
+                Object.Destroy(motionBlur);
                 Object.Destroy(weatherProfile);
             }
             if (focusVolume != null)

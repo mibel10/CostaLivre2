@@ -28,6 +28,7 @@ namespace CostaLivre
             internal int Weapon = -1;
             internal readonly CostaReloadMotion Reload = new();
             internal float ReloadProgress = -1;
+            internal CostaConfirmacaoRecarga ReloadConfirmed;
             internal int LastShot;
             internal float FlashUntil;
             internal float KnifeSwingUntil;
@@ -101,6 +102,9 @@ namespace CostaLivre
                 bool continuous = previous?.revision == avatar.revision;
                 if (!continuous)
                 {
+                    model.ReloadConfirmed.Sincronizar(avatar.reloadNumber);
+                    model.Reload.Interromper();
+                    model.ReloadProgress = -1f;
                     SyncVehicleMotion(model, avatar, cars, force: true);
                     model.Footfalls = default;
                     model.Velocity = Vector3.zero;
@@ -124,6 +128,16 @@ namespace CostaLivre
                     }
                 }
                 model.State = avatar;
+                if (model.ReloadConfirmed.Receber(avatar.reloadNumber))
+                {
+                    model.ReloadProgress = -1f;
+                    model.Reload.Interromper();
+                    Vector3 fonte = avatar.pos + Vector3.up * 1.16f;
+                    if (avatar.reloadedWeapon == avatar.equipped && avatar.reloadedWeapon >= 0 &&
+                        avatar.reloadedWeapon < HarborArsenal.Knife &&
+                        (fonte - camera.transform.position).sqrMagnitude < 32f * 32f)
+                        effects.PlayAt(CostaEffects.Cue.ReloadDone, fonte, .46f);
+                }
                 model.Look.Apply(avatar.outfit, avatar.police, avatar.fashion);
                 model.Pack.SetActive(avatar.carryingLoot && !avatar.police);
                 const float doorAudioRange = 31f;
@@ -303,7 +317,7 @@ namespace CostaLivre
 
         private void PlayShot(Rendered model, CostaSession.Avatar avatar, Vector3 listener)
         {
-            if (avatar.shotNumber != model.LastShot)
+            if (avatar.shotNumber > model.LastShot)
             {
                 model.LastShot = avatar.shotNumber;
                 if (avatar.shotWeapon >= 0 && avatar.shotWeapon < HarborArsenal.WeaponNames.Length
@@ -377,13 +391,14 @@ namespace CostaLivre
             var gesture = (HarborCharacter.Gesture)avatar.gesture;
             if (rollPose < 0 && (gesture == HarborCharacter.Gesture.Impact || !avatar.aiming && jumpPose < 0))
                 model.Body.PlayGesture(gesture, avatar.gestureProgress, avatar.gestureTarget, avatar.impactStrength);
-            if (avatar.reloadProgress >= 0 && model.Weapon >= 0 && !knife && rollPose < 0)
+            if (avatar.reloadProgress >= 0 && model.Weapon >= 0 && !knife)
                 model.ReloadProgress = model.ReloadProgress < 0 ? avatar.reloadProgress : Mathf.Min(
                     avatar.reloadProgress + .075f, Mathf.Max(avatar.reloadProgress, model.ReloadProgress +
                     Time.deltaTime / HarborArsenal.ShotRules(model.Weapon).reload));
             else
                 model.ReloadProgress = -1;
-            if (!model.Reload.Apply(model.ReloadProgress, model.Body, model.Mount, effects))
+            bool poseDeRecarga = rollPose < 0 && !avatar.sliding && model.Mount.gameObject.activeInHierarchy;
+            if (!model.Reload.Apply(model.ReloadProgress, model.Body, model.Mount, effects, poseDeRecarga, poseDeRecarga))
                 model.Mount.SetPositionAndRotation(model.Body.WeaponHand,
                     model.Body.Root.rotation * Quaternion.Euler(knife ? 20f : model.AimPitch, 0, 0));
             model.Flash.gameObject.SetActive(Time.time < model.FlashUntil);

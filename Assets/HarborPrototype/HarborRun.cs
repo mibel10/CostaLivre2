@@ -264,6 +264,7 @@ namespace CostaLivre
         private CostaCampaignRunner campaignRunner;
         private CostaWorldBeacon worldBeacon;
         private float displayedReload = -1;
+        private int armaDaRecargaExibida = -1;
         private float rollClock;
         private float rollCooldown;
         private bool grounded;
@@ -1607,6 +1608,8 @@ namespace CostaLivre
                 arsenal.Select(avatar.equipped);
             }
             arsenal.SyncAmmo(session.Loaded, session.Reloading);
+            arsenal.ConfirmarRecargaOnline(avatar.reloadNumber, avatar.reloadedWeapon, joined,
+                avatar.playing && !inMenu && !deathScreen.BlocksGameplay && !pausedForFocus, effects);
             if (pendingBuy >= 0 && arsenal.Owned(pendingBuy))
             {
                 EquipWeapon(pendingBuy);
@@ -1778,6 +1781,8 @@ namespace CostaLivre
             {
                 deathScreen.Tick(pausedForFocus || inMenu);
                 TickNetwork();
+                if (!deathScreen.BlocksGameplay)
+                    arsenal.CompletarRecargaSolo(effects, !inMenu && !pausedForFocus);
                 AtualizarSede();
                 AnimarComercio();
                 AtualizarProvaLocal();
@@ -2300,9 +2305,10 @@ namespace CostaLivre
                 }
                 PositionCamera(driveByAiming);
 
-                if (canDriveBy && driveByAiming)
+                if (canDriveBy && (driveByAiming || arsenal.Reloading))
                 {
-                    bool dbFireEnabled = !recapturing && (touch.Down(TouchControl.Fire) || Cursor.lockState == CursorLockMode.Locked || shoot.activeControl?.device is Gamepad);
+                    bool dbFireEnabled = driveByAiming && !recapturing &&
+                        (touch.Down(TouchControl.Fire) || Cursor.lockState == CursorLockMode.Locked || shoot.activeControl?.device is Gamepad);
                     bool dbFirePressed = dbFireEnabled && Pressed(shoot, TouchControl.Fire);
                     bool dbFireHeld = dbFireEnabled && Held(shoot, TouchControl.Fire);
                     if (Pressed(reload, TouchControl.Reload) || (arsenal.Loaded == 0 && (dbFirePressed || dbFireHeld)))
@@ -2314,8 +2320,8 @@ namespace CostaLivre
                             session.Request("reload", arsenal.Slot);
                         }
                     }
-                    if (arsenal.Update(followCamera, playerBody, pitch, dbFirePressed, dbFireHeld, true, false,
-                        ResolveSoloHit, effects, -1f, true))
+                    if (arsenal.Update(followCamera, playerBody, pitch, dbFirePressed, dbFireHeld, driveByAiming, false,
+                        ResolveSoloHit, effects, ProgressoDeRecargaOnline(), true))
                     {
                         score.Combat();
                         livingWorld?.AlertDanger(player.transform.position, 36f);
@@ -2379,16 +2385,10 @@ namespace CostaLivre
                 }
             }
             bool contractCombat = !session.Online && encounter.Combat;
-            float acknowledgedReload = session.Online && session.Local.equipped == arsenal.Slot
-                ? session.Local.reloadProgress : -1;
-            if (acknowledgedReload >= 0 && arsenal.Slot >= 0 && arsenal.HasFirearm)
-                displayedReload = displayedReload < 0 ? acknowledgedReload : Mathf.Min(acknowledgedReload + .075f,
-                    Mathf.Max(acknowledgedReload, displayedReload + Time.unscaledDeltaTime / HarborArsenal.ShotRules(arsenal.Slot).reload));
-            else
-                displayedReload = -1;
             bool shotFiredThisFrame = false;
             if (arsenal.Update(followCamera, playerBody, pitch, firePressed,
-                fireHeld || firePressed, aiming, crouching, ResolveSoloHit, effects, displayedReload, !slideLocked && rollClock <= 0, espiada))
+                fireHeld || firePressed, aiming, crouching, ResolveSoloHit, effects, ProgressoDeRecargaOnline(),
+                !slideLocked && rollClock <= 0, espiada))
             {
                 attackBufferedUntil = 0f;
                 shotFiredThisFrame = true;
@@ -3248,6 +3248,18 @@ namespace CostaLivre
 
         private bool CanResume() => enteredRun && (state == RunState.FindCargo || state == RunState.Escape);
 
+        private float ProgressoDeRecargaOnline()
+        {
+            if (armaDaRecargaExibida != arsenal.Slot)
+                displayedReload = -1f;
+            armaDaRecargaExibida = arsenal.Slot;
+            float confirmado = session.Online && arsenal.HasFirearm && session.Local.equipped == arsenal.Slot
+                ? session.Local.reloadProgress : -1f;
+            displayedReload = confirmado < 0f || displayedReload < 0f ? confirmado : Mathf.Min(confirmado + .075f,
+                Mathf.Max(confirmado, displayedReload + Time.unscaledDeltaTime / HarborArsenal.ShotRules(arsenal.Slot).reload));
+            return displayedReload;
+        }
+
         private void EquipWeapon(int index)
         {
             int previous = arsenal.Slot;
@@ -4087,6 +4099,7 @@ namespace CostaLivre
                 : canAfford
                     ? L("Taken to Coastal Hospital  ·  -$150", "Levado ao Hospital Costeiro  ·  -$150")
                     : L("Emergency care at Coastal Hospital", "Atendimento de emergência no Hospital Costeiro");
+            arsenal.CancelarRecarga();
             deathScreen.BeginSolo(detail, () => RespawnAtHospital(fromContract));
         }
 

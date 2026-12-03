@@ -3,107 +3,170 @@ using Cue = CostaLivre.CostaEffects.Cue;
 
 namespace CostaLivre
 {
-    // The same normalized animation is driven by the solo or host ammo timer.
     internal sealed class CostaReloadMotion
     {
-        private Transform model;
-        private Transform part;
-        private Transform action;
-        private Vector3 seated;
-        private Vector3 actionRest;
-        private bool shellFeed;
-        private float previous = -1;
-
-        internal void Attach(Transform weapon, int slot = -1)
+        private readonly struct Ritmo
         {
-            ClearPose();
-            model = weapon;
-            part = model != null ? model.Find("Reload prop") : null;
-            action = model != null ? model.Find("Reload action") : null;
-            if (part != null)
-                seated = part.localPosition;
-            if (action != null)
-                actionRest = action.localPosition;
-            shellFeed = slot == 1;
-            previous = -1;
+            internal readonly Vector3 Giro, Trajeto, GiroDaPeca, Acao;
+            internal readonly float Guarda, Saida, Longe, Volta, AcaoInicio, AcaoPico;
+
+            internal Ritmo(Vector3 giro, Vector3 trajeto, Vector3 giroDaPeca, Vector3 acao,
+                float guarda, float saida, float longe, float volta, float acaoInicio, float acaoPico)
+            {
+                Giro = giro;
+                Trajeto = trajeto;
+                GiroDaPeca = giroDaPeca;
+                Acao = acao;
+                Guarda = guarda;
+                Saida = saida;
+                Longe = longe;
+                Volta = volta;
+                AcaoInicio = acaoInicio;
+                AcaoPico = acaoPico;
+            }
         }
 
-        internal bool Apply(float progress, HarborCharacter body, Transform mount, CostaEffects effects)
+        private static readonly Ritmo[] ritmos =
         {
-            if (progress < 0 || model == null || part == null || body == null || mount == null)
+            new(new(15, 0, -19), new(-.06f, -.18f, .035f), new(10, 3, -13), new(0, 0, -.055f),
+                .18f, .22f, .40f, .62f, .72f, .79f),
+            new(new(10, -7, -31), new(-.14f, -.13f, -.07f), new(0, 12, -12), new(0, 0, -.14f),
+                .23f, .24f, 0f, .72f, .77f, .83f),
+            new(new(25, 4, 16), new(-.12f, -.14f, .08f), new(12, 20, 22), new(-.025f, 0, -.065f),
+                .15f, .20f, .35f, .54f, .64f, .73f),
+            new(new(16, -9, -36), new(-.16f, -.25f, .08f), new(16, 7, -28), new(0, 0, -.095f),
+                .24f, .27f, .44f, .66f, .75f, .82f),
+            new(new(9, 9, 22), new(.065f, -.18f, -.13f), new(-19, -17, 12), new(.055f, .028f, -.095f),
+                .26f, .31f, .46f, .67f, .72f, .84f)
+        };
+
+        private Transform part, action;
+        private Vector3 seated, actionRest;
+        private Quaternion seatedRotation;
+        private bool partWasActive, emPose;
+        private int slot = -1;
+        private CostaBatidasRecarga batidas;
+
+        internal void Attach(Transform weapon, int index = -1)
+        {
+            LimparPose();
+            part = weapon != null ? weapon.Find("Reload prop") : null;
+            action = weapon != null ? weapon.Find("Reload action") : null;
+            if (part != null)
             {
-                if (previous >= 0)
-                    ClearPose();
-                previous = -1;
+                seated = part.localPosition;
+                seatedRotation = part.localRotation;
+                partWasActive = part.gameObject.activeSelf;
+            }
+            if (action != null)
+                actionRest = action.localPosition;
+            slot = index >= 0 && index < ritmos.Length ? index : -1;
+            batidas = default;
+        }
+
+        internal void Interromper()
+        {
+            LimparPose();
+            batidas = default;
+        }
+
+        internal void OcultarPose() => LimparPose();
+
+        internal bool Apply(float progress, HarborCharacter body, Transform mount, CostaEffects effects,
+            bool animar = true, bool audivel = true)
+        {
+            if (slot < 0 || !(progress >= 0f))
+            {
+                Interromper();
                 return false;
             }
 
-            float lowering = Ease(progress / .22f) * (1 - Ease((progress - .75f) / .25f));
-            Vector3 hand = body.ReloadGrip(lowering);
-            mount.SetPositionAndRotation(hand, body.Root.rotation * Quaternion.Euler(15f * lowering, 0, -24f * lowering));
-            float rack = Ease((progress - .76f) / .06f) * (1 - Ease((progress - .84f) / .10f));
-            if (action != null)
-                action.localPosition = actionRest + Vector3.back * (rack * (shellFeed ? .16f : .08f));
-
-            if (shellFeed)
+            var ritmo = ritmos[slot];
+            Cue? cue = batidas.Avancar(progress, slot == 1, ritmo.Saida, ritmo.Volta);
+            if (cue.HasValue && audivel)
+                effects?.PlayAt(cue.Value, mount.position, slot == 2 ? .37f : .46f);
+            if (!animar || part == null || body == null)
             {
-                float feed = Mathf.Clamp01((progress - .23f) / .48f) * 3;
-                int cycle = Mathf.FloorToInt(feed);
-                float insertion = Ease(feed - cycle);
-                bool feeding = progress >= .23f && progress < .71f;
-                part.gameObject.SetActive(feeding);
-                part.localPosition = seated + new Vector3(-.12f, -.16f, -.08f) * (1 - insertion);
-                if (feeding || action == null)
-                    body.ReloadSupport(part.position, lowering);
-                else
-                    body.ReloadSupport(action.position - body.Root.right * .035f, lowering);
+                LimparPose();
+                return false;
+            }
+
+            emPose = true;
+            float baixar = Decorrer(progress, 0f, ritmo.Guarda) * (1f - Decorrer(progress, .87f, 1f));
+            Vector3 hand = body.ReloadGrip(baixar);
+            mount.SetPositionAndRotation(hand, body.Root.rotation * Quaternion.Euler(ritmo.Giro * baixar));
+            float acao = Decorrer(progress, ritmo.AcaoInicio, ritmo.AcaoPico) * (1f - Decorrer(progress, ritmo.AcaoPico, .95f));
+            if (action != null)
+                action.localPosition = actionRest + ritmo.Acao * acao;
+
+            if (slot == 1)
+            {
+                const float passo = .16f;
+                bool alimentando = progress >= ritmo.Saida && progress < ritmo.Volta;
+                float fase = Mathf.Repeat(Mathf.Max(0f, progress - ritmo.Saida), passo) / passo;
+                float entrada = Decorrer(fase, .12f, .85f);
+                part.gameObject.SetActive(alimentando);
+                part.SetLocalPositionAndRotation(seated + ritmo.Trajeto * (1f - entrada),
+                    seatedRotation * Quaternion.Euler(ritmo.GiroDaPeca * (1f - entrada)));
             }
             else
             {
-                float travel = Ease((progress - .20f) / .24f) * (1 - Ease((progress - .46f) / .22f));
-                part.localPosition = seated + new Vector3(-.095f, -.24f, .075f) * travel;
-                part.localRotation = Quaternion.Euler(12f * travel, 5f * travel, -14f * travel);
-                Vector3 grip = rack > .10f && action != null ? action.position : part.position;
-                body.ReloadSupport(grip - body.Root.right * .032f, lowering);
+                float curso = Decorrer(progress, ritmo.Saida - .07f, ritmo.Longe)
+                    * (1f - Decorrer(progress, ritmo.Longe, ritmo.Volta));
+                part.SetLocalPositionAndRotation(seated + ritmo.Trajeto * curso,
+                    seatedRotation * Quaternion.Euler(ritmo.GiroDaPeca * curso));
             }
 
-            if (previous >= 0)
-            {
-                if (shellFeed)
-                {
-                    PlayCrossing(.37f, Cue.ReloadIn);
-                    PlayCrossing(.53f, Cue.ReloadIn);
-                    PlayCrossing(.69f, Cue.ReloadIn);
-                }
-                else
-                {
-                    PlayCrossing(.23f, Cue.ReloadOut);
-                    PlayCrossing(.66f, Cue.ReloadIn);
-                }
-                PlayCrossing(.86f, Cue.ReloadDone);
-            }
-            previous = progress;
+            Vector3 grip = acao > .1f && action != null ? action.position : part.position;
+            body.ReloadSupport(grip - body.Root.right * .032f, baixar);
             return true;
-
-            void PlayCrossing(float at, Cue sound)
-            {
-                if (previous < at && progress >= at && progress - previous < .28f)
-                    effects.PlayAt(sound, mount.position, .46f);
-            }
         }
 
-        private void ClearPose()
+        private void LimparPose()
         {
+            if (!emPose)
+                return;
+            emPose = false;
             if (part != null)
             {
-                part.SetLocalPositionAndRotation(seated, Quaternion.identity);
-                if (shellFeed)
-                    part.gameObject.SetActive(false);
+                part.SetLocalPositionAndRotation(seated, seatedRotation);
+                part.gameObject.SetActive(partWasActive);
             }
             if (action != null)
                 action.localPosition = actionRest;
         }
 
-        private static float Ease(float t) => Mathf.SmoothStep(0, 1, Mathf.Clamp01(t));
+        private static float Decorrer(float valor, float inicio, float fim) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(inicio, fim, valor));
+    }
+
+    internal struct CostaBatidasRecarga
+    {
+        private bool ativa;
+        private float ultimo;
+
+        internal Cue? Avancar(float progresso, bool repetida, float saida, float volta)
+        {
+            if (!ativa)
+            {
+                ativa = true;
+                ultimo = progresso;
+                return null;
+            }
+            if (progresso <= ultimo)
+                return null;
+
+            float anterior = ultimo;
+            ultimo = progresso;
+            if (progresso - anterior > .27f)
+                return null;
+
+            bool Cruzou(float marco) => anterior < marco && progresso >= marco;
+            if (repetida)
+                return Cruzou(.37f) || Cruzou(.53f) || Cruzou(.69f) ? Cue.ReloadIn : null;
+            if (Cruzou(volta))
+                return Cue.ReloadIn;
+            return Cruzou(saida) ? Cue.ReloadOut : null;
+        }
     }
 }

@@ -90,6 +90,8 @@ namespace CostaLivre
         private bool[] hostReloading;
         private float nextShot;
         private float reloadedAt;
+        private float duracaoDaRecarga;
+        private CostaConfirmacaoRecarga recargaConfirmada;
         private float flashUntil;
         private float hitUntil;
         private float killUntil;
@@ -141,6 +143,12 @@ namespace CostaLivre
         {
             if (onlineWeapons == mask)
                 return;
+            if (onlineWeapons.HasValue != mask.HasValue)
+            {
+                CancelarRecarga();
+                recargaConfirmada = default;
+                hostReloading = null;
+            }
             onlineWeapons = mask;
             if (!Owned(heavy))
                 heavy = FirstHeavy();
@@ -155,8 +163,8 @@ namespace CostaLivre
         internal Vector3 RecuoVisual => recuoVisual.Amostrar(Time.unscaledTime);
         internal Vector3 ShotDirection { get; private set; }
         internal float ReloadSpeed { get; set; } = 1f;
-        internal float ReloadProgress => HasFirearm && !onlineWeapons.HasValue && reloadedAt > Time.time
-            ? Mathf.Clamp01(1 - (reloadedAt - Time.time) * ReloadSpeed / Current.ReloadTime) : -1;
+        internal float ReloadProgress => HasFirearm && !onlineWeapons.HasValue
+            ? CostaTempoRecarga.Progresso(reloadedAt, Time.time, duracaoDaRecarga) : -1;
         internal bool Reloading => Armed && (onlineWeapons.HasValue ? hostReloading?[slot] == true : reloadedAt > 0);
         internal void SyncAmmo(int[] loaded, bool[] reloading)
         {
@@ -233,21 +241,25 @@ namespace CostaLivre
         internal void Reset()
         {
             SuprirCarregadores();
+            CancelarRecarga();
             nextShot = 0;
             hitUntil = 0;
+            knifeSwingUntil = 0;
+            recuoVisual = default;
+            HideEffects();
             SelectDefault();
         }
 
         internal void Select(int index)
         {
-            if (index != -1 && !Owned(index))
+            if (index == slot || index != -1 && !Owned(index))
                 return;
 
+            CancelarRecarga();
             if (IsHeavy(index))
                 heavy = index;
             slot = index;
             reloadMotion.Attach(index >= 0 && index < Knife ? weapons[index].Model : null, index);
-            reloadedAt = 0;
             knifeSwingUntil = 0;
             recuoVisual = default;
             for (int i = 0; i < weapons.Length; i++)
@@ -292,13 +304,48 @@ namespace CostaLivre
         {
             mount.gameObject.SetActive(visible);
             if (!visible)
+            {
+                reloadMotion.OcultarPose();
                 HideEffects();
+            }
         }
 
         internal void Reload()
         {
-            if (!onlineWeapons.HasValue && HasFirearm && !Reloading && Current.Loaded < Current.Capacity)
-                reloadedAt = Time.time + Current.ReloadTime / ReloadSpeed;
+            if (!onlineWeapons.HasValue && HasFirearm && Current.Loaded < Current.Capacity)
+            {
+                float duracao = Current.ReloadTime / Mathf.Max(.05f, ReloadSpeed);
+                if (CostaTempoRecarga.Iniciar(ref reloadedAt, Time.time, duracao))
+                    duracaoDaRecarga = duracao;
+            }
+        }
+
+        internal void CancelarRecarga()
+        {
+            reloadedAt = 0f;
+            reloadMotion.Interromper();
+        }
+
+        internal void CompletarRecargaSolo(CostaEffects effects, bool audivel = true)
+        {
+            if (onlineWeapons.HasValue || !HasFirearm || !CostaTempoRecarga.Completar(ref reloadedAt, Time.time))
+                return;
+            Current.Loaded = Current.Capacity;
+            reloadMotion.Interromper();
+            if (audivel)
+                effects.PlayAt(CostaEffects.Cue.ReloadDone, mount.position, .46f);
+        }
+
+        internal void ConfirmarRecargaOnline(int numero, int arma, bool sincronizar, bool audivel, CostaEffects effects)
+        {
+            if (sincronizar)
+                recargaConfirmada.Sincronizar(numero);
+            else if (recargaConfirmada.Receber(numero) && HasFirearm && arma == slot)
+            {
+                reloadMotion.Interromper();
+                if (audivel)
+                    effects.PlayAt(CostaEffects.Cue.ReloadDone, mount.position, .46f);
+            }
         }
 
         internal bool Update(Camera camera, HarborCharacter body, float pitch, bool triggerPressed, bool triggerHeld, bool aiming, bool crouching,
@@ -306,17 +353,13 @@ namespace CostaLivre
         {
             if (!Armed)
                 return false;
+            CompletarRecargaSolo(effects);
             float progress = onlineWeapons.HasValue ? onlineReload : ReloadProgress;
-            if (!reloadMotion.Apply(canPoseReload ? progress : -1, body, mount, effects))
+            if (!reloadMotion.Apply(progress, body, mount, effects,
+                animar: canPoseReload && mount.gameObject.activeInHierarchy, audivel: canPoseReload))
                 mount.SetPositionAndRotation(body.WeaponHand, mount.parent.rotation * Quaternion.Euler(KnifeEquipped ? 20f : pitch, 0, 0));
             if (flash.gameObject.activeSelf && Time.time >= flashUntil)
                 HideEffects();
-
-            if (!onlineWeapons.HasValue && Reloading && Time.time >= reloadedAt)
-            {
-                Current.Loaded = Current.Capacity;
-                reloadedAt = 0;
-            }
 
             Weapon weapon = Current;
             if (!(weapon.Automatic ? triggerHeld : triggerPressed) || Reloading || Time.time < nextShot)

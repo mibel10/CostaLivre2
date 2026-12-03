@@ -127,6 +127,7 @@ namespace CostaLivre
             peer.Snapshot.harmSequence++;
             if (avatar.health > 0)
                 return;
+            CancelarRecarga(peer);
             avatar.health = 100;
             avatar.armor = avatar.police ? PoliceArmor : 0;
             avatar.pos = avatar.police ? PoliceSpawn : FindCriminalSpawn();

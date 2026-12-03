@@ -74,6 +74,8 @@ namespace CostaLivre
             public float gestureProgress;
             public float impactStrength;
             public float reloadProgress = -1;
+            public int reloadNumber;
+            public int reloadedWeapon = -1;
             public Vector3 gestureTarget;
             public int equipped = HarborArsenal.Knife;
             public int shotNumber;
@@ -1481,19 +1483,15 @@ namespace CostaLivre
                 peer.Pose.carryingLoot = peer.Bag.Count > 0;
                 peer.Pose.held = Mathf.CeilToInt(Mathf.Max(0, peer.HeldUntil - now));
                 peer.Pose.arrestProtected = now < peer.ArrestAfter;
-                for (int i = 0; i < peer.ReloadEnds.Length; i++)
-                {
-                    if (peer.ReloadEnds[i] > 0 && now >= peer.ReloadEnds[i])
-                    {
-                        peer.ReloadEnds[i] = 0;
-                        peer.UsedRounds[i] = 0;
-                    }
-                }
                 int heldWeapon = peer.Pose.equipped;
-                float reloadEnds = heldWeapon >= 0 && heldWeapon < HarborArsenal.Knife
-                    ? peer.ReloadEnds[heldWeapon] : 0;
-                peer.Pose.reloadProgress = reloadEnds > now ? Mathf.Clamp01(1 -
-                    (reloadEnds - now) / HarborArsenal.ShotRules(heldWeapon).reload) : -1;
+                if (PodeRecarregar(heldWeapon))
+                {
+                    ConcluirRecarga(peer, heldWeapon, now);
+                    peer.Pose.reloadProgress = CostaTempoRecarga.Progresso(
+                        peer.ReloadEnds[heldWeapon], now, HarborArsenal.ShotRules(heldWeapon).reload);
+                }
+                else
+                    peer.Pose.reloadProgress = -1f;
                 float landProgress = peer.LandedAt >= 0
                     ? (now - peer.LandedAt) / Mathf.Lerp(0.14f, 0.43f, peer.LandingSeverity) : 1;
                 peer.Pose.landingCompression = landProgress < 1
@@ -1691,8 +1689,17 @@ namespace CostaLivre
             }
             if (msg.type == "equip")
             {
-                if (now >= peer.HeldUntil && now >= peer.DoorUntil && CanEquip(peer, msg.index))
+                if (msg.equipSequence <= peer.Snapshot.equipSequence)
+                    return;
+                if (now >= peer.HeldUntil && now >= peer.DoorUntil && avatar.equipped != msg.index &&
+                    (msg.index == -1 ? avatar.playing : CanEquip(peer, msg.index)))
+                {
+                    int anterior = avatar.equipped;
+                    if (PodeRecarregar(anterior))
+                        ConcluirRecarga(peer, anterior, now);
+                    CancelarRecarga(peer);
                     avatar.equipped = msg.index;
+                }
                 peer.Snapshot.equipSequence = msg.equipSequence;
                 return;
             }
@@ -1838,9 +1845,12 @@ namespace CostaLivre
                         Fire(peer, msg.index, msg.direction, now);
                     break;
                 case "reload":
-                    if (!avatar.sliding && msg.index != HarborArsenal.Knife && CanEquip(peer, msg.index)
-                        && avatar.equipped == msg.index && peer.UsedRounds[msg.index] > 0 && peer.ReloadEnds[msg.index] == 0)
-                        peer.ReloadEnds[msg.index] = now + HarborArsenal.ShotRules(msg.index).reload;
+                    if (!avatar.sliding && PodeRecarregar(msg.index) && CanEquip(peer, msg.index) && avatar.equipped == msg.index)
+                    {
+                        ConcluirRecarga(peer, msg.index, now);
+                        if (peer.UsedRounds[msg.index] > 0)
+                            CostaTempoRecarga.Iniciar(ref peer.ReloadEnds[msg.index], now, HarborArsenal.ShotRules(msg.index).reload);
+                    }
                     break;
                 case "arrest":
                     BeginArrest(peer, msg.index, now);
@@ -2432,6 +2442,25 @@ namespace CostaLivre
                 && (WeaponInventory(peer) & (1 << index)) != 0;
         }
 
+        private static bool PodeRecarregar(int arma) => arma >= 0 && arma < HarborArsenal.Knife;
+
+        private static void ConcluirRecarga(Peer peer, int arma, float now)
+        {
+            if (!CostaTempoRecarga.Completar(ref peer.ReloadEnds[arma], now))
+                return;
+            peer.UsedRounds[arma] = 0;
+            peer.Pose.reloadedWeapon = arma;
+            peer.Pose.reloadNumber++;
+        }
+
+        private static void CancelarRecarga(Peer peer)
+        {
+            int arma = peer.Pose.equipped;
+            if (PodeRecarregar(arma))
+                peer.ReloadEnds[arma] = 0f;
+            peer.Pose.reloadProgress = -1f;
+        }
+
         private void Fire(Peer shooter, int weapon, Vector3 direction, float now)
         {
             if (!CanEquip(shooter, weapon) || shooter.Pose.equipped != weapon
@@ -2451,6 +2480,7 @@ namespace CostaLivre
             }
             else
             {
+                ConcluirRecarga(shooter, weapon, now);
                 if (shooter.UsedRounds[weapon] >= rules.magazine || shooter.ReloadEnds[weapon] > 0)
                     return;
                 shooter.UsedRounds[weapon]++;
@@ -2555,6 +2585,7 @@ namespace CostaLivre
             victim.Pose.impactStrength = Mathf.Clamp01(feedback.harmAmount / 55f);
             if (victim.Pose.health <= 0)
             {
+                CancelarRecarga(victim);
                 WithdrawParkourRace(victim);
                 RetirarDoBarco(victim);
                 SairDoMergulho(victim, false);

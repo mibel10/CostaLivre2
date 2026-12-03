@@ -117,7 +117,6 @@ namespace CostaLivre
         internal void ShowJobs() => OpenPage(ScreenPage.Jobs);
         internal void ShowOnline() => OpenPage(ScreenPage.Online);
         internal bool DeployPage => page == ScreenPage.Deploy;
-        internal bool OnlinePage => page == ScreenPage.Online;
         private GUIStyle headline;
         private GUIStyle pauseHeadline;
         private GUIStyle hero;

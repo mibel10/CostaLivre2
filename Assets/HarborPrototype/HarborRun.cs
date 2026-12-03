@@ -467,6 +467,7 @@ namespace CostaLivre
         private IEnumerable<float> BuildWorld()
         {
             harbor.Build();
+            MontarOrlaNoturna();
             CostaDealership.BuildShowroomKiosk(harbor);
             loadingPhase = L("Building Santa Luz and the coastal highway", "Montando Santa Luz e a rodovia costeira");
             yield return 0.14f;
@@ -1648,6 +1649,7 @@ namespace CostaLivre
                 lastStreetLightViewer = viewerPos;
                 lastStreetLightBudget = lightBudget;
                 harbor.UpdateStreetLights(night, viewerPos, lightBudget);
+                IluminarOrla(night, viewerPos, menu.GraphicsPreset);
             }
             float grip = Mathf.Lerp(1, .64f, naturalWet);
             if (cars != null && (Mathf.Abs(night - lastCarNight) > 0.005f || Mathf.Abs(grip - lastCarGrip) > 0.005f))

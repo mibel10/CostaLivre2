@@ -30,7 +30,7 @@ namespace CostaLivre
             pulses[(int)cue] = new Pulse { Started = Time.unscaledTime, Strength = Mathf.Clamp01(strength) };
         }
 
-        internal void Update(Gamepad active, int health, float intensidade, float motor = 0f, bool lancha = false)
+        internal void Update(Gamepad active, int health, float intensidade, float motor = 0f, bool lancha = false, float derrapagem = 0f)
         {
             if (active == null || !active.added || !active.enabled)
             {
@@ -66,6 +66,7 @@ namespace CostaLivre
 
             float marcha = .65f + .35f * Mathf.Sin(now * (lancha ? 23f : 37f));
             Vector2 output = new Vector2(motor * .19f * marcha, motor * (lancha ? .045f : .087f));
+            output = Vector2.Max(output, new Vector2(.11f * derrapagem, .21f * derrapagem * marcha));
             for (int i = 0; i < pulses.Length; i++)
             {
                 Pulse pulse = pulses[i];

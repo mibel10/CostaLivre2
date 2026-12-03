@@ -208,7 +208,7 @@ namespace CostaLivre
                 return;
 
             float delta = Time.deltaTime;
-            Vector2 lookInput = ShapeGamepadLook(secondPad.rightStick.ReadUnprocessedValue());
+            Vector2 lookInput = ShapeGamepadLook(secondPad.rightStick.ReadUnprocessedValue(), menu.ZonaCamera) * menu.GanhoCamera;
             secondYaw += lookInput.x * 150f * delta;
             secondPitch = Mathf.Clamp(secondPitch + lookInput.y * 108f * delta, -25f, 55f);
             Quaternion heading = Quaternion.Euler(0f, secondYaw, 0f);

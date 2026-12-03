@@ -1602,6 +1602,20 @@ namespace CostaLivre
         private bool TouchVehicleHop => CanUseDrivingControls && session.ChaosRule == CostaChaosRule.BouncyCars;
         private Vector2 MovementInput() => touch.Down(TouchControl.Move) ? touch.Move : move.ReadValue<Vector2>();
 
+        private void AplicarDirecaoControle(ref Vector2 entrada)
+        {
+            if (touch.Down(TouchControl.Move) || move.activeControl?.device is Keyboard)
+                return;
+            if (move.activeControl is UnityEngine.InputSystem.Controls.StickControl stick)
+            {
+                float eixo = stick.ReadUnprocessedValue().x;
+                entrada.x = Mathf.Sign(eixo) * Mathf.Clamp01(
+                    Mathf.InverseLerp(menu.ZonaDirecao, .98f, Mathf.Abs(eixo)) * menu.GanhoDirecao);
+            }
+            if (Gamepad.current != null)
+                entrada.y = accelerate.ReadValue<float>() - reverse.ReadValue<float>();
+        }
+
         private void ApplyWorldHour()
         {
             float? hour = null;
@@ -2183,8 +2197,7 @@ namespace CostaLivre
                 if (!isPassenger)
                 {
                     Vector2 steering = MovementInput();
-                    if (!touch.Down(TouchControl.Move) && Gamepad.current != null && move.activeControl?.device is not Keyboard)
-                        steering.y = accelerate.ReadValue<float>() - reverse.ReadValue<float>();
+                    AplicarDirecaoControle(ref steering);
                     engineThrottle = steering.y;
                     float previousSpeed = car.Speed;
                     bool braking = Held(jump, TouchControl.Jump);
@@ -2197,8 +2210,8 @@ namespace CostaLivre
                             nitroMultiplier: HasSoloPerk(CostaProgression.Perk.Nitro) ? 1.35f : 1f) || pendingVehicleSync)
                         Physics.SyncTransforms();
                     float speedLoss = previousSpeed - car.Speed;
-                    if (car.DriveObstacle != null && speedLoss > 3f)
-                        haptics.Play(CostaHaptics.Cue.VehicleImpact, Mathf.InverseLerp(2f, 22f, car.ImpactSpeed));
+                    if (menu.VibracaoAderencia && car.DriveObstacle != null && speedLoss > 3f)
+                        haptics.Play(CostaHaptics.Cue.VehicleImpact, Mathf.InverseLerp(2f, 22f, car.ImpactSpeed) * .42f);
                     if (speedLoss > Mathf.Max(2.6f, Time.deltaTime * 24f))
                         CameraKick(Mathf.Clamp01(speedLoss / 16f) * 0.62f);
                     bool brakeStarted = braking && Pressed(jump, TouchControl.Jump) && previousSpeed > 5f;
@@ -2236,7 +2249,9 @@ namespace CostaLivre
                     1f - Mathf.Exp(-Time.deltaTime * 4.5f));
                 if (!driveByAiming && !isPassenger && Time.unscaledTime >= vehicleLookUntil)
                 {
-                    float chaseYaw = car.Root.eulerAngles.y + reverseCameraBlend * 180f;
+                    float curva = car.DirecaoAtual * Mathf.InverseLerp(3f, 19f, car.Speed) *
+                        (1f - reverseCameraBlend) * 17f;
+                    float chaseYaw = car.Root.eulerAngles.y + reverseCameraBlend * 180f + curva;
                     float chasePitch = Mathf.Lerp(car.IsBike ? 13f : 16f, 23f, reverseCameraBlend);
                     yaw = Mathf.LerpAngle(yaw, chaseYaw, 1f - Mathf.Exp(-Time.deltaTime * 6f));
                     pitch = Mathf.Lerp(pitch, chasePitch, 1f - Mathf.Exp(-Time.deltaTime * 4f));
@@ -3032,7 +3047,9 @@ namespace CostaLivre
                 float motor = EstouNaLancha ? Mathf.InverseLerp(.4f, 8f, Mathf.Abs(Lancha.velocidade)) :
                     CanUseDrivingControls ? Mathf.Clamp01(.28f * Mathf.Abs(engineThrottle) + .72f * car.Speed / car.TopSpeed) : 0f;
                 haptics.Update(gamepad ? promptGamepad : null, online ? session.Local.health : encounter.Health,
-                    menu.IntensidadeVibracao, motor, EstouNaLancha);
+                    menu.IntensidadeVibracao, motor, EstouNaLancha,
+                    menu.VibracaoAderencia && CanUseDrivingControls
+                        ? Mathf.InverseLerp(2f, 13f, Mathf.Abs(car.Slip)) * Mathf.InverseLerp(4f, 13f, car.Speed) : 0f);
             }
             else
                 haptics.Stop();
@@ -3204,7 +3221,7 @@ namespace CostaLivre
             float dt = Mathf.Min(Time.deltaTime, 0.10f);
             float quick = 1f - Mathf.Exp(-dt * 16f);
             bool driving = car != null && !vehicleMotion.Active;
-            Quaternion rotation = Quaternion.Euler(pitch, yaw, driving ? Mathf.Clamp(-car.Slip * 0.12f, -2f, 2f) : 0f);
+            Quaternion rotation = Quaternion.Euler(pitch, yaw, driving ? Mathf.Clamp(-car.Slip * 0.12f, -2f, 2f) * menu.BalancoCamera : 0f);
             Vector3 focus = vehicleMotion.Active ? playerModel.position : player.transform.position;
             CostaVehicle cameraVehicle = car ?? vehicleMotion.Vehicle;
             float drivingBlend = driving ? 1f : !vehicleMotion.Active ? 0f : vehicleMotion.Entering
@@ -3241,9 +3258,9 @@ namespace CostaLivre
                 }
             }
             Vector3 lead = driving ? car.Root.forward * Mathf.Clamp(car.SignedSpeed * (aiming ? .025f : .069f), -.75f, 2.5f)
-                + car.Root.right * Mathf.Clamp(car.Slip * 0.03f, -0.9f, 0.9f)
+                + car.Root.right * (Mathf.Clamp(car.Slip * 0.03f, -0.9f, 0.9f) * menu.BalancoCamera)
                 : vehicleMotion.Active ? Vector3.zero : groundVelocity * (aiming ? 0.023f : 0.10f);
-            lead += UpdateParkourCamera(dt, snap);
+            lead += UpdateParkourCamera(dt, snap) * menu.BalancoCamera;
             if (snap)
                 cameraLead = cameraLeadVelocity = Vector3.zero;
             if (dt > 0)
@@ -3263,7 +3280,8 @@ namespace CostaLivre
             Vector3 offset = rotation * cameraOffset + cameraLead;
             float distance = offset.magnitude;
             Vector3 direction = offset / Mathf.Max(distance, 0.001f);
-            float surveyedDistance = CameraClearance(pivot, direction, distance + CameraWallCushion, cameraVehicle);
+            float surveyedDistance = CameraClearance(pivot, direction, distance + CameraWallCushion, cameraVehicle,
+                Mathf.Max(.17f, followCamera.nearClipPlane * .9f));
             boomDistance = SmoothCameraBoom(boomDistance, distance, surveyedDistance, dt, aiming, snap);
             if (afkActive)
                 yaw = Mathf.Repeat(yaw + 4f * dt, 360f);
@@ -3294,9 +3312,9 @@ namespace CostaLivre
             return Mathf.Min(next, hardLimit);
         }
 
-        private float CameraClearance(Vector3 pivot, Vector3 direction, float distance, CostaVehicle cameraVehicle)
+        private float CameraClearance(Vector3 pivot, Vector3 direction, float distance, CostaVehicle cameraVehicle, float raio = .17f)
         {
-            int hitCount = Physics.SphereCastNonAlloc(pivot, .17f, direction, cameraHits, distance,
+            int hitCount = Physics.SphereCastNonAlloc(pivot, raio, direction, cameraHits, distance,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < hitCount; i++)
             {

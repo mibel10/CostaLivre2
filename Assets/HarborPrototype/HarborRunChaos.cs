@@ -51,8 +51,8 @@ namespace CostaLivre
             if (look.activeControl is StickControl stick && stick.device is Gamepad)
             {
                 // Apply the gameplay deadzone once, before the stick's default processor.
-                cameraInput = ShapeGamepadLook(stick.ReadUnprocessedValue());
-                cameraInput = Vector2.Scale(cameraInput, new Vector2(166f, 126f)) * (Time.deltaTime * menu.Sensitivity);
+                cameraInput = ShapeGamepadLook(stick.ReadUnprocessedValue(), menu.ZonaCamera);
+                cameraInput = Vector2.Scale(cameraInput, new Vector2(166f, 126f)) * (Time.deltaTime * menu.GanhoCamera);
                 if (gamepad && aimingPose)
                 {
                     Transform view = followCamera.transform;
@@ -100,9 +100,8 @@ namespace CostaLivre
             pitch = Mathf.Clamp(pitch - cameraInput.y, -25f, 55f);
         }
 
-        private static Vector2 ShapeGamepadLook(Vector2 stick)
+        private static Vector2 ShapeGamepadLook(Vector2 stick, float inner)
         {
-            const float inner = .16f;
             const float outer = .96f;
             float magnitude = stick.magnitude;
             if (magnitude <= inner)

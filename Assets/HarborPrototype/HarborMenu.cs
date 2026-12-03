@@ -126,6 +126,18 @@ namespace CostaLivre
         private GUIStyle centeredButton;
         internal int SelectedWeapon { get; private set; }
         internal int SelectionVersion { get; private set; }
+        private float direcaoZona = Mathf.Clamp(PlayerPrefs.GetFloat("CostaDirecaoZona", .125f), .03f, .35f);
+        private float direcaoGanho = Mathf.Clamp(PlayerPrefs.GetFloat("CostaDirecaoGanho", 1f), .45f, 1.8f);
+        private float cameraZona = Mathf.Clamp(PlayerPrefs.GetFloat("CostaCameraZona", .16f), .03f, .35f);
+        private float cameraGanho = Mathf.Clamp(PlayerPrefs.GetFloat("CostaCameraGanho", 1f), .35f, 2.1f);
+        private float balancoCamera = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaBalancoCamera", .65f));
+        internal float ZonaDirecao => direcaoZona;
+        internal float GanhoDirecao => direcaoGanho;
+        internal float ZonaCamera => cameraZona;
+        internal float GanhoCamera => cameraGanho;
+        internal float BalancoCamera => balancoCamera;
+        internal bool VibracaoAderencia { get; private set; } = PlayerPrefs.GetInt("CostaVibracaoAderencia", 1) == 1;
+
         internal float Sensitivity { get; private set; } = PlayerPrefs.GetFloat("HarborSensitivity", 1f);
         internal float MusicVolume { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaMusicVolume", .58f));
         internal float CameraShake { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaCameraShake", 0.65f));
@@ -641,12 +653,36 @@ namespace CostaLivre
             if (MenuButton(new Rect(x + 213, y + 204, 127, 26), L("Reset gamepad", "Restaurar"), false))
                 padBindings.Reset();
             GUI.enabled = old;
+            float coluna = x + 353;
+            GUI.enabled = old && !padBindings.Waiting;
+            AjusteControle(coluna, y + 66, L("Steering deadzone", "Zona morta da direção"), "CostaDirecaoZona", ref direcaoZona, .03f, .35f);
+            AjusteControle(coluna, y + 106, L("Steering sensitivity", "Sensibilidade da direção"), "CostaDirecaoGanho", ref direcaoGanho, .45f, 1.8f);
+            AjusteControle(coluna, y + 146, L("Camera deadzone", "Zona morta da câmera"), "CostaCameraZona", ref cameraZona, .03f, .35f);
+            AjusteControle(coluna, y + 186, L("Camera sensitivity", "Sensibilidade da câmera"), "CostaCameraGanho", ref cameraGanho, .35f, 2.1f);
+            AjusteControle(coluna, y + 226, L("Camera sway", "Balanço da câmera"), "CostaBalancoCamera", ref balancoCamera, 0f, 1f);
+            if (MenuButton(new Rect(coluna, y + 268, 232, 27), L("Driving vibration", "Vibração da condução"), VibracaoAderencia))
+            {
+                VibracaoAderencia = !VibracaoAderencia;
+                PlayerPrefs.SetInt("CostaVibracaoAderencia", VibracaoAderencia ? 1 : 0);
+            }
+            GUI.enabled = old;
             if (padBindings.Waiting)
             {
                 Text(new Rect(x, y + 175, 425, 24), padBindings.Error.Length > 0 ? padBindings.Error :
                     L("Press a button. Menu / Esc cancels.", "Pressione um botão. Menu / Esc cancela."), label, Copper);
                 if (MenuButton(new Rect(x + 213, y + 204, 127, 26), L("Cancel", "Cancelar"), false))
                     padBindings.Cancel();
+            }
+        }
+
+        private void AjusteControle(float x, float y, string nome, string chave, ref float valor, float min, float max)
+        {
+            Text(new Rect(x, y, 234, 19), $"{nome}  {valor:0.00}", label, Paper);
+            float ajuste = GraphicsSlider(new Rect(x, y + 19, 228, 19), valor, min, max);
+            if (!Mathf.Approximately(ajuste, valor))
+            {
+                valor = ajuste;
+                PlayerPrefs.SetFloat(chave, valor);
             }
         }
 

@@ -53,6 +53,7 @@ namespace CostaLivre
         internal Vector2 Damage => new(frontDamage, rearDamage);
         internal float Speed => Mathf.Abs(speed);
         internal float SignedSpeed => speed;
+        internal float DirecaoAtual => steeringInput;
         internal float BodyLength => collisionSize.z;
         internal bool IsBike => style == Style.StreetBike || style == Style.Cruiser;
         internal float ExitOffset => IsBike ? 0.91f : 1.64f;

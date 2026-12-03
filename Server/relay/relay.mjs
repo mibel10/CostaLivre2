@@ -1,6 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
+import { isIP } from 'node:net';
 import { WebSocket, WebSocketServer } from 'ws';
+
+// Ative apenas no serviço público Free do Render, onde toda entrada passa pelo proxy.
+const trustRenderProxy = process.env.TRUST_RENDER_PROXY === '1' && process.env.RENDER === 'true';
 
 const maxRooms = 64;
 const maxGuests = 15;
@@ -37,16 +41,10 @@ function cleanText(value, limit, fallback) {
 }
 
 function clientIp(request) {
-    const forwarded = request.headers['x-forwarded-for'];
-    if (typeof forwarded === 'string' && forwarded.length > 0) {
-        const first = forwarded.split(',')[0].trim();
-        if (first) return first.slice(0, 120);
-    }
-    if (Array.isArray(forwarded) && forwarded.length > 0) {
-        const first = String(forwarded[0]).split(',')[0].trim();
-        if (first) return first.slice(0, 120);
-    }
-    return (request.socket.remoteAddress || 'unknown').slice(0, 120);
+    const forwarded = trustRenderProxy ? request.headers['cf-connecting-ip'] : undefined;
+    if (typeof forwarded === 'string' && isIP(forwarded))
+        return forwarded;
+    return request.socket.remoteAddress || 'unknown';
 }
 
 function pruneRateWindow(map, ip, windowMs, now) {

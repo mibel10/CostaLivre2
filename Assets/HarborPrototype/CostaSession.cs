@@ -37,12 +37,11 @@ namespace CostaLivre
         }
         private const float Interval = 0.083f;
         internal const int PoliceArmor = 50;
-        internal const int MaxWanted = 6;
+        internal const int MaxWanted = PerfilProcurado.MaxSala;
         internal const int VehiclePurchasedNotice = 44;
         internal const int SideJobPaidNotice = 46;
         internal const int EscapedHeatNotice = 47;
         internal const int SurvivedSiegeNotice = 48;
-        internal const float HeatDecayTime = 27f;
         private const float ArrestTime = 1.25f;
         private const int PoliceKit = (1 << 0) | (1 << 3);
         internal static readonly Vector3 CriminalSpawn = CostaCity.CitySpawn + Vector3.left * 2.8f;
@@ -358,7 +357,8 @@ namespace CostaLivre
             internal float NextVehicleImpact;
             internal float HeldUntil;
             internal float DoorUntil;
-            internal float HeatUntil;
+            internal CostaRastroPolicial Rastro;
+            internal float ProximaLeituraPolicial;
             internal int PursuitPeak;
             internal float SiegeStarted = -1f;
             internal float NextCrime;
@@ -1149,6 +1149,7 @@ namespace CostaLivre
                     || avatar.doorCar < -1 || avatar.doorCar >= sceneVehicles.Length
                     || avatar.parkourRace < 0 || avatar.parkourRace > parkourRaces.Length
                     || !CostaFashion.Valid(avatar.fashion)
+                    || avatar.procuraFase is < FaseProcura.Nenhuma or > FaseProcura.Refugio || avatar.procuraSegundos is < 0 or > 40
                     || avatar.wantedLevel < 0 || avatar.wantedLevel > MaxWanted || !CostaInteriors.ValidRider(avatar.lift, avatar.seat))
                     return true;
             }
@@ -1310,7 +1311,9 @@ namespace CostaLivre
                             peer.HeldUntil = saved.HeldUntil;
                             peer.ArrestAfter = saved.ArrestAfter;
                             peer.NextShot = saved.NextShot;
-                            peer.HeatUntil = saved.HeatUntil;
+                            peer.Rastro = saved.Rastro;
+                            peer.PursuitPeak = saved.PursuitPeak;
+                            peer.SiegeStarted = saved.SiegeStarted;
                             peer.NextCrime = saved.NextCrime;
                             peer.DoorUntil = 0;
                             peer.NextTreatment = saved.NextTreatment;
@@ -1448,10 +1451,11 @@ namespace CostaLivre
             Vector3? chase = null;
             int strongest = 0;
             foreach (Peer peer in peers)
-                if (peer.Ready && peer.Pose.playing && peer.Pose.wantedLevel >= 2 && peer.Pose.wantedLevel > strongest)
+                if (peer.Ready && peer.Pose.playing && peer.Pose.wantedLevel >= 2 && peer.Pose.wantedLevel > strongest &&
+                    (peer.Rastro.Fase(now) is FaseProcura.Contato or FaseProcura.Busca or FaseProcura.Refugio))
                 {
                     strongest = peer.Pose.wantedLevel;
-                    chase = peer.Pose.pos;
+                    chase = peer.Rastro.Ponto;
                 }
             if (traffic != null)
             {
@@ -2592,6 +2596,7 @@ namespace CostaLivre
                 RetirarDoBarco(victim);
                 SairDoMergulho(victim, false);
                 victim.Pose.wantedLevel = 0;
+                LimparProcura(victim);
                 victim.Pose.carryingLoot = false;
                 victim.Pose.health = 100;
                 victim.Pose.seat = victim.Pose.lift = -1;
@@ -2686,8 +2691,7 @@ namespace CostaLivre
 
         private static void RaiseHeat(Peer peer, float now, bool combat)
         {
-            peer.HeatUntil = now + HeatDecayTime;
-            if (combat && now < peer.NextCrime)
+            if (combat && now < peer.NextCrime && peer.Pose.wantedLevel > 0)
                 return;
             peer.NextCrime = now + 6f;
             if (peer.Pose.wantedLevel == 0)
@@ -2696,6 +2700,8 @@ namespace CostaLivre
                 peer.SiegeStarted = -1f;
             }
             peer.Pose.wantedLevel = Mathf.Min(MaxWanted, peer.Pose.wantedLevel + 1);
+            int nivel = peer.Pose.wantedLevel;
+            peer.Rastro.Registrar(peer.Pose.pos, nivel, now, PerfilProcurado.Para(nivel).Resposta);
             peer.PursuitPeak = Mathf.Max(peer.PursuitPeak, peer.Pose.wantedLevel);
             if (peer.Pose.wantedLevel >= 5 && peer.SiegeStarted < 0f)
                 peer.SiegeStarted = now;
@@ -2704,26 +2710,63 @@ namespace CostaLivre
         private void DecayHeat(Peer peer, float now)
         {
             Avatar avatar = peer.Pose;
-            int floor = peer.Bag.Count > 0 ? 1 : 0;
-            if (avatar.wantedLevel <= floor || now < peer.HeatUntil)
+            if (avatar.wantedLevel <= 0 || avatar.police)
+            {
+                LimparProcura(peer);
                 return;
-            foreach (Peer other in peers)
-                if (other.Ready && other.Pose.playing && other.Pose.police
-                    && Near(avatar.pos, other.Pose.pos, 22f) && ClearArrestLine(avatar.pos, other.Pose.pos))
-                {
-                    peer.HeatUntil = now + 5f;
-                    return;
-                }
-            avatar.wantedLevel--;
+            }
+            if (!avatar.playing)
+                return;
+            int floor = peer.Bag.Count > 0 ? 1 : 0;
+            int anterior = avatar.wantedLevel;
+            if (!peer.Rastro.Ativo)
+                peer.Rastro.Registrar(avatar.pos, anterior, now, PerfilProcurado.Para(anterior).Resposta);
+            if (peer.Rastro.Fase(now) != FaseProcura.Aviso && now >= peer.ProximaLeituraPolicial)
+            {
+                peer.ProximaLeituraPolicial = now + .32f;
+                foreach (Peer other in peers)
+                    if (other.Ready && other.Pose.playing && other.Pose.police && TemSinalDeBusca(other.Pose, avatar))
+                    {
+                        peer.Rastro.Observar(avatar.pos, anterior, now);
+                        break;
+                    }
+            }
+            bool refugio = avatar.vehicle < 0 && avatar.seat < 0 && avatar.lift < 0 && !avatar.mergulhando &&
+                !barcoHost.ABordo(avatar.id) &&
+                now >= peer.HeldUntil && now >= peer.DoorUntil && CostaRefugios.Dentro(avatar.pos);
+            bool caiu = peer.Rastro.Atualizar(ref avatar.wantedLevel, floor, now, refugio);
+            avatar.procuraFase = peer.Rastro.Fase(now);
+            avatar.procuraSegundos = peer.Rastro.Segundos(now, avatar.wantedLevel, floor);
+            if (!caiu)
+                return;
             if (peer.SiegeStarted >= 0f && now - peer.SiegeStarted >= 60f && avatar.wantedLevel == 4)
                 SetNotice(peer, SurvivedSiegeNotice);
-            if (avatar.wantedLevel == 0 && peer.PursuitPeak >= 3)
+            if (avatar.wantedLevel == 0)
             {
-                SetNotice(peer, EscapedHeatNotice);
-                peer.PursuitPeak = 0;
-                peer.SiegeStarted = -1f;
+                if (peer.PursuitPeak >= 3)
+                    SetNotice(peer, EscapedHeatNotice);
+                LimparProcura(peer);
             }
-            peer.HeatUntil = now + HeatDecayTime;
+        }
+
+        private static void LimparProcura(Peer peer)
+        {
+            peer.Rastro = default;
+            peer.ProximaLeituraPolicial = 0f;
+            peer.PursuitPeak = 0;
+            peer.SiegeStarted = -1f;
+            peer.Pose.procuraFase = FaseProcura.Nenhuma;
+            peer.Pose.procuraSegundos = 0;
+        }
+
+        private bool TemSinalDeBusca(Avatar observador, Avatar alvo)
+        {
+            if (alvo.mergulhando || !Near(observador.pos, alvo.pos, 22f))
+                return false;
+            Vector3 origem = observador.pos + Vector3.up * (observador.vehicle >= 0 ? 1.64f : 1.24f);
+            Vector3 ponto = alvo.pos + Vector3.up * (alvo.vehicle >= 0 ? 1.5f : 1.15f);
+            return !Physics.Linecast(origem, ponto, out RaycastHit obstaculo, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                || alvo.vehicle >= 0 && alvo.vehicle < sceneVehicles.Length && sceneVehicles[alvo.vehicle].OwnsCollider(obstaculo.collider);
         }
 
         private static bool ClearArrestLine(Vector3 from, Vector3 to) =>
@@ -2781,6 +2824,7 @@ namespace CostaLivre
             SairDoMergulho(target, false);
             target.Pose.seat = target.Pose.lift = -1;
             target.Pose.wantedLevel = 0;
+            LimparProcura(target);
             target.Pose.arrestThreat = 0;
             target.Pose.pos = Holding;
             target.Pose.yaw = 180;
@@ -2815,8 +2859,7 @@ namespace CostaLivre
             peer.Pose.jumpPose = peer.Pose.rollPose = -1;
             peer.Pose.crouched = peer.Pose.moving = peer.Pose.running = false;
             peer.Pose.wantedLevel = !police && peer.Bag.Count > 0 ? 1 : 0;
-            peer.PursuitPeak = 0;
-            peer.SiegeStarted = -1f;
+            LimparProcura(peer);
             peer.ArrestTarget = 0;
             peer.Pose.arrestProgress = 0;
             peer.Pose.pos = police ? PoliceSpawn + Vector3.right * (peer.Pose.id % 4) : FindCriminalSpawn();

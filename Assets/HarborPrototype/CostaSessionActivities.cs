@@ -441,6 +441,10 @@ namespace CostaLivre
 
         private Peer patrol;
         private int patrolRevision;
+        private int patrulhaSuspeito;
+        private float patrulhaConfirmarEm, patrulhaObservarEm;
+        private Vector3 patrulhaDesvio;
+        private CostaVigiaDeslocamento patrulhaVigia;
 
         private void TickPatrol(float now, float delta)
         {
@@ -454,24 +458,29 @@ namespace CostaLivre
                 playing++;
                 humanOfficer |= peer.Pose.police;
                 // Human officers can respond to the alarm during collection. The NPC pursues wanted players.
-                if (!peer.Pose.police && peer.Pose.vehicle < 0 && now >= peer.HeldUntil
-                    && peer.Pose.wantedLevel > 0
+                if (!peer.Pose.police && now >= peer.HeldUntil && peer.Pose.wantedLevel > 0 && peer.Rastro.Ativo &&
+                    peer.Rastro.Fase(now) != FaseProcura.Aviso
                     && (suspect == null || peer.Pose.wantedLevel > suspect.Pose.wantedLevel))
                     suspect = peer;
             }
             if (humanOfficer || playing == 0)
             {
                 patrol = null;
+                patrulhaSuspeito = 0;
+                patrulhaConfirmarEm = patrulhaObservarEm = 0f;
+                patrulhaVigia = default;
+                patrulhaDesvio = Vector3.zero;
                 return;
             }
 
+            Vector3 rastro = suspect == null ? PoliceSpawn : suspect.Rastro.Ponto;
             int site = -1;
             if (suspect != null)
             {
                 float closest = 30 * 30;
                 for (int i = 0; i < robbers.Length; i++)
                 {
-                    float distance = (suspect.Pose.pos - Entrance(i)).sqrMagnitude;
+                    float distance = (rastro - Entrance(i)).sqrMagnitude;
                     if (distance < closest)
                     {
                         closest = distance;
@@ -493,22 +502,37 @@ namespace CostaLivre
                 };
             }
             Avatar avatar = patrol.Pose;
-            if (suspect != null && site >= 0 && (avatar.pos - response).sqrMagnitude > 40 * 40 && Supported(response))
+
+            int identidade = suspect?.Pose.id ?? 0;
+            if (patrulhaSuspeito != identidade)
             {
-                bool observed = false;
-                foreach (Peer peer in peers)
-                    if (peer.Ready && peer.Pose.playing
-                        && ((peer.Pose.pos - response).sqrMagnitude < 18 * 18 || (peer.Pose.pos - avatar.pos).sqrMagnitude < 24 * 24))
-                        observed = true;
-                if (!observed)
+                patrulhaSuspeito = identidade;
+                patrulhaConfirmarEm = 0f;
+                patrulhaVigia = default;
+                patrulhaDesvio = Vector3.zero;
+                if (suspect != null && site >= 0 && (avatar.pos - response).sqrMagnitude > 40f * 40f)
+                    ReposicionarPatrulha(avatar, response);
+            }
+            if (suspect != null && now >= patrulhaObservarEm)
+            {
+                patrulhaObservarEm = now + .22f;
+                bool sinal = TemSinalDeBusca(avatar, suspect.Pose);
+                if (!sinal)
+                    patrulhaConfirmarEm = 0f;
+                else if (patrulhaConfirmarEm == 0f)
+                    patrulhaConfirmarEm = now + PerfilProcurado.Para(suspect.Pose.wantedLevel).Reacao;
+                else if (now >= patrulhaConfirmarEm)
                 {
-                    avatar.pos = response;
-                    avatar.revision = ++patrolRevision;
+                    suspect.Rastro.Observar(suspect.Pose.pos, suspect.Pose.wantedLevel, now);
+                    rastro = suspect.Rastro.Ponto;
+                    patrulhaDesvio = Vector3.zero;
                 }
             }
 
-            if (suspect != null && ArrestTarget(patrol, suspect.Pose.id, now) != null)
+            if (suspect != null && patrulhaConfirmarEm > 0f && now >= patrulhaConfirmarEm &&
+                ArrestTarget(patrol, suspect.Pose.id, now) != null)
             {
+                patrulhaVigia = default;
                 avatar.moving = avatar.running = false;
                 BeginArrest(patrol, suspect.Pose.id, now);
                 AdvanceArrest(patrol, now);
@@ -517,11 +541,24 @@ namespace CostaLivre
             patrol.ArrestTarget = 0;
             avatar.arrestProgress = 0;
 
-            Vector3 destination = suspect == null ? PoliceSpawn
-                : ClearArrestLine(avatar.pos, suspect.Pose.pos) || site < 0 ? suspect.Pose.pos : Entrance(site);
-            Vector3 desired = destination - avatar.pos;
+            Vector3 desired = rastro + patrulhaDesvio - avatar.pos;
             desired.y = 0;
             avatar.moving = avatar.running = false;
+            var acao = patrulhaVigia.Atualizar(avatar.pos, desired.sqrMagnitude >= .25f, now);
+            if (acao == AcaoDeNavegacao.Reposicionar && (avatar.pos - response).sqrMagnitude > 12f * 12f &&
+                ReposicionarPatrulha(avatar, response))
+            {
+                patrulhaVigia = default;
+                patrulhaDesvio = Vector3.zero;
+                return;
+            }
+            if (acao != AcaoDeNavegacao.Nenhuma || suspect != null && desired.sqrMagnitude < .25f &&
+                (suspect.Rastro.Fase(now) is FaseProcura.Busca or FaseProcura.Refugio))
+            {
+                patrulhaDesvio = patrulhaDesvio.x > 0 ? new Vector3(-4f, 0, 2f) : new Vector3(4f, 0, -2f);
+                desired = rastro + patrulhaDesvio - avatar.pos;
+                desired.y = 0;
+            }
             if (desired.sqrMagnitude < .25f || delta <= 0)
                 return;
             float angle = Mathf.Atan2(desired.x, desired.z) * Mathf.Rad2Deg;
@@ -540,20 +577,21 @@ namespace CostaLivre
                 avatar.running = suspect != null;
                 break;
             }
-            if (!avatar.moving && desired.sqrMagnitude > .01f)
-            {
-                Vector3 fallbackDir = desired.normalized;
-                float fallbackDist = Mathf.Min(travel, 0.35f);
-                Vector3 fallbackNext = avatar.pos + fallbackDir * fallbackDist;
-                if (Supported(fallbackNext) && !Physics.SphereCast(avatar.pos + Vector3.up * .86f, .34f,
-                    fallbackDir, out _, Mathf.Max(fallbackDist, .6f), Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                {
-                    avatar.pos = fallbackNext;
-                    avatar.yaw = angle;
-                    avatar.moving = true;
-                    avatar.running = suspect != null;
-                }
-            }
+        }
+
+        private bool ReposicionarPatrulha(Avatar avatar, Vector3 ponto)
+        {
+            if (!Supported(ponto))
+                return false;
+            foreach (Peer peer in peers)
+                if (peer.Ready && peer.Pose.playing &&
+                    (Near(peer.Pose.pos, ponto, 22f) || Near(peer.Pose.pos, avatar.pos, 24f) ||
+                    Near(peer.Pose.pos, ponto, 52f) && ClearArrestLine(peer.Pose.pos, ponto) ||
+                    Near(peer.Pose.pos, avatar.pos, 52f) && ClearArrestLine(peer.Pose.pos, avatar.pos)))
+                    return false;
+            avatar.pos = ponto;
+            avatar.revision = ++patrolRevision;
+            return true;
         }
 
         private void ResetActivities()
@@ -561,6 +599,10 @@ namespace CostaLivre
             dispatch = PoliceDispatch = null;
             patrol = null;
             patrolRevision = 0;
+            patrulhaSuspeito = 0;
+            patrulhaConfirmarEm = patrulhaObservarEm = 0f;
+            patrulhaVigia = default;
+            patrulhaDesvio = Vector3.zero;
             nextDispatch = dispatchEnds = 0;
             Evidence = 0;
             Array.Clear(crews, 0, crews.Length);

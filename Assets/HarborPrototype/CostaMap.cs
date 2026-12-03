@@ -242,6 +242,7 @@ namespace CostaLivre
         internal Vector3? EventPoint { get; set; }
         internal string EventTitle { get; set; }
         internal Vector3? PoliceSearchCenter { get; set; }
+        internal Vector3? RefugioDaBusca { get; set; }
         internal CostaTerritorySystem Territories { get; set; }
         private static readonly Color EventColor = new(.80f, .55f, 1f);
         private static readonly Color AlarmColor = new(1f, .28f, .22f);
@@ -377,6 +378,11 @@ namespace CostaLivre
             {
                 Vector2 searchPt = Rotated(projection.Point(searchCenter), center, sine, cosine);
                 PinDot(Constrain(searchPt, size, 11), new Color(0.28f, 0.56f, 0.98f, 0.45f), 24, ring: true);
+            }
+            if (RefugioDaBusca is Vector3 refugio && (!goal.HasValue || (refugio - goal.Value).sqrMagnitude > 9f))
+            {
+                Vector2 mark = Rotated(projection.Point(refugio), center, sine, cosine);
+                PinIcon(Constrain(mark, size, 9), Kind.Safehouse, 10);
             }
             for (int i = 0; Alarms != null && i < Mathf.Min(Alarms.Length, CostaRobberies.Sites.Length); i++)
             {
@@ -650,6 +656,16 @@ namespace CostaLivre
                     var police = new Color(.32f, .65f, 1f);
                     PinDot(mark, police, 17, ring: true);
                     Label(new Rect(mark.x + 12f, mark.y - 12f, 180f, 19f), L("Last seen", "Último avistamento"), markerText, police);
+                }
+            }
+            if (RefugioDaBusca is Vector3 pontoDeRefugio)
+            {
+                Vector2 mark = projection.Point(pontoDeRefugio);
+                if (Inside(mark, size, 10))
+                {
+                    PinIcon(mark, Kind.Safehouse, 12);
+                    Label(new Rect(mark.x + 12f, mark.y - 16f, 150f, 19f), L("Pursuit refuge", "Refúgio da busca"),
+                        markerText, ColorFor(Kind.Safehouse));
                 }
             }
             PlayerArrow(projection.Point(player), heading);

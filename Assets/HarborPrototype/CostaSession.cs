@@ -83,6 +83,8 @@ namespace CostaLivre
             public int health = 100;
             public int armor;
             public int wantedLevel;
+            public FaseProcura procuraFase;
+            public int procuraSegundos;
             public bool carryingLoot;
             public float arrestProgress;
             public float arrestThreat;

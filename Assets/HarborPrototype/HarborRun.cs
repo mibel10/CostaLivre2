@@ -18,17 +18,6 @@ namespace CostaLivre
         private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda, Frete }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
-        private sealed class Guard
-        {
-            internal HarborCharacter Character;
-            internal NavMeshAgent Agent;
-            internal CapsuleCollider Hitbox;
-            internal Vector3 Post;
-            internal int Health;
-
-            internal bool Active => Agent.gameObject.activeSelf && Agent.isOnNavMesh;
-        }
-
         [SerializeField] private Camera followCamera;
         [SerializeField] private Light sun;
         [SerializeField] private Volume volume;
@@ -54,7 +43,6 @@ namespace CostaLivre
         private const float FootInputBuffer = .20f;
         private static readonly Vector3 MenuActorPosition = new(0, 0, -1200f);
 
-        private readonly Guard[] guards = new Guard[GuardPosts.Length];
         private readonly InputAction[] weaponSlots = new InputAction[3];
         private HarborBlockout harbor;
         private CostaTraffic traffic;
@@ -112,7 +100,9 @@ namespace CostaLivre
         private float soloPitch;
         private float soloEscapeElapsed;
         private int soloWantedLevel;
-        private float soloHeatRemaining;
+        private CostaRastroPolicial soloRastro;
+        private float soloRastroEm, soloCerco;
+        private int soloPico;
         private float soloCrimeRemaining;
         private CostaVehicle soloContractCar;
         private Vector3 soloContractCarPosition;
@@ -284,7 +274,6 @@ namespace CostaLivre
         private InputAction shoulderSwap;
         private float stamina;
         private float sprintRecoveryDelay;
-        private float nextPursuitUpdate;
         private float escapeStartedAt;
         private float nextPortSave;
         private float escapeSeconds;
@@ -297,10 +286,8 @@ namespace CostaLivre
         private int wantedLevel;
         private bool recoveryMissionStar;
         private bool soloRecoveryMissionStar;
-        private float heatUntil;
         private float nextCrime;
         private float arrestProgress;
-        private const float SoloArrestTime = 1.25f;
         private bool bootReady;
         private CostaUiClickAudio uiClickAudio;
 
@@ -695,8 +682,7 @@ namespace CostaLivre
                 {
                     if (session.Online)
                         return;
-                    wantedLevel = Mathf.Max(wantedLevel, stars);
-                    StartPursuit(.45f);
+                    StartPursuit(.45f, nivelDaMissao: stars);
                 },
                 message => ShowWorldNotice(message));
             campaignRunner.Showcase += StartCampaignShowcase;
@@ -1133,8 +1119,6 @@ namespace CostaLivre
             touch?.Release();
             menuBody?.Release();
             playerBody?.Release();
-            foreach (Guard guard in guards)
-                guard?.Character?.Release();
             if (navMeshInstance.valid)
                 navMeshInstance.Remove();
             if (navigationBuild != null)
@@ -1433,12 +1417,13 @@ namespace CostaLivre
                     cargo.SetActive(harborJob && state == RunState.FindCargo);
                     wantedLevel = soloWantedLevel;
                     recoveryMissionStar = soloRecoveryMissionStar;
-                    heatUntil = Time.time + soloHeatRemaining;
                     nextCrime = Time.time + soloCrimeRemaining;
                     if (wantedLevel > 0)
                     {
                         pursuit = true;
-                        nextPursuitUpdate = Time.time + 0.45f;
+                        pursuitPeak = soloPico;
+                        siegeSeconds = soloCerco;
+                        policeSystem?.Retomar(soloRastro, Time.time - soloRastroEm, wantedLevel, player.transform.position, car);
                     }
                     menu.ShowOnline();
                     ShowMenu(pause: soloResumable);
@@ -1469,7 +1454,10 @@ namespace CostaLivre
                 soloEscapeElapsed = state == RunState.Escape ? Time.time - escapeStartedAt : 0;
                 soloWantedLevel = wantedLevel;
                 soloRecoveryMissionStar = recoveryMissionStar;
-                soloHeatRemaining = Mathf.Max(0, heatUntil - Time.time);
+                soloRastro = policeSystem != null ? policeSystem.Rastro : default;
+                soloRastroEm = Time.time;
+                soloPico = pursuitPeak;
+                soloCerco = siegeSeconds;
                 soloCrimeRemaining = Mathf.Max(0, nextCrime - Time.time);
                 jobs.PauseForSession();
                 encounter.SetOnline(true);
@@ -1697,7 +1685,8 @@ namespace CostaLivre
                 if (!session.Online && !session.Hosting)
                 {
                     if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus)
-                        traffic.Simulate(Time.deltaTime, hour.Value, pursuit ? player.transform.position : null, Time.unscaledDeltaTime);
+                        traffic.Simulate(Time.deltaTime, hour.Value,
+                            policeSystem?.Fase == FaseProcura.Contato ? policeSystem.LastKnownPosition : null, Time.unscaledDeltaTime);
                     traffic.UpdateSignals(hour.Value);
                 }
             }
@@ -1710,9 +1699,10 @@ namespace CostaLivre
             arsenal.ReloadSpeed = HasSoloPerk(CostaProgression.Perk.FastHands) ? 1.3f : 1f;
             if (audioDirector == null)
                 audioDirector = gameObject.AddComponent<CostaAudioDirector>();
-            audioDirector.Tick(heat, encounter != null && encounter.Active, car != null);
+            audioDirector.Tick(heat, encounter != null && encounter.Active, car != null,
+                session.Online ? session.Local.procuraFase : policeSystem?.Fase ?? FaseProcura.Nenhuma);
             achievements.OnCash(CurrentCash);
-            achievements.OnWanted(heat, session.Online ? CostaSession.MaxWanted : 5);
+            achievements.OnWanted(heat, session.Online ? CostaSession.MaxWanted : PerfilProcurado.MaxSolo);
             if (session.Campaign?.Current(CampaignProgress)?.ending > 0)
                 achievements.OnCampaignEnd();
             if (car?.NitroActive == true && CanUseDrivingControls)
@@ -1933,11 +1923,7 @@ namespace CostaLivre
                 {
                     PositionCamera(false);
                     if (!session.Online)
-                    {
                         CoastIdleVehicles();
-                        if (pursuit)
-                            UpdatePursuit();
-                    }
                     return;
                 }
                 ApplyVehiclePresentation();
@@ -2338,9 +2324,6 @@ namespace CostaLivre
 
                 StepCampaign(false);
                 UpdateCityJobs(false);
-                if (pursuit)
-                    UpdatePursuit();
-                AnimatePolice();
                 return;
             }
 
@@ -2487,9 +2470,6 @@ namespace CostaLivre
 
             bool campaignUse = StepCampaign(interaction && !originalInteraction);
             UpdateCityJobs(interaction && !originalInteraction && !campaignUse);
-            if (pursuit)
-                UpdatePursuit();
-            AnimatePolice();
         }
 
         private bool TryWorldInteraction()
@@ -2727,21 +2707,6 @@ namespace CostaLivre
             GUI.matrix = previous;
         }
 
-        private void AnimatePolice()
-        {
-            foreach (Guard guard in guards)
-            {
-                if (guard == null || !guard.Active)
-                    continue;
-                float distSqr = (guard.Agent.transform.position - player.transform.position).sqrMagnitude;
-                if (distSqr < 4900)
-                {
-                    guard.Character.AnimateDistance(guard.Agent.velocity.sqrMagnitude > 0.35f
-                        ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Idle, distSqr, 0.82f);
-                }
-            }
-        }
-
         private void SelectJob(int index)
         {
             if (navigationBuild != null)
@@ -2976,9 +2941,6 @@ namespace CostaLivre
             arrestProgress = 0;
             pursuit = false;
             policeSystem?.ResetAll();
-            foreach (Guard guard in guards)
-                if (guard != null && guard.Active)
-                    guard.Agent.isStopped = true;
         }
 
         private bool TryUseVehicle()
@@ -3086,15 +3048,31 @@ namespace CostaLivre
             }
             bool quiet = !worldReady || inMenu || worldLoading || pausedForFocus || deathScreen.BlocksGameplay ||
                 overlay != FieldOverlay.None || state == RunState.Delivered || state == RunState.Caught;
+            bool closeShot = cinematics?.Active == true || CampaignShowcaseActive;
+            bool online = session?.Online == true;
+            if (!quiet && !closeShot && !online && football == null && minigames?.BlocksWorld != true)
+            {
+                UpdatePursuit();
+                quiet = deathScreen.BlocksGameplay || state is RunState.Delivered or RunState.Caught;
+            }
+            else if (!online && pursuit && Time.deltaTime > 0f)
+                policeSystem?.PausarBusca(Time.deltaTime);
             int heat = session?.Online == true ? session.Local.wantedLevel : wantedLevel;
+            if (cityMap != null)
+            {
+                var fase = online ? session.Local.procuraFase : policeSystem?.Fase ?? FaseProcura.Nenhuma;
+                cityMap.RefugioDaBusca = heat > 0 && (fase is FaseProcura.Busca or FaseProcura.Refugio) &&
+                    (!online || heat > (session.Bag.Count > 0 ? 1 : 0))
+                    ? CostaRefugios.MaisProximo(player.transform.position) : null;
+                if (online)
+                    cityMap.PoliceSearchCenter = null;
+            }
             float danger = session?.Online == true ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat)
                 : Mathf.Max(arrestProgress, pursuit ? .30f : 0);
             float musica = soloFrete && (radioDoFrete?.isPlaying == true || palcoDoFrete?.isPlaying == true &&
                 (followCamera.transform.position - MesaDoShow).sqrMagnitude < 30f * 30f) ? .18f : 1f;
             score.Update(menu.MusicVolume * musica, quiet, heat, danger, !quiet && encounter?.Combat == true);
             menu.UpdateAdaptiveResolution(!quiet);
-            bool closeShot = cinematics?.Active == true || CampaignShowcaseActive;
-            bool online = session?.Online == true;
             if (!quiet && !closeShot && secondPlayer == null && football == null && minigames?.BlocksWorld != true &&
                 !session.UsesChaosRounds && (!online || session.Local.playing))
             {
@@ -3774,29 +3752,6 @@ namespace CostaLivre
             player.center = Vector3.up * (height * 0.5f);
         }
 
-        private void AddGuard(int index)
-        {
-            Vector3 post = GuardPosts[index];
-            HarborCharacter character = harbor.Person($"Harbor guard {index + 1}", transform, post,
-                new Color(0.51f, 0.59f, 0.62f));
-            Transform model = character.Root;
-            harbor.PoliceUniform(character);
-            NavMeshAgent agent = model.gameObject.AddComponent<NavMeshAgent>();
-            agent.speed = index == 0 ? 6.4f : 6f;
-            agent.acceleration = 14;
-            agent.angularSpeed = 720;
-            agent.radius = 0.42f;
-            agent.height = 1.8f;
-            agent.stoppingDistance = 0.65f;
-
-            CapsuleCollider hitbox = model.gameObject.AddComponent<CapsuleCollider>();
-            hitbox.center = Vector3.up * 0.91f;
-            hitbox.radius = 0.31f;
-            hitbox.height = 1.82f;
-            hitbox.isTrigger = true;
-            guards[index] = new Guard { Character = character, Agent = agent, Hitbox = hitbox, Post = post };
-        }
-
         private void UpdateThreaten(bool aiming)
         {
             bool shout = (threatenKey != null && threatenKey.WasPressedThisFrame()) || touch.Pressed(TouchControl.Threaten);
@@ -3980,26 +3935,25 @@ namespace CostaLivre
             return false;
         }
 
-        private void StartPursuit(float delay, bool combat = false)
+        private void StartPursuit(float delay, bool combat = false, int nivelDaMissao = 0)
         {
             if (session.Online || state == RunState.Delivered || state == RunState.Caught)
                 return;
-            heatUntil = Time.time + CostaSession.HeatDecayTime;
-            if (!combat || Time.time >= nextCrime)
-            {
-                policeSystem?.OnCrimeCommitted(player.transform.position, ref wantedLevel, combat, car);
-                if (policeSystem == null)
-                    wantedLevel = Mathf.Min(CostaSession.MaxWanted, wantedLevel + 1);
-                nextCrime = Time.time + 6f;
-            }
+            if (combat && Time.time < nextCrime && pursuit)
+                return;
+            int anterior = wantedLevel;
+            wantedLevel = Mathf.Min(PerfilProcurado.MaxSolo, nivelDaMissao > 0
+                ? Mathf.Max(wantedLevel, nivelDaMissao) : Mathf.Max(combat ? 2 : 1, wantedLevel + 1));
+            policeSystem?.RegistrarOcorrencia(player.transform.position, wantedLevel, delay, car);
+            nextCrime = Time.time + 6f;
+            if (wantedLevel > anterior)
+                effects.Play(Cue.Alert, pursuit ? .31f : .42f);
             if (pursuit)
                 return;
 
             pursuit = true;
             pursuitPeak = 0;
             siegeSeconds = 0f;
-            effects.Play(Cue.Alert, 0.42f);
-            nextPursuitUpdate = Time.time + delay;
         }
 
         private void UpdatePursuit()
@@ -4010,10 +3964,12 @@ namespace CostaLivre
             pursuitPeak = Mathf.Max(pursuitPeak, wantedLevel);
             if (wantedLevel >= 5)
                 siegeSeconds += Time.deltaTime;
-            bool active = policeSystem.Update(player.transform.position, car, car?.Speed ?? 0f,
-                rollClock > 0, car == null && crouching, car == null ? espiada : Vector3.zero, ref wantedLevel, out bool arrested);
+            bool active = policeSystem.Update(player.transform.position, car,
+                rollClock > 0 || vehicleMotion.Active || EstouNaLancha || Mergulhando, car == null && crouching,
+                followCamera, ref wantedLevel, out bool arrested);
             arrestProgress = policeSystem.ArrestProgress;
-            cityMap.PoliceSearchCenter = active && !policeSystem.PlayerSpotted ? policeSystem.LastKnownPosition : null;
+            cityMap.PoliceSearchCenter = active && (policeSystem.Fase is FaseProcura.Busca or FaseProcura.Refugio)
+                ? policeSystem.LastKnownPosition : null;
 
             if (policeSystem.DamageThisFrame > 0)
             {
@@ -4035,7 +3991,7 @@ namespace CostaLivre
                 return;
             }
 
-            if (!active && wantedLevel == 0)
+            if (pursuit && !active && wantedLevel == 0)
             {
                 pursuit = false;
                 if (jobs.Bag.Count == 0)
@@ -4250,11 +4206,6 @@ namespace CostaLivre
                 jobs.ConfiscateLoot();
             SetCursor(false);
             arsenal.HideEffects();
-            foreach (Guard guard in guards)
-            {
-                if (guard != null && guard.Active)
-                    guard.Agent.isStopped = true;
-            }
         }
 
         private void BuyWorldFood(string item, int basePrice, int healAmount, float staminaBoost)
@@ -4927,8 +4878,8 @@ namespace CostaLivre
                     1 => L("Stranded vehicle ahead", "Veículo avariado à frente"),
                     _ => L("Street delivery in progress", "Entrega em andamento na via")
                 };
-            if (!session.Online && pursuit && policeSystem != null && policeSystem.StatusBanner.Length > 0)
-                notice = policeSystem.StatusBanner;
+            if (notice.Length == 0)
+                notice = session.Online ? AvisoDaProcuraOnline() : pursuit ? policeSystem?.StatusBanner ?? "" : "";
             if (notice.Length == 0 && !session.Online && territories != null && territories.Banner.Length > 0)
                 notice = territories.Banner;
             if (notice.Length == 0 && car != null && session.ChaosRule == CostaChaosRule.InfiniteNitro)
@@ -4945,6 +4896,32 @@ namespace CostaLivre
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
                 car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash);
+        }
+
+        private FaseProcura ultimaFaseDeBusca;
+        private int segundosDeBusca = -1;
+        private bool idiomaDaBusca;
+        private string avisoDaBusca = "";
+
+        private string AvisoDaProcuraOnline()
+        {
+            var fase = session.Local.procuraFase;
+            int segundos = session.Local.procuraSegundos;
+            if (fase == ultimaFaseDeBusca && segundos == segundosDeBusca && idiomaDaBusca == Portuguese)
+                return avisoDaBusca;
+            ultimaFaseDeBusca = fase;
+            segundosDeBusca = segundos;
+            idiomaDaBusca = Portuguese;
+            avisoDaBusca = fase switch
+            {
+                FaseProcura.Aviso => L($"PATROL RESPONDING · {segundos}s", $"PATRULHA A CAMINHO · {segundos}s"),
+                FaseProcura.Contato => L("PATROL IN CONTACT", "PATRULHA EM CONTATO"),
+                FaseProcura.Busca => segundos > 0 ? L($"SEARCH · {segundos}s", $"BUSCA · {segundos}s")
+                    : L("SEARCH · Loot in your bag", "BUSCA · Saque na mochila"),
+                FaseProcura.Refugio => L("REFUGE · Hold your position", "REFÚGIO · Permaneça no ponto"),
+                _ => ""
+            };
+            return avisoDaBusca;
         }
 
         private Vector3? MissionLocation()

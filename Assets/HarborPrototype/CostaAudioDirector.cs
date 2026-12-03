@@ -10,10 +10,11 @@ namespace CostaLivre
         private AudioClip beepClip;
         private float nextRadio;
         private int lastWanted;
+        private FaseProcura ultimaFase;
         private static readonly string[] radioPt = { "Central, suspeito em fuga.", "Todas as unidades, atenção.", "Código 2 na área.", "Reforço solicitado.", "Suspeito armado, cuidado." };
         private static readonly string[] radioEn = { "Central, suspect fleeing.", "All units, stand by.", "Code 2 in the area.", "Backup requested.", "Armed suspect, caution." };
 
-        internal void Tick(int wantedLevel, bool inCombat, bool driving)
+        internal void Tick(int wantedLevel, bool inCombat, bool driving, FaseProcura fase)
         {
             if (gameObject == null) return;
             if (music == null)
@@ -24,19 +25,20 @@ namespace CostaLivre
                 music.clip = musicClip;
                 music.Play();
             }
-            float target = inCombat || wantedLevel >= 3 ? 0.32f : wantedLevel > 0 ? 0.24f : driving ? 0.20f : 0.16f;
+            float target = inCombat || wantedLevel >= 3 && fase == FaseProcura.Contato
+                ? .32f : wantedLevel > 0 ? .24f : driving ? .20f : .16f;
             music.volume = Mathf.MoveTowards(music.volume, target, Time.unscaledDeltaTime * 0.15f);
             music.pitch = Mathf.Lerp(music.pitch, inCombat ? 1.08f : wantedLevel > 0 ? 1.03f : 1f, Time.unscaledDeltaTime * 0.5f);
 
-            if (wantedLevel > 0 && wantedLevel != lastWanted)
+            if (wantedLevel > 0 && (wantedLevel != lastWanted || fase != ultimaFase))
             {
-                lastWanted = wantedLevel;
-                nextRadio = Time.unscaledTime + 1.5f;
+                nextRadio = Time.unscaledTime + (fase == FaseProcura.Contato ? 1f : 2.6f);
             }
-            if (wantedLevel <= 0) lastWanted = 0;
+            lastWanted = wantedLevel;
+            ultimaFase = fase;
             if (wantedLevel > 0 && Time.unscaledTime >= nextRadio)
             {
-                nextRadio = Time.unscaledTime + Random.Range(8f, 14f);
+                nextRadio = Time.unscaledTime + (fase == FaseProcura.Contato ? Random.Range(7f, 12f) : Random.Range(11f, 16f));
                 PlayRadioBeep();
             }
         }

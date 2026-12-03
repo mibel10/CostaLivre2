@@ -97,6 +97,48 @@ namespace CostaLivre
             new(right - 2.25f,0,top - 2.25f), new(right - 2.25f,0,bottom + 2.25f)
         };
 
+        internal static bool PontoDeApoioPolicial(Vector3 origem, float distanciaMinima, int variante, out Vector3 apoio)
+        {
+            float melhor = 130f * 130f;
+            float minimoQuadrado = distanciaMinima * distanciaMinima;
+            apoio = default;
+            bool achou = false;
+            for (int i = 0; i < Routes.Length; i++)
+            {
+                Vector3[] rota = Routes[(i + variante) % Routes.Length];
+                for (int j = 0; j < rota.Length; j++)
+                {
+                    Vector3 inicio = rota[j], fim = rota[(j + 1) % rota.Length];
+                    Vector3 trecho = fim - inicio;
+                    float t = Mathf.Clamp(Vector3.Dot(origem - inicio, trecho) / trecho.sqrMagnitude, .08f, .92f);
+                    Vector3 ponto = inicio + trecho * t;
+                    if ((ponto - origem).sqrMagnitude < minimoQuadrado)
+                        ponto = inicio + trecho * (t < .5f ? .88f : .12f);
+                    float dist = (ponto - origem).sqrMagnitude;
+                    if (dist < minimoQuadrado || dist >= melhor)
+                        continue;
+                    melhor = dist;
+                    apoio = ponto;
+                    achou = true;
+                }
+            }
+            if (origem.z >= CostaCity.HighwayStart)
+                foreach (CostaCity.District distrito in CostaCity.Districts)
+                {
+                    float x = Mathf.Clamp(origem.x, distrito.Area.xMin + 10f, distrito.Area.xMax - 10f);
+                    Vector3 ponto = new(x, 0f, distrito.Center + (variante == 0 ? 2.25f : -2.25f));
+                    if ((ponto - origem).sqrMagnitude < minimoQuadrado)
+                        ponto.x = x < CostaCity.HighwayX ? distrito.Area.xMax - 12f : distrito.Area.xMin + 12f;
+                    float dist = (ponto - origem).sqrMagnitude;
+                    if (dist < minimoQuadrado || dist >= melhor)
+                        continue;
+                    melhor = dist;
+                    apoio = ponto;
+                    achou = true;
+                }
+            return achou;
+        }
+
         private void BuildSignal(HarborBlockout art, int site, int axis, Vector3 foot)
         {
             art.Box("Signal pole", foot + Vector3.up * 1.48f, new(.14f, 2.96f, .14f), new Color(.18f,.21f,.21f));

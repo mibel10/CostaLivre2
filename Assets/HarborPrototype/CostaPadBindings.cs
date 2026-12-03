@@ -4,6 +4,8 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 using static CostaLivre.CostaText;
 
+using PlayerPrefs = CostaLivre.CostaPreferencias;
+
 namespace CostaLivre
 {
     internal sealed class CostaPadBindings

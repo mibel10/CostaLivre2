@@ -9,6 +9,8 @@ using static CostaLivre.CostaText;
 using TouchControl = CostaLivre.CostaTouch.Control;
 using Cue = CostaLivre.CostaEffects.Cue;
 
+using PlayerPrefs = CostaLivre.CostaPreferencias;
+
 namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
@@ -939,7 +941,7 @@ namespace CostaLivre
             if (!session.Online && navigationBuild != null)
                 return;
             bool restored = !session.Online && !harborJob && !skipCheckpointOnStart &&
-                (RestaurarUltimoFrete(retomarSalvo: true) || RestoreCheckpoint());
+                (RestaurarUltimoFrete(retomarSalvo: true) || RestoreAutoCheckpoint());
             skipCheckpointOnStart = false;
             if (!session.Online && !restored)
                 ResetRun();
@@ -1124,6 +1126,7 @@ namespace CostaLivre
             jobs?.Ledger.FinishBank(wait:true);
             remotes?.Dispose();
             menu?.Release();
+            CostaPreferencias.Encerrar();
             uiClickAudio?.Release();
             loadingScreen?.Release();
             touch?.Release();
@@ -1170,7 +1173,10 @@ namespace CostaLivre
             if (!bootReady)
                 return;
             if (!focused)
+            {
                 haptics.Stop();
+                SalvarNaInterrupcao();
+            }
             if (photoActive)
             {
                 Cursor.lockState = focused ? CursorLockMode.Locked : CursorLockMode.None;
@@ -1224,9 +1230,23 @@ namespace CostaLivre
 
             haptics.Stop();
             menu?.FlushGraphics();
+            SalvarNaInterrupcao();
             ClearFootInput();
             if (!PauseForInterruption() && session?.Online != true && !inMenu && overlay == FieldOverlay.None)
                 PausarPorFoco();
+        }
+
+        private void SalvarNaInterrupcao()
+        {
+            CostaPreferencias.Atualizar(interrompendo: true);
+            jobs?.Ledger.FinishBank();
+            TentarAutosave(interrompendo: true);
+        }
+
+        private void OnApplicationQuit()
+        {
+            if (bootReady)
+                SalvarNaInterrupcao();
         }
 
         private void HandleHudDeviceChange(InputDevice device, InputDeviceChange change)
@@ -1721,7 +1741,10 @@ namespace CostaLivre
 
         private void Update()
         {
-            if (aplicativoSuspenso || TickTitleContinue())
+            if (aplicativoSuspenso)
+                return;
+            CostaPreferencias.Atualizar();
+            if (TickTitleContinue())
                 return;
             if (UpdatePhotoMode())
                 return;
@@ -2074,6 +2097,7 @@ namespace CostaLivre
             if (interaction && car == null && ServicoPorto(true).Length > 0)
                 return;
             TrySaveStage();
+            TentarAutosave();
             if (interaction && (CanOpenCampaign() || PodeAbrirInicioDoPorto()))
             {
                 OpenOverlay(FieldOverlay.Campaign);

@@ -3,6 +3,8 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using static CostaLivre.CostaText;
 
+using PlayerPrefs = CostaLivre.CostaPreferencias;
+
 namespace CostaLivre
 {
     internal sealed class HarborMenu

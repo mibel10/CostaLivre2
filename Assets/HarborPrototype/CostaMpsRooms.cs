@@ -7,6 +7,8 @@ using Unity.Services.Core;
 using Unity.Services.Multiplayer;
 using UnityEngine;
 
+using PlayerPrefs = CostaLivre.CostaPreferencias;
+
 namespace CostaLivre
 {
     internal static class CostaMpsRooms

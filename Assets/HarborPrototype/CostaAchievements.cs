@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
+using PlayerPrefs = CostaLivre.CostaPreferencias;
+
 namespace CostaLivre
 {
     internal sealed class CostaAchievements

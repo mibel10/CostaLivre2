@@ -47,7 +47,9 @@ namespace CostaLivre
             CostaCampaign campaign = CostaCampaign.Load();
             var startNode = campaign?.Current(null);
             Require(campaign != null && startNode != null && startNode.id == "m1_mare_baixa", "authored campaign startup");
-            string ledgerFile = Path.Combine(Path.GetTempPath(), $"costa-polish-{Guid.NewGuid():N}.json");
+            string diretorio = Path.Combine(Path.GetTempPath(), $"costa-polish-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(diretorio);
+            string ledgerFile = Path.Combine(diretorio, "save.json");
             try
             {
                 File.WriteAllText(ledgerFile, "{\"version\":1,\"accounts\":[{\"key\":\"test\",\"cash\":4500,\"mods\":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],\"history\":[]}]}");
@@ -74,12 +76,26 @@ namespace CostaLivre
                 var reloaded = new CostaLedger(ledgerFile).Get("test");
                 Require(reloaded.checkpoint?.health == 81 && reloaded.campaign.decisions.Length == 1 && reloaded.relics == 2,
                     "checkpoint, decisions and relic survive reload");
+
+                var livre = new CostaCheckpoint { node = CostaCheckpoint.Livre, health = 100, position = cais, stamina = 2 };
+                Require(ledger.IniciarAutosave(account, livre) && account.retomadaLivre == null, "autosave waits for disk acknowledgment");
+                ledger.FinishBank(wait: true);
+                var autosaved = new CostaLedger(ledgerFile).Get("test");
+                Require(autosaved.retomadaLivre?.position == cais && autosaved.cash == account.cash &&
+                    autosaved.checkpoint?.node == account.checkpoint.node, "free roam persisted with balance and mission checkpoint");
+
+                // As quatro escritas bem sucedidas acima deixam a revisão mais nova no slot 1.
+                File.WriteAllText(ledgerFile + ".1", "incompleto");
+                var backup = new CostaLedger(ledgerFile);
+                var recovered = backup.Get("test");
+                Require(recovered.cash == account.cash && recovered.retomadaLivre == null, "fallback to previous complete slot");
+                Directory.CreateDirectory(ledgerFile + ".1.new");
+                Require(!backup.Apply(recovered, CostaLedger.Operation.Reward, 123) && recovered.cash == account.cash &&
+                    new CostaLedger(ledgerFile).Get("test").cash == account.cash, "failed write preserves the last valid balance");
             }
             finally
             {
-                File.Delete(ledgerFile);
-                File.Delete(ledgerFile + ".old");
-                File.Delete(ledgerFile + ".tmp");
+                Directory.Delete(diretorio, recursive: true);
             }
 
             WithWorld(null);

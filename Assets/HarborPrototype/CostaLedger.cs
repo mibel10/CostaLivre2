@@ -40,7 +40,7 @@ namespace CostaLivre
             public int relics;
             public Entry[] history = Array.Empty<Entry>();
             public CostaCampaign.Progress campaign;
-            public CostaCheckpoint checkpoint;
+            public CostaCheckpoint checkpoint, retomadaLivre;
             public long[] mods = new long[16];
             public int ownedVehicles;
             public int activeGarageVehicle = -1;
@@ -56,11 +56,10 @@ namespace CostaLivre
             public Account[] accounts = Array.Empty<Account>();
         }
 
-        private readonly string file;
+        private readonly CostaArquivoTransacional arquivo;
         private readonly object gate = new();
         private Book book;
         private bool available;
-        private bool recovered;
         private Task<bool> bankWrite;
         private byte[] stagedBytes;
         private bool staging;
@@ -69,28 +68,28 @@ namespace CostaLivre
 
         internal CostaLedger(string path)
         {
-            file = path;
-            available = TryRead(path, out book);
-            if ((!available || book == null) && File.Exists(path + ".old") && TryRead(path + ".old", out Book backup) && backup != null)
-            {
-                book = backup;
-                available = recovered = true;
-            }
-            if (!available)
-                book = null;
+            arquivo = new CostaArquivoTransacional(path);
+            book = arquivo.Ler(bytes => LerLivro(System.Text.Encoding.UTF8.GetString(bytes)));
+            book ??= LerLegado(path) ?? LerLegado(path + ".old");
+            available = book != null || !arquivo.TemArquivos && !File.Exists(path) && !File.Exists(path + ".old");
             book ??= new Book();
+            if (!available)
+                Debug.LogWarning("Nenhum save válido de Costa Livre. Os arquivos foram preservados.");
         }
 
-        private static bool TryRead(string path, out Book result)
+        private static Book LerLegado(string caminho)
         {
-            result = null;
+            try { return File.Exists(caminho) ? LerLivro(File.ReadAllText(caminho)) : null; }
+            catch (Exception erro) when (erro is IOException or UnauthorizedAccessException or NotSupportedException) { return null; }
+        }
+
+        private static Book LerLivro(string json)
+        {
             try
             {
-                if (!File.Exists(path))
-                    return true;
-                result = JsonUtility.FromJson<Book>(File.ReadAllText(path));
+                Book result = JsonUtility.FromJson<Book>(json);
                 if (result?.version != 1 || result.accounts == null)
-                    return false;
+                    return null;
                 var keys = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
                 foreach (Account a in result.accounts)
                 {
@@ -102,16 +101,26 @@ namespace CostaLivre
                         || Array.Exists(a.history, entry => entry == null || string.IsNullOrEmpty(entry.id)
                             || entry.utc < 0 || entry.utc > 253402300799L || !Enum.IsDefined(typeof(Operation), entry.operation))
                         || a.soloMigrated && (a.soloBag == null || (a.soloBag.Length != CostaBag.Catalog.Length && a.soloBag.Length != CostaBag.LegacyCatalogSize)))
-                        return false;
+                        return null;
+                    if (Array.Exists(a.mods, mod => !CostaBuildTuning.Valid(mod)) ||
+                        a.territoryVault is < 0 or > Limit || (a.ownedVehicles & ~0xffff) != 0)
+                        return null;
+                    if (a.activeGarageVehicle is < -1 or >= 16 ||
+                        a.activeGarageVehicle >= 0 && (a.ownedVehicles & (1 << a.activeGarageVehicle)) == 0)
+                        a.activeGarageVehicle = -1;
+                    if (a.checkpoint != null && !a.checkpoint.Valid(a.campaign?.node ?? a.checkpoint.node))
+                        a.checkpoint = null;
+                    if (a.retomadaLivre != null && !a.retomadaLivre.Valid(CostaCheckpoint.Livre))
+                        a.retomadaLivre = null;
                     a.investigacao = CostaInvestigacao.Validar(a.investigacao);
                     if (a.ultimoFrete is < 0 or > 2)
                         a.ultimoFrete = 0;
                 }
-                return true;
+                return result;
             }
-            catch (Exception)
+            catch (ArgumentException)
             {
-                return false;
+                return null;
             }
         }
 
@@ -209,15 +218,13 @@ namespace CostaLivre
                 if (target != null) targetBefore.Restore(target);
                 byte[] bytes = stagedBytes;
                 stagedBytes = null;
-                bool preserveBackup = recovered;
-                bankWrite = Task.Run(() => WriteBytes(bytes,preserveBackup));
+                bankWrite = Task.Run(() => arquivo.Gravar(bytes));
                 publishBank = success =>
                 {
                     if (success)
                     {
                         after.Restore(account);
                         if (target != null) targetAfter.Restore(target);
-                        recovered = false;
                     }
                     completion(success);
                 };
@@ -398,14 +405,15 @@ namespace CostaLivre
                     || !ContainsAccount(account) || reward < 0 || account.cash > Limit-reward
                     || checkpoint != null && !checkpoint.Valid(progress?.node))
                     return false;
-                var previous = (account.campaign, account.cash, account.serial, account.history, account.checkpoint);
+                var previous = (account.campaign, account.cash, account.serial, account.history, account.checkpoint, account.retomadaLivre);
                 account.campaign = progress;
                 if (checkpoint != null) account.checkpoint = checkpoint;
+                account.retomadaLivre = null;
                 account.cash += reward;
                 if (serial != 0) account.serial = serial;
                 if (reward > 0) Append(account,Operation.Reward,reward,Guid.NewGuid().ToString("N"));
                 if (Write()) return true;
-                (account.campaign, account.cash, account.serial, account.history, account.checkpoint) = previous;
+                (account.campaign, account.cash, account.serial, account.history, account.checkpoint, account.retomadaLivre) = previous;
                 return false;
             }
         }
@@ -417,12 +425,36 @@ namespace CostaLivre
                 if (!available || bankWrite != null || checkpoint == null ||
                     !checkpoint.Valid(account.campaign?.node ?? checkpoint.node) || !ContainsAccount(account))
                     return false;
-                CostaCheckpoint prior = account.checkpoint;
+                var anterior = (account.checkpoint, account.retomadaLivre);
                 account.checkpoint = checkpoint;
+                account.retomadaLivre = null;
                 if (Write())
                     return true;
-                account.checkpoint = prior;
+                (account.checkpoint, account.retomadaLivre) = anterior;
                 return false;
+            }
+        }
+
+        internal bool IniciarAutosave(Account conta, CostaCheckpoint snapshot)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || !ContainsAccount(conta) || snapshot?.Valid(CostaCheckpoint.Livre) != true)
+                    return false;
+                CostaCheckpoint anterior = conta.retomadaLivre;
+                byte[] bytes;
+                conta.retomadaLivre = snapshot;
+                try { bytes = Serializar(); }
+                finally { conta.retomadaLivre = anterior; }
+                bankWrite = Task.Run(() => arquivo.Gravar(bytes));
+                publishBank = success =>
+                {
+                    if (success)
+                        conta.retomadaLivre = snapshot;
+                    else
+                        Debug.LogWarning("Não foi possível gravar a posição do modo livre.");
+                };
+                return true;
             }
         }
 
@@ -656,41 +688,20 @@ namespace CostaLivre
             a.history = result;
         }
 
+        private byte[] Serializar() => System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(book));
+
         private bool Write()
         {
-            byte[] bytes = System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(book));
+            byte[] bytes = Serializar();
             if (staging)
             {
                 stagedBytes = bytes;
                 return true;
             }
-            if (!WriteBytes(bytes,recovered))
-                return false;
-            recovered = false;
-            return true;
-        }
-
-        private bool WriteBytes(byte[] bytes, bool preserveBackup)
-        {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(file));
-                using (var stream = new FileStream(file + ".new", FileMode.Create, FileAccess.Write, FileShare.None))
-                {
-                    stream.Write(bytes, 0, bytes.Length);
-                    stream.Flush(true);
-                }
-                if (File.Exists(file))
-                    File.Replace(file + ".new", file, preserveBackup ? null : file + ".old");
-                else
-                    File.Move(file + ".new", file);
+            if (arquivo.Gravar(bytes))
                 return true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
-            {
-                Debug.LogWarning("Costa Ledger could not save: " + ex.GetType().Name);
-                return false;
-            }
+            Debug.LogWarning("Não foi possível gravar o progresso de Costa Livre.");
+            return false;
         }
     }
 }

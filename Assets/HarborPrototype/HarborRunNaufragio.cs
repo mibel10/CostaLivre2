@@ -3,6 +3,8 @@ using static CostaLivre.CostaText;
 using Etapa = CostaLivre.CostaNaufragio.Etapa;
 using Toque = CostaLivre.CostaTouch.Control;
 
+using PlayerPrefs = CostaLivre.CostaPreferencias;
+
 namespace CostaLivre
 {
     public sealed partial class HarborRun

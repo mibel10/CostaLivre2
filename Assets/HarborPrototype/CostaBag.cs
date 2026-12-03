@@ -2,6 +2,8 @@ using System;
 using UnityEngine;
 using static CostaLivre.CostaText;
 
+using PlayerPrefs = CostaLivre.CostaPreferencias;
+
 namespace CostaLivre
 {
     internal sealed class CostaBag

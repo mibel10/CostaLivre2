@@ -8,6 +8,8 @@ using Unity.Services.Authentication;
 using Unity.Services.Vivox;
 using static CostaLivre.CostaText;
 
+using PlayerPrefs = CostaLivre.CostaPreferencias;
+
 namespace CostaLivre
 {
     /// <summary>

@@ -1,5 +1,7 @@
 using UnityEngine;
 
+using PlayerPrefs = CostaLivre.CostaPreferencias;
+
 namespace CostaLivre
 {
     internal static class CostaTvSettings

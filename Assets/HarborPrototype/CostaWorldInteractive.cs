@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using static CostaLivre.CostaText;
 
+using PlayerPrefs = CostaLivre.CostaPreferencias;
+
 namespace CostaLivre
 {
     /// <summary>

@@ -7,6 +7,8 @@ namespace CostaLivre
     [Serializable]
     internal sealed class CostaCheckpoint
     {
+        internal const string Livre = "modo_livre";
+
         public string node;
         public Vector3 position, vehiclePosition;
         public Vector2 damage;
@@ -79,11 +81,44 @@ namespace CostaLivre
 
         private float checkpointRetry;
 
-        private bool RestoreCheckpoint(bool notify = true)
+        private float proximoAutosave;
+
+        private void TentarAutosave(bool interrompendo = false)
         {
-            if (session.Online || session.Hosting || jobs.InProgress ||
-                jobs.Account.checkpoint is not CostaCheckpoint saved || !saved.Valid(session.Campaign?.Current(jobs.Account.campaign).id) ||
-                saved.vehicle >= cars.Length)
+            if (!worldReady || !enteredRun || session == null || session.Online || session.Hosting || session.Connecting ||
+                harborJob || FreteAtivo || jobs.InProgress || suspendedCampaign != null || segundaFrentePorto ||
+                jobs.Account.checkpoint?.operacaoSalva == true || state != RunState.FindCargo ||
+                photoActive || cinematics?.Active == true || CampaignShowcaseActive || deathScreen.BlocksGameplay ||
+                football != null || minigames?.BlocksWorld == true || secondPlayer != null || EstouNaLancha || Mergulhando ||
+                (!interrompendo && (inMenu || pausedForFocus || overlay != FieldOverlay.None || Time.unscaledTime < proximoAutosave)))
+                return;
+            proximoAutosave = Time.unscaledTime + 8f;
+            if (jobs.Ledger.BankWritePending)
+                return;
+            CostaCheckpoint anterior = jobs.Account.retomadaLivre;
+            if (anterior != null && (player.transform.position - anterior.position).sqrMagnitude < 9f &&
+                (car == null ? anterior.vehicle < 0 : anterior.vehicle >= 0 && cars[anterior.vehicle] == car))
+                return;
+            CostaCheckpoint snapshot = CaptureCheckpoint(CostaCheckpoint.Livre);
+            if (snapshot == null)
+                return;
+            snapshot.atObjective = false;
+            if (jobs.Ledger.IniciarAutosave(jobs.Account, snapshot))
+                proximoAutosave = Time.unscaledTime + 28f;
+        }
+
+        private bool HasFreeCheckpoint => jobs.Account.retomadaLivre?.Valid(CostaCheckpoint.Livre) == true;
+
+        private bool RestoreAutoCheckpoint(bool notify = true) =>
+            RestoreCheckpoint(notify, livre: true) || RestoreCheckpoint(notify);
+
+        private bool RestoreCheckpoint(bool notify = true, bool livre = false)
+        {
+            if (session.Online || session.Hosting || jobs.InProgress)
+                return false;
+            CostaCheckpoint saved = livre ? jobs.Account.retomadaLivre : jobs.Account.checkpoint;
+            string esperado = livre ? CostaCheckpoint.Livre : session.Campaign?.Current(jobs.Account.campaign).id;
+            if (saved == null || !saved.Valid(esperado) || saved.vehicle >= cars.Length)
                 return false;
 
             Physics.SyncTransforms();
@@ -121,11 +156,11 @@ namespace CostaLivre
                 player.transform.position = vehicle.Root.position;
             }
 
-            RestaurarFrentes(saved);
+            if (!livre) RestaurarFrentes(saved);
             PositionCamera(false, true);
             ApplyWorldHour();
             if (notify)
-                transitions.Begin(L("Stage restored", "Etapa restaurada"), 1.35f, .83f);
+                transitions.Begin(livre ? L("Free roam restored", "Modo livre restaurado") : L("Stage restored", "Etapa restaurada"), 1.35f, .83f);
             return true;
         }
     }

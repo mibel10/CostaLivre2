@@ -4,6 +4,8 @@ using UnityEngine.AI;
 using UnityEngine.InputSystem;
 using static CostaLivre.CostaText;
 
+using PlayerPrefs = CostaLivre.CostaPreferencias;
+
 namespace CostaLivre
 {
     internal sealed class CostaMap

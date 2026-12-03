@@ -31,6 +31,7 @@ namespace CostaLivre
             public int properties;
             public int estiloCasa, estiloGaragem;
             public bool naufragioConcluido;
+            public int ultimoFrete;
             public CostaComercio.Conta comercio;
             public CostaInvestigacao.Caderno investigacao;
             public int completedJobs;
@@ -103,6 +104,8 @@ namespace CostaLivre
                         || a.soloMigrated && (a.soloBag == null || (a.soloBag.Length != CostaBag.Catalog.Length && a.soloBag.Length != CostaBag.LegacyCatalogSize)))
                         return false;
                     a.investigacao = CostaInvestigacao.Validar(a.investigacao);
+                    if (a.ultimoFrete is < 0 or > 2)
+                        a.ultimoFrete = 0;
                 }
                 return true;
             }
@@ -419,6 +422,22 @@ namespace CostaLivre
                 if (Write())
                     return true;
                 account.checkpoint = prior;
+                return false;
+            }
+        }
+
+        internal bool SalvarUltimoFrete(Account conta, int etapa)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || !ContainsAccount(conta) ||
+                    etapa is < 1 or > 2 || etapa != conta.ultimoFrete + 1)
+                    return false;
+                int anterior = conta.ultimoFrete;
+                conta.ultimoFrete = etapa;
+                if (Write())
+                    return true;
+                conta.ultimoFrete = anterior;
                 return false;
             }
         }

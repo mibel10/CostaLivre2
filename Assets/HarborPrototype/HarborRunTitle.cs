@@ -12,7 +12,7 @@ namespace CostaLivre
         private float titleExitFov, titleGameplayFov;
 
         private bool HasTitleCheckpoint => !enteredRun && !worldLoadFailed && !jobs.InProgress &&
-            jobs.Account.checkpoint is CostaCheckpoint saved && saved.Valid(saved.node);
+            (jobs.Account.ultimoFrete == 1 || jobs.Account.checkpoint is CostaCheckpoint saved && saved.Valid(saved.node));
 
         private bool CanContinueTitle => HasTitleCheckpoint &&
             (!worldReady || IsSinglePlayer && titleCheckpointReady);
@@ -28,7 +28,7 @@ namespace CostaLivre
                 return;
 
             titleCheckpointChecked = true;
-            titleCheckpointReady = RestoreCheckpoint(notify: false);
+            titleCheckpointReady = RestaurarUltimoFrete(retomarSalvo: true) || RestoreCheckpoint(notify: false);
             if (titleCheckpointReady)
                 SetCursor(false);
         }

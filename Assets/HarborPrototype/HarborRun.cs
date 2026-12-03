@@ -13,7 +13,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
     {
-        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda }
+        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda, Frete }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
         private sealed class Guard
@@ -675,6 +675,7 @@ namespace CostaLivre
             cars[13] = new(harbor, transform, new Vector3(-45, 0, CostaCity.Districts[0].Center - 3), 90, new Color(0.36f, 0.52f, 0.57f));
             cars[14] = new(harbor, transform, new Vector3(-45, 0, CostaCity.Districts[1].Center - 3), 90, new Color(0.34f, 0.39f, 0.53f), style: CostaVehicle.Style.Executive);
             cars[15] = new(harbor, transform, new Vector3(-45, 0, CostaCity.Districts[2].Center - 3), 90, new Color(0.65f, 0.22f, 0.35f), style: CostaVehicle.Style.Super);
+            MontarUltimoFrete();
             yield return .79f;
 
             for (int i=0;i<cars.Length;i++)
@@ -937,7 +938,8 @@ namespace CostaLivre
         {
             if (!session.Online && navigationBuild != null)
                 return;
-            bool restored = !session.Online && !harborJob && !skipCheckpointOnStart && RestoreCheckpoint();
+            bool restored = !session.Online && !harborJob && !skipCheckpointOnStart &&
+                (RestaurarUltimoFrete(retomarSalvo: true) || RestoreCheckpoint());
             skipCheckpointOnStart = false;
             if (!session.Online && !restored)
                 ResetRun();
@@ -966,7 +968,7 @@ namespace CostaLivre
             PositionCamera(false, true);
             ApplyWorldHour();
             SetCursor(true);
-            if (deployFromMenu && !restored && car == null)
+            if (deployFromMenu && !restored && car == null && !OferecerFrete && !FreteAtivo)
                 TryCinematic("SantaLuzArrival");
         }
 
@@ -1621,7 +1623,8 @@ namespace CostaLivre
         {
             float? hour = null;
             if (!inMenu || pauseMenu || titleCheckpointVisible || TitleContinuing)
-                hour = session.Online ? session.WorldHour : HarborDaylight.Advance(HarborDaylight.StartHour, soloDaySeconds);
+                hour = session.Online ? session.WorldHour : FreteAtivo ? HoraDoFrete :
+                    HarborDaylight.Advance(HarborDaylight.StartHour, soloDaySeconds);
             else if (cityTitleVisible)
                 hour = titleBackdrop.Hour;
             var weather = hour.HasValue ? HarborWeather.Conditions.At(hour.Value) : default;
@@ -1781,11 +1784,12 @@ namespace CostaLivre
                 if (!session.Online && !inMenu && overlay == FieldOverlay.None)
                     soloDaySeconds += Time.deltaTime;
                 ApplyWorldHour();
+                AtualizarCenarioFrete();
                 UpdateInteriors();
             }
             touch.Update(!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay,
                 car != null || EstouNaLancha, worldReady && !session.Online && (state == RunState.Caught || state == RunState.Delivered),
-                TouchNitro, TouchVehicleHop, navegando: EstouNaLancha);
+                TouchNitro, TouchVehicleHop, navegando: EstouNaLancha, reinicioMissao: MostrarReinicioFrete);
             bool onlineText = inMenu && menu.OnlinePage && onlinePanel.TextEntryOpen;
             bool menuBack = (inMenu || overlay != FieldOverlay.None) &&
                 (CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true || Pressed(openMenu, TouchControl.Menu));
@@ -1875,6 +1879,8 @@ namespace CostaLivre
                 TickCampaignShowcase();
                 return;
             }
+            if (AtualizarUltimoFrete())
+                return;
             if (HandleChatInput())
                 return;
             if (session.UsesChaosRounds)
@@ -1923,6 +1929,8 @@ namespace CostaLivre
 
             if (!session.Online && Pressed(restart, TouchControl.Retry))
             {
+                if (RestaurarUltimoFrete())
+                    return;
                 if (harborJob || !RestoreCheckpoint())
                 {
                     ResetRun();
@@ -1995,6 +2003,8 @@ namespace CostaLivre
                 PositionCamera(false);
                 return;
             }
+            if ((interaction || vehicleKey.WasPressedThisFrame()) && UsarUltimoFrete())
+                return;
             if (interaction && UsarEntregaOrla())
                 interaction = false;
             if (interaction && UsarSede())
@@ -2964,6 +2974,8 @@ namespace CostaLivre
                     }
 
                     CostaVehicle leaving = car;
+                    if (leaving == kombiDoFrete)
+                        leaving.StopForBoarding();
                     car = null;
                     player.enabled = false;
                     player.transform.position = exit;
@@ -3050,7 +3062,9 @@ namespace CostaLivre
             int heat = session?.Online == true ? session.Local.wantedLevel : wantedLevel;
             float danger = session?.Online == true ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat)
                 : Mathf.Max(arrestProgress, pursuit ? .30f : 0);
-            score.Update(menu.MusicVolume, quiet, heat, danger, !quiet && encounter?.Combat == true);
+            float musica = soloFrete && (radioDoFrete?.isPlaying == true || palcoDoFrete?.isPlaying == true &&
+                (followCamera.transform.position - MesaDoShow).sqrMagnitude < 30f * 30f) ? .18f : 1f;
+            score.Update(menu.MusicVolume * musica, quiet, heat, danger, !quiet && encounter?.Combat == true);
             menu.UpdateAdaptiveResolution(!quiet);
             bool closeShot = cinematics?.Active == true || CampaignShowcaseActive;
             bool online = session?.Online == true;
@@ -4021,6 +4035,8 @@ namespace CostaLivre
 
         private void RespawnAtHospital(bool fromContract)
         {
+            if (RestaurarUltimoFrete())
+                return;
             if (segundaFrentePorto && suspendedCampaign == null && RestoreCheckpoint(notify: false))
             {
                 ShowWorldNotice(L("Both fronts restored", "As duas frentes voltaram ao checkpoint"));
@@ -4384,7 +4400,7 @@ namespace CostaLivre
                 CostaUi.DrawPointer();
             else if (CostaTouch.Available && minigames?.BlocksWorld != true && !deathScreen.BlocksGameplay)
                 touch.Draw(car != null || EstouNaLancha, !session.Online && (state == RunState.Caught || state == RunState.Delivered),
-                    TouchNitro, TouchVehicleHop, navegando: EstouNaLancha);
+                    TouchNitro, TouchVehicleHop, navegando: EstouNaLancha, reinicioMissao: MostrarReinicioFrete);
         }
 
         private float proximoLogHudMobile;
@@ -4620,6 +4636,11 @@ namespace CostaLivre
                     session.UsesChaosRounds ? null : () => OpenOverlay(FieldOverlay.Provas));
                 return;
             }
+            if (overlay == FieldOverlay.Frete)
+            {
+                DesenharUltimoFrete();
+                return;
+            }
             if (overlay == FieldOverlay.Provas)
             {
                 DesenharProvas();
@@ -4743,7 +4764,8 @@ namespace CostaLivre
             Vector3? parkourCheckpoint = RooftopCheckpoint(rooftopRace);
             Vector3? missionLocation = CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
                 minigames?.CurrentWaypoint ?? sideJobs?.Destination ?? MissionLocation();
-            Vector3? destination = parkourCheckpoint ?? cityMap.Waypoint ?? missionLocation;
+            Vector3? destination = FreteAtivo ? DestinoFrete ?? missionLocation :
+                parkourCheckpoint ?? cityMap.Waypoint ?? missionLocation;
             string objective = "";
             string entregaOrla = StatusEntregaOrla();
             string sala = StatusDaSala();
@@ -4751,6 +4773,8 @@ namespace CostaLivre
             string temporada = StatusTemporada();
             if (temporada.Length > 0)
                 objective = temporada;
+            else if (FreteAtivo)
+                objective = StatusUltimoFrete();
             else if (prova.Length > 0)
                 objective = prova;
             else if (EstouNaLancha)
@@ -4800,6 +4824,8 @@ namespace CostaLivre
                 objective = campaignRunner.Status;
             else if (CurrentBag.Count > 0)
                 objective = L("Sell loot at a fence", "Venda o saque num receptador");
+            else if (OferecerFrete)
+                objective = StatusUltimoFrete();
 
             Vector3 position = player.transform.position;
             Vector3 target = destination ?? position;
@@ -4861,6 +4887,8 @@ namespace CostaLivre
                 return checkpointDaTemporada;
             if (CheckpointDaProva is Vector3 checkpointDaProva)
                 return checkpointDaProva;
+            if (DestinoFrete is Vector3 frete && FreteAtivo)
+                return frete;
             if (AlvoInvestigacao is Vector3 pista)
                 return pista;
             if (harborJob)
@@ -4879,7 +4907,7 @@ namespace CostaLivre
                 && campaignRunner.Objective is Vector3 campaign)
                 return campaign;
             if (CurrentBag.Count == 0 || cityMap.Waypoint.HasValue)
-                return null;
+                return DestinoFrete;
             Vector3 point = player.transform.position;
             Vector3 first = CostaCity.Vendors[0];
             Vector3 second = CostaCity.Vendors[1];
@@ -4892,6 +4920,9 @@ namespace CostaLivre
             string naufragio = AlvoNaufragio(use);
             if (naufragio.Length > 0 || Mergulhando)
                 return naufragio;
+            string frete = PromptUltimoFrete(use);
+            if (frete.Length > 0)
+                return frete;
             int sede = TelaDaSede(player.transform.position);
             if (sede == 1)
                 return L($"{use} Clubhouse", $"{use} Sede do clube");

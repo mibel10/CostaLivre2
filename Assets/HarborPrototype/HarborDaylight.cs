@@ -66,7 +66,7 @@ namespace CostaLivre
             return HourFromCycleSeconds(cycle);
         }
 
-        private static double CycleSecondsFromHour(float hour)
+        internal static double CycleSecondsFromHour(float hour)
         {
             float h = Mathf.Repeat(hour, 24f);
             if (h >= 6f && h < 18f)

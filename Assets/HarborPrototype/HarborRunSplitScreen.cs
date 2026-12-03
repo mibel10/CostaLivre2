@@ -23,7 +23,7 @@ namespace CostaLivre
         private int secondHealth, secondCash;
         private GUIStyle splitLabel;
 
-        private bool CanSplitScreen => worldReady && session?.Online != true && !EstouNaLancha && Gamepad.all.Count >= 2
+        private bool CanSplitScreen => worldReady && session?.Online != true && !FreteAtivo && !EstouNaLancha && Gamepad.all.Count >= 2
             && football == null && !photoActive;
 
         private void ToggleSplitScreen()

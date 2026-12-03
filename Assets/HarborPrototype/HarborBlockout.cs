@@ -8,6 +8,7 @@ namespace CostaLivre
     internal sealed class HarborBlockout
     {
         internal CostaMirrors Mirrors { get; set; }
+        internal GameObject PortaoDoPier { get; private set; }
         internal enum Finish { Standard, Glass, Paint, Metal, Rubber, Tecido, VidroTransparente }
         internal static readonly Vector3 Spawn = new(-11, 0, -14);
         internal static readonly Vector3 Cargo = new(17, 0, 12);
@@ -95,7 +96,10 @@ namespace CostaLivre
                 new Color(.39f,.42f,.41f), finish: Finish.Metal), CostaAcousticScene.Floor.Metal);
             MarkFootFloor(Box("Utility cover", new(-4.4f, .010f, -2.04f), new(.95f,.014f,.94f),
                 new Color(.29f,.32f,.32f), finish: Finish.Metal), CostaAcousticScene.Floor.Metal);
-            Box("Quay parapet", new(24.7f, 0.68f, 0), new(0.35f, 1.36f, 44), concrete, true, "Concrete", new(24, 1));
+            Box("Parapeito do cais sul", new(24.7f, .68f, -6f), new(.35f, 1.36f, 32), concrete, true, "Concrete", new(18, 1));
+            Box("Parapeito do cais norte", new(24.7f, .68f, 18f), new(.35f, 1.36f, 8), concrete, true, "Concrete", new(5, 1));
+            PortaoDoPier = Box("Portão do píer", new(24.7f, .68f, 12f), new(.35f, 1.36f, 4), concrete, true,
+                "Concrete", new(2, 1), bake: false);
 
             for (int i = -4; i <= 4; i++)
             {
@@ -472,7 +476,7 @@ namespace CostaLivre
             }
 
             Box("Pier beyond the parapet", new(29.5f, -0.30f, 12), new(9.5f, 0.58f, 17),
-                new Color(0.68f, 0.68f, 0.63f), false, "Concrete", new(6, 10));
+                new Color(0.68f, 0.68f, 0.63f), true, "Concrete", new(6, 10));
             for (int side = -1; side <= 1; side += 2)
             {
                 Box("Crane leg", new(29, 5.8f, 12 + side * 3),

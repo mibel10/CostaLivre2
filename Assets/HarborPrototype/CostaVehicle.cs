@@ -4,7 +4,7 @@ namespace CostaLivre
 {
     internal sealed partial class CostaVehicle
     {
-        internal enum Style { Sedan, Compact, Executive, Super, Track, StreetBike, Cruiser }
+        internal enum Style { Sedan, Compact, Executive, Super, Track, StreetBike, Cruiser, Kombi }
 
         internal const float BrakeAcceleration = 20f;
         internal const float NitroSpeedMultiplier = 1.32f;
@@ -98,6 +98,7 @@ namespace CostaLivre
 
             switch (style)
             {
+                case Style.Kombi: topSpeed = 13.5f; engine = 5.2f; steeringStrength = .95f; break;
                 case Style.Super: topSpeed = 34; engine = 13; steeringStrength = 1.05f; break;
                 case Style.Track: topSpeed = 39; engine = 15; steeringStrength = 1.04f; break;
                 case Style.Compact: topSpeed = 20; engine = 8.8f; steeringStrength = 1.22f; break;
@@ -119,7 +120,7 @@ namespace CostaLivre
                 Vector3 scale = style == Style.Compact ? new Vector3(0.88f, 1.04f, 0.84f)
                     : style == Style.Executive ? new Vector3(1.03f, 1.04f, 1.12f) : Vector3.one;
                 shell.localScale = scale;
-                collisionSize = Vector3.Scale(new Vector3(2.06f, 1.40f, 4.44f), scale);
+                collisionSize = Vector3.Scale(new Vector3(2.06f, style == Style.Kombi ? 1.98f : 1.40f, 4.44f), scale);
             }
 
             wheelRest = new Vector3[wheels.Length];
@@ -140,7 +141,7 @@ namespace CostaLivre
             frontRest = frontPanel.localPosition;
             rearRest = rearPanel.localPosition;
             Renderer[] renderers = shell.GetComponentsInChildren<Renderer>();
-            SetupCustomization(art,!service && !traffic,paint,renderers);
+            SetupCustomization(art,!service && !traffic && style != Style.Kombi,paint,renderers);
             InitCombat(renderers);
             runningLights = System.Array.FindAll(renderers, renderer => renderer.name is "Headlight" or "Headlamp" or "Tail light" or "Tail lamp");
             foreach (Renderer renderer in runningLights)
@@ -170,7 +171,21 @@ namespace CostaLivre
             Color trim = new(0.16f, 0.18f, 0.20f);
             Color window = new(0.13f, 0.22f, 0.25f);
             bool super = style == Style.Super || style == Style.Track;
-            if (super)
+            if (style == Style.Kombi)
+            {
+                art.FinishedModel(shell, "Carroceria da Kombi", paint, HarborBlockout.Finish.Paint,
+                    new(-2.17f, .91f, .38f, 1.21f), new(-1.91f, .98f, .30f, 1.28f),
+                    new(1.89f, .98f, .30f, 1.23f), new(2.14f, .91f, .40f, 1.16f));
+                art.FinishedModel(shell, "Vidros da Kombi", window, HarborBlockout.Finish.Glass,
+                    new(-1.92f, .89f, 1.18f, 1.80f), new(1.89f, .89f, 1.18f, 1.80f));
+                art.FinishedModel(shell, "Teto da Kombi", new Color(.87f,.81f,.69f), HarborBlockout.Finish.Paint,
+                    new(-1.96f, .87f, 1.80f, 1.96f), new(1.93f, .87f, 1.80f, 1.96f));
+                for (int lado = -1; lado <= 1; lado += 2)
+                    for (int montante = -1; montante <= 1; montante++)
+                        Part(art, shell, PrimitiveType.Cube, "Montante", new(lado * .887f, 1.50f, montante * 1.19f),
+                            new(.055f,.64f,.12f), paint);
+            }
+            else if (super)
                 BuildSuperBody(art, paint, window);
             else if (style == Style.Compact)
                 BuildCompactBody(art, paint, window, trim);

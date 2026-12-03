@@ -44,6 +44,8 @@ namespace CostaLivre
         private IEnumerator PolishChecks()
         {
             yield return null;
+            Require(isActiveAndEnabled && bootReady && inMenu && !worldReady && session == null,
+                "menu inicial ativo antes de criar o mundo e a sessão");
             CostaCampaign campaign = CostaCampaign.Load();
             var startNode = campaign?.Current(null);
             Require(campaign != null && startNode != null && startNode.id == "m1_mare_baixa", "authored campaign startup");

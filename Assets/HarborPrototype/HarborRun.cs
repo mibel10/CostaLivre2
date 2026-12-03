@@ -1624,16 +1624,17 @@ namespace CostaLivre
 
         private void ApplyWorldHour()
         {
+            bool online = session?.Online == true;
             float? hour = null;
             if (!inMenu || pauseMenu || titleCheckpointVisible || TitleContinuing)
-                hour = session.Online ? session.WorldHour : FreteAtivo ? HoraDoFrete :
+                hour = online ? session.WorldHour : FreteAtivo ? HoraDoFrete :
                     HarborDaylight.Advance(HarborDaylight.StartHour, soloDaySeconds);
             else if (cityTitleVisible)
                 hour = titleBackdrop.Hour;
             var weather = hour.HasValue ? HarborWeather.Conditions.At(hour.Value) : default;
             float naturalWet = weather.Wet;
             Vector3 observador = player != null ? player.transform.position : followCamera.transform.position;
-            if (session.Online && session.TemporalDaOrla > 0f)
+            if (online && session.TemporalDaOrla > 0f)
                 weather = weather.ComTemporalDaOrla(session.TemporalDaOrla, observador);
             worldWeather = weather;
             atmosphere.TickThunder(hour, weather, effects, haptics);
@@ -1672,7 +1673,7 @@ namespace CostaLivre
             {
                 venues.Update(hour.Value, followCamera.transform.position);
                 traffic.PresentCrew(followCamera.transform.position);
-                if (!session.Online && !session.Hosting)
+                if (!online && session?.Hosting != true)
                 {
                     if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus)
                         traffic.Simulate(Time.deltaTime, hour.Value, pursuit ? player.transform.position : null, Time.unscaledDeltaTime);

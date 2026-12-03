@@ -979,8 +979,7 @@ namespace CostaLivre
                 new Vector3(3.15f, 2.95f, 2.85f), leaf);
             GameObject offset = art.Part(tree, PrimitiveType.Sphere, "Tree crown", new Vector3(.72f, 3.25f, .22f),
                 new Vector3(2.55f, 2.15f, 2.25f), highlight);
-            art.TreeDetail(tree, crown.GetComponent<Renderer>(),
-                offset.GetComponent<Renderer>(), new Vector3(.31f, 3.58f, .07f), leaf);
+            art.TreeDetail(tree, crown.GetComponent<Renderer>(), offset.GetComponent<Renderer>(), Color.Lerp(leaf, highlight, .18f));
         }
 
         private void Palm(Vector3 point)
@@ -1014,7 +1013,7 @@ namespace CostaLivre
                 frond.transform.localRotation = Quaternion.LookRotation(dir) * Quaternion.Euler(20f, 0f, 0f);
                 fronds[i] = frond.GetComponent<Renderer>();
             }
-            art.TreeDetail(palm, fronds, top + Vector3.up * 0.15f, frondDark);
+            art.PalmDetail(palm, fronds, top + Vector3.up * 0.15f);
         }
 
         private void Fountain(Vector3 point)

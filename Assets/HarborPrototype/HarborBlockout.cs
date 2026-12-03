@@ -52,6 +52,7 @@ namespace CostaLivre
         private readonly Mesh[] muralMeshes = new Mesh[4];
         private readonly Dictionary<Color, Material> neonMaterials = new();
         private Mesh distantCanopy;
+        private Mesh distantPalm;
         private readonly Mesh[] wearMeshes = new Mesh[4];
         private HarborStreetLights streetLights;
         private bool ultra;
@@ -156,10 +157,7 @@ namespace CostaLivre
             }
         }
 
-        internal void TreeDetail(Transform tree, Renderer first, Renderer second, Vector3 center, Color tint) =>
-            TreeDetail(tree, new[] { first, second }, center, tint);
-
-        internal void TreeDetail(Transform tree, Renderer[] close, Vector3 center, Color tint)
+        internal void TreeDetail(Transform tree, Renderer first, Renderer second, Color tint)
         {
             if (distantCanopy == null)
             {
@@ -187,19 +185,64 @@ namespace CostaLivre
                 distantCanopy.UploadMeshData(true);
                 models.Add(distantCanopy);
             }
+            Bounds copa = first.bounds;
+            copa.Encapsulate(second.bounds);
             var proxy = new GameObject("Tree canopy LOD");
             proxy.transform.SetParent(tree, false);
-            proxy.transform.localPosition = center;
-            proxy.transform.localScale = new Vector3(3.38f, 2.85f, 2.86f);
+            Bounds modelo = distantCanopy.bounds;
+            Vector3 size = tree.InverseTransformVector(copa.size);
+            Vector3 scale = new(size.x / modelo.size.x, size.y / modelo.size.y, size.z / modelo.size.z);
+            proxy.transform.localPosition = tree.InverseTransformPoint(copa.center) - Vector3.Scale(modelo.center, scale);
+            proxy.transform.localScale = scale;
             proxy.AddComponent<MeshFilter>().sharedMesh = distantCanopy;
             Renderer simple = proxy.AddComponent<MeshRenderer>();
             simple.sharedMaterial = SolidMaterial(tint, Finish.Standard);
+            ConfigurarLodArvore(tree, new[] { first, second }, simple);
+        }
+
+        internal void PalmDetail(Transform tree, Renderer[] fronds, Vector3 center)
+        {
+            if (distantPalm == null)
+            {
+                // Reúne as folhas pelos dois materiais e mantém a silhueta das palmeiras.
+                var partes = new[] { new CombineInstance[3], new CombineInstance[2] };
+                Matrix4x4 local = Matrix4x4.Translate(-center) * tree.worldToLocalMatrix;
+                for (int i = 0; i < fronds.Length; i++)
+                    partes[i % 2][i / 2] = new CombineInstance
+                    {
+                        mesh = fronds[i].GetComponent<MeshFilter>().sharedMesh,
+                        transform = local * fronds[i].localToWorldMatrix
+                    };
+                Mesh escura = new(), clara = new();
+                escura.CombineMeshes(partes[0]);
+                clara.CombineMeshes(partes[1]);
+                distantPalm = new Mesh { name = "Shared palm canopy LOD" };
+                distantPalm.CombineMeshes(new[] { new CombineInstance { mesh = escura }, new CombineInstance { mesh = clara } },
+                    mergeSubMeshes: false, useMatrices: false);
+                Object.Destroy(escura);
+                Object.Destroy(clara);
+                distantPalm.UploadMeshData(true);
+                models.Add(distantPalm);
+            }
+
+            var proxy = new GameObject("Palm canopy LOD");
+            proxy.transform.SetParent(tree, false);
+            proxy.transform.localPosition = center;
+            proxy.AddComponent<MeshFilter>().sharedMesh = distantPalm;
+            Renderer simple = proxy.AddComponent<MeshRenderer>();
+            simple.sharedMaterials = new[] { fronds[0].sharedMaterial, fronds[1].sharedMaterial };
+            ConfigurarLodArvore(tree, fronds, simple);
+        }
+
+        private static void ConfigurarLodArvore(Transform tree, Renderer[] close, Renderer simple)
+        {
+            bool mobile = Application.isMobilePlatform;
             var group = tree.gameObject.AddComponent<LODGroup>();
             group.fadeMode = LODFadeMode.CrossFade;
-            group.animateCrossFading = true;
+            group.animateCrossFading = false;
             group.SetLODs(new[] {
-                new LOD(.055f, close),
-                new LOD(.008f, new[] { simple })
+                new LOD(mobile ? .071f : .055f, close) { fadeTransitionWidth = mobile ? .018f : .029f },
+                new LOD(mobile ? .010f : .008f, new[] { simple }) { fadeTransitionWidth = .17f }
             });
             group.RecalculateBounds();
         }
@@ -861,8 +904,8 @@ namespace CostaLivre
                 {
                     var lod = batch.AddComponent<LODGroup>();
                     lod.fadeMode = LODFadeMode.CrossFade;
-                    lod.animateCrossFading = true;
-                    lod.SetLODs(new[] { new LOD(.075f, new Renderer[] { renderer }) });
+                    lod.animateCrossFading = false;
+                    lod.SetLODs(new[] { new LOD(.075f, new Renderer[] { renderer }) { fadeTransitionWidth = .021f } });
                     lod.RecalculateBounds();
                 }
                 foreach (var (_, piece) in pieces)

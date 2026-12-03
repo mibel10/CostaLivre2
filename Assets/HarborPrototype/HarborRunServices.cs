@@ -12,7 +12,7 @@ namespace CostaLivre
         private GUIStyle serviceButton;
         private Matrix4x4 savedServiceMatrix;
 
-        private Rect DrawServiceFrame(string title, float frameHeight)
+        private Rect DrawServiceFrame(string title, float frameHeight, Action fechar = null)
         {
             float scale = Mathf.Min(Screen.width / 650f,Screen.height / frameHeight,1.5f);
             savedServiceMatrix = GUI.matrix;
@@ -29,7 +29,7 @@ namespace CostaLivre
             GUI.BeginGroup(frame);
             string voltar = paineisAnteriores.Count > 0 ? L("Back", "Voltar") : L("Close", "Fechar");
             if (CostaUi.Button(new Rect(500,10,102,30), voltar, serviceButton))
-                VoltarPainel();
+                (fechar ?? VoltarPainel)();
             return frame;
         }
 

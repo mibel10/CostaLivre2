@@ -477,6 +477,7 @@ namespace CostaLivre
             MontarComercio();
             testemunhasDaOrla = CostaInvestigacao.Montar(harbor, transform);
             MontarPalcos();
+            MontarLuzesDoRefrao();
             MontarBoteco();
             naufragioSolo = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaNaufragioConcluido"), 0) == 1
                 ? CostaNaufragio.Etapa.Concluida : CostaNaufragio.Etapa.Pedido;
@@ -1093,6 +1094,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            EncerrarDesafio(restaurarCursor: false);
             InputSystem.onActionChange -= TrackPromptDevice;
             InputSystem.onDeviceChange -= HandleHudDeviceChange;
             if (uiClickAudio != null)
@@ -1169,6 +1171,7 @@ namespace CostaLivre
                 return;
             if (!focused)
             {
+                EncerrarDesafio(restaurarCursor: false);
                 haptics.Stop();
                 SalvarNaInterrupcao();
             }
@@ -1223,6 +1226,7 @@ namespace CostaLivre
                 return;
             }
 
+            EncerrarDesafio(restaurarCursor: false);
             haptics.Stop();
             menu?.FlushGraphics();
             SalvarNaInterrupcao();
@@ -1249,6 +1253,7 @@ namespace CostaLivre
             if (device != promptGamepad || change is not (InputDeviceChange.Disconnected or InputDeviceChange.Removed))
                 return;
 
+            EncerrarDesafio(restaurarCursor: false);
             promptGamepad = null;
             gamepad = false;
             padBindings.SetDevice(null);
@@ -1748,6 +1753,11 @@ namespace CostaLivre
             RestaurarCameraDeDisparo(secondCamera, ref rotacaoAntesDoDisparoP2);
             if (aplicativoSuspenso || trocandoSlot)
                 return;
+            if (desafioDeRitmo.Ativo)
+            {
+                AtualizarDesafio();
+                return;
+            }
             CostaPreferencias.Atualizar();
             MedirFpsDoHud();
             if (TickTitleContinue())
@@ -2048,6 +2058,11 @@ namespace CostaLivre
                 return;
             if (interaction && UsarInvestigacao())
                 return;
+            if (interaction && PertoDoDesafioDePose)
+            {
+                IniciarDesafio(CostaDesafioDeRitmo.Missao.Pose);
+                return;
+            }
             if (interaction && UsarPalco())
                 return;
             if (interaction && UsarBancoDasMares())
@@ -3050,6 +3065,8 @@ namespace CostaLivre
 
         private void LateUpdate()
         {
+            if (desafioDeRitmo.Ativo || quadroDeSaidaDoDesafio == Time.frameCount)
+                return;
             onlinePanel?.AtualizarVitrine(inMenu && menu.OnlinePage && !blockingWorldLoad && !ControlesInterrompidos);
             if (photoActive)
             {
@@ -4361,6 +4378,11 @@ namespace CostaLivre
 
         private void OnGUI()
         {
+            if (desafioDeRitmo.Ativo)
+            {
+                DesenharDesafio();
+                return;
+            }
             if (photoActive)
             {
                 DrawPhotoMode();
@@ -5078,6 +5100,8 @@ namespace CostaLivre
                 return CostaSede.Perto(player.transform.position, CostaInvestigacao.Arquivo)
                     ? L($"{use} Waterfront archive", $"{use} Arquivo da Orla")
                     : L($"{use} Investigate", $"{use} Investigar");
+            if (PertoDoDesafioDePose)
+                return $"{use} {NomeDoDesafio(CostaDesafioDeRitmo.Missao.Pose)}";
             if (PertoDoShow())
                 return $"{use} {CostaBanda.Local(CostaBanda.Perto(player.transform.position))}";
             string lancha = AvisoDaLancha(use, player.transform.position);

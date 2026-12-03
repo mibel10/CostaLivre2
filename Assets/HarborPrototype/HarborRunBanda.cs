@@ -167,6 +167,15 @@ namespace CostaLivre
             else
                 DesenharInscricaoDaBanda(banda, eu);
 
+            if (palcoAberto == PalcoDoRefrao && PodeIniciarDesafio &&
+                CostaBanda.Perto(player.transform.position) == PalcoDoRefrao &&
+                CostaUi.Button(new Rect(22, 122, 270, 42),
+                    NomeDoDesafio(CostaDesafioDeRitmo.Missao.Refrao), serviceButton))
+            {
+                CloseOverlay();
+                IniciarDesafio(CostaDesafioDeRitmo.Missao.Refrao);
+            }
+
             if (palcoAberto == 0)
                 for (int i = 1; i < CostaBanda.Locais.Length; i++)
                     if (CostaUi.Button(new Rect(22 + (i - 1) * 288, 304, 273, 35), L("Mark ", "Marcar ") + CostaBanda.Local(i), serviceButton))
@@ -181,7 +190,8 @@ namespace CostaLivre
         {
             if (palcoAberto > 0 && !session.Online)
             {
-                GUI.Label(new Rect(22, 70, 560, 28), L("Concerts require two musicians in one room.", "Shows exigem dois músicos na mesma sala."));
+                GUI.Label(new Rect(22, 70, 560, 28), L("Band concerts require two musicians in one room.",
+                    "Shows da banda exigem dois músicos na mesma sala."));
                 return;
             }
             bool enabled = GUI.enabled;

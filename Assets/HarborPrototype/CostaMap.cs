@@ -134,6 +134,7 @@ namespace CostaLivre
             new(CostaInvestigacao.Arquivo, Kind.Landmark, "Waterfront archive", "Arquivo da Orla"),
             new(CostaBanda.Locais[1], Kind.Landmark, "Waterfront square", "Praça da Orla"),
             new(CostaBanda.Locais[2], Kind.Landmark, "Lookout stage", "Palco do Mirante"),
+            new(HarborRun.PracaDoDesafio, Kind.Landmark, "Pose or Lose · Calado", "Pose ou Perde · Calado"),
             new(CostaInteriorPlan.Bancos[0].Entrance, Kind.Shop, "Tide Bank · Calado", "Banco das Marés · Calado"),
             new(CostaInteriorPlan.Bancos[1].Entrance, Kind.Shop, "Tide Bank · Mirante", "Banco das Marés · Mirante")
         };

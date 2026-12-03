@@ -634,6 +634,9 @@ namespace CostaLivre
                 finish == Finish.Standard ? ReflectionProbeUsage.BlendProbes : ReflectionProbeUsage.BlendProbesAndSkybox));
 
         internal void NeonTrim(Vector3 position, Vector3 size, Color glow)
+            => cubeDetails.Add((position, size, MaterialNeon(glow), ReflectionProbeUsage.Off));
+
+        internal Material MaterialNeon(Color glow)
         {
             if (!neonMaterials.TryGetValue(glow, out Material material))
             {
@@ -645,7 +648,7 @@ namespace CostaLivre
                 material.SetColor("_EmissionColor", glow * 2.1f);
                 neonMaterials.Add(glow, material);
             }
-            cubeDetails.Add((position, size, material, ReflectionProbeUsage.Off));
+            return material;
         }
 
         internal void Mural(int design, Vector3 position, Vector2 size, float yaw = 0f)
@@ -938,6 +941,8 @@ namespace CostaLivre
             }
 
         }
+
+        internal Material MaterialDoConvidado(Color cor) => Surface("Convidados", cor, Vector2.one);
 
         private Material Surface(string surface, Color color, Vector2 tiling)
         {

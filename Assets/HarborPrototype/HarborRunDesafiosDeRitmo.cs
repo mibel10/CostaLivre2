@@ -14,16 +14,19 @@ namespace CostaLivre
 #endif
         internal static Vector3 PracaDoDesafio => new(12f, 0f, CostaCity.Districts[0].Center - 18f);
         private const int PalcoDoRefrao = 2;
-        private const int TotalLuzesDoRefrao = 6;
         private readonly CostaDesafioDeRitmo desafioDeRitmo = new();
         [SerializeField] private CostaDesafioDeRitmo.Marcacao marcacaoPose = new();
         [SerializeField] private CostaDesafioDeRitmo.Marcacao marcacaoRefrao = new();
-        private readonly Light[] luzesDoRefrao = new Light[TotalLuzesDoRefrao];
+        [SerializeField, HideInInspector] private GameObject modeloDio;
+        [SerializeField, HideInInspector] private GameObject modeloManon;
+        [SerializeField, HideInInspector] private GameObject modeloDaniela;
+        private CostaCenaConvidados cenaDeRitmo;
         private float escalaAntesDoDesafio;
         private int quadroInicioDoDesafio;
         private int quadroDeSaidaDoDesafio = -1;
         private Vector3 cameraAntesDoDesafio;
         private Quaternion rotacaoAntesDoDesafio;
+        private float fovAntesDoDesafio;
 
         private bool PodeIniciarDesafio => PreviaDeRitmoDisponivel && worldReady && enteredRun && !inMenu && !pausedForFocus &&
             Application.isFocused && !session.Online && !session.Hosting && !session.Connecting &&
@@ -41,48 +44,41 @@ namespace CostaLivre
         private static string NomeDoDesafio(MissaoDeRitmo missao) => missao == MissaoDeRitmo.Pose
             ? L("Pose or Lose", "Pose ou Perde") : L("Last Chorus", "Último Refrão");
 
-        private void MontarLuzesDoRefrao()
+        private void MontarCenaDosConvidados()
         {
             if (!PreviaDeRitmoDisponivel)
                 return;
-            Vector3 palco = CostaBanda.Locais[PalcoDoRefrao];
-            for (int i = 0; i < luzesDoRefrao.Length; i++)
-            {
-                var luz = new GameObject("Luz do Último Refrão").AddComponent<Light>();
-                luz.transform.SetParent(transform, false);
-                luz.transform.position = palco + new Vector3((i % 3 - 1) * 1.65f, 2.8f, i < 3 ? .4f : 2.25f);
-                luz.color = i < 3 ? new Color(.3f, .85f, 1f) : new Color(1f, .45f, .25f);
-                luz.intensity = 1.8f;
-                luz.range = 5f;
-                luz.shadows = LightShadows.None;
-                luz.enabled = false;
-                luzesDoRefrao[i] = luz;
-            }
+#if UNITY_EDITOR
+            const string pasta = "Assets/HarborPrototype/ArteConvidados/";
+            modeloDio ??= UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(pasta + "DioBrando.fbx");
+            modeloManon ??= UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(pasta + "Manon.fbx");
+            modeloDaniela ??= UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(pasta + "Daniela.fbx");
+#endif
+            cenaDeRitmo = new CostaCenaConvidados(harbor, transform, PracaDoDesafio, CostaBanda.Locais[PalcoDoRefrao]);
         }
 
         private void IniciarDesafio(MissaoDeRitmo missao)
         {
             if (desafioDeRitmo.Ativo || !PodeIniciarDesafio)
                 return;
+            if (cenaDeRitmo == null || !cenaDeRitmo.Ativar(missao, player.transform, modeloDio, modeloManon, modeloDaniela))
+            {
+                ShowWorldNotice(L("Guest models unavailable for this preview.", "Modelos dos convidados indisponíveis nesta prévia."));
+                return;
+            }
             escalaAntesDoDesafio = Time.timeScale;
+            Transform camera = followCamera.transform;
+            cameraAntesDoDesafio = camera.position;
+            rotacaoAntesDoDesafio = camera.rotation;
+            fovAntesDoDesafio = followCamera.fieldOfView;
             SetCursor(false);
             Time.timeScale = 0f;
             quadroInicioDoDesafio = Time.frameCount;
             desafioDeRitmo.Iniciar(missao, missao == MissaoDeRitmo.Pose ? marcacaoPose : marcacaoRefrao,
                 Time.realtimeSinceStartupAsDouble);
-            if (missao == MissaoDeRitmo.Refrao)
-            {
-                Transform camera = followCamera.transform;
-                cameraAntesDoDesafio = camera.position;
-                rotacaoAntesDoDesafio = camera.rotation;
-                Vector3 palco = CostaBanda.Locais[PalcoDoRefrao];
-                Vector3 foco = palco + new Vector3(0f, 1.2f, 1.4f);
-                Vector3 vista = palco + new Vector3(-2.8f, 2.9f, -4.1f);
-                camera.SetPositionAndRotation(vista, Quaternion.LookRotation(foco - vista));
-            }
             hud?.HideMeters();
             haptics.Stop();
-            AtualizarLuzesDoRefrao();
+            cenaDeRitmo.Apresentar(desafioDeRitmo, followCamera, .10f, corte: true);
         }
 
         private void EncerrarDesafio(bool restaurarCursor = true)
@@ -92,26 +88,17 @@ namespace CostaLivre
             bool pose = desafioDeRitmo.Tipo == MissaoDeRitmo.Pose;
             desafioDeRitmo.Cancelar();
             quadroDeSaidaDoDesafio = Time.frameCount;
-            AtualizarLuzesDoRefrao();
+            cenaDeRitmo?.Desativar();
             if (pose)
                 playerBody?.Animate(HarborCharacter.Motion.Idle, snap: true);
-            else if (followCamera != null)
+            if (followCamera != null)
+            {
                 followCamera.transform.SetPositionAndRotation(cameraAntesDoDesafio, rotacaoAntesDoDesafio);
+                followCamera.fieldOfView = fovAntesDoDesafio;
+            }
             Time.timeScale = escalaAntesDoDesafio;
             if (restaurarCursor)
                 SetCursor(true);
-        }
-
-        private void AtualizarLuzesDoRefrao()
-        {
-            int acesas = 0;
-            if (desafioDeRitmo.Ativo && desafioDeRitmo.Tipo == MissaoDeRitmo.Refrao)
-                acesas = desafioDeRitmo.Etapa == CostaDesafioDeRitmo.Fase.Entrada ? TotalLuzesDoRefrao :
-                    Mathf.Min(TotalLuzesDoRefrao, desafioDeRitmo.Acertos * TotalLuzesDoRefrao /
-                        CostaDesafioDeRitmo.AcertosParaVencer);
-            for (int i = 0; i < luzesDoRefrao.Length; i++)
-                if (luzesDoRefrao[i] != null && luzesDoRefrao[i].enabled != (i < acesas))
-                    luzesDoRefrao[i].enabled = i < acesas;
         }
 
         private void AtualizarDesafio()
@@ -137,13 +124,17 @@ namespace CostaLivre
                 ResponderAoDesafio(1, agora);
             if (interagir)
                 ResponderAoDesafio(2, agora);
-            AtualizarLuzesDoRefrao();
+            cenaDeRitmo.Apresentar(desafioDeRitmo, followCamera, Mathf.Min(.1f, Time.unscaledDeltaTime));
         }
 
         private void ResponderAoDesafio(int comando, double agora)
         {
-            if (Time.frameCount == quadroInicioDoDesafio || !desafioDeRitmo.Responder(comando, agora) ||
-                desafioDeRitmo.Tipo != MissaoDeRitmo.Pose)
+            if (Time.frameCount == quadroInicioDoDesafio || !desafioDeRitmo.Responder(comando, agora))
+                return;
+            var estadoDaResposta = desafioDeRitmo.Estado(desafioDeRitmo.Pulso);
+            cenaDeRitmo.MostrarResposta(comando, estadoDaResposta == CostaDesafioDeRitmo.Julgamento.Acerto,
+                desafioDeRitmo.Decorrido);
+            if (desafioDeRitmo.Tipo != MissaoDeRitmo.Pose)
                 return;
             var movimento = comando switch
             {
@@ -163,10 +154,10 @@ namespace CostaLivre
             bool controle = gamepad || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             string instrucoes = fase switch
             {
-                CostaDesafioDeRitmo.Fase.Entrada => pose ? L("Get ready. Hold still.", "Prepare-se. Segure a pose.") :
-                    L("Get ready for the blackout.", "Prepare-se para o apagão."),
-                CostaDesafioDeRitmo.Fase.Demonstracao => pose ? L("Watch the three poses.", "Observe as três poses.") :
-                    L("Follow the visual claps and memorize the cues.", "Siga as palmas visuais e memorize as marcações."),
+                CostaDesafioDeRitmo.Fase.Entrada => pose ? L("Dio Brando challenges you to a duel of poses.", "Dio Brando desafia você para um duelo de poses.") :
+                    L("Manon and Daniela are ready for the chorus.", "Manon e Daniela estão prontas para o refrão."),
+                CostaDesafioDeRitmo.Fase.Demonstracao => pose ? L("Dio shows the next three poses.", "Dio mostra as próximas três poses.") :
+                    L("Manon claps. Daniela shows the sequence.", "Manon marca as palmas. Daniela mostra a sequência."),
                 CostaDesafioDeRitmo.Fase.Resposta => pose ? L("Strike one pose on each beat.", "Responda com uma pose por batida.") :
                     L("Repeat the sequence to bring back the lights.", "Repita a sequência para reacender as luzes."),
                 CostaDesafioDeRitmo.Fase.Pausa => L("Next sequence coming up.", "Próxima sequência a caminho."),
@@ -175,19 +166,19 @@ namespace CostaLivre
                     "Repita o desafio quando quiser.")
             };
 
-            DrawServiceFrame(NomeDoDesafio(desafio.Tipo), 247, SairDoPainelDoDesafio);
-            GUI.Label(new Rect(22, 53, 570, 24),
+            DrawServiceFrame(NomeDoDesafio(desafio.Tipo), 186, SairDoPainelDoDesafio, rodape: true);
+            GUI.Label(new Rect(22, 37, 570, 24),
                 L("Development preview · visual beat", "Prévia de desenvolvimento · batida visual"));
-            GUI.Label(new Rect(22, 82, 570, 28), instrucoes);
+            GUI.Label(new Rect(22, 59, 570, 24), instrucoes);
             const int total = CostaDesafioDeRitmo.Rodadas * CostaDesafioDeRitmo.Respostas;
-            GUI.Label(new Rect(22, 111, 570, 25), L(
+            GUI.Label(new Rect(22, 81, 570, 23), L(
                 $"Round {desafio.Rodada}/{CostaDesafioDeRitmo.Rodadas}  ·  {desafio.Segundos}s  ·  Hits {desafio.Acertos}/{total}",
                 $"Rodada {desafio.Rodada}/{CostaDesafioDeRitmo.Rodadas}  ·  {desafio.Segundos}s  ·  Acertos {desafio.Acertos}/{total}"));
             if (fase != CostaDesafioDeRitmo.Fase.Resultado)
             {
                 Color cor = GUI.color;
                 GUI.color = desafio.AndamentoDoPulso < .23f ? new Color(1f, .82f, .35f) : new Color(.28f, .75f, .67f);
-                GUI.DrawTexture(new Rect(22, 136, 552 * (1f - desafio.AndamentoDoPulso), 3), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(22, 106, 552 * (1f - desafio.AndamentoDoPulso), 3), Texture2D.whiteTexture);
                 GUI.color = cor;
             }
 
@@ -202,7 +193,7 @@ namespace CostaLivre
                 Color cor = GUI.color;
                 if (i == desafio.Pulso && (fase == CostaDesafioDeRitmo.Fase.Demonstracao || desafio.NaJanela))
                     GUI.color = new Color(1f, .82f, .35f);
-                GUI.Box(new Rect(22 + 188 * i, 144, 176, 34), texto + marca);
+                GUI.Box(new Rect(22 + 188 * i, 113, 176, 24), texto + marca);
                 GUI.color = cor;
 
                 string tecla = i switch
@@ -214,7 +205,7 @@ namespace CostaLivre
                 string botao = RotuloDoComando(i, pose);
                 if (!touchAtivo || controle)
                     botao += $" · {tecla}";
-                if (CostaUi.Button(new Rect(22 + 188 * i, 188, 176, 40), botao, serviceButton))
+                if (CostaUi.Button(new Rect(22 + 188 * i, 140, 176, 39), botao, serviceButton))
                     ResponderAoDesafio(i, Time.realtimeSinceStartupAsDouble);
             }
 

@@ -477,7 +477,7 @@ namespace CostaLivre
             MontarComercio();
             testemunhasDaOrla = CostaInvestigacao.Montar(harbor, transform);
             MontarPalcos();
-            MontarLuzesDoRefrao();
+            MontarCenaDosConvidados();
             MontarBoteco();
             naufragioSolo = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaNaufragioConcluido"), 0) == 1
                 ? CostaNaufragio.Etapa.Concluida : CostaNaufragio.Etapa.Pedido;

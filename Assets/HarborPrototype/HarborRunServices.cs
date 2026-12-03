@@ -12,12 +12,17 @@ namespace CostaLivre
         private GUIStyle serviceButton;
         private Matrix4x4 savedServiceMatrix;
 
-        private Rect DrawServiceFrame(string title, float frameHeight, Action fechar = null)
+        private Rect DrawServiceFrame(string title, float frameHeight, Action fechar = null, bool rodape = false)
         {
-            float scale = Mathf.Min(Screen.width / 650f,Screen.height / frameHeight,1.5f);
+            Rect visivel = rodape ? Screen.safeArea : new Rect(0f, 0f, Screen.width, Screen.height);
+            float alturaMaxima = rodape ? visivel.height * .48f : visivel.height;
+            float scale = Mathf.Min(visivel.width / 650f, alturaMaxima / frameHeight, 1.5f);
             savedServiceMatrix = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale,scale,1));
-            Rect frame = new((Screen.width/scale-616)*.5f,(Screen.height/scale-frameHeight)*.5f,616,frameHeight);
+            float cimavisivel = (Screen.height - visivel.yMax) / scale;
+            float alturaDisponivel = visivel.height / scale - frameHeight;
+            float y = cimavisivel + (rodape ? Mathf.Max(0f, alturaDisponivel - 8f) : alturaDisponivel * .5f);
+            Rect frame = new(visivel.xMin / scale + (visivel.width / scale - 616) * .5f, y, 616, frameHeight);
             Color old = GUI.color;
             GUI.color = new Color(.055f,.085f,.093f,.98f);
             GUI.DrawTexture(frame, Texture2D.whiteTexture);

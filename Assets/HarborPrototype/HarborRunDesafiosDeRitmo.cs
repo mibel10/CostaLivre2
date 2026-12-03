@@ -15,11 +15,17 @@ namespace CostaLivre
         internal static Vector3 PracaDoDesafio => new(12f, 0f, CostaCity.Districts[0].Center - 18f);
         private const int PalcoDoRefrao = 2;
         private readonly CostaDesafioDeRitmo desafioDeRitmo = new();
-        [SerializeField] private CostaDesafioDeRitmo.Marcacao marcacaoPose = new();
-        [SerializeField] private CostaDesafioDeRitmo.Marcacao marcacaoRefrao = new();
+        [SerializeField] private CostaDesafioDeRitmo.Marcacao marcacaoPose = new()
+            { intervalo = .5608f, rodadas = 12, pontoNaFaixa = 1.16f, ganhoDaFaixa = .90f };
+        [SerializeField] private CostaDesafioDeRitmo.Marcacao marcacaoRefrao = new()
+            { intervalo = 2f / 3f, pontoNaFaixa = 11.15f, ganhoDaFaixa = .16f };
         [SerializeField, HideInInspector] private GameObject modeloDio;
         [SerializeField, HideInInspector] private GameObject modeloManon;
         [SerializeField, HideInInspector] private GameObject modeloDaniela;
+        [SerializeField, HideInInspector] private AudioClip faixaPose, faixaRefrao;
+        private AudioSource somDoDesafio;
+        private bool desafioUsaRelogioDeAudio;
+        private float ganhoDoDesafio;
         private CostaCenaConvidados cenaDeRitmo;
         private float escalaAntesDoDesafio;
         private int quadroInicioDoDesafio;
@@ -53,6 +59,8 @@ namespace CostaLivre
             modeloDio ??= UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(pasta + "DioBrando.fbx");
             modeloManon ??= UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(pasta + "Manon.fbx");
             modeloDaniela ??= UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(pasta + "Daniela.fbx");
+            faixaPose ??= UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(pasta + "GoldenWind.mp3");
+            faixaRefrao ??= UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(pasta + "Gnarly.mp3");
 #endif
             cenaDeRitmo = new CostaCenaConvidados(harbor, transform, PracaDoDesafio, CostaBanda.Locais[PalcoDoRefrao]);
         }
@@ -74,8 +82,13 @@ namespace CostaLivre
             SetCursor(false);
             Time.timeScale = 0f;
             quadroInicioDoDesafio = Time.frameCount;
-            desafioDeRitmo.Iniciar(missao, missao == MissaoDeRitmo.Pose ? marcacaoPose : marcacaoRefrao,
-                Time.realtimeSinceStartupAsDouble);
+            bool pose = missao == MissaoDeRitmo.Pose;
+            var marcacao = pose ? marcacaoPose : marcacaoRefrao;
+            double dsp = AudioSettings.dspTime;
+            desafioDeRitmo.Iniciar(missao, marcacao, dsp);
+            desafioUsaRelogioDeAudio = ProgramarFaixaDoDesafio(pose ? faixaPose : faixaRefrao, marcacao, dsp);
+            if (!desafioUsaRelogioDeAudio)
+                desafioDeRitmo.Iniciar(missao, marcacao, Time.realtimeSinceStartupAsDouble);
             hud?.HideMeters();
             haptics.Stop();
             cenaDeRitmo.Apresentar(desafioDeRitmo, followCamera, .10f, corte: true);
@@ -87,6 +100,12 @@ namespace CostaLivre
                 return;
             bool pose = desafioDeRitmo.Tipo == MissaoDeRitmo.Pose;
             desafioDeRitmo.Cancelar();
+            somDoDesafio?.Stop();
+            if (desafioUsaRelogioDeAudio)
+            {
+                score?.SilenciarNoDesafio(false);
+                desafioUsaRelogioDeAudio = false;
+            }
             quadroDeSaidaDoDesafio = Time.frameCount;
             cenaDeRitmo?.Desativar();
             if (pose)
@@ -103,7 +122,7 @@ namespace CostaLivre
 
         private void AtualizarDesafio()
         {
-            double agora = Time.realtimeSinceStartupAsDouble;
+            double agora = RelogioDoDesafio();
             desafioDeRitmo.Atualizar(agora);
             CostaUi.Update(capturing: true, scope: 701);
             var controle = CostaUi.MenuPad;
@@ -124,7 +143,50 @@ namespace CostaLivre
                 ResponderAoDesafio(1, agora);
             if (interagir)
                 ResponderAoDesafio(2, agora);
+            if (desafioUsaRelogioDeAudio)
+                AtualizarGanhoDoDesafio();
             cenaDeRitmo.Apresentar(desafioDeRitmo, followCamera, Mathf.Min(.1f, Time.unscaledDeltaTime));
+        }
+
+        private double RelogioDoDesafio() =>
+            desafioUsaRelogioDeAudio ? AudioSettings.dspTime : Time.realtimeSinceStartupAsDouble;
+
+        private bool ProgramarFaixaDoDesafio(AudioClip faixa, CostaDesafioDeRitmo.Marcacao marcacao, double dsp)
+        {
+            if (faixa == null || faixa.loadState != AudioDataLoadState.Loaded || faixa.frequency <= 0 ||
+                marcacao == null || !float.IsFinite(marcacao.pontoNaFaixa))
+                return false;
+            double trecho = desafioDeRitmo.FimDasBatidas - desafioDeRitmo.PrimeiraBatida;
+            double ponto = System.Math.Max(0d, marcacao.pontoNaFaixa);
+            if (ponto + trecho >= faixa.samples / (double)faixa.frequency)
+                return false;
+            if (somDoDesafio == null)
+            {
+                somDoDesafio = gameObject.AddComponent<AudioSource>();
+                somDoDesafio.playOnAwake = false;
+                somDoDesafio.spatialBlend = 0f;
+                somDoDesafio.reverbZoneMix = 0f;
+                somDoDesafio.priority = 54;
+                CostaAudioMix.Roteiar(somDoDesafio, CostaAudioMix.Canal.Musica);
+            }
+            somDoDesafio.Stop();
+            somDoDesafio.clip = faixa;
+            somDoDesafio.loop = false;
+            somDoDesafio.timeSamples = (int)System.Math.Round(ponto * faixa.frequency);
+            somDoDesafio.volume = 0f;
+            ganhoDoDesafio = float.IsFinite(marcacao.ganhoDaFaixa) ? Mathf.Clamp01(marcacao.ganhoDaFaixa) : 0f;
+            somDoDesafio.PlayScheduled(dsp + desafioDeRitmo.PrimeiraBatida);
+            somDoDesafio.SetScheduledEndTime(dsp + desafioDeRitmo.FimDasBatidas);
+            score?.SilenciarNoDesafio(true);
+            return true;
+        }
+
+        private void AtualizarGanhoDoDesafio()
+        {
+            double agora = desafioDeRitmo.Decorrido;
+            float entrada = Mathf.Clamp01((float)((agora - desafioDeRitmo.PrimeiraBatida) / .05));
+            float saida = Mathf.Clamp01((float)((desafioDeRitmo.FimDasBatidas - agora) / .24));
+            somDoDesafio.volume = ganhoDoDesafio * CostaAudioMix.GanhoLocalDaMusica * Mathf.Min(entrada, saida);
         }
 
         private void ResponderAoDesafio(int comando, double agora)
@@ -167,13 +229,14 @@ namespace CostaLivre
             };
 
             DrawServiceFrame(NomeDoDesafio(desafio.Tipo), 186, SairDoPainelDoDesafio, rodape: true);
-            GUI.Label(new Rect(22, 37, 570, 24),
-                L("Development preview · visual beat", "Prévia de desenvolvimento · batida visual"));
+            GUI.Label(new Rect(22, 37, 570, 24), desafioUsaRelogioDeAudio
+                ? L("Development preview · music and visual cues", "Prévia de desenvolvimento · música e marcações visuais")
+                : L("Development preview · visual beat", "Prévia de desenvolvimento · batida visual"));
             GUI.Label(new Rect(22, 59, 570, 24), instrucoes);
-            const int total = CostaDesafioDeRitmo.Rodadas * CostaDesafioDeRitmo.Respostas;
+            int total = desafio.Rodadas * CostaDesafioDeRitmo.Respostas;
             GUI.Label(new Rect(22, 81, 570, 23), L(
-                $"Round {desafio.Rodada}/{CostaDesafioDeRitmo.Rodadas}  ·  {desafio.Segundos}s  ·  Hits {desafio.Acertos}/{total}",
-                $"Rodada {desafio.Rodada}/{CostaDesafioDeRitmo.Rodadas}  ·  {desafio.Segundos}s  ·  Acertos {desafio.Acertos}/{total}"));
+                $"Round {desafio.Rodada}/{desafio.Rodadas}  ·  {desafio.Segundos}s  ·  Hits {desafio.Acertos}/{total}",
+                $"Rodada {desafio.Rodada}/{desafio.Rodadas}  ·  {desafio.Segundos}s  ·  Acertos {desafio.Acertos}/{total}"));
             if (fase != CostaDesafioDeRitmo.Fase.Resultado)
             {
                 Color cor = GUI.color;
@@ -206,7 +269,7 @@ namespace CostaLivre
                 if (!touchAtivo || controle)
                     botao += $" · {tecla}";
                 if (CostaUi.Button(new Rect(22 + 188 * i, 140, 176, 39), botao, serviceButton))
-                    ResponderAoDesafio(i, Time.realtimeSinceStartupAsDouble);
+                    ResponderAoDesafio(i, RelogioDoDesafio());
             }
 
             EndServiceFrame();

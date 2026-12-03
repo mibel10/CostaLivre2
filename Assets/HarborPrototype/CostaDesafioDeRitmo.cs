@@ -14,26 +14,34 @@ namespace CostaLivre
         {
             [Tooltip("Segundos até a primeira batida, relativos ao início da missão.")]
             [Min(2f)] public float entrada = 4f;
-            [Tooltip("Segundos entre batidas. Substitua o valor de desenvolvimento ao definir o trecho.")]
-            [Range(.61f, .85f)] public float intervalo = CostaBanda.Intervalo;
+            [Tooltip("Segundos entre as marcações da missão.")]
+            [Range(.55f, .85f)] public float intervalo = CostaBanda.Intervalo;
             [Tooltip("Tolerância anterior e posterior à batida.")]
             [Min(.05f)] public float tolerancia = .23f;
+            [Range(10, 12)] public int rodadas = RodadasPadrao;
+            [Tooltip("Em segundos, ponto na gravação que toca junto da primeira batida.")]
+            [Min(0f)] public float pontoNaFaixa;
+            [Range(0f, 1f)] public float ganhoDaFaixa = .5f;
         }
 
         private static readonly int[] SequenciaPose = { 0, 2, 1, 1, 0, 2, 2, 1, 0 };
         private static readonly int[] SequenciaRefrao = { 0, 1, 0, 2, 1, 2, 0, 2, 1 };
-        internal const int Rodadas = 11, Respostas = 3, AcertosParaVencer = 22;
+        internal const int Respostas = 3;
+        private const int RodadasPadrao = 11, RodadasMaximas = 12;
         private const int BatidasPorRodada = 8;
         private const float AntesDaResposta = 3f;
         private const float TempoResultado = 5f;
-        private readonly Julgamento[] julgamentos = new Julgamento[Rodadas * Respostas];
+        private readonly Julgamento[] julgamentos = new Julgamento[RodadasMaximas * Respostas];
         private double inicio;
         private float entrada, intervalo, tolerancia;
         private int proximaPendente;
         private double Posicao => (Decorrido - entrada) / intervalo;
         private int RodadaAtual => Mathf.Clamp((int)Math.Floor(Posicao / BatidasPorRodada), 0, Rodadas - 1);
         private double BatidaNaRodada => Posicao - RodadaAtual * BatidasPorRodada;
-        private double FimDasBatidas => entrada + Rodadas * BatidasPorRodada * intervalo;
+        internal double FimDasBatidas => entrada + Rodadas * BatidasPorRodada * intervalo;
+        internal float PrimeiraBatida => entrada;
+        internal int Rodadas { get; private set; } = RodadasPadrao;
+        internal int AcertosParaVencer => Rodadas * 2;
         internal double Decorrido { get; private set; }
         internal bool Ativo { get; private set; }
         internal Missao Tipo { get; private set; }
@@ -62,7 +70,8 @@ namespace CostaLivre
             Tipo = missao;
             inicio = agora;
             entrada = Mathf.Clamp(marcacao?.entrada ?? 4f, 2f, 8f);
-            intervalo = Mathf.Clamp(marcacao?.intervalo ?? CostaBanda.Intervalo, .61f, .85f);
+            intervalo = Mathf.Clamp(marcacao?.intervalo ?? CostaBanda.Intervalo, .55f, .85f);
+            Rodadas = Mathf.Clamp(marcacao?.rodadas ?? RodadasPadrao, 10, RodadasMaximas);
             tolerancia = Mathf.Clamp(marcacao?.tolerancia ?? .23f, .05f, intervalo * .45f);
             Array.Clear(julgamentos, 0, julgamentos.Length);
             proximaPendente = Acertos = 0;
@@ -73,7 +82,7 @@ namespace CostaLivre
         internal void Atualizar(double agora)
         {
             Decorrido = Math.Max(Decorrido, agora - inicio);
-            while (proximaPendente < julgamentos.Length && Centro(proximaPendente) + tolerancia < Decorrido)
+            while (proximaPendente < Rodadas * Respostas && Centro(proximaPendente) + tolerancia < Decorrido)
             {
                 if (julgamentos[proximaPendente] == Julgamento.Pendente)
                     julgamentos[proximaPendente] = Julgamento.Erro;

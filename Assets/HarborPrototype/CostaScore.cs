@@ -10,6 +10,7 @@ namespace CostaLivre
         private readonly AudioSource[] voices = new AudioSource[Tracks.Length];
         private float combatUntil;
         private bool ready;
+        private bool desafioComTrilha;
         internal float CombatBlend { get; private set; }
 
         internal CostaScore(Transform root) => this.root = root;
@@ -63,6 +64,7 @@ namespace CostaLivre
                     source.spatialBlend = 0;
                     source.reverbZoneMix = 0;
                     source.volume = 0;
+                    source.mute = desafioComTrilha;
                     source.priority = 56;
                     double start = AudioSettings.dspTime + .18;
                     if (epoch == 0) epoch = start;
@@ -80,6 +82,16 @@ namespace CostaLivre
             combatUntil = Mathf.Max(combatUntil, Time.unscaledTime + duration);
 
         internal void Reset() => combatUntil = 0;
+
+        internal void SilenciarNoDesafio(bool silenciar)
+        {
+            if (desafioComTrilha == silenciar)
+                return;
+            desafioComTrilha = silenciar;
+            foreach (AudioSource voz in voices)
+                if (voz != null)
+                    voz.mute = silenciar;
+        }
 
         internal void Update(float volume, bool menu, int wanted, float danger, bool fight)
         {

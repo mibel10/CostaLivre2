@@ -170,7 +170,7 @@ namespace CostaLivre
                 daniela.Dancar(gesto, fracao, false, resposta, jogo.Venceu, resultado, dt);
                 AtualizarSinais(sinaisPalco, jogo);
                 PintarLuzes(fase == Fase.Entrada ? TotalLuzes :
-                    Mathf.Min(TotalLuzes, jogo.Acertos * TotalLuzes / AcertosParaVencer));
+                    Mathf.Min(TotalLuzes, jogo.Acertos * TotalLuzes / jogo.AcertosParaVencer));
             }
 
             Vector3 foco, vista;

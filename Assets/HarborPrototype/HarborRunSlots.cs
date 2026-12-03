@@ -98,15 +98,21 @@ namespace CostaLivre
                 (checkpoint.position - player.transform.position).sqrMagnitude > 100f)
                 return;
 
-            previaDoCheckpoint = checkpoint;
             proximaPreviaDoSlot = Time.unscaledTime + 180f;
-            StartCoroutine(CapturarPreviaDoSlot(CostaSlots.Atual));
+            StartCoroutine(CapturarPreviaDoSlot(CostaSlots.Atual, checkpoint));
         }
 
-        private IEnumerator CapturarPreviaDoSlot(int slot)
+        private IEnumerator CapturarPreviaDoSlot(int slot, CostaCheckpoint checkpoint)
         {
             yield return new WaitForEndOfFrame();
-            if (!IsSinglePlayer || inMenu || overlay != FieldOverlay.None || !Application.isFocused)
+            // A interação pode abrir a prévia de desenvolvimento depois de agendar a captura neste quadro.
+            if (desafioDeRitmo.Ativo || quadroDeSaidaDoDesafio == Time.frameCount)
+            {
+                proximaPreviaDoSlot = Time.unscaledTime + 2f;
+                yield break;
+            }
+            if (trocandoSlot || slot != CostaSlots.Atual || !IsSinglePlayer ||
+                inMenu || overlay != FieldOverlay.None || !Application.isFocused)
                 yield break;
 
             RenderTexture anterior = RenderTexture.active;
@@ -125,7 +131,10 @@ namespace CostaLivre
                 imagem.ReadPixels(new Rect(0, 0, largura, altura), 0, 0, false);
                 byte[] jpeg = imagem.EncodeToJPG(72);
                 if (jpeg != null && CostaSlots.ValidarPrevia(jpeg) != null)
+                {
+                    previaDoCheckpoint = checkpoint;
                     CostaSlots.GravarPrevia(slot, jpeg);
+                }
             }
             catch (System.Exception erro) when (erro is UnityException or System.ArgumentException)
             {

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace CostaLivre
 {
@@ -11,19 +10,24 @@ namespace CostaLivre
             internal Bounds Area;
             internal Light Key, Fill;
             internal float Intensity;
-            internal ReflectionProbe Probe;
-            internal float CapturedAt = -100f;
+            internal int Opens, Closes;
+            internal Color Day, Evening;
         }
 
-        private readonly List<Venue> venues = new(2);
+        private readonly List<Venue> venues = new(10);
+        private Venue lit;
+        private float exposure;
+        private float nextUpdate;
 
-        internal void Add(Transform parent, Bounds area, Color keyColor, Color fillColor, float intensity)
+        internal void Add(Transform parent, Bounds area, Color keyColor, Color fillColor, float intensity,
+            int opens = 0, int closes = 0)
         {
             var plate = new GameObject("Iluminação do interior");
             plate.transform.SetParent(parent, false);
             plate.transform.position = area.center;
             float ceiling = area.extents.y - .25f;
-            var venue = new Venue { Area = area, Intensity = intensity };
+            var venue = new Venue { Area = area, Intensity = intensity, Opens = opens, Closes = closes,
+                Day = Color.Lerp(keyColor, new Color(.88f, .95f, 1f), .32f), Evening = keyColor };
             venue.Key = Lamp(plate.transform, "Luz principal", new Vector3(-area.extents.x * .37f, ceiling, 0f), keyColor, area);
             venue.Fill = Lamp(plate.transform, "Luz de apoio", new Vector3(area.extents.x * .45f, ceiling, .4f), fillColor, area);
             venues.Add(venue);
@@ -33,52 +37,67 @@ namespace CostaLivre
         {
             var fixture = new GameObject(name);
             fixture.transform.SetParent(parent, false);
-            fixture.transform.localPosition = offset;
+            fixture.transform.SetLocalPositionAndRotation(offset, Quaternion.Euler(90f, 0f, 0f));
             var light = fixture.AddComponent<Light>();
-            light.type = LightType.Point;
-            light.range = Mathf.Min(14f, area.extents.x + area.extents.z * .5f);
+            light.type = LightType.Spot;
+            light.range = Mathf.Clamp(area.extents.z + 2f, 6f, 10f);
+            light.spotAngle = 156f;
+            light.innerSpotAngle = 128f;
+            light.shadows = LightShadows.None;
             light.color = color;
             light.enabled = false;
             return light;
         }
 
-        internal float Update(Vector3 camera, Vector3 player, int preset)
+        internal float Update(Vector3 camera, Vector3 player, int preset, float? hour)
         {
-            float exposure = 0f;
-            foreach (var venue in venues)
+            float now = Time.unscaledTime;
+            if (hour.HasValue && now < nextUpdate)
+                return exposure;
+            nextUpdate = now + .12f;
+            Venue nearest = null;
+            bool inside = false;
+            if (hour.HasValue)
             {
-                bool near = venue.Area.SqrDistance(camera) <= 26f * 26f;
-                bool inside = venue.Area.Contains(player);
-                bool reflections = near && preset >= 3 && !Application.isMobilePlatform;
-                venue.Key.enabled = near;
-                venue.Key.intensity = venue.Intensity * (preset <= 1 ? 1.2f : 1f);
-                venue.Key.shadows = inside && preset >= 3 ? LightShadows.Soft : LightShadows.None;
-                venue.Fill.enabled = near && preset >= 2;
-                venue.Fill.intensity = venue.Intensity * .55f;
-                if (reflections && venue.Probe == null)
+                float best = 24f * 24f;
+                foreach (Venue venue in venues)
                 {
-                    var capture = new GameObject("Reflexos do interior");
-                    capture.transform.SetParent(venue.Key.transform.parent, false);
-                    venue.Probe = capture.AddComponent<ReflectionProbe>();
-                    venue.Probe.size = venue.Area.size + Vector3.one;
-                    venue.Probe.boxProjection = true;
-                    venue.Probe.resolution = 64;
-                    venue.Probe.farClipPlane = 32f;
-                    venue.Probe.mode = ReflectionProbeMode.Realtime;
-                    venue.Probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
-                    venue.Probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
-                }
-                if (venue.Probe != null)
-                {
-                    venue.Probe.enabled = reflections;
-                    if (reflections && Time.unscaledTime >= venue.CapturedAt + 30f)
+                    if (venue.Area.Contains(player))
                     {
-                        venue.CapturedAt = Time.unscaledTime;
-                        venue.Probe.RenderProbe();
+                        nearest = venue;
+                        inside = true;
+                        break;
                     }
+                    float distance = venue.Area.SqrDistance(camera);
+                    if (distance >= best)
+                        continue;
+                    best = distance;
+                    nearest = venue;
                 }
-                if (inside)
-                    exposure = .22f;
+            }
+            if (lit != nearest)
+            {
+                if (lit != null)
+                {
+                    lit.Key.enabled = false;
+                    lit.Fill.enabled = false;
+                }
+                lit = nearest;
+            }
+
+            exposure = 0f;
+            if (lit != null)
+            {
+                float time = hour.Value;
+                float night = HarborDaylight.CityNight(time);
+                bool open = lit.Opens == lit.Closes || time >= lit.Opens && time < lit.Closes;
+                float intensity = lit.Intensity * (open ? Mathf.Lerp(.63f, 1f, night) : .27f);
+                lit.Key.enabled = true;
+                lit.Key.color = Color.Lerp(lit.Day, lit.Evening, night);
+                lit.Key.intensity = intensity;
+                lit.Fill.enabled = open && preset >= 2 && !Application.isMobilePlatform;
+                lit.Fill.intensity = intensity * Mathf.Lerp(.32f, .56f, night);
+                exposure = inside ? Mathf.Lerp(.13f, .22f, night) : 0f;
             }
             return exposure;
         }

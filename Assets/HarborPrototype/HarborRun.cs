@@ -1661,8 +1661,7 @@ namespace CostaLivre
             atmosphere.Apply(hour, weather, followCamera, menu.GraphicsPreset, harbor, menu.MobileParticleTier,
                 observador, car, cars, traffic?.VehiclesForAudio, !inMenu || pauseMenu);
             harbor.SetWaterDaylight(hour ?? HarborDaylight.StartHour, weather.Rain, menu.GraphicsPreset);
-            float exposure = city?.VenueLighting.Update(followCamera.transform.position,
-                player != null ? player.transform.position : followCamera.transform.position, menu.GraphicsPreset) ?? 0f;
+            float exposure = city?.VenueLighting.Update(followCamera.transform.position, observador, menu.GraphicsPreset, hour) ?? 0f;
             menu.AdaptarExposicao(inMenu ? 0f : exposure);
             float night = hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0;
             cityNight = night;

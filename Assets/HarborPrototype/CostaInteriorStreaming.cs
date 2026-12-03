@@ -52,6 +52,8 @@ namespace CostaLivre
             bool rethink = now >= nextNpc;
             if (rethink)
                 nextNpc = now + .28f;
+            bool luzEconomica = low || Application.isMobilePlatform;
+            float noite = rethink ? HarborDaylight.CityNight(hour) : 0f;
             for (int b = 0; b < buildings.Length; b++)
             {
                 var building = buildings[b];
@@ -65,8 +67,8 @@ namespace CostaLivre
                         && Mathf.Abs(viewer.y - building.Plan.Y(level)) < 2.2f;
                     if (rethink)
                     {
-                        for (int zone = 0; zone < room.Lights.Length; zone++)
-                            room.Lights[zone].enabled = active && (States[b].lights & (1 << (level*2+zone))) != 0;
+                        AtualizarLuzes(room, building.Plan, (States[b].lights >> (level * 2)) & 3,
+                            viewer, active, luzEconomica, hour, noite, level);
                         if (room.Screen != null)
                             room.Screen.enabled = (States[b].computers & (1 << level)) != 0;
                         if (active && building.Plan.IsOpen(hour) && level == RoutineFloor(building.Plan, hour))
@@ -85,6 +87,42 @@ namespace CostaLivre
             }
             if (rethink)
                 UpdateAmbience(viewer, running ? audioVolume : 0);
+        }
+
+        private static void AtualizarLuzes(RoomSet room, CostaInteriorPlan plan, int switches, Vector3 viewer,
+            bool active, bool economico, float hour, float noite, int level)
+        {
+            if (economico && Mathf.Abs(viewer.y - plan.Y(level) - .05f) > CostaInteriorPlan.Rise * .5f)
+                active = false;
+            if (active && economico && switches == 3)
+            {
+                float primeira = (room.Lights[0].transform.position - viewer).sqrMagnitude;
+                float segunda = (room.Lights[1].transform.position - viewer).sqrMagnitude;
+                switches = primeira <= segunda ? 1 : 2;
+            }
+
+            (Color cor, float dia, float escuro) = plan.Purpose switch
+            {
+                CostaInteriorPlan.Use.Hospital => (new Color(.82f, .94f, 1f), 3.45f, 4.35f),
+                CostaInteriorPlan.Use.Station => (new Color(.77f, .87f, 1f), 3.35f, 3.95f),
+                CostaInteriorPlan.Use.Office or CostaInteriorPlan.Use.Garage => (new Color(.78f, .91f, .94f), 3.75f, 4.35f),
+                CostaInteriorPlan.Use.Museum => (new Color(1f, .87f, .65f), 3.15f, 4.15f),
+                CostaInteriorPlan.Use.Hotel or CostaInteriorPlan.Use.Apartment => (new Color(1f, .77f, .53f), 2.2f, 3.75f),
+                CostaInteriorPlan.Use.Restaurant => (new Color(1f, .67f, .43f), 2.7f, 4.15f),
+                _ => (new Color(1f, .9f, .73f), 3.25f, 4.1f)
+            };
+            Color branca = Color.Lerp(new Color(.93f, .96f, 1f), cor, .4f);
+            Color noturna = Color.Lerp(cor, plan.Accent, .16f);
+            float intensidade = Mathf.Lerp(dia, escuro, noite) * (plan.IsOpen(hour) ? 1f : .31f);
+            for (int zone = 0; zone < room.Lights.Length; zone++)
+            {
+                Light lamp = room.Lights[zone];
+                lamp.enabled = active && (switches & (1 << zone)) != 0;
+                if (!lamp.enabled)
+                    continue;
+                lamp.color = Color.Lerp(branca, noturna, noite * (zone == 0 ? .7f : 1f));
+                lamp.intensity = intensidade * (economico || zone == 0 ? 1f : .72f);
+            }
         }
 
         private void Survey(Vector3 viewer, bool low, float now)
@@ -151,8 +189,6 @@ namespace CostaLivre
                 lamp.range = 8.5f;
                 lamp.spotAngle = 151;
                 lamp.innerSpotAngle = 120;
-                lamp.intensity = 3.95f;
-                lamp.color = p.Purpose == CostaInteriorPlan.Use.Hospital ? new(.86f,.96f,1f) : new(1f,.86f,.70f);
                 lamp.shadows = LightShadows.None;
                 lamp.enabled = false;
                 room.Lights[zone] = lamp;

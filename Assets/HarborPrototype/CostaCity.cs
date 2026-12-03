@@ -446,9 +446,10 @@ namespace CostaLivre
             switch (index)
             {
                 case 0:
-                    Venue("MERCADO DO CAIS", new Vector3(-69, 0, z + 9), 23, 16, 8, new Color(0.90f, 0.77f, 0.50f), district.Accent);
+                    Venue("MERCADO DO CAIS", new Vector3(-69, 0, z + 9), 23, 16, 8,
+                        new Color(0.90f, 0.77f, 0.50f), district.Accent, luzDoLobby: false);
                     var mercado = new Bounds(new Vector3(-69f, 1.65f, z + 15f), new Vector3(22f, 3.3f, 15.4f));
-                    VenueLighting.Add(root, mercado, new Color(1f, .79f, .54f), new Color(.48f, .77f, 1f), 4.2f);
+                    VenueLighting.Add(root, mercado, new Color(1f, .79f, .54f), new Color(.48f, .77f, 1f), 4.2f, 6, 22);
                     for (int fixture = -1; fixture <= 1; fixture++)
                     {
                         Vector3 pos = mercado.center + new Vector3(fixture * 5f, 1.54f, 0f);
@@ -615,7 +616,7 @@ namespace CostaLivre
                 art.Box("Tire stack", c + new Vector3(-7.0f, 0.25f + t * 0.38f, 2.4f), new Vector3(0.85f, 0.36f, 0.85f),
                     new Color(0.14f, 0.15f, 0.17f), true);
             var oficina = new Bounds(c + new Vector3(-2.5f, 2.2f, 0f), new Vector3(11.3f, 4.4f, 8.5f));
-            VenueLighting.Add(root, oficina, new Color(.69f, .86f, 1f), new Color(1f, .71f, .45f), 5.2f);
+            VenueLighting.Add(root, oficina, new Color(.69f, .86f, 1f), new Color(1f, .71f, .45f), 5.2f, 7, 23);
             for (int lado = -1; lado <= 1; lado += 2)
             {
                 art.NeonTrim(c + new Vector3(-2.5f, 4.4f, lado * 2.7f), new Vector3(6f, .08f, .15f),
@@ -644,7 +645,8 @@ namespace CostaLivre
             art.BatchDecoration(position, size, new Color(0.90f, 0.85f, 0.72f));
         }
 
-        private void Venue(string name, Vector3 entry, float width, float depth, float height, Color color, Color trim, Floor floor = Floor.Stone)
+        private void Venue(string name, Vector3 entry, float width, float depth, float height, Color color, Color trim,
+            Floor floor = Floor.Stone, bool luzDoLobby = true)
         {
             CostaInteriorPlan plan = CostaInteriorPlan.Find(entry);
             if (plan != null)
@@ -734,17 +736,11 @@ namespace CostaLivre
                 art.Sign($"{plan.Opens:00}:00 – {plan.Closes:00}:00",
                     new(entry.x + opening/2 + .4f,1.57f,front-.29f),.085f,LinenSign);
 
-            if (plan == null)
+            if (plan == null && luzDoLobby)
             {
-                GameObject fixture = new GameObject("Lobby lighting");
-                fixture.transform.SetParent(root, false);
-                fixture.transform.position = center + Vector3.up * 2.91f;
-                Light lamp = fixture.AddComponent<Light>();
-                lamp.type = LightType.Point;
-                lamp.range = Mathf.Max(7f, depth * 0.75f);
-                lamp.intensity = 2.4f;
-                lamp.color = new Color(1f, 0.87f, 0.72f);
-                lamp.shadows = LightShadows.None;
+                var lobby = new Bounds(center + Vector3.up * 1.65f, new Vector3(width - .42f, 3.3f, depth));
+                Color quente = new(1f, .86f, .72f);
+                VenueLighting.Add(root, lobby, Color.Lerp(quente, color, .26f), Color.Lerp(quente, trim, .56f), 3f);
             }
 
             if (height > 8f && (plan == null || !plan.Vertical))

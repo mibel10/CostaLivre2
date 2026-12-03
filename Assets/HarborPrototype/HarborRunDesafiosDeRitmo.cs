@@ -7,6 +7,11 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private static bool PreviaDeRitmoDisponivel => true;
+#else
+        private static bool PreviaDeRitmoDisponivel => false;
+#endif
         internal static Vector3 PracaDoDesafio => new(12f, 0f, CostaCity.Districts[0].Center - 18f);
         private const int PalcoDoRefrao = 2;
         private const int TotalLuzesDoRefrao = 6;
@@ -20,7 +25,7 @@ namespace CostaLivre
         private Vector3 cameraAntesDoDesafio;
         private Quaternion rotacaoAntesDoDesafio;
 
-        private bool PodeIniciarDesafio => worldReady && enteredRun && !inMenu && !pausedForFocus &&
+        private bool PodeIniciarDesafio => PreviaDeRitmoDisponivel && worldReady && enteredRun && !inMenu && !pausedForFocus &&
             Application.isFocused && !session.Online && !session.Hosting && !session.Connecting &&
             !session.Migrating && secondPlayer == null && car == null && !EstouNaLancha && !Mergulhando &&
             !vehicleMotion.Active && !ParkourActive && !Sliding && !FreteAtivo &&
@@ -38,6 +43,8 @@ namespace CostaLivre
 
         private void MontarLuzesDoRefrao()
         {
+            if (!PreviaDeRitmoDisponivel)
+                return;
             Vector3 palco = CostaBanda.Locais[PalcoDoRefrao];
             for (int i = 0; i < luzesDoRefrao.Length; i++)
             {

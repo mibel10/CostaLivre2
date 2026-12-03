@@ -335,7 +335,7 @@ namespace CostaLivre
             loadingScreen = new HarborLoadingScreen();
             score = new CostaScore(transform);
             StartCoroutine(score.Load());
-            closeOverlay = CloseOverlay;
+            closeOverlay = VoltarPainel;
             deploy = () => WithWorld(StartRun);
             resume = ResumeRun;
             continueTitle = ContinueFromTitle;
@@ -1825,6 +1825,8 @@ namespace CostaLivre
                 }
                 else if (menuBack || jobsBoard.WasPressedThisFrame())
                 {
+                    if (menu.VoltarEditorTouch())
+                        return;
                     if (!menu.DeployPage)
                         menu.ShowDeploy();
                     else if (CanResume())
@@ -1843,7 +1845,7 @@ namespace CostaLivre
                 // O direcional navega pelo painel. O controle fecha com B.
                 if (menuBack || overlay == FieldOverlay.Map && PainelAtalhoSemControle(mapKey, TouchControl.Map) ||
                     overlay == FieldOverlay.Bag && PainelAtalhoSemControle(bagKey, TouchControl.Bag))
-                    CloseOverlay();
+                    VoltarPainel();
                 return;
             }
 
@@ -2496,9 +2498,24 @@ namespace CostaLivre
             return moved && defer;
         }
 
+        private readonly Stack<FieldOverlay> paineisAnteriores = new();
+
+        private void VoltarPainel()
+        {
+            if (paineisAnteriores.TryPop(out FieldOverlay anterior))
+            {
+                FecharPainelAtual();
+                overlay = anterior;
+                return;
+            }
+            CloseOverlay();
+        }
+
         private void OpenOverlay(FieldOverlay screen)
         {
             effects.Play(Cue.PanelOpen, 0.32f);
+            if (overlay != FieldOverlay.None && overlay != screen)
+                paineisAnteriores.Push(overlay);
             overlay = screen;
             hud?.HideMeters();
             if (screen == FieldOverlay.Map)
@@ -2511,6 +2528,15 @@ namespace CostaLivre
 
         private void CloseOverlay()
         {
+            paineisAnteriores.Clear();
+            FecharPainelAtual();
+            overlay = FieldOverlay.None;
+            Time.timeScale = 1;
+            SetCursor(true);
+        }
+
+        private void FecharPainelAtual()
+        {
             if (overlay == FieldOverlay.JogosBairro && session?.Online == true)
                 session.Request("bairro_sair");
             if (overlay is FieldOverlay.Workshop or FieldOverlay.Dealership or FieldOverlay.Garage) ReleaseWorkshop();
@@ -2518,9 +2544,6 @@ namespace CostaLivre
             if (overlay != FieldOverlay.None)
                 effects.Play(Cue.PanelClose, 0.27f);
             bagPanel?.Hide();
-            overlay = FieldOverlay.None;
-            Time.timeScale = 1;
-            SetCursor(true);
         }
 
         private bool PainelAtalhoSemControle(InputAction action, TouchControl control) =>

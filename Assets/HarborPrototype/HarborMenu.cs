@@ -72,6 +72,14 @@ namespace CostaLivre
         private float pageChanged = -2f;
         private SettingsPage settings;
         private bool editTouch;
+
+        internal bool VoltarEditorTouch()
+        {
+            if (!editTouch)
+                return false;
+            editTouch = false;
+            return true;
+        }
         private readonly HarborGraphics graphics;
         private int frameCap = PlayerPrefs.GetInt("CostaFrameCap", 60);
         private bool vsync = PlayerPrefs.GetInt("CostaVSync", 0) != 0;

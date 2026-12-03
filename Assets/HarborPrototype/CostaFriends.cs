@@ -41,6 +41,7 @@ namespace CostaLivre
             internal string Id;
             internal string Name;
             internal string Availability;
+            internal bool Online;
         }
 
         internal sealed class RoomInvite
@@ -60,7 +61,8 @@ namespace CostaLivre
         private static bool initializeAttempted;
 
         internal static string Status { get; private set; } = "";
-        internal static bool Ready => service != null;
+        internal static bool Ready => service != null && !string.IsNullOrEmpty(PlayerId);
+        internal static bool Loading => initializeTask is { IsCompleted: false };
         internal static bool Busy => busy;
         internal static string PlayerName => CostaMpsRooms.PlayerDisplayName;
         internal static int IncomingRequestCount => service?.IncomingFriendRequests?.Count ?? 0;
@@ -144,7 +146,7 @@ namespace CostaLivre
             friends.Clear();
             requests.Clear();
             outgoing.Clear();
-            if (service == null)
+            if (!Ready)
                 return;
 
             CopyPeople(service.Friends, friends);
@@ -154,7 +156,7 @@ namespace CostaLivre
 
         private static void CopyPeople(IReadOnlyList<Relationship> relationships, List<Person> output)
         {
-            for (int i = 0; i < relationships.Count; i++)
+            for (int i = 0; i < (relationships?.Count ?? 0); i++)
             {
                 Relationship relationship = relationships[i];
                 Member member = relationship?.Member;
@@ -162,7 +164,11 @@ namespace CostaLivre
                     continue;
                 string displayName = ResolveMemberName(member);
                 string availability = FormatPresence(member.Presence);
-                output.Add(new Person { Id = member.Id, Name = displayName, Availability = availability });
+                output.Add(new Person
+                {
+                    Id = member.Id, Name = displayName, Availability = availability,
+                    Online = member.Presence?.Availability is Availability.Online or Availability.Busy
+                });
             }
         }
 

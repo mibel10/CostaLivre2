@@ -1,0 +1,233 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace CostaLivre
+{
+    internal sealed class CostaSalaVitrine
+    {
+        internal const int PorPagina = 3;
+        private const int Largura = 432;
+        private const int Altura = 192;
+        private const int Layer = CostaItemPreview.Layer;
+
+        private sealed class Modelo
+        {
+            internal HarborCharacter corpo;
+            internal CostaLook roupa;
+            internal (int id, int outfit, bool police, long fashion) visual;
+        }
+
+        private readonly HarborBlockout arte;
+        private readonly Transform dono;
+        private readonly Modelo[] modelos = new Modelo[PorPagina];
+        private readonly List<Transform> hierarquia = new(128);
+        private readonly List<CostaSession.RosterEntry> pessoas = new(CostaSession.MaxPlayers);
+        private readonly CostaSession.RosterEntry[] exibidos = new CostaSession.RosterEntry[PorPagina];
+        private readonly bool[] visuais = new bool[PorPagina];
+        private Transform palco;
+        private Camera camera;
+        private RenderTexture superficie;
+        private float proximoQuadro;
+        private int paginaExibida = -1;
+
+        internal CostaSalaVitrine(HarborBlockout arte, Transform dono)
+        {
+            this.arte = arte;
+            this.dono = dono;
+        }
+
+        internal bool Suportada { get; } =
+            SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null &&
+            SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGB32);
+
+        internal Texture Quadro => superficie != null && superficie.IsCreated() ? superficie : null;
+        internal int Pagina => paginaExibida;
+        internal int Paginas { get; private set; } = 1;
+        internal int Total { get; private set; }
+        internal bool TemAlgumVisual { get; private set; }
+        internal CostaSession.RosterEntry Pessoa(int i) => exibidos[i];
+        internal bool TemVisual(int i) => visuais[i];
+
+        internal void Ocultar()
+        {
+            if (palco != null && palco.gameObject.activeSelf)
+                palco.gameObject.SetActive(false);
+            paginaExibida = -1;
+        }
+
+        internal void Atualizar(CostaSession sessao, int pagina)
+        {
+            if (camera != null)
+                camera.enabled = false;
+            float agora = Time.unscaledTime;
+            if (paginaExibida == pagina && agora < proximoQuadro)
+                return;
+
+            proximoQuadro = agora + .125f;
+            pessoas.Clear();
+            foreach (var entrada in sessao.SquadRoster)
+                Inserir(pessoas, entrada);
+            Total = pessoas.Count;
+            Paginas = Mathf.Max(1, (Total + PorPagina - 1) / PorPagina);
+            paginaExibida = Mathf.Clamp(pagina, 0, Paginas - 1);
+
+            bool criarModelo = true;
+            TemAlgumVisual = false;
+            for (int i = 0; i < PorPagina; i++)
+            {
+                int indice = paginaExibida * PorPagina + i;
+                var pessoa = indice < pessoas.Count ? pessoas[indice] : null;
+                exibidos[i] = pessoa;
+                visuais[i] = BuscarVisual(pessoa, sessao.Players, out var visual);
+                TemAlgumVisual |= visuais[i];
+                if (visuais[i] && Suportada && (modelos[i] != null || criarModelo))
+                {
+                    if (modelos[i] == null)
+                        criarModelo = false;
+                    Posicionar(i, visual);
+                }
+                else if (modelos[i] != null)
+                    modelos[i].corpo.Root.gameObject.SetActive(false);
+            }
+            if (camera != null && Suportada && Total > 0)
+            {
+                if (!superficie.IsCreated())
+                    superficie.Create();
+                camera.enabled = superficie.IsCreated();
+            }
+        }
+
+        private static void Inserir(List<CostaSession.RosterEntry> pessoas, CostaSession.RosterEntry pessoa)
+        {
+            if (pessoa == null || pessoa.id <= 0)
+                return;
+            int i = 0;
+            while (i < pessoas.Count && pessoas[i].id < pessoa.id)
+                i++;
+            if (i == pessoas.Count || pessoas[i].id != pessoa.id)
+                pessoas.Insert(i, pessoa);
+        }
+
+        private static bool BuscarVisual(CostaSession.RosterEntry pessoa, CostaSession.Avatar[] proximos,
+            out (int id, int outfit, bool police, long fashion) visual)
+        {
+            visual = default;
+            if (pessoa == null)
+                return false;
+            if (pessoa.visualRecebido && pessoa.outfit is >= 0 and <= 242 && CostaFashion.Valid(pessoa.fashion))
+            {
+                visual = (pessoa.id, pessoa.outfit, pessoa.police, pessoa.fashion);
+                return true;
+            }
+            // Versões anteriores do anfitrião só mandam roupas no recorte de avatares próximos.
+            foreach (var avatar in proximos)
+                if (avatar != null && avatar.id == pessoa.id && avatar.outfit is >= 0 and <= 242 && CostaFashion.Valid(avatar.fashion))
+                {
+                    visual = (avatar.id, avatar.outfit, avatar.police, avatar.fashion);
+                    return true;
+                }
+            return false;
+        }
+
+        private void Posicionar(int lugar, (int id, int outfit, bool police, long fashion) visual)
+        {
+            if (palco == null)
+                CriarPalco();
+            if (!palco.gameObject.activeSelf)
+                palco.gameObject.SetActive(true);
+            Modelo modelo = modelos[lugar];
+            if (modelo == null)
+            {
+                HarborCharacter corpo = arte.Person("Participante da sala", palco,
+                    palco.TransformPoint(new Vector3((lugar - 1) * 1.78f, 0, 0)), new Color(.95f, .93f, .88f));
+                modelo = modelos[lugar] = new Modelo { corpo = corpo, roupa = new CostaLook(arte, corpo) };
+                corpo.Root.localRotation = Quaternion.Euler(0, 180f, 0);
+            }
+            modelo.corpo.Root.gameObject.SetActive(true);
+            if (modelo.visual != visual)
+            {
+                modelo.visual = visual;
+                modelo.roupa.DefinirPerfil(visual.id - 1);
+                modelo.roupa.Apply(visual.outfit, visual.police, visual.fashion);
+                modelo.corpo.Root.GetComponentsInChildren(true, hierarquia);
+                foreach (Transform parte in hierarquia)
+                    parte.gameObject.layer = Layer;
+                hierarquia.Clear();
+            }
+            modelo.corpo.Animate(HarborCharacter.Motion.Idle);
+        }
+
+        private void CriarPalco()
+        {
+            palco = new GameObject("Vitrine da sala").transform;
+            palco.SetParent(dono, false);
+            palco.position = new Vector3(0, -4700, 0);
+            Peca("Piso da orla", new(0, -.08f, .35f), new(7, .15f, 4.3f), new(.12f, .18f, .22f));
+            Peca("Fachada da orla", new(0, 1.5f, 1.35f), new(7, 3.2f, .2f), new(.16f, .23f, .30f));
+            for (int i = -1; i <= 1; i++)
+            {
+                float x = i * 1.78f;
+                Peca("Painel da fachada", new(x, 1.4f, 1.2f), new(1.61f, 2.80f, .14f), new(.23f, .35f, .40f));
+                Peca("Friso da fachada", new(x, 2.32f, 1.1f), new(1.44f, .055f, .06f),
+                    i == 0 ? new(.90f, .61f, .34f) : new(.30f, .65f, .64f));
+            }
+
+            superficie = new RenderTexture(Largura, Altura, 16, RenderTextureFormat.ARGB32)
+                { name = "Imagem da sala", antiAliasing = 1 };
+            superficie.Create();
+            camera = new GameObject("Câmera da sala").AddComponent<Camera>();
+            camera.enabled = false;
+            camera.transform.SetParent(palco, false);
+            camera.transform.localPosition = new Vector3(0, 1.06f, -5.1f);
+            camera.cullingMask = CostaItemPreview.Mask;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new(.055f, .08f, .12f);
+            camera.orthographic = true;
+            camera.orthographicSize = 1.19f;
+            camera.farClipPlane = 9f;
+            camera.allowHDR = camera.allowMSAA = camera.useOcclusionCulling = false;
+            camera.targetTexture = superficie;
+            var dados = camera.GetUniversalAdditionalCameraData();
+            dados.renderPostProcessing = dados.renderShadows = false;
+            dados.volumeLayerMask = 0;
+            Luz(new(-2.1f, 2.7f, -2.5f), new(1f, .82f, .67f), 4.6f);
+            Luz(new(2.0f, 2.1f, -.75f), new(.60f, .85f, 1f), 3.3f);
+        }
+
+        private void Peca(string nome, Vector3 posicao, Vector3 escala, Color cor) =>
+            arte.Part(palco, PrimitiveType.Cube, nome, posicao, escala, cor).layer = Layer;
+
+        private void Luz(Vector3 posicao, Color cor, float intensidade)
+        {
+            Light luz = new GameObject("Luz da vitrine").AddComponent<Light>();
+            luz.transform.SetParent(palco, false);
+            luz.transform.localPosition = posicao;
+            luz.type = LightType.Point;
+            luz.range = 7f;
+            luz.intensity = intensidade;
+            luz.color = cor;
+            luz.shadows = LightShadows.None;
+            luz.cullingMask = CostaItemPreview.Mask;
+        }
+
+        internal void Liberar()
+        {
+            foreach (Modelo modelo in modelos)
+                modelo?.corpo.Release();
+            if (camera != null)
+            {
+                camera.enabled = false;
+                camera.targetTexture = null;
+            }
+            if (palco != null)
+                Object.Destroy(palco.gameObject);
+            if (superficie != null)
+            {
+                superficie.Release();
+                Object.Destroy(superficie);
+            }
+        }
+    }
+}

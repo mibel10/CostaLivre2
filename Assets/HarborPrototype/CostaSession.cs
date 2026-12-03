@@ -985,11 +985,7 @@ namespace CostaLivre
                     sessionHostId = frame.hostId;
                 Players = frame.players;
                 ReceiveVehicleSlice(frame);
-                if (frame.pong == nextPingSequence && pingSent > 0)
-                {
-                    NetworkRoundTrip = (now-pingSent)*1000f;
-                    pingSent = 0;
-                }
+                latencia.Receber(frame.pong, now);
                 Sites = frame.sites;
                 Alarms = frame.alarms;
                 PoliceDispatch = frame.dispatch?.active == true ? frame.dispatch : null;
@@ -1122,12 +1118,8 @@ namespace CostaLivre
                 cityEventTarget = presentation.cityEvent;
             }
 
-            if (Online && now >= nextPing)
-            {
-                nextPing=now+2;
-                pingSent=now;
-                Request("ping",++nextPingSequence);
-            }
+            if (Online && !Hosting && latencia.Preparar(now, out int sonda))
+                Request("ping", sonda);
 
             if (Online && Football == null && localPose != null && now >= nextPose)
             {

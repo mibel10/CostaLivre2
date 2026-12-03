@@ -78,11 +78,12 @@ namespace CostaLivre
         private bool listening;
         private bool refreshingMps;
         private volatile bool refreshingInternet;
-        private float nextInternetPoll;
+        private float nextInternetPoll, proximaTentativaLan;
         private float nextMpsPoll;
         private string lastInternetStatus = "";
 
         internal bool RefreshingInternet => refreshingInternet;
+        internal bool ProcurandoLan => listening;
         internal string InternetStatus
         {
             get { lock (gate) return lastInternetStatus; }
@@ -119,8 +120,9 @@ namespace CostaLivre
 
         internal void EnsureListening()
         {
-            if (listening)
+            if (listening || Time.unscaledTime < proximaTentativaLan)
                 return;
+            proximaTentativaLan = Time.unscaledTime + 4f;
             try
             {
                 cancel?.Dispose();
@@ -132,7 +134,8 @@ namespace CostaLivre
                 listening = true;
                 _ = ReceiveLanLoop(cancel.Token);
             }
-            catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
+            catch (Exception ex) when (ex is SocketException or ObjectDisposedException or
+                PlatformNotSupportedException or UnauthorizedAccessException)
             {
                 listener?.Dispose();
                 listener = null;
@@ -172,6 +175,9 @@ namespace CostaLivre
         }
 
         private static readonly Comparison<RoomEntry> RoomOrder = CompareRooms;
+
+        private static int Ocupacao(int pessoas, int vagas) =>
+            vagas > 0 && pessoas >= 0 && pessoas <= vagas ? pessoas : -1;
 
         private static int CompareRooms(RoomEntry a, RoomEntry b)
         {
@@ -253,9 +259,9 @@ namespace CostaLivre
                         {
                             Key = key,
                             Name = string.IsNullOrWhiteSpace(beacon.name) ? "Santa Luz" : beacon.name,
-                            HostName = string.IsNullOrWhiteSpace(beacon.host) ? "Jogador" : beacon.host,
-                            Players = Mathf.Max(1, beacon.players),
-                            MaxPlayers = Mathf.Max(2, beacon.maxPlayers),
+                            HostName = string.IsNullOrWhiteSpace(beacon.host) ? null : beacon.host,
+                            Players = Ocupacao(beacon.players, beacon.maxPlayers),
+                            MaxPlayers = beacon.maxPlayers,
                             IsLan = true,
                             Locked = beacon.locked,
                             Address = ip,
@@ -299,9 +305,9 @@ namespace CostaLivre
                         {
                             Key = "net:" + dto.code,
                             Name = string.IsNullOrWhiteSpace(name) ? "Santa Luz" : name,
-                            HostName = string.IsNullOrWhiteSpace(dto.host) ? "Jogador" : dto.host,
-                            Players = Mathf.Max(1, dto.players),
-                            MaxPlayers = Mathf.Max(2, dto.maxPlayers),
+                            HostName = string.IsNullOrWhiteSpace(dto.host) ? null : dto.host,
+                            Players = Ocupacao(dto.players, dto.maxPlayers),
+                            MaxPlayers = dto.maxPlayers,
                             IsLan = false,
                             Locked = dto.locked || markedLocked,
                             Address = dto.code,
@@ -367,9 +373,9 @@ namespace CostaLivre
                     {
                         Key = "mps:" + session.Id,
                         Name = string.IsNullOrWhiteSpace(session.Name) ? "Santa Luz" : session.Name,
-                        HostName = "Jogador",
-                        Players = Mathf.Clamp(session.MaxPlayers - session.AvailableSlots, 1, session.MaxPlayers),
-                        MaxPlayers = Mathf.Max(2, session.MaxPlayers),
+                        Players = session.AvailableSlots >= 0 && session.AvailableSlots <= session.MaxPlayers
+                            ? Ocupacao(session.MaxPlayers - session.AvailableSlots, session.MaxPlayers) : -1,
+                        MaxPlayers = session.MaxPlayers,
                         IsLan = false,
                         Locked = locked,
                         Address = session.Id,

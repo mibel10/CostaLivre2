@@ -15,6 +15,10 @@ namespace CostaLivre
             public int squad;
             public Vector3 position;
             public bool playing;
+            public bool visualRecebido;
+            public int outfit;
+            public bool police;
+            public long fashion;
         }
 
         private readonly List<RosterEntry> roster = new(MaxPlayers);
@@ -31,6 +35,10 @@ namespace CostaLivre
                     peer.Roster.squad = peer.Pose.squad;
                     peer.Roster.position = peer.Pose.pos;
                     peer.Roster.playing = peer.Pose.playing;
+                    peer.Roster.visualRecebido = true;
+                    peer.Roster.outfit = peer.Pose.outfit;
+                    peer.Roster.police = peer.Pose.police;
+                    peer.Roster.fashion = peer.Pose.fashion;
                     roster.Add(peer.Roster);
                 }
             Copy(roster,ref world.roster);
@@ -48,10 +56,9 @@ namespace CostaLivre
         private float nextTrafficReport;
         internal int NetworkEntities { get; private set; }
         internal int NetworkBytesPerSecond { get; private set; }
-        internal float NetworkRoundTrip { get; private set; }
-        private int nextPingSequence;
-        private float nextPing;
-        private float pingSent;
+        private readonly CostaLatenciaSala latencia = new();
+        internal float? NetworkRoundTrip => Online && !Hosting ? latencia.Amostra(Time.realtimeSinceStartup) : null;
+        internal int IdAnfitriao => Online ? sessionHostId : 0;
 
         private static void Copy<T>(List<T> source, ref T[] destination)
         {
@@ -156,9 +163,8 @@ namespace CostaLivre
         {
             vehicleCache=null; carPresent=null;
             bankRoster=Array.Empty<RosterEntry>();
-            nextPingSequence=0; nextPing=0; pingSent=0;
+            latencia.Limpar();
             networkHumans=networkPolice=NetworkEntities=NetworkBytesPerSecond=0;
-            NetworkRoundTrip=0;
             lastTrafficSample=nextTrafficReport=0;
             trafficBytes=0;
         }

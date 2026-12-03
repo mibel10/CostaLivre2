@@ -7,7 +7,7 @@ using PlayerPrefs = CostaLivre.CostaPreferencias;
 
 namespace CostaLivre
 {
-    internal sealed class CostaOnlinePanel
+    internal sealed partial class CostaOnlinePanel
     {
         private enum LobbyTab { Matches, Create, Manual, Friends }
         private enum FriendsTab { Friends, Requests, Invites }
@@ -26,6 +26,9 @@ namespace CostaLivre
         private string friendId = "";
         private int friendsListPage;
         private readonly List<CostaFriends.Person> socialFriends = new();
+        private readonly List<CostaFriends.Person> amigosOnline = new();
+        private bool soAmigosOnline, amigosEmPortugues;
+        private float proximaLeituraAmigos;
         private readonly List<CostaFriends.Person> incomingFriendRequests = new();
         private readonly List<CostaFriends.Person> outgoingFriendRequests = new();
         private readonly List<CostaFriends.RoomInvite> receivedRoomInvites = new();
@@ -69,11 +72,6 @@ namespace CostaLivre
         private int lobbyStatusHumanCount = -1;
         private bool lobbyStatusPortuguese;
         private string lobbyStatusText;
-        private int lobbyRttKey = int.MinValue;
-        private int lobbyRttKibKey = int.MinValue;
-        private int lobbyRttEntities = int.MinValue;
-        private bool lobbyRttPortuguese;
-        private string lobbyRttText;
         private TouchScreenKeyboard keyboard;
         private int editing;
         private string controllerText;
@@ -96,7 +94,11 @@ namespace CostaLivre
 
         internal void AttachSession(CostaSession readySession) => session = readySession;
         internal void AttachVivox(CostaVivoxVoice voice) => vivox = voice;
-        internal void Release() => browser.Dispose();
+        internal void Release()
+        {
+            vitrine?.Liberar();
+            browser.Dispose();
+        }
 
         private bool showSquad;
         private int squadPage;
@@ -175,7 +177,10 @@ namespace CostaLivre
             float panelHeight = Mathf.Min(height - y - 16, 412);
             Fill(new Rect(x - 9, y, 424, panelHeight), Board);
             Fill(new Rect(x - 9, y, 424, 3), Turquoise);
-            Label(new Rect(x + 8, y + 4, 395, 42), "Multiplayer", title, Text);
+            if (session?.Online == true)
+                Label(new Rect(x + 8, y + 4, 139, 42), L("Room", "Sala"), title, Text);
+            else
+                Label(new Rect(x + 8, y + 4, 395, 42), "Multiplayer", title, Text);
             if (NativeKeyboardOpen)
                 return;
             float row = y + 50;
@@ -280,7 +285,10 @@ namespace CostaLivre
                     joiningListedRoom = null;
                     session.Dispose();
                 }
-                string feedback = inputError.Length > 0 ? inputError : session?.Status ?? "";
+                string feedback = inputError.Length > 0 ? inputError : session?.Status;
+                if (string.IsNullOrEmpty(feedback))
+                    feedback = session?.Migrating == true ? L("Migrating room…", "Migrando a sala…")
+                        : connecting ? L("Connecting…", "Conectando…") : L("Disconnected", "Desconectado");
                 Label(new Rect(x + 8, footerY, connecting ? 262 : 390, 30), feedback, labels, Gold);
                 return;
             }
@@ -290,20 +298,32 @@ namespace CostaLivre
             string connectedFriendsLabel = connectedBadge > 0
                 ? $"{L("Friends", "Amigos")} ({connectedBadge})"
                 : L("Friends", "Amigos");
-            if (Button(new Rect(x + 280, y + 10, 118, 28), connectedFriendsLabel, true))
+            if (Button(new Rect(x + 151, y + 10, 80, 30),
+                verVitrine ? L("Room", "Sala") : L("Players", "Jogadores"), true))
             {
-                showSquad = false;
+                verVitrine = !verVitrine;
+                showSquad = socialOpen = false;
+                paginaDaSala = 0;
+            }
+            if (Button(new Rect(x + 234, y + 10, 74, 30), connectedFriendsLabel, true))
+            {
+                showSquad = verVitrine = false;
                 socialOpen = true;
                 friendsTab = FriendsTab.Friends;
                 friendsListPage = 0;
                 CostaFriends.BeginInitialize();
             }
-            if (Button(new Rect(x + 405, y + 10, 145, 28),
-                    showSquad ? L("Lobby", "Sala") : L("Squads", "Esquadrões"), true))
+            if (Button(new Rect(x + 311, y + 10, 92, 30),
+                    showSquad ? L("Room", "Sala") : L("Squads", "Esquadrões"), true))
             {
                 showSquad = !showSquad;
-                socialOpen = false;
+                socialOpen = verVitrine = false;
                 squadPage = 0;
+            }
+            if (verVitrine)
+            {
+                DesenharVitrine(x, row, y + panelHeight - row);
+                return;
             }
             if (showSquad)
             {
@@ -364,26 +384,11 @@ namespace CostaLivre
                 Label(new Rect(x + 8, row + 70, 388, 25), L("WARDROBE", "VESTUÁRIO"), labels, Muted);
 
             float sectionY = (!police && !canJoinPolice) ? row + 118 : row + 99;
-            if (session.NetworkRoundTrip > 0 && session.Chaos == null)
-            {
-                int rttKey = Mathf.RoundToInt(session.NetworkRoundTrip * 10f);
-                float kib = session.NetworkBytesPerSecond / 1024f;
-                int kibKey = Mathf.RoundToInt(kib * 10f);
-                int ent = session.NetworkEntities;
-                bool ptRtt = Portuguese;
-                if (rttKey != lobbyRttKey || kibKey != lobbyRttKibKey || ent != lobbyRttEntities || ptRtt != lobbyRttPortuguese)
-                {
-                    lobbyRttKey = rttKey;
-                    lobbyRttKibKey = kibKey;
-                    lobbyRttEntities = ent;
-                    lobbyRttPortuguese = ptRtt;
-                    lobbyRttText = $"RTT {session.NetworkRoundTrip:0} ms · {kib:0.0} KiB/s · {ent} {L("entities", "entidades")}";
-                }
-                Label(new Rect(x + 8, sectionY, 386, 19), lobbyRttText, labels, Gold);
-                sectionY += 20;
-            }
+            Label(new Rect(x + 8, sectionY, 386, 19), StatusDaRede(), labels, Gold);
+            sectionY += 20;
             if (vivox != null && session.Chaos == null)
             {
+#if COSTA_VIVOX
                 string vStatus = vivox.IsInChannel
                     ? $"{vivox.Status} ({vivox.ParticipantCount})"
                     : vivox.Status;
@@ -396,6 +401,10 @@ namespace CostaLivre
                     vivox.ToggleMicMute();
                 if (Button(new Rect(x + 343, sectionY - 1, 55, 23), vivox.OutputMuted ? L("Out Off", "Som ✕") : L("Out", "Som ✓"), true))
                     vivox.ToggleOutputMute();
+#else
+                Label(new Rect(x + 8, sectionY, 386, 22), L("Voice unavailable in this build", "Voz sem suporte nesta versão"),
+                    labels, Muted);
+#endif
                 sectionY += 26;
             }
             if (session.Chaos != null)
@@ -425,8 +434,15 @@ namespace CostaLivre
 
             CostaFriends.BeginInitialize();
             float top = connected ? y + 34 : y;
-            Label(new Rect(x + 8, top, 255, 22), L("FRIENDS & INVITES", "AMIGOS E CONVITES"), labels, Turquoise);
-            if (Button(new Rect(x + 278, top - 2, 120, 26), L("Refresh", "Atualizar"), !connecting && !CostaFriends.Busy))
+            Label(new Rect(x + 8, top, 140, 22), L("FRIENDS & INVITES", "AMIGOS E CONVITES"), labels, Turquoise);
+            if (friendsTab == FriendsTab.Friends && CostaFriends.Ready &&
+                TabButton(new Rect(x + 153, top - 2, 115, 26),
+                    soAmigosOnline ? L("Online only", "Só online") : L("All friends", "Todos os amigos"), soAmigosOnline, true))
+            {
+                soAmigosOnline = !soAmigosOnline;
+                friendsListPage = 0;
+            }
+            if (Button(new Rect(x + 278, top - 2, 120, 26), L("Refresh", "Atualizar"), !connecting && CostaFriends.Ready && !CostaFriends.Busy))
                 CostaFriends.Refresh();
 
             string ownId = CostaFriends.PlayerId;
@@ -458,7 +474,7 @@ namespace CostaLivre
             }
 
             friendId = Input(new Rect(x + 8, top + 54, 284, 30), friendId, 64, 9, TouchScreenKeyboardType.Default);
-            if (Button(new Rect(x + 300, top + 54, 98, 30), L("Add", "Adicionar"), !connecting && !CostaFriends.Busy))
+            if (Button(new Rect(x + 300, top + 54, 98, 30), L("Add", "Adicionar"), !connecting && CostaFriends.Ready && !CostaFriends.Busy))
             {
                 string cleanId = (friendId ?? "").Trim();
                 bool looksLikeName = cleanId.Contains("#") && cleanId.Length >= 3;
@@ -497,33 +513,44 @@ namespace CostaLivre
                 friendsListPage = 0;
             }
 
-            CostaFriends.CopyFriends(socialFriends, incomingFriendRequests, outgoingFriendRequests);
-            CostaFriends.CopyRoomInvites(receivedRoomInvites);
             float listY = tabsY + 31;
             const int rowsPerPage = 3;
 
             if (!CostaFriends.Ready)
             {
                 Label(new Rect(x + 8, listY + 10, 390, 34),
-                    L("Friends service is not ready. Check UGS setup and retry.", "O serviço Friends não está pronto. Confira o UGS e tente novamente."),
+                    CostaFriends.Loading ? L("Connecting to Friends…", "Conectando ao Friends…")
+                        : L("Friends unavailable in this session.", "Friends indisponível nesta sessão."),
                     labels, Gold);
-                if (!string.IsNullOrEmpty(CostaFriends.Status)
-                    && Button(new Rect(x + 8, listY + 48, 180, 28), L("Retry", "Tentar novamente"), !connecting))
+                proximaLeituraAmigos = 0;
+                if (!CostaFriends.Loading && Button(new Rect(x + 8, listY + 48, 180, 28), L("Retry", "Tentar novamente"), !connecting))
                     CostaFriends.RetryInitialize();
                 return;
             }
 
+            if (Time.unscaledTime >= proximaLeituraAmigos || amigosEmPortugues != Portuguese)
+            {
+                proximaLeituraAmigos = Time.unscaledTime + .6f;
+                amigosEmPortugues = Portuguese;
+                CostaFriends.CopyFriends(socialFriends, incomingFriendRequests, outgoingFriendRequests);
+                CostaFriends.CopyRoomInvites(receivedRoomInvites);
+                amigosOnline.Clear();
+                foreach (var amigo in socialFriends)
+                    if (amigo.Online)
+                        amigosOnline.Add(amigo);
+            }
             if (friendsTab == FriendsTab.Friends)
             {
-                int pages = Mathf.Max(1, (socialFriends.Count + rowsPerPage - 1) / rowsPerPage);
+                var lista = soAmigosOnline ? amigosOnline : socialFriends;
+                int pages = Mathf.Max(1, (lista.Count + rowsPerPage - 1) / rowsPerPage);
                 friendsListPage = Mathf.Clamp(friendsListPage, 0, pages - 1);
                 int start = friendsListPage * rowsPerPage;
-                int end = Mathf.Min(socialFriends.Count, start + rowsPerPage);
+                int end = Mathf.Min(lista.Count, start + rowsPerPage);
                 bool canInvite = connected && session != null
                     && CostaMpsRooms.TryCode(session.RoomInvite, out _);
                 for (int i = start; i < end; i++)
                 {
-                    CostaFriends.Person person = socialFriends[i];
+                    CostaFriends.Person person = lista[i];
                     float yy = listY + (i - start) * 37;
                     Fill(new Rect(x + 8, yy, 390, 34), RowBg);
                     Label(new Rect(x + 16, yy + 2, 205, 29), person.Name + "  ·  " + person.Availability, labels, Text);
@@ -534,11 +561,12 @@ namespace CostaLivre
                         !CostaFriends.Busy, HashCode.Combine(person.Id, "remove")))
                         CostaFriends.RemoveFriend(person.Id);
                 }
-                if (socialFriends.Count == 0)
+                if (lista.Count == 0)
                     Label(new Rect(x + 8, listY + 10, 390, 27),
-                        L("No friends yet. Add a player using their ID.", "Ainda sem amigos. Adicione alguém pelo ID."),
+                        soAmigosOnline ? L("No friends online", "Nenhum amigo online")
+                            : L("No friends yet. Add a player using their ID.", "Ainda sem amigos. Adicione alguém pelo ID."),
                         labels, Muted);
-                DrawFriendsPageNav(x, listY + rowsPerPage * 37, socialFriends.Count, rowsPerPage);
+                DrawFriendsPageNav(x, listY + rowsPerPage * 37, lista.Count, rowsPerPage);
                 if (connected && !canInvite)
                     Label(new Rect(x + 8, listY + rowsPerPage * 37 + 25, 390, 20),
                         L("Room invites require an MPS room code.", "Convites exigem uma sala MPS."),
@@ -601,9 +629,8 @@ namespace CostaLivre
                         {
                             Key = "friend:" + roomInvite.SenderId,
                             Name = roomInvite.RoomName,
-                            HostName = roomInvite.SenderName,
-                            Players = 1,
-                            MaxPlayers = CostaSession.MaxPlayers,
+                            Players = -1,
+                            MaxPlayers = -1,
                             IsLan = false,
                             Locked = false,
                             Address = CostaMpsRooms.InvitePrefix + roomInvite.Code,
@@ -746,11 +773,12 @@ namespace CostaLivre
                 Label(new Rect(x + 18, listY + 34, 370, 26),
                     L("No active matches found yet.", "Nenhuma partida ativa encontrada."), labels, Text);
                 Label(new Rect(x + 18, listY + 66, 370, 24),
-                    L("Scanning Wi-Fi/LAN automatically...", "Procurando salas na rede Wi-Fi/LAN..."), labels, Muted);
+                    browser.ProcurandoLan ? L("Scanning Wi-Fi/LAN…", "Procurando na rede Wi-Fi/LAN…")
+                        : L("LAN discovery unavailable", "Busca de salas LAN indisponível"), labels, Muted);
                 string serverHint = ConfiguredRelay.Length == 0
                     ? L("Tip: Set a Relay Server in Code/IP to browse Internet rooms.", "Dica: Configure um Servidor em Código/IP para salas online.")
                     : browser.InternetStatus == "offline"
-                        ? L("Internet lobby server offline. Showing LAN only.", "Servidor online indisponível. Exibindo apenas LAN.")
+                        ? L("Relay discovery unavailable.", "Busca de salas pelo relay indisponível.")
                         : L("Or create a Public Room so friends can join!", "Ou crie uma Sala Pública para outros entrarem!");
                 Label(new Rect(x + 18, listY + 98, 370, 24), serverHint, labels, Gold);
                 if (Button(new Rect(x + 18, listY + 128, 172, 30), L("Create public room", "Criar sala pública"), !connecting))
@@ -774,8 +802,8 @@ namespace CostaLivre
                 Fill(new Rect(x + 8, ry, 4, 42), room.IsLan ? Turquoise : Gold);
                 Label(new Rect(x + 18, ry + 2, 210, 20), (room.Locked ? "[🔒] " : "") + room.Name, labels, Text);
                 Label(new Rect(x + 18, ry + 21, 210, 18),
-                    $"{room.HostName}  ·  {(room.IsLan ? "LAN" : "NET")}{(room.Locked ? " · " + L("Locked", "Com senha") : "")}", labels, Muted);
-                Label(new Rect(x + 236, ry + 10, 62, 22), $"{room.Players}/{room.MaxPlayers}", labels, Gold);
+                    $"{room.HostName ?? L("Host not listed", "Anfitrião não informado")}  ·  {(room.IsLan ? "LAN" : "NET")}{(room.Locked ? " · " + L("Locked", "Com senha") : "")}", labels, Muted);
+                Label(new Rect(x + 236, ry + 10, 62, 22), room.Players >= 0 ? $"{room.Players}/{room.MaxPlayers}" : "—", labels, Gold);
                 if (Button(new Rect(x + 306, ry + 6, 84, 30), L("Join", "Entrar"), !connecting))
                 {
                     if (room.Locked)

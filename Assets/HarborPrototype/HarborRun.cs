@@ -324,6 +324,7 @@ namespace CostaLivre
             onlinePanel = new CostaOnlinePanel(Connect);
             vivoxVoice = gameObject.AddComponent<CostaVivoxVoice>();
             onlinePanel.AttachVivox(vivoxVoice);
+            onlinePanel.PrepararVitrine(harbor, transform);
             loadingScreen = new HarborLoadingScreen();
             score = new CostaScore(transform);
             StartCoroutine(score.Load());
@@ -809,6 +810,11 @@ namespace CostaLivre
                 - up * (offset.y * halfHeight);
             followCamera.transform.SetPositionAndRotation(cameraPosition, Quaternion.LookRotation(focus - cameraPosition));
             followCamera.fieldOfView = fieldOfView;
+            bool mostrarModelo = !menu.OnlinePage || session?.Online == true && !onlinePanel.VitrineVisivel;
+            if (menuBody.Root.gameObject.activeSelf != mostrarModelo)
+                menuBody.Root.gameObject.SetActive(mostrarModelo);
+            if (!mostrarModelo)
+                return;
             menuBody.Animate(HarborCharacter.Motion.Idle);
             bool onlineLook = menu.OnlinePage || session?.Online == true;
             menuLook.Apply(onlineLook ? (session?.Online == true ? session.Local.outfit : onlinePanel.Outfit) : onlinePanel.Outfit, IsPolice,
@@ -1862,7 +1868,7 @@ namespace CostaLivre
                 }
                 else if (menuBack || jobsBoard.WasPressedThisFrame())
                 {
-                    if (menu.VoltarEditorTouch())
+                    if (menu.VoltarEditorTouch() || menu.OnlinePage && onlinePanel.VoltarVitrine())
                         return;
                     if (!menu.DeployPage)
                         menu.ShowDeploy();
@@ -3044,6 +3050,7 @@ namespace CostaLivre
 
         private void LateUpdate()
         {
+            onlinePanel?.AtualizarVitrine(inMenu && menu.OnlinePage && !blockingWorldLoad && !ControlesInterrompidos);
             if (photoActive)
             {
                 haptics.Stop();

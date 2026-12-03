@@ -208,9 +208,16 @@ namespace CostaLivre
                 return;
 
             float delta = Time.deltaTime;
-            Vector2 lookInput = ShapeGamepadLook(secondPad.rightStick.ReadUnprocessedValue(), menu.ZonaCamera) * menu.GanhoCamera;
-            secondYaw += lookInput.x * 150f * delta;
-            secondPitch = Mathf.Clamp(secondPitch + lookInput.y * 108f * delta, -25f, 55f);
+            if (CostaTvSettings.AlternarMira && secondPad.leftTrigger.wasPressedThisFrame)
+                miraAlternadaP2 = !miraAlternadaP2;
+            bool aiming = (CostaTvSettings.AlternarMira ? miraAlternadaP2 : secondPad.leftTrigger.isPressed)
+                && secondArsenal.HasFirearm;
+            Vector2 lookInput = Vector2.Scale(ShapeGamepadLook(secondPad.rightStick.ReadUnprocessedValue(), menu.ZonaCamera), menu.GanhoCamera);
+            Vector2 giro = new(lookInput.x * 150f * delta, lookInput.y * 108f * delta);
+            if (aiming)
+                giro = AplicarAssistenciaMira(giro, secondCamera.transform);
+            secondYaw += giro.x;
+            secondPitch = Mathf.Clamp(secondPitch + giro.y, -25f, 55f);
             Quaternion heading = Quaternion.Euler(0f, secondYaw, 0f);
             Vector2 moveInput = Vector2.ClampMagnitude(secondPad.leftStick.ReadValue(), 1f);
             Vector3 velocity = heading * new Vector3(moveInput.x, 0f, moveInput.y) * 5.2f;
@@ -236,10 +243,6 @@ namespace CostaLivre
             secondBody.Root.localPosition = Vector3.zero;
             secondBody.Root.rotation = heading;
             secondBody.Animate(moveInput.sqrMagnitude > .02f ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Idle);
-            if (CostaTvSettings.AlternarMira && secondPad.leftTrigger.wasPressedThisFrame)
-                miraAlternadaP2 = !miraAlternadaP2;
-            bool aiming = (CostaTvSettings.AlternarMira ? miraAlternadaP2 : secondPad.leftTrigger.isPressed)
-                && secondArsenal.HasFirearm;
             secondBody.HoldWeapon(aiming, secondPitch, secondArsenal.HasFirearm);
             PositionSecondCamera();
             if (secondPad.buttonWest.wasPressedThisFrame)

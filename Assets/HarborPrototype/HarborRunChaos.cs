@@ -55,43 +55,10 @@ namespace CostaLivre
             {
                 // Apply the gameplay deadzone once, before the stick's default processor.
                 cameraInput = ShapeGamepadLook(stick.ReadUnprocessedValue(), menu.ZonaCamera);
-                cameraInput = Vector2.Scale(cameraInput, new Vector2(166f, 126f)) * (Time.deltaTime * menu.GanhoCamera);
-                if (gamepad && aimingPose)
-                {
-                    Transform view = followCamera.transform;
-                    float best = 6f;
-                    Vector3 desired = Vector3.zero;
-                    var npcList = CostaNpcReactions.Active;
-                    if (npcList != null)
-                    {
-                        for (int i = 0; i < npcList.Count; i++)
-                        {
-                            CostaNpcReactions npc = npcList[i];
-                            if (npc == null || !npc.Alive) continue;
-                            Vector3 to = npc.transform.position + Vector3.up * 1.1f - view.position;
-                            float distance = to.magnitude;
-                            if (distance < 0.5f || distance > 45f) continue;
-                            to /= distance;
-                            float angle = Vector3.Angle(view.forward, to);
-                            if (angle < best && !Physics.Linecast(view.position, view.position + to * (distance - .45f),
-                                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                            {
-                                best = angle;
-                                desired = to;
-                            }
-                        }
-                    }
-                    if (desired != Vector3.zero)
-                    {
-                        cameraInput *= .85f;
-                        Vector3 euler = Quaternion.LookRotation(desired).eulerAngles;
-                        float targetPitch = euler.x > 180f ? euler.x - 360f : euler.x;
-                        targetPitch = Mathf.Clamp(-targetPitch, -25f, 55f);
-                        float pull = (1f - Mathf.Exp(-4f * Time.deltaTime)) * (1f - best / 6f);
-                        yaw = Mathf.LerpAngle(yaw, euler.y, pull);
-                        pitch = Mathf.Lerp(pitch, targetPitch, pull);
-                    }
-                }
+                cameraInput = Vector2.Scale(cameraInput, menu.GanhoCamera);
+                cameraInput = Vector2.Scale(cameraInput, new Vector2(166f, 126f)) * Time.deltaTime;
+                if (aimingPose && touch.Look == Vector2.zero)
+                    cameraInput = AplicarAssistenciaMira(cameraInput, followCamera.transform);
             }
             else
                 cameraInput *= look.activeControl?.device is not Touchscreen &&

@@ -2251,8 +2251,8 @@ namespace CostaLivre
                             nitroMultiplier: HasSoloPerk(CostaProgression.Perk.Nitro) ? 1.35f : 1f) || pendingVehicleSync)
                         Physics.SyncTransforms();
                     float speedLoss = previousSpeed - car.Speed;
-                    if (menu.VibracaoAderencia && car.DriveObstacle != null && speedLoss > 3f)
-                        haptics.Play(CostaHaptics.Cue.VehicleImpact, Mathf.InverseLerp(2f, 22f, car.ImpactSpeed) * .42f);
+                    if (menu.VibracaoColisao && car.DriveObstacle != null && speedLoss > 2.5f)
+                        haptics.Colisao(car.ImpactSpeed, speedLoss);
                     if (speedLoss > Mathf.Max(2.6f, Time.deltaTime * 24f))
                         CameraKick(Mathf.Clamp01(speedLoss / 16f) * 0.62f);
                     bool brakeStarted = braking && Pressed(jump, TouchControl.Jump) && previousSpeed > 5f;

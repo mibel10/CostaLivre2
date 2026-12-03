@@ -13,7 +13,7 @@ namespace CostaLivre
             .13f, .16f, .19f, .33f };
         private readonly Pulse[] pulses = new Pulse[CueCount];
         private Gamepad device;
-        private float nextBeat;
+        private float nextBeat, proximoImpacto;
         private int previousHealth = -1;
         private Vector2 motors;
 
@@ -29,6 +29,21 @@ namespace CostaLivre
                 return;
             pulses[(int)cue] = new Pulse { Started = Time.unscaledTime, Strength = Mathf.Clamp01(strength) };
         }
+
+        internal void Colisao(float velocidade, float perda)
+        {
+            float agora = Time.unscaledTime;
+            if (device?.added != true || agora < proximoImpacto)
+                return;
+            float intensidade = ForcaDaColisao(velocidade, perda);
+            if (intensidade <= 0f)
+                return;
+            proximoImpacto = agora + .42f;
+            Play(Cue.VehicleImpact, intensidade);
+        }
+
+        internal static float ForcaDaColisao(float velocidade, float perda) =>
+            .48f * Mathf.Min(Mathf.InverseLerp(2.5f, 21f, velocidade), Mathf.InverseLerp(2f, 12f, perda));
 
         internal void Update(Gamepad active, int health, float intensidade, float motor = 0f, bool lancha = false, float derrapagem = 0f)
         {
@@ -94,7 +109,7 @@ namespace CostaLivre
                 device.SetMotorSpeeds(0, 0);
             device = null;
             motors = Vector2.zero;
-            nextBeat = 0;
+            nextBeat = proximoImpacto = 0;
             previousHealth = -1;
             Array.Clear(pulses, 0, pulses.Length);
         }

@@ -79,6 +79,15 @@ namespace CostaLivre
                 return 0;
             }
         }
+        internal void BuscarAlvoDeMira(ref CostaAssistenciaMira mira)
+        {
+            if (!Active)
+                return;
+            foreach (Guard guarda in guards)
+                if (guarda.Health > 0)
+                    mira.Considerar(guarda.Hitbox);
+        }
+
         internal const int BossMaxHealth = 245;
         internal event Action<Vector3> Showcase;
         internal Func<string, CostaCampaign.Stage, int, bool> TrocarFrente;

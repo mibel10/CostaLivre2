@@ -139,14 +139,23 @@ namespace CostaLivre
         private float direcaoZona = Mathf.Clamp(PlayerPrefs.GetFloat("CostaDirecaoZona", .125f), .03f, .35f);
         private float direcaoGanho = Mathf.Clamp(PlayerPrefs.GetFloat("CostaDirecaoGanho", 1f), .45f, 1.8f);
         private float cameraZona = Mathf.Clamp(PlayerPrefs.GetFloat("CostaCameraZona", .16f), .03f, .35f);
-        private float cameraGanho = Mathf.Clamp(PlayerPrefs.GetFloat("CostaCameraGanho", 1f), .35f, 2.1f);
+        private float cameraHorizontal = GanhoLegado("CostaCameraHorizontal");
+        private float cameraVertical = GanhoLegado("CostaCameraVertical");
+        private float assistenciaMira = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaAssistenciaMira", .55f));
+
+        private static float GanhoLegado(string chave) =>
+            Mathf.Clamp(PlayerPrefs.GetFloat(chave, PlayerPrefs.GetFloat("CostaCameraGanho", 1f)), .35f, 2.1f);
         private float balancoCamera = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaBalancoCamera", .65f));
         internal float ZonaDirecao => direcaoZona;
         internal float GanhoDirecao => direcaoGanho;
         internal float ZonaCamera => cameraZona;
-        internal float GanhoCamera => cameraGanho;
+        internal Vector2 GanhoCamera => new(cameraHorizontal, cameraVertical);
+        internal float AssistenciaMira => assistenciaMira;
         internal float BalancoCamera => balancoCamera;
         internal bool VibracaoAderencia { get; private set; } = PlayerPrefs.GetInt("CostaVibracaoAderencia", 1) == 1;
+
+        internal bool VibracaoColisao { get; private set; } = PlayerPrefs.GetInt("CostaVibracaoColisao",
+            PlayerPrefs.GetInt("CostaVibracaoAderencia", 1)) == 1;
 
         internal float Sensitivity { get; private set; } = PlayerPrefs.GetFloat("HarborSensitivity", 1f);
         internal float MusicVolume { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaMusicVolume", .58f));
@@ -668,12 +677,20 @@ namespace CostaLivre
             AjusteControle(coluna, y + 66, L("Steering deadzone", "Zona morta da direção"), "CostaDirecaoZona", ref direcaoZona, .03f, .35f);
             AjusteControle(coluna, y + 106, L("Steering sensitivity", "Sensibilidade da direção"), "CostaDirecaoGanho", ref direcaoGanho, .45f, 1.8f);
             AjusteControle(coluna, y + 146, L("Camera deadzone", "Zona morta da câmera"), "CostaCameraZona", ref cameraZona, .03f, .35f);
-            AjusteControle(coluna, y + 186, L("Camera sensitivity", "Sensibilidade da câmera"), "CostaCameraGanho", ref cameraGanho, .35f, 2.1f);
-            AjusteControle(coluna, y + 226, L("Camera sway", "Balanço da câmera"), "CostaBalancoCamera", ref balancoCamera, 0f, 1f);
-            if (MenuButton(new Rect(coluna, y + 268, 232, 27), L("Driving vibration", "Vibração da condução"), VibracaoAderencia))
+            AjusteControle(coluna, y + 186, L("Horizontal look", "Câmera horizontal"), "CostaCameraHorizontal", ref cameraHorizontal, .35f, 2.1f);
+            AjusteControle(coluna, y + 226, L("Vertical look", "Câmera vertical"), "CostaCameraVertical", ref cameraVertical, .35f, 2.1f);
+            AjusteControle(x, y + 253, L("Aim assist · 0 = off", "Assistência de mira · 0 = desligada"),
+                "CostaAssistenciaMira", ref assistenciaMira, 0f, 1f);
+            AjusteControle(coluna, y + 266, L("Camera sway", "Balanço da câmera"), "CostaBalancoCamera", ref balancoCamera, 0f, 1f);
+            if (MenuButton(new Rect(x, y + 307, 164, 27), L("Grip vibration", "Vibração de aderência"), VibracaoAderencia))
             {
                 VibracaoAderencia = !VibracaoAderencia;
                 PlayerPrefs.SetInt("CostaVibracaoAderencia", VibracaoAderencia ? 1 : 0);
+            }
+            if (MenuButton(new Rect(x + 172, y + 307, 164, 27), L("Collision vibration", "Vibração de impacto"), VibracaoColisao))
+            {
+                VibracaoColisao = !VibracaoColisao;
+                PlayerPrefs.SetInt("CostaVibracaoColisao", VibracaoColisao ? 1 : 0);
             }
             GUI.enabled = old;
             if (padBindings.Waiting)

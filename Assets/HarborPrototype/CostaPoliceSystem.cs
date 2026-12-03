@@ -65,6 +65,13 @@ namespace CostaLivre
         internal float ArrestProgress { get; private set; }
         internal string StatusBanner { get; private set; } = "";
 
+        internal void BuscarAlvoDeMira(ref CostaAssistenciaMira mira)
+        {
+            foreach (Officer policial in officers)
+                if (policial != null && policial.Health > 0)
+                    mira.Considerar(policial.Hitbox);
+        }
+
         private const float ArrestDistance = 1.85f;
         private const float ArrestSeconds = 1.35f;
 

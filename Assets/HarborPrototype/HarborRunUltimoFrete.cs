@@ -112,7 +112,7 @@ namespace CostaLivre
                 CostaSede.Perto(pos, ComandoGuindaste))
             {
                 animacaoFrete = 3f;
-                effects.Play(Cue.PanelOpen, .5f);
+                effects.Play(CostaEffects.Cue.PanelOpen, .5f);
                 return true;
             }
             if (etapaFrete != FreteEtapa.Show || !CostaSede.Perto(pos, MesaDoShow))

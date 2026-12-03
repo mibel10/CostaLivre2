@@ -23,7 +23,7 @@ namespace CostaLivre
                 proximaCobertura = Time.time + .08f;
                 Vector3 procurar = normalCobertura == Vector3.zero ? paraFrente : -normalCobertura;
                 Vector3 peito = player.transform.position + Vector3.up * .75f;
-                normalCobertura = Physics.Raycast(peito, procurar, 1.02f, out RaycastHit hit,
+                normalCobertura = Physics.Raycast(peito, procurar, out RaycastHit hit, 1.02f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && Mathf.Abs(hit.normal.y) < .2f
                     ? Vector3.ProjectOnPlane(hit.normal, Vector3.up).normalized : Vector3.zero;
             }

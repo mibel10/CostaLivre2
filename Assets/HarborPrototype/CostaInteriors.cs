@@ -39,6 +39,7 @@ namespace CostaLivre
             internal Renderer Screen;
             internal TextMesh FloorNumber;
             internal Visitor Visitor;
+            internal Transform NucleoBanco;
             internal bool Ready;
             internal float LastNeeded;
         }
@@ -73,15 +74,18 @@ namespace CostaLivre
             this.art = art;
             root = new GameObject("Interiores de Santa Luz e região").transform;
             root.SetParent(parent, false);
-            buildings = new Building[CostaInteriorPlan.All.Length];
-            States = new State[buildings.Length];
+            int sincronizados = CostaInteriorPlan.All.Length;
+            buildings = new Building[sincronizados + CostaInteriorPlan.Bancos.Length];
+            States = new State[sincronizados];
             for (int i = 0; i < buildings.Length; i++)
             {
-                CostaInteriorPlan plan = CostaInteriorPlan.All[i];
+                CostaInteriorPlan plan = i < sincronizados
+                    ? CostaInteriorPlan.All[i] : CostaInteriorPlan.Bancos[i - sincronizados];
                 buildings[i] = new Building { Plan = plan, Rooms = new RoomSet[plan.Levels] };
                 for (int j = 0; j < plan.Levels; j++)
                     buildings[i].Rooms[j] = new RoomSet();
-                States[i] = new State { lights = (1 << (plan.Levels * 2)) - 1, height = plan.Y(0) };
+                if (i < sincronizados)
+                    States[i] = new State { lights = (1 << (plan.Levels * 2)) - 1, height = plan.Y(0) };
             }
         }
 
@@ -98,7 +102,8 @@ namespace CostaLivre
             {
                 Building building = buildings[i];
                 CostaInteriorPlan p = building.Plan;
-                BuildEntrance(building);
+                if (p.Purpose != CostaInteriorPlan.Use.Banco)
+                    BuildEntrance(building);
                 building.RoomDoors = new Transform[p.Levels];
                 building.RoomDoorVisual = new float[p.Levels];
                 for (int f = 0; f < p.Levels; f++)
@@ -129,6 +134,16 @@ namespace CostaLivre
         private void BuildFloorObstacles(Building building, int f)
         {
             CostaInteriorPlan p = building.Plan;
+            if (p.Purpose == CostaInteriorPlan.Use.Banco)
+            {
+                Solid("Caixa eletrônico", p.BalcaoBanco + new Vector3(0, .79f, .72f),
+                    new(.84f, 1.58f, .54f), Metal);
+                Solid("Mesa do mosaico", p.MesaBanco + new Vector3(0, .49f, .68f),
+                    new(1.7f, .98f, .68f), Oak);
+                Solid("Pedestal do núcleo", p.NucleoBanco + new Vector3(0, .42f, .66f),
+                    new(1.25f, .84f, .66f), Metal);
+                return;
+            }
             if (p.HasPartition(f))
             {
                 Vector3 door = p.RoomDoor(f);

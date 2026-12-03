@@ -35,8 +35,8 @@ namespace CostaLivre
                 if (networkWorld)
                     return;
                 solo = States;
-                States = new State[buildings.Length];
-                for (int i = 0; i < buildings.Length; i++)
+                States = new State[CostaInteriorPlan.All.Length];
+                for (int i = 0; i < States.Length; i++)
                 {
                     States[i] = new State
                     {
@@ -118,7 +118,7 @@ namespace CostaLivre
                 cabin = liftMenu;
             }
 
-            for (int i = 0; i < buildings.Length; i++)
+            for (int i = 0; i < States.Length; i++)
             {
                 var p = buildings[i].Plan;
                 if (!p.Contains(position, 2.0f))
@@ -173,7 +173,7 @@ namespace CostaLivre
         {
             action = (Action)(key & 7);
             notice = 0;
-            if (key < 0 || BuildingOf(key) >= buildings.Length)
+            if (key < 0 || BuildingOf(key) >= States.Length)
                 return false;
             int index = BuildingOf(key);
             int level = FloorOf(key);
@@ -303,7 +303,7 @@ namespace CostaLivre
 
         internal void ObserveDoor(Vector3 position, float now, float hour)
         {
-            for (int i = 0; i < buildings.Length; i++)
+            for (int i = 0; i < States.Length; i++)
             {
                 var p = buildings[i].Plan;
                 State state = States[i];
@@ -324,7 +324,7 @@ namespace CostaLivre
 
         internal void Step(float now, float delta)
         {
-            for (int i = 0; i < buildings.Length; i++)
+            for (int i = 0; i < States.Length; i++)
             {
                 State state = States[i];
                 if (state.open && now >= state.OpenUntil)
@@ -340,7 +340,7 @@ namespace CostaLivre
 
         internal void Present(float delta, bool exact, CostaEffects effects, Vector3 listener)
         {
-            for (int i = 0; i < buildings.Length; i++)
+            for (int i = 0; i < States.Length; i++)
             {
                 var b = buildings[i];
                 var p = b.Plan;

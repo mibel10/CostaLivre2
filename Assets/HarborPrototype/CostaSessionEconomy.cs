@@ -13,7 +13,9 @@ namespace CostaLivre
             CostaCity.Electronics + new Vector3(4,0,-5),
             new(14,0,CostaCity.Districts[0].Center + 10),
             new(14,0,CostaCity.Districts[1].Center + 10),
-            new(14,0,CostaCity.Districts[2].Center + 10)
+            new(14,0,CostaCity.Districts[2].Center + 10),
+            CostaInteriorPlan.Bancos[0].BalcaoBanco,
+            CostaInteriorPlan.Bancos[1].BalcaoBanco
         };
 
         internal static bool AtBank(Vector3 point)

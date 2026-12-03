@@ -4,7 +4,7 @@ namespace CostaLivre
 {
     internal sealed class CostaInteriorPlan
     {
-        internal enum Use { Hotel, Shop, Museum, Station, Restaurant, Hospital, Office, Apartment, Garage }
+        internal enum Use { Hotel, Shop, Museum, Station, Restaurant, Hospital, Office, Apartment, Garage, Banco }
         internal enum EntranceDoor { Swing, Slide, Revolve, Shutter }
 
         internal const float Rise = 3.3f;
@@ -72,6 +72,11 @@ namespace CostaLivre
             Use.Apartment, EntranceDoor.Swing, new Color(.58f,.35f,.24f));
         internal static readonly CostaInteriorPlan Garage = new(new Vector3(28, 0, CostaCity.Districts[0].Center - 44.5f), 11, 19, 2,
             Use.Garage, EntranceDoor.Shutter, new Color(.53f,.44f,.29f), 6, 23);
+        internal static readonly CostaInteriorPlan[] Bancos =
+        {
+            new(new(-4, 0, CostaCity.Districts[0].Center + 31), 11, 15, 1, Use.Banco, EntranceDoor.Slide, new(.21f, .61f, .59f)),
+            new(new(12, 0, CostaCity.Districts[2].Center + 31), 11, 15, 1, Use.Banco, EntranceDoor.Slide, new(.68f, .38f, .62f))
+        };
         internal static readonly CostaInteriorPlan[] All =
         {
             new(CostaCity.Hotel, 25, 16, 7, Use.Hotel, EntranceDoor.Revolve, new(.43f,.28f,.24f)),
@@ -89,7 +94,16 @@ namespace CostaLivre
             foreach (CostaInteriorPlan plan in All)
                 if (plan.Entry == entry)
                     return plan;
+            foreach (CostaInteriorPlan plan in Bancos)
+                if (plan.Entry == entry)
+                    return plan;
             return null;
         }
+
+        internal Vector3 BalcaoBanco => Entry + new Vector3(-3.35f, 0, 3.2f);
+        internal Vector3 GuiaBanco => Entry + new Vector3(2.6f, 0, 2.2f);
+        internal Vector3 MesaBanco => Entry + new Vector3(2.8f, 0, 7f);
+        internal Vector3 NucleoBanco => Entry + new Vector3(-2.6f, 0, 9.5f);
+        internal Vector3 EntregaBanco => Entry + new Vector3(6.8f, 0, -9.2f);
     }
 }

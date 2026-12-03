@@ -436,6 +436,8 @@ namespace CostaLivre
                     else if (row == -1 && index == 0 && block == 5)
                         Venue("GARAGEM DO CAIS", CostaInteriorPlan.Garage.Entry, 11, 19, 7,
                             Stone, CostaInteriorPlan.Garage.Accent);
+                    else if (row == 1 && ((index == 0 && block == 3) || (index == 2 && block == 4)))
+                        MontarAgencia(index == 0 ? 0 : 1);
                     else if (row < 0 || block >= 2)
                         Block(new Vector3(x, 0, z + row * 37), 11, depth, height, index);
                     Tree(new Vector3(x + 5, 0, z + row * 13));
@@ -479,6 +481,33 @@ namespace CostaLivre
                     Plaza(new Vector3(12, 0, z - 15), NeonCyan);
                     break;
             }
+        }
+
+        private readonly GameObject[] nucleosEntregues = new GameObject[CostaBancoCampanha.Capitulos];
+        private int exposicoesAbertas;
+
+        internal void AtualizarExposicoesDoBanco(int recibos)
+        {
+            if (recibos == exposicoesAbertas)
+                return;
+            exposicoesAbertas = recibos;
+            for (int i = 0; i < nucleosEntregues.Length; i++)
+                if (nucleosEntregues[i] != null)
+                    nucleosEntregues[i].SetActive((recibos & (1 << i)) != 0);
+        }
+
+        private void MontarAgencia(int capitulo)
+        {
+            var plano = CostaInteriorPlan.Bancos[capitulo];
+            string nome = capitulo == 0 ? "BANCO DAS MARÉS" : "BANCO DO MIRANTE";
+            Venue(nome, plano.Entry, plano.Width, plano.Depth, plano.Height, Stone, plano.Accent);
+            Vector3 recepcao = plano.EntregaBanco;
+            art.Box("Base da exposição das marés", recepcao + Vector3.up * .35f + Vector3.forward * .66f,
+                new(1.33f, .7f, .62f), plano.Accent, true);
+            art.Sign("EXPOSIÇÃO DAS MARÉS", recepcao + new Vector3(0, .59f, .33f), .068f, LinenSign);
+            nucleosEntregues[capitulo] = art.Part(root, PrimitiveType.Sphere, "Núcleo entregue",
+                recepcao + new Vector3(0, 1.04f, .66f), new(.61f, .66f, .61f), Color.Lerp(plano.Accent, LinenSign, .38f));
+            nucleosEntregues[capitulo].SetActive((exposicoesAbertas & (1 << capitulo)) != 0);
         }
 
         private void Sidewalk(float left, float right, float z, Color accent)

@@ -15,7 +15,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
     {
-        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda, Frete }
+        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda, Frete, BancoDasMares }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
         [SerializeField] private Camera followCamera;
@@ -1107,6 +1107,8 @@ namespace CostaLivre
             if (inMenu || overlay != FieldOverlay.None || minigames?.BlocksWorld == true)
                 Time.timeScale = 1;
             cinematics?.Release();
+            if (cenaDoBanco != null)
+                Destroy(cenaDoBanco);
             harbor?.Mirrors?.Release();
             session?.Dispose();
             onlinePanel?.Release();
@@ -2036,6 +2038,8 @@ namespace CostaLivre
                 return;
             if (interaction && UsarPalco())
                 return;
+            if (interaction && UsarBancoDasMares())
+                return;
             if (interaction && arsenal.KnifeEquipped)
             {
                 foreach (CostaNpcReactions npc in CostaNpcReactions.Active)
@@ -2577,6 +2581,9 @@ namespace CostaLivre
             float delta = Mathf.Min(Time.unscaledDeltaTime,.1f);
             float hour = InteriorHour;
             bool running = !inMenu && !pausedForFocus;
+            city.AtualizarExposicoesDoBanco(IsSinglePlayer ? EstadoBanco.pagos : 0);
+            interiors.ApresentarNucleoDoBanco(PodeUsarBanco && EstadoBanco.fase == CostaBancoCampanha.Fase.Coleta
+                ? EstadoBanco.capitulo : -1);
             if (!session.Online && !session.Hosting && !session.Connecting && running && overlay != FieldOverlay.Elevator)
             {
                 interiors.ObserveDoor(player.transform.position, Time.unscaledTime,hour);
@@ -2735,6 +2742,7 @@ namespace CostaLivre
 
         private bool StepCampaign(bool use)
         {
+            AtualizarAlertaBanco();
             if (campaignRunner == null)
             {
                 worldBeacon?.Set(null);
@@ -2743,7 +2751,7 @@ namespace CostaLivre
             worldBeacon?.Set(session.Online
                 ? RooftopCheckpoint(session.RooftopRace) ?? ObjetivoDaSala(player.transform.position) ??
                     session.CargoEvent?.point ?? campaignRunner.Objective
-                : campaignRunner.Objective);
+                : DestinoBanco ?? campaignRunner.Objective);
             worldBeacon?.Update(Time.unscaledTime);
             int wanted = session.Online ? session.Local.wantedLevel : wantedLevel;
             bool consumed = campaignRunner.Step(player.transform.position, car != null, car?.Speed ?? 0,
@@ -4043,6 +4051,7 @@ namespace CostaLivre
         {
             if (deathScreen.BlocksGameplay)
                 return;
+            RegistrarFalhaBanco();
             soloParkourCity = -1;
             territories?.ResetActiveWar();
             aimingPose = false;
@@ -4203,6 +4212,8 @@ namespace CostaLivre
         {
             state = result;
             transitions.Begin("", .59f, .76f);
+            if (result == RunState.Caught)
+                RegistrarFalhaBanco();
             if (result == RunState.Caught && jobs.Bag.Count > 0)
                 jobs.ConfiscateLoot();
             SetCursor(false);
@@ -4703,6 +4714,11 @@ namespace CostaLivre
                 DrawBank();
                 return;
             }
+            if (overlay == FieldOverlay.BancoDasMares)
+            {
+                DesenharBancoDasMares();
+                return;
+            }
             if (overlay == FieldOverlay.Elevator)
             {
                 DrawElevator();
@@ -4838,6 +4854,8 @@ namespace CostaLivre
                 objective = escaping ? L("Reach the safehouse", "Vá ao esconderijo") : L("Retrieve the case", "Recolha a maleta");
             else if (!session.Online && jobs.InProgress)
                 objective = encounter.Active ? encounter.Status : jobs.Current.Title;
+            else if (DestinoBanco.HasValue)
+                objective = StatusBanco(EstadoBanco);
             else if (sala.Length > 0)
                 objective = sala;
             else if (session.TryActivity(out _, out string activity))
@@ -4943,6 +4961,8 @@ namespace CostaLivre
                 return state == RunState.Escape ? HarborBlockout.Safehouse : HarborBlockout.Cargo;
             if (!session.Online && jobs.InProgress)
                 return encounter.Active ? encounter.Location(player.transform.position) : jobs.Current.Point;
+            if (DestinoBanco is Vector3 banco)
+                return banco;
             if (session.Online && ObjetivoDaSala(player.transform.position) is Vector3 sala)
                 return sala;
             if (session.Online && session.CargoEvent is { } cargoEvent)
@@ -4971,6 +4991,9 @@ namespace CostaLivre
             string frete = PromptUltimoFrete(use);
             if (frete.Length > 0)
                 return frete;
+            string banco = AvisoBanco(use);
+            if (banco.Length > 0)
+                return banco;
             int sede = TelaDaSede(player.transform.position);
             if (sede == 1)
                 return L($"{use} Clubhouse", $"{use} Sede do clube");

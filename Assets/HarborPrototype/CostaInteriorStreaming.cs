@@ -8,6 +8,20 @@ namespace CostaLivre
     internal sealed partial class CostaInteriors
     {
         internal int LoadedFloors { get; private set; }
+        private int nucleoEmExposicao = -1;
+
+        internal void ApresentarNucleoDoBanco(int capitulo)
+        {
+            if (nucleoEmExposicao == capitulo)
+                return;
+            nucleoEmExposicao = capitulo;
+            for (int i = 0; i < CostaInteriorPlan.Bancos.Length; i++)
+            {
+                Transform nucleo = buildings[CostaInteriorPlan.All.Length + i].Rooms[0].NucleoBanco;
+                if (nucleo != null)
+                    nucleo.gameObject.SetActive(i == capitulo);
+            }
+        }
 
         internal void Stream(Vector3 viewer, float hour, bool running, bool low, float audioVolume)
         {
@@ -67,10 +81,11 @@ namespace CostaLivre
                         && Mathf.Abs(viewer.y - building.Plan.Y(level)) < 2.2f;
                     if (rethink)
                     {
-                        AtualizarLuzes(room, building.Plan, (States[b].lights >> (level * 2)) & 3,
+                        State state = b < States.Length ? States[b] : null;
+                        AtualizarLuzes(room, building.Plan, ((state?.lights ?? 3) >> (level * 2)) & 3,
                             viewer, active, luzEconomica, hour, noite, level);
                         if (room.Screen != null)
-                            room.Screen.enabled = (States[b].computers & (1 << level)) != 0;
+                            room.Screen.enabled = ((state?.computers ?? 0) & (1 << level)) != 0;
                         if (active && building.Plan.IsOpen(hour) && level == RoutineFloor(building.Plan, hour))
                             UpdateVisitor(room, building.Plan, level, hour);
                         else
@@ -109,6 +124,7 @@ namespace CostaLivre
                 CostaInteriorPlan.Use.Museum => (new Color(1f, .87f, .65f), 3.15f, 4.15f),
                 CostaInteriorPlan.Use.Hotel or CostaInteriorPlan.Use.Apartment => (new Color(1f, .77f, .53f), 2.2f, 3.75f),
                 CostaInteriorPlan.Use.Restaurant => (new Color(1f, .67f, .43f), 2.7f, 4.15f),
+                CostaInteriorPlan.Use.Banco => (new Color(.72f, .93f, .95f), 3.35f, 4.2f),
                 _ => (new Color(1f, .9f, .73f), 3.25f, 4.1f)
             };
             Color branca = Color.Lerp(new Color(.93f, .96f, 1f), cor, .4f);
@@ -133,7 +149,7 @@ namespace CostaLivre
             for (int i = 0; i < buildings.Length; i++)
             {
                 Building building = buildings[i];
-                State state = States[i];
+                State state = i < States.Length ? States[i] : null;
                 CostaInteriorPlan p = building.Plan;
                 float dx = viewer.x - Mathf.Clamp(viewer.x, p.Left, p.Right);
                 float dz = viewer.z - Mathf.Clamp(viewer.z, p.Front, p.Back);
@@ -147,7 +163,7 @@ namespace CostaLivre
                     bool want = inside ? above <= 1 : level == 0 && horizontal < (low ? 26 * 26 : 39 * 39)
                         && viewer.y < 5;
                     // While riding, warm the destination before the doors open.
-                    if (inside && state.moving && state.target == level && p.InCabin(viewer, viewer.y))
+                    if (inside && state?.moving == true && state.target == level && p.InCabin(viewer, viewer.y))
                         want = true;
                     if (!want)
                         continue;
@@ -177,7 +193,8 @@ namespace CostaLivre
             for (int zone = 0; zone < 2; zone++)
             {
                 Vector3 control = p.Service(level, zone);
-                Decor(room, "Light switch", control + new Vector3(0,1.16f,.20f), new(.13f,.21f,.075f), Linen);
+                if (p.Purpose != CostaInteriorPlan.Use.Banco)
+                    Decor(room, "Light switch", control + new Vector3(0,1.16f,.20f), new(.13f,.21f,.075f), Linen);
                 Vector3 lampPoint = new(p.Entry.x + (zone == 0 ? -1 : 1) * p.Width * .23f, y+2.95f,
                     p.Front + p.Depth * (zone == 0 ? .34f : .67f));
                 Decor(room, "Ceiling luminaire", lampPoint, new(.96f,.09f,.33f), Linen);
@@ -193,6 +210,12 @@ namespace CostaLivre
                 lamp.enabled = false;
                 room.Lights[zone] = lamp;
                 yield return null;
+            }
+
+            if (p.Purpose == CostaInteriorPlan.Use.Banco)
+            {
+                MontarExposicaoDoBanco(room, p);
+                yield break;
             }
 
             if (building.Cab != null)
@@ -222,6 +245,34 @@ namespace CostaLivre
                 yield return null;
                 Furnish(room, p, level, true);
             }
+        }
+
+        private void MontarExposicaoDoBanco(RoomSet sala, CostaInteriorPlan plano)
+        {
+            int capitulo = plano == CostaInteriorPlan.Bancos[0] ? 0 : 1;
+            Vector3 vitrine = plano.NucleoBanco + new Vector3(0, 1.3f, .66f);
+            Vector3 mesa = plano.MesaBanco + new Vector3(0, 1f, .68f);
+            Decor(sala, "Visor do caixa", plano.BalcaoBanco + new Vector3(0, 1.34f, .43f),
+                new(.48f, .27f, .05f), plano.Accent);
+            art.Sign("CAIXA", plano.BalcaoBanco + new Vector3(0, 1.87f, .44f), .088f, Linen)
+                ?.transform.SetParent(sala.Visuals, true);
+            Decor(sala, "Painel do mosaico", mesa + new Vector3(0, .29f, .19f), new(1.45f, .55f, .09f), Metal);
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 ficha = mesa + new Vector3((i - 1.5f) * .32f, .14f, -.12f);
+                art.Part(sala.Visuals, i % 2 == 0 ? PrimitiveType.Sphere : PrimitiveType.Cube,
+                    "Peça prismática", ficha, new(.2f, .19f, .2f), Color.Lerp(plano.Accent, Linen, i * .18f));
+            }
+            Decor(sala, "Aro da exposição", vitrine + Vector3.down * .38f, new(.81f, .12f, .59f), plano.Accent);
+            sala.NucleoBanco = art.Part(sala.Visuals, PrimitiveType.Sphere, "Núcleo Cintilante",
+                vitrine, new(.51f, .58f, .51f), plano.Accent).transform;
+            Decor(sala, "Faixa de luz do núcleo", vitrine, new(.57f, .08f, .56f), Linen)
+                .transform.SetParent(sala.NucleoBanco, true);
+            sala.NucleoBanco.gameObject.SetActive(nucleoEmExposicao == capitulo);
+            art.Sign(capitulo == 0 ? "CÂMARA DA MARÉ" : "CÂMARA DO CREPÚSCULO",
+                mesa + new Vector3(0, .88f, .1f), .078f, Linen)?.transform.SetParent(sala.Visuals, true);
+            art.Sign("GALERIA DE PRISMAS", new Vector3(plano.Entry.x, 2.1f, plano.Back - .45f),
+                .10f, Linen)?.transform.SetParent(sala.Visuals, true);
         }
 
         private Renderer Decor(RoomSet room, string name, Vector3 point, Vector3 size, Color color)
@@ -286,7 +337,10 @@ namespace CostaLivre
 
         private void UpdateVisitor(RoomSet room, CostaInteriorPlan p, int level, float hour)
         {
-            Vector3 entry = new(p.Entry.x+.20f,p.Y(level),p.Front+p.Depth*.31f);
+            bool guia = p.Purpose == CostaInteriorPlan.Use.Banco;
+            Vector3 entry = guia
+                ? p.GuiaBanco + new Vector3(.35f, p.Y(level), .72f)
+                : new(p.Entry.x+.20f,p.Y(level),p.Front+p.Depth*.31f);
             int phase = Mathf.FloorToInt(hour * 7 + p.Entry.x * .02f) & 3;
             if (room.Visitor == null)
             {
@@ -297,20 +351,26 @@ namespace CostaLivre
                     visitorTexture = visitorWardrobe.asset as Texture2D;
                     visitorWardrobe = null;
                 }
-                if (!NavMesh.SamplePosition(entry, out NavMeshHit point, .9f, NavMesh.AllAreas))
-                    return;
+                if (!guia)
+                {
+                    if (!NavMesh.SamplePosition(entry, out NavMeshHit point, .9f, NavMesh.AllAreas))
+                        return;
+                    entry = point.position;
+                }
                 Visitor visitor = visitors.Count > 0 ? visitors.Pop() : CreateVisitor();
-                visitor.Body.Root.position = point.position;
+                visitor.Agent.enabled = !guia;
+                visitor.Body.Root.SetPositionAndRotation(entry, Quaternion.Euler(0, 180f, 0));
                 visitor.Body.Root.gameObject.name = p.Purpose switch
                 {
                     CostaInteriorPlan.Use.Apartment => "Morador",
                     CostaInteriorPlan.Use.Hotel => "Hóspede",
                     CostaInteriorPlan.Use.Hospital => "Equipe de atendimento",
                     CostaInteriorPlan.Use.Station => "Policial de plantão",
+                    CostaInteriorPlan.Use.Banco => "Guia da exposição",
                     _ => "Funcionário"
                 };
                 visitor.Body.Root.gameObject.SetActive(true);
-                if (!visitor.Agent.Warp(point.position))
+                if (!guia && !visitor.Agent.Warp(entry))
                 {
                     visitor.Body.Root.gameObject.SetActive(false);
                     visitors.Push(visitor);
@@ -326,7 +386,7 @@ namespace CostaLivre
                 room.Visitor = visitor;
             }
             Visitor npc = room.Visitor;
-            if (phase == npc.Destination || !npc.Agent.isOnNavMesh)
+            if (guia || phase == npc.Destination || !npc.Agent.isOnNavMesh)
                 return;
             float z = p.Front + p.Depth * (phase < 2 ? .31f : .71f);
             Vector3 goal = new(p.Entry.x+(phase%2==0?-.78f:1.78f),p.Y(level),z);
@@ -364,6 +424,7 @@ namespace CostaLivre
         {
             ReturnVisitor(room);
             Object.Destroy(room.Visuals.gameObject);
+            room.NucleoBanco = null;
             room.Ready = false;
             LoadedFloors--;
         }

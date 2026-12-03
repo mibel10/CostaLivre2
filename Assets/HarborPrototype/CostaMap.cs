@@ -331,24 +331,21 @@ namespace CostaLivre
             GUI.BeginGroup(rect);
             Vector2 size = rect.size;
             Vector2 center = size * .5f;
-            float radians = heading * Mathf.Deg2Rad;
-            float sine = Mathf.Sin(radians);
-            float cosine = Mathf.Cos(radians);
             float scale = Mathf.Min(size.x, size.y) / 82f;
             var projection = new Projection(new Vector2(player.x, player.z), size, scale);
-            DrawMiniatureMap(size, player, scale, cosine, sine);
-            DesenharTravessia(projection, size, center, sine, cosine);
-
-            DrawTerritories(projection, center, sine, cosine);
+            Fill(new Rect(Vector2.zero, size), Water);
+            GUI.DrawTexture(projection.Area(MapBounds), mapBase);
+            DesenharTravessia(projection, size);
+            DrawTerritories(projection);
 
             Vector3? goal = Waypoint ?? objective;
             if (goal is Vector3 location)
-                DrawRoute(player, location, projection, Waypoint.HasValue ? Route : Accent, size, center, sine, cosine);
+                DrawRoute(player, location, projection, Waypoint.HasValue ? Route : Accent, size);
 
             for (int i = 0; i < Points.Length; i++)
             {
                 Pin pin = Points[i];
-                Vector2 point = Rotated(projection.Point(pin.Position), center, sine, cosine);
+                Vector2 point = projection.Point(pin.Position);
                 if (Inside(point, size, 7) && InsideMask(point, size))
                 {
                     PinIcon(point, pin.Type, 8);
@@ -357,7 +354,7 @@ namespace CostaLivre
             }
             if (goal is Vector3 target)
             {
-                Vector2 destination = Constrain(Rotated(projection.Point(target), center, sine, cosine), size, 9);
+                Vector2 destination = Constrain(projection.Point(target), size, 9);
                 Color color = Waypoint.HasValue ? Route : Accent;
                 DrawObjective(destination, color, 10);
                 DrawAltitude(destination, target.y - player.y, color);
@@ -371,38 +368,38 @@ namespace CostaLivre
             }
             if (EventPoint is Vector3 eventPoint)
             {
-                Vector2 mark = Rotated(projection.Point(eventPoint), center, sine, cosine);
+                Vector2 mark = projection.Point(eventPoint);
                 PinDot(Constrain(mark, size, 10), EventColor, 10);
             }
             if (PoliceSearchCenter is Vector3 searchCenter)
             {
-                Vector2 searchPt = Rotated(projection.Point(searchCenter), center, sine, cosine);
+                Vector2 searchPt = projection.Point(searchCenter);
                 PinDot(Constrain(searchPt, size, 11), new Color(0.28f, 0.56f, 0.98f, 0.45f), 24, ring: true);
             }
             if (RefugioDaBusca is Vector3 refugio && (!goal.HasValue || (refugio - goal.Value).sqrMagnitude > 9f))
             {
-                Vector2 mark = Rotated(projection.Point(refugio), center, sine, cosine);
+                Vector2 mark = projection.Point(refugio);
                 PinIcon(Constrain(mark, size, 9), Kind.Safehouse, 10);
             }
             for (int i = 0; Alarms != null && i < Mathf.Min(Alarms.Length, CostaRobberies.Sites.Length); i++)
             {
                 if (!Alarms[i])
                     continue;
-                Vector2 alarm = Rotated(projection.Point(CostaRobberies.Sites[i].Point), center, sine, cosine);
+                Vector2 alarm = projection.Point(CostaRobberies.Sites[i].Point);
                 DrawAlarm(Constrain(alarm, size, 10));
             }
 
-            Vector2 northDirection = Rotated(new Vector2(0, -1), Vector2.zero, sine, cosine);
-            Vector2 north = center + northDirection * (Mathf.Min(size.x, size.y) * .5f - 10f);
+            Vector2 north = new(center.x, 10f);
             Label(new Rect(north.x - 6, north.y - 8, 14, 16), "N", markerText, Text);
-            DrawSquad(projection, size, sine, cosine);
-            PlayerArrow(center, 0f);
+            DrawSquad(projection, size);
+            // A ponta da textura original aponta para baixo no espaço da interface.
+            PlayerArrow(center, heading + 180f);
             GUI.EndGroup();
         }
 
         internal CostaSession Session { get; set; }
 
-        private void DrawSquad(Projection projection, Vector2 size, float sine = 0f, float cosine = 1f)
+        private void DrawSquad(Projection projection, Vector2 size)
         {
             if (Session?.Online != true || Session.Local == null || Session.Local.squad <= 0)
                 return;
@@ -410,50 +407,22 @@ namespace CostaLivre
             {
                 if (member == null || !member.playing || member.id == Session.Local.id || member.squad != Session.Local.squad)
                     continue;
-                Vector2 mark = Rotated(projection.Point(member.position), size * .5f, sine, cosine);
+                Vector2 mark = projection.Point(member.position);
                 Vector2 point = Constrain(mark, size, 9);
                 PinDot(point, new Color(.37f, .90f, .48f), 10, ring: true);
                 PinDot(point, new Color(.96f, .78f, .32f), 5);
             }
         }
 
-        private void DrawMiniatureMap(Vector2 size, Vector3 player, float scale, float cosine, float sine)
-        {
-            if (Event.current.type != EventType.Repaint)
-                return;
-            Fill(new Rect(Vector2.zero, size), Water);
-            var fallback = new Projection(new Vector2(player.x, player.z), size, scale);
-            Matrix4x4 fallbackMatrix = GUI.matrix;
-            GUIUtility.RotateAroundPivot(Mathf.Atan2(sine, cosine) * Mathf.Rad2Deg, size * .5f);
-            GUI.DrawTexture(fallback.Area(MapBounds), mapBase);
-            GUI.matrix = fallbackMatrix;
-        }
-
-        private void DrawTerritories(Projection projection) => DrawTerritories(projection, default, 0f, 1f);
-
-        private void DrawTerritories(Projection projection, Vector2 center, float sine, float cosine)
+        private void DrawTerritories(Projection projection)
         {
             if (Territories == null || Event.current.type != EventType.Repaint)
                 return;
             int contested = Territories.ContestedZone;
             float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7f);
             var zones = Territories.Zones;
-            bool rotated = Mathf.Abs(sine) > 0.0001f || Mathf.Abs(cosine - 1f) > 0.0001f;
             for (int i = 0; i < zones.Length; i++)
-            {
-                Rect r = projection.Area(zones[i].Bounds);
-                if (rotated)
-                {
-                    Vector2 pivot = Rotated(r.center, center, sine, cosine);
-                    Matrix4x4 matrix = GUI.matrix;
-                    GUIUtility.RotateAroundPivot(Mathf.Atan2(sine, cosine) * Mathf.Rad2Deg, pivot);
-                    r = new Rect(pivot.x - r.width * .5f, pivot.y - r.height * .5f, r.width, r.height);
-                    DrawTerritory(r, zones[i], i == contested, pulse);
-                    GUI.matrix = matrix;
-                }
-                else
-                    DrawTerritory(r, zones[i], i == contested, pulse);
-            }
+                DrawTerritory(projection.Area(zones[i].Bounds), zones[i], i == contested, pulse);
         }
 
         private static void DrawTerritory(Rect r, CostaTerritorySystem.Zone zone, bool contested, float pulse)
@@ -601,13 +570,13 @@ namespace CostaLivre
                 projection = new Projection(mapCenter, size, pixelsPerMeter);
             }
             DrawBase(size, projection);
-            DesenharTravessia(projection, size, size * .5f, 0, 1);
+            DesenharTravessia(projection, size);
             DrawTerritories(projection);
             if (objective is Vector3 tracked)
                 PinDot(projection.Point(tracked), Accent, 9);
             if (Waypoint is Vector3 pinned)
             {
-                DrawRoute(player, pinned, projection, Route, size, size * .5f, 0f, 1f);
+                DrawRoute(player, pinned, projection, Route, size);
                 PinDot(projection.Point(pinned), Route, 11);
             }
             for (int i = 0; i < Points.Length; i++)
@@ -797,7 +766,7 @@ namespace CostaLivre
         }
 
         private void DrawRoute(Vector3 from, Vector3 to, Projection projection, Color color,
-            Vector2 size, Vector2 center, float sine, float cosine)
+            Vector2 size)
         {
             if (Event.current.type != EventType.Repaint)
                 return;
@@ -818,8 +787,8 @@ namespace CostaLivre
             Rect clip = new(2f, 2f, Mathf.Max(1f, size.x - 4f), Mathf.Max(1f, size.y - 4f));
             for (int i = 1; i < routeCount; i++)
             {
-                Vector2 start = Rotated(projection.Point(route[i - 1]), center, sine, cosine);
-                Vector2 end = Rotated(projection.Point(route[i]), center, sine, cosine);
+                Vector2 start = projection.Point(route[i - 1]);
+                Vector2 end = projection.Point(route[i]);
                 if (!ClipSegment(clip, ref start, ref end))
                     continue;
                 RoadLine(start, end, 5, new Color(.05f,.12f,.15f,.9f));
@@ -1010,13 +979,6 @@ namespace CostaLivre
             GUI.matrix = matrix;
         }
 
-        private static Vector2 Rotated(Vector2 point, Vector2 center, float sine, float cosine)
-        {
-            Vector2 delta = point - center;
-            return center + new Vector2(delta.x * cosine + delta.y * sine,
-                -delta.x * sine + delta.y * cosine);
-        }
-
         private static Texture2D BuildPinTexture(bool ring)
         {
             const int size = 16;
@@ -1162,12 +1124,12 @@ namespace CostaLivre
             }
         }
 
-        private static void DesenharTravessia(Projection projecao, Vector2 tamanho, Vector2 centro, float seno, float cosseno)
+        private static void DesenharTravessia(Projection projecao, Vector2 tamanho)
         {
             if (Event.current.type != EventType.Repaint)
                 return;
-            Vector2 de = Rotated(projecao.Point(CostaArquipelago.Porto), centro, seno, cosseno);
-            Vector2 ate = Rotated(projecao.Point(CostaArquipelago.Atracadouro), centro, seno, cosseno);
+            Vector2 de = projecao.Point(CostaArquipelago.Porto);
+            Vector2 ate = projecao.Point(CostaArquipelago.Atracadouro);
             Rect limites = new(Vector2.one, tamanho - Vector2.one * 2f);
             for (int i = 0; i < 9; i++)
             {

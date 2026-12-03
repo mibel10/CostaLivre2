@@ -32,6 +32,7 @@ namespace CostaLivre
             public int estiloCasa, estiloGaragem;
             public bool naufragioConcluido;
             public int ultimoFrete;
+            public CostaBancoCampanha.Estado bancoDasMares;
             public CostaComercio.Conta comercio;
             public CostaInvestigacao.Caderno investigacao;
             public int completedJobs;
@@ -113,6 +114,7 @@ namespace CostaLivre
                     if (a.retomadaLivre != null && !a.retomadaLivre.Valid(CostaCheckpoint.Livre))
                         a.retomadaLivre = null;
                     a.investigacao = CostaInvestigacao.Validar(a.investigacao);
+                    a.bancoDasMares = CostaBancoCampanha.Validar(a.bancoDasMares);
                     if (a.ultimoFrete is < 0 or > 2)
                         a.ultimoFrete = 0;
                 }
@@ -471,6 +473,32 @@ namespace CostaLivre
                     return true;
                 conta.ultimoFrete = anterior;
                 return false;
+            }
+        }
+
+        internal bool AgirNoBanco(Account conta, int revisao, CostaBancoCampanha.Acao acao, int valor, out int recebido)
+        {
+            lock (gate)
+            {
+                recebido = 0;
+                if (!available || bankWrite != null || conta == null || !ContainsAccount(conta) ||
+                    !CostaBancoCampanha.Avancar(conta.bancoDasMares, revisao, acao, valor, out var novo, out int premio) ||
+                    conta.cash > Limit - premio)
+                    return false;
+                var anterior = (conta.bancoDasMares, conta.cash, conta.history);
+                conta.bancoDasMares = novo;
+                if (premio > 0)
+                {
+                    conta.cash += premio;
+                    Append(conta, Operation.Reward, premio, Guid.NewGuid().ToString("N"));
+                }
+                if (!Write())
+                {
+                    (conta.bancoDasMares, conta.cash, conta.history) = anterior;
+                    return false;
+                }
+                recebido = premio;
+                return true;
             }
         }
 

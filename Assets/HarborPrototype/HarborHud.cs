@@ -67,16 +67,16 @@ namespace CostaLivre
         internal void DrawBossHealth(int health, int maximum)
         {
             Matrix4x4 previous = GUI.matrix;
-            SafeAreaFitter safe = Begin();
+            var layout = CostaHudLayout.Current;
+            SafeAreaFitter safe = Begin(layout.Safe);
             float width = Mathf.Min(280f, safe.Width * .33f);
-            float x = (safe.Width - width) * .5f;
-            Label(new Rect(x, 117, width, 18), L("Armored target", "Alvo blindado"), centered, Paper);
-            Box(new Rect(x, 137, width, 8), Panel);
-            Box(new Rect(x, 137, width * health / maximum, 8), Danger);
+            float x = (layout.Android ? layout.CentroAndroid : safe.Width * .5f) - width * .5f;
+            float deslocamento = layout.Android ? 42f : 0;
+            Label(new Rect(x, 117 + deslocamento, width, 18), L("Armored target", "Alvo blindado"), centered, Paper);
+            Box(new Rect(x, 137 + deslocamento, width, 8), Panel);
+            Box(new Rect(x, 137 + deslocamento, width * health / maximum, 8), Danger);
             GUI.matrix = previous;
         }
-
-        private Rect MiniMapRect => new(18, 39 - (1 - mapVisibility) * 8, 152, 112);
 
         internal bool MiniMapPressed()
         {
@@ -86,8 +86,9 @@ namespace CostaLivre
                 return false;
 
             Matrix4x4 previous = GUI.matrix;
-            Begin();
-            Rect area = MiniMapRect;
+            var layout = CostaHudLayout.Current;
+            Begin(layout.Safe);
+            Rect area = layout.MiniMapa(mapVisibility);
             area.yMin -= 19;
             bool pressed = input.type == EventType.MouseDown && input.button == 0 && area.Contains(input.mousePosition);
             if (input.type == EventType.Repaint && CostaTouch.Available && Touchscreen.current is { } screen)
@@ -110,10 +111,11 @@ namespace CostaLivre
 
         internal void DrawRun(Camera view, Vector3 player, float heading, Vector3? destination, Vector3 viewport, float side,
             string objective, float timer, int wantedLevel, string notice, string prompt, float arrest, bool driving,
-            HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1)
+            HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1, string atalhosTv = "")
         {
             Matrix4x4 old = GUI.matrix;
-            SafeAreaFitter safe = Begin();
+            var layout = CostaHudLayout.Current;
+            SafeAreaFitter safe = Begin(layout.Safe);
             float width = safe.Width;
             float height = safe.Height;
 
@@ -141,12 +143,12 @@ namespace CostaLivre
             if (mapVisibility > 0)
             {
                 GUI.color = Fade(color, mapVisibility);
-                map.DrawMini(MiniMapRect, player, heading, destination, wantedLevel);
+                map.DrawMini(layout.MiniMapa(mapVisibility), player, heading, destination, wantedLevel);
                 GUI.color = color;
             }
 
-            float statusMaxW = Mathf.Min(290f, width * .34f);
-            float statusX = width - statusMaxW - 18;
+            float statusMaxW = layout.Android ? CostaHudLayout.LarguraMedidor : Mathf.Min(290f, width * .34f);
+            float statusX = layout.Android ? layout.ColunaDireita : width - statusMaxW - 18;
             float statusY = 22;
             if (wantedLevel > 0)
             {
@@ -163,15 +165,19 @@ namespace CostaLivre
                         + L("   WANTED", "   PROCURADO");
                 }
                 float flash = Mathf.Clamp01(1f - (Time.unscaledTime - wantedFlashAt) / .72f);
-                Chip(statusX, statusY, wantedText, Color.Lerp(Danger, Color.white, flash * .82f), statusMaxW);
+                Color corProcurado = Color.Lerp(Danger, Color.white, flash * .82f);
+                if (layout.Android)
+                    DrawChip(statusX, statusY, statusMaxW, wantedText, corProcurado, 24);
+                else
+                    Chip(statusX, statusY, wantedText, corProcurado, statusMaxW);
                 statusY += 29;
             }
             else
                 lastWantedLevel = 0;
             if (objective.Length > 0)
             {
-                float bannerWidth = Mathf.Min(width - 354f, 560f);
-                float bannerY = wantedLevel > 0 ? 58 : 28;
+                float bannerWidth = layout.Android ? layout.LarguraCentral : Mathf.Min(width - 354f, 560f);
+                float bannerY = layout.Android ? 26 : wantedLevel > 0 ? 58 : 28;
                 float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 2.6f);
                 int timerCeil = timer >= 0 ? Mathf.CeilToInt(timer) : -1;
                 if (bannerTimer != timerCeil || !ReferenceEquals(bannerObjective, objective))
@@ -180,8 +186,12 @@ namespace CostaLivre
                     bannerObjective = objective;
                     bannerCache = timerCeil >= 0 ? timerCeil.ToString() + "s   " + objective : objective;
                 }
-                CenterChip(width, bannerY, bannerCache, Paper, bannerWidth);
-                Box(new Rect(width * .5f - bannerWidth * .25f, bannerY + 26,
+                if (layout.Android)
+                    AndroidChip(layout, bannerY, 40f, bannerCache, Paper);
+                else
+                    CenterChip(width, bannerY, bannerCache, Paper, bannerWidth);
+                float center = layout.Android ? layout.CentroAndroid : width * .5f;
+                Box(new Rect(center - bannerWidth * .25f, bannerY + (layout.Android ? 40f : 26f),
                     bannerWidth * .5f, 2f),
                     new Color(0.92f, 0.66f, 0.39f, .75f * pulse));
             }
@@ -209,24 +219,27 @@ namespace CostaLivre
                     lastCash = cash;
                     cashText = "$ " + cash.ToString("N0");
                 }
-                float cashY = touch ? 39f + 119f * mapVisibility + meters.StackHeight + 8f : height - 54 - meters.StackHeight;
-                Rect cashRect = new(18, cashY, 152, 24);
+                float cashY = layout.Android ? 138f : touch ? 39f + 119f * mapVisibility + meters.StackHeight + 8f : height - 54 - meters.StackHeight;
+                float cashX = layout.Android ? CostaHudLayout.MargemAndroid : 18f;
+                Rect cashRect = new(cashX, cashY, layout.Android ? 134 : 152, 24);
                 Box(cashRect, Panel);
-                Label(new Rect(26, cashY, 136, 24), cashText, small, new Color(0.46f, 0.88f, 0.56f));
-                if (Time.unscaledTime < cashAnimUntil && cashAnimAmount != 0)
+                bool cashAnim = Time.unscaledTime < cashAnimUntil && cashAnimAmount != 0;
+                var cashColor = layout.Android && cashAnim && cashAnimAmount < 0 ? Danger : new Color(.46f, .88f, .56f);
+                Label(new Rect(cashX + 8, cashY, layout.Android ? 126 : 136, 24), cashText, small, cashColor);
+                if (!layout.Android && cashAnim)
                 {
                     float age = 1f - (cashAnimUntil - Time.unscaledTime) / 1.55f;
                     string delta = $"{(cashAnimAmount > 0 ? "+" : "-")}${Mathf.Abs(cashAnimAmount):N0}";
                     Color deltaColor = cashAnimAmount > 0
                         ? new Color(0.46f, 0.88f, 0.56f, 1f - age * .75f)
                         : new Color(0.91f, 0.45f, 0.35f, 1f - age * .75f);
-                    Label(new Rect(26, touch ? cashY + 24 + age * 10f : cashY - 18 - age * 10f, 150, 19), delta, small, deltaColor);
+                    Label(new Rect(cashX + 8, touch ? cashY + 24 + age * 10f : cashY - 18 - age * 10f, 150, 19), delta, small, deltaColor);
                 }
             }
             if (kitVisibility > 0)
             {
                 GUI.color = Fade(color, kitVisibility);
-                DrawLoadout(width, height + (1 - kitVisibility) * 8, arsenal, touch, gamepad, Mathf.Max(44, statusY + 42));
+                DrawLoadout(width, height + (1 - kitVisibility) * 8, arsenal, touch, gamepad, Mathf.Max(44, statusY + 42), layout.Android);
             }
             GUI.color = color;
             if ((arsenal.HasFirearm || arsenal.KnifeEquipped) && ((!driving && full) || aiming || arsenal.HitVisible || arsenal.KillVisible))
@@ -235,17 +248,38 @@ namespace CostaLivre
                 DrawCrosshair(aim.x, aim.y, arsenal.HitVisible, arsenal.KillVisible);
             }
 
-            if (notice.Length > 0)
-                CenterChip(width, touch ? 171 : wantedLevel > 0 ? 91 : 61, notice, HarborBlockout.Mint, 410);
-            if (prompt.Length > 0)
-                CenterChip(width, touch ? height * 0.60f : height - 38, prompt, Paper, width - 36);
+            if (layout.Android)
+            {
+                if (notice.Length > 0)
+                    AndroidChip(layout, 72, 36, notice, HarborBlockout.Mint);
+                if (prompt.Length > 0)
+                    AndroidChip(layout, 111, 40, prompt, Paper);
+            }
+            else
+            {
+                if (notice.Length > 0)
+                    CenterChip(width, touch ? 171 : wantedLevel > 0 ? 91 : 61, notice, HarborBlockout.Mint, 410);
+                if (prompt.Length > 0)
+                    CenterChip(width, layout.Xbox ? height - 105 : touch ? height * .60f : height - 38,
+                        prompt, Paper, layout.Xbox ? width * .47f : width - 36);
+                if (layout.Xbox && atalhosTv.Length > 0)
+                {
+                    float rodape = TextWidth(atalhosTv, width * .72f);
+                    DrawChip((width - rodape) * .5f, height - 25, rodape, atalhosTv, Paper, 24);
+                }
+            }
 
             if (arrest > 0)
             {
-                float y = height * 0.67f;
-                CenterChip(width, y, L("Arrest in progress", "Prisão em andamento"), Danger, 258);
-                Box(new Rect(width / 2 - 62, y + 25, 124, 3), Edge);
-                Box(new Rect(width / 2 - 62, y + 25, 124 * Mathf.Clamp01(arrest), 3), Danger);
+                float y = layout.Android ? 182f : height * .67f;
+                float center = layout.Android ? layout.CentroAndroid : width * .5f;
+                string texto = L("Arrest in progress", "Prisão em andamento");
+                if (layout.Android)
+                    AndroidChip(layout, y, 24, texto, Danger);
+                else
+                    CenterChip(width, y, texto, Danger, 258);
+                Box(new Rect(center - 62, y + 25, 124, 3), Edge);
+                Box(new Rect(center - 62, y + 25, 124 * Mathf.Clamp01(arrest), 3), Danger);
             }
 
             if (destination is Vector3 target)
@@ -257,7 +291,10 @@ namespace CostaLivre
                 string arrow = offscreen ? (side < 0 ? "‹ " : "› ") : "";
                 string distance = $"{arrow}{Mathf.CeilToInt(Vector3.Distance(player, target))} m";
                 float size = TextWidth(distance, 85);
-                DrawChip(Mathf.Clamp(x, 174, width - 174) - size / 2, Mathf.Clamp(y, 151, height * .55f),
+                float esquerda = layout.Android ? width * .33f + size * .5f : layout.Xbox ? 198f : 174f;
+                float direita = layout.Android ? width * .49f - size * .5f : width - esquerda;
+                DrawChip(Mathf.Clamp(x, esquerda, direita) - size / 2,
+                    Mathf.Clamp(y, layout.Android ? CostaHudLayout.FaixaAndroid + 3f : layout.Xbox ? 176f : 151f, height * .55f),
                     size, distance, HarborBlockout.Amber);
             }
             GUI.matrix = old;
@@ -284,11 +321,11 @@ namespace CostaLivre
 
         private GUIStyle wrappedCentered;
 
-        private void DrawChip(float x, float y, float width, string text, Color color)
+        private void DrawChip(float x, float y, float width, string text, Color color, float fixedHeight = 0)
         {
             wrappedCentered ??= new GUIStyle(centered) { wordWrap = true, padding = new RectOffset(6, 6, 3, 3) };
             measure.text = text;
-            float h = Mathf.Max(24f, wrappedCentered.CalcHeight(measure, width));
+            float h = fixedHeight > 0 ? fixedHeight : Mathf.Max(24f, wrappedCentered.CalcHeight(measure, width));
             Rect rect = new(x, y, width, h);
             Box(rect, Panel);
             Label(rect, text, wrappedCentered, color);
@@ -300,7 +337,14 @@ namespace CostaLivre
             DrawChip((width - size) / 2, y, size, text, color);
         }
 
-        private void DrawLoadout(float width, float height, HarborArsenal arsenal, bool touch, bool gamepad, float touchTop)
+        private void AndroidChip(CostaHudLayout layout, float y, float height, string text, Color color)
+        {
+            float width = TextWidth(text, layout.LarguraCentral);
+            DrawChip(layout.CentroAndroid - width * .5f, y, width, text, color, height);
+        }
+
+        private void DrawLoadout(float width, float height, HarborArsenal arsenal, bool touch, bool gamepad,
+            float touchTop, bool android)
         {
             float slotWidth = touch ? 90 : 114;
             float start = width - (touch ? 18 : 24) - slotWidth * 3;
@@ -308,7 +352,7 @@ namespace CostaLivre
             var equipment = (arsenal.Heavy, arsenal.Owned(arsenal.Heavy), arsenal.Owned(0), Portuguese, !touch && !gamepad);
             bool changed = slotState != equipment;
             slotState = equipment;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; !android && i < 3; i++)
             {
                 int weapon = i == 0 ? 0 : i == 1 ? arsenal.Heavy : HarborArsenal.Knife;
                 bool selected = weapon >= 0 && weapon == arsenal.Slot;
@@ -326,12 +370,15 @@ namespace CostaLivre
                 Label(slot, slotLabels[i], centered, selected ? Paper : Muted);
             }
 
-            Rect card = new(touch ? start : width - 173, slotsY - 50, 146, 47);
+            Rect card = android ? new(CostaHudLayout.MargemAndroid, 166, 134, 42)
+                : new(touch ? start : width - 173, slotsY - 50, 146, 47);
             Box(card, Panel);
+            float larguraTexto = card.width - 16;
+            float linha = android ? 16 : 18;
             if (!arsenal.Armed)
             {
-                Label(new Rect(card.x + 8, card.y + 2, 130, 19), L("UNARMED", "DESARMADO"), small, Muted);
-                Label(new Rect(card.x + 8, card.y + 18, 130, 25), L("Shop on map", "Armaria no mapa"), small, Paper);
+                Label(new Rect(card.x + 8, card.y + 2, larguraTexto, 19), L("UNARMED", "DESARMADO"), small, Muted);
+                Label(new Rect(card.x + 8, card.y + linha, larguraTexto, 25), L("Shop on map", "Armaria no mapa"), small, Paper);
                 return;
             }
 
@@ -344,8 +391,8 @@ namespace CostaLivre
                 ammoText = arsenal.KnifeEquipped ? L("Melee", "Corpo a corpo")
                     : arsenal.Reloading ? L("Reloading…", "Recarregando…") : $"{arsenal.Loaded:00} / {arsenal.Capacity:00}";
             }
-            Label(new Rect(card.x + 8, card.y + 2, 130, 19), weaponTitle, small, Muted);
-            Label(new Rect(card.x + 8, card.y + 18, 130, 25), ammoText, title,
+            Label(new Rect(card.x + 8, card.y + 2, larguraTexto, 19), weaponTitle, small, Muted);
+            Label(new Rect(card.x + 8, card.y + linha, larguraTexto, 25), ammoText, title,
                 arsenal.Loaded == 0 ? HarborBlockout.Amber : Paper);
         }
 
@@ -391,7 +438,7 @@ namespace CostaLivre
             GUI.matrix = old;
         }
 
-        private SafeAreaFitter Begin()
+        private SafeAreaFitter Begin(SafeAreaFitter? gameplay = null)
         {
             if (title == null)
             {
@@ -402,7 +449,7 @@ namespace CostaLivre
                 missionButton = MakeStyle(14, FontStyle.Bold, TextAnchor.MiddleCenter);
             }
 
-            SafeAreaFitter safe = SafeAreaFitter.Current;
+            SafeAreaFitter safe = gameplay ?? SafeAreaFitter.Current;
             Vector2 origin = safe.TopLeft;
             GUI.matrix = Matrix4x4.TRS(new Vector3(origin.x, origin.y, 0), Quaternion.identity,
                 new Vector3(safe.Scale, safe.Scale, 1));

@@ -35,6 +35,16 @@ namespace CostaLivre
             new(.64f,.56f), new(.52f,.87f)
         };
 
+        private static readonly Vector2[] CentrosAndroid =
+        {
+            new(.14f,.82f), new(.26f,.56f), new(.55f,.90f), new(.94f,.90f), new(.81f,.90f),
+            new(.94f,.62f), new(.81f,.62f), new(.94f,.76f), new(.81f,.76f), new(.68f,.76f),
+            new(.68f,.48f), new(.81f,.48f), new(.94f,.48f), new(.15f,.48f), new(.55f,.48f),
+            new(.68f,.62f), new(.68f,.90f)
+        };
+        private static bool Android => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
+        private static Vector2 CentroPadrao(int i) => Android ? CentrosAndroid[i] : DefaultCenters[i];
+
         private readonly Vector2[] centers = new Vector2[DefaultCenters.Length];
         private readonly float[] sizes = new float[DefaultCenters.Length];
         private readonly float[] alphas = new float[DefaultCenters.Length];
@@ -52,7 +62,7 @@ namespace CostaLivre
 
         private readonly CostaTouchIcons icons = new();
         private Vector2 stickOffset;
-        private Rect layoutArea;
+        private Rect layoutArea, areaDosControles;
         private GUIStyle editorTitleStyle;
         private GUIStyle editorButtonStyle;
         private Texture2D darkPanelTex;
@@ -72,17 +82,23 @@ namespace CostaLivre
             }
         }
 
-        internal static bool Available => Application.isMobilePlatform || ForceEnabled;
+        internal static bool Available => CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox &&
+            (Application.isMobilePlatform || ForceEnabled);
 
         internal CostaTouch()
         {
             FitLayout();
             for (int i = 0; i < centers.Length; i++)
             {
-                centers[i] = new Vector2(
-                    Mathf.Clamp(PlayerPrefs.GetFloat($"CostaTouchPosX{i}", DefaultCenters[i].x), 0.05f, 0.95f),
-                    Mathf.Clamp(PlayerPrefs.GetFloat($"CostaTouchPosY{i}", DefaultCenters[i].y), 0.08f, 0.93f));
+                Vector2 padrao = CentroPadrao(i);
+                var salvo = new Vector2(
+                    Mathf.Clamp(PlayerPrefs.GetFloat($"CostaTouchPosX{i}", padrao.x), 0.05f, 0.95f),
+                    Mathf.Clamp(PlayerPrefs.GetFloat($"CostaTouchPosY{i}", padrao.y), 0.08f, 0.93f));
+                bool presetAntigo = Android && salvo == DefaultCenters[i];
+                centers[i] = presetAntigo ? padrao : salvo;
                 sizes[i] = Mathf.Clamp(PlayerPrefs.GetFloat($"CostaTouchSize{i}", DefaultSize(i)), .065f, i == 0 ? .34f : .20f);
+                if (presetAntigo && Mathf.Approximately(sizes[i], i == 0 ? .26f : i == (int)Control.Fire ? .145f : .10f))
+                    sizes[i] = DefaultSize(i);
                 alphas[i] = Mathf.Clamp(PlayerPrefs.GetFloat($"CostaTouchAlpha{i}", 0.85f), 0.25f, 1f);
             }
             ResetInput();
@@ -90,9 +106,14 @@ namespace CostaLivre
 
         private void FitLayout()
         {
-            Rect safe = new SafeAreaFitter(Screen.safeArea, Screen.width, Screen.height).Area;
-            if (!safe.Equals(layoutArea))
-                layoutArea = safe;
+            if (Android)
+            {
+                var layout = CostaHudLayout.Current;
+                layoutArea = layout.Safe.Area;
+                areaDosControles = layout.AreaDosControles;
+            }
+            else
+                areaDosControles = layoutArea = new SafeAreaFitter(Screen.safeArea, Screen.width, Screen.height).Area;
         }
 
         private void SetSize(int index, float requested)
@@ -100,7 +121,9 @@ namespace CostaLivre
             sizes[index] = Mathf.Clamp(requested, .065f, index == 0 ? .34f : .20f);
         }
 
-        private static float DefaultSize(int i) => i == 0 ? .26f : i == (int)Control.Fire ? .145f : .10f;
+        private static float DefaultSize(int i) => Android
+            ? i == 0 ? .24f : i == (int)Control.Fire ? .125f : .105f
+            : i == 0 ? .26f : i == (int)Control.Fire ? .145f : .10f;
 
         internal bool Down(Control control) => down[(int)control];
         internal bool Pressed(Control control) => pressed[(int)control];
@@ -154,7 +177,8 @@ namespace CostaLivre
                             break;
                         }
                     }
-                    if (button < 0 && lookFinger < 0 && p.x > Screen.width * .33f && !retry)
+                    if (button < 0 && lookFinger < 0 && p.x > Screen.width * .33f && !retry &&
+                        (!Android || p.y >= Screen.height - areaDosControles.yMax))
                         lookFinger = id;
                 }
                 if (button >= 0 && Visible(button, driving, retry, nitro, hop, navegando, reinicioMissao))
@@ -205,10 +229,7 @@ namespace CostaLivre
         private Rect Bounds(int i, float relativeSize)
         {
             Rect safe = layoutArea.width > 0 ? layoutArea : Screen.safeArea;
-            float size = Mathf.Min(safe.width, safe.height) * relativeSize;
-            Vector2 p = new(safe.x + safe.width * centers[i].x, Screen.height - safe.yMax + safe.height * centers[i].y);
-            return new Rect(Mathf.Clamp(p.x - size * .5f, safe.xMin, safe.xMax - size),
-                Mathf.Clamp(p.y - size * .5f, Screen.height - safe.yMax, Screen.height - safe.yMin - size), size, size);
+            return CostaHudLayout.BotaoDeToque(safe, areaDosControles, centers[i], relativeSize, Screen.height);
         }
 
         internal static Vector2 ScreenPoint(Vector2 p) => new(p.x, Screen.height - p.y);
@@ -267,13 +288,13 @@ namespace CostaLivre
         {
             for (int i = 0; i < centers.Length; i++)
             {
-                centers[i] = DefaultCenters[i];
+                centers[i] = CentroPadrao(i);
                 sizes[i] = DefaultSize(i);
                 alphas[i] = 0.85f;
             }
             if (preset == 1) // 4-Finger Claw
             {
-                centers[(int)Control.Fire] = new Vector2(0.14f, 0.22f);
+                centers[(int)Control.Fire] = new Vector2(0.14f, Android ? .48f : .22f);
                 sizes[(int)Control.Fire] = 0.14f;
                 centers[(int)Control.Aim] = new Vector2(0.86f, 0.24f);
                 sizes[(int)Control.Aim] = 0.125f;
@@ -441,7 +462,7 @@ namespace CostaLivre
             float row3 = ly + 100f;
             if (CostaUi.Button(new Rect(lx, row3, 124f, 30f), L("Reset button", "Resetar botão"), editorButtonStyle))
             {
-                centers[selected] = DefaultCenters[selected];
+                centers[selected] = CentroPadrao(selected);
                 sizes[selected] = DefaultSize(selected);
                 alphas[selected] = 0.85f;
             }

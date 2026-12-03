@@ -4879,7 +4879,8 @@ namespace CostaLivre
             if (prompt.Length == 0 && car != null && session.ChaosRule == CostaChaosRule.BouncyCars &&
                 (!session.Online || session.Local.seatIndex == 0))
             {
-                string hop = CostaTouch.Available ? L("Roll", "Rolar") : gamepad ? padBindings.Name(2) : bindings.Name(2);
+                string hop = CostaTouch.Available ? L("Roll", "Rolar") :
+                    gamepad || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? padBindings.Name(2) : bindings.Name(2);
                 prompt = L($"{hop}  Hop", $"{hop}  Quicar");
             }
             Vector3 viewport = followCamera.WorldToViewportPoint(target + Vector3.up * 1.35f);
@@ -4907,14 +4908,35 @@ namespace CostaLivre
                 notice = car.NitroActive
                     ? L($"NITRO BOOST · {car.NitroCharge:P0}", $"NITRO ATIVO · {car.NitroCharge:P0}")
                     : CostaTouch.Available ? L($"Nitro ready ({car.NitroCharge:P0}) · Hold ≫", $"Nitro pronto ({car.NitroCharge:P0}) · Segure ≫")
-                    : L($"Nitro ready ({car.NitroCharge:P0}) · Hold Shift", $"Nitro pronto ({car.NitroCharge:P0}) · Segure Shift");
+                    : CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox
+                        ? L($"Nitro ready ({car.NitroCharge:P0}) · Hold {padBindings.Name(0)}",
+                            $"Nitro pronto ({car.NitroCharge:P0}) · Segure {padBindings.Name(0)}")
+                        : L($"Nitro ready ({car.NitroCharge:P0}) · Hold Shift", $"Nitro pronto ({car.NitroCharge:P0}) · Segure Shift");
             float clock = rooftopRace?.seconds ?? (parkourCheckpoint.HasValue ? Mathf.Max(0, CostaParkourCourses.Duration - (Time.time - soloParkourStarted))
                 : sideJobs?.Active == true ? sideJobs.Timer
                 : session.Online ? session.ActivityTime : jobs.Remaining);
             hud.DrawRun(followCamera, position, MapHeading, destination, viewport, side, objective, clock,
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
-                car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash);
+                car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash, AtalhosHudXbox());
+        }
+
+        private (string mapa, string mochila, string pausa, bool portugues) atalhosXbox;
+        private string textoAtalhosXbox;
+
+        private string AtalhosHudXbox()
+        {
+            if (CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox)
+                return "";
+            var atual = (mapa: padBindings.Name(10), mochila: padBindings.Name(11), pausa: padBindings.Name(12), portugues: Portuguese);
+            if (atual != atalhosXbox)
+            {
+                atalhosXbox = atual;
+                textoAtalhosXbox = L(
+                    $"[{atual.mapa}] Map     [{atual.mochila}] Bag     [{atual.pausa}] Pause",
+                    $"[{atual.mapa}] Mapa     [{atual.mochila}] Mochila     [{atual.pausa}] Pausa");
+            }
+            return textoAtalhosXbox ?? "";
         }
 
         private FaseProcura ultimaFaseDeBusca;
@@ -4984,7 +5006,8 @@ namespace CostaLivre
 
         private string InteractionPrompt(Vector3 target)
         {
-            string use = CostaTouch.Available ? L("Use", "Usar") : gamepad ? padBindings.Badge(3) : bindings.Name(3);
+            bool controle = gamepad || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+            string use = CostaTouch.Available ? L("Use", "Usar") : controle ? padBindings.Badge(3) : bindings.Name(3);
             string naufragio = AlvoNaufragio(use);
             if (naufragio.Length > 0 || Mergulhando)
                 return naufragio;
@@ -5146,10 +5169,10 @@ namespace CostaLivre
             }
             if (NearbyVehicle() != null)
             {
-                string vehKey = CostaTouch.Available ? L("Use", "Usar") : gamepad ? padBindings.Badge(3) : bindings.NameByKey("Vehicle");
+                string vehKey = CostaTouch.Available ? L("Use", "Usar") : controle ? padBindings.Badge(3) : bindings.NameByKey("Vehicle");
                 return L($"{vehKey} Enter vehicle", $"{vehKey} Entrar no veículo");
             }
-            if (!CostaTouch.Available && !gamepad && Cursor.lockState != CursorLockMode.Locked)
+            if (!CostaTouch.Available && !controle && Cursor.lockState != CursorLockMode.Locked)
                 return L("Click to capture the mouse", "Clique para capturar o mouse");
             return "";
         }

@@ -10,7 +10,7 @@ namespace CostaLivre
         private const float DamageHold = .38f;
         private const float DamageFade = .19f;
         private const float DamageVisibility = 4f;
-        private const float Width = 152f;
+        private const float Width = CostaHudLayout.LarguraMedidor;
         private const int MaximumSpeedLabel = 360;
         private static readonly Color Healthy = new(.42f, .80f, .54f);
         private static readonly Color DamageTrail = new(1f, .89f, .64f);
@@ -149,16 +149,18 @@ namespace CostaLivre
                 armor.SetValue((Portuguese ? armorPt : armorEn)[Mathf.Clamp(armorValue, 0, Mathf.Max(0, CostaSession.PoliceArmor))],
                     CostaSession.PoliceArmor > 0 ? armorValue / (float)CostaSession.PoliceArmor : 0f, HarborBlockout.Mint);
 
-            SafeAreaFitter safe = SafeAreaFitter.Current;
+            var layout = CostaHudLayout.Current;
+            SafeAreaFitter safe = layout.Safe;
             safe.Fit(content);
             float scale = safe.Scale;
             if (canvas.scaleFactor != scale)
                 canvas.scaleFactor = scale;
-            float top = touch ? 39f + 119f * mapAlpha : safe.Height - 24f - StackHeight;
-            Place(speed, ref top, 50);
-            Place(stamina, ref top, 27);
-            Place(health, ref top, 29);
-            Place(armor, ref top, 27);
+            float top = layout.Android ? 52f : touch ? 39f + 119f * mapAlpha : safe.Height - 24f - StackHeight;
+            float x = layout.Android ? layout.ColunaDireita : 18f;
+            Place(speed, x, ref top, 50);
+            Place(stamina, x, ref top, 27);
+            Place(health, x, ref top, 29);
+            Place(armor, x, ref top, 27);
             bool visible = StackHeight > 0f;
             if (canvas.enabled != visible)
                 canvas.enabled = visible;
@@ -193,9 +195,9 @@ namespace CostaLivre
             sampledArmor = armorValue;
         }
 
-        private static void Place(Meter meter, ref float y, float row)
+        private static void Place(Meter meter, float x, ref float y, float row)
         {
-            Vector2 position = new(18f, -y);
+            Vector2 position = new(x, -y);
             if (meter.Layout.anchoredPosition != position)
                 meter.Layout.anchoredPosition = position;
             y += row * meter.Group.alpha;

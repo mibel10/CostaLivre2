@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using static CostaLivre.CostaText;
 
@@ -15,7 +16,8 @@ namespace CostaLivre
         private static bool MenuXbox => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
         private static bool MenuSimplificado => MenuAndroid || MenuXbox;
         private const string ChaveGraficosAvancados = "CostaGraficosAvancados";
-        internal int NavigationPage => (int)page * 8 + (page == ScreenPage.Options ? (int)settings : 0);
+        internal int NavigationPage => (int)page * 8 +
+            (page == ScreenPage.Options ? (testMode ? 7 : (int)settings) : 0);
         internal bool OnlinePage => page == ScreenPage.Online;
 
         private static readonly Color Paper = new(0.99f, 0.96f, 0.91f);
@@ -95,6 +97,10 @@ namespace CostaLivre
 
         private readonly CostaPadBindings padBindings;
         private bool showPadBindings;
+        private bool testMode;
+        private Gamepad testVibrationPad;
+        private float testVibrationEnd;
+        private bool testVibrationSent;
         private int keyCategory;
         private int padPage;
         private int jobPage;
@@ -565,6 +571,25 @@ namespace CostaLivre
                 settings = SettingsPage.Accessibility;
 
             float y = tab + 51;
+            if (settings != SettingsPage.Controls && testMode)
+            {
+                testMode = false;
+                PararTesteVibracao();
+            }
+            if (settings == SettingsPage.Controls && !CapturingKey &&
+                MenuButton(new Rect(x + 352, y, 231, 39),
+                    testMode ? L("Back to controls", "Voltar aos controles") : L("Controller test", "Testar controle"),
+                    testMode))
+            {
+                testMode = !testMode;
+                testVibrationSent = false;
+                PararTesteVibracao();
+            }
+            if (settings == SettingsPage.Controls && testMode)
+            {
+                DesenharTesteControle(x, y + 51);
+                return;
+            }
             switch (settings)
             {
                 case SettingsPage.Controls:
@@ -809,6 +834,72 @@ namespace CostaLivre
                 if (MenuButton(new Rect(x + 213, y + 204, 127, 26), L("Cancel", "Cancelar"), false))
                     padBindings.Cancel();
             }
+        }
+
+        private void DesenharTesteControle(float x, float y)
+        {
+            Gamepad pad = CostaUi.MenuPad;
+            if (pad?.added != true || !pad.enabled)
+            {
+                Text(new Rect(x, y, 550, 34),
+                    L("Connect a controller to see its input.", "Conecte um controle para ver as entradas."), label, Paper);
+                return;
+            }
+            Text(new Rect(x, y, 570, 27), MenuXbox ? L("Xbox controller", "Controle Xbox") : pad.displayName,
+                label, Paper);
+            Vector2 direcao = pad.leftStick.ReadUnprocessedValue();
+            Vector2 camera = pad.rightStick.ReadUnprocessedValue();
+            DesenharAnalogico(new Rect(x + 58, y + 57, 96, 96), direcao, direcaoZona,
+                L("Steering", "Direção"), Mathf.Abs(direcao.x) <= direcaoZona);
+            DesenharAnalogico(new Rect(x + 283, y + 57, 96, 96), camera, cameraZona,
+                L("Camera", "Câmera"), camera.sqrMagnitude <= cameraZona * cameraZona);
+
+            bool enabled = GUI.enabled;
+            GUI.enabled = enabled && IntensidadeVibracao > 0f && testVibrationPad == null;
+            if (MenuButton(new Rect(x, y + 196, 210, 40), L("Test vibration", "Testar vibração"), false))
+            {
+                pad.SetMotorSpeeds(.29f * IntensidadeVibracao, .42f * IntensidadeVibracao);
+                testVibrationSent = true;
+                testVibrationPad = pad;
+                testVibrationEnd = Time.realtimeSinceStartup + .35f;
+                InputSystem.onAfterUpdate += AtualizarTesteVibracao;
+            }
+            GUI.enabled = enabled;
+            if (IntensidadeVibracao <= 0f || testVibrationSent)
+                Text(new Rect(x + 228, y + 198, 340, 35), IntensidadeVibracao <= 0f
+                    ? L("Vibration is off in Display.", "A vibração está desligada em Tela.")
+                    : L("Pulse sent; hardware support varies.", "Pulso enviado; depende do controle."), label, Grey);
+        }
+
+        private void DesenharAnalogico(Rect area, Vector2 eixo, float zona, string nome, bool neutro)
+        {
+            Text(new Rect(area.x - 55f, area.y - 29f, 205, 24), $"{nome} · {zona:P0}", label, Paper);
+            Fill(area, Carbon);
+            Vector2 c = area.center;
+            Fill(new Rect(area.x, c.y, area.width, 1f), Line);
+            Fill(new Rect(c.x, area.y, 1f, area.height), Line);
+            float d = area.width * zona;
+            Fill(new Rect(c.x - d * .5f, c.y - d * .5f, d, d), Line);
+            Vector2 deslocamento = new Vector2(Mathf.Clamp(eixo.x, -1f, 1f), -Mathf.Clamp(eixo.y, -1f, 1f)) * (area.width * .46f);
+            Fill(new Rect(c.x + deslocamento.x - 3f, c.y + deslocamento.y - 3f, 6f, 6f), neutro ? Paper : Turquoise);
+            Text(new Rect(area.x - 55f, area.yMax + 6f, 205f, 26f),
+                $"{eixo.x:+0.00;-0.00;0.00} / {eixo.y:+0.00;-0.00;0.00}  ·  " +
+                (neutro ? L("Idle", "Neutro") : L("Active", "Ativo")), label, Grey);
+        }
+
+        private void AtualizarTesteVibracao()
+        {
+            if (testVibrationPad?.added != true || !Application.isFocused ||
+                Time.realtimeSinceStartup >= testVibrationEnd)
+                PararTesteVibracao();
+        }
+
+        private void PararTesteVibracao()
+        {
+            InputSystem.onAfterUpdate -= AtualizarTesteVibracao;
+            if (testVibrationPad?.added == true)
+                testVibrationPad.SetMotorSpeeds(0f, 0f);
+            testVibrationPad = null;
         }
 
         private void DesenharVibracao(float x, float y)
@@ -1207,6 +1298,8 @@ namespace CostaLivre
         {
             if (page == target)
                 return;
+            testMode = false;
+            PararTesteVibracao();
             page = target;
             pageChanged = Time.unscaledTime;
         }

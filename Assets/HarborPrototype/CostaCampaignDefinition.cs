@@ -8,10 +8,13 @@ namespace CostaLivre
     {
         internal const string MareBaixa = "m1_mare_baixa";
         internal const string Apagao = "calado_apagao";
+        private const string FestaOuAmizade = "calado_festa_amizade";
+        private const int FlagFesta = 1 << 22;
+        private const int FlagAmizade = 1 << 23;
         [SerializeField] private string start = MareBaixa;
         [SerializeField] private CostaCampaign.Node[] objectives;
 
-        internal CostaCampaign Compile() => new(start, ComArcoPortuario(ComApagao(objectives)));
+        internal CostaCampaign Compile() => new(start, ComArcoPortuario(ComFesta(ComApagao(objectives))));
 
         internal static CostaCampaign CreateDefaultCampaign()
         {
@@ -292,7 +295,7 @@ namespace CostaLivre
                     "You disappear with the proof, the cash, and the last laugh. Santa Luz never sees you coming again.",
                     "Você some com a prova, o dinheiro e a última risada. Santa Luz nunca mais te vê chegando.")
             };
-            return new CostaCampaign(MareBaixa, ComArcoPortuario(ComApagao(nodes)));
+            return new CostaCampaign(MareBaixa, ComArcoPortuario(ComFesta(ComApagao(nodes))));
         }
 
         private static CostaCampaign.Node[] ComApagao(CostaCampaign.Node[] original)
@@ -333,6 +336,67 @@ namespace CostaLivre
             var resultado = new CostaCampaign.Node[original.Length + 1];
             Array.Copy(original, resultado, original.Length);
             resultado[original.Length] = missao;
+            return resultado;
+        }
+
+        private static CostaCampaign.Node[] ComFesta(CostaCampaign.Node[] original)
+        {
+            if (original == null || Array.Exists(original, no => no?.id == FestaOuAmizade))
+                return original;
+            var correio = Array.Find(original, no => no?.id == "m3_correio_noturno");
+            var comboio = Array.Find(original, no => no?.id == "m4_comboio_fantasma");
+            if (correio?.choices == null || comboio?.stages == null)
+                return original;
+            bool liga = false;
+            foreach (var escolha in correio.choices)
+                if (escolha != null && !escolha.optional && escolha.next == comboio.id)
+                {
+                    escolha.next = FestaOuAmizade;
+                    liga = true;
+                }
+            if (!liga)
+                liga = Array.Exists(correio.choices, escolha => escolha?.next == FestaOuAmizade);
+            if (!liga)
+                return original;
+            var contato = Contato("oficina", "Lia",
+                "Meet the contact you stood by", "Encontre quem você apoiou",
+                "Lia: The square was packed. They passed the hat to thank you. Rui is waiting further up the highway.",
+                "Lia: A praça lotou. Passaram o chapéu pra te agradecer. O Rui te espera mais acima na rodovia.");
+            contato.requiresAnyFlag = FlagFesta | FlagAmizade;
+            contato.alternateFlag = FlagAmizade;
+            contato.alternateSpeaker = "Duda";
+            contato.alternateEn = "Duda: Thanks for staying. I fixed the radio and put in a good word with the workshop.";
+            contato.alternatePt = "Duda: Valeu por ficar. Consertei o rádio e falei bem de ti na oficina.";
+            if (!Array.Exists(comboio.stages, etapa => etapa?.requiresAnyFlag == contato.requiresAnyFlag))
+            {
+                var etapas = new CostaCampaign.Stage[comboio.stages.Length + 1];
+                etapas[0] = contato;
+                Array.Copy(comboio.stages, 0, etapas, 1, comboio.stages.Length);
+                comboio.stages = etapas;
+                comboio.etapasPorMarco = true;
+                if (comboio.choices != null)
+                    foreach (var escolha in comboio.choices)
+                        if (escolha?.id == "c4_comboio" && escolha.bonusFlags == 0)
+                        {
+                            escolha.bonusFlags = FlagFesta;
+                            escolha.bonusPay = 350;
+                        }
+            }
+            var novo = Mission(FestaOuAmizade, "praca", 1, "One Night, Two Promises", "Uma Noite, Duas Promessas", "Lia e Duda · Praça",
+                "The reopened square needs someone to run the soundcheck, but Duda wants you there when she reopens the workshop. Tonight the two promises overlap.",
+                "A praça recém-reaberta precisa de alguém na passagem de som, mas Duda quer você junto na reabertura da oficina. Hoje os dois horários batem.",
+                new[] { Decision("praca", "Meet Lia and decide where to spend the evening",
+                    "Encontre Lia e decida onde passar a noite") },
+                new[]
+                {
+                    new CostaCampaign.Choice { id = "calado_escolha_festa", en = "Keep the show on in the plaza", pt = "Garantir o show na praça",
+                        next = comboio.id, earns = FlagFesta, journalist = 1 },
+                    new CostaCampaign.Choice { id = "calado_escolha_amizade", en = "Stand by Duda at the workshop", pt = "Ficar com Duda na oficina",
+                        next = comboio.id, earns = FlagAmizade, mechanic = 1 }
+                });
+            var resultado = new CostaCampaign.Node[original.Length + 1];
+            Array.Copy(original, resultado, original.Length);
+            resultado[original.Length] = novo;
             return resultado;
         }
 

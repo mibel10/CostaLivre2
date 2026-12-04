@@ -340,7 +340,7 @@ namespace CostaLivre
             }
 
             CostaCampaign.Stage stage = stages[stageIndex];
-            if (stage == null)
+            if (stage == null || stage.requiresAnyFlag != 0 && ((prog?.flags ?? 0) & stage.requiresAnyFlag) == 0)
             {
                 CompleteStage();
                 return false;

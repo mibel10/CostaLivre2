@@ -53,7 +53,7 @@ namespace CostaLivre
         private readonly Mesh[] muralMeshes = new Mesh[4];
         private readonly Dictionary<Color, Material> neonMaterials = new();
         private Mesh distantCanopy;
-        private Mesh distantPalm;
+        private Mesh distantPalm, frondeCosteira, vegetacaoDeRestinga;
         private readonly Mesh[] wearMeshes = new Mesh[4];
         private HarborStreetLights streetLights;
         private bool ultra;
@@ -209,6 +209,80 @@ namespace CostaLivre
                 renderer.receiveShadows = original.receiveShadows;
                 return renderer;
             }
+        }
+
+        internal void CurvarFronde(GameObject folha)
+        {
+            if (frondeCosteira == null)
+            {
+                // A nervura curva para baixo e a lâmina afina nas duas pontas.
+                frondeCosteira = CriarFolha("Fronde costeira", .47f, .30f);
+                models.Add(frondeCosteira);
+            }
+            folha.GetComponent<MeshFilter>().sharedMesh = frondeCosteira;
+        }
+
+        private static Mesh CriarFolha(string name, float width, float bow)
+        {
+            var points = new Vector3[10];
+            var triangles = new int[48];
+            for (int i = 0; i < 5; i++)
+            {
+                float t = i * .25f;
+                float half = Mathf.Max(.04f, Mathf.Sin(Mathf.PI * t)) * width;
+                var center = new Vector3(.18f * t * t, bow * (t - 3f * t * t), t - .5f);
+                points[i * 2] = center + new Vector3(-half, -.12f * half, 0f);
+                points[i * 2 + 1] = center + new Vector3(half, .12f * half, 0f);
+                if (i == 4) continue;
+                int k = i * 12, v = i * 2;
+                // Foliage is visible from street level and from rooftops.
+                triangles[k] = v; triangles[k + 1] = v + 2; triangles[k + 2] = v + 1;
+                triangles[k + 3] = v + 1; triangles[k + 4] = v + 2; triangles[k + 5] = v + 3;
+                triangles[k + 6] = v; triangles[k + 7] = v + 1; triangles[k + 8] = v + 2;
+                triangles[k + 9] = v + 1; triangles[k + 10] = v + 3; triangles[k + 11] = v + 2;
+            }
+            // Separate the backs so recalculating normals does not cancel opposing normals.
+            var twoSided = new Vector3[20];
+            for (int i = 0; i < points.Length; i++) { twoSided[i] = points[i]; twoSided[i + 10] = points[i]; }
+            for (int i = 0; i < triangles.Length; i++)
+                if (i % 12 >= 6) triangles[i] += points.Length;
+            var mesh = new Mesh { name = name, vertices = twoSided, triangles = triangles };
+            mesh.RecalculateNormals();
+            return mesh;
+        }
+
+        internal void Restinga(Vector3 position, int variant)
+        {
+            if (vegetacaoDeRestinga == null)
+            {
+                Mesh blade = CriarFolha("Folha de restinga", .42f, .28f);
+                var leaves = new CombineInstance[7];
+                for (int i = 0; i < leaves.Length; i++)
+                {
+                    var rotation = Quaternion.Euler(-44f - (i % 3) * 10f, i * 51.4f, 0f);
+                    leaves[i] = new CombineInstance
+                    {
+                        mesh = blade,
+                        transform = Matrix4x4.TRS(rotation * Vector3.forward * .35f, rotation,
+                            new Vector3(.16f, .52f, .72f + (i % 3) * .12f))
+                    };
+                }
+                vegetacaoDeRestinga = new Mesh { name = "Restinga partilhada" };
+                vegetacaoDeRestinga.CombineMeshes(leaves);
+                models.Add(vegetacaoDeRestinga);
+                Object.Destroy(blade);
+            }
+
+            var plant = new GameObject("Restinga");
+            plant.transform.SetParent(root, false);
+            plant.transform.SetLocalPositionAndRotation(position, Quaternion.Euler(0f, variant * 19f, 0f));
+            plant.transform.localScale = Vector3.one * (.75f + .16f * (variant % 4));
+            plant.AddComponent<MeshFilter>().sharedMesh = vegetacaoDeRestinga;
+            var renderer = plant.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = SolidMaterial(variant % 2 == 0 ? new Color(.34f, .46f, .23f)
+                : new Color(.42f, .49f, .30f), Finish.Standard);
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            decoration.Add(plant);
         }
 
         internal void PalmDetail(Transform tree, Renderer[] fronds, Vector3 center)

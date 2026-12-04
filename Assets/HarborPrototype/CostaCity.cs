@@ -333,7 +333,7 @@ namespace CostaLivre
                 Tree(new Vector3(-142 + 7.5f * i, 0, 32));
             // Coastal waterfront palms along the harbor edge
             for (int i = 0; i < 5; i++)
-                Tree(new Vector3(17f, 0, 26f + i * 11f));
+                Palm(new Vector3(17f, 0, 26f + i * 11f), litoral: true);
             Fountain(new Vector3(-56, 0, 39));
             yield return 0.58f;
 
@@ -497,6 +497,11 @@ namespace CostaLivre
                 art.Box("Suporte do letreiro de Calado", new(47.44f, 1.15f, 282.5f + lado * 3.4f),
                     new(.24f, 2.3f, .24f), madeira);
             art.Sign("ORLA DE CALADO", LetreiroDeCalado, .30f, LinenSign, 90);
+            // Plantações baixas no lado de terra, fora do passeio e do acesso ao cais.
+            for (int i = 0; i < 13; i++)
+                art.Restinga(new Vector3(42.3f - (i % 3) * .24f, .02f, 271.5f + 1.67f * i), i);
+            Palm(new Vector3(41.3f, 0f, 272.6f), litoral: true);
+            Palm(new Vector3(41.1f, 0f, 291.6f), litoral: true);
 
             art.Box("Tablado do antigo cais de Calado", new(59f, .13f, 289f), new(17.8f, .35f, 4.2f), madeira);
             for (int i = 0; i < 3; i++)
@@ -1039,11 +1044,13 @@ namespace CostaLivre
             art.TreeDetail(tree, crown.GetComponent<Renderer>(), offset.GetComponent<Renderer>());
         }
 
-        private void Palm(Vector3 point)
+        private void Palm(Vector3 point, bool litoral = false)
         {
             int hash = BlockHash(point);
             float height = 4.6f + (hash % 3) * 0.75f;
-            float leanYaw = (hash % 8) * 45f;
+            float leanYaw = litoral ? 162f + (hash % 5) * 7f : (hash % 8) * 45f;
+            float lean = litoral ? 14f : 4.5f;
+            float topOffset = height * Mathf.Sin(lean * Mathf.Deg2Rad);
             var palm = new GameObject("Tropical palm").transform;
             palm.SetParent(root, false);
             palm.localPosition = point;
@@ -1052,13 +1059,13 @@ namespace CostaLivre
             Color bark = new(0.45f, 0.35f, 0.24f);
             Color frondDark = new(0.16f, 0.48f, 0.24f);
             Color frondLight = new(0.24f, 0.58f, 0.29f);
-            GameObject trunk = art.Part(palm, PrimitiveType.Cylinder, "Tree trunk", new Vector3(0.12f, height * 0.5f, 0f),
+            GameObject trunk = art.Part(palm, PrimitiveType.Cylinder, "Tree trunk", new Vector3(topOffset * .5f, height * 0.5f, 0f),
                 new Vector3(0.22f, height * 0.5f, 0.22f), bark, true);
-            trunk.transform.localRotation = Quaternion.Euler(0, 0, -4.5f);
+            trunk.transform.localRotation = Quaternion.Euler(0, 0, -lean);
             art.Damage.Mark(trunk, CostaWorldDamage.Surface.Wood, 0);
             CostaKnockdownProp.Attach(palm.gameObject, trunk.GetComponent<Collider>());
 
-            Vector3 top = new(0.28f, height - 0.12f, 0f);
+            Vector3 top = new(topOffset, height - .10f, 0f);
             var fronds = new Renderer[5];
             for (int i = 0; i < 5; i++)
             {
@@ -1066,8 +1073,9 @@ namespace CostaLivre
                 Vector3 dir = new(Mathf.Cos(a), 0f, Mathf.Sin(a));
                 GameObject frond = art.Part(palm, PrimitiveType.Cube, "Palm frond",
                     top + dir * 1.15f + Vector3.up * 0.08f,
-                    new Vector3(0.56f, 0.08f, 2.35f), i % 2 == 0 ? frondDark : frondLight);
-                frond.transform.localRotation = Quaternion.LookRotation(dir) * Quaternion.Euler(20f, 0f, 0f);
+                    new Vector3(0.74f, .65f, 2.35f), i % 2 == 0 ? frondDark : frondLight);
+                art.CurvarFronde(frond);
+                frond.transform.localRotation = Quaternion.LookRotation(dir) * Quaternion.Euler(12f, 0f, 0f);
                 fronds[i] = frond.GetComponent<Renderer>();
             }
             art.PalmDetail(palm, fronds, top + Vector3.up * 0.15f);

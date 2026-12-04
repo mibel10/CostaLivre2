@@ -27,6 +27,13 @@ namespace CostaLivre
             new(3.1f, 0, 3.0f), new(0, 0, -4.0f), new(-5.1f, 0, 1.2f),
             new(5.0f, 0, 1.4f), new(0, 0, 4.6f)
         };
+        private static readonly Vector3[] RecuosDaMareBaixa =
+        {
+            new(-1.75f, 0f, -.7f), new(3.5f, 0f, -1.3f),
+            new(-1.8f, 0f, 2.4f), new(3.1f, 0f, 3f)
+        };
+        private readonly Vector3[] posicoesDosCapangas = new Vector3[GuardOffsets.Length];
+        private float proximaTentativaDeAparicao;
 
         private readonly HarborBlockout art;
         private readonly Transform root;
@@ -331,12 +338,17 @@ namespace CostaLivre
                 case CostaCampaign.StageType.CombatEliminate:
                     int targetCount = Mathf.Clamp(stage.targetCount, 1, GuardOffsets.Length);
                     bool decisive = node.act is >= 2 and <= 4 && IsLastCombat(stages, stageIndex);
-                    if (guards.Count == 0 && (player - anchor).sqrMagnitude < 68f * 68f)
+                    if (guards.Count == 0 && (player - anchor).sqrMagnitude < 68f * 68f &&
+                        elapsed >= proximaTentativaDeAparicao)
                     {
-                        EntradaDoCombate = player;
-                        SpawnGuards(anchor, targetCount, decisive);
-                        if (decisive && guards.Count > 0)
-                            Showcase?.Invoke(guards[0].Character.Root.position);
+                        if (SpawnGuards(anchor, targetCount, decisive, player))
+                        {
+                            EntradaDoCombate = player;
+                            if (decisive)
+                                Showcase?.Invoke(guards[0].Character.Root.position);
+                        }
+                        else
+                            proximaTentativaDeAparicao = elapsed + .35f;
                     }
                     TickGuards(player, invulnerable, delta, vidaSolo);
                     if (!failed && kills >= guards.Count && guards.Count > 0)
@@ -385,11 +397,12 @@ namespace CostaLivre
         internal bool TryHit(Collider hit, int damage, out bool kill)
         {
             kill = false;
-            if (hit == null || damage <= 0)
+            if (!Active || hit == null || damage <= 0)
                 return false;
             foreach (Guard guard in guards)
             {
-                if (guard == null || guard.Health <= 0 || guard.Hitbox != hit)
+                if (guard.Health <= 0 || guard.Hitbox == null ||
+                    (guard.Hitbox != hit && !hit.transform.IsChildOf(guard.Hitbox.transform)))
                     continue;
                 guard.Health -= damage;
                 if (guard.Health <= 0)
@@ -487,18 +500,29 @@ namespace CostaLivre
             return true;
         }
 
-        private void SpawnGuards(Vector3 anchor, int count, bool bossEncounter)
+        private bool SpawnGuards(Vector3 anchor, int count, bool bossEncounter, Vector3 player)
         {
             if (root == null)
-                return;
+                return false;
             int spawnCount = Mathf.Clamp(bossEncounter ? Mathf.Max(3, count) : count, 0, GuardOffsets.Length);
             if (spawnCount <= 0)
-                return;
+                return false;
+            bool mareBaixa = nodeId == "m1_mare_baixa";
+            bool verificarAparicao = mareBaixa || nodeId == "m12_cerco_vice";
+            if (verificarAparicao)
+            {
+                for (int i = 0; i < spawnCount; i++)
+                {
+                    Vector3 recuo = mareBaixa && i < RecuosDaMareBaixa.Length ? RecuosDaMareBaixa[i] : GuardOffsets[i];
+                    if (!PosicionarCapanga(anchor, recuo, player, i, bossEncounter && i == 0))
+                        return false;
+                }
+            }
             scene = new GameObject("Campaign objective");
             scene.transform.SetParent(root, false);
             for (int i = 0; i < spawnCount; i++)
             {
-                Vector3 point = Walkable(anchor + GuardOffsets[i]);
+                Vector3 point = verificarAparicao ? posicoesDosCapangas[i] : Walkable(anchor + GuardOffsets[i]);
                 bool boss = bossEncounter && i == 0;
                 HarborCharacter character = art.Person(boss ? "Armored campaign target" : "Campaign guard", scene.transform, point,
                     boss ? new Color(.16f, .22f, .31f) : new Color(.52f, .21f, .18f));
@@ -536,6 +560,46 @@ namespace CostaLivre
                     AimInterval = 1.65f + .18f * i
                 });
             }
+            if (verificarAparicao)
+                Physics.SyncTransforms();
+            return true;
+        }
+
+        private bool PosicionarCapanga(Vector3 ancora, Vector3 recuo, Vector3 jogador, int indice, bool blindado)
+        {
+            if (TestarAparicao(ancora + recuo, jogador, indice, blindado))
+                return true;
+            // A geometria do cais e o tráfego podem ocupar um ponto. Procura no mesmo nível da rua.
+            for (int anel = 0; anel < 2; anel++)
+                for (int lado = 0; lado < GuardOffsets.Length; lado++)
+                {
+                    Vector3 alternativa = GuardOffsets[(indice + lado) % GuardOffsets.Length] * (anel == 0 ? 1f : 1.5f);
+                    if (TestarAparicao(ancora + alternativa, jogador, indice, blindado))
+                        return true;
+                }
+            return false;
+        }
+
+        private bool TestarAparicao(Vector3 ponto, Vector3 jogador, int indice, bool blindado)
+        {
+            if (NavMesh.SamplePosition(ponto, out NavMeshHit malha, .85f, NavMesh.AllAreas) &&
+                Mathf.Abs(malha.position.y - ponto.y) < .45f)
+                ponto = malha.position;
+            if (!Physics.Raycast(ponto + Vector3.up * .50f, Vector3.down, 1.05f, out RaycastHit piso,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || piso.normal.y < .7f)
+                return false;
+            ponto = piso.point;
+            float raio = blindado ? .43f : .37f;
+            float altura = blindado ? 2.15f : 1.84f;
+            if ((ponto - jogador).sqrMagnitude < 1.15f * 1.15f ||
+                Physics.CheckCapsule(ponto + Vector3.up * (raio + .035f), ponto + Vector3.up * (altura - raio),
+                    raio, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                return false;
+            for (int i = 0; i < indice; i++)
+                if ((ponto - posicoesDosCapangas[i]).sqrMagnitude < 1.12f * 1.12f)
+                    return false;
+            posicoesDosCapangas[indice] = ponto;
+            return true;
         }
 
         private void TickGuards(Vector3 player, bool invulnerable, float delta, int? vidaSolo)
@@ -610,6 +674,7 @@ namespace CostaLivre
 
         private void ClearScene()
         {
+            proximaTentativaDeAparicao = 0f;
             foreach (Guard guard in guards)
                 if (guard.Character != null)
                     guard.Character.Release();

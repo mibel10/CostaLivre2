@@ -1,0 +1,264 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Unity.Services.Authentication;
+using Unity.Services.Authentication.PlayerAccounts;
+using Unity.Services.Core;
+using Unity.Services.Friends;
+using Unity.Services.Friends.Models;
+using Unity.Services.Friends.Options;
+using UnityEngine;
+using static CostaLivre.CostaText;
+
+namespace CostaLivre
+{
+    // Launcher IPC is local to the current Windows account. Only display data crosses this
+    // boundary. Unity is the only process that reads its session or contacts UGS.
+    internal sealed class CostaLauncherSocial : MonoBehaviour
+    {
+        private const string Flag = "--cl2-friends";
+        private const string Protocol = "cl2-friends-v1";
+        private static string helperNonce;
+        private static bool linkPending, linked;
+        internal static string LinkStatus { get; private set; } = "";
+        internal static bool LinkPending => linkPending;
+        internal static bool Linked => linked;
+        internal static bool IsCompanion => helperNonce != null;
+        internal static bool AvailableOnDevice =>
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            true;
+#else
+            false;
+#endif
+        private static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CostaLivre2Launcher", "social");
+
+        [Serializable] private sealed class Person
+        {
+            public string name, state;
+            public bool online;
+        }
+        [Serializable] private sealed class Snapshot
+        {
+            public string schema = Protocol;
+            public string nonce, owner, status;
+            public long utc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            public Person[] friends = Array.Empty<Person>();
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Boot()
+        {
+            helperNonce = null;
+            if (!AvailableOnDevice) return;
+            string[] args = Environment.GetCommandLineArgs();
+            int flag = Array.IndexOf(args, Flag);
+            if (flag >= 0 && flag + 1 < args.Length && ValidNonce(args[flag + 1]) && Application.isBatchMode)
+                helperNonce = args[flag + 1];
+            if (Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData).Length == 0) return;
+            var runner = new GameObject("Costa Friends Bridge");
+            UnityEngine.Object.DontDestroyOnLoad(runner);
+            runner.AddComponent<CostaLauncherSocial>();
+        }
+
+        internal static bool ValidNonce(string text) =>
+            text is { Length: 32 } && text.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+
+        private static bool ValidFolder()
+        {
+            var root = Path.GetDirectoryName(Folder);
+            return root != null && Directory.Exists(Folder) &&
+                (File.GetAttributes(root) & FileAttributes.ReparsePoint) == 0 &&
+                (File.GetAttributes(Folder) & FileAttributes.ReparsePoint) == 0;
+        }
+
+        private static bool ValidRequest(string nonce)
+        {
+            if (!ValidNonce(nonce)) return false;
+            var p = new FileInfo(Path.Combine(Folder, nonce + ".req"));
+            if (!p.Exists || p.Length != 0 || (p.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+            double age = (DateTime.UtcNow - p.LastWriteTimeUtc).TotalSeconds;
+            return age >= -2 && age <= 45 && !File.Exists(Path.Combine(Folder, nonce + ".json"));
+        }
+
+        internal static void Pump()
+        {
+            try
+            {
+                if (!ValidFolder()) return;
+                foreach (string path in Directory.EnumerateFiles(Folder, "*.req").Take(16))
+                {
+                    string nonce = Path.GetFileNameWithoutExtension(path);
+                    if (!ValidRequest(nonce)) continue;
+                    if (!CostaFriends.Ready)
+                    {
+                        if (CostaFriends.Loading) return;
+                        Write(nonce, "open_game", "", Array.Empty<Person>());
+                    }
+                    else
+                    {
+                        try
+                        {
+                            string directory = Path.GetDirectoryName(Application.dataPath);
+                            if (!string.IsNullOrEmpty(directory))
+                                File.WriteAllText(Path.Combine(Folder, "companion-path.txt"), directory);
+                        }
+                        catch (IOException) { }
+                        catch (UnauthorizedAccessException) { }
+                        var people = new List<CostaFriends.Person>();
+                        CostaFriends.CopyFriends(people, new List<CostaFriends.Person>(), new List<CostaFriends.Person>());
+                        Write(nonce, "ok", CostaFriends.PlayerId, people.Take(300).Select(p => new Person {
+                            name = Limit(p.Name, 80), state = Limit(p.Availability, 90), online = p.Online
+                        }).ToArray());
+                    }
+                    return;
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        internal static async Task ReadWhileClosed()
+        {
+            string nonce = helperNonce;
+            bool valid = false;
+            try
+            {
+                valid = ValidFolder() && ValidRequest(nonce);
+                if (!valid) return;
+                if (UnityServices.State != ServicesInitializationState.Initialized)
+                    await UnityServices.InitializeAsync();
+                var player = AuthenticationService.Instance;
+                // A cache miss must never create a second anonymous identity.
+                if (!player.IsSignedIn && !player.SessionTokenExists)
+                {
+                    Write(nonce, "open_game", "", Array.Empty<Person>());
+                    return;
+                }
+                if (!player.IsSignedIn)
+                    await player.SignInAnonymouslyAsync(new SignInOptions { CreateAccount = false });
+                var friends = FriendsService.Instance;
+                await friends.InitializeAsync(new InitializeOptions().WithMemberProfile(true).WithMemberPresence(true).WithEvents(false));
+                var people = new List<Person>();
+                foreach (var item in friends.Friends)
+                {
+                    if (people.Count >= 300) break;
+                    var member = item?.Member;
+                    if (member == null || string.IsNullOrEmpty(member.Id)) continue;
+                    var availability = member.Presence?.Availability;
+                    string state = availability switch {
+                        Availability.Online => "Online", Availability.Busy => "Na sala",
+                        Availability.Away => "Ausente", Availability.Invisible or Availability.Offline => "Offline", _ => "Desconhecido"
+                    };
+                    string name = member.Profile?.Name;
+                    people.Add(new Person { name = Limit(string.IsNullOrWhiteSpace(name) ? Limit(member.Id, 8) : name, 80),
+                        state = state, online = availability is Availability.Online or Availability.Busy });
+                }
+                Write(nonce, "ok", player.PlayerId, people.ToArray());
+                // Do not sign out or send presence from the helper.
+            }
+            catch (Exception)
+            {
+                if (valid)
+                {
+                    try { Write(nonce, "unavailable", "", Array.Empty<Person>()); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+            }
+            finally { Application.Quit(); }
+        }
+
+        private static string Limit(string text, int length) =>
+            string.IsNullOrEmpty(text) ? "" : new string(text.Where(c => !char.IsControl(c)).Take(length).ToArray());
+
+        private static void Write(string nonce, string status, string owner, Person[] people)
+        {
+            if (!ValidFolder() || !ValidRequest(nonce)) return;
+            var data = new Snapshot { nonce = nonce, owner = Limit(owner, 160), status = status, friends = people };
+            string temporary = Path.Combine(Folder, Guid.NewGuid().ToString("N") + ".tmp");
+            string target = Path.Combine(Folder, nonce + ".json");
+            try
+            {
+                using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (var writer = new StreamWriter(file))
+                    writer.Write(JsonUtility.ToJson(data));
+                if (ValidRequest(nonce)) File.Move(temporary, target);
+            }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        }
+
+        internal static async void LinkUnityAccount()
+        {
+            if (linkPending || linked || !AvailableOnDevice) return;
+            linkPending = true;
+            LinkStatus = L("Finish linking in your browser…", "Conclua o vínculo no navegador…");
+            try
+            {
+                var player = AuthenticationService.Instance;
+                string current = player.PlayerId;
+                if (!player.IsSignedIn || string.IsNullOrEmpty(current))
+                    throw new InvalidOperationException();
+                var info = await player.GetPlayerInfoAsync();
+                if (!string.IsNullOrEmpty(info.GetUnityId()))
+                {
+                    linked = true;
+                    LinkStatus = L("Unity account already linked.", "Esta conta Unity já está vinculada.");
+                    return;
+                }
+                var account = PlayerAccountService.Instance;
+                if (!account.IsSignedIn)
+                {
+                    var signedIn = new TaskCompletionSource<bool>();
+                    void Complete() => signedIn.TrySetResult(true);
+                    account.SignedIn += Complete;
+                    try
+                    {
+                        var flow = account.StartSignInAsync();
+                        var limit = Task.Delay(120_000);
+                        if (await Task.WhenAny(flow, limit) != flow) throw new TimeoutException();
+                        await flow;
+                        if (!account.IsSignedIn && await Task.WhenAny(signedIn.Task, limit) != signedIn.Task)
+                            throw new TimeoutException();
+                    }
+                    finally { account.SignedIn -= Complete; }
+                }
+                if (!player.IsSignedIn || current != player.PlayerId || string.IsNullOrEmpty(account.AccessToken))
+                    throw new InvalidOperationException();
+                await player.LinkWithUnityAsync(account.AccessToken);
+                if (player.PlayerId != current)
+                    throw new InvalidOperationException();
+                linked = true;
+                LinkStatus = L("Unity account linked. Player ID unchanged.", "Conta Unity vinculada. Seu ID continua o mesmo.");
+            }
+            catch (TimeoutException)
+            {
+                LinkStatus = L("Link timed out. Try again.", "O vínculo expirou. Tente novamente.");
+            }
+            catch (Exception)
+            {
+                LinkStatus = L("Could not link. Check the Unity provider setup.", "Não consegui vincular. Confira o provedor Unity.");
+            }
+            finally { linkPending = false; }
+        }
+
+        private float next;
+        private void Start()
+        {
+            if (CostaLauncherSocial.IsCompanion)
+            {
+                Application.runInBackground = true;
+                _ = CostaLauncherSocial.ReadWhileClosed();
+            }
+        }
+
+        private void Update()
+        {
+            if (CostaLauncherSocial.IsCompanion || Time.unscaledTime < next) return;
+            next = Time.unscaledTime + 1.5f;
+            CostaLauncherSocial.Pump();
+        }
+    }
+}

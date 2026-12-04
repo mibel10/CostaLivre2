@@ -545,7 +545,14 @@ namespace CostaLivre
 
             CostaFriends.BeginInitialize();
             float top = connected ? y + 34 : y;
-            Label(new Rect(x + 8, top, 140, 22), L("FRIENDS & INVITES", "AMIGOS E CONVITES"), labels, Turquoise);
+            if (CostaLauncherSocial.AvailableOnDevice && CostaFriends.Ready && !CostaLauncherSocial.Linked)
+            {
+                if (Button(new Rect(x + 8, top - 2, 141, 26), L("Link account", "Vincular conta"),
+                    !connecting && !CostaLauncherSocial.LinkPending))
+                    CostaLauncherSocial.LinkUnityAccount();
+            }
+            else
+                Label(new Rect(x + 8, top, 140, 22), L("FRIENDS & INVITES", "AMIGOS E CONVITES"), labels, Turquoise);
             if (friendsTab == FriendsTab.Friends && CostaFriends.Ready &&
                 TabButton(new Rect(x + 153, top - 2, 115, 26),
                     soAmigosOnline ? L("Online only", "Só online") : L("All friends", "Todos os amigos"), soAmigosOnline, true))
@@ -600,7 +607,8 @@ namespace CostaLivre
             }
 
             Label(new Rect(x + 8, top + 86, 390, 20),
-                inputError.Length > 0 ? inputError : CostaFriends.Status,
+                inputError.Length > 0 ? inputError : CostaLauncherSocial.LinkStatus.Length > 0
+                    ? CostaLauncherSocial.LinkStatus : CostaFriends.Status,
                 labels, inputError.Length > 0 ? Gold : Muted);
 
             float tabsY = top + 108;

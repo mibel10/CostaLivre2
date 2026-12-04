@@ -318,6 +318,11 @@ namespace CostaLivre
 
         private void Awake()
         {
+            if (CostaLauncherSocial.IsCompanion)
+            {
+                enabled = false;
+                return;
+            }
             CostaSlots.AtivarSelecionado();
             achievements.Load();
             progression.Load();
@@ -1220,6 +1225,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            if (CostaLauncherSocial.IsCompanion) return;
             deathScreen.Release();
             LiberarNotasDaBanda();
             LiberarMoradoresDaOrla();

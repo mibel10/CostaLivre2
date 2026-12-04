@@ -125,6 +125,7 @@ namespace CostaLivre
                 string tag = has ? "✓ " + item.Name : item.Name;
                 if (CostaUi.Button(row, tag, serviceButton))
                 {
+                    CancelarConfirmacaoCompra();
                     dealerSelection = i;
                     dealerMessage = "";
                     SetupVehiclePreview(item.VehicleIndex);
@@ -141,11 +142,17 @@ namespace CostaLivre
                     : L("Saved permanently to your Garage with tuning", "Salvo permanentemente na sua Garagem com tunagem"));
 
             if (CostaUi.Button(new Rect(14, 386, 155, 34), dealerBank ? L("Bank account", "Conta bancária") : L("Cash", "Dinheiro"), serviceButton))
+            {
                 dealerBank = !dealerBank;
+                CancelarConfirmacaoCompra();
+            }
 
+            bool confirmar = CompraAguardando(CompraImportante.Veiculo, listing.VehicleIndex, 0, dealerBank, listing.Price);
             GUI.enabled = !owned;
             if (CostaUi.Button(new Rect(178, 386, 200, 34),
-                owned ? L("Already owned", "Já adquirido") : L("Buy vehicle", "Comprar") + $"  ${listing.Price:N0}", serviceButton))
+                owned ? L("Already owned", "Já adquirido") : (confirmar ? L("Confirm", "Confirmar") : L("Buy vehicle", "Comprar"))
+                    + $"  ${listing.Price:N0}", serviceButton)
+                && ConfirmarCompraImportante(CompraImportante.Veiculo, listing.VehicleIndex, 0, dealerBank, listing.Price))
                 BuyDealershipVehicle(listing);
             GUI.enabled = true;
 

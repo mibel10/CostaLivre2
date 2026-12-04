@@ -119,6 +119,29 @@ namespace CostaLivre
         private int netRevision = -1;
         private int staminaRefill;
         private int pendingBuy = -1;
+        private const int LimiteDeConfirmacaoDeCompra = 1500;
+        private enum CompraImportante { Imovel, Veiculo, Oficina, Loja }
+        private (CompraImportante tipo, int item, long variante, bool banco, int valor) compraPedida;
+        private float confirmacaoCompraAte;
+
+        private bool CompraAguardando(CompraImportante tipo, int item, long variante, bool banco, int valor) =>
+            valor >= LimiteDeConfirmacaoDeCompra && Time.unscaledTime < confirmacaoCompraAte &&
+            compraPedida == (tipo, item, variante, banco, valor);
+
+        private bool ConfirmarCompraImportante(CompraImportante tipo, int item, long variante, bool banco, int valor)
+        {
+            if (valor < LimiteDeConfirmacaoDeCompra || CompraAguardando(tipo, item, variante, banco, valor))
+            {
+                CancelarConfirmacaoCompra();
+                return true;
+            }
+
+            compraPedida = (tipo, item, variante, banco, valor);
+            confirmacaoCompraAte = Time.unscaledTime + 4f;
+            return false;
+        }
+
+        private void CancelarConfirmacaoCompra() => confirmacaoCompraAte = 0f;
         private float nextReloadRequest;
         private int appliedSelection;
         private CostaBag CurrentBag => session.Online ? session.Bag : jobs.Bag;
@@ -2706,6 +2729,7 @@ namespace CostaLivre
 
         private void FecharPainelAtual()
         {
+            CancelarConfirmacaoCompra();
             if (overlay == FieldOverlay.JogosBairro && session?.Online == true)
                 session.Request("bairro_sair");
             if (overlay is FieldOverlay.Workshop or FieldOverlay.Dealership or FieldOverlay.Garage) ReleaseWorkshop();
@@ -3008,12 +3032,18 @@ namespace CostaLivre
             {
                 int property = jobs.NearbyProperty(player.transform.position);
                 if (property >= 0 && !jobs.Owned(property))
-                    if (jobs.Buy(property))
+                {
+                    int preco = CostaJobs.Prices[property];
+                    if (jobs.Credits >= preco && !ConfirmarCompraImportante(CompraImportante.Imovel, property, 0, false, preco))
+                        ShowWorldNotice(L($"Vila {property + 1:00} · interact again to confirm ${preco:N0}.",
+                            $"Vila {property + 1:00} · interaja de novo para confirmar ${preco:N0}."));
+                    else if (jobs.Buy(property))
                     {
                         GestureAt(HarborCharacter.Gesture.OpenDoor, city.HouseDoors[property].transform.position
                             + new Vector3(0.95f, -0.19f, -0.13f));
                         effects.Play(Cue.Purchase);
                     }
+                }
             }
         }
 
@@ -3070,8 +3100,20 @@ namespace CostaLivre
             }
         }
 
+        private int PrecoDaArmaria(int precoBase) => session.Online ? precoBase : ShopPrice(precoBase);
+        private bool ConfirmacaoDaArmaria(int index) =>
+            CompraAguardando(CompraImportante.Loja, index, 0, false, PrecoDaArmaria(CostaJobs.WeaponPrices[index]));
+
         private bool BuyWeapon(int index)
         {
+            if (index < 0 || index >= CostaJobs.WeaponPrices.Length || arsenal.Owned(index) || session.Online && IsPolice)
+                return false;
+            int preco = PrecoDaArmaria(CostaJobs.WeaponPrices[index]);
+            if (CurrentCash >= preco && !ConfirmarCompraImportante(CompraImportante.Loja, index, 0, false, preco))
+            {
+                ShowWorldNotice(L($"Select Buy again to confirm ${preco:N0}.", $"Selecione Comprar de novo para confirmar ${preco:N0}."));
+                return false;
+            }
             if (!session.Online)
             {
                 if (!jobs.BuyWeapon(index, ShopPrice))
@@ -4992,7 +5034,7 @@ namespace CostaLivre
             }
             if (overlay == FieldOverlay.Shop)
             {
-                gunShop.Draw(CurrentCash, arsenal, BuyWeapon, EquipWeapon, closeOverlay, ShopPrice);
+                gunShop.Draw(CurrentCash, arsenal, BuyWeapon, EquipWeapon, closeOverlay, PrecoDaArmaria, ConfirmacaoDaArmaria);
                 return;
             }
             if (overlay == FieldOverlay.Bag || overlay == FieldOverlay.Vendor)

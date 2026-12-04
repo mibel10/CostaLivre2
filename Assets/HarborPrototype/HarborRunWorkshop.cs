@@ -140,6 +140,7 @@ namespace CostaLivre
                 GUI.enabled = CostaBuildTuning.Allowed(p,0,vehicle.IsBike);
                 if (CostaUi.Button(row,WorkshopLabel(p),serviceButton))
                 {
+                    CancelarConfirmacaoCompra();
                     selectedPart = p;
                     selectedValue = CostaBuildTuning.Option(vehicle.Build,p);
                 }
@@ -172,9 +173,16 @@ namespace CostaLivre
             GUI.Label(new Rect(215,377,195,20), $"{L("Braking","Frenagem")} {antes.Brake:0.0} → {depois.Brake:0.0} m/s²");
             GUI.Label(new Rect(411,377,188,20), $"{L("Corner","Curva")} {antes.Corner:0.0} → {depois.Corner:0.0} m/s²");
             if (CostaUi.Button(new Rect(13,405,149,33),workshopBank ? L("Bank account","Conta bancária") : L("Cash","Dinheiro"),serviceButton))
+            {
                 workshopBank = !workshopBank;
+                CancelarConfirmacaoCompra();
+            }
+            int preco = ShopPrice(CostaBuildTuning.Price(selectedPart,selectedValue));
+            bool confirmar = CompraAguardando(CompraImportante.Oficina, workshopCar, next, workshopBank, preco);
             GUI.enabled = old != next;
-            if (CostaUi.Button(new Rect(171,405,190,33),L("Buy","Comprar")+$"  ${ShopPrice(CostaBuildTuning.Price(selectedPart,selectedValue)):N0}",serviceButton))
+            if (CostaUi.Button(new Rect(171,405,190,33),
+                    (confirmar ? L("Confirm","Confirmar") : L("Buy","Comprar"))+$"  ${preco:N0}",serviceButton)
+                && ConfirmarCompraImportante(CompraImportante.Oficina, workshopCar, next, workshopBank, preco))
                 BuyWorkshop(vehicle,old,next);
             GUI.enabled = true;
             GUI.Label(new Rect(370,406,231,22),session.Online ? session.CurrentNotice : workshopMessage);

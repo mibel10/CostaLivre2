@@ -969,7 +969,7 @@ namespace CostaLivre
             SetCursor(true);
             System.Action apresentar = apresentarCampanha ? MostrarAberturaDaCosta : null;
             bool chegada = (apresentarCampanha || deployFromMenu && !restored && car == null && !OferecerFrete && !FreteAtivo)
-                && TryCinematic("SantaLuzArrival", apresentar);
+                && TryCinematic("SantaLuzArrival", apresentar, cartaoInicial: apresentarCampanha);
             if (!chegada)
                 apresentar?.Invoke();
         }
@@ -978,7 +978,7 @@ namespace CostaLivre
             L("Santa Luz · Follow the quay marker to recover Duda's manifest. The coastal highway leads north to Calado.",
                 "Santa Luz · Siga o marcador do cais para recuperar o manifesto de Duda. A Rodovia Costeira leva ao norte, até Calado."));
 
-        private bool TryCinematic(string id, System.Action completed = null)
+        private bool TryCinematic(string id, System.Action completed = null, bool cartaoInicial = false)
         {
             if (string.IsNullOrEmpty(id) || cinematics == null || session.Online || session.Hosting || session.Connecting ||
                 wantedLevel > 0 || pursuit || encounter.Active || jobs.InProgress || harborJob && state == RunState.Escape ||
@@ -990,9 +990,13 @@ namespace CostaLivre
                 PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaCinematic." + id), 1);
                 PlayerPrefs.Save();
                 SetCursor(true);
+                if (cartaoInicial)
+                    ApplyWorldHour();
                 completed?.Invoke();
-            }))
+            }, cartaoInicial))
                 return false;
+            if (cartaoInicial)
+                ApplyWorldHour();
             SetCursor(false);
             return true;
         }
@@ -1666,7 +1670,9 @@ namespace CostaLivre
         {
             bool online = session?.Online == true;
             float? hour = null;
-            if (!inMenu || pauseMenu || titleCheckpointVisible || TitleContinuing)
+            if (cinematics?.CartaoInicialVisivel == true)
+                hour = CostaTitleBackdrop.HoraDoCartaoDeCalado;
+            else if (!inMenu || pauseMenu || titleCheckpointVisible || TitleContinuing)
                 hour = online ? session.WorldHour : FreteAtivo ? HoraDoFrete :
                     HarborDaylight.Advance(HarborDaylight.StartHour, soloDaySeconds);
             else if (cityTitleVisible)
@@ -1806,7 +1812,12 @@ namespace CostaLivre
             {
                 CostaUi.Update(false);
                 if (!pausedForFocus)
+                {
+                    bool cartao = cinematics.CartaoInicialVisivel;
                     cinematics.Tick();
+                    if (cartao && cinematics.Active && !cinematics.CartaoInicialVisivel)
+                        ApplyWorldHour();
+                }
                 return;
             }
 

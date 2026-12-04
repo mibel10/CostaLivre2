@@ -36,8 +36,11 @@ namespace CostaLivre
         private int activeLine = -1;
         private string subtitle;
         private GUIStyle caption, skip;
+        private bool usarCartaoInicial;
+        private const float DuracaoDoCartaoInicial = .9f;
         internal bool Active => sequence != null;
-        internal bool FocusActive => Active && skipElapsed < 0f && elapsed < clips[^1].start;
+        internal bool CartaoInicialVisivel => Active && usarCartaoInicial && elapsed < DuracaoDoCartaoInicial;
+        internal bool FocusActive => Active && !CartaoInicialVisivel && skipElapsed < 0f && elapsed < clips[^1].start;
 
         internal CostaCinematics(Camera camera, Transform parent)
         {
@@ -60,12 +63,13 @@ namespace CostaLivre
             voice.spatialBlend = 0;
         }
 
-        internal bool Play(CostaCinematic asset, HarborCharacter body, Collider collider, Action finish)
+        internal bool Play(CostaCinematic asset, HarborCharacter body, Collider collider, Action finish, bool cartaoInicial = false)
         {
             if (Active || asset == null || asset.shots == null || asset.shots.Length == 0 ||
                 Array.Exists(asset.shots, shot => shot.seconds <= 0 || shot.fieldOfView <= 0))
                 return false;
             sequence = asset;
+            usarCartaoInicial = cartaoInicial;
             actor = body;
             actorCollider = collider;
             anchor = new Pose(body.Root.position, body.Root.rotation);
@@ -224,6 +228,8 @@ namespace CostaLivre
             director.time = time;
             director.Evaluate();
             brain.ManualUpdate();
+            if (CartaoInicialVisivel)
+                CostaTitleBackdrop.EnquadrarCalado(camera);
         }
 
         private Vector3 World(Vector3 offset) => anchor.position + anchor.rotation * offset;
@@ -283,6 +289,11 @@ namespace CostaLivre
         {
             if (skipElapsed >= 0f)
                 return;
+            if (CartaoInicialVisivel)
+            {
+                Finish();
+                return;
+            }
 
             skipFrom = new Pose(camera.transform.position, camera.transform.rotation);
             skipFromFov = camera.fieldOfView;

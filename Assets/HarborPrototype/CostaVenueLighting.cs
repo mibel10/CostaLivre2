@@ -90,7 +90,8 @@ namespace CostaLivre
             {
                 float time = hour.Value;
                 float night = HarborDaylight.CityNight(time);
-                bool open = lit.Opens == lit.Closes || time >= lit.Opens && time < lit.Closes;
+                bool open = lit.Opens == lit.Closes || (lit.Opens < lit.Closes
+                    ? time >= lit.Opens && time < lit.Closes : time >= lit.Opens || time < lit.Closes);
                 float intensity = lit.Intensity * (open ? Mathf.Lerp(.63f, 1f, night) : .27f);
                 lit.Key.enabled = true;
                 lit.Key.color = Color.Lerp(lit.Day, lit.Evening, night);

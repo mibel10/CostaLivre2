@@ -105,6 +105,21 @@ namespace CostaLivre
             UpdateAmbience(viewer, running ? audioVolume : 0, rethink);
         }
 
+        private static (Color Cor, float Dia, float Noite, float Abertura, float Alcance, float Fechado)
+            PerfilDoLocal(CostaInteriorPlan.Use use) => use switch
+            {
+                CostaInteriorPlan.Use.Hospital => (new Color(.81f, .94f, 1f), 4.05f, 4.45f, 158f, 9.2f, .86f),
+                CostaInteriorPlan.Use.Station => (new Color(.68f, .85f, 1f), 3.15f, 4.12f, 145f, 8.7f, .52f),
+                CostaInteriorPlan.Use.Office => (new Color(.79f, .91f, 1f), 3.65f, 4.3f, 151f, 8.8f, .27f),
+                CostaInteriorPlan.Use.Garage => (new Color(.74f, .86f, .88f), 4.0f, 4.55f, 142f, 8.9f, .38f),
+                CostaInteriorPlan.Use.Museum => (new Color(1f, .86f, .63f), 3.25f, 4.1f, 132f, 8.2f, .24f),
+                CostaInteriorPlan.Use.Hotel => (new Color(1f, .79f, .55f), 2.65f, 3.85f, 139f, 8f, .53f),
+                CostaInteriorPlan.Use.Apartment => (new Color(1f, .78f, .51f), 2.0f, 3.2f, 122f, 7.4f, .48f),
+                CostaInteriorPlan.Use.Restaurant => (new Color(1f, .62f, .34f), 2.45f, 3.85f, 126f, 7.2f, .23f),
+                CostaInteriorPlan.Use.Banco => (new Color(.72f, .93f, .95f), 3.35f, 4.2f, 149f, 8.7f, .29f),
+                _ => (new Color(1f, .9f, .73f), 3.25f, 4.1f, 148f, 8.4f, .29f)
+            };
+
         private static void AtualizarLuzes(RoomSet room, CostaInteriorPlan plan, int switches, Vector3 viewer,
             bool active, bool economico, float hour, float noite, int level)
         {
@@ -117,20 +132,13 @@ namespace CostaLivre
                 switches = primeira <= segunda ? 1 : 2;
             }
 
-            (Color cor, float dia, float escuro) = plan.Purpose switch
-            {
-                CostaInteriorPlan.Use.Hospital => (new Color(.82f, .94f, 1f), 3.45f, 4.35f),
-                CostaInteriorPlan.Use.Station => (new Color(.77f, .87f, 1f), 3.35f, 3.95f),
-                CostaInteriorPlan.Use.Office or CostaInteriorPlan.Use.Garage => (new Color(.78f, .91f, .94f), 3.75f, 4.35f),
-                CostaInteriorPlan.Use.Museum => (new Color(1f, .87f, .65f), 3.15f, 4.15f),
-                CostaInteriorPlan.Use.Hotel or CostaInteriorPlan.Use.Apartment => (new Color(1f, .77f, .53f), 2.2f, 3.75f),
-                CostaInteriorPlan.Use.Restaurant => (new Color(1f, .67f, .43f), 2.7f, 4.15f),
-                CostaInteriorPlan.Use.Banco => (new Color(.72f, .93f, .95f), 3.35f, 4.2f),
-                _ => (new Color(1f, .9f, .73f), 3.25f, 4.1f)
-            };
-            Color branca = Color.Lerp(new Color(.93f, .96f, 1f), cor, .4f);
-            Color noturna = Color.Lerp(cor, plan.Accent, .16f);
-            float intensidade = Mathf.Lerp(dia, escuro, noite) * (plan.IsOpen(hour) ? 1f : .31f);
+            var perfil = PerfilDoLocal(plan.Purpose);
+            Color branca = Color.Lerp(new Color(.93f, .96f, 1f), perfil.Cor,
+                plan.Purpose is CostaInteriorPlan.Use.Restaurant or CostaInteriorPlan.Use.Apartment ? .70f : .42f);
+            Color noturna = Color.Lerp(perfil.Cor, plan.Accent,
+                plan.Purpose is CostaInteriorPlan.Use.Hospital or CostaInteriorPlan.Use.Office ? .05f : .17f);
+            float intensidade = Mathf.Lerp(perfil.Dia, perfil.Noite, noite) *
+                (plan.IsOpen(hour) ? 1f : perfil.Fechado);
             for (int zone = 0; zone < room.Lights.Length; zone++)
             {
                 Light lamp = room.Lights[zone];
@@ -190,6 +198,7 @@ namespace CostaLivre
             room.Visuals = new GameObject("Interior " + p.Purpose + " " + (level + 1)).transform;
             room.Visuals.SetParent(root, false);
             room.Lights = new Light[2];
+            var perfil = PerfilDoLocal(p.Purpose);
             float y = p.Y(level);
             for (int zone = 0; zone < 2; zone++)
             {
@@ -198,15 +207,22 @@ namespace CostaLivre
                     Decor(room, "Light switch", control + new Vector3(0,1.16f,.20f), new(.13f,.21f,.075f), Linen);
                 Vector3 lampPoint = new(p.Entry.x + (zone == 0 ? -1 : 1) * p.Width * .23f, y+2.95f,
                     p.Front + p.Depth * (zone == 0 ? .34f : .67f));
-                Decor(room, "Ceiling luminaire", lampPoint, new(.96f,.09f,.33f), Linen);
+                Vector3 tamanho = p.Purpose switch
+                {
+                    CostaInteriorPlan.Use.Hospital or CostaInteriorPlan.Use.Garage or CostaInteriorPlan.Use.Office => new(1.28f, .07f, .23f),
+                    CostaInteriorPlan.Use.Museum => new(.52f, .17f, .38f),
+                    CostaInteriorPlan.Use.Restaurant or CostaInteriorPlan.Use.Apartment => new(.44f, .17f, .44f),
+                    _ => new(.96f, .09f, .33f)
+                };
+                Decor(room, "Ceiling luminaire", lampPoint, tamanho, Color.Lerp(Linen, perfil.Cor, .38f));
                 Light lamp = new GameObject("Room lighting").AddComponent<Light>();
                 lamp.transform.SetParent(room.Visuals, false);
                 lamp.transform.position = lampPoint + Vector3.down * .10f;
                 lamp.transform.rotation = Quaternion.Euler(90,0,0);
                 lamp.type = LightType.Spot;
-                lamp.range = 8.5f;
-                lamp.spotAngle = 151;
-                lamp.innerSpotAngle = 120;
+                lamp.range = perfil.Alcance;
+                lamp.spotAngle = perfil.Abertura;
+                lamp.innerSpotAngle = perfil.Abertura - (p.Purpose == CostaInteriorPlan.Use.Museum ? 48f : 28f);
                 lamp.shadows = LightShadows.None;
                 lamp.enabled = false;
                 room.Lights[zone] = lamp;

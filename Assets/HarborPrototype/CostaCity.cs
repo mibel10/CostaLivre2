@@ -479,7 +479,10 @@ namespace CostaLivre
                     Plaza(new Vector3(12, 0, z - 15), district.Accent);
                     break;
                 default:
-                    Venue("CLUBE DO MIRANTE", new Vector3(-72, 0, z + 9), 24, 17, 10, new Color(0.93f, 0.67f, 0.74f), NeonPink);
+                    Venue("CLUBE DO MIRANTE", new Vector3(-72, 0, z + 9), 24, 17, 10,
+                        new Color(0.93f, 0.67f, 0.74f), NeonPink, luzDoLobby: false);
+                    var clube = new Bounds(new Vector3(-72f, 1.65f, z + 15.5f), new Vector3(23.5f, 3.3f, 16.5f));
+                    VenueLighting.Add(root, clube, new Color(.92f, .53f, .82f), new Color(.40f, .67f, 1f), 3.55f, 17, 2);
                     art.NeonTrim(new Vector3(-72f, 9.75f, z + 6.94f), new Vector3(23.4f, 0.24f, 0.14f), NeonPink);
                     art.NeonTrim(new Vector3(-72f, 4.18f, z + 6.72f), new Vector3(10.6f, 0.12f, 0.10f), NeonCyan);
                     art.Mural(2, new Vector3(-72f, 2.5f, z + 24.06f), new Vector2(5.8f, 2.6f), 180f);

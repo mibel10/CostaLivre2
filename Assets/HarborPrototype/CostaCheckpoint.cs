@@ -17,6 +17,7 @@ namespace CostaLivre
         public double daylight;
         public bool atObjective;
         public bool operacaoSalva, segundaFrente;
+        public bool chegadaMareBaixa;
         public int etapaOperacao;
         public Vector3 posicaoRafa;
         public float rotacaoRafa;
@@ -27,6 +28,7 @@ namespace CostaLivre
             float.IsFinite(stamina) && stamina >= 0 && double.IsFinite(daylight) && daylight >= 0 &&
             float.IsFinite(vehicleYaw) && float.IsFinite(damage.x) && float.IsFinite(damage.y) &&
             damage.x is >= 0 and <= 1 && damage.y is >= 0 and <= 1 &&
+            (!chegadaMareBaixa || node == CostaCampaignDefinition.MareBaixa && !operacaoSalva && vehicle == -1) &&
             (!operacaoSalva || etapaOperacao is >= 1 and <= 4 && (!segundaFrente ||
                 Point(posicaoRafa) && float.IsFinite(rotacaoRafa) && vehicle == -1));
 
@@ -36,11 +38,11 @@ namespace CostaLivre
 
     public sealed partial class HarborRun
     {
-        private CostaCheckpoint CaptureCheckpoint(string node)
+        private CostaCheckpoint CaptureCheckpoint(string node, bool chegadaMareBaixa = false)
         {
             if (session.Online || session.Hosting || wantedLevel != 0 || pursuit || vehicleMotion.Active || Sliding ||
                 soloSeat >= 0 || soloLift >= 0 || encounter.Active || encounter.Health <= 0 ||
-                (car == null ? !grounded || groundVelocity.sqrMagnitude > .64f : car.Speed > .8f))
+                (car == null ? !grounded || !chegadaMareBaixa && groundVelocity.sqrMagnitude > .64f : car.Speed > .8f))
                 return null;
             Vector3 position = player.transform.position;
             Vector3 road = car?.Root.position ?? position;
@@ -50,7 +52,8 @@ namespace CostaLivre
             var checkpoint = new CostaCheckpoint
             {
                 node = node, position = position, yaw = Mathf.DeltaAngle(0f, yaw), pitch = pitch, health = encounter.Health,
-                stamina = stamina, daylight = soloDaySeconds, atObjective = true
+                stamina = stamina, daylight = soloDaySeconds, atObjective = !chegadaMareBaixa,
+                chegadaMareBaixa = chegadaMareBaixa
             };
             if (car != null)
             {
@@ -64,13 +67,27 @@ namespace CostaLivre
             return checkpoint.Valid(node) ? checkpoint : null;
         }
 
+        private void SalvarChegadaDaMareBaixa()
+        {
+            if (!IsSinglePlayer || suspendedCampaign != null || car != null || harborJob || FreteAtivo ||
+                jobs.InProgress || jobs.Account.checkpoint?.chegadaMareBaixa == true)
+                return;
+            Vector3 ponto = player.transform.position;
+            if (Physics.CheckCapsule(ponto + Vector3.up * .42f, ponto + Vector3.up * 1.42f, .36f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                return;
+            CostaCheckpoint snapshot = CaptureCheckpoint(CostaCampaignDefinition.MareBaixa, chegadaMareBaixa: true);
+            if (snapshot != null && jobs.Ledger.SaveCheckpoint(jobs.Account, snapshot, preservarModoLivre: true))
+                ShowWorldNotice(L("Low Tide · quay checkpoint saved", "Maré Baixa · checkpoint no cais salvo"));
+        }
+
         private void TrySaveStage()
         {
             if (session.Online || session.Campaign == null || Time.unscaledTime < checkpointRetry ||
                 !CanOpenCampaign())
                 return;
             string node = session.Campaign.Current(CampaignProgress).id;
-            if (jobs.Account.checkpoint is { atObjective: true } saved && saved.node == node)
+            if (jobs.Account.checkpoint is { } saved && saved.node == node && (saved.atObjective || saved.chegadaMareBaixa))
                 return;
 
             checkpointRetry = Time.unscaledTime + 1.25f;

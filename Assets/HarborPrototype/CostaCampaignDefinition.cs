@@ -6,7 +6,8 @@ namespace CostaLivre
     [CreateAssetMenu(menuName = "Costa Livre/Campanha ramificada")]
     public sealed class CostaCampaignDefinition : ScriptableObject
     {
-        [SerializeField] private string start = "m1_mare_baixa";
+        internal const string MareBaixa = "m1_mare_baixa";
+        [SerializeField] private string start = MareBaixa;
         [SerializeField] private CostaCampaign.Node[] objectives;
 
         internal CostaCampaign Compile() => new(start, ComArcoPortuario(objectives));
@@ -26,16 +27,16 @@ namespace CostaLivre
 
             CostaCampaign.Node[] nodes =
             {
-                Mission("m1_mare_baixa", "cais", 1, "Low Tide", "Maré Baixa", "Rafa · Cais",
+                Mission(MareBaixa, "cais", 1, "Low Tide", "Maré Baixa", "Rafa · Cais",
                     "Duda called in an old debt: grab the locked manifest at the quay before Varela's men wipe the place clean. Whatever is inside is bigger than a smuggling run.",
                     "Duda cobrou uma dívida antiga: pegue o manifesto trancado no cais antes que os homens do Varela limpem o lugar. O que estiver dentro é maior que um contrabando comum.",
                     new[]
                     {
-                        Reach("cais", "Reach the quay warehouse", "Chegue ao galpão do cais"),
-                        Combat("cais", 4, "Eliminate Varela's enforcers", "Elimine os capangas do Varela"),
-                        Loot("cais", "Collect the cargo manifest", "Recolha o manifesto das cargas"),
-                        Escape(1, "Lose the port police", "Despiste a polícia portuária"),
-                        Decision("cais", "Decide who gets the manifest", "Decida quem recebe o manifesto")
+                        Reach("cais", "Follow the marker to Santa Luz quay", "Siga o marcador até o cais de Santa Luz"),
+                        Combat("cais", 4, "Defeat Varela's guards outside the warehouse", "Derrote os capangas do Varela fora do galpão"),
+                        Loot("cais", "Use the marker to pick up the manifest", "Recolha o manifesto no marcador do cais"),
+                        Escape(1, "Lose the police before returning", "Despiste a polícia antes de voltar ao cais"),
+                        Decision("cais", "Return to the quay and choose who gets the manifest", "Volte ao cais e escolha quem recebe o manifesto")
                     },
                     new[]
                     {
@@ -290,7 +291,7 @@ namespace CostaLivre
                     "You disappear with the proof, the cash, and the last laugh. Santa Luz never sees you coming again.",
                     "Você some com a prova, o dinheiro e a última risada. Santa Luz nunca mais te vê chegando.")
             };
-            return new CostaCampaign("m1_mare_baixa", ComArcoPortuario(nodes));
+            return new CostaCampaign(MareBaixa, ComArcoPortuario(nodes));
         }
 
         private static CostaCampaign.Node[] ComArcoPortuario(CostaCampaign.Node[] baseNodes)

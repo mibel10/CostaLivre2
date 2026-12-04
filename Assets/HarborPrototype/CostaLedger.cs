@@ -426,7 +426,7 @@ namespace CostaLivre
             }
         }
 
-        internal bool SaveCheckpoint(Account account, CostaCheckpoint checkpoint)
+        internal bool SaveCheckpoint(Account account, CostaCheckpoint checkpoint, bool preservarModoLivre = false)
         {
             lock (gate)
             {
@@ -435,7 +435,8 @@ namespace CostaLivre
                     return false;
                 var anterior = (account.checkpoint, account.retomadaLivre);
                 account.checkpoint = checkpoint;
-                account.retomadaLivre = null;
+                if (!preservarModoLivre)
+                    account.retomadaLivre = null;
                 if (Write())
                     return true;
                 (account.checkpoint, account.retomadaLivre) = anterior;

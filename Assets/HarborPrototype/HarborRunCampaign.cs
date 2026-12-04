@@ -83,7 +83,9 @@ namespace CostaLivre
 
             Vector3? entrada = campaignRunner.EntradaDoCombate;
             campaignRunner.Retry();
-            bool restaurada = segundaFrentePorto && suspendedCampaign == null &&
+            bool checkpointDaMare = campaignRunner.NoAtual == CostaCampaignDefinition.MareBaixa &&
+                jobs.Account.checkpoint?.chegadaMareBaixa == true;
+            bool restaurada = (segundaFrentePorto || checkpointDaMare) && suspendedCampaign == null &&
                 RestoreCheckpoint(notify: false, capturarCursor: false);
             if (!restaurada)
             {
@@ -287,8 +289,16 @@ namespace CostaLivre
                                 {
                                     int etapas = node.stages?.Length ?? 0;
                                     string saldo = Money(jobs.Credits - saldoAnterior);
-                                    transitions.Begin(L("Mission complete", "Missão concluída"), 4.2f, .19f,
-                                        L($"{node.Title}\n{etapas} stages  ·  +{saldo}", $"{node.Title}\n{etapas} etapas  ·  +{saldo}"));
+                                    if (node.id == CostaCampaignDefinition.MareBaixa)
+                                    {
+                                        string destinatario = i == 0 ? "Lia Navarro" : "Rui “Chave”";
+                                        transitions.Begin(node.Title, 4.2f, .12f,
+                                            L($"Santa Luz quay\n{destinatario} has the manifest  ·  +{saldo}",
+                                                $"Cais de Santa Luz\n{destinatario} ficou com o manifesto  ·  +{saldo}"));
+                                    }
+                                    else
+                                        transitions.Begin(L("Mission complete", "Missão concluída"), 4.2f, .19f,
+                                            L($"{node.Title}\n{etapas} stages  ·  +{saldo}", $"{node.Title}\n{etapas} etapas  ·  +{saldo}"));
                                 }
                                 if (campaign.Current(CampaignProgress).act > node.act &&
                                     CostaCampaign.TryPoint(node.anchor, out Vector3 focus))

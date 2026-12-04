@@ -117,6 +117,7 @@ namespace CostaLivre
 
         internal const int BossMaxHealth = 245;
         internal event Action<Vector3> Showcase;
+        internal event Action ChegouNaMareBaixa;
         internal Func<string, CostaCampaign.Stage, int, bool> TrocarFrente;
         private CostaCheckpoint retomadaOperacao;
         private bool protegidoNaCobertura;
@@ -202,7 +203,9 @@ namespace CostaLivre
                     return cachedStatus;
             string result;
             if (complete)
-                result = L("Mission complete · return to the marker", "Missão concluída · volte ao marcador");
+                result = node.id == CostaCampaignDefinition.MareBaixa
+                    ? L("Choose who gets the manifest at the quay", "Escolha o destino do manifesto no cais")
+                    : L("Mission complete · return to the marker", "Missão concluída · volte ao marcador");
             else if (currentStage == null)
                 result = node.Title;
             else
@@ -265,8 +268,10 @@ namespace CostaLivre
             {
                 nodeId = node.id;
                 decisionCount = decisions;
-                stageIndex = retomadaOperacao != null && retomadaOperacao.node == node.id && retomadaOperacao.operacaoSalva
-                    ? retomadaOperacao.etapaOperacao : 0;
+                stageIndex = 0;
+                if (retomadaOperacao != null && retomadaOperacao.node == node.id)
+                    stageIndex = retomadaOperacao.operacaoSalva ? retomadaOperacao.etapaOperacao :
+                        node.id == CostaCampaignDefinition.MareBaixa && retomadaOperacao.chegadaMareBaixa ? 1 : 0;
                 retomadaOperacao = null;
                 kills = 0;
                 EntradaDoCombate = null;
@@ -333,7 +338,11 @@ namespace CostaLivre
             {
                 case CostaCampaign.StageType.ReachLocation:
                     if (near)
+                    {
                         CompleteStage();
+                        if (node.id == CostaCampaignDefinition.MareBaixa && stageIndex == 1)
+                            ChegouNaMareBaixa?.Invoke();
+                    }
                     break;
                 case CostaCampaign.StageType.CombatEliminate:
                     int targetCount = Mathf.Clamp(stage.targetCount, 1, GuardOffsets.Length);
@@ -477,7 +486,9 @@ namespace CostaLivre
             {
                 stageIndex = total;
                 complete = true;
-                notice?.Invoke(L("Mission complete · return to the marker", "Missão concluída · volte ao marcador"));
+                notice?.Invoke(node?.id == CostaCampaignDefinition.MareBaixa
+                    ? L("At the quay · choose who gets the manifest", "No cais · escolha quem recebe o manifesto")
+                    : L("Mission complete · return to the marker", "Missão concluída · volte ao marcador"));
             }
             else
                 notice?.Invoke(L("Objective complete", "Objetivo concluído"));
@@ -507,7 +518,7 @@ namespace CostaLivre
             int spawnCount = Mathf.Clamp(bossEncounter ? Mathf.Max(3, count) : count, 0, GuardOffsets.Length);
             if (spawnCount <= 0)
                 return false;
-            bool mareBaixa = nodeId == "m1_mare_baixa";
+            bool mareBaixa = nodeId == CostaCampaignDefinition.MareBaixa;
             bool verificarAparicao = mareBaixa || nodeId == "m12_cerco_vice";
             if (verificarAparicao)
             {

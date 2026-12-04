@@ -690,6 +690,7 @@ namespace CostaLivre
                 },
                 message => ShowWorldNotice(message));
             campaignRunner.Showcase += StartCampaignShowcase;
+            campaignRunner.ChegouNaMareBaixa += SalvarChegadaDaMareBaixa;
             PrepararCampanhaPorto();
             worldBeacon = new CostaWorldBeacon(transform);
             onlinePanel.AttachSession(session);
@@ -973,9 +974,9 @@ namespace CostaLivre
                 apresentar?.Invoke();
         }
 
-        private void MostrarAberturaDaCosta() => transitions.Begin("Costa Livre", 2.6f, .12f,
-            L("Santa Luz · Calado Waterfront is north along the coastal highway.",
-                "Santa Luz · A Orla de Calado fica ao norte, pela Rodovia Costeira."));
+        private void MostrarAberturaDaCosta() => transitions.Begin(L("Low Tide", "Maré Baixa"), 3.4f, .12f,
+            L("Santa Luz · Follow the quay marker to recover Duda's manifest. The coastal highway leads north to Calado.",
+                "Santa Luz · Siga o marcador do cais para recuperar o manifesto de Duda. A Rodovia Costeira leva ao norte, até Calado."));
 
         private bool TryCinematic(string id, System.Action completed = null)
         {

@@ -59,6 +59,12 @@ namespace CostaLivre
             }
             if (!trocandoSlot)
                 CostaSlots.Selecionar(anterior);
+            else
+            {
+                loadingScreen ??= new HarborLoadingScreen();
+                loadingScreen.Begin();
+                loadingPhase = L("Opening save slot", "Abrindo o slot de save");
+            }
             return trocandoSlot;
         }
 

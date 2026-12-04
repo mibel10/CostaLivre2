@@ -189,7 +189,6 @@ namespace CostaLivre
         private bool cityTitleVisible;
         private bool soloConnectionPending;
         private string loadingPhase;
-        private float loadingProgress;
         private HarborMenu menu;
         private Transform menuWeaponMount;
         private Transform[] menuWeapons;
@@ -406,8 +405,7 @@ namespace CostaLivre
                 if (!worldLoading)
                 {
                     worldLoading = true;
-                    loadingPhase = L("Reading the port", "Abrindo o porto");
-                    loadingProgress = 0;
+                    loadingPhase = L("Loading city textures", "Carregando as texturas da cidade");
                     StartCoroutine(LoadWorld());
                 }
             }
@@ -435,7 +433,6 @@ namespace CostaLivre
 
                     if (!more)
                         break;
-                    loadingProgress = stages.Current;
                     yield return null;
                 }
             }
@@ -460,6 +457,7 @@ namespace CostaLivre
 
         private IEnumerable<float> BuildWorld()
         {
+            loadingPhase = L("Building the port and the coast", "Montando o porto e a orla");
             harbor.Build();
             MontarOrlaNoturna();
             CostaDealership.BuildShowroomKiosk(harbor);
@@ -600,6 +598,7 @@ namespace CostaLivre
             foreach (float progress in CreateWorldActors())
                 yield return progress;
             urbanAudio = new CostaUrbanAudio(transform, effects, traffic.VehiclesForAudio, cars, venues);
+            loadingPhase = L("Preparing city audio", "Preparando os sons da cidade");
             for (int floor = 0; floor < CostaFootstepBank.Floors; floor++)
             {
                 effects.WarmSteps(floor);
@@ -4536,9 +4535,9 @@ namespace CostaLivre
                 DrawPhotoMode();
                 return;
             }
-            if (blockingWorldLoad || worldLoadFailed)
+            if (trocandoSlot || blockingWorldLoad || worldLoadFailed)
             {
-                loadingScreen.Draw(loadingPhase, loadingProgress, worldLoadFailed, ReloadScene);
+                loadingScreen.Draw(loadingPhase, worldLoadFailed, ReloadScene);
                 if (worldLoadFailed)
                     CostaUi.DrawPointer();
                 return;

@@ -66,12 +66,13 @@ namespace CostaLivre
                 Text(new Rect(x, y + 118, width, 26), L("Save could not be read", "Não foi possível ler o save"), label, Coral);
             bool podeJogar = podeTrocarSlot?.Invoke() == true;
             bool habilitado = GUI.enabled;
-            GUI.enabled &= podeJogar;
+            GUI.enabled &= podeJogar && jobs.Ledger.Disponivel;
             if (MenuButton(new Rect(x, y + 155, width, 47), temRetomada ? L("Continue", "Continuar") : L("New campaign", "Nova campanha"), true))
                 (temRetomada ? continuarSlot : abrirCampanha)();
             float metade = (width - 8) * .5f;
             if (MenuButton(new Rect(x, y + 210, metade, 43), L("Free roam", "Modo livre"), false))
                 abrirLivre();
+            GUI.enabled = habilitado && podeJogar;
             if (futebol != null && MenuButton(new Rect(x, y + 258, metade, 42), L("Beach football", "Futebol de areia"), false))
                 futebol();
             int slot = CostaSlots.Atual + 1;

@@ -1117,7 +1117,9 @@ namespace CostaLivre
             if (!Application.isFocused)
                 return;
             var mouse = Mouse.current;
-            if (CostaTouch.Available && Touchscreen.current?.primaryTouch.press.wasPressedThisFrame == true)
+            if (CostaTouch.Available && Touchscreen.current is { } tela &&
+                (tela.primaryTouch.press.wasPressedThisFrame ||
+                 tela.primaryTouch.press.isPressed && tela.primaryTouch.delta.ReadValue().sqrMagnitude >= 9f))
                 CostaUi.RegistrarEntrada(CostaUi.Origem.Toque);
             else if (Keyboard.current?.anyKey.wasPressedThisFrame == true || mouse?.leftButton.wasPressedThisFrame == true ||
                 mouse?.rightButton.wasPressedThisFrame == true || mouse?.delta.ReadValue().sqrMagnitude >= 9f ||
@@ -1943,7 +1945,9 @@ namespace CostaLivre
                 {
                     if (!pauseMenu && PodeTrocarSlot)
                     {
-                        if (CostaSlots.Continuacao(jobs.Account).Modo != CostaSlots.Retomada.Nenhuma)
+                        if (!jobs.Ledger.Disponivel)
+                            menu.AvisarNoInicio(L("Select another slot to play.", "Escolha outro slot para jogar."));
+                        else if (CostaSlots.Continuacao(jobs.Account).Modo != CostaSlots.Retomada.Nenhuma)
                             ContinueFromTitle();
                         else
                             AbrirCampanhaDoMenu();

@@ -648,7 +648,8 @@ namespace CostaLivre
             if (!MenuAndroid)
             {
                 float margem = MenuXbox ? CostaTvSettings.MargemXbox(CostaTvSettings.AreaSegura) * 100f : CostaTvSettings.AreaSegura * 1.5f;
-                DrawTvStep(x, y + 84, L("Safe area margin", "Margem da área segura"), $"{margem:0.##}%",
+                DrawTvStep(x, y + 84, MenuXbox ? L("Safe area margin", "Margem da área segura")
+                    : L("TV safe area margin", "Margem da área segura da TV"), $"{margem:0.##}%",
                     CostaTvSettings.AreaSegura, 4, CostaTvSettings.MudarArea);
             }
             if (MenuXbox && MenuButton(new Rect(x + 394, y + 269, 187, 40), L("High contrast", "Alto contraste"), CostaTvSettings.AltoContraste))

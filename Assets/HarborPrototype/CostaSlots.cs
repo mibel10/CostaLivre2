@@ -45,14 +45,18 @@ namespace CostaLivre
         {
             if (conta == null)
                 return default;
-            if (conta.ultimoFrete == 1)
-                return (Retomada.Frete, null, conta.ultimoFreteGravadoEmUtc);
             var campanha = conta.checkpoint;
             if (campanha?.Valid(conta.campaign?.node ?? CostaCampaignDefinition.MareBaixa) != true)
                 campanha = null;
             var livre = conta.retomadaLivre;
-            if (livre?.Valid(CostaCheckpoint.Livre) == true &&
-                (campanha == null || campanha.gravadoEmUtc <= livre.gravadoEmUtc))
+            if (livre?.Valid(CostaCheckpoint.Livre) != true)
+                livre = null;
+            long dataLivre = livre?.gravadoEmUtc ?? 0;
+            long dataCampanha = campanha?.gravadoEmUtc ?? 0;
+            // A data ausente mantém a prioridade legada apenas se as demais também não têm data.
+            if (conta.ultimoFrete == 1 && conta.ultimoFreteGravadoEmUtc >= System.Math.Max(dataLivre, dataCampanha))
+                return (Retomada.Frete, null, conta.ultimoFreteGravadoEmUtc);
+            if (livre != null && (campanha == null || dataCampanha <= dataLivre))
                 return (Retomada.Livre, livre, livre.gravadoEmUtc);
             if (campanha != null || !string.IsNullOrEmpty(conta.campaign?.node))
                 return (Retomada.Campanha, campanha, campanha?.gravadoEmUtc ?? 0);
@@ -108,21 +112,21 @@ namespace CostaLivre
             return dados.ToArray();
         }
 
-        internal static void GravarPrevia(int slot, CostaCheckpoint ponto, byte[] jpeg)
+        internal static Task<bool> GravarPrevia(int slot, CostaCheckpoint ponto, byte[] jpeg)
         {
             byte[] prefixo = IdentidadeDaPrevia(ponto);
             if (prefixo == null || jpeg == null || ValidarPrevia(jpeg) == null)
-                return;
+                return Task.FromResult(false);
             byte[] registro = new byte[prefixo.Length + jpeg.Length];
             System.Buffer.BlockCopy(prefixo, 0, registro, 0, prefixo.Length);
             System.Buffer.BlockCopy(jpeg, 0, registro, prefixo.Length, jpeg.Length);
             var arquivo = ArquivoDaPrevia(slot);
-            _ = Task.Run(() =>
+            return Task.Run(() =>
             {
                 lock (gravacaoPrevia)
                 {
                     arquivo.Ler(dados => dados);
-                    arquivo.Gravar(registro);
+                    return arquivo.Gravar(registro);
                 }
             });
         }

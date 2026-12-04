@@ -31,7 +31,7 @@ namespace CostaLivre
         private RenderTexture superficie;
         private float proximoQuadro;
         private int paginaExibida = -1;
-        private int foco = -1;
+        private int? focoId;
         private CostaVehicle carroExibido;
         private int indiceExibido = -1;
         private long ajusteExibido;
@@ -56,11 +56,21 @@ namespace CostaLivre
         internal CostaSession.RosterEntry Pessoa(int i) => exibidos[i];
         internal bool TemVisual(int i) => visuais[i];
 
-        internal bool Focado(int i) => foco == i;
+        internal bool Focado(int i) => focoId.HasValue && exibidos[i]?.id == focoId.Value;
+
+        private int IndiceDoFoco()
+        {
+            for (int i = 0; i < PorPagina; i++)
+                if (Focado(i)) return i;
+            focoId = null;
+            return -1;
+        }
 
         internal void AlternarFoco(int i)
         {
-            foco = foco == i ? -1 : i;
+            if (exibidos[i] == null) return;
+            focoId = Focado(i) ? null : exibidos[i].id;
+            if (indiceExibido >= 0) LiberarCarro();
             proximoQuadro = 0f;
         }
 
@@ -69,7 +79,7 @@ namespace CostaLivre
             if (palco != null && palco.gameObject.activeSelf)
                 palco.gameObject.SetActive(false);
             paginaExibida = -1;
-            foco = -1;
+            focoId = null;
             LiberarCarro();
         }
 
@@ -82,7 +92,7 @@ namespace CostaLivre
                 return;
 
             if (paginaExibida != pagina)
-                foco = -1;
+                focoId = null;
             proximoQuadro = agora + .125f;
             pessoas.Clear();
             foreach (var entrada in sessao.SquadRoster)
@@ -115,6 +125,7 @@ namespace CostaLivre
                 else if (modelos[i] != null)
                     modelos[i].corpo.Root.gameObject.SetActive(false);
             }
+            int foco = IndiceDoFoco();
             if (camera != null && Suportada && Total > 0)
             {
                 if (!superficie.IsCreated())
@@ -139,7 +150,8 @@ namespace CostaLivre
                     modelos[i].corpo.Root.gameObject.SetActive(false);
             }
             TemAlgumVisual = false;
-            if (!Suportada || foco < 0 || exibidos[foco] == null)
+            int foco = IndiceDoFoco();
+            if (!Suportada || foco < 0)
             {
                 LiberarCarro();
                 return;

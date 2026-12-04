@@ -557,6 +557,10 @@ namespace CostaLivre
         private void DrawOptions(float x, float top)
         {
             Text(new Rect(x, top - 5, 380, 62), L("Options", "Opções"), headline, Paper);
+            if (CostaPreferencias.SomenteNestaSessao)
+                Text(new Rect(x, top + 43, 588, 19),
+                    L("Changes apply this session only. Settings backup preserved.",
+                      "Mudanças valem só nesta sessão. Arquivos de preferências preservados."), label, Grey);
             if (ConflitoDeAtalho)
             {
                 DesenharConflitoDeAtalho(x, top + 80);

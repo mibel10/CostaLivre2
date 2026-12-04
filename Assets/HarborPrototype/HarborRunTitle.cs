@@ -91,6 +91,8 @@ namespace CostaLivre
                 return;
             }
 
+            if (!PodeAbrirSlot())
+                return;
             var retomada = CostaSlots.Continuacao(jobs.Account);
             if (retomada.Modo == CostaSlots.Retomada.Nenhuma || retomada.Modo == CostaSlots.Retomada.Campanha && retomada.Ponto == null)
             {

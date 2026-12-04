@@ -122,17 +122,17 @@ namespace CostaLivre
                 (!interrompendo && (inMenu || pausedForFocus || overlay != FieldOverlay.None || Time.unscaledTime < proximoAutosave)))
                 return;
             proximoAutosave = Time.unscaledTime + 8f;
-            if (jobs.Ledger.BankWritePending)
+            if (!interrompendo && jobs.Ledger.BankWritePending)
                 return;
             CostaCheckpoint anterior = jobs.Account.retomadaLivre;
-            if (anterior != null && (player.transform.position - anterior.position).sqrMagnitude < 9f &&
+            if (!interrompendo && anterior != null && (player.transform.position - anterior.position).sqrMagnitude < 9f &&
                 (car == null ? anterior.vehicle < 0 : anterior.vehicle >= 0 && cars[anterior.vehicle] == car))
                 return;
             CostaCheckpoint snapshot = CaptureCheckpoint(CostaCheckpoint.Livre);
             if (snapshot == null)
                 return;
             snapshot.atObjective = false;
-            if (jobs.Ledger.IniciarAutosave(jobs.Account, snapshot))
+            if (jobs.Ledger.IniciarAutosave(jobs.Account, snapshot, enfileirarSeOcupado: interrompendo))
                 proximoAutosave = Time.unscaledTime + 28f;
         }
 
@@ -140,6 +140,20 @@ namespace CostaLivre
 
         private bool RestoreAutoCheckpoint(bool notify = true) =>
             RestoreCheckpoint(notify, livre: true) || RestoreCheckpoint(notify);
+
+        private static bool TemPisoDeRetomada(Vector3 posicao, out RaycastHit piso) =>
+            Physics.Raycast(posicao + Vector3.up * .12f, Vector3.down, out piso, .9f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && piso.normal.y >= .65f;
+
+        private bool TemEspacoDeRetomada(Vector3 posicao)
+        {
+            float r = player.radius * .9f;
+            foreach (Collider obstaculo in Physics.OverlapCapsule(posicao + Vector3.up * (r + .08f),
+                posicao + Vector3.up * (1.8f - r), r, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (obstaculo != player && !obstaculo.transform.IsChildOf(player.transform))
+                    return false;
+            return true;
+        }
 
         private bool RestoreCheckpoint(bool notify = true, bool livre = false, bool capturarCursor = true)
         {
@@ -151,19 +165,39 @@ namespace CostaLivre
                 return false;
 
             Physics.SyncTransforms();
-            Vector3 road = saved.vehicle >= 0 ? saved.vehiclePosition : saved.position;
-            if (!Physics.Raycast(road + Vector3.up * .12f, Vector3.down, .9f,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                return false;
+            Vector3 restaurada = saved.position;
+            if (saved.vehicle >= 0)
+            {
+                CostaVehicle veiculoSalvo = cars[saved.vehicle];
+                if (!TemPisoDeRetomada(saved.vehiclePosition, out _) ||
+                    !veiculoSalvo.PodeRestaurarEm(saved.vehiclePosition, Quaternion.Euler(0, saved.vehicleYaw, 0), player))
+                    return false;
+            }
+            else if (!TemPisoDeRetomada(restaurada, out _) || !TemEspacoDeRetomada(restaurada))
+            {
+                // Perturbações pequenas evitam ficar preso sem teleportar para outro setor.
+                bool encontrou = false;
+                for (int i = 0; i < 8; i++)
+                {
+                    float a = i * Mathf.PI / 4f;
+                    Vector3 tentativa = saved.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 1.2f;
+                    if (!TemPisoDeRetomada(tentativa, out RaycastHit piso) || !TemEspacoDeRetomada(piso.point))
+                        continue;
+                    restaurada = piso.point;
+                    encontrou = true;
+                    break;
+                }
+                if (!encontrou) return false;
+            }
 
             ResetRun(capturarCursor: capturarCursor);
             StopPursuit();
             harborJob = false;
             cargo.SetActive(false);
             player.enabled = false;
-            player.transform.position = saved.position;
+            player.transform.position = restaurada;
             playerModel.rotation = Quaternion.Euler(0, saved.yaw, 0);
-            airbornePeak = saved.position.y;
+            airbornePeak = restaurada.y;
             yaw = saved.yaw;
             pitch = Mathf.Clamp(saved.pitch, -68, 78);
             stamina = Mathf.Clamp(saved.stamina, 0, MaxStamina);

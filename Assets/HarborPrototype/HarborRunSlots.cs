@@ -11,6 +11,8 @@ namespace CostaLivre
         private bool trocandoSlot;
         private float proximaPreviaDoSlot;
         private CostaCheckpoint previaDoCheckpoint;
+        private CostaCheckpoint previaEmGravacao;
+        private System.Threading.Tasks.Task<bool> gravacaoDaPrevia;
         private int revisaoDoAvisoDeGravacao;
         private float mostrarGravacaoAte;
 
@@ -73,7 +75,7 @@ namespace CostaLivre
 
         private void EntrarNaCampanha()
         {
-            if (!IsSinglePlayer || navigationBuild != null)
+            if (!PodeAbrirSlot())
                 return;
             FinishCampaignReplay();
             bool restaurado = RestaurarUltimoFrete(retomarSalvo: true) || RestoreCheckpoint(notify: false);
@@ -90,7 +92,7 @@ namespace CostaLivre
 
         private void EntrarNoModoLivre()
         {
-            if (!IsSinglePlayer || navigationBuild != null)
+            if (!PodeAbrirSlot())
                 return;
             FinishCampaignReplay();
             if (segundaFrentePorto)
@@ -109,8 +111,34 @@ namespace CostaLivre
             ResumeRun(restaurado);
         }
 
+        private bool PodeAbrirSlot()
+        {
+            if (!IsSinglePlayer || navigationBuild != null) return false;
+            if (jobs.Ledger.Disponivel) return true;
+            menu.AvisarNoInicio(L("This save could not be read. Its files were kept. Select another slot.",
+                "Não foi possível ler este save. Os arquivos foram preservados. Selecione outro slot."));
+            return false;
+        }
+
         private void AtualizarPreviaDoSlot()
         {
+            if (gravacaoDaPrevia != null)
+            {
+                if (!gravacaoDaPrevia.IsCompleted)
+                    return;
+                if (gravacaoDaPrevia.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && gravacaoDaPrevia.Result)
+                {
+                    previaDoCheckpoint = previaEmGravacao;
+                    proximaPreviaDoSlot = Time.unscaledTime + 20f;
+                }
+                else
+                {
+                    _ = gravacaoDaPrevia.Exception;
+                    proximaPreviaDoSlot = Time.unscaledTime + 8f;
+                }
+                gravacaoDaPrevia = null;
+                previaEmGravacao = null;
+            }
             if (!IsSinglePlayer || inMenu || !enteredRun || pausedForFocus || overlay != FieldOverlay.None ||
                 Time.unscaledTime < proximaPreviaDoSlot || Application.isBatchMode ||
                 cinematics?.Active == true || CampaignShowcaseActive || deathScreen.Active ||
@@ -159,9 +187,8 @@ namespace CostaLivre
                 byte[] jpeg = imagem.EncodeToJPG(72);
                 if (jpeg != null && CostaSlots.ValidarPrevia(jpeg) != null)
                 {
-                    previaDoCheckpoint = checkpoint;
-                    proximaPreviaDoSlot = Time.unscaledTime + 20f;
-                    CostaSlots.GravarPrevia(slot, checkpoint, jpeg);
+                    previaEmGravacao = checkpoint;
+                    gravacaoDaPrevia = CostaSlots.GravarPrevia(slot, checkpoint, jpeg);
                 }
             }
             catch (System.Exception erro) when (erro is UnityException or System.ArgumentException)

@@ -698,6 +698,17 @@ namespace CostaLivre
                     door.localRotation = Quaternion.identity;
         }
 
+        internal bool PodeRestaurarEm(Vector3 posicao, Quaternion rotacao, Collider jogador)
+        {
+            Vector3 centro = posicao + rotacao * body.center;
+            Vector3 metade = body.size * .5f - Vector3.one * .075f;
+            foreach (Collider obstaculo in Physics.OverlapBox(centro, metade, rotacao,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (obstaculo != body && obstaculo != jogador && !obstaculo.transform.IsChildOf(Root))
+                    return false;
+            return true;
+        }
+
         internal float SimulatedTravel(Vector3 position, Quaternion rotation, Vector3 direction, float distance)
         {
             bool enabled = body.enabled;

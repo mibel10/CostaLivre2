@@ -490,7 +490,8 @@ namespace CostaLivre
         private bool explicitLeave;
         private float migrationAt = -1f;
         private bool migrationWillHost;
-        internal bool Migrating => migrationAt >= 0f;
+        private float migrationRetryUntil;
+        internal bool Migrating => migrationAt >= 0f || migrationRetryUntil > 0f;
         private (string Name, string Address, int Port, string Relay, string Password)? destinoRetomada;
         private bool suspendeuConectado, retomandoConexao;
         private float janelaRetomada;
@@ -787,19 +788,23 @@ namespace CostaLivre
             {
                 if (now >= migrationAt)
                 {
-                    bool becomeHost = migrationWillHost;
+                    bool claim = migrationWillHost;
+                    float retryUntil = claim ? now + 8f : migrationRetryUntil;
                     migrationAt = -1f;
-                    if (becomeHost)
-                    {
+                    if (claim)
                         StartInternal(playerName, "", 7777, true, joinedRelayAddress, hostedRoomName, hostedPublicRoom,
                             clientPassword, joinedRoomCode, migrationChaosMode, migrationChaosRule);
-                        PushChat("", L("Reopening this code on a new host. The match will restart.", "Reabrindo o código com outro anfitrião. A partida será reiniciada."), system: true);
+                    else
+                        StartInternal(playerName, joinedRoomCode, 0, false, joinedRelayAddress, hostedRoomName, hostedPublicRoom, clientPassword, null);
+
+                    if (connecting != null)
+                    {
+                        migrationRetryUntil = retryUntil;
+                        connectDeadline = Mathf.Min(retryUntil, now + 3f);
+                        status = L("Reconnecting to room…", "Reconectando à sala…");
                     }
                     else
-                    {
-                        StartInternal(playerName, joinedRoomCode, 0, false, joinedRelayAddress, hostedRoomName, hostedPublicRoom, clientPassword, null);
-                        PushChat("", L("Reconnecting to new host…", "Reconectando ao novo anfitrião…"), system: true);
-                    }
+                        status = L("Room migration could not start.", "Não foi possível iniciar a migração da sala.");
                 }
                 return;
             }
@@ -890,12 +895,24 @@ namespace CostaLivre
                         status = L("Connection failed.", "A conexão falhou.");
                         return;
                     }
+                    migrationRetryUntil = 0f;
                     nextWatchdog = now + 10f;
                     if (requestedHost && internetRoom != null && !mpsHostAttempted)
                         TickMpsRoom();
                 }
                 else if (connecting.IsFaulted || connecting.IsCanceled || now >= connectDeadline)
                 {
+                    if (!explicitLeave && now + .65f < migrationRetryUntil)
+                    {
+                        float limite = migrationRetryUntil;
+                        Dispose();
+                        // If another member won the relay claim, reconnect as a guest.
+                        migrationRetryUntil = limite;
+                        migrationWillHost = false;
+                        migrationAt = now + .65f;
+                        status = L("Waiting for the new host…", "Aguardando o novo anfitrião…");
+                        return;
+                    }
                     bool internet = RelayAddress.Length > 0 || norayRoom != null;
                     bool creatingRoom = requestedHost;
                     Dispose();
@@ -1098,12 +1115,12 @@ namespace CostaLivre
                     && CostaInternetRoom.ValidCode(joinedRoomCode, 10, CostaInternetRoom.UpperHex))
                 {
                     int localId = Local.id;
-                    // Clients have the complete authoritative roster, not the host's peer list.
-                    int elected = localId;
+                    // Give each successor a bounded claim window. The relay accepts only one host.
+                    int rank = 0;
                     foreach (var entry in SquadRoster)
-                        if (entry != null && entry.id > 0 && entry.id != sessionHostId && entry.id < elected)
-                            elected = entry.id;
-                    bool becomeHost = elected == localId;
+                        if (entry != null && entry.id > 0 && entry.id != sessionHostId && entry.id < localId)
+                            rank++;
+                    rank = Mathf.Min(rank, MaxPlayers - 1);
                     string savedRelay = joinedRelayAddress;
                     string savedCode = joinedRoomCode;
                     var savedChaos = receivedChaos;
@@ -1112,11 +1129,9 @@ namespace CostaLivre
                     migrationChaosRule = savedChaos?.rule ?? CostaChaosRule.None;
                     joinedRelayAddress = savedRelay;
                     joinedRoomCode = savedCode;
-                    migrationWillHost = becomeHost;
-                    migrationAt = now + (becomeHost ? 0.25f : 1.65f);
-                    status = becomeHost
-                        ? L("Host left. Taking over room…", "Anfitrião saiu. Assumindo a sala…")
-                        : L("Host left. Migrating room…", "Anfitrião saiu. Migrando sala…");
+                    migrationWillHost = true;
+                    migrationAt = now + .25f + rank * .55f;
+                    status = L("Host left. Migrating room…", "Anfitrião saiu. Migrando sala…");
                     PushChat("", status, system: true);
                     return;
                 }
@@ -3168,6 +3183,8 @@ namespace CostaLivre
 
         public void Dispose()
         {
+            migrationAt = -1f;
+            migrationRetryUntil = 0f;
             UltimoSinal = default;
             ResetCargoEvent();
             LimparAtividadesDaSala();

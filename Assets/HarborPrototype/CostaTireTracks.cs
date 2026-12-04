@@ -17,6 +17,7 @@ namespace CostaLivre
             if (speed < 8f && !braking) return;
             nextEmit = Time.time + 0.06f;
             LineRenderer lr = Get();
+            if (lr == null) return;
             Vector3 right = Vector3.Cross(Vector3.up, dir.normalized) * 0.18f;
             lr.positionCount = 2;
             Vector3 a = pos + right + Vector3.up * 0.02f;
@@ -32,13 +33,28 @@ namespace CostaLivre
         private LineRenderer Get()
         {
             while (pool.Count > 0) { var lr = pool.Dequeue(); if (lr != null) return lr; }
+            if (mat == null)
+            {
+                Shader shader = Shader.Find("Sprites/Default");
+                if (shader == null) return null;
+                mat = new Material(shader);
+            }
             var go = new GameObject("TireTrack");
             go.transform.SetParent(transform, false);
             var lr2 = go.AddComponent<LineRenderer>();
-            lr2.material = mat != null ? mat : (mat = new Material(Shader.Find("Sprites/Default")));
+            lr2.sharedMaterial = mat;
             lr2.useWorldSpace = true; lr2.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             lr2.receiveShadows = false;
             return lr2;
+        }
+
+        private void OnDestroy()
+        {
+            foreach (var segment in segments)
+                if (segment.lr != null) Destroy(segment.lr.gameObject);
+            foreach (var renderer in pool)
+                if (renderer != null) Destroy(renderer.gameObject);
+            if (mat != null) Destroy(mat);
         }
 
         private void LateUpdate()

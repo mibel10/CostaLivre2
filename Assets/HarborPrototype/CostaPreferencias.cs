@@ -130,6 +130,7 @@ namespace CostaLivre
             alterado = true;
         }
 
+        internal static bool SomenteNestaSessao => Atual.bloqueado;
         internal static void Save() => Atual.Tick(false);
         internal static void Atualizar(bool interrompendo = false) => instancia?.Tick(interrompendo);
 

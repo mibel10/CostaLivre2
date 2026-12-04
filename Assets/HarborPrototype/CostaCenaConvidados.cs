@@ -16,16 +16,17 @@ namespace CostaLivre
         private readonly Light[] luzes = new Light[TotalLuzes];
         private readonly MeshRenderer[] lentes = new MeshRenderer[TotalLuzes];
         private readonly Material[] lentesAcesas = new Material[TotalLuzes];
-        private readonly Material lenteApagada, pulsoNeutro, pulsoAtivo, pulsoCerto, pulsoErro;
-        private readonly MeshRenderer[] sinaisPraca = new MeshRenderer[Respostas], sinaisPalco = new MeshRenderer[Respostas];
+        private readonly Material lenteApagada, marcaLivre, marcaOcupada;
+        private readonly Transform marcaDoTrio;
+        private readonly MeshRenderer[] contornoDaMarca = new MeshRenderer[4];
         private readonly HarborBlockout arte;
         private readonly Vector3 origemPraca, origemPalco;
         private CostaRigConvidado dio, manon, daniela;
-        private GameObject protagonista;
+        private Transform protagonista, corpoDoProtagonista;
+        private Collider colisorDoProtagonista;
+        private readonly RaycastHit[] obstaculosDaCamera = new RaycastHit[12];
         private int luzesAcesas = -1;
-        private int gestoRespondido = -1;
-        private float respostaAte;
-        private bool respostaCerta;
+        private Vector3 ladoDaRevelacao;
 
         internal CostaCenaConvidados(HarborBlockout arte, Transform pai, Vector3 pontoPraca, Vector3 pontoPalco)
         {
@@ -38,16 +39,20 @@ namespace CostaLivre
             planoDoPalco = CriarLocal("Coreografia da orla", palco, pontoPalco).gameObject;
 
             lenteApagada = arte.MaterialDoConvidado(new(.12f, .17f, .19f));
-            pulsoNeutro = arte.MaterialDoConvidado(new(.20f, .24f, .27f));
-            pulsoAtivo = arte.MaterialNeon(new(.67f, .42f, .12f));
-            pulsoCerto = arte.MaterialNeon(new(.11f, .55f, .36f));
-            pulsoErro = arte.MaterialNeon(new(.51f, .12f, .10f));
+            marcaLivre = arte.MaterialNeon(new(.94f, .64f, .22f));
+            marcaOcupada = arte.MaterialNeon(new(.18f, .78f, .51f));
+            marcaDoTrio = CriarLocal("Terceira posição do trio", planoDoPalco.transform, pontoPalco);
+            float raio = RaioDaMarca * .93f;
+            contornoDaMarca[0] = Piso(marcaDoTrio, "Frente da marca", new(0, 0, -raio), new(raio * 2, .014f, .048f), Marfim);
+            contornoDaMarca[1] = Piso(marcaDoTrio, "Fundo da marca", new(0, 0, raio), new(raio * 2, .014f, .048f), Marfim);
+            contornoDaMarca[2] = Piso(marcaDoTrio, "Lado esquerdo", new(-raio, 0, 0), new(.048f, .014f, raio * 2), Marfim);
+            contornoDaMarca[3] = Piso(marcaDoTrio, "Lado direito", new(raio, 0, 0), new(.048f, .014f, raio * 2), Marfim);
 
             Piso(praca, "Faixa de pedra da praça", new(0f, .048f, 0f), new(5.8f, .012f, 4.25f), new(.31f,.38f,.38f));
             Piso(praca, "Faixa central", new(0f, .056f, 0f), new(5.55f, .009f, .075f), Marfim);
             Piso(praca, "Linha oeste", new(-2.72f, .055f, 0f), new(.06f, .014f, 4.0f), Turquesa);
             Piso(praca, "Linha leste", new(2.72f, .055f, 0f), new(.06f, .014f, 4.0f), Turquesa);
-            PintarMarcos(praca, sinaisPraca, -1.72f);
+            Piso(praca, "Limite frontal da pose", new(0f, .055f, -1.96f), new(5.44f, .014f, .06f), Turquesa);
             Vector3 placa = new(0f, 1.28f, 1.90f);
             Piso(praca, "Placa do desafio de Calado", placa, new(2.65f, .47f, .12f), Escuro);
             Piso(praca, "Suporte da placa de Calado", new(0f, .55f, 1.92f), new(.09f, 1.10f, .10f), Escuro);
@@ -57,7 +62,6 @@ namespace CostaLivre
             Piso(palco, "Tablado do refrão", new(0, .053f, 1.38f), new(4.9f,.045f,2.84f), Escuro);
             Piso(palco, "Borda de cobre", new(0,.08f,.03f), new(4.67f,.018f,.09f), Cobre);
             Piso(palco, "Travessa superior", new(0f,2.62f,2.62f), new(4.8f,.09f,.10f), Escuro);
-            PintarMarcos(palco, sinaisPalco, .16f);
             for (int lado = -1; lado <= 1; lado += 2)
             {
                 Piso(palco, "Coluna da travessa", new(lado * 2.33f, 1.33f, 2.62f), new(.12f,2.60f,.13f), Escuro);
@@ -105,16 +109,9 @@ namespace CostaLivre
             return render;
         }
 
-        private void PintarMarcos(Transform raiz, MeshRenderer[] linhas, float z)
+        internal bool Ativar(Missao tipo, Transform jogador, Transform corpo, GameObject modeloDio,
+            GameObject modeloManon, GameObject modeloDaniela)
         {
-            for (int i = 0; i < linhas.Length; i++)
-                linhas[i] = Piso(raiz, $"Batida {i + 1}", new((i - 1) * 1.23f, .086f, z),
-                    new(.61f, .014f, .20f), Marfim);
-        }
-
-        internal bool Ativar(Missao tipo, Transform jogador, GameObject modeloDio, GameObject modeloManon, GameObject modeloDaniela)
-        {
-            gestoRespondido = -1;
             if (tipo == Missao.Pose)
             {
                 dio ??= CostaRigConvidado.Montar(modeloDio, planoDeCalado.transform, new(1.28f,.06f,1.18f), 180f, arte);
@@ -124,7 +121,6 @@ namespace CostaLivre
                 float lado = pos.x > .48f ? -1f : 1f;
                 dio.Raiz.localPosition = new(lado * 1.37f, .06f, 1.18f);
                 dio.Raiz.localRotation = Quaternion.Euler(0, 180f - lado * 12f, 0);
-                protagonista = jogador.gameObject;
                 planoDeCalado.SetActive(true);
             }
             else
@@ -135,6 +131,10 @@ namespace CostaLivre
                     return false;
                 planoDoPalco.SetActive(true);
             }
+            protagonista = jogador;
+            corpoDoProtagonista = corpo;
+            colisorDoProtagonista = jogador.GetComponent<CharacterController>();
+            ladoDaRevelacao = Vector3.zero;
             return true;
         }
 
@@ -143,88 +143,103 @@ namespace CostaLivre
             planoDeCalado.SetActive(false);
             planoDoPalco.SetActive(false);
             protagonista = null;
+            corpoDoProtagonista = null;
+            colisorDoProtagonista = null;
             PintarLuzes(0);
-            RestaurarSinais(sinaisPraca);
-            RestaurarSinais(sinaisPalco);
-        }
-
-        internal void MostrarResposta(int gesto, bool certa, double tempo)
-        {
-            gestoRespondido = gesto;
-            respostaCerta = certa;
-            respostaAte = (float)tempo + .30f;
+            marcaDoTrio.gameObject.SetActive(false);
         }
 
         internal void Apresentar(CostaDesafioDeRitmo jogo, Camera camera, float dt, bool corte = false)
         {
-            bool pose = jogo.Tipo == Missao.Pose;
             var fase = jogo.Etapa;
-            int pulso = jogo.Pulso;
-            bool demo = fase == Fase.Demonstracao, resposta = fase == Fase.Resposta, resultado = fase == Fase.Resultado;
-            bool emResposta = resposta && jogo.Decorrido < respostaAte && gestoRespondido >= 0;
-            int gesto = demo ? jogo.Comando(pulso) : emResposta && respostaCerta ? gestoRespondido : -1;
-            float fracao = jogo.AndamentoDoPulso;
+            Vector3 localJogador = protagonista.position;
+            Vector3 foco = localJogador + Vector3.up * 1.05f;
+            Vector3 deslocamento = new(0, 2.28f, -5.65f);
+            bool pose = jogo.Tipo == Missao.Pose;
+            float fov = 48f;
             if (pose)
             {
-                dio.PoseDoDesafio(gesto, fracao, resultado, jogo.Venceu, dt);
-                AtualizarSinais(sinaisPraca, jogo);
-            }
-            else
-            {
-                manon.Dancar(demo || resposta ? jogo.Comando(pulso) : -1,
-                    fracao, true, resposta, jogo.Venceu, resultado, dt);
-                daniela.Dancar(gesto, fracao, false, resposta, jogo.Venceu, resultado, dt);
-                AtualizarSinais(sinaisPalco, jogo);
-                PintarLuzes(fase == Fase.Entrada ? TotalLuzes :
-                    Mathf.Min(TotalLuzes, jogo.Acertos * TotalLuzes / jogo.AcertosParaVencer));
-            }
-
-            Vector3 foco, vista;
-            if (pose)
-            {
-                Vector3 alvoDio = dio.Raiz.position + new Vector3(0f, .98f, 0f);
-                Vector3 alvoJogador = protagonista.transform.position + new Vector3(0f, .92f, 0f);
-                foco = demo ? Vector3.Lerp(alvoDio, alvoJogador, .28f) : Vector3.Lerp(alvoJogador, alvoDio, .45f);
-                vista = foco + new Vector3(.70f, 1.0f, -5.1f);
-            }
-            else
-            {
-                foco = origemPalco + new Vector3(0, 1.04f, 1.46f);
-                vista = foco + new Vector3(demo ? -.54f : .63f, .83f, -5.15f);
-            }
-            // A margem acima do rodapé mantém pés e mãos visíveis.
-            foco.y -= .24f;
-            if (Physics.Linecast(foco + Vector3.up * .28f, vista, out RaycastHit obstaculo,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && obstaculo.distance > 1.65f)
-                vista = Vector3.MoveTowards(obstaculo.point, foco, .26f);
-            float transicao = corte ? 1f : 1f - Mathf.Exp(-4f * dt);
-            Transform enquadramento = camera.transform;
-            enquadramento.position = Vector3.Lerp(enquadramento.position, vista, transicao);
-            enquadramento.rotation = Quaternion.Slerp(enquadramento.rotation,
-                Quaternion.LookRotation(foco - vista), transicao);
-            camera.fieldOfView = Mathf.Lerp(camera.fieldOfView, pose ? 44f : 42f, transicao);
-        }
-
-        private void AtualizarSinais(MeshRenderer[] sinais, CostaDesafioDeRitmo jogo)
-        {
-            for (int i = 0; i < sinais.Length; i++)
-            {
-                Material material = jogo.Estado(i) switch
+                bool parado = fase == Fase.TempoParado;
+                bool revelacao = fase is Fase.Revelacao or Fase.Resultado;
+                dio.PoseDoDesafio(parado ? 2 : 0, parado ? 0f : jogo.Pulso, revelacao, jogo.Venceu, dt);
+                if (revelacao)
                 {
-                    Julgamento.Acerto => pulsoCerto,
-                    Julgamento.Erro => pulsoErro,
-                    _ => jogo.Pulso == i && (jogo.Etapa == Fase.Demonstracao || jogo.NaJanela)
-                        ? pulsoAtivo : pulsoNeutro
-                };
-                if (sinais[i].sharedMaterial != material)
-                    sinais[i].sharedMaterial = material;
+                    if (ladoDaRevelacao == Vector3.zero)
+                    {
+                        Vector3 rosto = corpoDoProtagonista.forward;
+                        rosto.y = 0f;
+                        ladoDaRevelacao = rosto.normalized;
+                        corte = true;
+                    }
+                    float giro = Mathf.SmoothStep(-23f, 23f, jogo.ProgressoDaRevelacao);
+                    deslocamento = Quaternion.Euler(0, giro, 0) * ladoDaRevelacao * 3.7f + Vector3.up * 1.02f;
+                    foco = Vector3.Lerp(foco, dio.Raiz.position + Vector3.up, .18f);
+                    fov = 45f;
+                }
             }
+            else
+            {
+                Vector3 vaga = jogo.MarcaAtual;
+                float balanco = Mathf.Sin(jogo.Pulso * Mathf.PI * 2f);
+                PosicionarDancarina(manon, vaga, -1f, balanco, dt, corte);
+                PosicionarDancarina(daniela, vaga, 1f, -balanco, dt, corte);
+                bool formando = fase == Fase.Formacao;
+                bool final = fase == Fase.Resultado || jogo.Venceu;
+                manon.Dancar(formando ? 0 : -1, jogo.Pulso, true, formando, jogo.Venceu, final, dt);
+                daniela.Dancar(formando ? 2 : -1, jogo.Pulso, false, formando, jogo.Venceu, final, dt);
+                AtualizarMarca(jogo);
+                PintarLuzes(fase == Fase.Entrada ? TotalLuzes : jogo.Formacoes * TotalLuzes / TotalFormacoes);
+                foco = Vector3.Lerp(foco, origemPalco + new Vector3(0, .98f, 1.24f), .62f);
+                deslocamento = new(0, 2.05f, -5.25f);
+            }
+
+            Vector3 vista = VistaSemObstaculo(foco, deslocamento);
+            float transicao = corte ? 1f : 1f - Mathf.Exp(-5f * dt);
+            Transform enquadramento = camera.transform;
+            Vector3 posicao = Vector3.Lerp(enquadramento.position, vista, transicao);
+            enquadramento.SetPositionAndRotation(posicao, Quaternion.LookRotation(foco - posicao));
+            camera.fieldOfView = Mathf.Lerp(camera.fieldOfView, fov, transicao);
         }
 
-        private void RestaurarSinais(MeshRenderer[] sinais)
+        private Vector3 VistaSemObstaculo(Vector3 foco, Vector3 deslocamento)
         {
-            foreach (var render in sinais)
-                render.sharedMaterial = pulsoNeutro;
+            float alcance = deslocamento.magnitude;
+            Vector3 direcao = deslocamento / alcance;
+            int acertos = Physics.SphereCastNonAlloc(foco, .20f, direcao, obstaculosDaCamera, alcance,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < acertos; i++)
+                if (obstaculosDaCamera[i].collider != colisorDoProtagonista)
+                    alcance = Mathf.Min(alcance, Mathf.Max(.30f, obstaculosDaCamera[i].distance - .13f));
+            return foco + direcao * alcance;
+        }
+
+        private static void PosicionarDancarina(CostaRigConvidado dancarina, Vector3 vaga, float lado, float balanco,
+            float dt, bool corte)
+        {
+            var raiz = dancarina.Raiz;
+            Vector3 destino = new(vaga.x + lado * (1.13f + .095f * balanco), .084f,
+                Mathf.Min(2.20f, vaga.z + .51f + balanco * .11f));
+            raiz.localPosition = corte ? destino : Vector3.Lerp(raiz.localPosition, destino, 1f - Mathf.Exp(-4f * dt));
+            raiz.localRotation = Quaternion.Euler(0, 180f - 22f * lado, balanco * 3f);
+        }
+
+        private void AtualizarMarca(CostaDesafioDeRitmo jogo)
+        {
+            bool visivel = jogo.MarcaDisponivel;
+            if (marcaDoTrio.gameObject.activeSelf != visivel)
+                marcaDoTrio.gameObject.SetActive(visivel);
+            if (!visivel)
+                return;
+            marcaDoTrio.localPosition = jogo.MarcaAtual;
+            // A faixa frontal mantém uma referência de preenchimento além da mudança de cor.
+            var faixa = contornoDaMarca[0].transform;
+            Vector3 escala = faixa.localScale;
+            escala.x = RaioDaMarca * 1.86f * Mathf.Lerp(.30f, 1f, jogo.ProgressoDaMarca);
+            faixa.localScale = escala;
+            var material = jogo.ProgressoDaMarca > 0f ? marcaOcupada : marcaLivre;
+            foreach (var render in contornoDaMarca)
+                if (render.sharedMaterial != material)
+                    render.sharedMaterial = material;
         }
 
         private void PintarLuzes(int acesas)

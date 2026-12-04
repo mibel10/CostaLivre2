@@ -191,7 +191,7 @@ namespace CostaLivre
             string nome = NomeDoDesafio(CostaDesafioDeRitmo.Missao.Refrao);
             DrawServiceFrame(nome, 210);
             GUI.Label(new Rect(22, 59, 570, 26),
-                L("Solo rhythm challenge at Lookout Stage.", "Desafio de ritmo solo no Palco do Mirante."));
+                L("Join Manon and Daniela on Lookout Stage.", "Complete o trio com Manon e Daniela no Palco do Mirante."));
             bool perto = CostaBanda.Perto(player.transform.position) == PalcoDoRefrao;
             bool disponivel = perto && PodeIniciarDesafio;
             bool habilitado = GUI.enabled;

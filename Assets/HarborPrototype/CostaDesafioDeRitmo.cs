@@ -6,118 +6,113 @@ namespace CostaLivre
     internal sealed class CostaDesafioDeRitmo
     {
         internal enum Missao { Pose, Refrao }
-        internal enum Fase { Entrada, Demonstracao, Resposta, Pausa, Resultado }
-        internal enum Julgamento { Pendente, Acerto, Erro }
+        internal enum Fase { Entrada, TempoParado, Revelacao, Formacao, Resultado }
+        internal const int TotalFormacoes = 3;
+        internal const float RaioDaMarca = .55f;
+        internal const float ManterFormacao = .65f;
+        internal static readonly Rect LimitesDaPraca = new(-2.52f, -1.9f, 5.04f, 3.58f);
+        internal static readonly Rect LimitesDoPalco = new(-2.12f, .15f, 4.24f, 2.20f);
+        private const float DuracaoDaParada = 9f;
+        private const float DuracaoDaRevelacao = 2.6f;
+        private const float TempoResultado = 8f;
 
         [Serializable]
         internal sealed class Marcacao
         {
-            [Tooltip("Segundos até a primeira batida, relativos ao início da missão.")]
+            [Tooltip("Segundos até a entrada da música, relativos ao início da cena.")]
             [Min(2f)] public float entrada = 4f;
-            [Tooltip("Segundos entre as marcações da missão.")]
+            [Tooltip("Tempo entre batidas para a animação dos convidados.")]
             [Range(.55f, .85f)] public float intervalo = CostaBanda.Intervalo;
-            [Tooltip("Tolerância anterior e posterior à batida.")]
-            [Min(.05f)] public float tolerancia = .23f;
-            [Range(10, 12)] public int rodadas = RodadasPadrao;
-            [Tooltip("Em segundos, ponto na gravação que toca junto da primeira batida.")]
+            [Tooltip("Em segundos, ponto de entrada na gravação.")]
             [Min(0f)] public float pontoNaFaixa;
             [Range(0f, 1f)] public float ganhoDaFaixa = .5f;
         }
 
-        private static readonly int[] SequenciaPose = { 0, 2, 1, 1, 0, 2, 2, 1, 0 };
-        private static readonly int[] SequenciaRefrao = { 0, 1, 0, 2, 1, 2, 0, 2, 1 };
-        internal const int Respostas = 3;
-        private const int RodadasPadrao = 11, RodadasMaximas = 12;
-        private const int BatidasPorRodada = 8;
-        private const float AntesDaResposta = 3f;
-        private const float TempoResultado = 5f;
-        private readonly Julgamento[] julgamentos = new Julgamento[RodadasMaximas * Respostas];
-        private double inicio;
-        private float entrada, intervalo, tolerancia;
-        private int proximaPendente;
-        private double Posicao => (Decorrido - entrada) / intervalo;
-        private int RodadaAtual => Mathf.Clamp((int)Math.Floor(Posicao / BatidasPorRodada), 0, Rodadas - 1);
-        private double BatidaNaRodada => Posicao - RodadaAtual * BatidasPorRodada;
-        internal double FimDasBatidas => entrada + Rodadas * BatidasPorRodada * intervalo;
-        internal float PrimeiraBatida => entrada;
-        internal int Rodadas { get; private set; } = RodadasPadrao;
-        internal int AcertosParaVencer => Rodadas * 2;
-        internal double Decorrido { get; private set; }
-        internal bool Ativo { get; private set; }
-        internal Missao Tipo { get; private set; }
-        internal int Acertos { get; private set; }
-        internal int Rodada => RodadaAtual + 1;
-        internal int Segundos => Mathf.CeilToInt((float)Math.Max(0, FimDasBatidas - Decorrido));
-        internal float AndamentoDoPulso => (float)(Posicao - Math.Floor(Posicao));
-        internal bool Encerrado => Decorrido >= FimDasBatidas + TempoResultado;
-        internal bool Venceu => Acertos >= AcertosParaVencer;
-        internal Fase Etapa => Decorrido >= FimDasBatidas ? Fase.Resultado : Posicao < 0 ? Fase.Entrada :
-            BatidaNaRodada < AntesDaResposta - tolerancia / intervalo ? Fase.Demonstracao :
-            BatidaNaRodada <= AntesDaResposta + Respostas - 1 + tolerancia / intervalo ? Fase.Resposta : Fase.Pausa;
-
-        internal int Pulso => Etapa switch
+        private static readonly Vector3[] Marcas =
         {
-            Fase.Demonstracao => Mathf.Clamp((int)Math.Floor(BatidaNaRodada), 0, Respostas - 1),
-            Fase.Resposta => Mathf.Clamp((int)Math.Round(BatidaNaRodada - AntesDaResposta), 0, Respostas - 1),
-            _ => -1
+            new(0, .088f, .86f), new(-.87f, .088f, 1.48f), new(.87f, .088f, 1.19f)
         };
 
-        internal bool NaJanela => Etapa == Fase.Resposta &&
-            Math.Abs(BatidaNaRodada - (AntesDaResposta + Pulso)) <= tolerancia / intervalo;
+        private double inicio;
+        private float intervalo;
+        private float segurou;
+        internal double Decorrido { get; private set; }
+        internal float EntradaDaFaixa { get; private set; }
+        private double FimDaParada => EntradaDaFaixa + DuracaoDaParada;
+        internal double FimDaFaixa => Tipo == Missao.Pose ? FimDaParada + DuracaoDaRevelacao : EntradaDaFaixa + 88 * intervalo;
+        internal Missao Tipo { get; private set; }
+        internal bool Ativo { get; private set; }
+        internal int Pose { get; private set; }
+        internal bool NaAreaDaPose { get; private set; }
+        internal int Formacoes { get; private set; }
+        internal int Segundos => Mathf.CeilToInt((float)Math.Max(0, (Tipo == Missao.Pose ? FimDaParada : FimDaFaixa) - Decorrido));
+        internal bool Encerrado => Decorrido >= FimDaFaixa + TempoResultado;
+        internal bool Venceu => Tipo == Missao.Pose ? NaAreaDaPose : Formacoes == TotalFormacoes;
+        internal float Pulso => Mathf.Repeat((float)Math.Max(0, Decorrido - EntradaDaFaixa) / intervalo, 1f);
+        internal float ProgressoDaRevelacao => Mathf.Clamp01((float)(Decorrido - FimDaParada) / DuracaoDaRevelacao);
+        internal float ProgressoDaMarca => Mathf.Clamp01(segurou / ManterFormacao);
+        internal Vector3 MarcaAtual => Marcas[Mathf.Min(Formacoes, Marcas.Length - 1)];
+        internal bool MarcaDisponivel => Etapa == Fase.Formacao && Formacoes < TotalFormacoes &&
+            Decorrido >= EntradaDaFaixa + Formacoes * 12f + 2f;
+
+        internal Fase Etapa => Decorrido >= FimDaFaixa ? Fase.Resultado : Decorrido < EntradaDaFaixa ? Fase.Entrada :
+            Tipo == Missao.Refrao ? Fase.Formacao : Decorrido < FimDaParada ? Fase.TempoParado : Fase.Revelacao;
 
         internal void Iniciar(Missao missao, Marcacao marcacao, double agora)
         {
             Tipo = missao;
             inicio = agora;
-            entrada = Mathf.Clamp(marcacao?.entrada ?? 4f, 2f, 8f);
+            EntradaDaFaixa = Mathf.Clamp(marcacao?.entrada ?? 4f, 2f, 8f);
             intervalo = Mathf.Clamp(marcacao?.intervalo ?? CostaBanda.Intervalo, .55f, .85f);
-            Rodadas = Mathf.Clamp(marcacao?.rodadas ?? RodadasPadrao, 10, RodadasMaximas);
-            tolerancia = Mathf.Clamp(marcacao?.tolerancia ?? .23f, .05f, intervalo * .45f);
-            Array.Clear(julgamentos, 0, julgamentos.Length);
-            proximaPendente = Acertos = 0;
+            Pose = Formacoes = 0;
+            NaAreaDaPose = false;
+            segurou = 0f;
             Decorrido = 0;
             Ativo = true;
         }
 
-        internal void Atualizar(double agora)
+        internal void Atualizar(double agora) => Decorrido = Math.Max(Decorrido, agora - inicio);
+
+        internal void TrocarPose()
         {
-            Decorrido = Math.Max(Decorrido, agora - inicio);
-            while (proximaPendente < Rodadas * Respostas && Centro(proximaPendente) + tolerancia < Decorrido)
+            if (Ativo && Etapa == Fase.TempoParado)
+                Pose = (Pose + 1) % 3;
+        }
+
+        internal void ObservarPose(Vector3 local)
+        {
+            if (Ativo && Tipo == Missao.Pose && Etapa is Fase.Entrada or Fase.TempoParado)
+                NaAreaDaPose = Mathf.Abs(local.y) <= .5f &&
+                    LimitesDaPraca.Contains(new Vector2(local.x, local.z));
+        }
+
+        internal void OcuparMarca(Vector3 local, float dt)
+        {
+            Vector3 desvio = local - MarcaAtual;
+            float distancia = desvio.x * desvio.x + desvio.z * desvio.z;
+            if (!Ativo || !MarcaDisponivel || Mathf.Abs(desvio.y) > .35f || distancia > RaioDaMarca * RaioDaMarca)
             {
-                if (julgamentos[proximaPendente] == Julgamento.Pendente)
-                    julgamentos[proximaPendente] = Julgamento.Erro;
-                proximaPendente++;
+                segurou = 0f;
+                return;
             }
+
+            segurou += dt;
+            if (segurou < ManterFormacao)
+                return;
+            Formacoes++;
+            segurou = 0f;
         }
 
-        internal bool Responder(int comando, double agora)
+        // Um jogador que entrou perto do marco pode se aproximar da área sem ser puxado para dentro.
+        internal static Vector3 LimitarPasso(Vector3 atual, Vector3 passo, Vector3 origem, Rect area)
         {
-            if (!Ativo || comando is < 0 or >= Respostas)
-                return false;
-            Atualizar(agora);
-            if (!NaJanela)
-                return false;
-            int nota = RodadaAtual * Respostas + Pulso;
-            if (julgamentos[nota] != Julgamento.Pendente)
-                return false;
-            bool acertou = comando == Comando(Pulso);
-            julgamentos[nota] = acertou ? Julgamento.Acerto : Julgamento.Erro;
-            if (acertou)
-                Acertos++;
-            return true;
+            Vector3 local = atual - origem;
+            Vector3 destino = local + passo;
+            destino.x = Mathf.Clamp(destino.x, Mathf.Min(local.x, area.xMin), Mathf.Max(local.x, area.xMax));
+            destino.z = Mathf.Clamp(destino.z, Mathf.Min(local.z, area.yMin), Mathf.Max(local.z, area.yMax));
+            return destino - local;
         }
 
-        internal int Comando(int pulso)
-        {
-            int[] sequencia = Tipo == Missao.Pose ? SequenciaPose : SequenciaRefrao;
-            int indice = RodadaAtual * Respostas + RodadaAtual / 3;
-            return sequencia[(indice + pulso) % sequencia.Length];
-        }
-
-        internal Julgamento Estado(int pulso) => julgamentos[RodadaAtual * Respostas + pulso];
         internal void Cancelar() => Ativo = false;
-
-        private double Centro(int nota) => entrada + intervalo *
-            (nota / Respostas * BatidasPorRodada + AntesDaResposta + nota % Respostas);
     }
 }

@@ -277,6 +277,26 @@ namespace CostaLivre
             }
         }
 
+        internal void AmostraDoConvidado(Motion movimento, float progresso)
+        {
+            directionalBlend = 0f;
+            Animate(movimento, progress: progresso, snap: true);
+        }
+
+        internal void PosaParaConvidado(int pose)
+        {
+            AmostraDoConvidado(pose == 1 ? Motion.Roll : Motion.Idle, pose == 1 ? .18f : 0f);
+            var (esquerda, direita, giro) = pose switch
+            {
+                0 => (new Vector3(-.43f, 1.64f, .13f), new Vector3(.12f, 1.38f, .29f), -12f),
+                1 => (new Vector3(-.29f, .79f, .31f), new Vector3(.34f, .88f, .20f), 10f),
+                _ => (new Vector3(-.58f, 1.19f, .10f), new Vector3(.28f, 1.40f, .25f), 19f)
+            };
+            Chest.rotation = Quaternion.AngleAxis(giro, Root.up) * Chest.rotation;
+            AlignArm(leftShoulder, leftElbow, leftHand, Root.TransformPoint(esquerda), -Root.right);
+            AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(direita), Root.right);
+        }
+
         internal void Speak(float mouth, float expression, float progress, Vector3 target)
         {
             mouth = Mathf.Clamp01(mouth);

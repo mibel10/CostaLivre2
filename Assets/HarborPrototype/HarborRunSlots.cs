@@ -11,6 +11,26 @@ namespace CostaLivre
         private bool trocandoSlot;
         private float proximaPreviaDoSlot;
         private CostaCheckpoint previaDoCheckpoint;
+        private int revisaoDoAvisoDeGravacao;
+        private float mostrarGravacaoAte;
+
+        private void DesenharEstadoDaGravacao()
+        {
+            if (Event.current.type != EventType.Repaint || jobs == null || session?.Online == true)
+                return;
+            CostaLedger ledger = jobs.Ledger;
+            if (ledger.RevisaoDoAviso != revisaoDoAvisoDeGravacao)
+            {
+                revisaoDoAvisoDeGravacao = ledger.RevisaoDoAviso;
+                mostrarGravacaoAte = Time.unscaledTime + (ledger.UltimoProgressoGravado ? 2.4f : 6f);
+            }
+            if (!ledger.GravandoProgresso && Time.unscaledTime >= mostrarGravacaoAte)
+                return;
+            string aviso = ledger.GravandoProgresso ? L("Saving progress…", "Salvando progresso…")
+                : ledger.UltimoProgressoGravado ? L("Progress saved", "Progresso salvo")
+                : L("Save failed. Try again from a safe spot.", "Falha ao salvar. Tente novamente em um local seguro.");
+            DesenharCartaoDeEstado(aviso, 1f, rodape: true);
+        }
         private bool PodeVerPreviaDeCarregamento => menu.DeployPage && (session == null || IsSinglePlayer);
 
         private bool PodeTrocarSlot => !trocandoSlot && inMenu && !pauseMenu && !TitleContinuing &&

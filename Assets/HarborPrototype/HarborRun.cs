@@ -1426,6 +1426,7 @@ namespace CostaLivre
                 }
                 if (wasOnline)
                 {
+                    onlinePanel.LimparErroAnterior();
                     deathScreen.Cancel();
             sideJobs?.Cancel();
                     wasOnline = false;
@@ -4581,6 +4582,9 @@ namespace CostaLivre
             if (!deathScreen.BlocksGameplay)
                 DesenharInterfaceComDiagnostico();
             DrawSocialToast();
+            DesenharEstadoDaGravacao();
+            if (Event.current.type == EventType.Repaint && (session?.Migrating == true || session?.ReconectandoPorSuspensao == true))
+                DesenharCartaoDeEstado(session.Status, 1f);
             if (!inMenu && overlay == FieldOverlay.None)
             {
                 atmosphere?.DrawLens(worldWeather.Rain * (1f - atmosphere.AbrigoDaChuva), menu.GraphicsPreset);
@@ -4671,17 +4675,24 @@ namespace CostaLivre
                 return;
             float remaining = socialToastUntil - Time.unscaledTime;
             float alpha = Mathf.Clamp01(remaining * 2f) * Mathf.Clamp01((4.5f - remaining) * 5f);
+            DesenharCartaoDeEstado(socialToastText, alpha);
+        }
+
+        private void DesenharCartaoDeEstado(string mensagem, float alpha, bool rodape = false)
+        {
             socialToastStyle ??= new GUIStyle(GUI.skin.label)
             {
                 fontSize = 14,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
-                wordWrap = false
+                wordWrap = true
             };
-            float width = Mathf.Clamp(socialToastStyle.CalcSize(new GUIContent(socialToastText)).x + 36f, 220f, Screen.width * 0.65f);
-            float height = 34f;
-            float x = (Screen.width - width) * 0.5f;
-            float y = 18f;
+            Rect tela = SafeAreaFitter.AreaDaTela;
+            var texto = new GUIContent(mensagem);
+            float width = Mathf.Min(tela.width * .8f, Mathf.Max(205f, socialToastStyle.CalcSize(texto).x + 36f));
+            float height = Mathf.Max(34f, socialToastStyle.CalcHeight(texto, width - 24f) + 14f);
+            float x = tela.center.x - width * .5f;
+            float y = rodape ? Screen.height - tela.yMin - height - 16f : Screen.height - tela.yMax + 18f;
             Color old = GUI.color;
             GUI.color = new Color(0.04f, 0.07f, 0.10f, 0.90f * alpha);
             GUI.DrawTexture(new Rect(x, y, width, height), Texture2D.whiteTexture);
@@ -4689,7 +4700,7 @@ namespace CostaLivre
             GUI.DrawTexture(new Rect(x, y, width, 3f), Texture2D.whiteTexture);
             socialToastStyle.normal.textColor = new Color(0.96f, 0.95f, 0.90f, alpha);
             GUI.color = Color.white;
-            GUI.Label(new Rect(x + 12f, y + 3f, width - 24f, height - 4f), socialToastText, socialToastStyle);
+            GUI.Label(new Rect(x + 12f, y + 3f, width - 24f, height - 4f), texto, socialToastStyle);
             GUI.color = old;
         }
 

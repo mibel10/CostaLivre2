@@ -9,6 +9,7 @@ namespace CostaLivre
 {
     internal sealed partial class CostaOnlinePanel
     {
+        internal void LimparErroAnterior() => inputError = "";
         private enum LobbyTab { Matches, Create, Manual, Friends }
         private enum FriendsTab { Friends, Requests, Invites }
 
@@ -285,10 +286,12 @@ namespace CostaLivre
                     joiningListedRoom = null;
                     session.Dispose();
                 }
-                string feedback = inputError.Length > 0 ? inputError : session?.Status;
+                bool retomando = session?.Migrating == true || session?.ReconectandoPorSuspensao == true;
+                string feedback = retomando ? session.Status : inputError.Length > 0 ? inputError : session?.Status;
                 if (string.IsNullOrEmpty(feedback))
                     feedback = session?.Migrating == true ? L("Migrating room…", "Migrando a sala…")
-                        : connecting ? L("Connecting…", "Conectando…") : L("Disconnected", "Desconectado");
+                        : connecting ? L("Connecting…", "Conectando…") :
+                            L("Offline · join a match or create a room", "Offline · entre numa partida ou crie uma sala");
                 Label(new Rect(x + 8, footerY, connecting ? 262 : 390, 30), feedback, labels, Gold);
                 return;
             }

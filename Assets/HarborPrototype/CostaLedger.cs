@@ -68,6 +68,16 @@ namespace CostaLivre
         private Action<bool> publishBank;
         internal bool BankWritePending => bankWrite != null;
         internal bool Disponivel => available;
+        internal bool GravandoProgresso { get; private set; }
+        internal int RevisaoDoAviso { get; private set; }
+        internal bool UltimoProgressoGravado { get; private set; }
+
+        private void PublicarResultadoDoProgresso(bool sucesso)
+        {
+            GravandoProgresso = false;
+            UltimoProgressoGravado = sucesso;
+            RevisaoDoAviso++;
+        }
 
         internal Account ContaSoloExistente
         {
@@ -425,7 +435,7 @@ namespace CostaLivre
                 account.cash += reward;
                 if (serial != 0) account.serial = serial;
                 if (reward > 0) Append(account,Operation.Reward,reward,Guid.NewGuid().ToString("N"));
-                if (Write()) return true;
+                if (Write(mostrarProgresso: account.key == "solo")) return true;
                 (account.campaign, account.cash, account.serial, account.history, account.checkpoint, account.retomadaLivre) = previous;
                 return false;
             }
@@ -443,7 +453,7 @@ namespace CostaLivre
                 account.checkpoint = checkpoint;
                 if (!preservarModoLivre)
                     account.retomadaLivre = null;
-                if (Write())
+                if (Write(mostrarProgresso: true))
                     return true;
                 (account.checkpoint, account.retomadaLivre) = anterior;
                 return false;
@@ -462,6 +472,7 @@ namespace CostaLivre
                 conta.retomadaLivre = snapshot;
                 try { bytes = Serializar(); }
                 finally { conta.retomadaLivre = anterior; }
+                GravandoProgresso = true;
                 bankWrite = Task.Run(() => arquivo.Gravar(bytes));
                 publishBank = success =>
                 {
@@ -469,6 +480,7 @@ namespace CostaLivre
                         conta.retomadaLivre = snapshot;
                     else
                         Debug.LogWarning("Não foi possível gravar a posição do modo livre.");
+                    PublicarResultadoDoProgresso(success);
                 };
                 return true;
             }
@@ -484,7 +496,7 @@ namespace CostaLivre
                 var anterior = (conta.ultimoFrete, conta.ultimoFreteGravadoEmUtc);
                 conta.ultimoFrete = etapa;
                 conta.ultimoFreteGravadoEmUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                if (Write())
+                if (Write(mostrarProgresso: true))
                     return true;
                 (conta.ultimoFrete, conta.ultimoFreteGravadoEmUtc) = anterior;
                 return false;
@@ -733,7 +745,7 @@ namespace CostaLivre
 
         private byte[] Serializar() => System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(book));
 
-        private bool Write()
+        private bool Write(bool mostrarProgresso = false)
         {
             byte[] bytes = Serializar();
             if (staging)
@@ -741,7 +753,10 @@ namespace CostaLivre
                 stagedBytes = bytes;
                 return true;
             }
-            if (arquivo.Gravar(bytes))
+            bool gravado = arquivo.Gravar(bytes);
+            if (mostrarProgresso)
+                PublicarResultadoDoProgresso(gravado);
+            if (gravado)
                 return true;
             Debug.LogWarning("Não foi possível gravar o progresso de Costa Livre.");
             return false;

@@ -676,6 +676,9 @@ namespace CostaLivre
                     : L("TV safe area margin", "Margem da área segura da TV"), $"{margem:0.##}%",
                     CostaTvSettings.AreaSegura, 4, CostaTvSettings.MudarArea);
             }
+            if (MenuAndroid && MenuButton(new Rect(x, y + 84, 382, 34),
+                L("Auto sprint with touch stick", "Corrida automática no analógico de toque"), CostaTvSettings.CorridaAutomaticaTouch))
+                CostaTvSettings.MudarCorridaTouch();
             if (MenuXbox && MenuButton(new Rect(x + 394, y + 269, 187, 40), L("High contrast", "Alto contraste"), CostaTvSettings.AltoContraste))
                 CostaTvSettings.AlternarContraste();
             DrawActionMode(x, y + 136, L("Aim", "Mira"), CostaTvSettings.AlternarMira, 1);

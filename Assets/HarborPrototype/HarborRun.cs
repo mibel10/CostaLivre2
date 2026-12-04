@@ -278,6 +278,7 @@ namespace CostaLivre
         private float nextPortSave;
         private float escapeSeconds;
         private bool sprintToggled;
+        private bool corridaAnalogica, aguardandoFolegoAnalogico;
         private bool crouchToggled;
         private bool gamepad;
         private Gamepad promptGamepad;
@@ -3656,7 +3657,18 @@ namespace CostaLivre
 
             rollCooldown = Mathf.Max(0, rollCooldown - step);
             bool sliding = Sliding;
-            if (!sliding && TraverseParkour(direction, sprintToggled && !crouching, now < jumpBufferedUntil, aiming, step))
+            bool movePorToque = touch.Down(TouchControl.Move);
+            bool candidatoAnalogico = movePorToque ? CostaTvSettings.CorridaAutomaticaTouch :
+                move.activeControl is UnityEngine.InputSystem.Controls.StickControl && move.activeControl.device is Gamepad;
+            if (!candidatoAnalogico || input.sqrMagnitude < .70f * .70f)
+                corridaAnalogica = false;
+            else if (input.sqrMagnitude >= .91f * .91f)
+                corridaAnalogica = true;
+            if (stamina >= 1.25f || !corridaAnalogica)
+                aguardandoFolegoAnalogico = false;
+            bool querCorrer = sprintToggled || corridaAnalogica && !aguardandoFolegoAnalogico;
+            if (!sliding && TraverseParkour(direction, querCorrer && !crouching && !crouchToggled && stamina > 0,
+                now < jumpBufferedUntil, aiming, step))
                 return;
 
             if (rollClock <= 0 && !sliding)
@@ -3676,14 +3688,17 @@ namespace CostaLivre
                 BeginFootRoll(direction.sqrMagnitude > 0.01f ? direction.normalized : heading * Vector3.forward);
 
             bool rolling = rollClock > 0;
-            bool running = !rolling && !crouching && !aiming && sprintToggled
+            bool running = !rolling && !sliding && !crouching && !aiming && querCorrer
                 && direction.sqrMagnitude > 0.01f && stamina > 0;
             if (running && grounded)
             {
                 stamina = Mathf.Max(0, stamina - step);
                 sprintRecoveryDelay = 0.75f;
                 if (stamina <= 0f)
+                {
                     sprintToggled = false;
+                    aguardandoFolegoAnalogico = corridaAnalogica;
+                }
             }
             else
             {
@@ -3940,6 +3955,7 @@ namespace CostaLivre
             parkourMove = CostaParkour.Move.None;
             wallKickUntil = nextParkour = 0;
             parkourCameraLead = Vector3.zero;
+            corridaAnalogica = aguardandoFolegoAnalogico = false;
             reverseCameraBlend = vehicleLookUntil = 0;
             vehicleFrameSpeed = vehicleCameraRoll = vehicleCurveLook = 0f;
             vehicleBraking = false;

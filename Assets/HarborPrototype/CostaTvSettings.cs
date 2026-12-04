@@ -22,6 +22,13 @@ namespace CostaLivre
         internal static bool AlternarMira => (acoes & 1) != 0;
         internal static bool AlternarCorrida => (acoes & 2) != 0;
         internal static bool AlternarAgachar => (acoes & 4) != 0;
+        private const string ChaveCorridaTouch = "CostaCorridaAutomaticaTouch";
+        internal static bool CorridaAutomaticaTouch { get; private set; } = PlayerPrefs.GetInt(ChaveCorridaTouch, 0) == 1;
+        internal static void MudarCorridaTouch()
+        {
+            CorridaAutomaticaTouch = !CorridaAutomaticaTouch;
+            Salvar(ChaveCorridaTouch, CorridaAutomaticaTouch ? 1 : 0);
+        }
         internal static bool AltoContraste { get; private set; } = PlayerPrefs.GetInt(Contraste, 0) == 1;
         internal static bool ContrasteNaTv => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox && AltoContraste;
         internal static float MargemXbox(int indice) => .05f + Mathf.Clamp(indice, 0, 4) * .0075f;

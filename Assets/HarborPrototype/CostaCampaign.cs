@@ -66,6 +66,11 @@ namespace CostaLivre
         internal const string InicioPorto = "porto_turno";
         internal const int RotaCooperativa = 1 << 20;
         internal const int RotaOficina = 1 << 21;
+        internal const string InicioEpilogo = "calado_epilogo_cais";
+        internal const int EpilogoRei = 1 << 24;
+        internal const int EpilogoCostaLimpa = 1 << 25;
+        internal const int EpilogoFantasma = 1 << 26;
+        internal const int EpilogoConcluido = 1 << 27;
         internal static readonly Vector3 EntradaPorto = HarborBlockout.Cargo + new Vector3(-1f, 0f, -4f);
 
         internal CostaCampaign(string start, Node[] objectives)
@@ -198,6 +203,30 @@ namespace CostaLivre
             snapshot.node = InicioPorto;
             snapshot.atObjective = false;
             return ledger.SaveCampaign(account, old.node, 0, next, 0, snapshot);
+        }
+
+        internal bool PodeIniciarEpilogo(Progress progress)
+        {
+            Node atual = Current(progress);
+            return progress != null && atual.ending is >= 1 and <= 3 && !atual.soloOnly &&
+                (progress.flags & EpilogoConcluido) == 0 && nodes.ContainsKey(InicioEpilogo);
+        }
+
+        internal bool IniciarEpilogo(CostaLedger ledger, CostaLedger.Account conta, CostaCheckpoint snapshot)
+        {
+            Progress anterior = conta.campaign;
+            if (!PodeIniciarEpilogo(anterior) || snapshot == null || !snapshot.Valid(anterior.node))
+                return false;
+            int desfecho = Current(anterior).ending switch
+            {
+                1 => EpilogoRei,
+                2 => EpilogoCostaLimpa,
+                _ => EpilogoFantasma
+            };
+            var proximo = Branch(anterior, new Choice { next = InicioEpilogo, earns = desfecho });
+            snapshot.node = InicioEpilogo;
+            snapshot.atObjective = false;
+            return ledger.SaveCampaign(conta, anterior.node, 0, proximo, 0, snapshot);
         }
 
         private static Progress Branch(Progress old, Choice choice) => new()

@@ -268,6 +268,29 @@ namespace CostaLivre
             GUI.Label(new Rect(18, 86, 555, 80), CostaCampaign.Dialogue(node, progress), campaignProse);
             if (campaignRunner != null && node.ending == 0)
                 GUI.Label(new Rect(18, 148, 570, 21), campaignRunner.Status);
+            if (!session.Online && campaign.PodeIniciarEpilogo(progress))
+            {
+                bool habilitado = GUI.enabled;
+                GUI.enabled = habilitado && !jobs.InProgress;
+                bool iniciar = CostaUi.Button(new Rect(18, 266, 577, 36),
+                    L("Play epilogue · A Look Back", "Jogar epílogo · Uma Última Volta"), serviceButton);
+                GUI.enabled = habilitado;
+                if (iniciar)
+                {
+                    CostaCheckpoint chegada = CaptureCheckpoint(node.id);
+                    if (chegada != null && campaign.IniciarEpilogo(jobs.Ledger, jobs.Account, chegada))
+                    {
+                        CloseOverlay();
+                        transitions.Begin(L("Epilogue · A Look Back", "Epílogo · Uma Última Volta"), 3.8f, .12f,
+                            L("The quay, the plaza, the lookout. In your own time.",
+                                "O cais, a praça, o mirante. No teu tempo."));
+                        EndServiceFrame();
+                        return;
+                    }
+                    ShowWorldNotice(L("Stop somewhere safe to begin the epilogue.",
+                        "Pare em um lugar seguro para iniciar o epílogo."));
+                }
+            }
             if (!session.Online && campaign.PodeIniciarPorto(progress))
             {
                 bool enabled = GUI.enabled;
@@ -289,11 +312,16 @@ namespace CostaLivre
                     EndServiceFrame();
                     return;
                 }
+                bool rotaDoEpilogo = node.id.StartsWith("calado_epilogo_", System.StringComparison.Ordinal);
+                int linha = 0;
                 for (int i = 0; i < options.Length; i++)
                 {
-                    GUI.enabled = atCheckpoint && CostaCampaign.Available(options[i], progress);
+                    bool disponivel = CostaCampaign.Available(options[i], progress);
+                    if (rotaDoEpilogo && !disponivel)
+                        continue;
+                    GUI.enabled = atCheckpoint && disponivel;
                     string title = options[i].Caption;
-                    if (CostaUi.Button(new Rect(18, 172 + i * 44, 577, 38), title, serviceButton))
+                    if (CostaUi.Button(new Rect(18, 172 + linha++ * 44, 577, 38), title, serviceButton))
                     {
                         if (session.Online)
                             session.CampaignRequest(node.id, i);
@@ -325,6 +353,10 @@ namespace CostaLivre
                                             L($"Santa Luz quay\n{destinatario} has the manifest  ·  +{saldo}",
                                                 $"Cais de Santa Luz\n{destinatario} ficou com o manifesto  ·  +{saldo}"));
                                     }
+                                    else if (campaign.PodeIniciarEpilogo(CampaignProgress))
+                                        transitions.Begin(L("The campaign is complete", "Campanha concluída"), 5f, .14f,
+                                            L("Open the campaign journal to play the epilogue.",
+                                                "Abra o diário da campanha para jogar o epílogo."));
                                     else
                                         transitions.Begin(L("Mission complete", "Missão concluída"), 4.2f, .19f,
                                             L($"{node.Title}\n{etapas} stages  ·  +{saldo}", $"{node.Title}\n{etapas} etapas  ·  +{saldo}"));

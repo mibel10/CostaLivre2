@@ -14,7 +14,7 @@ namespace CostaLivre
         [SerializeField] private string start = MareBaixa;
         [SerializeField] private CostaCampaign.Node[] objectives;
 
-        internal CostaCampaign Compile() => new(start, ComArcoPortuario(ComFesta(ComApagao(objectives))));
+        internal CostaCampaign Compile() => new(start, ComArcoPortuario(ComEpilogo(ComFesta(ComApagao(objectives)))));
 
         internal static CostaCampaign CreateDefaultCampaign()
         {
@@ -295,7 +295,7 @@ namespace CostaLivre
                     "You disappear with the proof, the cash, and the last laugh. Santa Luz never sees you coming again.",
                     "Você some com a prova, o dinheiro e a última risada. Santa Luz nunca mais te vê chegando.")
             };
-            return new CostaCampaign(MareBaixa, ComArcoPortuario(ComFesta(ComApagao(nodes))));
+            return new CostaCampaign(MareBaixa, ComArcoPortuario(ComEpilogo(ComFesta(ComApagao(nodes)))));
         }
 
         private static CostaCampaign.Node[] ComApagao(CostaCampaign.Node[] original)
@@ -399,6 +399,71 @@ namespace CostaLivre
             resultado[original.Length] = novo;
             return resultado;
         }
+
+        private static CostaCampaign.Node[] ComEpilogo(CostaCampaign.Node[] original)
+        {
+            if (original == null || Array.Exists(original, no => no?.id == CostaCampaign.InicioEpilogo))
+                return original;
+            string rei = Array.Find(original, no => no?.ending == 1 && !no.soloOnly)?.id;
+            string limpo = Array.Find(original, no => no?.ending == 2 && !no.soloOnly)?.id;
+            string fuga = Array.Find(original, no => no?.ending == 3 && !no.soloOnly)?.id;
+            if (rei == null || limpo == null || fuga == null)
+                return original;
+            var cais = Contato("cais", "Rui", "Hear what changed at the quay", "Ouça o que mudou no cais",
+                "Rui: They put up a new sign. The pier's taking shifts again, but people are still getting used to the deal.",
+                "Rui: Botaram placa nova. Os turnos voltaram, mas o pessoal ainda tá se acostumando com o acordo.");
+            cais.alternateFlag = CostaCampaign.EpilogoCostaLimpa;
+            cais.alternateSpeaker = "Lia";
+            cais.alternateEn = "Lia: First shift with the books open. It feels different here today.";
+            cais.alternatePt = "Lia: Primeiro turno com as contas abertas. O cais tá diferente hoje.";
+            var praca = Contato("praca", "Duda", "Return to the plaza and hear Duda", "Volte à praça e ouça Duda",
+                "Duda: Listen. People are talking about music again, not who owns the street.",
+                "Duda: Escuta. O assunto voltou a ser música, não quem manda na rua.");
+            praca.alternateFlag = FlagFesta;
+            praca.alternateSpeaker = "Lia";
+            praca.alternateEn = "Lia: They're keeping the stage. That night convinced them the plaza was worth looking after.";
+            praca.alternatePt = "Lia: Vão manter o palco. Aquela noite mostrou que valia cuidar da praça.";
+            var mirante = Contato("mirante", "Lia", "Take one last look from the lookout", "Olhe a cidade mais uma vez do mirante",
+                "Lia: Some mornings the city looks exactly the same. That doesn't mean nothing changed.",
+                "Lia: Tem manhã em que a cidade parece a mesma. Não quer dizer que nada mudou.");
+            mirante.alternateFlag = CostaCampaign.EpilogoFantasma;
+            mirante.alternateSpeaker = "Duda";
+            mirante.alternateEn = "Duda: No one's expecting you down there. Stay a minute, then go where you want.";
+            mirante.alternatePt = "Duda: Ninguém tá te esperando lá embaixo. Fica mais um minuto e depois vai pra onde quiser.";
+            const string segunda = "calado_epilogo_praca", ultima = "calado_epilogo_mirante";
+            var epilogo = new[]
+            {
+                Epilogo(CostaCampaign.InicioEpilogo, "cais", "The First Shift", "O Primeiro Turno", "Cais",
+                    "Visit the quay before heading back across the city.", "Visite o cais antes de cruzar a cidade outra vez.",
+                    cais, new[] { Choice("calado_epilogo_ouvir_cais", "Head to the plaza", "Seguir até a praça", segunda, 0) }),
+                Epilogo(segunda, "praca", "The Square Again", "A Praça de Novo", "Praça",
+                    "See what people made of the square after that night.", "Veja como ficou a praça depois daquela noite.",
+                    praca, new[] { Choice("calado_epilogo_ouvir_praca", "Drive up to the lookout", "Subir até o mirante", ultima, 0) }),
+                Epilogo(ultima, "mirante", "Above It All", "Acima de Tudo", "Mirante",
+                    "Look back at Santa Luz one last time.", "Veja Santa Luz do alto uma última vez.",
+                    mirante, new[] { FechoEpilogo("rei", rei, CostaCampaign.EpilogoRei),
+                        FechoEpilogo("limpa", limpo, CostaCampaign.EpilogoCostaLimpa),
+                        FechoEpilogo("fantasma", fuga, CostaCampaign.EpilogoFantasma) })
+            };
+            var resultado = new CostaCampaign.Node[original.Length + epilogo.Length];
+            Array.Copy(original, resultado, original.Length);
+            Array.Copy(epilogo, 0, resultado, original.Length, epilogo.Length);
+            return resultado;
+        }
+
+        private static CostaCampaign.Node Epilogo(string id, string marco, string en, string pt, string pessoa,
+            string prosaEn, string prosaPt, CostaCampaign.Stage etapa, CostaCampaign.Choice[] escolhas)
+        {
+            var no = Mission(id, marco, 4, en, pt, pessoa, prosaEn, prosaPt, new[] { etapa }, escolhas);
+            no.soloOnly = true;
+            return no;
+        }
+
+        private static CostaCampaign.Choice FechoEpilogo(string id, string final, int requer) => new()
+        {
+            id = "calado_epilogo_concluir_" + id, en = "Close the chapter", pt = "Fechar o capítulo",
+            next = final, needs = requer, earns = CostaCampaign.EpilogoConcluido
+        };
 
         private static CostaCampaign.Stage Contato(string marco, string pessoa, string en, string pt,
             string respostaEn, string respostaPt) => new()

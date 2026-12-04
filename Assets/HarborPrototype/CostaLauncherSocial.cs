@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
 using Unity.Services.Authentication;
 using Unity.Services.Authentication.PlayerAccounts;
@@ -58,6 +60,10 @@ namespace CostaLivre
 
         private static string folder;
         private static string Folder => folder;
+        // A session-scoped MAC gives stable deduplication for live invites without
+        // exposing a room code or making its short code space guessable from the ID.
+        private static byte[] inviteDigestKey;
+        private static readonly List<CostaFriends.RoomInvite> inviteBuffer = new();
 
         [Serializable] private sealed class Person
         {
@@ -69,7 +75,13 @@ namespace CostaLivre
             public string schema = Protocol;
             public string nonce, owner, status;
             public long utc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            public bool live;
             public Person[] friends = Array.Empty<Person>();
+            public Invite[] invites = Array.Empty<Invite>();
+        }
+        [Serializable] private sealed class Invite
+        {
+            public string id, sender, room;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -77,6 +89,8 @@ namespace CostaLivre
         {
             helperNonce = null;
             folder = null;
+            inviteDigestKey = null;
+            inviteBuffer.Clear();
             if (!BridgeAvailable) return;
             string root = LauncherRoot();
             if (string.IsNullOrEmpty(root)) return;
@@ -138,7 +152,7 @@ namespace CostaLivre
                         CostaFriends.CopyFriends(people, new List<CostaFriends.Person>(), new List<CostaFriends.Person>());
                         Write(nonce, "ok", CostaFriends.PlayerId, people.Take(300).Select(p => new Person {
                             name = Limit(p.Name, 80), state = Limit(p.Availability, 90), online = p.Online
-                        }).ToArray());
+                        }).ToArray(), live: true, invites: CaptureInvites());
                     }
                     return;
                 }
@@ -201,10 +215,60 @@ namespace CostaLivre
         private static string Limit(string text, int length) =>
             string.IsNullOrEmpty(text) ? "" : new string(text.Where(c => !char.IsControl(c)).Take(length).ToArray());
 
-        private static void Write(string nonce, string status, string owner, Person[] people)
+        private static string InviteLabel(string text, int length, string fallback)
+        {
+            // Remove formatting characters such as bidi overrides before desktop display.
+            string label = string.IsNullOrEmpty(text) ? "" : new string(text
+                .Where(c => !char.IsControl(c) && char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format)
+                .Take(length).ToArray()).Trim();
+            if (label.Length != 0 && char.IsHighSurrogate(label[label.Length - 1]))
+                label = label.Substring(0, label.Length - 1);
+            return label.Length == 0 ? fallback : label;
+        }
+
+        private static Invite[] CaptureInvites()
+        {
+            CostaFriends.CopyRoomInvites(inviteBuffer);
+            if (inviteBuffer.Count == 0) return Array.Empty<Invite>();
+            try
+            {
+                if (inviteDigestKey == null)
+                {
+                    byte[] key = new byte[32];
+                    using (var random = RandomNumberGenerator.Create())
+                        random.GetBytes(key);
+                    inviteDigestKey = key;
+                }
+                using var mac = new HMACSHA256(inviteDigestKey);
+                var invites = new List<Invite>();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var pending in inviteBuffer)
+                {
+                    if (invites.Count >= 32) break;
+                    if (pending == null || string.IsNullOrEmpty(pending.SenderId) || string.IsNullOrEmpty(pending.Code)) continue;
+                    byte[] digest = mac.ComputeHash(Encoding.UTF8.GetBytes(
+                        pending.SenderId.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" +
+                        pending.SenderId + pending.Code));
+                    string id = BitConverter.ToString(digest).Replace("-", "").ToLowerInvariant();
+                    if (!seen.Add(id)) continue;
+                    invites.Add(new Invite {
+                        id = id,
+                        sender = InviteLabel(pending.SenderName, 80, L("Friend", "Amigo")),
+                        room = InviteLabel(pending.RoomName, 100, "Costa Livre 2")
+                    });
+                }
+                return invites.ToArray();
+            }
+            catch (CryptographicException) { return Array.Empty<Invite>(); }
+            finally { inviteBuffer.Clear(); }
+        }
+
+        private static void Write(string nonce, string status, string owner, Person[] people, bool live = false,
+            Invite[] invites = null)
         {
             if (!ValidFolder() || !ValidRequest(nonce)) return;
-            var data = new Snapshot { nonce = nonce, owner = Limit(owner, 160), status = status, friends = people };
+            var data = new Snapshot { nonce = nonce, owner = Limit(owner, 160), status = status, friends = people,
+                live = live, invites = live ? invites ?? Array.Empty<Invite>() : Array.Empty<Invite>() };
             string temporary = Path.Combine(Folder, Guid.NewGuid().ToString("N") + ".tmp");
             string target = Path.Combine(Folder, nonce + ".json");
             try

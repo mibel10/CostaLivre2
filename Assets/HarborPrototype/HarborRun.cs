@@ -1142,7 +1142,7 @@ namespace CostaLivre
         {
             OcultarNoiteDoMirante();
             urbanAudio?.Silenciar(imediato: true);
-            interiors?.SilenciarAmbiencia(imediato: true);
+            city?.Interiors?.SilenciarAmbiencia(imediato: true);
             EncerrarDesafio(restaurarCursor: false);
             InputSystem.onActionChange -= TrackPromptDevice;
             InputSystem.onDeviceChange -= HandleHudDeviceChange;
@@ -3267,7 +3267,7 @@ namespace CostaLivre
         private void SilenciarAmbiencia()
         {
             urbanAudio?.Silenciar();
-            interiors?.SilenciarAmbiencia();
+            city?.Interiors?.SilenciarAmbiencia();
             effects?.UpdateWorldAudio(false, Vector3.zero);
         }
 

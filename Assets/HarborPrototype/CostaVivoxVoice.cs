@@ -307,6 +307,8 @@ namespace CostaLivre
             if (destroyed || participant == null || string.IsNullOrEmpty(participant.PlayerId))
                 return;
             participants[participant.PlayerId] = participant;
+            if (!participant.IsSelf && volumePorParticipante.TryGetValue(participant.PlayerId, out int ganho))
+                AjustarVolumeDaVoz(participant.PlayerId, ganho);
         }
 
         private void OnParticipantRemoved(VivoxParticipant participant)
@@ -345,6 +347,55 @@ namespace CostaLivre
             if (p.IsMuted) p.UnmutePlayerLocally();
             else p.MutePlayerLocally();
             return true;
+        }
+
+        internal readonly struct PessoaNaVoz
+        {
+            internal readonly string Id, Nome;
+            internal readonly bool Falando, Mudo;
+            internal readonly int Volume;
+
+            internal PessoaNaVoz(string id, string nome, bool falando, bool mudo, int volume)
+            {
+                Id = id;
+                Nome = nome;
+                Falando = falando;
+                Mudo = mudo;
+                Volume = volume;
+            }
+        }
+
+        private readonly Dictionary<string, int> volumePorParticipante = new();
+
+        internal void CopiarParticipantesDaVoz(List<PessoaNaVoz> lista)
+        {
+            lista.Clear();
+            foreach (var par in participants)
+            {
+                var pessoa = par.Value;
+                if (pessoa == null || pessoa.IsSelf)
+                    continue;
+                lista.Add(new PessoaNaVoz(par.Key, pessoa.DisplayName,
+                    !OutputMuted && !pessoa.IsMuted && pessoa.SpeechDetected, pessoa.IsMuted,
+                    volumePorParticipante.TryGetValue(par.Key, out int volume) ? volume : 0));
+            }
+            lista.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+        }
+
+        internal void AjustarVolumeDaVoz(string id, int volume)
+        {
+            if (!participants.TryGetValue(id, out var pessoa) || pessoa == null || pessoa.IsSelf)
+                return;
+            volume = Mathf.Clamp(volume, -50, 20);
+            try
+            {
+                pessoa.SetLocalVolume(volume);
+                volumePorParticipante[id] = volume;
+            }
+            catch (Exception erro)
+            {
+                Debug.LogWarning("Vivox volume: " + erro.GetType().Name);
+            }
         }
 
         private void OnChannelMessageReceived(VivoxMessage msg)

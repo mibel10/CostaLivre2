@@ -24,6 +24,11 @@ namespace CostaLivre
         private LobbyTab tab = LobbyTab.Matches;
         private FriendsTab friendsTab = FriendsTab.Friends;
         private bool socialOpen;
+#if COSTA_VIVOX
+        private bool mixerIndividual;
+        private int paginaDaVoz;
+        private readonly List<CostaVivoxVoice.PessoaNaVoz> pessoasNaVoz = new();
+#endif
         private string friendId = "";
         private int friendsListPage;
         private readonly List<CostaFriends.Person> socialFriends = new();
@@ -338,6 +343,14 @@ namespace CostaLivre
                 DrawFriendsPanel(x, row, false, true);
                 return;
             }
+#if COSTA_VIVOX
+            if (mixerIndividual && vivox?.IsInChannel == true)
+            {
+                DesenharVozIndividual(x, row);
+                return;
+            }
+            mixerIndividual = false;
+#endif
             bool police = session.Local.police;
             bool pt = Portuguese;
             if (police != lobbyStatusPolice || session.PoliceCount != lobbyStatusPoliceCount
@@ -395,7 +408,11 @@ namespace CostaLivre
                 string vStatus = vivox.IsInChannel
                     ? $"{vivox.Status} ({vivox.ParticipantCount})"
                     : vivox.Status;
-                Label(new Rect(x + 8, sectionY, 154, 22), vStatus, labels, vivox.IsInChannel ? Turquoise : Muted);
+                if (Button(new Rect(x + 8, sectionY, 150, 22), vStatus, vivox.IsInChannel))
+                {
+                    mixerIndividual = true;
+                    paginaDaVoz = 0;
+                }
                 if (Button(new Rect(x + 164, sectionY - 1, 46, 23), vivox.ProximityMode ? "3D" : L("Group", "Grupo"), true))
                     vivox.SetProximityMode(!vivox.ProximityMode);
                 if (Button(new Rect(x + 214, sectionY - 1, 66, 23), vivox.PushToTalk ? "PTT" : L("Open", "Aberto"), true))
@@ -426,6 +443,49 @@ namespace CostaLivre
                 play();
             Label(new Rect(x + 200, row + 284, 198, 38), session.CurrentNotice, labels, Gold);
         }
+
+#if COSTA_VIVOX
+        private void DesenharVozIndividual(float x, float y)
+        {
+            if (Button(new Rect(x + 8, y, 92, 28), L("Back", "Voltar"), true))
+            {
+                mixerIndividual = false;
+                return;
+            }
+            Label(new Rect(x + 113, y, 285, 28), L("Individual voice", "Voz por jogador"), labels, Gold);
+            vivox.CopiarParticipantesDaVoz(pessoasNaVoz);
+            const int porPagina = 4;
+            int paginas = Mathf.Max(1, (pessoasNaVoz.Count + porPagina - 1) / porPagina);
+            paginaDaVoz = Mathf.Clamp(paginaDaVoz, 0, paginas - 1);
+            if (pessoasNaVoz.Count == 0)
+                Label(new Rect(x + 8, y + 40, 385, 24), L("No other voices this channel", "Sem outras vozes no canal"), labels, Muted);
+            for (int i = 0; i < porPagina && paginaDaVoz * porPagina + i < pessoasNaVoz.Count; i++)
+            {
+                var pessoa = pessoasNaVoz[paginaDaVoz * porPagina + i];
+                float linha = y + 38 + i * 45;
+                string nome = string.IsNullOrWhiteSpace(pessoa.Nome) ? L("Player", "Jogador") : pessoa.Nome;
+                Label(new Rect(x + 8, linha, 180, 22), nome, labels, pessoa.Falando ? Turquoise : Text);
+                Label(new Rect(x + 8, linha + 20, 170, 18), pessoa.Mudo ? L("Muted", "Silenciado") :
+                    pessoa.Falando ? L("Speaking", "Falando") : L("Quiet", "Em silêncio"), labels, Muted);
+                if (Button(new Rect(x + 181, linha + 6, 86, 25),
+                    pessoa.Mudo ? L("Unmute", "Reativar") : L("Mute", "Silenciar"), true))
+                    vivox.ToggleParticipantLocalMute(pessoa.Id);
+                if (Button(new Rect(x + 271, linha + 6, 32, 25), "−", pessoa.Volume > -50))
+                    vivox.AjustarVolumeDaVoz(pessoa.Id, pessoa.Volume - 5);
+                Label(new Rect(x + 310, linha + 6, 50, 25), $"{pessoa.Volume:+0;-0;0}", labels, Muted);
+                if (Button(new Rect(x + 365, linha + 6, 32, 25), "+", pessoa.Volume < 20))
+                    vivox.AjustarVolumeDaVoz(pessoa.Id, pessoa.Volume + 5);
+            }
+            if (paginas > 1)
+            {
+                if (Button(new Rect(x + 8, y + 224, 105, 28), L("Previous", "Anterior"), paginaDaVoz > 0))
+                    paginaDaVoz--;
+                Label(new Rect(x + 172, y + 224, 78, 28), $"{paginaDaVoz + 1}/{paginas}", labels, Muted);
+                if (Button(new Rect(x + 292, y + 224, 105, 28), L("Next", "Próxima"), paginaDaVoz + 1 < paginas))
+                    paginaDaVoz++;
+            }
+        }
+#endif
 
         private void DrawFriendsPanel(float x, float y, bool connecting, bool connected)
         {

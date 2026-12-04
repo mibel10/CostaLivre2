@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 using static CostaLivre.CostaText;
 
 namespace CostaLivre
@@ -11,6 +12,95 @@ namespace CostaLivre
         private bool replayList;
         private float showcaseUntil;
         private Vector3 showcaseFocus;
+        private bool FalhaDaCampanhaAtiva => !inMenu && session?.Online == false && campaignRunner?.Failed == true;
+
+        private void AbrirFalhaDaCampanha()
+        {
+            showcaseUntil = 0f;
+            touch.ResetInput();
+            aimingPose = walking = runningPose = false;
+            groundVelocity = knockbackVelocity = Vector3.zero;
+            knockbackTimer = engineThrottle = 0f;
+            vehicleBraking = false;
+            arsenal.CancelarRecarga();
+            arsenal.HideEffects();
+            hud.HideMeters();
+            haptics.Stop();
+            SetCursor(false);
+            if (!deathScreen.Active)
+                Time.timeScale = 0f;
+        }
+
+        private void AtualizarFalhaDaCampanha()
+        {
+            if (deathScreen.Active)
+            {
+                deathScreen.Tick(pausedForFocus);
+                return;
+            }
+            if (pausedForFocus || !Application.isFocused)
+                return;
+            Time.timeScale = 0f;
+            if (Cursor.lockState != CursorLockMode.None || !Cursor.visible)
+                SetCursor(false);
+            CostaUi.Update(false, confirmTouchOnRelease: true, scope: 713);
+            if (openMenu.WasPressedThisFrame() || Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
+                CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true)
+                ResponderFalhaDaCampanha(HarborHud.MissionChoice.Back);
+            else if (restart.WasPressedThisFrame() || Keyboard.current?.enterKey.wasPressedThisFrame == true)
+                ResponderFalhaDaCampanha(HarborHud.MissionChoice.Retry);
+        }
+
+        private void DesenharFalhaDaCampanha()
+        {
+            if (deathScreen.Active)
+            {
+                deathScreen.Draw();
+                return;
+            }
+            bool entrada = GUI.enabled;
+            GUI.enabled = entrada && !pausedForFocus && Application.isFocused;
+            var escolha = hud.DrawMissionResult(L("Mission failed", "Missão falhou"), campaignRunner.Status, HarborHud.Danger);
+            GUI.enabled = entrada;
+            if (escolha != HarborHud.MissionChoice.None)
+                ResponderFalhaDaCampanha(escolha);
+            CostaUi.DrawPointer();
+        }
+
+        private void ResponderFalhaDaCampanha(HarborHud.MissionChoice escolha)
+        {
+            if (!FalhaDaCampanhaAtiva || deathScreen.Active || !Application.isFocused ||
+                escolha == HarborHud.MissionChoice.None)
+                return;
+            touch.ResetInput();
+            if (escolha == HarborHud.MissionChoice.Back)
+            {
+                FinishCampaignReplay();
+                campaignRunner.Retry(avisar: false);
+                ReturnToMainMenu();
+                return;
+            }
+
+            Vector3? entrada = campaignRunner.EntradaDoCombate;
+            campaignRunner.Retry();
+            bool restaurada = segundaFrentePorto && suspendedCampaign == null &&
+                RestoreCheckpoint(notify: false, capturarCursor: false);
+            if (!restaurada)
+            {
+                ResetRun(resetJob: false, capturarCursor: false);
+                if (entrada is Vector3 ponto &&
+                    Physics.Raycast(ponto + Vector3.up * .35f, Vector3.down, 1.25f, Physics.DefaultRaycastLayers,
+                        QueryTriggerInteraction.Ignore) && !Physics.CheckCapsule(ponto + Vector3.up * .42f,
+                        ponto + Vector3.up * 1.42f, .36f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                {
+                    MoverFrentePorto(ponto, yaw);
+                    Physics.SyncTransforms();
+                }
+            }
+            encounter.RestoreHealth(encounter.MaximumHealth);
+            Time.timeScale = 1f;
+            SetCursor(true);
+        }
 
         private void StartCampaignShowcase(Vector3 point)
         {

@@ -88,7 +88,7 @@ namespace CostaLivre
             if (!worldReady || !enteredRun || session == null || session.Online || session.Hosting || session.Connecting ||
                 harborJob || FreteAtivo || jobs.InProgress || suspendedCampaign != null || segundaFrentePorto ||
                 jobs.Account.checkpoint?.operacaoSalva == true || state != RunState.FindCargo ||
-                photoActive || cinematics?.Active == true || CampaignShowcaseActive || deathScreen.BlocksGameplay ||
+                photoActive || cinematics?.Active == true || CampaignShowcaseActive || deathScreen.BlocksGameplay || FalhaDaCampanhaAtiva ||
                 football != null || minigames?.BlocksWorld == true || secondPlayer != null || EstouNaLancha || Mergulhando ||
                 (!interrompendo && (inMenu || pausedForFocus || overlay != FieldOverlay.None || Time.unscaledTime < proximoAutosave)))
                 return;
@@ -112,7 +112,7 @@ namespace CostaLivre
         private bool RestoreAutoCheckpoint(bool notify = true) =>
             RestoreCheckpoint(notify, livre: true) || RestoreCheckpoint(notify);
 
-        private bool RestoreCheckpoint(bool notify = true, bool livre = false)
+        private bool RestoreCheckpoint(bool notify = true, bool livre = false, bool capturarCursor = true)
         {
             if (session.Online || session.Hosting || jobs.InProgress)
                 return false;
@@ -127,7 +127,7 @@ namespace CostaLivre
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 return false;
 
-            ResetRun();
+            ResetRun(capturarCursor: capturarCursor);
             StopPursuit();
             harborJob = false;
             cargo.SetActive(false);

@@ -874,7 +874,7 @@ namespace CostaLivre
             skipCheckpointOnStart = true;
             if (!session.Online)
             {
-                ResetRun();
+                ResetRun(capturarCursor: false);
             }
             else
             {
@@ -1114,7 +1114,7 @@ namespace CostaLivre
             LiberarNotasDaBanda();
             LiberarMoradoresDaOrla();
             football?.Release();
-            if (inMenu || overlay != FieldOverlay.None || minigames?.BlocksWorld == true)
+            if (inMenu || overlay != FieldOverlay.None || minigames?.BlocksWorld == true || FalhaDaCampanhaAtiva)
                 Time.timeScale = 1;
             cinematics?.Release();
             if (cenaDoBanco != null)
@@ -1266,7 +1266,7 @@ namespace CostaLivre
         private bool PauseForInterruption()
         {
             if (!worldReady || !IsSinglePlayer || !enteredRun || inMenu || overlay != FieldOverlay.None ||
-                photoActive || cinematics?.Active == true || deathScreen.BlocksGameplay ||
+                photoActive || cinematics?.Active == true || deathScreen.BlocksGameplay || FalhaDaCampanhaAtiva ||
                 football != null || minigames?.BlocksWorld == true || state is RunState.Delivered or RunState.Caught)
                 return false;
 
@@ -1764,6 +1764,11 @@ namespace CostaLivre
                 return;
             }
             CostaPreferencias.Atualizar();
+            if (FalhaDaCampanhaAtiva)
+            {
+                AtualizarFalhaDaCampanha();
+                return;
+            }
             MedirFpsDoHud();
             if (TickTitleContinue())
                 return;
@@ -2363,7 +2368,8 @@ namespace CostaLivre
                 }
 
                 StepCampaign(false);
-                UpdateCityJobs(false);
+                if (!FalhaDaCampanhaAtiva)
+                    UpdateCityJobs(false);
                 return;
             }
 
@@ -2509,7 +2515,8 @@ namespace CostaLivre
             }
 
             bool campaignUse = StepCampaign(interaction && !originalInteraction);
-            UpdateCityJobs(interaction && !originalInteraction && !campaignUse);
+            if (!FalhaDaCampanhaAtiva)
+                UpdateCityJobs(interaction && !originalInteraction && !campaignUse);
         }
 
         private bool TryWorldInteraction()
@@ -2790,7 +2797,8 @@ namespace CostaLivre
             worldBeacon?.Update(Time.unscaledTime);
             int wanted = session.Online ? session.Local.wantedLevel : wantedLevel;
             bool consumed = campaignRunner.Step(player.transform.position, car != null, car?.Speed ?? 0,
-                use, deathScreen.BlocksGameplay, wanted, Time.deltaTime, normalCobertura != Vector3.zero, espiada);
+                use, deathScreen.BlocksGameplay, wanted, Time.deltaTime, normalCobertura != Vector3.zero, espiada,
+                vidaSolo: session.Online ? null : encounter.Health);
             if (campaignRunner.DamageTaken > 0)
             {
                 Vector3 source = campaignRunner.DamageSource ?? player.transform.position;
@@ -2801,13 +2809,13 @@ namespace CostaLivre
                 if (!session.Online)
                     encounter.TakeDamage(campaignRunner.DamageTaken);
             }
-            if (suspendedCampaign != null && (campaignRunner.Complete || campaignRunner.Failed))
+            if (suspendedCampaign != null && campaignRunner.Complete)
             {
                 FinishCampaignReplay();
                 ShowWorldNotice(L("Replay ended", "Replay encerrado"));
             }
-            if (campaignRunner.Failed && !session.Online)
-                encounter.RestoreHealth(100);
+            if (FalhaDaCampanhaAtiva)
+                AbrirFalhaDaCampanha();
             return consumed;
         }
 
@@ -3073,7 +3081,7 @@ namespace CostaLivre
 
         private void LateUpdate()
         {
-            if (desafioDeRitmo.Ativo || quadroDeSaidaDoDesafio == Time.frameCount)
+            if (desafioDeRitmo.Ativo || quadroDeSaidaDoDesafio == Time.frameCount || FalhaDaCampanhaAtiva)
                 return;
             onlinePanel?.AtualizarVitrine(inMenu && menu.OnlinePage && !blockingWorldLoad && !ControlesInterrompidos);
             if (photoActive)
@@ -3103,6 +3111,8 @@ namespace CostaLivre
             if (!quiet && !closeShot && !online && football == null && minigames?.BlocksWorld != true)
             {
                 UpdatePursuit();
+                if (FalhaDaCampanhaAtiva)
+                    return;
                 quiet = deathScreen.BlocksGameplay || state is RunState.Delivered or RunState.Caught;
             }
             else if (!online && pursuit && Time.deltaTime > 0f)
@@ -4093,8 +4103,13 @@ namespace CostaLivre
 
         private void TriggerSoloDeath(bool fromContract)
         {
-            if (deathScreen.BlocksGameplay)
+            if (deathScreen.Active || FalhaDaCampanhaAtiva)
                 return;
+            if (!fromContract && campaignRunner?.FalharCombateProximo(player.transform.position) == true)
+            {
+                AbrirFalhaDaCampanha();
+                return;
+            }
             RegistrarFalhaBanco();
             soloParkourCity = -1;
             territories?.ResetActiveWar();
@@ -4164,7 +4179,7 @@ namespace CostaLivre
                 : L("Emergency care at Coastal Hospital", "Atendimento de emergência no Hospital Costeiro"));
         }
 
-        private void ResetRun(bool resetJob = true)
+        private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
             mergulhoSolo = false;
             if (!session.Online)
@@ -4227,7 +4242,7 @@ namespace CostaLivre
             UpdateContractWeapon();
             playerBody.Animate(HarborCharacter.Motion.Idle, progress: 0, snap: true);
             PositionCamera(false, true);
-            if (Application.isFocused)
+            if (capturarCursor && Application.isFocused)
                 SetCursor(true);
 
             Physics.SyncTransforms();
@@ -4389,6 +4404,11 @@ namespace CostaLivre
 
         private void OnGUI()
         {
+            if (FalhaDaCampanhaAtiva)
+            {
+                DesenharFalhaDaCampanha();
+                return;
+            }
             if (desafioDeRitmo.Ativo)
             {
                 DesenharDesafio();
@@ -4800,13 +4820,6 @@ namespace CostaLivre
             if (session.UsesChaosRounds)
             {
                 DrawChaosRound();
-                return;
-            }
-            if (campaignRunner != null && campaignRunner.Failed)
-            {
-                if (hud.DrawMissionResult(L("Mission failed", "Missão falhou"), campaignRunner.Status,
-                        L("Retry", "Tentar de novo"), HarborHud.Danger))
-                    campaignRunner.Retry();
                 return;
             }
             if (CampaignShowcaseActive)

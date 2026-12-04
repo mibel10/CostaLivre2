@@ -19,7 +19,7 @@ namespace CostaLivre
             internal float ReverFlanco;
             internal NavMeshAgent Agent;
             internal float AimTime, AimInterval, FlashTime;
-            }
+        }
 
         private static readonly Vector3[] GuardOffsets =
         {
@@ -63,9 +63,9 @@ namespace CostaLivre
             root.SetParent(parent, false);
         }
 
-        internal int Health => health;
         internal int DamageTaken { get; private set; }
         internal Vector3? DamageSource { get; private set; }
+        internal Vector3? EntradaDoCombate { get; private set; }
         internal bool Failed => failed;
         internal bool Complete => complete;
         internal bool Active => nodeId != null && !failed && !complete;
@@ -238,7 +238,8 @@ namespace CostaLivre
             };
         }
 
-        internal bool Step(Vector3 player, bool driving, float speed, bool use, bool invulnerable, int wanted, float delta, bool inCover = false, Vector3 peek = default)
+        internal bool Step(Vector3 player, bool driving, float speed, bool use, bool invulnerable, int wanted,
+            float delta, bool inCover = false, Vector3 peek = default, int? vidaSolo = null)
         {
             protegidoNaCobertura = inCover;
             alturaEspiada = peek;
@@ -261,6 +262,7 @@ namespace CostaLivre
                     ? retomadaOperacao.etapaOperacao : 0;
                 retomadaOperacao = null;
                 kills = 0;
+                EntradaDoCombate = null;
                 elapsed = 0;
                 complete = node.ending != 0 || node.stages == null || node.stages.Length == 0;
                 failed = false;
@@ -331,11 +333,12 @@ namespace CostaLivre
                     bool decisive = node.act is >= 2 and <= 4 && IsLastCombat(stages, stageIndex);
                     if (guards.Count == 0 && (player - anchor).sqrMagnitude < 68f * 68f)
                     {
+                        EntradaDoCombate = player;
                         SpawnGuards(anchor, targetCount, decisive);
                         if (decisive && guards.Count > 0)
                             Showcase?.Invoke(guards[0].Character.Root.position);
                     }
-                    TickGuards(player, invulnerable, delta);
+                    TickGuards(player, invulnerable, delta, vidaSolo);
                     if (!failed && kills >= guards.Count && guards.Count > 0)
                         CompleteStage();
                     break;
@@ -406,17 +409,34 @@ namespace CostaLivre
             return false;
         }
 
-        internal void Retry()
+        internal bool FalharCombateProximo(Vector3 jogador)
+        {
+            if (!Active)
+                return false;
+            foreach (Guard guarda in guards)
+            {
+                if (guarda.Health <= 0 || guarda.Character?.Root == null ||
+                    (jogador - guarda.Character.Root.position).sqrMagnitude > 48f * 48f)
+                    continue;
+                Fail();
+                return true;
+            }
+            return false;
+        }
+
+        internal void Retry(bool avisar = true)
         {
             failed = false;
             complete = false;
             health = 100;
             kills = 0;
+            EntradaDoCombate = null;
             elapsed = 0;
             escapeStarted = false;
             sawWanted = false;
             ClearScene();
-            notice?.Invoke(L("Mission restarted", "Missão reiniciada"));
+            if (avisar)
+                notice?.Invoke(L("Mission restarted", "Missão reiniciada"));
         }
 
         internal void Dispose()
@@ -432,6 +452,7 @@ namespace CostaLivre
         {
             stageIndex = Mathf.Max(0, stageIndex + 1);
             kills = 0;
+            EntradaDoCombate = null;
             elapsed = 0;
             escapeStarted = false;
             sawWanted = false;
@@ -517,10 +538,16 @@ namespace CostaLivre
             }
         }
 
-        private void TickGuards(Vector3 player, bool invulnerable, float delta)
+        private void TickGuards(Vector3 player, bool invulnerable, float delta, int? vidaSolo)
         {
             if (failed || guards.Count == 0)
                 return;
+            int restante = vidaSolo ?? health;
+            if (restante <= 0)
+            {
+                Fail();
+                return;
+            }
             foreach (Guard guard in guards)
             {
                 if (guard.Health <= 0 || guard.Character == null)
@@ -565,16 +592,17 @@ namespace CostaLivre
                 guard.AimTime = 0f;
                 guard.FlashTime = .07f;
                 effects.PlayShot(enemyShot, guard.Flash.transform.position, .28f);
-                int amount = Mathf.Min(6, health);
+                int amount = Mathf.Min(6, restante);
                 if (invulnerable || amount <= 0)
                     continue;
-                health -= amount;
+                restante -= amount;
+                if (!vidaSolo.HasValue)
+                    health = restante;
                 DamageTaken += amount;
                 DamageSource = enemy.position + Vector3.up;
-                if (health <= 0)
+                if (restante <= 0)
                 {
-                    failed = true;
-                    ClearScene();
+                    Fail();
                     return;
                 }
             }

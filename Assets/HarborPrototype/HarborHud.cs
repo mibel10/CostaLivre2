@@ -454,7 +454,9 @@ namespace CostaLivre
             Box(new Rect(x - 1, y + 4, 2, 5), color);
         }
 
-        internal bool DrawMissionResult(string heading, string message, string action, Color accent)
+        internal enum MissionChoice { None, Retry, Back }
+
+        internal MissionChoice DrawMissionResult(string heading, string message, Color accent)
         {
             Matrix4x4 old = GUI.matrix;
             SafeAreaFitter safe = Begin();
@@ -466,9 +468,12 @@ namespace CostaLivre
             Box(new Rect(card.x, card.y, card.width, 3), accent);
             Label(new Rect(card.x + 24, card.y + 16, 422, 48), heading, resultTitle, Paper);
             Label(new Rect(card.x + 24, card.y + 68, 422, 46), message, title, Muted);
-            bool clicked = CostaUi.Button(new Rect(card.x + 24, card.yMax - 54, card.width - 48, 34), action, missionButton);
+            bool tentar = CostaUi.Button(new Rect(card.x + 24, card.yMax - 58, 205, 42),
+                L("Try again", "Tentar novamente"), missionButton);
+            bool voltar = CostaUi.Button(new Rect(card.x + 241, card.yMax - 58, 205, 42),
+                L("Back to main menu", "Voltar ao menu principal"), missionButton);
             GUI.matrix = old;
-            return clicked;
+            return tentar ? MissionChoice.Retry : voltar ? MissionChoice.Back : MissionChoice.None;
         }
 
         internal void DrawResult(string heading, string message, string retry, Color accent)

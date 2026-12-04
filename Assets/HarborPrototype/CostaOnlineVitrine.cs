@@ -113,7 +113,9 @@ namespace CostaLivre
                 string estado = pessoa.id == local ? L("You", "Você")
                     : pessoa.id == session.IdAnfitriao ? L("Host", "Anfitrião")
                     : pessoa.playing ? L("Playing", "Em jogo") : L("In lobby", "Na sala");
-                Label(new Rect(esquerda + 3, area.yMax + 2, coluna - 6, 24), nome, rotuloDaVitrine, Text);
+                if (Button(new Rect(esquerda + 3, area.yMax + 2, coluna - 6, 24),
+                        vitrine.Focado(i) ? "◉ " + nome : nome, vitrine.TemVisual(i) && vitrine.Quadro != null))
+                    vitrine.AlternarFoco(i);
                 Label(new Rect(esquerda + 3, area.yMax + 24, coluna - 6, 22), estado, rotuloDaVitrine, Muted);
             }
 

@@ -31,6 +31,7 @@ namespace CostaLivre
         private RenderTexture superficie;
         private float proximoQuadro;
         private int paginaExibida = -1;
+        private int foco = -1;
 
         internal CostaSalaVitrine(HarborBlockout arte, Transform dono)
         {
@@ -50,11 +51,20 @@ namespace CostaLivre
         internal CostaSession.RosterEntry Pessoa(int i) => exibidos[i];
         internal bool TemVisual(int i) => visuais[i];
 
+        internal bool Focado(int i) => foco == i;
+
+        internal void AlternarFoco(int i)
+        {
+            foco = foco == i ? -1 : i;
+            proximoQuadro = 0f;
+        }
+
         internal void Ocultar()
         {
             if (palco != null && palco.gameObject.activeSelf)
                 palco.gameObject.SetActive(false);
             paginaExibida = -1;
+            foco = -1;
         }
 
         internal void Atualizar(CostaSession sessao, int pagina)
@@ -65,6 +75,8 @@ namespace CostaLivre
             if (paginaExibida == pagina && agora < proximoQuadro)
                 return;
 
+            if (paginaExibida != pagina)
+                foco = -1;
             proximoQuadro = agora + .125f;
             pessoas.Clear();
             foreach (var entrada in sessao.SquadRoster)
@@ -95,6 +107,10 @@ namespace CostaLivre
             {
                 if (!superficie.IsCreated())
                     superficie.Create();
+                bool focar = foco >= 0 && foco < PorPagina && visuais[foco];
+                camera.transform.localPosition = new Vector3(focar ? (foco - 1) * 1.78f : 0f,
+                    focar ? 1.24f : 1.06f, -5.1f);
+                camera.orthographicSize = focar ? .69f : 1.19f;
                 camera.enabled = superficie.IsCreated();
             }
         }

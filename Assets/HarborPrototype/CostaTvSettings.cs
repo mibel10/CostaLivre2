@@ -49,6 +49,8 @@ namespace CostaLivre
         internal static Rect AplicarMargem(Rect safe)
         {
             float margem = AreaSegura * .015f;
+            if (CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox)
+                margem = Mathf.Max(.05f, margem);
             float x = safe.width * margem;
             float y = safe.height * margem;
             return Rect.MinMaxRect(safe.xMin + x, safe.yMin + y, safe.xMax - x, safe.yMax - y);

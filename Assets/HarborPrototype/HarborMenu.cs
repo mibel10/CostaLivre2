@@ -12,6 +12,7 @@ namespace CostaLivre
         private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements, Saves }
         private enum SettingsPage { Controls, Graphics, Display, Language, Accessibility, Audio }
         private static bool MenuAndroid => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
+        private static bool MenuXbox => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
         internal int NavigationPage => (int)page * 8 + (page == ScreenPage.Options ? (int)settings : 0);
         internal bool OnlinePage => page == ScreenPage.Online;
 
@@ -277,6 +278,8 @@ namespace CostaLivre
                 DrawPage(x, top, height, jobs, selectJob, online, ownsWeapon, sessionActive, continueRun);
 
             CostaUi.FocusOffsetY = 0;
+            if (MenuXbox && !DeployPage)
+                DesenharVoltarXbox(frame);
             GUI.matrix = original;
         }
 
@@ -348,7 +351,17 @@ namespace CostaLivre
             }
 
             CostaUi.FocusOffsetY = 0;
+            if (MenuXbox)
+                DesenharVoltarXbox(frame);
             GUI.matrix = original;
+        }
+
+        private void DesenharVoltarXbox(MenuFrame frame)
+        {
+            float x = frame.Width - 135f;
+            float y = frame.Height - 34f;
+            CostaPadBindings.DesenharIcone(new Rect(x, y, 24f, 24f), "B", centeredButton);
+            Text(new Rect(x + 30f, y, 104f, 24f), L("Back", "Voltar"), label, Paper);
         }
 
         private void DrawPage(float x, float top, float height, CostaJobs jobs, Action<int> selectJob,
@@ -489,6 +502,7 @@ namespace CostaLivre
             float hintY = football != null || resume && !sessionActive ? enter.yMax + 57 : enter.yMax + 16;
             string hint = CostaTouch.Available
                 ? L("Tap to explore Santa Luz", "Toque para explorar Santa Luz")
+                : MenuXbox ? L("Choose how to play", "Escolha como jogar")
                 : L("ENTER  Play   ·   ESC  Pause   ·   M  Map", "ENTER  Jogar   ·   ESC  Pausar   ·   M  Mapa");
             Text(new Rect(x, hintY, 440, 22), hint, label, Grey);
         }
@@ -624,6 +638,11 @@ namespace CostaLivre
 
         private void DrawControls(float x, float y)
         {
+            if (MenuXbox)
+            {
+                DrawPadBindings(x, y);
+                return;
+            }
             bool old = GUI.enabled;
             GUI.enabled = old && !CapturingKey;
             if (MenuButton(new Rect(x, y, 120, 25), L("Keyboard", "Teclado"), !showPadBindings))
@@ -687,8 +706,15 @@ namespace CostaLivre
             {
                 float row = y + 34 + (i % pageSize) * 28;
                 Text(new Rect(x, row, 205, 24), actions[i], label, Grey);
-                if (MenuButton(new Rect(x + 211, row, 128, 24), padBindings.Name(i), false))
+                string mapeado = padBindings.Name(i);
+                Rect alvo = new(x + 211, row, 128, 24);
+                if (MenuButton(alvo, MenuXbox ? "" : mapeado, false))
                     padBindings.Begin(i);
+                if (MenuXbox)
+                {
+                    float largura = CostaPadBindings.LarguraIcone(mapeado);
+                    CostaPadBindings.DesenharIcone(new Rect(alvo.center.x - largura * .5f, row, largura, 24f), mapeado, centeredButton);
+                }
             }
             if (padPage > 0 && MenuButton(new Rect(x, y + 204, 42, 26), "‹", false))
                 padPage--;
@@ -722,6 +748,7 @@ namespace CostaLivre
             {
                 Text(new Rect(x, y + 175, 425, 24), padBindings.Error.Length > 0 ? padBindings.Error : MenuAndroid
                     ? L("Press a gamepad button.", "Pressione um botão do controle.")
+                    : MenuXbox ? L("Press a button. Menu cancels.", "Pressione um botão. Menu cancela.")
                     : L("Press a button. Menu / Esc cancels.", "Pressione um botão. Menu / Esc cancela."), label, Copper);
                 if (MenuButton(new Rect(x + 213, y + 204, 127, 26), L("Cancel", "Cancelar"), false))
                     padBindings.Cancel();
@@ -1089,8 +1116,8 @@ namespace CostaLivre
             headline = Style(52, FontStyle.Bold);
             pauseHeadline = Style(43, FontStyle.Bold);
             subhead = Style(18, FontStyle.Bold);
-            label = Style(15, FontStyle.Bold);
-            button = Style(16, FontStyle.Bold);
+            label = Style(MenuXbox ? 18 : 15, FontStyle.Bold);
+            button = Style(MenuXbox ? 19 : 16, FontStyle.Bold);
             button.padding = new RectOffset(12, 6, 0, 0);
             centeredButton = new GUIStyle(button)
             {

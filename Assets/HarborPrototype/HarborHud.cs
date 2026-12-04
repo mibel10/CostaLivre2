@@ -112,7 +112,8 @@ namespace CostaLivre
 
         internal void DrawRun(Camera view, Vector3 player, float heading, Vector3? destination, Vector3 viewport, float side,
             string objective, float timer, int wantedLevel, string notice, string prompt, float arrest, bool driving,
-            HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1, string atalhosTv = "", string fps = null)
+            HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1,
+            (string mapa, string mochila, string pausa) atalhosTv = default, string fps = null)
         {
             Matrix4x4 old = GUI.matrix;
             var layout = CostaHudLayout.Current;
@@ -272,13 +273,26 @@ namespace CostaLivre
                     float yAviso = Mathf.Max(touch ? 171f : wantedLevel > 0 ? 91f : 61f, fimObjetivo + 7f);
                     MostrarTexto((width - caixa.Largura) / 2f, yAviso, caixa, notice, HarborBlockout.Mint);
                 }
-                if (prompt.Length > 0)
+                if (layout.Xbox && prompt.Length > 0 && prompt[0] == '[' && prompt.IndexOf(']') is > 1 and < 18)
+                {
+                    int fim = prompt.IndexOf(']');
+                    string botao = prompt.Substring(1, fim - 1);
+                    string acao = prompt.Substring(fim + 1).TrimStart();
+                    float largura = Mathf.Min(width * .61f, Mathf.Max(260, TextWidth(acao, width * .61f) + 56));
+                    float x = (width - largura) * .5f;
+                    float y = height - 108;
+                    DrawChip(x + 48, y, largura - 48, acao, Paper);
+                    CostaPadBindings.DesenharIcone(new Rect(x, y, CostaPadBindings.LarguraIcone(botao), 24f), botao, centered);
+                }
+                else if (prompt.Length > 0)
                     CenterChip(width, layout.Xbox ? height - 105 : touch ? height * .60f : height - 38,
                         prompt, Paper, layout.Xbox ? width * .47f : width - 36);
-                if (layout.Xbox && atalhosTv.Length > 0)
+                if (layout.Xbox && atalhosTv.mapa != null)
                 {
-                    float rodape = TextWidth(atalhosTv, width * .72f);
-                    DrawChip((width - rodape) * .5f, height - 25, rodape, atalhosTv, Paper, 24);
+                    float x = (width - 408f) * .5f;
+                    AtalhoXbox(x, height - 30f, atalhosTv.mapa, L("Map", "Mapa"));
+                    AtalhoXbox(x + 136f, height - 30f, atalhosTv.mochila, L("Bag", "Mochila"));
+                    AtalhoXbox(x + 272f, height - 30f, atalhosTv.pausa, L("Pause", "Pausa"));
                 }
             }
 
@@ -348,6 +362,13 @@ namespace CostaLivre
             DrawChip(x, y, TextWidth(text, maxWidth), text, color);
 
         private GUIStyle wrappedCentered;
+
+        private void AtalhoXbox(float x, float y, string botao, string acao)
+        {
+            Box(new Rect(x, y, 126, 28), Panel);
+            CostaPadBindings.DesenharIcone(new Rect(x + 4, y + 2, CostaPadBindings.LarguraIcone(botao), 24), botao, centered);
+            Label(new Rect(x + 51, y, 72, 28), acao, small, Paper);
+        }
 
         private void DrawChip(float x, float y, float width, string text, Color color, float fixedHeight = 0)
         {
@@ -470,9 +491,10 @@ namespace CostaLivre
         {
             if (title == null)
             {
-                title = MakeStyle(17, FontStyle.Bold, TextAnchor.MiddleLeft);
-                small = MakeStyle(12, FontStyle.Bold, TextAnchor.MiddleLeft);
-                centered = MakeStyle(12, FontStyle.Bold, TextAnchor.MiddleCenter);
+                bool tv = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+                title = MakeStyle(tv ? 20 : 17, FontStyle.Bold, TextAnchor.MiddleLeft);
+                small = MakeStyle(tv ? 15 : 12, FontStyle.Bold, TextAnchor.MiddleLeft);
+                centered = MakeStyle(tv ? 16 : 12, FontStyle.Bold, TextAnchor.MiddleCenter);
                 resultTitle = MakeStyle(37, FontStyle.Bold, TextAnchor.MiddleLeft);
                 missionButton = MakeStyle(14, FontStyle.Bold, TextAnchor.MiddleCenter);
             }

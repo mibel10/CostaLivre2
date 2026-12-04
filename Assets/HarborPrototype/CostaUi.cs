@@ -13,6 +13,9 @@ namespace CostaLivre
         private static int focusFrame = -1;
         private static int focusScope = -1;
         private static int? focusedId;
+        private static readonly Dictionary<int, int> focoPorTela = new();
+        private static int? sliderEmEdicao;
+        private static int passoSlider;
         private static Vector2 previousDirection;
         private static float nextFocusMove;
         private static bool active;
@@ -34,18 +37,32 @@ namespace CostaLivre
 
         internal static bool NavigatingWithPad => active && !TouchPointer;
         internal static float FocusOffsetY { get; set; }
+        private static bool Xbox => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+
+        internal static bool VoltarDoSlider()
+        {
+            if (!sliderEmEdicao.HasValue)
+                return false;
+            sliderEmEdicao = null;
+            passoSlider = 0;
+            return true;
+        }
 
         internal static void Update(bool capturing, bool confirmTouchOnRelease = false, int scope = 0)
         {
             bool changedScreen = focusScope != scope;
             if (changedScreen)
             {
+                if (Xbox && focusedId.HasValue)
+                    focoPorTela[focusScope] = focusedId.Value;
                 focusScope = scope;
                 focusTargets.Clear();
-                focusedId = null;
+                focusedId = Xbox && focoPorTela.TryGetValue(scope, out int salvo) ? salvo : (int?)null;
                 previousDirection = Vector2.zero;
                 menuTouchId = -1;
+                sliderEmEdicao = null;
             }
+            passoSlider = 0;
             if (TouchPointer)
                 active = false;
             click = held = TouchPointer = menuTouchClick = false;
@@ -85,6 +102,7 @@ namespace CostaLivre
             if (capturing || !Application.isFocused)
             {
                 active = false;
+                sliderEmEdicao = null;
                 return;
             }
             Gamepad pad = MenuPad;
@@ -92,7 +110,10 @@ namespace CostaLivre
             bool usingMouse = mouseInput?.delta.ReadValue().sqrMagnitude > 0.1f ||
                 mouseInput?.leftButton.wasPressedThisFrame == true;
             if (pad == null || usingMouse)
+            {
                 active = false;
+                sliderEmEdicao = null;
+            }
             if (pad == null)
                 return;
             Vector2 move = pad.dpad.ReadValue();
@@ -124,19 +145,27 @@ namespace CostaLivre
                 if (item < 0)
                 {
                     (focusedId, pointer) = focusTargets[0];
+                    sliderEmEdicao = null;
                     nextFocusMove = Time.unscaledTime + .30f;
                 }
                 else
                     pointer = focusTargets[item].Point;
                 if (item >= 0 && direction != Vector2.zero && (direction != previousDirection || Time.unscaledTime >= nextFocusMove))
                 {
-                    SnapToButton(direction);
+                    if (sliderEmEdicao == focusedId && sliderEmEdicao.HasValue && direction.x != 0)
+                        passoSlider = (int)direction.x;
+                    else
+                    {
+                        sliderEmEdicao = null;
+                        SnapToButton(direction);
+                    }
                     nextFocusMove = Time.unscaledTime + (direction == previousDirection ? .14f : .30f);
                 }
             }
             else
             {
-                focusedId = null;
+                if (!Xbox)
+                    focusedId = null;
                 pointer += new Vector2(move.x, -move.y) * (Mathf.Min(Screen.width, Screen.height) * .8f * Time.unscaledDeltaTime);
                 pointer.x = Mathf.Clamp(pointer.x, 2, Screen.width - 2);
                 pointer.y = Mathf.Clamp(pointer.y, 2, Screen.height - 2);
@@ -327,6 +356,28 @@ namespace CostaLivre
         internal static float Slider(Rect area, float value, float min, float max)
         {
             float result = GUI.HorizontalSlider(area, value, min, max);
+            if (Xbox)
+            {
+                int id = unchecked(int.MinValue ^ (int)area.x * 31 ^ Mathf.RoundToInt(area.y - FocusOffsetY) * 17);
+                if (ControlFocused(area, id))
+                {
+                    DrawFocus(area);
+                    if (click)
+                    {
+                        sliderEmEdicao = sliderEmEdicao == id ? null : id;
+                        click = false;
+                        Clicked?.Invoke();
+                    }
+                    if (sliderEmEdicao == id)
+                    {
+                        float passo = passoSlider;
+                        passoSlider = 0;
+                        return Mathf.Clamp(value + passo * (max - min) / 20f, min, max);
+                    }
+                }
+                if (NavigatingWithPad)
+                    return result;
+            }
             if (active && held && Event.current.type == EventType.Repaint && area.Contains(Position))
                 return area.width > 0f ? Mathf.Lerp(min, max, (Position.x - area.x) / area.width) : result;
             return result;

@@ -1854,6 +1854,8 @@ namespace CostaLivre
                 CostaUi.Update(menu.CapturingKey || onlineText && onlinePanel.NativeKeyboardOpen,
                     confirmTouchOnRelease: inMenu, scope: scope);
             }
+            if (menuBack && !onlineText && CostaUi.VoltarDoSlider())
+                return;
             if (pausedForFocus)
                 return;
             if (inMenu)
@@ -5000,23 +5002,9 @@ namespace CostaLivre
             segundosHud = 0;
         }
 
-        private (string mapa, string mochila, string pausa, bool portugues) atalhosXbox;
-        private string textoAtalhosXbox;
-
-        private string AtalhosHudXbox()
-        {
-            if (CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox)
-                return "";
-            var atual = (mapa: padBindings.Name(10), mochila: padBindings.Name(11), pausa: padBindings.Name(12), portugues: Portuguese);
-            if (atual != atalhosXbox)
-            {
-                atalhosXbox = atual;
-                textoAtalhosXbox = L(
-                    $"[{atual.mapa}] Map     [{atual.mochila}] Bag     [{atual.pausa}] Pause",
-                    $"[{atual.mapa}] Mapa     [{atual.mochila}] Mochila     [{atual.pausa}] Pausa");
-            }
-            return textoAtalhosXbox ?? "";
-        }
+        private (string mapa, string mochila, string pausa) AtalhosHudXbox() =>
+            CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox
+                ? (padBindings.Name(10), padBindings.Name(11), padBindings.Name(12)) : default;
 
         private FaseProcura ultimaFaseDeBusca;
         private int segundosDeBusca = -1;

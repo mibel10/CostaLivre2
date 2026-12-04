@@ -59,7 +59,8 @@ namespace CostaLivre
         internal string Badge(int i)
         {
             string button = Name(i);
-            return button is "A" or "B" or "X" or "Y" or "LB" or "RB" ? "[" + button + "]" : button;
+            return CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ||
+                button is "A" or "B" or "X" or "Y" or "LB" or "RB" ? "[" + button + "]" : button;
         }
 
         private string Describe(int i)
@@ -77,8 +78,42 @@ namespace CostaLivre
                 "<Gamepad>/rightTrigger" => playStation ? "R2" : "RT",
                 "<Gamepad>/leftStickPress" => playStation ? "L3" : "LS",
                 "<Gamepad>/rightStickPress" => playStation ? "R3" : "RS",
+                "<Gamepad>/select" when CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox => "View",
+                "<Gamepad>/start" when CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox => "Menu",
+                "<Gamepad>/dpad/up" when CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox => "↑",
+                "<Gamepad>/dpad/down" when CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox => "↓",
+                "<Gamepad>/dpad/left" when CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox => "←",
+                "<Gamepad>/dpad/right" when CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox => "→",
                 _ => actions[i].GetBindingDisplayString(indices[i], InputBinding.DisplayStringOptions.DontIncludeInteractions)
             };
+        }
+
+        internal static float LarguraIcone(string botao) => botao.Length == 1 ? 24f : botao.Length > 2 ? 42f : 32f;
+
+        internal static void DesenharIcone(Rect area, string botao, GUIStyle estilo)
+        {
+            if (Event.current.type != EventType.Repaint)
+                return;
+            bool face = botao is "A" or "B" or "X" or "Y";
+            Color contorno = botao switch
+            {
+                "A" => new(.60f, .88f, .39f),
+                "B" => new(.99f, .49f, .49f),
+                "X" => new(.48f, .77f, 1f),
+                "Y" => new(1f, .84f, .40f),
+                _ => new(.81f, .89f, .96f)
+            };
+            float curva = face ? area.height * .5f : 5f;
+            GUI.DrawTexture(area, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f,
+                new Color(.08f, .12f, .17f, .96f), 0f, curva);
+            GUI.DrawTexture(area, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, contorno, 2f, curva);
+            Color texto = estilo.normal.textColor;
+            TextAnchor posicao = estilo.alignment;
+            estilo.normal.textColor = contorno;
+            estilo.alignment = TextAnchor.MiddleCenter;
+            GUI.Label(area, botao, estilo);
+            estilo.alignment = posicao;
+            estilo.normal.textColor = texto;
         }
 
         internal void Begin(int i)

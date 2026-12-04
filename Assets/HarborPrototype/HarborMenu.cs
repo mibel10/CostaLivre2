@@ -508,10 +508,11 @@ namespace CostaLivre
                 deploy();
 
             float hintY = football != null || resume && !sessionActive ? enter.yMax + 57 : enter.yMax + 16;
+            string pausar = bindings.NameByKey("Menu"), mapa = bindings.NameByKey("Map");
             string hint = CostaUi.DicasDeToque
                 ? L("Tap to explore Santa Luz", "Toque para explorar Santa Luz")
                 : CostaUi.DicasDeControle ? L("Choose how to play", "Escolha como jogar")
-                : L("ENTER  Play   ·   ESC  Pause   ·   M  Map", "ENTER  Jogar   ·   ESC  Pausar   ·   M  Mapa");
+                : L($"ENTER  Play   ·   {pausar}  Pause   ·   {mapa}  Map", $"ENTER  Jogar   ·   {pausar}  Pausar   ·   {mapa}  Mapa");
             Text(new Rect(x, hintY, 440, 22), hint, label, Grey);
         }
 

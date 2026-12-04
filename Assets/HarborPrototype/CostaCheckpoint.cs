@@ -38,24 +38,24 @@ namespace CostaLivre
 
     public sealed partial class HarborRun
     {
-        private CostaCheckpoint CaptureCheckpoint(string node, bool chegadaMareBaixa = false)
+        private CostaCheckpoint CaptureCheckpoint(string node, Vector3? chegadaMareBaixa = null)
         {
             if (session.Online || session.Hosting || wantedLevel != 0 || pursuit || vehicleMotion.Active || Sliding ||
                 soloSeat >= 0 || soloLift >= 0 || encounter.Active || encounter.Health <= 0 ||
-                (car == null ? !grounded || !chegadaMareBaixa && groundVelocity.sqrMagnitude > .64f : car.Speed > .8f))
+                (!chegadaMareBaixa.HasValue && (car == null ? !grounded || groundVelocity.sqrMagnitude > .64f : car.Speed > .8f)))
                 return null;
-            Vector3 position = player.transform.position;
-            Vector3 road = car?.Root.position ?? position;
+            Vector3 position = chegadaMareBaixa ?? player.transform.position;
+            Vector3 road = chegadaMareBaixa ?? car?.Root.position ?? position;
             if (!Physics.Raycast(road + Vector3.up * .05f, Vector3.down, .78f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 return null;
             var checkpoint = new CostaCheckpoint
             {
                 node = node, position = position, yaw = Mathf.DeltaAngle(0f, yaw), pitch = pitch, health = encounter.Health,
-                stamina = stamina, daylight = soloDaySeconds, atObjective = !chegadaMareBaixa,
-                chegadaMareBaixa = chegadaMareBaixa
+                stamina = stamina, daylight = soloDaySeconds, atObjective = !chegadaMareBaixa.HasValue,
+                chegadaMareBaixa = chegadaMareBaixa.HasValue
             };
-            if (car != null)
+            if (car != null && !chegadaMareBaixa.HasValue)
             {
                 checkpoint.vehicle = Array.IndexOf(cars, car);
                 if (checkpoint.vehicle < 0)
@@ -69,16 +69,27 @@ namespace CostaLivre
 
         private void SalvarChegadaDaMareBaixa()
         {
-            if (!IsSinglePlayer || suspendedCampaign != null || car != null || harborJob || FreteAtivo ||
+            if (!IsSinglePlayer || suspendedCampaign != null || harborJob || FreteAtivo ||
                 jobs.InProgress || jobs.Account.checkpoint?.chegadaMareBaixa == true)
                 return;
-            Vector3 ponto = player.transform.position;
-            if (Physics.CheckCapsule(ponto + Vector3.up * .42f, ponto + Vector3.up * 1.42f, .36f,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                return;
-            CostaCheckpoint snapshot = CaptureCheckpoint(CostaCampaignDefinition.MareBaixa, chegadaMareBaixa: true);
+            Vector3? local = car == null && grounded ? PosicaoSeguraDaMareBaixa(player.transform.position) : null;
+            local ??= PosicaoSeguraDaMareBaixa(HarborBlockout.Cargo + new Vector3(2.4f, 0, -3.3f));
+            local ??= PosicaoSeguraDaMareBaixa(HarborBlockout.Cargo + new Vector3(3.8f, 0, 3.5f));
+            CostaCheckpoint snapshot = local.HasValue ? CaptureCheckpoint(CostaCampaignDefinition.MareBaixa, local) : null;
             if (snapshot != null && jobs.Ledger.SaveCheckpoint(jobs.Account, snapshot, preservarModoLivre: true))
                 ShowWorldNotice(L("Low Tide · quay checkpoint saved", "Maré Baixa · checkpoint no cais salvo"));
+        }
+
+        private static Vector3? PosicaoSeguraDaMareBaixa(Vector3 local)
+        {
+            const int camadas = Physics.DefaultRaycastLayers;
+            const QueryTriggerInteraction gatilhos = QueryTriggerInteraction.Ignore;
+            if (!Physics.Raycast(local + Vector3.up * .34f, Vector3.down, out RaycastHit chao, .80f, camadas, gatilhos) ||
+                chao.normal.y < .65f)
+                return null;
+            Vector3 ponto = chao.point;
+            return Physics.CheckCapsule(ponto + Vector3.up * .42f, ponto + Vector3.up * 1.42f, .36f, camadas, gatilhos)
+                ? null : ponto;
         }
 
         private void TrySaveStage()

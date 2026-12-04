@@ -1103,6 +1103,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            OcultarNoiteDoMirante();
             EncerrarDesafio(restaurarCursor: false);
             InputSystem.onActionChange -= TrackPromptDevice;
             InputSystem.onDeviceChange -= HandleHudDeviceChange;
@@ -1763,6 +1764,7 @@ namespace CostaLivre
         private void Update()
         {
             CostaAudioMix.Aplicar();
+            AtualizarNoiteDoMirante();
             RestaurarCameraDeDisparo(followCamera, ref rotacaoAntesDoDisparo);
             RestaurarCameraDeDisparo(secondCamera, ref rotacaoAntesDoDisparoP2);
             if (aplicativoSuspenso || trocandoSlot)

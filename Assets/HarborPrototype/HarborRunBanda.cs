@@ -16,6 +16,17 @@ namespace CostaLivre
         private int ultimoQuadroDaBanda = -1;
         private CostaBanda.Vista bandaSoloVista, bandaVistaAnterior;
         private float bandaVistaEm;
+        private const float InicioDaNoiteDoMirante = 20f, FimDaNoiteDoMirante = 22f;
+        private GameObject noiteDoMirante;
+        private HarborCharacter[] publicoDoMirante;
+        private Light luzDoMirante;
+        private AudioSource ambienteDoMirante;
+        private float proximaConversaDoMirante;
+
+        internal static bool HorarioDaNoiteDoMirante(float hora) =>
+            hora >= InicioDaNoiteDoMirante && hora < FimDaNoiteDoMirante;
+
+        private bool NoiteDoMiranteAtiva => noiteDoMirante != null && noiteDoMirante.activeSelf;
 
         private CostaBanda.Vista BandaAtual
         {
@@ -59,6 +70,104 @@ namespace CostaLivre
                 fonte.maxDistance = 24f;
                 audioDosPalcos[i] = fonte;
             }
+        }
+
+        private void MontarNoiteDoMirante()
+        {
+            Vector3 palco = CostaBanda.Locais[PalcoDoRefrao];
+            noiteDoMirante = new GameObject("Noite do Mirante");
+            Transform raiz = noiteDoMirante.transform;
+            raiz.SetParent(transform, false);
+            bool android = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
+            publicoDoMirante = new HarborCharacter[android ? 3 : 5];
+            Color[] roupas = { new(.23f, .55f, .55f), new(.68f, .38f, .29f), new(.48f, .34f, .64f) };
+            for (int i = 0; i < publicoDoMirante.Length; i++)
+            {
+                int coluna = i % 3;
+                Vector3 posicao = palco + new Vector3(-2.8f + coluna * 1.2f, 0, -3.9f - i / 3 * 1.45f);
+                var pessoa = harbor.Person("Público do Mirante", raiz, posicao, roupas[coluna]);
+                pessoa.Root.rotation = Quaternion.LookRotation(palco + Vector3.forward * 1.6f - posicao);
+                pessoa.Animate(HarborCharacter.Motion.Idle, snap: true);
+                publicoDoMirante[i] = pessoa;
+            }
+
+            Color quente = new(1f, .63f, .31f);
+            Color fria = new(.30f, .72f, .88f);
+            for (int lado = -1; lado <= 1; lado += 2)
+            {
+                Vector3 ponto = palco + new Vector3(lado * 2.28f, 1.11f, 2.55f);
+                Color cor = lado < 0 ? fria : quente;
+                var luminariaDeCena = harbor.Part(raiz, PrimitiveType.Cube, "Coluna luminosa", ponto, new(.07f, 2.08f, .08f), cor);
+                var renderer = luminariaDeCena.GetComponent<Renderer>();
+                renderer.sharedMaterial = harbor.MaterialNeon(cor);
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            TextMesh placa = harbor.Sign("NOITE NO MIRANTE", palco + new Vector3(0, 2.65f, 2.79f), .23f, quente);
+            if (placa != null)
+                placa.transform.SetParent(raiz, true);
+
+            var cabine = new GameObject("Ambiência da plateia").transform;
+            cabine.SetParent(raiz, false);
+            cabine.position = palco + new Vector3(-1.5f, 1.4f, -4.3f);
+            ambienteDoMirante = cabine.gameObject.AddComponent<AudioSource>();
+            CostaAudioMix.Roteiar(ambienteDoMirante, CostaAudioMix.Canal.Ambiente);
+            ambienteDoMirante.playOnAwake = false;
+            ambienteDoMirante.clip = Resources.Load<AudioClip>("Harbor/CityAudio/Conversation2");
+            ambienteDoMirante.spatialBlend = 1f;
+            ambienteDoMirante.dopplerLevel = 0f;
+            ambienteDoMirante.rolloffMode = AudioRolloffMode.Linear;
+            ambienteDoMirante.minDistance = 2f;
+            ambienteDoMirante.maxDistance = 15f;
+            ambienteDoMirante.volume = .22f;
+
+            var luminaria = new GameObject("Luz do Mirante").transform;
+            luminaria.SetParent(raiz, false);
+            luminaria.position = palco + new Vector3(0, 3.1f, 1.16f);
+            luzDoMirante = luminaria.gameObject.AddComponent<Light>();
+            luzDoMirante.type = LightType.Point;
+            luzDoMirante.color = quente;
+            luzDoMirante.range = android ? 5.2f : 7.2f;
+            luzDoMirante.shadows = LightShadows.None;
+        }
+
+        private void AtualizarNoiteDoMirante()
+        {
+            bool podeAparecer = worldReady && enteredRun && !inMenu && !aplicativoSuspenso && !trocandoSlot &&
+                !pausedForFocus && Application.isFocused && IsSinglePlayer &&
+                !desafioDeRitmo.Ativo && !deathScreen.BlocksGameplay && !FalhaDaCampanhaAtiva &&
+                cinematics?.Active != true && !CampaignShowcaseActive && football == null &&
+                minigames?.BlocksWorld != true && secondPlayer == null && wantedLevel == 0 &&
+                !FreteAtivo && (overlay == FieldOverlay.None || overlay == FieldOverlay.Banda) &&
+                HorarioDaNoiteDoMirante(InteriorHour) &&
+                (player.transform.position - CostaBanda.Locais[PalcoDoRefrao]).sqrMagnitude <= 28f * 28f &&
+                BandaAtual == null;
+            if (!podeAparecer)
+            {
+                OcultarNoiteDoMirante();
+                return;
+            }
+            if (noiteDoMirante == null)
+                MontarNoiteDoMirante();
+            if (!noiteDoMirante.activeSelf)
+                noiteDoMirante.SetActive(true);
+            float agora = Time.unscaledTime;
+            luzDoMirante.intensity = 2.45f + .4f * Mathf.Sin(agora * .63f);
+            if (ambienteDoMirante.clip != null && agora >= proximaConversaDoMirante)
+            {
+                ambienteDoMirante.Play();
+                proximaConversaDoMirante = agora + Mathf.Max(8f, ambienteDoMirante.clip.length + 4f);
+            }
+            Vector3 observador = followCamera.transform.position;
+            foreach (HarborCharacter pessoa in publicoDoMirante)
+                pessoa.AnimateDistance(HarborCharacter.Motion.Idle, (observador - pessoa.Root.position).sqrMagnitude);
+        }
+
+        private void OcultarNoiteDoMirante()
+        {
+            if (!NoiteDoMiranteAtiva)
+                return;
+            ambienteDoMirante.Stop();
+            noiteDoMirante.SetActive(false);
         }
 
         private bool PertoDoShow() => car == null && !session.UsesChaosRounds && CostaBanda.Perto(player.transform.position) > 0;
@@ -151,6 +260,9 @@ namespace CostaLivre
 
         private void LiberarNotasDaBanda()
         {
+            if (publicoDoMirante != null)
+                foreach (HarborCharacter pessoa in publicoDoMirante)
+                    pessoa.Release();
             foreach (AudioClip clip in notasDaBanda)
                 if (clip != null)
                     Destroy(clip);
@@ -189,7 +301,7 @@ namespace CostaLivre
         private void DesenharRefraoSolo()
         {
             string nome = NomeDoDesafio(CostaDesafioDeRitmo.Missao.Refrao);
-            DrawServiceFrame(nome, 210);
+            DrawServiceFrame(nome, 284);
             GUI.Label(new Rect(22, 59, 570, 26),
                 L("Join Manon and Daniela on Lookout Stage.", "Complete o trio com Manon e Daniela no Palco do Mirante."));
             bool perto = CostaBanda.Perto(player.transform.position) == PalcoDoRefrao;
@@ -202,7 +314,17 @@ namespace CostaLivre
             if (!disponivel)
                 GUI.Label(new Rect(22, 148, 570, 27), perto ? RequisitoDoDesafio() :
                     L("Get closer to the stage.", "Aproxime-se do palco."));
+            GUI.Label(new Rect(22, 174, 570, 26), NoiteDoMiranteAtiva
+                ? L("Lookout Night · the audience has arrived", "Noite no Mirante · o público já chegou")
+                : L("Lookout Night · every evening, 20:00–22:00", "Noite no Mirante · todo dia, das 20h às 22h"));
+            bool marcarRoda = NoiteDoMiranteAtiva && CostaUi.Button(new Rect(22, 215, 330, 36),
+                L("Mark the Ferris wheel", "Marcar a roda-gigante"), serviceButton);
             EndServiceFrame();
+            if (marcarRoda)
+            {
+                cityMap.Marcar(CostaCity.ParkWheel);
+                CloseOverlay();
+            }
             if (iniciar)
             {
                 CloseOverlay();

@@ -17,7 +17,7 @@ namespace CostaLivre
         private static bool MenuSimplificado => MenuAndroid || MenuXbox;
         private const string ChaveGraficosAvancados = "CostaGraficosAvancados";
         internal int NavigationPage => (int)page * 8 +
-            (page == ScreenPage.Options ? (testMode ? 7 : (int)settings) : 0);
+            (page == ScreenPage.Options ? (ConflitoDeAtalho ? 6 : testMode ? 7 : (int)settings) : 0);
         internal bool OnlinePage => page == ScreenPage.Online;
 
         private static readonly Color Paper = new(0.99f, 0.96f, 0.91f);
@@ -128,7 +128,8 @@ namespace CostaLivre
         internal int StreetLightBudget => graphics.StreetLightBudget;
         internal bool Ultra => graphics.Preset == HarborGraphics.MaxPreset;
         internal bool FullTextures => graphics.TextureQuality == 3;
-        internal bool CapturingKey => bindings.Waiting || padBindings.Waiting;
+        private bool ConflitoDeAtalho => bindings.Conflict >= 0 || padBindings.Conflict >= 0;
+        internal bool CapturingKey => !ConflitoDeAtalho && (bindings.Waiting || padBindings.Waiting);
         internal void ReadBinding()
         {
             if (padBindings.Waiting)
@@ -556,6 +557,11 @@ namespace CostaLivre
         private void DrawOptions(float x, float top)
         {
             Text(new Rect(x, top - 5, 380, 62), L("Options", "Opções"), headline, Paper);
+            if (ConflitoDeAtalho)
+            {
+                DesenharConflitoDeAtalho(x, top + 80);
+                return;
+            }
             float tab = top + 63;
             if (MenuButton(new Rect(x, tab, 101, 39), L("Controls", "Controles"), settings == SettingsPage.Controls))
                 settings = SettingsPage.Controls;
@@ -781,13 +787,43 @@ namespace CostaLivre
             }
         }
 
-        private void DrawPadBindings(float x, float y, bool somenteBotoes = false)
-        {
-            string[] actions = { L("Run", "Correr"), L("Jump / brake", "Pular / frear"), L("Roll", "Rolar"),
+        private static string[] RotulosDoControle() => new[] { L("Run", "Correr"), L("Jump / brake", "Pular / frear"), L("Roll", "Rolar"),
                 L("Interact / vehicle", "Interagir / veículo"), L("Reload", "Recarregar"), L("Fire", "Atirar"),
                 L("Aim", "Mirar"), L("Next weapon", "Próxima arma"), L("Previous weapon", "Arma anterior"),
                 L("Crouch", "Agachar"), L("Map", "Mapa"), L("Backpack", "Mochila"),
                 "Menu", L("Jobs", "Missões"), L("Swap shoulder", "Trocar ombro") };
+
+        private void DesenharConflitoDeAtalho(float x, float y)
+        {
+            bool controle = padBindings.Conflict >= 0;
+            string[] actions = controle ? RotulosDoControle() : null;
+            int owner = controle ? padBindings.Conflict : bindings.Conflict;
+            int target = controle ? padBindings.Pending : bindings.Pending;
+            string atual = controle ? actions[owner] : bindings.Label(owner);
+            string novo = controle ? actions[target] : bindings.Label(target);
+            string atalho = controle ? padBindings.Name(owner) : bindings.Name(owner);
+            Text(new Rect(x, y, 580, 32), L($"Shortcut already used: {atalho}", $"Atalho já em uso: {atalho}"), subhead, Copper);
+            Text(new Rect(x, y + 37, 580, 32), L($"Current: {atual}", $"Atual: {atual}"), label, Paper);
+            Text(new Rect(x, y + 70, 580, 32), L($"Requested: {novo}", $"Solicitado: {novo}"), label, Paper);
+            Text(new Rect(x, y + 108, 580, 25),
+                L("Keep the current mapping or swap the two shortcuts.", "Mantenha o mapeamento atual ou troque os dois atalhos."),
+                label, Grey);
+            // The first focus target keeps the existing configuration; it never changes shortcuts.
+            if (MenuButton(new Rect(x, y + 144, 248, 44), L("Keep current", "Manter atuais"), false))
+            {
+                if (controle) padBindings.Cancel();
+                else bindings.Cancel();
+            }
+            else if (MenuButton(new Rect(x + 260, y + 144, 248, 44), L("Swap shortcuts", "Trocar atalhos"), false))
+            {
+                if (controle) padBindings.SwapConflict();
+                else bindings.SwapConflict();
+            }
+        }
+
+        private void DrawPadBindings(float x, float y, bool somenteBotoes = false)
+        {
+            string[] actions = RotulosDoControle();
             bool old = GUI.enabled;
             GUI.enabled = old && !padBindings.Waiting;
             const int pageSize = 5;
@@ -1300,6 +1336,8 @@ namespace CostaLivre
                 return;
             testMode = false;
             PararTesteVibracao();
+            bindings.Cancel();
+            padBindings.Cancel();
             page = target;
             pageChanged = Time.unscaledTime;
         }

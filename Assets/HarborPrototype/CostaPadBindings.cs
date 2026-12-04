@@ -17,6 +17,9 @@ namespace CostaLivre
         private bool playStation;
         private int pending = -1;
         private int captureFrame;
+        private string candidate;
+        internal int Conflict { get; private set; } = -1;
+        internal int Pending => pending;
         internal int Count => actions.Length;
         internal bool Waiting => pending >= 0;
         internal string Error { get; private set; } = "";
@@ -118,6 +121,7 @@ namespace CostaLivre
 
         internal void Begin(int i)
         {
+            Cancel();
             pending = i;
             captureFrame = Time.frameCount;
             Error = "";
@@ -126,13 +130,14 @@ namespace CostaLivre
         internal void Cancel()
         {
             pending = -1;
+            Conflict = -1;
+            candidate = null;
             Error = "";
         }
 
         internal void Reset()
         {
-            pending = -1;
-            Error = "";
+            Cancel();
             for (int i = 0; i < Count; i++)
             {
                 actions[i].RemoveBindingOverride(indices[i]);
@@ -144,15 +149,15 @@ namespace CostaLivre
 
         internal void Tick()
         {
-            if (!Waiting || Time.frameCount <= captureFrame)
+            if (!Waiting || Conflict >= 0 || Time.frameCount <= captureFrame)
                 return;
-            Gamepad pad = Gamepad.current;
+            Gamepad pad = CostaUi.MenuPad;
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true || pad?.startButton.wasPressedThisFrame == true)
             {
-                pending = -1;
+                Cancel();
                 return;
             }
-            if (pad == null)
+            if (pad?.added != true || !pad.enabled)
             {
                 Error = L("Connect a gamepad.", "Conecte um controle.");
                 return;
@@ -176,14 +181,52 @@ namespace CostaLivre
                 }
                 string path = "<Gamepad>/" + suffix;
                 string previous = actions[pending].bindings[indices[pending]].effectivePath;
+                if (path == previous)
+                {
+                    Cancel();
+                    return;
+                }
+                int owner = -1;
                 for (int i = 0; i < Count; i++)
-                    if (i != pending && actions[i].bindings[indices[i]].effectivePath == path)
-                        Apply(i, previous);
+                {
+                    if (i == pending || actions[i].bindings[indices[i]].effectivePath != path)
+                        continue;
+                    if (owner >= 0 || string.IsNullOrEmpty(previous))
+                    {
+                        Error = L("This button has overlapping assignments. Remap those first.",
+                            "Esse botão tem mapeamentos sobrepostos. Remapeie-os primeiro.");
+                        return;
+                    }
+                    owner = i;
+                }
+                if (owner >= 0)
+                {
+                    if (previous == "<Gamepad>/start")
+                    {
+                        Error = L("The Menu button cannot be assigned to another action.",
+                            "O botão Menu não pode ser atribuído a outra ação.");
+                        return;
+                    }
+                    candidate = path;
+                    Conflict = owner;
+                    return;
+                }
                 Apply(pending, path);
                 PlayerPrefs.Save();
-                pending = -1;
+                Cancel();
                 return;
             }
+        }
+
+        internal void SwapConflict()
+        {
+            if (!Waiting || Conflict < 0 || candidate == null)
+                return;
+            string previous = actions[pending].bindings[indices[pending]].effectivePath;
+            Apply(Conflict, previous);
+            Apply(pending, candidate);
+            PlayerPrefs.Save();
+            Cancel();
         }
 
         private void Apply(int i, string path)

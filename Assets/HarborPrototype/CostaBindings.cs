@@ -8,7 +8,7 @@ using PlayerPrefs = CostaLivre.CostaPreferencias;
 namespace CostaLivre
 {
     /// <summary>
-    /// Manages all rebindable keyboard and mouse controls (including WASD composite parts) with conflict auto-swap and PlayerPrefs persistence.
+    /// Manages all rebindable keyboard and mouse controls (including WASD composite parts) with explicit conflict resolution and PlayerPrefs persistence.
     /// </summary>
     internal sealed class CostaBindings
     {
@@ -35,6 +35,9 @@ namespace CostaLivre
         private readonly List<Entry> entries = new();
         private int pending = -1;
         private int beginFrame = -1;
+        private string candidate;
+        internal int Conflict { get; private set; } = -1;
+        internal int Pending => pending;
 
         internal int Count => entries.Count;
         internal bool Waiting => pending >= 0;
@@ -139,6 +142,7 @@ namespace CostaLivre
 
         internal void Begin(int index)
         {
+            Cancel();
             pending = index;
             beginFrame = Time.frameCount;
             Error = "";
@@ -147,13 +151,14 @@ namespace CostaLivre
         internal void Cancel()
         {
             pending = -1;
+            Conflict = -1;
+            candidate = null;
             Error = "";
         }
 
         internal void Reset()
         {
-            pending = -1;
-            Error = "";
+            Cancel();
             for (int i = 0; i < entries.Count; i++)
             {
                 Entry e = entries[i];
@@ -165,7 +170,7 @@ namespace CostaLivre
 
         internal void Tick()
         {
-            if (!Waiting || Time.frameCount == beginFrame)
+            if (!Waiting || Conflict >= 0 || Time.frameCount <= beginFrame)
                 return;
 
             string newPath = null;
@@ -175,6 +180,11 @@ namespace CostaLivre
                 {
                     if (!key.wasPressedThisFrame)
                         continue;
+                    if (key.keyCode == Key.Escape)
+                    {
+                        Cancel();
+                        return;
+                    }
                     if (key.keyCode == Key.Enter)
                     {
                         Error = CostaText.L("That key is reserved.", "Essa tecla é reservada.");
@@ -200,26 +210,55 @@ namespace CostaLivre
             Entry target = entries[pending];
             string oldPath = target.Action.bindings[target.BindingIndex].effectivePath;
 
-            // Auto-swap if another entry already uses this key/button
+            if (string.Equals(oldPath, newPath, StringComparison.OrdinalIgnoreCase))
+            {
+                Cancel();
+                return;
+            }
+            int owner = -1;
             for (int i = 0; i < entries.Count; i++)
             {
                 if (i == pending)
                     continue;
                 Entry other = entries[i];
-                string otherPath = other.Action.bindings[other.BindingIndex].effectivePath;
-                if (string.Equals(otherPath, newPath, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(oldPath))
+                if (!string.Equals(other.Action.bindings[other.BindingIndex].effectivePath, newPath, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (owner >= 0 || string.IsNullOrEmpty(oldPath))
                 {
-                    other.Action.ApplyBindingOverride(other.BindingIndex, oldPath);
-                    PlayerPrefs.SetString($"CostaBind.{other.SaveKey}", oldPath);
-                    break;
+                    Error = CostaText.L("This key already has overlapping assignments. Remap those first.",
+                        "Essa tecla tem mapeamentos sobrepostos. Remapeie-os primeiro.");
+                    return;
                 }
+                owner = i;
             }
-
-            target.Action.ApplyBindingOverride(target.BindingIndex, newPath);
-            PlayerPrefs.SetString($"CostaBind.{target.SaveKey}", newPath);
+            if (owner >= 0)
+            {
+                candidate = newPath;
+                Conflict = owner;
+                return;
+            }
+            Apply(pending, newPath);
             PlayerPrefs.Save();
-            pending = -1;
-            Error = "";
+            Cancel();
+        }
+
+        internal void SwapConflict()
+        {
+            if (!Waiting || Conflict < 0 || candidate == null)
+                return;
+            Entry target = entries[pending];
+            string oldPath = target.Action.bindings[target.BindingIndex].effectivePath;
+            Apply(Conflict, oldPath);
+            Apply(pending, candidate);
+            PlayerPrefs.Save();
+            Cancel();
+        }
+
+        private void Apply(int index, string path)
+        {
+            Entry entry = entries[index];
+            entry.Action.ApplyBindingOverride(entry.BindingIndex, path);
+            PlayerPrefs.SetString($"CostaBind.{entry.SaveKey}", path);
         }
     }
 }

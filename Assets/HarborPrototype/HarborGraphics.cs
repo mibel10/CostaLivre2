@@ -143,6 +143,12 @@ namespace CostaLivre
             SetupPipeline();
         }
 
+        internal static (int Scale, int Distance, int Shadows) PresetDetails(int preset)
+        {
+            int profile = Mathf.Clamp(preset, 0, Mathf.Min(MaxPreset, QualitySettings.names.Length - 1));
+            return (Scales[profile], Distances[profile], Shadows[profile].Distance);
+        }
+
         internal void SetPreset(int preset) => ApplyPreset(preset);
 
         internal void SetConsoleProfile(bool quality) => ApplyPreset(quality ? MaxPreset : ConsolePerformancePreset, quality);

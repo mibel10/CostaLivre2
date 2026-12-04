@@ -842,20 +842,24 @@ namespace CostaLivre
                 DesenharPerfisXbox(x, y);
             else
             {
-                Text(new Rect(x, y, 588, 23), graphics.IsCustom
-                    ? L("Preset   /   Custom settings", "Predefinição   /   Personalizada")
-                    : L("Preset", "Predefinição"), label, Grey);
                 float altura = MenuAndroid ? 41f : 34f;
-                if (MenuButton(new Rect(x, y + 25, 150, altura), L("Super Low (Potato)", "Super baixa (Batata)"),
-                        graphics.Preset == 0 && !graphics.IsCustom && !graphics.Extreme))
-                    SetGraphicsPreset(0);
-                for (int i = 1; i <= HarborGraphics.MaxPreset; i++)
+                int preview = -1;
+                for (int i = 0; i <= HarborGraphics.MaxPreset; i++)
                 {
-                    string preset = i == 4 ? "Ultra" : QualityLabel(i);
-                    if (MenuButton(new Rect(x + 156 + (i - 1) * 81, y + 25, 76, altura), preset,
-                            graphics.Preset == i && !graphics.IsCustom))
+                    string preset = i == 0 ? L("Super Low", "Super baixa") : i == 4 ? "Ultra" : QualityLabel(i);
+                    Rect area = i == 0 ? new Rect(x, y + 25, 150, altura) :
+                        new Rect(x + 156 + (i - 1) * 81, y + 25, 76, altura);
+                    if (CostaUi.Hovering(area) || !MenuAndroid && !CostaUi.NavigatingWithPad && area.Contains(Event.current.mousePosition))
+                        preview = i;
+                    if (MenuButton(area, preset, graphics.Preset == i && !graphics.IsCustom && !graphics.Extreme))
                         SetGraphicsPreset(i);
                 }
+                string detalhes = preview >= 0 ? DescricaoPredefinicao(preview) :
+                    graphics.IsCustom || graphics.Extreme
+                        ? L($"Custom · {graphics.ResolutionPercent}% 3D · {graphics.Distance} m view",
+                            $"Personalizada · {graphics.ResolutionPercent}% 3D · visão a {graphics.Distance} m")
+                        : DescricaoPredefinicao(graphics.Preset);
+                Text(new Rect(x, y, 588, 23), detalhes, label, Grey);
             }
 
             if (!graficosAvancados)
@@ -984,11 +988,24 @@ namespace CostaLivre
             if (graficosAvancados)
                 return;
             Text(new Rect(x, y + 75, 266, 25), L("60 FPS target", "Meta de 60 FPS"), label, Grey);
-            Text(new Rect(x, y + 103, 266, 25), L("Adaptive resolution", "Resolução adaptativa"), label, Grey);
+            Text(new Rect(x, y + 103, 266, 25), graphics.AdaptiveSupported
+                ? L("Adaptive rendering", "Resolução adaptativa")
+                : L("Fixed render scale", "Resolução 3D fixa"), label, Grey);
             Text(new Rect(x + 277, y + 75, 310, 25), L("30 FPS target · native resolution", "Meta de 30 FPS · resolução nativa"), label, Grey);
-            Text(new Rect(x + 277, y + 103, 310, 25), L("Longer view and richer shadows", "Visão mais ampla e sombras mais ricas"), label, Grey);
+            var (_, view, shadows) = HarborGraphics.PresetDetails(HarborGraphics.MaxPreset);
+            Text(new Rect(x + 277, y + 103, 310, 25),
+                L($"{view} m view · {shadows} m shadows", $"Visão a {view} m · sombras a {shadows} m"), label, Grey);
             if (!graphics.MatchesConsoleProfile(qualidade) || frameCap != HarborGraphics.MetaConsole(qualidade))
                 Text(new Rect(x, y + 142, 588, 25), L("Custom settings active", "Ajustes personalizados ativos"), label, Copper);
+        }
+
+        private static string DescricaoPredefinicao(int preset)
+        {
+            var (scale, view, shadows) = HarborGraphics.PresetDetails(preset);
+            string distancia = L($"{scale}% 3D · {view} m view", $"{scale}% 3D · visão a {view} m");
+            return distancia + (shadows == 0
+                ? L(" · shadows off", " · sem sombras")
+                : L($" · shadows to {shadows} m", $" · sombras a {shadows} m"));
         }
 
         private static string QualityLabel(int quality) => quality switch

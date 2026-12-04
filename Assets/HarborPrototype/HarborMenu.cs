@@ -507,9 +507,9 @@ namespace CostaLivre
                 deploy();
 
             float hintY = football != null || resume && !sessionActive ? enter.yMax + 57 : enter.yMax + 16;
-            string hint = CostaTouch.Available
+            string hint = CostaUi.DicasDeToque
                 ? L("Tap to explore Santa Luz", "Toque para explorar Santa Luz")
-                : MenuXbox ? L("Choose how to play", "Escolha como jogar")
+                : CostaUi.DicasDeControle ? L("Choose how to play", "Escolha como jogar")
                 : L("ENTER  Play   ·   ESC  Pause   ·   M  Map", "ENTER  Jogar   ·   ESC  Pausar   ·   M  Mapa");
             Text(new Rect(x, hintY, 440, 22), hint, label, Grey);
         }

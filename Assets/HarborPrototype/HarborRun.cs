@@ -1090,19 +1090,49 @@ namespace CostaLivre
                 source is not InputAction action || action.actionMap?.asset != controls)
                 return;
 
-            switch (action.activeControl?.device)
+            switch (action.activeControl)
             {
-                case Gamepad pad:
-                    gamepad = true;
-                    promptGamepad = pad;
-                    padBindings.SetDevice(pad);
+                case UnityEngine.InputSystem.Controls.ButtonControl botao when botao.device is Gamepad pad && botao.isPressed:
+                    SelecionarControleParaDicas(pad);
                     break;
-                case Keyboard:
-                case Mouse:
-                    gamepad = false;
-                    promptGamepad = null;
-                    haptics.Stop();
+                case UnityEngine.InputSystem.Controls.Vector2Control eixo when eixo.device is Gamepad controle && eixo.ReadValue().sqrMagnitude >= .16f:
+                    SelecionarControleParaDicas(controle);
                     break;
+            }
+        }
+
+        private void SelecionarControleParaDicas(Gamepad pad)
+        {
+            CostaUi.RegistrarEntrada(CostaUi.Origem.Controle);
+            CostaUi.PadDosAtalhos = pad;
+            gamepad = true;
+            if (promptGamepad == pad)
+                return;
+            promptGamepad = pad;
+            padBindings.SetDevice(pad);
+        }
+
+        private void AtualizarOrigemDosAtalhos()
+        {
+            if (!Application.isFocused)
+                return;
+            var mouse = Mouse.current;
+            if (CostaTouch.Available && Touchscreen.current?.primaryTouch.press.wasPressedThisFrame == true)
+                CostaUi.RegistrarEntrada(CostaUi.Origem.Toque);
+            else if (Keyboard.current?.anyKey.wasPressedThisFrame == true || mouse?.leftButton.wasPressedThisFrame == true ||
+                mouse?.rightButton.wasPressedThisFrame == true || mouse?.delta.ReadValue().sqrMagnitude >= 9f ||
+                mouse?.scroll.ReadValue().sqrMagnitude > 0f)
+                CostaUi.RegistrarEntrada(CostaUi.Origem.TecladoMouse);
+            else if ((inMenu || overlay != FieldOverlay.None) && CostaUi.MenuPad is { } pad &&
+                (pad.buttonSouth.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame ||
+                 pad.dpad.up.wasPressedThisFrame || pad.dpad.down.wasPressedThisFrame ||
+                 pad.dpad.left.wasPressedThisFrame || pad.dpad.right.wasPressedThisFrame ||
+                 pad.leftStick.ReadValue().sqrMagnitude >= .24f && !CostaUi.NavigatingWithPad))
+                SelecionarControleParaDicas(pad);
+            if (gamepad && !CostaUi.DicasDeControle)
+            {
+                gamepad = false;
+                haptics.Stop();
             }
         }
 
@@ -1271,6 +1301,9 @@ namespace CostaLivre
             EncerrarDesafio(restaurarCursor: false);
             promptGamepad = null;
             gamepad = false;
+            CostaUi.PadDosAtalhos = null;
+            if (CostaUi.DicasDeControle)
+                CostaUi.LimparOrigem();
             padBindings.SetDevice(null);
             haptics.Stop();
             ClearFootInput();
@@ -1773,6 +1806,7 @@ namespace CostaLivre
 
         private void Update()
         {
+            AtualizarOrigemDosAtalhos();
             CostaAudioMix.Aplicar();
             AtualizarNoiteDoMirante();
             RestaurarCameraDeDisparo(followCamera, ref rotacaoAntesDoDisparo);
@@ -4495,7 +4529,7 @@ namespace CostaLivre
 
             if (football != null)
             {
-                bool mobile = CostaTouch.Available;
+                bool mobile = CostaUi.DicasDeToque;
                 var arena = football;
                 arena.Draw(gamepad,
                     mobile ? L("Jump", "Pular") : gamepad ? padBindings.Name(1) : bindings.Name(1),
@@ -4917,7 +4951,7 @@ namespace CostaLivre
                     delivered
                         ? L($"Safehouse reached in {escapeSeconds:0.0} seconds.", $"Você chegou ao esconderijo em {escapeSeconds:0.0} s.")
                         : L("The police intercepted you.", "A polícia interceptou você."),
-                    CostaTouch.Available ? L("Tap Retry or Menu", "Toque em Repetir ou Menu")
+                    CostaUi.DicasDeToque ? L("Tap Retry or Menu", "Toque em Repetir ou Menu")
                         : gamepad ? L($"START   Retry     {padBindings.Name(12)}   Menu", $"START   Reiniciar     {padBindings.Name(12)}   Menu")
                         : L("F5   Retry     ESC   Menu", "F5   Reiniciar     ESC   Menu"),
                     delivered ? HarborBlockout.Mint : HarborBlockout.Amber);
@@ -5005,8 +5039,8 @@ namespace CostaLivre
             if (prompt.Length == 0 && car != null && session.ChaosRule == CostaChaosRule.BouncyCars &&
                 (!session.Online || session.Local.seatIndex == 0))
             {
-                string hop = CostaTouch.Available ? L("Roll", "Rolar") :
-                    gamepad || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? padBindings.Name(2) : bindings.Name(2);
+                string hop = CostaUi.DicasDeToque ? L("Roll", "Rolar") :
+                    CostaUi.DicasDeControle ? padBindings.Name(2) : bindings.Name(2);
                 prompt = L($"{hop}  Hop", $"{hop}  Quicar");
             }
             Vector3 viewport = followCamera.WorldToViewportPoint(target + Vector3.up * 1.35f);
@@ -5033,8 +5067,8 @@ namespace CostaLivre
             else if (notice.Length == 0 && car != null && car.HasNitro)
                 notice = car.NitroActive
                     ? L($"NITRO BOOST · {car.NitroCharge:P0}", $"NITRO ATIVO · {car.NitroCharge:P0}")
-                    : CostaTouch.Available ? L($"Nitro ready ({car.NitroCharge:P0}) · Hold ≫", $"Nitro pronto ({car.NitroCharge:P0}) · Segure ≫")
-                    : CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox
+                    : CostaUi.DicasDeToque ? L($"Nitro ready ({car.NitroCharge:P0}) · Hold ≫", $"Nitro pronto ({car.NitroCharge:P0}) · Segure ≫")
+                    : CostaUi.DicasDeControle
                         ? L($"Nitro ready ({car.NitroCharge:P0}) · Hold {padBindings.Name(0)}",
                             $"Nitro pronto ({car.NitroCharge:P0}) · Segure {padBindings.Name(0)}")
                         : L($"Nitro ready ({car.NitroCharge:P0}) · Hold Shift", $"Nitro pronto ({car.NitroCharge:P0}) · Segure Shift");
@@ -5146,8 +5180,9 @@ namespace CostaLivre
 
         private string InteractionPrompt(Vector3 target)
         {
-            bool controle = gamepad || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
-            string use = CostaTouch.Available ? L("Use", "Usar") : controle ? padBindings.Badge(3) : bindings.Name(3);
+            bool controle = CostaUi.DicasDeControle;
+            string use = CostaUi.DicasDeToque ? L("Use", "Usar")
+                : CostaUi.DicasDeControle ? padBindings.Badge(3) : bindings.Name(3);
             string naufragio = AlvoNaufragio(use);
             if (naufragio.Length > 0 || Mergulhando)
                 return naufragio;
@@ -5316,10 +5351,10 @@ namespace CostaLivre
             }
             if (NearbyVehicle() != null)
             {
-                string vehKey = CostaTouch.Available ? L("Use", "Usar") : controle ? padBindings.Badge(3) : bindings.NameByKey("Vehicle");
+                string vehKey = CostaUi.DicasDeToque ? L("Use", "Usar") : controle ? padBindings.Badge(3) : bindings.NameByKey("Vehicle");
                 return L($"{vehKey} Enter vehicle", $"{vehKey} Entrar no veículo");
             }
-            if (!CostaTouch.Available && !controle && Cursor.lockState != CursorLockMode.Locked)
+            if (!CostaUi.DicasDeToque && !controle && Cursor.lockState != CursorLockMode.Locked)
                 return L("Click to capture the mouse", "Clique para capturar o mouse");
             return "";
         }

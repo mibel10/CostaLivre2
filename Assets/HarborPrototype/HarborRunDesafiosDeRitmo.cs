@@ -323,8 +323,8 @@ namespace CostaLivre
                 return;
             }
 
-            bool toque = CostaTouch.Available;
-            bool controle = gamepad || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+            bool toque = CostaUi.DicasDeToque;
+            bool controle = CostaUi.DicasDeControle;
             string poseAtual = jogo.Pose switch { 0 => L("High", "Alta"), 1 => L("Low", "Baixa"), _ => L("Side", "Lateral") };
             string comando = toque ? L("Tap the arrows", "Toque nas setas") :
                 controle ? padBindings.Badge(3) : bindings.Name(3);
@@ -345,7 +345,7 @@ namespace CostaLivre
             if (fase == CostaDesafioDeRitmo.Fase.TempoParado && !jogo.NaAreaDaPose)
                 dica += L(" Step inside the floor lines.", " Entre nas linhas do chão.");
             DesenharFaixaDoDesafio(NomeDoDesafio(jogo.Tipo), dica);
-            if (toque)
+            if (CostaTouch.Available)
                 touch.Draw(false, false, cena: ControlesDoDesafio(fase));
         }
 

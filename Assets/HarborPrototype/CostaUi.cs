@@ -6,8 +6,18 @@ namespace CostaLivre
 {
     internal static class CostaUi
     {
+        internal enum Origem { TecladoMouse, Controle, Toque }
+        private static Origem? entrada;
+        internal static Origem Entrada => entrada ?? (Xbox ? Origem.Controle :
+            CostaTouch.Available && Application.isMobilePlatform ? Origem.Toque : Origem.TecladoMouse);
+        internal static bool DicasDeToque => Entrada == Origem.Toque;
+        internal static bool DicasDeControle => Entrada == Origem.Controle;
+        internal static void RegistrarEntrada(Origem origem) => entrada = origem;
+        internal static void LimparOrigem() => entrada = null;
+
         internal static Gamepad PreferredPad { get; set; }
-        internal static Gamepad MenuPad => PreferredPad ?? Gamepad.current;
+        internal static Gamepad PadDosAtalhos { get; set; }
+        internal static Gamepad MenuPad => PreferredPad ?? PadDosAtalhos ?? Gamepad.current;
         private static Vector2 pointer;
         private static readonly List<(int Id, Vector2 Point)> focusTargets = new();
         private static int focusFrame = -1;
@@ -107,9 +117,9 @@ namespace CostaLivre
             }
             Gamepad pad = MenuPad;
             Mouse mouseInput = Mouse.current;
-            bool usingMouse = mouseInput?.delta.ReadValue().sqrMagnitude > 0.1f ||
-                mouseInput?.leftButton.wasPressedThisFrame == true;
-            if (pad == null || usingMouse)
+            bool usandoDesktop = Keyboard.current?.anyKey.wasPressedThisFrame == true ||
+                mouseInput?.delta.ReadValue().sqrMagnitude >= 9f || mouseInput?.leftButton.wasPressedThisFrame == true;
+            if (pad == null || usandoDesktop)
             {
                 active = false;
                 sliderEmEdicao = null;
@@ -124,7 +134,7 @@ namespace CostaLivre
                 new Vector2(0f, -Mathf.Sign(move.y));
             bool validTargets = focusTargets.Count > 0 && focusFrame >= Time.frameCount - 1;
             bool enteredWithPad = !active && (direction != Vector2.zero || pad.buttonSouth.wasPressedThisFrame ||
-                !usingMouse && (Xbox || mouseInput == null || Keyboard.current == null));
+                !usandoDesktop && DicasDeControle);
             if (enteredWithPad)
             {
                 active = true;

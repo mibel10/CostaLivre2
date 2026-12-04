@@ -4419,7 +4419,7 @@ namespace CostaLivre
                     mobile ? L("Jump", "Pular") : gamepad ? padBindings.Name(1) : bindings.Name(1),
                     mobile ? L("Use", "Usar") : gamepad ? padBindings.Badge(3) : bindings.Name(3),
                     mobile ? L("Roll", "Rolar") : gamepad ? padBindings.Name(2) : bindings.Name(2),
-                    gamepad ? padBindings.Name(12) : "ESC", ExitFootball, arena.Networked ? null : RestartSoloFootball);
+                    mobile ? L("Menu", "Menu") : gamepad ? padBindings.Name(12) : "ESC", ExitFootball, arena.Networked ? null : RestartSoloFootball);
                 if (mobile && football != null)
                     touch.Draw(false, arena.Finished && !arena.Networked);
                 return;

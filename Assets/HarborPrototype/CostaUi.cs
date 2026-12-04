@@ -44,6 +44,7 @@ namespace CostaLivre
                 focusTargets.Clear();
                 focusedId = null;
                 previousDirection = Vector2.zero;
+                menuTouchId = -1;
             }
             if (TouchPointer)
                 active = false;

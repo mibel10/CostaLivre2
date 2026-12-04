@@ -642,7 +642,9 @@ namespace CostaLivre
                 GUI.DrawTexture(new Rect(lx - 12, ly - 32, lw + 24, 72), Texture2D.whiteTexture);
                 GUI.color = Color.white;
                 GUI.Label(new Rect(lx, ly - 28, lw, 20),
-                    L($"LOCKPICK · Pins left: {lockpickPinsLeft}  ([E] / Click)", $"ARROMBAR · Pinos: {lockpickPinsLeft}  ([E] / Clique)"), tagStyle);
+                    CostaTouch.Available
+                        ? L($"LOCKPICK · Pins: {lockpickPinsLeft} · Use", $"ARROMBAR · Pinos: {lockpickPinsLeft} · Usar")
+                        : L($"LOCKPICK · Pins left: {lockpickPinsLeft}  ([E] / Click)", $"ARROMBAR · Pinos: {lockpickPinsLeft}  ([E] / Clique)"), tagStyle);
 
                 // Track
                 GUI.color = new Color(0.18f, 0.22f, 0.26f, 1f);

@@ -11,6 +11,7 @@ namespace CostaLivre
     {
         private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements, Saves }
         private enum SettingsPage { Controls, Graphics, Display, Language, Accessibility, Audio }
+        private static bool MenuAndroid => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
         internal int NavigationPage => (int)page * 8 + (page == ScreenPage.Options ? (int)settings : 0);
         internal bool OnlinePage => page == ScreenPage.Online;
 
@@ -37,7 +38,7 @@ namespace CostaLivre
                 float aspect = safe.width / safe.height;
                 Compact = Application.isMobilePlatform || aspect < 1.5f;
                 Portrait = aspect < 1.15f;
-                Scale = Compact ? Mathf.Min(safe.width / 650f, safe.height / 482f, 3f)
+                Scale = Compact ? Mathf.Min(safe.width / 650f, safe.height / (MenuAndroid ? 558f : 482f), 3f)
                     : Mathf.Min(safe.width / 1010f, safe.height / 570f, 2.25f);
                 Width = safe.width / Scale;
                 Height = safe.height / Scale;
@@ -236,12 +237,12 @@ namespace CostaLivre
             Matrix4x4 original = GUI.matrix;
             MenuFrame frame = MenuFrame.Current;
             float width = frame.Width;
-            float height = frame.Height;
+            float height = frame.Height - (MenuAndroid ? 61f : 0f);
             float left = frame.Safe.x;
             float topInset = Screen.height - frame.Safe.yMax;
             bool stacked = frame.Portrait && page == ScreenPage.Deploy;
             float x = frame.Compact ? 24 : 242;
-            float top = frame.Compact ? 88 : Mathf.Max(105, height * 0.18f);
+            float top = MenuAndroid ? 31 : frame.Compact ? 88 : Mathf.Max(105, height * 0.18f);
             if (stacked)
                 top = Mathf.Max(146, height * 0.55f);
 
@@ -403,27 +404,31 @@ namespace CostaLivre
             float end = frame.Width - 24;
             if (frame.Compact)
             {
-                Fill(new Rect(0, 0, frame.Width, 78), Rail);
+                float y = MenuAndroid ? frame.Height - 55 : 43;
+                float altura = MenuAndroid ? 47 : 34;
+                Fill(new Rect(0, 0, frame.Width, MenuAndroid ? 28 : 78), Rail);
+                if (MenuAndroid)
+                    Fill(new Rect(0, y - 6, frame.Width, 61), Rail);
                 GUI.DrawTexture(new Rect(0, 0, frame.Width, 3), accentBar);
-                Fill(new Rect(24, 38, end - 24, 1), Line);
-                Text(new Rect(24, 7, 290, 29), "COSTA LIVRE 2", subhead, Paper);
+                Fill(new Rect(24, y - 5, end - 24, 1), Line);
+                Text(new Rect(24, MenuAndroid ? 2 : 7, 290, 27), "COSTA LIVRE 2", subhead, Paper);
                 float gap = 6;
                 int count = sessionActive ? 5 : 6;
                 float width = Mathf.Min(152, (end - 24 - (count - 1) * gap) / count);
                 float x = 24;
-                Tab(new Rect(x, 43, width, 34), ScreenPage.Deploy, L("Play", "Jogar"));
+                Tab(new Rect(x, y, width, altura), ScreenPage.Deploy, L("Play", "Jogar"));
                 x += width + gap;
-                Tab(new Rect(x, 43, width, 34), ScreenPage.Loadout, L("Loadout", "Equipamento"));
+                Tab(new Rect(x, y, width, altura), ScreenPage.Loadout, L("Loadout", "Equipamento"));
                 x += width + gap;
-                Tab(new Rect(x, 43, width, 34), ScreenPage.Options, L("Options", "Opções"));
+                Tab(new Rect(x, y, width, altura), ScreenPage.Options, L("Options", "Opções"));
                 x += width + gap;
                 if (!sessionActive)
                 {
-                    Tab(new Rect(x, 43, width, 34), ScreenPage.Jobs, L("Jobs", "Missões"));
+                    Tab(new Rect(x, y, width, altura), ScreenPage.Jobs, L("Jobs", "Missões"));
                     x += width + gap;
                 }
-                Tab(new Rect(x, 43, width, 34), ScreenPage.Online, "Multiplayer");
-                Tab(new Rect(x + width + gap, 43, width, 34), ScreenPage.Achievements, L("Achievements", "Conquistas"));
+                Tab(new Rect(x, y, width, altura), ScreenPage.Online, "Multiplayer");
+                Tab(new Rect(x + width + gap, y, width, altura), ScreenPage.Achievements, L("Achievements", "Conquistas"));
                 if (MenuButton(new Rect(end - 82, 5, 82, 30), L("Quit", "Sair"), false))
                     quit();
                 return;
@@ -536,11 +541,11 @@ namespace CostaLivre
             if (MenuButton(new Rect(x + 442, tab, 145, 39), L("Accessibility", "Acessibilidade"), settings == SettingsPage.Accessibility))
                 settings = SettingsPage.Accessibility;
 
-            if (settings == SettingsPage.Controls && CostaTouch.Available &&
+            if (!MenuAndroid && settings == SettingsPage.Controls && CostaTouch.Available &&
                 MenuButton(new Rect(x + 427, tab + 88, 160, 25), L("Touch layout", "Posição do toque"), false))
                 editTouch = true;
 
-            if (settings == SettingsPage.Controls && MenuButton(new Rect(x + 326, tab + 51, 262, 25),
+            if (!MenuAndroid && settings == SettingsPage.Controls && MenuButton(new Rect(x + 326, tab + 51, 262, 25),
                     L("Force Touch Controls", "Forçar Controles Touch"), CostaTouch.ForceEnabled))
                 CostaTouch.ForceEnabled = !CostaTouch.ForceEnabled;
 
@@ -548,6 +553,16 @@ namespace CostaLivre
             switch (settings)
             {
                 case SettingsPage.Controls:
+                    if (MenuAndroid)
+                    {
+                        if (MenuButton(new Rect(x, y, 230, 44), L("Edit touch controls", "Editar controles de toque"), false))
+                            editTouch = true;
+                        if (MenuButton(new Rect(x + 240, y, 194, 44), L("Gamepad", "Controle"), showPadBindings))
+                            showPadBindings = !showPadBindings;
+                        if (showPadBindings)
+                            DrawPadBindings(x, y + 22);
+                        break;
+                    }
                     DrawControls(x, y);
                     break;
                 case SettingsPage.Graphics:
@@ -705,8 +720,9 @@ namespace CostaLivre
             GUI.enabled = old;
             if (padBindings.Waiting)
             {
-                Text(new Rect(x, y + 175, 425, 24), padBindings.Error.Length > 0 ? padBindings.Error :
-                    L("Press a button. Menu / Esc cancels.", "Pressione um botão. Menu / Esc cancela."), label, Copper);
+                Text(new Rect(x, y + 175, 425, 24), padBindings.Error.Length > 0 ? padBindings.Error : MenuAndroid
+                    ? L("Press a gamepad button.", "Pressione um botão do controle.")
+                    : L("Press a button. Menu / Esc cancels.", "Pressione um botão. Menu / Esc cancela."), label, Copper);
                 if (MenuButton(new Rect(x + 213, y + 204, 127, 26), L("Cancel", "Cancelar"), false))
                     padBindings.Cancel();
             }

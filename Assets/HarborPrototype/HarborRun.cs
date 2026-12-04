@@ -1749,10 +1749,10 @@ namespace CostaLivre
                 achievements.OnNitro();
             if (arsenal.HitVisible && !wasHitVisible)
                 effects.Play(Cue.Alert, 0.25f);
-            if (arsenal.KillVisible && !wasKillVisible)
+            if (arsenal.ReacaoDeBaixaAtiva && !wasKillVisible)
                 effects.Play(Cue.Reward, 0.35f);
             wasHitVisible = arsenal.HitVisible;
-            wasKillVisible = arsenal.KillVisible;
+            wasKillVisible = arsenal.ReacaoDeBaixaAtiva;
 
             if (car == null || car.Speed <= 5f)
                 return;
@@ -2437,7 +2437,7 @@ namespace CostaLivre
                 attackBufferedUntil = 0f;
                 shotFiredThisFrame = true;
                 AplicarRecuoDeMira();
-                if (!session.Online && arsenal.KillVisible)
+                if (!session.Online && arsenal.ReacaoDeBaixaAtiva)
                     hitstopUntil = Time.unscaledTime + 0.07f;
                 if (session.Online)
                     ResolveOnlineCampaignShot(playerBody.Root.position + Vector3.up * (crouching ? 0.90f : 1.22f));
@@ -3968,7 +3968,7 @@ namespace CostaLivre
             if (territories != null && territories.TryDamageCollider(hit.collider, damage, player.transform.position,
                 ShowWorldNotice, out bool territorialKill))
             {
-                arsenal.ShowHit(territorialKill);
+                arsenal.ShowHit(territorialKill, comReacao: false);
                 return;
             }
             if (HitGuard(hit.collider, damage))
@@ -4041,13 +4041,13 @@ namespace CostaLivre
             }
             if (policeSystem != null && policeSystem.TryHit(hit, damage, out bool policeKill))
             {
-                arsenal.ShowHit(policeKill);
+                arsenal.ShowHit(policeKill, comReacao: false);
                 return true;
             }
             if (hostages != null && hostages.TryHit(hit, damage, ShowWorldNotice, () => StartPursuit(0.25f, combat: true),
                 out bool hostageKill))
             {
-                arsenal.ShowHit(hostageKill);
+                arsenal.ShowHit(hostageKill, comReacao: false);
                 return true;
             }
             return false;

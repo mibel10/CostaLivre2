@@ -1741,8 +1741,9 @@ namespace CostaLivre
                 nextStreetLightUpdate = Time.unscaledTime + 0.16f;
                 lastStreetLightViewer = viewerPos;
                 lastStreetLightBudget = lightBudget;
-                harbor.UpdateStreetLights(night, viewerPos, lightBudget);
-                IluminarOrla(night, viewerPos, menu.GraphicsPreset);
+                float noiteDasRuas = LuzDaRuaDuranteApagao(night, viewerPos);
+                harbor.UpdateStreetLights(noiteDasRuas, viewerPos, lightBudget);
+                IluminarOrla(noiteDasRuas, viewerPos, menu.GraphicsPreset);
             }
             float grip = Mathf.Lerp(1, .64f, naturalWet);
             if (cars != null && (Mathf.Abs(night - lastCarNight) > 0.005f || Mathf.Abs(grip - lastCarGrip) > 0.005f))
@@ -2130,6 +2131,9 @@ namespace CostaLivre
                 PositionCamera(false);
                 return;
             }
+            if (interaction && car == null && campaignRunner?.ContatoAtivoPerto(player.transform.position) == true &&
+                StepCampaign(true))
+                return;
             if ((interaction || vehicleKey.WasPressedThisFrame()) && UsarUltimoFrete())
                 return;
             if (interaction && UsarEntregaOrla())
@@ -5215,6 +5219,9 @@ namespace CostaLivre
             bool controle = CostaUi.DicasDeControle;
             string use = CostaUi.DicasDeToque ? L("Use", "Usar")
                 : CostaUi.DicasDeControle ? padBindings.Badge(3) : bindings.Name(3);
+            if (car == null && CurrentSeat < 0 && CurrentLift < 0 &&
+                campaignRunner?.ContatoAtivoPerto(player.transform.position) == true)
+                return campaignRunner.Prompt(player.transform.position, use);
             string naufragio = AlvoNaufragio(use);
             if (naufragio.Length > 0 || Mergulhando)
                 return naufragio;

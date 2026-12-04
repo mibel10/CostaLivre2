@@ -7,13 +7,15 @@ namespace CostaLivre
 {
     public sealed class CostaCampaign
     {
-        public enum StageType { ReachLocation, CombatEliminate, VehicleDelivery, LootCollect, EscapePolice, KeyChoice, PortSwitch }
+        public enum StageType { ReachLocation, CombatEliminate, VehicleDelivery, LootCollect, EscapePolice, KeyChoice, PortSwitch, WorldContact }
 
         [Serializable] public sealed class Stage
         {
             public StageType type = StageType.ReachLocation;
             public string anchor, transfer;
             public string en, pt;
+            public string speaker, responseEn, responsePt, alternateSpeaker, alternateEn, alternatePt;
+            public int alternateFlag, requiresAnyFlag;
             public int targetCount = 1;
             public int wantedStars;
             public float timeLimit;
@@ -44,7 +46,7 @@ namespace CostaLivre
             public string id, anchor, en, pt, speaker, objective;
             public string cinematic;
             [Tooltip("Exige que o veículo chegue parado.")]
-            public bool stoppedVehicle, soloOnly;
+            public bool stoppedVehicle, soloOnly, etapasPorMarco;
             public ConditionalDialogue[] dialogue;
             public Stage[] stages;
             public int act, loot = -1, ending;

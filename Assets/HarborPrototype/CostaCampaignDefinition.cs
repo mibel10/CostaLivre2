@@ -7,10 +7,11 @@ namespace CostaLivre
     public sealed class CostaCampaignDefinition : ScriptableObject
     {
         internal const string MareBaixa = "m1_mare_baixa";
+        internal const string Apagao = "calado_apagao";
         [SerializeField] private string start = MareBaixa;
         [SerializeField] private CostaCampaign.Node[] objectives;
 
-        internal CostaCampaign Compile() => new(start, ComArcoPortuario(objectives));
+        internal CostaCampaign Compile() => new(start, ComArcoPortuario(ComApagao(objectives)));
 
         internal static CostaCampaign CreateDefaultCampaign()
         {
@@ -291,8 +292,56 @@ namespace CostaLivre
                     "You disappear with the proof, the cash, and the last laugh. Santa Luz never sees you coming again.",
                     "Você some com a prova, o dinheiro e a última risada. Santa Luz nunca mais te vê chegando.")
             };
-            return new CostaCampaign(MareBaixa, ComArcoPortuario(nodes));
+            return new CostaCampaign(MareBaixa, ComArcoPortuario(ComApagao(nodes)));
         }
+
+        private static CostaCampaign.Node[] ComApagao(CostaCampaign.Node[] original)
+        {
+            if (original == null || Array.Exists(original, no => no?.id == Apagao))
+                return original;
+            var anterior = Array.Find(original, no => no?.id == "m2_divida_sangue");
+            if (anterior?.choices == null || !Array.Exists(original, no => no?.id == "m3_correio_noturno"))
+                return original;
+            bool liga = false;
+            foreach (var escolha in anterior.choices)
+                if (escolha != null && !escolha.optional && escolha.next == "m3_correio_noturno")
+                {
+                    escolha.next = Apagao;
+                    liga = true;
+                }
+            if (!liga)
+                liga = Array.Exists(anterior.choices, escolha => escolha?.next == Apagao);
+            if (!liga)
+                return original;
+            var missao = Mission(Apagao, "praca", 1, "A Night Without Lights", "Uma Noite Sem Luz", "Lia · Praça",
+                "The power fails across Calado. Duda has a spare battery at the workshop, but Rui won't ask her for help. Put them on the same radio channel and bring the plaza back to life.",
+                "Um apagão atinge Calado. Duda guardou uma bateria na oficina, mas Rui não quer pedir a ajuda dela. Coloque os dois na mesma frequência e devolva a luz à praça.",
+                new[] {
+                    Contato("praca", "Lia", "Find Lia beside the plaza kiosk", "Encontre Lia junto ao quiosque da praça",
+                        "Lia: The square's gone dark. Duda has a spare battery at the workshop.",
+                        "Lia: A praça apagou. A Duda tem uma bateria reserva na oficina."),
+                    Contato("oficina", "Duda", "Pick up Duda's spare battery", "Busque a bateria reserva de Duda",
+                        "Duda: Tell Rui I kept his old radio tuned. I'll be listening.",
+                        "Duda: Diz pro Rui que deixei o rádio velho na frequência dele. Vou escutar."),
+                    Contato("praca", "Rui", "Meet Rui at the plaza and restore the lights", "Encontre Rui na praça e devolva a luz",
+                        "Rui: Duda? I hear you. There. The first lantern's back.",
+                        "Rui: Duda? Tô te ouvindo. Pronto, a primeira luz voltou.")
+                },
+                new[] { Choice("calado_apagao_fechar", "Bring the plaza back to life", "Confirmar que a praça voltou",
+                    "m3_correio_noturno", 0) });
+            missao.etapasPorMarco = true;
+            var resultado = new CostaCampaign.Node[original.Length + 1];
+            Array.Copy(original, resultado, original.Length);
+            resultado[original.Length] = missao;
+            return resultado;
+        }
+
+        private static CostaCampaign.Stage Contato(string marco, string pessoa, string en, string pt,
+            string respostaEn, string respostaPt) => new()
+        {
+            type = CostaCampaign.StageType.WorldContact, anchor = marco, speaker = pessoa,
+            en = en, pt = pt, responseEn = respostaEn, responsePt = respostaPt
+        };
 
         private static CostaCampaign.Node[] ComArcoPortuario(CostaCampaign.Node[] baseNodes)
         {

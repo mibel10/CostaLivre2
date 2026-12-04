@@ -12,6 +12,16 @@ namespace CostaLivre
         private bool replayList, recapList;
         private float showcaseUntil;
         private Vector3 showcaseFocus;
+        private float LuzDaRuaDuranteApagao(float noite, Vector3 observador)
+        {
+            if (inMenu || session?.Online != false || campaignRunner?.ApagaoAtivo != true ||
+                !CostaCampaign.TryPoint("praca", out Vector3 praca))
+                return noite;
+            Vector3 distancia = observador - praca;
+            distancia.y = 0f;
+            return noite * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(44f, 92f, distancia.magnitude));
+        }
+
         private bool FalhaDaCampanhaAtiva => !inMenu && session?.Online == false && campaignRunner?.Failed == true;
 
         private void AbrirFalhaDaCampanha()
@@ -291,11 +301,17 @@ namespace CostaLivre
                         {
                             int saldoAnterior = jobs.Credits;
                             CostaCheckpoint checkpoint = CaptureCheckpoint(node.id);
+                            bool iniciarApagao = options[i].next == CostaCampaignDefinition.Apagao;
+                            if (checkpoint != null && iniciarApagao)
+                                checkpoint.daylight = HarborDaylight.CycleSecondsFromHour(20.7f) -
+                                    HarborDaylight.CycleSecondsFromHour(HarborDaylight.StartHour);
                             if (checkpoint == null)
                                 ShowWorldNotice(L("Stop in a safe place to save the campaign.", "Pare em um lugar seguro para salvar a campanha."));
                             else if (campaign.TryAdvance(jobs.Ledger, jobs.Account, i, node.id, 0, player.transform.position,
                                 car != null, CurrentBag, car?.Speed ?? 0, checkpoint))
                             {
+                                if (iniciarApagao)
+                                    soloDaySeconds = checkpoint.daylight;
                                 progression.Award(225);
                                 CloseOverlay();
                                 if (!options[i].optional)

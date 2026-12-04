@@ -45,6 +45,14 @@ namespace CostaLivre
         private readonly List<Guard> guards = new();
         private AudioClip enemyShot;
         private GameObject scene;
+        private HarborCharacter worldContact;
+        internal bool ApagaoAtivo => nodeId == CostaCampaignDefinition.Apagao && Active &&
+            Current?.id == CostaCampaignDefinition.Apagao;
+        private bool contactSpawnChecked;
+        private static readonly Vector3[] ContactOffsets =
+        {
+            new(1.5f, 0f, .5f), new(-1.5f, 0f, .5f), new(1.5f, 0f, -1.2f), new(-1.55f, 0f, -1.5f)
+        };
         private string nodeId;
         private int decisionCount, stageIndex, kills;
         private float elapsed;
@@ -91,7 +99,7 @@ namespace CostaLivre
                 return false;
             if (!CostaCampaign.TryPoint(no.anchor, out Vector3 ponto))
                 return true;
-            if (no.soloOnly && CostaCampaign.TryPoint(etapa.anchor, out Vector3 pontoDaEtapa))
+            if ((no.soloOnly || no.etapasPorMarco) && CostaCampaign.TryPoint(etapa.anchor, out Vector3 pontoDaEtapa))
                 ponto = pontoDaEtapa;
             // O mesmo raio em que a campanha pode ativar os guardas.
             return (jogador - ponto).sqrMagnitude < 68f * 68f;
@@ -158,7 +166,7 @@ namespace CostaLivre
                 {
                     if (stages[idx].type == CostaCampaign.StageType.EscapePolice)
                         return null;
-                    if (node.soloOnly && CostaCampaign.TryPoint(stages[idx].anchor, out Vector3 stagePoint))
+                    if ((node.soloOnly || node.etapasPorMarco) && CostaCampaign.TryPoint(stages[idx].anchor, out Vector3 stagePoint))
                         anchor = stagePoint;
                 }
                 if (!complete && stages != null && idx >= 0 && idx < stages.Length && stages[idx] != null && stages[idx].type == CostaCampaign.StageType.CombatEliminate)
@@ -224,6 +232,18 @@ namespace CostaLivre
             }
         }
 
+        internal bool ContatoAtivoPerto(Vector3 jogador)
+        {
+            CostaCampaign.Node no = Current;
+            CostaCampaign.Stage[] etapas = no?.stages;
+            if (!Active || no?.id != nodeId || etapas == null || stageIndex < 0 || stageIndex >= etapas.Length)
+                return false;
+            CostaCampaign.Stage etapa = etapas[stageIndex];
+            return etapa?.type == CostaCampaign.StageType.WorldContact &&
+                (etapa.requiresAnyFlag == 0 || ((progress?.Invoke()?.flags ?? 0) & etapa.requiresAnyFlag) != 0) &&
+                CostaCampaign.TryPoint(etapa.anchor, out Vector3 marco) && CostaJobs.Near(jogador, marco, 4.5f);
+        }
+
         internal string Prompt(Vector3 player, string use)
         {
             CostaCampaign.Node node = Current;
@@ -234,12 +254,13 @@ namespace CostaLivre
             if (stages == null || idx < 0 || idx >= stages.Length)
                 return "";
             CostaCampaign.Stage stage = stages[idx];
-            if (node.soloOnly && stage != null && CostaCampaign.TryPoint(stage.anchor, out Vector3 authored))
+            if ((node.soloOnly || node.etapasPorMarco) && stage != null && CostaCampaign.TryPoint(stage.anchor, out Vector3 authored))
                 anchor = authored;
             if (stage == null || !CostaJobs.Near(player, anchor, 4.5f))
                 return "";
             return stage.type switch
             {
+                CostaCampaign.StageType.WorldContact => L($"{use} Talk to {ContatoDaEtapa(stage)}", $"{use} Falar com {ContatoDaEtapa(stage)}"),
                 CostaCampaign.StageType.PortSwitch => L($"{use} Switch character", $"{use} Trocar de personagem"),
                 CostaCampaign.StageType.LootCollect => L($"{use} Collect", $"{use} Recolher"),
                 CostaCampaign.StageType.KeyChoice => L($"{use} Decide", $"{use} Decidir"),
@@ -331,7 +352,7 @@ namespace CostaLivre
                 Fail();
                 return false;
             }
-            if (node.soloOnly && CostaCampaign.TryPoint(stage.anchor, out Vector3 authored))
+            if ((node.soloOnly || node.etapasPorMarco) && CostaCampaign.TryPoint(stage.anchor, out Vector3 authored))
                 anchor = authored;
             bool near = CostaJobs.Near(player, anchor, 4.5f);
             switch (stage.type)
@@ -384,6 +405,19 @@ namespace CostaLivre
                         sawWanted = true;
                     if ((sawWanted || elapsed > 4f) && wanted == 0)
                         CompleteStage();
+                    break;
+                case CostaCampaign.StageType.WorldContact:
+                    if (!driving && (player - anchor).sqrMagnitude < 30f * 30f)
+                        ApresentarContato(stage, anchor, player);
+                    if (near && !driving && use)
+                    {
+                        string resposta = UsaContatoAlternativo(stage)
+                            ? L(stage.alternateEn, stage.alternatePt) : L(stage.responseEn, stage.responsePt);
+                        CompleteStage();
+                        if (!string.IsNullOrEmpty(resposta))
+                            notice?.Invoke(resposta);
+                        return true;
+                    }
                     break;
                 case CostaCampaign.StageType.PortSwitch:
                     if (near && !driving && use)
@@ -683,9 +717,51 @@ namespace CostaLivre
             }
         }
 
+        private bool UsaContatoAlternativo(CostaCampaign.Stage etapa) => etapa.alternateFlag != 0 &&
+            ((progress?.Invoke()?.flags ?? 0) & etapa.alternateFlag) == etapa.alternateFlag;
+        private string ContatoDaEtapa(CostaCampaign.Stage etapa) =>
+            UsaContatoAlternativo(etapa) ? etapa.alternateSpeaker : etapa.speaker;
+
+        private void ApresentarContato(CostaCampaign.Stage etapa, Vector3 marco, Vector3 jogador)
+        {
+            if (!contactSpawnChecked)
+            {
+                contactSpawnChecked = true;
+                foreach (var offset in ContactOffsets)
+                {
+                    Vector3 ponto = marco + offset;
+                    if (!Physics.Raycast(ponto + Vector3.up * .8f, Vector3.down, out RaycastHit piso, 2f,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || piso.normal.y < .66f)
+                        continue;
+                    ponto = piso.point;
+                    if (Physics.CheckCapsule(ponto + Vector3.up * .35f, ponto + Vector3.up * 1.35f, .28f,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                        continue;
+                    scene = new GameObject("Campaign contact");
+                    scene.transform.SetParent(root, false);
+                    string nome = ContatoDaEtapa(etapa);
+                    Color roupa = nome == "Lia" ? new Color(.23f, .51f, .54f) :
+                        nome == "Duda" ? new Color(.62f, .36f, .21f) : new Color(.28f, .35f, .54f);
+                    worldContact = art.Person(nome, scene.transform, ponto, roupa);
+                    worldContact.Animate(HarborCharacter.Motion.Idle);
+                    break;
+                }
+            }
+            if (worldContact?.Root == null)
+                return;
+            Vector3 olhar = jogador - worldContact.Root.position;
+            olhar.y = 0f;
+            if (olhar.sqrMagnitude > .04f)
+                worldContact.Root.rotation = Quaternion.RotateTowards(worldContact.Root.rotation,
+                    Quaternion.LookRotation(olhar), 160f * Time.deltaTime);
+        }
+
         private void ClearScene()
         {
             proximaTentativaDeAparicao = 0f;
+            contactSpawnChecked = false;
+            worldContact?.Release();
+            worldContact = null;
             foreach (Guard guard in guards)
                 if (guard.Character != null)
                     guard.Character.Release();

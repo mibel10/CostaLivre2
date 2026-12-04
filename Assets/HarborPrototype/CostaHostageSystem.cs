@@ -155,8 +155,9 @@ namespace CostaLivre
             }
         }
 
-        internal bool TryHit(Collider collider, int damage, Action<string> onNotice, Action onCrime)
+        internal bool TryHit(Collider collider, int damage, Action<string> onNotice, Action onCrime, out bool kill)
         {
+            kill = false;
             if (collider == null || activeSite < 0)
                 return false;
             for (int n = 0; n < NpcsPerSite; n++)
@@ -173,6 +174,7 @@ namespace CostaLivre
                 siteCalmAt[activeSite] = Time.time + 50f;
                 if (h.Health <= 0)
                 {
+                    kill = true;
                     h.Alive = false;
                     h.ArmedReacting = false;
                     h.RespawnAt = Time.time + 90f;

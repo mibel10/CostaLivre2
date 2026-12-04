@@ -245,10 +245,11 @@ namespace CostaLivre
                 DrawLoadout(width, height + (1 - kitVisibility) * 8, arsenal, touch, gamepad, Mathf.Max(44, statusY + 42), layout.Android);
             }
             GUI.color = color;
-            if ((arsenal.HasFirearm || arsenal.KnifeEquipped) && ((!driving && full) || aiming || arsenal.HitVisible || arsenal.KillVisible))
+            if ((arsenal.HasFirearm || arsenal.KnifeEquipped) &&
+                ((!driving && full) || aiming || arsenal.HitVisible || arsenal.KillVisible || arsenal.BlockVisible))
             {
                 Vector2 aim = safe.ViewportPoint(.5f, .5f);
-                DrawCrosshair(aim.x, aim.y, arsenal.HitVisible, arsenal.KillVisible);
+                DrawCrosshair(aim.x, aim.y, arsenal.HitVisible, arsenal.KillVisible, arsenal.BlockVisible);
             }
 
             if (layout.Android)
@@ -445,13 +446,46 @@ namespace CostaLivre
                 arsenal.Loaded == 0 ? HarborBlockout.Amber : Paper);
         }
 
-        private static void DrawCrosshair(float x, float y, bool hit, bool kill = false)
+        private static void DrawCrosshair(float x, float y, bool hit, bool kill, bool bloqueio)
         {
-            Color color = kill ? Danger : hit ? Color.white : Paper;
-            Box(new Rect(x - 9, y - 1, 5, 2), color);
-            Box(new Rect(x + 4, y - 1, 5, 2), color);
-            Box(new Rect(x - 1, y - 9, 2, 5), color);
-            Box(new Rect(x - 1, y + 4, 2, 5), color);
+            if (!hit && !kill && !bloqueio)
+            {
+                Box(new Rect(x - 9, y - 1, 5, 2), Paper);
+                Box(new Rect(x + 4, y - 1, 5, 2), Paper);
+                Box(new Rect(x - 1, y - 9, 2, 5), Paper);
+                Box(new Rect(x - 1, y + 4, 2, 5), Paper);
+                return;
+            }
+
+            Matrix4x4 anterior = GUI.matrix;
+            if (kill || !bloqueio)
+                GUIUtility.RotateAroundPivot(45f, new Vector2(x, y));
+            if (kill)
+            {
+                Traco(new Rect(x - 7f, y - 7f, 14f, 2f));
+                Traco(new Rect(x - 7f, y + 5f, 14f, 2f));
+                Traco(new Rect(x - 7f, y - 5f, 2f, 10f));
+                Traco(new Rect(x + 5f, y - 5f, 2f, 10f));
+            }
+            else if (bloqueio)
+            {
+                Traco(new Rect(x - 11f, y - 7f, 3f, 14f));
+                Traco(new Rect(x + 8f, y - 7f, 3f, 14f));
+            }
+            else
+            {
+                Traco(new Rect(x - 12f, y - 1f, 7f, 2f));
+                Traco(new Rect(x + 5f, y - 1f, 7f, 2f));
+                Traco(new Rect(x - 1f, y - 12f, 2f, 7f));
+                Traco(new Rect(x - 1f, y + 5f, 2f, 7f));
+            }
+            GUI.matrix = anterior;
+
+            void Traco(Rect rect)
+            {
+                Box(new Rect(rect.x - 1f, rect.y - 1f, rect.width + 2f, rect.height + 2f), Color.black);
+                Box(rect, Color.white);
+            }
         }
 
         internal enum MissionChoice { None, Retry, Back }

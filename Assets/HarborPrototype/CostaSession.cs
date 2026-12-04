@@ -22,6 +22,7 @@ namespace CostaLivre
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
         internal const int Protocol = 31;
+        internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
         internal CostaInvestigacao.Noticia[] NoticiasRecebidas { get; private set; }
@@ -213,6 +214,8 @@ namespace CostaLivre
             public int pressureSequence;
             public int hitMarkerSequence;
             public bool hitMarkerKill;
+            public ResultadoDisparo hitMarkerOutcome;
+            public int blockMarkerSequence;
             public Vector3 pressureSource;
             public CostaFootballMatch.View football;
             public int footballSide, footballInviteFrom, footballInvited;
@@ -288,6 +291,8 @@ namespace CostaLivre
             public Vector3 pressureSource;
             public int hitMarkerSequence;
             public bool hitMarkerKill;
+            public ResultadoDisparo hitMarkerOutcome;
+            public int blockMarkerSequence;
             public CostaFootballMatch.View football;
             public int footballSide, footballInviteFrom, footballInvited;
             public ParkourRaceView parkourRace;
@@ -565,6 +570,9 @@ namespace CostaLivre
         internal int LastHitMarker { get; private set; }
         internal bool HitMarkerKill { get; private set; }
         internal bool HitMarkerPending { get; set; }
+        internal ResultadoDisparo HitMarkerOutcome { get; private set; }
+        private int lastBlockMarker;
+        internal bool BlockMarkerPending { get; set; }
 
         internal int NoticeEvent => noticeEvents.TryDequeue(out int code) ? code : 0;
         internal string CurrentNotice => Time.realtimeSinceStartup < noticeUntil ? Notice : "";
@@ -1041,7 +1049,13 @@ namespace CostaLivre
                 {
                     LastHitMarker = frame.hitMarkerSequence;
                     HitMarkerKill = frame.hitMarkerKill;
+                    HitMarkerOutcome = frame.hitMarkerOutcome;
                     HitMarkerPending = true;
+                }
+                if (frame.blockMarkerSequence != lastBlockMarker)
+                {
+                    lastBlockMarker = frame.blockMarkerSequence;
+                    BlockMarkerPending = frame.blockMarkerSequence != 0;
                 }
 
                 if (frame.hasWorldHour && frame.worldHour >= 0f && frame.worldHour < 24f)
@@ -2494,17 +2508,23 @@ namespace CostaLivre
             if (right == Vector3.zero)
                 right = Vector3.right;
             Vector3 up = Vector3.Cross(direction, right);
-            bool sentSurface = false;
+            int sequenciaAnterior = shooter.Snapshot.hitMarkerSequence;
+            var retorno = (surface: false, bloqueio: false, acerto: false, baixa: false);
             for (int i = 0; i < rules.pellets; i++)
             {
                 Vector2 scatter = HarborArsenal.Scatter(i, rules.pellets, rules.spread, shooter.Pose.aiming);
                 Vector3 ray = (direction + right * scatter.x + up * scatter.y).normalized;
-                DamageAlongRay(shooter, origin, ray, rules.range, rules.damage, now, melee, ref sentSurface);
+                DamageAlongRay(shooter, origin, ray, rules.range, rules.damage, now, melee, ref retorno);
             }
+            if (shooter.Snapshot.hitMarkerSequence != sequenciaAnterior)
+                shooter.Snapshot.hitMarkerOutcome = retorno.baixa ? ResultadoDisparo.Baixa :
+                    retorno.acerto ? ResultadoDisparo.Acerto : ResultadoDisparo.Bloqueio;
+            else if (retorno.bloqueio)
+                shooter.Snapshot.blockMarkerSequence++;
         }
 
         private void DamageAlongRay(Peer shooter, Vector3 origin, Vector3 direction, float range, int damage, float now,
-            bool melee, ref bool sentSurface)
+            bool melee, ref (bool surface, bool bloqueio, bool acerto, bool baixa) retorno)
         {
             float closest = Physics.Raycast(origin, direction, out RaycastHit cover, range,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? cover.distance : range;
@@ -2536,6 +2556,7 @@ namespace CostaLivre
 
             if (victim == null)
             {
+                bool acertouVeiculo = false;
                 if (cover.collider != null && sceneVehicles != null)
                 {
                     for (int v = 0; v < sceneVehicles.Length; v++)
@@ -2544,6 +2565,7 @@ namespace CostaLivre
                             continue;
                         if (sceneVehicles[v].TryHitLocalized(cover.point, damage, null, out _))
                         {
+                            acertouVeiculo = true;
                             hostCars[v].tireMask = sceneVehicles[v].TireMask;
                             hostCars[v].glassMask = sceneVehicles[v].GlassMask;
                             hostCars[v].fuelBurning = sceneVehicles[v].FuelBurning;
@@ -2552,27 +2574,32 @@ namespace CostaLivre
                         break;
                     }
                 }
+                bool rompeu = false;
                 if (scenery != null && cover.collider != null)
                 {
                     int force = scenery.Resolve(cover.collider) == CostaWorldDamage.Surface.Glass ? int.MaxValue : damage;
-                    bool broken = scenery.Hit(cover.collider, force);
-                    if (!sentSurface || broken)
+                    rompeu = scenery.Hit(cover.collider, force);
+                    if (!retorno.surface || rompeu)
                     {
-                        BroadcastImpact(cover, broken);
-                        sentSurface = true;
+                        BroadcastImpact(cover, rompeu);
+                        retorno.surface = true;
                     }
                 }
+                retorno.bloqueio |= cover.collider != null && !rompeu && !acertouVeiculo;
                 return;
             }
             if (SquadMates(shooter, victim))
                 return;
             int absorbed = Mathf.Min(victim.Pose.armor, (damage + 1) / 2);
             victim.Pose.armor -= absorbed;
-            victim.Pose.health -= damage - absorbed;
+            int danoEfetivo = damage - absorbed;
+            victim.Pose.health -= danoEfetivo;
             if (!shooter.Pose.police)
                 RaiseHeat(shooter, now, true);
             shooter.Snapshot.hitMarkerSequence++;
-            shooter.Snapshot.hitMarkerKill = victim.Pose.health <= damage - absorbed;
+            shooter.Snapshot.hitMarkerKill = victim.Pose.health <= danoEfetivo;
+            retorno.acerto |= danoEfetivo > 0;
+            retorno.baixa |= victim.Pose.health <= 0;
             var feedback = victim.Snapshot;
             feedback.harmAmount = Mathf.Min(120, damage - absorbed / 2 +
                 (now - victim.LastHarm < .08f ? feedback.harmAmount : 0));
@@ -3214,6 +3241,9 @@ namespace CostaLivre
             world.cityEvent = null;
             surfaceEvents.Clear();
             lastHarm = lastPressure = 0;
+            HitMarkerOutcome = ResultadoDisparo.Legado;
+            LastHitMarker = lastBlockMarker = 0;
+            HitMarkerPending = BlockMarkerPending = HitMarkerKill = false;
             Harm = default;
             Pressure = null;
             Players = Array.Empty<Avatar>();

@@ -95,6 +95,7 @@ namespace CostaLivre
         private float flashUntil;
         private float hitUntil;
         private float killUntil;
+        private float blockUntil;
         private float knifeSwingUntil;
         private CostaRecuoVisual recuoVisual;
         private bool recuoParaEsquerda;
@@ -175,6 +176,7 @@ namespace CostaLivre
         }
         internal bool HitVisible => Time.time < hitUntil;
         internal bool KillVisible => Time.time < killUntil;
+        internal bool BlockVisible => Time.unscaledTime < blockUntil;
 
         internal HarborArsenal(HarborBlockout harbor, Transform playerModel, Shader shader, CostaJobs economy)
         {
@@ -243,7 +245,7 @@ namespace CostaLivre
             SuprirCarregadores();
             CancelarRecarga();
             nextShot = 0;
-            hitUntil = 0;
+            hitUntil = killUntil = blockUntil = 0f;
             knifeSwingUntil = 0;
             recuoVisual = default;
             HideEffects();
@@ -455,10 +457,13 @@ namespace CostaLivre
 
         internal void ShowHit(bool kill = false)
         {
+            blockUntil = 0f;
             hitUntil = Time.time + 0.16f;
             if (kill)
                 killUntil = Time.time + 0.28f;
         }
+
+        internal void ShowBlock() => blockUntil = Time.unscaledTime + .22f;
 
         internal void HideEffects()
         {

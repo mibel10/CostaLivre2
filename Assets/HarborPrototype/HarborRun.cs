@@ -1343,8 +1343,11 @@ namespace CostaLivre
             if (session.HitMarkerPending)
             {
                 session.HitMarkerPending = false;
-                RegisterCombatHit(session.HitMarkerKill);
+                RegisterCombatHit(session.HitMarkerKill, session.HitMarkerOutcome);
             }
+            else if (session.BlockMarkerPending)
+                arsenal.ShowBlock();
+            session.BlockMarkerPending = false;
             if (session.Pressure.HasValue && harm.Amount == 0)
             {
                 effects.CombatFeedback(session.Pressure.Value, 0);
@@ -3962,8 +3965,12 @@ namespace CostaLivre
 
         private void ResolveSoloHit(RaycastHit hit, int damage, bool primary)
         {
-            if (territories != null && territories.TryDamageCollider(hit.collider, damage, player.transform.position, ShowWorldNotice))
+            if (territories != null && territories.TryDamageCollider(hit.collider, damage, player.transform.position,
+                ShowWorldNotice, out bool territorialKill))
+            {
+                arsenal.ShowHit(territorialKill);
                 return;
+            }
             if (HitGuard(hit.collider, damage))
                 return;
             CostaNpcReactions npc = hit.collider != null ? hit.collider.GetComponentInParent<CostaNpcReactions>() : null;
@@ -4002,11 +4009,16 @@ namespace CostaLivre
             if (primary || broken)
                 effects.SurfaceHit(surface, hit.point, hit.normal, broken,
                     followCamera.transform.position);
+            if (primary && !broken && hit.collider != null && !hit.collider.isTrigger && !session.Online)
+                arsenal.ShowBlock();
         }
 
-        private void RegisterCombatHit(bool kill)
+        private void RegisterCombatHit(bool kill, CostaSession.ResultadoDisparo visual = CostaSession.ResultadoDisparo.Legado)
         {
-            arsenal.ShowHit(kill);
+            if (visual == CostaSession.ResultadoDisparo.Bloqueio)
+                arsenal.ShowBlock();
+            else
+                arsenal.ShowHit(visual == CostaSession.ResultadoDisparo.Legado ? kill : visual == CostaSession.ResultadoDisparo.Baixa);
             if (kill)
             {
                 achievements.OnKill();
@@ -4027,14 +4039,15 @@ namespace CostaLivre
                 RegisterCombatHit(campaignKill);
                 return true;
             }
-            if (policeSystem != null && policeSystem.TryHit(hit, damage))
+            if (policeSystem != null && policeSystem.TryHit(hit, damage, out bool policeKill))
             {
-                arsenal.ShowHit();
+                arsenal.ShowHit(policeKill);
                 return true;
             }
-            if (hostages != null && hostages.TryHit(hit, damage, ShowWorldNotice, () => StartPursuit(0.25f, combat: true)))
+            if (hostages != null && hostages.TryHit(hit, damage, ShowWorldNotice, () => StartPursuit(0.25f, combat: true),
+                out bool hostageKill))
             {
-                arsenal.ShowHit();
+                arsenal.ShowHit(hostageKill);
                 return true;
             }
             return false;

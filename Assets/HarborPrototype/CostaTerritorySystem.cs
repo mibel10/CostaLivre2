@@ -459,8 +459,9 @@ namespace CostaLivre
             }
         }
 
-        internal bool TryDamageCollider(Collider hit, int damage, Vector3 playerPos, Action<string> onNotice)
+        internal bool TryDamageCollider(Collider hit, int damage, Vector3 playerPos, Action<string> onNotice, out bool kill)
         {
+            kill = false;
             if (hit == null) return false;
             for (int i = 0; i < pool.Length; i++)
             {
@@ -471,6 +472,7 @@ namespace CostaLivre
                     (m.Body.Root.position - playerPos).normalized * 5f);
                 if (m.Health <= 0)
                 {
+                    kill = true;
                     int zone = m.Territory;
                     Deactivate(m);
                     if (warZone < 0 && zone >= 0 && zones[zone].Owner != PlayerFaction)

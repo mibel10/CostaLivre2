@@ -295,8 +295,9 @@ namespace CostaLivre
             }
         }
 
-        internal bool TryHit(Collider hit, int damage)
+        internal bool TryHit(Collider hit, int damage, out bool kill)
         {
+            kill = false;
             for (int i = 0; i < officers.Length; i++)
             {
                 Officer o = officers[i];
@@ -305,7 +306,8 @@ namespace CostaLivre
                 o.Health -= damage;
                 Vector3 hitPos = hit.bounds.center;
                 o.Character.Root.GetComponent<CostaNpcReactions>()?.TakeHit(damage, hitPos, Vector3.up, Vector3.back * 4f);
-                if (o.Health <= 0)
+                kill = o.Health <= 0;
+                if (kill)
                     o.Agent.gameObject.SetActive(false);
                 return true;
             }

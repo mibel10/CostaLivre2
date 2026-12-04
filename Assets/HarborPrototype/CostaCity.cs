@@ -870,8 +870,8 @@ namespace CostaLivre
                 facadeColor, true, "Concrete", new Vector2(width / 2.8f, height / 2.1f));
 
             float frontZ = center.z - depth * 0.5f;
-            Vector3 capCenter = new(center.x, height + .14f, center.z);
-            Vector3 capSize = new(width + .32f, .28f, depth + .32f);
+            Vector3 capCenter = new(center.x, height + (walkableRoof ? .14f : .10f), center.z);
+            Vector3 capSize = new(width + .32f, walkableRoof ? .28f : .36f, depth + .32f);
             Color capColor = district == 1 ? new Color(.24f, .34f, .40f) : Pavement;
             if (walkableRoof)
                 art.Box("Walkable roof cap", capCenter, capSize, capColor, solid: true, bake: false);
@@ -1033,7 +1033,7 @@ namespace CostaLivre
                 new Vector3(3.15f, 2.95f, 2.85f), leaf);
             GameObject offset = art.Part(tree, PrimitiveType.Sphere, "Tree crown", new Vector3(.72f, 3.25f, .22f),
                 new Vector3(2.55f, 2.15f, 2.25f), highlight);
-            art.TreeDetail(tree, crown.GetComponent<Renderer>(), offset.GetComponent<Renderer>(), Color.Lerp(leaf, highlight, .18f));
+            art.TreeDetail(tree, crown.GetComponent<Renderer>(), offset.GetComponent<Renderer>());
         }
 
         private void Palm(Vector3 point)

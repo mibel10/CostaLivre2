@@ -14,15 +14,16 @@ namespace CostaLivre
         private static readonly int FogLightCount = Shader.PropertyToID("_CostaFogLightCount");
         private static readonly int FogLights = Shader.PropertyToID("_CostaFogLights");
         private static readonly int FogLightColor = Shader.PropertyToID("_CostaFogLightColor");
-        private const float ScanRangeSquared = 66f * 66f;
+        private const float ScanRange = 66f;
+        private const float ScanRangeSquared = ScanRange * ScanRange;
         private static readonly int Emission = Shader.PropertyToID("_EmissionColor");
         private static readonly Color Warm = new(1f, 0.72f, 0.36f);
 
         private readonly Transform root;
         private readonly List<Vector3> lamps = new();
         private readonly Light[] lights = new Light[MaxLights];
-        private readonly Vector3[] nearest = new Vector3[MaxLights];
-        private readonly float[] distances = new float[MaxLights];
+        private readonly Vector3[] nearest = new Vector3[MaxLights + 1];
+        private readonly float[] distances = new float[MaxLights + 1];
         private readonly Vector4[] fogLights = new Vector4[ScatteringLights];
         private int activeLights;
         private int previousBudget;
@@ -51,8 +52,6 @@ namespace CostaLivre
             {
                 brightness = level;
                 Diffuser.SetColor(Emission, Warm * (2.65f * level / 32f));
-                for (int i = 0; i < activeLights; i++)
-                    lights[i].intensity = Intensity * level / 32f;
                 nextScan = 0;
             }
 
@@ -69,12 +68,15 @@ namespace CostaLivre
                 return;
             previousBudget = budget;
             nextScan = now + 0.23;
-            int count = SelectNearest(view, budget);
+            int candidatos = SelectNearest(view, budget + 1);
+            int count = Mathf.Min(budget, candidatos);
+            float limite = candidatos > count ? Mathf.Sqrt(distances[count]) : ScanRange;
+            float intensidade = Intensity * level / 32f;
             for (int i = 0; i < count; i++)
             {
                 Light light = lights[i] ??= CreateLight();
                 light.transform.position = nearest[i];
-                light.intensity = Intensity * level / 32f;
+                light.intensity = intensidade * AtenuacaoDaTroca(Mathf.Sqrt(distances[i]), limite);
                 if (!light.enabled)
                     light.enabled = true;
             }
@@ -91,6 +93,9 @@ namespace CostaLivre
             }
             Shader.SetGlobalFloat(FogLightCount, fogCount);
         }
+
+        internal static float AtenuacaoDaTroca(float distancia, float limite) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.Min((ScanRange - distancia) / 9f, (limite - distancia) / 4f));
 
         private int SelectNearest(Vector3 view, int budget)
         {

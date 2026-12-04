@@ -161,27 +161,32 @@ namespace CostaLivre
             }
         }
 
-        internal void TreeDetail(Transform tree, Renderer first, Renderer second, Color tint)
+        internal void TreeDetail(Transform tree, Renderer first, Renderer second)
         {
             if (distantCanopy == null)
             {
-                const int sides = 7;
-                var vertices = new Vector3[sides * 2 + 2];
-                vertices[0] = new Vector3(0, -.56f, 0);
-                vertices[^1] = new Vector3(.08f, .61f, 0);
-                var indices = new int[sides * 12];
+                const int sides = 12;
+                var vertices = new Vector3[sides * 3 + 2];
+                vertices[0] = Vector3.down * .5f;
+                vertices[^1] = Vector3.up * .5f;
+                var indices = new int[sides * 18];
                 for (int j = 0; j < sides; j++)
                 {
                     float angle = 2 * Mathf.PI * j / sides;
-                    vertices[1 + j] = new Vector3(Mathf.Sin(angle) * .50f, -.17f, Mathf.Cos(angle) * .50f);
-                    vertices[1 + sides + j] = new Vector3(Mathf.Sin(angle + .23f) * .44f + .035f, .22f,
-                        Mathf.Cos(angle + .23f) * .44f);
+                    Vector3 equador = new(Mathf.Sin(angle) * .5f, 0f, Mathf.Cos(angle) * .5f);
+                    const float diagonal = .70710678f;
+                    vertices[1 + j] = equador * diagonal + Vector3.down * (.5f * diagonal);
+                    vertices[1 + sides + j] = equador;
+                    vertices[1 + sides * 2 + j] = equador * diagonal + Vector3.up * (.5f * diagonal);
                     int a = 1 + j, b = 1 + (j + 1) % sides, c = a + sides, d = b + sides;
-                    int at = j * 12;
+                    int e = c + sides, f = d + sides;
+                    int at = j * 18;
                     indices[at] = 0; indices[at + 1] = b; indices[at + 2] = a;
                     indices[at + 3] = a; indices[at + 4] = b; indices[at + 5] = c;
                     indices[at + 6] = c; indices[at + 7] = b; indices[at + 8] = d;
-                    indices[at + 9] = c; indices[at + 10] = d; indices[at + 11] = vertices.Length - 1;
+                    indices[at + 9] = c; indices[at + 10] = d; indices[at + 11] = e;
+                    indices[at + 12] = e; indices[at + 13] = d; indices[at + 14] = f;
+                    indices[at + 15] = e; indices[at + 16] = f; indices[at + 17] = vertices.Length - 1;
                 }
                 distantCanopy = new Mesh { name = "Shared tree canopy LOD", vertices = vertices, triangles = indices };
                 distantCanopy.RecalculateNormals();
@@ -189,19 +194,21 @@ namespace CostaLivre
                 distantCanopy.UploadMeshData(true);
                 models.Add(distantCanopy);
             }
-            Bounds copa = first.bounds;
-            copa.Encapsulate(second.bounds);
-            var proxy = new GameObject("Tree canopy LOD");
-            proxy.transform.SetParent(tree, false);
-            Bounds modelo = distantCanopy.bounds;
-            Vector3 size = tree.InverseTransformVector(copa.size);
-            Vector3 scale = new(size.x / modelo.size.x, size.y / modelo.size.y, size.z / modelo.size.z);
-            proxy.transform.localPosition = tree.InverseTransformPoint(copa.center) - Vector3.Scale(modelo.center, scale);
-            proxy.transform.localScale = scale;
-            proxy.AddComponent<MeshFilter>().sharedMesh = distantCanopy;
-            Renderer simple = proxy.AddComponent<MeshRenderer>();
-            simple.sharedMaterial = SolidMaterial(tint, Finish.Standard);
-            ConfigurarLodArvore(tree, new[] { first, second }, simple);
+            ConfigurarLodArvore(tree, new[] { first, second }, new[] { CopaSimples(first), CopaSimples(second) });
+
+            Renderer CopaSimples(Renderer original)
+            {
+                var proxy = new GameObject("Copa distante");
+                proxy.transform.SetParent(tree, false);
+                proxy.transform.localPosition = original.transform.localPosition;
+                proxy.transform.localScale = original.transform.localScale;
+                proxy.AddComponent<MeshFilter>().sharedMesh = distantCanopy;
+                var renderer = proxy.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = original.sharedMaterial;
+                renderer.shadowCastingMode = original.shadowCastingMode;
+                renderer.receiveShadows = original.receiveShadows;
+                return renderer;
+            }
         }
 
         internal void PalmDetail(Transform tree, Renderer[] fronds, Vector3 center)
@@ -235,10 +242,10 @@ namespace CostaLivre
             proxy.AddComponent<MeshFilter>().sharedMesh = distantPalm;
             Renderer simple = proxy.AddComponent<MeshRenderer>();
             simple.sharedMaterials = new[] { fronds[0].sharedMaterial, fronds[1].sharedMaterial };
-            ConfigurarLodArvore(tree, fronds, simple);
+            ConfigurarLodArvore(tree, fronds, new[] { simple });
         }
 
-        private static void ConfigurarLodArvore(Transform tree, Renderer[] close, Renderer simple)
+        private static void ConfigurarLodArvore(Transform tree, Renderer[] close, Renderer[] simple)
         {
             bool mobile = Application.isMobilePlatform;
             bool android = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
@@ -246,8 +253,8 @@ namespace CostaLivre
             group.fadeMode = android ? LODFadeMode.None : LODFadeMode.CrossFade;
             group.animateCrossFading = false;
             group.SetLODs(new[] {
-                new LOD(android ? .115f : mobile ? .071f : .055f, close) { fadeTransitionWidth = mobile ? .018f : .029f },
-                new LOD(mobile ? .010f : .008f, new[] { simple }) { fadeTransitionWidth = .17f }
+                new LOD(android ? .115f : mobile ? .071f : .055f, close) { fadeTransitionWidth = mobile ? .08f : .14f },
+                new LOD(mobile ? .010f : .008f, simple) { fadeTransitionWidth = .17f }
             });
             group.RecalculateBounds();
         }

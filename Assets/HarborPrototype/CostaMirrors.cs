@@ -69,6 +69,8 @@ namespace CostaLivre
         {
             bool mobile = Application.isMobilePlatform;
             int requested = mobile && quality == 0 ? 0 : MirrorResolution(preset, quality);
+            if (CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android)
+                requested = Mathf.Min(requested, 256);
             if (requested != resolution)
             {
                 foreach (Slot slot in slots)

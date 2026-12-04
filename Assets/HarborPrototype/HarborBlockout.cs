@@ -237,11 +237,12 @@ namespace CostaLivre
         private static void ConfigurarLodArvore(Transform tree, Renderer[] close, Renderer simple)
         {
             bool mobile = Application.isMobilePlatform;
+            bool android = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
             var group = tree.gameObject.AddComponent<LODGroup>();
-            group.fadeMode = LODFadeMode.CrossFade;
+            group.fadeMode = android ? LODFadeMode.None : LODFadeMode.CrossFade;
             group.animateCrossFading = false;
             group.SetLODs(new[] {
-                new LOD(mobile ? .071f : .055f, close) { fadeTransitionWidth = mobile ? .018f : .029f },
+                new LOD(android ? .115f : mobile ? .071f : .055f, close) { fadeTransitionWidth = mobile ? .018f : .029f },
                 new LOD(mobile ? .010f : .008f, new[] { simple }) { fadeTransitionWidth = .17f }
             });
             group.RecalculateBounds();
@@ -789,6 +790,9 @@ namespace CostaLivre
 
         internal void Wear(int design, Vector3 position, Vector2 size, Quaternion rotation)
         {
+            // Mantém a sinalização pintada e as marcas maiores. Evita a camada repetida de desgaste fino.
+            if (CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android && design == 0)
+                return;
             if (wearMaterial == null)
             {
                 Material decal = Resources.Load<Material>("Harbor/WearDecal");
@@ -1002,9 +1006,10 @@ namespace CostaLivre
 
         private void ApplyAsphalt(Color tint, Material material)
         {
-            material.color = Color.Lerp(tint, tint * new Color(.54f, .60f, .66f, 1), wetness);
-            material.SetFloat("_Smoothness", Mathf.Lerp(.28f, .86f, wetness));
-            material.SetFloat("_BumpScale", Mathf.Lerp(detailedSurfaces ? 0.82f : 0.65f, 0.36f, wetness));
+            bool android = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
+            material.color = Color.Lerp(tint, tint * (android ? new Color(.72f, .75f, .77f, 1) : new Color(.54f, .60f, .66f, 1)), wetness);
+            material.SetFloat("_Smoothness", Mathf.Lerp(.28f, android ? .55f : .86f, wetness));
+            material.SetFloat("_BumpScale", Mathf.Lerp(detailedSurfaces ? 0.82f : android ? .46f : .65f, 0.36f, wetness));
         }
 
         internal void SetUltraVisuals(bool enabled, bool fullTextures)
@@ -1015,7 +1020,7 @@ namespace CostaLivre
                 ApplyWater();
             }
 
-            bool detail = enabled && fullTextures;
+            bool detail = enabled && fullTextures && CostaHudLayout.Atual != CostaHudLayout.Plataforma.Android;
             if (detailedSurfaces == detail)
                 return;
             detailedSurfaces = detail;

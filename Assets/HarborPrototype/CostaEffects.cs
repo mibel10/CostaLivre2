@@ -86,6 +86,24 @@ namespace CostaLivre
 
         internal CostaSpatialAudio WorldAudio => spatialAudio;
 
+        internal bool AlertaSonoroAtivo
+        {
+            get
+            {
+                foreach (AudioSource fonte in feedback)
+                    if (fonte.isPlaying && fonte.priority <= 75)
+                        return true;
+                return false;
+            }
+        }
+
+        private int varianteDaAgua;
+        internal void OuvirAguaNoCais(Vector3 ponto, float ganho)
+        {
+            AudioClip respingo = footsteps.Pick(CostaAcousticScene.Floor.Water, ref varianteDaAgua);
+            spatialAudio.Play(respingo, ponto, ganho, 2.4f, 20f, 164, .84f, CostaAudioMix.Canal.Ambiente);
+        }
+
         internal void UpdateWorldAudio(bool inWorld) => spatialAudio.Update(inWorld);
 
         internal void WarmSteps(int surface) => footsteps.Warm(surface);

@@ -301,7 +301,10 @@ namespace CostaLivre
                 };
                 caixaDoFrete.position = Vector3.Lerp(de, para, t);
                 if (animacaoFrete == 0)
+                {
+                    effects.PlayAt(CostaEffects.Cue.MetalHit, ganchoDoFrete.position, .24f);
                     etapaFrete++;
+                }
             }
             return false;
         }

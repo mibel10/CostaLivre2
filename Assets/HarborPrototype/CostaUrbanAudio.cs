@@ -31,6 +31,7 @@ namespace CostaLivre
         private readonly AudioLowPassFilter filtroDaChuva;
         private readonly AudioLowPassFilter[] ambientFilters;
         private readonly CostaSpatialAudio.Voice siren;
+        private readonly CostaSpatialAudio.Voice conversa;
         private readonly Motor[] motors;
         private readonly CostaVehicle[] selected;
         private ResourceRequest[] pending;
@@ -43,11 +44,17 @@ namespace CostaLivre
         private float sirenGain;
         private Vector3 incident;
         private float presence;
+        private float falaDaRua, ganhoDaConversa, mixDePrioridade = 1f;
+        private Vector3 pontoDaConversa;
+        private Vector3 bairros;
+        private float proximaAgua;
+        private readonly CostaEffects effects;
 
-        internal CostaUrbanAudio(Transform parent, CostaSpatialAudio space, CostaVehicle[] traffic,
+        internal CostaUrbanAudio(Transform parent, CostaEffects effects, CostaVehicle[] traffic,
             CostaVehicle[] parked, CostaVenueLife venues)
         {
-            this.space = space;
+            this.effects = effects;
+            space = effects.WorldAudio;
             this.traffic = traffic;
             this.parked = parked;
             this.venues = venues;
@@ -59,7 +66,8 @@ namespace CostaLivre
             filtroDaChuva = AddAmbientFilter(chuvaNaRua);
             ambientFilters = new[] { AddAmbientFilter(wind), AddAmbientFilter(streets) };
             siren = space.LoopVoice("Street siren");
-            motors = new Motor[Application.isMobilePlatform ? 2 : 3];
+            conversa = space.LoopVoice("Conversa de rua");
+            motors = new Motor[Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? 2 : 3];
             selected = new CostaVehicle[motors.Length];
             for (int i = 0; i < motors.Length; i++)
                 motors[i] = new Motor { Voice = space.LoopVoice("Passing motor " + (i + 1)) };
@@ -110,7 +118,7 @@ namespace CostaLivre
         }
 
         internal void Update(Vector3 player, float activity, float night, float rain, float abrigoDaChuva, int heat,
-            CostaVehicle localCar, Vector3? officer, float combatBlend)
+            CostaVehicle localCar, Vector3? officer, float combatBlend, bool prioridade, bool palcoOcupado)
         {
             if (pending != null)
             {
@@ -128,16 +136,20 @@ namespace CostaLivre
             float dt = Mathf.Min(.1f, Time.unscaledDeltaTime);
             float blend = 1 - Mathf.Exp(-6 * dt);
             presence = Mathf.Lerp(presence, activity, blend);
+            mixDePrioridade = Mathf.Lerp(mixDePrioridade, prioridade ? .40f : 1f,
+                1 - Mathf.Exp(-(prioridade ? 13f : 3.2f) * dt));
+            bairros = Vector3.Lerp(bairros, ZonasDaRua(player), 1 - Mathf.Exp(-3.4f * dt));
             float enclosure = space.Enclosure;
             bool cabine = localCar != null && !localCar.IsBike;
             AtualizarFiltroDaRua(Mathf.Max(enclosure * .87f, cabine ? .68f : 0f), blend);
             float density = CityDensity(player);
             float dayTraffic = Mathf.Lerp(1, .34f, night);
-            float coast = Mathf.Clamp01(Mathf.InverseLerp(27, -40, player.z));
             float gust = .91f + .09f * Mathf.Sin(now * .57f);
-            float bedPresence = presence * Mathf.Lerp(1f, .64f, combatBlend);
-            MixBed(wind, bedPresence * (0.15f + .11f * coast + .13f * rain) * (1 - enclosure * .86f) * gust, blend);
-            MixBed(streets, bedPresence * density * dayTraffic * (.25f - .07f * rain) * (1 - enclosure * .81f), blend);
+            float bedPresence = presence * mixDePrioridade * Mathf.Lerp(1f, .64f, combatBlend);
+            float vento = .13f + .15f * bairros.x - .07f * bairros.y + .19f * bairros.z + .13f * rain;
+            float rua = (.23f - .07f * rain) * density * (1f + .47f * bairros.y - .59f * bairros.z);
+            MixBed(wind, bedPresence * vento * (1 - enclosure * .86f) * gust, blend);
+            MixBed(streets, bedPresence * rua * dayTraffic * (1 - enclosure * .81f), blend);
             AtualizarChuva(rain, abrigoDaChuva, cabine, bedPresence, blend);
 
             if (now >= motorsAt)
@@ -149,21 +161,99 @@ namespace CostaLivre
                 UpdateMotor(motor, localCar, blend);
 
             UpdateSiren(player, density, heat, officer, blend, now);
-            if (activity > .6f && now >= conversationAt)
+            AtualizarConversa(player, activity > .65f && !prioridade && !palcoOcupado && heat < 3, night, now, blend);
+            if (activity > .55f && !prioridade && bairros.x > .25f && now >= proximaAgua)
             {
-                Transform speaker = venues.NearestSpeaker(space.Listener);
-                conversationAt = now + (speaker == null ? 2.4f : Between(7.3f, 15.8f));
-                if (speaker != null)
+                proximaAgua = now + Between(3.3f, 7.2f);
+                if (PontoDaAgua(player, out Vector3 agua))
+                    effects.OuvirAguaNoCais(agua, .13f * bairros.x);
+            }
+        }
+
+        internal static Vector3 ZonasDaRua(Vector3 ponto)
+        {
+            float cais = Mathf.Max(PesoDaZona(ponto, new(-4f, 0f, 1f), 22f, 47f),
+                PesoDaZona(ponto, CostaCity.LetreiroDeCalado, 16f, 41f));
+            float praca = Mathf.Max(PesoDaZona(ponto, CostaBanda.Locais[1], 10f, 29f),
+                Mathf.Max(PesoDaZona(ponto, HarborRun.PracaDoDesafio, 12f, 31f),
+                    PesoDaZona(ponto, CostaInteriorPlan.Cafe, 9f, 23f)));
+            float mirante = PesoDaZona(ponto, (CostaCity.ParkGate + CostaCity.ParkWheel) * .5f, 14f, 37f);
+            return new Vector3(cais, praca, mirante) / Mathf.Max(1f, cais + praca + mirante);
+        }
+
+        private static float PesoDaZona(Vector3 ponto, Vector3 centro, float perto, float longe)
+        {
+            Vector2 distancia = new(ponto.x - centro.x, ponto.z - centro.z);
+            return Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(perto, longe, distancia.magnitude)) *
+                (1f - Mathf.InverseLerp(4f, 15f, Mathf.Abs(ponto.y)));
+        }
+
+        private static bool PontoDaAgua(Vector3 jogador, out Vector3 ponto)
+        {
+            if (jogador.z < 35f)
+                ponto = new Vector3(25.45f, -.49f, Mathf.Clamp(jogador.z, -19f, 20f));
+            else
+                ponto = new Vector3(50.70f, -.49f, Mathf.Clamp(jogador.z, 268f, 298f));
+            return (ponto - jogador).sqrMagnitude <= 16f * 16f;
+        }
+
+        private void AtualizarConversa(Vector3 jogador, bool ativa, float noite, float agora, float blend)
+        {
+            if (conversa.Playing)
+            {
+                ativa &= (pontoDaConversa - jogador).sqrMagnitude < 23f * 23f;
+                falaDaRua = Mathf.Lerp(falaDaRua, ativa ? ganhoDaConversa * mixDePrioridade : 0f, blend);
+                if (!ativa && falaDaRua < .004f)
                 {
-                    int clip = random.Next(3);
-                    if (clip == lastConversation)
-                        clip = (clip + 1) % 3;
-                    lastConversation = clip;
-                    space.Play(clips[5 + clip], speaker.position + Vector3.up * 1.56f,
-                        .30f * Mathf.Lerp(1, .66f, night), 2.3f, 22f, 133, Between(.96f, 1.04f),
-                        CostaAudioMix.Canal.Ambiente);
+                    conversa.Stop();
+                    return;
+                }
+                conversa.Move(pontoDaConversa, falaDaRua, tomDaConversa);
+                conversa.Update(space, blend, .21f);
+                return;
+            }
+            if (!ativa || agora < conversationAt)
+                return;
+
+            Transform pessoa = PessoaNaRua(jogador);
+            conversationAt = agora + (pessoa == null ? 2.4f : Mathf.Lerp(Between(10f, 16f), Between(6.7f, 10.3f), bairros.y));
+            if (pessoa == null)
+                return;
+            int clip = random.Next(3);
+            if (clip == lastConversation)
+                clip = (clip + 1) % 3;
+            lastConversation = clip;
+            AudioClip audio = clips[5 + clip];
+            if (audio == null || audio.loadState != AudioDataLoadState.Loaded)
+                return;
+            pontoDaConversa = pessoa.position + Vector3.up * 1.56f;
+            ganhoDaConversa = Mathf.Lerp(.17f, .30f, bairros.y) * Mathf.Lerp(1f, .64f, noite);
+            falaDaRua = 0f;
+            tomDaConversa = Between(.96f, 1.04f);
+            conversa.Play(audio, pontoDaConversa, 0f, 2.3f, 22f, 147, tomDaConversa, false, space,
+                CostaAudioMix.Canal.Ambiente);
+        }
+
+        private float tomDaConversa;
+
+        private Transform PessoaNaRua(Vector3 jogador)
+        {
+            if (bairros.y < .35f)
+                return venues.NearestSpeaker(jogador);
+            Transform maisPerto = null;
+            float melhor = 16f * 16f;
+            foreach (CostaNpcReactions pessoa in CostaNpcReactions.Active)
+            {
+                if (pessoa == null || !pessoa.Alive || !pessoa.gameObject.activeInHierarchy)
+                    continue;
+                float distancia = (pessoa.transform.position - jogador).sqrMagnitude;
+                if (distancia > 2.5f * 2.5f && distancia < melhor)
+                {
+                    maisPerto = pessoa.transform;
+                    melhor = distancia;
                 }
             }
+            return maisPerto ?? venues.NearestSpeaker(jogador);
         }
 
         private static float CityDensity(Vector3 player)
@@ -238,7 +328,8 @@ namespace CostaLivre
         private void UpdateMotor(Motor motor, CostaVehicle localCar, float blend)
         {
             bool keep = motor.Vehicle != null && motor.Vehicle == motor.Desired && motor.Vehicle != localCar;
-            motor.Gain = Mathf.Lerp(motor.Gain, keep ? presence * .22f : 0, blend);
+            motor.Gain = Mathf.Lerp(motor.Gain, keep ? presence * mixDePrioridade *
+                (.20f + .04f * bairros.y - .08f * bairros.z) : 0, blend);
             if (!keep && motor.Gain < .004f)
             {
                 motor.Voice.Stop();
@@ -288,7 +379,7 @@ namespace CostaLivre
             }
             Vector3 point = heat > 0 ? officer ?? OnRoad(player, player.z > CostaCity.HighwayStart ? 46 : 35) : incident;
             if (!siren.Playing)
-                siren.Play(clips[4], point, sirenGain, 9, 145, 109, 1, true, space,
+                siren.Play(clips[4], point, sirenGain, 9, 145, 96, 1, true, space,
                     CostaAudioMix.Canal.Ambiente);
             siren.Move(point, sirenGain, 1);
             siren.Update(space, blend, .16f);
@@ -315,6 +406,29 @@ namespace CostaLivre
                 source.Play();
             else if (source.volume <= .002f && level <= .002f && source.isPlaying)
                 source.Stop();
+        }
+
+        internal void Silenciar(bool imediato = false)
+        {
+            float blend = imediato ? 1f : 1f - Mathf.Exp(-12f * Mathf.Min(.10f, Time.unscaledDeltaTime));
+            presence = Mathf.Lerp(presence, 0f, blend);
+            MixBed(wind, 0f, blend);
+            MixBed(streets, 0f, blend);
+            MixBed(chuvaNaRua, 0f, blend);
+            AtualizarConversa(Vector3.zero, false, 0f, Time.unscaledTime, blend);
+            sirenGain = Mathf.Lerp(sirenGain, 0f, blend);
+            if (sirenGain < .003f)
+                siren.Stop();
+            else
+            {
+                siren.Move(siren.Position, sirenGain, 1f);
+                siren.Update(space, blend, .16f);
+            }
+            foreach (Motor motor in motors)
+            {
+                motor.Desired = null;
+                UpdateMotor(motor, null, blend);
+            }
         }
 
         private void AtualizarChuva(float chuva, float abrigo, bool cabine, float presenca, float blend)

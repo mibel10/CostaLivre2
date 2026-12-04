@@ -599,7 +599,7 @@ namespace CostaLivre
 
             foreach (float progress in CreateWorldActors())
                 yield return progress;
-            urbanAudio = new CostaUrbanAudio(transform, effects.WorldAudio, traffic.VehiclesForAudio, cars, venues);
+            urbanAudio = new CostaUrbanAudio(transform, effects, traffic.VehiclesForAudio, cars, venues);
             for (int floor = 0; floor < CostaFootstepBank.Floors; floor++)
             {
                 effects.WarmSteps(floor);
@@ -1141,6 +1141,7 @@ namespace CostaLivre
         private void OnDisable()
         {
             OcultarNoiteDoMirante();
+            urbanAudio?.Silenciar(imediato: true);
             EncerrarDesafio(restaurarCursor: false);
             InputSystem.onActionChange -= TrackPromptDevice;
             InputSystem.onDeviceChange -= HandleHudDeviceChange;
@@ -3141,10 +3142,14 @@ namespace CostaLivre
         private void LateUpdate()
         {
             if (desafioDeRitmo.Ativo || quadroDeSaidaDoDesafio == Time.frameCount || FalhaDaCampanhaAtiva)
+            {
+                urbanAudio?.Silenciar();
                 return;
+            }
             onlinePanel?.AtualizarVitrine(inMenu && menu.OnlinePage && !blockingWorldLoad && !ControlesInterrompidos);
             if (photoActive)
             {
+                urbanAudio?.Silenciar();
                 haptics.Stop();
                 hud?.HideMeters();
                 effects?.UpdateCriticalHealth(-1);
@@ -3242,8 +3247,11 @@ namespace CostaLivre
                 veiculoSonoro?.NitroActive == true, veiculoSonoro?.Drifting == true);
             float ambience = inMenu && !pauseMenu || pausedForFocus ? 0 : quiet ? .31f : 1;
             Vector3 listenerArea = car != null ? car.Root.position : player.transform.position;
+            bool vozDaSala = vivoxVoice != null && vivoxVoice.IsInChannel && !vivoxVoice.OutputMuted && vivoxVoice.ParticipantCount > 1;
+            bool audioPrioritario = cinematics?.Active == true || effects.AlertaSonoroAtivo || vozDaSala;
+            bool palcoOcupado = NoiteDoMiranteAtiva || BandaAtual?.fase == CostaBanda.Fase.Tocando;
             urbanAudio.Update(listenerArea, ambience, cityNight, worldWeather.Rain, atmosphere.AbrigoDaChuva, heat, car,
-                ambience > .05f && heat > 0 ? NearbyPoliceVehicle(listenerArea) : null, score.CombatBlend);
+                ambience > .05f && heat > 0 ? NearbyPoliceVehicle(listenerArea) : null, score.CombatBlend, audioPrioritario, palcoOcupado);
             harbor.Damage.Animate();
             harbor.Mirrors.Tick(menu.GraphicsPreset, menu.MirrorQuality, !quiet && cinematics?.Active != true, car);
             if (!quiet && !closeShot && football == null && minigames?.BlocksWorld != true && Application.isFocused)

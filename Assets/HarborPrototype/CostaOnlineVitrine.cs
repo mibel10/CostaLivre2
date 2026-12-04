@@ -6,7 +6,7 @@ namespace CostaLivre
     internal sealed partial class CostaOnlinePanel
     {
         private CostaSalaVitrine vitrine;
-        private bool verVitrine;
+        private bool verVitrine, verGaragem;
         private int paginaDaSala;
         internal bool VitrineVisivel => verVitrine || socialOpen || showSquad;
         private int pingExibido = int.MinValue;
@@ -36,7 +36,7 @@ namespace CostaLivre
                 vitrine.Ocultar();
                 return;
             }
-            vitrine.Atualizar(session, paginaDaSala);
+            vitrine.Atualizar(session, paginaDaSala, verGaragem);
             paginaDaSala = vitrine.Pagina;
         }
 
@@ -83,13 +83,21 @@ namespace CostaLivre
                 ? L($"Players in room · {vitrine.Total}", $"Jogadores na sala · {vitrine.Total}")
                 : L("Loading participants…", "Carregando participantes…");
             Label(new Rect(x + 8, y, 244, 30), total, labels, Gold);
-            Label(new Rect(x + 247, y, 151, 30), StatusDaLatencia(), labels, Muted);
+            if (Button(new Rect(x + 251, y, 147, 28), verGaragem ? L("Players", "Jogadores") :
+                    L("Social garage", "Garagem social"), true))
+            {
+                verGaragem = !verGaragem;
+                vitrine.Ocultar();
+                return;
+            }
 
             Rect area = new(x + 8, y + 34, 390, Mathf.Clamp(altura - 153f, 78f, 172f));
             Fill(area, RowBg);
             rotuloDaVitrine ??= Style(13, TextAnchor.MiddleCenter);
             if (preparada && vitrine.Total == 0)
                 Label(area, L("No participants in this room", "Nenhum participante nesta sala"), rotuloDaVitrine, Muted);
+            else if (preparada && verGaragem && !vitrine.TemAlgumVisual)
+                Label(area, L("Select a player who is driving", "Selecione quem estiver dirigindo"), rotuloDaVitrine, Muted);
             else if (preparada && !vitrine.TemAlgumVisual)
                 Label(area, L("No character appearance received", "Nenhum visual de personagem recebido"), rotuloDaVitrine, Muted);
             else if (preparada && vitrine.Quadro != null)
@@ -99,13 +107,14 @@ namespace CostaLivre
 
             float coluna = area.width / CostaSalaVitrine.PorPagina;
             int local = session.Local.id;
+            CostaSession.RosterEntry selecionado = null;
             for (int i = 0; preparada && i < CostaSalaVitrine.PorPagina; i++)
             {
                 var pessoa = vitrine.Pessoa(i);
                 if (pessoa == null)
                     continue;
                 float esquerda = area.x + coluna * i;
-                if (vitrine.TemAlgumVisual && vitrine.Quadro != null && !vitrine.TemVisual(i))
+                if (!verGaragem && vitrine.TemAlgumVisual && vitrine.Quadro != null && !vitrine.TemVisual(i))
                     Label(new Rect(esquerda, area.center.y - 13f, coluna, 26f), L("No appearance", "Visual pendente"),
                         rotuloDaVitrine, Muted);
 
@@ -114,14 +123,32 @@ namespace CostaLivre
                     : pessoa.id == session.IdAnfitriao ? L("Host", "Anfitrião")
                     : pessoa.playing ? L("Playing", "Em jogo") : L("In lobby", "Na sala");
                 if (Button(new Rect(esquerda + 3, area.yMax + 2, coluna - 6, 24),
-                        vitrine.Focado(i) ? "◉ " + nome : nome, vitrine.TemVisual(i) && vitrine.Quadro != null))
+                        vitrine.Focado(i) ? "◉ " + nome : nome, verGaragem ? vitrine.Suportada && pessoa.veiculoEmUsoMaisUm > 0 :
+                            vitrine.TemVisual(i) && vitrine.Quadro != null))
                     vitrine.AlternarFoco(i);
+                if (verGaragem)
+                {
+                    if (vitrine.Focado(i))
+                        selecionado = pessoa;
+                    estado = vitrine.Focado(i) && vitrine.CarroExibido != null ? vitrine.CarroExibido :
+                        pessoa.veiculoEmUsoMaisUm > 0 ? L("Driving", "Dirigindo") : L("On foot", "Sem veículo");
+                }
                 Label(new Rect(esquerda + 3, area.yMax + 24, coluna - 6, 22), estado, rotuloDaVitrine, Muted);
             }
 
+            float linha = area.yMax + 52;
+            if (verGaragem && selecionado != null && selecionado.id != local)
+            {
+                bool perto = session.PodePedirCarona(selecionado);
+                if (Button(new Rect(x + 8, linha, 145, 28), L("Ride as passenger", "Pegar carona"), perto))
+                    session.PedirCarona(selecionado);
+                Label(new Rect(x + 161, linha, 234, 28),
+                    perto ? L("The host checks the seat", "O anfitrião confere a vaga")
+                        : L("Approach the stopped car", "Aproxime-se do carro parado"), labels, Muted);
+                linha += 33f;
+            }
             if (!preparada || vitrine.Paginas <= 1)
                 return;
-            float linha = area.yMax + 52;
             if (Button(new Rect(x + 8, linha, 112, 31), L("Previous", "Anterior"), paginaDaSala > 0))
                 paginaDaSala--;
             Label(new Rect(x + 159, linha, 88, 31), $"{vitrine.Pagina + 1} / {vitrine.Paginas}", rotuloDaVitrine, Muted);

@@ -32,6 +32,11 @@ namespace CostaLivre
         private float proximoQuadro;
         private int paginaExibida = -1;
         private int foco = -1;
+        private CostaVehicle carroExibido;
+        private int indiceExibido = -1;
+        private long ajusteExibido;
+        internal string CarroExibido => indiceExibido < 0 ? null :
+            CostaDealership.FindListing(indiceExibido, out var ficha) ? ficha.Name : null;
 
         internal CostaSalaVitrine(HarborBlockout arte, Transform dono)
         {
@@ -65,9 +70,10 @@ namespace CostaLivre
                 palco.gameObject.SetActive(false);
             paginaExibida = -1;
             foco = -1;
+            LiberarCarro();
         }
 
-        internal void Atualizar(CostaSession sessao, int pagina)
+        internal void Atualizar(CostaSession sessao, int pagina, bool garagem)
         {
             if (camera != null)
                 camera.enabled = false;
@@ -85,6 +91,12 @@ namespace CostaLivre
             Paginas = Mathf.Max(1, (Total + PorPagina - 1) / PorPagina);
             paginaExibida = Mathf.Clamp(pagina, 0, Paginas - 1);
 
+            if (garagem)
+            {
+                AtualizarGaragem(sessao, agora);
+                return;
+            }
+            LiberarCarro();
             bool criarModelo = true;
             TemAlgumVisual = false;
             for (int i = 0; i < PorPagina; i++)
@@ -110,9 +122,81 @@ namespace CostaLivre
                 bool focar = foco >= 0 && foco < PorPagina && visuais[foco];
                 camera.transform.localPosition = new Vector3(focar ? (foco - 1) * 1.78f : 0f,
                     focar ? 1.24f : 1.06f, -5.1f);
+                camera.transform.localRotation = Quaternion.identity;
                 camera.orthographicSize = focar ? .69f : 1.19f;
                 camera.enabled = superficie.IsCreated();
             }
+        }
+
+        private void AtualizarGaragem(CostaSession sessao, float agora)
+        {
+            for (int i = 0; i < PorPagina; i++)
+            {
+                int indice = paginaExibida * PorPagina + i;
+                exibidos[i] = indice < pessoas.Count ? pessoas[indice] : null;
+                visuais[i] = false;
+                if (modelos[i] != null)
+                    modelos[i].corpo.Root.gameObject.SetActive(false);
+            }
+            TemAlgumVisual = false;
+            if (!Suportada || foco < 0 || exibidos[foco] == null)
+            {
+                LiberarCarro();
+                return;
+            }
+            var ficha = exibidos[foco];
+            int id = ficha.veiculoEmUsoMaisUm - 1;
+            var source = sessao.ModeloDaGaragem(id);
+            if (source == null || !CostaBuildTuning.Valid(ficha.ajusteEmUso))
+            {
+                LiberarCarro();
+                return;
+            }
+            if (palco == null)
+                CriarPalco();
+            if (!palco.gameObject.activeSelf)
+                palco.gameObject.SetActive(true);
+            if (indiceExibido != id)
+            {
+                LiberarCarro();
+                carroExibido = new CostaVehicle(arte, palco, palco.TransformPoint(new Vector3(0f, 0f, -.2f)), 0f,
+                    source.OriginalPaint, style: source.VisualStyle, preview: true, entregaOrla: source.TemAcabamentoDaOrla);
+                indiceExibido = id;
+                ajusteExibido = long.MinValue;
+            }
+            if (ajusteExibido != ficha.ajusteEmUso)
+            {
+                ajusteExibido = ficha.ajusteEmUso;
+                carroExibido.ApplyBuild(ajusteExibido);
+                carroExibido.Root.GetComponentsInChildren(true, hierarquia);
+                foreach (Transform parte in hierarquia)
+                {
+                    parte.gameObject.layer = Layer;
+                    if (parte.TryGetComponent(out Light luz))
+                        luz.cullingMask = CostaItemPreview.Mask;
+                }
+                hierarquia.Clear();
+            }
+            carroExibido.Root.localRotation = Quaternion.Euler(0f, Mathf.Repeat(agora * 23f, 360f), 0f);
+            camera.transform.localPosition = new Vector3(0f, 2.33f, -5.1f);
+            camera.transform.localRotation = Quaternion.Euler(13f, 0f, 0f);
+            camera.orthographicSize = 1.55f;
+            if (!superficie.IsCreated())
+                superficie.Create();
+            TemAlgumVisual = camera.enabled = superficie.IsCreated();
+        }
+
+        private void LiberarCarro()
+        {
+            if (carroExibido == null)
+                return;
+            var root = carroExibido.Root;
+            root.gameObject.SetActive(false);
+            foreach (MeshFilter filter in root.GetComponentsInChildren<MeshFilter>(true))
+                arte.ReleaseModel(filter.sharedMesh);
+            Object.Destroy(root.gameObject);
+            carroExibido = null;
+            indiceExibido = -1;
         }
 
         private static void Inserir(List<CostaSession.RosterEntry> pessoas, CostaSession.RosterEntry pessoa)
@@ -230,6 +314,7 @@ namespace CostaLivre
 
         internal void Liberar()
         {
+            LiberarCarro();
             foreach (Modelo modelo in modelos)
                 modelo?.corpo.Release();
             if (camera != null)

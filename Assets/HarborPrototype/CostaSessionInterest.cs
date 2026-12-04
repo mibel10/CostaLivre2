@@ -19,6 +19,8 @@ namespace CostaLivre
             public int outfit;
             public bool police;
             public long fashion;
+            public int veiculoEmUsoMaisUm;
+            public long ajusteEmUso;
         }
 
         private readonly List<RosterEntry> roster = new(MaxPlayers);
@@ -39,9 +41,34 @@ namespace CostaLivre
                     peer.Roster.outfit = peer.Pose.outfit;
                     peer.Roster.police = peer.Pose.police;
                     peer.Roster.fashion = peer.Pose.fashion;
+                    int veiculo = peer.Pose.vehicle;
+                    bool dirigindo = veiculo >= 0 && veiculo < hostCars.Length && hostCars[veiculo].driver == peer.Pose.id;
+                    peer.Roster.veiculoEmUsoMaisUm = dirigindo ? veiculo + 1 : 0;
+                    peer.Roster.ajusteEmUso = dirigindo ? hostCars[veiculo].tune : 0;
                     roster.Add(peer.Roster);
                 }
             Copy(roster,ref world.roster);
+        }
+
+        internal CostaVehicle ModeloDaGaragem(int indice) =>
+            indice >= 0 && indice < sceneVehicles.Length ? sceneVehicles[indice] : null;
+
+        internal bool PodePedirCarona(RosterEntry motorista)
+        {
+            if (Local == null || !Local.playing || Local.vehicle >= 0 || Local.crouched || motorista == null
+                || motorista.id == Local.id || Cars == null)
+                return false;
+            int indice = motorista.veiculoEmUsoMaisUm - 1;
+            return indice >= 0 && indice < Cars.Length && Cars[indice] is { } veiculo
+                && veiculo.driver == motorista.id && !veiculo.wrecked && Mathf.Abs(veiculo.speed) < 3f
+                && (Local.pos - veiculo.pos).sqrMagnitude < 16f
+                && ModeloDaGaragem(indice)?.SeatCount > 1;
+        }
+
+        internal void PedirCarona(RosterEntry motorista)
+        {
+            if (PodePedirCarona(motorista))
+                Send(new Frame { type = "garagem_carona", index = motorista.veiculoEmUsoMaisUm - 1, amount = motorista.id });
         }
 
         private readonly CostaInterest interest = new();

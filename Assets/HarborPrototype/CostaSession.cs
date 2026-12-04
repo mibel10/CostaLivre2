@@ -1874,12 +1874,16 @@ namespace CostaLivre
                     BeginArrest(peer, msg.index, now);
                     break;
                 case "enter":
+                case "garagem_carona":
                     if (avatar.vehicle < 0 && msg.index >= 0 && msg.index < hostCars.Length)
                     {
                         Vehicle car = hostCars[msg.index];
                         CostaVehicle vehicle = sceneVehicles[msg.index];
+                        bool carona = msg.type == "garagem_carona";
+                        if (carona && (!avatar.playing || car.driver == 0 || car.driver != msg.amount || car.driver == avatar.id))
+                            break;
                         int freeSeat = car.driver == 0 ? 0 : FindFreePassengerSeat(msg.index, vehicle.SeatCount);
-                        if (freeSeat >= 0 && !car.wrecked && now >= doorBusyUntil[msg.index] && Mathf.Abs(car.speed) < 3f
+                        if (freeSeat >= (carona ? 1 : 0) && !car.wrecked && now >= doorBusyUntil[msg.index] && Mathf.Abs(car.speed) < 3f
                             && Mathf.Abs(car.chaosVerticalSpeed) < .01f && car.pos.y < .15f
                             && !avatar.crouched && avatar.rollPose < 0 && Supported(avatar.pos)
                             && Near(car.pos, avatar.pos, 4f)

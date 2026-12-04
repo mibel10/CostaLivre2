@@ -179,7 +179,7 @@ namespace CostaLivre
             }
         }
 
-        internal float BrakePower => BrakeAcceleration * CostaBuildTuning.Brakes(appliedBuild);
+        internal float BrakePower => BrakeAcceleration * handling.Brakes * CostaBuildTuning.Brakes(appliedBuild);
         private float TireGrip => Mathf.Clamp(Grip * CostaBuildTuning.Grip(appliedBuild),0,1.25f);
     }
 }

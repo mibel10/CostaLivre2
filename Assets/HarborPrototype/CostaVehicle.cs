@@ -16,6 +16,33 @@ namespace CostaLivre
         private readonly float topSpeed;
         private readonly float engine;
         private readonly float steeringStrength;
+        private readonly Handling handling;
+
+        private readonly struct Handling
+        {
+            internal readonly float SteeringResponse, FastSteer, Cornering, Recovery, Coast, Brakes;
+            internal Handling(float response, float fastSteer, float cornering, float recovery, float coast, float brakes)
+            {
+                SteeringResponse = response;
+                FastSteer = fastSteer;
+                Cornering = cornering;
+                Recovery = recovery;
+                Coast = coast;
+                Brakes = brakes;
+            }
+        }
+
+        private static Handling CategoryHandling(Style vehicleStyle) => vehicleStyle switch
+        {
+            Style.Compact => new(23f, 78f, 1.00f, 1.15f, 4.7f, 1.02f),
+            Style.Kombi => new(11f, 65f, .81f, .76f, 3.6f, .81f),
+            Style.Executive => new(14f, 80f, .94f, .87f, 3.8f, .94f),
+            Style.Super => new(17f, 78f, 1.07f, .91f, 4.0f, 1.11f),
+            Style.Track => new(22f, 81f, 1.18f, 1.16f, 4.8f, 1.19f),
+            Style.StreetBike => new(23f, 73f, 1.04f, .97f, 3.8f, .96f),
+            Style.Cruiser => new(15f, 68f, .90f, .84f, 3.5f, .89f),
+            _ => new(18f, 88f, 1f, 1f, 4.4f, 1f),
+        };
         private readonly Vector3 collisionSize;
         internal readonly Vector3 Home;
         private readonly float homeYaw;
@@ -89,6 +116,7 @@ namespace CostaLivre
             bool service = false, Style style = Style.Sedan, bool traffic = false, bool preview = false, bool entregaOrla = false)
         {
             this.style = style;
+            handling = CategoryHandling(style);
             Root = new GameObject(service ? "Police cruiser" : style.ToString()).transform;
             Root.SetParent(parent, false);
             shell = new GameObject("Vehicle bodywork").transform;
@@ -732,23 +760,23 @@ namespace CostaLivre
                 target = 0;
             float accelBase = boosting ? Acceleration * NitroAccelerationMultiplier : Acceleration;
             float acceleration = handbrakeDrift ? 3.2f * effectiveGrip : braking || changingDirection ? BrakePower * effectiveGrip
-                : Mathf.Abs(input.y) > 0.03f ? accelBase * Mathf.Lerp(.64f, 1, effectiveGrip) : 4.4f;
+                : Mathf.Abs(input.y) > 0.03f ? accelBase * Mathf.Lerp(.64f, 1f, effectiveGrip) : handling.Coast;
             speed = Mathf.MoveTowards(speed, target, acceleration * dt);
             float y = Root.eulerAngles.y;
-            float steeringResponse = request * steeringInput < 0 ? 28f : IsBike ? 20f : 18f;
+            float steeringResponse = handling.SteeringResponse * (request * steeringInput < 0f ? 1.45f : 1f);
             steeringInput = Mathf.Lerp(steeringInput, request, 1f - Mathf.Exp(-dt * steeringResponse));
             float rollingTurn = Mathf.Lerp(.68f, 1f, Mathf.InverseLerp(.03f, 0.9f, Speed));
             float steer = steeringInput * Mathf.Sign(speed) * rollingTurn
-                * Mathf.Lerp(145f, 88f, Speed / Mathf.Max(1f, effectiveTop)) * steeringStrength
+                * Mathf.Lerp(145f, handling.FastSteer, Speed / Mathf.Max(1f, effectiveTop)) * steeringStrength
                 + CombatSteerDrift * Mathf.Clamp01(Speed / 6f);
             float cornerLoad = Mathf.Abs(steer) * Speed * Mathf.Deg2Rad;
-            float available = Mathf.Lerp(3.6f, IsBike ? 11.5f : 9.2f, effectiveGrip) * (braking ? .78f : 1);
+            float available = Mathf.Lerp(3.6f, IsBike ? 11.5f : 9.2f, effectiveGrip) * handling.Cornering * (braking ? .78f : 1f);
             float excess = Mathf.Clamp01((cornerLoad - available) / 12f);
             float slipLimit = handbrakeDrift ? (IsBike ? 22f : 26f) : IsBike ? 8 : 13;
             float targetSlip = -Mathf.Sign(steer) * excess * slipLimit;
             if (Speed < 3)
                 targetSlip = 0;
-            slip = Mathf.Lerp(slip, targetSlip, 1 - Mathf.Exp(-dt * Mathf.Lerp(3.5f, 11f, effectiveGrip)));
+            slip = Mathf.Lerp(slip, targetSlip, 1 - Mathf.Exp(-dt * Mathf.Lerp(3.5f, 11f, effectiveGrip) * handling.Recovery));
             if (handbrakeDrift)
                 steer += -slip * .18f;
             steer *= 1 - .14f * excess;

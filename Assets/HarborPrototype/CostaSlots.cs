@@ -39,6 +39,40 @@ namespace CostaLivre
         internal static bool TemCampanha(CostaLedger.Account conta) =>
             !string.IsNullOrEmpty(conta?.campaign?.node) || conta?.checkpoint != null;
 
+        internal enum Retomada { Nenhuma, Campanha, Livre, Frete }
+
+        internal static (Retomada Modo, CostaCheckpoint Ponto, long Utc) Continuacao(CostaLedger.Account conta)
+        {
+            if (conta == null)
+                return default;
+            if (conta.ultimoFrete == 1)
+                return (Retomada.Frete, null, conta.ultimoFreteGravadoEmUtc);
+            var campanha = conta.checkpoint;
+            if (campanha?.Valid(conta.campaign?.node ?? CostaCampaignDefinition.MareBaixa) != true)
+                campanha = null;
+            var livre = conta.retomadaLivre;
+            if (livre?.Valid(CostaCheckpoint.Livre) == true &&
+                (campanha == null || campanha.gravadoEmUtc <= livre.gravadoEmUtc))
+                return (Retomada.Livre, livre, livre.gravadoEmUtc);
+            if (campanha != null || !string.IsNullOrEmpty(conta.campaign?.node))
+                return (Retomada.Campanha, campanha, campanha?.gravadoEmUtc ?? 0);
+            return default;
+        }
+
+        internal static string TempoDesdeGravacao(long gravado, long agora)
+        {
+            if (gravado <= 0 || gravado > agora)
+                return L("Save time unavailable", "Horário da gravação indisponível");
+            long minutos = (agora - gravado) / 60;
+            if (minutos < 1)
+                return L("Saved just now", "Salvo agora");
+            if (minutos < 60)
+                return L($"Saved {minutos} min ago", $"Salvo há {minutos} min");
+            if (minutos < 1440)
+                return L($"Saved {minutos / 60} h ago", $"Salvo há {minutos / 60} h");
+            return L($"Saved {minutos / 1440} d ago", $"Salvo há {minutos / 1440} d");
+        }
+
         internal static string Local(CostaLedger.Account conta)
         {
             var checkpoint = conta?.retomadaLivre ?? conta?.checkpoint;

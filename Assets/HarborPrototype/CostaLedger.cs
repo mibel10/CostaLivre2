@@ -32,6 +32,7 @@ namespace CostaLivre
             public int estiloCasa, estiloGaragem;
             public bool naufragioConcluido;
             public int ultimoFrete;
+            public long ultimoFreteGravadoEmUtc;
             public CostaBancoCampanha.Estado bancoDasMares;
             public CostaComercio.Conta comercio;
             public CostaInvestigacao.Caderno investigacao;
@@ -415,7 +416,11 @@ namespace CostaLivre
                     return false;
                 var previous = (account.campaign, account.cash, account.serial, account.history, account.checkpoint, account.retomadaLivre);
                 account.campaign = progress;
-                if (checkpoint != null) account.checkpoint = checkpoint;
+                if (checkpoint != null)
+                {
+                    checkpoint.gravadoEmUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                    account.checkpoint = checkpoint;
+                }
                 account.retomadaLivre = null;
                 account.cash += reward;
                 if (serial != 0) account.serial = serial;
@@ -434,6 +439,7 @@ namespace CostaLivre
                     !checkpoint.Valid(account.campaign?.node ?? checkpoint.node) || !ContainsAccount(account))
                     return false;
                 var anterior = (account.checkpoint, account.retomadaLivre);
+                checkpoint.gravadoEmUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 account.checkpoint = checkpoint;
                 if (!preservarModoLivre)
                     account.retomadaLivre = null;
@@ -452,6 +458,7 @@ namespace CostaLivre
                     return false;
                 CostaCheckpoint anterior = conta.retomadaLivre;
                 byte[] bytes;
+                snapshot.gravadoEmUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 conta.retomadaLivre = snapshot;
                 try { bytes = Serializar(); }
                 finally { conta.retomadaLivre = anterior; }
@@ -474,11 +481,12 @@ namespace CostaLivre
                 if (!available || bankWrite != null || !ContainsAccount(conta) ||
                     etapa is < 1 or > 2 || etapa != conta.ultimoFrete + 1)
                     return false;
-                int anterior = conta.ultimoFrete;
+                var anterior = (conta.ultimoFrete, conta.ultimoFreteGravadoEmUtc);
                 conta.ultimoFrete = etapa;
+                conta.ultimoFreteGravadoEmUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 if (Write())
                     return true;
-                conta.ultimoFrete = anterior;
+                (conta.ultimoFrete, conta.ultimoFreteGravadoEmUtc) = anterior;
                 return false;
             }
         }

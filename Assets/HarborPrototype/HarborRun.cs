@@ -318,7 +318,7 @@ namespace CostaLivre
             menu = new HarborMenu(bindings, padBindings, followCamera, sun, volume, achievements, progression);
             uiClickAudio = new CostaUiClickAudio(transform);
             jobs = new CostaJobs();
-            menu.ConfigurarInicio(TrocarSlot, AbrirCampanhaDoMenu, AbrirModoLivreDoMenu, () => PodeTrocarSlot);
+            menu.ConfigurarInicio(TrocarSlot, AbrirCampanhaDoMenu, AbrirModoLivreDoMenu, ContinueFromTitle, () => PodeTrocarSlot);
             harbor = new HarborBlockout(transform, blockoutShader);
             harbor.Mirrors = new CostaMirrors(followCamera);
             atmosphere = new HarborWeather(transform);
@@ -1907,7 +1907,12 @@ namespace CostaLivre
                     !Application.isMobilePlatform && Keyboard.current?.enterKey.wasPressedThisFrame == true))
                 {
                     if (!pauseMenu && PodeTrocarSlot)
-                        AbrirCampanhaDoMenu();
+                    {
+                        if (CostaSlots.Continuacao(jobs.Account).Modo != CostaSlots.Retomada.Nenhuma)
+                            ContinueFromTitle();
+                        else
+                            AbrirCampanhaDoMenu();
+                    }
                     else if (!pauseMenu && CanContinueTitle)
                         ContinueFromTitle();
                     else if (CanResume())

@@ -1,4 +1,5 @@
 using UnityEngine;
+using static CostaLivre.CostaText;
 
 namespace CostaLivre
 {
@@ -12,7 +13,7 @@ namespace CostaLivre
         private float titleExitFov, titleGameplayFov;
 
         private bool HasTitleCheckpoint => !enteredRun && !worldLoadFailed && !jobs.InProgress &&
-            (jobs.Account.ultimoFrete == 1 || HasFreeCheckpoint || jobs.Account.checkpoint is CostaCheckpoint saved && saved.Valid(saved.node));
+            CostaSlots.Continuacao(jobs.Account).Ponto != null;
 
         private bool CanContinueTitle => HasTitleCheckpoint &&
             (!worldReady || IsSinglePlayer && titleCheckpointReady);
@@ -28,7 +29,8 @@ namespace CostaLivre
                 return;
 
             titleCheckpointChecked = true;
-            titleCheckpointReady = HasFreeCheckpoint && RestoreCheckpoint(notify: false, livre: true);
+            titleCheckpointReady = RestoreCheckpoint(notify: false,
+                livre: CostaSlots.Continuacao(jobs.Account).Modo == CostaSlots.Retomada.Livre, capturarCursor: false);
             if (titleCheckpointReady)
                 SetCursor(false);
         }
@@ -63,20 +65,40 @@ namespace CostaLivre
         {
             if (TitleContinuing)
                 return;
-            if (!CanContinueTitle)
+            if (!PodeTrocarSlot)
             {
-                if (menu.DeployPage && IsSinglePlayer && !CanResume())
-                    StartRun();
-                else
+                if (CanResume())
                     ResumeRun();
                 return;
             }
             if (!worldReady)
             {
-                WithWorld(continueTitle, showLoading: false);
+                WithWorld(continueTitle);
                 return;
             }
 
+            var retomada = CostaSlots.Continuacao(jobs.Account);
+            if (retomada.Modo == CostaSlots.Retomada.Nenhuma || retomada.Modo == CostaSlots.Retomada.Campanha && retomada.Ponto == null)
+            {
+                EntrarNaCampanha();
+                return;
+            }
+            if (retomada.Modo == CostaSlots.Retomada.Frete && RestaurarUltimoFrete(retomarSalvo: true))
+            {
+                enteredRun = true;
+                skipCheckpointOnStart = false;
+                ResumeRun(restored: true);
+                return;
+            }
+            PrepareTitleCheckpoint();
+            if (!titleCheckpointReady)
+            {
+                menu.AvisarNoInicio(L("Could not restore this save. Select another slot or try again.",
+                    "Não foi possível retomar este save. Escolha outro slot ou tente novamente."));
+                titleCheckpointChecked = false;
+                return;
+            }
+            menu.AvisarNoInicio("");
             titleExitCamera = new Pose(followCamera.transform.position, followCamera.transform.rotation);
             titleExitFov = followCamera.fieldOfView;
             PositionCamera(false, true);

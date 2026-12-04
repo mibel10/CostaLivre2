@@ -274,7 +274,7 @@ namespace CostaLivre
             top += offset;
             CostaUi.FocusOffsetY = offset;
             if (DeployPage && !sessionActive && abrirCampanha != null)
-                DesenharInicio(frame, x, Mathf.Min(stacked ? top : top + (height - top) * .15f, height - 297f),
+                DesenharInicio(frame, x, Mathf.Min(stacked ? top : top + (height - top) * .15f, height - 333f),
                     jobs, football);
             else if (DeployPage)
                 DrawDeploy(x, Mathf.Min(stacked ? top : top + (height - top) * .21f, height - 257f),

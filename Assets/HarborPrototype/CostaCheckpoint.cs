@@ -15,6 +15,7 @@ namespace CostaLivre
         public int health, vehicle = -1;
         public float yaw, pitch, stamina, vehicleYaw;
         public double daylight;
+        public long gravadoEmUtc;
         public bool atObjective;
         public bool operacaoSalva, segundaFrente;
         public bool chegadaMareBaixa;

@@ -15,24 +15,28 @@ namespace CostaLivre
         private readonly bool[] slotsDisponiveis = new bool[CostaSlots.Quantidade];
         private Func<int, bool> trocarSlot;
         private Func<bool> podeTrocarSlot;
-        private Action abrirCampanha, abrirLivre;
+        private Action abrirCampanha, abrirLivre, continuarSlot;
         private CostaCampaign campanhaDosSlots;
         private string avisoDosSlots = "";
 
-        internal void ConfigurarInicio(Func<int, bool> selecionar, Action campanha, Action livre, Func<bool> disponivel)
+        internal void ConfigurarInicio(Func<int, bool> selecionar, Action campanha, Action livre, Action continuar, Func<bool> disponivel)
         {
             trocarSlot = selecionar;
             abrirCampanha = campanha;
             abrirLivre = livre;
+            continuarSlot = continuar;
             podeTrocarSlot = disponivel;
             pageChanged = Time.unscaledTime;
         }
+
+        internal void AvisarNoInicio(string mensagem) => avisoDosSlots = mensagem;
 
         private void DesenharInicio(MenuFrame frame, float x, float y, CostaJobs jobs, Action futebol)
         {
             float width = Mathf.Min(frame.Width - x - 24, 532);
             var conta = jobs.Account;
-            var checkpoint = conta.retomadaLivre ?? conta.checkpoint;
+            var retomada = CostaSlots.Continuacao(conta);
+            var checkpoint = retomada.Ponto;
             int regiao = checkpoint != null ? CostaCity.RegionAt(checkpoint.position) : -1;
             Color tinta = TintasDaCosta[regiao is >= 0 and <= 2 ? regiao + 1 : 0];
             float entrada = Mathf.SmoothStep(0, 1, (Time.unscaledTime - pageChanged) / .42f);
@@ -42,25 +46,43 @@ namespace CostaLivre
             Text(new Rect(x, y + 17 + deslize, width, 22), cidade, label, tinta);
             DesenharLogotipo(x, y + 35 + deslize, width, tinta);
 
-            string campanha = CostaSlots.TemCampanha(conta) || conta.ultimoFrete != 0
-                ? L("Continue campaign", "Continuar campanha") : L("Start campaign", "Iniciar campanha");
+            bool temRetomada = retomada.Modo != CostaSlots.Retomada.Nenhuma;
+            string modo = retomada.Modo switch
+            {
+                CostaSlots.Retomada.Livre => L("Free roam", "Modo livre"),
+                CostaSlots.Retomada.Frete => L("Last Delivery", "Último Frete"),
+                _ => L("Campaign", "Campanha")
+            };
+            if (temRetomada)
+            {
+                string local = checkpoint != null ? cidade : retomada.Modo == CostaSlots.Retomada.Frete
+                    ? "Santa Luz" : L("Location unavailable", "Local indisponível");
+                Fill(new Rect(x, y + 107, width, 44), Carbon);
+                Text(new Rect(x + 9, y + 109, width - 18, 21), $"{local}  ·  {modo}", label, Paper);
+                Text(new Rect(x + 9, y + 129, width - 18, 20),
+                    CostaSlots.TempoDesdeGravacao(retomada.Utc, DateTimeOffset.UtcNow.ToUnixTimeSeconds()), label, Grey);
+            }
+            else if (!jobs.Ledger.Disponivel)
+                Text(new Rect(x, y + 118, width, 26), L("Save could not be read", "Não foi possível ler o save"), label, Coral);
             bool podeJogar = podeTrocarSlot?.Invoke() == true;
             bool habilitado = GUI.enabled;
             GUI.enabled &= podeJogar;
-            if (MenuButton(new Rect(x, y + 125, width, 52), campanha, true))
-                abrirCampanha();
+            if (MenuButton(new Rect(x, y + 155, width, 47), temRetomada ? L("Continue", "Continuar") : L("New campaign", "Nova campanha"), true))
+                (temRetomada ? continuarSlot : abrirCampanha)();
             float metade = (width - 8) * .5f;
-            if (MenuButton(new Rect(x, y + 188, metade, 43), L("Free roam", "Modo livre"), false))
+            if (MenuButton(new Rect(x, y + 210, metade, 43), L("Free roam", "Modo livre"), false))
                 abrirLivre();
-            if (futebol != null && MenuButton(new Rect(x, y + 239, metade, 42), L("Beach football", "Futebol de areia"), false))
+            if (futebol != null && MenuButton(new Rect(x, y + 258, metade, 42), L("Beach football", "Futebol de areia"), false))
                 futebol();
             int slot = CostaSlots.Atual + 1;
-            if (MenuButton(new Rect(x + metade + 8, y + 239, metade, 42),
+            if (MenuButton(new Rect(x + metade + 8, y + 258, metade, 42),
                     L($"Saves · Slot {slot}", $"Saves · Slot {slot}"), false))
                 AbrirSlots(jobs);
             GUI.enabled = habilitado;
-            if (MenuButton(new Rect(x + metade + 8, y + 188, metade, 43), "Multiplayer", false))
+            if (MenuButton(new Rect(x + metade + 8, y + 210, metade, 43), "Multiplayer", false))
                 ShowOnline();
+            if (avisoDosSlots.Length > 0)
+                Text(new Rect(x, y + 303, width, 25), avisoDosSlots, label, Coral);
         }
 
         private void DesenharLogotipo(float x, float y, float width, Color tinta)

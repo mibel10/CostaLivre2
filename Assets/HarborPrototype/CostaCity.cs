@@ -892,8 +892,8 @@ namespace CostaLivre
             float awningWidth = Mathf.Min(width - 1.2f, 6.4f);
             art.BatchDecoration(new Vector3(center.x, 3.05f, frontZ - 0.52f),
                 new Vector3(awningWidth, 0.18f, 1.05f), trimColor);
-            art.BatchDecoration(new Vector3(center.x, 1.55f, frontZ - 0.04f),
-                new Vector3(awningWidth * 0.86f, 2.35f, 0.06f), Glass, finish: HarborBlockout.Finish.Glass);
+            art.JanelaDistante(new Vector3(center.x, 1.55f, frontZ - 0.047f),
+                new Vector2(awningWidth * 0.86f, 2.35f), Glass);
 
             // Vice City & commercial neon roof/facade accents (zero realtime lights)
             if (district == 2)
@@ -973,8 +973,8 @@ namespace CostaLivre
                 for (float x = -width / 2 + 2; x < width / 2 - 0.7f; x += 2.75f)
                 {
                     float facade = center.z - depth / 2;
-                    art.BatchDecoration(new Vector3(center.x + x, y, facade - 0.030f),
-                        new Vector3(1.54f, 1.32f, 0.049f), Glass, finish: HarborBlockout.Finish.Glass);
+                    art.JanelaDistante(new Vector3(center.x + x, y, facade - 0.046f),
+                        new Vector2(1.54f, 1.32f), Glass);
                     art.BatchDecoration(new Vector3(center.x + x, y - 0.65f, facade - 0.09f),
                         new Vector3(1.68f, 0.11f, 0.23f), Pavement);
                 }

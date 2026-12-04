@@ -53,7 +53,9 @@ namespace CostaLivre
         private readonly Mesh[] muralMeshes = new Mesh[4];
         private readonly Dictionary<Color, Material> neonMaterials = new();
         private Mesh distantCanopy;
-        private Mesh distantPalm, frondeCosteira, vegetacaoDeRestinga;
+        private Mesh distantPalm, frondeCosteira, vegetacaoDeRestinga, malhaJanelaDistante;
+        private Material materialJanelaDistante;
+        private bool carregouJanelaDistante;
         private readonly Mesh[] wearMeshes = new Mesh[4];
         private HarborStreetLights streetLights;
         private bool ultra;
@@ -513,6 +515,7 @@ namespace CostaLivre
         internal void ReleaseMaterials()
         {
             Object.Destroy(water);
+            Object.Destroy(materialJanelaDistante);
             Object.Destroy(wearMaterial);
             Object.Destroy(muralMaterial);
             Object.Destroy(muralTexture);
@@ -718,6 +721,43 @@ namespace CostaLivre
         internal void BatchDecoration(Vector3 position, Vector3 size, Color color, Finish finish = Finish.Standard) =>
             cubeDetails.Add((position, size, SolidMaterial(color, finish),
                 finish == Finish.Standard ? ReflectionProbeUsage.BlendProbes : ReflectionProbeUsage.BlendProbesAndSkybox));
+
+        internal void JanelaDistante(Vector3 position, Vector2 size, Color fallback)
+        {
+            if (!carregouJanelaDistante)
+            {
+                carregouJanelaDistante = true;
+                Shader window = Resources.Load<Shader>("Harbor/CostaJanelaDistante");
+                if (window != null && window.isSupported)
+                    materialJanelaDistante = new Material(window);
+            }
+            if (materialJanelaDistante == null)
+            {
+                BatchDecoration(position, new Vector3(size.x, size.y, .029f), fallback, finish: Finish.Glass);
+                return;
+            }
+            if (malhaJanelaDistante == null)
+            {
+                malhaJanelaDistante = new Mesh
+                {
+                    name = "Fachada com profundidade virtual",
+                    vertices = new Vector3[] { new(-.5f,-.5f,0), new(-.5f,.5f,0), new(.5f,.5f,0), new(.5f,-.5f,0) },
+                    uv = new Vector2[] { new(0,0), new(0,1), new(1,1), new(1,0) },
+                    triangles = new[] { 0, 1, 2, 0, 2, 3 }
+                };
+                malhaJanelaDistante.RecalculateNormals();
+                models.Add(malhaJanelaDistante);
+            }
+            var windowObject = new GameObject("Janela de fachada");
+            windowObject.transform.SetParent(root, false);
+            windowObject.transform.localPosition = position;
+            windowObject.transform.localScale = new Vector3(size.x, size.y, 1);
+            windowObject.AddComponent<MeshFilter>().sharedMesh = malhaJanelaDistante;
+            var renderer = windowObject.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = materialJanelaDistante;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            decoration.Add(windowObject);
+        }
 
         internal void NeonTrim(Vector3 position, Vector3 size, Color glow)
             => cubeDetails.Add((position, size, MaterialNeon(glow), ReflectionProbeUsage.Off));

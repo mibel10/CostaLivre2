@@ -18,6 +18,7 @@ namespace CostaLivre
         private static readonly int CloudDrift = Shader.PropertyToID("_CloudDrift");
         private static readonly int MistColor = Shader.PropertyToID("_CostaMistColor");
         private static readonly int Mist = Shader.PropertyToID("_CostaMist");
+        private static readonly int JanelaNoite = Shader.PropertyToID("_CostaJanelaNoite");
         private static readonly int SunSize = Shader.PropertyToID("_SunSize");
 
         private readonly Light sun;
@@ -107,6 +108,7 @@ namespace CostaLivre
                 BeginWorld();
 
             float time = hour.Value;
+            Shader.SetGlobalFloat(JanelaNoite, CityNight(time));
             float angle = (time - 6f) * (Mathf.PI / 12f);
             float height = SolarHeight(time);
             float skyLight = SmoothRange(-0.27f, 0.34f, height);
@@ -217,6 +219,7 @@ namespace CostaLivre
             RenderSettings.sun = originalSun;
             RenderSettings.skybox = originalSkybox;
             Shader.SetGlobalVector(Mist, Vector4.zero);
+            Shader.SetGlobalFloat(JanelaNoite, 0f);
             RenderSettings.fog = originalFogEnabled;
             RenderSettings.fogColor = originalFog;
             RenderSettings.fogDensity = originalFogDensity;

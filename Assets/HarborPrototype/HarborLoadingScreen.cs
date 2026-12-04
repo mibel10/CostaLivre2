@@ -16,13 +16,13 @@ namespace CostaLivre
         private float displayed;
         private float started;
 
-        internal void Begin(int slot = -1)
+        internal void Begin(int slot = -1, CostaCheckpoint ponto = null)
         {
             started = Time.unscaledTime;
             displayed = 0f;
             if (previa != null)
                 UnityEngine.Object.Destroy(previa);
-            previa = slot >= 0 ? CostaSlots.LerPrevia(slot) : null;
+            previa = slot >= 0 ? CostaSlots.LerPrevia(slot, ponto) : null;
             if (previa == null)
                 imageRequest ??= Resources.LoadAsync<Texture2D>("Harbor/SantaLuzLoading");
         }

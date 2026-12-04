@@ -399,7 +399,7 @@ namespace CostaLivre
                 if (play != null && showLoading && !blockingWorldLoad)
                 {
                     blockingWorldLoad = true;
-                    loadingScreen.Begin(PodeVerPreviaDeCarregamento ? CostaSlots.Atual : -1);
+                    loadingScreen.Begin(PodeVerPreviaDeCarregamento ? CostaSlots.Atual : -1, CostaSlots.Continuacao(jobs.Account).Ponto);
                     SetCursor(false);
                 }
 
@@ -444,7 +444,7 @@ namespace CostaLivre
             if (worldLoadFailed)
             {
                 if (!blockingWorldLoad)
-                    loadingScreen.Begin(PodeVerPreviaDeCarregamento ? CostaSlots.Atual : -1);
+                    loadingScreen.Begin(PodeVerPreviaDeCarregamento ? CostaSlots.Atual : -1, CostaSlots.Continuacao(jobs.Account).Ponto);
                 yield break;
             }
 

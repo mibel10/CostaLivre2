@@ -131,7 +131,7 @@ namespace CostaLivre
                     : L("Save could not be read", "Não foi possível ler o save");
                 if (previasDosSlots[i] != null)
                     UnityEngine.Object.Destroy(previasDosSlots[i]);
-                previasDosSlots[i] = conta != null && banco.Disponivel ? CostaSlots.LerPrevia(i) : null;
+                previasDosSlots[i] = conta != null && banco.Disponivel ? CostaSlots.LerPrevia(i, CostaSlots.Continuacao(conta).Ponto) : null;
             }
             avisoDosSlots = "";
             OpenPage(ScreenPage.Saves);

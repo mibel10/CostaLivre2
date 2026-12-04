@@ -75,7 +75,7 @@ namespace CostaLivre
 
         internal static string Local(CostaLedger.Account conta)
         {
-            var checkpoint = conta?.retomadaLivre ?? conta?.checkpoint;
+            var checkpoint = Continuacao(conta).Ponto;
             return checkpoint != null ? CostaCity.RegionName(checkpoint.position) : "";
         }
 
@@ -89,25 +89,50 @@ namespace CostaLivre
             return regiao.Length > 0 ? progresso + "  ·  " + regiao : progresso;
         }
 
-        internal static CostaArquivoTransacional ArquivoDaPrevia(int slot) =>
-            new(Path.Combine(Raiz, $"CostaPrevia-solo-{slot + 1}"));
+        private static CostaArquivoTransacional ArquivoDaPrevia(int slot) =>
+            new(Path.Combine(Raiz, $"CostaPrevia-v2-solo-{slot + 1}"));
 
-        internal static void GravarPrevia(int slot, byte[] jpeg)
+        // A imagem só é exibida se corresponder ao checkpoint realmente selecionado em Continuar.
+        private static byte[] IdentidadeDaPrevia(CostaCheckpoint ponto)
         {
+            if (ponto == null || ponto.gravadoEmUtc <= 0 || string.IsNullOrEmpty(ponto.node))
+                return null;
+            using var dados = new MemoryStream();
+            using var writer = new BinaryWriter(dados);
+            writer.Write(ponto.gravadoEmUtc);
+            writer.Write(ponto.node);
+            writer.Write(ponto.position.x);
+            writer.Write(ponto.position.y);
+            writer.Write(ponto.position.z);
+            writer.Write(ponto.yaw);
+            return dados.ToArray();
+        }
+
+        internal static void GravarPrevia(int slot, CostaCheckpoint ponto, byte[] jpeg)
+        {
+            byte[] prefixo = IdentidadeDaPrevia(ponto);
+            if (prefixo == null || jpeg == null || ValidarPrevia(jpeg) == null)
+                return;
+            byte[] registro = new byte[prefixo.Length + jpeg.Length];
+            System.Buffer.BlockCopy(prefixo, 0, registro, 0, prefixo.Length);
+            System.Buffer.BlockCopy(jpeg, 0, registro, prefixo.Length, jpeg.Length);
             var arquivo = ArquivoDaPrevia(slot);
             _ = Task.Run(() =>
             {
                 lock (gravacaoPrevia)
                 {
-                    arquivo.Ler(ValidarPrevia);
-                    arquivo.Gravar(jpeg);
+                    arquivo.Ler(dados => dados);
+                    arquivo.Gravar(registro);
                 }
             });
         }
 
-        internal static Texture2D LerPrevia(int slot)
+        internal static Texture2D LerPrevia(int slot, CostaCheckpoint ponto)
         {
-            byte[] jpeg = ArquivoDaPrevia(slot).Ler(ValidarPrevia);
+            byte[] prefixo = IdentidadeDaPrevia(ponto);
+            if (prefixo == null)
+                return null;
+            byte[] jpeg = ArquivoDaPrevia(slot).Ler(dados => ExtrairPrevia(dados, prefixo));
             if (jpeg == null)
                 return null;
             var textura = new Texture2D(2, 2, TextureFormat.RGB24, false);
@@ -115,6 +140,19 @@ namespace CostaLivre
                 return textura;
             Object.Destroy(textura);
             return null;
+        }
+
+        private static byte[] ExtrairPrevia(byte[] dados, byte[] prefixo)
+        {
+            int tamanho = dados.Length - prefixo.Length;
+            if (tamanho is <= 4 or > 192 * 1024)
+                return null;
+            for (int i = 0; i < prefixo.Length; i++)
+                if (dados[i] != prefixo[i])
+                    return null;
+            byte[] imagem = new byte[tamanho];
+            System.Buffer.BlockCopy(dados, prefixo.Length, imagem, 0, tamanho);
+            return ValidarPrevia(imagem);
         }
 
         internal static byte[] ValidarPrevia(byte[] bytes) =>

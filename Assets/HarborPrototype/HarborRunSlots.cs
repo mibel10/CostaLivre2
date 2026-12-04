@@ -111,12 +111,12 @@ namespace CostaLivre
                 wantedLevel > 0 || !Application.isFocused || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 return;
 
-            CostaCheckpoint checkpoint = jobs.Account.retomadaLivre ?? jobs.Account.checkpoint;
-            if (checkpoint == null || checkpoint == previaDoCheckpoint ||
+            CostaCheckpoint checkpoint = CostaSlots.Continuacao(jobs.Account).Ponto;
+            if (checkpoint == null || checkpoint.gravadoEmUtc <= 0 || checkpoint == previaDoCheckpoint ||
                 (checkpoint.position - player.transform.position).sqrMagnitude > 100f)
                 return;
 
-            proximaPreviaDoSlot = Time.unscaledTime + 180f;
+            proximaPreviaDoSlot = Time.unscaledTime + 4f;
             StartCoroutine(CapturarPreviaDoSlot(CostaSlots.Atual, checkpoint));
         }
 
@@ -130,7 +130,9 @@ namespace CostaLivre
                 yield break;
             }
             if (trocandoSlot || slot != CostaSlots.Atual || !IsSinglePlayer ||
-                inMenu || overlay != FieldOverlay.None || !Application.isFocused)
+                inMenu || overlay != FieldOverlay.None || !Application.isFocused ||
+                Screen.width < 1 || Screen.height < 1 || CostaSlots.Continuacao(jobs.Account).Ponto != checkpoint ||
+                (checkpoint.position - player.transform.position).sqrMagnitude > 100f)
                 yield break;
 
             RenderTexture anterior = RenderTexture.active;
@@ -138,8 +140,9 @@ namespace CostaLivre
             Texture2D imagem = null;
             try
             {
-                const int largura = 320;
-                int altura = Mathf.Clamp(Mathf.RoundToInt(largura * Screen.height / (float)Mathf.Max(1, Screen.width)), 90, 240);
+                float escala = Mathf.Min(1f, 320f / Screen.width, 180f / Screen.height);
+                int largura = Mathf.Max(1, Mathf.RoundToInt(Screen.width * escala));
+                int altura = Mathf.Max(1, Mathf.RoundToInt(Screen.height * escala));
                 tela = RenderTexture.GetTemporary(Screen.width, Screen.height, 0, RenderTextureFormat.ARGB32);
                 pequena = RenderTexture.GetTemporary(largura, altura, 0, RenderTextureFormat.ARGB32);
                 ScreenCapture.CaptureScreenshotIntoRenderTexture(tela);
@@ -151,7 +154,8 @@ namespace CostaLivre
                 if (jpeg != null && CostaSlots.ValidarPrevia(jpeg) != null)
                 {
                     previaDoCheckpoint = checkpoint;
-                    CostaSlots.GravarPrevia(slot, jpeg);
+                    proximaPreviaDoSlot = Time.unscaledTime + 20f;
+                    CostaSlots.GravarPrevia(slot, checkpoint, jpeg);
                 }
             }
             catch (System.Exception erro) when (erro is UnityException or System.ArgumentException)

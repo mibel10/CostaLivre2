@@ -151,6 +151,10 @@ namespace CostaLivre
                 skipCheckpointOnStart = false;
                 enteredRun = true;
                 ResumeRun(restored: true);
+                if (CostaSlots.Continuacao(jobs.Account).Modo == CostaSlots.Retomada.Campanha &&
+                    session.Campaign != null && jobs.Account.campaign?.node != null)
+                    transitions.Begin(L("Previously in Costa Livre", "Antes, em Costa Livre"), 4.8f, .12f,
+                        session.Campaign.ResumoDoCapitulo(jobs.Account.campaign));
                 return true;
             }
 

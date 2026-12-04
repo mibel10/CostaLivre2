@@ -9,7 +9,7 @@ namespace CostaLivre
         private GUIStyle campaignProse;
         private CostaCampaignRunner suspendedCampaign;
         private int replayPage;
-        private bool replayList;
+        private bool replayList, recapList;
         private float showcaseUntil;
         private Vector3 showcaseFocus;
         private bool FalhaDaCampanhaAtiva => !inMenu && session?.Online == false && campaignRunner?.Failed == true;
@@ -218,6 +218,16 @@ namespace CostaLivre
                 EndServiceFrame();
                 return;
             }
+            if (!session.Online && suspendedCampaign == null && recapList)
+            {
+                if (CostaUi.Button(new Rect(18, 54, 205, 31), L("Back to journal", "Voltar ao diário"), serviceButton))
+                    recapList = false;
+                campaignProse ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
+                campaignProse.fontSize = Mathf.RoundToInt(16f * CostaTvSettings.EscalaLegendas);
+                GUI.Label(new Rect(18, 98, 555, 186), campaign.ResumoDoCapitulo(progress), campaignProse);
+                EndServiceFrame();
+                return;
+            }
             if (replayList && !session.Online && suspendedCampaign == null)
             {
                 DrawReplayList(campaign, progress);
@@ -239,6 +249,9 @@ namespace CostaLivre
                 replayPage = 0;
                 replayList = true;
             }
+            if (!session.Online && CostaUi.Button(new Rect(250, 321, 195, 28),
+                L("Chapter recap", "Resumo do capítulo"), serviceButton))
+                recapList = true;
             GUI.Label(new Rect(18, 51, 570, 25), $"{L("Mission", "Missão")} · {node.Title}   ·   {node.speaker}");
             campaignProse ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
             campaignProse.fontSize = Mathf.RoundToInt(16f * CostaTvSettings.EscalaLegendas);

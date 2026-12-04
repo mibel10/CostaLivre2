@@ -98,15 +98,53 @@ namespace CostaLivre
                         throw new ArgumentException("Destino de campanha inexistente: " + choice.next);
         }
 
-        internal System.Collections.Generic.IEnumerable<Node> CompletedMissions(Progress progress)
+        internal System.Collections.Generic.IEnumerable<Node> CompletedMissions(Progress progress, bool incluirOpcionais = true)
         {
             var completed = new HashSet<string>();
             foreach (string decision in progress?.decisions ?? Array.Empty<string>())
                 foreach (var node in nodes.Values)
                     if (node.stages != null && node.stages.Length > 0 && node.choices != null &&
-                        Array.Exists(node.choices, choice => choice?.id == decision) && completed.Add(node.id))
+                        Array.Exists(node.choices, choice => choice != null && choice.id == decision &&
+                            (incluirOpcionais || !choice.optional)) && completed.Add(node.id))
                         yield return node;
         }
+
+        internal string ResumoDoCapitulo(Progress progress)
+        {
+            Node atual = Current(progress);
+            string ultima = null;
+            // A ordem vem do save, não da lista de capítulos futuros.
+            foreach (Node missao in CompletedMissions(progress, incluirOpcionais: false))
+                ultima = missao.Title;
+            string passado = ultima == null
+                ? L("No mission completed yet.", "Nenhuma missão concluída ainda.")
+                : L($"Last completed: {ultima}", $"Última concluída: {ultima}");
+            string local = NomeDoMarco(atual.anchor);
+            string objetivo = atual.ending != 0 ? atual.Title : L($"Next: {atual.Title}", $"Agora: {atual.Title}");
+            string situacao = string.IsNullOrEmpty(local) ? atual.speaker :
+                L($"Meet at {local} · {atual.speaker}", $"Encontro: {local} · {atual.speaker}");
+            return $"{passado}\n{situacao}\n{objetivo}";
+        }
+
+        private static string NomeDoMarco(string marco) => marco switch
+        {
+            "cais" or "porto" or "porto_radio" or "porto_grade" or "porto_gerador" or "porto_patio" or "porto_estiva" =>
+                L("Santa Luz quay", "Cais de Santa Luz"),
+            "plaza" or "praca" => L("Santa Luz plaza", "Praça de Santa Luz"),
+            "oficina" or "workshop" => L("workshop", "oficina"),
+            "mirante" => L("the lookout", "mirante"),
+            "hotel" or "lobby" => "Grand Hotel",
+            "museum" or "museu" => L("the museum", "museu"),
+            "ponte" => L("the bridge", "ponte"),
+            "press" => L("the press office", "imprensa"),
+            "safehouse" => L("the safehouse", "esconderijo"),
+            "beco" => L("the alley", "beco"),
+            "vice" => "Vice City",
+            "marina" => L("the marina", "marina"),
+            "favela" => L("the hill", "morro"),
+            "rodovia" => L("the highway", "rodovia"),
+            _ => ""
+        };
 
         internal int PorcentagemPrincipal(Progress progress)
         {

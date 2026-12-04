@@ -1083,21 +1083,48 @@ namespace CostaLivre
             move.actionMap.Enable();
         }
 
+        private Gamepad padDoGestoDeAtalho;
+        private bool gestoDeMovimento, gestoDeCamera;
+        private float ultimoComandoDigitalDeAtalho = -1f;
+
+        private void AtualizarGestoDeAtalho(Gamepad pad, bool camera, float magnitudeQuadrada)
+        {
+            if (padDoGestoDeAtalho != pad)
+            {
+                padDoGestoDeAtalho = pad;
+                gestoDeMovimento = gestoDeCamera = false;
+            }
+            ref bool gesto = ref (camera ? ref gestoDeCamera : ref gestoDeMovimento);
+            if (magnitudeQuadrada <= .27f * .27f)
+                gesto = false;
+            else if (!gesto && magnitudeQuadrada >= .57f * .57f)
+            {
+                gesto = true;
+                if (Time.unscaledTime - ultimoComandoDigitalDeAtalho >= .18f)
+                    SelecionarControleParaDicas(pad);
+            }
+        }
+
         private void TrackPromptDevice(object source, InputActionChange change)
         {
-            if (change != InputActionChange.ActionPerformed || !Application.isFocused ||
-                source is not InputAction action || action.actionMap?.asset != controls)
+            if (!Application.isFocused || source is not InputAction action || action.actionMap?.asset != controls)
                 return;
-
-            switch (action.activeControl)
+            if (change == InputActionChange.ActionCanceled)
             {
-                case UnityEngine.InputSystem.Controls.ButtonControl botao when botao.device is Gamepad pad && botao.isPressed:
-                    SelecionarControleParaDicas(pad);
-                    break;
-                case UnityEngine.InputSystem.Controls.Vector2Control eixo when eixo.device is Gamepad controle && eixo.ReadValue().sqrMagnitude >= .16f:
-                    SelecionarControleParaDicas(controle);
-                    break;
+                if (action == move)
+                    gestoDeMovimento = false;
+                else if (action == look)
+                    gestoDeCamera = false;
+                return;
             }
+            if (change != InputActionChange.ActionPerformed)
+                return;
+            if (action.activeControl is UnityEngine.InputSystem.Controls.ButtonControl botao &&
+                botao.device is Gamepad pad && botao.wasPressedThisFrame)
+                SelecionarControleParaDicas(pad);
+            else if (action.activeControl is UnityEngine.InputSystem.Controls.Vector2Control eixo &&
+                eixo.device is Gamepad controle && (action == move || action == look))
+                AtualizarGestoDeAtalho(controle, action == look, eixo.ReadValue().sqrMagnitude);
         }
 
         private void SelecionarControleParaDicas(Gamepad pad)
@@ -1119,17 +1146,27 @@ namespace CostaLivre
             if (CostaTouch.Available && Touchscreen.current is { } tela &&
                 (tela.primaryTouch.press.wasPressedThisFrame ||
                  tela.primaryTouch.press.isPressed && tela.primaryTouch.delta.ReadValue().sqrMagnitude >= 9f))
+            {
+                ultimoComandoDigitalDeAtalho = Time.unscaledTime;
                 CostaUi.RegistrarEntrada(CostaUi.Origem.Toque);
+            }
             else if (Keyboard.current?.anyKey.wasPressedThisFrame == true || mouse?.leftButton.wasPressedThisFrame == true ||
-                mouse?.rightButton.wasPressedThisFrame == true || mouse?.delta.ReadValue().sqrMagnitude >= 9f ||
-                mouse?.scroll.ReadValue().sqrMagnitude > 0f)
+                mouse?.rightButton.wasPressedThisFrame == true || mouse?.scroll.ReadValue().sqrMagnitude > 0f)
+            {
+                ultimoComandoDigitalDeAtalho = Time.unscaledTime;
                 CostaUi.RegistrarEntrada(CostaUi.Origem.TecladoMouse);
-            else if ((inMenu || overlay != FieldOverlay.None) && CostaUi.MenuPad is { } pad &&
-                (pad.buttonSouth.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame ||
-                 pad.dpad.up.wasPressedThisFrame || pad.dpad.down.wasPressedThisFrame ||
-                 pad.dpad.left.wasPressedThisFrame || pad.dpad.right.wasPressedThisFrame ||
-                 pad.leftStick.ReadValue().sqrMagnitude >= .24f && !CostaUi.NavigatingWithPad))
-                SelecionarControleParaDicas(pad);
+            }
+            else if (mouse?.delta.ReadValue().sqrMagnitude >= 81f)
+                CostaUi.RegistrarEntrada(CostaUi.Origem.TecladoMouse);
+            else if ((inMenu || overlay != FieldOverlay.None) && CostaUi.MenuPad is { } pad)
+            {
+                if (pad.buttonSouth.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame ||
+                    pad.dpad.up.wasPressedThisFrame || pad.dpad.down.wasPressedThisFrame ||
+                    pad.dpad.left.wasPressedThisFrame || pad.dpad.right.wasPressedThisFrame)
+                    SelecionarControleParaDicas(pad);
+                else
+                    AtualizarGestoDeAtalho(pad, false, pad.leftStick.ReadValue().sqrMagnitude);
+            }
             if (gamepad && !CostaUi.DicasDeControle)
             {
                 gamepad = false;

@@ -155,6 +155,13 @@ namespace CostaLivre
         private bool panning;
 
         internal void ResetPan() => panFinger = -1;
+        private const float RaioDeVisita = 14f;
+        private bool legendaAberta = true;
+        private readonly string chaveVisitas = CostaSlots.ChaveProgresso("CostaMapVisits-v1");
+        private readonly bool[] visitado = new bool[Points.Length];
+        private static readonly string[] Rumos = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" };
+        private static readonly string[] Bearings = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+        private string tituloDoMarcador;
         private int selected = -1;
         private GUIStyle title;
         private GUIStyle small;
@@ -165,21 +172,47 @@ namespace CostaLivre
         private readonly GUIContent medidaDistancia = new();
 
         internal Vector3? Waypoint { get; private set; }
-        internal void Marcar(Vector3 ponto)
+        internal void Marcar(Vector3 ponto, string titulo = null)
         {
-            selected = -1;
+            selected = System.Array.FindIndex(Points, pin => (pin.Position - ponto).sqrMagnitude < .25f);
             Waypoint = ponto;
+            tituloDoMarcador = titulo;
         }
-        internal string WaypointTitle => selected >= 0 ? Points[selected].Title : L("Waypoint", "Marcador");
-        internal void MarcarBoteco()
-        {
-            selected = System.Array.FindIndex(Points, pin => pin.Position == CostaSede.Boteco);
-            Waypoint = CostaSede.Boteco;
-        }
+
+        internal string WaypointTitle => tituloDoMarcador ??
+            (selected >= 0 ? Points[selected].Title : Waypoint is Vector3 ponto ? CostaCity.RegionName(ponto) : "");
+        internal void MarcarBoteco() => Marcar(CostaSede.Boteco);
 
         internal CostaMap(IReadOnlyList<Rect> buildings)
         {
             this.buildings = buildings;
+            var salvos = new HashSet<string>(PlayerPrefs.GetString(chaveVisitas, "").Split(';'));
+            for (int i = 0; i < visitado.Length; i++)
+                visitado[i] = salvos.Contains(IdDeVisita(Points[i]));
+        }
+
+        private static string IdDeVisita(Pin pin) => $"{(int)pin.Type}:{Mathf.RoundToInt(pin.Position.x * 10f)}:" +
+            $"{Mathf.RoundToInt(pin.Position.y * 10f)}:{Mathf.RoundToInt(pin.Position.z * 10f)}";
+
+        private void VisitarPontos(Vector3 local)
+        {
+            if (Session?.Online == true)
+                return;
+            bool mudou = false;
+            for (int i = 0; i < visitado.Length; i++)
+                if (!visitado[i] && (Points[i].Position - local).sqrMagnitude <= RaioDeVisita * RaioDeVisita)
+                {
+                    visitado[i] = true;
+                    mudou = true;
+                }
+            if (!mudou)
+                return;
+            var ids = new List<string>();
+            for (int i = 0; i < visitado.Length; i++)
+                if (visitado[i])
+                    ids.Add(IdDeVisita(Points[i]));
+            PlayerPrefs.SetString(chaveVisitas, string.Join(";", ids));
+            PlayerPrefs.Save();
         }
 
         private static readonly Rect MapBounds = Rect.MinMaxRect(-154, -68, CostaArquipelago.Ilha.xMax + 4, CostaCity.HighwayEnd + 4);
@@ -237,6 +270,7 @@ namespace CostaLivre
 
         internal void CheckWaypoint(Vector3 position)
         {
+            VisitarPontos(position);
             if (Waypoint is Vector3 point && CostaJobs.Near(position, point, 3.0f)
                 && !Physics.Linecast(position + Vector3.up, point + Vector3.up, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 ClearWaypoint();
@@ -523,12 +557,22 @@ namespace CostaLivre
                 if (Button(new Rect(width - 194f, 57f, 167f, 28f), L("Last Chorus (KATSEYE)", "Último Refrão (KATSEYE)"), false))
                     MarcarDesafio(HarborRun.PalcoDoDesafio);
             }
-            Rect board = new(27, 94, width - 299, height - 136);
-            float legendW = 254f;
-            float legendX = board.xMax + 17;
-            if (legendX + legendW > width - 10f) legendX = Mathf.Max(10f, width - legendW - 10f);
-            Rect legend = new(legendX, 94, legendW, board.height);
-            Fill(legend, Frame);
+            bool toque = CostaUi.DicasDeToque;
+            float footer = height - 52f;
+            Rect board = new(27, 127, width - (legendaAberta ? 299 : 54), footer - 131f);
+            Rect legend = new(board.xMax + 17, 127, 254, board.height);
+            if (legendaAberta)
+                Fill(legend, Frame);
+            Vector3? destino = Waypoint ?? objective;
+            string tituloDestino = Waypoint.HasValue ? WaypointTitle : L("Current objective", "Objetivo atual");
+            string faixaDestino = destino is Vector3 alvo
+                ? $"{tituloDestino}  ·  {CostaHudTexto.Distancia(Mathf.RoundToInt(Vector3.Distance(player, alvo)))}  ·  {Rumo(alvo - player)}"
+                : L("No destination marked", "Sem destino marcado");
+            Label(new Rect(27, 91, width - 230, 33), faixaDestino, small, Text);
+            if (Button(new Rect(width - 183, 90, 156, 34), legendaAberta ?
+                L("Hide legend", "Recolher legenda") : L("Show legend", "Abrir legenda"), false))
+                legendaAberta = !legendaAberta;
+
             GUI.BeginGroup(board);
             Vector2 size = board.size;
             float pixelsPerMeter = Mathf.Min(size.x / 245f, size.y / 900f) * zoom;
@@ -587,9 +631,9 @@ namespace CostaLivre
             DrawTerritories(projection);
             if (objective is Vector3 tracked)
                 PinDot(projection.Point(tracked), Accent, 9);
-            if (Waypoint is Vector3 pinned)
+            if (destino is Vector3 pinned)
             {
-                DrawRoute(player, pinned, projection, Route, size);
+                DrawRoute(player, pinned, projection, Waypoint.HasValue ? Route : Accent, size);
                 PinDot(projection.Point(pinned), Route, 11);
             }
             for (int i = 0; i < Points.Length; i++)
@@ -602,6 +646,8 @@ namespace CostaLivre
                     continue;
                 Rect hit = new(center.x - 10, center.y - 10, 20, 20);
                 PinIcon(center, pin.Type, selected == i || hit.Contains(input.mousePosition) ? 13 : 10);
+                if (selected == i || zoom > 4.7f || pin.Type == Kind.Ritmo)
+                    Label(new Rect(center.x - 21, center.y - 16, 15, 16), visitado[i] ? "✓" : "◇", markerText, Text);
                 bool isDistrict = pin.Title is "Calado City" or "Antutu City" or "Vice City";
                 if (pin.Type == Kind.Ritmo)
                 {
@@ -671,59 +717,68 @@ namespace CostaLivre
             DrawSquad(projection, size);
             GUI.EndGroup();
 
-            float lx = legend.x + 15;
-            float ly = legend.y + 8;
-            Label(new Rect(lx, ly, 222, 22), L("LEGEND", "LEGENDA"), small, Accent);
-            DrawLegend(lx, ly + 24, ColorFor(Kind.Shop), L("Shop / Workshop", "Loja / Oficina"), Kind.Shop);
-            DrawLegend(lx, ly + 44, ColorFor(Kind.Robbery), L("Robbery location", "Local de roubo"), Kind.Robbery);
-            DrawLegend(lx, ly + 64, ColorFor(Kind.Home), L("Property", "Imóvel"), Kind.Home);
-            DrawLegend(lx, ly + 84, ColorFor(Kind.Landmark), L("Landmark / Jobs", "Ponto / Serviços"), Kind.Landmark);
-            DrawLegend(lx, ly + 104, ColorFor(Kind.Safehouse), L("Safehouse", "Esconderijo"), Kind.Safehouse);
-            DrawLegend(lx, ly + 124, Route, L("Your waypoint", "Seu marcador"));
-            DrawLegend(lx, ly + 144, ColorFor(Kind.Vendor), L("Loot exchange", "Posto de venda"), Kind.Vendor);
-            DrawLegend(lx, ly + 164, AlarmColor, L("Robbery in progress", "Roubo em andamento"));
-            DrawLegend(lx, ly + 184, ColorFor(Kind.Parkour), L("Rooftop route", "Percurso de parkour"), Kind.Parkour);
-            if (Territories == null)
-                DrawLegend(lx, ly + 204, CostaArquipelago.Azul, L("Boat crossing", "Travessia de lancha"), Kind.Travessia);
-            if (Territories != null)
-            {
-                Label(new Rect(lx, ly + 207, legend.width - 30, 18),
-                    L($"TERRITORIES ({Territories.OwnedCount()}/{CostaTerritorySystem.TerritoryCount})",
-                      $"TERRITÓRIOS ({Territories.OwnedCount()}/{CostaTerritorySystem.TerritoryCount})"), small, Accent);
-                DrawLegend(lx, ly + 225, CostaTerritorySystem.FactionSolidColor(0), CostaTerritorySystem.FactionName(0));
-                DrawLegend(lx, ly + 245, CostaTerritorySystem.FactionSolidColor(1), CostaTerritorySystem.FactionName(1));
-                DrawLegend(lx, ly + 265, CostaTerritorySystem.FactionSolidColor(2), CostaTerritorySystem.FactionName(2));
-                DrawLegend(lx, ly + 285, CostaTerritorySystem.FactionSolidColor(3), CostaTerritorySystem.FactionName(3));
-            }
-            if (Waypoint.HasValue)
-            {
-                int distM = Mathf.RoundToInt(Vector3.Distance(player, Waypoint.Value));
-                Label(new Rect(lx, legend.yMax - 100, legend.width - 30, 23), $"{WaypointTitle} ({CostaHudTexto.Distancia(distM)})", small, Route);
-            }
-            else
-                Label(new Rect(lx, legend.yMax - 100, legend.width - 30, 23), CostaUi.NavigatingWithPad
-                    ? L("X: mark map center", "X: marcar centro do mapa")
-                    : L("Click to set a waypoint", "Clique para marcar"), small, Muted);
-            if (Button(new Rect(lx, legend.yMax - 73, 41, 31), "−", false))
-                zoom = Mathf.Max(0.90f, zoom / 1.25f);
-            if (Button(new Rect(lx + 48, legend.yMax - 73, 41, 31), "+", false))
-                zoom = Mathf.Min(12f, zoom * 1.25f);
-            if (Button(new Rect(lx + 96, legend.yMax - 73, 123, 31), L("Center player", "Centralizar"), false))
-            {
-                mapCenter = new Vector2(player.x, player.z);
-                ClampCenter();
-            }
-            if (Waypoint.HasValue && Button(new Rect(lx, legend.yMax - 37, 219, 31), L("Clear waypoint", "Limpar marcador"), false))
-                ClearWaypoint();
-
-            if (pad != null)
-                Label(new Rect(27, height - 36, width - 54, 24),
-                    L("Right stick: pan   LT/RT: zoom   X: mark center", "Analógico direito: mover   LT/RT: zoom   X: marcar centro"), small, Muted);
-            else if (!CostaTouch.Available)
-                Label(new Rect(27, height - 36, width - 54, 24),
-                    L("Right-drag to pan · Scroll to zoom", "Arraste com o botão direito para mover · Role para aproximar"), small, Muted);
+            if (legendaAberta)
+                DesenharLegenda(legend);
+            DesenharControlesDoMapa(player, width, footer, toque, pixelsPerMeter);
+            if (!toque)
+                Label(new Rect(370, footer, width - 550f, 42),
+                    CostaUi.DicasDeControle ? L("Right stick: pan · LT/RT: zoom · X: mark", "Analógico dir.: mover · LT/RT: zoom · X: marcar")
+                        : L("Right-drag to pan · Scroll to zoom", "Botão direito: mover · Roda: zoom"), small, Muted);
             GUI.matrix = previous;
         }
+
+        private void DesenharControlesDoMapa(Vector3 jogador, float largura, float y, bool toque, float pixelsPorMetro)
+        {
+            float x = 27f;
+            if (toque)
+            {
+                string[] teclas = { "←", "→", "↑", "↓" };
+                for (int i = 0; i < teclas.Length; i++)
+                {
+                    if (Button(new Rect(x + i * 49, y, 45, 43), teclas[i], false))
+                    {
+                        float passo = 62f / pixelsPorMetro;
+                        mapCenter += i switch { 0 => Vector2.left * passo, 1 => Vector2.right * passo,
+                            2 => Vector2.up * passo, _ => Vector2.down * passo };
+                        ClampCenter();
+                    }
+                }
+                x += 204f;
+            }
+            if (Button(new Rect(x, y, 45, 43), "−", false))
+                zoom = Mathf.Max(.90f, zoom / 1.25f);
+            if (Button(new Rect(x + 49, y, 45, 43), "+", false))
+                zoom = Mathf.Min(12f, zoom * 1.25f);
+            if (Button(new Rect(x + 101, y, 140, 43), L("Center player", "Centralizar"), false))
+            {
+                mapCenter = new Vector2(jogador.x, jogador.z);
+                ClampCenter();
+            }
+            if (Waypoint.HasValue && Button(new Rect(largura - 192f, y, 165, 43), L("Clear waypoint", "Limpar marcador"), false))
+                ClearWaypoint();
+        }
+
+        private void DesenharLegenda(Rect legend)
+        {
+            float x = legend.x + 15f, y = legend.y + 12f;
+            Label(new Rect(x, y, 222, 25), L("✓ Visited   ◇ New", "✓ Visitado   ◇ Novo"), small, Text);
+            DrawLegend(x, y + 35, ColorFor(Kind.Shop), L("Shop / Workshop", "Loja / Oficina"), Kind.Shop);
+            DrawLegend(x, y + 57, ColorFor(Kind.Robbery), L("Robbery location", "Local de roubo"), Kind.Robbery);
+            DrawLegend(x, y + 79, ColorFor(Kind.Home), L("Property", "Imóvel"), Kind.Home);
+            DrawLegend(x, y + 101, ColorFor(Kind.Landmark), L("Landmark / Jobs", "Ponto / Serviços"), Kind.Landmark);
+            DrawLegend(x, y + 123, ColorFor(Kind.Safehouse), L("Safehouse", "Esconderijo"), Kind.Safehouse);
+            DrawLegend(x, y + 145, Route, L("Route / waypoint", "Rota / marcador"));
+            DrawLegend(x, y + 167, ColorFor(Kind.Vendor), L("Loot exchange", "Posto de venda"), Kind.Vendor);
+            DrawLegend(x, y + 189, AlarmColor, L("Robbery in progress", "Roubo em andamento"));
+            DrawLegend(x, y + 211, ColorFor(Kind.Parkour), L("Rooftop route", "Percurso de parkour"), Kind.Parkour);
+            DrawLegend(x, y + 233, CostaArquipelago.Azul, L("Boat crossing", "Travessia de lancha"), Kind.Travessia);
+            if (Territories != null)
+                for (int i = 0; i < 4; i++)
+                    DrawLegend(x, y + 256 + i * 19, CostaTerritorySystem.FactionSolidColor(i), CostaTerritorySystem.FactionName(i));
+        }
+
+        private static string Rumo(Vector3 delta) => delta.sqrMagnitude < 1f ? "—" :
+            (Portuguese ? Rumos : Bearings)[Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg, 360f) / 45f) % Rumos.Length];
 
         private static bool OnLand(Vector3 position)
         {
@@ -809,6 +864,7 @@ namespace CostaLivre
                     routeCount = path.GetCornersNonAlloc(route);
             }
             Rect clip = new(2f, 2f, Mathf.Max(1f, size.x - 4f), Mathf.Max(1f, size.y - 4f));
+            int setas = 0;
             for (int i = 1; i < routeCount; i++)
             {
                 Vector2 start = projection.Point(route[i - 1]);
@@ -816,7 +872,16 @@ namespace CostaLivre
                 if (!ClipSegment(clip, ref start, ref end))
                     continue;
                 RoadLine(start, end, 5, new Color(.05f,.12f,.15f,.9f));
-                RoadLine(start, end, 2.6f, color);
+                RoadLine(start, end, 3f, color);
+                Vector2 delta = end - start;
+                if (delta.sqrMagnitude < 36f * 36f || setas >= 16)
+                    continue;
+                Vector2 rumo = delta.normalized * 6f;
+                Vector2 lado = new(-rumo.y, rumo.x);
+                Vector2 meio = (start + end) * .5f;
+                RoadLine(meio - rumo + lado * .7f, meio, 2.5f, Color.white);
+                RoadLine(meio - rumo - lado * .7f, meio, 2.5f, Color.white);
+                setas++;
             }
         }
 
@@ -892,8 +957,8 @@ namespace CostaLivre
 
             if (pinIndex >= 0)
             {
+                Marcar(Points[pinIndex].Position, Points[pinIndex].Title);
                 selected = pinIndex;
-                Waypoint = Points[pinIndex].Position;
                 return;
             }
 
@@ -901,8 +966,7 @@ namespace CostaLivre
             if (OnLand(destination) && !Physics.CheckCapsule(destination + Vector3.up * 0.4f,
                 destination + Vector3.up * 1.4f, 0.32f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
-                selected = -1;
-                Waypoint = destination;
+                Marcar(destination);
             }
         }
 
@@ -1116,8 +1180,8 @@ namespace CostaLivre
 
         private void MarcarDesafio(Vector3 ponto)
         {
+            Marcar(ponto);
             selected = System.Array.FindIndex(Points, pin => pin.Type == Kind.Ritmo && pin.Position == ponto);
-            Waypoint = ponto;
             mapCenter = new Vector2(ponto.x, ponto.z);
             ClampCenter();
         }
@@ -1168,6 +1232,7 @@ namespace CostaLivre
         internal void ClearWaypoint()
         {
             Waypoint = null;
+            tituloDoMarcador = null;
             selected = -1;
         }
 

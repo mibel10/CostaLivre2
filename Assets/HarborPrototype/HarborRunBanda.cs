@@ -292,7 +292,7 @@ namespace CostaLivre
                 for (int i = 1; i < CostaBanda.Locais.Length; i++)
                     if (CostaUi.Button(new Rect(22 + (i - 1) * 288, 304, 273, 35), L("Mark ", "Marcar ") + CostaBanda.Local(i), serviceButton))
                     {
-                        cityMap.Marcar(CostaBanda.Locais[i]);
+                        cityMap.Marcar(CostaBanda.Locais[i], CostaBanda.Local(i));
                         CloseOverlay();
                     }
             EndServiceFrame();
@@ -322,7 +322,7 @@ namespace CostaLivre
             EndServiceFrame();
             if (marcarRoda)
             {
-                cityMap.Marcar(CostaCity.ParkWheel);
+                cityMap.Marcar(CostaCity.ParkWheel, L("Ferris wheel", "Roda-gigante"));
                 CloseOverlay();
             }
             if (iniciar)

@@ -564,14 +564,6 @@ namespace CostaLivre
             if (MenuButton(new Rect(x + 442, tab, 145, 39), L("Accessibility", "Acessibilidade"), settings == SettingsPage.Accessibility))
                 settings = SettingsPage.Accessibility;
 
-            if (!MenuAndroid && settings == SettingsPage.Controls && CostaTouch.Available &&
-                MenuButton(new Rect(x + 427, tab + 88, 160, 25), L("Touch layout", "Posição do toque"), false))
-                editTouch = true;
-
-            if (!MenuSimplificado && settings == SettingsPage.Controls && MenuButton(new Rect(x + 326, tab + 51, 262, 25),
-                    L("Force Touch Controls", "Forçar Controles Touch"), CostaTouch.ForceEnabled))
-                CostaTouch.ForceEnabled = !CostaTouch.ForceEnabled;
-
             float y = tab + 51;
             switch (settings)
             {
@@ -605,16 +597,16 @@ namespace CostaLivre
                     }
                     if (MenuAndroid)
                     {
-                        if (MenuButton(new Rect(x, y, 230, 44), L("Edit touch controls", "Editar controles de toque"), false))
+                        if (MenuButton(new Rect(x, y, 230, 44), L("Touch layout", "Layout de toque"), false))
                             editTouch = true;
-                        if (MenuButton(new Rect(x + 240, y, 194, 44), L("Gamepad", "Controle"), showPadBindings))
+                        if (MenuButton(new Rect(x + 240, y, 104, 44), L("Gamepad", "Controle"), showPadBindings))
                             showPadBindings = !showPadBindings;
                         if (showPadBindings)
                             DrawPadBindings(x, y + 34);
                         else
                             Text(new Rect(x, y + 61, 560, 58),
-                                L("The map has buttons to pan, zoom and return to your position.",
-                                    "O mapa tem botões para mover, ampliar e voltar à sua posição."), label, Grey);
+                                L("Move the touch buttons, then save the layout for walking or driving.",
+                                    "Mova os botões e salve o layout para andar a pé ou dirigir."), label, Grey);
                         break;
                     }
                     DrawControls(x, y);
@@ -704,6 +696,13 @@ namespace CostaLivre
             if (MenuButton(new Rect(x + 130, y, 120, 25), L("Gamepad", "Controle"), showPadBindings))
                 showPadBindings = true;
             GUI.enabled = old;
+            if (!showPadBindings && CostaTouch.Available && !CapturingKey &&
+                MenuButton(new Rect(x + 352, y + 71, 229, 25), L("Touch layout", "Layout de toque"), false))
+                editTouch = true;
+            if (!showPadBindings && !CapturingKey &&
+                MenuButton(new Rect(x + 352, y + 42, 229, 25),
+                    L("Show touch controls", "Mostrar controles de toque"), CostaTouch.ForceEnabled))
+                CostaTouch.ForceEnabled = !CostaTouch.ForceEnabled;
             if (showPadBindings)
             {
                 DrawPadBindings(x, y);
@@ -1000,7 +999,7 @@ namespace CostaLivre
 
         private void DrawDisplay(float x, float y)
         {
-            if (!Application.isMobilePlatform && !MenuXbox)
+            if (!MenuSimplificado && !Application.isMobilePlatform)
             {
                 Text(new Rect(x, y, 115, 32), L("Display", "Tela"), label, Paper);
                 if (MenuButton(new Rect(x + 113, y, 115, 34), L("Windowed", "Janela"), !Screen.fullScreen))
@@ -1009,7 +1008,7 @@ namespace CostaLivre
                     SetFullscreen(true);
             }
 
-            float frame = y + (Application.isMobilePlatform || MenuXbox ? 0 : 48);
+            float frame = y + (MenuSimplificado || Application.isMobilePlatform ? 0 : 48);
             if (!MenuXbox)
             {
                 Text(new Rect(x, frame, 108, 34), L("Frame limit", "Limite de FPS"), label, Paper);
@@ -1023,11 +1022,15 @@ namespace CostaLivre
                     frameCap = 60;
                     ApplyFrameSettings();
                 }
-                if (MenuButton(new Rect(x+237,frame,56,34),"90",frameCap==90,true))
-                { frameCap=90; ApplyFrameSettings(); }
-                if (MenuButton(new Rect(x+299,frame,56,34),"120",frameCap==120,true))
-                { frameCap=120; ApplyFrameSettings(); }
-                if (!Application.isMobilePlatform && MenuButton(new Rect(x + 361, frame, 86, 34), "VSync", vsync))
+                double displayHz = Screen.currentResolution.refreshRateRatio.value;
+                if ((!MenuAndroid || displayHz >= 89.5) &&
+                    MenuButton(new Rect(x + 237, frame, 56, 34), "90", frameCap == 90, true))
+                { frameCap = 90; ApplyFrameSettings(); }
+                if ((!MenuAndroid || displayHz >= 119.5) &&
+                    MenuButton(new Rect(x + 299, frame, 56, 34), "120", frameCap == 120, true))
+                { frameCap = 120; ApplyFrameSettings(); }
+                if (!MenuSimplificado && !Application.isMobilePlatform &&
+                    MenuButton(new Rect(x + 361, frame, 86, 34), "VSync", vsync))
                 {
                     vsync = !vsync;
                     ApplyFrameSettings();

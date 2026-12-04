@@ -14,7 +14,7 @@ using static CostaLivre.CostaText;
 
 namespace CostaLivre
 {
-    // Launcher IPC is local to the current Windows account. Only display data crosses this
+    // Launcher IPC is local to the current desktop user. Only display data crosses this
     // boundary. Unity is the only process that reads its session or contacts UGS.
     internal sealed class CostaLauncherSocial : MonoBehaviour
     {
@@ -32,8 +32,32 @@ namespace CostaLivre
 #else
             false;
 #endif
-        private static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "CostaLivre2Launcher", "social");
+        private static bool BridgeAvailable =>
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX) && !UNITY_EDITOR
+            true;
+#else
+            false;
+#endif
+
+        private static string LauncherRoot()
+        {
+#if UNITY_STANDALONE_LINUX && !UNITY_EDITOR
+            string data = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+            if (string.IsNullOrEmpty(data) || !Path.IsPathRooted(data))
+            {
+                string home = Environment.GetEnvironmentVariable("HOME");
+                if (string.IsNullOrEmpty(home) || !Path.IsPathRooted(home)) return null;
+                data = Path.Combine(home, ".local", "share");
+            }
+            return Path.Combine(data, "costa-livre-2-launcher");
+#else
+            string data = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return string.IsNullOrEmpty(data) || !Path.IsPathRooted(data) ? null : Path.Combine(data, "CostaLivre2Launcher");
+#endif
+        }
+
+        private static string folder;
+        private static string Folder => folder;
 
         [Serializable] private sealed class Person
         {
@@ -52,12 +76,15 @@ namespace CostaLivre
         private static void Boot()
         {
             helperNonce = null;
-            if (!AvailableOnDevice) return;
+            folder = null;
+            if (!BridgeAvailable) return;
+            string root = LauncherRoot();
+            if (string.IsNullOrEmpty(root)) return;
+            folder = Path.Combine(root, "social");
             string[] args = Environment.GetCommandLineArgs();
             int flag = Array.IndexOf(args, Flag);
             if (flag >= 0 && flag + 1 < args.Length && ValidNonce(args[flag + 1]) && Application.isBatchMode)
                 helperNonce = args[flag + 1];
-            if (Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData).Length == 0) return;
             var runner = new GameObject("Costa Friends Bridge");
             UnityEngine.Object.DontDestroyOnLoad(runner);
             runner.AddComponent<CostaLauncherSocial>();
@@ -88,7 +115,7 @@ namespace CostaLivre
             try
             {
                 if (!ValidFolder()) return;
-                foreach (string path in Directory.EnumerateFiles(Folder, "*.req").Take(16))
+                foreach (string path in Directory.EnumerateFiles(Folder, "*.req"))
                 {
                     string nonce = Path.GetFileNameWithoutExtension(path);
                     if (!ValidRequest(nonce)) continue;

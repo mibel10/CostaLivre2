@@ -451,6 +451,8 @@ namespace CostaLivre
             {
                 case 0:
                     MontarOrlaDeCalado();
+                    PlacaDeCalado("PRAÇA DO CAIS", new Vector3(-50f, 2.37f, z + 11.5f), 2.3f, 0f);
+                    art.BatchDecoration(new Vector3(-50f, 1.02f, z + 11.56f), new(.12f, 2.05f, .12f), AzulCalado);
                     Venue("MERCADO DO CAIS", new Vector3(-69, 0, z + 9), 23, 16, 8,
                         new Color(0.90f, 0.77f, 0.50f), district.Accent, luzDoLobby: false);
                     var mercado = new Bounds(new Vector3(-69f, 1.65f, z + 15f), new Vector3(22f, 3.3f, 15.4f));
@@ -496,7 +498,7 @@ namespace CostaLivre
             for (int lado = -1; lado <= 1; lado += 2)
                 art.Box("Suporte do letreiro de Calado", new(47.44f, 1.15f, 282.5f + lado * 3.4f),
                     new(.24f, 2.3f, .24f), madeira);
-            art.Sign("ORLA DE CALADO", LetreiroDeCalado, .30f, LinenSign, 90);
+            PlacaDeCalado("ORLA DE CALADO", LetreiroDeCalado, 7.38f, 90);
             // Plantações baixas no lado de terra, fora do passeio e do acesso ao cais.
             for (int i = 0; i < 13; i++)
                 art.Restinga(new Vector3(42.3f - (i % 3) * .24f, .02f, 271.5f + 1.67f * i), i);
@@ -909,9 +911,20 @@ namespace CostaLivre
             if (hash % 2 == 0)
             {
                 string label = StoreSigns[(hash / 5) % StoreSigns.Length];
-                art.BatchDecoration(new Vector3(center.x, 3.55f, frontZ - 0.10f),
-                    new Vector3(Mathf.Min(width - 1f, 5.4f), 0.56f, 0.12f), new Color(0.14f, 0.18f, 0.22f));
-                art.Sign(label, new Vector3(center.x, 3.55f, frontZ - 0.17f), 0.115f, LinenSign);
+                if (district == RegiaoCalado)
+                {
+                    string nomeLocal = LetreirosComerciaisCalado[(hash / 5) % LetreirosComerciaisCalado.Length];
+                    PlacaDeCalado(nomeLocal, new Vector3(center.x, 3.56f, frontZ - .15f), Mathf.Min(width - 1f, 5.4f), 0);
+                    for (int faixa = -2; faixa <= 2; faixa++)
+                        art.BatchDecoration(new Vector3(center.x + faixa * awningWidth / 5, 3.15f, frontZ - .52f),
+                            new Vector3(awningWidth * .095f, .036f, 1.04f), faixa % 2 == 0 ? LinenSign : EsmalteCalado);
+                }
+                else
+                {
+                    art.BatchDecoration(new Vector3(center.x, 3.55f, frontZ - 0.10f),
+                        new Vector3(Mathf.Min(width - 1f, 5.4f), 0.56f, 0.12f), new Color(0.14f, 0.18f, 0.22f));
+                    art.Sign(label, new Vector3(center.x, 3.55f, frontZ - 0.17f), 0.115f, LinenSign);
+                }
             }
             if (hash % 3 == 0)
             {
@@ -923,6 +936,34 @@ namespace CostaLivre
             }
 
             Windows(center, width, depth, height);
+        }
+
+        private static readonly string[] LetreirosComerciaisCalado =
+        {
+            "ARMAZÉM DA MARÉ", "CAFÉ DAS DOCAS", "PEIXARIA PONTA NORTE",
+            "CASA DAS REDES", "PADARIA DO MOLHE", "OFÍCIO DO CAIS"
+        };
+        private static readonly Color AzulCalado = new(.052f, .22f, .27f);
+        private static readonly Color EsmalteCalado = new(.23f, .71f, .67f);
+
+        private void PlacaDeCalado(string titulo, Vector3 frente, float largura, float yaw)
+        {
+            Quaternion rotacao = Quaternion.Euler(0, yaw, 0);
+            Vector3 paraFora = rotacao * Vector3.back;
+            Vector3 lateral = rotacao * Vector3.right;
+            bool deLado = Mathf.Abs(paraFora.x) > .9f;
+            art.BatchDecoration(frente - paraFora * .072f,
+                deLado ? new(.15f, .80f, largura) : new(largura, .80f, .15f), EsmalteCalado);
+            art.BatchDecoration(frente,
+                deLado ? new(.042f, .70f, largura - .10f) : new(largura - .10f, .70f, .042f), AzulCalado);
+            // Duas faixas de esmalte e um pequeno sinal de porto repetem a linguagem na cidade.
+            foreach (float lado in new[] { -1f, 1f })
+                art.BatchDecoration(frente + lateral * (lado * (largura * .5f - .18f)) + paraFora * .028f,
+                    deLado ? new(.014f, .40f, .028f) : new(.028f, .40f, .014f), EsmalteCalado);
+            art.Sign(titulo, frente + paraFora * .042f + Vector3.up * .074f,
+                Mathf.Min(.155f, largura / Mathf.Max(12, titulo.Length) * .56f), LinenSign, yaw);
+            art.Sign("CALADO · LITORAL", frente + paraFora * .044f + Vector3.down * .212f,
+                .048f, EsmalteCalado, yaw);
         }
 
         private void Windows(Vector3 center, float width, float depth, float height)

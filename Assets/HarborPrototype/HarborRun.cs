@@ -782,7 +782,7 @@ namespace CostaLivre
                 menuStage.gameObject.SetActive(!live);
             }
             if (live && !titleCheckpointVisible && (becameLive || wasSavedLocation))
-                titleBackdrop.Begin();
+                titleBackdrop.Begin(CapituloDoFundo, CostaSlots.Continuacao(jobs.Account).Ponto);
             if (live)
             {
                 if (titleCheckpointVisible)

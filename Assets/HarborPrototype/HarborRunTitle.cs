@@ -35,6 +35,18 @@ namespace CostaLivre
                 SetCursor(false);
         }
 
+        private int CapituloDoFundo
+        {
+            get
+            {
+                var progresso = jobs?.Account?.campaign;
+                if (string.IsNullOrEmpty(progresso?.node))
+                    return 1;
+                var atual = session?.Campaign?.Current(progresso);
+                return atual != null && atual.id == progresso.node ? Mathf.Clamp(atual.act, 1, 4) : 1;
+            }
+        }
+
         private void PositionSavedTitleCamera()
         {
             if (car == null)
@@ -43,15 +55,17 @@ namespace CostaLivre
                 PositionBikeRider(car.Root.TransformPoint(car.GetSeatLocalOffset(0)));
             Vector3 focus = car == null || car.IsBike ? playerBody.Chest.position + Vector3.up * .17f
                 : car.Root.position + Vector3.up * 1.16f;
+            int capitulo = CapituloDoFundo;
             float arc = Mathf.Sin((Time.unscaledTime - titleShownAt) * .31f) * 9f;
-            Vector3 offset = Quaternion.Euler(0, yaw + 55f + arc, 0) *
+            float angulo = capitulo switch { 2 => 36f, 3 => 68f, 4 => 43f, _ => 55f };
+            Vector3 offset = Quaternion.Euler(0, yaw + angulo + arc, 0) *
                 new Vector3(0, .60f, car == null ? -3.4f : -6.3f);
             float distance = offset.magnitude;
             Vector3 direction = offset / distance;
             distance = CameraClearance(focus, direction, distance, car);
             Vector3 position = focus + direction * distance;
             followCamera.transform.SetPositionAndRotation(position, Quaternion.LookRotation(focus - position));
-            followCamera.fieldOfView = car == null ? 44f : 50f;
+            followCamera.fieldOfView = (car == null ? 44f : 50f) - (capitulo - 1) * 1.5f;
         }
 
         private void RestartFromTitle()

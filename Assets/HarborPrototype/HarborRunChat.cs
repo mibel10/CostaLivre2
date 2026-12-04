@@ -87,6 +87,30 @@ namespace CostaLivre
                 SetCursor(true);
         }
 
+        private void DesenharSinalDaEquipe(float largura, float altura, float agora)
+        {
+            var sinal = session.UltimoSinal;
+            if (!session.Online || inMenu || followCamera == null || agora >= sinal.Expira
+                || session.Local == null || session.Local.squad <= 0)
+                return;
+            Vector3 ponto = followCamera.WorldToViewportPoint(sinal.Posicao + Vector3.up * 1.35f);
+            if (ponto.z <= 0f)
+            {
+                ponto.x = ponto.x > .5f ? .03f : .97f;
+                ponto.y = .50f;
+            }
+            float distancia = Vector3.Distance(session.Local.pos, sinal.Posicao);
+            float cx = Mathf.Clamp(ponto.x * largura, 88f, largura - 88f);
+            float cy = Mathf.Clamp((1f - ponto.y) * altura, 68f, altura * .70f);
+            Rect faixa = new(cx - 82f, cy, 164f, 24f);
+            Color anterior = GUI.color;
+            GUI.color = new Color(.06f, .16f, .20f, .92f);
+            GUI.DrawTexture(faixa, Texture2D.whiteTexture);
+            GUI.color = anterior;
+            GUI.Label(new Rect(faixa.x + 7, faixa.y, faixa.width - 10, faixa.height),
+                $"{CostaSession.NomeDoSinal(sinal.Tipo)} · {Mathf.RoundToInt(distancia)} m", voicePillStyle);
+        }
+
         private void DrawOnlineChat()
         {
             if (session == null || (!session.Online && !session.Migrating))
@@ -126,6 +150,8 @@ namespace CostaLivre
             float w = Screen.width / scale;
             float h = Screen.height / scale;
 
+            if (Event.current.type == EventType.Repaint)
+                DesenharSinalDaEquipe(w, h, now);
             float x = 18f;
             float boxW = Mathf.Min(380f, w * 0.46f);
             float bottomY = h - (CostaTouch.Available ? 148f : 74f);

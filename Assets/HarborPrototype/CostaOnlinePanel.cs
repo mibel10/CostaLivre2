@@ -164,6 +164,14 @@ namespace CostaLivre
             if (seen > (squadPage + 1) * pageSize &&
                 Button(new Rect(x + 285, y + 185, 110, 28), L("Next", "Próxima"), true))
                 squadPage++;
+            if (current > 0 && !session.Local.police)
+                for (int i = 0; i < 3; i++)
+                {
+                    var tipo = (CostaSession.SinalDeEquipe)i;
+                    if (Button(new Rect(x + 8 + i * 131, y + 290, 127, 28),
+                        CostaSession.NomeDoSinal(tipo), session.Local.playing))
+                        session.EnviarSinalDeEquipe(tipo);
+                }
         }
 
         internal void Draw(float x, float y, float height, Action play)

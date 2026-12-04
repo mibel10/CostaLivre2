@@ -29,6 +29,61 @@ namespace CostaLivre
 
         internal void RequestSquad(int id) => Request("squad", id);
 
+        internal enum SinalDeEquipe { Destino, Espera, Entrada }
+
+        internal readonly struct SinalRecebido
+        {
+            internal readonly SinalDeEquipe Tipo;
+            internal readonly Vector3 Posicao;
+            internal readonly float Expira;
+            internal SinalRecebido(SinalDeEquipe tipo, Vector3 posicao, float expira)
+            {
+                Tipo = tipo;
+                Posicao = posicao;
+                Expira = expira;
+            }
+        }
+
+        internal SinalRecebido UltimoSinal { get; private set; }
+
+        internal void EnviarSinalDeEquipe(SinalDeEquipe tipo)
+        {
+            if (Online && Local is { squad: > 0, police: false })
+                Request("squad_ping", (int)tipo);
+        }
+
+        internal static string NomeDoSinal(SinalDeEquipe tipo) => tipo switch
+        {
+            SinalDeEquipe.Destino => L("Meet here", "Destino"),
+            SinalDeEquipe.Espera => L("Wait here", "Espera"),
+            _ => L("Entrance here", "Entrada")
+        };
+
+        private void DistribuirSinal(Peer origem, int tipo, float agora)
+        {
+            if (tipo is < 0 or > 2 || origem.Pose.squad <= 0 || origem.Pose.police
+                || !origem.Pose.playing || agora < origem.NextSquadPing)
+                return;
+            origem.NextSquadPing = agora + 1.5f;
+            // The host derives the position and squad from its accepted pose.
+            var sinal = new Frame { type = "squad_ping", protocol = Protocol, index = tipo,
+                name = origem.Pose.name, id = origem.Pose.squad, direction = origem.Pose.pos };
+            string pacote = JsonUtility.ToJson(sinal);
+            foreach (Peer destino in peers)
+                if (destino.Ready && (destino == origem || SquadMates(origem, destino)))
+                    destino.Wire?.Send(pacote);
+        }
+
+        private void ReceberSinal(Frame sinal)
+        {
+            if (Local == null || Local.squad <= 0 || Local.squad != sinal.id || Local.police || sinal.index is < 0 or > 2
+                || !Finite(sinal.direction.x) || !Finite(sinal.direction.y) || !Finite(sinal.direction.z))
+                return;
+            var tipo = (SinalDeEquipe)sinal.index;
+            UltimoSinal = new SinalRecebido(tipo, sinal.direction, Time.unscaledTime + 8f);
+            PushChat("", $"{NomeDoSinal(tipo)} · {sinal.name}", system: true);
+        }
+
         private void ChangeSquad(Peer peer, int id)
         {
             if (HostUsesChaosRounds)

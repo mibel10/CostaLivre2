@@ -360,6 +360,7 @@ namespace CostaLivre
             internal float TravelSlack = 1.6f;
             internal int ViolationStreak;
             internal float NextVehicleImpact;
+            internal float NextSquadPing;
             internal float HeldUntil;
             internal float DoorUntil;
             internal CostaRastroPolicial Rastro;
@@ -942,6 +943,11 @@ namespace CostaLivre
                     PasswordRejected = true;
                     status = L("Incorrect room password.", "Senha da sala incorreta.");
                     return;
+                }
+                if (frame != null && frame.protocol == Protocol && frame.type == "squad_ping")
+                {
+                    ReceberSinal(frame);
+                    continue;
                 }
                 if (frame != null && frame.protocol == Protocol && frame.type == "chat" && !string.IsNullOrEmpty(frame.chatText))
                 {
@@ -1682,6 +1688,11 @@ namespace CostaLivre
             if (msg.type == "golpe_iniciar")
             {
                 IniciarGolpe(peer, msg.index, now);
+                return;
+            }
+            if (msg.type == "squad_ping")
+            {
+                DistribuirSinal(peer, msg.index, now);
                 return;
             }
             if (msg.type == "squad")
@@ -3153,6 +3164,7 @@ namespace CostaLivre
 
         public void Dispose()
         {
+            UltimoSinal = default;
             ResetCargoEvent();
             LimparAtividadesDaSala();
             LimparEntregaOrla();

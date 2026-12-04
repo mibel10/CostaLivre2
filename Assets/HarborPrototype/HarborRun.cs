@@ -3105,10 +3105,9 @@ namespace CostaLivre
             {
                 if (session.ChaosRule == CostaChaosRule.BouncyCars && car.Root.position.y > .14f)
                     return true;
-                for (int side = -1; side <= 1; side += 2)
+                int preferredSide = session.Online && session.Local?.seatIndex == 1 ? 1 : -1;
+                if (car.TryBestExit(preferredSide, out int side, out Vector3 exit))
                 {
-                    if (!car.TryExit(car.Root.position, car.Root.rotation, side, out Vector3 exit))
-                        continue;
                     if (session.Online)
                     {
                         session.ExitVehicle(side);

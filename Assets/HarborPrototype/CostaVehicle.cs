@@ -617,6 +617,36 @@ namespace CostaLivre
             }
         }
 
+        internal bool TryBestExit(int preferredSide, out int side, out Vector3 exit)
+        {
+            side = preferredSide == 1 ? 1 : -1;
+            Vector3 pos = Root.position;
+            Quaternion rotation = Root.rotation;
+            bool first = TryExit(pos, rotation, side, out exit);
+            if (!TryExit(pos, rotation, -side, out Vector3 other))
+                return first;
+            if (!first || ExitClearance(other, -side) > ExitClearance(exit, side) + .18f)
+            {
+                side = -side;
+                exit = other;
+            }
+            return true;
+        }
+
+        private float ExitClearance(Vector3 exit, int side)
+        {
+            Vector3 outwards = Root.right * side;
+            int layers = Physics.DefaultRaycastLayers;
+            const QueryTriggerInteraction triggers = QueryTriggerInteraction.Ignore;
+            const float stepAside = .70f;
+            bool hasGround = Physics.Raycast(exit + outwards * stepAside + Vector3.up * .5f, Vector3.down,
+                out RaycastHit floor, .95f, layers, triggers) && floor.normal.y >= .65f;
+            if (!hasGround)
+                return 0f;
+            return Physics.CapsuleCast(exit + Vector3.up * .38f, exit + Vector3.up * 1.46f,
+                .34f, outwards, out RaycastHit hit, stepAside, layers, triggers) ? hit.distance : stepAside;
+        }
+
         internal bool ValidNetworkTravel(Vector3 from, float fromYaw, Vector3 to, float toYaw, float currentSpeed, float proposedSpeed)
         {
             Quaternion rotation = Quaternion.Euler(0, toYaw, 0);

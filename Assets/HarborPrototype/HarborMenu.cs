@@ -78,7 +78,7 @@ namespace CostaLivre
         private float pageChanged = -2f;
         private SettingsPage settings;
         private bool editTouch;
-        private bool graficosAvancados = MenuSimplificado && PlayerPrefs.GetInt(ChaveGraficosAvancados, 0) != 0;
+        private bool graficosAvancados = PlayerPrefs.GetInt(ChaveGraficosAvancados, MenuSimplificado ? 0 : 1) != 0;
 
         internal bool VoltarEditorTouch(CostaTouch touch)
         {
@@ -650,13 +650,24 @@ namespace CostaLivre
             DrawActionMode(x, y + 136, L("Aim", "Mira"), CostaTvSettings.AlternarMira, 1);
             DrawActionMode(x, y + 178, L("Sprint", "Corrida"), CostaTvSettings.AlternarCorrida, 2);
             DrawActionMode(x, y + 220, L("Crouch", "Agachar"), CostaTvSettings.AlternarAgachar, 4);
-            if (MenuSimplificado && MenuButton(new Rect(x, y + 269, 382, 40),
-                    L("Enable Advanced Graphics", "Ativar Gráficos Avançados"), graficosAvancados))
-            {
-                graficosAvancados = !graficosAvancados;
-                PlayerPrefs.SetInt(ChaveGraficosAvancados, graficosAvancados ? 1 : 0);
-                PlayerPrefs.Save();
-            }
+            string textoGraficos = graficosAvancados
+                ? L("Hide advanced graphics", "Ocultar Gráficos Avançados")
+                : L("Enable Advanced Graphics", "Ativar Gráficos Avançados");
+            if (MenuButton(new Rect(x, y + 269, 382, 40), textoGraficos, graficosAvancados))
+                MostrarGraficosAvancados(!graficosAvancados);
+            Text(new Rect(x, y + 310, 580, 23),
+                L("Showing or hiding the controls keeps your graphics settings.",
+                    "Exibir ou ocultar os controles não altera os gráficos."), label, Grey);
+        }
+
+        private void MostrarGraficosAvancados(bool exibir)
+        {
+            if (graficosAvancados == exibir)
+                return;
+            // This is display state only: never apply or reset a preset here.
+            graficosAvancados = exibir;
+            PlayerPrefs.SetInt(ChaveGraficosAvancados, exibir ? 1 : 0);
+            PlayerPrefs.Save();
         }
 
         private void DrawTvStep(float x, float y, string name, string value, int index, int max, Action<int> change)
@@ -847,11 +858,11 @@ namespace CostaLivre
                 }
             }
 
-            if (MenuSimplificado && !graficosAvancados)
+            if (!graficosAvancados)
             {
-                if (MenuAndroid)
-                    Text(new Rect(x, y + 80, 588, 28), L("For individual settings, enable Advanced Graphics in Accessibility.",
-                        "Para ajustes individuais, ative Gráficos Avançados em Acessibilidade."), label, Grey);
+                Text(new Rect(x, y + (MenuXbox ? 181 : 86), 588, 28),
+                    L("Individual settings are available in Accessibility > Advanced Graphics.",
+                        "Ajustes individuais: Acessibilidade > Gráficos Avançados."), label, Grey);
                 return;
             }
 

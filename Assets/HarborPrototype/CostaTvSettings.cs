@@ -10,6 +10,7 @@ namespace CostaLivre
         private const string Legenda = "CostaTvLegenda";
         private const string Margem = "CostaTvMargem";
         private const string Acoes = "CostaTvAcoes";
+        private const string Contraste = "CostaTvContraste";
 
         internal static int Hud { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt(Escala, 0), 0, 3);
         internal static int Legendas { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt(Legenda, 0), 0, 3);
@@ -21,6 +22,15 @@ namespace CostaLivre
         internal static bool AlternarMira => (acoes & 1) != 0;
         internal static bool AlternarCorrida => (acoes & 2) != 0;
         internal static bool AlternarAgachar => (acoes & 4) != 0;
+        internal static bool AltoContraste { get; private set; } = PlayerPrefs.GetInt(Contraste, 0) == 1;
+        internal static bool ContrasteNaTv => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox && AltoContraste;
+        internal static float MargemXbox(int indice) => .05f + Mathf.Clamp(indice, 0, 4) * .0075f;
+
+        internal static void AlternarContraste()
+        {
+            AltoContraste = !AltoContraste;
+            Salvar(Contraste, AltoContraste ? 1 : 0);
+        }
 
         internal static void MudarHud(int direction)
         {
@@ -50,7 +60,7 @@ namespace CostaLivre
         {
             float margem = AreaSegura * .015f;
             if (CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox)
-                margem = Mathf.Max(.05f, margem);
+                margem = MargemXbox(AreaSegura);
             float x = safe.width * margem;
             float y = safe.height * margem;
             return Rect.MinMaxRect(safe.xMin + x, safe.yMin + y, safe.xMax - x, safe.yMax - y);

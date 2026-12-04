@@ -560,13 +560,15 @@ namespace CostaLivre
 
         private static void Label(Rect rect, string content, GUIStyle style, Color color)
         {
-            style.normal.textColor = color;
+            style.normal.textColor = CostaTvSettings.ContrasteNaTv && (color == Muted || color == Paper) ? Color.white : color;
             GUI.Label(rect, content, style);
         }
 
         private static void Box(Rect rect, Color color)
         {
             Color originalColor = GUI.color;
+            if (CostaTvSettings.ContrasteNaTv && color == Panel)
+                color = Color.black;
             GUI.color = originalColor * color;
             GUI.DrawTexture(rect, Texture2D.whiteTexture);
             GUI.color = originalColor;

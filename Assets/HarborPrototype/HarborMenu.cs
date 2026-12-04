@@ -567,7 +567,7 @@ namespace CostaLivre
                 MenuButton(new Rect(x + 427, tab + 88, 160, 25), L("Touch layout", "Posição do toque"), false))
                 editTouch = true;
 
-            if (!MenuAndroid && settings == SettingsPage.Controls && MenuButton(new Rect(x + 326, tab + 51, 262, 25),
+            if (!MenuSimplificado && settings == SettingsPage.Controls && MenuButton(new Rect(x + 326, tab + 51, 262, 25),
                     L("Force Touch Controls", "Forçar Controles Touch"), CostaTouch.ForceEnabled))
                 CostaTouch.ForceEnabled = !CostaTouch.ForceEnabled;
 
@@ -575,6 +575,33 @@ namespace CostaLivre
             switch (settings)
             {
                 case SettingsPage.Controls:
+                    if (MenuXbox)
+                    {
+                        if (!CapturingKey && MenuButton(new Rect(x, y, 242, 40),
+                            showPadBindings ? L("Sensitivity", "Sensibilidade") : L("Remap buttons", "Remapear botões"), false))
+                            showPadBindings = !showPadBindings;
+                        if (showPadBindings)
+                            DrawPadBindings(x, y + 32, somenteBotoes: true);
+                        else
+                        {
+                            AjusteControle(x, y + 57, L("Horizontal look", "Câmera horizontal"),
+                                "CostaCameraHorizontal", ref cameraHorizontal, .35f, 2.1f);
+                            AjusteControle(x + 262, y + 57, L("Vertical look", "Câmera vertical"),
+                                "CostaCameraVertical", ref cameraVertical, .35f, 2.1f);
+                            AjusteControle(x, y + 117, L("Steering sensitivity", "Sensibilidade da direção"),
+                                "CostaDirecaoGanho", ref direcaoGanho, .45f, 1.8f);
+                            AjusteControle(x + 262, y + 117, L("Camera sway", "Balanço da câmera"),
+                                "CostaBalancoCamera", ref balancoCamera, 0f, 1f);
+                            AjusteControle(x, y + 177, L("Camera deadzone", "Zona morta da câmera"),
+                                "CostaCameraZona", ref cameraZona, .03f, .35f);
+                            AjusteControle(x + 262, y + 177, L("Steering deadzone", "Zona morta da direção"),
+                                "CostaDirecaoZona", ref direcaoZona, .03f, .35f);
+                            AjusteControle(x, y + 237, L("Aim assist", "Assistência de mira"),
+                                "CostaAssistenciaMira", ref assistenciaMira, 0f, 1f);
+                            DesenharVibracao(x + 250, y + 240);
+                        }
+                        break;
+                    }
                     if (MenuAndroid)
                     {
                         if (MenuButton(new Rect(x, y, 230, 44), L("Edit touch controls", "Editar controles de toque"), false))
@@ -582,7 +609,11 @@ namespace CostaLivre
                         if (MenuButton(new Rect(x + 240, y, 194, 44), L("Gamepad", "Controle"), showPadBindings))
                             showPadBindings = !showPadBindings;
                         if (showPadBindings)
-                            DrawPadBindings(x, y + 22);
+                            DrawPadBindings(x, y + 34);
+                        else
+                            Text(new Rect(x, y + 61, 560, 58),
+                                L("The map has buttons to pan, zoom and return to your position.",
+                                    "O mapa tem botões para mover, ampliar e voltar à sua posição."), label, Grey);
                         break;
                     }
                     DrawControls(x, y);
@@ -614,8 +645,14 @@ namespace CostaLivre
                 CostaTvSettings.Hud, 3, CostaTvSettings.MudarHud);
             DrawTvStep(x, y + 42, L("Subtitle size", "Tamanho das legendas"), $"{CostaTvSettings.EscalaLegendas:P0}",
                 CostaTvSettings.Legendas, 3, CostaTvSettings.MudarLegendas);
-            DrawTvStep(x, y + 84, L("TV safe area margin", "Margem da área segura da TV"), $"{CostaTvSettings.AreaSegura * 1.5f:0.#}%",
-                CostaTvSettings.AreaSegura, 4, CostaTvSettings.MudarArea);
+            if (!MenuAndroid)
+            {
+                float margem = MenuXbox ? CostaTvSettings.MargemXbox(CostaTvSettings.AreaSegura) * 100f : CostaTvSettings.AreaSegura * 1.5f;
+                DrawTvStep(x, y + 84, L("Safe area margin", "Margem da área segura"), $"{margem:0.##}%",
+                    CostaTvSettings.AreaSegura, 4, CostaTvSettings.MudarArea);
+            }
+            if (MenuXbox && MenuButton(new Rect(x + 394, y + 269, 187, 40), L("High contrast", "Alto contraste"), CostaTvSettings.AltoContraste))
+                CostaTvSettings.AlternarContraste();
             DrawActionMode(x, y + 136, L("Aim", "Mira"), CostaTvSettings.AlternarMira, 1);
             DrawActionMode(x, y + 178, L("Sprint", "Corrida"), CostaTvSettings.AlternarCorrida, 2);
             DrawActionMode(x, y + 220, L("Crouch", "Agachar"), CostaTvSettings.AlternarAgachar, 4);
@@ -707,7 +744,7 @@ namespace CostaLivre
             }
         }
 
-        private void DrawPadBindings(float x, float y)
+        private void DrawPadBindings(float x, float y, bool somenteBotoes = false)
         {
             string[] actions = { L("Run", "Correr"), L("Jump / brake", "Pular / frear"), L("Roll", "Rolar"),
                 L("Interact / vehicle", "Interagir / veículo"), L("Reload", "Recarregar"), L("Fire", "Atirar"),
@@ -737,26 +774,18 @@ namespace CostaLivre
                 padPage++;
             if (MenuButton(new Rect(x + 213, y + 204, 127, 26), L("Reset gamepad", "Restaurar"), false))
                 padBindings.Reset();
-            GUI.enabled = old;
-            float coluna = x + 353;
-            GUI.enabled = old && !padBindings.Waiting;
-            AjusteControle(coluna, y + 65, L("Steering deadzone", "Zona morta da direção"), "CostaDirecaoZona", ref direcaoZona, .03f, .35f);
-            AjusteControle(coluna, y + 99, L("Steering sensitivity", "Sensibilidade da direção"), "CostaDirecaoGanho", ref direcaoGanho, .45f, 1.8f);
-            AjusteControle(coluna, y + 133, L("Camera deadzone", "Zona morta da câmera"), "CostaCameraZona", ref cameraZona, .03f, .35f);
-            AjusteControle(coluna, y + 167, L("Horizontal look", "Câmera horizontal"), "CostaCameraHorizontal", ref cameraHorizontal, .35f, 2.1f);
-            AjusteControle(coluna, y + 201, L("Vertical look", "Câmera vertical"), "CostaCameraVertical", ref cameraVertical, .35f, 2.1f);
-            AjusteControle(x, y + 231, L("Aim assist · 0 = off", "Assistência de mira · 0 = desligada"),
-                "CostaAssistenciaMira", ref assistenciaMira, 0f, 1f);
-            AjusteControle(coluna, y + 235, L("Camera sway", "Balanço da câmera"), "CostaBalancoCamera", ref balancoCamera, 0f, 1f);
-            if (MenuButton(new Rect(x, y + 273, 164, 27), L("Grip vibration", "Vibração de aderência"), VibracaoAderencia))
+            if (!somenteBotoes)
             {
-                VibracaoAderencia = !VibracaoAderencia;
-                PlayerPrefs.SetInt("CostaVibracaoAderencia", VibracaoAderencia ? 1 : 0);
-            }
-            if (MenuButton(new Rect(x + 172, y + 273, 164, 27), L("Collision vibration", "Vibração de impacto"), VibracaoColisao))
-            {
-                VibracaoColisao = !VibracaoColisao;
-                PlayerPrefs.SetInt("CostaVibracaoColisao", VibracaoColisao ? 1 : 0);
+                float coluna = x + 353;
+                AjusteControle(coluna, y + 65, L("Steering deadzone", "Zona morta da direção"), "CostaDirecaoZona", ref direcaoZona, .03f, .35f);
+                AjusteControle(coluna, y + 99, L("Steering sensitivity", "Sensibilidade da direção"), "CostaDirecaoGanho", ref direcaoGanho, .45f, 1.8f);
+                AjusteControle(coluna, y + 133, L("Camera deadzone", "Zona morta da câmera"), "CostaCameraZona", ref cameraZona, .03f, .35f);
+                AjusteControle(coluna, y + 167, L("Horizontal look", "Câmera horizontal"), "CostaCameraHorizontal", ref cameraHorizontal, .35f, 2.1f);
+                AjusteControle(coluna, y + 201, L("Vertical look", "Câmera vertical"), "CostaCameraVertical", ref cameraVertical, .35f, 2.1f);
+                AjusteControle(x, y + 231, L("Aim assist · 0 = off", "Assistência de mira · 0 = desligada"),
+                    "CostaAssistenciaMira", ref assistenciaMira, 0f, 1f);
+                AjusteControle(coluna, y + 235, L("Camera sway", "Balanço da câmera"), "CostaBalancoCamera", ref balancoCamera, 0f, 1f);
+                DesenharVibracao(x, y + 273);
             }
             GUI.enabled = old;
             if (padBindings.Waiting)
@@ -767,6 +796,20 @@ namespace CostaLivre
                     : L("Press a button. Menu / Esc cancels.", "Pressione um botão. Menu / Esc cancela."), label, Copper);
                 if (MenuButton(new Rect(x + 213, y + 204, 127, 26), L("Cancel", "Cancelar"), false))
                     padBindings.Cancel();
+            }
+        }
+
+        private void DesenharVibracao(float x, float y)
+        {
+            if (MenuButton(new Rect(x, y, 164, 27), L("Grip vibration", "Vibração de aderência"), VibracaoAderencia))
+            {
+                VibracaoAderencia = !VibracaoAderencia;
+                PlayerPrefs.SetInt("CostaVibracaoAderencia", VibracaoAderencia ? 1 : 0);
+            }
+            if (MenuButton(new Rect(x + 172, y, 164, 27), L("Collision vibration", "Vibração de impacto"), VibracaoColisao))
+            {
+                VibracaoColisao = !VibracaoColisao;
+                PlayerPrefs.SetInt("CostaVibracaoColisao", VibracaoColisao ? 1 : 0);
             }
         }
 
@@ -1140,7 +1183,13 @@ namespace CostaLivre
         private bool MenuButton(Rect bounds, string name, bool selected, bool centered = false)
         {
             bool hover = bounds.Contains(Event.current.mousePosition) || CostaUi.Hovering(bounds);
-            if (selected)
+            if (CostaTvSettings.ContrasteNaTv)
+            {
+                Fill(bounds, selected ? Color.white : Color.black);
+                if (hover)
+                    Fill(new Rect(bounds.x, bounds.y, bounds.width, 3), selected ? Color.black : Color.white);
+            }
+            else if (selected)
             {
                 GUI.DrawTexture(bounds, accentBar);
                 if (hover)
@@ -1202,7 +1251,7 @@ namespace CostaLivre
 
         private static void Text(Rect bounds, string value, GUIStyle style, Color color)
         {
-            style.normal.textColor = color;
+            style.normal.textColor = CostaTvSettings.ContrasteNaTv && color == Grey ? Color.white : color;
             GUI.Label(bounds, value, style);
         }
 

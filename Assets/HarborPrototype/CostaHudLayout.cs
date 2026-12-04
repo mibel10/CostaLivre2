@@ -26,7 +26,7 @@ namespace CostaLivre
             float proporcao = perfil switch
             {
                 Plataforma.Android => 0f,
-                Plataforma.Xbox => Mathf.Max(.05f, margem * .015f),
+                Plataforma.Xbox => CostaTvSettings.MargemXbox(margem),
                 _ => margem * .015f
             };
             if (proporcao > 0f)

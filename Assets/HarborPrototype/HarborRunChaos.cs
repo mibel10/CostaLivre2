@@ -150,14 +150,7 @@ namespace CostaLivre
                 playerBody.Ride();
             }
 
-            float dt = Time.deltaTime;
-            bool reversing = car.SignedSpeed < -.6f || reverseCameraBlend > .5f && car.SignedSpeed < .1f;
-            reverseCameraBlend = Mathf.Lerp(reverseCameraBlend, reversing ? 1 : 0, 1f - Mathf.Exp(-dt * 4.5f));
-            if (Time.unscaledTime >= vehicleLookUntil)
-            {
-                yaw = Mathf.LerpAngle(yaw, car.Root.eulerAngles.y + reverseCameraBlend * 180f, 1f - Mathf.Exp(-dt * 6f));
-                pitch = Mathf.Lerp(pitch, Mathf.Lerp(15f, 23f, reverseCameraBlend), 1f - Mathf.Exp(-dt * 4f));
-            }
+            AcompanharVeiculo(session.Local.seatIndex > 0);
             float loss = lastChaosSpeed - car.Speed;
             if (loss > 3f)
                 CameraKick(Mathf.InverseLerp(3f, 16f, loss) * .57f);

@@ -268,6 +268,7 @@ namespace CostaLivre
         private float vehicleCameraBlend;
         private float reverseCameraBlend;
         private float vehicleLookUntil;
+        private float vehicleFrameSpeed, vehicleCameraRoll, vehicleCurveLook;
         private Vector3 cameraLead;
         private Vector3 cameraLeadVelocity;
         private readonly RaycastHit[] cameraHits = new RaycastHit[12];
@@ -2344,18 +2345,7 @@ namespace CostaLivre
                     && (CostaTvSettings.AlternarMira || touch.Down(TouchControl.Aim) || Cursor.lockState == CursorLockMode.Locked || aim.activeControl?.device is Gamepad);
                 aimingPose = driveByAiming;
 
-                bool reversing = car.SignedSpeed < -.6f || reverseCameraBlend > .5f && car.SignedSpeed < .1f;
-                reverseCameraBlend = Mathf.Lerp(reverseCameraBlend, reversing ? 1 : 0,
-                    1f - Mathf.Exp(-Time.deltaTime * 4.5f));
-                if (!driveByAiming && !isPassenger && Time.unscaledTime >= vehicleLookUntil)
-                {
-                    float curva = car.DirecaoAtual * Mathf.InverseLerp(3f, 19f, car.Speed) *
-                        (1f - reverseCameraBlend) * 17f;
-                    float chaseYaw = car.Root.eulerAngles.y + reverseCameraBlend * 180f + curva;
-                    float chasePitch = Mathf.Lerp(car.IsBike ? 13f : 16f, 23f, reverseCameraBlend);
-                    yaw = Mathf.LerpAngle(yaw, chaseYaw, 1f - Mathf.Exp(-Time.deltaTime * 6f));
-                    pitch = Mathf.Lerp(pitch, chasePitch, 1f - Mathf.Exp(-Time.deltaTime * 4f));
-                }
+                AcompanharVeiculo(driveByAiming || isPassenger);
                 PositionCamera(driveByAiming);
 
                 if (canDriveBy && (driveByAiming || arsenal.Reloading))
@@ -3381,6 +3371,30 @@ namespace CostaLivre
 
         private float proximaTrocaAutomaticaDeOmbro;
 
+        private void AcompanharVeiculo(bool controleManual)
+        {
+            float dt = Mathf.Min(Time.deltaTime, .10f);
+            bool re = car.SignedSpeed < -.6f || reverseCameraBlend > .5f && car.SignedSpeed < .1f;
+            reverseCameraBlend = Mathf.Lerp(reverseCameraBlend, re ? 1f : 0f, 1f - Mathf.Exp(-dt * 4.5f));
+            bool olharLivre = controleManual || Time.unscaledTime < vehicleLookUntil;
+            float curva = olharLivre ? 0f : AnteciparCurva(car.DirecaoAtual, car.SignedSpeed, reverseCameraBlend, menu.BalancoCamera);
+            vehicleCurveLook = Mathf.Lerp(vehicleCurveLook, curva, 1f - Mathf.Exp(-dt * 7f));
+            if (olharLivre)
+                return;
+
+            float rumo = car.Root.eulerAngles.y + reverseCameraBlend * 180f + vehicleCurveLook;
+            float inclinacao = Mathf.Lerp(car.IsBike ? 13f : 16f, 23f, reverseCameraBlend);
+            yaw = Mathf.LerpAngle(yaw, rumo, 1f - Mathf.Exp(-dt * 5.3f));
+            pitch = Mathf.Lerp(pitch, inclinacao, 1f - Mathf.Exp(-dt * 4f));
+        }
+
+        private static float AnteciparCurva(float direcao, float velocidade, float re, float conforto) =>
+            Mathf.Clamp(direcao, -1f, 1f) * Mathf.SmoothStep(0f, 19f, Mathf.InverseLerp(2.5f, 19f, velocidade))
+                * (1f - re) * conforto;
+
+        private static float AberturaDoVeiculo(float velocidade, float maxima) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.5f, Mathf.Max(18f, maxima * .85f), velocidade));
+
         private void PositionCamera(bool aiming, bool snap = false)
         {
             if (Time.unscaledTime < hitstopUntil)
@@ -3392,7 +3406,14 @@ namespace CostaLivre
             float dt = Mathf.Min(Time.deltaTime, 0.10f);
             float quick = 1f - Mathf.Exp(-dt * 16f);
             bool driving = car != null && !vehicleMotion.Active;
-            Quaternion rotation = Quaternion.Euler(pitch, yaw, driving ? Mathf.Clamp(-car.Slip * 0.12f, -2f, 2f) * menu.BalancoCamera : 0f);
+            bool cameraLivre = driving && (aiming || Time.unscaledTime < vehicleLookUntil ||
+                session.Online && session.Local.seatIndex > 0);
+            float velocidade = driving && !cameraLivre && car.SignedSpeed > 0f ? car.Speed : 0f;
+            vehicleFrameSpeed = snap || !driving ? velocidade : Mathf.Lerp(vehicleFrameSpeed, velocidade, 1f - Mathf.Exp(-dt * 3.8f));
+            float abertura = driving ? AberturaDoVeiculo(vehicleFrameSpeed, car.TopSpeed) : 0f;
+            float giro = driving && !cameraLivre ? Mathf.Clamp(-car.DirecaoAtual * car.Slip * .035f, -.7f, .7f) * menu.BalancoCamera : 0f;
+            vehicleCameraRoll = snap || !driving ? 0f : Mathf.Lerp(vehicleCameraRoll, giro, 1f - Mathf.Exp(-dt * 5f));
+            Quaternion rotation = Quaternion.Euler(pitch, yaw, vehicleCameraRoll);
             Vector3 focus = vehicleMotion.Active ? playerModel.position : player.transform.position;
             CostaVehicle cameraVehicle = car ?? vehicleMotion.Vehicle;
             float drivingBlend = driving ? 1f : !vehicleMotion.Active ? 0f : vehicleMotion.Entering
@@ -3428,8 +3449,7 @@ namespace CostaLivre
                     proximaTrocaAutomaticaDeOmbro = Time.unscaledTime + .27f;
                 }
             }
-            Vector3 lead = driving ? car.Root.forward * Mathf.Clamp(car.SignedSpeed * (aiming ? .025f : .069f), -.75f, 2.5f)
-                + car.Root.right * (Mathf.Clamp(car.Slip * 0.03f, -0.9f, 0.9f) * menu.BalancoCamera)
+            Vector3 lead = driving ? car.Root.right * (cameraLivre ? 0f : vehicleCurveLook * .021f)
                 : vehicleMotion.Active ? Vector3.zero : groundVelocity * (aiming ? 0.023f : 0.10f);
             lead += UpdateParkourCamera(dt, snap) * menu.BalancoCamera;
             if (snap)
@@ -3439,13 +3459,13 @@ namespace CostaLivre
             Vector3 footOffset = Vector3.Lerp(new Vector3(0.80f * shoulder, 0.32f, rolling ? -3.95f : -3.65f),
                 new Vector3(0.54f * shoulder, 0.10f, -2.05f), cameraAim);
             float vehicleDistance = cameraVehicle?.IsBike == true ? 5.35f : 6.45f;
-            float boostDistance = driving && car.NitroActive ? .64f : 0;
-            Vector3 chaseOffset = new(0, .68f, -vehicleDistance - boostDistance - air * .55f);
+            float distanciaPorVelocidade = driving ? Mathf.Lerp(-.9f, 1.5f, abertura) * menu.BalancoCamera : 0f;
+            Vector3 chaseOffset = new(0, .68f + abertura * .26f * menu.BalancoCamera, -vehicleDistance - distanciaPorVelocidade - air * .55f);
             Vector3 cameraOffset = Vector3.Lerp(footOffset, chaseOffset, vehicleCameraBlend);
 
             float blastImpulse = effects?.ConsumeExplosionImpulse() ?? 0f;
             cameraImpulse = snap ? 0f : Mathf.Max(blastImpulse, Mathf.MoveTowards(cameraImpulse, 0f, dt * 2.4f));
-            float amplitude = cameraImpulse * cameraImpulse * menu.CameraShake * (aiming ? 0.027f : 0.105f);
+            float amplitude = cameraImpulse * cameraImpulse * menu.CameraShake * (aiming ? .027f : driving ? .046f : .105f);
             float clock = Time.unscaledTime;
             cameraOffset += new Vector3(Mathf.Sin(clock * 59f), Mathf.Sin(clock * 43f + 1f), 0) * amplitude;
             Vector3 offset = rotation * cameraOffset + cameraLead;
@@ -3459,7 +3479,7 @@ namespace CostaLivre
             if (state == RunState.Caught)
                 yaw = Mathf.Repeat(yaw + 6f * dt, 360f);
             followCamera.transform.SetPositionAndRotation(pivot + direction * boomDistance, rotation);
-            float speedFov = driving ? Mathf.InverseLerp(2, car.TopSpeed, car.Speed) * 11.5f + (car.NitroActive ? 6f : 0)
+            float speedFov = driving ? abertura * 8f * menu.BalancoCamera
                 : FootSpeedFov(groundVelocity.magnitude, verticalSpeed, grounded);
             float fov = Mathf.Lerp(DefaultFov + speedFov, arsenal.AimFov, cameraAim);
             followCamera.fieldOfView = snap ? fov : Mathf.Lerp(followCamera.fieldOfView, fov, quick);
@@ -3817,6 +3837,7 @@ namespace CostaLivre
             wallKickUntil = nextParkour = 0;
             parkourCameraLead = Vector3.zero;
             reverseCameraBlend = vehicleLookUntil = 0;
+            vehicleFrameSpeed = vehicleCameraRoll = vehicleCurveLook = 0f;
             vehicleBraking = false;
             landing = landingSeverity = wallReaction = cameraImpulse = gestureEnds = 0;
             nextMovementDust = 0f;

@@ -80,11 +80,12 @@ namespace CostaLivre
         private bool editTouch;
         private bool graficosAvancados = MenuSimplificado && PlayerPrefs.GetInt(ChaveGraficosAvancados, 0) != 0;
 
-        internal bool VoltarEditorTouch()
+        internal bool VoltarEditorTouch(CostaTouch touch)
         {
             if (!editTouch)
                 return false;
             editTouch = false;
+            touch.CancelarEdicao();
             return true;
         }
         private readonly HarborGraphics graphics;

@@ -1956,7 +1956,7 @@ namespace CostaLivre
                 }
                 else if (menuBack || jobsBoard.WasPressedThisFrame())
                 {
-                    if (menu.VoltarEditorTouch() || menu.OnlinePage && onlinePanel.VoltarVitrine())
+                    if (menu.VoltarEditorTouch(touch) || menu.OnlinePage && onlinePanel.VoltarVitrine())
                         return;
                     if (!menu.DeployPage)
                         menu.ShowDeploy();

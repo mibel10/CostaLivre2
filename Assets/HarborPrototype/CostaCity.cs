@@ -52,6 +52,8 @@ namespace CostaLivre
             new("Antutu City", 495, new Color(0.26f, 0.58f, 0.78f)),
             new("Vice City", 721, new Color(0.92f, 0.40f, 0.60f))
         };
+        internal const int RegiaoCalado = 0;
+        internal static readonly Vector3 LetreiroDeCalado = new(47.3f, 2.83f, 282.5f);
 
         internal static bool OnRegionalLand(Vector3 position)
         {
@@ -448,6 +450,7 @@ namespace CostaLivre
             switch (index)
             {
                 case 0:
+                    MontarOrlaDeCalado();
                     Venue("MERCADO DO CAIS", new Vector3(-69, 0, z + 9), 23, 16, 8,
                         new Color(0.90f, 0.77f, 0.50f), district.Accent, luzDoLobby: false);
                     var mercado = new Bounds(new Vector3(-69f, 1.65f, z + 15f), new Vector3(22f, 3.3f, 15.4f));
@@ -480,6 +483,28 @@ namespace CostaLivre
                     art.Mural(2, new Vector3(-72f, 2.5f, z + 24.06f), new Vector2(5.8f, 2.6f), 180f);
                     Plaza(new Vector3(12, 0, z - 15), NeonCyan);
                     break;
+            }
+        }
+
+        private void MontarOrlaDeCalado()
+        {
+            Color madeira = new(.42f, .29f, .20f);
+            art.MarkFootFloor(art.Box("Passeio da Orla de Calado", new(46f, .04f, 283f), new(6f, .08f, 30f),
+                LinenSign, true, "Concrete", new Vector2(2f, 10f)), Floor.Stone);
+            art.Box("Moldura do letreiro de Calado", LetreiroDeCalado + Vector3.right * .14f,
+                new(.22f, 1.24f, 7.6f), Districts[RegiaoCalado].Accent);
+            for (int lado = -1; lado <= 1; lado += 2)
+                art.Box("Suporte do letreiro de Calado", new(47.44f, 1.15f, 282.5f + lado * 3.4f),
+                    new(.24f, 2.3f, .24f), madeira);
+            art.Sign("ORLA DE CALADO", LetreiroDeCalado, .30f, LinenSign, 90);
+
+            art.Box("Tablado do antigo cais de Calado", new(59f, .13f, 289f), new(17.8f, .35f, 4.2f), madeira);
+            for (int i = 0; i < 3; i++)
+            {
+                float x = 53.5f + i * 6.4f;
+                for (int lado = -1; lado <= 1; lado += 2)
+                    art.Box("Estaca do antigo cais de Calado", new(x, .28f, 289f + lado * 1.94f),
+                        new(.25f, 1.85f, .25f), madeira);
             }
         }
 

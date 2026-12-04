@@ -947,7 +947,7 @@ namespace CostaLivre
 
         private void ResumeRun() => ResumeRun(false);
 
-        private void ResumeRun(bool restored)
+        private void ResumeRun(bool restored, bool apresentarCampanha = false)
         {
             bool deployFromMenu = !pauseMenu;
             if (session.Online)
@@ -966,11 +966,18 @@ namespace CostaLivre
             PositionCamera(false, true);
             ApplyWorldHour();
             SetCursor(true);
-            if (deployFromMenu && !restored && car == null && !OferecerFrete && !FreteAtivo)
-                TryCinematic("SantaLuzArrival");
+            System.Action apresentar = apresentarCampanha ? MostrarAberturaDaCosta : null;
+            bool chegada = (apresentarCampanha || deployFromMenu && !restored && car == null && !OferecerFrete && !FreteAtivo)
+                && TryCinematic("SantaLuzArrival", apresentar);
+            if (!chegada)
+                apresentar?.Invoke();
         }
 
-        private bool TryCinematic(string id)
+        private void MostrarAberturaDaCosta() => transitions.Begin("Costa Livre", 2.6f, .12f,
+            L("Santa Luz · Calado Waterfront is north along the coastal highway.",
+                "Santa Luz · A Orla de Calado fica ao norte, pela Rodovia Costeira."));
+
+        private bool TryCinematic(string id, System.Action completed = null)
         {
             if (string.IsNullOrEmpty(id) || cinematics == null || session.Online || session.Hosting || session.Connecting ||
                 wantedLevel > 0 || pursuit || encounter.Active || jobs.InProgress || harborJob && state == RunState.Escape ||
@@ -982,6 +989,7 @@ namespace CostaLivre
                 PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaCinematic." + id), 1);
                 PlayerPrefs.Save();
                 SetCursor(true);
+                completed?.Invoke();
             }))
                 return false;
             SetCursor(false);

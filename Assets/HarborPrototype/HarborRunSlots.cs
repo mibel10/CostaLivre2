@@ -59,9 +59,7 @@ namespace CostaLivre
             }
             enteredRun = true;
             skipCheckpointOnStart = false;
-            ResumeRun(restaurado);
-            if (!restaurado && !CostaSlots.TemCampanha(jobs.Account))
-                TryCinematic("SantaLuzArrival");
+            ResumeRun(restaurado, apresentarCampanha: !restaurado && !CostaSlots.TemCampanha(jobs.Account));
         }
 
         private void EntrarNoModoLivre()

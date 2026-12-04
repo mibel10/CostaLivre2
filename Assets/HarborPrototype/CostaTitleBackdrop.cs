@@ -21,8 +21,8 @@ namespace CostaLivre
 
         private static readonly Shot[] Shots =
         {
+            new(new(34, 4.8f, 273), new(35, 5.3f, 275), new(53, 2.7f, 286), 17.65f, 49),
             new(new(44, 14, 24), new(49, 17, 18), new(-6, 4, 29), 9.4f, 49),
-            new(new(51, 27, 228), new(52, 28, 244), new(-22, 3, 264), 16.4f, 45),
             new(new(34, 23, 451), new(41, 24, 466), new(-28, 4, 490), 18.1f, 45),
             new(new(46, 31, 681), new(52, 32, 700), new(-28, 4, 719), 20.8f, 46)
         };

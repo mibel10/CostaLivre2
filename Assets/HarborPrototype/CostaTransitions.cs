@@ -91,6 +91,8 @@ namespace CostaLivre
                 x += advances[i] + gap;
             }
             GUI.DrawTexture(new Rect(safe.center.x - 27f, y + height, 54f, 1.5f), Texture2D.whiteTexture);
+            if (discoveryRegion == CostaCity.RegiaoCalado)
+                DesenharResultado(y + height + 5f, alpha, CostaText.L("Calado Waterfront", "Orla de Calado"));
             GUI.color = previous;
         }
 
@@ -139,7 +141,7 @@ namespace CostaLivre
             }
             GUI.color = previous;
         }
-        private void DesenharResultado(float y, float alpha)
+        private void DesenharResultado(float y, float alpha, string detalhe = null)
         {
             Rect safe = SafeAreaFitter.AreaDaTela;
             if (safe.width <= 0 || safe.height <= 0)
@@ -154,7 +156,7 @@ namespace CostaLivre
             GUI.color = new Color(.027f, .05f, .063f, .88f * alpha);
             GUI.DrawTexture(painel, Texture2D.whiteTexture);
             GUI.color = new Color(.99f, .91f, .78f, alpha);
-            GUI.Label(painel, resultado, resultadoDetalhe);
+            GUI.Label(painel, detalhe ?? resultado, resultadoDetalhe);
         }
     }
 }

@@ -57,9 +57,23 @@ namespace CostaLivre
             {
                 string local = checkpoint != null ? cidade : retomada.Modo == CostaSlots.Retomada.Frete
                     ? "Santa Luz" : L("Location unavailable", "Local indisponível");
-                Fill(new Rect(x, y + 107, width, 44), Carbon);
-                Text(new Rect(x + 9, y + 109, width - 18, 21), $"{local}  ·  {modo}", label, Paper);
-                Text(new Rect(x + 9, y + 129, width - 18, 20),
+                string missao = "";
+                if (retomada.Modo == CostaSlots.Retomada.Campanha)
+                {
+                    campanhaDosSlots ??= CostaCampaign.Load();
+                    var atual = campanhaDosSlots.Current(conta.campaign);
+                    // Uma campanha antiga com nó desconhecido não deve exibir a primeira missão como se fosse o save.
+                    if (atual != null && atual.id == (conta.campaign?.node ?? checkpoint?.node))
+                        missao = atual.Title;
+                }
+                else if (retomada.Modo == CostaSlots.Retomada.Frete)
+                    missao = L("Last Delivery", "Último Frete");
+
+                Fill(new Rect(x, y + 102, width, 49), Carbon);
+                Text(new Rect(x + 9, y + 101, width - 18, 18), $"{local}  ·  {modo}", label, Paper);
+                if (missao.Length > 0 && missao != modo)
+                    Text(new Rect(x + 9, y + 117, width - 18, 18), missao, label, Paper);
+                Text(new Rect(x + 9, missao.Length > 0 && missao != modo ? y + 133 : y + 124, width - 18, 18),
                     CostaSlots.TempoDesdeGravacao(retomada.Utc, DateTimeOffset.UtcNow.ToUnixTimeSeconds()), label, Grey);
             }
             else if (!jobs.Ledger.Disponivel)

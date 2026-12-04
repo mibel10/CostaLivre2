@@ -83,11 +83,20 @@ namespace CostaLivre
                 EntrarNaCampanha();
                 return;
             }
-            if (retomada.Modo == CostaSlots.Retomada.Frete && RestaurarUltimoFrete(retomarSalvo: true))
+            if (retomada.Modo == CostaSlots.Retomada.Frete)
             {
-                enteredRun = true;
-                skipCheckpointOnStart = false;
-                ResumeRun(restored: true);
+                if (RestaurarUltimoFrete(retomarSalvo: true))
+                {
+                    menu.AvisarNoInicio("");
+                    enteredRun = true;
+                    skipCheckpointOnStart = false;
+                    ResumeRun(restored: true);
+                }
+                else
+                {
+                    menu.AvisarNoInicio(L("Could not resume Last Delivery. Try again or select another save.",
+                        "Não foi possível retomar Último Frete. Tente de novo ou selecione outro save."));
+                }
                 return;
             }
             PrepareTitleCheckpoint();

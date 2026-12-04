@@ -18,6 +18,7 @@ namespace CostaLivre
         private static readonly int CloudDrift = Shader.PropertyToID("_CloudDrift");
         private static readonly int MistColor = Shader.PropertyToID("_CostaMistColor");
         private static readonly int Mist = Shader.PropertyToID("_CostaMist");
+        private static readonly int OcasoPorAltitude = Shader.PropertyToID("_CostaOcasoPorAltitude");
         private static readonly int JanelaNoite = Shader.PropertyToID("_CostaJanelaNoite");
         private static readonly int SunSize = Shader.PropertyToID("_SunSize");
 
@@ -149,6 +150,12 @@ namespace CostaLivre
             RenderSettings.fogColor = haze;
             RenderSettings.fogDensity = 0.0021f + weather.Mist * 0.0048f + weather.Rain * 0.0028f;
             bool volumetric = supportsAtmosphere && preset >= 3;
+            // An elevated skyline holds colour a little longer after the shore has gone into shade.
+            float ocaso = SmoothRange(16.65f, 17.72f, time) * (1f - SmoothRange(18.30f, 18.90f, time));
+            float alturaDoCorte = Mathf.Lerp(3f, 25f, SmoothRange(17.32f, 18.48f, time));
+            float ceuAberto = Mathf.Clamp01(1f - weather.Clouds * .86f - weather.Rain * .5f);
+            Shader.SetGlobalVector(OcasoPorAltitude,
+                new Vector4(volumetric ? ocaso * ceuAberto : 0f, alturaDoCorte, alturaDoCorte + 8f, 0f));
             if (RenderSettings.fog == volumetric)
                 RenderSettings.fog = !volumetric;
             Shader.SetGlobalColor(MistColor, haze);
@@ -220,6 +227,7 @@ namespace CostaLivre
             RenderSettings.skybox = originalSkybox;
             Shader.SetGlobalVector(Mist, Vector4.zero);
             Shader.SetGlobalFloat(JanelaNoite, 0f);
+            Shader.SetGlobalVector(OcasoPorAltitude, Vector4.zero);
             RenderSettings.fog = originalFogEnabled;
             RenderSettings.fogColor = originalFog;
             RenderSettings.fogDensity = originalFogDensity;

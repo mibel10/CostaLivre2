@@ -13,7 +13,7 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
         TEXTURE2D(_CostaExposureHistory);
         TEXTURE2D(_CostaExposure);
         TEXTURE2D(_CostaScattering);
-        float4 _CostaMist, _CostaMistColor, _CostaMeterParams;
+        float4 _CostaMist, _CostaMistColor, _CostaMeterParams, _CostaOcasoPorAltitude;
 
         float3 SceneColor(float2 uv)
         {
@@ -67,7 +67,22 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                 float2 pixel = uv / texel - 0.5;
                 float2 lower = floor(pixel);
                 float2 mixWeight = frac(pixel);
-                float depth = EyeDepth(uv);
+                float rawDepth = SampleSceneDepth(uv);
+                float depth = LinearEyeDepth(rawDepth, _ZBufferParams);
+                // Só colore a geometria visível: a própria skybox já trata o horizonte.
+                UNITY_BRANCH if (_CostaOcasoPorAltitude.x > .002 && depth < _ProjectionParams.z * .99)
+                {
+                    float3 world = WorldPoint(uv, rawDepth);
+                    if (all(isfinite(world)))
+                    {
+                        float roof = smoothstep(_CostaOcasoPorAltitude.y, _CostaOcasoPorAltitude.z, world.y);
+                        float separation = smoothstep(5, 28, depth);
+                        float3 coastShade = float3(.86, .90, .98);
+                        float3 rooftopGold = float3(1.23, 1.045, .78);
+                        scene *= lerp(1, lerp(coastShade, rooftopGold, roof),
+                            _CostaOcasoPorAltitude.x * separation);
+                    }
+                }
                 float4 sum = 0;
                 float weights = 0;
                 [unroll] for (int i = 0; i < 4; i++)

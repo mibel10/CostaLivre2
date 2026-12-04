@@ -51,9 +51,9 @@ namespace CostaLivre
             textoDoPing = exibido switch
             {
                 -2 => L("Local host", "Anfitrião local"),
-                -1 => L("Latency unknown", "Latência desconhecida"),
-                0 => L("To host · <1 ms", "Até o anfitrião · <1 ms"),
-                _ => L($"To host · {exibido} ms", $"Até o anfitrião · {exibido} ms")
+                -1 => L("Measuring latency…", "Sem medição recente…"),
+                0 => L("RTT · <1 ms", "Ida e volta · <1 ms"),
+                _ => L($"RTT · {exibido} ms", $"Ida e volta · {exibido} ms")
             };
             return textoDoPing;
         }

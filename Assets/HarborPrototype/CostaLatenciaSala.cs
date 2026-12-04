@@ -29,7 +29,9 @@ namespace CostaLivre
                 decorrido < 0f || decorrido > LimiteResposta)
                 return;
             aguardando = false;
-            milissegundos = decorrido * 1000f;
+            float medida = decorrido * 1000f;
+            // Smooth live RTT samples, but never carry an expired sample into a new estimate.
+            milissegundos = Amostra(agora).HasValue ? milissegundos + (medida - milissegundos) * .35f : medida;
             recebidaAt = agora;
             temAmostra = true;
         }

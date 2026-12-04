@@ -1629,6 +1629,10 @@ namespace CostaLivre
         private bool CanUseDrivingControls => car != null && (!session.Online || session.Local?.seatIndex == 0);
         private bool TouchNitro => CanUseDrivingControls && (car.HasNitro || session.ChaosRule == CostaChaosRule.InfiniteNitro);
         private bool TouchVehicleHop => CanUseDrivingControls && session.ChaosRule == CostaChaosRule.BouncyCars;
+        private bool PassageiroNoHudTouch => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android &&
+            car != null && !CanUseDrivingControls;
+        private bool DisparoNoHudTouch => CostaHudLayout.Atual != CostaHudLayout.Plataforma.Android ||
+            car == null || (arsenal != null && (arsenal.Owned(0) || arsenal.Owned(2)));
         private Vector2 MovementInput() => touch.Down(TouchControl.Move) ? touch.Move : move.ReadValue<Vector2>();
 
         private void AplicarDirecaoControle(ref Vector2 entrada)
@@ -1835,7 +1839,8 @@ namespace CostaLivre
             }
             touch.Update(!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay,
                 car != null || EstouNaLancha, worldReady && !session.Online && (state == RunState.Caught || state == RunState.Delivered),
-                TouchNitro, TouchVehicleHop, navegando: EstouNaLancha, reinicioMissao: MostrarReinicioFrete);
+                TouchNitro, TouchVehicleHop, navegando: EstouNaLancha, reinicioMissao: MostrarReinicioFrete,
+                passageiro: PassageiroNoHudTouch, disparoNoVeiculo: DisparoNoHudTouch);
             bool onlineText = inMenu && menu.OnlinePage && onlinePanel.TextEntryOpen;
             bool menuBack = (inMenu || overlay != FieldOverlay.None) &&
                 (CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true || Pressed(openMenu, TouchControl.Menu));
@@ -4476,7 +4481,8 @@ namespace CostaLivre
                 CostaUi.DrawPointer();
             else if (CostaTouch.Available && minigames?.BlocksWorld != true && !deathScreen.BlocksGameplay)
                 touch.Draw(car != null || EstouNaLancha, !session.Online && (state == RunState.Caught || state == RunState.Delivered),
-                    TouchNitro, TouchVehicleHop, navegando: EstouNaLancha, reinicioMissao: MostrarReinicioFrete);
+                    TouchNitro, TouchVehicleHop, navegando: EstouNaLancha, reinicioMissao: MostrarReinicioFrete,
+                    passageiro: PassageiroNoHudTouch, disparoNoVeiculo: DisparoNoHudTouch);
         }
 
         private float proximoLogHudMobile;

@@ -43,11 +43,64 @@ namespace CostaLivre
             new(.68f,.62f), new(.68f,.90f)
         };
         private static bool Android => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
-        private static Vector2 CentroPadrao(int i) => Android ? CentrosAndroid[i] : DefaultCenters[i];
+        private static Vector2 CentroPadrao(int i, bool dirigindo)
+        {
+            if (!Android)
+                return DefaultCenters[i];
+            if (!dirigindo)
+                return CentrosAndroid[i];
+            return (Control)i switch
+            {
+                Control.Jump => new(.90f, .84f),
+                Control.Sprint => new(.77f, .84f),
+                Control.Roll => new(.64f, .84f),
+                Control.Use => new(.93f, .62f),
+                Control.Fire => new(.81f, .62f),
+                Control.Aim => new(.69f, .62f),
+                _ => CentrosAndroid[i]
+            };
+        }
 
-        private readonly Vector2[] centers = new Vector2[DefaultCenters.Length];
-        private readonly float[] sizes = new float[DefaultCenters.Length];
-        private readonly float[] alphas = new float[DefaultCenters.Length];
+        private sealed class Disposicao
+        {
+            internal readonly Vector2[] Centros = new Vector2[DefaultCenters.Length];
+            internal readonly float[] Tamanhos = new float[DefaultCenters.Length];
+            internal readonly float[] Opacidades = new float[DefaultCenters.Length];
+
+            internal Disposicao(bool dirigindo)
+            {
+                string prefixo = dirigindo ? "CostaTouchCarro" : "CostaTouch";
+                for (int i = 0; i < Centros.Length; i++)
+                {
+                    Vector2 padrao = CentroPadrao(i, dirigindo);
+                    var salvo = new Vector2(
+                        Mathf.Clamp(PlayerPrefs.GetFloat($"{prefixo}PosX{i}", padrao.x), .05f, .95f),
+                        Mathf.Clamp(PlayerPrefs.GetFloat($"{prefixo}PosY{i}", padrao.y), .08f, .93f));
+                    bool presetAntigo = Android && !dirigindo && salvo == DefaultCenters[i];
+                    Centros[i] = presetAntigo ? padrao : salvo;
+                    Tamanhos[i] = Mathf.Clamp(PlayerPrefs.GetFloat($"{prefixo}Size{i}", DefaultSize(i)), .065f, i == 0 ? .34f : .20f);
+                    if (presetAntigo && Mathf.Approximately(Tamanhos[i], i == 0 ? .26f : i == (int)Control.Fire ? .145f : .10f))
+                        Tamanhos[i] = DefaultSize(i);
+                    Opacidades[i] = Mathf.Clamp(PlayerPrefs.GetFloat($"{prefixo}Alpha{i}", .85f), .25f, 1f);
+                }
+            }
+
+            internal void Salvar(bool dirigindo)
+            {
+                string prefixo = dirigindo ? "CostaTouchCarro" : "CostaTouch";
+                for (int i = 0; i < Centros.Length; i++)
+                {
+                    PlayerPrefs.SetFloat($"{prefixo}PosX{i}", Centros[i].x);
+                    PlayerPrefs.SetFloat($"{prefixo}PosY{i}", Centros[i].y);
+                    PlayerPrefs.SetFloat($"{prefixo}Size{i}", Tamanhos[i]);
+                    PlayerPrefs.SetFloat($"{prefixo}Alpha{i}", Opacidades[i]);
+                }
+            }
+        }
+
+        private readonly Disposicao aPe = new(false);
+        private readonly Disposicao carro = Android ? new(true) : null;
+        private Disposicao DisposicaoAtual(bool dirigindo) => dirigindo && carro != null ? carro : aPe;
         private readonly bool[] down = new bool[DefaultCenters.Length];
         private readonly bool[] pressed = new bool[DefaultCenters.Length];
         private readonly int[] fingers = new int[DefaultCenters.Length];
@@ -58,6 +111,7 @@ namespace CostaLivre
         private int dragFingerId = -1;
         private Vector2 dragOffset;
         private bool editorDrivingPreview;
+        private int contextoAnterior = -1;
         private bool editorToolbarBottom = true;
 
         private readonly CostaTouchIcons icons = new();
@@ -88,19 +142,6 @@ namespace CostaLivre
         internal CostaTouch()
         {
             FitLayout();
-            for (int i = 0; i < centers.Length; i++)
-            {
-                Vector2 padrao = CentroPadrao(i);
-                var salvo = new Vector2(
-                    Mathf.Clamp(PlayerPrefs.GetFloat($"CostaTouchPosX{i}", padrao.x), 0.05f, 0.95f),
-                    Mathf.Clamp(PlayerPrefs.GetFloat($"CostaTouchPosY{i}", padrao.y), 0.08f, 0.93f));
-                bool presetAntigo = Android && salvo == DefaultCenters[i];
-                centers[i] = presetAntigo ? padrao : salvo;
-                sizes[i] = Mathf.Clamp(PlayerPrefs.GetFloat($"CostaTouchSize{i}", DefaultSize(i)), .065f, i == 0 ? .34f : .20f);
-                if (presetAntigo && Mathf.Approximately(sizes[i], i == 0 ? .26f : i == (int)Control.Fire ? .145f : .10f))
-                    sizes[i] = DefaultSize(i);
-                alphas[i] = Mathf.Clamp(PlayerPrefs.GetFloat($"CostaTouchAlpha{i}", 0.85f), 0.25f, 1f);
-            }
             ResetInput();
         }
 
@@ -116,11 +157,6 @@ namespace CostaLivre
                 areaDosControles = layoutArea = new SafeAreaFitter(Screen.safeArea, Screen.width, Screen.height).Area;
         }
 
-        private void SetSize(int index, float requested)
-        {
-            sizes[index] = Mathf.Clamp(requested, .065f, index == 0 ? .34f : .20f);
-        }
-
         private static float DefaultSize(int i) => Android
             ? i == 0 ? .24f : i == (int)Control.Fire ? .125f : .105f
             : i == 0 ? .26f : i == (int)Control.Fire ? .145f : .10f;
@@ -134,10 +170,11 @@ namespace CostaLivre
             Array.Clear(down, 0, down.Length);
             Array.Clear(pressed, 0, pressed.Length);
             lookFinger = -1;
+            contextoAnterior = -1;
             Move = Look = stickOffset = Vector2.zero;
         }
 
-        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false)
+        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true)
         {
             var screen = Touchscreen.current;
             if (!Available || !gameplay || screen == null)
@@ -146,6 +183,10 @@ namespace CostaLivre
                 return;
             }
 
+            int contexto = retry ? 4 : navegando ? 3 : passageiro ? 2 : driving ? 1 : 0;
+            if (Android && contexto != contextoAnterior)
+                ResetInput();
+            contextoAnterior = contexto;
             FitLayout();
             Array.Clear(pressed, 0, pressed.Length);
             Array.Clear(down, 0, down.Length);
@@ -167,9 +208,9 @@ namespace CostaLivre
                 Vector2 p = ScreenPoint(finger.position.ReadValue());
                 if (button < 0 && lookFinger != id && finger.press.wasPressedThisFrame)
                 {
-                    for (int i = sizes.Length - 1; i >= 0; i--)
+                    for (int i = fingers.Length - 1; i >= 0; i--)
                     {
-                        if (fingers[i] < 0 && Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao) && Bounds(i).Contains(p))
+                        if (fingers[i] < 0 && Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo) && Bounds(i, driving && !navegando && !retry).Contains(p))
                         {
                             button = i;
                             fingers[i] = id;
@@ -181,12 +222,12 @@ namespace CostaLivre
                         (!Android || p.y >= Screen.height - areaDosControles.yMax))
                         lookFinger = id;
                 }
-                if (button >= 0 && Visible(button, driving, retry, nitro, hop, navegando, reinicioMissao))
+                if (button >= 0 && Visible(button, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo))
                 {
                     down[button] = true;
                     if (button == (int)Control.Move)
                     {
-                        Rect area = Bounds(button);
+                        Rect area = Bounds(button, driving && !navegando && !retry);
                         float travel = area.width * .32f;
                         stickOffset = Vector2.ClampMagnitude(p - area.center, travel);
                         Vector2 axes = new Vector2(stickOffset.x, -stickOffset.y) / travel;
@@ -207,7 +248,7 @@ namespace CostaLivre
                 lookFinger = -1;
         }
 
-        private static bool Visible(int index, bool driving, bool retry, bool nitro = true, bool hop = true, bool navegando = false, bool reinicioMissao = false)
+        internal static bool Visible(int index, bool driving, bool retry, bool nitro = true, bool hop = true, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true)
         {
             Control control = (Control)index;
             if (retry)
@@ -218,37 +259,45 @@ namespace CostaLivre
                 return reinicioMissao;
             if (!driving)
                 return true;
-            return control == Control.Move || control == Control.Jump || control == Control.Use
-                || control == Control.Menu || control == Control.Map || control == Control.Bag
-                || control == Control.Fire || control == Control.Aim
-                || nitro && control == Control.Sprint || hop && control == Control.Roll;
+            return control is Control.Use or Control.Menu or Control.Map or Control.Bag
+                || disparoNoVeiculo && (control is Control.Fire or Control.Aim)
+                || !passageiro && (control is Control.Move or Control.Jump
+                    || nitro && control == Control.Sprint || hop && control == Control.Roll);
         }
 
-        private Rect Bounds(int i) => Bounds(i, sizes[i]);
-
-        private Rect Bounds(int i, float relativeSize)
+        private Rect Bounds(int i, bool dirigindo)
         {
             Rect safe = layoutArea.width > 0 ? layoutArea : Screen.safeArea;
-            return CostaHudLayout.BotaoDeToque(safe, areaDosControles, centers[i], relativeSize, Screen.height);
+            Disposicao disposicao = DisposicaoAtual(dirigindo);
+            return CostaHudLayout.BotaoDeToque(safe, areaDosControles, disposicao.Centros[i], disposicao.Tamanhos[i], Screen.height);
         }
 
         internal static Vector2 ScreenPoint(Vector2 p) => new(p.x, Screen.height - p.y);
-        private static string Title(int i) => L(English[i], PortugueseNames[i]);
+        private static string Title(int i, bool dirigindo) => !dirigindo ? L(English[i], PortugueseNames[i]) : (Control)i switch
+        {
+            Control.Move => L("Steer / Accelerate", "Dirigir / Acelerar"),
+            Control.Jump => L("Brake", "Frear"),
+            Control.Sprint => "Nitro",
+            Control.Use => L("Exit vehicle", "Sair do veículo"),
+            Control.Roll => L("Vehicle hop", "Salto do veículo"),
+            _ => L(English[i], PortugueseNames[i])
+        };
 
-        internal void Draw(bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false)
+        internal void Draw(bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true)
         {
             if (Event.current.type != EventType.Repaint)
                 return;
             FitLayout();
-            for (int i = 0; i < sizes.Length; i++)
-                if (Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao))
-                    DrawButton(i, down[i], driving, false);
+            for (int i = 0; i < fingers.Length; i++)
+                if (Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo))
+                    DrawButton(i, down[i], driving && !navegando && !retry, false);
         }
 
         private void DrawButton(int i, bool highlighted, bool driving, bool editorMode)
         {
-            Rect area = Bounds(i);
-            float a = editorMode ? Mathf.Max(0.45f, alphas[i]) : alphas[i];
+            Rect area = Bounds(i, driving);
+            float opacity = DisposicaoAtual(driving).Opacidades[i];
+            float a = editorMode ? Mathf.Max(0.45f, opacity) : opacity;
             Color tint = CostaTouchIcons.CategoryTint(i);
             Color previous = GUI.color;
             GUI.color = highlighted
@@ -286,13 +335,17 @@ namespace CostaLivre
 
         private void ApplyPreset(int preset)
         {
+            Disposicao disposicao = DisposicaoAtual(editorDrivingPreview);
+            Vector2[] centers = disposicao.Centros;
+            float[] sizes = disposicao.Tamanhos;
+            float[] alphas = disposicao.Opacidades;
             for (int i = 0; i < centers.Length; i++)
             {
-                centers[i] = CentroPadrao(i);
+                centers[i] = CentroPadrao(i, editorDrivingPreview);
                 sizes[i] = DefaultSize(i);
                 alphas[i] = 0.85f;
             }
-            if (preset == 1) // 4-Finger Claw
+            if (preset == 1)
             {
                 centers[(int)Control.Fire] = new Vector2(0.14f, Android ? .48f : .22f);
                 sizes[(int)Control.Fire] = 0.14f;
@@ -303,7 +356,7 @@ namespace CostaLivre
             }
             else if (preset == 2) // Compact
             {
-                for (int i = 0; i < sizes.Length; i++)
+                for (int i = 0; i < fingers.Length; i++)
                 {
                     sizes[i] = i == 0 ? 0.22f : 0.088f;
                     alphas[i] = 0.72f;
@@ -311,9 +364,9 @@ namespace CostaLivre
             }
         }
 
-        private void HandleEditorDrag(Rect toolbarRect, float scale)
+        private void HandleEditorDrag(Rect toolbarRect, float scale, Vector2 origem)
         {
-            Rect scaledToolbar = new(toolbarRect.x * scale, toolbarRect.y * scale,
+            Rect scaledToolbar = new(origem.x + toolbarRect.x * scale, origem.y + toolbarRect.y * scale,
                 toolbarRect.width * scale, toolbarRect.height * scale);
 
             if (Available && Touchscreen.current is { } screen)
@@ -322,13 +375,13 @@ namespace CostaLivre
                 {
                     int id = finger.touchId.ReadValue();
                     Vector2 p = ScreenPoint(finger.position.ReadValue());
-                    if (finger.press.wasPressedThisFrame && !scaledToolbar.Contains(p))
+                    if (draggingIndex < 0 && finger.press.wasPressedThisFrame && !scaledToolbar.Contains(p))
                     {
-                        for (int i = sizes.Length - 1; i >= 0; i--)
+                        for (int i = fingers.Length - 1; i >= 0; i--)
                         {
                             if (!Visible(i, editorDrivingPreview, false))
                                 continue;
-                            Rect b = Bounds(i);
+                            Rect b = Bounds(i, editorDrivingPreview);
                             if (b.Contains(p))
                             {
                                 selected = i;
@@ -357,11 +410,11 @@ namespace CostaLivre
             Vector2 mouse = GUIUtility.GUIToScreenPoint(e.mousePosition);
             if (e.type == EventType.MouseDown && e.button == 0 && !scaledToolbar.Contains(mouse))
             {
-                for (int i = sizes.Length - 1; i >= 0; i--)
+                for (int i = fingers.Length - 1; i >= 0; i--)
                 {
                     if (!Visible(i, editorDrivingPreview, false))
                         continue;
-                    Rect b = Bounds(i);
+                    Rect b = Bounds(i, editorDrivingPreview);
                     if (b.Contains(mouse))
                     {
                         selected = i;
@@ -389,30 +442,31 @@ namespace CostaLivre
             Rect safe = layoutArea.width > 0 ? layoutArea : Screen.safeArea;
             float nx = Mathf.Clamp((screenCenter.x - safe.x) / Mathf.Max(1f, safe.width), 0.05f, 0.95f);
             float ny = Mathf.Clamp((screenCenter.y - (Screen.height - safe.yMax)) / Mathf.Max(1f, safe.height), 0.08f, 0.93f);
-            centers[index] = new Vector2(nx, ny);
+            DisposicaoAtual(editorDrivingPreview).Centros[index] = new Vector2(nx, ny);
         }
 
         internal bool DrawEditor()
         {
             FitLayout();
             if (Event.current.type == EventType.Repaint)
-                for (int i = 0; i < sizes.Length; i++)
+                for (int i = 0; i < fingers.Length; i++)
                     if (Visible(i, editorDrivingPreview, false))
                         DrawButton(i, i == selected, editorDrivingPreview, true);
 
-            float scale = Mathf.Min(Screen.width / 820f, Screen.height / 470f);
-            float w = Screen.width / scale;
-            float h = Screen.height / scale;
+            Vector2 origem = new(layoutArea.xMin, Screen.height - layoutArea.yMax);
+            float scale = Mathf.Min(layoutArea.width / 820f, layoutArea.height / 470f);
+            float w = layoutArea.width / scale;
+            float h = layoutArea.height / scale;
             float panelW = Mathf.Min(540f, w - 24f);
             float panelH = 148f;
             float panelX = (w - panelW) * 0.5f;
             float panelY = editorToolbarBottom ? h - panelH - 12f : 12f;
             Rect toolbar = new(panelX, panelY, panelW, panelH);
 
-            HandleEditorDrag(toolbar, scale);
+            HandleEditorDrag(toolbar, scale, origem);
 
             Matrix4x4 old = GUI.matrix;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            GUI.matrix = Matrix4x4.TRS(origem, Quaternion.identity, new Vector3(scale, scale, 1f));
 
             if (darkPanelTex == null)
             {
@@ -428,11 +482,19 @@ namespace CostaLivre
             float lx = panelX + 12f;
             float ly = panelY + 8f;
             GUI.Label(new Rect(lx, ly, 230f, 22f),
-                L($"HUD Editor · {Title(selected)}", $"Editor HUD · {Title(selected)}"), editorTitleStyle);
+                L($"HUD Editor · {Title(selected, editorDrivingPreview)}", $"Editor HUD · {Title(selected, editorDrivingPreview)}"), editorTitleStyle);
 
             if (CostaUi.Button(new Rect(panelX + panelW - 154f, ly, 92f, 24f),
                 editorDrivingPreview ? L("Driving", "Dirigindo") : L("On Foot", "A Pé"), editorButtonStyle))
+            {
                 editorDrivingPreview = !editorDrivingPreview;
+                draggingIndex = dragFingerId = -1;
+                if (!Visible(selected, editorDrivingPreview, false))
+                    selected = (int)Control.Move;
+            }
+            Disposicao disposicao = DisposicaoAtual(editorDrivingPreview);
+            float[] sizes = disposicao.Tamanhos;
+            float[] alphas = disposicao.Opacidades;
 
             if (CostaUi.Button(new Rect(panelX + panelW - 54f, ly, 42f, 24f),
                 editorToolbarBottom ? "▲" : "▼", editorButtonStyle))
@@ -443,7 +505,7 @@ namespace CostaLivre
             float requested = CostaUi.Slider(new Rect(lx + 72f, ly + 35f, 165f, 18f),
                 sizes[selected], .065f, selected == 0 ? .34f : .20f);
             if (!Mathf.Approximately(requested, sizes[selected]))
-                SetSize(selected, requested);
+                sizes[selected] = requested;
 
             GUI.Label(new Rect(lx + 255f, ly + 32f, 80f, 20f), L("Opacity", "Opacidade"));
             alphas[selected] = CostaUi.Slider(new Rect(lx + 332f, ly + 35f, panelW - 356f, 18f),
@@ -462,11 +524,11 @@ namespace CostaLivre
             float row3 = ly + 100f;
             if (CostaUi.Button(new Rect(lx, row3, 124f, 30f), L("Reset button", "Resetar botão"), editorButtonStyle))
             {
-                centers[selected] = CentroPadrao(selected);
+                disposicao.Centros[selected] = CentroPadrao(selected, editorDrivingPreview);
                 sizes[selected] = DefaultSize(selected);
                 alphas[selected] = 0.85f;
             }
-            if (CostaUi.Button(new Rect(lx + 132f, row3, 124f, 30f), L("Reset all", "Resetar tudo"), editorButtonStyle))
+            if (CostaUi.Button(new Rect(lx + 132f, row3, 124f, 30f), L("Reset layout", "Restaurar layout"), editorButtonStyle))
                 ApplyPreset(0);
 
             bool done = CostaUi.Button(new Rect(panelX + panelW - 150f, row3, 138f, 30f),
@@ -475,13 +537,9 @@ namespace CostaLivre
 
             if (done)
             {
-                for (int i = 0; i < sizes.Length; i++)
-                {
-                    PlayerPrefs.SetFloat($"CostaTouchPosX{i}", centers[i].x);
-                    PlayerPrefs.SetFloat($"CostaTouchPosY{i}", centers[i].y);
-                    PlayerPrefs.SetFloat($"CostaTouchSize{i}", sizes[i]);
-                    PlayerPrefs.SetFloat($"CostaTouchAlpha{i}", alphas[i]);
-                }
+                draggingIndex = dragFingerId = -1;
+                aPe.Salvar(false);
+                carro?.Salvar(true);
                 PlayerPrefs.Save();
             }
             return done;

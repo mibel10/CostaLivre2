@@ -54,7 +54,7 @@ namespace CostaLivre
 
         internal static Rect BotaoDeToque(Rect tela, Rect controles, Vector2 centro, float tamanho, int altura)
         {
-            float lado = Mathf.Min(tela.width, tela.height) * tamanho;
+            float lado = Mathf.Min(Mathf.Min(tela.width, tela.height) * tamanho, controles.height);
             float x = tela.xMin + tela.width * centro.x - lado * .5f;
             float y = altura - tela.yMax + tela.height * centro.y - lado * .5f;
             return new Rect(Mathf.Clamp(x, tela.xMin, tela.xMax - lado),

@@ -60,6 +60,19 @@ namespace CostaLivre
                 CostaMarcadorJogador.Pixel(lado / 2, 5).a == 0 &&
                 CostaMarcadorJogador.Pixel(lado / 2, lado / 2).r == CostaMarcadorJogador.Miolo.r,
                 "seta aponta para cima, com entalhe e preenchimento");
+
+            var celular = new CostaHudLayout(CostaHudLayout.Plataforma.Android,
+                new Rect(64, 32, 1152, 608), 1280, 720, 1.3f, 0);
+            Rect toque = CostaHudLayout.BotaoDeToque(celular.Safe.Area, celular.AreaDosControles, new Vector2(.99f, .01f), .34f, 720);
+            verificar(toque.xMax <= celular.Safe.Area.xMax + .01f && toque.yMin >= 720 - celular.AreaDosControles.yMax &&
+                toque.yMax <= 720 - celular.Safe.Area.yMin, "área de toque respeita o recorte e a faixa do HUD");
+            verificar(CostaTouch.Visible((int)CostaTouch.Control.Crouch, false, false) &&
+                !CostaTouch.Visible((int)CostaTouch.Control.Crouch, true, false) &&
+                CostaTouch.Visible((int)CostaTouch.Control.Jump, true, false) &&
+                !CostaTouch.Visible((int)CostaTouch.Control.Jump, true, false, passageiro: true) &&
+                !CostaTouch.Visible((int)CostaTouch.Control.Fire, true, false, disparoNoVeiculo: false) &&
+                CostaTouch.Visible((int)CostaTouch.Control.Use, true, false, passageiro: true),
+                "HUD troca controles a pé, no banco do motorista e no banco do passageiro");
         }
     }
 }

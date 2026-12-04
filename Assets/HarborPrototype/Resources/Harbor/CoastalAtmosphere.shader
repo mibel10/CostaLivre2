@@ -82,7 +82,8 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                 }
                 float4 volume = weights > 0.0001 ? sum / weights :
                     SAMPLE_TEXTURE2D_LOD(_CostaScattering, sampler_PointClamp, uv, 0);
-                scene = scene * volume.a + volume.rgb;
+                if (all(isfinite(volume)))
+                    scene = scene * volume.a + volume.rgb;
             }
             float exposure = exp2(LOAD_TEXTURE2D(_CostaExposure, int2(0, 0)).r);
             return float4(scene * exposure, 1);
@@ -204,7 +205,12 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                     float shadowFade = GetMainLightShadowFade(samplePoint);
                     half shadow = 1;
                     UNITY_BRANCH if (shadowFade < 0.999)
-                        shadow = lerp(MainLightRealtimeShadow(TransformWorldToShadowCoord(samplePoint)), 1, shadowFade);
+                    {
+                        float4 shadowCoord = TransformWorldToShadowCoord(samplePoint);
+                        // A sombra direcional usa xyz. Evita um divisor zero no código de projeção da URP em D3D11.
+                        shadowCoord.w = 1.0;
+                        shadow = lerp(MainLightRealtimeShadow(shadowCoord), 1, shadowFade);
+                    }
                     float3 light = _CostaMistColor.rgb * 0.67 + sunlight.color * (0.095 * phase * shadow);
                     if (_CostaFogLightCount > 0)
                         light += LampScattering(samplePoint);

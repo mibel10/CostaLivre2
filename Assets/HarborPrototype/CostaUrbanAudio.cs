@@ -45,6 +45,7 @@ namespace CostaLivre
         private Vector3 incident;
         private float presence;
         private float falaDaRua, ganhoDaConversa, mixDePrioridade = 1f;
+        private Transform pessoaDaConversa;
         private Vector3 pontoDaConversa;
         private Vector3 bairros;
         private float proximaAgua;
@@ -139,18 +140,18 @@ namespace CostaLivre
             mixDePrioridade = Mathf.Lerp(mixDePrioridade, prioridade ? .40f : 1f,
                 1 - Mathf.Exp(-(prioridade ? 13f : 3.2f) * dt));
             bairros = Vector3.Lerp(bairros, ZonasDaRua(player), 1 - Mathf.Exp(-3.4f * dt));
-            float enclosure = space.Enclosure;
+            float passagem = space.TransmissaoExterior;
             bool cabine = localCar != null && !localCar.IsBike;
-            AtualizarFiltroDaRua(Mathf.Max(enclosure * .87f, cabine ? .68f : 0f), blend);
+            AtualizarFiltroDaRua(Mathf.Max((1f - passagem) * .93f, cabine ? .68f : 0f), blend);
             float density = CityDensity(player);
             float dayTraffic = Mathf.Lerp(1, .34f, night);
             float gust = .91f + .09f * Mathf.Sin(now * .57f);
             float bedPresence = presence * mixDePrioridade * Mathf.Lerp(1f, .64f, combatBlend);
             float vento = .13f + .15f * bairros.x - .07f * bairros.y + .19f * bairros.z + .13f * rain;
             float rua = (.23f - .07f * rain) * density * (1f + .47f * bairros.y - .59f * bairros.z);
-            MixBed(wind, bedPresence * vento * (1 - enclosure * .86f) * gust, blend);
-            MixBed(streets, bedPresence * rua * dayTraffic * (1 - enclosure * .81f), blend);
-            AtualizarChuva(rain, abrigoDaChuva, cabine, bedPresence, blend);
+            MixBed(wind, bedPresence * vento * passagem * gust, blend);
+            MixBed(streets, bedPresence * rua * dayTraffic * passagem, blend);
+            AtualizarChuva(rain, Mathf.Max(abrigoDaChuva, 1f - passagem), cabine, bedPresence, blend);
 
             if (now >= motorsAt)
             {
@@ -201,11 +202,16 @@ namespace CostaLivre
         {
             if (conversa.Playing)
             {
+                if (pessoaDaConversa != null && pessoaDaConversa.gameObject.activeInHierarchy)
+                    pontoDaConversa = pessoaDaConversa.position + Vector3.up * 1.56f;
+                else
+                    ativa = false;
                 ativa &= (pontoDaConversa - jogador).sqrMagnitude < 23f * 23f;
                 falaDaRua = Mathf.Lerp(falaDaRua, ativa ? ganhoDaConversa * mixDePrioridade : 0f, blend);
                 if (!ativa && falaDaRua < .004f)
                 {
                     conversa.Stop();
+                    pessoaDaConversa = null;
                     return;
                 }
                 conversa.Move(pontoDaConversa, falaDaRua, tomDaConversa);
@@ -226,6 +232,7 @@ namespace CostaLivre
             AudioClip audio = clips[5 + clip];
             if (audio == null || audio.loadState != AudioDataLoadState.Loaded)
                 return;
+            pessoaDaConversa = pessoa;
             pontoDaConversa = pessoa.position + Vector3.up * 1.56f;
             ganhoDaConversa = Mathf.Lerp(.17f, .30f, bairros.y) * Mathf.Lerp(1f, .64f, noite);
             falaDaRua = 0f;

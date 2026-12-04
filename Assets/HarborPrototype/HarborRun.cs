@@ -1142,6 +1142,7 @@ namespace CostaLivre
         {
             OcultarNoiteDoMirante();
             urbanAudio?.Silenciar(imediato: true);
+            interiors?.SilenciarAmbiencia(imediato: true);
             EncerrarDesafio(restaurarCursor: false);
             InputSystem.onActionChange -= TrackPromptDevice;
             InputSystem.onDeviceChange -= HandleHudDeviceChange;
@@ -2714,7 +2715,7 @@ namespace CostaLivre
             }
             interiors.Stream(player.transform.position,hour,running || pauseMenu || titleCheckpointVisible,
                 menu.GraphicsPreset <= 1 || menu.AdaptiveWorldTier >= 2,
-                running && overlay == FieldOverlay.None ? 1 : 0);
+                running && overlay == FieldOverlay.None ? AudioDePrimeiroPlano ? .22f : 1f : 0f);
         }
 
         private bool TryInteriorInteraction()
@@ -3143,13 +3144,13 @@ namespace CostaLivre
         {
             if (desafioDeRitmo.Ativo || quadroDeSaidaDoDesafio == Time.frameCount || FalhaDaCampanhaAtiva)
             {
-                urbanAudio?.Silenciar();
+                SilenciarAmbiencia();
                 return;
             }
             onlinePanel?.AtualizarVitrine(inMenu && menu.OnlinePage && !blockingWorldLoad && !ControlesInterrompidos);
             if (photoActive)
             {
-                urbanAudio?.Silenciar();
+                SilenciarAmbiencia();
                 haptics.Stop();
                 hud?.HideMeters();
                 effects?.UpdateCriticalHealth(-1);
@@ -3240,18 +3241,17 @@ namespace CostaLivre
                 vehicle.CloseIdleDoors();
             bool driving = !inMenu && overlay == FieldOverlay.None && !pausedForFocus && !vehicleMotion.Active && !deathScreen.BlocksGameplay
                 && state != RunState.Caught && state != RunState.Delivered;
-            effects.UpdateWorldAudio(!inMenu || pauseMenu);
+            Vector3 listenerArea = car != null ? car.Root.position : player.transform.position;
+            float alturaOuvido = car != null ? 1.28f : crouching ? .96f : 1.55f;
+            effects.UpdateWorldAudio((!inMenu || pauseMenu) && !pausedForFocus, listenerArea + Vector3.up * alturaOuvido);
             CostaVehicle veiculoSonoro = driving ? car : null;
             effects.Drive(veiculoSonoro, veiculoSonoro != null ? engineThrottle : 0f,
                 veiculoSonoro != null ? urbanAudio.AmostraDeMotor(veiculoSonoro.IsBike) : null,
                 veiculoSonoro?.NitroActive == true, veiculoSonoro?.Drifting == true);
             float ambience = inMenu && !pauseMenu || pausedForFocus ? 0 : quiet ? .31f : 1;
-            Vector3 listenerArea = car != null ? car.Root.position : player.transform.position;
-            bool vozDaSala = vivoxVoice != null && vivoxVoice.IsInChannel && !vivoxVoice.OutputMuted && vivoxVoice.ParticipantCount > 1;
-            bool audioPrioritario = cinematics?.Active == true || effects.AlertaSonoroAtivo || vozDaSala;
             bool palcoOcupado = NoiteDoMiranteAtiva || BandaAtual?.fase == CostaBanda.Fase.Tocando;
             urbanAudio.Update(listenerArea, ambience, cityNight, worldWeather.Rain, atmosphere.AbrigoDaChuva, heat, car,
-                ambience > .05f && heat > 0 ? NearbyPoliceVehicle(listenerArea) : null, score.CombatBlend, audioPrioritario, palcoOcupado);
+                ambience > .05f && heat > 0 ? NearbyPoliceVehicle(listenerArea) : null, score.CombatBlend, AudioDePrimeiroPlano, palcoOcupado);
             harbor.Damage.Animate();
             harbor.Mirrors.Tick(menu.GraphicsPreset, menu.MirrorQuality, !quiet && cinematics?.Active != true, car);
             if (!quiet && !closeShot && football == null && minigames?.BlocksWorld != true && Application.isFocused)
@@ -3259,6 +3259,16 @@ namespace CostaLivre
                 ApresentarRecuo(followCamera, arsenal, ref rotacaoAntesDoDisparo);
                 ApresentarRecuo(secondCamera, secondArsenal, ref rotacaoAntesDoDisparoP2);
             }
+        }
+
+        private bool AudioDePrimeiroPlano => cinematics?.Active == true || effects?.AlertaSonoroAtivo == true ||
+            vivoxVoice != null && vivoxVoice.IsInChannel && !vivoxVoice.OutputMuted && vivoxVoice.ParticipantCount > 1;
+
+        private void SilenciarAmbiencia()
+        {
+            urbanAudio?.Silenciar();
+            interiors?.SilenciarAmbiencia();
+            effects?.UpdateWorldAudio(false, Vector3.zero);
         }
 
         private Quaternion? rotacaoAntesDoDisparo, rotacaoAntesDoDisparoP2;

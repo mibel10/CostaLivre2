@@ -109,8 +109,11 @@ namespace CostaLivre
                 for (int f = 0; f < p.Levels; f++)
                 {
                     float y = p.Y(f);
-                    Vector3 center = new(p.Entry.x, y + 1.55f, (p.Front + p.Back) * .5f);
-                    art.Acoustics.AddRoom(new Bounds(center, new(p.Width - .35f, 3.1f, p.Depth - .35f)));
+                    Vector3 center = new(p.Entry.x, y + CostaInteriorPlan.Rise * .5f, (p.Front + p.Back) * .5f);
+                    var piso = p.Purpose is CostaInteriorPlan.Use.Hotel or CostaInteriorPlan.Use.Apartment
+                        ? CostaAcousticScene.Floor.Wood : CostaAcousticScene.Floor.Stone;
+                    art.Acoustics.AddRoom(new Bounds(center, new(p.Width - .35f, CostaInteriorPlan.Rise, p.Depth - .35f)),
+                        piso, f == 0 ? p.Entrance : null, p.DoorSpan);
                     BuildFloorObstacles(building, f);
                     if (p.Vertical)
                     {
@@ -160,7 +163,8 @@ namespace CostaLivre
                 Transform hinge = new GameObject("Room door hinge").transform;
                 hinge.SetParent(root,false);
                 hinge.position = door+new Vector3(0,1.12f,half);
-                art.Part(hinge,PrimitiveType.Cube,"Room door",new(0,0,-half),new(.09f,2.22f,1.52f),Oak,true);
+                GameObject folha = art.Part(hinge,PrimitiveType.Cube,"Room door",new(0,0,-half),new(.09f,2.22f,1.52f),Oak,true);
+                art.Acoustics.MarcarMaterialSonoro(folha, CostaWorldDamage.Surface.Wood);
                 art.Part(hinge,PrimitiveType.Cube,"Room lever",new(-.075f,-.05f,-1.30f),new(.11f,.04f,.14f),Metal);
                 building.RoomDoors[f] = hinge;
             }
@@ -260,8 +264,9 @@ namespace CostaLivre
                 Transform pivot = new GameObject("Entrance hinge").transform;
                 pivot.SetParent(root, false);
                 pivot.position = center + Vector3.left * (span / 2 - .035f);
-                art.Part(pivot, PrimitiveType.Cube, "Hinged entrance leaf",
+                GameObject folha = art.Part(pivot, PrimitiveType.Cube, "Hinged entrance leaf",
                     new(span/2-.035f,0,0), new(span-.065f,2.58f,.105f), p.Accent, true);
+                art.Acoustics.MarcarMaterialSonoro(folha, CostaWorldDamage.Surface.Wood);
                 building.Doors = new[] { pivot };
             }
             else if (p.Door == CostaInteriorPlan.EntranceDoor.Revolve)
@@ -269,16 +274,21 @@ namespace CostaLivre
                 Transform pivot = new GameObject("Revolving entrance rotor").transform;
                 pivot.SetParent(root, false);
                 pivot.position = center;
-                art.Part(pivot, PrimitiveType.Cube, "Revolving glass wings", Vector3.zero,
+                GameObject vidro = art.Part(pivot, PrimitiveType.Cube, "Revolving glass wings", Vector3.zero,
                     new(span-.12f,2.57f,.085f), Glass, true, HarborBlockout.Finish.VidroPredio);
+                art.Acoustics.MarcarMaterialSonoro(vidro, CostaWorldDamage.Surface.Glass);
                 art.Part(pivot, PrimitiveType.Cylinder, "Revolving spindle", Vector3.zero,
                     new(.17f,1.28f,.17f), Metal, true);
                 building.Doors = new[] { pivot };
             }
             else if (p.Door == CostaInteriorPlan.EntranceDoor.Shutter)
+            {
                 building.Doors = new[] { art.Part(root, PrimitiveType.Cube, "Garage shutter", center,
                     new(span-.04f,2.57f,.12f), Metal, true).transform };
+                art.Acoustics.MarcarMaterialSonoro(building.Doors[0].gameObject, CostaWorldDamage.Surface.Metal);
+            }
             else
+            {
                 building.Doors = new[]
                 {
                     art.Part(root, PrimitiveType.Cube, "Left sliding glass", center + Vector3.left * span/4,
@@ -286,6 +296,9 @@ namespace CostaLivre
                     art.Part(root, PrimitiveType.Cube, "Right sliding glass", center + Vector3.right * span/4,
                         new(span/2+.012f,2.57f,.085f), Glass, true, HarborBlockout.Finish.VidroPredio).transform
                 };
+                foreach (Transform folha in building.Doors)
+                    art.Acoustics.MarcarMaterialSonoro(folha.gameObject, CostaWorldDamage.Surface.Glass);
+            }
         }
 
         private void BuildElevator(Building building)

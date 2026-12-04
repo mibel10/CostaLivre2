@@ -7,7 +7,39 @@ namespace CostaLivre
     {
         internal enum Floor { Stone, Asphalt, Earth, Wood, Metal, Carpet, Grass, Water, Sand }
 
-        private readonly List<Bounds> rooms = new();
+        internal readonly struct RespostaDaSala
+        {
+            internal readonly float Enclosure, Exterior, Decay;
+            internal RespostaDaSala(float enclosure, float exterior, float decay)
+            {
+                Enclosure = enclosure;
+                Exterior = exterior;
+                Decay = decay;
+            }
+        }
+
+        private readonly struct Sala
+        {
+            internal readonly Bounds Area;
+            internal readonly Vector3? Porta;
+            internal readonly Vector3 ParaFora;
+            internal readonly float Largura;
+            internal readonly float Cauda;
+
+            internal Sala(Bounds area, Vector3? porta, Vector3 paraFora, float largura, Floor piso)
+            {
+                Area = area;
+                Porta = porta;
+                ParaFora = paraFora;
+                Largura = largura;
+                float reflexao = piso is Floor.Wood or Floor.Carpet ? .48f : .66f;
+                Cauda = reflexao + .24f * Mathf.InverseLerp(55f, 370f, area.size.x * area.size.z);
+            }
+        }
+
+        private const float CelulaDaSala = 24f;
+        private readonly Dictionary<Vector2Int, List<Sala>> salas = new();
+        private readonly Dictionary<Collider, CostaWorldDamage.Surface> materialSonoro = new();
         private readonly List<(Bounds Bounds, Floor Floor)> floorFinishes = new();
         private readonly HashSet<Collider> asphalt = new();
         private readonly Dictionary<PhysicsMaterial, Floor?> materialFloors = new();
@@ -70,20 +102,75 @@ namespace CostaLivre
             return floor;
         }
 
-        internal void AddRoom(Bounds bounds) => rooms.Add(bounds);
-
-        internal float Enclosure(Vector3 point)
+        internal void AddRoom(Bounds bounds, Floor piso, Vector3? porta = null, float largura = 0f, Vector3 paraFora = default)
         {
-            foreach (Bounds room in rooms)
+            Sala sala = new(bounds, porta, paraFora == Vector3.zero ? Vector3.back : paraFora, largura, piso);
+            Vector2Int min = Celula(bounds.min), max = Celula(bounds.max);
+            for (int z = min.y; z <= max.y; z++)
+            for (int x = min.x; x <= max.x; x++)
             {
-                if (!room.Contains(point))
-                    continue;
-                Vector3 low = point - room.min;
-                Vector3 high = room.max - point;
-                float edge = Mathf.Min(Mathf.Min(low.x, high.x), Mathf.Min(low.z, high.z));
-                return Mathf.SmoothStep(0, 1, edge / 1.30f);
+                Vector2Int chave = new(x, z);
+                if (!salas.TryGetValue(chave, out List<Sala> itens))
+                    salas.Add(chave, itens = new List<Sala>(3));
+                itens.Add(sala);
             }
-            return 0;
+        }
+
+        private static Vector2Int Celula(Vector3 point) =>
+            new(Mathf.FloorToInt(point.x / CelulaDaSala), Mathf.FloorToInt(point.z / CelulaDaSala));
+
+        internal void MarcarMaterialSonoro(GameObject objeto, CostaWorldDamage.Surface material)
+        {
+            if (objeto.TryGetComponent(out Collider collider))
+                materialSonoro.Add(collider, material);
+        }
+
+        internal CostaWorldDamage.Surface MaterialDeTransmissao(Collider collider, CostaWorldDamage superficies) =>
+            materialSonoro.TryGetValue(collider, out var material) ? material : superficies.Resolve(collider);
+
+        internal RespostaDaSala AmostrarSala(Vector3 ouvido, CostaWorldDamage superficies)
+        {
+            if (!salas.TryGetValue(Celula(ouvido), out List<Sala> proximas))
+                return new(0f, 1f, .32f);
+            foreach (Sala sala in proximas)
+            {
+                if (!sala.Area.Contains(ouvido))
+                    continue;
+                Vector3 face = Mathf.Abs(sala.ParaFora.x) > .5f ? new(sala.Area.max.x, ouvido.y, ouvido.z)
+                    : new(ouvido.x, ouvido.y, sala.Area.min.z);
+                float passagem = EscutarAbertura(face, ouvido, sala.ParaFora, superficies, .67f);
+                float profundidade = Vector3.Dot(face - ouvido, sala.ParaFora);
+                if (sala.Porta is Vector3 entrada)
+                {
+                    Vector3 portal = new(entrada.x, ouvido.y, entrada.z);
+                    float lateral = Mathf.Abs(Vector3.Dot(ouvido - portal, Vector3.Cross(Vector3.up, sala.ParaFora)));
+                    if (lateral <= sala.Largura * .5f + 3.2f)
+                        passagem = Mathf.Max(passagem, EscutarAbertura(portal, ouvido, sala.ParaFora, superficies, 1f));
+                }
+                float dentro = EntradaSuave(profundidade);
+                return new(dentro, MisturaExterior(dentro, passagem), sala.Cauda);
+            }
+            return new(0f, 1f, .32f);
+        }
+
+        private static float EntradaSuave(float profundidade) =>
+            Mathf.SmoothStep(0f, 1f, (profundidade + .12f) / .94f);
+
+        internal static float MisturaExterior(float dentro, float passagem) =>
+            Mathf.Lerp(1f, Mathf.Lerp(.15f, .73f, passagem), dentro);
+
+        private float EscutarAbertura(Vector3 portal, Vector3 ouvido, Vector3 paraFora, CostaWorldDamage superficies, float peso)
+        {
+            Vector3 fim = portal + paraFora * .85f;
+            Vector3 delta = fim - ouvido;
+            float distancia = delta.magnitude;
+            if (distancia > 11f)
+                return 0f;
+            float transmissao = 1f;
+            if (Physics.Raycast(ouvido, delta / Mathf.Max(.01f, distancia), out RaycastHit hit, distancia,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                transmissao = MaterialDeTransmissao(hit.collider, superficies) == CostaWorldDamage.Surface.Glass ? .36f : 0f;
+            return transmissao * peso * (1f - Mathf.InverseLerp(2.3f, 11f, distancia));
         }
     }
 }

@@ -22,7 +22,7 @@ namespace CostaLivre
                 source.spatialBlend = 1;
                 source.rolloffMode = AudioRolloffMode.Linear;
                 source.dopplerLevel = 0;
-                source.reverbZoneMix = .74f;
+                source.reverbZoneMix = .36f;
                 filter = host.AddComponent<AudioLowPassFilter>();
                 filter.cutoffFrequency = 22000;
                 filter.lowpassResonanceQ = 1;
@@ -45,6 +45,8 @@ namespace CostaLivre
                 source.loop = loop;
                 source.pitch = pitch;
                 source.priority = priority;
+                source.reverbZoneMix = canal is CostaAudioMix.Canal.Dialogo or CostaAudioMix.Canal.Interface
+                    ? 0f : priority <= 98 || loop ? .18f : .42f;
                 source.minDistance = near;
                 source.maxDistance = far;
                 CostaAudioMix.Roteiar(source, canal);
@@ -97,7 +99,11 @@ namespace CostaLivre
         private readonly CostaWorldDamage surfaces;
         private int next;
         private float enclosure;
-        private float targetEnclosure;
+        private float exterior = 1f, decay = .32f;
+        private CostaAcousticScene.RespostaDaSala targetRoom;
+        private Vector3 ouvido;
+        private bool noMundo;
+        private readonly bool orcamentoReduzido;
         private float roomSampleAt;
         private int quadroRaios = -1;
         private int raiosEfeitos, raiosContinuos;
@@ -107,6 +113,7 @@ namespace CostaLivre
             this.listener = listener;
             this.scene = scene;
             this.surfaces = surfaces;
+            orcamentoReduzido = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             root = new GameObject("World sound").transform;
             root.SetParent(parent, false);
             reverb = new GameObject("Acoustic room").AddComponent<AudioReverbZone>();
@@ -115,11 +122,11 @@ namespace CostaLivre
             reverb.maxDistance = 2f;
             reverb.reverbPreset = AudioReverbPreset.User;
             reverb.room = -10000;
-            reverb.roomHF = -1050;
+            reverb.roomHF = -1380;
             reverb.decayHFRatio = .63f;
-            reverb.reflections = -430;
+            reverb.reflections = -1180;
             reverb.reflectionsDelay = .012f;
-            reverb.reverb = 180;
+            reverb.reverb = -420;
             reverb.reverbDelay = .023f;
             reverb.diffusion = 91;
             reverb.enabled = false;
@@ -130,6 +137,7 @@ namespace CostaLivre
         }
 
         internal float Enclosure => enclosure;
+        internal float TransmissaoExterior => exterior;
         internal Vector3 Listener => listener.position;
         internal Voice LoopVoice(string name) => new(root, name);
 
@@ -168,32 +176,39 @@ namespace CostaLivre
         private static float Relevancia(float gain, Vector3 point, Vector3 listener, float near, float far)
             => gain * (1f - Mathf.InverseLerp(near, far, Vector3.Distance(point, listener)));
 
-        internal void Update(bool inWorld)
+        internal void Update(bool inWorld, Vector3 ouvidoDoJogador)
         {
+            ouvido = ouvidoDoJogador;
+            if (noMundo != inWorld)
+                roomSampleAt = 0f;
+            noMundo = inWorld;
             float dt = Mathf.Min(.10f, Time.unscaledDeltaTime);
             float blend = 1 - Mathf.Exp(-11 * dt);
             if (Time.unscaledTime >= roomSampleAt)
             {
-                targetEnclosure = inWorld ? scene.Enclosure(Listener) : 0;
-                roomSampleAt = Time.unscaledTime + .20f;
+                targetRoom = inWorld ? scene.AmostrarSala(ouvido, surfaces) : new(0f, 1f, .32f);
+                roomSampleAt = Time.unscaledTime + (orcamentoReduzido ? .18f : .12f);
             }
-            enclosure = Mathf.Lerp(enclosure, inWorld ? targetEnclosure : 0, 1 - Mathf.Exp(-5 * dt));
-            bool reverberant = enclosure > .025f;
+            float fadeDaSala = 1 - Mathf.Exp(-5.5f * dt);
+            enclosure = Mathf.Lerp(enclosure, targetRoom.Enclosure, fadeDaSala);
+            exterior = Mathf.Lerp(exterior, targetRoom.Exterior, fadeDaSala);
+            decay = Mathf.Lerp(decay, targetRoom.Decay, fadeDaSala);
+            bool reverberant = enclosure > (reverb.enabled ? .022f : .055f);
             if (reverb.enabled != reverberant)
                 reverb.enabled = reverberant;
             if (reverberant)
             {
                 reverb.transform.position = Listener;
-                reverb.room = Mathf.RoundToInt(Mathf.Lerp(-7800, -685, enclosure));
-                reverb.decayTime = Mathf.Lerp(.32f, 1.32f, enclosure);
+                reverb.room = Mathf.RoundToInt(Mathf.Lerp(-8500f, -1550f, enclosure));
+                reverb.decayTime = decay;
             }
             foreach (Voice voice in transients)
-                voice.Update(this, blend, Application.isMobilePlatform ? .20f : .13f);
+                voice.Update(this, blend, orcamentoReduzido ? .20f : .13f);
         }
 
         private float? Obstruction(Vector3 point, float far, bool loop)
         {
-            Vector3 delta = Listener - point;
+            Vector3 delta = (noMundo ? ouvido : Listener) - point;
             float length = delta.magnitude;
             if (length < .45f || length >= far)
                 return 0;
@@ -201,7 +216,7 @@ namespace CostaLivre
                 return null;
             Vector3 direction = delta / length;
             float center = TransmissionLoss(point, direction, length);
-            if (center == 0 || Application.isMobilePlatform || length > 18f || !ConsumirRaios(loop, 2))
+            if (center == 0 || orcamentoReduzido || length > 18f || !ConsumirRaios(loop, 2))
                 return center;
             Vector3 side = Vector3.Cross(direction, Vector3.up) * .23f;
             float left = TransmissionLoss(point - side, direction, length);
@@ -211,12 +226,11 @@ namespace CostaLivre
 
         private bool ConsumirRaios(bool loop, int quantidade)
         {
-            bool mobile = Application.isMobilePlatform;
             if (quadroRaios != Time.frameCount)
             {
                 quadroRaios = Time.frameCount;
-                raiosEfeitos = mobile ? 3 : 8;
-                raiosContinuos = mobile ? 2 : 6;
+                raiosEfeitos = orcamentoReduzido ? 3 : 8;
+                raiosContinuos = orcamentoReduzido ? 2 : 6;
             }
             ref int saldo = ref (loop ? ref raiosContinuos : ref raiosEfeitos);
             if (saldo < quantidade)
@@ -230,9 +244,9 @@ namespace CostaLivre
             if (!Physics.Raycast(start + direction * .13f, direction, out RaycastHit hit, length - .27f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 return 0;
-            return surfaces.Resolve(hit.collider) switch
+            return scene.MaterialDeTransmissao(hit.collider, surfaces) switch
             {
-                CostaWorldDamage.Surface.Glass => .29f,
+                CostaWorldDamage.Surface.Glass => .46f,
                 CostaWorldDamage.Surface.Wood => .69f,
                 CostaWorldDamage.Surface.Metal => .94f,
                 _ => 1

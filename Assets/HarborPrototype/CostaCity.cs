@@ -670,6 +670,7 @@ namespace CostaLivre
                 art.Box("Tire stack", c + new Vector3(-7.0f, 0.25f + t * 0.38f, 2.4f), new Vector3(0.85f, 0.36f, 0.85f),
                     new Color(0.14f, 0.15f, 0.17f), true);
             var oficina = new Bounds(c + new Vector3(-2.5f, 2.2f, 0f), new Vector3(11.3f, 4.4f, 8.5f));
+            art.Acoustics.AddRoom(oficina, Floor.Stone, c + Vector3.right * 3.15f, 8.5f, Vector3.right);
             VenueLighting.Add(root, oficina, new Color(.69f, .86f, 1f), new Color(1f, .71f, .45f), 5.2f, 7, 23);
             for (int lado = -1; lado <= 1; lado += 2)
             {
@@ -708,9 +709,10 @@ namespace CostaLivre
             float front = entry.z - 2f;
             Footprints.Add(new Rect(entry.x - width * 0.5f, front, width, depth));
             Vector3 center = new(entry.x, 0, front + depth / 2);
-            if (plan == null)
-                art.Acoustics.AddRoom(new Bounds(center + Vector3.up * 1.65f, new Vector3(width - .42f, 3.3f, depth)));
             float opening = plan?.DoorSpan ?? 2.8f;
+            if (plan == null)
+                art.Acoustics.AddRoom(new Bounds(center + Vector3.up * 1.65f, new Vector3(width - .42f, 3.3f, depth)),
+                    floor, new Vector3(entry.x, 0f, front), opening);
             float wing = (width - opening) / 2;
             art.Wear(1, new Vector3(entry.x + width * 0.32f, 0.073f, front - 1.15f),
                 new Vector2(2.8f, 1.7f), Quaternion.Euler(90, 0, 0));
@@ -776,8 +778,9 @@ namespace CostaLivre
                         float x = entry.x-width/2+.42f + (bayIndex+.5f)*bayWidth;
                         art.Box("Upper facade mullion",new(x-bayWidth/2+.19f,y+1.57f,front+.21f),
                             new(.38f,1.48f,.42f),color,true,"Concrete");
-                        art.Box("Upper window glazing",new(x+.19f,y+1.57f,front+.14f),
+                        GameObject janela = art.Box("Upper window glazing",new(x+.19f,y+1.57f,front+.14f),
                             new(bayWidth-.38f,1.48f,.08f),Glass,true,finish:HarborBlockout.Finish.VidroPredio);
+                        art.Acoustics.MarcarMaterialSonoro(janela, CostaWorldDamage.Surface.Glass);
                     }
                 }
             }

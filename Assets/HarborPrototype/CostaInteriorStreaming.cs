@@ -10,6 +10,7 @@ namespace CostaLivre
         internal int LoadedFloors { get; private set; }
         private int nucleoEmExposicao = -1;
         private int proximaZonaSonora = -1;
+        private float proximaConversaInterior;
 
         internal void ApresentarNucleoDoBanco(int capitulo)
         {
@@ -467,6 +468,7 @@ namespace CostaLivre
                 ambienceZone = proximaZonaSonora;
                 ambience.Stop();
                 ambience.clip = null;
+                proximaConversaInterior = 0f;
             }
             if (ambienceZone < 0)
                 return;
@@ -482,10 +484,37 @@ namespace CostaLivre
                     asset.loadState == AudioDataLoadState.Loaded)
                 {
                     ambience.clip = asset;
-                    ambience.Play();
+                    ambience.loop = clip != 1;
                 }
             }
-            ambience.volume = Mathf.MoveTowards(ambience.volume, volume * .12f, dt * .32f);
+            if (ambience.clip == null)
+                return;
+            float agora = Time.unscaledTime;
+            if (!ambience.isPlaying && (ambience.loop || volume > .55f && agora >= proximaConversaInterior))
+            {
+                ambience.Play();
+                if (!ambience.loop)
+                    proximaConversaInterior = agora + 11f;
+            }
+            float nivel = ambience.loop ? volume * .055f : volume > .55f ? volume * .09f : 0f;
+            ambience.volume = Mathf.MoveTowards(ambience.volume, nivel, dt * (nivel > ambience.volume ? .19f : .42f));
+        }
+
+        internal void SilenciarAmbiencia(bool imediato = false)
+        {
+            if (!imediato)
+            {
+                UpdateAmbience(Vector3.zero, 0f, localizar: false);
+                return;
+            }
+            if (ambience != null)
+            {
+                ambience.Stop();
+                ambience.clip = null;
+                ambience.volume = 0f;
+            }
+            proximaZonaSonora = ambienceZone = -1;
+            proximaConversaInterior = 0f;
         }
 
         internal void Release()

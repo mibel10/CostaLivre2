@@ -119,7 +119,7 @@ namespace CostaLivre
             Mouse mouseInput = Mouse.current;
             bool usandoDesktop = Keyboard.current?.anyKey.wasPressedThisFrame == true ||
                 mouseInput?.delta.ReadValue().sqrMagnitude >= 9f || mouseInput?.leftButton.wasPressedThisFrame == true;
-            if (pad == null || usandoDesktop)
+            if (pad == null || usandoDesktop && !Xbox)
             {
                 active = false;
                 sliderEmEdicao = null;
@@ -133,7 +133,7 @@ namespace CostaLivre
                 Mathf.Abs(move.x) >= Mathf.Abs(move.y) ? new Vector2(Mathf.Sign(move.x), 0f) :
                 new Vector2(0f, -Mathf.Sign(move.y));
             bool validTargets = focusTargets.Count > 0 && focusFrame >= Time.frameCount - 1;
-            bool enteredWithPad = !active && (direction != Vector2.zero || pad.buttonSouth.wasPressedThisFrame ||
+            bool enteredWithPad = !active && (Xbox || direction != Vector2.zero || pad.buttonSouth.wasPressedThisFrame ||
                 !usandoDesktop && DicasDeControle);
             if (enteredWithPad)
             {
@@ -189,16 +189,22 @@ namespace CostaLivre
         {
             Vector2 best = pointer;
             float score = float.PositiveInfinity;
+            bool bestAligned = false;
+            bool horizontal = direction.x != 0f;
             foreach (var target in focusTargets)
             {
                 Vector2 offset = target.Point - pointer;
                 float forward = Vector2.Dot(offset, direction);
                 if (forward < 2f)
                     continue;
-                float lateral = Mathf.Abs(direction.x != 0f ? offset.y : offset.x);
+                float lateral = Mathf.Abs(horizontal ? offset.y : offset.x);
+                // On TV, prioritize the current row/column for horizontal and vertical navigation.
+                // Where there is no aligned neighbor (e.g. a full-width header), use geometry.
+                bool aligned = Xbox && lateral <= (horizontal ? Screen.height : Screen.width) * .036f;
                 float cost = forward + 3f * lateral + lateral * lateral / forward;
-                if (cost >= score)
+                if (bestAligned && !aligned || bestAligned == aligned && cost >= score)
                     continue;
+                bestAligned = aligned;
                 score = cost;
                 best = target.Point;
                 focusedId = target.Id;
@@ -257,9 +263,10 @@ namespace CostaLivre
         {
             Color previous = GUI.color;
             GUI.color = new Color(.06f, .08f, .10f, previous.a);
-            DrawBorder(area, 4f);
-            GUI.color = new Color(1f, .85f, .48f, previous.a);
-            DrawBorder(area, 2f);
+            DrawBorder(area, Xbox ? 6f : 4f);
+            GUI.color = Xbox && CostaTvSettings.ContrasteNaTv
+                ? new Color(.48f, 1f, 1f, previous.a) : new Color(1f, .85f, .48f, previous.a);
+            DrawBorder(area, Xbox ? 3f : 2f);
             GUI.color = previous;
         }
 
@@ -281,7 +288,7 @@ namespace CostaLivre
             if (!buttonScales.TryGetValue(identity, out float scale))
                 scale = 1f;
             bool hovering = active && area.Contains(Position);
-            float targetScale = hovering ? (held ? 0.96f : 1.04f) : 1f;
+            float targetScale = hovering && !Xbox ? (held ? 0.96f : 1.04f) : 1f;
             scale = Mathf.Lerp(scale, targetScale, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 12f));
             buttonScales[identity] = scale;
             if (buttonScales.Count > 256) buttonScales.Clear();

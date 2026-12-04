@@ -823,29 +823,43 @@ namespace CostaLivre
 
         private void DrawPadBindings(float x, float y, bool somenteBotoes = false)
         {
+            if (MenuXbox && padBindings.Waiting)
+            {
+                Text(new Rect(x, y + 36, 570, 33), padBindings.Error.Length > 0 ? padBindings.Error :
+                    L("Press the new button. Menu cancels.", "Pressione o novo botão. Menu cancela."), label, Copper);
+                if (MenuButton(new Rect(x, y + 78, 184, 42), L("Cancel", "Cancelar"), false))
+                    padBindings.Cancel();
+                return;
+            }
             string[] actions = RotulosDoControle();
             bool old = GUI.enabled;
             GUI.enabled = old && !padBindings.Waiting;
             const int pageSize = 5;
             for (int i = padPage * pageSize; i < Mathf.Min((padPage + 1) * pageSize, padBindings.Count); i++)
             {
-                float row = y + 34 + (i % pageSize) * 28;
-                Text(new Rect(x, row, 205, 24), actions[i], label, Grey);
+                float rowHeight = MenuXbox ? 32f : 24f;
+                float row = y + 34 + (i % pageSize) * (MenuXbox ? 37f : 28f);
+                Text(new Rect(x, row, MenuXbox ? 272 : 205, rowHeight), actions[i], label, Grey);
                 string mapeado = padBindings.Name(i);
-                Rect alvo = new(x + 211, row, 128, 24);
+                Rect alvo = new(x + (MenuXbox ? 278 : 211), row, MenuXbox ? 168 : 128, rowHeight);
                 if (MenuButton(alvo, MenuXbox ? "" : mapeado, false))
                     padBindings.Begin(i);
                 if (MenuXbox)
                 {
                     float largura = CostaPadBindings.LarguraIcone(mapeado);
-                    CostaPadBindings.DesenharIcone(new Rect(alvo.center.x - largura * .5f, row, largura, 24f), mapeado, centeredButton);
+                    CostaPadBindings.DesenharIcone(new Rect(alvo.center.x - largura * .5f, alvo.center.y - 12f, largura, 24f),
+                        mapeado, centeredButton);
                 }
             }
-            if (padPage > 0 && MenuButton(new Rect(x, y + 204, 42, 26), "‹", false))
+            float paginacao = y + (MenuXbox ? 226 : 204);
+            float alturaPagina = MenuXbox ? 36f : 26f;
+            if (padPage > 0 && MenuButton(new Rect(x, paginacao, MenuXbox ? 62 : 42, alturaPagina), "‹", false, true))
                 padPage--;
-            if ((padPage + 1) * pageSize < padBindings.Count && MenuButton(new Rect(x + 53, y + 204, 42, 26), "›", false))
+            if ((padPage + 1) * pageSize < padBindings.Count &&
+                MenuButton(new Rect(x + (MenuXbox ? 74 : 53), paginacao, MenuXbox ? 62 : 42, alturaPagina), "›", false, true))
                 padPage++;
-            if (MenuButton(new Rect(x + 213, y + 204, 127, 26), L("Reset gamepad", "Restaurar"), false))
+            if (MenuButton(new Rect(x + (MenuXbox ? 278 : 213), paginacao, MenuXbox ? 168 : 127, alturaPagina),
+                    L("Reset gamepad", "Restaurar"), false))
                 padBindings.Reset();
             if (!somenteBotoes)
             {
@@ -1374,7 +1388,7 @@ namespace CostaLivre
             MeasureContent.text = name;
             float required = style.CalcSize(MeasureContent).x;
             if (required > available)
-                style.fontSize = Mathf.Max(11, Mathf.FloorToInt(fontSize * available / required));
+                style.fontSize = Mathf.Max(MenuXbox ? 13 : 11, Mathf.FloorToInt(fontSize * available / required));
             bool pressed = CostaUi.Button(bounds, name, style);
             style.fontSize = fontSize;
             GUI.contentColor = before;

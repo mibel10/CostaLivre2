@@ -792,7 +792,7 @@ namespace CostaLivre
                     {
                         StartInternal(playerName, "", 7777, true, joinedRelayAddress, hostedRoomName, hostedPublicRoom,
                             clientPassword, joinedRoomCode, migrationChaosMode, migrationChaosRule);
-                        PushChat("", L("You are now the new host!", "Você assumiu como novo anfitrião!"), system: true);
+                        PushChat("", L("Reopening this code on a new host. The match will restart.", "Reabrindo o código com outro anfitrião. A partida será reiniciada."), system: true);
                     }
                     else
                     {
@@ -1092,17 +1092,12 @@ namespace CostaLivre
                     && CostaInternetRoom.ValidCode(joinedRoomCode, 10, CostaInternetRoom.UpperHex))
                 {
                     int localId = Local.id;
-                    int elected = int.MaxValue;
-                    if (peers != null)
-                        foreach (Peer peer in peers)
-                        if (peer != null && peer.Ready && peer.Pose != null && peer.Pose.id > 0
-                            && peer.Pose.id != sessionHostId && peer.Pose.id < elected)
-                            elected = peer.Pose.id;
-                    foreach (var entry in disconnected)
-                        if (entry.Value.State != null && entry.Value.State.Pose != null && entry.Value.State.Pose.id > 0
-                            && entry.Value.State.Pose.id != sessionHostId && entry.Value.State.Pose.id < elected)
-                            elected = entry.Value.State.Pose.id;
-                    bool becomeHost = elected == localId || elected == int.MaxValue;
+                    // Clients have the complete authoritative roster, not the host's peer list.
+                    int elected = localId;
+                    foreach (var entry in SquadRoster)
+                        if (entry != null && entry.id > 0 && entry.id != sessionHostId && entry.id < elected)
+                            elected = entry.id;
+                    bool becomeHost = elected == localId;
                     string savedRelay = joinedRelayAddress;
                     string savedCode = joinedRoomCode;
                     var savedChaos = receivedChaos;
@@ -1120,7 +1115,7 @@ namespace CostaLivre
                     return;
                 }
                 DisposeAfterConnectionLoss();
-                status = L("Disconnected.", "Conexão encerrada.");
+                status = L("Room disconnected. Join a friend or create a new room.", "A sala caiu. Entre na sala de um amigo ou crie outra.");
                 return;
             }
 

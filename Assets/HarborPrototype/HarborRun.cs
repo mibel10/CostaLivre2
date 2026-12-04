@@ -1339,23 +1339,25 @@ namespace CostaLivre
             EncerrarDesafio(restaurarCursor: false);
             haptics.Stop();
             menu?.FlushGraphics();
-            SalvarNaInterrupcao();
+            SalvarNaInterrupcao(permitirEsperaCurta: true);
             ClearFootInput();
             if (!PauseForInterruption() && session?.Online != true && !inMenu && overlay == FieldOverlay.None)
                 PausarPorFoco();
         }
 
-        private void SalvarNaInterrupcao()
+        private void SalvarNaInterrupcao(bool permitirEsperaCurta = false)
         {
             CostaPreferencias.Atualizar(interrompendo: true);
             jobs?.Ledger.FinishBank();
             TentarAutosave(interrompendo: true);
+            if (permitirEsperaCurta)
+                jobs?.Ledger.FinalizarGravacoesNaInterrupcao(200);
         }
 
         private void OnApplicationQuit()
         {
             if (bootReady)
-                SalvarNaInterrupcao();
+                SalvarNaInterrupcao(permitirEsperaCurta: true);
         }
 
         private void HandleHudDeviceChange(InputDevice device, InputDeviceChange change)
@@ -1880,6 +1882,7 @@ namespace CostaLivre
             RestaurarCameraDeDisparo(secondCamera, ref rotacaoAntesDoDisparoP2);
             if (aplicativoSuspenso || trocandoSlot)
                 return;
+            jobs?.Ledger.FinishBank();
             if (desafioDeRitmo.Ativo)
             {
                 AtualizarDesafio();
@@ -2889,6 +2892,11 @@ namespace CostaLivre
         {
             if (navigationBuild != null)
                 return;
+            if (jobs.PremioPendente(index))
+            {
+                ShowWorldNotice(L("This contract already awaits reward saving.", "Este contrato já tem recompensa aguardando gravação."));
+                return;
+            }
             if (CanResume() && (index >= 0 && jobs.Active == index || index == -2 && harborJob))
             {
                 ResumeRun();
@@ -5212,7 +5220,8 @@ namespace CostaLivre
                     : CostaUi.DicasDeControle
                         ? L($"Nitro ready ({car.NitroCharge:P0}) · Hold {padBindings.Name(0)}",
                             $"Nitro pronto ({car.NitroCharge:P0}) · Segure {padBindings.Name(0)}")
-                        : L($"Nitro ready ({car.NitroCharge:P0}) · Hold Shift", $"Nitro pronto ({car.NitroCharge:P0}) · Segure Shift");
+                        : L($"Nitro ready ({car.NitroCharge:P0}) · Hold {sprint.GetBindingDisplayString(0)}",
+                            $"Nitro pronto ({car.NitroCharge:P0}) · Segure {sprint.GetBindingDisplayString(0)}");
             float clock = rooftopRace?.seconds ?? (parkourCheckpoint.HasValue ? Mathf.Max(0, CostaParkourCourses.Duration - (Time.time - soloParkourStarted))
                 : sideJobs?.Active == true ? sideJobs.Timer
                 : session.Online ? session.ActivityTime : jobs.Remaining);

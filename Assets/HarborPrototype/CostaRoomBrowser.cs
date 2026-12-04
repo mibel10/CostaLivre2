@@ -18,6 +18,7 @@ namespace CostaLivre
     {
         internal const int DiscoveryPort = 47777;
         private const string Magic = "CL2ROOM";
+        private const long MpsMaxAgeMs = 30000;
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(CostaInternetRoom.DiscoveryTimeout) };
         private static UdpClient sharedBroadcaster;
 
@@ -202,6 +203,11 @@ namespace CostaLivre
             output.Clear();
             lock (gate)
             {
+                // Expire the snapshot before checking if an MPS row replaces a relay row.
+                long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                for (int i = mpsRooms.Count - 1; i >= 0; i--)
+                    if (now < mpsRooms[i].LastSeenMs || now - mpsRooms[i].LastSeenMs > MpsMaxAgeMs)
+                        mpsRooms.RemoveAt(i);
                 foreach (var entry in lanRooms.Values)
                     output.Add(entry);
                 for (int i = 0; i < internetRooms.Count; i++)

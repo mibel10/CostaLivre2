@@ -162,7 +162,8 @@ namespace CostaLivre
         private float nextPropertyCheck;
         private void UpdatePropertyBilling()
         {
-            jobs.Ledger.FinishBank();
+            if (!session.Online && jobs.AtualizarPremiosPendentes())
+                effects.Play(CostaEffects.Cue.Reward);
             float now = Time.unscaledTime;
             if (now<nextPropertyCheck || session.Online || jobs.Ledger.BankWritePending) return;
             nextPropertyCheck=now+30;

@@ -66,6 +66,7 @@ namespace CostaLivre
         private byte[] stagedBytes;
         private bool staging;
         private Action<bool> publishBank;
+        private (Account Conta, CostaCheckpoint Ponto) autosaveNaFila;
         internal bool BankWritePending => bankWrite != null;
         internal bool Disponivel => available;
         internal bool GravandoProgresso { get; private set; }
@@ -88,8 +89,11 @@ namespace CostaLivre
         {
             arquivo = new CostaArquivoTransacional(path);
             book = arquivo.Ler(bytes => LerLivro(System.Text.Encoding.UTF8.GetString(bytes)));
-            book ??= LerLegado(path) ?? LerLegado(path + ".old");
-            available = book != null || !arquivo.TemArquivos && !File.Exists(path) && !File.Exists(path + ".old");
+            // Legado serve para migração, não para ocultar a perda das gerações atuais.
+            bool temGeracoes = arquivo.TemArquivos;
+            if (!temGeracoes)
+                book ??= LerLegado(path) ?? LerLegado(path + ".old");
+            available = book != null || !temGeracoes && !File.Exists(path) && !File.Exists(path + ".old");
             book ??= new Book();
             if (!available)
                 Debug.LogWarning("Nenhum save válido de Costa Livre. Os arquivos foram preservados.");
@@ -255,13 +259,38 @@ namespace CostaLivre
         {
             lock (gate)
             {
-                if (bankWrite == null || !wait && !bankWrite.IsCompleted)
+                do
+                {
+                    if (bankWrite == null || !wait && !bankWrite.IsCompleted)
+                        return;
+                    bool success = bankWrite.GetAwaiter().GetResult();
+                    bankWrite = null;
+                    Action<bool> publish = publishBank;
+                    publishBank = null;
+                    try { publish(success); }
+                    finally { ConsumirAutosaveNaFila(); }
+                }
+                while (wait && bankWrite != null);
+            }
+        }
+
+        private void ConsumirAutosaveNaFila()
+        {
+            var pendente = autosaveNaFila;
+            autosaveNaFila = default;
+            if (pendente.Ponto != null)
+                IniciarAutosave(pendente.Conta, pendente.Ponto);
+        }
+
+        internal void FinalizarGravacoesNaInterrupcao(int limiteMs)
+        {
+            var relogio = System.Diagnostics.Stopwatch.StartNew();
+            while (bankWrite != null)
+            {
+                int restante = limiteMs - (int)relogio.ElapsedMilliseconds;
+                if (!bankWrite.IsCompleted && (restante <= 0 || !bankWrite.Wait(restante)))
                     return;
-                bool success = bankWrite.GetAwaiter().GetResult();
-                bankWrite = null;
-                Action<bool> publish = publishBank;
-                publishBank = null;
-                publish(success);
+                FinishBank();
             }
         }
 
@@ -460,12 +489,19 @@ namespace CostaLivre
             }
         }
 
-        internal bool IniciarAutosave(Account conta, CostaCheckpoint snapshot)
+        internal bool IniciarAutosave(Account conta, CostaCheckpoint snapshot, bool enfileirarSeOcupado = false)
         {
             lock (gate)
             {
-                if (!available || bankWrite != null || !ContainsAccount(conta) || snapshot?.Valid(CostaCheckpoint.Livre) != true)
+                if (!available || !ContainsAccount(conta) || snapshot?.Valid(CostaCheckpoint.Livre) != true)
                     return false;
+                if (bankWrite != null)
+                {
+                    if (!enfileirarSeOcupado) return false;
+                    autosaveNaFila = (conta, snapshot);
+                    GravandoProgresso = true;
+                    return true;
+                }
                 CostaCheckpoint anterior = conta.retomadaLivre;
                 byte[] bytes;
                 snapshot.gravadoEmUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();

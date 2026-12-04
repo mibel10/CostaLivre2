@@ -82,6 +82,10 @@ namespace CostaLivre
             {
                 foreach (var finger in Touchscreen.current.touches)
                 {
+                    int id = finger.touchId.ReadValue();
+                    if (confirmTouchOnRelease &&
+                        (menuTouchId >= 0 ? id != menuTouchId : !finger.press.wasPressedThisFrame))
+                        continue;
                     if (!finger.press.wasPressedThisFrame && !finger.press.isPressed && !finger.press.wasReleasedThisFrame)
                         continue;
                     active = TouchPointer = true;
@@ -91,8 +95,7 @@ namespace CostaLivre
                         click = finger.press.wasPressedThisFrame;
                     else
                     {
-                        int id = finger.touchId.ReadValue();
-                        if (held && finger.press.wasPressedThisFrame && Application.isFocused)
+                        if (menuTouchId < 0 && held && finger.press.wasPressedThisFrame && Application.isFocused)
                         {
                             menuTouchId = id;
                             menuTouchStart = pointer;

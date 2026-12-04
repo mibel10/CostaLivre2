@@ -217,7 +217,7 @@ namespace CostaLivre
             Part.Underglow => selectedValue switch { 1 => L("Vice Pink","Rosa Vice"), 2 => L("Tropical Cyan","Ciano Tropical"),
                 3 => L("Solar Gold","Ouro Solar"), _ => L("Off","Desligado") },
             Part.WindowTint => selectedValue > 0 ? L("Dark tint","Fumê escuro") : L("Clear","Padrão"),
-            Part.Nitro => selectedValue > 0 ? L("Turbo boost (Shift)","Nitro Turbo (Shift)") : L("Stock","Padrão"),
+            Part.Nitro => selectedValue > 0 ? L("Turbo boost","Impulso de nitro") : L("Stock","Padrão"),
             _ => selectedValue == 0 ? L("Original","Original") : $"{L("Level","Nível")} {selectedValue}"
         };
 

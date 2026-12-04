@@ -52,6 +52,11 @@ namespace CostaLivre
         private readonly Queue<IncomingTextMessage> incomingMessages = new();
         private readonly object messageLock = new();
 
+        private static readonly System.Threading.SemaphoreSlim voiceGate = new(1, 1);
+        private static CostaVivoxVoice sdkOwner;
+        private int desiredRevision;
+        private int joinedRevision = -1;
+        private bool joinTimeoutReported;
         private bool destroyed;
         private bool initializing;
         private bool initialized;
@@ -78,8 +83,9 @@ namespace CostaLivre
         private string displayName = "Player";
         private Transform localListener;
 
-        internal bool Available => !destroyed && initialized && loggedIn;
-        internal bool IsInChannel => !destroyed && loggedIn && !string.IsNullOrEmpty(currentChannel);
+        internal bool Available => !destroyed && sdkOwner == this && initialized && loggedIn;
+        internal bool IsInChannel => Available && !joining && currentChannel != null &&
+            currentChannel == desiredChannel && joinedRevision == desiredRevision;
         internal bool InputMuted => inputMuted;
         internal bool OutputMuted => outputMuted;
         internal bool PushToTalk => pushToTalk;
@@ -104,11 +110,11 @@ namespace CostaLivre
             if (proximityMode == enabled)
                 return;
             proximityMode = enabled;
-            if (!string.IsNullOrEmpty(desiredRoomCode) && Available)
-            {
-                pendingJoin = true;
-                _ = JoinDesiredAsync(forceRejoin: true);
-            }
+            if (string.IsNullOrEmpty(desiredRoomCode)) return;
+            desiredRevision++;
+            pendingJoin = true;
+            ApplyMuteState();
+            TryJoinDesired();
         }
 
         internal void SetListener(Transform listener)
@@ -139,42 +145,54 @@ namespace CostaLivre
             {
                 RequestMicPermissionIfNeeded();
                 await CostaMpsRooms.EnsureReady(System.Threading.CancellationToken.None);
-                if (destroyed) return;
-
-                BindEvents();
-                if (!initialized)
+                await voiceGate.WaitAsync();
+                try
                 {
-                    try
-                    {
-                        await VivoxService.Instance.InitializeAsync();
-                    }
-                    catch (Exception initEx)
-                    {
-                        // 5041 VxErrorAlreadyInitialized pode ocorrer ao recarregar cena/sessão.
-                        if (initEx.Message == null || !initEx.Message.Contains("5041"))
-                            throw;
-                    }
-                }
-                if (destroyed) return;
-                initialized = true;
-                retryCount = 0;
-
-                if (!loggedIn)
-                {
-                    await VivoxService.Instance.LoginAsync(new LoginOptions { DisplayName = displayName });
                     if (destroyed) return;
+                    if (sdkOwner != null && sdkOwner != this && VivoxService.Instance.IsLoggedIn)
+                    {
+                        // Switch ownership only after closing any channel held by the old instance.
+                        await VivoxService.Instance.LeaveAllChannelsAsync();
+                        if (destroyed) return;
+                    }
+                    sdkOwner = this;
+                    BindEvents();
+                    if (!initialized)
+                    {
+                        try
+                        {
+                            await VivoxService.Instance.InitializeAsync();
+                        }
+                        catch (Exception initEx)
+                        {
+                            // 5041 VxErrorAlreadyInitialized pode ocorrer ao recarregar cena/sessão.
+                            if (initEx.Message == null || !initEx.Message.Contains("5041"))
+                                throw;
+                        }
+                    }
+                    if (destroyed) return;
+                    initialized = true;
+                    retryCount = 0;
+
+                    if (!VivoxService.Instance.IsLoggedIn)
+                    {
+                        await VivoxService.Instance.LoginAsync(new LoginOptions { DisplayName = displayName });
+                        if (destroyed) return;
+                    }
+                    // O evento LoggedIn normalmente atualiza o estado; garantimos o estado pronto aqui também.
+                    if (!loggedIn)
+                    {
+                        loggedIn = true;
+                        SetState(VoiceState.Ready, L("Voice ready", "Voz pronta"));
+                    }
+                    ApplyMuteState();
+                    TryJoinDesired();
                 }
-                // O evento LoggedIn normalmente atualiza o estado; garantimos o estado pronto aqui também.
-                if (!loggedIn)
-                {
-                    loggedIn = true;
-                    SetState(VoiceState.Ready, L("Voice ready", "Voz pronta"));
-                }
-                ApplyMuteState();
-                TryJoinDesired();
+                finally { voiceGate.Release(); }
             }
             catch (Exception e)
             {
+                if (destroyed) return;
                 initialized = false;
                 loggedIn = false;
                 ScheduleRetry(L("Voice unavailable", "Voz indisponível"));
@@ -210,7 +228,6 @@ namespace CostaLivre
                 if (svc == null) return;
                 svc.LoggedIn += OnLoggedIn;
                 svc.LoggedOut += OnLoggedOut;
-                svc.ChannelJoined += OnChannelJoined;
                 svc.ChannelLeft += OnChannelLeft;
                 svc.ChannelMessageReceived += OnChannelMessageReceived;
                 svc.DirectedMessageReceived += OnDirectedMessageReceived;
@@ -234,7 +251,6 @@ namespace CostaLivre
                 if (svc == null) return;
                 svc.LoggedIn -= OnLoggedIn;
                 svc.LoggedOut -= OnLoggedOut;
-                svc.ChannelJoined -= OnChannelJoined;
                 svc.ChannelLeft -= OnChannelLeft;
                 svc.ChannelMessageReceived -= OnChannelMessageReceived;
                 svc.DirectedMessageReceived -= OnDirectedMessageReceived;
@@ -258,8 +274,9 @@ namespace CostaLivre
         {
             if (destroyed) return;
             loggedIn = false;
-            joining = false;
+            initialized = false;
             currentChannel = null;
+            joinedRevision = -1;
             appliedInputMuted = null;
             appliedOutputMuted = null;
             ClearParticipants();
@@ -274,37 +291,24 @@ namespace CostaLivre
             }
         }
 
-        private void OnChannelJoined(string channelName)
-        {
-            if (destroyed) return;
-            joining = false;
-            retryCount = 0;
-            currentChannel = channelName;
-            SetState(VoiceState.InChannel, L("Voice: ", "Voz: ") + (proximityMode ? "3D" : L("Room", "Sala")));
-            ApplyMuteState();
-        }
-
         private void OnChannelLeft(string channelName)
         {
-            if (destroyed) return;
-            if (string.IsNullOrEmpty(currentChannel) || currentChannel == channelName)
+            if (destroyed || currentChannel != channelName) return;
+            currentChannel = null;
+            joinedRevision = -1;
+            ClearParticipants();
+            ApplyMuteState();
+            if (!joining && !string.IsNullOrEmpty(desiredChannel))
             {
-                currentChannel = null;
-                ClearParticipants();
-            }
-            joining = false;
-            if (!string.IsNullOrEmpty(desiredChannel) && desiredChannel != channelName)
-                return;
-            if (!string.IsNullOrEmpty(desiredChannel) && desiredChannel == channelName)
-            {
-                if (pendingJoin) TryJoinDesired();
-                else if (loggedIn) SetState(VoiceState.Ready, L("Voice left", "Voz encerrada"));
+                pendingJoin = true;
+                ScheduleRetry(L("Voice disconnected", "Voz desconectada"));
             }
         }
 
         private void OnParticipantAdded(VivoxParticipant participant)
         {
-            if (destroyed || participant == null || string.IsNullOrEmpty(participant.PlayerId))
+            if (destroyed || participant == null || string.IsNullOrEmpty(participant.PlayerId) ||
+                participant.ChannelName != desiredChannel)
                 return;
             participants[participant.PlayerId] = participant;
             if (!participant.IsSelf && volumePorParticipante.TryGetValue(participant.PlayerId, out int ganho))
@@ -315,7 +319,8 @@ namespace CostaLivre
         {
             if (participant == null || string.IsNullOrEmpty(participant.PlayerId))
                 return;
-            participants.Remove(participant.PlayerId);
+            if (participants.TryGetValue(participant.PlayerId, out var atual) && ReferenceEquals(atual, participant))
+                participants.Remove(participant.PlayerId);
         }
 
         private void ClearParticipants()
@@ -438,7 +443,8 @@ namespace CostaLivre
 
         private void OnChannelMessageReceived(VivoxMessage msg)
         {
-            if (destroyed || msg == null || BloqueadoNaVoz(msg.SenderPlayerId) || string.IsNullOrWhiteSpace(msg.MessageText))
+            if (!IsInChannel || msg == null || msg.ChannelName != currentChannel ||
+                BloqueadoNaVoz(msg.SenderPlayerId) || string.IsNullOrWhiteSpace(msg.MessageText))
                 return;
             string sender = string.IsNullOrWhiteSpace(msg.SenderDisplayName) ? "Player" : msg.SenderDisplayName.Trim();
             EnqueueMessage(new IncomingTextMessage(sender, msg.SenderPlayerId ?? "", msg.MessageText.Trim(), false, msg.FromSelf));
@@ -544,7 +550,10 @@ namespace CostaLivre
                 return;
             desiredRoomCode = clean;
             desiredChannel = nextChannel;
+            desiredRevision++;
+            nextRetryAt = 0f;
             pendingJoin = true;
+            ApplyMuteState();
             TryJoinDesired();
         }
 
@@ -552,82 +561,98 @@ namespace CostaLivre
 
         private void TryJoinDesired()
         {
-            if (destroyed || !pendingJoin) return;
-            if (string.IsNullOrEmpty(desiredChannel)) return;
+            if (destroyed || joining || !pendingJoin) return;
             if (!Available)
             {
-                if (!initializing && !initialized) Begin(displayName, localListener);
+                if (desiredChannel != null && !initializing) Begin(displayName, localListener);
                 return;
             }
-            if (joining) return;
-            if (currentChannel == desiredChannel)
-            {
-                pendingJoin = false;
-                SetState(VoiceState.InChannel, L("Voice: ", "Voz: ") + (proximityMode ? "3D" : L("Room", "Sala")));
-                return;
-            }
-            _ = JoinDesiredAsync();
+            _ = ReconcileChannelAsync();
         }
 
-        private async Task JoinDesiredAsync(bool forceRejoin = false)
+        private async Task ReconcileChannelAsync()
         {
-            if (destroyed || joining || !Available || string.IsNullOrEmpty(desiredChannel)) return;
             joining = true;
+            joinTimeoutReported = false;
             joinStartedAt = Time.unscaledTime;
-            SetState(VoiceState.Joining, L("Joining voice…", "Entrando na voz…"));
+            ApplyMuteState();
             string target = desiredChannel;
+            int revision = desiredRevision;
+            bool positional = proximityMode;
+            SetState(VoiceState.Joining, target == null ? L("Leaving voice…", "Saindo da voz…")
+                : L("Joining voice…", "Entrando na voz…"));
+            await voiceGate.WaitAsync();
             try
             {
-                if (!string.IsNullOrEmpty(currentChannel) && (forceRejoin || currentChannel != target))
+                if (destroyed || sdkOwner != this || revision != desiredRevision) return;
+                var sdk = VivoxService.Instance;
+                string old = currentChannel;
+                if (old != null)
                 {
-                    await VivoxService.Instance.LeaveAllChannelsAsync();
+                    if (sdk.ActiveChannels.ContainsKey(old)) await sdk.LeaveChannelAsync(old);
                     currentChannel = null;
-                    ClearParticipants();
                 }
-                if (destroyed || !pendingJoin || desiredChannel != target) { joining = false; return; }
-                if (proximityMode)
+                ClearParticipants();
+                if (destroyed || revision != desiredRevision) return;
+                if (target == null)
+                {
+                    pendingJoin = false;
+                    SetState(VoiceState.Ready, L("Voice left", "Voz encerrada"));
+                    return;
+                }
+                // An SDK fault can occur after it has already created the channel.
+                if (sdk.ActiveChannels.ContainsKey(target))
+                    await sdk.LeaveChannelAsync(target);
+                if (destroyed || revision != desiredRevision) return;
+
+                currentChannel = target; // Tracks cleanup even if the SDK throws after joining.
+                if (positional)
                 {
                     var props = new Channel3DProperties(48, 6, 1.0f, AudioFadeModel.InverseByDistance);
-                    await VivoxService.Instance.JoinPositionalChannelAsync(target, ChatCapability.TextAndAudio, props);
+                    await sdk.JoinPositionalChannelAsync(target, ChatCapability.TextAndAudio, props);
                 }
                 else
+                    await sdk.JoinGroupChannelAsync(target, ChatCapability.TextAndAudio);
+
+                if (destroyed || revision != desiredRevision)
                 {
-                    await VivoxService.Instance.JoinGroupChannelAsync(target, ChatCapability.TextAndAudio);
+                    await sdk.LeaveChannelAsync(target);
+                    currentChannel = null;
+                    ClearParticipants();
+                    return;
                 }
-                if (destroyed) return;
-                // O evento ChannelJoined confirma a entrada; o timeout no Update protege contra travamento.
+                joinedRevision = revision;
+                pendingJoin = false;
+                retryCount = 0;
+                nextRetryAt = 0f;
+                SetState(VoiceState.InChannel, L("Voice: ", "Voz: ") + (positional ? "3D" : L("Room", "Sala")));
             }
             catch (Exception e)
             {
+                if (!destroyed && revision == desiredRevision)
+                    ScheduleRetry(L("Voice transition failed", "Falha ao trocar de canal de voz"));
+                Debug.LogWarning("[Vivox] Voice transition failed: " + e.Message);
+            }
+            finally
+            {
                 joining = false;
-                if (destroyed) return;
-                pendingJoin = true;
-                ScheduleRetry(L("Voice join failed", "Falha ao entrar na voz"));
-                Debug.LogWarning("[Vivox] Join failed: " + e.Message);
+                voiceGate.Release();
+                if (!destroyed) ApplyMuteState();
             }
         }
 
         internal void Leave()
         {
+            if (desiredChannel == null && pendingJoin) return;
             desiredRoomCode = "";
             desiredChannel = null;
-            pendingJoin = false;
-            joining = false;
+            desiredRevision++;
+            pendingJoin = joining || currentChannel != null;
             retryCount = 0;
             nextRetryAt = 0f;
             ClearParticipants();
-            if (!Available) { currentChannel = null; SetState(initialized ? VoiceState.Ready : VoiceState.Disabled, L("Voice left", "Voz encerrada")); return; }
-            _ = LeaveAsync();
-        }
-
-        private async Task LeaveAsync()
-        {
-            try { await VivoxService.Instance.LeaveAllChannelsAsync(); }
-            catch (Exception e) { Debug.LogWarning("[Vivox] Leave failed: " + e.Message); }
-            if (destroyed) return;
-            currentChannel = null;
-            ClearParticipants();
-            if (loggedIn) SetState(VoiceState.Ready, L("Voice left", "Voz encerrada"));
+            ApplyMuteState();
+            TryJoinDesired();
         }
 
         internal void SetPushToTalk(bool enabled)
@@ -676,7 +701,8 @@ namespace CostaLivre
         private void ApplyMuteState()
         {
             if (!Available) return;
-            bool effectiveInputMute = inputMuted || (pushToTalk && !PushToTalkActive);
+            bool effectiveInputMute = !IsInChannel || inputMuted || (pushToTalk && !PushToTalkActive);
+            bool effectiveOutputMute = !IsInChannel || outputMuted;
             if (appliedInputMuted != effectiveInputMute)
             {
                 try
@@ -687,13 +713,13 @@ namespace CostaLivre
                 }
                 catch (Exception e) { Debug.LogWarning("[Vivox] Mic mute failed: " + e.Message); }
             }
-            if (appliedOutputMuted != outputMuted)
+            if (appliedOutputMuted != effectiveOutputMute)
             {
                 try
                 {
-                    if (outputMuted) VivoxService.Instance.MuteOutputDevice();
+                    if (effectiveOutputMute) VivoxService.Instance.MuteOutputDevice();
                     else VivoxService.Instance.UnmuteOutputDevice();
-                    appliedOutputMuted = outputMuted;
+                    appliedOutputMuted = effectiveOutputMute;
                 }
                 catch (Exception e) { Debug.LogWarning("[Vivox] Output mute failed: " + e.Message); }
             }
@@ -717,11 +743,11 @@ namespace CostaLivre
                 ApplyMuteState();
             }
 
-            if (joining && Time.unscaledTime - joinStartedAt > JoinTimeoutSeconds)
+            if (joining && !joinTimeoutReported && Time.unscaledTime - joinStartedAt > JoinTimeoutSeconds)
             {
-                joining = false;
-                pendingJoin = !string.IsNullOrEmpty(desiredChannel);
-                ScheduleRetry("Vivox join timeout");
+                joinTimeoutReported = true;
+                // Never start a second SDK call while the first one is still in flight.
+                SetState(VoiceState.Reconnecting, L("Waiting for the voice service…", "Aguardando o serviço de voz…"));
             }
 
             if (pendingJoin && !joining && Time.unscaledTime >= nextRetryAt)
@@ -735,7 +761,7 @@ namespace CostaLivre
                     TryJoinDesired();
             }
 
-            if (!proximityMode || !loggedIn || string.IsNullOrEmpty(currentChannel) || localListener == null) return;
+            if (!proximityMode || !IsInChannel || localListener == null) return;
             if (Time.unscaledTime < nextPosUpdate) return;
             nextPosUpdate = Time.unscaledTime + PosUpdateInterval;
             try
@@ -761,9 +787,10 @@ namespace CostaLivre
 
         private async Task ShutdownAsync()
         {
+            await voiceGate.WaitAsync();
             try
             {
-                if (loggedIn && VivoxService.Instance != null)
+                if (sdkOwner == this && VivoxService.Instance?.IsLoggedIn == true)
                 {
                     await VivoxService.Instance.LeaveAllChannelsAsync();
                     await VivoxService.Instance.LogoutAsync();
@@ -772,6 +799,8 @@ namespace CostaLivre
             catch { /* ignore shutdown errors */ }
             finally
             {
+                if (sdkOwner == this) sdkOwner = null;
+                voiceGate.Release();
                 UnbindEvents();
                 loggedIn = false;
                 initialized = false;

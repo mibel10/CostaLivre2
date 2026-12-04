@@ -585,7 +585,7 @@ namespace CostaLivre
             if (NavMesh.SamplePosition(ponto, out NavMeshHit malha, .85f, NavMesh.AllAreas) &&
                 Mathf.Abs(malha.position.y - ponto.y) < .45f)
                 ponto = malha.position;
-            if (!Physics.Raycast(ponto + Vector3.up * .50f, Vector3.down, 1.05f, out RaycastHit piso,
+            if (!Physics.Raycast(ponto + Vector3.up * .50f, Vector3.down, out RaycastHit piso, 1.05f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || piso.normal.y < .7f)
                 return false;
             ponto = piso.point;

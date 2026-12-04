@@ -267,6 +267,7 @@ namespace CostaLivre
         private float vehicleCameraBlend;
         private float reverseCameraBlend;
         private float vehicleLookUntil;
+        private CostaVehicle ultimoVeiculoDaCamera;
         private float vehicleFrameSpeed, vehicleCameraRoll, vehicleCurveLook;
         private Vector3 cameraLead;
         private Vector3 cameraLeadVelocity;
@@ -2151,6 +2152,7 @@ namespace CostaLivre
             if (recapturing)
                 SetCursor(true);
 
+            AtualizarVeiculoDaCamera();
             ReadGameplayLook(recapturing);
 
             if (Pressed(shoulderSwap, TouchControl.Shoulder))
@@ -3476,8 +3478,17 @@ namespace CostaLivre
 
         private float proximaTrocaAutomaticaDeOmbro;
 
+        private void AtualizarVeiculoDaCamera()
+        {
+            if (ultimoVeiculoDaCamera == car)
+                return;
+            ultimoVeiculoDaCamera = car;
+            vehicleLookUntil = 0f;
+        }
+
         private void AcompanharVeiculo(bool controleManual)
         {
+            AtualizarVeiculoDaCamera();
             float dt = Mathf.Min(Time.deltaTime, .10f);
             bool re = car.SignedSpeed < -.6f || reverseCameraBlend > .5f && car.SignedSpeed < .1f;
             reverseCameraBlend = Mathf.Lerp(reverseCameraBlend, re ? 1f : 0f, 1f - Mathf.Exp(-dt * 4.5f));

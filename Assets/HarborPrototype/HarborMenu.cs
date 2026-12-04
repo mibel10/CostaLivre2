@@ -1263,6 +1263,12 @@ namespace CostaLivre
                 titleBackground = 0;
                 PlayerPrefs.SetInt("CostaCityTitle", titleBackground);
             }
+
+            DrawTvStep(x, hudY + 81, L("Vehicle camera return", "Retorno da câmera do veículo"),
+                CostaTvSettings.RetornoCameraIndice == CostaTvSettings.MaximoRetornoCamera
+                    ? L("Manual", "Manual")
+                    : $"{CostaTvSettings.RetornoCameraSegundos:0.##} s",
+                CostaTvSettings.RetornoCameraIndice, CostaTvSettings.MaximoRetornoCamera, CostaTvSettings.MudarRetornoCamera);
         }
 
         private void DesenharEspelhos(Rect area)

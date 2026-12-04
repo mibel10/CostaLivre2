@@ -11,6 +11,24 @@ namespace CostaLivre
         private const string Margem = "CostaTvMargem";
         private const string Acoes = "CostaTvAcoes";
         private const string Contraste = "CostaTvContraste";
+        private const string ChaveRetornoCamera = "CostaRetornoCameraVeiculo";
+        internal const int MaximoRetornoCamera = 4;
+        internal static int RetornoCameraIndice { get; private set; } =
+            Mathf.Clamp(PlayerPrefs.GetInt(ChaveRetornoCamera, 1), 0, MaximoRetornoCamera);
+        internal static float RetornoCameraSegundos => RetornoCameraIndice switch
+        {
+            0 => .35f,
+            1 => .85f,
+            2 => 1.6f,
+            3 => 3f,
+            _ => float.PositiveInfinity,
+        };
+
+        internal static void MudarRetornoCamera(int direction)
+        {
+            RetornoCameraIndice = Mathf.Clamp(RetornoCameraIndice + direction, 0, MaximoRetornoCamera);
+            Salvar(ChaveRetornoCamera, RetornoCameraIndice);
+        }
 
         internal static int Hud { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt(Escala, 0), 0, 3);
         internal static int Legendas { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt(Legenda, 0), 0, 3);

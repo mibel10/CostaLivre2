@@ -366,6 +366,44 @@ namespace CostaLivre
         }
 
         private readonly Dictionary<string, int> volumePorParticipante = new();
+        private readonly HashSet<string> bloqueadosNaVoz = new(StringComparer.Ordinal);
+        internal bool BloqueioEmCurso { get; private set; }
+        internal string FeedbackDoBloqueio { get; private set; } = "";
+
+        internal bool BloqueadoNaVoz(string id) => id != null && bloqueadosNaVoz.Contains(id);
+
+        internal async Task AlterarBloqueioDaVoz(string id, bool bloquear)
+        {
+            if (!Available || BloqueioEmCurso || string.IsNullOrEmpty(id)
+                || bloquear && (!participants.TryGetValue(id, out var pessoa) || pessoa == null || pessoa.IsSelf))
+                return;
+            BloqueioEmCurso = true;
+            FeedbackDoBloqueio = "";
+            try
+            {
+                if (bloquear)
+                {
+                    await VivoxService.Instance.BlockPlayerAsync(id);
+                    bloqueadosNaVoz.Add(id);
+                }
+                else
+                {
+                    await VivoxService.Instance.UnblockPlayerAsync(id);
+                    bloqueadosNaVoz.Remove(id);
+                }
+                FeedbackDoBloqueio = bloquear
+                    ? L("Blocked in Vivox", "Bloqueado no Vivox")
+                    : L("Unblocked in Vivox", "Desbloqueado no Vivox");
+            }
+            catch (Exception)
+            {
+                FeedbackDoBloqueio = L("Vivox could not update the block", "O Vivox não confirmou o bloqueio");
+            }
+            finally
+            {
+                BloqueioEmCurso = false;
+            }
+        }
 
         internal void CopiarParticipantesDaVoz(List<PessoaNaVoz> lista)
         {
@@ -400,7 +438,7 @@ namespace CostaLivre
 
         private void OnChannelMessageReceived(VivoxMessage msg)
         {
-            if (destroyed || msg == null || string.IsNullOrWhiteSpace(msg.MessageText))
+            if (destroyed || msg == null || BloqueadoNaVoz(msg.SenderPlayerId) || string.IsNullOrWhiteSpace(msg.MessageText))
                 return;
             string sender = string.IsNullOrWhiteSpace(msg.SenderDisplayName) ? "Player" : msg.SenderDisplayName.Trim();
             EnqueueMessage(new IncomingTextMessage(sender, msg.SenderPlayerId ?? "", msg.MessageText.Trim(), false, msg.FromSelf));
@@ -408,7 +446,7 @@ namespace CostaLivre
 
         private void OnDirectedMessageReceived(VivoxMessage msg)
         {
-            if (destroyed || msg == null || string.IsNullOrWhiteSpace(msg.MessageText))
+            if (destroyed || msg == null || BloqueadoNaVoz(msg.SenderPlayerId) || string.IsNullOrWhiteSpace(msg.MessageText))
                 return;
             string sender = string.IsNullOrWhiteSpace(msg.SenderDisplayName) ? "Player" : msg.SenderDisplayName.Trim();
             EnqueueMessage(new IncomingTextMessage(sender, msg.SenderPlayerId ?? "", msg.MessageText.Trim(), true, msg.FromSelf));

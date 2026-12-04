@@ -27,6 +27,8 @@ namespace CostaLivre
 #if COSTA_VIVOX
         private bool mixerIndividual;
         private int paginaDaVoz;
+        private string idDaModeracao, nomeDaModeracao;
+        private bool dadosDeModeracaoCopiados;
         private readonly List<CostaVivoxVoice.PessoaNaVoz> pessoasNaVoz = new();
 #endif
         private string friendId = "";
@@ -420,6 +422,7 @@ namespace CostaLivre
                 {
                     mixerIndividual = true;
                     paginaDaVoz = 0;
+                    idDaModeracao = null;
                 }
                 if (Button(new Rect(x + 164, sectionY - 1, 46, 23), vivox.ProximityMode ? "3D" : L("Group", "Grupo"), true))
                     vivox.SetProximityMode(!vivox.ProximityMode);
@@ -457,7 +460,15 @@ namespace CostaLivre
         {
             if (Button(new Rect(x + 8, y, 92, 28), L("Back", "Voltar"), true))
             {
-                mixerIndividual = false;
+                if (idDaModeracao != null)
+                    idDaModeracao = null;
+                else
+                    mixerIndividual = false;
+                return;
+            }
+            if (idDaModeracao != null)
+            {
+                DesenharModeracaoDaVoz(x, y);
                 return;
             }
             Label(new Rect(x + 113, y, 285, 28), L("Individual voice", "Voz por jogador"), labels, Gold);
@@ -472,7 +483,12 @@ namespace CostaLivre
                 var pessoa = pessoasNaVoz[paginaDaVoz * porPagina + i];
                 float linha = y + 38 + i * 45;
                 string nome = string.IsNullOrWhiteSpace(pessoa.Nome) ? L("Player", "Jogador") : pessoa.Nome;
-                Label(new Rect(x + 8, linha, 180, 22), nome, labels, pessoa.Falando ? Turquoise : Text);
+                if (Button(new Rect(x + 8, linha, 165, 22), nome, true))
+                {
+                    idDaModeracao = pessoa.Id;
+                    nomeDaModeracao = nome;
+                    dadosDeModeracaoCopiados = false;
+                }
                 Label(new Rect(x + 8, linha + 20, 170, 18), pessoa.Mudo ? L("Muted", "Silenciado") :
                     pessoa.Falando ? L("Speaking", "Falando") : L("Quiet", "Em silêncio"), labels, Muted);
                 if (Button(new Rect(x + 181, linha + 6, 86, 25),
@@ -491,6 +507,30 @@ namespace CostaLivre
                 Label(new Rect(x + 172, y + 224, 78, 28), $"{paginaDaVoz + 1}/{paginas}", labels, Muted);
                 if (Button(new Rect(x + 292, y + 224, 105, 28), L("Next", "Próxima"), paginaDaVoz + 1 < paginas))
                     paginaDaVoz++;
+            }
+        }
+
+        private void DesenharModeracaoDaVoz(float x, float y)
+        {
+            string id = idDaModeracao;
+            bool bloqueado = vivox.BloqueadoNaVoz(id);
+            Label(new Rect(x + 113, y, 285, 28), L("Voice moderation", "Moderação de voz"), labels, Gold);
+            Label(new Rect(x + 8, y + 38, 390, 24), nomeDaModeracao, labels, Text);
+            if (Button(new Rect(x + 8, y + 69, 184, 30), L("Toggle local mute", "Alternar silêncio"), !bloqueado))
+                vivox.ToggleParticipantLocalMute(id);
+            if (Button(new Rect(x + 201, y + 69, 196, 30), bloqueado
+                    ? L("Unblock in Vivox", "Desbloquear no Vivox")
+                    : L("Block in Vivox", "Bloquear no Vivox"), !vivox.BloqueioEmCurso))
+                _ = vivox.AlterarBloqueioDaVoz(id, !bloqueado);
+            Label(new Rect(x + 8, y + 104, 389, 24), vivox.FeedbackDoBloqueio, labels, Muted);
+            Label(new Rect(x + 8, y + 138, 390, 24), L("Reports are not sent from this build.", "Esta versão não envia denúncias."), labels, Text);
+            if (Button(new Rect(x + 8, y + 169, 224, 29), dadosDeModeracaoCopiados
+                    ? L("Details copied", "Dados copiados")
+                    : L("Copy details for a report", "Copiar dados para denunciar"), true))
+            {
+                GUIUtility.systemCopyBuffer =
+                    $"Costa Livre 2\nVivox ID: {id}\nUTC: {DateTime.UtcNow:O}";
+                dadosDeModeracaoCopiados = true;
             }
         }
 #endif

@@ -1,5 +1,6 @@
 using UnityEngine;
 using static CostaLivre.CostaDesafioDeRitmo;
+using static CostaLivre.CostaText;
 
 namespace CostaLivre
 {
@@ -47,6 +48,11 @@ namespace CostaLivre
             Piso(praca, "Linha oeste", new(-2.72f, .055f, 0f), new(.06f, .014f, 4.0f), Turquesa);
             Piso(praca, "Linha leste", new(2.72f, .055f, 0f), new(.06f, .014f, 4.0f), Turquesa);
             PintarMarcos(praca, sinaisPraca, -1.72f);
+            Vector3 placa = new(0f, 1.28f, 1.90f);
+            Piso(praca, "Placa do desafio de Calado", placa, new(2.65f, .47f, .12f), Escuro);
+            Piso(praca, "Suporte da placa de Calado", new(0f, .55f, 1.92f), new(.09f, 1.10f, .10f), Escuro);
+            arte.Sign(L("POSE OR LOSE (JOJO)", "POSE OU PERDE (JOJO)"),
+                pontoPraca + placa + new Vector3(0f, 0f, -.08f), .24f, Marfim);
 
             Piso(palco, "Tablado do refrão", new(0, .053f, 1.38f), new(4.9f,.045f,2.84f), Escuro);
             Piso(palco, "Borda de cobre", new(0,.08f,.03f), new(4.67f,.018f,.09f), Cobre);

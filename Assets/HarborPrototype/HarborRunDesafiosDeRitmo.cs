@@ -9,6 +9,7 @@ namespace CostaLivre
     {
         internal static Vector3 PracaDoDesafio => new(12f, 0f, CostaCity.Districts[0].Center - 18f);
         private const int PalcoDoRefrao = 2;
+        internal static Vector3 PalcoDoDesafio => CostaBanda.Locais[PalcoDoRefrao];
         private readonly CostaDesafioDeRitmo desafioDeRitmo = new();
         [SerializeField] private CostaDesafioDeRitmo.Marcacao marcacaoPose = new()
             { intervalo = .5608f, rodadas = 12, pontoNaFaixa = 1.16f, ganhoDaFaixa = .90f };
@@ -30,20 +31,32 @@ namespace CostaLivre
         private float fovAntesDoDesafio;
 
         private bool PodeIniciarDesafio => worldReady && enteredRun && !inMenu && !pausedForFocus &&
-            Application.isFocused && !session.Online && !session.Hosting && !session.Connecting &&
-            !session.Migrating && secondPlayer == null && car == null && !EstouNaLancha && !Mergulhando &&
+            Application.isFocused && IsSinglePlayer && secondPlayer == null &&
+            car == null && !EstouNaLancha && !Mergulhando &&
             !vehicleMotion.Active && !ParkourActive && !Sliding && !FreteAtivo &&
             CurrentSeat < 0 && CurrentLift < 0 && !deathScreen.BlocksGameplay &&
             !pursuit && wantedLevel == 0 && !encounter.Active && !jobs.InProgress &&
-            campaignRunner?.Active != true && sideJobs?.Active != true && cinematics?.Active != true &&
+            campaignRunner?.BloqueiaDesafioDeRitmo(player.transform.position) != true &&
+            sideJobs?.Active != true && cinematics?.Active != true &&
             !CampaignShowcaseActive && minigames?.BlocksWorld != true && football == null &&
             state is not (RunState.Delivered or RunState.Caught);
 
-        private bool PertoDoDesafioDePose => PodeIniciarDesafio &&
-            Mathf.Abs(player.transform.position.y - PracaDoDesafio.y) < 1.5f && IsNear(PracaDoDesafio, 3f);
+        private bool NaPracaDoDesafio =>
+            Mathf.Abs(player.transform.position.y - PracaDoDesafio.y) < 1.8f && IsNear(PracaDoDesafio, 4f);
+
+        private string RequisitoDoDesafio()
+        {
+            if (!IsSinglePlayer || secondPlayer != null)
+                return L("Available in solo play.", "Disponível no modo solo.");
+            if (car != null || EstouNaLancha || Mergulhando)
+                return L("Approach on foot.", "Aproxime-se a pé.");
+            if (pursuit || wantedLevel > 0)
+                return L("Lose the police first.", "Despiste a polícia primeiro.");
+            return L("Finish the current activity to begin.", "Encerre a atividade atual para jogar.");
+        }
 
         private static string NomeDoDesafio(MissaoDeRitmo missao) => missao == MissaoDeRitmo.Pose
-            ? L("Pose or Lose", "Pose ou Perde") : L("Last Chorus", "Último Refrão");
+            ? L("Pose or Lose (JoJo)", "Pose ou Perde (JoJo)") : L("Last Chorus (KATSEYE)", "Último Refrão (KATSEYE)");
 
         private void MontarCenaDosConvidados()
         {
@@ -55,7 +68,7 @@ namespace CostaLivre
             faixaPose ??= UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(pasta + "GoldenWind.mp3");
             faixaRefrao ??= UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(pasta + "Gnarly.mp3");
 #endif
-            cenaDeRitmo = new CostaCenaConvidados(harbor, transform, PracaDoDesafio, CostaBanda.Locais[PalcoDoRefrao]);
+            cenaDeRitmo = new CostaCenaConvidados(harbor, transform, PracaDoDesafio, PalcoDoDesafio);
         }
 
         private void IniciarDesafio(MissaoDeRitmo missao)

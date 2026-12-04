@@ -158,6 +158,12 @@ namespace CostaLivre
 
         private void DesenharBanda()
         {
+            if (palcoAberto == PalcoDoRefrao && !session.Online)
+            {
+                DesenharRefraoSolo();
+                return;
+            }
+
             var banda = BandaAtual;
             int eu = session.Online ? session.Local.id : 1;
             DrawServiceFrame(CostaBanda.Local(palcoAberto), 362);
@@ -170,15 +176,6 @@ namespace CostaLivre
             else
                 DesenharInscricaoDaBanda(banda, eu);
 
-            if (palcoAberto == PalcoDoRefrao && PodeIniciarDesafio &&
-                CostaBanda.Perto(player.transform.position) == PalcoDoRefrao &&
-                CostaUi.Button(new Rect(22, 122, 270, 42),
-                    NomeDoDesafio(CostaDesafioDeRitmo.Missao.Refrao), serviceButton))
-            {
-                CloseOverlay();
-                IniciarDesafio(CostaDesafioDeRitmo.Missao.Refrao);
-            }
-
             if (palcoAberto == 0)
                 for (int i = 1; i < CostaBanda.Locais.Length; i++)
                     if (CostaUi.Button(new Rect(22 + (i - 1) * 288, 304, 273, 35), L("Mark ", "Marcar ") + CostaBanda.Local(i), serviceButton))
@@ -187,6 +184,30 @@ namespace CostaLivre
                         CloseOverlay();
                     }
             EndServiceFrame();
+        }
+
+        private void DesenharRefraoSolo()
+        {
+            string nome = NomeDoDesafio(CostaDesafioDeRitmo.Missao.Refrao);
+            DrawServiceFrame(nome, 210);
+            GUI.Label(new Rect(22, 59, 570, 26),
+                L("Solo rhythm challenge at Lookout Stage.", "Desafio de ritmo solo no Palco do Mirante."));
+            bool perto = CostaBanda.Perto(player.transform.position) == PalcoDoRefrao;
+            bool disponivel = perto && PodeIniciarDesafio;
+            bool habilitado = GUI.enabled;
+            GUI.enabled = habilitado && disponivel;
+            bool iniciar = CostaUi.Button(new Rect(22, 96, 330, 42),
+                L("Play Last Chorus (KATSEYE)", "Jogar Último Refrão (KATSEYE)"), serviceButton);
+            GUI.enabled = habilitado;
+            if (!disponivel)
+                GUI.Label(new Rect(22, 148, 570, 27), perto ? RequisitoDoDesafio() :
+                    L("Get closer to the stage.", "Aproxime-se do palco."));
+            EndServiceFrame();
+            if (iniciar)
+            {
+                CloseOverlay();
+                IniciarDesafio(CostaDesafioDeRitmo.Missao.Refrao);
+            }
         }
 
         private void DesenharInscricaoDaBanda(CostaBanda.Vista banda, int eu)

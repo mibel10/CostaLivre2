@@ -10,7 +10,7 @@ namespace CostaLivre
 {
     internal sealed class CostaMap
     {
-        private enum Kind { Landmark, Shop, Robbery, Home, Safehouse, Vendor, Parkour, Police, Travessia }
+        private enum Kind { Landmark, Shop, Robbery, Home, Safehouse, Vendor, Parkour, Police, Travessia, Ritmo }
         private enum Filtro { Todos, Servicos, Provas, Travessias }
         private const string ChaveFiltro = "CostaMapaFiltro";
         private Filtro filtro = (Filtro)Mathf.Clamp(PlayerPrefs.GetInt(ChaveFiltro, 0), 0, (int)Filtro.Travessias);
@@ -133,8 +133,8 @@ namespace CostaLivre
             new(CostaComercio.Pontos[2], Kind.Shop, "Heron Island stall", "Banca das Garças"),
             new(CostaInvestigacao.Arquivo, Kind.Landmark, "Waterfront archive", "Arquivo da Orla"),
             new(CostaBanda.Locais[1], Kind.Landmark, "Waterfront square", "Praça da Orla"),
-            new(CostaBanda.Locais[2], Kind.Landmark, "Lookout stage", "Palco do Mirante"),
-            new(HarborRun.PracaDoDesafio, Kind.Landmark, "Pose or Lose · Calado", "Pose ou Perde · Calado"),
+            new(HarborRun.PalcoDoDesafio, Kind.Ritmo, "Last Chorus (KATSEYE) · Lookout", "Último Refrão (KATSEYE) · Mirante"),
+            new(HarborRun.PracaDoDesafio, Kind.Ritmo, "Pose or Lose (JoJo) · Calado", "Pose ou Perde (JoJo) · Calado"),
             new(CostaInteriorPlan.Bancos[0].Entrance, Kind.Shop, "Tide Bank · Calado", "Banco das Marés · Calado"),
             new(CostaInteriorPlan.Bancos[1].Entrance, Kind.Shop, "Tide Bank · Mirante", "Banco das Marés · Mirante")
         };
@@ -162,6 +162,7 @@ namespace CostaLivre
         private GUIStyle button;
         private int miniDistance = -1;
         private string miniDistanceText;
+        private readonly GUIContent medidaDistancia = new();
 
         internal Vector3? Waypoint { get; private set; }
         internal void Marcar(Vector3 ponto)
@@ -317,7 +318,7 @@ namespace CostaLivre
             inks[index] = ink;
         }
 
-        internal void DrawMini(Rect rect, Vector3 player, float heading, Vector3? objective, int wantedLevel = 0)
+        internal void DrawMini(Rect rect, Vector3 player, float heading, Vector3? objective, int wantedLevel, float escalaHud)
         {
             if (Event.current.type != EventType.Repaint)
                 return;
@@ -365,9 +366,12 @@ namespace CostaLivre
                 if (distance != miniDistance)
                 {
                     miniDistance = distance;
-                    miniDistanceText = distance.ToString() + " m";
+                    miniDistanceText = CostaHudTexto.Distancia(distance);
                 }
-                Label(new Rect(rect.width - 52, rect.height - 15, 47, 14), miniDistanceText, markerText, color);
+                medidaDistancia.text = miniDistanceText;
+                var caixa = CostaHudTexto.Medir(markerText, null, medidaDistancia, size.x - 10f, 15f, escalaHud, 0f, 0f);
+                Label(caixa.Interior(size.x - 5f - caixa.Largura, size.y - caixa.Altura - 1f),
+                    miniDistanceText, markerText, color);
             }
             if (EventPoint is Vector3 eventPoint)
             {
@@ -395,8 +399,7 @@ namespace CostaLivre
             Vector2 north = new(center.x, 10f);
             Label(new Rect(north.x - 6, north.y - 8, 14, 16), "N", markerText, Text);
             DrawSquad(projection, size);
-            // A ponta da textura original aponta para baixo no espaço da interface.
-            PlayerArrow(center, heading + 180f);
+            PlayerArrow(center, heading, escalaHud);
             GUI.EndGroup();
         }
 
@@ -513,6 +516,13 @@ namespace CostaLivre
                 provas();
 
             DesenharFiltros(width);
+            if (Session?.Online != true)
+            {
+                if (Button(new Rect(width - 352f, 57f, 153f, 28f), L("Pose or Lose (JoJo)", "Pose ou Perde (JoJo)"), false))
+                    MarcarDesafio(HarborRun.PracaDoDesafio);
+                if (Button(new Rect(width - 194f, 57f, 167f, 28f), L("Last Chorus (KATSEYE)", "Último Refrão (KATSEYE)"), false))
+                    MarcarDesafio(HarborRun.PalcoDoDesafio);
+            }
             Rect board = new(27, 94, width - 299, height - 136);
             float legendW = 254f;
             float legendX = board.xMax + 17;
@@ -585,7 +595,7 @@ namespace CostaLivre
             for (int i = 0; i < Points.Length; i++)
             {
                 Pin pin = Points[i];
-                if (!VisivelNoFiltro(pin.Type))
+                if (i != selected && !VisivelNoFiltro(pin.Type))
                     continue;
                 Vector2 center = projection.Point(pin.Position);
                 if (!Inside(center, size, 7))
@@ -593,7 +603,17 @@ namespace CostaLivre
                 Rect hit = new(center.x - 10, center.y - 10, 20, 20);
                 PinIcon(center, pin.Type, selected == i || hit.Contains(input.mousePosition) ? 13 : 10);
                 bool isDistrict = pin.Title is "Calado City" or "Antutu City" or "Vice City";
-                if (isDistrict || filtro == Filtro.Travessias || zoom > 4.7f || hit.Contains(input.mousePosition) || selected == i)
+                if (pin.Type == Kind.Ritmo)
+                {
+                    medidaDistancia.text = pin.Title;
+                    float largura = Mathf.Ceil(markerText.CalcSize(medidaDistancia).x + 10f);
+                    float x = center.x + 9f + largura <= size.x - 2f ? center.x + 9f : center.x - largura - 9f;
+                    Rect rotulo = new(Mathf.Clamp(x, 2f, Mathf.Max(2f, size.x - largura - 2f)), center.y - 8f, largura, 17f);
+                    Fill(rotulo, Frame);
+                    rotulo.xMin += 4f;
+                    Label(rotulo, pin.Title, markerText, ColorFor(Kind.Ritmo));
+                }
+                else if (isDistrict || filtro == Filtro.Travessias || zoom > 4.7f || hit.Contains(input.mousePosition) || selected == i)
                 {
                     float altura = pin.Type != Kind.Travessia ? -8f :
                         pin.Position == CostaArquipelago.Porto ? -27f :
@@ -640,7 +660,7 @@ namespace CostaLivre
                         markerText, ColorFor(Kind.Safehouse));
                 }
             }
-            PlayerArrow(projection.Point(player), heading);
+            PlayerArrow(projection.Point(player), heading, scale);
             if (pad != null && input.type == EventType.Repaint && (CostaUi.NavigatingWithPad ||
                 pad.rightStick.ReadValue().sqrMagnitude > .05f || pad.buttonWest.wasPressedThisFrame))
             {
@@ -678,7 +698,7 @@ namespace CostaLivre
             if (Waypoint.HasValue)
             {
                 int distM = Mathf.RoundToInt(Vector3.Distance(player, Waypoint.Value));
-                Label(new Rect(lx, legend.yMax - 100, legend.width - 30, 23), $"{WaypointTitle} ({distM} m)", small, Route);
+                Label(new Rect(lx, legend.yMax - 100, legend.width - 30, 23), $"{WaypointTitle} ({CostaHudTexto.Distancia(distM)})", small, Route);
             }
             else
                 Label(new Rect(lx, legend.yMax - 100, legend.width - 30, 23), CostaUi.NavigatingWithPad
@@ -764,6 +784,7 @@ namespace CostaLivre
                 case Kind.Safehouse: return new Color(0.60f, 0.82f, 0.56f);
                 case Kind.Police: return new Color(0.38f, 0.62f, 1f);
                 case Kind.Travessia: return CostaArquipelago.Azul;
+                case Kind.Ritmo: return new Color(.98f, .76f, .45f);
                 default: return new Color(0.78f, 0.81f, 0.72f);
             }
         }
@@ -924,6 +945,10 @@ namespace CostaLivre
             icons[(int)Kind.Safehouse] = BuildShape("safehouse", p => Mathf.Min(
                 Box(p, new Vector2(.38f, .12f), .03f), Box(p, new Vector2(.12f, .38f), .03f)));
             icons[(int)Kind.Vendor] = BuildShape("vendor", p => (Mathf.Abs(p.x) + Mathf.Abs(p.y) - .4f) * .7071f);
+            icons[(int)Kind.Ritmo] = BuildShape("ritmo", p => Mathf.Min(
+                Box(p - new Vector2(-.16f, -.02f), new Vector2(.055f, .23f), .025f),
+                Mathf.Min(Box(p, new Vector2(.055f, .34f), .025f),
+                    Box(p - new Vector2(.16f, -.02f), new Vector2(.055f, .23f), .025f))));
             icons[(int)Kind.Police] = BuildShape("police", p => Mathf.Max(
                 Mathf.Abs(p.x) - (.34f - .9f * Mathf.Max(0f, -.05f - p.y)), Mathf.Abs(p.y) - .4f));
             return icons;
@@ -968,17 +993,15 @@ namespace CostaLivre
             GUI.color = previous;
         }
 
-        private void PlayerArrow(Vector2 position, float angle)
+        private void PlayerArrow(Vector2 position, float angle, float escalaHud)
         {
             if (arrowTexture == null)
                 return;
             Matrix4x4 matrix = GUI.matrix;
             GUIUtility.RotateAroundPivot(angle, position);
-            Color previous = GUI.color;
-            GUI.color = previous * Text;
-            GUI.DrawTexture(new Rect(position.x - 6f, position.y - 6f, 12f, 12f), arrowTexture,
+            float tamanho = CostaMarcadorJogador.Tamanho(escalaHud);
+            GUI.DrawTexture(new Rect(position.x - tamanho / 2f, position.y - tamanho / 2f, tamanho, tamanho), arrowTexture,
                 ScaleMode.StretchToFill, true);
-            GUI.color = previous;
             GUI.matrix = matrix;
         }
 
@@ -1012,20 +1035,11 @@ namespace CostaLivre
 
         private static Texture2D BuildArrowTexture()
         {
-            const int size = 16;
+            const int size = CostaMarcadorJogador.Textura;
             var pixels = new Color32[size * size];
             for (int y = 0; y < size; y++)
-            {
-                float v = (y + .5f) / size;
                 for (int x = 0; x < size; x++)
-                {
-                    float u = (x + .5f) / size;
-                    float halfWidth = Mathf.Lerp(.03f, .34f, Mathf.Clamp01(v));
-                    float alpha = Mathf.Abs(u - .5f) <= halfWidth && v > .10f && v < .92f
-                        ? Mathf.Clamp01((halfWidth - Mathf.Abs(u - .5f)) / .06f) : 0f;
-                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
-                }
-            }
+                    pixels[y * size + x] = CostaMarcadorJogador.Pixel(x, y);
             var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
                 name = "Costa minimap arrow", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
@@ -1095,10 +1109,18 @@ namespace CostaLivre
         private bool VisivelNoFiltro(Kind tipo) => filtro switch
         {
             Filtro.Servicos => tipo is Kind.Shop or Kind.Vendor or Kind.Home or Kind.Police or Kind.Safehouse,
-            Filtro.Provas => tipo == Kind.Parkour,
+            Filtro.Provas => tipo is Kind.Parkour or Kind.Ritmo,
             Filtro.Travessias => tipo == Kind.Travessia,
             _ => true
         };
+
+        private void MarcarDesafio(Vector3 ponto)
+        {
+            selected = System.Array.FindIndex(Points, pin => pin.Type == Kind.Ritmo && pin.Position == ponto);
+            Waypoint = ponto;
+            mapCenter = new Vector2(ponto.x, ponto.z);
+            ClampCenter();
+        }
 
         private void DesenharFiltros(float largura)
         {

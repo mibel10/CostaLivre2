@@ -69,6 +69,26 @@ namespace CostaLivre
         internal bool Failed => failed;
         internal bool Complete => complete;
         internal bool Active => nodeId != null && !failed && !complete;
+        internal bool BloqueiaDesafioDeRitmo(Vector3 jogador)
+        {
+            if (!Active)
+                return false;
+            var no = Current;
+            var etapas = no?.stages;
+            if (etapas == null || stageIndex < 0 || stageIndex >= etapas.Length || etapas[stageIndex] == null)
+                return true;
+            var etapa = etapas[stageIndex];
+            if (etapa.timeLimit > 0f || etapa.type == CostaCampaign.StageType.EscapePolice)
+                return true;
+            if (etapa.type == CostaCampaign.StageType.ReachLocation)
+                return false;
+            if (!CostaCampaign.TryPoint(no.anchor, out Vector3 ponto))
+                return true;
+            if (no.soloOnly && CostaCampaign.TryPoint(etapa.anchor, out Vector3 pontoDaEtapa))
+                ponto = pontoDaEtapa;
+            // O mesmo raio em que a campanha pode ativar os guardas.
+            return (jogador - ponto).sqrMagnitude < 68f * 68f;
+        }
         internal int BossHealth
         {
             get

@@ -2059,7 +2059,7 @@ namespace CostaLivre
                 return;
             if (interaction && UsarInvestigacao())
                 return;
-            if (interaction && PertoDoDesafioDePose)
+            if (interaction && NaPracaDoDesafio && PodeIniciarDesafio)
             {
                 IniciarDesafio(CostaDesafioDeRitmo.Missao.Pose);
                 return;
@@ -4578,7 +4578,7 @@ namespace CostaLivre
             get
             {
                 Vector3 forward = (EstouNaLancha ? modeloDaLancha : car != null ? car.Root : playerModel).forward;
-                return Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+                return CostaMarcadorJogador.Angulo(forward);
             }
         }
 
@@ -5104,10 +5104,15 @@ namespace CostaLivre
                 return CostaSede.Perto(player.transform.position, CostaInvestigacao.Arquivo)
                     ? L($"{use} Waterfront archive", $"{use} Arquivo da Orla")
                     : L($"{use} Investigate", $"{use} Investigar");
-            if (PertoDoDesafioDePose)
-                return $"{use} {NomeDoDesafio(CostaDesafioDeRitmo.Missao.Pose)}";
+            if (NaPracaDoDesafio)
+                return PodeIniciarDesafio ? $"{use} {NomeDoDesafio(CostaDesafioDeRitmo.Missao.Pose)}"
+                    : $"{NomeDoDesafio(CostaDesafioDeRitmo.Missao.Pose)} · {RequisitoDoDesafio()}";
             if (PertoDoShow())
-                return $"{use} {CostaBanda.Local(CostaBanda.Perto(player.transform.position))}";
+            {
+                int palco = CostaBanda.Perto(player.transform.position);
+                return IsSinglePlayer && palco == PalcoDoRefrao
+                    ? $"{use} {NomeDoDesafio(CostaDesafioDeRitmo.Missao.Refrao)}" : $"{use} {CostaBanda.Local(palco)}";
+            }
             string lancha = AvisoDaLancha(use, player.transform.position);
             if (lancha.Length > 0)
                 return lancha;

@@ -26,6 +26,7 @@ namespace CostaLivre
         private GUIStyle title;
         private GUIStyle small;
         private GUIStyle centered;
+        private GUIStyle textoComQuebra;
         private GUIStyle resultTitle;
         private readonly GUIContent measure = new();
         private readonly string[] slotLabels = new string[3];
@@ -143,7 +144,7 @@ namespace CostaLivre
             if (mapVisibility > 0)
             {
                 GUI.color = Fade(color, mapVisibility);
-                map.DrawMini(layout.MiniMapa(mapVisibility), player, heading, destination, wantedLevel);
+                map.DrawMini(layout.MiniMapa(mapVisibility), player, heading, destination, wantedLevel, safe.Scale);
                 GUI.color = color;
             }
 
@@ -168,18 +169,18 @@ namespace CostaLivre
                 }
                 float flash = Mathf.Clamp01(1f - (Time.unscaledTime - wantedFlashAt) / .72f);
                 Color corProcurado = Color.Lerp(Danger, Color.white, flash * .82f);
-                if (layout.Android)
-                    DrawChip(statusX, statusY, statusMaxW, wantedText, corProcurado, 24);
-                else
-                    Chip(statusX, statusY, wantedText, corProcurado, statusMaxW);
-                statusY += 29;
+                var caixa = MedirTexto(wantedText, statusMaxW, 24f, safe.Scale);
+                float x = layout.Android ? statusX : width - caixa.Largura - 18f;
+                MostrarTexto(x, statusY, caixa, wantedText, corProcurado);
+                statusY += caixa.Altura + 5f;
             }
             else
                 lastWantedLevel = 0;
+            float fimObjetivo = 0f;
             if (objective.Length > 0)
             {
                 float bannerWidth = layout.Android ? layout.LarguraCentral : Mathf.Min(width - 354f, 560f);
-                float bannerY = layout.Android ? 26 : wantedLevel > 0 ? 58 : 28;
+                float bannerY = layout.Android ? 26 : wantedLevel > 0 ? Mathf.Max(58f, statusY + 7f) : 28f;
                 float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 2.6f);
                 int timerCeil = timer >= 0 ? Mathf.CeilToInt(timer) : -1;
                 if (bannerTimer != timerCeil || !ReferenceEquals(bannerObjective, objective))
@@ -188,13 +189,12 @@ namespace CostaLivre
                     bannerObjective = objective;
                     bannerCache = timerCeil >= 0 ? timerCeil.ToString() + "s   " + objective : objective;
                 }
-                if (layout.Android)
-                    AndroidChip(layout, bannerY, 40f, bannerCache, Paper);
-                else
-                    CenterChip(width, bannerY, bannerCache, Paper, bannerWidth);
                 float center = layout.Android ? layout.CentroAndroid : width * .5f;
-                Box(new Rect(center - bannerWidth * .25f, bannerY + (layout.Android ? 40f : 26f),
-                    bannerWidth * .5f, 2f),
+                var caixa = MedirTexto(bannerCache, bannerWidth, layout.Android ? 40f : 26f, safe.Scale);
+                MostrarTexto(center - caixa.Largura / 2f, bannerY, caixa, bannerCache, Paper);
+                fimObjetivo = bannerY + caixa.Altura;
+                Box(new Rect(center - caixa.Largura * .25f, fimObjetivo,
+                    caixa.Largura * .5f, 2f),
                     new Color(0.92f, 0.66f, 0.39f, .75f * pulse));
             }
             else if (timer >= 0)
@@ -252,15 +252,26 @@ namespace CostaLivre
 
             if (layout.Android)
             {
+                float yAviso = Mathf.Max(72f, fimObjetivo + 6f);
+                float yAcao = 111f;
                 if (notice.Length > 0)
-                    AndroidChip(layout, 72, 36, notice, HarborBlockout.Mint);
+                {
+                    var caixa = MedirTexto(notice, layout.LarguraCentral, 36f, safe.Scale);
+                    MostrarTexto(layout.CentroAndroid - caixa.Largura / 2f, yAviso, caixa, notice, HarborBlockout.Mint);
+                    yAcao = Mathf.Max(yAcao, yAviso + caixa.Altura + 3f);
+                }
+                yAcao = Mathf.Max(yAcao, fimObjetivo + 6f);
                 if (prompt.Length > 0)
-                    AndroidChip(layout, 111, 40, prompt, Paper);
+                    AndroidChip(layout, yAcao, 40, prompt, Paper);
             }
             else
             {
                 if (notice.Length > 0)
-                    CenterChip(width, touch ? 171 : wantedLevel > 0 ? 91 : 61, notice, HarborBlockout.Mint, 410);
+                {
+                    var caixa = MedirTexto(notice, 410f, 24f, safe.Scale);
+                    float yAviso = Mathf.Max(touch ? 171f : wantedLevel > 0 ? 91f : 61f, fimObjetivo + 7f);
+                    MostrarTexto((width - caixa.Largura) / 2f, yAviso, caixa, notice, HarborBlockout.Mint);
+                }
                 if (prompt.Length > 0)
                     CenterChip(width, layout.Xbox ? height - 105 : touch ? height * .60f : height - 38,
                         prompt, Paper, layout.Xbox ? width * .47f : width - 36);
@@ -291,13 +302,14 @@ namespace CostaLivre
                 float x = viewport.z <= 0 ? (side < 0 ? 174 : width - 174) : point.x;
                 float y = viewport.z <= 0 ? height * .46f : point.y;
                 string arrow = offscreen ? (side < 0 ? "‹ " : "› ") : "";
-                string distance = $"{arrow}{Mathf.CeilToInt(Vector3.Distance(player, target))} m";
-                float size = TextWidth(distance, 85);
+                string distance = arrow + CostaHudTexto.Distancia(Mathf.CeilToInt(Vector3.Distance(player, target)));
+                var caixa = MedirTexto(distance, width - 36f, 24f, safe.Scale, quebrar: false);
+                float size = caixa.Largura;
                 float esquerda = layout.Android ? width * .33f + size * .5f : layout.Xbox ? 198f : 174f;
                 float direita = layout.Android ? width * .49f - size * .5f : width - esquerda;
-                DrawChip(Mathf.Clamp(x, esquerda, direita) - size / 2,
+                MostrarTexto(Mathf.Clamp(x, esquerda, Mathf.Max(esquerda, direita)) - size / 2,
                     Mathf.Clamp(y, layout.Android ? CostaHudLayout.FaixaAndroid + 3f : layout.Xbox ? 176f : 151f, height * .55f),
-                    size, distance, HarborBlockout.Amber);
+                    caixa, distance, HarborBlockout.Amber);
             }
             GUI.matrix = old;
         }
@@ -316,6 +328,20 @@ namespace CostaLivre
         {
             measure.text = text;
             return Mathf.Min(maxWidth, centered.CalcSize(measure).x + 12);
+        }
+
+        private CostaHudTexto.Caixa MedirTexto(string texto, float larguraMaxima, float alturaMinima,
+            float escala, bool quebrar = true)
+        {
+            textoComQuebra ??= new GUIStyle(centered) { wordWrap = true };
+            measure.text = texto;
+            return CostaHudTexto.Medir(centered, quebrar ? textoComQuebra : null, measure, larguraMaxima, alturaMinima, escala);
+        }
+
+        private void MostrarTexto(float x, float y, CostaHudTexto.Caixa caixa, string texto, Color cor)
+        {
+            Box(new Rect(x, y, caixa.Largura, caixa.Altura), Panel);
+            Label(caixa.Interior(x, y), texto, caixa.Quebrar ? textoComQuebra : centered, cor);
         }
 
         private void Chip(float x, float y, string text, Color color, float maxWidth) =>

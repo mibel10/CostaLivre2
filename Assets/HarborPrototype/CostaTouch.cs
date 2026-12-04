@@ -320,7 +320,12 @@ namespace CostaLivre
             else
             {
                 GUI.color = new Color(0.97f, 0.98f, 0.96f, 0.95f * a);
-                int iconIndex = driving && i == (int)Control.Jump ? 17 : i;
+                int iconIndex = driving ? (Control)i switch
+                {
+                    Control.Jump => CostaTouchIcons.PedalFreio,
+                    Control.Use when Android => CostaTouchIcons.SairDoVeiculo,
+                    _ => i
+                } : i;
                 GUI.DrawTexture(area, icons.Icon(iconIndex));
             }
             GUI.color = previous;

@@ -109,7 +109,8 @@ namespace CostaLivre
             {
                 float y = top + 69 + i * 76;
                 bool atual = CostaSlots.Atual == i;
-                Fill(new Rect(x, y, width, 67), Carbon);
+                Rect cartao = new(x, y, width, 67);
+                Fill(cartao, Carbon);
                 Fill(new Rect(x, y, 3, 67), atual ? Copper : Line);
                 float textoX = x + 16;
                 if (previasDosSlots[i] != null)
@@ -126,6 +127,8 @@ namespace CostaLivre
                 GUI.enabled &= podeTrocarSlot?.Invoke() == true;
                 bool escolhido = MenuButton(new Rect(x + width - 143, y + 12, 132, 43),
                     atual ? L("Return", "Voltar") : L("Select", "Selecionar"), atual, true);
+                if (!escolhido && MenuAndroid && CostaUi.TouchPointer)
+                    escolhido = CostaUi.Pick(cartao);
                 GUI.enabled = habilitado;
                 if (escolhido)
                 {

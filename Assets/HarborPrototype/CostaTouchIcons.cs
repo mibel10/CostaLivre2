@@ -7,7 +7,9 @@ namespace CostaLivre
     /// </summary>
     internal sealed class CostaTouchIcons
     {
-        private readonly Texture2D[] icons = new Texture2D[18];
+        private readonly Texture2D[] icons = new Texture2D[19];
+        internal const int PedalFreio = 17;
+        internal const int SairDoVeiculo = 18;
         private Texture2D round;
         private Texture2D rim;
         private const int Size = 128;
@@ -96,13 +98,20 @@ namespace CostaLivre
 
         private static float Glyph(int index, Vector2 p)
         {
-            if (index == 17) // Driving brake pedal
+            if (index == PedalFreio)
             {
                 return Min(
                     Box(p, 0f, 0f, 4.8f, 4.4f, 1.0f),
                     Segment(p, -2.5f, 1.5f, 2.5f, 1.5f, 0.55f),
                     Segment(p, -2.5f, -1.5f, 2.5f, -1.5f, 0.55f)
                 );
+            }
+            if (index == SairDoVeiculo)
+            {
+                return Min(
+                    Segment(p, -1.5f, 5.5f, -5.2f, 5.5f), Segment(p, -5.2f, 5.5f, -5.2f, -5.5f),
+                    Segment(p, -5.2f, -5.5f, -1.5f, -5.5f), Segment(p, -1.6f, 0f, 5.7f, 0f),
+                    Segment(p, 2.9f, 2.8f, 5.7f, 0f), Segment(p, 2.9f, -2.8f, 5.7f, 0f));
             }
 
             switch ((CostaTouch.Control)index)

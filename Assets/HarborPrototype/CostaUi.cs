@@ -124,7 +124,7 @@ namespace CostaLivre
                 new Vector2(0f, -Mathf.Sign(move.y));
             bool validTargets = focusTargets.Count > 0 && focusFrame >= Time.frameCount - 1;
             bool enteredWithPad = !active && (direction != Vector2.zero || pad.buttonSouth.wasPressedThisFrame ||
-                !usingMouse && (mouseInput == null || Keyboard.current == null));
+                !usingMouse && (Xbox || mouseInput == null || Keyboard.current == null));
             if (enteredWithPad)
             {
                 active = true;

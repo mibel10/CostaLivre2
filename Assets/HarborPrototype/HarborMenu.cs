@@ -13,6 +13,8 @@ namespace CostaLivre
         private enum SettingsPage { Controls, Graphics, Display, Language, Accessibility, Audio }
         private static bool MenuAndroid => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
         private static bool MenuXbox => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+        private static bool MenuSimplificado => MenuAndroid || MenuXbox;
+        private const string ChaveGraficosAvancados = "CostaGraficosAvancados";
         internal int NavigationPage => (int)page * 8 + (page == ScreenPage.Options ? (int)settings : 0);
         internal bool OnlinePage => page == ScreenPage.Online;
 
@@ -76,6 +78,7 @@ namespace CostaLivre
         private float pageChanged = -2f;
         private SettingsPage settings;
         private bool editTouch;
+        private bool graficosAvancados = MenuSimplificado && PlayerPrefs.GetInt(ChaveGraficosAvancados, 0) != 0;
 
         internal bool VoltarEditorTouch()
         {
@@ -177,6 +180,8 @@ namespace CostaLivre
             this.achievements = achievements;
             this.progression = progression;
             graphics = new HarborGraphics(camera, sun, volume);
+            if (MenuXbox && !PlayerPrefs.HasKey("CostaFrameCap"))
+                frameCap = HarborGraphics.MetaConsole(graphics.Preset == HarborGraphics.MaxPreset);
             ApplyFrameSettings();
             int fullscreen = PlayerPrefs.GetInt("CostaFullscreen", -1);
             if (!Application.isMobilePlatform && fullscreen >= 0)
@@ -304,7 +309,7 @@ namespace CostaLivre
                 Quaternion.identity, new Vector3(frame.Scale, frame.Scale, 1));
 
             float cardWidth = DeployPage ? 440 : 624;
-            float cardHeight = DeployPage ? (splitScreen != null ? 451 : 410) : 459;
+            float cardHeight = DeployPage ? (splitScreen != null ? 451 : 410) : MenuSimplificado ? 498 : 459;
             float left = (frame.Width - cardWidth) * 0.5f;
             CostaUi.FocusOffsetY = PageOffset();
             float top = (frame.Height - cardHeight) * 0.5f + CostaUi.FocusOffsetY;
@@ -358,6 +363,8 @@ namespace CostaLivre
 
         private void DesenharVoltarXbox(MenuFrame frame)
         {
+            if (CapturingKey)
+                return;
             float x = frame.Width - 135f;
             float y = frame.Height - 34f;
             CostaPadBindings.DesenharIcone(new Rect(x, y, 24f, 24f), "B", centeredButton);
@@ -611,6 +618,13 @@ namespace CostaLivre
             DrawActionMode(x, y + 136, L("Aim", "Mira"), CostaTvSettings.AlternarMira, 1);
             DrawActionMode(x, y + 178, L("Sprint", "Corrida"), CostaTvSettings.AlternarCorrida, 2);
             DrawActionMode(x, y + 220, L("Crouch", "Agachar"), CostaTvSettings.AlternarAgachar, 4);
+            if (MenuSimplificado && MenuButton(new Rect(x, y + 269, 382, 40),
+                    L("Enable Advanced Graphics", "Ativar Gráficos Avançados"), graficosAvancados))
+            {
+                graficosAvancados = !graficosAvancados;
+                PlayerPrefs.SetInt(ChaveGraficosAvancados, graficosAvancados ? 1 : 0);
+                PlayerPrefs.Save();
+            }
         }
 
         private void DrawTvStep(float x, float y, string name, string value, int index, int max, Action<int> change)
@@ -768,29 +782,33 @@ namespace CostaLivre
 
         private void DrawGraphics(float x, float y)
         {
-#if UNITY_WSA
-            Text(new Rect(x, y, 588, 23), L("Console graphics mode", "Modo gráfico do console"), label, Grey);
-            if (MenuButton(new Rect(x, y + 25, 190, 34), L("Performance · 60 FPS target", "Desempenho · meta de 60 FPS"),
-                    frameCap == 60 && !vsync && graphics.MatchesConsoleProfile(false)))
-                SetConsoleGraphicsMode(quality: false);
-            if (MenuButton(new Rect(x + 196, y + 25, 155, 34), L("Quality · 30 FPS", "Qualidade · 30 FPS"),
-                    frameCap == 30 && !vsync && graphics.MatchesConsoleProfile(true)))
-                SetConsoleGraphicsMode(quality: true);
-#else
-            Text(new Rect(x, y, 588, 23), graphics.IsCustom
-                ? L("Preset   /   Custom settings", "Predefinição   /   Personalizada")
-                : L("Preset", "Predefinição"), label, Grey);
-            if (MenuButton(new Rect(x, y + 25, 150, 34), L("Super Low (Potato)", "Super baixa (Batata)"),
-                    graphics.Preset == 0 && !graphics.IsCustom && !graphics.Extreme))
-                SetGraphicsPreset(0);
-            for (int i = 1; i <= HarborGraphics.MaxPreset; i++)
+            if (MenuXbox)
+                DesenharPerfisXbox(x, y);
+            else
             {
-                string preset = i == 4 ? "Ultra" : QualityLabel(i);
-                if (MenuButton(new Rect(x + 156 + (i - 1) * 81, y + 25, 76, 34), preset,
-                        graphics.Preset == i && !graphics.IsCustom))
-                    SetGraphicsPreset(i);
+                Text(new Rect(x, y, 588, 23), graphics.IsCustom
+                    ? L("Preset   /   Custom settings", "Predefinição   /   Personalizada")
+                    : L("Preset", "Predefinição"), label, Grey);
+                float altura = MenuAndroid ? 41f : 34f;
+                if (MenuButton(new Rect(x, y + 25, 150, altura), L("Super Low (Potato)", "Super baixa (Batata)"),
+                        graphics.Preset == 0 && !graphics.IsCustom && !graphics.Extreme))
+                    SetGraphicsPreset(0);
+                for (int i = 1; i <= HarborGraphics.MaxPreset; i++)
+                {
+                    string preset = i == 4 ? "Ultra" : QualityLabel(i);
+                    if (MenuButton(new Rect(x + 156 + (i - 1) * 81, y + 25, 76, altura), preset,
+                            graphics.Preset == i && !graphics.IsCustom))
+                        SetGraphicsPreset(i);
+                }
             }
-#endif
+
+            if (MenuSimplificado && !graficosAvancados)
+            {
+                if (MenuAndroid)
+                    Text(new Rect(x, y + 80, 588, 28), L("For individual settings, enable Advanced Graphics in Accessibility.",
+                        "Para ajustes individuais, ative Gráficos Avançados em Acessibilidade."), label, Grey);
+                return;
+            }
 
             float right = x + 302;
             Fill(new Rect(x, y + 68, 286, 183), Rail);
@@ -844,7 +862,7 @@ namespace CostaLivre
             if (MenuButton(new Rect(options + 57, y + 211, 89, 32), stp, graphics.StpEnabled && compatible, true))
                 graphics.ToggleStp();
             GUI.enabled = enabled;
-            if (MenuButton(new Rect(options + 152, y + 211, 110, 32), L("Extreme potato", "Batata extremo"), graphics.Extreme, true))
+            if (!MenuSimplificado && MenuButton(new Rect(options + 152, y + 211, 110, 32), L("Extreme potato", "Batata extremo"), graphics.Extreme, true))
             {
                 graphics.SetExtreme();
                 frameCap = 60;
@@ -872,6 +890,11 @@ namespace CostaLivre
                 graphics.ToggleScaleLock();
             if (MenuButton(new Rect(inset+135,y+289,135,29),L("Lock world","Travar mundo"),graphics.WorldLocked,true))
                 graphics.ToggleWorldLock();
+            if (MenuSimplificado)
+            {
+                DesenharEspelhos(new Rect(options, y + 289, 240, 33));
+                return;
+            }
             Text(new Rect(options,y+291,271,26),$"{graphics.MeanFrame:0.0} ms · P95 {graphics.Frame95:0.0} · 1% {graphics.LowOne:0} FPS",label,Grey);
             Text(new Rect(options,y+312,275,21),$"{graphics.AdaptiveStatus} · {graphics.AllocatedMiB:0} MiB · GC {graphics.ManagedCollections}",label,Grey);
             string cpu = graphics.CpuMs > 0 ? $"{graphics.CpuMs:0.0} ms" : "—";
@@ -888,10 +911,28 @@ namespace CostaLivre
         private void SetConsoleGraphicsMode(bool quality)
         {
             graphics.SetConsoleProfile(quality);
-            frameCap = quality ? 30 : 60;
+            frameCap = HarborGraphics.MetaConsole(quality);
             vsync = false;
             ApplyFrameSettings();
             graphics.Flush();
+        }
+
+        private void DesenharPerfisXbox(float x, float y)
+        {
+            bool qualidade = graphics.Preset == HarborGraphics.MaxPreset;
+            Text(new Rect(x, y, 588, 23), L("Graphics mode", "Modo gráfico"), label, Grey);
+            if (MenuButton(new Rect(x, y + 25, 266, 41), L("Performance", "Desempenho"), !qualidade))
+                SetConsoleGraphicsMode(quality: false);
+            if (MenuButton(new Rect(x + 277, y + 25, 266, 41), L("Quality", "Qualidade"), qualidade))
+                SetConsoleGraphicsMode(quality: true);
+            if (graficosAvancados)
+                return;
+            Text(new Rect(x, y + 75, 266, 25), L("60 FPS target", "Meta de 60 FPS"), label, Grey);
+            Text(new Rect(x, y + 103, 266, 25), L("Adaptive resolution", "Resolução adaptativa"), label, Grey);
+            Text(new Rect(x + 277, y + 75, 310, 25), L("30 FPS target · native resolution", "Meta de 30 FPS · resolução nativa"), label, Grey);
+            Text(new Rect(x + 277, y + 103, 310, 25), L("Longer view and richer shadows", "Visão mais ampla e sombras mais ricas"), label, Grey);
+            if (!graphics.MatchesConsoleProfile(qualidade) || frameCap != HarborGraphics.MetaConsole(qualidade))
+                Text(new Rect(x, y + 142, 588, 25), L("Custom settings active", "Ajustes personalizados ativos"), label, Copper);
         }
 
         private static string QualityLabel(int quality) => quality switch
@@ -913,7 +954,7 @@ namespace CostaLivre
 
         private void DrawDisplay(float x, float y)
         {
-            if (!Application.isMobilePlatform)
+            if (!Application.isMobilePlatform && !MenuXbox)
             {
                 Text(new Rect(x, y, 115, 32), L("Display", "Tela"), label, Paper);
                 if (MenuButton(new Rect(x + 113, y, 115, 34), L("Windowed", "Janela"), !Screen.fullScreen))
@@ -922,26 +963,29 @@ namespace CostaLivre
                     SetFullscreen(true);
             }
 
-            float frame = y + (Application.isMobilePlatform ? 0 : 48);
-            Text(new Rect(x, frame, 108, 34), L("Frame limit", "Limite de FPS"), label, Paper);
-            if (MenuButton(new Rect(x + 113, frame, 56, 34), "30", frameCap == 30, true))
+            float frame = y + (Application.isMobilePlatform || MenuXbox ? 0 : 48);
+            if (!MenuXbox)
             {
-                frameCap = 30;
-                ApplyFrameSettings();
-            }
-            if (MenuButton(new Rect(x + 175, frame, 56, 34), "60", frameCap == 60, true))
-            {
-                frameCap = 60;
-                ApplyFrameSettings();
-            }
-            if (MenuButton(new Rect(x+237,frame,56,34),"90",frameCap==90,true))
-            { frameCap=90; ApplyFrameSettings(); }
-            if (MenuButton(new Rect(x+299,frame,56,34),"120",frameCap==120,true))
-            { frameCap=120; ApplyFrameSettings(); }
-            if (!Application.isMobilePlatform && MenuButton(new Rect(x + 361, frame, 86, 34), "VSync", vsync))
-            {
-                vsync = !vsync;
-                ApplyFrameSettings();
+                Text(new Rect(x, frame, 108, 34), L("Frame limit", "Limite de FPS"), label, Paper);
+                if (MenuButton(new Rect(x + 113, frame, 56, 34), "30", frameCap == 30, true))
+                {
+                    frameCap = 30;
+                    ApplyFrameSettings();
+                }
+                if (MenuButton(new Rect(x + 175, frame, 56, 34), "60", frameCap == 60, true))
+                {
+                    frameCap = 60;
+                    ApplyFrameSettings();
+                }
+                if (MenuButton(new Rect(x+237,frame,56,34),"90",frameCap==90,true))
+                { frameCap=90; ApplyFrameSettings(); }
+                if (MenuButton(new Rect(x+299,frame,56,34),"120",frameCap==120,true))
+                { frameCap=120; ApplyFrameSettings(); }
+                if (!Application.isMobilePlatform && MenuButton(new Rect(x + 361, frame, 86, 34), "VSync", vsync))
+                {
+                    vsync = !vsync;
+                    ApplyFrameSettings();
+                }
             }
 
             Text(new Rect(x, frame + 53, 170, 24),
@@ -983,15 +1027,8 @@ namespace CostaLivre
             SetHud(new Rect(x + 223, hudY, 112, 32), L("Contextual", "Contextual"), HarborHud.Mode.Contextual);
             SetHud(new Rect(x + 342, hudY, 105, 32), L("Minimal", "Mínimo"), HarborHud.Mode.Minimal);
 
-            string mirrors = MirrorQuality switch
-            {
-                1 => L("Off", "Desligados"), 2 => "128 px", 3 => "256 px", 4 => "512 px", _ => L("Auto", "Automático")
-            };
-            if (MenuButton(new Rect(x + 367, hudY + 40, 128, 32), L("Mirrors  ", "Espelhos  ") + mirrors, false))
-            {
-                MirrorQuality = (MirrorQuality + 1) % 5;
-                PlayerPrefs.SetInt("CostaMirrorQuality", MirrorQuality);
-            }
+            if (!MenuSimplificado)
+                DesenharEspelhos(new Rect(x + 367, hudY + 40, 128, 32));
 
             float titleY = hudY + 40;
             Text(new Rect(x, titleY, 110, 32), L("Title scene", "Fundo do menu"), label, Paper);
@@ -1004,6 +1041,26 @@ namespace CostaLivre
             {
                 titleBackground = 0;
                 PlayerPrefs.SetInt("CostaCityTitle", titleBackground);
+            }
+        }
+
+        private void DesenharEspelhos(Rect area)
+        {
+            int maximo = MenuAndroid ? 3 : 4;
+            int qualidade = Mathf.Min(MirrorQuality, maximo);
+            string espelhos = qualidade switch
+            {
+                0 when MenuAndroid => L("Off (default)", "Desligados (padrão)"),
+                1 => L("Off", "Desligados"),
+                2 => "128 px",
+                3 => "256 px",
+                4 => "512 px",
+                _ => L("Auto", "Automático")
+            };
+            if (MenuButton(area, L("Mirrors  ", "Espelhos  ") + espelhos, false))
+            {
+                MirrorQuality = (qualidade + 1) % (maximo + 1);
+                PlayerPrefs.SetInt("CostaMirrorQuality", MirrorQuality);
             }
         }
 

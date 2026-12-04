@@ -10,6 +10,7 @@ namespace CostaLivre
     {
         internal const int MaxPreset = 4;
         internal const int ConsolePerformancePreset = 2;
+        internal static int MetaConsole(bool qualidade) => qualidade ? 30 : 60;
         internal const int MinDistance = 75;
         internal const int MaxDistance = 900;
         internal const int ScaleStep = 5;
@@ -123,6 +124,8 @@ namespace CostaLivre
 #endif
             if (PlayerPrefs.HasKey("CostaQuality"))
                 defaultPreset = PlayerPrefs.GetInt("CostaQuality") == 0 ? 1 : 2;
+            if (CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox)
+                defaultPreset = ConsolePerformancePreset;
             int maxPreset = Mathf.Min(MaxPreset, QualitySettings.names.Length - 1);
             Preset = Mathf.Clamp(PlayerPrefs.GetInt(PresetKey, defaultPreset), 0, maxPreset);
             ShadowQuality = Mathf.Clamp(PlayerPrefs.GetInt(ShadowKey, Preset), 0, MaxPreset);
@@ -131,7 +134,8 @@ namespace CostaLivre
             Distance = Mathf.Clamp(PlayerPrefs.GetInt(DistanceKey, Distances[Preset]), MinDistance, MaxDistance);
             MotionBlurPercent = Mathf.Clamp(PlayerPrefs.GetInt(MotionBlurKey), 0, 100);
             StpEnabled = PlayerPrefs.GetInt(StpKey, PlayerPrefs.GetInt(LegacyFsrKey, 0)) != 0;
-            AdaptiveResolution = PlayerPrefs.GetInt(AdaptiveKey, 1) != 0;
+            int adaptiveDefault = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox && Preset == MaxPreset ? 0 : 1;
+            AdaptiveResolution = PlayerPrefs.GetInt(AdaptiveKey, adaptiveDefault) != 0;
             Extreme = PlayerPrefs.GetInt("CostaExtremePotato",0)!=0;
             ScaleLocked = PlayerPrefs.GetInt("CostaLockScale",0)!=0;
             lockedRenderPercent = Mathf.Clamp(PlayerPrefs.GetInt("CostaLockedRenderPercent", ResolutionPercent), MinActualPercent, 100);

@@ -567,8 +567,21 @@ namespace CostaLivre
             NitroActive = false;
         }
 
-        internal float TopSpeed => topSpeed * CostaBuildTuning.Gearbox(appliedBuild);
-        internal float Acceleration => engine * CostaBuildTuning.Engine(appliedBuild);
+        internal float TopSpeed => SpeedForBuild(appliedBuild);
+        internal float Acceleration => AccelerationForBuild(appliedBuild);
+        private float SpeedForBuild(long build) => topSpeed * CostaBuildTuning.Gearbox(build);
+        private float AccelerationForBuild(long build) => engine * CostaBuildTuning.Engine(build);
+
+        // Valores de referência em piso seco, sem dano nem nitro, usando a física de condução.
+        internal (float Kmh, float Accel, float Brake, float Corner) WorkshopPerformance(long build)
+        {
+            float aderencia = TireGripForBuild(build, 1f);
+            return (SpeedForBuild(build) * 3.6f, AccelerationForBuild(build) * Mathf.Lerp(.64f, 1f, aderencia),
+                BrakePowerForBuild(build) * aderencia, CorneringForGrip(aderencia));
+        }
+
+        private float CorneringForGrip(float grip) =>
+            Mathf.LerpUnclamped(3.6f, IsBike ? 11.5f : 9.2f, grip) * handling.Cornering;
         internal float ReverseSpeed => IsBike ? 3f : 7f;
         internal float MaximumTurnRate => Mathf.Max(1, 155f * steeringStrength + CombatSteerDrift);
         internal static int EncodeSpeed(float speed) => Mathf.RoundToInt(speed * 10f);
@@ -770,7 +783,7 @@ namespace CostaLivre
                 * Mathf.Lerp(145f, handling.FastSteer, Speed / Mathf.Max(1f, effectiveTop)) * steeringStrength
                 + CombatSteerDrift * Mathf.Clamp01(Speed / 6f);
             float cornerLoad = Mathf.Abs(steer) * Speed * Mathf.Deg2Rad;
-            float available = Mathf.Lerp(3.6f, IsBike ? 11.5f : 9.2f, effectiveGrip) * handling.Cornering * (braking ? .78f : 1f);
+            float available = CorneringForGrip(effectiveGrip) * (braking ? .78f : 1f);
             float excess = Mathf.Clamp01((cornerLoad - available) / 12f);
             float slipLimit = handbrakeDrift ? (IsBike ? 22f : 26f) : IsBike ? 8 : 13;
             float targetSlip = -Mathf.Sign(steer) * excess * slipLimit;

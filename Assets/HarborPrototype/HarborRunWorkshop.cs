@@ -164,10 +164,13 @@ namespace CostaLivre
             }
             long old = vehicle.Build;
             long next = CostaBuildTuning.Change(old,selectedPart,selectedValue);
-            GUI.Label(new Rect(215,346,388,22),$"{L("Engine","Motor")} {CostaBuildTuning.Engine(old):P0} → {CostaBuildTuning.Engine(next):P0}     "
-                +$"{L("Grip","Aderência")} {CostaBuildTuning.Grip(old):P0} → {CostaBuildTuning.Grip(next):P0}");
-            GUI.Label(new Rect(215,371,388,22),$"{L("Speed","Velocidade")} {(vehicle.TopSpeed/CostaBuildTuning.Gearbox(old)*3.6f):0} → "
-                +$"{(vehicle.TopSpeed/CostaBuildTuning.Gearbox(old)*CostaBuildTuning.Gearbox(next)*3.6f):0} km/h");
+            var antes = vehicle.WorkshopPerformance(old);
+            var depois = vehicle.WorkshopPerformance(next);
+            GUI.Label(new Rect(215,339,384,18), L("Dry road · undamaged · no nitro","Piso seco · sem dano · sem nitro"));
+            GUI.Label(new Rect(215,357,195,20), $"{L("Top speed","Vel. máxima")} {antes.Kmh:0} → {depois.Kmh:0} km/h");
+            GUI.Label(new Rect(411,357,188,20), $"{L("Accel.","Acel.")} {antes.Accel:0.0} → {depois.Accel:0.0} m/s²");
+            GUI.Label(new Rect(215,377,195,20), $"{L("Braking","Frenagem")} {antes.Brake:0.0} → {depois.Brake:0.0} m/s²");
+            GUI.Label(new Rect(411,377,188,20), $"{L("Corner","Curva")} {antes.Corner:0.0} → {depois.Corner:0.0} m/s²");
             if (CostaUi.Button(new Rect(13,405,149,33),workshopBank ? L("Bank account","Conta bancária") : L("Cash","Dinheiro"),serviceButton))
                 workshopBank = !workshopBank;
             GUI.enabled = old != next;

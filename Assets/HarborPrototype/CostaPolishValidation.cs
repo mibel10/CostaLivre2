@@ -137,16 +137,16 @@ namespace CostaLivre
             {
                 if (Time.realtimeSinceStartupAsDouble >= progressReport)
                 {
-                    Debug.Log($"COSTA CHECK loading {loadingProgress:P0} {loadingPhase}.");
+                    Debug.Log($"COSTA CHECK loading after {Time.realtimeSinceStartupAsDouble - began:F1} seconds. Phase: {loadingPhase}.");
                     progressReport = Time.realtimeSinceStartupAsDouble + 25;
                 }
                 yield return null;
             }
-            Require(worldReady, $"world initialization and NavMesh. Phase {loadingPhase} at {loadingProgress:P0}");
+            Require(worldReady, $"world initialization and NavMesh. Phase: {loadingPhase} (after {Time.realtimeSinceStartupAsDouble - began:F1} seconds).");
             Debug.Log($"COSTA CHECK world ready in {Time.realtimeSinceStartupAsDouble - began:F1} seconds.");
 
             var testBackdrop = new CostaTitleBackdrop();
-            testBackdrop.Begin();
+            testBackdrop.Begin(capitulo: 1, pontoVisitado: null);
             testBackdrop.Position(followCamera);
             Vector3 initial = followCamera.transform.position;
             float initialHour = testBackdrop.Hour;

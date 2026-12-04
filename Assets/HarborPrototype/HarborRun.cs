@@ -3745,6 +3745,8 @@ namespace CostaLivre
 
             if (!grounded || landing > 0)
             {
+                if (wasGrounded && !grounded)
+                    playerBody.ClearFootContacts();
                 jumpClock += step;
                 float pose = grounded ? Mathf.Lerp(0.78f, 1f, 1 - landing / landingDuration) : Mathf.Min(jumpClock / 0.80f, 0.77f);
                 playerBody.Animate(HarborCharacter.Motion.Jump, progress: pose);
@@ -3752,18 +3754,15 @@ namespace CostaLivre
             }
             else
             {
-                HarborCharacter.Motion motion = !walking ? HarborCharacter.Motion.Idle
-                    : runningPose ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Walk;
-                float gait = HarborArsenal.GaitSpeed(arsenal.Slot, runningPose, aiming, crouching);
-                float pace = Mathf.Clamp(actualVelocity.magnitude / speed, 0.28f, 1f);
-                playerBody.Animate(motion, gait * pace);
+                float gait = HarborArsenal.GaitSpeed(arsenal.Slot, running, aiming, crouching);
+                playerBody.AnimarPassadaLocal(actualVelocity.magnitude, speed, gait, running);
             }
 
             wallReaction = Mathf.MoveTowards(wallReaction, 0, step * 3.4f);
             float compression = grounded && landing > 0
                 ? Mathf.Sin(Mathf.PI * (1f - landing / landingDuration)) * Mathf.Lerp(0.23f, 1f, landingSeverity) : 0;
             playerBody.BodyMotion(groundVelocity, (groundVelocity - previousVelocity) / Mathf.Max(step, 0.001f),
-                grounded, crouching, compression, wallReaction);
+                grounded, crouching, compression, wallReaction, pesoLocal: true);
             if (grounded && landing <= 0)
                 playerBody.DirectionalGait(groundVelocity, HarborArsenal.SprintSpeed(arsenal.Slot), turnAngle, brakeWeight);
             if (crouching)

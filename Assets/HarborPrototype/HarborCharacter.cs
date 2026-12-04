@@ -80,6 +80,7 @@ namespace CostaLivre
         private float pivotTime, pivotAngle, pivotLength;
         private readonly Vector3[] contactPosition = new Vector3[2];
         private readonly bool[] heldContact = new bool[2];
+        private Vector3 aceleracaoDaPose;
         private float brakingPose;
         private float aimBlend;
         private float pitchLean;
@@ -192,6 +193,14 @@ namespace CostaLivre
                     return;
             }
             Animate(motion, cycleSpeed, progress);
+        }
+
+        internal void AnimarPassadaLocal(float velocidadeReal, float velocidadeDaPostura, float cadencia, bool correndo)
+        {
+            float limite = IsGait(activeMotion) ? .18f : .37f;
+            Motion motion = velocidadeReal < limite ? Motion.Idle : correndo ? Motion.Run : Motion.Walk;
+            float progresso = Mathf.Clamp01(velocidadeReal / Mathf.Max(.01f, velocidadeDaPostura));
+            Animate(motion, cadencia * progresso);
         }
 
         internal void Animate(Motion motion, float cycleSpeed = 1f, float progress = -1f, bool snap = false)
@@ -385,6 +394,7 @@ namespace CostaLivre
             heldContact[0] = heldContact[1] = false;
             pivotTime = brakingPose = 0;
             travelBlend = Vector2.zero;
+            aceleracaoDaPose = Vector3.zero;
         }
 
         private static bool IsGait(Motion motion) => motion is Motion.Walk or Motion.Run;
@@ -417,18 +427,25 @@ namespace CostaLivre
         }
 
         internal void BodyMotion(Vector3 velocity, Vector3 acceleration, bool grounded, bool crouched,
-            float landing, float impact)
+            float landing, float impact, bool pesoLocal = false)
         {
             float dt = Mathf.Min(0.10f, Time.deltaTime);
             Vector3 localVelocity = Root.InverseTransformDirection(velocity);
             Vector3 localAccel = Root.InverseTransformDirection(acceleration);
+            if (pesoLocal)
+            {
+                aceleracaoDaPose = Vector3.Lerp(aceleracaoDaPose, Vector3.ClampMagnitude(acceleration, 34f),
+                    1f - Mathf.Exp(-dt * 15f));
+                localAccel = Root.InverseTransformDirection(aceleracaoDaPose);
+            }
             float damping = 1 - Mathf.Exp(-dt * 12f);
             float twist = Mathf.Clamp(-localAccel.x * 0.28f, -9f, 9f);
             float drive = Mathf.Clamp(localVelocity.z * 0.88f + localAccel.z * 0.13f, -5, 10);
             lateralLean = Mathf.Lerp(lateralLean, grounded ? twist : twist * 0.42f, damping);
             pitchLean = Mathf.Lerp(pitchLean, drive, damping);
             crouchDrop = Mathf.MoveTowards(crouchDrop, crouched ? 0.38f : 0, dt * 2.8f);
-            mesh.transform.localPosition = Vector3.down * (crouchDrop + landing * 0.24f);
+            float apoio = pesoLocal && grounded ? Mathf.InverseLerp(4f, 29f, localAccel.magnitude) * .048f : 0f;
+            mesh.transform.localPosition = Vector3.down * (crouchDrop + landing * 0.24f + apoio);
             Chest.rotation = Root.rotation * Quaternion.Euler(pitchLean + landing * 19f - impact * 15f, 0, lateralLean) *
                 Quaternion.Inverse(Root.rotation) * Chest.rotation;
 
@@ -482,16 +499,21 @@ namespace CostaLivre
                 influence = gap < 0 ? 1 : 1 - Mathf.InverseLerp(0.025f, 0.17f, gap);
                 if (ownCollider != null && activeMotion < Motion.Jump)
                 {
-                    Vector3 separation = contactPosition[index] - target;
-                    separation.y = 0;
-                    if (!heldContact[index] || gap > .12f || separation.sqrMagnitude > .38f * .38f)
+                    if (gap >= .14f)
+                        heldContact[index] = false;
+                    else if (!heldContact[index] && gap <= .055f)
                     {
                         contactPosition[index] = target;
-                        separation = Vector3.zero;
-                        heldContact[index] = gap < .085f;
+                        heldContact[index] = true;
                     }
                     if (heldContact[index])
-                        planarCorrection = Vector3.ClampMagnitude(separation, .28f);
+                    {
+                        Vector3 separation = contactPosition[index] - target;
+                        separation.y = 0;
+                        Vector3 apoio = Vector3.ClampMagnitude(separation, .21f);
+                        contactPosition[index] = target + apoio;
+                        planarCorrection = apoio * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.055f, .14f, gap)));
+                    }
                 }
                 float correction = Mathf.Clamp(target.y - animated.y, -0.18f, 0.27f);
                 footHeightCorrection[index] = footBlend[index] < 0.03f ? correction

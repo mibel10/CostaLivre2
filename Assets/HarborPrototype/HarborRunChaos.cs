@@ -64,7 +64,7 @@ namespace CostaLivre
                 cameraInput *= look.activeControl?.device is not Touchscreen &&
                     Cursor.lockState == CursorLockMode.Locked && !recapturing ? .14f * menu.Sensitivity : 0;
             cameraInput += touch.Look * (100f / Mathf.Max(1, Screen.height)) * menu.Sensitivity;
-            if (car != null && cameraInput.sqrMagnitude > .015f)
+            if (car != null && cameraInput.sqrMagnitude > .0001f)
                 vehicleLookUntil = Time.unscaledTime + .85f;
             yaw = Mathf.Repeat(yaw + cameraInput.x, 360f);
             pitch = Mathf.Clamp(pitch - cameraInput.y, -25f, 55f);

@@ -245,7 +245,7 @@ namespace CostaLivre
             if (Time.time < nextBloodAt)
                 return;
             nextBloodAt = Time.time + 0.06f;
-            sharedParticles?.SpawnBlood(point, normal);
+            sharedParticles?.SpawnBlood(point, normal, transform);
         }
 
         private void Update()

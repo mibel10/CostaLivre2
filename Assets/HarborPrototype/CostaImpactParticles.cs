@@ -15,6 +15,7 @@ namespace CostaLivre
         private readonly GameObject[] floorMarks;
         private readonly float[] floorMarkExpiry;
         private readonly Mesh floorMarkMesh;
+        private readonly RaycastHit[] floorMarkHits = new RaycastHit[12];
         private int nextFloorMark;
         private int countFloorMarks;
         private uint seed = 29791;
@@ -140,7 +141,7 @@ namespace CostaLivre
                     .9f, broken ? .53f : .32f, 1.05f, 1);
         }
 
-        internal void SpawnBlood(Vector3 position, Vector3 normal)
+        internal void SpawnBlood(Vector3 position, Vector3 normal, Transform actor)
         {
             if (chips == null)
                 return;
@@ -149,7 +150,7 @@ namespace CostaLivre
             Emit(dust, 4, position, Vector3.up, new Color(0.45f, 0.03f, 0.04f, 0.45f),
                 0.8f, 0.28f, 0.9f, 1);
 
-            if (floorMarks == null)
+            if (floorMarks == null || !TryFindMarkFloor(position, actor, out RaycastHit floor))
                 return;
             int indice = nextFloorMark;
             // First reuse a free mark, otherwise replace the oldest (ring order).
@@ -165,8 +166,9 @@ namespace CostaLivre
             nextFloorMark = (indice + 1) % floorMarks.Length;
             GameObject mark = floorMarks[indice];
             float radius = UnityEngine.Random.Range(.42f, .85f);
-            mark.transform.SetPositionAndRotation(new Vector3(position.x, .022f, position.z),
-                Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f));
+            Quaternion plane = Quaternion.FromToRotation(Vector3.up, floor.normal);
+            mark.transform.SetPositionAndRotation(floor.point + floor.normal * .022f,
+                plane * Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f));
             mark.transform.localScale = new Vector3(radius, 1f, radius);
             floorMarkExpiry[indice] = Time.time + MarkLifetime;
             if (!mark.activeSelf)
@@ -174,6 +176,26 @@ namespace CostaLivre
                 mark.SetActive(true);
                 countFloorMarks++;
             }
+        }
+
+        private bool TryFindMarkFloor(Vector3 position, Transform actor, out RaycastHit floor)
+        {
+            floor = default;
+            float closest = float.PositiveInfinity;
+            int count = Physics.RaycastNonAlloc(position + Vector3.up * .08f, Vector3.down, floorMarkHits,
+                2.05f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                var hit = floorMarkHits[i];
+                var collider = hit.collider;
+                if (collider == null || hit.normal.y < .68f || hit.distance >= closest ||
+                    (actor != null && collider.transform.IsChildOf(actor)) ||
+                    collider.attachedRigidbody != null || collider.GetComponentInParent<CostaNpcReactions>() != null)
+                    continue;
+                floor = hit;
+                closest = hit.distance;
+            }
+            return closest < float.PositiveInfinity;
         }
 
         private static Mesh NewFloorMarkMesh()

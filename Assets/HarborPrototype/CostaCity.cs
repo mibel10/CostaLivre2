@@ -230,6 +230,7 @@ namespace CostaLivre
             }
 
             BuildWorkshop();
+            SinalizarSantaLuz();
 
             yield return 0.15f;
 
@@ -604,6 +605,20 @@ namespace CostaLivre
                 gondola.rotation = Quaternion.identity;
         }
 
+        private void SinalizarSantaLuz()
+        {
+            for (int i = 0; i < CrossStreets.Length; i++)
+            {
+                string name = i == 0 ? "RUA DO MERCADO" : i == 1 ? "AV. ATLÂNTICO" : "RUA DO MIRANTE";
+                var point = new Vector3(-35.5f, 2.18f, CrossStreets[i] - 5.6f);
+                Color enamel = new(.09f, .26f, .32f);
+                art.BatchDecoration(point + Vector3.down * 1.09f, new(.09f, 2.18f, .09f), Glass);
+                art.BatchDecoration(point, new(2.28f, .34f, .076f), enamel);
+                art.Sign(name, point + Vector3.back * .046f, .092f, LinenSign);
+                art.Sign(name, point + Vector3.forward * .046f, .092f, LinenSign, 180);
+            }
+        }
+
         private void DressBoulevard()
         {
             Color paving = new(0.72f, 0.69f, 0.63f);
@@ -804,6 +819,11 @@ namespace CostaLivre
             art.Box("Facade sign panel", new Vector3(entry.x, 3.68f, front - 0.252f),
                 new Vector3(Mathf.Min(width - 1, 10), 0.70f, 0.12f), trim);
             art.Sign(name, new Vector3(entry.x, 3.68f, front - 0.319f), 0.16f, Stone);
+            int number = 10 + Mathf.Abs(Mathf.RoundToInt(entry.x + 152)) * 2;
+            Vector3 address = new(entry.x - opening * .5f - .35f, 1.52f, front - .263f);
+            art.BatchDecoration(address, new(.35f, .22f, .052f), Color.Lerp(Glass, trim, .25f));
+            art.Sign(number.ToString("000", System.Globalization.CultureInfo.InvariantCulture),
+                address + Vector3.back * .037f, .061f, LinenSign);
 
             if (plan != null && plan.Opens != plan.Closes)
                 art.Sign($"{plan.Opens:00}:00 – {plan.Closes:00}:00",

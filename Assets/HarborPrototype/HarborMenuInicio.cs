@@ -18,6 +18,7 @@ namespace CostaLivre
         private Action abrirCampanha, abrirLivre, continuarSlot;
         private CostaCampaign campanhaDosSlots;
         private string avisoDosSlots = "";
+        private int slotNaCapa = -1;
 
         internal void ConfigurarInicio(Func<int, bool> selecionar, Action campanha, Action livre, Action continuar, Func<bool> disponivel)
         {
@@ -29,11 +30,35 @@ namespace CostaLivre
             pageChanged = Time.unscaledTime;
         }
 
-        internal void AvisarNoInicio(string mensagem) => avisoDosSlots = mensagem;
+        internal void AvisarNoInicio(string mensagem) => avisoDosSlots = mensagem ?? "";
+
+        private void RetomarSlotExibido(CostaJobs jobs, int slot, CostaSlots.Retomada modo)
+        {
+            // O clique retoma o mesmo slot anunciado na interface, nunca outro save.
+            if (CostaSlots.Atual != slot || !jobs.Ledger.Disponivel || podeTrocarSlot?.Invoke() != true ||
+                CostaSlots.Continuacao(jobs.Account).Modo != modo)
+            {
+                AvisarNoInicio(L("The active save changed. Review the slot and try again.",
+                    "O save ativo mudou. Confira o slot e tente novamente."));
+                return;
+            }
+
+            if (modo == CostaSlots.Retomada.Nenhuma)
+                abrirCampanha?.Invoke();
+            else
+                continuarSlot?.Invoke();
+        }
 
         private void DesenharInicio(MenuFrame frame, float x, float y, CostaJobs jobs, Action futebol)
         {
             float width = Mathf.Min(frame.Width - x - 24, 532);
+            int slotAtivo = CostaSlots.Atual;
+            if (slotAtivo != slotNaCapa)
+            {
+                if (slotNaCapa >= 0)
+                    avisoDosSlots = "";
+                slotNaCapa = slotAtivo;
+            }
             var conta = jobs.Account;
             var retomada = CostaSlots.Continuacao(conta);
             var checkpoint = retomada.Ponto;
@@ -70,7 +95,7 @@ namespace CostaLivre
                     missao = L("Last Delivery", "Último Frete");
 
                 Fill(new Rect(x, y + 102, width, 49), Carbon);
-                Text(new Rect(x + 9, y + 101, width - 18, 18), $"{local}  ·  {modo}", label, Paper);
+                Text(new Rect(x + 9, y + 101, width - 18, 18), $"Slot {slotAtivo + 1:00}  ·  {local}  ·  {modo}", label, Paper);
                 if (missao.Length > 0 && missao != modo)
                     Text(new Rect(x + 9, y + 117, width - 18, 18), missao, label, Paper);
                 Text(new Rect(x + 9, missao.Length > 0 && missao != modo ? y + 133 : y + 124, width - 18, 18),
@@ -82,14 +107,14 @@ namespace CostaLivre
             bool habilitado = GUI.enabled;
             GUI.enabled &= podeJogar && jobs.Ledger.Disponivel;
             if (MenuButton(new Rect(x, y + 155, width, 47), temRetomada ? L("Continue", "Continuar") : L("New campaign", "Nova campanha"), true))
-                (temRetomada ? continuarSlot : abrirCampanha)();
+                RetomarSlotExibido(jobs, slotAtivo, retomada.Modo);
             float metade = (width - 8) * .5f;
             if (MenuButton(new Rect(x, y + 210, metade, 43), L("Free roam", "Modo livre"), false))
-                abrirLivre();
+                abrirLivre?.Invoke();
             GUI.enabled = habilitado && podeJogar;
             if (futebol != null && MenuButton(new Rect(x, y + 258, metade, 42), L("Beach football", "Futebol de areia"), false))
                 futebol();
-            int slot = CostaSlots.Atual + 1;
+            int slot = slotAtivo + 1;
             if (MenuButton(new Rect(x + metade + 8, y + 258, metade, 42),
                     L($"Saves · Slot {slot}", $"Saves · Slot {slot}"), false))
                 AbrirSlots(jobs);

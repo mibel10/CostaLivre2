@@ -61,6 +61,36 @@ namespace CostaLivre
                 CostaMarcadorJogador.Pixel(lado / 2, lado / 2).r == CostaMarcadorJogador.Miolo.r,
                 "seta aponta para cima, com entalhe e preenchimento");
 
+            verificar(CostaMarcadorJogador.Quadro(0) == 0 &&
+                CostaMarcadorJogador.Quadro(90) == 16 &&
+                CostaMarcadorJogador.Quadro(180) == 32 &&
+                CostaMarcadorJogador.Quadro(-90) == 48 &&
+                CostaMarcadorJogador.Quadro(359f) == 0 &&
+                CostaMarcadorJogador.Quadro(float.NaN) == 0,
+                "atlas preserva os pontos cardeais e a volta de 360 graus");
+
+            System.Span<Vector2> slots = stackalloc Vector2[2];
+            int occupied = 0;
+            verificar(CostaMap.ReserveMiniIcon(new Vector2(16f, 50f), 13f, slots, ref occupied) &&
+                !CostaMap.ReserveMiniIcon(new Vector2(21f, 52f), 13f, slots, ref occupied) &&
+                CostaMap.ReserveMiniIcon(new Vector2(40f, 50f), 13f, slots, ref occupied) &&
+                !CostaMap.ReserveMiniIcon(new Vector2(90f, 50f), 13f, slots, ref occupied),
+                "mapa reserva espaço para alvos prioritários sem sobrepor ícones");
+            verificar(CostaHudTexto.NivelRelativo(.8f) == 0 && CostaHudTexto.NivelRelativo(4f) == 1 &&
+                CostaHudTexto.NivelRelativo(-4f) == -1, "marcador distingue objetivo acima e abaixo");
+            float step = CostaHudMeters.FiltrarVelocidade(10f, 20f, 1f / 60f, false);
+            float steady = 10f;
+            for (int i = 0; i < 20; i++)
+                steady = CostaHudMeters.FiltrarVelocidade(steady, 20f, 1f / 60f, false);
+            verificar(step > 10f && step < 13f && steady > 19f &&
+                CostaHudMeters.FiltrarVelocidade(.5f, .02f, 1f / 60f, false) == 0f &&
+                CostaHudMeters.FiltrarVelocidade(29f, 0f, 0f, true) == 0f,
+                "velocímetro responde, converge, zera parado e não herda a marcha de outro carro");
+            verificar(CostaHudTexto.ClassificarAviso("Não foi possível salvar") == CostaHudTexto.TipoAviso.Erro &&
+                CostaHudTexto.ClassificarAviso("Polícia despistada!") == CostaHudTexto.TipoAviso.Sucesso &&
+                CostaHudTexto.ClassificarAviso("Obras temporárias na via") == CostaHudTexto.TipoAviso.Info,
+                "avisos de erro, sucesso e informação têm símbolos distintos");
+
             var celular = new CostaHudLayout(CostaHudLayout.Plataforma.Android,
                 new Rect(64, 32, 1152, 608), 1280, 720, 1.3f, 0);
             Rect toque = CostaHudLayout.BotaoDeToque(celular.Safe.Area, celular.AreaDosControles, new Vector2(.99f, .01f), .34f, 720);

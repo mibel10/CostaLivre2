@@ -1833,6 +1833,7 @@ namespace CostaLivre
             menu.AdaptarExposicao(inMenu ? 0f : exposure * (1f - perspectiveExposure));
             float night = hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0;
             cityNight = night;
+            AtualizarReflexoDaLanterna(night, weather.Wet);
             Vector3 viewerPos = followCamera.transform.position;
             int lightBudget = menu.StreetLightBudget;
             if (Time.unscaledTime >= nextStreetLightUpdate || lightBudget != lastStreetLightBudget
@@ -1907,6 +1908,40 @@ namespace CostaLivre
                 tireTracks.Emit(car.Root.position - car.Root.forward * 1.2f, car.Root.forward, car.Speed, true);
             if (!session.Online)
                 harbor.Damage.BreakGlassAtBumper(car.Root.position, car.Root.eulerAngles.y, car.SignedSpeed, car.BodyLength);
+        }
+
+        private Light reflexoDaLanterna;
+
+        private void AtualizarReflexoDaLanterna(float noite, float molhado)
+        {
+            // One pooled shadowless projector for the local vehicle only. Very-low
+            // devices keep the existing emissive brake lamps without an extra light.
+            bool enabled = !inMenu && !vehicleMotion.Active && car != null && noite > .2f
+                && menu.StreetLightBudget >= (Application.isMobilePlatform ? 4 : 1) && !car.Wrecked;
+            if (!enabled)
+            {
+                if (reflexoDaLanterna != null && reflexoDaLanterna.enabled)
+                    reflexoDaLanterna.enabled = false;
+                return;
+            }
+            if (reflexoDaLanterna == null)
+            {
+                var source = new GameObject("Reflexo local das lanternas");
+                source.transform.SetParent(transform, false);
+                reflexoDaLanterna = source.AddComponent<Light>();
+                reflexoDaLanterna.type = LightType.Spot;
+                reflexoDaLanterna.color = new Color(1f, .135f, .085f);
+                reflexoDaLanterna.shadows = LightShadows.None;
+                reflexoDaLanterna.range = 3.8f;
+                reflexoDaLanterna.spotAngle = 87f;
+                reflexoDaLanterna.innerSpotAngle = 31f;
+            }
+            Vector3 origem = car.Root.TransformPoint(new Vector3(0f, car.IsBike ? .69f : .55f, -.49f * car.BodyLength));
+            Quaternion rumo = Quaternion.LookRotation(-car.Root.forward - Vector3.up * .75f);
+            reflexoDaLanterna.transform.SetPositionAndRotation(origem, rumo);
+            reflexoDaLanterna.intensity = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.20f, .95f, noite))
+                * Mathf.Lerp(1.25f, 2.05f, molhado) * (vehicleBraking ? 1.36f : 1f);
+            reflexoDaLanterna.enabled = true;
         }
 
         private void Update()

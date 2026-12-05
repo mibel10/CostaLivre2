@@ -15,6 +15,8 @@ namespace CostaLivre
         private readonly PlayableDirector director;
         private readonly CinemachineBrain brain;
         private readonly AudioSource voice;
+        private readonly CostaDialogueLevel dialogueLevels = new();
+        private int nextDialogueSample;
         private readonly float[] samples = new float[128];
         private CinemachineCamera[] cameras;
         private TimelineClip[] clips;
@@ -79,6 +81,10 @@ namespace CostaLivre
             elapsed = mouth = 0;
             skipElapsed = -1f;
             activeLine = -1;
+            nextDialogueSample = 0;
+            if (asset.lines != null)
+                foreach (CostaCinematic.Line line in asset.lines)
+                    dialogueLevels.Prepare(line.voice);
             subtitle = "";
             previousBrain = brain.enabled;
             previousBrainUpdate = brain.UpdateMethod;
@@ -161,6 +167,11 @@ namespace CostaLivre
 
         private void Sample(float time)
         {
+            // Only one clip may be scanned per rendered frame, while shots are setting up.
+            if (sequence.lines != null && nextDialogueSample < sequence.lines.Length &&
+                dialogueLevels.Measure(sequence.lines[nextDialogueSample].voice))
+                nextDialogueSample++;
+
             for (int i = 0; i < sequence.shots.Length; i++)
             {
                 if (i + 1 >= clips.Length || time < clips[i + 1].start || time > clips[i + 1].end)
@@ -204,6 +215,9 @@ namespace CostaLivre
                     if (entry.voice != null)
                     {
                         voice.clip = entry.voice;
+                        // AudioSource.volume stays at unity or below; gain matching uses a
+                        // little pre-attenuation so quieter clips can come up relatively.
+                        voice.volume = .61f * dialogueLevels.For(entry.voice);
                         voice.time = Mathf.Min(entry.voice.length, time - entry.start);
                         voice.Play();
                     }
@@ -215,6 +229,8 @@ namespace CostaLivre
                 float power = 0;
                 if (voice.isPlaying)
                 {
+                    voice.volume = Mathf.Lerp(voice.volume, .61f * dialogueLevels.For(entry.voice),
+                        1f - Mathf.Exp(-Time.unscaledDeltaTime * 15f));
                     voice.GetOutputData(samples, 0);
                     for (int i = 0; i < samples.Length; i++)
                         power += samples[i] * samples[i];

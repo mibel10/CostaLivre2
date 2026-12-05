@@ -959,7 +959,13 @@ namespace CostaLivre
             // Deterministic Brazilian storefront signs & street-art murals
             if (hash % 2 == 0)
             {
-                string label = StoreSigns[(hash / 5) % StoreSigns.Length];
+                string[] shopNames = district switch
+                {
+                    1 => LetreirosComerciaisAntutu,
+                    2 => LetreirosComerciaisMirante,
+                    _ => StoreSigns
+                };
+                string label = shopNames[(hash / 5) % shopNames.Length];
                 if (district == RegiaoCalado)
                 {
                     string nomeLocal = LetreirosComerciaisCalado[(hash / 5) % LetreirosComerciaisCalado.Length];
@@ -970,9 +976,15 @@ namespace CostaLivre
                 }
                 else
                 {
+                    float panelWidth = Mathf.Min(width - 1f, 5.4f);
+                    Color board = district == 2 ? new(.18f,.074f,.18f) :
+                        district == 1 ? new(.065f,.17f,.22f) : new(.16f,.192f,.185f);
                     art.BatchDecoration(new Vector3(center.x, 3.55f, frontZ - 0.10f),
-                        new Vector3(Mathf.Min(width - 1f, 5.4f), 0.56f, 0.12f), new Color(0.14f, 0.18f, 0.22f));
-                    art.Sign(label, new Vector3(center.x, 3.55f, frontZ - 0.17f), 0.115f, LinenSign);
+                        new Vector3(panelWidth, 0.56f, 0.12f), board);
+                    art.BatchDecoration(new Vector3(center.x, 3.31f, frontZ - .174f),
+                        new Vector3(panelWidth * .9f, .042f, .028f), trimColor);
+                    art.Sign(label, new Vector3(center.x, 3.56f, frontZ - 0.175f),
+                        Mathf.Min(.129f, panelWidth / Mathf.Max(12, label.Length) * .51f), LinenSign);
                 }
             }
             if (hash % 3 == 0)
@@ -987,6 +999,14 @@ namespace CostaLivre
             Windows(center, width, depth, height);
         }
 
+        private static readonly string[] LetreirosComerciaisAntutu =
+        {
+            "ATELIÊ CIRCUITO", "LIVRARIA PIXEL", "CAFÉ TERMINAL", "ÓTICA VETOR", "OFICINA RADAR", "ESTÚDIO LINHA"
+        };
+        private static readonly string[] LetreirosComerciaisMirante =
+        {
+            "VINIS DO MIRANTE", "CINE SOLAR", "GALERIA AZUL", "BRECHÓ DA LUA", "BAR SERENO", "PAPELARIA NEON"
+        };
         private static readonly string[] LetreirosComerciaisCalado =
         {
             "ARMAZÉM DA MARÉ", "CAFÉ DAS DOCAS", "PEIXARIA PONTA NORTE",

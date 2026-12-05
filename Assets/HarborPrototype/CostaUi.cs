@@ -285,25 +285,29 @@ namespace CostaLivre
             GUI.DrawTexture(new Rect(area.xMax - size, area.y, size, area.height), pixel);
         }
 
-        internal static bool Button(Rect area, string label, GUIStyle style, bool nativeOnly = false, int? focusId = null)
+        internal static bool Button(Rect area, string label, GUIStyle style, bool nativeOnly = false, int? focusId = null, bool animarEscala = true)
         {
             int identity = unchecked(label.GetHashCode() * 397 ^ (int)area.x * 31 ^ (int)area.y * 17 ^ (int)area.width * 13 ^ (int)area.height);
             int id = focusId ?? unchecked(label.GetHashCode() * 397 ^ (int)area.x * 31 ^
                 Mathf.RoundToInt(area.y - FocusOffsetY) * 17);
             bool focused = !nativeOnly && ControlFocused(area, id);
-            if (!buttonScales.TryGetValue(identity, out float scale))
-                scale = 1f;
             bool hovering = active && area.Contains(Position);
-            float targetScale = hovering && !Xbox ? (held ? 0.96f : 1.04f) : 1f;
-            scale = Mathf.Lerp(scale, targetScale, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 12f));
-            buttonScales[identity] = scale;
-            if (buttonScales.Count > 256) buttonScales.Clear();
             Rect drawArea = area;
-            if (Mathf.Abs(scale - 1f) > 0.001f)
+            // Menus principais têm uma hitbox fixa: o feedback visual não empurra outros controles.
+            if (animarEscala)
             {
-                Vector2 center = area.center;
-                drawArea = new Rect(center.x - area.width * scale * 0.5f, center.y - area.height * scale * 0.5f,
-                    area.width * scale, area.height * scale);
+                if (!buttonScales.TryGetValue(identity, out float scale))
+                    scale = 1f;
+                float targetScale = hovering && !Xbox ? (held ? 0.96f : 1.04f) : 1f;
+                scale = Mathf.Lerp(scale, targetScale, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 12f));
+                if (buttonScales.Count >= 256 && !buttonScales.ContainsKey(identity)) buttonScales.Clear();
+                buttonScales[identity] = scale;
+                if (Mathf.Abs(scale - 1f) > 0.001f)
+                {
+                    Vector2 center = area.center;
+                    drawArea = new Rect(center.x - area.width * scale * .5f, center.y - area.height * scale * .5f,
+                        area.width * scale, area.height * scale);
+                }
             }
             bool touch = CostaTouch.Available;
             bool pressed;
@@ -332,7 +336,7 @@ namespace CostaLivre
                 }
                 pressed = Pick(area);
             }
-            if (Event.current.type == EventType.Repaint && hovering)
+            if (animarEscala && Event.current.type == EventType.Repaint && hovering)
             {
                 Color oldGlow = GUI.color;
                 GUI.color = new Color(1f, 0.83f, 0.59f, 0.18f);
@@ -345,7 +349,7 @@ namespace CostaLivre
                 if (pressed)
                     Clicked?.Invoke();
             }
-            float time = (Time.unscaledTime - clickedAt) * 5.5f;
+            float time = (Time.unscaledTime - clickedAt) * 8f;
             if (Event.current.type == EventType.Repaint && identity == lastButton && time < 1)
             {
                 Color old = GUI.color;

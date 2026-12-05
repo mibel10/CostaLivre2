@@ -1386,7 +1386,9 @@ namespace CostaLivre
 
         private bool MenuButton(Rect bounds, string name, bool selected, bool centered = false, int? foco = null)
         {
-            bool hover = bounds.Contains(Event.current.mousePosition) || CostaUi.Hovering(bounds);
+            bool hover = GUI.enabled && (bounds.Contains(Event.current.mousePosition) || CostaUi.Hovering(bounds));
+            bool pressionado = hover && (CostaUi.PointerHeld ||
+                Event.current.type == EventType.Repaint && Mouse.current?.leftButton.isPressed == true);
             if (CostaTvSettings.ContrasteNaTv)
             {
                 Fill(bounds, selected ? Color.white : Color.black);
@@ -1397,11 +1399,11 @@ namespace CostaLivre
             {
                 GUI.DrawTexture(bounds, accentBar);
                 if (hover)
-                    Fill(bounds, new Color(1f, 1f, 1f, 0.10f));
+                    Fill(bounds, pressionado ? new Color(0f, 0f, 0f, .14f) : new Color(1f, 1f, 1f, .13f));
             }
             else
             {
-                Fill(bounds, hover ? Hover : Carbon);
+                Fill(bounds, hover ? (pressionado ? Rail : Hover) : Carbon);
                 Fill(new Rect(bounds.x, bounds.yMax - 1, bounds.width, 1), hover ? Turquoise : Line);
                 if (hover)
                     Fill(new Rect(bounds.x, bounds.y, 3, bounds.height), Turquoise);
@@ -1415,7 +1417,7 @@ namespace CostaLivre
             float required = style.CalcSize(MeasureContent).x;
             if (required > available)
                 style.fontSize = Mathf.Max(MenuXbox ? 13 : 11, Mathf.FloorToInt(fontSize * available / required));
-            bool pressed = CostaUi.Button(bounds, name, style, focusId: foco);
+            bool pressed = CostaUi.Button(bounds, name, style, focusId: foco, animarEscala: false);
             style.fontSize = fontSize;
             GUI.contentColor = before;
             return pressed;

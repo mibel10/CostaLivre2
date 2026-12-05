@@ -1322,7 +1322,9 @@ namespace CostaLivre
         private void AplicarAcabamento(Renderer renderer, Color color, Finish finish)
         {
             renderer.sharedMaterial = SolidMaterial(color, finish);
-            if (finish != Finish.Standard)
+            if (finish is Finish.Rubber or Finish.Tecido)
+                renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            else if (finish != Finish.Standard)
                 renderer.reflectionProbeUsage = ReflectionProbeUsage.BlendProbesAndSkybox;
             if (VidroTransparente(finish))
             {
@@ -1343,12 +1345,13 @@ namespace CostaLivre
                 material.color = color;
                 float smoothness = finish switch
                 {
-                    Finish.Glass => .92f, Finish.Paint => .85f, Finish.Metal => .58f,
-                    Finish.Rubber => .14f, Finish.Tecido => .19f,
+                    Finish.Glass => .92f, Finish.Paint => .78f, Finish.Metal => .65f,
+                    Finish.Rubber => .095f, Finish.Tecido => .16f,
                     Finish.VidroTransparente => .84f, Finish.VidroPredio => .91f, _ => .25f
                 };
                 material.SetFloat("_Smoothness", smoothness);
-                material.SetFloat("_Metallic", finish == Finish.Metal ? .76f : finish == Finish.Paint ? .30f : 0f);
+                // Paint is a dielectric coating; its smoother outer surface still reflects the sky.
+                material.SetFloat("_Metallic", finish == Finish.Metal ? .86f : finish == Finish.Paint ? .17f : 0f);
                 if (finish is Finish.Paint or Finish.Metal or Finish.Tecido or Finish.Rubber)
                 {
                     if (detailTemplate == null)

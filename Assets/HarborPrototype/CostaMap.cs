@@ -364,7 +364,8 @@ namespace CostaLivre
             Fill(new Rect(rect.x - 1, rect.y - 19, rect.width + 2, rect.height + 20), frame);
             Fill(new Rect(rect.x - 1, rect.y - 19, rect.width + 2, 2), wantedLevel > 0
                 ? Color.Lerp(AlarmColor, Color.white, pulse * 0.35f) : Accent);
-            Label(new Rect(rect.x + 5, rect.y - 18, rect.width - 10, 17), CostaCity.RegionName(player), markerText, Text);
+            int alarmesAgrupados = 0;
+            bool refugioAgrupado = false;
 
             GUI.BeginGroup(rect);
             Vector2 size = rect.size;
@@ -408,14 +409,18 @@ namespace CostaLivre
                 if (!Alarms[i])
                     continue;
                 Vector2 alarm = Constrain(projection.Point(CostaRobberies.Sites[i].Point), size, 11f);
-                if (ReserveMiniIcon(alarm, 13f, slots, ref occupied))
+                if (ReserveMiniAlert(ref alarm, size, slots, ref occupied))
                     DrawAlarm(alarm);
+                else
+                    alarmesAgrupados++;
             }
             if (RefugioDaBusca is Vector3 refugio)
             {
                 Vector2 mark = Constrain(projection.Point(refugio), size, 11f);
-                if (ReserveMiniIcon(mark, 13f, slots, ref occupied))
+                if (ReserveMiniAlert(ref mark, size, slots, ref occupied))
                     PinIcon(mark, Kind.Safehouse, 10);
+                else
+                    refugioAgrupado = true;
             }
             if (EventPoint is Vector3 eventPoint)
             {
@@ -464,6 +469,45 @@ namespace CostaLivre
             Label(new Rect(north.x - 6, north.y - 8, 14, 16), "N", markerText, Text);
             PlayerArrow(center, heading, escalaHud);
             GUI.EndGroup();
+
+            // Keep a warning visible even when crowded pins cannot fit on the map.
+            float cabecalhoDireita = rect.xMax - 5f;
+            if (alarmesAgrupados > 0)
+            {
+                cabecalhoDireita -= 28f;
+                DrawAlarm(new Vector2(cabecalhoDireita + 7f, rect.y - 10f));
+                Label(new Rect(cabecalhoDireita + 13f, rect.y - 18f, 15f, 17f),
+                    alarmesAgrupados.ToString(), markerText, AlarmColor);
+            }
+            if (refugioAgrupado)
+            {
+                cabecalhoDireita -= 17f;
+                PinIcon(new Vector2(cabecalhoDireita + 8f, rect.y - 10f), Kind.Safehouse, 12);
+            }
+            Label(new Rect(rect.x + 5f, rect.y - 18f, Mathf.Max(0f, cabecalhoDireita - rect.x - 6f), 17f),
+                CostaCity.RegionName(player), markerText, Text);
+        }
+
+        private static bool ReserveMiniAlert(ref Vector2 point, Vector2 size, System.Span<Vector2> slots, ref int occupied)
+        {
+            if (ReserveMiniIcon(point, 13f, slots, ref occupied))
+                return true;
+            // At the edge, try a nearby position without jumping to a different quadrant.
+            var center = size * .5f;
+            Vector2 radial = (point - center).normalized;
+            if (radial.sqrMagnitude < .01f)
+                radial = Vector2.up;
+            Vector2 tangent = new(-radial.y, radial.x);
+            for (int i = 0; i < 4; i++)
+            {
+                Vector2 offset = i switch { 0 => tangent, 1 => -tangent, 2 => -radial, _ => radial };
+                Vector2 candidate = Constrain(point + offset * 15f, size, 11f);
+                if (!ReserveMiniIcon(candidate, 13f, slots, ref occupied))
+                    continue;
+                point = candidate;
+                return true;
+            }
+            return false;
         }
 
         internal static bool ReserveMiniIcon(Vector2 point, float minimum, System.Span<Vector2> slots, ref int occupied)

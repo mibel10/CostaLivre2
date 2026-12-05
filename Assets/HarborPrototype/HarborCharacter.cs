@@ -510,7 +510,10 @@ namespace CostaLivre
             float alpha = 1 - Mathf.Exp(-Time.deltaTime * 24f);
             if (best < float.PositiveInfinity)
             {
-                Vector3 target = selected.point + selected.normal * sole;
+                // Height comes from the contact under the planted toe, while the
+                // sole stays clear along the normal of a legitimate walking slope.
+                Vector3 normal = selected.normal.normalized;
+                Vector3 target = selected.point + normal * sole;
                 float gap = Vector3.Dot(animated - target, Vector3.up);
                 // Only planted or penetrating feet are corrected. Preserve the swing of the other foot.
                 influence = gap < 0 ? 1 : 1 - Mathf.InverseLerp(0.025f, 0.17f, gap);
@@ -527,7 +530,14 @@ namespace CostaLivre
                     {
                         Vector3 separation = contactPosition[index] - target;
                         separation.y = 0;
-                        Vector3 apoio = Vector3.ClampMagnitude(separation, .21f);
+                        // Discard the previous lock across a steep curb/step instead of pulling
+                        // the foot through its vertical face. Follow the walking plane, not world Y.
+                        if (Mathf.Abs(contactPosition[index].y - target.y) > .17f || separation.sqrMagnitude > .27f * .27f)
+                        {
+                            contactPosition[index] = target;
+                            separation = Vector3.zero;
+                        }
+                        Vector3 apoio = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(separation, normal), .21f);
                         contactPosition[index] = target + apoio;
                         planarCorrection = apoio * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.055f, .14f, gap)));
                     }
@@ -535,7 +545,7 @@ namespace CostaLivre
                 float correction = Mathf.Clamp(target.y - animated.y, -0.18f, 0.27f);
                 footHeightCorrection[index] = footBlend[index] < 0.03f ? correction
                     : Mathf.Lerp(footHeightCorrection[index], correction, alpha);
-                footNormal[index] = Vector3.Slerp(footNormal[index], selected.normal, alpha);
+                footNormal[index] = Vector3.Slerp(footNormal[index], normal, alpha);
             }
             else
                 heldContact[index] = false;

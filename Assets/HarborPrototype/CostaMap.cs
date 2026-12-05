@@ -357,7 +357,7 @@ namespace CostaLivre
             if (Event.current.type != EventType.Repaint)
                 return;
             EnsureStyles();
-            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6.2f);
+            float pulse = CostaTvSettings.ReduzirClaroes ? 0f : 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6.2f);
             Color frame = wantedLevel > 0
                 ? Color.Lerp(Frame, new Color(0.72f, 0.16f, 0.14f, 1f), 0.38f + pulse * 0.42f)
                 : Frame;

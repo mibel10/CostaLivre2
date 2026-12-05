@@ -187,7 +187,7 @@ namespace CostaLivre
 
         internal void Explosion(Vector3 point)
         {
-            particles.Blast(point, Application.isMobilePlatform);
+            particles.Blast(point, Application.isMobilePlatform, CostaTvSettings.ReduzirClaroes);
             PlayAt(Cue.Blast, point, .68f);
             blastImpulse = Mathf.Max(blastImpulse, ExplosionCameraImpulse((spatialAudio.Listener - point).magnitude));
         }

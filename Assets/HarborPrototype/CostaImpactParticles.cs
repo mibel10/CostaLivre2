@@ -228,11 +228,12 @@ namespace CostaLivre
                 }
         }
 
-        internal void Blast(Vector3 position, bool mobile)
+        internal void Blast(Vector3 position, bool mobile, bool reduzirClaroes)
         {
             if (chips == null)
                 return;
-            Emit(sparks, mobile ? 20 : 40, position, Vector3.up, new Color(1, .54f, .20f, .90f), 9f, .105f, .72f, 2);
+            if (!reduzirClaroes)
+                Emit(sparks, mobile ? 20 : 40, position, Vector3.up, new Color(1, .54f, .20f, .90f), 9f, .105f, .72f, 2);
             Emit(dust, mobile ? 10 : 20, position, Vector3.up, new Color(.40f, .38f, .35f, .43f), 3.3f, 2.0f, 1.75f, 1);
         }
 

@@ -167,7 +167,7 @@ namespace CostaLivre
         private GUIStyle small;
         private GUIStyle markerText;
         private GUIStyle button;
-        private int miniDistance = -1;
+        private int miniDistance = -1, miniAltitude;
         private string miniDistanceText;
         private readonly GUIContent medidaDistancia = new();
 
@@ -449,10 +449,12 @@ namespace CostaLivre
                     DrawAltitude(destination, target.y - player.y, color);
                 }
                 int distance = Mathf.RoundToInt(Vector3.Distance(player, target));
-                if (distance != miniDistance)
+                int lvl = CostaHudTexto.NivelRelativo(target.y - player.y);
+                if (distance != miniDistance || miniAltitude != lvl)
                 {
                     miniDistance = distance;
-                    miniDistanceText = CostaHudTexto.Distancia(distance);
+                    miniAltitude = lvl;
+                    miniDistanceText = CostaHudTexto.DistanciaComNivel(distance, lvl);
                 }
                 medidaDistancia.text = miniDistanceText;
                 var caixa = CostaHudTexto.Medir(markerText, null, medidaDistancia, size.x - 10f, 15f, escalaHud, 0f, 0f);
@@ -544,9 +546,12 @@ namespace CostaLivre
 
         private void DrawAltitude(Vector2 p, float relative, Color color)
         {
-            if (Mathf.Abs(relative) < 1.35f)
+            int level = CostaHudTexto.NivelRelativo(relative);
+            if (level == 0)
                 return;
-            Label(new Rect(p.x + 4, p.y - 11, 15, 15), relative > 0 ? "↑" : "↓", markerText, color);
+            Rect badge = new(p.x + 4f, p.y - 12f, 12f, 12f);
+            Fill(badge, Frame);
+            Label(badge, CostaHudTexto.NivelIcone(level), markerText, color);
         }
 
         private void PanTouch(Rect bounds, float pixelsPerMeter)

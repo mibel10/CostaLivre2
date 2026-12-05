@@ -41,5 +41,12 @@ namespace CostaLivre
         }
 
         internal static string Distancia(int metros) => metros.ToString() + "\u00a0m";
+
+        internal static int NivelRelativo(float relative) => relative >= 2.25f ? 1 : relative <= -2.25f ? -1 : 0;
+
+        internal static string NivelIcone(int nivel) => nivel > 0 ? "↑" : nivel < 0 ? "↓" : "";
+
+        internal static string DistanciaComNivel(int metros, int nivel) =>
+            nivel == 0 ? Distancia(metros) : NivelIcone(nivel) + "  " + Distancia(metros);
     }
 }

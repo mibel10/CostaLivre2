@@ -47,6 +47,8 @@ namespace CostaLivre
         private int lastWantedLevel;
         private float wantedFlashAt;
         private GUIStyle missionButton;
+        private (int meters, int level, int offscreen) markerState = (-1, 0, 0);
+        private string markerText;
 
         internal HarborHud(CostaMap map, Scene scene)
         {
@@ -316,8 +318,15 @@ namespace CostaLivre
                 bool offscreen = viewport.z <= 0 || point.x < width * .09f || point.x > width * .91f;
                 float x = viewport.z <= 0 ? (side < 0 ? 174 : width - 174) : point.x;
                 float y = viewport.z <= 0 ? height * .46f : point.y;
-                string arrow = offscreen ? (side < 0 ? "‹ " : "› ") : "";
-                string distance = arrow + CostaHudTexto.Distancia(Mathf.CeilToInt(Vector3.Distance(player, target)));
+                var marker = (Mathf.CeilToInt(Vector3.Distance(player, target)),
+                    CostaHudTexto.NivelRelativo(target.y - player.y), offscreen ? (side < 0 ? -1 : 1) : 0);
+                if (markerState != marker)
+                {
+                    markerState = marker;
+                    markerText = (marker.Item3 < 0 ? "‹ " : marker.Item3 > 0 ? "› " : "") +
+                        CostaHudTexto.DistanciaComNivel(marker.Item1, marker.Item2);
+                }
+                string distance = markerText;
                 var caixa = MedirTexto(distance, width - 36f, 24f, safe.Scale, quebrar: false);
                 float size = caixa.Largura;
                 float esquerda = layout.Android ? width * .33f + size * .5f : layout.Xbox ? 198f : 174f;

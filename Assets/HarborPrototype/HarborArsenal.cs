@@ -431,10 +431,11 @@ namespace CostaLivre
             {
                 flash.position = muzzle;
                 resposta.AplicarClarao(flash, flashRenderer, flashColor);
-                flash.gameObject.SetActive(true);
+                bool claros = !CostaTvSettings.ReduzirClaroes;
+                flash.gameObject.SetActive(claros);
                 muzzleLight.color = resposta.Cor;
                 muzzleLight.intensity = Mathf.Min(2.2f, resposta.EscalaClarao.x * 16f);
-                muzzleLight.enabled = true;
+                muzzleLight.enabled = claros;
                 tracer.startWidth = resposta.LarguraRastro;
                 tracer.endWidth = resposta.LarguraRastro * .48f;
                 tracerMaterial.color = resposta.Cor;

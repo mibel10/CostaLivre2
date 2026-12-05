@@ -1844,7 +1844,7 @@ namespace CostaLivre
                 weather = weather.ComTemporalDaOrla(session.TemporalDaOrla, observador);
             worldWeather = weather;
             atmosphere.TickThunder(hour, weather, effects, haptics);
-            menu.SetWorldHour(hour, weather);
+            menu.SetWorldHour(hour, CostaTvSettings.ReduzirClaroes ? weather.SemClarao() : weather);
             atmosphere.Apply(hour, weather, followCamera, menu.GraphicsPreset, harbor, menu.MobileParticleTier,
                 observador, car, cars, traffic?.VehiclesForAudio, !inMenu || pauseMenu);
             harbor.SetWaterDaylight(hour ?? HarborDaylight.StartHour, weather.Rain, menu.GraphicsPreset);
@@ -4905,7 +4905,7 @@ namespace CostaLivre
             if (hurtPulse <= 0.01f || Event.current.type != EventType.Repaint)
                 return;
             Color old = GUI.color;
-            float alpha = hurtPulse * 0.34f;
+            float alpha = hurtPulse * (CostaTvSettings.ReduzirClaroes ? .12f : .34f);
             GUI.color = new Color(0.86f, 0.12f, 0.10f, alpha);
             float w = Screen.width;
             float h = Screen.height;

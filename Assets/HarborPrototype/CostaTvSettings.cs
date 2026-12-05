@@ -11,6 +11,14 @@ namespace CostaLivre
         private const string Margem = "CostaTvMargem";
         private const string Acoes = "CostaTvAcoes";
         private const string Contraste = "CostaTvContraste";
+        private const string ChaveClaroes = "CostaReduzirClaroes";
+        internal static bool ReduzirClaroes { get; private set; } = PlayerPrefs.GetInt(ChaveClaroes, 0) == 1;
+
+        internal static void AlternarClaroes()
+        {
+            ReduzirClaroes = !ReduzirClaroes;
+            Salvar(ChaveClaroes, ReduzirClaroes ? 1 : 0);
+        }
         private const string ChaveRetornoCamera = "CostaRetornoCameraVeiculo";
         internal const int MaximoRetornoCamera = 4;
         internal static int RetornoCameraIndice { get; private set; } =

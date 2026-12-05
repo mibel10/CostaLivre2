@@ -267,6 +267,7 @@ namespace CostaLivre
                 DrawCrosshair(aim.x, aim.y, arsenal.HitVisible, arsenal.KillVisible, arsenal.BlockVisible);
             }
 
+            notice = PresentNotice(notice);
             if (layout.Android)
             {
                 float yAviso = Mathf.Max(72f, fimObjetivo + 6f);
@@ -433,8 +434,29 @@ namespace CostaLivre
             MostrarTexto(layout.CentroAndroid - card.Largura * .5f, y, card, text, color);
         }
 
+        private string noticePresented = "";
+        private float noticeHoldUntil;
+        private int noticeFrame = -1;
         private string lastNoticeStyle;
         private CostaHudTexto.TipoAviso noticeKind;
+
+        private string PresentNotice(string incoming)
+        {
+            if (noticeFrame == Time.frameCount)
+                return noticePresented;
+            noticeFrame = Time.frameCount;
+            string proposed = incoming ?? "";
+            if (string.Equals(noticePresented, proposed, System.StringComparison.Ordinal))
+                return noticePresented;
+            float now = Time.unscaledTime;
+            bool errorInterrupt = CostaHudTexto.ClassificarAviso(proposed) == CostaHudTexto.TipoAviso.Erro &&
+                CostaHudTexto.ClassificarAviso(noticePresented) != CostaHudTexto.TipoAviso.Erro;
+            if (noticePresented.Length != 0 && now < noticeHoldUntil && !errorInterrupt)
+                return noticePresented;
+            noticePresented = proposed;
+            noticeHoldUntil = now + (proposed.Length == 0 ? 0f : .65f);
+            return noticePresented;
+        }
 
         private float DrawNotice(float middle, float y, float maxWidth, string notice, float scale)
         {

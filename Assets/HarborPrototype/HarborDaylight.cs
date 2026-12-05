@@ -41,6 +41,16 @@ namespace CostaLivre
         private readonly float originalNormalBias;
         private Material skybox;
         private bool worldActive;
+        private Color regionSky = Color.white, regionSun = Color.white;
+        private Color lastRegionSky = Color.white, lastRegionSun = Color.white;
+        private static readonly (Color Sky, Color Sun)[] RegionalPalettes =
+        {
+            (new Color(.88f, 1.04f, 1.01f), new Color(1.04f, .98f, .90f)), // Calado: cais verde e latão
+            (new Color(.91f, 1.01f, 1.09f), new Color(.97f, 1.01f, 1.08f)), // Antutu: vidro marinho
+            (new Color(1.11f, .91f, 1.06f), new Color(1.03f, .97f, 1.01f)), // Vice: rosa e violeta
+            (Color.white, Color.white),                                     // Rodovia: faixa neutra
+            (new Color(1.08f, 1.02f, .93f), new Color(1.07f, 1.01f, .90f)), // Santa Luz: areia e terracota
+        };
 
         internal HarborDaylight(Light sun)
         {
@@ -92,6 +102,20 @@ namespace CostaLivre
 
         internal static float SolarHeight(float hour) => Mathf.Sin((hour - 6f) * (Mathf.PI / 12f));
 
+        internal bool UpdateRegion(Vector3 viewer, float unscaledDelta, bool inWorld)
+        {
+            int region = inWorld ? CostaCity.RegionAt(viewer) : 3;
+            if ((uint)region >= RegionalPalettes.Length) region = 3;
+            var palette = RegionalPalettes[region];
+            float blend = 1f - Mathf.Exp(-.75f * Mathf.Clamp(unscaledDelta, 0f, .1f));
+            regionSky = Color.Lerp(regionSky, palette.Sky, blend);
+            regionSun = Color.Lerp(regionSun, palette.Sun, blend);
+            return ColorDelta(regionSky, lastRegionSky) >= .003f || ColorDelta(regionSun, lastRegionSun) >= .003f;
+        }
+
+        private static float ColorDelta(Color a, Color b) =>
+            Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Max(Mathf.Abs(a.g - b.g), Mathf.Abs(a.b - b.b)));
+
         internal void Apply(float? hour, HarborWeather.Conditions weather, bool volumetric)
         {
             if (!hour.HasValue)
@@ -103,6 +127,8 @@ namespace CostaLivre
             if (!worldActive)
                 BeginWorld();
 
+            lastRegionSky = regionSky;
+            lastRegionSun = regionSun;
             float time = hour.Value;
             Shader.SetGlobalFloat(JanelaNoite, CityNight(time));
             float angle = (time - 6f) * (Mathf.PI / 12f);
@@ -119,6 +145,7 @@ namespace CostaLivre
                     : new Color(0.45f, 0.64f, 1f);
                 sun.color = Color.Lerp(Color.Lerp(sun.color, new Color(0.80f, 0.87f, 0.94f),
                     weather.Clouds * 0.55f), new Color(0.82f, 0.90f, 1f), weather.Flash);
+                sun.color *= Color.Lerp(regionSun, Color.white, weather.Flash);
                 float nightFactor = 1f - skyLight;
                 bool needsExposureLift = !volumetric;
                 float mobileLift = needsExposureLift ? Mathf.Lerp(1f, 1.65f, nightFactor) : 1f;
@@ -136,12 +163,13 @@ namespace CostaLivre
             Color warmHorizon = Color.Lerp(horizon, new Color(0.68f, 0.44f, 0.34f), sunset * (1 - weather.Clouds));
             Color ground = new Color(0.24f, 0.20f, 0.15f);
             RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.18f, 0.24f, 0.38f) * nightBoost,
-                Color.Lerp(blueSky, new Color(0.74f, 0.44f, 0.48f), sunset * (1 - weather.Clouds)), skyLight);
-            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.13f, 0.17f, 0.26f) * nightBoost, warmHorizon, skyLight);
+                Color.Lerp(blueSky, new Color(0.74f, 0.44f, 0.48f), sunset * (1 - weather.Clouds)), skyLight) * regionSky;
+            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.13f, 0.17f, 0.26f) * nightBoost, warmHorizon, skyLight) * Color.Lerp(Color.white, regionSky, .65f);
             RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.075f, 0.095f, 0.145f) * nightBoost, ground, skyLight);
             Color haze = Color.Lerp(new Color(0.55f, 0.77f, 0.86f), new Color(0.43f, 0.54f, 0.62f), weather.Clouds);
             haze = Color.Lerp(new Color(0.11f, 0.16f, 0.27f),
                 Color.Lerp(haze, new Color(0.92f, 0.56f, 0.42f), sunset * (1 - weather.Clouds) * 0.82f), skyLight);
+            haze *= Color.Lerp(Color.white, regionSky, .55f);
             RenderSettings.fogColor = haze;
             RenderSettings.fogDensity = 0.0021f + weather.Mist * 0.0048f + weather.Rain * 0.0028f;
             // An elevated skyline holds colour a little longer after the shore has gone into shade.
@@ -162,11 +190,11 @@ namespace CostaLivre
                 Color tropicalZenith = Color.Lerp(new Color(0.15f, 0.46f, 0.84f), new Color(0.36f, 0.46f, 0.58f), weather.Clouds);
                 Color sunsetZenith = new Color(0.54f, 0.34f, 0.58f);
                 SetColor(SkyTint, Color.Lerp(new Color(0.08f, 0.14f, 0.30f),
-                    Color.Lerp(tropicalZenith, sunsetZenith, sunset * (1 - weather.Clouds)), skyLight));
+                    Color.Lerp(tropicalZenith, sunsetZenith, sunset * (1 - weather.Clouds)), skyLight) * regionSky);
                 Color tropicalHorizon = Color.Lerp(new Color(0.68f, 0.86f, 0.92f), new Color(0.48f, 0.56f, 0.64f), weather.Clouds);
                 Color sunsetHorizon = new Color(0.98f, 0.58f, 0.38f);
                 SetColor(SkyGround, Color.Lerp(new Color(0.08f, 0.12f, 0.22f),
-                    Color.Lerp(tropicalHorizon, sunsetHorizon, sunset * (1 - weather.Clouds)), skyLight));
+                    Color.Lerp(tropicalHorizon, sunsetHorizon, sunset * (1 - weather.Clouds)), skyLight) * Color.Lerp(Color.white, regionSky, .7f));
                 SetColor(SunRadiance, sun != null ? sun.color * sun.intensity : Color.black);
                 if (skybox.HasProperty(SunDirection))
                     skybox.SetVector(SunDirection, (Vector4)sunDirection);

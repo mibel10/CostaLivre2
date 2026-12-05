@@ -169,14 +169,8 @@ namespace CostaLivre
 
         internal IEnumerable<float> Build()
         {
-            double deadline = Time.realtimeSinceStartupAsDouble + .004;
-            bool Pausar()
-            {
-                if (Time.realtimeSinceStartupAsDouble < deadline) return false;
-                // The next frame begins a new budget even after a long async pause.
-                deadline = Time.realtimeSinceStartupAsDouble + .004;
-                return true;
-            }
+            var fatia = new CostaWorldBuildSlice(Application.isMobilePlatform ||
+                CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox);
 
             Ground(-88.5f, -25, 127, 94);
             Ground(0, -43, 50, 42);
@@ -192,7 +186,7 @@ namespace CostaLivre
 
             foreach (float x in Avenues)
             {
-                if (Pausar()) yield return .07f;
+                if (fatia.Exhausted) { yield return .07f; fatia.BeginFrame(); }
                 for (int z = 29; z < 165; z += 6)
                     if (!NearRoad(z, CrossStreets))
                         Mark(new(x, 0.018f, z), new(0.11f, 0.03f, 2.5f));
@@ -206,7 +200,7 @@ namespace CostaLivre
                 {
                     for (int block = 0; block < 3; block++)
                     {
-                        if (Pausar()) yield return .07f;
+                        if (fatia.Exhausted) { yield return .07f; fatia.BeginFrame(); }
                         float bz = 52.5f + block * 47f;
                         for (int side = -1; side <= 1; side += 2)
                         {
@@ -223,7 +217,7 @@ namespace CostaLivre
 
             foreach (float z in CrossStreets)
             {
-                if (Pausar()) yield return .12f;
+                if (fatia.Exhausted) { yield return .12f; fatia.BeginFrame(); }
                 for (int x = -147; x < 76; x += 6)
                     if (!NearRoad(x, Avenues))
                         Mark(new(x, 0.018f, z), new(2.5f, 0.03f, 0.11f));
@@ -231,7 +225,7 @@ namespace CostaLivre
                 float[] segEnds = { -128f, -84f, -35f, 13f, 71f };
                 for (int s = 0; s < segStarts.Length; s++)
                 {
-                    if (Pausar()) yield return .12f;
+                    if (fatia.Exhausted) { yield return .12f; fatia.BeginFrame(); }
                     float len = segEnds[s] - segStarts[s];
                     float cx = (segStarts[s] + segEnds[s]) * 0.5f;
                     for (int side = -1; side <= 1; side += 2)
@@ -250,18 +244,19 @@ namespace CostaLivre
             SinalizarSantaLuz();
 
             yield return 0.15f;
+            fatia.BeginFrame();
 
             Venue("GRAND HOTEL ATLÂNTICO", Hotel, 25, 16, 23, new Color(0.94f, 0.89f, 0.79f), new Color(0.86f, 0.44f, 0.38f));
             art.NeonTrim(Hotel + new Vector3(0, 22.7f, -2.05f), new Vector3(24.4f, 0.26f, 0.16f), NeonCyan);
             art.NeonTrim(Hotel + new Vector3(0, 3.98f, -2.28f), new Vector3(11.0f, 0.10f, 0.10f), NeonPink);
-            if (Pausar()) yield return .18f;
+            if (fatia.Exhausted) { yield return .18f; fatia.BeginFrame(); }
             Venue("JOALHERIA ÁUREA", Jeweler, 18, 14, 6, new Color(0.91f, 0.81f, 0.62f), new Color(0.18f, 0.56f, 0.54f));
             Venue("MUSEU DE SANTA LUZ", Museum, 27, 17, 7, new Color(0.92f, 0.86f, 0.76f), new Color(0.24f, 0.50f, 0.68f));
-            if (Pausar()) yield return .23f;
+            if (fatia.Exhausted) { yield return .23f; fatia.BeginFrame(); }
             Venue("POLÍCIA • SANTA LUZ", Station, 23, 16, 8, new Color(0.86f, 0.90f, 0.92f),
                 new Color(0.18f, 0.38f, 0.60f));
 
-            if (Pausar()) yield return .28f;
+            if (fatia.Exhausted) { yield return .28f; fatia.BeginFrame(); }
             Venue("ARMARIA SANTA LUZ", GunShop, 12, 11, 6.8f, new Color(0.88f, 0.72f, 0.48f), new Color(0.74f, 0.34f, 0.28f));
             Venue("SANTA LUZ INFORMÁTICA", Electronics, 19, 16, 10.5f, new Color(0.76f, 0.86f, 0.88f),
                 new Color(0.14f, 0.58f, 0.64f));
@@ -294,10 +289,11 @@ namespace CostaLivre
             }
 
             yield return 0.35f;
+            fatia.BeginFrame();
 
             for (int i = 0; i < Estate.Length; i++)
             {
-                if (Pausar()) yield return .39f;
+                if (fatia.Exhausted) { yield return .39f; fatia.BeginFrame(); }
                 string address = $"VILA {i + 1:00}";
                 Color villaColor = i == 0 ? new Color(0.90f, 0.66f, 0.55f) : i == 1 ? new Color(0.92f, 0.83f, 0.56f) : new Color(0.64f, 0.83f, 0.78f);
                 Venue(address, Estate[i], 16, 11, 4.3f, villaColor, Terracotta, Floor.Wood);
@@ -319,7 +315,7 @@ namespace CostaLivre
 
             for (int i = 0; i < Vendors.Length; i++)
             {
-                if (Pausar()) yield return .43f;
+                if (fatia.Exhausted) { yield return .43f; fatia.BeginFrame(); }
                 Vector3 point = Vendors[i];
                 art.Box("Loot exchange counter", point + new Vector3(0, 0.48f, 0.9f),
                     new Vector3(2.12f, 0.96f, 0.75f), Glass, true);
@@ -329,6 +325,7 @@ namespace CostaLivre
             }
 
             yield return 0.46f;
+            fatia.BeginFrame();
 
             BuildPark();
             DressBoulevard();
@@ -339,7 +336,7 @@ namespace CostaLivre
                 float height = 8f + i % 4 * 4.5f;
                 if (i == 4 || i == 6)
                     continue;
-                if (Pausar()) yield return .52f;
+                if (fatia.Exhausted) { yield return .52f; fatia.BeginFrame(); }
                 Block(new Vector3(x, 0, 158), 9, 9, height);
             }
             Venue("HOSPITAL COSTEIRO", CostaInteriorPlan.Hospital.Entry, 23, 17, 10, Stone,
@@ -360,6 +357,7 @@ namespace CostaLivre
                 Palm(new Vector3(17f, 0, 26f + i * 11f), litoral: true);
             Fountain(new Vector3(-56, 0, 39));
             yield return 0.58f;
+            fatia.BeginFrame();
 
             BuildHighway();
             for (int i = 0; i < Districts.Length; i++)

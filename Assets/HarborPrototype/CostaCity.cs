@@ -1138,8 +1138,7 @@ namespace CostaLivre
             GameObject pole = art.Part(lampRoot, PrimitiveType.Cylinder, "Street lamp", Vector3.up * 2.35f,
                 new Vector3(0.13f, 2.35f, 0.13f), Glass, true);
             bool alongX = arm.x != 0;
-            art.Part(lampRoot, PrimitiveType.Cube, "Lamp arm", Vector3.up * 4.66f + arm * 0.55f,
-                alongX ? new Vector3(1.1f, 0.16f, 0.39f) : new Vector3(0.39f, 0.16f, 1.1f), Glass);
+            art.CarenagemDoPoste(lampRoot, arm, Color.Lerp(Glass, new Color(.28f, .36f, .38f), .65f));
             art.StreetLampDiffuser(point + Vector3.up * 4.574f + arm * 0.67f,
                 alongX ? new Vector3(0.68f, 0.034f, 0.26f) : new Vector3(0.26f, 0.034f, 0.68f));
             CostaKnockdownProp.Attach(lampRoot.gameObject, pole.GetComponent<Collider>());

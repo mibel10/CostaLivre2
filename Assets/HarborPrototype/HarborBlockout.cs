@@ -36,7 +36,7 @@ namespace CostaLivre
         private readonly HashSet<GameObject> decoration = new();
         private readonly List<(Vector3 Position, Vector3 Size, Material Material, ReflectionProbeUsage Reflections, bool Fine)> cubeDetails = new();
         private Mesh cubeMesh;
-        private Mesh bancoRegua, toldoPerfil, fonteBacia, fonteFriso, fontePedestal, fonteCoroa;
+        private Mesh bancoRegua, toldoPerfil, fonteBacia, fonteFriso, fontePedestal, fonteCoroa, luminariaLitoranea;
         private bool collectingCity;
         private readonly List<NavMeshBuildSource> walkableGeometry = new();
         private HarborCharacter.Art characterArt;
@@ -1046,6 +1046,26 @@ namespace CostaLivre
             tex.SetPixels32(pixels);
             tex.Apply(true, true);
             return tex;
+        }
+
+        internal void CarenagemDoPoste(Transform parent, Vector3 direction, Color color)
+        {
+            if (luminariaLitoranea == null)
+            {
+                luminariaLitoranea = CostaMesh.Loft("Luminária da orla • carenagem",
+                    new(-.044f, .071f, -.092f, .058f), new(.17f, .09f, -.078f, .09f),
+                    new(.33f, .156f, -.08f, .095f), new(.52f, .196f, -.078f, .10f),
+                    new(.94f, .185f, -.077f, .065f), new(1.115f, .123f, -.062f, .028f));
+                models.Add(luminariaLitoranea);
+            }
+            var shell = new GameObject("Luminária • liga pintada");
+            shell.transform.SetParent(parent, false);
+            shell.transform.SetLocalPositionAndRotation(Vector3.up * 4.66f,
+                Quaternion.LookRotation(direction, Vector3.up));
+            shell.AddComponent<MeshFilter>().sharedMesh = luminariaLitoranea;
+            var renderer = shell.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = SolidMaterial(color, Finish.Paint);
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
         }
 
         internal void StreetLampDiffuser(Vector3 position, Vector3 size)

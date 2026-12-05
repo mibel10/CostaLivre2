@@ -62,6 +62,11 @@ namespace CostaLivre
         private float? worldHour;
         private HarborWeather.Conditions weather;
         private RenderPipelineAsset originalPipeline;
+        private int originalMipLimit;
+        private float originalLodBias;
+        private bool originalAtmosphereEnabled;
+        private VolumeFeatureMode featureMode;
+        private enum VolumeFeatureMode { Off, Desktop }
         private UniversalRenderPipelineAsset pipeline;
         private double? saveAt;
         private bool canMeasureGpu;
@@ -98,7 +103,7 @@ namespace CostaLivre
         internal int ResolutionPercent { get; private set; }
         internal int Distance { get; private set; }
         internal int MotionBlurPercent { get; private set; }
-        internal bool MotionBlurSupported => !Extreme && Preset > 0 && cameraData.renderPostProcessing && volume != null &&
+        internal bool MotionBlurSupported => !Extreme && cameraData.renderPostProcessing && volume != null &&
             (cameraData.volumeLayerMask.value & (1 << volume.gameObject.layer)) != 0;
         internal bool StpEnabled { get; private set; }
         internal bool StpSupported => pipeline != null && STP.IsSupported() &&
@@ -111,7 +116,10 @@ namespace CostaLivre
         internal bool AdaptiveSupported => pipeline != null;
         internal bool IsCustom => ShadowQuality != Preset || TextureQuality != Textures[Preset] ||
             ResolutionPercent != Scales[Preset] || Distance != Distances[Preset] || StpEnabled;
-        internal int StreetLightBudget => Mathf.Max(0,StreetLights[Preset]-(WorldLocked ? 0 : budget.GpuTier));
+        internal int VisualTier => Extreme ? 0 :
+            Distance >= Distances[4] ? 4 : Distance >= Distances[3] ? 3 :
+            Distance >= Distances[2] ? 2 : Distance >= Distances[1] ? 1 : 0;
+        internal int StreetLightBudget => Mathf.Max(0, StreetLights[VisualTier] - (WorldLocked ? 0 : budget.GpuTier));
         internal int ActualPercent => renderPercent;
 
         internal HarborGraphics(Camera camera, Light sun, Volume volume)
@@ -183,9 +191,6 @@ namespace CostaLivre
                 return;
             Extreme=false;
             budget.Reset();
-            bool switchAsset = Preset != preset;
-            if (switchAsset)
-                RestorePipeline();
             Preset = preset;
             ShadowQuality = preset;
             TextureQuality = Textures[preset];
@@ -198,10 +203,7 @@ namespace CostaLivre
                 AdaptiveResolution = !consoleQuality.Value;
                 ScaleLocked = WorldLocked = false;
             }
-            if (switchAsset)
-                SetupPipeline();
-            else
-                ApplySettings();
+            ApplySettings();
             QueueSave();
         }
 
@@ -348,7 +350,7 @@ namespace CostaLivre
         {
             ApplyUpscaling();
             camera.farClipPlane=WorldLocked ? Distance : Mathf.Max(MinDistance,Distance-(budget.CpuTier+budget.GpuTier/3)*18);
-            if (Application.isMobilePlatform && QualitySettings.GetQualityLevel() == Preset)
+            if (Application.isMobilePlatform)
             {
                 float lodScale = AdaptiveResolution && !WorldLocked
                     ? Mathf.Max(.65f, 1f - (budget.CpuTier + budget.GpuTier) * .05f)
@@ -390,7 +392,7 @@ namespace CostaLivre
                 return;
             worldHour = hour;
             weather = conditions;
-            daylight.Apply(hour, Preset, weather);
+            daylight.Apply(hour, weather, HarborAtmosphereFeature.Enabled && cameraData.renderPostProcessing);
             ApplyWeatherVolume(hour);
         }
 
@@ -398,7 +400,7 @@ namespace CostaLivre
         {
             if (volume == null)
                 return;
-            bool enabled = hour.HasValue && !Extreme && Preset > 0;
+            bool enabled = hour.HasValue && !Extreme;
             if (!enabled)
             {
                 if (weatherVolume != null)
@@ -419,9 +421,9 @@ namespace CostaLivre
                 weatherVignette = weatherProfile.Add<Vignette>();
             }
             float night = HarborDaylight.CityNight(hour.Value);
-            float strength = (Preset + 1f) / (MaxPreset + 1f);
+            const float strength = .65f;
             weatherVolume.weight = 1f;
-            weatherBloom.intensity.Override(Preset >= (Application.isMobilePlatform ? 3 : 2) ? .23f * strength : 0f);
+            weatherBloom.intensity.Override(Application.isMobilePlatform ? 0f : .23f * strength);
             weatherColor.contrast.Override(Mathf.Lerp(6f, 13f, night) * strength);
             weatherColor.saturation.Override(Mathf.Lerp(9f, -8f, night) * strength);
             weatherColor.colorFilter.Override(Color.Lerp(Color.white, new Color(.85f, .92f, 1f), night * strength));
@@ -432,14 +434,14 @@ namespace CostaLivre
         {
             if (weatherColor == null)
                 return;
-            float target = Extreme || Preset < 1 ? 0f : exposure;
+            float target = Extreme ? 0f : exposure;
             float value = Mathf.MoveTowards(weatherColor.postExposure.value, target, Time.unscaledDeltaTime * .33f);
             weatherColor.postExposure.Override(value);
         }
 
         internal void UpdateFocus(bool closeShot, Vector3 subject, float? aperture = null)
         {
-            bool enabled = closeShot && (Preset >= 3 || aperture.HasValue) && !Application.isMobilePlatform &&
+            bool enabled = closeShot && !Extreme && !Application.isMobilePlatform &&
                 cameraData.renderPostProcessing && volume != null &&
                 (cameraData.volumeLayerMask.value & (1 << volume.gameObject.layer)) != 0;
             if (focusVolume == null)
@@ -499,7 +501,7 @@ namespace CostaLivre
                 return;
             }
 
-            bool leve = Application.isMobilePlatform || Preset <= ConsolePerformancePreset;
+            bool leve = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             motionBlur.quality.value = leve ? MotionBlurQuality.Low : MotionBlurQuality.Medium;
             motionBlur.clamp.value = leve ? .024f : .04f;
             motionBlur.intensity.value = MotionBlurPercent * (leve ? .0022f : .0042f);
@@ -539,34 +541,35 @@ namespace CostaLivre
 
         private void SetupPipeline()
         {
-            if (QualitySettings.GetQualityLevel() != Preset)
-                QualitySettings.SetQualityLevel(Preset, true);
-            presetLodBias = QualitySettings.lodBias;
+            // SetQualityLevel swapped the renderer/Volume as well as changing visible controls.
+            // Keep one tested renderer family per platform for an entire play session.
+            originalMipLimit = QualitySettings.globalTextureMipmapLimit;
+            originalLodBias = QualitySettings.lodBias;
+            originalAtmosphereEnabled = HarborAtmosphereFeature.Enabled;
             originalPipeline = QualitySettings.renderPipeline;
-            if ((originalPipeline ?? GraphicsSettings.defaultRenderPipeline) is UniversalRenderPipelineAsset authored)
+            bool mobileRenderer = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+#if UNITY_WSA
+            mobileRenderer = true;
+#endif
+            int baseLevel = Mathf.Clamp(mobileRenderer ? 1 : 2, 0, QualitySettings.names.Length - 1);
+            presetLodBias = QualitySettings.lodBias;
+            RenderPipelineAsset stableAsset = QualitySettings.GetRenderPipelineAssetAt(baseLevel)
+                ?? originalPipeline ?? GraphicsSettings.defaultRenderPipeline;
+            if (stableAsset is UniversalRenderPipelineAsset authored)
             {
                 pipeline = Object.Instantiate(authored);
                 pipeline.name = authored.name + " (runtime)";
                 pipeline.hideFlags = HideFlags.DontSave;
+                // Always safe for GPU/API combinations where the high tier previously
+                // enabled indirect rendering. An explicit future opt-in can benchmark it.
+                pipeline.gpuResidentDrawerMode = GPUResidentDrawerMode.Disabled;
+                pipeline.gpuResidentDrawerEnableOcclusionCullingInCameras = false;
 #if UNITY_WSA
-                if (pipeline.gpuResidentDrawerMode != GPUResidentDrawerMode.Disabled
-                    || pipeline.gpuResidentDrawerEnableOcclusionCullingInCameras)
-                {
-                    pipeline.gpuResidentDrawerMode = GPUResidentDrawerMode.Disabled;
-                    pipeline.gpuResidentDrawerEnableOcclusionCullingInCameras = false;
-                }
                 pipeline.useSRPBatcher = false;
-#else
-                if (pipeline.gpuResidentDrawerMode != GPUResidentDrawerMode.Disabled
-                    && (Application.isMobilePlatform || !SystemInfo.supportsComputeShaders
-                        || !IGPUResidentRenderPipeline.IsGPUResidentDrawerSupportedByProjectConfiguration()
-                        || !pipeline.IsGPUResidentDrawerSupportedBySRP(out _, out _)))
-                {
-                    pipeline.gpuResidentDrawerMode = GPUResidentDrawerMode.Disabled;
-                    pipeline.gpuResidentDrawerEnableOcclusionCullingInCameras = false;
-                }
 #endif
             }
+            featureMode = !mobileRenderer && HarborAtmosphereFeature.Supported
+                ? VolumeFeatureMode.Desktop : VolumeFeatureMode.Off;
             ApplySettings();
             if (pipeline != null)
                 QualitySettings.renderPipeline = pipeline;
@@ -575,11 +578,12 @@ namespace CostaLivre
 
         private void RestorePipeline()
         {
-            if (Application.isMobilePlatform && QualitySettings.GetQualityLevel() == Preset)
-                QualitySettings.lodBias = presetLodBias;
+            QualitySettings.lodBias = originalLodBias;
+            QualitySettings.globalTextureMipmapLimit = originalMipLimit;
+            HarborAtmosphereFeature.Enabled = originalAtmosphereEnabled;
             if (pipeline == null)
                 return;
-            if (QualitySettings.GetQualityLevel() == Preset && QualitySettings.renderPipeline == pipeline)
+            if (QualitySettings.renderPipeline == pipeline)
                 QualitySettings.renderPipeline = originalPipeline;
             Object.Destroy(pipeline);
             pipeline = null;
@@ -589,15 +593,13 @@ namespace CostaLivre
         {
             ApplyTextures();
             ApplyDynamic();
-            bool ultra = Preset == MaxPreset;
             if (volume != null)
-                volume.sharedProfile = ultra && pipeline?.volumeProfile != null ? pipeline.volumeProfile : originalVolume;
-            daylight.Apply(worldHour, Preset, weather);
+                volume.sharedProfile = originalVolume;
+            HarborAtmosphereFeature.Enabled = featureMode == VolumeFeatureMode.Desktop && !Extreme;
+            daylight.Apply(worldHour, weather, HarborAtmosphereFeature.Enabled && cameraData.renderPostProcessing);
             ApplyWeatherVolume(worldHour);
-            HarborAtmosphereFeature.Enabled = Preset >= 3 && !Extreme && !Application.isMobilePlatform;
-            cameraData.antialiasing = Preset >= 3 ? AntialiasingMode.SubpixelMorphologicalAntiAliasing :
-                Preset >= 1 ? AntialiasingMode.FastApproximateAntialiasing : AntialiasingMode.None;
-            cameraData.antialiasingQuality = Preset >= 4 ? AntialiasingQuality.Medium : AntialiasingQuality.Low;
+            cameraData.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+            cameraData.antialiasingQuality = AntialiasingQuality.Low;
         }
 
         private void ApplyShadows()
@@ -620,7 +622,7 @@ namespace CostaLivre
         {
             renderPercent = percent;
             bool useStp = StpEnabled && StpSupported;
-            camera.allowMSAA = !useStp && Preset < 2 && originalMsaa;
+            camera.allowMSAA = !useStp && originalMsaa;
             if (pipeline == null)
                 return;
             pipeline.renderScale = ActualPercent / 100f;

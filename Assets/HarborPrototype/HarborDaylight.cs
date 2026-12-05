@@ -41,12 +41,10 @@ namespace CostaLivre
         private readonly float originalNormalBias;
         private Material skybox;
         private bool worldActive;
-        private readonly bool supportsAtmosphere;
 
         internal HarborDaylight(Light sun)
         {
             this.sun = sun;
-            supportsAtmosphere = HarborAtmosphereFeature.Supported;
             if (sun != null)
             {
                 originalRotation = sun.transform.rotation;
@@ -94,14 +92,11 @@ namespace CostaLivre
 
         internal static float SolarHeight(float hour) => Mathf.Sin((hour - 6f) * (Mathf.PI / 12f));
 
-        internal void Apply(float? hour, int preset, HarborWeather.Conditions weather)
+        internal void Apply(float? hour, HarborWeather.Conditions weather, bool volumetric)
         {
-            bool ultra = preset >= HarborGraphics.MaxPreset;
             if (!hour.HasValue)
             {
                 Restore();
-                if (ultra)
-                    ApplyUltraMenu();
                 return;
             }
 
@@ -125,7 +120,7 @@ namespace CostaLivre
                 sun.color = Color.Lerp(Color.Lerp(sun.color, new Color(0.80f, 0.87f, 0.94f),
                     weather.Clouds * 0.55f), new Color(0.82f, 0.90f, 1f), weather.Flash);
                 float nightFactor = 1f - skyLight;
-                bool needsExposureLift = Application.isMobilePlatform || !supportsAtmosphere || preset < 3;
+                bool needsExposureLift = !volumetric;
                 float mobileLift = needsExposureLift ? Mathf.Lerp(1f, 1.65f, nightFactor) : 1f;
                 float direct = 1.62f * SmoothRange(0f, 0.50f, height) + 0.26f * moonlight * mobileLift;
                 sun.intensity = direct * Mathf.Lerp(1, 0.58f, weather.Clouds) + 3.0f * weather.Flash;
@@ -134,7 +129,7 @@ namespace CostaLivre
                     sun.shadows = shadows;
             }
 
-            float nightBoost = (Application.isMobilePlatform || !supportsAtmosphere || preset < 3)
+            float nightBoost = (!volumetric)
                 ? Mathf.Lerp(1f, 1.65f, 1f - skyLight) : 1f;
             Color blueSky = Color.Lerp(new Color(0.40f, 0.66f, 0.88f), new Color(0.36f, 0.48f, 0.58f), weather.Clouds);
             Color horizon = Color.Lerp(new Color(0.46f, 0.54f, 0.56f), new Color(0.30f, 0.36f, 0.40f), weather.Clouds);
@@ -149,7 +144,6 @@ namespace CostaLivre
                 Color.Lerp(haze, new Color(0.92f, 0.56f, 0.42f), sunset * (1 - weather.Clouds) * 0.82f), skyLight);
             RenderSettings.fogColor = haze;
             RenderSettings.fogDensity = 0.0021f + weather.Mist * 0.0048f + weather.Rain * 0.0028f;
-            bool volumetric = supportsAtmosphere && preset >= 3;
             // An elevated skyline holds colour a little longer after the shore has gone into shade.
             float ocaso = SmoothRange(16.65f, 17.72f, time) * (1f - SmoothRange(18.30f, 18.90f, time));
             float alturaDoCorte = Mathf.Lerp(3f, 25f, SmoothRange(17.32f, 18.48f, time));
@@ -160,7 +154,7 @@ namespace CostaLivre
                 RenderSettings.fog = !volumetric;
             Shader.SetGlobalColor(MistColor, haze);
             Shader.SetGlobalVector(Mist, new Vector4(volumetric ? 1 : 0, 0.0014f + 0.013f * weather.Mist +
-                0.0045f * weather.Rain, 0.045f, ultra ? 12 : 8));
+                0.0045f * weather.Rain, 0.045f, 8f));
             RenderSettings.reflectionIntensity = originalReflections * Mathf.Lerp(0.75f, 1.05f, skyLight);
 
             if (skybox != null)
@@ -203,21 +197,6 @@ namespace CostaLivre
             }
             if (skybox != null)
                 RenderSettings.skybox = skybox;
-        }
-
-        private void ApplyUltraMenu()
-        {
-            if (sun != null)
-            {
-                sun.transform.rotation = Quaternion.Euler(34f, -46f, 0);
-                sun.color = new Color(1f, 0.94f, 0.83f);
-                sun.intensity = 1.62f;
-            }
-            RenderSettings.fogColor = new Color(0.61f, 0.70f, 0.74f);
-            RenderSettings.fogDensity = 0.0048f;
-            RenderSettings.ambientSkyColor = new Color(0.52f, 0.59f, 0.66f);
-            RenderSettings.ambientEquatorColor = new Color(0.18f, 0.22f, 0.25f);
-            RenderSettings.ambientGroundColor = new Color(0.091f, 0.078f, 0.064f);
         }
 
         private void Restore()

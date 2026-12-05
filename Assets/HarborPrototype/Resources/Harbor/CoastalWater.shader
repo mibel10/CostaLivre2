@@ -74,17 +74,26 @@ Shader "CostaLivre/CoastalWater"
                 half alignment = saturate(dot(reflect(-view, normal), sun.direction));
                 half sparkle = 0.32h * pow(alignment, 32.0h) + 0.52h * pow(alignment, 110.0h);
                 half tint = 0.92h + 0.10h * sin(dot(waterPosition, float2(0.44, -0.23)) + time * 0.35);
-                float costa = waterPosition.y < 62.0 ? 25.0 : 78.0;
+                float z = waterPosition.y;
+                float costa = lerp(78.0, 25.0, 1.0 - smoothstep(20.0, 26.0, z));
+                float calado = smoothstep(203.0, 208.0, z) * (1.0 - smoothstep(322.0, 327.0, z));
+                costa = lerp(costa, 50.0, calado);
                 float d = waterPosition.x - costa - _Coast.x * 4.0;
-                float quebra = sin(waterPosition.y * 0.7 + time * 2.0) * (0.35 + _Coast.y);
+                float along = z * 0.49;
+                float pulse = sin(along - time * 1.37 + sin(z * 0.127) * 1.53);
+                float quebra = pulse * (0.43 + _Coast.y * 0.75) + sin(z * 0.24 + time * 0.61) * 0.29;
                 half shallow = 1.0h - smoothstep(0.0, 17.0, d);
                 half3 waterBase = lerp(_Deep.rgb, _Shallow.rgb, shallow * 0.85h) * tint;
-                half espuma = (1.0h - smoothstep(0.12, 1.7 + _Coast.y * 3.5, abs(d - quebra)))
-                    * smoothstep(0.24, 0.85, sin(waterPosition.y * 1.9 + time * 2.8 + d * 1.53) * 0.5 + 0.5);
+                float trace = sin(z * 1.16 + d * 2.47 + pulse * 1.1);
+                half espuma = (1.0h - smoothstep(0.10, 1.34 + _Coast.y * 1.20, abs(d - quebra)))
+                    * smoothstep(-0.42, 0.70, trace);
                 if (_Coast.z > 0.0)
                 {
-                    float vagas = sin(d * 2.8 - time * (1.3 + _Coast.y * 1.8) + waterPosition.y * 0.42);
-                    espuma += smoothstep(0.81, 0.99, vagas) * exp(-abs(d) * 0.19) * _Coast.y * 0.55h;
+                    float rise = frac(time * (0.25 + _Coast.y * 0.17) + z * 0.042 + 0.08 * pulse);
+                    float line = 2.65 - rise * 1.90 + pulse * 0.47;
+                    float wake = 1.0 - smoothstep(0.09, 0.44 + rise * 0.25, abs(d - line));
+                    espuma += wake * smoothstep(0.04, 0.37, rise) * (1.0 - smoothstep(0.73, 1.0, rise))
+                        * smoothstep(-0.1, 0.7, trace) * (0.33h + _Coast.y * 0.29h);
                 }
                 half3 color = lerp(waterBase, _Sky.rgb, fresnel * 0.82h) + sun.color * sparkle
                     + half3(0.86h, 0.94h, 0.95h) * (espuma * (0.29h + _Coast.y * 0.46h));

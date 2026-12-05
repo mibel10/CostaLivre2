@@ -44,15 +44,18 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                 float2 uv = (float2(x, y) + 0.5) / float2(12, 8);
                 float importance = 1 - 0.85 * saturate(dot(uv - 0.5, uv - 0.5) * 2);
                 float luminance = dot(max(0, SceneColor(uv)), float3(0.2126, 0.7152, 0.0722));
-                total += log2(clamp(luminance, 0.014, 6)) * importance;
+                if (!isfinite(luminance))
+                    continue;
+                total += log2(clamp(luminance, 0.022, 4)) * importance;
                 weight += importance;
             }
-            float targetEV = clamp(log2(0.24) - total / weight, -0.65, 1.15);
+            float targetEV = weight > 0.001 ? clamp(log2(0.24) - total / weight, -0.72, 0.68) : 0;
             if (_CostaMeterParams.y < 0.5)
                 return targetEV;
 
             float previousEV = LOAD_TEXTURE2D(_CostaExposureHistory, int2(0, 0)).r;
-            float speed = targetEV < previousEV ? 2.9 : 1.25;
+            previousEV = isfinite(previousEV) ? clamp(previousEV, -0.72, 0.68) : 0;
+            float speed = targetEV < previousEV ? 3.6 : 1.15;
             return lerp(previousEV, targetEV, 1 - exp(-_CostaMeterParams.x * speed));
         }
 
@@ -100,7 +103,8 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                 if (all(isfinite(volume)))
                     scene = scene * volume.a + volume.rgb;
             }
-            float exposure = exp2(LOAD_TEXTURE2D(_CostaExposure, int2(0, 0)).r);
+            float ev = LOAD_TEXTURE2D(_CostaExposure, int2(0, 0)).r;
+            float exposure = isfinite(ev) ? exp2(clamp(ev, -0.72, 0.68)) : 1;
             return float4(scene * exposure, 1);
         }
         ENDHLSL

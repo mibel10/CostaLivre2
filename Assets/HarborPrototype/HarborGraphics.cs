@@ -435,8 +435,19 @@ namespace CostaLivre
             if (weatherColor == null)
                 return;
             float target = Extreme ? 0f : exposure;
-            float value = Mathf.MoveTowards(weatherColor.postExposure.value, target, Time.unscaledDeltaTime * .33f);
-            weatherColor.postExposure.Override(value);
+            weatherColor.postExposure.Override(AdaptedExposure(weatherColor.postExposure.value, target,
+                Time.unscaledDeltaTime));
+        }
+
+        internal static float AdaptedExposure(float current, float target, float unscaledDelta)
+        {
+            if (!float.IsFinite(current)) current = 0f;
+            if (!float.IsFinite(target)) target = 0f;
+            float delta = float.IsFinite(unscaledDelta) ? Mathf.Clamp(unscaledDelta, 0f, .1f) : 0f;
+            target = Mathf.Clamp(target, -.24f, .32f);
+            // Eyes adapt faster leaving a dark room than entering it; limit abrupt highlight gain.
+            float rate = target < current ? 3.4f : 1.35f;
+            return Mathf.Lerp(current, target, 1f - Mathf.Exp(-rate * delta));
         }
 
         internal void UpdateFocus(bool closeShot, Vector3 subject, float? aperture = null)

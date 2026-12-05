@@ -46,7 +46,8 @@ namespace CostaLivre
         }
 
         internal static float ForcaDaColisao(float velocidade, float perda) =>
-            .48f * Mathf.Min(Mathf.InverseLerp(2.5f, 21f, velocidade), Mathf.InverseLerp(2f, 12f, perda));
+            .65f * Mathf.SmoothStep(0f, 1f, Mathf.Min(
+                Mathf.InverseLerp(2.5f, 22f, velocidade), Mathf.InverseLerp(2f, 13f, perda)));
 
         internal void Update(Gamepad active, int health, float intensidade, float motor = 0f, bool lancha = false, float derrapagem = 0f,
             bool allowMobile = false)
@@ -99,7 +100,9 @@ namespace CostaLivre
             for (int i = 0; i < pulses.Length; i++)
             {
                 Pulse pulse = pulses[i];
-                float age = (now - pulse.Started) / Durations[i];
+                float duration = (Cue)i == Cue.VehicleImpact
+                    ? Mathf.Lerp(.105f, .285f, pulse.Strength / .65f) : Durations[i];
+                float age = (now - pulse.Started) / duration;
                 if (pulse.Strength <= 0 || age >= 1f)
                     continue;
                 Vector2 envelope = Envelope((Cue)i, age) * pulse.Strength;
@@ -193,7 +196,8 @@ namespace CostaLivre
                 Cue.SandStep => new Vector2(.34f * decay, .08f * decay * decay),
                 Cue.WoodStep => new Vector2(.36f * decay * decay, .42f * decay * (1f - .6f * Mathf.Sin(t * 16f))),
                 Cue.WaterStep => new Vector2(.16f * decay, .32f * Mathf.Sin(t * Mathf.PI) * decay),
-                Cue.VehicleImpact => new Vector2(decay * decay, .70f * decay * decay * decay),
+                Cue.VehicleImpact => new Vector2(decay * decay,
+                    .69f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .48f, t)))),
                 _ => Vector2.zero
             };
         }

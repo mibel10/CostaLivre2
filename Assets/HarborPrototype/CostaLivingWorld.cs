@@ -116,6 +116,7 @@ namespace CostaLivre
                     c.PanicUntil = Time.time + 7f;
                     Vector3 away = delta.sqrMagnitude > 0.1f ? delta.normalized : Vector3.forward;
                     c.Target = c.Body.Root.position + away * 22f;
+                    c.NextObstacleCheck = 0f;
                 }
             }
         }
@@ -145,6 +146,7 @@ namespace CostaLivre
                         if (shouldShow)
                         {
                             c.Body.Root.position = c.Home;
+                            c.NextObstacleCheck = now;
                             c.Reactions?.ResetState();
                             c.PauseStarted = now;
                             c.PauseUntil = now + (c.Number % 7) * .23f;
@@ -184,17 +186,25 @@ namespace CostaLivre
                     c.PauseUntil = now + (c.IdleVariation == 0 ? Random.Range(.55f, 1.25f) :
                         c.IdleVariation == 4 ? Random.Range(3.7f, 6.3f) : Random.Range(1.5f, 3.8f));
                     c.Target = c.Home + new Vector3(Random.Range(-10f, 10f), 0f, Random.Range(-10f, 10f));
+                    c.NextObstacleCheck = 0f;
                     c.Body.AnimateDistance(HarborCharacter.Motion.Idle, viewerDistSq);
                 }
                 else
                 {
                     float spd = panicking ? 4.8f : c.Speed;
-                    Vector3 dir = toTarget.normalized;
-                    float travel = Mathf.Min(spd * dt, toTarget.magnitude);
-                    if (now >= c.NextObstacleCheck)
+                    float distanciaAoDestino = toTarget.magnitude;
+                    Vector3 dir = toTarget / distanciaAoDestino;
+                    float travel = Mathf.Min(spd * dt, distanciaAoDestino);
+                    float intervalo = ObstacleInterval(viewerDistSq, panicking);
+                    // Switching from far to near or entering panic immediately restores
+                    // the short sampling cadence, even if a long interval was pending.
+                    if (now >= c.NextObstacleCheck || c.NextObstacleCheck - now > intervalo)
                     {
-                        c.NextObstacleCheck = now + 0.22f;
-                        if (Physics.SphereCast(pos + Vector3.up * .8f, .24f, dir, out _, Mathf.Max(travel + .14f, 0.85f),
+                        c.NextObstacleCheck = now + intervalo;
+                        float alcance = Mathf.Max(travel + .14f, .85f);
+                        if (intervalo > .22f)
+                            alcance = Mathf.Max(alcance, Mathf.Min(distanciaAoDestino, spd * intervalo) + .22f);
+                        if (Physics.SphereCast(pos + Vector3.up * .8f, .24f, dir, out _, alcance,
                             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                         {
                             c.Target = c.Home + new Vector3(Random.Range(-10f, 10f), 0f, Random.Range(-10f, 10f));
@@ -214,6 +224,10 @@ namespace CostaLivre
 
             UpdateDynamicEvents(viewer, hour, now);
         }
+
+        internal static float ObstacleInterval(float distanceSquared, bool urgent)
+            => urgent || distanceSquared < 30f * 30f ? .22f :
+                distanceSquared < 45f * 45f ? .40f : .62f;
 
         private void UpdateDynamicEvents(Vector3 viewer, float hour, float now)
         {

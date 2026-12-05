@@ -1041,7 +1041,7 @@ namespace CostaLivre
                     art.JanelaDistante(new Vector3(center.x + x, y, facade - 0.046f),
                         new Vector2(1.54f, 1.32f), Glass);
                     art.BatchDecoration(new Vector3(center.x + x, y - 0.65f, facade - 0.09f),
-                        new Vector3(1.68f, 0.11f, 0.23f), Pavement);
+                        new Vector3(1.68f, 0.11f, 0.23f), Pavement, fine: true);
                 }
             }
         }

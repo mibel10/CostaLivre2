@@ -34,7 +34,7 @@ namespace CostaLivre
         private readonly List<Mesh> models = new();
         private const float RenderCellSize = 24f;
         private readonly HashSet<GameObject> decoration = new();
-        private readonly List<(Vector3 Position, Vector3 Size, Material Material, ReflectionProbeUsage Reflections)> cubeDetails = new();
+        private readonly List<(Vector3 Position, Vector3 Size, Material Material, ReflectionProbeUsage Reflections, bool Fine)> cubeDetails = new();
         private Mesh cubeMesh;
         private Mesh bancoRegua, toldoPerfil;
         private bool collectingCity;
@@ -332,11 +332,11 @@ namespace CostaLivre
             bool mobile = Application.isMobilePlatform;
             bool android = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
             var group = tree.gameObject.AddComponent<LODGroup>();
-            group.fadeMode = android ? LODFadeMode.None : LODFadeMode.CrossFade;
+            group.fadeMode = LODFadeMode.CrossFade;
             group.animateCrossFading = false;
             group.SetLODs(new[] {
-                new LOD(android ? .115f : mobile ? .071f : .055f, close) { fadeTransitionWidth = mobile ? .08f : .14f },
-                new LOD(mobile ? .010f : .008f, simple) { fadeTransitionWidth = .17f }
+                new LOD(android ? .111f : mobile ? .073f : .056f, close) { fadeTransitionWidth = android ? .046f : .165f },
+                new LOD(mobile ? .011f : .008f, simple) { fadeTransitionWidth = android ? .11f : .22f }
             });
             group.RecalculateBounds();
         }
@@ -725,9 +725,9 @@ namespace CostaLivre
         internal void MarkFootFloor(GameObject part, CostaAcousticScene.Floor floor) =>
             Acoustics.AddFloor(part.GetComponent<Renderer>().bounds, floor);
 
-        internal void BatchDecoration(Vector3 position, Vector3 size, Color color, Finish finish = Finish.Standard) =>
+        internal void BatchDecoration(Vector3 position, Vector3 size, Color color, Finish finish = Finish.Standard, bool fine = false) =>
             cubeDetails.Add((position, size, SolidMaterial(color, finish),
-                finish == Finish.Standard ? ReflectionProbeUsage.BlendProbes : ReflectionProbeUsage.BlendProbesAndSkybox));
+                finish == Finish.Standard ? ReflectionProbeUsage.BlendProbes : ReflectionProbeUsage.BlendProbesAndSkybox, fine));
 
         private void MeshDaCidade(string name, Mesh mesh, Vector3 position, Vector3 scale, Quaternion rotation, Material material,
             bool staticDetail = true)
@@ -827,7 +827,7 @@ namespace CostaLivre
         }
 
         internal void NeonTrim(Vector3 position, Vector3 size, Color glow)
-            => cubeDetails.Add((position, size, MaterialNeon(glow), ReflectionProbeUsage.Off));
+            => cubeDetails.Add((position, size, MaterialNeon(glow), ReflectionProbeUsage.Off, false));
 
         internal Material MaterialNeon(Color glow)
         {
@@ -1024,7 +1024,7 @@ namespace CostaLivre
         {
             collectingCity = false;
             var groups = new Dictionary<(Vector2Int Cell, Material Material, ShadowCastingMode Shadow, bool ReceiveShadows,
-                ReflectionProbeUsage Reflections, LightProbeUsage LightProbes), List<(CombineInstance Source, MeshRenderer Original)>>();
+                ReflectionProbeUsage Reflections, LightProbeUsage LightProbes, bool Fine), List<(CombineInstance Source, MeshRenderer Original)>>();
             int total = decoration.Count + cubeDetails.Count;
             int processed = 0;
             double deadline = Time.realtimeSinceStartupAsDouble + .004;
@@ -1055,7 +1055,7 @@ namespace CostaLivre
                 }
                 processed++;
                 Add(detail.Position, detail.Material, ShadowCastingMode.Off, true, detail.Reflections, LightProbeUsage.BlendProbes,
-                    cubeMesh, Matrix4x4.TRS(detail.Position, Quaternion.identity, detail.Size), null);
+                    cubeMesh, Matrix4x4.TRS(detail.Position, Quaternion.identity, detail.Size), null, detail.Fine);
             }
             decoration.Clear();
             cubeDetails.Clear();
@@ -1099,12 +1099,13 @@ namespace CostaLivre
                 renderer.receiveShadows = entry.Key.ReceiveShadows;
                 renderer.reflectionProbeUsage = entry.Key.Reflections;
                 renderer.lightProbeUsage = entry.Key.LightProbes;
-                if (entry.Key.Material == wearMaterial)
+                if (entry.Key.Material == wearMaterial || entry.Key.Fine)
                 {
                     var lod = batch.AddComponent<LODGroup>();
                     lod.fadeMode = LODFadeMode.CrossFade;
                     lod.animateCrossFading = false;
-                    lod.SetLODs(new[] { new LOD(.075f, new Renderer[] { renderer }) { fadeTransitionWidth = .021f } });
+                    float threshold = entry.Key.Fine ? (Application.isMobilePlatform ? .11f : .064f) : .075f;
+                    lod.SetLODs(new[] { new LOD(threshold, new Renderer[] { renderer }) { fadeTransitionWidth = .16f } });
                     lod.RecalculateBounds();
                 }
                 foreach (var (_, piece) in pieces)
@@ -1127,10 +1128,10 @@ namespace CostaLivre
             }
 
             void Add(Vector3 center, Material material, ShadowCastingMode shadow, bool receive, ReflectionProbeUsage reflections,
-                LightProbeUsage probes, Mesh mesh, Matrix4x4 local, MeshRenderer original)
+                LightProbeUsage probes, Mesh mesh, Matrix4x4 local, MeshRenderer original, bool fine = false)
             {
                 var cell = new Vector2Int(Mathf.FloorToInt(center.x / RenderCellSize), Mathf.FloorToInt(center.z / RenderCellSize));
-                var key = (cell, material, shadow, receive, reflections, probes);
+                var key = (cell, material, shadow, receive, reflections, probes, fine);
                 if (!groups.TryGetValue(key, out var pieces))
                     groups.Add(key, pieces = new());
                 pieces.Add((new CombineInstance { mesh = mesh, transform = local }, original));

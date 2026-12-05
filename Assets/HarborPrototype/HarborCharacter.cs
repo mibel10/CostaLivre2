@@ -714,8 +714,7 @@ namespace CostaLivre
                 Animate(Motion.Idle, progress: 0f);
             else
                 Animate(Motion.Idle);
-            float reach = entering ? Ease((progress - 0.26f) / 0.12f) * (1 - Ease((progress - 0.56f) / 0.16f))
-                : 1 - Ease((progress - 0.31f) / 0.42f);
+            float reach = CostaVehicleMotion.HandContact(entering, progress);
             float knock = entering && !bike ? Pulse(progress, 0.29f, 0.43f) : 0;
             float brace = entering ? Pulse(progress, 0.48f, 0.87f) : Pulse(progress, 0.14f, 0.84f);
             float lift = Mathf.Sin(seated * Mathf.PI);
@@ -734,7 +733,7 @@ namespace CostaLivre
             Vector3 leftTarget = Root.TransformPoint(left);
             if (handle.HasValue)
             {
-                float grip = reach * (1 - seated * 0.7f);
+                float grip = reach * (1 - seated * 0.35f);
                 if (side > 0)
                     rightTarget = Vector3.Lerp(rightTarget, handle.Value, grip);
                 else

@@ -8,6 +8,20 @@ namespace CostaLivre
     {
         internal const float EnterTime = 1.10f;
         internal const float ExitTime = 0.58f;
+        private const float EntryReach = .30f, EntryGrip = .42f, EntryOpen = .63f, EntryClose = .86f;
+        private const float ExitGrip = .09f, ExitOpen = .32f, ExitClose = .64f;
+
+        internal static float HandContact(bool enter, float progress) => enter
+            ? Ease(Mathf.InverseLerp(EntryReach, EntryGrip, progress)) *
+                (1f - Ease(Mathf.InverseLerp(EntryOpen - .04f, .74f, progress)))
+            : Ease(Mathf.InverseLerp(0f, ExitGrip, progress)) *
+                (1f - Ease(Mathf.InverseLerp(ExitOpen + .03f, ExitClose, progress)));
+
+        private static float DoorOpening(bool enter, float progress) => enter
+            ? Ease(Mathf.InverseLerp(EntryGrip, EntryOpen, progress)) *
+                (1f - Ease(Mathf.InverseLerp(EntryClose, .99f, progress)))
+            : Ease(Mathf.InverseLerp(ExitGrip, ExitOpen, progress)) *
+                (1f - Ease(Mathf.InverseLerp(ExitClose, .98f, progress)));
 
         private CostaVehicle vehicle;
         private bool entering;
@@ -79,8 +93,7 @@ namespace CostaLivre
 
             body.Root.gameObject.SetActive(true);
             body.Root.SetPositionAndRotation(bodyPosition, rotation);
-            float door = entering ? Ease((progress - 0.42f) / 0.19f) * (1f - Ease((progress - 0.85f) / 0.15f))
-                : Ease(progress / 0.22f) * (1f - Ease((progress - 0.65f) / 0.35f));
+            float door = DoorOpening(entering, progress);
             vehicle.PoseDoor(side, door);
             body.VehiclePose(entering, progress, slip, side, vehicle.IsBike, vehicle.DoorHandle(side));
             return true;
@@ -96,9 +109,9 @@ namespace CostaLivre
             }
 
             Vector3 emitter = vehicle.DoorHandle(side) ?? step + Vector3.up * .95f;
-            if (entering && previousProgress < 0.36f && progress >= 0.36f)
+            if (entering && previousProgress < EntryGrip && progress >= EntryGrip)
                 effects.PlayAt(CostaEffects.Cue.Lock, emitter, .59f);
-            float open = entering ? 0.47f : 0.10f;
+            float open = (entering ? EntryGrip : ExitGrip) + .035f;
             if (previousProgress < open && progress >= open)
                 effects.PlayAt(CostaEffects.Cue.DoorOpen, emitter, .41f);
             if (previousProgress < 0.98f && progress >= 0.98f)

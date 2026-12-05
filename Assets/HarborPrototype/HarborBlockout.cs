@@ -1406,11 +1406,13 @@ namespace CostaLivre
         internal Transform Model(Transform parent, string name, Color color, params CostaMesh.Section[] section) =>
             FinishedModel(parent, name, color, Finish.Standard, section);
 
-        internal Transform FinishedModel(Transform parent, string name, Color color, Finish finish, params CostaMesh.Section[] section)
+        internal Transform FinishedModel(Transform parent, string name, Color color, Finish finish, params CostaMesh.Section[] section) =>
+            FinishedModel(parent, CostaMesh.Loft(name, section), color, finish);
+
+        internal Transform FinishedModel(Transform parent, Mesh mesh, Color color, Finish finish)
         {
-            GameObject part = new GameObject(name);
+            GameObject part = new GameObject(mesh.name);
             part.transform.SetParent(parent, false);
-            Mesh mesh = CostaMesh.Loft(name, section);
             models.Add(mesh);
             part.AddComponent<MeshFilter>().sharedMesh = mesh;
             Renderer renderer = part.AddComponent<MeshRenderer>();

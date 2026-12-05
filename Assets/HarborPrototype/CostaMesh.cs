@@ -130,5 +130,84 @@ namespace CostaLivre
             mesh.RecalculateBounds();
             return mesh;
         }
+
+        /// <summary>Casco leve, com painéis facetados ou ombros arredondados.</summary>
+        internal static Mesh Coachwork(string name, bool faceted, params Section[] stations)
+        {
+            Vector2[] panel = {
+                new(-.72f, 0), new(.72f, 0), new(1, .34f), new(.98f, .68f),
+                new(.75f, 1), new(-.75f, 1), new(-.98f, .68f), new(-1, .34f)
+            };
+            int sides = faceted ? panel.Length : 16;
+            int stride = faceted ? sides * 2 : sides;
+            int rings = stations.Length;
+            Vector3[] vertices = new Vector3[rings * stride + sides * 2];
+            Vector2[] uv = new Vector2[vertices.Length];
+            int[] triangles = new int[(rings - 1) * sides * 6 + (sides - 2) * 6];
+            Vector3 Point(int ring, int edge)
+            {
+                Section section = stations[ring];
+                edge %= sides;
+                Vector2 shape;
+                if (faceted)
+                    shape = panel[edge];
+                else
+                {
+                    float angle = edge * (2f * Mathf.PI / sides) - Mathf.PI * .5f;
+                    float h = (1f + Mathf.Sin(angle)) * .5f;
+                    shape = new Vector2(Mathf.Cos(angle) * Mathf.Lerp(.92f, 1.12f, h), h);
+                }
+                return new Vector3(section.Width * shape.x, Mathf.Lerp(section.Bottom, section.Top, shape.y), section.Z);
+            }
+
+            for (int ring = 0; ring < rings; ring++)
+                for (int side = 0; side < sides; side++)
+                {
+                    int at = ring * stride + side * (faceted ? 2 : 1);
+                    vertices[at] = Point(ring, side);
+                    uv[at] = new Vector2((float)ring / (rings - 1), (float)side / sides);
+                    if (faceted)
+                    {
+                        vertices[at + 1] = Point(ring, side + 1);
+                        uv[at + 1] = new Vector2((float)ring / (rings - 1), (side + 1f) / sides);
+                    }
+                }
+
+            int written = 0;
+            for (int ring = 0; ring < rings - 1; ring++)
+                for (int side = 0; side < sides; side++)
+                {
+                    int a = ring * stride + side * (faceted ? 2 : 1);
+                    int b = faceted ? a + 1 : ring * stride + (side + 1) % sides;
+                    triangles[written++] = a;
+                    triangles[written++] = b;
+                    triangles[written++] = a + stride;
+                    triangles[written++] = b;
+                    triangles[written++] = b + stride;
+                    triangles[written++] = a + stride;
+                }
+            for (int cap = 0; cap < 2; cap++)
+            {
+                int ring = cap == 0 ? 0 : rings - 1;
+                int start = rings * stride + cap * sides;
+                for (int side = 0; side < sides; side++)
+                {
+                    vertices[start + side] = Point(ring, side);
+                    uv[start + side] = new Vector2(vertices[start + side].x * .4f + .5f, vertices[start + side].y);
+                }
+                for (int side = 1; side < sides - 1; side++)
+                {
+                    triangles[written++] = start;
+                    triangles[written++] = start + side + (cap == 0 ? 1 : 0);
+                    triangles[written++] = start + side + (cap == 0 ? 0 : 1);
+                }
+            }
+
+            Mesh mesh = new Mesh { name = name, vertices = vertices, uv = uv, triangles = triangles };
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
     }
 }

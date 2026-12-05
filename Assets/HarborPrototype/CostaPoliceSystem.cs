@@ -811,7 +811,7 @@ namespace CostaLivre
             {
                 CostaVehicle.Style.Compact => L("compact", "compacto"),
                 CostaVehicle.Style.Executive => L("executive sedan", "sedã executivo"),
-                CostaVehicle.Style.Super or CostaVehicle.Style.Track => L("sports car", "carro esportivo"),
+                CostaVehicle.Style.Super or CostaVehicle.Style.Track or CostaVehicle.Style.Voluta or CostaVehicle.Style.Vertice => L("sports car", "carro esportivo"),
                 CostaVehicle.Style.StreetBike or CostaVehicle.Style.Cruiser => L("motorcycle", "moto"),
                 _ => L("sedan", "sedã")
             };

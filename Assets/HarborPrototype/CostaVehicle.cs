@@ -4,7 +4,7 @@ namespace CostaLivre
 {
     internal sealed partial class CostaVehicle
     {
-        internal enum Style { Sedan, Compact, Executive, Super, Track, StreetBike, Cruiser, Kombi }
+        internal enum Style { Sedan, Compact, Executive, Super, Track, StreetBike, Cruiser, Kombi, Voluta, Vertice }
 
         internal const float BrakeAcceleration = 20f;
         internal const float NitroSpeedMultiplier = 1.32f;
@@ -13,6 +13,9 @@ namespace CostaLivre
         internal readonly Transform Root;
         private readonly Transform shell;
         private readonly Style style;
+        private bool BespokeSuper => style is Style.Voluta or Style.Vertice;
+        private bool IsSportsBody => style is Style.Super or Style.Track || BespokeSuper;
+        private bool HasTrackHardware => style is Style.Track or Style.Vertice;
         private readonly float topSpeed;
         private readonly float engine;
         private readonly float steeringStrength;
@@ -34,6 +37,8 @@ namespace CostaLivre
 
         private static Handling CategoryHandling(Style vehicleStyle) => vehicleStyle switch
         {
+            Style.Voluta => new(25f, 86f, 1.14f, 1.20f, 4.3f, 1.16f),
+            Style.Vertice => new(17f, 72f, 1.24f, .88f, 4.9f, 1.27f),
             Style.Compact => new(23f, 78f, 1.00f, 1.15f, 4.7f, 1.02f),
             Style.Kombi => new(11f, 65f, .81f, .76f, 3.6f, .81f),
             Style.Executive => new(14f, 80f, .94f, .87f, 3.8f, .94f),
@@ -130,6 +135,8 @@ namespace CostaLivre
 
             switch (style)
             {
+                case Style.Voluta: topSpeed = 36; engine = 14.1f; steeringStrength = 1.16f; break;
+                case Style.Vertice: topSpeed = 40; engine = 15.4f; steeringStrength = 1.01f; break;
                 case Style.Kombi: topSpeed = 13.5f; engine = 5.2f; steeringStrength = .95f; break;
                 case Style.Super: topSpeed = 34; engine = 13; steeringStrength = 1.05f; break;
                 case Style.Track: topSpeed = 39; engine = 15; steeringStrength = 1.04f; break;
@@ -162,13 +169,16 @@ namespace CostaLivre
         wheelSpin = new float[wheels.Length];
             for (int i = 0; i < wheels.Length; i++)
                 wheelRest[i] = wheels[i].localPosition;
-            float width = IsBike ? .26f : 1.48f;
-            float nose = IsBike ? 1.02f : 2.18f;
+            float width = IsBike ? .26f : style == Style.Vertice ? 1.60f : style == Style.Voluta ? 1.28f : 1.48f;
+            float nose = IsBike ? 1.02f : BespokeSuper ? 2.13f : 2.18f;
+            float frontHeight = IsBike ? .54f : BespokeSuper ? .33f : .38f;
+            float trimDepth = BespokeSuper ? .055f : .13f;
+            float trimHeight = BespokeSuper ? .065f : .14f;
             frontPanel = art.Part(shell, PrimitiveType.Cube, "Deformable front trim",
-                new(0, IsBike ? .54f : .38f, nose), new(width,.14f,.13f), paint,
+                new(0, frontHeight, nose), new(width,trimHeight,trimDepth), paint,
                 finish: HarborBlockout.Finish.Paint).transform;
             rearPanel = art.Part(shell, PrimitiveType.Cube, "Deformable rear trim",
-                new(0, IsBike ? .55f : .39f, -nose), new(width,.14f,.13f), paint,
+                new(0, IsBike ? .55f : BespokeSuper ? .35f : .39f, -nose), new(width,trimHeight,trimDepth), paint,
                 finish: HarborBlockout.Finish.Paint).transform;
             frontRest = frontPanel.localPosition;
             rearRest = rearPanel.localPosition;
@@ -203,7 +213,7 @@ namespace CostaLivre
             Color trim = new(0.16f, 0.18f, 0.20f);
             Color window = new(0.13f, 0.22f, 0.25f);
             var vidro = detailed ? HarborBlockout.Finish.VidroTransparente : HarborBlockout.Finish.Glass;
-            bool super = style == Style.Super || style == Style.Track;
+            bool super = IsSportsBody;
             if (style == Style.Kombi)
             {
                 art.FinishedModel(shell, "Carroceria da Kombi", paint, HarborBlockout.Finish.Paint,
@@ -218,6 +228,8 @@ namespace CostaLivre
                         Part(art, shell, PrimitiveType.Cube, "Montante", new(lado * .887f, 1.50f, montante * 1.19f),
                             new(.055f,.64f,.12f), paint);
             }
+            else if (BespokeSuper)
+                BuildSignatureBody(art, paint, window, vidro);
             else if (super)
                 BuildSuperBody(art, paint, window, vidro);
             else if (style == Style.Compact)
@@ -253,7 +265,7 @@ namespace CostaLivre
                     wheels[count++] = wheel;
                     Part(art, wheel, PrimitiveType.Cylinder, "Tire", Vector3.zero, new(0.70f, 0.14f, 0.70f), rubber, 90);
                     if (detailed)
-                        BuildWheelDetails(art, wheel, side, style == Style.Track);
+                        BuildWheelDetails(art, wheel, side, HasTrackHardware);
                     else
                         Part(art, wheel, PrimitiveType.Cylinder, "Alloy rim", new(side * 0.146f, 0, 0),
                         new(0.42f, 0.018f, 0.42f), new Color(0.51f, 0.53f, 0.54f), 90);
@@ -261,7 +273,7 @@ namespace CostaLivre
 
                 Transform door = new GameObject("Door hinge").transform;
                 door.SetParent(shell, false);
-                door.localPosition = new Vector3(side * (super ? 1.01f : 0.98f), 0.63f, 0.65f);
+                door.localPosition = new Vector3(side * (style == Style.Voluta ? .88f : super ? 1.01f : .98f), .63f, .65f);
                 doors[DoorIndex(side)] = door;
                 Part(art, door, PrimitiveType.Cube, "Door skin", new(0, 0.035f, -0.60f),
                     new(0.035f, super ? 0.29f : 0.39f, 1.17f), paint);
@@ -270,16 +282,21 @@ namespace CostaLivre
                 Part(art, door, PrimitiveType.Cube, "Door handle", new(side * 0.028f, 0.13f, -0.91f),
                     new(0.038f, 0.023f, 0.14f), trim);
 
-                Part(art, shell, PrimitiveType.Cube, "Headlight", new(side * 0.60f, 0.58f, 2.115f),
-                    new(0.38f, 0.16f, 0.13f), new Color(0.83f, 0.83f, 0.73f));
-                Part(art, shell, PrimitiveType.Cube, "Tail light", new(side * 0.60f, 0.68f, -2.146f),
-                    new(0.43f, 0.16f, 0.13f), new Color(0.45f, 0.075f, 0.060f));
-                if (detailed)
+                if (BespokeSuper)
+                    AddSignatureLamps(art, side);
+                else
                 {
-                    Part(art, shell, PrimitiveType.Cube, "DRL", new(side * .60f, .61f, 2.187f),
-                        new(.30f, .028f, .016f), Color.white);
-                    Part(art, shell, PrimitiveType.Cube, "Rear LED", new(side * .60f, .69f, -2.22f),
-                        new(.35f, .026f, .016f), new Color(.90f, .10f, .08f));
+                    Part(art, shell, PrimitiveType.Cube, "Headlight", new(side * 0.60f, 0.58f, 2.115f),
+                        new(0.38f, 0.16f, 0.13f), new Color(0.83f, 0.83f, 0.73f));
+                    Part(art, shell, PrimitiveType.Cube, "Tail light", new(side * 0.60f, 0.68f, -2.146f),
+                        new(0.43f, 0.16f, 0.13f), new Color(0.45f, 0.075f, 0.060f));
+                    if (detailed)
+                    {
+                        Part(art, shell, PrimitiveType.Cube, "DRL", new(side * .60f, .61f, 2.187f),
+                            new(.30f, .028f, .016f), Color.white);
+                        Part(art, shell, PrimitiveType.Cube, "Rear LED", new(side * .60f, .69f, -2.22f),
+                            new(.35f, .026f, .016f), new Color(.90f, .10f, .08f));
+                    }
                 }
                 Part(art, shell, PrimitiveType.Sphere, "Mirror", new(side * 0.87f, 1.06f, 0.61f),
                     new(0.24f, 0.11f, 0.18f), trim);
@@ -298,15 +315,16 @@ namespace CostaLivre
                         new(.34f, .145f, .020f), rubber);
                 }
             }
-            else
+            else if (!BespokeSuper)
                 Part(art, shell, PrimitiveType.Cube, "Lower intake", new(0, .44f, 2.21f), new(.84f, .13f, .052f), trim);
 
             if (detailed && style != Style.Compact)
             {
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    AddExhaust(art, side * .60f, .34f, -2.23f, .12f);
-                    if (super)
+                    float outlet = style == Style.Voluta ? .21f : style == Style.Vertice ? .67f : .60f;
+                    AddExhaust(art, side * outlet, .34f, -2.23f, .12f);
+                    if (super && !BespokeSuper)
                         AddExhaust(art, side * .76f, .34f, -2.23f, .12f);
                 }
             }
@@ -332,7 +350,7 @@ namespace CostaLivre
             steeringPivot = new GameObject("Volante").transform;
             steeringPivot.SetParent(shell, false);
             steeringPivot.localPosition = new Vector3(-.48f,
-                style == Style.Kombi ? 1.41f : style is Style.Super or Style.Track ? .88f : 1.01f,
+                style == Style.Kombi ? 1.41f : IsSportsBody ? .88f : 1.01f,
                 style == Style.Kombi ? 1.65f : .67f);
             GameObject renderer = Part(art, steeringPivot, PrimitiveType.Cube, "Volante · aro, cubo e raios",
                 Vector3.zero, Vector3.one, finish);

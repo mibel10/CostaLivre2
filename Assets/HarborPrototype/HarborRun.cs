@@ -709,8 +709,8 @@ namespace CostaLivre
             cars[4] = new(harbor, transform, new Vector3(-13, 0, -18), 90, new Color(0.34f, 0.41f, 0.47f));
             cars[5] = new(harbor, transform, new Vector3(65, 0, 104), 0,
                 new Color(.24f, .39f, .42f), entregaOrla: true);
-            cars[6] = new(harbor, transform, new Vector3(-40, 0, 51), 270, new Color(0.63f, 0.23f, 0.14f), style: CostaVehicle.Style.Super);
-            cars[7] = new(harbor, transform, new Vector3(59, 0, 87), 90, new Color(0.28f, 0.40f, 0.52f), style: CostaVehicle.Style.Track);
+            cars[6] = new(harbor, transform, new Vector3(-40, 0, 51), 270, new Color(0.68f, 0.095f, 0.18f), style: CostaVehicle.Style.Voluta);
+            cars[7] = new(harbor, transform, new Vector3(59, 0, 87), 90, new Color(0.68f, 0.48f, 0.11f), style: CostaVehicle.Style.Vertice);
             yield return .77f;
             cars[8] = new(harbor, transform, new Vector3(-39, 0, 34), 90, new Color(0.64f, 0.64f, 0.58f), style: CostaVehicle.Style.Compact);
             cars[9] = new(harbor, transform, new Vector3(-88, 0, 85), 90, new Color(0.18f, 0.23f, 0.25f), style: CostaVehicle.Style.Executive);

@@ -39,9 +39,9 @@ namespace CostaLivre
             new(11, "Tubarão StreetBike",  "Tubarão 600 Moto",     5900),
             new(9,  "Atlântico Executive", "Atlântico Executivo",  6500),
             new(14, "Antutu Executive",    "Antutu Executivo",     7200),
-            new(6,  "Solstice Super",      "Solstice Super",      12500),
+            new(6,  "Solstice Voluta",     "Solstice Voluta",      12500),
             new(15, "Vice Flamingo Super", "Vice Flamingo Super", 14000),
-            new(7,  "Mirante Track GT",    "Mirante Track GT",    18500)
+            new(7,  "Mirante Vértice GT",  "Mirante Vértice GT",    18500)
         };
 
         internal static bool FindListing(int vehicleIndex, out Listing result)

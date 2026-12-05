@@ -139,6 +139,22 @@ namespace CostaLivre
             nodeId = null;
         }
         private int observedAct;
+        private int ultimaApresentacaoDeCombate = -1;
+
+        internal Vector3? MarcoDaRetomada
+        {
+            get
+            {
+                CostaCampaign.Node no = Current;
+                if (no == null || no.id != nodeId || !CostaCampaign.TryPoint(no.anchor, out Vector3 marco))
+                    return null;
+                CostaCampaign.Stage[] etapas = no.stages;
+                if ((no.soloOnly || no.etapasPorMarco) && etapas != null && stageIndex >= 0 && stageIndex < etapas.Length &&
+                    CostaCampaign.TryPoint(etapas[stageIndex]?.anchor, out Vector3 marcoDaEtapa))
+                    marco = marcoDaEtapa;
+                return marco;
+            }
+        }
         internal bool ReadyForChoice => Current == null || Current.ending != 0 ||
             (nodeId != null && nodeId == Current.id && complete);
         internal int CompletedStages
@@ -295,6 +311,7 @@ namespace CostaLivre
                 nodeId = node.id;
                 decisionCount = decisions;
                 stageIndex = 0;
+                ultimaApresentacaoDeCombate = -1;
                 if (retomadaOperacao != null && retomadaOperacao.node == node.id)
                     stageIndex = retomadaOperacao.operacaoSalva ? retomadaOperacao.etapaOperacao :
                         node.id == CostaCampaignDefinition.MareBaixa && retomadaOperacao.chegadaMareBaixa ? 1 : 0;
@@ -386,8 +403,11 @@ namespace CostaLivre
                         if (SpawnGuards(anchor, targetCount, decisive, player))
                         {
                             EntradaDoCombate = player;
-                            if (decisive)
+                            if (decisive && ultimaApresentacaoDeCombate != stageIndex)
+                            {
+                                ultimaApresentacaoDeCombate = stageIndex;
                                 Showcase?.Invoke(guards[0].Character.Root.position);
+                            }
                         }
                         else
                         {
@@ -492,6 +512,13 @@ namespace CostaLivre
         {
             if (!Active)
                 return false;
+            // An active escape remains the same objective when the police down the
+            // player after the last guard has gone, instead of respawning at a hospital.
+            if (escapeStarted)
+            {
+                Fail();
+                return true;
+            }
             foreach (Guard guarda in guards)
             {
                 if (guarda.Health <= 0 || guarda.Character?.Root == null ||

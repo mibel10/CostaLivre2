@@ -12,6 +12,7 @@ namespace CostaLivre
         private bool replayList, recapList;
         private float showcaseUntil;
         private Vector3 showcaseFocus;
+        private string avisoDaRetomadaDaCampanha;
         private float LuzDaRuaDuranteApagao(float noite, Vector3 observador)
         {
             if (inMenu || session?.Online != false || campaignRunner?.ApagaoAtivo != true ||
@@ -26,6 +27,7 @@ namespace CostaLivre
 
         private void AbrirFalhaDaCampanha()
         {
+            avisoDaRetomadaDaCampanha = null;
             showcaseUntil = 0f;
             touch.ResetInput();
             aimingPose = walking = runningPose = false;
@@ -74,7 +76,8 @@ namespace CostaLivre
             try
             {
                 GUI.enabled = entrada && !pausedForFocus && Application.isFocused;
-                escolha = hud.DrawMissionResult(L("Mission failed", "Missão falhou"), campaignRunner.Status, HarborHud.Danger);
+                escolha = hud.DrawMissionResult(L("Mission failed", "Missão falhou"),
+                    avisoDaRetomadaDaCampanha ?? campaignRunner.Status, HarborHud.Danger);
             }
             finally
             {
@@ -99,32 +102,116 @@ namespace CostaLivre
                 return;
             }
 
-            Vector3? entrada = campaignRunner.EntradaDoCombate;
-            campaignRunner.Retry();
+            if (!TentarPontoDeRetomada(out Vector3 destino, out float rumo, out CostaVehicle veiculo))
+            {
+                avisoDaRetomadaDaCampanha = L("No safe checkpoint nearby. Return to the menu.",
+                    "Sem checkpoint seguro por perto. Volte ao menu.");
+                return;
+            }
+
+            // Keep the current stage and loadout. ResetRun restores the whole city and
+            // refills every weapon, losing the player's position, selection and ammo.
+            campaignRunner.Retry(avisar: false);
             deathScreen.Cancel();
             effects.ResetCombat();
             showcaseUntil = 0f;
-            bool checkpointDaMare = campaignRunner.NoAtual == CostaCampaignDefinition.MareBaixa &&
-                jobs.Account.checkpoint?.chegadaMareBaixa == true;
-            bool restaurada = (segundaFrentePorto || checkpointDaMare) && suspendedCampaign == null &&
-                RestoreCheckpoint(notify: false, capturarCursor: false);
-            if (!restaurada)
+            StopPursuit();
+            vehicleMotion.Clear();
+            soloSeat = soloLift = -1;
+            crouching = aimingPose = walking = runningPose = false;
+            groundVelocity = knockbackVelocity = Vector3.zero;
+            knockbackTimer = engineThrottle = 0f;
+            rollClock = rollCooldown = sprintRecoveryDelay = 0f;
+            stamina = MaxStamina;
+            grounded = true;
+            arsenal.CancelarRecarga();
+            arsenal.HideEffects();
+
+            player.enabled = false;
+            ResizeController(1.8f);
+            if (car != null)
+                car.StopForBoarding();
+            car = veiculo;
+            if (veiculo != null)
             {
-                ResetRun(resetJob: false, capturarCursor: false);
-                if (entrada is Vector3 ponto &&
-                    Physics.Raycast(ponto + Vector3.up * .35f, Vector3.down, 1.25f, Physics.DefaultRaycastLayers,
-                        QueryTriggerInteraction.Ignore) && !Physics.CheckCapsule(ponto + Vector3.up * .42f,
-                        ponto + Vector3.up * 1.42f, .36f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                {
-                    MoverFrentePorto(ponto, yaw);
-                    Physics.SyncTransforms();
-                    // ResetRun posiciona a câmera na origem padrão antes deste reposicionamento.
-                    PositionCamera(false, true);
-                }
+                veiculo.Root.SetPositionAndRotation(destino, Quaternion.Euler(0f, rumo, 0f));
+                veiculo.FollowPresentation();
+            }
+            player.transform.position = destino;
+            yaw = rumo;
+            pitch = 4f;
+            verticalSpeed = -2.3f;
+            ResetFootMotion();
+            ApplyVehiclePresentation();
+            if (car == null)
+            {
+                playerModel.rotation = Quaternion.Euler(0f, rumo, 0f);
+                playerBody.Animate(HarborCharacter.Motion.Idle, progress: 0, snap: true);
             }
             encounter.RestoreHealth(encounter.MaximumHealth);
+            Physics.SyncTransforms();
+            PositionCamera(false, true);
             Time.timeScale = 1f;
             SetCursor(true);
+            ShowWorldNotice(L("Back at the stage checkpoint", "De volta ao checkpoint da etapa"));
+        }
+
+        private bool TentarPontoDeRetomada(out Vector3 destino, out float rumo, out CostaVehicle veiculo)
+        {
+            destino = default;
+            rumo = yaw;
+            veiculo = null;
+            Physics.SyncTransforms();
+            Vector3 origem = campaignRunner.EntradaDoCombate ?? player.transform.position;
+            Vector3 marco = campaignRunner.MarcoDaRetomada ?? origem;
+            Vector3 deOnde = origem - marco;
+            deOnde.y = 0f;
+            Vector3 preferido = deOnde.sqrMagnitude > 1f ? deOnde.normalized : -player.transform.forward;
+            preferido.y = 0f;
+            if (preferido.sqrMagnitude < .01f)
+                preferido = Vector3.back;
+            preferido.Normalize();
+            for (int modo = car != null && !car.Wrecked ? 0 : 1; modo < 2; modo++)
+            {
+                CostaVehicle candidato = modo == 0 ? car : null;
+                // Prefer a genuine approach point; if combat spawned before the player
+                // reached the area, try nearby approaches before falling back to it.
+                if (deOnde.sqrMagnitude >= 8f * 8f && deOnde.sqrMagnitude <= 26f * 26f &&
+                    TestarPontoDeRetomada(origem, marco, candidato, out destino, out rumo))
+                {
+                    veiculo = candidato;
+                    return true;
+                }
+                for (int anel = 0; anel < 3; anel++)
+                    for (int lado = 0; lado < 8; lado++)
+                    {
+                        int passo = (lado + 1) / 2 * ((lado & 1) == 0 ? 1 : -1);
+                        Vector3 margem = Quaternion.Euler(0f, passo * 45f, 0f) * preferido * (10f + 6f * anel);
+                        if (!TestarPontoDeRetomada(marco + margem, marco, candidato, out destino, out rumo))
+                            continue;
+                        veiculo = candidato;
+                        return true;
+                    }
+            }
+            return TestarPontoDeRetomada(origem, marco, null, out destino, out rumo);
+        }
+
+        private bool TestarPontoDeRetomada(Vector3 candidato, Vector3 marco, CostaVehicle veiculo,
+            out Vector3 destino, out float rumo)
+        {
+            destino = default;
+            rumo = yaw;
+            if (!Physics.Raycast(candidato + Vector3.up * .7f, Vector3.down, out RaycastHit piso, 1.65f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || piso.normal.y < .68f)
+                return false;
+            destino = piso.point;
+            Vector3 olhar = marco - destino;
+            olhar.y = 0f;
+            if (olhar.sqrMagnitude > .01f)
+                rumo = Mathf.Atan2(olhar.x, olhar.z) * Mathf.Rad2Deg;
+            if (veiculo != null)
+                return veiculo.PodeRestaurarEm(destino, Quaternion.Euler(0f, rumo, 0f), player);
+            return TemEspacoDeRetomada(destino);
         }
 
         private void StartCampaignShowcase(Vector3 point)

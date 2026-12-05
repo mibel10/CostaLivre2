@@ -40,7 +40,7 @@ jobs:
     needs: license
     runs-on: ${{ matrix.platform == 'Xbox' && 'windows-2022' || 'ubuntu-24.04' }}
     # O teto do job inclui tempo para diagnóstico se a compilação exceder o limite.
-    timeout-minutes: ${{ matrix.platform == 'Linux' && 240 || matrix.platform == 'Android' && 155 || matrix.platform == 'Xbox' && 145 || 120 }}
+    timeout-minutes: ${{ matrix.platform == 'Linux' && 240 || matrix.platform == 'Android' && 155 || matrix.platform == 'Xbox' && 145 || 150 }}
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -69,8 +69,8 @@ jobs:
           restore-keys: |
             CostaUnity-${{ matrix.platform }}-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}-
 
-      - name: Preparar diagnóstico de Android e Linux
-        if: matrix.platform == 'Android' || matrix.platform == 'Linux'
+      - name: Preparar diagnóstico do runner Linux
+        if: matrix.platform != 'Xbox'
         shell: bash
         timeout-minutes: 5
         run: |
@@ -126,6 +126,11 @@ jobs:
           if (-not $kit) { throw 'Windows SDK UWP (10.0.19041+ com SignTool x64) indisponível.' }
           "Windows SDK: $($kit.Name)" | Tee-Object -FilePath 'Library/CostaCI/uwp-toolchain.txt'
 
+      - name: Marcar início da etapa de compilação
+        id: build_clock
+        shell: bash
+        run: printf 'inicio=%s\n' "$(date -u '+%s')" >> "$GITHUB_OUTPUT"
+
       - name: Compilar jogo
         id: unity_build
         timeout-minutes: ${{ matrix.platform == 'Linux' && 215 || 120 }}
@@ -147,7 +152,7 @@ jobs:
             ${{ matrix.platform == 'Android' && '-nographics -logFile /github/workspace/Library/CostaCI/Editor.log -crash-report-folder /github/workspace/Library/CostaCI/Crashes' ||
                 matrix.platform == 'Linux' && '-nographics -crash-report-folder /github/workspace/Library/CostaCI/Crashes' ||
                 matrix.platform == 'Xbox' && '-crash-report-folder C:/github/workspace/Library/CostaCI/Crashes' ||
-                '-nographics' }}
+                '-nographics -logFile /github/workspace/Library/CostaCI/Editor.log -crash-report-folder /github/workspace/Library/CostaCI/Crashes' }}
           versioning: None
 
       - name: Salvar cache de shaders depois de compilar
@@ -210,17 +215,21 @@ jobs:
 
 
       - name: Coletar evidências da falha
-        if: failure() && !cancelled() && (matrix.platform == 'Android' || matrix.platform == 'Linux' || matrix.platform == 'Xbox')
+        if: failure() && !cancelled()
         shell: bash
         timeout-minutes: 5
         continue-on-error: true
         env:
           COSTA_CI_PLATFORM: ${{ matrix.platform }}
           COSTA_CI_CACHE_HIT: ${{ steps.shader_cache.outputs.cache-hit }}
+          COSTA_CI_BUILD_START: ${{ steps.build_clock.outputs.inicio }}
+          COSTA_CI_BUILD_OUTCOME: ${{ steps.unity_build.outcome }}
+          COSTA_CI_BUILD_LIMIT: ${{ matrix.platform == 'Linux' && 215 || 120 }}
+          COSTA_CI_JOB_LIMIT: ${{ matrix.platform == 'Linux' && 240 || matrix.platform == 'Android' && 155 || matrix.platform == 'Xbox' && 145 || 150 }}
         run: python ".github/scripts/build-diagnostics.py"
 
       - name: Guardar diagnósticos (não é pacote do jogo)
-        if: failure() && !cancelled() && (matrix.platform == 'Android' || matrix.platform == 'Linux' || matrix.platform == 'Xbox')
+        if: failure() && !cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         timeout-minutes: 5
         continue-on-error: true

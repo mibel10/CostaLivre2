@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/build_common.sh"
-run_unity_build "Android" "CostaLivre.Editor.CostaPlatformBuild.Android" "build_android.log"
+run_unity_build "Android" "CostaLivre.Editor.CostaPlatformBuild.Android" "build_android.log" "Builds/Android/CostaLivre2.apk" "Android"

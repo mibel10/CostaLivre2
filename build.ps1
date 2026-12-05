@@ -20,7 +20,7 @@ $BuildsDir = Join-Path $ProjectRoot "Builds"
 New-Item -ItemType Directory -Force -Path $BuildsDir | Out-Null
 
 function Resolve-UnityExe {
-    if ($UnityPath -and (Test-Path $UnityPath)) { return $UnityPath }
+    if ($UnityPath -and (Test-Path -LiteralPath "$UnityPath" -PathType Leaf)) { return $UnityPath }
     $versionFile = Join-Path $ProjectRoot "ProjectSettings\ProjectVersion.txt"
     $editorVersion = "6000.3.29f1"
     if (Test-Path $versionFile) {
@@ -47,9 +47,35 @@ function Resolve-MSBuild {
     throw "MSBuild nao encontrado. Instale o Visual Studio com suporte a UWP/C++."
 }
 
-function Invoke-UnityBuild([string]$BuildTarget, [string]$Method, [string]$LogName) {
+function Resolve-BuildOutput([string]$Configured, [string]$Default) {
+    $path = if ([string]::IsNullOrWhiteSpace($Configured)) { $Default } else { $Configured }
+    if (-not [IO.Path]::IsPathRooted($path)) { $path = Join-Path "$ProjectRoot" "$path" }
+    return [IO.Path]::GetFullPath($path)
+}
+
+function Assert-BuildFile([string]$Path) {
+    if (-not (Test-Path -LiteralPath "$Path" -PathType Leaf) -or (Get-Item -LiteralPath "$Path").Length -eq 0) {
+        throw "Arquivo da build ausente ou vazio: $Path"
+    }
+}
+
+function Get-UwpSolution([string]$Directory) {
+    if (-not (Test-Path -LiteralPath "$Directory" -PathType Container)) {
+        throw "Diretório UWP ausente: $Directory"
+    }
+    $solutions = @(Get-ChildItem -LiteralPath "$Directory" -Filter "*.sln" -File)
+    if ($solutions.Count -ne 1) { throw "Esperava uma solução UWP em $Directory." }
+    Assert-BuildFile "$($solutions[0].FullName)"
+    return $solutions[0]
+}
+
+function Invoke-UnityBuild([string]$BuildTarget, [string]$Method, [string]$LogName,
+    [string]$DefaultOutput, [string]$ReportTarget) {
     $unity = Resolve-UnityExe
-    $log = Join-Path $BuildsDir $LogName
+    $log = Join-Path "$BuildsDir" "$LogName"
+    $outputVar = if ($BuildTarget -eq "WSAPlayer") { "COSTA_UWP_OUTPUT" } else { "COSTA_BUILD_OUTPUT" }
+    $configured = [Environment]::GetEnvironmentVariable($outputVar, "Process")
+    $output = Resolve-BuildOutput "$configured" "$DefaultOutput"
     Write-Host "`n==> Iniciando Unity ($BuildTarget -> $Method)..." -ForegroundColor Cyan
     Write-Host "    Log: $log"
     $args = @(
@@ -61,38 +87,63 @@ function Invoke-UnityBuild([string]$BuildTarget, [string]$Method, [string]$LogNa
         "-executeMethod", $Method,
         "-logFile", "`"$log`""
     )
-    $proc = Start-Process -FilePath $unity -ArgumentList $args -Wait -PassThru
+    # Correlaciona o relatório a esta execução e ao caminho escolhido pelo wrapper.
+    if (Test-Path -LiteralPath "$log") { Remove-Item -LiteralPath "$log" -Force }
+    try {
+        [Environment]::SetEnvironmentVariable($outputVar, $output, "Process")
+        $proc = Start-Process -FilePath "$unity" -ArgumentList $args -Wait -PassThru
+    }
+    finally {
+        [Environment]::SetEnvironmentVariable($outputVar, $configured, "Process")
+    }
     if ($proc.ExitCode -ne 0) {
         Write-Host "ERRO: Unity falhou (codigo $($proc.ExitCode)). Ultimas linhas do log:" -ForegroundColor Red
-        if (Test-Path $log) { Get-Content $log -Tail 40 }
+        if (Test-Path -LiteralPath "$log" -PathType Leaf) { Get-Content -LiteralPath "$log" -Tail 40 }
         exit $proc.ExitCode
     }
+    $report = if ($BuildTarget -eq "WSAPlayer") {
+        "UWP Visual Studio project generated at $output ("
+    } else {
+        "$ReportTarget build saved at $output ("
+    }
+    if (-not (Test-Path -LiteralPath "$log" -PathType Leaf)) {
+        throw "Unity terminou sem registrar relatório em $log."
+    }
+    $saved = Select-String -LiteralPath "$log" -SimpleMatch "$report" | Select-Object -Last 1
+    if (-not $saved) { throw "Unity terminou sem relatório de sucesso para $output." }
+    if ($BuildTarget -eq "WSAPlayer") {
+        $null = Get-UwpSolution "$output"
+    } else {
+        Assert-BuildFile "$output"
+        if ($BuildTarget -ne "Android") {
+            $stem = [IO.Path]::GetFileNameWithoutExtension($output)
+            $data = Join-Path "$([IO.Path]::GetDirectoryName($output))" "${stem}_Data/globalgamemanagers"
+            Assert-BuildFile "$data"
+        }
+    }
     Write-Host "OK: Unity concluiu $BuildTarget." -ForegroundColor Green
-    $saved = Select-String -LiteralPath $log -SimpleMatch " build saved at " | Select-Object -Last 1
-    if ($saved) { Write-Host $saved.Line -ForegroundColor Green }
+    Write-Host $saved.Line -ForegroundColor Green
 }
 
 function Build-Android {
-    Invoke-UnityBuild "Android" "CostaLivre.Editor.CostaPlatformBuild.Android" "build_android.log"
+    Invoke-UnityBuild "Android" "CostaLivre.Editor.CostaPlatformBuild.Android" "build_android.log" "Builds/Android/CostaLivre2.apk" "Android"
 }
 
 function Build-Windows {
-    Invoke-UnityBuild "Win64" "CostaLivre.Editor.CostaPlatformBuild.Windows" "build_windows.log"
+    Invoke-UnityBuild "Win64" "CostaLivre.Editor.CostaPlatformBuild.Windows" "build_windows.log" "Builds/Windows/CostaLivre2.exe" "StandaloneWindows64"
 }
 
 function Build-Linux {
-    Invoke-UnityBuild "Linux64" "CostaLivre.Editor.CostaPlatformBuild.Linux" "build_linux.log"
+    Invoke-UnityBuild "Linux64" "CostaLivre.Editor.CostaPlatformBuild.Linux" "build_linux.log" "Builds/Linux/CostaLivre2.x86_64" "StandaloneLinux64"
 }
 
 function Build-XboxUwp {
     if (-not $PackageOnly) {
-        Invoke-UnityBuild "WSAPlayer" "CostaLivre.Editor.CostaUwpBuild.BuildUwp" "build_xbox_uwp.log"
+        Invoke-UnityBuild "WSAPlayer" "CostaLivre.Editor.CostaUwpBuild.BuildUwp" "build_xbox_uwp.log" "Builds/UWP" "WSAPlayer"
     }
     $msbuild = Resolve-MSBuild
-    $uwpDir = Join-Path $BuildsDir "UWP"
-    $solutions = @(Get-ChildItem -LiteralPath $uwpDir -Filter "*.sln" -File)
-    if ($solutions.Count -ne 1) { throw "Esperava uma solução UWP em $uwpDir." }
-    $sln = $solutions[0].FullName
+    $uwpDir = Resolve-BuildOutput "$env:COSTA_UWP_OUTPUT" "Builds/UWP"
+    $sln = (Get-UwpSolution "$uwpDir").FullName
     $pkgDir = Join-Path $uwpDir "AppPackagesAppx"
     $signWithProject = (-not $PackageOnly).ToString().ToLowerInvariant()
     Write-Host "`n==> Empacotando .appx via MSBuild..." -ForegroundColor Cyan

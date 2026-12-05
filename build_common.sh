@@ -44,6 +44,14 @@ run_unity_build() {
     local target="$1"
     local method="$2"
     local log_name="$3"
+    local default_output="$4"
+    local report_target="$5"
+    local configured="${COSTA_BUILD_OUTPUT:-}"
+    if [[ ! "$configured" =~ [^[:space:]] ]]; then
+        configured="$default_output"
+    fi
+    local output
+    output="$(cd -- "$PROJECT_ROOT" && realpath -m -s -- "$configured")"
     local unity
     unity="$(resolve_unity)"
     local log_file="$BUILDS_DIR/$log_name"
@@ -52,18 +60,38 @@ run_unity_build() {
     echo "    Unity: $unity"
     echo "    Log:   $log_file"
 
-    if ! "$unity" \
+    # Nunca aceite o relatório de uma execução anterior.
+    rm -f -- "$log_file"
+    if ! (cd -- "$PROJECT_ROOT" && COSTA_BUILD_OUTPUT="$output" "$unity" \
         -batchmode \
         -quit \
         -projectPath "$PROJECT_ROOT" \
         -buildTarget "$target" \
         -executeMethod "$method" \
-        -logFile "$log_file"; then
+        -logFile "$log_file"); then
         echo "ERRO: Build $target falhou. Ultimas linhas do log:" >&2
-        tail -n 40 "$log_file" >&2 || true
+        if [[ -f "$log_file" ]]; then tail -n 40 -- "$log_file" >&2; fi
         exit 1
     fi
 
-    echo "OK: Build $target concluido!"
-    grep -F " build saved at " "$log_file" | tail -n 1 || true
+    local marker="$report_target build saved at $output ("
+    if [[ ! -s "$log_file" ]] || ! grep -Fq -- "$marker" "$log_file"; then
+        echo "ERRO: Unity terminou sem relatório de sucesso para $output." >&2
+        exit 1
+    fi
+    if [[ ! -f "$output" || ! -s "$output" ]]; then
+        echo "ERRO: Arquivo da build ausente ou vazio: $output" >&2
+        exit 1
+    fi
+    if [[ "$target" != "Android" ]]; then
+        local executable
+        executable="$(basename -- "$output")"
+        local data_dir="${output%/*}/${executable%.*}_Data"
+        if [[ ! -f "$data_dir/globalgamemanagers" || ! -s "$data_dir/globalgamemanagers" ]]; then
+            echo "ERRO: Dados da build desktop ausentes em $data_dir." >&2
+            exit 1
+        fi
+    fi
+    echo "OK: Build $target concluído!"
+    grep -F -- "$marker" "$log_file" | tail -n 1
 }

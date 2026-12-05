@@ -201,7 +201,7 @@ namespace CostaLivre
                         {
                             float sx = x + side * 5.8f;
                             GameObject walk = art.Box("Avenue sidewalk", new Vector3(sx, 0.05f, bz),
-                                new Vector3(2.4f, 0.10f, 34f), new Color(0.76f, 0.74f, 0.69f), false, "Concrete", new Vector2(2f, 14f));
+                                new Vector3(2.4f, 0.10f, 34f), new Color(0.76f, 0.74f, 0.69f), false, "ExposedPaving", new Vector2(2f, 14f));
                             art.MarkFootFloor(walk, Floor.Stone);
                             art.Box("Road curb", new Vector3(sx - side * 1.24f, 0.054f, bz),
                                 new Vector3(0.10f, 0.108f, 34f), new Color(0.47f, 0.48f, 0.44f));
@@ -225,7 +225,7 @@ namespace CostaLivre
                     {
                         float sz = z + side * 5.6f;
                         GameObject walk = art.Box("Street sidewalk", new Vector3(cx, 0.05f, sz),
-                            new Vector3(len, 0.10f, 2.2f), new Color(0.76f, 0.74f, 0.69f), false, "Concrete", new Vector2(len / 2.2f, 1.5f));
+                            new Vector3(len, 0.10f, 2.2f), new Color(0.76f, 0.74f, 0.69f), false, "ExposedPaving", new Vector2(len / 2.2f, 1.5f));
                         art.MarkFootFloor(walk, Floor.Stone);
                         art.Box("Road curb", new Vector3(cx, 0.054f, sz - side * 1.14f),
                             new Vector3(len, 0.108f, 0.10f), new Color(0.47f, 0.48f, 0.44f));
@@ -500,7 +500,7 @@ namespace CostaLivre
         {
             Color madeira = new(.42f, .29f, .20f);
             art.MarkFootFloor(art.Box("Passeio da Orla de Calado", new(46f, .04f, 283f), new(6f, .08f, 30f),
-                LinenSign, true, "Concrete", new Vector2(2f, 10f)), Floor.Stone);
+                LinenSign, true, "ExposedPaving", new Vector2(2f, 10f)), Floor.Stone);
             art.Box("Moldura do letreiro de Calado", LetreiroDeCalado + Vector3.right * .14f,
                 new(.22f, 1.24f, 7.6f), Districts[RegiaoCalado].Accent);
             for (int lado = -1; lado <= 1; lado += 2)
@@ -555,7 +555,7 @@ namespace CostaLivre
             float x = (left + right) * 0.5f;
             float width = right - left;
             Vector3 center = new(x, .04f, z), size = new(width, .08f, 2.6f);
-            GameObject walk = art.Box("District sidewalk", center, size, new Color(0.76f, 0.74f, 0.69f), false, "Concrete",
+            GameObject walk = art.Box("District sidewalk", center, size, new Color(0.76f, 0.74f, 0.69f), false, "ExposedPaving",
                 new Vector2(width / 2.4f, 1.4f));
             art.MarkFootFloor(walk, Floor.Stone);
             for (int side = -1; side <= 1; side += 2)
@@ -566,7 +566,7 @@ namespace CostaLivre
         private void Plaza(Vector3 point, Color accent)
         {
             art.MarkFootFloor(art.Box("Plaza paving", point + Vector3.up * .04f, new(26, .08f, 15),
-                new Color(0.78f, 0.76f, 0.71f), false, "Concrete", new Vector2(10f, 6f)), Floor.Stone);
+                new Color(0.78f, 0.76f, 0.71f), false, "ExposedPaving", new Vector2(10f, 6f)), Floor.Stone);
             Fountain(point);
             for (int side = -1; side <= 1; side += 2)
             {
@@ -646,7 +646,7 @@ namespace CostaLivre
                     float z = 52.5f + block * 47;
                     float x = -30 + side * 6;
                     GameObject sidewalk = art.Box("Boulevard sidewalk", new Vector3(x, .05f, z), new(2.7f, .10f, 32), paving,
-                        false, "Concrete", new Vector2(2, 14));
+                        false, "ExposedPaving", new Vector2(2, 14));
                     art.MarkFootFloor(sidewalk, Floor.Stone);
                     art.Box("Road curb", new Vector3(x - side * 1.39f, 0.054f, z), new Vector3(0.10f, 0.108f, 32),
                         new Color(0.47f, 0.48f, 0.44f));

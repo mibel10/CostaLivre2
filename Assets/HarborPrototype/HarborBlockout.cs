@@ -29,6 +29,7 @@ namespace CostaLivre
         private readonly Dictionary<Material, Material> runningLightMaterials = new();
         private readonly Dictionary<string, (Texture2D Color, Texture2D Normal, Texture2D Response)> maps = new();
         private readonly List<(Color Color, Material Material)> asphalt = new();
+        private readonly List<(Color Color, Material Material)> exposedPaving = new();
         private float wetness;
         private readonly List<Mesh> models = new();
         private const float RenderCellSize = 24f;
@@ -519,6 +520,7 @@ namespace CostaLivre
         internal void ReleaseMaterials()
         {
             Object.Destroy(water);
+            exposedPaving.Clear();
             Object.Destroy(materialJanelaDistante);
             Object.Destroy(wearMaterial);
             Object.Destroy(muralMaterial);
@@ -1083,12 +1085,13 @@ namespace CostaLivre
             if (surfaces.TryGetValue(key, out Material material))
                 return material;
 
-            if (!maps.TryGetValue(surface, out var textures))
+            string textureSet = surface == "ExposedPaving" ? "Concrete" : surface;
+            if (!maps.TryGetValue(textureSet, out var textures))
             {
-                textures = (Resources.Load<Texture2D>($"Harbor/{surface}Color"),
-                    Resources.Load<Texture2D>($"Harbor/{surface}Normal"),
-                    Resources.Load<Texture2D>($"Harbor/{surface}Response"));
-                maps.Add(surface, textures);
+                textures = (Resources.Load<Texture2D>($"Harbor/{textureSet}Color"),
+                    Resources.Load<Texture2D>($"Harbor/{textureSet}Normal"),
+                    Resources.Load<Texture2D>($"Harbor/{textureSet}Response"));
+                maps.Add(textureSet, textures);
             }
             material = new Material(textures.Response != null ? responseTemplate : surfaceTemplate);
             material.color = color;
@@ -1123,6 +1126,11 @@ namespace CostaLivre
                 asphalt.Add((color, material));
                 ApplyAsphalt(color, material);
             }
+            else if (surface == "ExposedPaving")
+            {
+                exposedPaving.Add((color, material));
+                ApplyExposedPaving(color, material);
+            }
             return material;
         }
 
@@ -1131,6 +1139,17 @@ namespace CostaLivre
             wetness = value;
             foreach (var road in asphalt)
                 ApplyAsphalt(road.Color, road.Material);
+            foreach (var paving in exposedPaving)
+                ApplyExposedPaving(paving.Color, paving.Material);
+        }
+
+        private void ApplyExposedPaving(Color tint, Material material)
+        {
+            // Concrete absorbs the first drops: its sheen grows more slowly than the road.
+            float soak = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.11f, .87f, wetness));
+            material.color = Color.Lerp(tint, tint * new Color(.72f,.77f,.78f,1f), soak);
+            material.SetFloat("_Smoothness", Mathf.Lerp(.21f, .57f, soak));
+            material.SetFloat("_BumpScale", Mathf.Lerp(detailedSurfaces ? .89f : .65f, .43f, soak));
         }
 
         private void ApplyAsphalt(Color tint, Material material)
@@ -1157,6 +1176,8 @@ namespace CostaLivre
                 ApplySurfaceDetail(entry.Key.Item1, entry.Value);
             foreach (var road in asphalt)
                 ApplyAsphalt(road.Color, road.Material);
+            foreach (var paving in exposedPaving)
+                ApplyExposedPaving(paving.Color, paving.Material);
         }
 
         internal void SetWaterDaylight(float hour, float rain, int preset)

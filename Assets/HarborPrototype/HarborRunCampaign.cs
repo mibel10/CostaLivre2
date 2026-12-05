@@ -45,8 +45,9 @@ namespace CostaLivre
         {
             if (deathScreen.Active)
             {
-                deathScreen.Tick(pausedForFocus);
-                return;
+                deathScreen.Tick(pausedForFocus || !Application.isFocused);
+                if (deathScreen.Active)
+                    return;
             }
             if (pausedForFocus || !Application.isFocused)
                 return;
@@ -69,9 +70,16 @@ namespace CostaLivre
                 return;
             }
             bool entrada = GUI.enabled;
-            GUI.enabled = entrada && !pausedForFocus && Application.isFocused;
-            var escolha = hud.DrawMissionResult(L("Mission failed", "Missão falhou"), campaignRunner.Status, HarborHud.Danger);
-            GUI.enabled = entrada;
+            HarborHud.MissionChoice escolha;
+            try
+            {
+                GUI.enabled = entrada && !pausedForFocus && Application.isFocused;
+                escolha = hud.DrawMissionResult(L("Mission failed", "Missão falhou"), campaignRunner.Status, HarborHud.Danger);
+            }
+            finally
+            {
+                GUI.enabled = entrada;
+            }
             if (escolha != HarborHud.MissionChoice.None)
                 ResponderFalhaDaCampanha(escolha);
             CostaUi.DrawPointer();

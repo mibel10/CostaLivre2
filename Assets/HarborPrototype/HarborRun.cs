@@ -4626,6 +4626,8 @@ namespace CostaLivre
 
         private void SetCursor(bool locked)
         {
+            // A tela de falha é a dona do cursor, inclusive se o respawn tentar recapturá-lo.
+            locked = locked && !FalhaDaCampanhaAtiva;
             if (!locked)
             {
                 ClearFootInput();

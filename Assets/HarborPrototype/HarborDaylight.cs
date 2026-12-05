@@ -16,6 +16,7 @@ namespace CostaLivre
         private static readonly int SunRadiance = Shader.PropertyToID("_SunRadiance");
         private static readonly int CloudCover = Shader.PropertyToID("_CloudCover");
         private static readonly int CloudDrift = Shader.PropertyToID("_CloudDrift");
+        private static readonly int CloudDriftY = Shader.PropertyToID("_CloudDriftY");
         private static readonly int MistColor = Shader.PropertyToID("_CostaMistColor");
         private static readonly int Mist = Shader.PropertyToID("_CostaMist");
         private static readonly int OcasoPorAltitude = Shader.PropertyToID("_CostaOcasoPorAltitude");
@@ -40,6 +41,7 @@ namespace CostaLivre
         private readonly float originalIntensity;
         private readonly bool originalTemperature;
         private readonly LightShadows originalShadows;
+        private readonly float originalShadowStrength;
         private readonly float originalBias;
         private readonly float originalNormalBias;
         private Material skybox;
@@ -65,6 +67,7 @@ namespace CostaLivre
                 originalIntensity = sun.intensity;
                 originalTemperature = sun.useColorTemperature;
                 originalShadows = sun.shadows;
+                originalShadowStrength = sun.shadowStrength;
                 originalBias = sun.shadowBias;
                 originalNormalBias = sun.shadowNormalBias;
             }
@@ -132,7 +135,7 @@ namespace CostaLivre
 
             lastRegionSky = regionSky;
             lastRegionSun = regionSun;
-            float time = hour.Value;
+            float time = Mathf.Repeat(hour.Value, 24f);
             Shader.SetGlobalFloat(JanelaNoite, CityNight(time));
             float angle = (time - 6f) * (Mathf.PI / 12f);
             float height = SolarHeight(time);
@@ -142,10 +145,14 @@ namespace CostaLivre
             Vector3 sunDirection = new Vector3(-Mathf.Cos(angle), height * 0.92f, 0.36f).normalized;
             if (sun != null)
             {
-                sun.transform.rotation = Quaternion.LookRotation(height >= 0f ? -sunDirection : sunDirection);
-                sun.color = height >= 0f
-                    ? Color.Lerp(new Color(1f, 0.94f, 0.82f), new Color(1f, 0.56f, 0.30f), sunset)
-                    : new Color(0.45f, 0.64f, 1f);
+                float twilight = SmoothRange(-.13f, .15f, height);
+                // A single directional light crosses the horizon while its intensity is low.
+                // Rotate via scalar yaw rather than Slerping two opposite vectors.
+                float yaw = Mathf.Atan2(-sunDirection.x, -sunDirection.z) * Mathf.Rad2Deg;
+                float pitch = Mathf.Asin(Mathf.Clamp01(Mathf.Abs(sunDirection.y))) * Mathf.Rad2Deg;
+                sun.transform.rotation = Quaternion.Euler(Mathf.Max(.1f, pitch), yaw + (1f - twilight) * 180f, 0);
+                Color daylight = Color.Lerp(new Color(1f, .94f, .82f), new Color(1f, .56f, .30f), sunset);
+                sun.color = Color.Lerp(new Color(.45f, .64f, 1f), daylight, twilight);
                 sun.color = Color.Lerp(Color.Lerp(sun.color, new Color(0.80f, 0.87f, 0.94f),
                     weather.Clouds * 0.55f), new Color(0.82f, 0.90f, 1f), weather.Flash);
                 sun.color *= Color.Lerp(regionSun, Color.white, weather.Flash);
@@ -154,7 +161,8 @@ namespace CostaLivre
                 float mobileLift = needsExposureLift ? Mathf.Lerp(1f, 1.65f, nightFactor) : 1f;
                 float direct = 1.62f * SmoothRange(0f, 0.50f, height) + 0.26f * moonlight * mobileLift;
                 sun.intensity = direct * Mathf.Lerp(1, 0.58f, weather.Clouds) + 3.0f * weather.Flash;
-                LightShadows shadows = height >= 0f ? LightShadows.Soft : LightShadows.None;
+                sun.shadowStrength = SmoothRange(.025f, .32f, height) * Mathf.Lerp(.94f, .58f, weather.Clouds);
+                LightShadows shadows = sun.shadowStrength > .005f ? LightShadows.Soft : LightShadows.None;
                 if (sun.shadows != shadows)
                     sun.shadows = shadows;
             }
@@ -206,7 +214,8 @@ namespace CostaLivre
                 if (skybox.HasProperty(SunDirection))
                     skybox.SetVector(SunDirection, (Vector4)sunDirection);
                 SetFloat(CloudCover, Mathf.Max(weather.Clouds, 0.20f * skyLight));
-                SetFloat(CloudDrift, time - 12f);
+                SetFloat(CloudDrift, Mathf.Cos(angle) * 1.7f);
+                SetFloat(CloudDriftY, Mathf.Sin(angle) * .69f);
                 SetFloat(Exposure, Mathf.Lerp(0.28f, 1.12f, skyLight) * Mathf.Lerp(1, 0.72f, weather.Clouds));
                 SetFloat(SunSize, Mathf.Lerp(0.016f, 0.044f, skyLight));
             }
@@ -259,6 +268,7 @@ namespace CostaLivre
                 sun.intensity = originalIntensity;
                 sun.useColorTemperature = originalTemperature;
                 sun.shadows = originalShadows;
+                sun.shadowStrength = originalShadowStrength;
                 sun.shadowBias = originalBias;
                 sun.shadowNormalBias = originalNormalBias;
             }

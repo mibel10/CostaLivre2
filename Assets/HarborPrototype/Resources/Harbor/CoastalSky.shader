@@ -8,6 +8,7 @@ Shader "CostaLivre/CoastalSky"
         _SunSize ("Solar disk", Float) = 0.02
         _CloudCover ("Cloud cover", Float) = 0
         _CloudDrift ("Cloud optical drift", Float) = 0
+        _CloudDriftY ("Cloud optical drift Y", Float) = 0
         _SunDirection ("Sun direction", Vector) = (0, 1, 0, 0)
         _SunRadiance ("Sun radiance", Color) = (1, 1, 1, 1)
     }
@@ -26,7 +27,7 @@ Shader "CostaLivre/CoastalSky"
             CBUFFER_START(UnityPerMaterial)
                 half4 _SkyTint, _GroundColor, _SunRadiance;
                 float4 _SunDirection;
-                float _Exposure, _SunSize, _CloudCover, _CloudDrift;
+                float _Exposure, _SunSize, _CloudCover, _CloudDrift, _CloudDriftY;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; };
@@ -66,7 +67,7 @@ Shader "CostaLivre/CoastalSky"
 
                 if (ray.y > 0.012 && _CloudCover > 0.015)
                 {
-                    float2 cloudUV = ray.xz * (2.2 / max(altitude, 0.07)) + _CloudDrift * float2(0.22, 0.08);
+                    float2 cloudUV = ray.xz * (2.2 / max(altitude, 0.07)) + float2(_CloudDrift, _CloudDriftY);
                     float threshold = lerp(0.76, 0.34, _CloudCover);
                     float transmittance = 1;
                     float3 scattered = 0;

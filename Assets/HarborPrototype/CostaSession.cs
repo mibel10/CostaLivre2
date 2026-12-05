@@ -3181,7 +3181,11 @@ namespace CostaLivre
             }
         }
 
-        public void Dispose()
+        public void Dispose() => DisposeInternal(terminando: false);
+
+        internal void DisposeForShutdown() => DisposeInternal(terminando: true);
+
+        private void DisposeInternal(bool terminando)
         {
             migrationAt = -1f;
             migrationRetryUntil = 0f;
@@ -3284,7 +3288,8 @@ namespace CostaLivre
             FashionOwned = FashionHomes = 0;
             nextIdentity = 0;
             identity = 0;
-            ledger?.FinishBank(wait:true);
+            if (terminando) ledger?.FinalizarGravacoesNaInterrupcao(80);
+            else ledger?.FinishBank(wait:true);
             ResetParkourRaces();
             ledger = null;
             nextTransaction = BankPersonal = BankBusiness = 0;

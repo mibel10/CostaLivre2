@@ -1,10 +1,13 @@
 using System;
+using Unity.Profiling;
 using UnityEngine;
 
 namespace CostaLivre
 {
     internal sealed class CostaTraffic
     {
+        private static readonly ProfilerMarker FleetStepMarker = new("Costa.Traffic.FleetStep");
+        private static readonly ProfilerMarker SyncMarker = new("Costa.Traffic.SyncTransforms");
         [Serializable]
         internal sealed class Car
         {
@@ -220,9 +223,12 @@ namespace CostaLivre
             float dt = Mathf.Min(.2f, accumulator);
             accumulator -= dt;
             float night = HarborDaylight.CityNight(hour);
-            for (int i = 0; i < cars.Length; i++)
-                StepCar(i, dt, night, pursuit);
-            Physics.SyncTransforms();
+            using (FleetStepMarker.Auto())
+                for (int i = 0; i < cars.Length; i++)
+                    StepCar(i, dt, night, pursuit);
+            // The transforms are used by game physics and other systems later this frame.
+            using (SyncMarker.Auto())
+                Physics.SyncTransforms();
         }
 
         private void StepCar(int index, float dt, float night, Vector3? pursuit)
@@ -257,13 +263,15 @@ namespace CostaLivre
             float steer = Mathf.Clamp(lane * .48f, -.55f, .55f);
             Vector3 heading = (direction + right * steer).normalized;
             float probe = Mathf.Max(2.6f, car.speed * .73f);
-            if (Blocked(vehicle, car.position, heading, probe))
+            bool clearCorridor = !Blocked(vehicle, car.position, heading, probe);
+            if (!clearCorridor)
             {
                 bool bypass = !red && distance > 10 && Mathf.Abs(lane) < .95f;
                 Vector3 detour = (direction + right * .62f).normalized;
                 if (bypass && !Blocked(vehicle, car.position, detour, probe))
                 {
                     heading = detour;
+                    clearCorridor = true;
                     targetSpeed = Mathf.Min(targetSpeed, 2.6f);
                 }
                 else
@@ -276,7 +284,11 @@ namespace CostaLivre
             float advance = car.speed * dt * (angleError > 45 ? .18f : 1f);
             if (red && distance > 2.4f)
                 advance = Mathf.Min(advance, Mathf.Max(0, distance - stopLine));
-            if (advance > 0 && !Blocked(vehicle, car.position, heading, advance + .23f))
+            // Same origin, extent and bearing: a clear long cast covers a shorter move.
+            // A blocked long cast must still try the short move so braking behaviour is unchanged.
+            float moveProbe = advance + .23f;
+            if (advance > 0 && ((clearCorridor && moveProbe <= probe) ||
+                !Blocked(vehicle, car.position, heading, moveProbe)))
                 car.position += heading * advance;
             else if (advance > 0)
                 car.speed = 0;

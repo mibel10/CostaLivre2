@@ -257,20 +257,32 @@ namespace CostaLivre
 
         internal void FinishBank(bool wait = false)
         {
-            lock (gate)
+            while (true)
             {
-                do
+                Task<bool> pendente;
+                lock (gate)
                 {
-                    if (bankWrite == null || !wait && !bankWrite.IsCompleted)
+                    pendente = bankWrite;
+                    if (pendente == null || !wait && !pendente.IsCompleted)
                         return;
-                    bool success = bankWrite.GetAwaiter().GetResult();
-                    bankWrite = null;
-                    Action<bool> publish = publishBank;
-                    publishBank = null;
-                    try { publish(success); }
-                    finally { ConsumirAutosaveNaFila(); }
+                    if (pendente.IsCompleted)
+                    {
+                        bool success = pendente.Status == TaskStatus.RanToCompletion && pendente.Result;
+                        _ = pendente.Exception;
+                        bankWrite = null;
+                        Action<bool> publish = publishBank;
+                        publishBank = null;
+                        try { publish(success); }
+                        finally { ConsumirAutosaveNaFila(); }
+                        if (!wait)
+                            return;
+                        continue;
+                    }
                 }
-                while (wait && bankWrite != null);
+
+                // Explicit waits never hold the ledger lock during I/O.
+                try { pendente.GetAwaiter().GetResult(); }
+                catch (Exception) when (pendente.IsFaulted || pendente.IsCanceled) { }
             }
         }
 
@@ -285,11 +297,16 @@ namespace CostaLivre
         internal void FinalizarGravacoesNaInterrupcao(int limiteMs)
         {
             var relogio = System.Diagnostics.Stopwatch.StartNew();
-            while (bankWrite != null)
+            while (bankWrite is Task<bool> pendente)
             {
                 int restante = limiteMs - (int)relogio.ElapsedMilliseconds;
-                if (!bankWrite.IsCompleted && (restante <= 0 || !bankWrite.Wait(restante)))
-                    return;
+                if (!pendente.IsCompleted)
+                {
+                    if (restante <= 0)
+                        return;
+                    try { if (!pendente.Wait(restante)) return; }
+                    catch (AggregateException) { /* FinishBank publishes failure below. */ }
+                }
                 FinishBank();
             }
         }

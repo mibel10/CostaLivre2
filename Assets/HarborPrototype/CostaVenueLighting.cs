@@ -1,10 +1,13 @@
 using System.Collections.Generic;
+using Unity.Profiling;
 using UnityEngine;
 
 namespace CostaLivre
 {
     internal sealed class CostaVenueLighting
     {
+        private static readonly ProfilerMarker SelectMarker = new("Costa.City.SelectVenueLighting");
+
         private sealed class Venue
         {
             internal Bounds Area;
@@ -55,6 +58,7 @@ namespace CostaLivre
             if (hour.HasValue && now < nextUpdate)
                 return exposure;
             nextUpdate = now + .12f;
+            using var profiling = SelectMarker.Auto();
             Venue nearest = null;
             bool inside = false;
             if (hour.HasValue)

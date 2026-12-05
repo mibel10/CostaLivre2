@@ -34,6 +34,9 @@ namespace CostaLivre
         };
         private readonly Vector3[] posicoesDosCapangas = new Vector3[GuardOffsets.Length];
         private float proximaTentativaDeAparicao;
+        private const int LimiteDeTentativasDeAparicao = 8;
+        private int tentativasDeAparicao;
+        private string motivoDaFalha;
 
         private readonly HarborBlockout art;
         private readonly Transform root;
@@ -195,6 +198,8 @@ namespace CostaLivre
         {
             get
             {
+                if (failed && !string.IsNullOrEmpty(motivoDaFalha))
+                    return motivoDaFalha;
                 CostaCampaign.Node node = Current;
                 if (node == null)
                     return "";
@@ -368,8 +373,15 @@ namespace CostaLivre
                 case CostaCampaign.StageType.CombatEliminate:
                     int targetCount = Mathf.Clamp(stage.targetCount, 1, GuardOffsets.Length);
                     bool decisive = node.act is >= 2 and <= 4 && IsLastCombat(stages, stageIndex);
-                    if (guards.Count == 0 && (player - anchor).sqrMagnitude < 68f * 68f &&
-                        elapsed >= proximaTentativaDeAparicao)
+                    float distanciaDaArea = (player - anchor).sqrMagnitude;
+                    if (!vidaSolo.HasValue && guards.Count == 0 && tentativasDeAparicao >= LimiteDeTentativasDeAparicao &&
+                        distanciaDaArea >= 72f * 72f)
+                    {
+                        tentativasDeAparicao = 0;
+                        proximaTentativaDeAparicao = elapsed;
+                    }
+                    if (guards.Count == 0 && distanciaDaArea < 68f * 68f && elapsed >= proximaTentativaDeAparicao &&
+                        tentativasDeAparicao < LimiteDeTentativasDeAparicao)
                     {
                         if (SpawnGuards(anchor, targetCount, decisive, player))
                         {
@@ -378,7 +390,18 @@ namespace CostaLivre
                                 Showcase?.Invoke(guards[0].Character.Root.position);
                         }
                         else
+                        {
                             proximaTentativaDeAparicao = elapsed + .35f;
+                            if (++tentativasDeAparicao >= LimiteDeTentativasDeAparicao)
+                            {
+                                if (vidaSolo.HasValue)
+                                    Fail(L("No safe space for the targets. Retry the stage.",
+                                        "Sem espaço seguro para os alvos. Reinicie a etapa."));
+                                else
+                                    notice?.Invoke(L("The area is blocked. Move away and return to retry.",
+                                        "A área está bloqueada. Afaste-se e volte para tentar de novo."));
+                            }
+                        }
                     }
                     TickGuards(player, invulnerable, delta, vidaSolo);
                     if (!failed && kills >= guards.Count && guards.Count > 0)
@@ -528,13 +551,14 @@ namespace CostaLivre
                 notice?.Invoke(L("Objective complete", "Objetivo concluído"));
         }
 
-        private void Fail()
+        private void Fail(string motivo = null)
         {
             if (failed)
                 return;
             failed = true;
             ClearScene();
-            notice?.Invoke(L("Mission failed", "Missão falhou"));
+            motivoDaFalha = motivo;
+            notice?.Invoke(motivo ?? L("Mission failed", "Missão falhou"));
         }
 
         private static bool IsLastCombat(CostaCampaign.Stage[] stages, int current)
@@ -615,10 +639,11 @@ namespace CostaLivre
             if (TestarAparicao(ancora + recuo, jogador, indice, blindado))
                 return true;
             // A geometria do cais e o tráfego podem ocupar um ponto. Procura no mesmo nível da rua.
-            for (int anel = 0; anel < 2; anel++)
+            int quantidadeDeAneis = tentativasDeAparicao >= 2 ? 4 : 2;
+            for (int anel = 0; anel < quantidadeDeAneis; anel++)
                 for (int lado = 0; lado < GuardOffsets.Length; lado++)
                 {
-                    Vector3 alternativa = GuardOffsets[(indice + lado) % GuardOffsets.Length] * (anel == 0 ? 1f : 1.5f);
+                    Vector3 alternativa = GuardOffsets[(indice + lado) % GuardOffsets.Length] * (anel switch { 0 => 1f, 1 => 1.5f, 2 => 2.2f, _ => 3.1f });
                     if (TestarAparicao(ancora + alternativa, jogador, indice, blindado))
                         return true;
                 }
@@ -759,6 +784,8 @@ namespace CostaLivre
         private void ClearScene()
         {
             proximaTentativaDeAparicao = 0f;
+            tentativasDeAparicao = 0;
+            motivoDaFalha = null;
             contactSpawnChecked = false;
             worldContact?.Release();
             worldContact = null;

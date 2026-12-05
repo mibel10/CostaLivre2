@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
@@ -28,6 +29,23 @@ namespace CostaLivre
         internal static bool LinkPending => linkPending;
         internal static bool Linked => linked;
         internal static bool IsCompanion => helperNonce != null;
+        internal static bool ProfileUnavailable { get; private set; }
+        private static bool? accountLinkConfigured;
+        internal static bool AccountLinkConfigured => AvailableOnDevice &&
+            (accountLinkConfigured ??= CheckAccountLinkConfiguration());
+
+        private static bool CheckAccountLinkConfiguration()
+        {
+            // A classe do SDK é interna. O asset já é carregado pelo próprio SDK.
+            // Se o módulo/asset não expuser o ID, não inicie um login destinado a falhar.
+            try
+            {
+                var settings = Resources.Load<ScriptableObject>("UnityPlayerAccountSettings");
+                return settings?.GetType().GetProperty("ClientId")?.GetValue(settings) is string id &&
+                    !string.IsNullOrWhiteSpace(id);
+            }
+            catch (Exception) { return false; }
+        }
         internal static bool AvailableOnDevice =>
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
             true;
@@ -60,6 +78,43 @@ namespace CostaLivre
 
         private static string folder;
         private static string Folder => folder;
+        // A trava sobrevive a cenas e callbacks de encerramento; o SO a libera com o processo.
+        private static FileStream profileLease;
+#if UNITY_STANDALONE_LINUX && !UNITY_EDITOR
+        [DllImport("libc", EntryPoint = "flock", SetLastError = true)]
+        private static extern int Flock(IntPtr descriptor, int operation);
+#endif
+
+        private static bool TryLeaseProfile(string root)
+        {
+            if (profileLease != null) return true;
+            FileStream lease = null;
+            try
+            {
+                Directory.CreateDirectory(root);
+                string path = Path.Combine(root, "game.lock");
+                if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0 ||
+                    (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0))
+                    return false;
+                lease = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+#if UNITY_STANDALONE_LINUX && !UNITY_EDITOR
+                // fs2 usa flock(LOCK_EX | LOCK_NB) no Linux; FileStream.Lock usa outra família.
+                if (Flock(lease.SafeFileHandle.DangerousGetHandle(), 2 | 4) != 0) return false;
+#elif UNITY_STANDALONE_WIN && !UNITY_EDITOR
+                lease.Lock(0, 1);
+#else
+                return false;
+#endif
+                profileLease = lease;
+                lease = null;
+                return true;
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            catch (DllNotFoundException) { return false; }
+            catch (EntryPointNotFoundException) { return false; }
+            finally { lease?.Dispose(); }
+        }
         // A session-scoped MAC gives stable deduplication for live invites without
         // exposing a room code or making its short code space guessable from the ID.
         private static byte[] inviteDigestKey;
@@ -88,12 +143,20 @@ namespace CostaLivre
         private static void Boot()
         {
             helperNonce = null;
+            ProfileUnavailable = false;
+            accountLinkConfigured = null;
             folder = null;
             inviteDigestKey = null;
             inviteBuffer.Clear();
             if (!BridgeAvailable) return;
             string root = LauncherRoot();
-            if (string.IsNullOrEmpty(root)) return;
+            if (string.IsNullOrEmpty(root) || !TryLeaseProfile(root))
+            {
+                ProfileUnavailable = true;
+                Debug.LogWarning("Costa Livre 2: perfil em uso ou inacessível. Nenhuma gravação foi iniciada.");
+                Application.Quit(73);
+                return;
+            }
             folder = Path.Combine(root, "social");
             string[] args = Environment.GetCommandLineArgs();
             int flag = Array.IndexOf(args, Flag);
@@ -245,10 +308,10 @@ namespace CostaLivre
                 foreach (var pending in inviteBuffer)
                 {
                     if (invites.Count >= 32) break;
-                    if (pending == null || string.IsNullOrEmpty(pending.SenderId) || string.IsNullOrEmpty(pending.Code)) continue;
+                    if (pending == null || string.IsNullOrEmpty(pending.SenderId) || !ValidNonce(pending.EventId)) continue;
                     byte[] digest = mac.ComputeHash(Encoding.UTF8.GetBytes(
                         pending.SenderId.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" +
-                        pending.SenderId + pending.Code));
+                        pending.SenderId + pending.EventId));
                     string id = BitConverter.ToString(digest).Replace("-", "").ToLowerInvariant();
                     if (!seen.Add(id)) continue;
                     invites.Add(new Invite {
@@ -284,6 +347,12 @@ namespace CostaLivre
         internal static async void LinkUnityAccount()
         {
             if (linkPending || linked || !AvailableOnDevice) return;
+            if (!AccountLinkConfigured)
+            {
+                LinkStatus = L("Unity account linking is not configured in this build.",
+                    "O vínculo de conta Unity não está configurado nesta build.");
+                return;
+            }
             linkPending = true;
             LinkStatus = L("Finish linking in your browser…", "Conclua o vínculo no navegador…");
             try

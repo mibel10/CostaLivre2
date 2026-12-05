@@ -45,7 +45,11 @@ namespace CostaLivre
         private Renderer aguaDaOrlaDeCalado;
         private Material bayBase;
         private Material water;
-        private float waterDaylight = 1;
+        private static readonly int CoastWater = Shader.PropertyToID("_Coast");
+        private static readonly int CoastDaylight = Shader.PropertyToID("_Daylight");
+        private float waterDaylight = float.NaN;
+        private Vector4 lastCoast;
+        private bool waterInitialized;
         private Material detailTemplate;
         private Material wearMaterial;
         private Texture2D muralTexture;
@@ -1161,11 +1165,19 @@ namespace CostaLivre
                 return;
             float light = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-0.25f, 0.40f, HarborDaylight.SolarHeight(hour)));
             float tide = Mathf.Sin(hour * (Mathf.PI / 6.2f)) * .19f + rain * .08f;
-            water.SetVector("_Coast", new Vector4(tide, rain, preset > 1 ? 1f : 0f, 0f));
-            if (Mathf.Abs(waterDaylight - light) < 0.005f)
+            float detail = preset > 1 ? 1f : 0f;
+            // Compare against the last value sent, so tiny frame deltas still accumulate.
+            if (!waterInitialized || Mathf.Abs(lastCoast.x - tide) >= .002f ||
+                Mathf.Abs(lastCoast.y - rain) >= .002f || lastCoast.z != detail)
+            {
+                lastCoast = new Vector4(tide, rain, detail, 0f);
+                water.SetVector(CoastWater, lastCoast);
+                waterInitialized = true;
+            }
+            if (Mathf.Abs(waterDaylight - light) < .005f)
                 return;
             waterDaylight = light;
-            water.SetFloat("_Daylight", light);
+            water.SetFloat(CoastDaylight, light);
         }
 
         private void ApplyWater()

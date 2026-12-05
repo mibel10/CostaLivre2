@@ -41,6 +41,8 @@ namespace CostaLivre
         private readonly List<CostaFriends.Person> outgoingFriendRequests = new();
         private readonly List<CostaFriends.RoomInvite> receivedRoomInvites = new();
         private CostaFriends.RoomInvite pendingRoomInvite;
+        private CostaFriends.RoomInvite passwordRetryInvite;
+        private int discoveredVersion = -1;
         private const string NameKey = "CostaMultiplayerName";
         private const string NameChosenKey = "CostaMultiplayerNameChosen";
         private string name;
@@ -206,9 +208,12 @@ namespace CostaLivre
             {
                 joiningListedRoom = null;
                 pendingLockedRoom = null;
+                passwordRetryInvite = null;
                 if (pendingRoomInvite != null)
                 {
-                    CostaFriends.RemoveRoomInvite(pendingRoomInvite.SenderId, pendingRoomInvite.Code);
+                    if (CostaMpsRooms.TryCode(session.RoomInvite, out string joinedCode)
+                        && string.Equals(joinedCode, pendingRoomInvite.Code, StringComparison.OrdinalIgnoreCase))
+                        CostaFriends.RemoveRoomInvite(pendingRoomInvite.SenderId, pendingRoomInvite.EventId);
                     pendingRoomInvite = null;
                 }
             }
@@ -220,6 +225,8 @@ namespace CostaLivre
                     if (joiningListedRoom != null)
                     {
                         pendingLockedRoom = joiningListedRoom;
+                        passwordRetryInvite = pendingRoomInvite;
+                        pendingRoomInvite = null;
                         joinPassword = "";
                         tab = LobbyTab.Matches;
                         joiningListedRoom = null;
@@ -235,6 +242,7 @@ namespace CostaLivre
                     && session.Status != L("Connecting…", "Conectando…"))
                 {
                     joiningListedRoom = null;
+                    pendingRoomInvite = null;
                 }
             }
 
@@ -545,7 +553,9 @@ namespace CostaLivre
 
             CostaFriends.BeginInitialize();
             float top = connected ? y + 34 : y;
-            if (CostaLauncherSocial.AvailableOnDevice && CostaFriends.Ready && !CostaLauncherSocial.Linked)
+            bool accountLinkUnavailable = CostaLauncherSocial.AvailableOnDevice && CostaFriends.Ready
+                && !CostaLauncherSocial.Linked && !CostaLauncherSocial.AccountLinkConfigured;
+            if (CostaLauncherSocial.AvailableOnDevice && CostaFriends.Ready && !CostaLauncherSocial.Linked && !accountLinkUnavailable)
             {
                 if (Button(new Rect(x + 8, top - 2, 141, 26), L("Link account", "Vincular conta"),
                     !connecting && !CostaLauncherSocial.LinkPending))
@@ -608,7 +618,9 @@ namespace CostaLivre
 
             Label(new Rect(x + 8, top + 86, 390, 20),
                 inputError.Length > 0 ? inputError : CostaLauncherSocial.LinkStatus.Length > 0
-                    ? CostaLauncherSocial.LinkStatus : CostaFriends.Status,
+                    ? CostaLauncherSocial.LinkStatus : accountLinkUnavailable
+                        ? L("Unity account linking is not configured in this build.", "Vínculo da conta Unity não configurado nesta versão.")
+                        : CostaFriends.Status,
                 labels, inputError.Length > 0 ? Gold : Muted);
 
             float tabsY = top + 108;
@@ -741,9 +753,8 @@ namespace CostaLivre
                         roomInvite.SenderName + " · " + roomInvite.RoomName, labels, Text);
                     bool canJoin = !connected && !connecting;
                     if (Button(new Rect(x + 240, yy + 3, 84, 28), L("Join", "Entrar"), canJoin,
-                        HashCode.Combine(roomInvite.SenderId, roomInvite.Code, "join")))
+                        HashCode.Combine(roomInvite.SenderId, roomInvite.EventId, "join")))
                     {
-                        pendingRoomInvite = roomInvite;
                         var inviteEntry = new CostaRoomBrowser.RoomEntry
                         {
                             Key = "friend:" + roomInvite.SenderId,
@@ -760,11 +771,11 @@ namespace CostaLivre
                         joinPassword = "";
                         socialOpen = false;
                         tab = LobbyTab.Matches;
-                        JoinDiscoveredRoom(inviteEntry, "");
+                        JoinDiscoveredRoom(inviteEntry, "", roomInvite);
                     }
                     if (Button(new Rect(x + 330, yy + 3, 56, 28), "×", true,
-                        HashCode.Combine(roomInvite.SenderId, roomInvite.Code, "dismiss")))
-                        CostaFriends.RemoveRoomInvite(roomInvite.SenderId, roomInvite.Code);
+                        HashCode.Combine(roomInvite.SenderId, roomInvite.EventId, "dismiss")))
+                        CostaFriends.RemoveRoomInvite(roomInvite.SenderId, roomInvite.EventId);
                 }
                 if (receivedRoomInvites.Count == 0)
                     Label(new Rect(x + 8, listY + 10, 390, 27),
@@ -856,7 +867,7 @@ namespace CostaLivre
         private void DrawMatchesBrowser(float x, float y, bool connecting)
         {
             browser.Poll(ConfiguredRelay);
-            browser.GetRooms(discovered);
+            browser.GetRooms(discovered, ref discoveredVersion);
 
             Label(new Rect(x + 8, y, 120, 22), L("PLAYER NAME", "SEU NOME"), labels, Muted);
             name = Input(new Rect(x + 118, y - 2, 174, 28), name, 20, 1, TouchScreenKeyboardType.Default);
@@ -877,11 +888,14 @@ namespace CostaLivre
                 {
                     var target = pendingLockedRoom;
                     pendingLockedRoom = null;
-                    JoinDiscoveredRoom(target, joinPassword);
+                    var retry = passwordRetryInvite;
+                    passwordRetryInvite = null;
+                    JoinDiscoveredRoom(target, joinPassword, retry);
                 }
                 if (Button(new Rect(x + 210, listY + 96, 178, 34), L("Back", "Voltar"), true))
                 {
                     pendingLockedRoom = null;
+                    passwordRetryInvite = null;
                     joinPassword = "";
                 }
                 return;
@@ -928,6 +942,7 @@ namespace CostaLivre
                     if (room.Locked)
                     {
                         pendingLockedRoom = room;
+                        passwordRetryInvite = null;
                         joinPassword = "";
                     }
                     else
@@ -1037,9 +1052,25 @@ namespace CostaLivre
             }
         }
 
-        private void JoinDiscoveredRoom(CostaRoomBrowser.RoomEntry room, string pwd)
+        private void JoinDiscoveredRoom(CostaRoomBrowser.RoomEntry room, string pwd, CostaFriends.RoomInvite selectedInvite = null)
         {
+            pendingRoomInvite = null;
             inputError = "";
+            if (room.Key?.StartsWith("net:", StringComparison.Ordinal) == true
+                && (!CostaInternetRoom.TryEndpoint(ConfiguredRelay, out Uri configured)
+                    || !CostaInternetRoom.TryEndpoint(room.RelayEndpoint, out Uri rowEndpoint)
+                    || !configured.Equals(rowEndpoint)))
+            {
+                inputError = L("The relay changed. Refresh the room list.", "O relay mudou. Atualize a lista de salas.");
+                browser.Poll(ConfiguredRelay, force: true);
+                return;
+            }
+            if (selectedInvite != null && selectedInvite.ExpiresUtcMs <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            {
+                inputError = L("This room invite expired.", "Este convite expirou.");
+                return;
+            }
+            pendingRoomInvite = selectedInvite;
             joiningListedRoom = room;
             SavePlayerPrefs();
             if (room.IsLan)
@@ -1050,6 +1081,10 @@ namespace CostaLivre
 
         private void StartHost()
         {
+            pendingRoomInvite = null;
+            passwordRetryInvite = null;
+            pendingLockedRoom = null;
+            joiningListedRoom = null;
             inputError = "";
             string cleanPlayer = (name ?? "").Trim();
             if (cleanPlayer.Length < 2)
@@ -1081,6 +1116,10 @@ namespace CostaLivre
 
         private void StartManualJoin()
         {
+            pendingRoomInvite = null;
+            passwordRetryInvite = null;
+            pendingLockedRoom = null;
+            joiningListedRoom = null;
             inputError = "";
             int.TryParse(port, out int number);
             string address = ip;
@@ -1229,6 +1268,8 @@ namespace CostaLivre
                 return false;
             }
             relay = address;
+            if (pendingLockedRoom?.Key?.StartsWith("net:", StringComparison.Ordinal) == true)
+                pendingLockedRoom = null;
             PlayerPrefs.SetString("CostaRelayAddress", relay);
             PlayerPrefs.Save();
             inputError = "";

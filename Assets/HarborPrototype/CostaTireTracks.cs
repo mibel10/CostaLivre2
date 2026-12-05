@@ -5,17 +5,24 @@ namespace CostaLivre
 {
     internal sealed class CostaTireTracks : MonoBehaviour
     {
-        private struct Segment { internal LineRenderer lr; internal float until; }
+        private const int MaxDesktopSegments = 192;
+        private const int MaxMobileSegments = 96;
+
+        private struct Segment { internal LineRenderer lr; internal float born, until; }
         private readonly List<Segment> segments = new();
         private readonly Queue<LineRenderer> pool = new();
         private Material mat;
         private float nextEmit;
+        private float nextCleanup;
+        private int SegmentLimit => Application.isMobilePlatform ? MaxMobileSegments : MaxDesktopSegments;
 
         internal void Emit(Vector3 pos, Vector3 dir, float speed, bool braking)
         {
-            if (Time.time < nextEmit) return;
-            if (speed < 8f && !braking) return;
-            nextEmit = Time.time + 0.06f;
+            float now = Time.time;
+            if (now < nextEmit || speed < 8f && !braking) return;
+            nextEmit = now + 0.06f;
+            if (segments.Count >= SegmentLimit)
+                RecycleOldest();
             LineRenderer lr = Get();
             if (lr == null) return;
             Vector3 right = Vector3.Cross(Vector3.up, dir.normalized) * 0.18f;
@@ -27,7 +34,7 @@ namespace CostaLivre
             lr.startColor = lr.endColor = new Color(0.08f,0.08f,0.08f,alpha);
             lr.widthMultiplier = braking ? 0.22f : 0.14f;
             lr.enabled = true;
-            segments.Add(new Segment { lr = lr, until = Time.time + (braking ? 18f : 10f) });
+            segments.Add(new Segment { lr = lr, born = now, until = now + (braking ? 18f : 10f) });
         }
 
         private LineRenderer Get()
@@ -57,19 +64,38 @@ namespace CostaLivre
             if (mat != null) Destroy(mat);
         }
 
+        private void RecycleOldest()
+        {
+            int oldest = 0;
+            for (int i = 1; i < segments.Count; i++)
+                if (segments[i].born < segments[oldest].born)
+                    oldest = i;
+            RecycleAt(oldest);
+        }
+
+        private void RecycleAt(int i)
+        {
+            var lr = segments[i].lr;
+            if (lr != null)
+            {
+                lr.enabled = false;
+                pool.Enqueue(lr);
+            }
+            int last = segments.Count - 1;
+            if (i < last)
+                segments[i] = segments[last];
+            segments.RemoveAt(last);
+        }
+
         private void LateUpdate()
         {
             float now = Time.time;
-            for (int i = segments.Count - 1; i >= 0;)
-            {
-                if (now < segments[i].until) { i--; continue; }
-                var lr = segments[i].lr;
-                if (lr != null) { lr.enabled = false; pool.Enqueue(lr); }
-                int last = segments.Count - 1;
-                if (i < last) segments[i] = segments[last];
-                segments.RemoveAt(last);
-                // recheck swapped element at i
-            }
+            if (now < nextCleanup)
+                return;
+            nextCleanup = now + .12f;
+            for (int i = segments.Count - 1; i >= 0; i--)
+                if (now >= segments[i].until)
+                    RecycleAt(i);
         }
     }
 }

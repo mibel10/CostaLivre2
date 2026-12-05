@@ -73,6 +73,17 @@ namespace CostaLivre
         private readonly Dictionary<string, RoomEntry> lanRooms = new(StringComparer.Ordinal);
         private readonly List<RoomEntry> internetRooms = new();
         private readonly List<RoomEntry> mpsRooms = new();
+        private readonly List<RoomEntry> mergedRooms = new();
+        private readonly HashSet<(string, string, int)> mpsLegacyKeys = new();
+        private readonly List<string> expiredLanKeys = new();
+        private bool roomsDirty = true;
+        private bool disposed;
+        private long nextExpiryCheck;
+        private CancellationTokenSource internetCancel;
+        private Uri selectedRelay;
+        private string lastRelayText;
+        private Uri parsedRelayText;
+        private int roomListVersion;
         private UdpClient listener;
         private CancellationTokenSource cancel;
         private CancellationTokenSource mpsCancel;
@@ -148,31 +159,47 @@ namespace CostaLivre
 
         internal void Poll(string relayUrl, bool force = false)
         {
+            if (disposed)
+                return;
             EnsureListening();
-            long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            PruneStaleLan(nowMs);
-
             float now = Time.unscaledTime;
             if ((force || now >= nextMpsPoll) && !refreshingMps)
             {
                 nextMpsPoll = now + 5f;
                 _ = FetchMpsRoomsAsync();
             }
-            if (!force && now < nextInternetPoll)
-                return;
-            nextInternetPoll = now + 4.0f;
 
-            if (string.IsNullOrWhiteSpace(relayUrl))
+            if (!string.Equals(relayUrl, lastRelayText, StringComparison.Ordinal))
             {
-                lock (gate)
+                lastRelayText = relayUrl;
+                CostaInternetRoom.TryEndpoint(relayUrl, out parsedRelayText);
+            }
+            Uri endpoint = parsedRelayText;
+            CancellationTokenSource nextRequest = null;
+            lock (gate)
+            {
+                bool endpointChanged = !Equals(selectedRelay, endpoint);
+                if (endpointChanged)
                 {
+                    selectedRelay = endpoint;
+                    CancellationTokenSource previousRequest = internetCancel;
+                    internetCancel = null;
+                    previousRequest?.Cancel();
+                    refreshingInternet = false;
                     internetRooms.Clear();
                     lastInternetStatus = "";
+                    roomsDirty = true;
                 }
-                return;
+                if (endpoint != null && !refreshingInternet
+                    && (endpointChanged || force || now >= nextInternetPoll))
+                {
+                    nextInternetPoll = now + 4f;
+                    internetCancel = nextRequest = new CancellationTokenSource();
+                    refreshingInternet = true;
+                }
             }
-            if (!refreshingInternet)
-                _ = FetchInternetRoomsAsync(relayUrl.Trim());
+            if (nextRequest != null)
+                _ = FetchInternetRoomsAsync(endpoint, nextRequest);
         }
 
         private static readonly Comparison<RoomEntry> RoomOrder = CompareRooms;
@@ -186,60 +213,69 @@ namespace CostaLivre
             return lanCmp != 0 ? lanCmp : b.Players.CompareTo(a.Players);
         }
 
-        private bool IsReplacedByMps(RoomEntry oldRoom)
+        private static bool TryLegacyKey(string code, string relay, out (string, string, int) key)
         {
-            for (int i = 0; i < mpsRooms.Count; i++)
+            if (!string.IsNullOrEmpty(code) && CostaInternetRoom.TryEndpoint(relay, out Uri endpoint))
             {
-                RoomEntry room = mpsRooms[i];
-                if (string.Equals(room.LegacyCode, oldRoom.Address, StringComparison.OrdinalIgnoreCase)
-                    && SameRelay(room.LegacyRelay, oldRoom.RelayEndpoint))
-                    return true;
+                key = (code.ToUpperInvariant(), endpoint.Host.ToLowerInvariant(), endpoint.Port);
+                return true;
             }
+            key = default;
             return false;
         }
 
-        internal void GetRooms(List<RoomEntry> output)
+        internal void GetRooms(List<RoomEntry> output, ref int outputVersion)
         {
-            output.Clear();
             lock (gate)
             {
-                // Expire the snapshot before checking if an MPS row replaces a relay row.
                 long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                for (int i = mpsRooms.Count - 1; i >= 0; i--)
-                    if (now < mpsRooms[i].LastSeenMs || now - mpsRooms[i].LastSeenMs > MpsMaxAgeMs)
-                        mpsRooms.RemoveAt(i);
-                foreach (var entry in lanRooms.Values)
-                    output.Add(entry);
-                for (int i = 0; i < internetRooms.Count; i++)
+                if (now >= nextExpiryCheck || now < nextExpiryCheck - 1000)
                 {
-                    RoomEntry oldRoom = internetRooms[i];
-                    if (!IsReplacedByMps(oldRoom))
-                        output.Add(oldRoom);
+                    nextExpiryCheck = now + 1000;
+                    PruneStaleRooms(now);
                 }
-                for (int i = 0; i < mpsRooms.Count; i++)
-                    output.Add(mpsRooms[i]);
+                if (roomsDirty)
+                {
+                    mpsLegacyKeys.Clear();
+                    foreach (RoomEntry room in mpsRooms)
+                        if (TryLegacyKey(room.LegacyCode, room.LegacyRelay, out var key))
+                            mpsLegacyKeys.Add(key);
+
+                    mergedRooms.Clear();
+                    mergedRooms.AddRange(lanRooms.Values);
+                    foreach (RoomEntry room in internetRooms)
+                        if (!TryLegacyKey(room.Address, room.RelayEndpoint, out var key) || !mpsLegacyKeys.Contains(key))
+                            mergedRooms.Add(room);
+                    mergedRooms.AddRange(mpsRooms);
+                    mergedRooms.Sort(RoomOrder);
+                    roomsDirty = false;
+                    roomListVersion++;
+                }
+                if (outputVersion != roomListVersion)
+                {
+                    output.Clear();
+                    output.AddRange(mergedRooms);
+                    outputVersion = roomListVersion;
+                }
             }
-            output.Sort(RoomOrder);
         }
 
-        private void PruneStaleLan(long nowMs)
+        private void PruneStaleRooms(long now)
         {
-            lock (gate)
-            {
-                if (lanRooms.Count == 0)
-                    return;
-                List<string> stale = null;
-                foreach (var kv in lanRooms)
+            for (int i = mpsRooms.Count - 1; i >= 0; i--)
+                if (now < mpsRooms[i].LastSeenMs || now - mpsRooms[i].LastSeenMs > MpsMaxAgeMs)
                 {
-                    if (nowMs - kv.Value.LastSeenMs > 5500)
-                    {
-                        stale ??= new List<string>();
-                        stale.Add(kv.Key);
-                    }
+                    mpsRooms.RemoveAt(i);
+                    roomsDirty = true;
                 }
-                if (stale != null)
-                    for (int i = 0; i < stale.Count; i++)
-                        lanRooms.Remove(stale[i]);
+            expiredLanKeys.Clear();
+            foreach (var room in lanRooms)
+                if (now < room.Value.LastSeenMs || now - room.Value.LastSeenMs > 5500)
+                    expiredLanKeys.Add(room.Key);
+            foreach (string key in expiredLanKeys)
+            {
+                lanRooms.Remove(key);
+                roomsDirty = true;
             }
         }
 
@@ -261,6 +297,19 @@ namespace CostaLivre
                     string key = $"lan:{ip}:{beacon.port}";
                     lock (gate)
                     {
+                        if (disposed || token.IsCancellationRequested)
+                            return;
+                        bool changed = !lanRooms.TryGetValue(key, out RoomEntry existing)
+                            || existing.Name != (string.IsNullOrWhiteSpace(beacon.name) ? "Santa Luz" : beacon.name)
+                            || existing.HostName != (string.IsNullOrWhiteSpace(beacon.host) ? null : beacon.host)
+                            || existing.Players != Ocupacao(beacon.players, beacon.maxPlayers)
+                            || existing.MaxPlayers != beacon.maxPlayers || existing.Locked != beacon.locked;
+                        if (!changed)
+                        {
+                            existing.LastSeenMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                            continue;
+                        }
+                        roomsDirty = true;
                         lanRooms[key] = new RoomEntry
                         {
                             Key = key,
@@ -286,14 +335,13 @@ namespace CostaLivre
             }
         }
 
-        private async Task FetchInternetRoomsAsync(string relayUrl)
+        private async Task FetchInternetRoomsAsync(Uri wsUri, CancellationTokenSource request)
         {
-            if (!CostaInternetRoom.TryEndpoint(relayUrl, out Uri wsUri))
-                return;
-            refreshingInternet = true;
             try
             {
-                string json = await Http.GetStringAsync(CostaInternetRoom.HttpEndpoint(wsUri, "/rooms")).ConfigureAwait(false);
+                using var response = await Http.GetAsync(CostaInternetRoom.HttpEndpoint(wsUri, "/rooms"), request.Token).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                string json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                 RelayRoomList parsed = JsonUtility.FromJson<RelayRoomList>(json);
                 var fresh = new List<RoomEntry>();
                 if (parsed?.rooms != null)
@@ -318,13 +366,16 @@ namespace CostaLivre
                             Locked = dto.locked || markedLocked,
                             Address = dto.code,
                             Port = 0,
-                            RelayEndpoint = relayUrl,
+                            RelayEndpoint = wsUri.AbsoluteUri,
                             LastSeenMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
                         });
                     }
                 }
                 lock (gate)
                 {
+                    if (disposed || !ReferenceEquals(internetCancel, request))
+                        return;
+                    roomsDirty = true;
                     internetRooms.Clear();
                     internetRooms.AddRange(fresh);
                     lastInternetStatus = "";
@@ -334,22 +385,25 @@ namespace CostaLivre
             {
                 lock (gate)
                 {
+                    if (disposed || !ReferenceEquals(internetCancel, request))
+                        return;
+                    roomsDirty = true;
                     internetRooms.Clear();
                     lastInternetStatus = "offline";
                 }
             }
             finally
             {
-                refreshingInternet = false;
+                lock (gate)
+                {
+                    if (ReferenceEquals(internetCancel, request))
+                    {
+                        internetCancel = null;
+                        refreshingInternet = false;
+                    }
+                    request.Dispose();
+                }
             }
-        }
-
-        private static bool SameRelay(string first, string second)
-        {
-            return Uri.TryCreate(first, UriKind.Absolute, out Uri a)
-                && Uri.TryCreate(second, UriKind.Absolute, out Uri b)
-                && string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase)
-                && a.Port == b.Port;
         }
 
         private async Task FetchMpsRoomsAsync()
@@ -395,8 +449,11 @@ namespace CostaLivre
                 }
                 lock (gate)
                 {
+                    if (disposed)
+                        return;
                     mpsRooms.Clear();
                     mpsRooms.AddRange(fresh);
+                    roomsDirty = true;
                 }
             }
             catch
@@ -411,6 +468,16 @@ namespace CostaLivre
 
         public void Dispose()
         {
+            lock (gate)
+            {
+                if (disposed)
+                    return;
+                disposed = true;
+                CancellationTokenSource current = internetCancel;
+                internetCancel = null;
+                refreshingInternet = false;
+                current?.Cancel();
+            }
             listening = false;
             try { cancel?.Cancel(); } catch { }
             cancel?.Dispose();

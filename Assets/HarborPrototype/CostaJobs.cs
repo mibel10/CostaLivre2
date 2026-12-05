@@ -108,6 +108,10 @@ namespace CostaLivre
         private float messageUntil;
         private float proximaTentativaDePremio;
         private readonly System.Collections.Generic.Queue<(int Id, int Segundos)> premiosPendentes = new();
+        private readonly CostaArquivoTransacional arquivoPremios;
+        private readonly int[] premiosRegistrados;
+        private int segundosParaRegistrar = -1;
+        internal bool RegistroDePremioPendente => segundosParaRegistrar >= 0;
         private string noticeEn = "";
         private string noticePt = "";
 
@@ -128,6 +132,13 @@ namespace CostaLivre
                 | (PlayerPrefs.GetInt("CostaPortPaid",0) != 0 ? PortCompletion : 0) : 0;
             Ledger.MigrateSolo(Account, armas, imoveis, concluidas, Bag.Amounts);
             Bag.Replace(Account.soloBag);
+
+            // Journal lives beside each save, independently of an in-flight ledger write.
+            arquivoPremios = new CostaArquivoTransacional(CostaSlots.ArquivoDoSaldo(slot) + ".contratos-pendentes");
+            premiosRegistrados = arquivoPremios.Ler(LerPremios) ?? new int[List.Length];
+            for (int id = 0; id < premiosRegistrados.Length; id++)
+                if (premiosRegistrados[id] != 0 && !Completed(id))
+                    premiosPendentes.Enqueue((id, premiosRegistrados[id] - 1));
         }
         internal int DailyPropertyCost => ((Owned(0)?1:0)+(Owned(1)?1:0)+(Owned(2)?1:0))*100;
         internal static long BankDay => System.DateTimeOffset.UtcNow.ToUnixTimeSeconds()/86400;
@@ -138,7 +149,10 @@ namespace CostaLivre
         internal int StepNumber => stage + 1;
         internal float Remaining => deadline > 0 ? Mathf.Max(0, deadline - Time.time) : -1;
         internal string Notice => Time.time < messageUntil ? L(noticeEn, noticePt)
-            : premiosPendentes.Count > 0 ? L("Contract reward pending save", "Recompensa do contrato aguardando gravação") : "";
+            : RegistroDePremioPendente
+                ? L("Could not record completion yet. Keep the game open to retry.",
+                    "Conclusão ainda não registrada. Mantenha o jogo aberto para tentar de novo.")
+                : premiosPendentes.Count > 0 ? L("Contract reward queued", "Recompensa do contrato na fila") : "";
 
         internal void AttachDoors(GameObject[] entrances)
         {
@@ -189,6 +203,8 @@ namespace CostaLivre
 
         internal void Select(int job)
         {
+            if (RegistroDePremioPendente)
+                return;
             Active = job;
             inicioDoContrato = Time.time;
             stage = 0;
@@ -197,7 +213,7 @@ namespace CostaLivre
 
         internal void CheckClock()
         {
-            if (InProgress && deadline > 0 && Time.time >= deadline)
+            if (InProgress && !RegistroDePremioPendente && deadline > 0 && Time.time >= deadline)
             {
                 Select(-1);
                 Message("Time expired. Restart the job from the board.", "Tempo esgotado. Reinicie a missão no quadro.");
@@ -206,7 +222,7 @@ namespace CostaLivre
 
         internal bool Advance(Vector3 position, bool driving, bool interact)
         {
-            if (!InProgress)
+            if (!InProgress || RegistroDePremioPendente)
                 return false;
 
             Step step = Current;
@@ -226,6 +242,8 @@ namespace CostaLivre
 
         internal void CompleteStep()
         {
+            if (!InProgress || RegistroDePremioPendente)
+                return;
             Job job = List[Active];
             if (stage == 0 && job.TimeLimit > 0)
                 deadline = Time.time + job.TimeLimit;
@@ -238,10 +256,11 @@ namespace CostaLivre
                 {
                     if (!Ledger.SaveSolo(Account, job.Reward, completed: 1 << Active))
                     {
-                        if (!PremioPendente(Active))
-                            premiosPendentes.Enqueue((Active, Mathf.Max(0, Mathf.RoundToInt(Time.time - inicioDoContrato))));
-                        Message("Contract complete. Reward pending save.", "Contrato concluído. Recompensa aguardando gravação.");
-                        Select(-1);
+                        segundosParaRegistrar = Mathf.Clamp(Mathf.RoundToInt(Time.time - inicioDoContrato), 0, 86400);
+                        deadline = 0;
+                        if (!RegistrarConclusaoPendente())
+                            Message("Could not record completion yet. Keep the game open to retry.",
+                                "Conclusão ainda não registrada. Mantenha o jogo aberto para tentar de novo.");
                         return;
                     }
                     premio = job.Reward;
@@ -257,19 +276,64 @@ namespace CostaLivre
             }
         }
 
-        internal bool PremioPendente(int id)
+        private static int[] LerPremios(byte[] dados)
         {
-            foreach (var pendente in premiosPendentes)
-                if (pendente.Id == id) return true;
-            return false;
+            // Per contract ID: seconds + 1, little endian; zero means absent.
+            if (dados.Length == 0 || dados.Length % sizeof(int) != 0 || dados.Length > List.Length * sizeof(int))
+                return null;
+            var registros = new int[List.Length];
+            for (int id = 0; id < dados.Length / sizeof(int); id++)
+            {
+                int off = id * sizeof(int);
+                int valor = dados[off] | dados[off + 1] << 8 | dados[off + 2] << 16 | dados[off + 3] << 24;
+                if (valor is < 0 or > 86401)
+                    return null;
+                registros[id] = valor;
+            }
+            return registros;
         }
+
+        private bool RegistrarConclusaoPendente()
+        {
+            if (!RegistroDePremioPendente || Active < 0 || Active >= premiosRegistrados.Length)
+                return false;
+            int id = Active, segundos = segundosParaRegistrar;
+            if (!Completed(id) && premiosRegistrados[id] == 0)
+            {
+                var dados = new byte[premiosRegistrados.Length * sizeof(int)];
+                for (int i = 0; i < premiosRegistrados.Length; i++)
+                {
+                    int valor = i == id ? segundos + 1 : premiosRegistrados[i];
+                    int off = i * sizeof(int);
+                    dados[off] = (byte)(valor & 255);
+                    dados[off + 1] = (byte)((valor >> 8) & 255);
+                    dados[off + 2] = (byte)((valor >> 16) & 255);
+                    dados[off + 3] = (byte)((valor >> 24) & 255);
+                }
+                if (!arquivoPremios.Gravar(dados))
+                    return false;
+                premiosRegistrados[id] = segundos + 1;
+                premiosPendentes.Enqueue((id, segundos));
+            }
+            segundosParaRegistrar = -1;
+            Select(-1);
+            Message("Contract complete. Reward queued for payment.",
+                "Contrato concluído. Recompensa na fila para pagamento.");
+            return true;
+        }
+
+        internal bool PremioPendente(int id) => id >= 0 && id < premiosRegistrados.Length &&
+            (id == Active && RegistroDePremioPendente || premiosRegistrados[id] != 0 && !Completed(id));
 
         internal bool AtualizarPremiosPendentes()
         {
-            if (premiosPendentes.Count == 0 || !Ledger.Disponivel || Ledger.BankWritePending ||
-                Time.unscaledTime < proximaTentativaDePremio)
+            if ((!RegistroDePremioPendente && premiosPendentes.Count == 0) || Time.unscaledTime < proximaTentativaDePremio)
                 return false;
             proximaTentativaDePremio = Time.unscaledTime + 3f;
+            if (RegistroDePremioPendente)
+                RegistrarConclusaoPendente();
+            if (premiosPendentes.Count == 0 || !Ledger.Disponivel || Ledger.BankWritePending)
+                return false;
             var pendente = premiosPendentes.Peek();
             Job job = List[pendente.Id];
             bool jaPago = Completed(pendente.Id);

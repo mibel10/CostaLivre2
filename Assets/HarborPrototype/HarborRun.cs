@@ -318,7 +318,7 @@ namespace CostaLivre
 
         private void Awake()
         {
-            if (CostaLauncherSocial.IsCompanion)
+            if (CostaLauncherSocial.IsCompanion || CostaLauncherSocial.ProfileUnavailable)
             {
                 enabled = false;
                 return;
@@ -1206,6 +1206,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            if (CostaLauncherSocial.ProfileUnavailable) return;
             OcultarNoiteDoMirante();
             urbanAudio?.Silenciar(imediato: true);
             city?.Interiors?.SilenciarAmbiencia(imediato: true);
@@ -1225,7 +1226,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
-            if (CostaLauncherSocial.IsCompanion) return;
+            if (CostaLauncherSocial.IsCompanion || CostaLauncherSocial.ProfileUnavailable) return;
             deathScreen.Release();
             LiberarNotasDaBanda();
             LiberarMoradoresDaOrla();
@@ -1236,9 +1237,9 @@ namespace CostaLivre
             if (cenaDoBanco != null)
                 Destroy(cenaDoBanco);
             harbor?.Mirrors?.Release();
-            session?.Dispose();
+            session?.DisposeForShutdown();
             onlinePanel?.Release();
-            jobs?.Ledger.FinishBank(wait:true);
+            jobs?.Ledger.FinalizarGravacoesNaInterrupcao(80);
             remotes?.Dispose();
             menu?.Release();
             CostaPreferencias.Encerrar();

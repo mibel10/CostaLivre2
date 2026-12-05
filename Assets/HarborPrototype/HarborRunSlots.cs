@@ -47,7 +47,13 @@ namespace CostaLivre
             if (slot == anterior)
                 return true;
 
-            jobs.Ledger.FinishBank(wait: true);
+            jobs.Ledger.FinishBank();
+            if (jobs.Ledger.BankWritePending || jobs.RegistroDePremioPendente)
+            {
+                menu.AvisarNoInicio(L("Save pending. Try changing slots again in a moment.",
+                    "Gravação pendente. Tente trocar de slot novamente em instantes."));
+                return false;
+            }
             CostaPreferencias.Encerrar();
             if (!CostaSlots.Selecionar(slot))
                 return false;
@@ -184,12 +190,11 @@ namespace CostaLivre
                 RenderTexture.active = pequena;
                 imagem = new Texture2D(largura, altura, TextureFormat.RGB24, false);
                 imagem.ReadPixels(new Rect(0, 0, largura, altura), 0, 0, false);
-                byte[] jpeg = imagem.EncodeToJPG(72);
-                if (jpeg != null && CostaSlots.ValidarPrevia(jpeg) != null)
-                {
-                    previaEmGravacao = checkpoint;
-                    gravacaoDaPrevia = CostaSlots.GravarPrevia(slot, checkpoint, jpeg);
-                }
+                // Copia só a prévia reduzida; o encoder de array é seguro fora da thread principal.
+                byte[] pixels = imagem.GetRawTextureData();
+                previaEmGravacao = checkpoint;
+                gravacaoDaPrevia = CodificarPreviaDoSlot(slot, checkpoint, pixels, imagem.graphicsFormat,
+                    (uint)largura, (uint)altura);
             }
             catch (System.Exception erro) when (erro is UnityException or System.ArgumentException)
             {
@@ -205,6 +210,19 @@ namespace CostaLivre
                 if (tela != null)
                     RenderTexture.ReleaseTemporary(tela);
             }
+        }
+
+        private async System.Threading.Tasks.Task<bool> CodificarPreviaDoSlot(int slot,
+            CostaCheckpoint checkpoint, byte[] pixels, UnityEngine.Experimental.Rendering.GraphicsFormat formato,
+            uint largura, uint altura)
+        {
+            byte[] jpeg = await System.Threading.Tasks.Task.Run(() =>
+                ImageConversion.EncodeArrayToJPG(pixels, formato, largura, altura, quality:72));
+            // O await retorna ao contexto Unity da chamada; checkpoint trocado não recebe prévia antiga.
+            if (this == null || trocandoSlot || slot != CostaSlots.Atual ||
+                jobs == null || CostaSlots.Continuacao(jobs.Account).Ponto != checkpoint || jpeg == null)
+                return false;
+            return await CostaSlots.GravarPrevia(slot, checkpoint, jpeg);
         }
     }
 }

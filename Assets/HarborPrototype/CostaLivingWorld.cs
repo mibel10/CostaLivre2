@@ -1,3 +1,4 @@
+using Unity.Profiling;
 using UnityEngine;
 using static CostaLivre.CostaText;
 
@@ -8,6 +9,7 @@ namespace CostaLivre
     /// </summary>
     internal sealed class CostaLivingWorld
     {
+        private static readonly ProfilerMarker PedestriansMarker = new("Costa.City.Pedestrians");
         private sealed class Citizen
         {
             internal HarborCharacter Body;
@@ -116,6 +118,7 @@ namespace CostaLivre
 
         internal void Update(Vector3 viewer, float hour, bool dangerActive)
         {
+            using var profiling = PedestriansMarker.Auto();
             float dt = Time.deltaTime;
             float now = Time.time;
             bool checkPool = now >= nextPoolCheck;

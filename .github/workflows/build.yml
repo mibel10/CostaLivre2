@@ -39,7 +39,8 @@ jobs:
     name: Build ${{ matrix.platform }}
     needs: license
     runs-on: ${{ matrix.platform == 'Xbox' && 'windows-2022' || 'ubuntu-24.04' }}
-    timeout-minutes: 120
+    # O teto do job inclui tempo para diagnóstico se a compilação exceder o limite.
+    timeout-minutes: ${{ matrix.platform == 'Linux' && 240 || matrix.platform == 'Android' && 155 || matrix.platform == 'Xbox' && 145 || 120 }}
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -59,15 +60,75 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Cache de shaders da Unity
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      - name: Restaurar cache de shaders da Unity
+        id: shader_cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: Library/ShaderCache
           key: CostaUnity-${{ matrix.platform }}-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}-${{ github.sha }}
           restore-keys: |
             CostaUnity-${{ matrix.platform }}-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}-
 
+      - name: Preparar diagnóstico de Android e Linux
+        if: matrix.platform == 'Android' || matrix.platform == 'Linux'
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          mkdir -p -- "Library/CostaCI/Crashes"
+          { date -u; df -h -- "$GITHUB_WORKSPACE"; free -h; nproc; } | tee "Library/CostaCI/runner-before.txt"
+          if [[ -d "Library/ShaderCache" ]]; then du -sh -- "Library/ShaderCache"; fi
+
+      - name: Conferir imagem e ferramentas do Android
+        if: matrix.platform == 'Android'
+        id: android_toolchain
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          version="$(sed -n 's/^m_EditorVersion: //p' "ProjectSettings/ProjectVersion.txt" | tr -d '\r')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+[a-z][0-9]+$ ]]
+          image="unityci/editor:ubuntu-${version}-android-4"
+          printf 'image=%s\n' "$image" >> "$GITHUB_OUTPUT"
+          docker pull "$image"
+          # Sem segredos, bind mounts ou acesso à rede nesta inspeção.
+          docker run --rm --network none --entrypoint /bin/bash "$image" -euc '
+            root="/opt/unity/Editor/Data/PlaybackEngines/AndroidPlayer"
+            for dir in "OpenJDK" "SDK" "NDK"; do
+              test -d "$root/$dir" || { printf "Módulo Android ausente: %s\n" "$dir"; exit 1; }
+            done
+            "$root/OpenJDK/bin/java" -version
+            for dir in "SDK/platforms" "SDK/build-tools"; do
+              printf "%s:\n" "$dir"
+              find "$root/$dir" -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | sort
+            done
+            grep "^Pkg.Revision *=" "$root/NDK/source.properties"
+          ' 2>&1 | tee "Library/CostaCI/android-toolchain.txt"
+
+      - name: Conferir ferramentas de empacotamento UWP (Xbox)
+        if: matrix.platform == 'Xbox'
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          New-Item -ItemType Directory -Path 'Library/CostaCI/Crashes' -Force | Out-Null
+          $roots = ${env:ProgramFiles(x86)}
+          $vswhere = Join-Path "$roots" 'Microsoft Visual Studio/Installer/vswhere.exe'
+          if (-not (Test-Path -LiteralPath "$vswhere" -PathType Leaf)) {
+            throw 'vswhere indisponível no runner Xbox; confirme a instalação do Visual Studio.'
+          }
+          $msbuild = & "$vswhere" -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild/**/Bin/MSBuild.exe' | Select-Object -First 1
+          if (-not $msbuild) { throw 'MSBuild não encontrado no runner Xbox.' }
+          $sdk = Join-Path "$roots" 'Windows Kits/10'
+          $kit = Get-ChildItem -LiteralPath "$sdk/bin" -Directory | Where-Object {
+            $_.Name -match '^10\.0\.[0-9]+\.[0-9]+$' -and
+              ([version]$_.Name) -ge ([version]'10.0.19041.0') -and
+              (Test-Path -LiteralPath "$($_.FullName)/x64/signtool.exe" -PathType Leaf) -and
+              (Test-Path -LiteralPath "$sdk/Include/$($_.Name)/um/Windows.h" -PathType Leaf)
+          } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+          if (-not $kit) { throw 'Windows SDK UWP (10.0.19041+ com SignTool x64) indisponível.' }
+          "Windows SDK: $($kit.Name)" | Tee-Object -FilePath 'Library/CostaCI/uwp-toolchain.txt'
+
       - name: Compilar jogo
+        id: unity_build
+        timeout-minutes: ${{ matrix.platform == 'Linux' && 215 || 120 }}
         uses: game-ci/unity-builder@eb1b9fba120c6e62c9fb7a7a81d6c107ce004c45 # v6.0.0
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -78,11 +139,25 @@ jobs:
           unityVersion: auto
           cliVersion: v0.1.77
           containerRegistryImageVersion: '4'
+          customImage: ${{ steps.android_toolchain.outputs.image }}
           targetPlatform: ${{ matrix.platform == 'Xbox' && 'WSAPlayer' || matrix.platform == 'Android' && 'Android' || format('Standalone{0}64', matrix.platform) }}
           buildMethod: ${{ matrix.platform == 'Xbox' && 'CostaLivre.Editor.CostaUwpBuild.BuildUwp' || format('CostaLivre.Editor.CostaPlatformBuild.{0}', matrix.platform) }}
           buildsPath: Builds
-          customParameters: ${{ matrix.platform != 'Xbox' && '-nographics' || '' }}
+          customParameters: >-
+            ${{ matrix.platform == 'Android' && '-nographics -logFile /github/workspace/Library/CostaCI/Editor.log -crash-report-folder /github/workspace/Library/CostaCI/Crashes' ||
+                matrix.platform == 'Linux' && '-nographics -crash-report-folder /github/workspace/Library/CostaCI/Crashes' ||
+                matrix.platform == 'Xbox' && '-crash-report-folder C:/github/workspace/Library/CostaCI/Crashes' ||
+                '-nographics' }}
           versioning: None
+
+      - name: Salvar cache de shaders depois de compilar
+        if: steps.unity_build.outcome == 'success' && steps.shader_cache.outputs.cache-hit != 'true' && hashFiles('Library/ShaderCache/**') != ''
+        timeout-minutes: 10
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: Library/ShaderCache
+          key: ${{ steps.shader_cache.outputs.cache-primary-key }}
 
       - name: Corrigir baselib (Xbox)
         if: matrix.platform == 'Xbox'
@@ -163,3 +238,25 @@ jobs:
             !**/*.appxsym
           if-no-files-found: error
           retention-days: 14
+
+
+      - name: Coletar evidências da falha
+        if: failure() && !cancelled() && (matrix.platform == 'Android' || matrix.platform == 'Linux' || matrix.platform == 'Xbox')
+        shell: bash
+        timeout-minutes: 5
+        continue-on-error: true
+        env:
+          COSTA_CI_PLATFORM: ${{ matrix.platform }}
+          COSTA_CI_CACHE_HIT: ${{ steps.shader_cache.outputs.cache-hit }}
+        run: python ".github/scripts/build-diagnostics.py"
+
+      - name: Guardar diagnósticos (não é pacote do jogo)
+        if: failure() && !cancelled() && (matrix.platform == 'Android' || matrix.platform == 'Linux' || matrix.platform == 'Xbox')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 5
+        continue-on-error: true
+        with:
+          name: Diagnostico-CostaLivre2-${{ matrix.platform }}
+          path: Library/CostaCI/BuildDiagnostics.txt
+          if-no-files-found: ignore
+          retention-days: 7

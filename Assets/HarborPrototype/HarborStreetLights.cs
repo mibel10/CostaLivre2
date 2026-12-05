@@ -1,10 +1,12 @@
 using System.Collections.Generic;
+using Unity.Profiling;
 using UnityEngine;
 
 namespace CostaLivre
 {
     internal sealed class HarborStreetLights
     {
+        private static readonly ProfilerMarker SelectMarker = new("Costa.City.SelectStreetLights");
         private const int MaxLights = 10;
         private const int ScatteringLights = 2;
         private const float Range = 18f;
@@ -99,6 +101,7 @@ namespace CostaLivre
 
         private int SelectNearest(Vector3 view, int budget)
         {
+            using var profiling = SelectMarker.Auto();
             int count = 0;
             foreach (Vector3 position in lamps)
             {

@@ -201,13 +201,14 @@ namespace CostaLivre
         {
             try
             {
-                byte[] header = new byte[4];
+                byte[] websocketFrame = websocket == null ? null : new byte[Limit + 4];
+                byte[] header = websocket == null ? new byte[4] : null;
                 byte[] payload = Array.Empty<byte>();
                 while (!Closed)
                 {
                     if (websocket != null)
                     {
-                        if (!await ReadWebSocketFrame().ConfigureAwait(false))
+                        if (!await ReadWebSocketFrame(websocketFrame).ConfigureAwait(false))
                             break;
                         continue;
                     }
@@ -232,9 +233,8 @@ namespace CostaLivre
             }
         }
 
-        private async Task<bool> ReadWebSocketFrame()
+        private async Task<bool> ReadWebSocketFrame(byte[] frame)
         {
-            byte[] frame = new byte[Limit + 4];
             int total = 0;
             while (true)
             {

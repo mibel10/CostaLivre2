@@ -191,9 +191,17 @@ namespace CostaLivre
             if (MenuXbox && !PlayerPrefs.HasKey("CostaFrameCap"))
                 frameCap = HarborGraphics.MetaConsole(graphics.Preset == HarborGraphics.MaxPreset);
             ApplyFrameSettings();
-            int fullscreen = PlayerPrefs.GetInt("CostaFullscreen", -1);
-            if (!Application.isMobilePlatform && fullscreen >= 0)
-                Screen.fullScreenMode = fullscreen > 0 ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+            if (HarborGraphics.PerfilLeveDoLauncher)
+            {
+                MirrorQuality = 1; // Explicitly off; do not override the saved mirror preference.
+                Screen.SetResolution(960, 540, FullScreenMode.Windowed);
+            }
+            else if (!Application.isMobilePlatform)
+            {
+                int fullscreen = PlayerPrefs.GetInt("CostaFullscreen", -1);
+                if (fullscreen >= 0)
+                    Screen.fullScreenMode = fullscreen > 0 ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+            }
             gradient = new Texture2D(64, 32, TextureFormat.RGBA32, false)
             {
                 wrapMode = TextureWrapMode.Clamp,
@@ -1291,7 +1299,8 @@ namespace CostaLivre
             if (MenuButton(area, L("Mirrors  ", "Espelhos  ") + espelhos, false))
             {
                 MirrorQuality = (qualidade + 1) % (maximo + 1);
-                PlayerPrefs.SetInt("CostaMirrorQuality", MirrorQuality);
+                if (!HarborGraphics.PerfilLeveDoLauncher)
+                    PlayerPrefs.SetInt("CostaMirrorQuality", MirrorQuality);
             }
         }
 
@@ -1332,14 +1341,18 @@ namespace CostaLivre
         {
             QualitySettings.vSyncCount = vsync ? 1 : 0;
             Application.targetFrameRate = frameCap;
-            PlayerPrefs.SetInt("CostaFrameCap", frameCap);
-            PlayerPrefs.SetInt("CostaVSync", vsync ? 1 : 0);
+            if (!HarborGraphics.PerfilLeveDoLauncher)
+            {
+                PlayerPrefs.SetInt("CostaFrameCap", frameCap);
+                PlayerPrefs.SetInt("CostaVSync", vsync ? 1 : 0);
+            }
         }
 
         private static void SetFullscreen(bool fullscreen)
         {
             Screen.fullScreenMode = fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
-            PlayerPrefs.SetInt("CostaFullscreen", fullscreen ? 1 : 0);
+            if (!HarborGraphics.PerfilLeveDoLauncher)
+                PlayerPrefs.SetInt("CostaFullscreen", fullscreen ? 1 : 0);
         }
 
         internal void Release()

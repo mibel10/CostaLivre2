@@ -13,8 +13,23 @@ namespace CostaLivre.Editor
 {
     public static class CostaUwpBuild
     {
+        private static void VerificarModuloUwp()
+        {
+            if (Application.platform != RuntimePlatform.WindowsEditor)
+                throw new InvalidOperationException("A geração do projeto UWP requer o Editor Unity para Windows.");
+
+            string metro = Path.Combine(EditorApplication.applicationContentsPath, "PlaybackEngines", "MetroSupport");
+            string il2cpp = Path.Combine(metro, "Players", "UAP", "il2cpp");
+            if (!Directory.Exists(il2cpp))
+                throw new InvalidOperationException($"Módulo UWP com IL2CPP indisponível nesta instalação do Unity: {il2cpp}");
+
+            string baselib = Path.Combine(il2cpp, "x64", "Master", "baselib.dll.lib");
+            Debug.Log($"[Costa UWP] Módulo UWP IL2CPP presente. Baselib x64/Master: {(File.Exists(baselib) ? "presente" : "não encontrada no caminho esperado")}.");
+        }
+
         public static void BuildUwp()
         {
+            VerificarModuloUwp();
             BuildTarget target = BuildTarget.WSAPlayer;
             BuildTargetGroup group = BuildTargetGroup.WSA;
             if (!BuildPipeline.IsBuildTargetSupported(group, target))
@@ -34,7 +49,6 @@ namespace CostaLivre.Editor
             PlayerSettings.WSA.SetCapability(PlayerSettings.WSACapability.PrivateNetworkClientServer, true);
 
             EditorUserBuildSettings.wsaUWPBuildType = WSAUWPBuildType.D3D;
-            EditorUserBuildSettings.wsaSubtarget = WSASubtarget.AnyDevice;
             EditorUserBuildSettings.wsaArchitecture = "x64";
 
             string output = Environment.GetEnvironmentVariable("COSTA_UWP_OUTPUT");
@@ -107,6 +121,7 @@ namespace CostaLivre.Editor
                 if (touchedObjects.Count > 0)
                     AssetDatabase.SaveAssets();
 
+                Debug.Log($"[Costa UWP] Iniciando geração UWP x64 com {scenes.Length} cena(s); empacotamento MSIX roda separadamente no CI.");
                 BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
                 {
                     scenes = scenes,
@@ -118,7 +133,14 @@ namespace CostaLivre.Editor
                 if (report == null)
                     throw new InvalidOperationException("UWP build returned no report.");
                 if (report.summary.result != BuildResult.Succeeded)
+                {
+                    foreach (var step in report.steps)
+                    {
+                        if (step.messages.Any(message => message.type == LogType.Error || message.type == LogType.Exception))
+                            Debug.Log($"[Costa UWP] Falha na etapa: {step.name}");
+                    }
                     throw new InvalidOperationException($"UWP build failed: {report.summary.result} ({report.summary.totalErrors} errors, {report.summary.totalWarnings} warnings).");
+                }
 
                 Debug.Log($"UWP Visual Studio project generated at {output} ({report.summary.totalWarnings} warnings, {report.summary.totalTime}).");
             }

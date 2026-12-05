@@ -35,6 +35,13 @@ namespace CostaLivre
             (0, 512, 1), (26, 512, 1), (48, 1024, 2), (72, 1024, 2), (130, 2048, 4)
         };
 
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX) && !UNITY_EDITOR
+        internal static bool PerfilLeveDoLauncher { get; } =
+            System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--cl2-low-profile") >= 0;
+#else
+        internal static bool PerfilLeveDoLauncher => false;
+#endif
+
         private readonly Camera camera;
         private readonly UniversalAdditionalCameraData cameraData;
         private readonly AntialiasingMode originalAA;
@@ -140,6 +147,15 @@ namespace CostaLivre
             ScaleLocked = PlayerPrefs.GetInt("CostaLockScale",0)!=0;
             lockedRenderPercent = Mathf.Clamp(PlayerPrefs.GetInt("CostaLockedRenderPercent", ResolutionPercent), MinActualPercent, 100);
             WorldLocked = PlayerPrefs.GetInt("CostaLockWorld",0)!=0;
+            if (PerfilLeveDoLauncher)
+            {
+                Preset = ShadowQuality = MotionBlurPercent = 0;
+                TextureQuality = Textures[0];
+                ResolutionPercent = lockedRenderPercent = Scales[0];
+                Distance = Distances[0];
+                StpEnabled = Extreme = ScaleLocked = WorldLocked = false;
+                AdaptiveResolution = true;
+            }
             SetupPipeline();
         }
 
@@ -236,7 +252,7 @@ namespace CostaLivre
             if (MotionBlurPercent == amount)
                 return;
             MotionBlurPercent = amount;
-            PlayerPrefs.SetInt(MotionBlurKey, amount);
+            QueueSave();
         }
 
         internal void ToggleStp()
@@ -344,9 +360,10 @@ namespace CostaLivre
 
         internal static int AdaptiveScale(int configured, int gpuTier, int minimum, bool mobile, bool extreme)
         {
-            int floor = Mathf.Max(minimum, extreme ? 25 : mobile ? 75 : 45);
-            int ceiling = Mathf.Max(configured, mobile && !extreme ? floor : minimum);
-            return Mathf.Clamp(ceiling - gpuTier * 5, Mathf.Min(floor, ceiling), ceiling);
+            // The user ceiling can lower the adaptive floor, but not the renderer's hard minimum.
+            int ceiling = Mathf.Clamp(configured, minimum, 100);
+            int floor = Mathf.Min(ceiling, Mathf.Max(minimum, extreme ? 25 : mobile ? 75 : 45));
+            return Mathf.Clamp(ceiling - Mathf.Clamp(gpuTier, 0, 8) * 5, floor, ceiling);
         }
 
         internal void SaveIfDue()
@@ -615,6 +632,9 @@ namespace CostaLivre
 
         private void QueueSave()
         {
+            if (PerfilLeveDoLauncher)
+                return;
+            PlayerPrefs.SetInt(MotionBlurKey, MotionBlurPercent);
             PlayerPrefs.SetInt("CostaExtremePotato",Extreme ? 1 : 0);
             PlayerPrefs.SetInt("CostaLockScale",ScaleLocked ? 1 : 0);
             PlayerPrefs.SetInt("CostaLockedRenderPercent", lockedRenderPercent);

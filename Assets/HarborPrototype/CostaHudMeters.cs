@@ -83,6 +83,8 @@ namespace CostaLivre
         private readonly RectTransform content;
         private readonly Meter speed, stamina, health, armor;
         private readonly string[] speeds = new string[MaximumSpeedLabel + 1];
+        private int speedDigit, speedUnits = -1;
+        private bool displayedDriving;
         private readonly string[] healthEn = Labels("Health", 100);
         private readonly string[] healthPt = Labels("Vida", 100);
         private readonly string[] armorEn = Labels("Armor", CostaSession.PoliceArmor);
@@ -138,7 +140,8 @@ namespace CostaLivre
             armor.Show(armorValue >= 0 && (full || now < armorVisibleUntil || contextual && danger), damping);
 
             if (driving)
-                displayedSpeed = speedMeters;
+                displayedSpeed = FiltrarVelocidade(displayedSpeed, speedMeters, Time.unscaledDeltaTime, !displayedDriving);
+            displayedDriving = driving;
             float kmh = displayedSpeed * 3.6f;
             if (speed.Group.alpha > 0f)
             {
@@ -146,8 +149,15 @@ namespace CostaLivre
                 if (speed.Unit.text != unidade && velocimetro != 2)
                     speed.Unit.text = unidade;
                 float valor = speed.Unit.text == "mph" ? displayedSpeed * 2.236936f : kmh;
-                speed.SetValue(speeds[Mathf.Clamp(Mathf.RoundToInt(valor), 0, MaximumSpeedLabel)],
-                    kmh / 160f, kmh > 110f ? HarborHud.Danger : HarborBlockout.Amber);
+                // Keep a Schmitt band around the displayed integer so tenths around the
+                // rounding boundary do not cause alternating digits at a steady speed.
+                if (speedUnits != velocimetro || !driving || Mathf.Abs(valor - speedDigit) >= .68f)
+                {
+                    speedDigit = Mathf.Clamp(Mathf.RoundToInt(valor), 0, MaximumSpeedLabel);
+                    speedUnits = velocimetro;
+                }
+                speed.SetValue(speeds[speedDigit], kmh / 160f,
+                    kmh > 110f ? HarborHud.Danger : HarborBlockout.Amber);
             }
             if (stamina.Group.alpha > 0f)
                 stamina.SetValue(L("Stamina", "Fôlego"), staminaRatio, HarborBlockout.Mint);
@@ -173,6 +183,17 @@ namespace CostaLivre
             bool visible = StackHeight > 0f;
             if (canvas.enabled != visible)
                 canvas.enabled = visible;
+        }
+
+        internal static float FiltrarVelocidade(float atual, float alvo, float dt, bool novoVeiculo)
+        {
+            if (float.IsNaN(alvo) || float.IsInfinity(alvo))
+                alvo = 0;
+            alvo = Mathf.Max(0, alvo);
+            if (novoVeiculo || Mathf.Abs(alvo - atual) > 35f || alvo < .22f && atual < .65f)
+                return alvo < .22f ? 0f : alvo;
+            float tempo = alvo > atual ? .095f : .145f;
+            return Mathf.Lerp(atual, alvo, 1f - Mathf.Exp(-Mathf.Clamp(dt, 0f, .25f) / tempo));
         }
 
         private void SampleDamage(int healthValue, int armorValue, float now)

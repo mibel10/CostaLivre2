@@ -670,8 +670,14 @@ namespace CostaLivre
             camera.allowMSAA = !useStp && originalMsaa;
             if (pipeline == null)
                 return;
-            pipeline.renderScale = ActualPercent / 100f;
-            pipeline.upscalingFilter = useStp ? UpscalingFilterSelection.STP : UpscalingFilterSelection.Linear;
+            // Render targets are resized in discrete 5% bands. Avoid redundant URP writes
+            // as CPU-only pressure changes, rather than reallocating at fractional steps.
+            float scale = ActualPercent / 100f;
+            if (!Mathf.Approximately(pipeline.renderScale, scale))
+                pipeline.renderScale = scale;
+            var filter = useStp ? UpscalingFilterSelection.STP : UpscalingFilterSelection.Linear;
+            if (pipeline.upscalingFilter != filter)
+                pipeline.upscalingFilter = filter;
         }
 
         private static int RoundScale(float value) =>

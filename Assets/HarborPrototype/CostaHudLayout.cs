@@ -39,15 +39,24 @@ namespace CostaLivre
         {
             float deslocamento = (1 - visibilidade) * 8;
             if (Android)
-                return new(MargemAndroid, 32 - deslocamento, 134, 100);
+                return new(MargemAndroid, 34 - deslocamento, 140, 101);
             if (Xbox)
-                return new(18, 42 - deslocamento, 174, 128);
+                return new(25, 49 - deslocamento, 187, 137);
             return new(18, 39 - deslocamento, 152, 112);
         }
 
         internal float ColunaDireita => Safe.Width - MargemAndroid - LarguraMedidor;
-        internal float CentroAndroid => (158f + ColunaDireita - 10f) * .5f;
-        internal float LarguraCentral => ColunaDireita - 168f;
+        internal float CentroAndroid => (LimiteEsquerdoAndroid + ColunaDireita - 12f) * .5f;
+        internal float LarguraCentral => Mathf.Max(124f, ColunaDireita - 12f - LimiteEsquerdoAndroid);
+        internal float LimiteEsquerdoAndroid => MiniMapa(1f).xMax + 14f;
+        internal float PosicaoMarcador(float x, float largura)
+        {
+            float esquerda = Android ? LimiteEsquerdoAndroid : Xbox ? 222f : 179f;
+            float direita = Android ? ColunaDireita - 12f : Safe.Width - esquerda;
+            if (direita - esquerda < largura)
+                return Safe.Width * .5f;
+            return Mathf.Clamp(x, esquerda + largura * .5f, direita - largura * .5f);
+        }
 
         internal Rect AreaDosControles => Rect.MinMaxRect(Safe.Area.xMin, Safe.Area.yMin, Safe.Area.xMax,
             Safe.Area.yMax - FaixaAndroid * Safe.Scale);

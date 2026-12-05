@@ -25,7 +25,7 @@ namespace CostaLivre
             private readonly float barWidth;
             private float fill = -1f, trail = -1f;
 
-            internal Meter(Transform parent, Font font, string name, float height, bool speed = false, bool ghost = false)
+            internal Meter(Transform parent, Font font, string name, float height, bool speed = false, bool ghost = false, bool tv = false)
             {
                 Layout = Element(parent, name, 0, 0, Width, height);
                 Group = Layout.gameObject.AddComponent<CanvasGroup>();
@@ -42,7 +42,7 @@ namespace CostaLivre
                     Trail = ColorPanel(Layout, "Delayed damage", inset, y, 0, trackHeight, DamageTrail);
                 Bar = ColorPanel(Layout, "Fill", inset, y, 0, trackHeight, HarborBlockout.Mint);
                 Label = MakeLabel(Layout, font, "Label", inset, speed ? 3 : 0, speed ? 86 : barWidth,
-                    speed ? 32 : height - 4, speed ? 25 : 12, HarborHud.Paper);
+                    speed ? 32 : height - 4, speed ? (tv ? 29 : 25) : (tv ? 15 : 12), HarborHud.Paper);
                 if (speed)
                 {
                     Unit = MakeLabel(Layout, font, "Unit", 96, 11, 48, 22, 12, HarborHud.Muted);
@@ -106,10 +106,11 @@ namespace CostaLivre
             content = Element(hud.transform, "Safe area", 0, 0, 0, 0);
             SafeAreaFitter.Current.Fit(content);
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            speed = new Meter(content, font, "Speed", 46, speed: true);
-            stamina = new Meter(content, font, "Stamina", 24);
-            health = new Meter(content, font, "Health", 26, ghost: true);
-            armor = new Meter(content, font, "Armor", 24);
+            bool tv = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+            speed = new Meter(content, font, "Speed", 46, speed: true, tv: tv);
+            stamina = new Meter(content, font, "Stamina", 24, tv: tv);
+            health = new Meter(content, font, "Health", 26, ghost: true, tv: tv);
+            armor = new Meter(content, font, "Armor", 24, tv: tv);
             for (int i = 0; i < speeds.Length; i++)
                 speeds[i] = i.ToString();
         }

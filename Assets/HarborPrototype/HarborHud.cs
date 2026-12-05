@@ -132,8 +132,10 @@ namespace CostaLivre
             bool danger = wantedLevel > 0 || arrest > 0 || aiming;
             if (mode != Mode.Minimal)
             {
-                float compassWidth = Mathf.Min(width * .32f, 280f);
-                map.DrawCompass(new Rect((width - compassWidth) * .5f, 4f, compassWidth, 16f),
+                float compassWidth = layout.Android ? Mathf.Min(layout.LarguraCentral, 255f)
+                    : Mathf.Min(width * (layout.Xbox ? .38f : .32f), layout.Xbox ? 330f : 280f);
+                float compassCenter = layout.Android ? layout.CentroAndroid : width * .5f;
+                map.DrawCompass(new Rect(compassCenter - compassWidth * .5f, 4f, compassWidth, layout.Xbox ? 20f : 16f),
                     view, heading, player, destination);
             }
             float damping = FadeDamping;
@@ -156,7 +158,7 @@ namespace CostaLivre
 
             float statusMaxW = layout.Android ? CostaHudLayout.LarguraMedidor : Mathf.Min(290f, width * .34f);
             float statusX = layout.Android ? layout.ColunaDireita : width - statusMaxW - 18;
-            float statusY = 22;
+            float statusY = layout.Xbox ? 39f : 22f;
             if (!string.IsNullOrEmpty(fps))
                 DrawChip(width - 84f, 2f, 66f, fps, Paper, 18f);
             if (wantedLevel > 0)
@@ -229,7 +231,7 @@ namespace CostaLivre
                 }
                 float cashY = layout.Android ? 138f : touch ? 39f + 119f * mapVisibility + meters.StackHeight + 8f : height - 54 - meters.StackHeight;
                 float cashX = layout.Android ? CostaHudLayout.MargemAndroid : 18f;
-                Rect cashRect = new(cashX, cashY, layout.Android ? 134 : 152, 24);
+                Rect cashRect = new(cashX, cashY, layout.Android ? layout.MiniMapa(1f).width : 152, 24);
                 Box(cashRect, Panel);
                 bool cashAnim = Time.unscaledTime < cashAnimUntil && cashAnimAmount != 0;
                 var cashColor = layout.Android && cashAnim && cashAnimAmount < 0 ? Danger : new Color(.46f, .88f, .56f);
@@ -335,10 +337,8 @@ namespace CostaLivre
                 string distance = markerText;
                 var caixa = MedirTexto(distance, width - 36f, 24f, safe.Scale, quebrar: false);
                 float size = caixa.Largura;
-                float esquerda = layout.Android ? width * .33f + size * .5f : layout.Xbox ? 198f : 174f;
-                float direita = layout.Android ? width * .49f - size * .5f : width - esquerda;
                 GUI.color = Fade(color, offscreen ? 1f : markerOpacity);
-                MostrarTexto(Mathf.Clamp(x, esquerda, Mathf.Max(esquerda, direita)) - size / 2,
+                MostrarTexto(layout.PosicaoMarcador(x, size) - size * .5f,
                     Mathf.Clamp(y, layout.Android ? CostaHudLayout.FaixaAndroid + 3f : layout.Xbox ? 176f : 151f, height * .55f),
                     caixa, distance, HarborBlockout.Amber);
                 GUI.color = color;

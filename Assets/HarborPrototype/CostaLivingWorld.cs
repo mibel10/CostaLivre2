@@ -17,6 +17,9 @@ namespace CostaLivre
             internal Vector3 Home;
             internal Vector3 Target;
             internal float PauseUntil;
+            internal float PauseStarted;
+            internal int IdleVariation;
+            internal int Number;
             internal float Speed;
             internal float PanicUntil;
             internal float NextObstacleCheck;
@@ -77,6 +80,7 @@ namespace CostaLivre
                     Body = body,
                     Reactions = reactions,
                     Home = home,
+                    Number = i,
                     Target = home + new Vector3(Random.Range(-8f, 8f), 0f, Random.Range(-8f, 8f)),
                     Speed = Random.Range(1.35f, 1.95f)
                 };
@@ -142,6 +146,8 @@ namespace CostaLivre
                         {
                             c.Body.Root.position = c.Home;
                             c.Reactions?.ResetState();
+                            c.PauseStarted = now;
+                            c.PauseUntil = now + (c.Number % 7) * .23f;
                         }
                     }
                 }
@@ -162,6 +168,8 @@ namespace CostaLivre
                 if (!panicking && now < c.PauseUntil)
                 {
                     c.Body.AnimateDistance(HarborCharacter.Motion.Idle, viewerDistSq);
+                    if (viewerDistSq < 18f * 18f)
+                        c.Body.PausaDePedestre(c.IdleVariation, now - c.PauseStarted, c.PauseUntil - c.PauseStarted);
                     continue;
                 }
 
@@ -169,7 +177,12 @@ namespace CostaLivre
                 toTarget.y = 0f;
                 if (toTarget.sqrMagnitude < 0.4f)
                 {
-                    c.PauseUntil = now + Random.Range(2f, 5.5f);
+                    c.PauseStarted = now;
+                    // Some people stop briefly, others look around. Each rotates its choices
+                    // without sharing a scene-wide gesture timer.
+                    c.IdleVariation = (c.IdleVariation + 1 + c.Number % 3) % 5;
+                    c.PauseUntil = now + (c.IdleVariation == 0 ? Random.Range(.55f, 1.25f) :
+                        c.IdleVariation == 4 ? Random.Range(3.7f, 6.3f) : Random.Range(1.5f, 3.8f));
                     c.Target = c.Home + new Vector3(Random.Range(-10f, 10f), 0f, Random.Range(-10f, 10f));
                     c.Body.AnimateDistance(HarborCharacter.Motion.Idle, viewerDistSq);
                 }
@@ -185,6 +198,7 @@ namespace CostaLivre
                             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                         {
                             c.Target = c.Home + new Vector3(Random.Range(-10f, 10f), 0f, Random.Range(-10f, 10f));
+                            c.PauseStarted = now;
                             c.PauseUntil = now + .4f;
                             c.Body.AnimateDistance(HarborCharacter.Motion.Idle, viewerDistSq);
                             continue;

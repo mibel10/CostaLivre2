@@ -325,6 +325,23 @@ namespace CostaLivre
                 PlayGesture(Gesture.Reach, (progress - .08f) / .8f, target, .4f + .2f * Mathf.Max(0f, expression));
         }
 
+        internal void PausaDePedestre(int variation, float elapsed, float duration)
+        {
+            if (variation == 0 || elapsed < .25f || duration < .9f)
+                return;
+            float t = Mathf.Clamp01((elapsed - .25f) / Mathf.Min(1.45f, duration - .25f));
+            float weight = Mathf.Sin(t * Mathf.PI);
+            float glance = variation == 2 ? -28f : variation == 1 ? 24f : 7f;
+            Head.rotation = Quaternion.AngleAxis(glance * weight, Root.up) * Head.rotation;
+            if (variation == 3)
+                PlayGesture(Gesture.Reach, t, Root.TransformPoint(new Vector3(.32f, .95f, .23f)), .24f);
+            if (variation == 4)
+            {
+                Chest.rotation = Quaternion.AngleAxis(weight * 4f, Root.forward) * Chest.rotation;
+                Head.rotation = Quaternion.AngleAxis(weight * 9f, Root.right) * Head.rotation;
+            }
+        }
+
         internal void ClearExpression()
         {
             if (jaw != null) jaw.localRotation = jawRest;

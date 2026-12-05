@@ -116,7 +116,7 @@ namespace CostaLivre
         internal void UpdateFocus(bool closeShot, Vector3 subject, float? aperture = null) =>
             graphics.UpdateFocus(closeShot, subject, aperture);
         internal void UpdateMotionBlur(bool inGameplay) => graphics.UpdateMotionBlur(inGameplay);
-        internal int GraphicsPreset => graphics.Preset;
+        internal int GraphicsPreset => graphics.VisualTier;
         internal HarborHud.Mode HudMode { get; private set; } =
             (HarborHud.Mode)Mathf.Clamp(PlayerPrefs.GetInt("CostaHudMode", 0), 0, 2);
         private int titleBackground = Mathf.Clamp(PlayerPrefs.GetInt("CostaCityTitle", -1), -1, 1);

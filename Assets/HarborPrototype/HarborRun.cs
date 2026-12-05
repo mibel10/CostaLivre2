@@ -3583,20 +3583,28 @@ namespace CostaLivre
             bool re = car.SignedSpeed < -.6f || reverseCameraBlend > .5f && car.SignedSpeed < .1f;
             reverseCameraBlend = Mathf.Lerp(reverseCameraBlend, re ? 1f : 0f, 1f - Mathf.Exp(-dt * 4.5f));
             bool olharLivre = controleManual || Time.unscaledTime < vehicleLookUntil;
-            float curva = olharLivre ? 0f : AnteciparCurva(car.DirecaoAtual, car.SignedSpeed, reverseCameraBlend, menu.BalancoCamera);
-            vehicleCurveLook = Mathf.Lerp(vehicleCurveLook, curva, 1f - Mathf.Exp(-dt * 7f));
+            float curva = olharLivre ? 0f : AnteciparCurva(car.DirecaoAtual, car.SignedSpeed, reverseCameraBlend,
+                menu.BalancoCamera, car.Slip);
+            float damping = Mathf.Sign(curva) == Mathf.Sign(vehicleCurveLook) ? 4.2f : 3.5f;
+            vehicleCurveLook = Mathf.Lerp(vehicleCurveLook, curva, 1f - Mathf.Exp(-dt * damping));
             if (olharLivre)
                 return;
 
             float rumo = car.Root.eulerAngles.y + reverseCameraBlend * 180f + vehicleCurveLook;
             float inclinacao = Mathf.Lerp(car.IsBike ? 13f : 16f, 23f, reverseCameraBlend);
-            yaw = Mathf.LerpAngle(yaw, rumo, 1f - Mathf.Exp(-dt * 5.3f));
-            pitch = Mathf.Lerp(pitch, inclinacao, 1f - Mathf.Exp(-dt * 4f));
+            float erro = Mathf.DeltaAngle(yaw, rumo);
+            float inercia = Mathf.InverseLerp(.6f, 6.5f, Mathf.Abs(erro));
+            float passo = 1f - Mathf.Exp(-dt * 4.8f);
+            // Cap angular speed when returning from manual look or changing direction.
+            // Traction and speed cannot swing the user's camera by a large angle in one frame.
+            yaw = Mathf.Repeat(yaw + Mathf.Clamp(erro * passo * inercia, -100f * dt, 100f * dt), 360f);
+            pitch = Mathf.Lerp(pitch, inclinacao, 1f - Mathf.Exp(-dt * 3.8f));
         }
 
-        private static float AnteciparCurva(float direcao, float velocidade, float re, float conforto) =>
-            Mathf.Clamp(direcao, -1f, 1f) * Mathf.SmoothStep(0f, 19f, Mathf.InverseLerp(2.5f, 19f, velocidade))
-                * (1f - re) * conforto;
+        private static float AnteciparCurva(float direcao, float velocidade, float re, float conforto, float derrapagem) =>
+            Mathf.Sign(direcao) * Mathf.InverseLerp(.065f, 1f, Mathf.Abs(direcao)) *
+                Mathf.SmoothStep(0f, 13f, Mathf.InverseLerp(3.5f, 20f, velocidade)) *
+                Mathf.Lerp(1f, .50f, Mathf.InverseLerp(4f, 12f, derrapagem)) * (1f - re) * conforto;
 
         private static float AberturaDoVeiculo(float velocidade, float maxima) =>
             Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.5f, Mathf.Max(18f, maxima * .85f), velocidade));

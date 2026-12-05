@@ -117,6 +117,9 @@ namespace CostaLivre
             showcaseUntil = 0f;
             StopPursuit();
             vehicleMotion.Clear();
+            if (EstouNaLancha)
+                CostaArquipelago.Liberar(barcoSolo, MeuAssento);
+            mergulhoSolo = false;
             soloSeat = soloLift = -1;
             crouching = aimingPose = walking = runningPose = false;
             groundVelocity = knockbackVelocity = Vector3.zero;
@@ -202,7 +205,11 @@ namespace CostaLivre
             destino = default;
             rumo = yaw;
             if (!Physics.Raycast(candidato + Vector3.up * .7f, Vector3.down, out RaycastHit piso, 1.65f,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || piso.normal.y < .68f)
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || piso.normal.y < .68f ||
+                Mathf.Abs(piso.point.y - candidato.y) > .52f || piso.collider.attachedRigidbody != null ||
+                (modeloDaLancha != null && piso.collider.transform.IsChildOf(modeloDaLancha)) ||
+                AcertouVeiculoDaRetomada(piso.collider, cars) ||
+                AcertouVeiculoDaRetomada(piso.collider, traffic?.VehiclesForAudio))
                 return false;
             destino = piso.point;
             Vector3 olhar = marco - destino;
@@ -212,6 +219,15 @@ namespace CostaLivre
             if (veiculo != null)
                 return veiculo.PodeRestaurarEm(destino, Quaternion.Euler(0f, rumo, 0f), player);
             return TemEspacoDeRetomada(destino);
+        }
+
+        private static bool AcertouVeiculoDaRetomada(Collider piso, CostaVehicle[] veiculos)
+        {
+            if (veiculos != null)
+                foreach (CostaVehicle veiculo in veiculos)
+                    if (veiculo?.Root != null && piso.transform.IsChildOf(veiculo.Root))
+                        return true;
+            return false;
         }
 
         private void StartCampaignShowcase(Vector3 point)

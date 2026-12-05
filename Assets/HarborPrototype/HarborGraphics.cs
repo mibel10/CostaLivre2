@@ -63,6 +63,7 @@ namespace CostaLivre
         private HarborWeather.Conditions weather;
         private RenderPipelineAsset originalPipeline;
         private int originalMipLimit;
+        private AnisotropicFiltering originalAnisotropic;
         private float originalLodBias;
         private bool originalAtmosphereEnabled;
         private VolumeFeatureMode featureMode;
@@ -565,6 +566,7 @@ namespace CostaLivre
             // SetQualityLevel swapped the renderer/Volume as well as changing visible controls.
             // Keep one tested renderer family per platform for an entire play session.
             originalMipLimit = QualitySettings.globalTextureMipmapLimit;
+            originalAnisotropic = QualitySettings.anisotropicFiltering;
             originalLodBias = QualitySettings.lodBias;
             originalAtmosphereEnabled = HarborAtmosphereFeature.Enabled;
             originalPipeline = QualitySettings.renderPipeline;
@@ -601,6 +603,7 @@ namespace CostaLivre
         {
             QualitySettings.lodBias = originalLodBias;
             QualitySettings.globalTextureMipmapLimit = originalMipLimit;
+            QualitySettings.anisotropicFiltering = originalAnisotropic;
             HarborAtmosphereFeature.Enabled = originalAtmosphereEnabled;
             if (pipeline == null)
                 return;
@@ -631,7 +634,12 @@ namespace CostaLivre
             pipeline.shadowCascadeCount = shadow.Cascades;
         }
 
-        private void ApplyTextures() => QualitySettings.globalTextureMipmapLimit = 3 - TextureQuality;
+        private void ApplyTextures()
+        {
+            QualitySettings.globalTextureMipmapLimit = 3 - TextureQuality;
+            QualitySettings.anisotropicFiltering = TextureQuality >= 2
+                ? AnisotropicFiltering.Enable : originalAnisotropic;
+        }
 
         private void ApplyUpscaling() => ApplyUpscaling(ScaleLocked ? lockedRenderPercent :
             AdaptiveResolution ? AdaptiveScale(ResolutionPercent, budget.GpuTier, MinActualPercent, Application.isMobilePlatform, Extreme)

@@ -49,8 +49,15 @@ Shader "CostaLivre/JanelaDistante"
                 half under = (1 - back) * step(toEdge.y, toEdge.x) * (1 - side.y);
                 half ceiling = (1 - back) * step(toEdge.y, toEdge.x) * side.y;
                 half wall = 1 - back - under - ceiling;
-                half furniture = back * step(.13, at.x) * step(at.x, .56) * step(at.y, .29);
-                half hanging = back * step(.74, at.x) * step(at.x, .84) * step(.53, at.y) * step(at.y, .68);
+                // Smooth screen-space coverage prevents subpixel props and mullions from flashing.
+                float2 shapeWidth = max(fwidth(at), 0.002);
+                half furniture = back * smoothstep(.13 - shapeWidth.x, .13 + shapeWidth.x, at.x) *
+                    (1 - smoothstep(.56 - shapeWidth.x, .56 + shapeWidth.x, at.x)) *
+                    (1 - smoothstep(.29 - shapeWidth.y, .29 + shapeWidth.y, at.y));
+                half hanging = back * smoothstep(.74 - shapeWidth.x, .74 + shapeWidth.x, at.x) *
+                    (1 - smoothstep(.84 - shapeWidth.x, .84 + shapeWidth.x, at.x)) *
+                    smoothstep(.53 - shapeWidth.y, .53 + shapeWidth.y, at.y) *
+                    (1 - smoothstep(.68 - shapeWidth.y, .68 + shapeWidth.y, at.y));
                 half3 day = half3(.145, .194, .199) * back + half3(.103, .135, .146) * wall +
                     half3(.18, .159, .131) * under + half3(.235, .222, .187) * ceiling;
                 half3 warm = half3(.56, .38, .215) * back + half3(.305, .223, .149) * wall +
@@ -58,8 +65,14 @@ Shader "CostaLivre/JanelaDistante"
                 half downlight = smoothstep(0.24, .61, at.y);
                 half3 room = lerp(day, warm * lerp(.56, 1, downlight), saturate(_CostaJanelaNoite) * .81);
                 room *= (1 - furniture * .65 - hanging * .28);
-                half frame = 1 - smoothstep(.022, .044, min(min(i.uv.x, i.uv.y), min(1 - i.uv.x, 1 - i.uv.y)));
-                half middleBar = 1 - smoothstep(.008, .016, abs(i.uv.x - .5));
+                float2 pixelUV = max(fwidth(i.uv), .001);
+                float edge = min(min(i.uv.x, i.uv.y), min(1 - i.uv.x, 1 - i.uv.y));
+                float edgeWidth = min(.20, max(pixelUV.x, pixelUV.y) * .64);
+                half frame = (1 - smoothstep(.033 - edgeWidth, .033 + edgeWidth, edge)) *
+                    saturate(.068 / max(.068, edgeWidth));
+                float barWidth = min(.22, max(.004, pixelUV.x * .60));
+                half middleBar = (1 - smoothstep(.012 - barWidth, .012 + barWidth, abs(i.uv.x - .5))) *
+                    saturate(.028 / max(.028, barWidth));
                 half facing = saturate(abs(ray.z));
                 half3 reflection = lerp(half3(.205, .33, .39), half3(.052, .081, .144), _CostaJanelaNoite);
                 half3 glass = lerp(room, reflection, lerp(.63, .12, facing));

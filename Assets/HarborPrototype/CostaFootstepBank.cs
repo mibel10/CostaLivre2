@@ -14,13 +14,16 @@ namespace CostaLivre
 
         internal AudioClip Pick(Floor surface, ref int previous)
         {
-            int index = choice.Next(Variants - 1);
-            if (index >= previous)
-                index++;
+            if ((int)surface < 0 || (int)surface >= clips.GetLength(0))
+                return null;
+            bool repetirAnterior = (uint)previous < Variants;
+            int index = VariantWithoutRepeat(previous, choice.Next(repetirAnterior ? Variants - 1 : Variants));
             previous = index;
-            if ((int)surface < 0 || (int)surface >= clips.GetLength(0)) return null;
             return clips[(int)surface, index] ??= Build(surface, index);
         }
+
+        internal static int VariantWithoutRepeat(int previous, int pick) =>
+            (uint)previous < Variants && pick >= previous ? pick + 1 : pick;
 
         internal void Warm(int surface)
         {

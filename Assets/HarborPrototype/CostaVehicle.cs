@@ -87,6 +87,8 @@ namespace CostaLivre
         internal float RiderLean => Mathf.DeltaAngle(0, shell.localEulerAngles.z);
         internal Collider DriveObstacle { get; private set; }
         internal Vector3 ImpactDirection { get; private set; }
+        internal Vector3 ImpactPoint { get; private set; }
+        internal Vector3 ImpactNormal { get; private set; }
         internal float ImpactSpeed { get; private set; }
 
         internal static float StepNitro(float charge, bool boosting, float delta) =>
@@ -875,6 +877,8 @@ namespace CostaLivre
                     {
                         DriveObstacle = hit.collider;
                         ImpactDirection = direction;
+                        ImpactPoint = hit.point;
+                        ImpactNormal = hit.normal;
                         ImpactSpeed = Speed;
                         distance = Mathf.Max(0, hit.distance - 0.07f);
                         if (Speed > 4)

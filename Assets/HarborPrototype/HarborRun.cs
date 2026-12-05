@@ -2438,8 +2438,11 @@ namespace CostaLivre
                     float speedLoss = previousSpeed - car.Speed;
                     if (menu.VibracaoColisao && car.DriveObstacle != null && speedLoss > 2.5f)
                         haptics.Colisao(car.ImpactSpeed, speedLoss);
-                    if (speedLoss > Mathf.Max(2.6f, Time.deltaTime * 24f))
+                    if (car.DriveObstacle != null && speedLoss > Mathf.Max(2.6f, Time.deltaTime * 24f))
+                    {
+                        effects.VehicleContact(car, speedLoss);
                         CameraKick(Mathf.Clamp01(speedLoss / 16f) * 0.62f);
+                    }
                     bool brakeStarted = braking && Pressed(jump, TouchControl.Jump) && previousSpeed > 5f;
                     if (brakeStarted)
                         CameraKick(Mathf.InverseLerp(5f, 23f, previousSpeed) * .20f);

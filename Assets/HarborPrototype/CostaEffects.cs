@@ -380,6 +380,30 @@ namespace CostaLivre
             engine.Update(spatialAudio, blend, .12f);
         }
 
+        private float nextVehicleContact;
+
+        internal void VehicleContact(CostaVehicle vehicle, float speedLoss)
+        {
+            float now = Time.unscaledTime;
+            if (now < nextVehicleContact || speedLoss < 2.5f || vehicle.DriveObstacle == null)
+                return;
+            nextVehicleContact = now + .30f;
+            Vector3 point = vehicle.ImpactPoint, normal = vehicle.ImpactNormal;
+            var surface = surfaces.Resolve(vehicle.DriveObstacle);
+            if (speedLoss >= 7.5f)
+            {
+                // One existing pooled burst. Avoid a second metal burst on dirt/wood etc.
+                particles.Burst(surface, point, normal, false, Application.isMobilePlatform);
+            }
+            else
+            {
+                Vector3 tangential = Vector3.ProjectOnPlane(vehicle.ImpactDirection, normal);
+                if (tangential.sqrMagnitude > .03f)
+                    particles.SlideDust(point, tangential.normalized,
+                        Mathf.Lerp(.17f, .37f, Mathf.InverseLerp(2.5f, 7.5f, speedLoss)), Application.isMobilePlatform);
+            }
+        }
+
         internal void Brake(CostaVehicle vehicle, float previousSpeed, float speed)
         {
             float now = Time.time;

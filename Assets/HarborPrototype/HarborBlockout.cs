@@ -36,6 +36,7 @@ namespace CostaLivre
         private readonly HashSet<GameObject> decoration = new();
         private readonly List<(Vector3 Position, Vector3 Size, Material Material, ReflectionProbeUsage Reflections)> cubeDetails = new();
         private Mesh cubeMesh;
+        private Mesh bancoRegua, toldoPerfil;
         private bool collectingCity;
         private readonly List<NavMeshBuildSource> walkableGeometry = new();
         private HarborCharacter.Art characterArt;
@@ -727,6 +728,66 @@ namespace CostaLivre
         internal void BatchDecoration(Vector3 position, Vector3 size, Color color, Finish finish = Finish.Standard) =>
             cubeDetails.Add((position, size, SolidMaterial(color, finish),
                 finish == Finish.Standard ? ReflectionProbeUsage.BlendProbes : ReflectionProbeUsage.BlendProbesAndSkybox));
+
+        private void MeshDaCidade(string name, Mesh mesh, Vector3 position, Vector3 scale, Quaternion rotation, Material material,
+            bool staticDetail = true)
+        {
+            var obj = new GameObject(name);
+            obj.transform.SetParent(root, false);
+            obj.transform.SetLocalPositionAndRotation(position, rotation);
+            obj.transform.localScale = scale;
+            obj.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = obj.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            if (collectingCity && staticDetail) decoration.Add(obj);
+        }
+
+        internal void BancoDaPraca(Vector3 position, Color trim)
+        {
+            if (bancoRegua == null)
+            {
+                bancoRegua = CostaMesh.Loft("Régua boleada de madeira",
+                    new(-1.48f, .053f, -.027f, .025f), new(-1.40f,.066f,-.036f,.036f),
+                    new(1.40f,.066f,-.036f,.036f), new(1.48f,.053f,-.027f,.025f));
+                models.Add(bancoRegua);
+            }
+            var obstacle = new GameObject("Plaza bench");
+            obstacle.transform.SetParent(root, false);
+            obstacle.transform.localPosition = position + Vector3.up * .36f;
+            obstacle.AddComponent<BoxCollider>().size = new(3f, .72f, 1f);
+            AddNavigationBox(obstacle.transform.position, Quaternion.identity, new(3f,.72f,1f));
+            Color cast = Color.Lerp(trim, new Color(.16f,.19f,.19f), .76f);
+            Color seat = new(.56f,.35f,.22f);
+            for (int leg = -1; leg <= 1; leg += 2)
+            {
+                BatchDecoration(position + new Vector3(leg*1.06f,.20f,0), new(.11f,.39f,.48f),cast,Finish.Metal);
+                BatchDecoration(position + new Vector3(leg*1.06f,.05f,0), new(.20f,.075f,.54f),cast,Finish.Metal);
+                BatchDecoration(position + new Vector3(leg*1.06f,.58f,.26f), new(.083f,.49f,.082f),cast,Finish.Metal);
+            }
+            var flat = Quaternion.Euler(0,90,0);
+            var upright = flat * Quaternion.Euler(0,0,77f);
+            Material madeira = SolidMaterial(seat, Finish.Standard);
+            for (int i = 0; i < 4; i++)
+                MeshDaCidade("Banco • assento chanfrado", bancoRegua, position + new Vector3(0,.40f,-.235f + i*.143f),
+                    Vector3.one, flat, madeira);
+            for (int i = 0; i < 3; i++)
+                MeshDaCidade("Banco • encosto chanfrado", bancoRegua, position + new Vector3(0,.56f+i*.14f,.27f+i*.024f),
+                    Vector3.one, upright, madeira);
+        }
+
+        internal void ToldoDaFachada(Vector3 front, float width, Color canvas)
+        {
+            if (toldoPerfil == null)
+            {
+                toldoPerfil = CostaMesh.Loft("Perfil costeiro de toldo",
+                    new(-1.04f, .484f,-.244f,-.196f), new(-.96f,.5f,-.114f,-.061f),
+                    new(-.65f,.5f,-.015f,.04f), new(-.29f,.5f,.123f,.177f), new(.035f,.5f,.234f,.29f));
+                models.Add(toldoPerfil);
+            }
+            MeshDaCidade("Toldo inclinado • lona com aba", toldoPerfil, front, new(width,1,1), Quaternion.identity,
+                SolidMaterial(canvas, Finish.Tecido));
+        }
 
         internal void JanelaDistante(Vector3 position, Vector2 size, Color fallback)
         {

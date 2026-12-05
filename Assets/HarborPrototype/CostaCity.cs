@@ -570,10 +570,7 @@ namespace CostaLivre
             Fountain(point);
             for (int side = -1; side <= 1; side += 2)
             {
-                art.Box("Plaza bench", point + new Vector3(side * 7, 0.36f, 0), new Vector3(3, 0.72f, 1),
-                    accent, true);
-                art.BatchDecoration(point + new Vector3(side * 7, 0.74f, 0),
-                    new Vector3(3.1f, 0.095f, 1.02f), new Color(0.39f, 0.26f, 0.16f));
+                art.BancoDaPraca(point + new Vector3(side * 7, 0, 0), accent);
                 art.BatchDecoration(point + new Vector3(0, 0.063f, side * 5.8f),
                     new Vector3(22f, 0.014f, 0.10f), accent);
             }
@@ -819,7 +816,7 @@ namespace CostaLivre
                     }
                 }
             }
-            art.Box("Entrance canopy", new Vector3(entry.x, 3.11f, front - 0.68f), new Vector3(5.2f, 0.17f, 1.85f), trim);
+            art.ToldoDaFachada(new Vector3(entry.x, 3.08f, front - .21f), Mathf.Min(5.2f, width - 1f), trim);
             art.Box("Facade sign panel", new Vector3(entry.x, 3.68f, front - 0.252f),
                 new Vector3(Mathf.Min(width - 1, 10), 0.70f, 0.12f), trim);
             art.Sign(name, new Vector3(entry.x, 3.68f, front - 0.319f), 0.16f, Stone);
@@ -939,8 +936,7 @@ namespace CostaLivre
 
             // Ground-floor coastal awning (toldo) + storefront glazing
             float awningWidth = Mathf.Min(width - 1.2f, 6.4f);
-            art.BatchDecoration(new Vector3(center.x, 3.05f, frontZ - 0.52f),
-                new Vector3(awningWidth, 0.18f, 1.05f), trimColor);
+            art.ToldoDaFachada(new Vector3(center.x, 3.02f, frontZ - .045f), awningWidth, trimColor);
             art.JanelaDistante(new Vector3(center.x, 1.55f, frontZ - 0.047f),
                 new Vector2(awningWidth * 0.86f, 2.35f), Glass);
 
@@ -970,9 +966,8 @@ namespace CostaLivre
                 {
                     string nomeLocal = LetreirosComerciaisCalado[(hash / 5) % LetreirosComerciaisCalado.Length];
                     PlacaDeCalado(nomeLocal, new Vector3(center.x, 3.56f, frontZ - .15f), Mathf.Min(width - 1f, 5.4f), 0);
-                    for (int faixa = -2; faixa <= 2; faixa++)
-                        art.BatchDecoration(new Vector3(center.x + faixa * awningWidth / 5, 3.15f, frontZ - .52f),
-                            new Vector3(awningWidth * .095f, .036f, 1.04f), faixa % 2 == 0 ? LinenSign : EsmalteCalado);
+                    art.BatchDecoration(new Vector3(center.x, 2.795f, frontZ - 1.083f),
+                        new Vector3(awningWidth * .91f, .032f, .033f), LinenSign);
                 }
                 else
                 {

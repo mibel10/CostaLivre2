@@ -513,6 +513,11 @@ namespace CostaLivre
             elapsed = 0;
             escapeStarted = false;
             sawWanted = false;
+            protegidoNaCobertura = false;
+            alturaEspiada = Vector3.zero;
+            DamageTaken = 0;
+            DamageSource = null;
+            retomadaOperacao = null;
             ClearScene();
             if (avisar)
                 notice?.Invoke(L("Mission restarted", "Missão reiniciada"));

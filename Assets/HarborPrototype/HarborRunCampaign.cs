@@ -101,6 +101,9 @@ namespace CostaLivre
 
             Vector3? entrada = campaignRunner.EntradaDoCombate;
             campaignRunner.Retry();
+            deathScreen.Cancel();
+            effects.ResetCombat();
+            showcaseUntil = 0f;
             bool checkpointDaMare = campaignRunner.NoAtual == CostaCampaignDefinition.MareBaixa &&
                 jobs.Account.checkpoint?.chegadaMareBaixa == true;
             bool restaurada = (segundaFrentePorto || checkpointDaMare) && suspendedCampaign == null &&
@@ -115,6 +118,8 @@ namespace CostaLivre
                 {
                     MoverFrentePorto(ponto, yaw);
                     Physics.SyncTransforms();
+                    // ResetRun posiciona a câmera na origem padrão antes deste reposicionamento.
+                    PositionCamera(false, true);
                 }
             }
             encounter.RestoreHealth(encounter.MaximumHealth);

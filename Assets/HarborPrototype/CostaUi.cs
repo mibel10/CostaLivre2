@@ -63,11 +63,15 @@ namespace CostaLivre
             bool changedScreen = focusScope != scope;
             if (changedScreen)
             {
-                if (Xbox && focusedId.HasValue)
+                if (focusedId.HasValue && focusScope >= 0)
+                {
+                    if (focoPorTela.Count >= 256 && !focoPorTela.ContainsKey(focusScope))
+                        focoPorTela.Clear();
                     focoPorTela[focusScope] = focusedId.Value;
+                }
                 focusScope = scope;
                 focusTargets.Clear();
-                focusedId = Xbox && focoPorTela.TryGetValue(scope, out int salvo) ? salvo : (int?)null;
+                focusedId = focoPorTela.TryGetValue(scope, out int salvo) ? salvo : (int?)null;
                 previousDirection = Vector2.zero;
                 menuTouchId = -1;
                 sliderEmEdicao = null;
@@ -177,14 +181,13 @@ namespace CostaLivre
             }
             else
             {
-                if (!Xbox)
-                    focusedId = null;
                 pointer += new Vector2(move.x, -move.y) * (Mathf.Min(Screen.width, Screen.height) * .8f * Time.unscaledDeltaTime);
                 pointer.x = Mathf.Clamp(pointer.x, 2, Screen.width - 2);
                 pointer.y = Mathf.Clamp(pointer.y, 2, Screen.height - 2);
             }
             previousDirection = direction;
-            click = !changedScreen && pad.buttonSouth.wasPressedThisFrame;
+            // Reconectar, trocar tela ou acordar o controle nunca confirma um botão no mesmo quadro.
+            click = !changedScreen && !enteredWithPad && pad.buttonSouth.wasPressedThisFrame;
             held = pad.buttonSouth.isPressed;
         }
 

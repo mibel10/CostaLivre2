@@ -106,20 +106,20 @@ namespace CostaLivre
             bool podeJogar = podeTrocarSlot?.Invoke() == true;
             bool habilitado = GUI.enabled;
             GUI.enabled &= podeJogar && jobs.Ledger.Disponivel;
-            if (MenuButton(new Rect(x, y + 155, width, 47), temRetomada ? L("Continue", "Continuar") : L("New campaign", "Nova campanha"), true))
+            if (MenuButton(new Rect(x, y + 155, width, 47), temRetomada ? L("Continue", "Continuar") : L("New campaign", "Nova campanha"), true, foco: 2430))
                 RetomarSlotExibido(jobs, slotAtivo, retomada.Modo);
             float metade = (width - 8) * .5f;
-            if (MenuButton(new Rect(x, y + 210, metade, 43), L("Free roam", "Modo livre"), false))
+            if (MenuButton(new Rect(x, y + 210, metade, 43), L("Free roam", "Modo livre"), false, foco: 2431))
                 abrirLivre?.Invoke();
             GUI.enabled = habilitado && podeJogar;
-            if (futebol != null && MenuButton(new Rect(x, y + 258, metade, 42), L("Beach football", "Futebol de areia"), false))
+            if (futebol != null && MenuButton(new Rect(x, y + 258, metade, 42), L("Beach football", "Futebol de areia"), false, foco: 2432))
                 futebol();
             int slot = slotAtivo + 1;
             if (MenuButton(new Rect(x + metade + 8, y + 258, metade, 42),
-                    L($"Saves · Slot {slot}", $"Saves · Slot {slot}"), false))
+                    L($"Saves · Slot {slot}", $"Saves · Slot {slot}"), false, foco: 2433))
                 AbrirSlots(jobs);
             GUI.enabled = habilitado;
-            if (MenuButton(new Rect(x + metade + 8, y + 210, metade, 43), "Multiplayer", false))
+            if (MenuButton(new Rect(x + metade + 8, y + 210, metade, 43), "Multiplayer", false, foco: 2434))
                 ShowOnline();
             if (avisoDosSlots.Length > 0)
                 Text(new Rect(x, y + 303, width, 25), avisoDosSlots, label, Coral);
@@ -188,7 +188,7 @@ namespace CostaLivre
                 bool habilitado = GUI.enabled;
                 GUI.enabled &= podeTrocarSlot?.Invoke() == true;
                 bool escolhido = MenuButton(new Rect(x + width - 143, y + 12, 132, 43),
-                    atual ? L("Return", "Voltar") : L("Select", "Selecionar"), atual, true);
+                    atual ? L("Return", "Voltar") : L("Select", "Selecionar"), atual, true, foco: 2440 + i);
                 if (!escolhido && MenuAndroid && CostaUi.TouchPointer)
                     escolhido = CostaUi.Pick(cartao);
                 GUI.enabled = habilitado;
@@ -200,7 +200,7 @@ namespace CostaLivre
                         avisoDosSlots = L("Could not switch saves. Try again.", "Não foi possível trocar de save. Tente de novo.");
                 }
             }
-            if (MenuButton(new Rect(x, top + 303, 126, 40), L("Back", "Voltar"), false))
+            if (MenuButton(new Rect(x, top + 303, 126, 40), L("Back", "Voltar"), false, foco: 2449))
                 ShowDeploy();
             Text(new Rect(x + 140, top + 303, width - 140, 40), avisoDosSlots, label, Coral);
         }

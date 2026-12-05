@@ -1366,7 +1366,7 @@ namespace CostaLivre
 
         private void Tab(Rect bounds, ScreenPage id, string name)
         {
-            if (MenuButton(bounds, name, page == id))
+            if (MenuButton(bounds, name, page == id, foco: 2400 + (int)id))
                 OpenPage(id);
         }
 
@@ -1384,7 +1384,7 @@ namespace CostaLivre
 
         private float PageOffset() => 7 * (1 - Mathf.SmoothStep(0, 1, (Time.unscaledTime - pageChanged) / .17f));
 
-        private bool MenuButton(Rect bounds, string name, bool selected, bool centered = false)
+        private bool MenuButton(Rect bounds, string name, bool selected, bool centered = false, int? foco = null)
         {
             bool hover = bounds.Contains(Event.current.mousePosition) || CostaUi.Hovering(bounds);
             if (CostaTvSettings.ContrasteNaTv)
@@ -1415,7 +1415,7 @@ namespace CostaLivre
             float required = style.CalcSize(MeasureContent).x;
             if (required > available)
                 style.fontSize = Mathf.Max(MenuXbox ? 13 : 11, Mathf.FloorToInt(fontSize * available / required));
-            bool pressed = CostaUi.Button(bounds, name, style);
+            bool pressed = CostaUi.Button(bounds, name, style, focusId: foco);
             style.fontSize = fontSize;
             GUI.contentColor = before;
             return pressed;

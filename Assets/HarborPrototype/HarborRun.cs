@@ -1925,11 +1925,11 @@ namespace CostaLivre
             }
             if (cinematics?.Active == true)
             {
-                CostaUi.Update(false);
+                CostaUi.Update(false, confirmTouchOnRelease: true, scope: 714);
                 if (!pausedForFocus)
                 {
                     bool cartao = cinematics.CartaoInicialVisivel;
-                    cinematics.Tick();
+                    cinematics.Tick(openMenu.WasPressedThisFrame());
                     if (cartao && cinematics.Active && !cinematics.CartaoInicialVisivel)
                         ApplyWorldHour();
                 }

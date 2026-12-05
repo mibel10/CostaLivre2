@@ -128,9 +128,9 @@ namespace CostaLivre
             director.SetReferenceValue(key, cameras[index]);
         }
 
-        internal void Tick()
+        internal void Tick(bool pularPeloAtalho = false)
         {
-            if (!Active)
+            if (!Active || !Application.isFocused)
                 return;
             if (skipElapsed >= 0f)
             {
@@ -143,9 +143,8 @@ namespace CostaLivre
                     Finish();
                 return;
             }
-            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true
-                || Keyboard.current?.spaceKey.wasPressedThisFrame == true
-                || Gamepad.current?.buttonEast.wasPressedThisFrame == true)
+            if (pularPeloAtalho || Keyboard.current?.escapeKey.wasPressedThisFrame == true
+                || CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true)
             {
                 Skip();
                 return;
@@ -280,8 +279,10 @@ namespace CostaLivre
                     safe.width * .80f, band * 1.14f), subtitle, caption);
             skip ??= new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleCenter };
             skip.fontSize = Mathf.Max(12, Mathf.RoundToInt(scale * 14));
-            if (CostaUi.Button(new Rect(safe.xMax - 127 * scale, top + 6 * scale, 113 * scale, 32 * scale),
-                L("Skip", "Pular"), skip))
+            float larguraPular = Mathf.Min(safe.width * .4f, Mathf.Max(104f, 113f * scale));
+            float alturaPular = Mathf.Min(safe.height * .18f, Mathf.Max(44f, 34f * scale));
+            if (Application.isFocused && CostaUi.Button(new Rect(safe.xMax - larguraPular - 12f,
+                top + 6f, larguraPular, alturaPular), L("Skip scene", "Pular cena"), skip))
                 Skip();
         }
 

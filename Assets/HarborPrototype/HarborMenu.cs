@@ -1392,7 +1392,7 @@ namespace CostaLivre
         }
 
         private float PageOffset() =>
-            Mathf.Abs(direcaoDaPagina) * 4f * (1f - Mathf.SmoothStep(0, 1, (Time.unscaledTime - pageChanged) / .18f));
+            4f * (1f - Mathf.SmoothStep(0, 1, (Time.unscaledTime - pageChanged) / .18f));
 
         private void MudarConfiguracao(SettingsPage destino)
         {
@@ -1445,11 +1445,20 @@ namespace CostaLivre
             GUI.contentColor = selected ? new Color(0.04f, 0.06f, 0.09f) : Paper;
             GUIStyle style = centered ? centeredButton : button;
             int fontSize = style.fontSize;
-            float available = bounds.width - 10;
+            float available = Mathf.Max(1f, bounds.width - style.padding.horizontal - 2f);
             MeasureContent.text = name;
             float required = style.CalcSize(MeasureContent).x;
             if (required > available)
                 style.fontSize = Mathf.Max(MenuXbox ? 13 : 11, Mathf.FloorToInt(fontSize * available / required));
+            MeasureContent.text = name;
+            if (style.CalcSize(MeasureContent).x > bounds.width)
+            {
+                // Em vez de cortar o final do rótulo em telas pequenas, preserve uma linha útil.
+                string reduzido = AjustarLinha(name, style, bounds.width);
+                foco ??= unchecked(name.GetHashCode() * 397 ^ (int)bounds.x * 31 ^
+                    Mathf.RoundToInt(bounds.y - CostaUi.FocusOffsetY) * 17);
+                name = reduzido;
+            }
             bool pressed = CostaUi.Button(bounds, name, style, focusId: foco, animarEscala: false);
             style.fontSize = fontSize;
             GUI.contentColor = before;
@@ -1458,12 +1467,13 @@ namespace CostaLivre
 
         private void CreateStyles()
         {
-            hero = Style(78, FontStyle.Bold);
-            headline = Style(52, FontStyle.Bold);
-            pauseHeadline = Style(43, FontStyle.Bold);
-            subhead = Style(18, FontStyle.Bold);
-            label = Style(MenuXbox ? 18 : 15, FontStyle.Bold);
-            button = Style(MenuXbox ? 19 : 16, FontStyle.Bold);
+            // Degraus fixos de hierarquia; TV tem corpo maior mas mantém a mesma grade.
+            hero = Style(72, FontStyle.Bold);
+            headline = Style(48, FontStyle.Bold);
+            pauseHeadline = Style(40, FontStyle.Bold);
+            subhead = Style(MenuXbox ? 22 : 20, FontStyle.Bold);
+            label = Style(MenuXbox ? 18 : 16, FontStyle.Normal);
+            button = Style(MenuXbox ? 19 : 17, FontStyle.Bold);
             button.padding = new RectOffset(12, 6, 0, 0);
             centeredButton = new GUIStyle(button)
             {
@@ -1486,6 +1496,31 @@ namespace CostaLivre
                 hover = { textColor = Color.white },
                 active = { textColor = Color.white }
             };
+        }
+
+        private static string AjustarLinha(string texto, GUIStyle estilo, float largura)
+        {
+            MeasureContent.text = texto;
+            if (estilo.CalcSize(MeasureContent).x <= largura)
+                return texto;
+            if (largura <= 0 || string.IsNullOrEmpty(texto))
+                return "";
+            MeasureContent.text = "…";
+            if (estilo.CalcSize(MeasureContent).x > largura)
+                return "";
+            int menor = 0, maior = texto.Length;
+            while (menor < maior)
+            {
+                int teste = (menor + maior + 1) / 2;
+                MeasureContent.text = texto.Substring(0, teste).TrimEnd() + "…";
+                if (estilo.CalcSize(MeasureContent).x <= largura)
+                    menor = teste;
+                else
+                    maior = teste - 1;
+            }
+            if (menor > 0 && menor < texto.Length && char.IsHighSurrogate(texto[menor - 1]))
+                menor--;
+            return texto.Substring(0, menor).TrimEnd() + "…";
         }
 
         private static void Text(Rect bounds, string value, GUIStyle style, Color color)

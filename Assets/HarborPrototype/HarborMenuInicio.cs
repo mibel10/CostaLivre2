@@ -182,7 +182,9 @@ namespace CostaLivre
                 }
                 string titulo = atual ? L($"Slot {i + 1} · Active", $"Slot {i + 1} · Ativo") : $"Slot {i + 1}";
                 Text(new Rect(textoX, y + 6, width - (textoX - x) - 154, 28), titulo, subhead, Paper);
-                Text(new Rect(textoX, y + 33, width - (textoX - x) - 154, 27), resumosDosSlots[i], label, Grey);
+                float disponivel = width - (textoX - x) - 154;
+                Text(new Rect(textoX, y + 33, disponivel, 27),
+                    AjustarLinha(resumosDosSlots[i], label, disponivel), label, Grey);
                 if (!slotsDisponiveis[i])
                     continue;
                 bool habilitado = GUI.enabled;

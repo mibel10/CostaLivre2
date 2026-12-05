@@ -49,6 +49,9 @@ namespace CostaLivre
         private GUIStyle missionButton;
         private (int meters, int level, int offscreen) markerState = (-1, 0, 0);
         private string markerText;
+        private float sampleOcclusionAfter, markerOpacity = 1f;
+        private bool behindGeometry;
+        private Vector3 lastOcclusionTarget;
 
         internal HarborHud(CostaMap map, Scene scene)
         {
@@ -315,7 +318,10 @@ namespace CostaLivre
             if (destination is Vector3 target)
             {
                 Vector2 point = safe.ViewportPoint(viewport.x, viewport.y);
-                bool offscreen = viewport.z <= 0 || point.x < width * .09f || point.x > width * .91f;
+                bool offscreen = viewport.z <= 0 || point.x < width * .09f || point.x > width * .91f
+                    || point.y < height * .08f || point.y > height * .77f;
+                if (Event.current.type == EventType.Repaint)
+                    UpdateMarkerVisibility(view, player, target, offscreen);
                 float x = viewport.z <= 0 ? (side < 0 ? 174 : width - 174) : point.x;
                 float y = viewport.z <= 0 ? height * .46f : point.y;
                 var marker = (Mathf.CeilToInt(Vector3.Distance(player, target)),
@@ -331,11 +337,38 @@ namespace CostaLivre
                 float size = caixa.Largura;
                 float esquerda = layout.Android ? width * .33f + size * .5f : layout.Xbox ? 198f : 174f;
                 float direita = layout.Android ? width * .49f - size * .5f : width - esquerda;
+                GUI.color = Fade(color, offscreen ? 1f : markerOpacity);
                 MostrarTexto(Mathf.Clamp(x, esquerda, Mathf.Max(esquerda, direita)) - size / 2,
                     Mathf.Clamp(y, layout.Android ? CostaHudLayout.FaixaAndroid + 3f : layout.Xbox ? 176f : 151f, height * .55f),
                     caixa, distance, HarborBlockout.Amber);
+                GUI.color = color;
             }
             GUI.matrix = old;
+        }
+
+        private void UpdateMarkerVisibility(Camera view, Vector3 player, Vector3 target, bool offscreen)
+        {
+            float now = Time.unscaledTime;
+            bool mudou = (lastOcclusionTarget - target).sqrMagnitude > 2.25f;
+            if (offscreen || view == null)
+            {
+                behindGeometry = false;
+                sampleOcclusionAfter = 0;
+            }
+            else if (mudou || now >= sampleOcclusionAfter)
+            {
+                sampleOcclusionAfter = now + .16f;
+                lastOcclusionTarget = target;
+                Vector3 start = view.transform.position;
+                Vector3 delta = target + Vector3.up * 1.35f - start;
+                float length = delta.magnitude;
+                // A capped ray tests only the near, potentially covering geometry.
+                // Avoid tracing transparent triggers or treating the nearby player as a wall.
+                behindGeometry = length > 2.5f && Physics.Raycast(start, delta / length, out RaycastHit hit,
+                    Mathf.Min(95f, length - .7f), view.cullingMask & Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore) && (hit.point - player).sqrMagnitude > 2.25f;
+            }
+            markerOpacity = Mathf.Lerp(markerOpacity, behindGeometry ? .62f : 1f, FadeDamping);
         }
 
         internal static float Approach(float value, bool visible, float damping)

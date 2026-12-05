@@ -2539,16 +2539,17 @@ namespace CostaLivre
                             nitroMultiplier: HasSoloPerk(CostaProgression.Perk.Nitro) ? 1.35f : 1f) || pendingVehicleSync)
                         Physics.SyncTransforms();
                     float speedLoss = previousSpeed - car.Speed;
+                    var assinatura = AssinaturaDaCamera(car);
                     if (menu.VibracaoColisao && car.DriveObstacle != null && speedLoss > 2.5f)
-                        haptics.Colisao(car.ImpactSpeed, speedLoss);
+                        haptics.Colisao(car.ImpactSpeed, speedLoss, assinatura.Impacto);
                     if (car.DriveObstacle != null && speedLoss > Mathf.Max(2.6f, Time.deltaTime * 24f))
                     {
                         effects.VehicleContact(car, speedLoss);
-                        CameraKick(Mathf.Clamp01(speedLoss / 16f) * 0.62f);
+                        CameraKick(Mathf.Clamp01(speedLoss / 16f) * .62f * assinatura.Impacto);
                     }
                     bool brakeStarted = braking && Pressed(jump, TouchControl.Jump) && previousSpeed > 5f;
                     if (brakeStarted)
-                        CameraKick(Mathf.InverseLerp(5f, 23f, previousSpeed) * .20f);
+                        CameraKick(Mathf.InverseLerp(5f, 23f, previousSpeed) * .20f * assinatura.Freio);
                     effects.Brake(car, previousSpeed, brakeStarted ? 0 : car.Speed);
                     effects.Skid(car, car.Slip, car.Speed);
                 }
@@ -3700,11 +3701,13 @@ namespace CostaLivre
             float velocidade = driving && !cameraLivre && car.SignedSpeed > 0f ? car.Speed : 0f;
             vehicleFrameSpeed = snap || !driving ? velocidade : Mathf.Lerp(vehicleFrameSpeed, velocidade, 1f - Mathf.Exp(-dt * 3.8f));
             float abertura = driving ? AberturaDoVeiculo(vehicleFrameSpeed, car.TopSpeed) : 0f;
-            float giro = driving && !cameraLivre ? Mathf.Clamp(-car.DirecaoAtual * car.Slip * .035f, -.7f, .7f) * menu.BalancoCamera : 0f;
+            CostaVehicle cameraVehicle = car ?? vehicleMotion.Vehicle;
+            var assinatura = AssinaturaDaCamera(cameraVehicle);
+            float giro = driving && !cameraLivre
+                ? Mathf.Clamp(-car.DirecaoAtual * car.Slip * assinatura.Inclinacao, -.76f, .76f) * menu.BalancoCamera : 0f;
             vehicleCameraRoll = snap || !driving ? 0f : Mathf.Lerp(vehicleCameraRoll, giro, 1f - Mathf.Exp(-dt * 5f));
             Quaternion rotation = Quaternion.Euler(pitch, yaw, vehicleCameraRoll);
             Vector3 focus = vehicleMotion.Active ? playerModel.position : player.transform.position;
-            CostaVehicle cameraVehicle = car ?? vehicleMotion.Vehicle;
             float drivingBlend = driving ? 1f : !vehicleMotion.Active ? 0f : vehicleMotion.Entering
                 ? Mathf.SmoothStep(0f, 1f, vehicleMotion.Progress)
                 : 1f - Mathf.SmoothStep(0f, 1f, vehicleMotion.Progress);
@@ -3713,7 +3716,7 @@ namespace CostaLivre
             bool rolling = !driving && rollClock > 0;
             bool sliding = !driving && Sliding;
             float height = sliding ? .72f : rolling ? 1.03f : crouching ? 0.97f : 1.42f;
-            height = Mathf.Lerp(height, cameraVehicle?.IsBike == true ? 1.78f : 2.05f, vehicleCameraBlend);
+            height = Mathf.Lerp(height, assinatura.Altura, vehicleCameraBlend);
             float air = driving && (session?.ChaosRule == CostaChaosRule.BouncyCars || session?.UsesChaosRounds == true)
                 ? Mathf.Clamp01(car.Root.position.y / 1.5f) : 0f;
             height += air * .46f;
@@ -3752,7 +3755,7 @@ namespace CostaLivre
                 cameraLead = Vector3.SmoothDamp(cameraLead, lead, ref cameraLeadVelocity, 0.115f, 14f, dt);
             Vector3 footOffset = Vector3.Lerp(new Vector3(0.80f * shoulder, 0.32f, rolling ? -3.95f : -3.65f),
                 new Vector3(0.54f * shoulder, 0.10f, -2.05f), cameraAim);
-            float vehicleDistance = cameraVehicle?.IsBike == true ? 5.35f : 6.45f;
+            float vehicleDistance = assinatura.Distancia;
             float distanciaPorVelocidade = driving ? Mathf.Lerp(-.9f, 1.5f, abertura) * menu.BalancoCamera : 0f;
             Vector3 chaseOffset = new(0, .68f + abertura * .26f * menu.BalancoCamera, -vehicleDistance - distanciaPorVelocidade - air * .55f);
             Vector3 cameraOffset = Vector3.Lerp(footOffset, chaseOffset, vehicleCameraBlend);
@@ -3778,6 +3781,18 @@ namespace CostaLivre
             float fov = Mathf.Lerp(DefaultFov + speedFov, arsenal.AimFov, Mathf.SmoothStep(0f, 1f, cameraAim));
             followCamera.fieldOfView = snap ? fov : Mathf.Lerp(followCamera.fieldOfView, fov, quick);
         }
+
+        private static (float Altura, float Distancia, float Inclinacao, float Freio, float Impacto)
+            AssinaturaDaCamera(CostaVehicle veiculo) => veiculo?.VisualStyle switch
+            {
+                CostaVehicle.Style.Compact => (1.95f, 6.0f, .040f, .83f, .90f),
+                CostaVehicle.Style.Kombi => (2.24f, 6.8f, .048f, 1.23f, 1.14f),
+                CostaVehicle.Style.Executive => (2.09f, 6.55f, .023f, .92f, .86f),
+                CostaVehicle.Style.Voluta => (1.93f, 6.42f, .033f, 1.03f, .93f),
+                CostaVehicle.Style.Vertice => (1.88f, 6.65f, .023f, 1.18f, 1.03f),
+                CostaVehicle.Style.StreetBike or CostaVehicle.Style.Cruiser => (1.78f, 5.35f, .035f, 1f, .95f),
+                _ => (2.05f, 6.45f, .035f, 1f, 1f)
+            };
 
         private static float FootSpeedFov(float planarSpeed, float verticalSpeed, bool grounded)
         {

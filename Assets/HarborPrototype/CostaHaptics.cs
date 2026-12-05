@@ -33,7 +33,7 @@ namespace CostaLivre
             pulses[(int)cue] = new Pulse { Started = Time.unscaledTime, Strength = Mathf.Clamp01(strength) };
         }
 
-        internal void Colisao(float velocidade, float perda)
+        internal void Colisao(float velocidade, float perda, float resposta = 1f)
         {
             float agora = Time.unscaledTime;
             if ((device?.added != true && !mobile) || agora < proximoImpacto)
@@ -42,7 +42,7 @@ namespace CostaLivre
             if (intensidade <= 0f)
                 return;
             proximoImpacto = agora + .42f;
-            Play(Cue.VehicleImpact, intensidade);
+            Play(Cue.VehicleImpact, Mathf.Clamp01(intensidade * resposta));
         }
 
         internal static float ForcaDaColisao(float velocidade, float perda) =>

@@ -334,28 +334,9 @@ namespace CostaLivre
             steeringPivot.localPosition = new Vector3(-.48f,
                 style == Style.Kombi ? 1.41f : style is Style.Super or Style.Track ? .88f : 1.01f,
                 style == Style.Kombi ? 1.65f : .67f);
-            var center = Part(art, steeringPivot, PrimitiveType.Cylinder, "Volante centro", Vector3.zero,
-                new(.12f, .036f, .12f), finish).transform;
-            center.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            // Connected rim and three spokes are small interior details, excluded from pooled traffic LODs.
-            const int segments = 12;
-            const float radius = .15f;
-            for (int i = 0; i < segments; i++)
-            {
-                float angle = i * (360f / segments) + 15f;
-                Vector3 offset = Quaternion.Euler(0f, 0f, angle) * (Vector3.right * radius);
-                Transform rim = Part(art, steeringPivot, PrimitiveType.Cube, "Aro do volante", offset,
-                    new(.029f, .084f, .029f), finish).transform;
-                rim.localRotation = Quaternion.Euler(0f, 0f, angle);
-            }
-            for (int i = 0; i < 3; i++)
-            {
-                float angle = 60f + i * 120f;
-                Vector3 offset = Quaternion.Euler(0f, 0f, angle) * (Vector3.up * .068f);
-                Transform spoke = Part(art, steeringPivot, PrimitiveType.Cube, "Raio do volante", offset,
-                    new(.026f, .10f, .018f), finish).transform;
-                spoke.localRotation = Quaternion.Euler(0f, 0f, angle);
-            }
+            GameObject renderer = Part(art, steeringPivot, PrimitiveType.Cube, "Volante · aro, cubo e raios",
+                Vector3.zero, Vector3.one, finish);
+            renderer.GetComponent<MeshFilter>().sharedMesh = MalhaCompartilhadaDoVolante();
         }
 
         internal bool TryGetSteeringHands(out Vector3 left, out Vector3 right)

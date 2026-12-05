@@ -22,20 +22,28 @@ namespace CostaLivre
         {
             Transform t = objeto.transform;
             aderecos.Add(new Adereco { objeto = t, rotacao = t.localRotation, posicao = t.localPosition,
-                tipo = tipo, fase = aderecos.Count * 1.27f });
+                tipo = tipo, fase = Mathf.Repeat(t.position.x * 1.43f + t.position.z * 1.87f, 6.283185f) });
         }
 
         internal void Atualizar(Vector3 jogador, Vector3 camera, float rajada)
         {
             float agora = Time.time;
+            float forca = 1f + 1.6f * Mathf.Clamp01(rajada);
+            float dt = Time.deltaTime;
             foreach (Adereco item in aderecos)
             {
+                if (item.objeto == null)
+                    continue;
                 Vector3 ponto = item.objeto.position;
-                if ((camera - ponto).sqrMagnitude > 56f * 56f)
+                float distancia2 = (camera - ponto).sqrMagnitude;
+                if (distancia2 >= 58f * 58f)
                     continue;
                 float perto = Mathf.Clamp01(1f - (jogador - ponto).magnitude / 2.6f);
-                item.resposta = Mathf.MoveTowards(item.resposta, perto, Time.deltaTime * (perto > item.resposta ? 4f : 1.2f));
-                float vento = Mathf.Sin(agora * 1.8f + item.fase) * (1f + 1.6f * rajada);
+                item.resposta = Mathf.MoveTowards(item.resposta, perto, dt * (perto > item.resposta ? 4f : 1.2f));
+                float envelope = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(42f * 42f, 58f * 58f, distancia2));
+                float campo = Mathf.Sin(agora * 1.34f - ponto.x * .078f - ponto.z * .092f);
+                float vibracao = Mathf.Sin(agora * 3.23f + item.fase);
+                float vento = envelope * forca * (.76f * campo + .24f * vibracao);
                 float giro = item.tipo switch
                 {
                     Tipo.Folha => vento * 6f + item.resposta * 13f,

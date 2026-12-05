@@ -18,6 +18,10 @@ Shader "CostaLivre/CoastalAutoGlass"
             #pragma vertex Vertex
             #pragma fragment Fragment
             #pragma multi_compile_fog
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             half _CostaReflexoVidro;
             CBUFFER_START(UnityPerMaterial)
@@ -46,20 +50,25 @@ Shader "CostaLivre/CoastalAutoGlass"
                 half3 normal = normalize(input.normalWS);
                 half3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 half edge = 1.0h - saturate(dot(normal, view));
-                half rim = edge * edge;
-                half refletividade = lerp(0.13h, 0.73h, rim) * _Smoothness;
-                half3 reflexo = half3(0.22h, 0.28h, 0.30h);
+                half square = edge * edge;
+                // Schlick dielectric Fresnel: clear head-on; reflective at grazing angles.
+                half fresnel = 0.045h + 0.955h * square * square * edge;
+                half3 reflected = reflect(-view, normal);
+                half skyWeight = smoothstep(-0.24h, 0.38h, reflected.y);
+                half3 reflexo = lerp(half3(0.12h, 0.13h, 0.14h), half3(0.29h, 0.36h, 0.42h), skyWeight);
                 UNITY_BRANCH
                 if (_CostaReflexoVidro > 0.0h)
                 {
-                    half mip = PerceptualRoughnessToMipmapLevel(1.0h - _Smoothness);
-                    half4 encoded = SAMPLE_TEXTURECUBE_LOD(_GlossyEnvironmentCubeMap,
-                        sampler_GlossyEnvironmentCubeMap, reflect(-view, normal), mip);
-                    half3 ambiente = DecodeHDREnvironment(encoded, _GlossyEnvironmentCubeMap_HDR);
-                    reflexo = lerp(reflexo, ambiente, _CostaReflexoVidro);
+                    half roughness = max(.12h, 1.0h - _Smoothness);
+                    half3 ambiente = GlossyEnvironmentReflection(reflected, input.positionWS, roughness, 1,
+                        GetNormalizedScreenSpaceUV(input.positionCS));
+                    if (all(isfinite(ambiente)))
+                        reflexo = lerp(reflexo, clamp(ambiente, 0, 2), saturate(_CostaReflexoVidro));
                 }
-                return half4(MixFog(lerp(_BaseColor.rgb, reflexo, refletividade), input.fog),
-                    saturate(_BaseColor.a + 0.49h * rim));
+                half reflectivity = saturate(0.13h + fresnel * .67h * _Smoothness);
+                half3 tint = _BaseColor.rgb * lerp(1.0h, 0.85h, square);
+                return half4(MixFog(lerp(tint, reflexo, reflectivity), input.fog),
+                    saturate(_BaseColor.a + 0.52h * fresnel));
             }
             ENDHLSL
         }

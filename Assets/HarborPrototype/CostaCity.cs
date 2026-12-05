@@ -186,8 +186,12 @@ namespace CostaLivre
                 for (int z = 29; z < 165; z += 6)
                     if (!NearRoad(z, CrossStreets))
                         Mark(new(x, 0.018f, z), new(0.11f, 0.03f, 2.5f));
-                for (int z = 35; z < 166; z += 24)
-                    Lamp(new(x - 5, 0, z), Vector3.right);
+                foreach (float curbCenter in new[] { 52.5f, 99.5f, 146.5f })
+                {
+                    float lampX = x - (Mathf.Abs(x + 30f) < 1f ? 6f : 5.8f);
+                    Lamp(new(lampX, .1f, curbCenter - 6.5f), Vector3.right);
+                    Lamp(new(lampX, .1f, curbCenter + 6.5f), Vector3.right);
+                }
                 if (Mathf.Abs(x - (-30f)) > 1f)
                 {
                     for (int block = 0; block < 3; block++)
@@ -199,8 +203,8 @@ namespace CostaLivre
                             GameObject walk = art.Box("Avenue sidewalk", new Vector3(sx, 0.05f, bz),
                                 new Vector3(2.4f, 0.10f, 34f), new Color(0.76f, 0.74f, 0.69f), false, "Concrete", new Vector2(2f, 14f));
                             art.MarkFootFloor(walk, Floor.Stone);
-                            art.Box("Road curb", new Vector3(sx - side * 1.15f, 0.065f, bz),
-                                new Vector3(0.12f, 0.13f, 34f), new Color(0.47f, 0.48f, 0.44f));
+                            art.Box("Road curb", new Vector3(sx - side * 1.24f, 0.054f, bz),
+                                new Vector3(0.10f, 0.108f, 34f), new Color(0.47f, 0.48f, 0.44f));
                         }
                     }
                 }
@@ -223,8 +227,8 @@ namespace CostaLivre
                         GameObject walk = art.Box("Street sidewalk", new Vector3(cx, 0.05f, sz),
                             new Vector3(len, 0.10f, 2.2f), new Color(0.76f, 0.74f, 0.69f), false, "Concrete", new Vector2(len / 2.2f, 1.5f));
                         art.MarkFootFloor(walk, Floor.Stone);
-                        art.Box("Road curb", new Vector3(cx, 0.065f, sz - side * 1.05f),
-                            new Vector3(len, 0.13f, 0.12f), new Color(0.47f, 0.48f, 0.44f));
+                        art.Box("Road curb", new Vector3(cx, 0.054f, sz - side * 1.14f),
+                            new Vector3(len, 0.108f, 0.10f), new Color(0.47f, 0.48f, 0.44f));
                     }
                 }
             }
@@ -644,7 +648,7 @@ namespace CostaLivre
                     GameObject sidewalk = art.Box("Boulevard sidewalk", new Vector3(x, .05f, z), new(2.7f, .10f, 32), paving,
                         false, "Concrete", new Vector2(2, 14));
                     art.MarkFootFloor(sidewalk, Floor.Stone);
-                    art.Box("Road curb", new Vector3(x - side * 1.30f, 0.065f, z), new Vector3(0.12f, 0.13f, 32),
+                    art.Box("Road curb", new Vector3(x - side * 1.39f, 0.054f, z), new Vector3(0.10f, 0.108f, 32),
                         new Color(0.47f, 0.48f, 0.44f));
                     for (int planter = -1; planter <= 1; planter += 2)
                     {

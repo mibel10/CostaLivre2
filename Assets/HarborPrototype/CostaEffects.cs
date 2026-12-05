@@ -54,7 +54,43 @@ namespace CostaLivre
         private readonly CostaSpatialAudio.Voice engine;
         private AudioClip engineClip;
         private float engineGain;
-        private float enginePitch = .75f;
+        private float enginePitch = .75f, pulsoDaMarcha;
+        private CostaVehicle motorEmUso;
+        private int marchaDoMotor;
+        private static readonly float[] FaixasDeMarcha = { 0f, .17f, .33f, .52f, .73f, .90f, 1.15f };
+
+        private readonly struct TimbreDeMotor
+        {
+            internal readonly float Base, Faixa, Ganho, Queda, Posicao;
+            internal TimbreDeMotor(float tom, float faixa, float ganho, float queda, float posicao)
+            {
+                Base = tom; Faixa = faixa; Ganho = ganho; Queda = queda; Posicao = posicao;
+            }
+        }
+
+        private static TimbreDeMotor Timbre(CostaVehicle.Style categoria) => categoria switch
+        {
+            CostaVehicle.Style.Compact => new(.90f, .44f, .92f, .105f, .72f),
+            CostaVehicle.Style.Executive => new(.67f, .31f, .84f, .080f, .82f),
+            CostaVehicle.Style.Kombi => new(.65f, .32f, 1.08f, .14f, -.94f),
+            CostaVehicle.Style.Voluta => new(.84f, .63f, 1.04f, .14f, -.85f),
+            CostaVehicle.Style.Vertice => new(.66f, .65f, 1.12f, .13f, -.86f),
+            CostaVehicle.Style.Super or CostaVehicle.Style.Track => new(.75f, .56f, 1.07f, .13f, -.7f),
+            CostaVehicle.Style.StreetBike => new(.93f, .63f, 1f, .105f, .02f),
+            CostaVehicle.Style.Cruiser => new(.61f, .41f, 1.11f, .095f, .03f),
+            _ => new(.74f, .45f, 1f, .12f, .72f)
+        };
+
+        internal static int MarchaSonora(float speed, int anterior)
+        {
+            // A folga entre subida/descida evita tremular no limiar com aceleração leve.
+            int marcha = Mathf.Clamp(anterior, 0, FaixasDeMarcha.Length - 2);
+            while (marcha < FaixasDeMarcha.Length - 2 && speed > FaixasDeMarcha[marcha + 1] + .019f)
+                marcha++;
+            while (marcha > 0 && speed < FaixasDeMarcha[marcha] - .025f)
+                marcha--;
+            return marcha;
+        }
         private float nextBrake;
         private int varianteDePouso;
         private readonly CostaImpactParticles particles;
@@ -356,18 +392,48 @@ namespace CostaLivre
 
         internal void Drive(CostaVehicle vehicle, float throttle, AudioClip amostra, bool nitroActive, bool drifting)
         {
-            float speed = vehicle != null ? Mathf.Clamp01(vehicle.TopSpeed > 0f ? vehicle.Speed / vehicle.TopSpeed : 0f) : 0;
+            float speed = vehicle != null ? Mathf.Clamp01(vehicle.TopSpeed > 0f ? vehicle.Speed / vehicle.TopSpeed : 0f) : 0f;
             float load = Mathf.Clamp01(Mathf.Abs(throttle));
-            float blend = 1f - Mathf.Exp(-8f * Mathf.Min(.10f, Time.unscaledDeltaTime));
-            float volume = vehicle == null ? 0 : .10f + speed * .12f + load * .08f + (nitroActive ? .04f : 0f);
+            float dt = Mathf.Min(.10f, Time.unscaledDeltaTime);
+            float blend = 1f - Mathf.Exp(-8f * dt);
+            float volume = 0f;
+            float targetPitch = enginePitch;
+            float motorZ = 0f;
+            if (vehicle != null)
+            {
+                TimbreDeMotor timbre = Timbre(vehicle.VisualStyle);
+                motorZ = timbre.Posicao;
+                int anterior = marchaDoMotor;
+                bool mudouDeCarro = motorEmUso != vehicle;
+                motorEmUso = vehicle;
+                marchaDoMotor = MarchaSonora(speed, mudouDeCarro ? 0 : anterior);
+                if (mudouDeCarro)
+                    pulsoDaMarcha = 0f;
+                else if (marchaDoMotor > anterior && load > .2f && !drifting)
+                    pulsoDaMarcha = 1f;
+                else
+                    pulsoDaMarcha = Mathf.MoveTowards(pulsoDaMarcha, 0f, dt * 6.2f);
+
+                float giro = Mathf.InverseLerp(FaixasDeMarcha[marchaDoMotor],
+                    FaixasDeMarcha[marchaDoMotor + 1], speed);
+                giro = Mathf.Max(giro * .76f + speed * .21f, load * (drifting ? .76f : .39f));
+                targetPitch = Mathf.Clamp(timbre.Base + giro * timbre.Faixa + (nitroActive ? .09f : 0f)
+                    - timbre.Queda * pulsoDaMarcha, .58f, 1.58f);
+                volume = (.10f + speed * .085f + load * .10f + (nitroActive ? .028f : 0f))
+                    * timbre.Ganho * (1f - .20f * pulsoDaMarcha);
+            }
+            else
+            {
+                motorEmUso = null;
+                pulsoDaMarcha = 0f;
+            }
             engineGain = Mathf.Lerp(engineGain, volume, blend);
-            float giro = Mathf.Max(speed, drifting ? load * .54f : load * .21f);
-            enginePitch = Mathf.Lerp(enginePitch, .73f + giro * .72f + (nitroActive ? .10f : 0f), blend);
+            enginePitch = Mathf.Lerp(enginePitch, targetPitch, blend);
             if (vehicle != null)
             {
                 AudioClip clip = amostra != null && amostra.loadState == AudioDataLoadState.Loaded
                     ? amostra : Get(vehicle.IsBike ? Cue.BikeEngine : Cue.CarEngine);
-                Vector3 motor = vehicle.Root.TransformPoint(new Vector3(0, .60f, vehicle.IsBike ? 0 : .72f));
+                Vector3 motor = vehicle.Root.TransformPoint(new Vector3(0, .60f, motorZ));
                 if (!engine.Playing || engineClip != clip)
                     engine.Play(clip, motor, engineGain, 4f, 32f, 84, enginePitch, true, spatialAudio,
                         CostaAudioMix.Canal.Veiculos);

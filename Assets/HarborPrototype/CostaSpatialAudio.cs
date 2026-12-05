@@ -12,6 +12,10 @@ namespace CostaLivre
             private float targetObstruction;
             private float volume;
             private float sampleAt;
+            private float absorcaoDoAr;
+            private static readonly AnimationCurve CurvaDaSirene = new(
+                new Keyframe(0f, 1f), new Keyframe(.06f, 1f), new Keyframe(.25f, .62f),
+                new Keyframe(.56f, .26f), new Keyframe(.82f, .10f), new Keyframe(1f, 0f));
 
             internal Voice(Transform root, string name)
             {
@@ -57,6 +61,15 @@ namespace CostaLivre
                 source.Play();
             }
 
+            internal void UsarCurvaDaSirene()
+            {
+                source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, CurvaDaSirene);
+                source.rolloffMode = AudioRolloffMode.Custom;
+                source.spread = 14f;
+            }
+
+            internal void AtenuarPeloAr(float valor) => absorcaoDoAr = Mathf.Clamp01(valor);
+
             internal void Move(Vector3 point, float gain, float pitch)
             {
                 source.transform.position = point;
@@ -83,11 +96,13 @@ namespace CostaLivre
             private void Apply()
             {
                 source.volume = volume * Mathf.Lerp(1, .32f, obstruction);
-                bool obstructed = obstruction > .015f;
+                bool obstructed = obstruction > .015f || absorcaoDoAr > .025f;
                 if (filter.enabled != obstructed)
                     filter.enabled = obstructed;
                 if (obstructed)
-                    filter.cutoffFrequency = Mathf.Lerp(18000, 790, Mathf.Sqrt(obstruction));
+                    filter.cutoffFrequency = Mathf.Min(
+                        Mathf.Lerp(18000, 790, Mathf.Sqrt(obstruction)),
+                        Mathf.Lerp(19000, 2350, absorcaoDoAr));
             }
         }
 

@@ -67,6 +67,7 @@ namespace CostaLivre
             filtroDaChuva = AddAmbientFilter(chuvaNaRua);
             ambientFilters = new[] { AddAmbientFilter(wind), AddAmbientFilter(streets) };
             siren = space.LoopVoice("Street siren");
+            siren.UsarCurvaDaSirene();
             conversa = space.LoopVoice("Conversa de rua");
             motors = new Motor[Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? 2 : 3];
             selected = new CostaVehicle[motors.Length];
@@ -149,6 +150,8 @@ namespace CostaLivre
             float bedPresence = presence * mixDePrioridade * Mathf.Lerp(1f, .64f, combatBlend);
             float vento = .13f + .15f * bairros.x - .07f * bairros.y + .19f * bairros.z + .13f * rain;
             float rua = (.23f - .07f * rain) * density * (1f + .47f * bairros.y - .59f * bairros.z);
+            // Preserve a quiet coastal-distance bed instead of disappearing between districts.
+            rua = Mathf.Max(.027f + .019f * (1f - night), rua);
             MixBed(wind, bedPresence * vento * passagem * gust, blend);
             MixBed(streets, bedPresence * rua * dayTraffic * passagem, blend);
             AtualizarChuva(rain, Mathf.Max(abrigoDaChuva, 1f - passagem), cabine, bedPresence, blend);
@@ -360,6 +363,7 @@ namespace CostaLivre
             }
             if (motor.Voice.Playing)
             {
+                motor.Voice.AtenuarPeloAr(Mathf.InverseLerp(8f, 45f, Vector3.Distance(point, space.Listener)) * .72f);
                 motor.Voice.Move(point, gain, motor.Pitch);
                 motor.Voice.Update(space, blend, .18f);
             }
@@ -377,8 +381,10 @@ namespace CostaLivre
                 }
             }
             bool alarm = heat > 0 || now < incidentUntil;
-            float volume = heat > 0 ? .13f + heat * .028f : .115f;
-            sirenGain = Mathf.Lerp(sirenGain, alarm ? presence * volume : 0, blend);
+            float volume = heat > 0 ? .15f + Mathf.Clamp(heat, 1, 5) * .024f : .130f;
+            // Asymmetric fades retain a tail when the real officer is replaced by a distant cue.
+            float sirenFade = 1f - Mathf.Exp(-(alarm ? 3.8f : 1.75f) * Mathf.Min(.1f, Time.unscaledDeltaTime));
+            sirenGain = Mathf.Lerp(sirenGain, alarm ? presence * volume * mixDePrioridade : 0, sirenFade);
             if (sirenGain <= .003f || clips[4] == null || clips[4].loadState != AudioDataLoadState.Loaded)
             {
                 siren.Stop();
@@ -386,9 +392,13 @@ namespace CostaLivre
             }
             Vector3 point = heat > 0 ? officer ?? OnRoad(player, player.z > CostaCity.HighwayStart ? 46 : 35) : incident;
             if (!siren.Playing)
-                siren.Play(clips[4], point, sirenGain, 9, 145, 96, 1, true, space,
+                siren.Play(clips[4], point, sirenGain, 9, 178, 96, 1, true, space,
                     CostaAudioMix.Canal.Ambiente);
-            siren.Move(point, sirenGain, 1);
+            else
+                point = Vector3.Lerp(siren.Position, point, blend * .72f);
+            float distance = Vector3.Distance(player, point);
+            siren.AtenuarPeloAr(Mathf.SmoothStep(0f, .87f, Mathf.InverseLerp(12f, 166f, distance)));
+            siren.Move(point, sirenGain, 1f);
             siren.Update(space, blend, .16f);
         }
 

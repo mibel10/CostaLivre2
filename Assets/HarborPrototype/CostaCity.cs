@@ -513,7 +513,8 @@ namespace CostaLivre
             Palm(new Vector3(41.3f, 0f, 272.6f), litoral: true);
             Palm(new Vector3(41.1f, 0f, 291.6f), litoral: true);
 
-            art.Box("Tablado do antigo cais de Calado", new(59f, .13f, 289f), new(17.8f, .35f, 4.2f), madeira);
+            art.Box("Tablado do antigo cais de Calado", new(59f, .13f, 289f), new(17.8f, .35f, 4.2f),
+                Color.Lerp(Color.white, madeira, .36f), surface: "CaisMadeira", tiling: new(8f,2f));
             for (int i = 0; i < 3; i++)
             {
                 float x = 53.5f + i * 6.4f;
@@ -750,9 +751,9 @@ namespace CostaLivre
                 new(width + 2.5f, .07f, 3.2f), Pavement, false, "Concrete", new Vector2(width / 2, 2)), Floor.Stone);
             art.Wear(1, new Vector3(entry.x, .078f, front - .13f),
                 new Vector2(Mathf.Min(3.3f, opening + .18f), .89f), Quaternion.Euler(90, 0, 0));
-            Color floorColor = floor == Floor.Wood ? new(.44f,.30f,.21f) : new(.70f,.67f,.59f);
+            Color floorColor = floor == Floor.Wood ? new(.88f,.82f,.72f) : new(.70f,.67f,.59f);
             art.MarkFootFloor(art.Box("Lobby floor", center + Vector3.up * .024f, new(width - .6f,.03f,depth - .6f),
-                floorColor, false, floor == Floor.Wood ? null : "Concrete", new Vector2(width / 3, depth / 3)), floor);
+                floorColor, false, floor == Floor.Wood ? "CaisMadeira" : "Concrete", new Vector2(width / 3, depth / 3)), floor);
 
             for (int side = -1; side <= 1; side += 2)
             {

@@ -767,7 +767,7 @@ namespace CostaLivre
             }
             var flat = Quaternion.Euler(0,90,0);
             var upright = flat * Quaternion.Euler(0,0,77f);
-            Material madeira = SolidMaterial(seat, Finish.Standard);
+            Material madeira = Surface("CaisMadeira", Color.Lerp(Color.white, seat, .31f), Vector2.one);
             for (int i = 0; i < 4; i++)
                 MeshDaCidade("Banco • assento chanfrado", bancoRegua, position + new Vector3(0,.40f,-.235f + i*.143f),
                     Vector3.one, flat, madeira);
@@ -1146,7 +1146,7 @@ namespace CostaLivre
             if (surfaces.TryGetValue(key, out Material material))
                 return material;
 
-            string textureSet = surface == "ExposedPaving" ? "Concrete" : surface;
+            string textureSet = surface == "ExposedPaving" ? "CaisCalcada" : surface;
             if (!maps.TryGetValue(textureSet, out var textures))
             {
                 textures = (Resources.Load<Texture2D>($"Harbor/{textureSet}Color"),

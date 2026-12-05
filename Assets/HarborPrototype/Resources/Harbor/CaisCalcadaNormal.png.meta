@@ -1,0 +1,32 @@
+fileFormatVersion: 2
+guid: af50f230b60f596894a1e726812f8777
+TextureImporter:
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 1
+    sRGBTexture: 0
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 1
+  isReadable: 0
+  textureType: 1
+  textureShape: 1
+  maxTextureSize: 128
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 2
+    mipBias: 0
+    wrapU: 0
+    wrapV: 0
+    wrapW: 0
+  nPOTScale: 0
+  textureFormat: 1
+  compressionQuality: 50
+  platformSettings: []
+  spriteSheet:
+    serializedVersion: 2
+  userData: Original Costa Livre procedural artwork
+  assetBundleName:
+  assetBundleVariant:

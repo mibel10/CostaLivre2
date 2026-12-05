@@ -1061,12 +1061,10 @@ namespace CostaLivre
         {
             if (arrowTexture == null)
                 return;
-            Matrix4x4 matrix = GUI.matrix;
-            GUIUtility.RotateAroundPivot(angle, position);
             float tamanho = CostaMarcadorJogador.Tamanho(escalaHud);
-            GUI.DrawTexture(new Rect(position.x - tamanho / 2f, position.y - tamanho / 2f, tamanho, tamanho), arrowTexture,
-                ScaleMode.StretchToFill, true);
-            GUI.matrix = matrix;
+            PinDot(position, new Color(.025f, .04f, .055f, .73f), tamanho + 2f);
+            GUI.DrawTextureWithTexCoords(new Rect(position.x - tamanho * .5f, position.y - tamanho * .5f,
+                tamanho, tamanho), arrowTexture, CostaMarcadorJogador.Recorte(angle));
         }
 
         private static Texture2D BuildPinTexture(bool ring)
@@ -1099,11 +1097,19 @@ namespace CostaLivre
 
         private static Texture2D BuildArrowTexture()
         {
-            const int size = CostaMarcadorJogador.Textura;
+            const int tile = CostaMarcadorJogador.Textura;
+            const int size = tile * CostaMarcadorJogador.LadoAtlas;
             var pixels = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                    pixels[y * size + x] = CostaMarcadorJogador.Pixel(x, y);
+            for (int frame = 0; frame < CostaMarcadorJogador.Quadros; frame++)
+            {
+                int ax = frame % CostaMarcadorJogador.LadoAtlas * tile;
+                int ay = frame / CostaMarcadorJogador.LadoAtlas * tile;
+                float angle = frame * 2f * Mathf.PI / CostaMarcadorJogador.Quadros;
+                float sin = Mathf.Sin(angle), cos = Mathf.Cos(angle);
+                for (int y = 0; y < tile; y++)
+                    for (int x = 0; x < tile; x++)
+                        pixels[(ay + y) * size + ax + x] = CostaMarcadorJogador.Pixel(x, y, sin, cos);
+            }
             var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
                 name = "Costa minimap arrow", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear

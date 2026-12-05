@@ -1,0 +1,63 @@
+name: Preparar release do launcher
+
+on:
+  workflow_dispatch:
+    inputs:
+      acao:
+        description: Ver a seleção ou criar um rascunho no GitHub Releases
+        type: choice
+        default: Somente prévia
+        options:
+          - Somente prévia
+          - Criar rascunho
+      plataformas:
+        description: Escolher os pacotes para o launcher
+        type: choice
+        default: Automático (mesmo commit)
+        options:
+          - Automático (mesmo commit)
+          - Windows e Linux
+          - Windows
+          - Linux
+      run:
+        description: 'Opcional: ID de uma build específica. Vazio = escolher automaticamente.'
+        type: string
+        default: ''
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: preparar-release-desktop
+  cancel-in-progress: false
+
+jobs:
+  desktop:
+    if: github.repository == 'mibel10/CostaLivre2' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Baixar publicador da main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Selecionar builds e mostrar prévia
+        env:
+          CL2_READ_TOKEN: ${{ github.token }}
+          CL2_SOURCE_RUN: ${{ inputs.run }}
+          CL2_PLATFORMS: ${{ inputs.plataformas }}
+          CL2_STAGE: ${{ runner.temp }}/cl2-release
+        run: python3 .github/scripts/publicar-desktop.py selecionar
+      - name: Baixar e validar as builds selecionadas
+        if: inputs.acao == 'Criar rascunho'
+        env:
+          CL2_READ_TOKEN: ${{ github.token }}
+          CL2_STAGE: ${{ runner.temp }}/cl2-release
+        run: python3 .github/scripts/publicar-desktop.py validar
+      - name: Carregar no rascunho (não tornar público)
+        if: inputs.acao == 'Criar rascunho'
+        env:
+          CL2_RELEASE_TOKEN: ${{ secrets.CL2_DOWNLOADS_RELEASE_TOKEN }}
+          CL2_STAGE: ${{ runner.temp }}/cl2-release
+        run: python3 .github/scripts/publicar-desktop.py rascunho

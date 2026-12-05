@@ -66,6 +66,9 @@ namespace CostaLivre
         private HarborStreetLights streetLights;
         private bool ultra;
         private bool detailedSurfaces;
+        private float ventoDaOrla, proximoVentoDaCidade;
+        private int trechoDoVento;
+        private readonly List<(Transform Part, Quaternion Base, float Strength, float Phase)> cityWind = new(180);
 
         internal HarborBlockout(Transform root, Shader shader)
         {
@@ -203,6 +206,8 @@ namespace CostaLivre
                 models.Add(distantCanopy);
             }
             ConfigurarLodArvore(tree, new[] { first, second }, new[] { CopaSimples(first), CopaSimples(second) });
+            RegistrarVento(first.transform, 1.35f);
+            RegistrarVento(second.transform, 2.1f);
 
             Renderer CopaSimples(Renderer original)
             {
@@ -325,6 +330,8 @@ namespace CostaLivre
             Renderer simple = proxy.AddComponent<MeshRenderer>();
             simple.sharedMaterials = new[] { fronds[0].sharedMaterial, fronds[1].sharedMaterial };
             ConfigurarLodArvore(tree, fronds, new[] { simple });
+            for (int i = 0; i < fronds.Length; i++)
+                RegistrarVento(fronds[i].transform, 3.3f + (i & 1) * .45f);
         }
 
         private static void ConfigurarLodArvore(Transform tree, Renderer[] close, Renderer[] simple)
@@ -728,6 +735,51 @@ namespace CostaLivre
         internal void BatchDecoration(Vector3 position, Vector3 size, Color color, Finish finish = Finish.Standard, bool fine = false) =>
             cubeDetails.Add((position, size, SolidMaterial(color, finish),
                 finish == Finish.Standard ? ReflectionProbeUsage.BlendProbes : ReflectionProbeUsage.BlendProbesAndSkybox, fine));
+
+        private void RegistrarVento(Transform part, float strength)
+        {
+            Vector3 position = part.position;
+            float phase = Mathf.Repeat(position.x * 1.27f + position.z * 2.03f, 6.283185f);
+            cityWind.Add((part, part.localRotation, strength, phase));
+        }
+
+        internal void AtualizarVentoDaCidade(Vector3 observer, bool title)
+        {
+            float tick = Time.unscaledTime;
+            if (tick < proximoVentoDaCidade) return;
+            bool mobile = Application.isMobilePlatform;
+            proximoVentoDaCidade = tick + (mobile ? .029f : .022f);
+            float now = title ? tick : Time.time;
+            float gust = 1f + 1.6f * ventoDaOrla;
+            int batch = mobile ? 144 : 240, count = cityWind.Count;
+            if (count == 0) return;
+            for (int i = 0; i < batch && i < count; ++i)
+            {
+                var item = cityWind[trechoDoVento];
+                trechoDoVento = trechoDoVento + 1 == count ? 0 : trechoDoVento + 1;
+                if (item.Part == null) continue;
+                Vector3 p = item.Part.position;
+                float dist2 = (p - observer).sqrMagnitude;
+                if (dist2 >= 48f * 48f) continue;
+                float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(28f * 28f, 48f * 48f, dist2));
+                float wind = gust * fade * item.Strength * (.76f * CostaAderecosVivos.CampoDeVento(p, now) +
+                    .24f * Mathf.Sin(now * 3.23f + item.Phase));
+                item.Part.localRotation = item.Base * Quaternion.Euler(wind, wind * .32f, wind * .58f);
+            }
+        }
+
+        internal void FaixaDeTecido(Vector3 top, Color canvas)
+        {
+            BatchDecoration(top + Vector3.down * .96f, new(.085f,1.98f,.085f), new(.23f,.25f,.24f), Finish.Metal);
+            BatchDecoration(top + Vector3.right * .43f, new(.87f,.047f,.047f), new(.23f,.25f,.24f), Finish.Metal);
+            // Hinge at the rod so the cloth swings without pulling the support mesh.
+            var hinge = new GameObject("Eixo da bandeirola").transform;
+            hinge.SetParent(root, false);
+            hinge.localPosition = top + Vector3.right * .45f;
+            Part(hinge, PrimitiveType.Cube, "Bandeirola de lona", new(0f,-.23f,0f), new(.79f,.45f,.028f),
+                canvas, finish: Finish.Tecido).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            RegistrarVento(hinge, 5.7f);
+        }
 
         private void MeshDaCidade(string name, Mesh mesh, Vector3 position, Vector3 scale, Quaternion rotation, Material material,
             bool staticDetail = true)
@@ -1244,6 +1296,7 @@ namespace CostaLivre
 
         internal void SetWaterDaylight(float hour, float rain, int preset)
         {
+            ventoDaOrla = Mathf.Clamp01(rain);
             if (water == null)
                 return;
             float light = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-0.25f, 0.40f, HarborDaylight.SolarHeight(hour)));

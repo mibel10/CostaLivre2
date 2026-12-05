@@ -594,6 +594,7 @@ namespace CostaLivre
 
         internal void Animate(Vector3 observer, float drawDistance, bool title = false)
         {
+            art.AtualizarVentoDaCidade(observer, title);
             if (wheel == null)
                 return;
             float delta = title ? Time.unscaledDeltaTime : Time.deltaTime;
@@ -821,6 +822,8 @@ namespace CostaLivre
             art.Box("Facade sign panel", new Vector3(entry.x, 3.68f, front - 0.252f),
                 new Vector3(Mathf.Min(width - 1, 10), 0.70f, 0.12f), trim);
             art.Sign(name, new Vector3(entry.x, 3.68f, front - 0.319f), 0.16f, Stone);
+            if (width >= 16f)
+                art.FaixaDeTecido(new Vector3(entry.x - width * .43f, 2.16f, front - .43f), trim);
             int number = 10 + Mathf.Abs(Mathf.RoundToInt(entry.x + 152)) * 2;
             Vector3 address = new(entry.x - opening * .5f - .35f, 1.52f, front - .263f);
             art.BatchDecoration(address, new(.35f, .22f, .052f), Color.Lerp(Glass, trim, .25f));

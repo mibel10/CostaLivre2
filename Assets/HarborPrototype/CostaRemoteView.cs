@@ -159,7 +159,9 @@ namespace CostaLivre
                 }
                 bool bike = avatar.vehicle >= 0 && avatar.vehicle < cars.Length && cars[avatar.vehicle].IsBike;
                 bool openPassenger = avatar.vehicle >= 0 && avatar.vehicle < cars.Length && !bike && avatar.seatIndex >= 2;
-                model.Body.Root.gameObject.SetActive(avatar.vehicle < 0 || bike || openPassenger);
+                bool visibleDriver = avatar.vehicle >= 0 && avatar.vehicle < cars.Length && !bike
+                    && avatar.seatIndex == 0 && (cars[avatar.vehicle].Root.position - camera.transform.position).sqrMagnitude < 16f * 16f;
+                model.Body.Root.gameObject.SetActive(avatar.vehicle < 0 || bike || openPassenger || visibleDriver);
 
                 if (avatar.vehicle >= 0 && avatar.vehicle < cars.Length)
                 {
@@ -176,7 +178,9 @@ namespace CostaLivre
                         bool inView = InView(model.Body.Root.position);
                         model.WasVisible = inView;
                         if (inView)
-                            model.Body.Ride();
+                        {
+                            if (avatar.seatIndex == 0) model.Body.PosaAoVolante(car); else model.Body.Ride();
+                        }
                     }
                     else if (openPassenger)
                     {
@@ -193,6 +197,14 @@ namespace CostaLivre
                             model.Body.Animate(HarborCharacter.Motion.Idle);
                             DrawWeapon(model, avatar);
                         }
+                    }
+                    else if (visibleDriver)
+                    {
+                        Vector3 seat = car.Root.TransformPoint(car.GetSeatLocalOffset(0));
+                        model.Body.Root.SetPositionAndRotation(seat - car.Root.up * .91f, car.Root.rotation);
+                        model.WasVisible = InView(seat);
+                        if (model.WasVisible)
+                            model.Body.PosaAoVolante(car);
                     }
                     else
                         model.WasVisible = false;

@@ -3437,7 +3437,7 @@ namespace CostaLivre
         {
             Quaternion attitude = car.Root.rotation * Quaternion.Euler(11, 0, car.RiderLean);
             playerModel.SetPositionAndRotation(seatWorld - attitude * Vector3.up * .94f, attitude);
-            playerBody.Ride();
+            playerBody.PosaAoVolante(car);
         }
 
         private CostaVehicle NearbyVehicle()

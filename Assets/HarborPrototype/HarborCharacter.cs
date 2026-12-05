@@ -702,6 +702,17 @@ namespace CostaLivre
             AlignLimb(leftThigh, leftCalf, leftFoot, Root.TransformPoint(new Vector3(-0.26f, 0.41f, 0.04f)), Root.forward);
         }
 
+        internal void PosaAoVolante(CostaVehicle veiculo)
+        {
+            if (veiculo.IsBike) Ride(); else Sit();
+            if (!veiculo.TryGetSteeringHands(out Vector3 left, out Vector3 right))
+                return;
+            if (!veiculo.IsBike)
+                Chest.rotation = Quaternion.AngleAxis(-veiculo.DirecaoAtual * 8f, Root.forward) * Chest.rotation;
+            AlignArm(leftShoulder, leftElbow, leftHand, left, -Root.right);
+            AlignArm(rightShoulder, rightElbow, rightHand, right, Root.right);
+        }
+
         internal void VehiclePose(bool entering, float progress, float seated, int side, bool bike, Vector3? handle)
         {
             if (entering && progress < 0.29f)

@@ -50,6 +50,8 @@ namespace CostaLivre
         private readonly Collider[] nearbyColliders = new Collider[16];
         private readonly Collider[] npcHitBuffer = new Collider[16];
         private readonly Transform[] wheels;
+        private Transform steeringPivot;
+        private float wheelVisualAngle;
         private readonly Transform[] doors = new Transform[2];
         private readonly float[] doorUpdated = new float[2];
         private readonly Vector3[] wheelRest;
@@ -315,12 +317,58 @@ namespace CostaLivre
                 Part(art, shell, PrimitiveType.Cube, "Lightbar", new(0.34f, 1.52f, 0),
                     new(0.64f, 0.12f, 0.23f), new Color(0.13f, 0.28f, 0.56f));
             }
+            if (detailed)
+                MontarVolante(art, trim);
             if (entregaOrla)
                 MontarAcabamentoDaEntrega(art);
             else if (detailed)
                 MontarBancos(art, style == Style.Kombi ? new Color(.37f, .31f, .25f) : new Color(.17f, .20f, .22f),
                     style == Style.Kombi ? 1.21f : -.11f, style == Style.Kombi ? 1.03f : super ? .64f : .81f,
                     super ? .72f : 1f);
+        }
+
+        private void MontarVolante(HarborBlockout art, Color finish)
+        {
+            steeringPivot = new GameObject("Volante").transform;
+            steeringPivot.SetParent(shell, false);
+            steeringPivot.localPosition = new Vector3(-.48f,
+                style == Style.Kombi ? 1.41f : style is Style.Super or Style.Track ? .88f : 1.01f,
+                style == Style.Kombi ? 1.65f : .67f);
+            var center = Part(art, steeringPivot, PrimitiveType.Cylinder, "Volante centro", Vector3.zero,
+                new(.12f, .036f, .12f), finish).transform;
+            center.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            // Connected rim and three spokes are small interior details, excluded from pooled traffic LODs.
+            const int segments = 12;
+            const float radius = .15f;
+            for (int i = 0; i < segments; i++)
+            {
+                float angle = i * (360f / segments) + 15f;
+                Vector3 offset = Quaternion.Euler(0f, 0f, angle) * (Vector3.right * radius);
+                Transform rim = Part(art, steeringPivot, PrimitiveType.Cube, "Aro do volante", offset,
+                    new(.029f, .084f, .029f), finish).transform;
+                rim.localRotation = Quaternion.Euler(0f, 0f, angle);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                float angle = 60f + i * 120f;
+                Vector3 offset = Quaternion.Euler(0f, 0f, angle) * (Vector3.up * .068f);
+                Transform spoke = Part(art, steeringPivot, PrimitiveType.Cube, "Raio do volante", offset,
+                    new(.026f, .10f, .018f), finish).transform;
+                spoke.localRotation = Quaternion.Euler(0f, 0f, angle);
+            }
+        }
+
+        internal bool TryGetSteeringHands(out Vector3 left, out Vector3 right)
+        {
+            if (steeringPivot == null)
+            {
+                left = right = default;
+                return false;
+            }
+            float grip = IsBike ? .26f : .134f;
+            left = steeringPivot.TransformPoint(new Vector3(-grip, IsBike ? 0f : .04f, 0f));
+            right = steeringPivot.TransformPoint(new Vector3(grip, IsBike ? 0f : .04f, 0f));
+            return true;
         }
 
         private void BuildCompactBody(HarborBlockout art, Color paint, Color glass, Color trim, HarborBlockout.Finish vidro)
@@ -453,7 +501,10 @@ namespace CostaLivre
                 new(-0.38f, 0.20f, 0.77f, 0.85f), new(0.04f, 0.15f, 0.77f, 0.83f));
             Part(art, shell, PrimitiveType.Cube, "Engine", new(0, 0.48f, -0.04f),
                 new(0.47f, 0.30f, 0.46f), engineColor);
-            Part(art, shell, PrimitiveType.Cylinder, "Handlebar", new(0, 1.10f, 0.51f),
+            steeringPivot = new GameObject("Guidao").transform;
+            steeringPivot.SetParent(shell, false);
+            steeringPivot.localPosition = new Vector3(0, 1.10f, .51f);
+            Part(art, steeringPivot, PrimitiveType.Cylinder, "Handlebar", Vector3.zero,
                 new(0.042f, 0.37f, 0.042f), engineColor, 90);
             foreach (int side in new[] { -1, 1 })
             {
@@ -565,7 +616,8 @@ namespace CostaLivre
 
         internal void StopForBoarding()
         {
-            speed = slip = steeringInput = 0;
+            speed = slip = steeringInput = wheelVisualAngle = 0;
+            PoseSteering();
             NitroActive = false;
         }
 
@@ -679,7 +731,8 @@ namespace CostaLivre
 
         internal void Reset()
         {
-            speed = slip = steeringInput = chassisPitch = chassisRoll = 0;
+            speed = slip = steeringInput = chassisPitch = chassisRoll = wheelVisualAngle = 0;
+            PoseSteering();
             NitroCharge = 1;
             NitroActive = false;
             ResetCombat();
@@ -765,6 +818,10 @@ namespace CostaLivre
             float dt = Mathf.Max(Time.unscaledDeltaTime, .012f);
             float turnRate = Mathf.DeltaAngle(previousRotation.eulerAngles.y, rotation.eulerAngles.y) / dt;
             float acceleration = Mathf.Clamp((velocity - speed) / dt, -28, 15);
+            float rolling = Mathf.InverseLerp(.45f, 2.5f, Mathf.Abs(velocity));
+            float inferredSteering = Mathf.Clamp(turnRate * Mathf.Sign(velocity) / 85f, -1f, 1f) * rolling;
+            wheelVisualAngle = Mathf.Lerp(wheelVisualAngle, inferredSteering * 28f, 1f - Mathf.Exp(-12f * dt));
+            PoseSteering();
             if (snap || changed || Mathf.Abs(velocity) > .001f || Mathf.Abs(acceleration) > .001f || Mathf.Abs(lean) > .001f)
                 settleUntil = Time.unscaledTime + .85f;
             speed = velocity;
@@ -821,6 +878,8 @@ namespace CostaLivre
             float y = Root.eulerAngles.y;
             float steeringResponse = handling.SteeringResponse * (request * steeringInput < 0f ? 1.45f : 1f);
             steeringInput = Mathf.Lerp(steeringInput, request, 1f - Mathf.Exp(-dt * steeringResponse));
+            wheelVisualAngle = steeringInput * 28f;
+            PoseSteering();
             float rollingTurn = Mathf.Lerp(.68f, 1f, Mathf.InverseLerp(.03f, 0.9f, Speed));
             float steer = steeringInput * Mathf.Sign(speed) * rollingTurn
                 * Mathf.Lerp(145f, handling.FastSteer, Speed / Mathf.Max(1f, effectiveTop)) * steeringStrength
@@ -1017,10 +1076,22 @@ namespace CostaLivre
         private void SpinWheels(float distance)
         {
             for (int i = 0; i < wheels.Length; i++)
+                wheelSpin[i] = Mathf.Repeat(wheelSpin[i] + distance * 163.7f, 360f);
+            PoseSteering();
+        }
+
+        private void PoseSteering()
+        {
+            if (steeringPivot != null)
+                steeringPivot.localRotation = IsBike ? Quaternion.Euler(0f, wheelVisualAngle, 0f)
+                    : Quaternion.Euler(0f, 0f, -wheelVisualAngle * 2.9f);
+            if (wheelSpin == null)
+                return;
+            for (int i = 0; i < wheels.Length; i++)
             {
-                wheelSpin[i] += distance * 163.7f;
-                bool frontWheel = IsBike ? wheels[i].localPosition.z < 0f : wheels[i].localPosition.z > 0f;
-                wheels[i].localRotation = Quaternion.Euler(wheelSpin[i], frontWheel ? steeringInput * 28f : 0f, 0f);
+                bool frontWheel = wheelRest[i].z > 0f;
+                wheels[i].localRotation = Quaternion.Euler(0f, frontWheel ? wheelVisualAngle : 0f, 0f)
+                    * Quaternion.Euler(wheelSpin[i], 0f, 0f);
             }
         }
 

@@ -273,9 +273,9 @@ namespace CostaLivre
                 float yAcao = 106f;
                 if (notice.Length > 0)
                 {
-                    var caixa = MedirTexto(notice, layout.LarguraCentral, 36f, safe.Scale);
-                    MostrarTexto(layout.CentroAndroid - caixa.Largura / 2f, yAviso, caixa, notice, HarborBlockout.Mint);
-                    yAcao = Mathf.Max(yAcao, yAviso + caixa.Altura + 3f);
+                    float altura = DrawNotice(layout.CentroAndroid, yAviso, layout.LarguraCentral, notice,
+                        safe.Scale);
+                    yAcao = Mathf.Max(yAcao, yAviso + altura + 3f);
                 }
                 yAcao = Mathf.Max(yAcao, fimObjetivo + 6f);
                 if (prompt.Length > 0)
@@ -286,9 +286,8 @@ namespace CostaLivre
             {
                 if (notice.Length > 0)
                 {
-                    var caixa = MedirTexto(notice, 410f, 24f, safe.Scale);
                     float yAviso = Mathf.Max(touch ? 171f : wantedLevel > 0 ? 91f : 61f, fimObjetivo + 7f);
-                    MostrarTexto((width - caixa.Largura) / 2f, yAviso, caixa, notice, HarborBlockout.Mint);
+                    DrawNotice(width * .5f, yAviso, Mathf.Min(width - 28f, 430f), notice, safe.Scale);
                 }
                 if (prompt.Length > 0)
                     DrawInputPrompt(width * .5f, layout.Xbox ? height - 107f : touch ? height * .60f : height - 38f,
@@ -432,6 +431,31 @@ namespace CostaLivre
         {
             var card = MedirTexto(text, layout.LarguraCentral, height, layout.Safe.Scale);
             MostrarTexto(layout.CentroAndroid - card.Largura * .5f, y, card, text, color);
+        }
+
+        private string lastNoticeStyle;
+        private CostaHudTexto.TipoAviso noticeKind;
+
+        private float DrawNotice(float middle, float y, float maxWidth, string notice, float scale)
+        {
+            if (!string.Equals(lastNoticeStyle, notice, System.StringComparison.Ordinal))
+            {
+                lastNoticeStyle = notice;
+                noticeKind = CostaHudTexto.ClassificarAviso(notice);
+            }
+            Color ink = noticeKind == CostaHudTexto.TipoAviso.Erro ? Danger :
+                noticeKind == CostaHudTexto.TipoAviso.Sucesso ? HarborBlockout.Mint : Paper;
+            const float iconWidth = 24f;
+            var card = MedirTexto(notice, maxWidth - iconWidth, 26f, scale);
+            float width = card.Largura + iconWidth;
+            float x = middle - width * .5f;
+            Box(new Rect(x, y, width, card.Altura), Panel);
+            Box(new Rect(x, y, 2f, card.Altura), ink);
+            string sign = noticeKind == CostaHudTexto.TipoAviso.Erro ? "!" :
+                noticeKind == CostaHudTexto.TipoAviso.Sucesso ? "✓" : "i";
+            Label(new Rect(x + 4f, y, iconWidth - 5f, card.Altura), sign, centered, ink);
+            Label(card.Interior(x + iconWidth, y), notice, card.Quebrar ? textoComQuebra : centered, Paper);
+            return card.Altura;
         }
 
         private void DrawInputPrompt(float middle, float y, float maxWidth, string prompt, float scale, float bottom)

@@ -41,6 +41,23 @@ namespace CostaLivre
             return new Caixa(largura, altura, quebrar, margemX, margemY);
         }
 
+        internal enum TipoAviso { Info, Sucesso, Erro }
+
+        // The existing HUD receives localized text from several independent
+        // systems. Only classify unambiguous phrases; unrecognized notices stay informational.
+        internal static TipoAviso ClassificarAviso(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return TipoAviso.Info;
+            bool Tem(string part) => text.IndexOf(part, System.StringComparison.OrdinalIgnoreCase) >= 0;
+            if (Tem("não foi possível") || Tem("not enough") || Tem("insuficiente") ||
+                Tem("could not") || Tem("failed") || Tem("falhou") || Tem("explodiu") || Tem("exploded"))
+                return TipoAviso.Erro;
+            if (Tem("completed") || Tem("concluí") || Tem("unlocked") || Tem("desbloque") ||
+                Tem("police evaded") || Tem("polícia despistada") || Tem("recompensa recebida") || Tem("reward received"))
+                return TipoAviso.Sucesso;
+            return TipoAviso.Info;
+        }
+
         internal static string Distancia(int metros) => metros.ToString() + "\u00a0m";
 
         internal static int NivelRelativo(float relative) => relative >= 2.25f ? 1 : relative <= -2.25f ? -1 : 0;

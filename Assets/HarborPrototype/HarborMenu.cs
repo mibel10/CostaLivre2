@@ -78,6 +78,9 @@ namespace CostaLivre
         private readonly Texture2D accentBar;
         private ScreenPage page;
         private float pageChanged = -2f;
+        private float direcaoDaPagina = 1f;
+        private float configuracaoMudouEm = -2f;
+        private float direcaoConfiguracao = 1f;
         private SettingsPage settings;
         private bool editTouch;
         private bool graficosAvancados = PlayerPrefs.GetInt(ChaveGraficosAvancados, MenuSimplificado ? 0 : 1) != 0;
@@ -289,6 +292,8 @@ namespace CostaLivre
             float offset = PageOffset();
             top += offset;
             CostaUi.FocusOffsetY = offset;
+            DecorarTransicao(new Rect(x, top - offset - 5f, Mathf.Min(width - x - 24, 586), 2),
+                pageChanged, direcaoDaPagina);
             if (DeployPage && !sessionActive && abrirCampanha != null)
                 DesenharInicio(frame, x, Mathf.Min(stacked ? top : top + (height - top) * .15f, height - 333f),
                     jobs, football);
@@ -332,6 +337,7 @@ namespace CostaLivre
             float x = left + 16;
             Fill(new Rect(left, top, cardWidth, cardHeight), new Color(0.042f, 0.068f, 0.115f, 0.95f));
             GUI.DrawTexture(new Rect(left, top, cardWidth, 3), accentBar);
+            DecorarTransicao(new Rect(left, top, cardWidth, 2), pageChanged, direcaoDaPagina);
 
             if (DeployPage)
             {
@@ -576,18 +582,19 @@ namespace CostaLivre
             }
             float tab = top + 63;
             if (MenuButton(new Rect(x, tab, 101, 39), L("Controls", "Controles"), settings == SettingsPage.Controls))
-                settings = SettingsPage.Controls;
+                MudarConfiguracao(SettingsPage.Controls);
             if (MenuButton(new Rect(x + 106, tab, 91, 39), L("Graphics", "Gráficos"), settings == SettingsPage.Graphics))
-                settings = SettingsPage.Graphics;
+                MudarConfiguracao(SettingsPage.Graphics);
             if (MenuButton(new Rect(x + 202, tab, 75, 39), L("Display", "Tela"), settings == SettingsPage.Display))
-                settings = SettingsPage.Display;
+                MudarConfiguracao(SettingsPage.Display);
             if (MenuButton(new Rect(x + 282, tab, 73, 39), L("Audio", "Áudio"), settings == SettingsPage.Audio))
-                settings = SettingsPage.Audio;
+                MudarConfiguracao(SettingsPage.Audio);
             if (MenuButton(new Rect(x + 360, tab, 77, 39), L("Language", "Idioma"), settings == SettingsPage.Language))
-                settings = SettingsPage.Language;
+                MudarConfiguracao(SettingsPage.Language);
             if (MenuButton(new Rect(x + 442, tab, 145, 39), L("Accessibility", "Acessibilidade"), settings == SettingsPage.Accessibility))
-                settings = SettingsPage.Accessibility;
+                MudarConfiguracao(SettingsPage.Accessibility);
 
+            DecorarTransicao(new Rect(x, tab + 44, 587f, 2f), configuracaoMudouEm, direcaoConfiguracao);
             float y = tab + 51;
             if (settings != SettingsPage.Controls && testMode)
             {
@@ -1378,11 +1385,37 @@ namespace CostaLivre
             PararTesteVibracao();
             bindings.Cancel();
             padBindings.Cancel();
+            // Voltar recolhe para a origem; só o acabamento se move na horizontal, não a área de toque.
+            direcaoDaPagina = target == ScreenPage.Deploy ? -1f : 1f;
             page = target;
             pageChanged = Time.unscaledTime;
         }
 
-        private float PageOffset() => 7 * (1 - Mathf.SmoothStep(0, 1, (Time.unscaledTime - pageChanged) / .17f));
+        private float PageOffset() =>
+            Mathf.Abs(direcaoDaPagina) * 4f * (1f - Mathf.SmoothStep(0, 1, (Time.unscaledTime - pageChanged) / .18f));
+
+        private void MudarConfiguracao(SettingsPage destino)
+        {
+            if (settings == destino)
+                return;
+            direcaoConfiguracao = (int)destino >= (int)settings ? 1 : -1;
+            settings = destino;
+            configuracaoMudouEm = Time.unscaledTime;
+        }
+
+        private static void DecorarTransicao(Rect faixa, float inicio, float direcao)
+        {
+            if (Event.current.type != EventType.Repaint)
+                return;
+            float tempo = (Time.unscaledTime - inicio) / .20f;
+            if (tempo < 0f || tempo >= 1f || faixa.width <= 0)
+                return;
+            float t = Mathf.SmoothStep(0f, 1f, tempo);
+            float largura = Mathf.Min(80f, faixa.width * .25f);
+            faixa.x += (direcao >= 0 ? t : 1f - t) * (faixa.width - largura);
+            faixa.width = largura;
+            Fill(faixa, new Color(Turquoise.r, Turquoise.g, Turquoise.b, (1f - t) * .75f));
+        }
 
         private bool MenuButton(Rect bounds, string name, bool selected, bool centered = false, int? foco = null)
         {

@@ -915,10 +915,21 @@ namespace CostaLivre
                     }
                     bool internet = RelayAddress.Length > 0 || norayRoom != null;
                     bool creatingRoom = requestedHost;
+                    bool expirou = now >= connectDeadline;
+                    Exception causa = connecting.Exception?.GetBaseException();
+                    bool semRede = internet && Application.internetReachability == NetworkReachability.NotReachable;
+                    bool indisponivel = causa is SocketException socket &&
+                        (socket.SocketErrorCode == SocketError.NetworkUnreachable ||
+                         socket.SocketErrorCode == SocketError.HostUnreachable ||
+                         socket.SocketErrorCode == SocketError.NetworkDown);
                     Dispose();
-                    status = !internet ? L("Connection failed.", "A conexão falhou.")
+                    status = semRede || indisponivel
+                        ? L("No network route. Check Wi-Fi or mobile data.", "Sem acesso à rede. Confira o Wi-Fi ou os dados móveis.")
+                        : expirou ? L("The room did not answer in time. Try again.", "A sala demorou para responder. Tente de novo.")
+                        : !internet ? L("Could not reach the host. Check the address.", "Não deu pra achar o anfitrião. Confira o endereço.")
                         : creatingRoom ? L("Room server unavailable.", "Servidor de salas indisponível.")
-                        : L("Check the invite or try again.", "Confira o convite ou tente novamente.");
+                        : L("Could not join this invite. Ask the host for a new one.",
+                            "Não foi possível entrar pelo convite. Peça um novo ao anfitrião.");
                     return;
                 }
             }

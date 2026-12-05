@@ -287,6 +287,7 @@ namespace CostaLivre
         private float shoulderSide = 1;
         private float cameraAim;
         private float cameraHeight;
+        private float perspectiveExposure;
         private float vehicleCameraBlend;
         private float reverseCameraBlend;
         private float vehicleLookUntil;
@@ -1827,7 +1828,9 @@ namespace CostaLivre
                 observador, car, cars, traffic?.VehiclesForAudio, !inMenu || pauseMenu);
             harbor.SetWaterDaylight(hour ?? HarborDaylight.StartHour, weather.Rain, menu.GraphicsPreset);
             float exposure = city?.VenueLighting.Update(followCamera.transform.position, observador, menu.GraphicsPreset, hour) ?? 0f;
-            menu.AdaptarExposicao(inMenu ? 0f : exposure);
+            // Reduce the abrupt change from a bright view into a dark cabin/shoulder
+            // view without a black fade. Existing venue adaptation still owns the level.
+            menu.AdaptarExposicao(inMenu ? 0f : exposure * (1f - perspectiveExposure));
             float night = hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0;
             cityNight = night;
             Vector3 viewerPos = followCamera.transform.position;
@@ -3635,7 +3638,12 @@ namespace CostaLivre
                 height += grounded ? -0.12f * landingSeverity * Mathf.Clamp01(landing / landingDuration)
                     : Mathf.Clamp(verticalSpeed * 0.034f, -0.30f, session?.ChaosRule == CostaChaosRule.LowGravity ? .27f : .17f);
             cameraHeight = snap ? height : Mathf.Lerp(cameraHeight, height, quick);
-            cameraAim = snap ? (aiming ? 1 : 0) : Mathf.Lerp(cameraAim, aiming ? 1 : 0, quick);
+            float perspectiveBlend = 1f - Mathf.Exp(-dt * (aiming ? 17f : 13f));
+            cameraAim = snap ? (aiming ? 1f : 0f) : Mathf.Lerp(cameraAim, aiming ? 1f : 0f, perspectiveBlend);
+            float transition = Mathf.Max(4f * cameraAim * (1f - cameraAim),
+                4f * vehicleCameraBlend * (1f - vehicleCameraBlend));
+            perspectiveExposure = snap ? 0f : Mathf.Lerp(perspectiveExposure, Mathf.Clamp01(transition) * .12f,
+                1f - Mathf.Exp(-dt * 15f));
             shoulder = snap ? shoulderSide : Mathf.Lerp(shoulder, shoulderSide, 1f - Mathf.Exp(-dt * 19f));
             Vector3 pivot = focus + Vector3.up * cameraHeight;
             if (!driving && normalCobertura != Vector3.zero && aiming)
@@ -3682,9 +3690,9 @@ namespace CostaLivre
             if (state == RunState.Caught)
                 yaw = Mathf.Repeat(yaw + 6f * dt, 360f);
             followCamera.transform.SetPositionAndRotation(pivot + direction * boomDistance, rotation);
-            float speedFov = driving ? abertura * 8f * menu.BalancoCamera
-                : FootSpeedFov(groundVelocity.magnitude, verticalSpeed, grounded);
-            float fov = Mathf.Lerp(DefaultFov + speedFov, arsenal.AimFov, cameraAim);
+            float walkingFov = FootSpeedFov(groundVelocity.magnitude, verticalSpeed, grounded);
+            float speedFov = Mathf.Lerp(walkingFov, abertura * 8f * menu.BalancoCamera, vehicleCameraBlend);
+            float fov = Mathf.Lerp(DefaultFov + speedFov, arsenal.AimFov, Mathf.SmoothStep(0f, 1f, cameraAim));
             followCamera.fieldOfView = snap ? fov : Mathf.Lerp(followCamera.fieldOfView, fov, quick);
         }
 

@@ -1,0 +1,75 @@
+using System;
+using System.Collections.Generic;
+using Unity.Profiling;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace CostaLivre
+{
+    internal static class CostaWorldShaderWarmup
+    {
+        private static readonly ProfilerMarker WarmupMarker = new("Costa.City.ShaderWarmup");
+        private static readonly string[] SemPalavras = Array.Empty<string>();
+        private static readonly string[] Normal = { "_NORMALMAP" };
+        private static readonly string[] TexturaDaRua = { "_METALLICSPECGLOSSMAP", "_NORMALMAP", "_OCCLUSIONMAP" };
+        private static readonly string[] Emissao = { "_EMISSION" };
+        private static bool feito;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void Reset() => feito = false;
+
+        internal static IEnumerable<float> Prepare(Shader lit)
+        {
+            if (feito || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+                yield break;
+
+            var variantes = new ShaderVariantCollection();
+            try
+            {
+                Adicionar(variantes, lit, PassType.ScriptableRenderPipeline, SemPalavras);
+                Adicionar(variantes, lit, PassType.ScriptableRenderPipeline, Normal);
+                Adicionar(variantes, lit, PassType.ScriptableRenderPipeline, TexturaDaRua);
+                Adicionar(variantes, lit, PassType.ScriptableRenderPipeline, Emissao);
+                Adicionar(variantes, lit, PassType.ShadowCaster, SemPalavras);
+                Adicionar(variantes, Resources.Load<Shader>("Harbor/CoastalWater"),
+                    PassType.ScriptableRenderPipeline, SemPalavras);
+                Adicionar(variantes, Resources.Load<Shader>("Harbor/CoastalAutoGlass"),
+                    PassType.ScriptableRenderPipelineDefaultUnlit, SemPalavras);
+                Adicionar(variantes, Resources.Load<Shader>("Harbor/ImpactParticle"),
+                    PassType.ScriptableRenderPipelineDefaultUnlit, SemPalavras);
+
+                // Do not compile all project shaders. One selected variant per frame
+                // during initial loading, no material or render-pipeline changes.
+                int total = variantes.variantCount;
+                for (int i = 0; i < total; i++)
+                {
+                    bool pronto;
+                    using (WarmupMarker.Auto())
+                        pronto = TryWarmOne(variantes);
+                    yield return (i + 1f) / total;
+                    if (pronto)
+                        break;
+                }
+                feito = true;
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(variantes);
+            }
+        }
+
+        private static bool TryWarmOne(ShaderVariantCollection variants)
+        {
+            try { return variants.WarmUpProgressively(1); }
+            catch (InvalidOperationException) { return true; } // validated assets remain optional
+        }
+
+        private static void Adicionar(ShaderVariantCollection variantes, Shader shader, PassType pass, string[] palavras)
+        {
+            if (shader == null || !shader.isSupported)
+                return;
+            try { variantes.Add(new ShaderVariantCollection.ShaderVariant(shader, pass, palavras)); }
+            catch (ArgumentException) { } // stripped variants must not block entry into the city
+        }
+    }
+}

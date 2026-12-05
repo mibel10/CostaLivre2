@@ -646,6 +646,9 @@ namespace CostaLivre
             navigationBuild = null;
             harbor.ReleaseNavigationSources();
             navMeshInstance = NavMesh.AddNavMeshData(navMesh);
+            loadingPhase = L("Preparing the city shaders", "Preparando os shaders da cidade");
+            foreach (float part in CostaWorldShaderWarmup.Prepare(blockoutShader))
+                yield return Mathf.Lerp(.95f, .99f, part);
             policeSystem = new CostaPoliceSystem(harbor, transform, effects, GuardPosts);
             territories = new CostaTerritorySystem(harbor, transform, jobs.Account.territoryMask);
             cityMap.Territories = territories;

@@ -11,7 +11,12 @@ namespace CostaLivre
         private readonly ParticleSystem dust;
         private readonly ParticleSystem sparks;
         private readonly Material material;
-        private Material bloodPoolMaterial;
+        private const float MarkLifetime = 12f;
+        private readonly GameObject[] floorMarks;
+        private readonly float[] floorMarkExpiry;
+        private readonly Mesh floorMarkMesh;
+        private int nextFloorMark;
+        private int countFloorMarks;
         private uint seed = 29791;
         private int mobileTier = -1;
 
@@ -28,6 +33,25 @@ namespace CostaLivre
             sparkRenderer.renderMode = ParticleSystemRenderMode.Stretch;
             sparkRenderer.lengthScale = 2.1f;
             sparkRenderer.velocityScale = .043f;
+
+            // Emitters and spatial audio voices already outlive each effect. Give floor
+            // marks the same fixed lifetime and reuse their renderers across firefights.
+            int capacity = Application.isMobilePlatform ? 12 : 24;
+            floorMarks = new GameObject[capacity];
+            floorMarkExpiry = new float[capacity];
+            floorMarkMesh = NewFloorMarkMesh();
+            for (int i = 0; i < capacity; i++)
+            {
+                GameObject mark = new GameObject("Pooled impact mark");
+                mark.SetActive(false);
+                mark.transform.SetParent(root, false);
+                mark.AddComponent<MeshFilter>().sharedMesh = floorMarkMesh;
+                MeshRenderer renderer = mark.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                floorMarks[i] = mark;
+            }
         }
 
         private ParticleSystem Create(Transform parent, string name, bool collides)
@@ -125,27 +149,61 @@ namespace CostaLivre
             Emit(dust, 4, position, Vector3.up, new Color(0.45f, 0.03f, 0.04f, 0.45f),
                 0.8f, 0.28f, 0.9f, 1);
 
-            if (bloodPoolMaterial == null)
-            {
-                Shader s = material != null ? material.shader : Shader.Find("Universal Render Pipeline/Lit");
-                if (s != null)
-                    bloodPoolMaterial = new Material(s) { color = new Color(0.38f, 0.02f, 0.03f, 0.92f) };
-            }
-            if (bloodPoolMaterial == null)
+            if (floorMarks == null)
                 return;
-            GameObject pool = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            pool.name = "Blood pool";
-            UnityEngine.Object.Destroy(pool.GetComponent<Collider>());
-            pool.transform.position = new Vector3(position.x, 0.022f, position.z);
-            float radius = UnityEngine.Random.Range(0.42f, 0.85f);
-            pool.transform.localScale = new Vector3(radius, 0.008f, radius);
-            Renderer r = pool.GetComponent<Renderer>();
-            if (r != null)
+            int indice = nextFloorMark;
+            // First reuse a free mark, otherwise replace the oldest (ring order).
+            for (int j = 0; j < floorMarks.Length; j++)
             {
-                r.sharedMaterial = bloodPoolMaterial;
-                r.shadowCastingMode = ShadowCastingMode.Off;
+                int candidate = (nextFloorMark + j) % floorMarks.Length;
+                if (!floorMarks[candidate].activeSelf)
+                {
+                    indice = candidate;
+                    break;
+                }
             }
-            UnityEngine.Object.Destroy(pool, 12f);
+            nextFloorMark = (indice + 1) % floorMarks.Length;
+            GameObject mark = floorMarks[indice];
+            float radius = UnityEngine.Random.Range(.42f, .85f);
+            mark.transform.SetPositionAndRotation(new Vector3(position.x, .022f, position.z),
+                Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f));
+            mark.transform.localScale = new Vector3(radius, 1f, radius);
+            floorMarkExpiry[indice] = Time.time + MarkLifetime;
+            if (!mark.activeSelf)
+            {
+                mark.SetActive(true);
+                countFloorMarks++;
+            }
+        }
+
+        private static Mesh NewFloorMarkMesh()
+        {
+            // Vertex colour, not _BaseColor: the impact shader reads the mesh's COLOR input.
+            var mesh = new Mesh
+            {
+                name = "Shared impact floor mark",
+                vertices = new[] { new Vector3(-.5f, 0f, -.5f), new Vector3(-.5f, 0f, .5f),
+                    new Vector3(.5f, 0f, .5f), new Vector3(.5f, 0f, -.5f) },
+                uv = new[] { new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f) },
+                colors32 = new Color32[4] { new(90, 5, 10, 229), new(90, 5, 10, 229),
+                    new(90, 5, 10, 229), new(90, 5, 10, 229) },
+                triangles = new[] { 0, 1, 2, 0, 2, 3 }
+            };
+            mesh.UploadMeshData(true);
+            return mesh;
+        }
+
+        internal void UpdateFloorMarks()
+        {
+            if (countFloorMarks == 0)
+                return;
+            float now = Time.time;
+            for (int i = 0; i < floorMarks.Length; i++)
+                if (floorMarks[i].activeSelf && now >= floorMarkExpiry[i])
+                {
+                    floorMarks[i].SetActive(false);
+                    countFloorMarks--;
+                }
         }
 
         internal void Blast(Vector3 position, bool mobile)
@@ -221,8 +279,11 @@ namespace CostaLivre
             if (sparks != null)
                 Object.Destroy(sparks.gameObject);
             Object.Destroy(material);
-            if (bloodPoolMaterial != null)
-                Object.Destroy(bloodPoolMaterial);
+            if (floorMarks != null)
+                foreach (GameObject mark in floorMarks)
+                    Object.Destroy(mark);
+            if (floorMarkMesh != null)
+                Object.Destroy(floorMarkMesh);
         }
     }
 }

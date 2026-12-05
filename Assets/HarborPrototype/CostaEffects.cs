@@ -104,7 +104,11 @@ namespace CostaLivre
             spatialAudio.Play(respingo, ponto, ganho, 2.4f, 20f, 164, .84f, CostaAudioMix.Canal.Ambiente);
         }
 
-        internal void UpdateWorldAudio(bool inWorld, Vector3 ouvido) => spatialAudio.Update(inWorld, ouvido);
+        internal void UpdateWorldAudio(bool inWorld, Vector3 ouvido)
+        {
+            spatialAudio.Update(inWorld, ouvido);
+            particles.UpdateFloorMarks();
+        }
 
         internal void WarmSteps(int surface) => footsteps.Warm(surface);
         internal CostaAcousticScene.Floor SuperficieDePasso(Vector3 ponto) => acousticScene.FloorAt(ponto, surfaces);

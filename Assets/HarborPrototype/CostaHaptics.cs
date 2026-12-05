@@ -17,7 +17,7 @@ namespace CostaLivre
         private int previousHealth = -1;
         private Vector2 motors;
         private bool mobile;
-        private float nextMobilePulse;
+        private float nextMobilePulse, lastMobileAmplitude;
         private readonly CostaAndroidHaptics android = new();
 
         private struct Pulse
@@ -121,15 +121,17 @@ namespace CostaLivre
         private void UpdateMobile(float now, float intensity)
         {
             float best = 0f;
-            int duration = 0;
+            int duration = 0, bestIndex = -1;
             for (int i = 0; i < pulses.Length; i++)
             {
                 Pulse pulse = pulses[i];
                 if (pulse.Strength <= 0f)
                     continue;
-                pulses[i] = default;
                 if (now - pulse.Started > .18f)
+                {
+                    pulses[i] = default;
                     continue;
+                }
                 var cue = (Cue)i;
                 float weight = pulse.Strength * (cue switch
                 {
@@ -143,6 +145,7 @@ namespace CostaLivre
                 if (weight <= best)
                     continue;
                 best = weight;
+                bestIndex = i;
                 duration = cue switch
                 {
                     Cue.VehicleImpact => 92,
@@ -154,8 +157,26 @@ namespace CostaLivre
                 };
             }
             float amplitude = Mathf.Clamp01(best * intensity);
-            if (now < nextMobilePulse || duration <= 0 || amplitude < .075f)
+            if (bestIndex < 0 || duration <= 0)
                 return;
+            if (amplitude < .075f)
+            {
+                Array.Clear(pulses, 0, pulses.Length);
+                return;
+            }
+            bool impactoPrioritario = (Cue)bestIndex is Cue.VehicleImpact or Cue.Impact;
+            if (now < nextMobilePulse && !(impactoPrioritario && amplitude >= .34f &&
+                amplitude >= lastMobileAmplitude + .15f))
+            {
+                // Drop stale ambient feedback rather than queuing several vibrations.
+                // Retain a pending impact briefly, or let a strong one replace a weak pulse.
+                for (int i = 0; i < pulses.Length; i++)
+                    if ((Cue)i is not (Cue.VehicleImpact or Cue.Impact))
+                        pulses[i] = default;
+                return;
+            }
+            Array.Clear(pulses, 0, pulses.Length);
+            lastMobileAmplitude = amplitude;
             nextMobilePulse = now + (amplitude >= .43f ? .15f : .28f);
             android.Play(Mathf.RoundToInt(Mathf.Lerp(15f, duration, amplitude)), amplitude);
         }
@@ -169,7 +190,7 @@ namespace CostaLivre
             if (mobile)
                 android.Stop();
             mobile = false;
-            nextMobilePulse = 0f;
+            nextMobilePulse = lastMobileAmplitude = 0f;
             if (device?.added == true && motors != Vector2.zero)
                 device.SetMotorSpeeds(0, 0);
             device = null;

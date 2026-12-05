@@ -608,8 +608,12 @@ namespace CostaLivre
         {
             Color paving = new(0.72f, 0.69f, 0.63f);
             Color white = new(0.78f, 0.76f, 0.68f);
-            foreach (float cross in new[] { 29f, 76f, 123f })
+            foreach (float cross in CrossStreets)
             {
+                art.Wear(2, new Vector3(-31.9f, .006f, cross - 2.5f),
+                    new Vector2(.94f, 3.7f), Quaternion.Euler(90f, 0f, 12f));
+                art.Wear(2, new Vector3(-28.3f, .006f, cross + 1.5f),
+                    new Vector2(.85f, 3.4f), Quaternion.Euler(90f, 0f, 194f));
                 for (int stripe = -4; stripe <= 4; stripe++)
                 {
                     art.BatchDecoration(new Vector3(-30 + stripe * 0.82f, 0.022f, cross + 4.8f),
@@ -728,6 +732,8 @@ namespace CostaLivre
                 new Vector2(2.8f, 1.7f), Quaternion.Euler(90, 0, 0));
             art.MarkFootFloor(art.Box("Entrance paving", new(entry.x, .040f, front - 1.4f),
                 new(width + 2.5f, .07f, 3.2f), Pavement, false, "Concrete", new Vector2(width / 2, 2)), Floor.Stone);
+            art.Wear(1, new Vector3(entry.x, .078f, front - .13f),
+                new Vector2(Mathf.Min(3.3f, opening + .18f), .89f), Quaternion.Euler(90, 0, 0));
             Color floorColor = floor == Floor.Wood ? new(.44f,.30f,.21f) : new(.70f,.67f,.59f);
             art.MarkFootFloor(art.Box("Lobby floor", center + Vector3.up * .024f, new(width - .6f,.03f,depth - .6f),
                 floorColor, false, floor == Floor.Wood ? null : "Concrete", new Vector2(width / 3, depth / 3)), floor);
@@ -883,6 +889,10 @@ namespace CostaLivre
                 facadeColor, true, "Concrete", new Vector2(width / 2.8f, height / 2.1f));
 
             float frontZ = center.z - depth * 0.5f;
+            // Damp streaks sit beneath the corner runoff, not across shop windows or the doorway.
+            if (hash % 3 == 0)
+                art.Wear(3, new Vector3(center.x + width * .42f, .78f, frontZ - .051f),
+                    new Vector2(.98f, 1.48f), Quaternion.identity);
             Vector3 capCenter = new(center.x, height + (walkableRoof ? .14f : .10f), center.z);
             Vector3 capSize = new(width + .32f, walkableRoof ? .28f : .36f, depth + .32f);
             Color capColor = district == 1 ? new Color(.24f, .34f, .40f) : Pavement;

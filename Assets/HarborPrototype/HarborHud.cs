@@ -193,10 +193,40 @@ namespace CostaLivre
             else
                 lastWantedLevel = 0;
             float fimObjetivo = 0f;
+            float faixaToque = layout.Android
+                ? Mathf.Min(height - 24f, arrest > 0 ? 176f : CostaHudLayout.FaixaAndroid - 6f) : height;
+            bool rotaEmDestaque = contextual && destination.HasValue;
+            float yRota = layout.Android ? 25f : wantedLevel > 0 ? Mathf.Max(58f, statusY + 7f) : 27f;
+            if (rotaEmDestaque && destination is Vector3 objetivoDaRota)
+            {
+                objetivoDaRota = map.Waypoint ?? objetivoDaRota;
+                float limite = layout.Android ? layout.LarguraCentral : Mathf.Min(426f, width * .43f);
+                float centro = layout.Android ? layout.CentroAndroid : width * .5f;
+                if (yRota + 26f <= faixaToque)
+                {
+                    bool temCurva = map.ProximaCurva(player, objetivoDaRota, out int curva, out int metros);
+                    if (!temCurva)
+                        metros = Mathf.CeilToInt(Vector3.Distance(player, objetivoDaRota) / 5f) * 5;
+                    (int sentido, int distancia, bool pt) estado = (temCurva ? curva : 0, metros, Portuguese);
+                    if (estadoRota != estado)
+                    {
+                        estadoRota = estado;
+                        textoRota = estado.sentido switch
+                        {
+                            < 0 => L($"‹ Turn left in {metros} m", $"‹ Vire à esquerda em {metros} m"),
+                            > 0 => L($"› Turn right in {metros} m", $"› Vire à direita em {metros} m"),
+                            _ => L($"◆ Destination · {metros} m", $"◆ Destino · {metros} m"),
+                        };
+                    }
+                    DrawChip(centro - limite * .5f, yRota, limite, textoRota, HarborBlockout.Amber, 26f);
+                    fimObjetivo = yRota + 29f;
+                }
+            }
             if (objective.Length > 0)
             {
                 float bannerWidth = layout.Android ? layout.LarguraCentral : Mathf.Clamp(width - 354f, 130f, 560f);
-                float bannerY = layout.Android ? 26 : wantedLevel > 0 ? Mathf.Max(58f, statusY + 7f) : 28f;
+                float bannerY = Mathf.Max(fimObjetivo + (fimObjetivo > 0f ? 4f : 0f),
+                    layout.Android ? 26f : wantedLevel > 0 ? Mathf.Max(58f, statusY + 7f) : 28f);
                 float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 2.6f);
                 int timerCeil = timer >= 0 ? Mathf.CeilToInt(timer) : -1;
                 if (bannerTimer != timerCeil || !ReferenceEquals(bannerObjective, objective))
@@ -207,6 +237,8 @@ namespace CostaLivre
                 }
                 float center = layout.Android ? layout.CentroAndroid : width * .5f;
                 var caixa = MedirTexto(bannerCache, bannerWidth, layout.Android ? 40f : 26f, safe.Scale);
+                if (layout.Android && bannerY + caixa.Altura > faixaToque - (prompt.Length > 0 ? 35f : 0f))
+                    caixa = MedirTexto(bannerCache, bannerWidth, 28f, safe.Scale, quebrar: false);
                 MostrarTexto(center - caixa.Largura / 2f, bannerY, caixa, bannerCache, Paper);
                 fimObjetivo = bannerY + caixa.Altura;
                 Box(new Rect(center - caixa.Largura * .25f, fimObjetivo,
@@ -274,14 +306,17 @@ namespace CostaLivre
                 float yAcao = 106f;
                 if (notice.Length > 0)
                 {
+                    // Reserve o espaço do atalho antes de colocar texto sobre os controles.
+                    float limite = faixaToque - (prompt.Length > 0 ? 52f : 0f);
                     float altura = DrawNotice(layout.CentroAndroid, yAviso, layout.LarguraCentral, notice,
-                        safe.Scale);
-                    yAcao = Mathf.Max(yAcao, yAviso + altura + 3f);
+                        safe.Scale, limite);
+                    if (altura > 0f)
+                        yAcao = Mathf.Max(yAcao, yAviso + altura + 3f);
                 }
                 yAcao = Mathf.Max(yAcao, fimObjetivo + 6f);
                 if (prompt.Length > 0)
                     DrawInputPrompt(layout.CentroAndroid, yAcao, layout.LarguraCentral, prompt,
-                        safe.Scale, height - 20f);
+                        safe.Scale, faixaToque, manterTopo: true);
             }
             else
             {
@@ -316,7 +351,7 @@ namespace CostaLivre
                 Box(new Rect(center - 62, y + 25, 124 * Mathf.Clamp01(arrest), 3), Danger);
             }
 
-            if (destination is Vector3 target)
+            if (!rotaEmDestaque && destination is Vector3 target)
             {
                 Vector2 point = safe.ViewportPoint(viewport.x, viewport.y);
                 bool offscreen = viewport.z <= 0 || point.x < width * .09f || point.x > width * .91f
@@ -434,6 +469,8 @@ namespace CostaLivre
             MostrarTexto(layout.CentroAndroid - card.Largura * .5f, y, card, text, color);
         }
 
+        private (int sentido, int distancia, bool pt)? estadoRota;
+        private string textoRota;
         private string noticePresented = "";
         private float noticeHoldUntil;
         private int noticeFrame = -1;
@@ -454,11 +491,12 @@ namespace CostaLivre
             if (noticePresented.Length != 0 && now < noticeHoldUntil && !errorInterrupt)
                 return noticePresented;
             noticePresented = proposed;
-            noticeHoldUntil = now + (proposed.Length == 0 ? 0f : .65f);
+            // Repetições não reiniciam o prazo; erros assumem a frente de imediato.
+            noticeHoldUntil = now + (proposed.Length == 0 ? 0f : errorInterrupt ? 1.8f : 1.25f);
             return noticePresented;
         }
 
-        private float DrawNotice(float middle, float y, float maxWidth, string notice, float scale)
+        private float DrawNotice(float middle, float y, float maxWidth, string notice, float scale, float bottom = float.PositiveInfinity)
         {
             if (!string.Equals(lastNoticeStyle, notice, System.StringComparison.Ordinal))
             {
@@ -469,6 +507,8 @@ namespace CostaLivre
                 noticeKind == CostaHudTexto.TipoAviso.Sucesso ? HarborBlockout.Mint : Paper;
             const float iconWidth = 24f;
             var card = MedirTexto(notice, maxWidth - iconWidth, 26f, scale);
+            if (y + card.Altura > bottom)
+                return 0f;
             float width = card.Largura + iconWidth;
             float x = middle - width * .5f;
             Box(new Rect(x, y, width, card.Altura), Panel);
@@ -480,7 +520,7 @@ namespace CostaLivre
             return card.Altura;
         }
 
-        private void DrawInputPrompt(float middle, float y, float maxWidth, string prompt, float scale, float bottom)
+        private void DrawInputPrompt(float middle, float y, float maxWidth, string prompt, float scale, float bottom, bool manterTopo = false)
         {
             var state = (prompt, CostaUi.Entrada);
             if (state != parsedPrompt)
@@ -518,6 +558,8 @@ namespace CostaLivre
             var card = MedirTexto(promptAction, maxWidth - gap, 26f, scale);
             float width = card.Largura + gap;
             float x = middle - width * .5f;
+            if (manterTopo && y + card.Altura > bottom)
+                return;
             y = Mathf.Min(y, Mathf.Max(0f, bottom - card.Altura));
             Box(new Rect(x, y, width, card.Altura), Panel);
             Rect badge = new(x + 5f, y + (card.Altura - 23f) * .5f, glyphWidth, 23f);

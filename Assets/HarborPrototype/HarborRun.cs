@@ -1164,6 +1164,9 @@ namespace CostaLivre
         private Gamepad padDoGestoDeAtalho;
         private bool gestoDeMovimento, gestoDeCamera;
         private float ultimoComandoDigitalDeAtalho = -1f;
+        private float ultimaSelecaoDeControle = -1f;
+        private float ultimaAmostraDeMouse = -1f;
+        private int amostrasIntencionaisDeMouse;
 
         private void AtualizarGestoDeAtalho(Gamepad pad, bool camera, float magnitudeQuadrada)
         {
@@ -1207,6 +1210,8 @@ namespace CostaLivre
 
         private void SelecionarControleParaDicas(Gamepad pad)
         {
+            ultimaSelecaoDeControle = Time.unscaledTime;
+            amostrasIntencionaisDeMouse = 0;
             CostaUi.RegistrarEntrada(CostaUi.Origem.Controle);
             CostaUi.PadDosAtalhos = pad;
             gamepad = true;
@@ -1234,8 +1239,18 @@ namespace CostaLivre
                 ultimoComandoDigitalDeAtalho = Time.unscaledTime;
                 CostaUi.RegistrarEntrada(CostaUi.Origem.TecladoMouse);
             }
-            else if (mouse?.delta.ReadValue().sqrMagnitude >= 81f)
-                CostaUi.RegistrarEntrada(CostaUi.Origem.TecladoMouse);
+            else if (mouse?.delta.ReadValue().sqrMagnitude >= 81f && Time.unscaledTime - ultimaSelecaoDeControle >= .36f)
+            {
+                // Recentrar o cursor produz um salto isolado; só troca dicas com gesto contínuo.
+                float agora = Time.unscaledTime;
+                amostrasIntencionaisDeMouse = agora - ultimaAmostraDeMouse < .18f ? amostrasIntencionaisDeMouse + 1 : 1;
+                ultimaAmostraDeMouse = agora;
+                if (amostrasIntencionaisDeMouse >= 2)
+                {
+                    CostaUi.RegistrarEntrada(CostaUi.Origem.TecladoMouse);
+                    amostrasIntencionaisDeMouse = 0;
+                }
+            }
             else if ((inMenu || overlay != FieldOverlay.None) && CostaUi.MenuPad is { } pad)
             {
                 if (pad.buttonSouth.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame ||
@@ -3391,7 +3406,8 @@ namespace CostaLivre
                 !session.UsesChaosRounds && (!online || session.Local.playing))
             {
                 bool combat = heat > 0 || danger > 0 || aimingPose || !online && encounter.Combat;
-                float velocidade = EstouNaLancha ? Mathf.Abs(Lancha.velocidade) : car != null ? car.Speed : -1f;
+                bool dirige = car != null && (!online || session.Local.seatIndex == 0);
+                float velocidade = EstouNaLancha ? Mathf.Abs(Lancha.velocidade) : dirige ? car.Speed : -1f;
                 hud.UpdateMeters(velocidade, stamina / MaxStamina,
                     online ? session.Local.health : Mathf.RoundToInt(100f * encounter.Health / encounter.MaximumHealth), IsPolice ? session.Local.armor : -1,
                     menu.HudMode, combat, CostaTouch.Available, menu.Velocimetro);
@@ -4716,6 +4732,9 @@ namespace CostaLivre
 
         private void ShowWorldNotice(string text)
         {
+            if (string.IsNullOrEmpty(text) || Time.unscaledTime < interiorNoticeUntil &&
+                string.Equals(interiorNotice, text, System.StringComparison.Ordinal))
+                return;
             interiorNotice = text;
             interiorNoticeUntil = Time.unscaledTime + 4.2f;
         }

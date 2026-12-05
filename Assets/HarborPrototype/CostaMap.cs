@@ -948,11 +948,8 @@ namespace CostaLivre
             }
         }
 
-        private void DrawRoute(Vector3 from, Vector3 to, Projection projection, Color color,
-            Vector2 size)
+        private void RefreshRoute(Vector3 from, Vector3 to)
         {
-            if (Event.current.type != EventType.Repaint)
-                return;
             bool moved = (from - routeFrom).sqrMagnitude > 25f;
             bool destinationChanged = (to - routeTo).sqrMagnitude > 4f;
             if (routeCheckAt == 0 || destinationChanged || moved && Time.unscaledTime >= routeCheckAt)
@@ -967,6 +964,45 @@ namespace CostaLivre
                     path.status == NavMeshPathStatus.PathComplete)
                     routeCount = path.GetCornersNonAlloc(route);
             }
+        }
+
+        // Reutiliza a rota do minimapa. Sem rota válida, o HUD só informa a distância ao destino.
+        internal bool ProximaCurva(Vector3 from, Vector3 to, out int curva, out int metros)
+        {
+            curva = 0;
+            metros = 0;
+            if (Event.current.type == EventType.Repaint)
+                RefreshRoute(from, to);
+            else if (routeCheckAt == 0f || (to - routeTo).sqrMagnitude > 4f)
+                return false;
+            float distancia = 0f;
+            for (int i = 1; i + 1 < routeCount; i++)
+            {
+                Vector3 antes = route[i] - (i == 1 ? from : route[i - 1]);
+                Vector3 depois = route[i + 1] - route[i];
+                antes.y = depois.y = 0f;
+                distancia += antes.magnitude;
+                if (distancia > 110f)
+                    break;
+                if (distancia < 2.5f || antes.sqrMagnitude < 4f || depois.sqrMagnitude < 4f)
+                    continue;
+                float angulo = Vector3.SignedAngle(antes, depois, Vector3.up);
+                // Nas bifurcações suaves e nas voltas fechadas demais, não chute uma instrução.
+                if (Mathf.Abs(angulo) < 36f || Mathf.Abs(angulo) >= 145f)
+                    continue;
+                curva = angulo > 0f ? 1 : -1;
+                metros = Mathf.CeilToInt(distancia / 5f) * 5;
+                return true;
+            }
+            return false;
+        }
+
+        private void DrawRoute(Vector3 from, Vector3 to, Projection projection, Color color,
+            Vector2 size)
+        {
+            if (Event.current.type != EventType.Repaint)
+                return;
+            RefreshRoute(from, to);
             Rect clip = new(2f, 2f, Mathf.Max(1f, size.x - 4f), Mathf.Max(1f, size.y - 4f));
             int setas = 0;
             for (int i = 1; i < routeCount; i++)

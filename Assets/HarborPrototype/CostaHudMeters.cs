@@ -135,7 +135,7 @@ namespace CostaLivre
             bool full = mode == HarborHud.Mode.Full;
             bool contextual = mode == HarborHud.Mode.Contextual;
             SampleDamage(healthValue, armorValue, now);
-            speed.Show(driving && velocimetro != 2, damping);
+            speed.Show(driving && velocimetro != 2, driving ? damping : 1f);
             stamina.Show(!driving && (full || staminaRatio < .97f), damping);
             health.Show(healthValue >= 0 && (full || now < damageVisibleUntil || contextual && danger), damping);
             armor.Show(armorValue >= 0 && (full || now < armorVisibleUntil || contextual && danger), damping);

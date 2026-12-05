@@ -872,8 +872,20 @@ namespace CostaLivre
                 menuWeapons[i]?.gameObject.SetActive(previewSlot == i);
         }
 
+        private bool pauseViewStored;
+        private float pauseViewYaw, pauseViewPitch, pauseViewFov;
+
         private void ShowMenu(bool pause = false)
         {
+            if (!pause)
+                pauseViewStored = false;
+            else if (!inMenu && followCamera != null)
+            {
+                pauseViewStored = true;
+                pauseViewYaw = yaw;
+                pauseViewPitch = pitch;
+                pauseViewFov = followCamera.fieldOfView;
+            }
             deathScreen.Cancel();
             if (!pause)
                 sideJobs?.Cancel();
@@ -994,7 +1006,18 @@ namespace CostaLivre
             cityTitleVisible = false;
             menuStage.gameObject.SetActive(false);
             Time.timeScale = 1;
-            PositionCamera(false, true);
+            bool restoreView = !deployFromMenu && pauseViewStored;
+            if (restoreView)
+            {
+                yaw = pauseViewYaw;
+                pitch = pauseViewPitch;
+                // Update boom safety without resetting the displayed framing to default FOV.
+                PositionCamera(false);
+                followCamera.fieldOfView = pauseViewFov;
+            }
+            else
+                PositionCamera(false, true);
+            pauseViewStored = false;
             ApplyWorldHour();
             SetCursor(true);
             System.Action apresentar = apresentarCampanha ? MostrarAberturaDaCosta : null;
@@ -1015,10 +1038,13 @@ namespace CostaLivre
                 PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaCinematic." + id), 0) != 0)
                 return false;
             CostaCinematic asset = Resources.Load<CostaCinematic>("Harbor/Cinematics/" + id);
+            float gameplayYaw = yaw, gameplayPitch = pitch;
             if (!cinematics.Play(asset, playerBody, player, () =>
             {
                 PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaCinematic." + id), 1);
                 PlayerPrefs.Save();
+                yaw = gameplayYaw;
+                pitch = gameplayPitch;
                 SetCursor(true);
                 if (cartaoInicial)
                     ApplyWorldHour();

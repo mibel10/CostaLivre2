@@ -206,7 +206,7 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                 float distanceToSurface = length(ray);
                 float3 direction = ray / max(distanceToSurface, 0.001);
                 int steps = (int)_CostaMist.w;
-                float rayLength = min(distanceToSurface, 190.0);
+                float rayLength = min(distanceToSurface, 250.0);
                 float segment = rayLength / max(steps, 1);
                 Light sunlight = GetMainLight();
                 float cosine = dot(direction, sunlight.direction);
@@ -239,7 +239,10 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                 float depth = LinearEyeDepth(rawDepth, _ZBufferParams);
                 if (_CostaMeterParams.x > 0.5 && depth < min(100, _ProjectionParams.z * 0.99))
                     airlight += transmittance * DiffuseBounce(uv, positionWS, depth);
-                return float4(airlight, transmittance);
+                // Bound extinction to avoid swallowing the skyline even in rain.
+                float visible = max(0.57, transmittance);
+                airlight *= (1 - visible) / max(0.001, 1 - transmittance);
+                return float4(airlight, visible);
             }
             ENDHLSL
         }

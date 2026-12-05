@@ -28,6 +28,9 @@ namespace CostaLivre
         private readonly Color originalFog = RenderSettings.fogColor;
         private readonly bool originalFogEnabled = RenderSettings.fog;
         private readonly float originalFogDensity = RenderSettings.fogDensity;
+        private readonly FogMode originalFogMode = RenderSettings.fogMode;
+        private readonly float originalFogStart = RenderSettings.fogStartDistance;
+        private readonly float originalFogEnd = RenderSettings.fogEndDistance;
         private readonly float originalReflections = RenderSettings.reflectionIntensity;
         private readonly Color originalSky = RenderSettings.ambientSkyColor;
         private readonly Color originalHorizon = RenderSettings.ambientEquatorColor;
@@ -116,7 +119,7 @@ namespace CostaLivre
         private static float ColorDelta(Color a, Color b) =>
             Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Max(Mathf.Abs(a.g - b.g), Mathf.Abs(a.b - b.b)));
 
-        internal void Apply(float? hour, HarborWeather.Conditions weather, bool volumetric)
+        internal void Apply(float? hour, HarborWeather.Conditions weather, bool volumetric, float viewDistance)
         {
             if (!hour.HasValue)
             {
@@ -171,7 +174,11 @@ namespace CostaLivre
                 Color.Lerp(haze, new Color(0.92f, 0.56f, 0.42f), sunset * (1 - weather.Clouds) * 0.82f), skyLight);
             haze *= Color.Lerp(Color.white, regionSky, .55f);
             RenderSettings.fogColor = haze;
-            RenderSettings.fogDensity = 0.0021f + weather.Mist * 0.0048f + weather.Rain * 0.0028f;
+            // The fast forward fog leaves the geometry readable even at the camera's far edge.
+            float humidity = Mathf.Clamp01(weather.Mist * .83f + weather.Rain * .46f);
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogStartDistance = viewDistance * Mathf.Lerp(.36f, .21f, humidity);
+            RenderSettings.fogEndDistance = viewDistance * Mathf.Lerp(2.35f, 1.78f, humidity);
             // An elevated skyline holds colour a little longer after the shore has gone into shade.
             float ocaso = SmoothRange(16.65f, 17.72f, time) * (1f - SmoothRange(18.30f, 18.90f, time));
             float alturaDoCorte = Mathf.Lerp(3f, 25f, SmoothRange(17.32f, 18.48f, time));
@@ -181,8 +188,8 @@ namespace CostaLivre
             if (RenderSettings.fog == volumetric)
                 RenderSettings.fog = !volumetric;
             Shader.SetGlobalColor(MistColor, haze);
-            Shader.SetGlobalVector(Mist, new Vector4(volumetric ? 1 : 0, 0.0014f + 0.013f * weather.Mist +
-                0.0045f * weather.Rain, 0.045f, 8f));
+            Shader.SetGlobalVector(Mist, new Vector4(volumetric ? 1 : 0, Mathf.Lerp(.00075f, .0045f, humidity),
+                .034f, 6f));
             RenderSettings.reflectionIntensity = originalReflections * Mathf.Lerp(0.75f, 1.05f, skyLight);
 
             if (skybox != null)
@@ -238,6 +245,9 @@ namespace CostaLivre
             RenderSettings.fog = originalFogEnabled;
             RenderSettings.fogColor = originalFog;
             RenderSettings.fogDensity = originalFogDensity;
+            RenderSettings.fogMode = originalFogMode;
+            RenderSettings.fogStartDistance = originalFogStart;
+            RenderSettings.fogEndDistance = originalFogEnd;
             RenderSettings.reflectionIntensity = originalReflections;
             RenderSettings.ambientSkyColor = originalSky;
             RenderSettings.ambientEquatorColor = originalHorizon;

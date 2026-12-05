@@ -235,6 +235,7 @@ namespace CostaLivre
             if (ScaleLocked)
                 lockedRenderPercent = Mathf.Max(percent, MinActualPercent);
             ApplyUpscaling();
+            UpdateDaylight(worldHour);
             QueueSave();
         }
 
@@ -244,7 +245,7 @@ namespace CostaLivre
             if (distance == Distance)
                 return;
             Distance = distance;
-            camera.farClipPlane = distance;
+            ApplyDynamic();
             QueueSave();
         }
 
@@ -358,6 +359,7 @@ namespace CostaLivre
                 QualitySettings.lodBias = presetLodBias * lodScale;
             }
             ApplyShadows();
+            UpdateDaylight(worldHour);
         }
 
         internal static int AdaptiveScale(int configured, int gpuTier, int minimum, bool mobile, bool extreme)
@@ -393,8 +395,15 @@ namespace CostaLivre
                 return;
             worldHour = hour;
             weather = conditions;
-            daylight.Apply(hour, weather, HarborAtmosphereFeature.Enabled && cameraData.renderPostProcessing);
+            UpdateDaylight(hour);
             ApplyWeatherVolume(hour);
+        }
+
+        private void UpdateDaylight(float? hour)
+        {
+            HarborAtmosphereFeature.Enabled = featureMode == VolumeFeatureMode.Desktop && !Extreme &&
+                Distance >= Distances[2] && ResolutionPercent >= 65 && cameraData.renderPostProcessing;
+            daylight.Apply(hour, weather, HarborAtmosphereFeature.Enabled, camera.farClipPlane);
         }
 
         private void ApplyWeatherVolume(float? hour)
@@ -607,8 +616,6 @@ namespace CostaLivre
             ApplyDynamic();
             if (volume != null)
                 volume.sharedProfile = originalVolume;
-            HarborAtmosphereFeature.Enabled = featureMode == VolumeFeatureMode.Desktop && !Extreme;
-            daylight.Apply(worldHour, weather, HarborAtmosphereFeature.Enabled && cameraData.renderPostProcessing);
             ApplyWeatherVolume(worldHour);
             cameraData.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
             cameraData.antialiasingQuality = AntialiasingQuality.Low;

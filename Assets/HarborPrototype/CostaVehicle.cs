@@ -24,7 +24,9 @@ namespace CostaLivre
         private readonly struct Handling
         {
             internal readonly float SteeringResponse, FastSteer, Cornering, Recovery, Coast, Brakes;
-            internal Handling(float response, float fastSteer, float cornering, float recovery, float coast, float brakes)
+            internal readonly float Launch, Midrange, HighGear, Spring, Damping, BodyRoll, WheelAngle;
+            internal Handling(float response, float fastSteer, float cornering, float recovery, float coast, float brakes,
+                float launch, float midrange, float highGear, float spring, float damping, float bodyRoll, float wheelAngle)
             {
                 SteeringResponse = response;
                 FastSteer = fastSteer;
@@ -32,21 +34,36 @@ namespace CostaLivre
                 Recovery = recovery;
                 Coast = coast;
                 Brakes = brakes;
+                Launch = launch;
+                Midrange = midrange;
+                HighGear = highGear;
+                Spring = spring;
+                Damping = damping;
+                BodyRoll = bodyRoll;
+                WheelAngle = wheelAngle;
+            }
+
+            internal float PowerAt(float speedFraction)
+            {
+                float speed = Mathf.Clamp01(speedFraction);
+                return speed < .46f
+                    ? Mathf.Lerp(Launch, Midrange, speed * (1f / .46f))
+                    : Mathf.Lerp(Midrange, HighGear, (speed - .46f) * (1f / .54f));
             }
         }
 
         private static Handling CategoryHandling(Style vehicleStyle) => vehicleStyle switch
         {
-            Style.Voluta => new(25f, 86f, 1.14f, 1.20f, 4.3f, 1.16f),
-            Style.Vertice => new(17f, 72f, 1.24f, .88f, 4.9f, 1.27f),
-            Style.Compact => new(23f, 78f, 1.00f, 1.15f, 4.7f, 1.02f),
-            Style.Kombi => new(11f, 65f, .81f, .76f, 3.6f, .81f),
-            Style.Executive => new(14f, 80f, .94f, .87f, 3.8f, .94f),
-            Style.Super => new(17f, 78f, 1.07f, .91f, 4.0f, 1.11f),
-            Style.Track => new(22f, 81f, 1.18f, 1.16f, 4.8f, 1.19f),
-            Style.StreetBike => new(23f, 73f, 1.04f, .97f, 3.8f, .96f),
-            Style.Cruiser => new(15f, 68f, .90f, .84f, 3.5f, .89f),
-            _ => new(18f, 88f, 1f, 1f, 4.4f, 1f),
+            Style.Voluta => new(25f, 86f, 1.14f, 1.20f, 4.3f, 1.16f, .91f, 1.18f, .90f, 1.17f, 1.10f, .79f, 29f),
+            Style.Vertice => new(17f, 72f, 1.24f, .88f, 4.9f, 1.27f, 1.14f, 1.07f, .96f, 1.34f, 1.20f, .62f, 25f),
+            Style.Compact => new(23f, 78f, 1f, 1.15f, 4.7f, 1.02f, 1.14f, 1f, .77f, .96f, 1.01f, 1.10f, 33f),
+            Style.Kombi => new(11f, 65f, .81f, .76f, 3.6f, .81f, .88f, 1.04f, .76f, .80f, .96f, 1.36f, 30f),
+            Style.Executive => new(14f, 80f, .94f, .87f, 3.8f, .94f, .97f, 1.07f, .97f, .82f, 1.18f, .93f, 27f),
+            Style.Super => new(17f, 78f, 1.07f, .91f, 4f, 1.11f, .98f, 1.12f, .88f, 1.13f, 1.10f, .76f, 28f),
+            Style.Track => new(22f, 81f, 1.18f, 1.16f, 4.8f, 1.19f, 1.10f, 1.10f, .94f, 1.29f, 1.18f, .69f, 26f),
+            Style.StreetBike => new(23f, 73f, 1.04f, .97f, 3.8f, .96f, 1.10f, 1.10f, .92f, 1.08f, 1.06f, 1f, 30f),
+            Style.Cruiser => new(15f, 68f, .90f, .84f, 3.5f, .89f, 1.17f, .96f, .74f, .89f, .97f, 1f, 27f),
+            _ => new(18f, 88f, 1f, 1f, 4.4f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 28f),
         };
         private readonly Vector3 collisionSize;
         internal readonly Vector3 Home;
@@ -870,14 +887,16 @@ namespace CostaLivre
             bool changingDirection = target * speed < 0 && Speed > .045f;
             if (changingDirection)
                 target = 0;
-            float accelBase = boosting ? Acceleration * NitroAccelerationMultiplier : Acceleration;
+            // A mesma curva determinística alimenta a condução local e a validação do anfitrião.
+            float power = input.y > 0f ? handling.PowerAt(Speed / Mathf.Max(top, 1f)) : 1f;
+            float accelBase = Acceleration * power * (boosting ? NitroAccelerationMultiplier : 1f);
             float acceleration = handbrakeDrift ? 3.2f * effectiveGrip : braking || changingDirection ? BrakePower * effectiveGrip
                 : Mathf.Abs(input.y) > 0.03f ? accelBase * Mathf.Lerp(.64f, 1f, effectiveGrip) : handling.Coast;
             speed = Mathf.MoveTowards(speed, target, acceleration * dt);
             float y = Root.eulerAngles.y;
             float steeringResponse = handling.SteeringResponse * (request * steeringInput < 0f ? 1.45f : 1f);
             steeringInput = Mathf.Lerp(steeringInput, request, 1f - Mathf.Exp(-dt * steeringResponse));
-            wheelVisualAngle = steeringInput * 28f;
+            wheelVisualAngle = steeringInput * handling.WheelAngle;
             PoseSteering();
             float rollingTurn = Mathf.Lerp(.68f, 1f, Mathf.InverseLerp(.03f, 0.9f, Speed));
             float steer = steeringInput * Mathf.Sign(speed) * rollingTurn
@@ -1011,6 +1030,8 @@ namespace CostaLivre
             float front = 0, rear = 0, left = 0, right = 0, mean = 0;
             int slices = Mathf.Clamp(Mathf.CeilToInt(dt / .016f), 1, 6);
             float step = Mathf.Min(dt, .096f) / slices;
+            float springRate = 115f * handling.Spring * CostaBuildTuning.Spring(appliedBuild);
+            float damping = 15f * handling.Damping;
             for (int i = 0; i < wheels.Length; i++)
             {
                 Vector3 rest = wheelRest[i];
@@ -1019,7 +1040,7 @@ namespace CostaLivre
                 float target = groundHeights[i] + load;
                 for (int j = 0; j < slices; j++)
                 {
-                    springSpeed[i] += ((target - springTravel[i]) * (115f * CostaBuildTuning.Spring(appliedBuild)) - springSpeed[i] * 15f) * step;
+                    springSpeed[i] += ((target - springTravel[i]) * springRate - springSpeed[i] * damping) * step;
                     springTravel[i] += springSpeed[i] * step;
                 }
                 wheels[i].localPosition = rest + Vector3.up * springTravel[i] * .72f;
@@ -1030,7 +1051,7 @@ namespace CostaLivre
             float alpha = 1 - Mathf.Exp(-dt * 9f);
             chassisPitch = Mathf.Lerp(chassisPitch, Mathf.Clamp((rear - front) * 11 + acceleration * -.16f, -8, 8), alpha);
             float roll = IsBike ? bikeLean ?? Mathf.Clamp(-lateral * 1.85f, -24, 24)
-                : Mathf.Clamp((left - right) * 13 + lateral * .25f, -8, 8);
+                : Mathf.Clamp(((left - right) * 13 + lateral * .25f) * handling.BodyRoll, -8, 8);
             chassisRoll = Mathf.Lerp(chassisRoll, roll, alpha);
             shell.localPosition = Vector3.up * (mean / wheels.Length * .25f);
             shell.localRotation = Quaternion.Euler(chassisPitch, 0, chassisRoll);

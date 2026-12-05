@@ -524,6 +524,11 @@ namespace CostaLivre
                 snapshot.gravadoEmUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 conta.retomadaLivre = snapshot;
                 try { bytes = Serializar(); }
+                catch (Exception erro) when (erro is ArgumentException or InvalidOperationException or NotSupportedException)
+                {
+                    PublicarResultadoDoProgresso(false);
+                    return false;
+                }
                 finally { conta.retomadaLivre = anterior; }
                 GravandoProgresso = true;
                 bankWrite = Task.Run(() => arquivo.Gravar(bytes));
@@ -800,7 +805,13 @@ namespace CostaLivre
 
         private bool Write(bool mostrarProgresso = false)
         {
-            byte[] bytes = Serializar();
+            byte[] bytes;
+            try { bytes = Serializar(); }
+            catch (Exception erro) when (erro is ArgumentException or InvalidOperationException or NotSupportedException)
+            {
+                if (mostrarProgresso && !staging) PublicarResultadoDoProgresso(false);
+                return false;
+            }
             if (staging)
             {
                 stagedBytes = bytes;

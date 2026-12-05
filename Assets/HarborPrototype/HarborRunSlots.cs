@@ -18,7 +18,7 @@ namespace CostaLivre
 
         private void DesenharEstadoDaGravacao()
         {
-            if (Event.current.type != EventType.Repaint || jobs == null || session?.Online == true)
+            if (Event.current.type != EventType.Repaint || jobs == null || session?.Online == true || trocandoSlot)
                 return;
             CostaLedger ledger = jobs.Ledger;
             if (ledger.RevisaoDoAviso != revisaoDoAvisoDeGravacao)
@@ -26,12 +26,14 @@ namespace CostaLivre
                 revisaoDoAvisoDeGravacao = ledger.RevisaoDoAviso;
                 mostrarGravacaoAte = Time.unscaledTime + (ledger.UltimoProgressoGravado ? 2.4f : 6f);
             }
-            if (!ledger.GravandoProgresso && Time.unscaledTime >= mostrarGravacaoAte)
+            float restante = mostrarGravacaoAte - Time.unscaledTime;
+            if (!ledger.GravandoProgresso && restante <= 0f)
                 return;
             string aviso = ledger.GravandoProgresso ? L("Saving progress…", "Salvando progresso…")
                 : ledger.UltimoProgressoGravado ? L("Progress saved", "Progresso salvo")
                 : L("Save failed. Try again from a safe spot.", "Falha ao salvar. Tente novamente em um local seguro.");
-            DesenharCartaoDeEstado(aviso, 1f, rodape: true);
+            float opacidade = ledger.GravandoProgresso ? 1f : Mathf.Clamp01(restante / .25f);
+            DesenharCartaoDeEstado(aviso, opacidade, rodape: true);
         }
         private bool PodeVerPreviaDeCarregamento => menu.DeployPage && (session == null || IsSinglePlayer);
 

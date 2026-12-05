@@ -14,6 +14,8 @@ namespace CostaLivre
         private Texture2D fade, previa;
         private GUIStyle title, label, button;
         private float started;
+        private string localDaFoto;
+        private string destino;
 
         internal void Begin(int slot = -1, CostaCheckpoint ponto = null)
         {
@@ -21,6 +23,10 @@ namespace CostaLivre
             if (previa != null)
                 UnityEngine.Object.Destroy(previa);
             previa = slot >= 0 ? CostaSlots.LerPrevia(slot, ponto) : null;
+            destino = ponto != null ? CostaCity.RegionName(ponto.position) : "";
+            localDaFoto = previa != null ? destino : "Santa Luz";
+            // Foto original do jogo. Prévia vinculada à identidade exata do checkpoint,
+            // em vez de mostrar uma imagem genérica rotulada como outra região.
             if (previa == null)
                 imageRequest ??= Resources.LoadAsync<Texture2D>("Harbor/SantaLuzLoading");
         }
@@ -35,10 +41,10 @@ namespace CostaLivre
             Texture2D artwork = previa ?? (imageRequest is { isDone: true } ? imageRequest.asset as Texture2D : null);
             if (artwork != null)
             {
-                float travel = Mathf.SmoothStep(0, 1, (Time.unscaledTime - started) / 18);
+                float travel = Mathf.SmoothStep(0, 1, (Time.unscaledTime - started) / 24f);
                 float overscan = .035f * travel * Screen.width;
                 Color previous = GUI.color;
-                GUI.color = new Color(1,1,1,Mathf.Clamp01((Time.unscaledTime - started) * 2));
+                GUI.color = new Color(1, 1, 1, Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - started) / .55f));
                 GUI.DrawTexture(new Rect(-overscan, -overscan*.5f, screen.width + overscan*2, screen.height + overscan), artwork,
                     ScaleMode.ScaleAndCrop);
                 GUI.color = previous;
@@ -59,7 +65,10 @@ namespace CostaLivre
             float panelWidth = Mathf.Min(550, width - margin * 2);
             float top = height - 163;
             Paint(new Rect(margin, top, 39, 3), Amber);
-            string nome = previa == null ? "Santa Luz" : L("Save preview", "Prévia da partida");
+            string nome = artwork == null ? L("Brazilian coast", "Litoral brasileiro")
+                : L("POSTCARD  /  ", "CARTÃO-POSTAL  /  ") + localDaFoto;
+            if (!string.IsNullOrEmpty(destino) && !string.Equals(localDaFoto, destino, StringComparison.OrdinalIgnoreCase))
+                phase = destino + "  ·  " + phase;
             GUI.Label(new Rect(margin, top + 2, panelWidth, 25), nome, label);
             GUI.Label(new Rect(margin - 1, top + 24, panelWidth + 5, 54), "Costa Livre 2", title);
             GUI.Label(new Rect(margin, top + 78, panelWidth, 41),

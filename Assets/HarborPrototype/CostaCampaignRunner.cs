@@ -692,7 +692,7 @@ namespace CostaLivre
                 if (guard.Health <= 0 || guard.Character == null)
                     continue;
                 guard.FlashTime -= delta;
-                guard.Flash.SetActive(guard.FlashTime > 0f);
+                guard.Flash.SetActive(!CostaTvSettings.ReduzirClaroes && guard.FlashTime > 0f);
                 Transform enemy = guard.Character?.Root;
                 if (enemy == null)
                     continue;

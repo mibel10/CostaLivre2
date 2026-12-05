@@ -413,7 +413,7 @@ namespace CostaLivre
             if (!model.Reload.Apply(model.ReloadProgress, model.Body, model.Mount, effects, poseDeRecarga, poseDeRecarga))
                 model.Mount.SetPositionAndRotation(model.Body.WeaponHand,
                     model.Body.Root.rotation * Quaternion.Euler(knife ? 20f : model.AimPitch, 0, 0));
-            model.Flash.gameObject.SetActive(Time.time < model.FlashUntil);
+            model.Flash.gameObject.SetActive(!CostaTvSettings.ReduzirClaroes && Time.time < model.FlashUntil);
         }
 
         private void PushSnapshot(Rendered model, CostaSession.Avatar avatar, float now, bool continuous)

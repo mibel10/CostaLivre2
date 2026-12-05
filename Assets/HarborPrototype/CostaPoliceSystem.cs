@@ -497,7 +497,7 @@ namespace CostaLivre
             agente.FireCooldown = agora + Mathf.Lerp(1.18f, .73f, (nivel - 2f) / 3f);
             if (--agente.Ammo == 0)
                 agente.ReloadUntil = agora + 1.85f;
-            agente.Flash.SetActive(true);
+            agente.Flash.SetActive(!CostaTvSettings.ReduzirClaroes);
             agente.FlashUntil = agora + .055f;
             effects.PlayShot(shotClip, origem, .36f);
             if (!protegido && agora >= proximoImpacto && Random.value < (veiculo != null ? .12f : .26f))

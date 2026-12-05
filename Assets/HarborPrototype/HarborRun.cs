@@ -1275,6 +1275,7 @@ namespace CostaLivre
         private void OnDestroy()
         {
             if (CostaLauncherSocial.IsCompanion || CostaLauncherSocial.ProfileUnavailable) return;
+            haptics.Release();
             deathScreen.Release();
             LiberarNotasDaBanda();
             LiberarMoradoresDaOrla();

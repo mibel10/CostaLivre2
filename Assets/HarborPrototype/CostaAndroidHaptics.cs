@@ -79,6 +79,15 @@ namespace CostaLivre
 #endif
         }
 
+        internal void Release()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            Stop();
+            Disable();
+            initialized = true;
+#endif
+        }
+
         internal void Stop()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR

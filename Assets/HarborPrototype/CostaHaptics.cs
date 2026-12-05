@@ -183,6 +183,12 @@ namespace CostaLivre
 
         internal void Stop(Cue cue) => pulses[(int)cue] = default;
 
+        internal void Release()
+        {
+            Stop();
+            android.Release();
+        }
+
         internal void Stop()
         {
             if (device == null && !mobile)

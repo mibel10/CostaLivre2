@@ -47,6 +47,10 @@ namespace CostaLivre
         private int lastWantedLevel;
         private float wantedFlashAt;
         private GUIStyle missionButton;
+        private CostaTouchIcons promptTouchIcons;
+        private (string raw, CostaUi.Origem origin) parsedPrompt;
+        private string promptAction, promptButton;
+        private bool promptTouch;
         private (int meters, int level, int offscreen) markerState = (-1, 0, 0);
         private string markerText;
         private float sampleOcclusionAfter, markerOpacity = 1f;
@@ -60,7 +64,11 @@ namespace CostaLivre
         }
 
         internal void HideMeters() => meters.Hide();
-        internal void Release() => meters.Release();
+        internal void Release()
+        {
+            meters.Release();
+            promptTouchIcons?.Release();
+        }
 
         internal void UpdateMeters(float speed, float stamina, int health, int armor, Mode mode,
             bool danger, bool touch, int velocimetro)
@@ -271,7 +279,8 @@ namespace CostaLivre
                 }
                 yAcao = Mathf.Max(yAcao, fimObjetivo + 6f);
                 if (prompt.Length > 0)
-                    AndroidChip(layout, yAcao, 40, prompt, Paper);
+                    DrawInputPrompt(layout.CentroAndroid, yAcao, layout.LarguraCentral, prompt,
+                        safe.Scale, height - 20f);
             }
             else
             {
@@ -281,20 +290,10 @@ namespace CostaLivre
                     float yAviso = Mathf.Max(touch ? 171f : wantedLevel > 0 ? 91f : 61f, fimObjetivo + 7f);
                     MostrarTexto((width - caixa.Largura) / 2f, yAviso, caixa, notice, HarborBlockout.Mint);
                 }
-                if (layout.Xbox && prompt.Length > 0 && prompt[0] == '[' && prompt.IndexOf(']') is > 1 and < 18)
-                {
-                    int fim = prompt.IndexOf(']');
-                    string botao = prompt.Substring(1, fim - 1);
-                    string acao = prompt.Substring(fim + 1).TrimStart();
-                    float largura = Mathf.Min(width * .61f, Mathf.Max(260, TextWidth(acao, width * .61f) + 56));
-                    float x = (width - largura) * .5f;
-                    float y = height - 108;
-                    DrawChip(x + 48, y, largura - 48, acao, Paper);
-                    CostaPadBindings.DesenharIcone(new Rect(x, y, CostaPadBindings.LarguraIcone(botao), 24f), botao, centered);
-                }
-                else if (prompt.Length > 0)
-                    CenterChip(width, layout.Xbox ? height - 105 : touch ? height * .60f : height - 38,
-                        prompt, Paper, layout.Xbox ? width * .47f : width - 36);
+                if (prompt.Length > 0)
+                    DrawInputPrompt(width * .5f, layout.Xbox ? height - 107f : touch ? height * .60f : height - 38f,
+                        layout.Xbox ? width * .52f : width - 36f, prompt, safe.Scale,
+                        height - (layout.Xbox ? 35f : 8f));
                 if (layout.Xbox && atalhosTv.mapa != null)
                 {
                     float x = (width - 408f) * .5f;
@@ -433,6 +432,61 @@ namespace CostaLivre
         {
             var card = MedirTexto(text, layout.LarguraCentral, height, layout.Safe.Scale);
             MostrarTexto(layout.CentroAndroid - card.Largura * .5f, y, card, text, color);
+        }
+
+        private void DrawInputPrompt(float middle, float y, float maxWidth, string prompt, float scale, float bottom)
+        {
+            var state = (prompt, CostaUi.Entrada);
+            if (state != parsedPrompt)
+            {
+                parsedPrompt = state;
+                promptAction = prompt;
+                promptButton = null;
+                promptTouch = false;
+                if (state.Item2 == CostaUi.Origem.Controle && prompt[0] == '[' &&
+                    prompt.IndexOf(']') is > 1 and < 25)
+                {
+                    int end = prompt.IndexOf(']');
+                    string action = prompt.Substring(end + 1).TrimStart();
+                    if (action.Length > 0)
+                    {
+                        promptButton = prompt.Substring(1, end - 1);
+                        promptAction = action;
+                    }
+                }
+                else if (state.Item2 == CostaUi.Origem.Toque)
+                {
+                    // Same action glyph used by CostaTouch.Use. Avoid drawing a
+                    // keyboard badge above a touch-only interaction.
+                    string action = L("Use", "Usar");
+                    if (prompt.StartsWith(action + " ", System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        promptTouch = true;
+                        promptAction = prompt.Substring(action.Length).TrimStart();
+                    }
+                }
+            }
+            float glyphWidth = promptTouch ? 26f : promptButton != null ?
+                Mathf.Min(52f, CostaPadBindings.LarguraIcone(promptButton)) : 0f;
+            float gap = glyphWidth > 0f ? glyphWidth + 11f : 0f;
+            var card = MedirTexto(promptAction, maxWidth - gap, 26f, scale);
+            float width = card.Largura + gap;
+            float x = middle - width * .5f;
+            y = Mathf.Min(y, Mathf.Max(0f, bottom - card.Altura));
+            Box(new Rect(x, y, width, card.Altura), Panel);
+            Rect badge = new(x + 5f, y + (card.Altura - 23f) * .5f, glyphWidth, 23f);
+            if (promptTouch && Event.current.type == EventType.Repaint)
+            {
+                promptTouchIcons ??= new CostaTouchIcons();
+                Color old = GUI.color;
+                GUI.color = old * HarborBlockout.Amber;
+                GUI.DrawTexture(badge, promptTouchIcons.Rim);
+                GUI.DrawTexture(badge, promptTouchIcons.Icon((int)CostaTouch.Control.Use));
+                GUI.color = old;
+            }
+            else if (promptButton != null)
+                CostaPadBindings.DesenharIcone(badge, promptButton, centered);
+            Label(card.Interior(x + gap, y), promptAction, card.Quebrar ? textoComQuebra : centered, Paper);
         }
 
         private void DrawLoadout(float width, float height, HarborArsenal arsenal, bool touch, bool gamepad,

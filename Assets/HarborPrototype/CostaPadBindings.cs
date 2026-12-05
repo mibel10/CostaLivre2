@@ -62,8 +62,7 @@ namespace CostaLivre
         internal string Badge(int i)
         {
             string button = Name(i);
-            return CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ||
-                button is "A" or "B" or "X" or "Y" or "LB" or "RB" ? "[" + button + "]" : button;
+            return "[" + button + "]";
         }
 
         private string Describe(int i)

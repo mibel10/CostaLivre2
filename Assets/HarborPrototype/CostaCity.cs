@@ -820,8 +820,12 @@ namespace CostaLivre
                 Windows(center, width, depth, height);
         }
 
-        private static int BlockHash(Vector3 center) =>
-            Mathf.Abs(Mathf.RoundToInt(center.x) * 73856093 ^ Mathf.RoundToInt(center.z) * 19349663);
+        private static int BlockHash(Vector3 center)
+        {
+            // Avoid Abs(Int32.MinValue). Multiplication intentionally wraps for a stable coordinate hash.
+            return unchecked(Mathf.RoundToInt(center.x) * 73856093 ^
+                Mathf.RoundToInt(center.z) * 19349663) & int.MaxValue;
+        }
 
         private void BuildLinkedBlocks(Vector3 first, float spacing, float width, float firstDepth, float secondDepth,
             float lower, float upper, int district, int accessSide)
@@ -878,7 +882,14 @@ namespace CostaLivre
                 2 => VicePalette,
                 _ => SantaLuzPalette
             };
+            int surfaceVariant = (hash >> 8) & 3;
             Color facadeColor = palette[hash % palette.Length];
+            if (surfaceVariant == 1)
+                facadeColor = Color.Lerp(facadeColor, new Color(.57f, .52f, .45f), .15f);
+            else if (surfaceVariant == 2)
+                facadeColor = Color.Lerp(facadeColor, new Color(.78f, .84f, .82f), .17f);
+            else if (surfaceVariant == 3)
+                facadeColor = Color.Lerp(facadeColor, new Color(.69f, .63f, .55f), .22f);
             Color trimColor = district == 2
                 ? (hash % 2 == 0 ? NeonPink : NeonCyan)
                 : district == 1
@@ -886,7 +897,8 @@ namespace CostaLivre
                     : AwningPalette[(hash / 3) % AwningPalette.Length];
 
             art.Box("Commercial block", center + Vector3.up * (height / 2), new Vector3(width, height, depth),
-                facadeColor, true, "Concrete", new Vector2(width / 2.8f, height / 2.1f));
+                facadeColor, true, "Concrete", new Vector2(width / (2.65f + surfaceVariant * .21f),
+                    height / (1.94f + surfaceVariant * .13f)));
 
             float frontZ = center.z - depth * 0.5f;
             // Damp streaks sit beneath the corner runoff, not across shop windows or the doorway.

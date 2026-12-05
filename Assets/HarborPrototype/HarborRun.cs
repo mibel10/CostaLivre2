@@ -489,38 +489,52 @@ namespace CostaLivre
         private IEnumerable<float> BuildWorld()
         {
             loadingPhase = L("Building the port and the coast", "Montando o porto e a orla");
+            var slice = new CostaWorldBuildSlice(Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox);
             harbor.Build();
+            if (slice.Exhausted) { yield return .08f; slice.BeginFrame(); }
             MontarOrlaNoturna();
+            if (slice.Exhausted) { yield return .11f; slice.BeginFrame(); }
             CostaDealership.BuildShowroomKiosk(harbor);
             loadingPhase = L("Building Santa Luz and the coastal highway", "Montando Santa Luz e a rodovia costeira");
             yield return 0.14f;
 
             city = new CostaCity(harbor, transform);
             foreach (float part in city.Build())
-                yield return Mathf.Lerp(0.14f, 0.69f, part);
+                yield return Mathf.Lerp(0.14f, 0.61f, part);
+            slice.BeginFrame();
+            loadingPhase = L("Dressing the coast and storefronts", "Preparando a orla e as fachadas");
             modeloDaLancha = CostaArquipelago.Construir(harbor, transform, aderecosVivos);
             caixaDoNaufragio = CostaNaufragio.Montar(harbor);
+            if (slice.Exhausted) { yield return .63f; slice.BeginFrame(); }
             clubeSolo.nome = Mathf.Clamp(PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaNomeDoClube"), 0), 0, 3);
             clubeSolo.cor = Mathf.Clamp(PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaCorDoClube"), 0), 0, 3);
             clubeSolo.agenda = Mathf.Clamp(PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaAgendaDoClube"), 0), 0, 2);
             sedeDaOrla = new CostaSede(harbor, transform);
+            if (slice.Exhausted) { yield return .64f; slice.BeginFrame(); }
             MontarComercio();
             testemunhasDaOrla = CostaInvestigacao.Montar(harbor, transform);
+            if (slice.Exhausted) { yield return .65f; slice.BeginFrame(); }
             MontarPalcos();
+            if (slice.Exhausted) { yield return .66f; slice.BeginFrame(); }
             MontarCenaDosConvidados();
             MontarBoteco();
+            if (slice.Exhausted) { yield return .67f; slice.BeginFrame(); }
             naufragioSolo = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaNaufragioConcluido"), 0) == 1
                 ? CostaNaufragio.Etapa.Concluida : CostaNaufragio.Etapa.Pedido;
             MostrarLancha(direto: true);
             BuildFashionStands();
+            if (slice.Exhausted) { yield return .675f; slice.BeginFrame(); }
             CostaParkourCourses.Build(harbor, transform);
+            if (slice.Exhausted) { yield return .68f; slice.BeginFrame(); }
             CostaEntregaOrla.MontarRota(harbor, transform);
 
             loadingPhase = L("Preparing vehicles and contracts", "Preparando veículos e missões");
             yield return 0.69f;
             traffic = new CostaTraffic(harbor, transform);
             yield return .71f;
+            slice.BeginFrame();
             venues = new CostaVenueLife(harbor, transform);
+            if (slice.Exhausted) { yield return .715f; slice.BeginFrame(); }
             minigames = new CostaMinigames();
             worldInteractive = new CostaWorldInteractive(harbor, transform);
             worldInteractive.BuildEstablishments(
@@ -599,7 +613,9 @@ namespace CostaLivre
                     worldInteractive.AddReputation(player.transform.position, 35);
                     ShowWorldNotice(L("Vehicle tuned & repaired! (+Rep)", "Veículo ajustado e reparado! (+Rep)"));
                 });
+            if (slice.Exhausted) { yield return .72f; slice.BeginFrame(); }
             livingWorld = new CostaLivingWorld(harbor, transform);
+            if (slice.Exhausted) { yield return .728f; slice.BeginFrame(); }
             sideJobs = new CostaSideJobs(harbor, transform);
             livingWorld.BindCallbacks(
                 drop =>
@@ -614,11 +630,13 @@ namespace CostaLivre
                 () => StartPursuit(0.20f, combat: true));
             jobs.AttachDoors(city.HouseDoors);
             city.UpdateHouseDoors(jobs, false, snap: true);
+            if (slice.Exhausted) { yield return .733f; slice.BeginFrame(); }
             robberies = new CostaRobberies(harbor);
             hostages = new CostaHostageSystem(harbor, transform);
             stealthHeist = new CostaStealthHeist(harbor, transform);
             cityMap = new CostaMap(city.Footprints);
             cityMap.Prepare();
+            if (slice.Exhausted) { yield return .737f; slice.BeginFrame(); }
             gunShop = new CostaGunShop();
             BuildAtms();
             hud = new HarborHud(cityMap, gameObject.scene);

@@ -409,6 +409,7 @@ namespace CostaLivre
         internal void ClearFootContacts()
         {
             heldContact[0] = heldContact[1] = false;
+            pesoDaPostura = velocidadeDaPostura = Vector2.zero;
             pivotTime = brakingPose = 0;
             travelBlend = Vector2.zero;
             aceleracaoDaPose = Vector3.zero;
@@ -443,6 +444,9 @@ namespace CostaLivre
                 graph.Destroy();
         }
 
+        private Vector2 pesoDaPostura;
+        private Vector2 velocidadeDaPostura;
+
         internal void BodyMotion(Vector3 velocity, Vector3 acceleration, bool grounded, bool crouched,
             float landing, float impact, bool pesoLocal = false)
         {
@@ -455,6 +459,15 @@ namespace CostaLivre
                     1f - Mathf.Exp(-dt * 15f));
                 localAccel = Root.InverseTransformDirection(aceleracaoDaPose);
             }
+            if (pesoLocal)
+            {
+                // Visual inertia only; never buffer or change the actual movement input.
+                float forward = Vector3.Dot(localAccel, Vector3.forward);
+                Vector2 weight = grounded ? new Vector2(Mathf.Clamp(forward * .21f, -5.4f, 5.4f),
+                    Mathf.Clamp(Mathf.Abs(forward) * .0017f, 0f, .032f)) : Vector2.zero;
+                if (dt > .0001f)
+                    pesoDaPostura = Vector2.SmoothDamp(pesoDaPostura, weight, ref velocidadeDaPostura, .084f, 150f, dt);
+            }
             float damping = 1 - Mathf.Exp(-dt * 12f);
             float twist = Mathf.Clamp(-localAccel.x * 0.28f, -9f, 9f);
             float drive = Mathf.Clamp(localVelocity.z * 0.88f + localAccel.z * 0.13f, -5, 10);
@@ -462,8 +475,10 @@ namespace CostaLivre
             pitchLean = Mathf.Lerp(pitchLean, drive, damping);
             crouchDrop = Mathf.MoveTowards(crouchDrop, crouched ? 0.38f : 0, dt * 2.8f);
             float apoio = pesoLocal && grounded ? Mathf.InverseLerp(4f, 29f, localAccel.magnitude) * .048f : 0f;
-            mesh.transform.localPosition = Vector3.down * (crouchDrop + landing * 0.24f + apoio);
-            Chest.rotation = Root.rotation * Quaternion.Euler(pitchLean + landing * 19f - impact * 15f, 0, lateralLean) *
+            float compressaoDeMovimento = pesoLocal ? pesoDaPostura.y : 0f;
+            mesh.transform.localPosition = Vector3.down * (crouchDrop + landing * 0.24f + apoio + compressaoDeMovimento);
+            float corpoImpulso = pesoLocal ? pesoDaPostura.x : 0f;
+            Chest.rotation = Root.rotation * Quaternion.Euler(pitchLean + corpoImpulso + landing * 19f - impact * 15f, 0, lateralLean) *
                 Quaternion.Inverse(Root.rotation) * Chest.rotation;
 
             // Small secondary motion on rigid attachments, with a soft stop as the body settles.

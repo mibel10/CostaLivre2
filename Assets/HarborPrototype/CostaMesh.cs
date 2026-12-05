@@ -20,6 +20,51 @@ namespace CostaLivre
             }
         }
 
+        // Perfil de fora para dentro (ou de baixo para cima): costura UV sem fissura.
+        internal static Mesh PerfilCircular(string name, int sides, params Vector2[] profile)
+        {
+            int stride = sides + 1;
+            var vertices = new Vector3[profile.Length * stride];
+            var uv = new Vector2[vertices.Length];
+            var indices = new int[(profile.Length - 1) * sides * 6];
+            float distance = 0f;
+            int triangle = 0;
+            for (int ring = 0; ring < profile.Length; ring++)
+            {
+                if (ring > 0)
+                    distance += Vector2.Distance(profile[ring], profile[ring - 1]);
+                int baseVertex = ring * stride;
+                for (int side = 0; side <= sides; side++)
+                {
+                    float angle = (side % sides) * Mathf.PI * 2f / sides;
+                    vertices[baseVertex + side] = new Vector3(Mathf.Cos(angle) * profile[ring].x,
+                        profile[ring].y, Mathf.Sin(angle) * profile[ring].x);
+                    uv[baseVertex + side] = new Vector2((float)side / sides, distance);
+                    if (ring == 0 || side == sides)
+                        continue;
+                    int a = baseVertex - stride + side, b = a + 1;
+                    indices[triangle++] = a;
+                    indices[triangle++] = a + stride;
+                    indices[triangle++] = b;
+                    indices[triangle++] = b;
+                    indices[triangle++] = a + stride;
+                    indices[triangle++] = b + stride;
+                }
+            }
+            Mesh mesh = new Mesh { name = name, vertices = vertices, uv = uv, triangles = indices };
+            mesh.RecalculateNormals();
+            Vector3[] normals = mesh.normals;
+            for (int ring = 0; ring < profile.Length; ring++)
+            {
+                int first = ring * stride, last = first + sides;
+                normals[first] = normals[last] = (normals[first] + normals[last]).normalized;
+            }
+            mesh.normals = normals;
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         internal static Mesh Loft(string name, params Section[] sections)
         {
             const int sides = 8, stride = sides + 1;

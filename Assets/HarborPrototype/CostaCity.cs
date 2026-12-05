@@ -355,7 +355,7 @@ namespace CostaLivre
             // Coastal waterfront palms along the harbor edge
             for (int i = 0; i < 5; i++)
                 Palm(new Vector3(17f, 0, 26f + i * 11f), litoral: true);
-            Fountain(new Vector3(-56, 0, 39));
+            Fountain(new Vector3(-56, 0, 39), Brass);
             yield return 0.58f;
             fatia.BeginFrame();
 
@@ -590,7 +590,7 @@ namespace CostaLivre
         {
             art.MarkFootFloor(art.Box("Plaza paving", point + Vector3.up * .04f, new(26, .08f, 15),
                 new Color(0.78f, 0.76f, 0.71f), false, "ExposedPaving", new Vector2(10f, 6f)), Floor.Stone);
-            Fountain(point);
+            Fountain(point, accent);
             for (int side = -1; side <= 1; side += 2)
             {
                 art.BancoDaPraca(point + new Vector3(side * 7, 0, 0), accent);
@@ -1120,7 +1120,7 @@ namespace CostaLivre
                     new Vector3(1.4f, 0.74f, 1.3f), Stone, true);
             }
 
-            Fountain(new Vector3(42, 0, 101));
+            Fountain(new Vector3(42, 0, 101), Brass);
             Venue("BILHETERIA", new Vector3(35, 0, 133), 8, 8, 4.3f, Stone, Brass);
         }
 
@@ -1212,13 +1212,17 @@ namespace CostaLivre
             art.PalmDetail(palm, fronds, top + Vector3.up * 0.15f);
         }
 
-        private void Fountain(Vector3 point)
+        private void Fountain(Vector3 point, Color accent)
         {
-            Shape("Fountain basin", PrimitiveType.Cylinder, point + Vector3.up * 0.27f, new Vector3(6.7f, 0.27f, 6.7f), Stone);
-            GameObject pool = art.Part(root, PrimitiveType.Cylinder, "Fountain water", point + Vector3.up * 0.53f,
-                new Vector3(6.16f, 0.025f, 6.16f), Turquoise, false, HarborBlockout.Finish.Glass);
+            // Preserva os obstáculos de navegação e de colisão das praças já publicadas.
+            art.Part(root, PrimitiveType.Cylinder, "Colisão da bacia", point + Vector3.up * .27f,
+                new Vector3(6.7f, .27f, 6.7f), Stone, true).GetComponent<Renderer>().enabled = false;
+            art.Part(root, PrimitiveType.Cylinder, "Colisão do pedestal", point + Vector3.up * .85f,
+                new Vector3(.78f, .54f, .78f), Stone, true).GetComponent<Renderer>().enabled = false;
+            art.FonteDaPraca(point, Stone, Color.Lerp(accent, Turquoise, .56f));
+            GameObject pool = art.Part(root, PrimitiveType.Cylinder, "Lâmina d’água da praça", point + Vector3.up * .497f,
+                new Vector3(6.13f, .012f, 6.13f), Turquoise, false, HarborBlockout.Finish.Glass);
             pool.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            Shape("Fountain column", PrimitiveType.Cylinder, point + Vector3.up * 0.85f, new Vector3(0.78f, 0.54f, 0.78f), Stone);
         }
 
         private void Rail(Transform parent, Vector3 a, Vector3 b, float width, Color color)
@@ -1231,7 +1235,7 @@ namespace CostaLivre
         private void Shape(string name, PrimitiveType primitive, Vector3 center, Vector3 size, Color color)
         {
             GameObject part = art.Part(root, primitive, name, center, size, color,
-                name == "Tree trunk" || name == "Fountain basin" || name == "Fountain column");
+                name == "Tree trunk");
             if (name == "Tree trunk")
                 art.Damage.Mark(part, CostaWorldDamage.Surface.Wood, 0);
             if (name == "Tree crown" || name == "Street lamp")

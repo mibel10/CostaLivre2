@@ -36,7 +36,7 @@ namespace CostaLivre
         private readonly HashSet<GameObject> decoration = new();
         private readonly List<(Vector3 Position, Vector3 Size, Material Material, ReflectionProbeUsage Reflections, bool Fine)> cubeDetails = new();
         private Mesh cubeMesh;
-        private Mesh bancoRegua, toldoPerfil;
+        private Mesh bancoRegua, toldoPerfil, fonteBacia, fonteFriso, fontePedestal, fonteCoroa;
         private bool collectingCity;
         private readonly List<NavMeshBuildSource> walkableGeometry = new();
         private HarborCharacter.Art characterArt;
@@ -826,6 +826,34 @@ namespace CostaLivre
             for (int i = 0; i < 3; i++)
                 MeshDaCidade("Banco • encosto chanfrado", bancoRegua, position + new Vector3(0,.56f+i*.14f,.27f+i*.024f),
                     Vector3.one, upright, madeira);
+        }
+
+        internal void FonteDaPraca(Vector3 point, Color stone, Color glaze)
+        {
+            if (fonteBacia == null)
+            {
+                fonteBacia = CostaMesh.PerfilCircular("Fonte da maré • bacia", 28,
+                    new(3.23f, .01f), new(3.34f, .07f), new(3.34f, .14f), new(3.22f, .19f),
+                    new(3.19f, .41f), new(3.32f, .47f), new(3.35f, .53f), new(3.32f, .57f),
+                    new(3.12f, .57f), new(3.065f, .52f), new(3.06f, .46f));
+                fonteFriso = CostaMesh.PerfilCircular("Fonte da maré • friso esmaltado", 28,
+                    new(3.208f, .24f), new(3.205f, .35f));
+                fontePedestal = CostaMesh.PerfilCircular("Fonte da maré • pedestal", 20,
+                    new(.45f, .52f), new(.46f, .59f), new(.37f, .64f), new(.26f, .73f),
+                    new(.19f, 1.01f), new(.27f, 1.11f), new(.53f, 1.21f), new(.54f, 1.26f),
+                    new(.49f, 1.31f), new(.42f, 1.31f), new(.38f, 1.26f), new(.08f, 1.24f));
+                fonteCoroa = CostaMesh.PerfilCircular("Fonte da maré • coroa de bronze", 12,
+                    new(.11f, 1.24f), new(.10f, 1.30f), new(.145f, 1.34f), new(.12f, 1.38f),
+                    new(.042f, 1.38f), new(.031f, 1.36f));
+                models.AddRange(new[] { fonteBacia, fonteFriso, fontePedestal, fonteCoroa });
+            }
+            Material limestone = Surface("Concrete", stone, new Vector2(14f, 1f));
+            MeshDaCidade("Fonte • bacia de pedra lavrada", fonteBacia, point, Vector3.one, Quaternion.identity, limestone);
+            MeshDaCidade("Fonte • friso de cerâmica", fonteFriso, point, Vector3.one, Quaternion.identity,
+                SolidMaterial(glaze, Finish.Glass));
+            MeshDaCidade("Fonte • pedestal esculpido", fontePedestal, point, Vector3.one, Quaternion.identity, limestone);
+            MeshDaCidade("Fonte • bico de bronze", fonteCoroa, point, Vector3.one, Quaternion.identity,
+                SolidMaterial(new(.50f, .34f, .17f), Finish.Metal));
         }
 
         internal void ToldoDaFachada(Vector3 front, float width, Color canvas)

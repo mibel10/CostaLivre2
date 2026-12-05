@@ -87,7 +87,7 @@ namespace CostaLivre
         internal bool WorldLocked { get; private set; }
         internal int WorldTier => WorldLocked ? 0 : budget.CpuTier;
         internal int MobileParticleTier => Application.isMobilePlatform && AdaptiveResolution && !WorldLocked
-            ? Mathf.Min(4, budget.CpuTier + budget.GpuTier / 2) : 0;
+            ? Mathf.Min(4, budget.CpuTier + (budget.GpuTier + 1) / 2) : 0;
         internal int PracticalTarget => Application.targetFrameRate is 30 or 60 or 90 or 120 ? Application.targetFrameRate : 60;
         internal float Frame95 { get; private set; }
         internal float LowOne { get; private set; }
@@ -120,7 +120,19 @@ namespace CostaLivre
         internal int VisualTier => Extreme ? 0 :
             Distance >= Distances[4] ? 4 : Distance >= Distances[3] ? 3 :
             Distance >= Distances[2] ? 2 : Distance >= Distances[1] ? 1 : 0;
-        internal int StreetLightBudget => Mathf.Max(0, StreetLights[VisualTier] - (WorldLocked ? 0 : budget.GpuTier));
+        internal int StreetLightBudget
+        {
+            get
+            {
+                int quality = StreetLights[VisualTier];
+                int gpuTier = WorldLocked ? 0 : budget.GpuTier;
+                // Preserve the two nearest functional egress/road lights. Extra point
+                // lights are the first things to go under phone GPU pressure.
+                if (Application.isMobilePlatform)
+                    return Mathf.Max(2, Mathf.Min(quality, 6) - Mathf.Min(4, gpuTier * 2));
+                return Mathf.Max(0, quality - gpuTier);
+            }
+        }
         internal int ActualPercent => renderPercent;
 
         internal HarborGraphics(Camera camera, Light sun, Volume volume)
@@ -368,7 +380,8 @@ namespace CostaLivre
             // The user ceiling can lower the adaptive floor, but not the renderer's hard minimum.
             int ceiling = Mathf.Clamp(configured, minimum, 100);
             int floor = Mathf.Min(ceiling, Mathf.Max(minimum, extreme ? 25 : mobile ? 75 : 45));
-            return Mathf.Clamp(ceiling - Mathf.Clamp(gpuTier, 0, 8) * 5, floor, ceiling);
+            int scaleTier = Mathf.Clamp(gpuTier - (mobile && !extreme ? 1 : 0), 0, 8);
+            return Mathf.Clamp(ceiling - scaleTier * 5, floor, ceiling);
         }
 
         internal void SaveIfDue()
@@ -628,10 +641,15 @@ namespace CostaLivre
         {
             if (pipeline == null)
                 return;
-            var shadow = Shadows[Mathf.Max(0,ShadowQuality-(WorldLocked ? 0 : budget.GpuTier/3))];
-            pipeline.shadowDistance = shadow.Distance;
-            pipeline.mainLightShadowmapResolution = shadow.Resolution;
-            pipeline.shadowCascadeCount = shadow.Cascades;
+            bool mobile = Application.isMobilePlatform;
+            int gpuTier = WorldLocked ? 0 : budget.GpuTier;
+            int reduction = mobile ? (gpuTier + 1) / 2 : gpuTier / 3;
+            var shadow = Shadows[Mathf.Max(0, ShadowQuality - reduction)];
+            // High-tier mobile keeps contact shadows near the player without paying
+            // for a 2K atlas and four sparse long-distance cascades.
+            pipeline.shadowDistance = mobile ? Mathf.Min(66, shadow.Distance) : shadow.Distance;
+            pipeline.mainLightShadowmapResolution = mobile ? Mathf.Min(1024, shadow.Resolution) : shadow.Resolution;
+            pipeline.shadowCascadeCount = mobile ? Mathf.Min(2, shadow.Cascades) : shadow.Cascades;
         }
 
         private void ApplyTextures()

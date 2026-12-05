@@ -29,6 +29,8 @@ namespace CostaLivre
                 return new Conditions(rain, mist, clouds, wet, flash * rain);
             }
 
+            internal Conditions SemClarao() => new Conditions(Rain, Mist, Clouds, Wet, 0f);
+
             internal Conditions ComTemporalDaOrla(float intensidade, Vector3 observador)
             {
                 float perto = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(38f, 130f,
@@ -216,7 +218,7 @@ namespace CostaLivre
             chuvaDaOrla?.Atualizar(emJogo ? weather.Wet : 0f, emJogo ? weather.Rain : 0f, observador,
                 hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f,
                 preset, mobileTier, art.Acoustics, carro, frota, trafego);
-            UpdateReflections(hour.HasValue, camera.transform.position, preset);
+            UpdateReflections(hour.HasValue, camera.transform.position, preset, mobileTier);
         }
 
         private void CreateRain()
@@ -266,13 +268,15 @@ namespace CostaLivre
             emitter.SetActive(true);
         }
 
-        private void UpdateReflections(bool worldVisible, Vector3 view, int preset)
+        private void UpdateReflections(bool worldVisible, Vector3 view, int preset, int mobileTier)
         {
-            if (presetDoVidro != preset)
+            bool mobile = Application.isMobilePlatform;
+            int vidro = !worldVisible ? 0 : mobile
+                ? (preset >= 3 && mobileTier == 0 ? 1 : 0) : (preset >= 2 ? 2 : 0);
+            if (presetDoVidro != vidro)
             {
-                presetDoVidro = preset;
-                Shader.SetGlobalFloat(ReflexoVidro, Application.isMobilePlatform
-                    ? (preset >= 3 ? .55f : 0f) : preset >= 2 ? .85f : 0f);
+                presetDoVidro = vidro;
+                Shader.SetGlobalFloat(ReflexoVidro, vidro == 2 ? .85f : vidro == 1 ? .55f : 0f);
             }
             int budget = worldVisible && !Application.isMobilePlatform &&
                 SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && preset >= 3 ? preset : 0;

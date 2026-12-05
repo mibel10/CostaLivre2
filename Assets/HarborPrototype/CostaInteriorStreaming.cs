@@ -137,16 +137,27 @@ namespace CostaLivre
                 plan.Purpose is CostaInteriorPlan.Use.Restaurant or CostaInteriorPlan.Use.Apartment ? .70f : .42f);
             Color noturna = Color.Lerp(perfil.Cor, plan.Accent,
                 plan.Purpose is CostaInteriorPlan.Use.Hospital or CostaInteriorPlan.Use.Office ? .05f : .17f);
+            float atividade = CostaVenueLighting.OpeningLight(hour, plan.Opens, plan.Closes);
             float intensidade = Mathf.Lerp(perfil.Dia, perfil.Noite, noite) *
-                (plan.IsOpen(hour) ? 1f : perfil.Fechado);
+                Mathf.Lerp(perfil.Fechado, 1f, atividade);
+            Color preenchimento = plan.Purpose switch
+            {
+                CostaInteriorPlan.Use.Restaurant => new Color(1f, .48f, .25f),
+                CostaInteriorPlan.Use.Hotel or CostaInteriorPlan.Use.Apartment => new Color(1f, .70f, .47f),
+                CostaInteriorPlan.Use.Museum => new Color(1f, .90f, .66f),
+                CostaInteriorPlan.Use.Garage or CostaInteriorPlan.Use.Station => new Color(.55f, .79f, 1f),
+                CostaInteriorPlan.Use.Office or CostaInteriorPlan.Use.Hospital => new Color(.81f, .91f, 1f),
+                _ => Color.Lerp(perfil.Cor, plan.Accent, .22f)
+            };
             for (int zone = 0; zone < room.Lights.Length; zone++)
             {
                 Light lamp = room.Lights[zone];
                 lamp.enabled = active && (switches & (1 << zone)) != 0;
                 if (!lamp.enabled)
                     continue;
-                lamp.color = Color.Lerp(branca, noturna, noite * (zone == 0 ? .7f : 1f));
-                lamp.intensity = intensidade * (economico || zone == 0 ? 1f : .72f);
+                Color baseZone = Color.Lerp(branca, noturna, noite * (zone == 0 ? .7f : 1f));
+                lamp.color = zone == 0 ? baseZone : Color.Lerp(baseZone, preenchimento, Mathf.Lerp(.18f, .46f, noite));
+                lamp.intensity = intensidade * (economico || zone == 0 ? 1f : .67f);
             }
         }
 
@@ -221,8 +232,8 @@ namespace CostaLivre
                 lamp.transform.rotation = Quaternion.Euler(90,0,0);
                 lamp.type = LightType.Spot;
                 lamp.range = perfil.Alcance;
-                lamp.spotAngle = perfil.Abertura;
-                lamp.innerSpotAngle = perfil.Abertura - (p.Purpose == CostaInteriorPlan.Use.Museum ? 48f : 28f);
+                lamp.spotAngle = perfil.Abertura - (zone == 0 ? 0f : 12f);
+                lamp.innerSpotAngle = lamp.spotAngle - (p.Purpose == CostaInteriorPlan.Use.Museum ? 48f : 28f);
                 lamp.shadows = LightShadows.None;
                 lamp.enabled = false;
                 room.Lights[zone] = lamp;

@@ -15,6 +15,7 @@ namespace CostaLivre
             internal float Intensity;
             internal int Opens, Closes;
             internal Color Day, Evening;
+            internal Color FillDay, FillEvening;
         }
 
         private readonly List<Venue> venues = new(10);
@@ -30,7 +31,9 @@ namespace CostaLivre
             plate.transform.position = area.center;
             float ceiling = area.extents.y - .25f;
             var venue = new Venue { Area = area, Intensity = intensity, Opens = opens, Closes = closes,
-                Day = Color.Lerp(keyColor, new Color(.88f, .95f, 1f), .32f), Evening = keyColor };
+                Day = Color.Lerp(keyColor, new Color(.88f, .95f, 1f), .32f), Evening = keyColor,
+                FillDay = Color.Lerp(fillColor, new Color(.86f, .94f, 1f), .24f),
+                FillEvening = Color.Lerp(fillColor, keyColor, .12f) };
             venue.Key = Lamp(plate.transform, "Luz principal", new Vector3(-area.extents.x * .37f, ceiling, 0f), keyColor, area);
             venue.Fill = Lamp(plate.transform, "Luz de apoio", new Vector3(area.extents.x * .45f, ceiling, .4f), fillColor, area);
             venues.Add(venue);
@@ -94,17 +97,28 @@ namespace CostaLivre
             {
                 float time = hour.Value;
                 float night = HarborDaylight.CityNight(time);
-                bool open = lit.Opens == lit.Closes || (lit.Opens < lit.Closes
-                    ? time >= lit.Opens && time < lit.Closes : time >= lit.Opens || time < lit.Closes);
-                float intensity = lit.Intensity * (open ? Mathf.Lerp(.63f, 1f, night) : .27f);
+                float open = OpeningLight(time, lit.Opens, lit.Closes);
+                float intensity = lit.Intensity * Mathf.Lerp(.27f, Mathf.Lerp(.63f, 1f, night), open);
                 lit.Key.enabled = true;
                 lit.Key.color = Color.Lerp(lit.Day, lit.Evening, night);
                 lit.Key.intensity = intensity;
-                lit.Fill.enabled = open && preset >= 2 && !Application.isMobilePlatform;
-                lit.Fill.intensity = intensity * Mathf.Lerp(.32f, .56f, night);
+                lit.Fill.enabled = open > .05f && preset >= 2 && !Application.isMobilePlatform;
+                lit.Fill.color = Color.Lerp(lit.FillDay, lit.FillEvening, night);
+                lit.Fill.intensity = intensity * Mathf.Lerp(.32f, .56f, night) * open;
                 exposure = inside ? Mathf.Lerp(.13f, .22f, night) : 0f;
             }
             return exposure;
+        }
+
+        // A circular lighting schedule preserves the authored open/closed gameplay times.
+        internal static float OpeningLight(float hour, int opens, int closes)
+        {
+            if (opens == closes) return 1f;
+            float duration = Mathf.Repeat(closes - opens, 24f);
+            float elapsed = Mathf.Repeat(hour - opens + .22f, 24f);
+            float up = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .44f, elapsed));
+            float down = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(duration, duration + .44f, elapsed));
+            return up * down;
         }
     }
 }

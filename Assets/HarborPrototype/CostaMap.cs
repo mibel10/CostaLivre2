@@ -377,25 +377,77 @@ namespace CostaLivre
             DrawTerritories(projection);
 
             Vector3? goal = Waypoint ?? objective;
-            if (goal is Vector3 location)
-                DrawRoute(player, location, projection, Waypoint.HasValue ? Route : Accent, size);
+            Vector2? goalScreen = goal is Vector3 location ? Constrain(projection.Point(location), size, 12f) : null;
+            Vector2? objectiveScreen = Waypoint.HasValue && objective is Vector3 active && goalScreen.HasValue
+                ? Constrain(projection.Point(active), size, 12f) : null;
 
-            for (int i = 0; i < Points.Length; i++)
+            if (PoliceSearchCenter is Vector3 searchCenter)
+                PinDot(Constrain(projection.Point(searchCenter), size, 11f), new Color(.28f, .56f, .98f, .45f), 24, ring: true);
+            if (goal is Vector3 routeTo)
+                DrawRoute(player, routeTo, projection, Waypoint.HasValue ? Route : Accent, size);
+
+            // Reserve player, active route, objective, north and distance labels first.
+            // Optional markers are accepted in warning/squad/landmark order, only into free space.
+            System.Span<Vector2> slots = stackalloc Vector2[24];
+            int occupied = 0;
+            bool compactGoal = goalScreen.HasValue && (goalScreen.Value - center).sqrMagnitude < 20f * 20f;
+            Vector2 north = new(center.x, 9f);
+            if (goalScreen.HasValue && (goalScreen.Value - north).sqrMagnitude < 16f * 16f)
+                north.x = 13f;
+            slots[occupied++] = center;
+            slots[occupied++] = north;
+            if (goalScreen.HasValue)
+            {
+                slots[occupied++] = goalScreen.Value;
+                slots[occupied++] = new Vector2(size.x - 14f, size.y - 9f);
+            }
+            bool drawObjective = objectiveScreen.HasValue && ReserveMiniIcon(objectiveScreen.Value, 13f, slots, ref occupied);
+
+            for (int i = 0; Alarms != null && i < Mathf.Min(Alarms.Length, CostaRobberies.Sites.Length); i++)
+            {
+                if (!Alarms[i])
+                    continue;
+                Vector2 alarm = Constrain(projection.Point(CostaRobberies.Sites[i].Point), size, 11f);
+                if (ReserveMiniIcon(alarm, 13f, slots, ref occupied))
+                    DrawAlarm(alarm);
+            }
+            if (RefugioDaBusca is Vector3 refugio)
+            {
+                Vector2 mark = Constrain(projection.Point(refugio), size, 11f);
+                if (ReserveMiniIcon(mark, 13f, slots, ref occupied))
+                    PinIcon(mark, Kind.Safehouse, 10);
+            }
+            if (EventPoint is Vector3 eventPoint)
+            {
+                Vector2 mark = Constrain(projection.Point(eventPoint), size, 12f);
+                if (ReserveMiniIcon(mark, 13f, slots, ref occupied))
+                    PinDot(mark, EventColor, 10);
+            }
+            DrawMiniSquad(projection, size, slots, ref occupied);
+            for (int i = 0, shown = 0; i < Points.Length && shown < 7; i++)
             {
                 Pin pin = Points[i];
                 Vector2 point = projection.Point(pin.Position);
-                if (Inside(point, size, 7) && InsideMask(point, size))
-                {
-                    PinIcon(point, pin.Type, 8);
-                    DrawAltitude(point, pin.Position.y - player.y, ColorFor(pin.Type));
-                }
+                if (!Inside(point, size, 9f) || !InsideMask(point, size) ||
+                    !ReserveMiniIcon(point, 13f, slots, ref occupied))
+                    continue;
+                PinIcon(point, pin.Type, 8);
+                shown++;
             }
+            if (drawObjective)
+                DrawObjective(objectiveScreen.Value, Accent, 10);
             if (goal is Vector3 target)
             {
-                Vector2 destination = Constrain(projection.Point(target), size, 9);
+                Vector2 destination = goalScreen.Value;
                 Color color = Waypoint.HasValue ? Route : Accent;
-                DrawObjective(destination, color, 10);
-                DrawAltitude(destination, target.y - player.y, color);
+                // At the exact target, mark arrival with a ring; don't cover heading.
+                if (compactGoal)
+                    PinDot(center, color, 30f, ring: true);
+                else
+                {
+                    DrawObjective(destination, color, 11);
+                    DrawAltitude(destination, target.y - player.y, color);
+                }
                 int distance = Mathf.RoundToInt(Vector3.Distance(player, target));
                 if (distance != miniDistance)
                 {
@@ -407,34 +459,37 @@ namespace CostaLivre
                 Label(caixa.Interior(size.x - 5f - caixa.Largura, size.y - caixa.Altura - 1f),
                     miniDistanceText, markerText, color);
             }
-            if (EventPoint is Vector3 eventPoint)
-            {
-                Vector2 mark = projection.Point(eventPoint);
-                PinDot(Constrain(mark, size, 10), EventColor, 10);
-            }
-            if (PoliceSearchCenter is Vector3 searchCenter)
-            {
-                Vector2 searchPt = projection.Point(searchCenter);
-                PinDot(Constrain(searchPt, size, 11), new Color(0.28f, 0.56f, 0.98f, 0.45f), 24, ring: true);
-            }
-            if (RefugioDaBusca is Vector3 refugio && (!goal.HasValue || (refugio - goal.Value).sqrMagnitude > 9f))
-            {
-                Vector2 mark = projection.Point(refugio);
-                PinIcon(Constrain(mark, size, 9), Kind.Safehouse, 10);
-            }
-            for (int i = 0; Alarms != null && i < Mathf.Min(Alarms.Length, CostaRobberies.Sites.Length); i++)
-            {
-                if (!Alarms[i])
-                    continue;
-                Vector2 alarm = projection.Point(CostaRobberies.Sites[i].Point);
-                DrawAlarm(Constrain(alarm, size, 10));
-            }
-
-            Vector2 north = new(center.x, 10f);
             Label(new Rect(north.x - 6, north.y - 8, 14, 16), "N", markerText, Text);
-            DrawSquad(projection, size);
             PlayerArrow(center, heading, escalaHud);
             GUI.EndGroup();
+        }
+
+        internal static bool ReserveMiniIcon(Vector2 point, float minimum, System.Span<Vector2> slots, ref int occupied)
+        {
+            if (occupied >= slots.Length)
+                return false;
+            float squared = minimum * minimum;
+            for (int i = 0; i < occupied; i++)
+                if ((point - slots[i]).sqrMagnitude < squared)
+                    return false;
+            slots[occupied++] = point;
+            return true;
+        }
+
+        private void DrawMiniSquad(Projection projection, Vector2 size, System.Span<Vector2> slots, ref int occupied)
+        {
+            if (Session?.Online != true || Session.Local == null || Session.Local.squad <= 0)
+                return;
+            foreach (var member in Session.SquadRoster)
+            {
+                if (member == null || !member.playing || member.id == Session.Local.id || member.squad != Session.Local.squad)
+                    continue;
+                Vector2 point = Constrain(projection.Point(member.position), size, 12f);
+                if (!ReserveMiniIcon(point, 13f, slots, ref occupied))
+                    continue;
+                PinDot(point, new Color(.37f, .90f, .48f), 10, ring: true);
+                PinDot(point, new Color(.96f, .78f, .32f), 5);
+            }
         }
 
         internal CostaSession Session { get; set; }

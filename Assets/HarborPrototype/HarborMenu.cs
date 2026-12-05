@@ -717,9 +717,37 @@ namespace CostaLivre
                 : L("Enable Advanced Graphics", "Ativar Gráficos Avançados");
             if (MenuButton(new Rect(x, y + 269, 382, 40), textoGraficos, graficosAvancados))
                 MostrarGraficosAvancados(!graficosAvancados);
-            Text(new Rect(x, y + 310, 580, 23),
-                L("Showing or hiding the controls keeps your graphics settings.",
-                    "Exibir ou ocultar os controles não altera os gráficos."), label, Grey);
+            DesenharEfeitosAcessiveis(x, y + 311f);
+        }
+
+        private void DesenharEfeitosAcessiveis(float x, float y)
+        {
+            bool habilitado = GUI.enabled;
+            int desfoque = graphics.MotionBlurPercent;
+            GUI.enabled &= graphics.MotionBlurSupported;
+            string textoDesfoque = !graphics.MotionBlurSupported ? L("Blur: unavailable", "Desfoque: indisponível") :
+                desfoque > 0 ? L("Motion blur: on", "Desfoque de movimento: sim") : L("Motion blur: off", "Desfoque de movimento: não");
+            if (MenuButton(new Rect(x, y, 202, 34), textoDesfoque, desfoque > 0, true))
+            {
+                if (desfoque > 0)
+                    PlayerPrefs.SetInt("CostaUltimoDesfoque", desfoque);
+                graphics.SetMotionBlur(desfoque > 0 ? 0 : Mathf.Clamp(PlayerPrefs.GetInt("CostaUltimoDesfoque", 25), 1, 100));
+            }
+            GUI.enabled = habilitado;
+            string textoTremor = CameraShake > 0 ? L("Camera shake: on", "Tremor da câmera: sim") :
+                L("Camera shake: off", "Tremor da câmera: não");
+            if (MenuButton(new Rect(x + 207, y, 187, 34), textoTremor, CameraShake > 0, true))
+            {
+                if (CameraShake > 0)
+                    PlayerPrefs.SetFloat("CostaUltimoTremor", CameraShake);
+                CameraShake = CameraShake > 0 ? 0f : Mathf.Clamp(PlayerPrefs.GetFloat("CostaUltimoTremor", .65f), .01f, 1f);
+                PlayerPrefs.SetFloat("CostaCameraShake", CameraShake);
+                PlayerPrefs.Save();
+            }
+            if (MenuButton(new Rect(x + 399, y, 188, 34),
+                    CostaTvSettings.ReduzirClaroes ? L("Flashes: reduced", "Clarões: reduzidos") : L("Flashes: default", "Clarões: padrão"),
+                    CostaTvSettings.ReduzirClaroes, true))
+                CostaTvSettings.AlternarClaroes();
         }
 
         private void MostrarGraficosAvancados(bool exibir)

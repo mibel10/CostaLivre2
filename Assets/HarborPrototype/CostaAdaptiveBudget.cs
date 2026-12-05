@@ -5,9 +5,9 @@ namespace CostaLivre
     internal sealed class CostaAdaptiveBudget
     {
         internal enum Pressure { None, Gpu, Cpu, Memory, Mixed, Unknown }
-        private int slow, fast;
+        private int slow, fast, paced;
         private double lastSampleAt = double.NegativeInfinity;
-        private double cooldown;
+        private double cooldown, nextPacedProbe;
         private double frame, cpu, gpu;
         private double cpuAt = double.NegativeInfinity, gpuAt = double.NegativeInfinity;
         internal Pressure Bottleneck { get; private set; }
@@ -22,7 +22,7 @@ namespace CostaLivre
             if (now - lastSampleAt > 2)
             {
                 // A menu/pause or suspend is not a run of either fast or slow frames.
-                slow = fast = 0;
+                slow = fast = paced = 0;
                 frame = cpu = gpu = 0;
             }
             lastSampleAt = now;
@@ -45,11 +45,16 @@ namespace CostaLivre
             // across distinct samples to raise resolution without ping-pong.
             bool headroom = work > 0 ? work < budget * .72 : frame < budget * .98;
             fast = !memory && frame < budget * 1.04 && headroom ? Math.Min(fast + 1, 24) : 0;
+            // The fallback cannot measure headroom through vsync. Try just one
+            // tier after sustained pacing and leave time to observe the result.
+            bool pacedSample = !memory && work == 0 && frame <= budget * 1.025;
+            paced = pacedSample ? Math.Min(paced + 1, 48) : 0;
             if(now<cooldown) return false;
             if(slow>=3)
             {
-                slow = fast = 0;
+                slow = fast = paced = 0;
                 cooldown = now + 3.25;
+                nextPacedProbe = Math.Max(nextPacedProbe, now + 15);
                 if (Bottleneck == Pressure.Mixed && CpuTier < 4 && (CpuTier <= GpuTier || GpuTier >= 8))
                 {
                     CpuTier++;
@@ -58,10 +63,13 @@ namespace CostaLivre
                 if((Bottleneck is Pressure.Gpu or Pressure.Mixed or Pressure.Unknown) && GpuTier<8) { GpuTier++; return true; }
                 if((Bottleneck is Pressure.Cpu or Pressure.Memory or Pressure.Unknown) && CpuTier<4) { CpuTier++; return true; }
             }
-            if (fast >= 18 && (GpuTier > 0 || CpuTier > 0))
+            bool pacedProbe = paced >= 32 && now >= nextPacedProbe;
+            if ((fast >= 18 || pacedProbe) && (GpuTier > 0 || CpuTier > 0))
             {
-                fast = 0;
-                cooldown = now + 10;
+                fast = paced = 0;
+                cooldown = now + (pacedProbe ? 2.5 : 10);
+                if (pacedProbe)
+                    nextPacedProbe = now + 18;
                 if (CpuTier > 0) CpuTier--; else GpuTier--;
                 return true;
             }
@@ -71,8 +79,8 @@ namespace CostaLivre
         internal bool Reset()
         {
             bool changed=GpuTier!=0||CpuTier!=0;
-            GpuTier=CpuTier=slow=fast=0;
-            cooldown=frame=cpu=gpu=0;
+            GpuTier=CpuTier=slow=fast=paced=0;
+            cooldown=nextPacedProbe=frame=cpu=gpu=0;
             cpuAt = gpuAt = lastSampleAt = double.NegativeInfinity;
             Bottleneck=Pressure.None;
             return changed;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using Unity.Profiling;
 
 namespace CostaLivre
 {
@@ -23,6 +24,7 @@ namespace CostaLivre
         private const float DeathDespawnDelay = 9f;
         private const float StaggerDuration = 0.28f;
         private const float FallDuration = 0.36f;
+        private static readonly ProfilerMarker BehaviorStepMarker = new("Costa.NPC.ReactionStep");
 
         internal float MaxHealth = 60f;
         internal float Health = 60f;
@@ -63,6 +65,7 @@ namespace CostaLivre
         private float lastThreatenTime = -10f;
         private float callTriggeredCooldown;
         private float nextBloodAt;
+        private int scheduleBias;
 
         private static CostaImpactParticles sharedParticles;
         private static CostaEffects sharedEffects;
@@ -71,6 +74,7 @@ namespace CostaLivre
 
         private void OnEnable()
         {
+            scheduleBias = GetInstanceID() & 7;
             if (!Active.Contains(this))
                 Active.Add(this);
         }
@@ -306,8 +310,23 @@ namespace CostaLivre
                 transform.rotation = Quaternion.AngleAxis(tilt, staggerAxis) * Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
             }
 
-            UpdateIntimidationState(dt);
+            // Distant, passive actors can resume an idle agent on a later frame.
+            // Death, launch, recovery, active intimidation and police calls retain full rate.
+            if (staggerTimer <= 0f && recoverTimer <= 0f && Intimidation <= 0f
+                && Surrender == SurrenderState.None && sharedEffects != null
+                && sharedEffects.WorldAudio.TryGetListener(out Vector3 listener))
+            {
+                float distanceSquared = (transform.position - listener).sqrMagnitude;
+                int periodMask = BehaviorPeriodMask(distanceSquared);
+                if (((Time.frameCount + scheduleBias) & periodMask) != 0)
+                    return;
+            }
+            using (BehaviorStepMarker.Auto())
+                UpdateIntimidationState(dt);
         }
+
+        internal static int BehaviorPeriodMask(float distanceSquared)
+            => distanceSquared > 60f * 60f ? 7 : distanceSquared > 32f * 32f ? 3 : 0;
 
         private void UpdateIntimidationState(float dt)
         {

@@ -154,6 +154,11 @@ namespace CostaLivre
         internal float Enclosure => enclosure;
         internal float TransmissaoExterior => exterior;
         internal Vector3 Listener => listener.position;
+        internal bool TryGetListener(out Vector3 position)
+        {
+            position = listener != null ? listener.position : default;
+            return listener != null;
+        }
         internal Voice LoopVoice(string name) => new(root, name);
 
         internal void Play(AudioClip clip, Vector3 point, float gain, float near, float far, int priority,

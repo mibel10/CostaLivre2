@@ -67,8 +67,8 @@ namespace CostaLivre
             {
                 MenuFrame frame = MenuFrame.Current;
                 bool stacked = frame.Portrait && page == ScreenPage.Deploy;
-                float x = stacked ? 0.53f : 0.77f;
-                float y = stacked ? 0.68f : 0.49f;
+                float x = stacked ? 0.53f : 0.76f;
+                float y = stacked ? 0.72f : 0.50f;
                 return new Vector2((frame.Safe.x + frame.Safe.width * x) / Mathf.Max(1, Screen.width),
                     (frame.Safe.y + frame.Safe.height * y) / Mathf.Max(1, Screen.height));
             }
@@ -219,9 +219,10 @@ namespace CostaLivre
                 for (int x = 0; x < gradient.width; x++)
                 {
                     float horizontal = x / (gradient.width - 1f);
-                    float shade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.24f, 0.80f, horizontal));
-                    Color baseTint = Color.Lerp(new Color(0.042f, 0.068f, 0.125f), new Color(0.12f, 0.065f, 0.11f), warmBottom * 0.65f);
-                    baseTint.a = Mathf.Lerp(edge, 0.92f, shade);
+                    float shade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.27f, .78f, horizontal));
+                    Color baseTint = Color.Lerp(new Color(.021f, .044f, .058f),
+                        new Color(.055f, .032f, .043f), warmBottom * .64f);
+                    baseTint.a = Mathf.Lerp(edge, .95f, shade);
                     colors[y * gradient.width + x] = baseTint;
                 }
             }
@@ -266,10 +267,13 @@ namespace CostaLivre
             float left = frame.Safe.x;
             float topInset = Screen.height - frame.Safe.yMax;
             bool stacked = frame.Portrait && page == ScreenPage.Deploy;
-            float x = frame.Compact ? 24 : 242;
+            bool capa = DeployPage && !sessionActive && abrirCampanha != null;
+            float x = frame.Compact ? 24 : capa ? 45 : 242;
             float top = MenuAndroid ? 31 : frame.Compact ? 88 : Mathf.Max(105, height * 0.18f);
             if (stacked)
-                top = Mathf.Max(146, height * 0.55f);
+                top = Mathf.Max(134, height * .51f);
+            else if (capa)
+                top = Mathf.Max(MenuAndroid ? 42f : 104f, height * (MenuAndroid ? .095f : .22f));
 
             if (stacked)
             {
@@ -286,7 +290,8 @@ namespace CostaLivre
                 Quaternion.identity, new Vector3(frame.Scale, frame.Scale, 1));
             bool inputEnabled = GUI.enabled;
             GUI.enabled = inputEnabled && !(OnlinePage && online.TextEntryOpen);
-            DrawNavigation(frame, sessionActive, quit);
+            if (!capa)
+                DrawNavigation(frame, sessionActive, quit);
             GUI.enabled = inputEnabled;
 
             float offset = PageOffset();
@@ -294,9 +299,13 @@ namespace CostaLivre
             CostaUi.FocusOffsetY = offset;
             DecorarTransicao(new Rect(x, top - offset - 5f, Mathf.Min(width - x - 24, 586), 2),
                 pageChanged, direcaoDaPagina);
-            if (DeployPage && !sessionActive && abrirCampanha != null)
-                DesenharInicio(frame, x, Mathf.Min(stacked ? top : top + (height - top) * .15f, height - 333f),
-                    jobs, football);
+            if (capa)
+            {
+                // Capa registra a ação principal antes do cabeçalho, para o primeiro foco do controle.
+                DesenharInicio(frame, x, Mathf.Min(top, height - 372f), jobs, football);
+                CostaUi.FocusOffsetY = 0;
+                DesenharNavegacaoDaCapa(frame, quit);
+            }
             else if (DeployPage)
                 DrawDeploy(x, Mathf.Min(stacked ? top : top + (height - top) * .21f, height - 257f),
                     resume, sessionActive, deploy, continueRun, football);

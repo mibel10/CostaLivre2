@@ -1669,6 +1669,7 @@ namespace CostaLivre
                 arsenal.SetLoanerPistol(false);
 
                 wasOnline = true;
+                livingWorld?.HidePopulation();
                 onlineJoinedAt = Time.unscaledTime;
                 string presenceRoom = string.IsNullOrWhiteSpace(session.RoomName) ? L("In match", "Em partida") : session.RoomName;
                 CostaFriends.SetPresence(Unity.Services.Friends.Models.Availability.Busy, presenceRoom);

@@ -340,6 +340,21 @@ namespace CostaLivre
                 ? citizen.Path.A : citizen.Path.B;
         }
 
+        internal void HidePopulation()
+        {
+            // These pedestrians only exist in the solo simulation and must not
+            // leave local-only colliders behind when joining a synchronized world.
+            foreach (Citizen c in citizens)
+            {
+                if (!c.Active)
+                    continue;
+                c.Active = false;
+                c.Body.Root.gameObject.SetActive(false);
+            }
+            nextPoolCheck = 0f;
+            framePressure = 0f;
+        }
+
         internal static float ObstacleInterval(float distanceSquared, bool urgent)
             => urgent || distanceSquared < 30f * 30f ? .22f :
                 distanceSquared < 45f * 45f ? .40f : .62f;

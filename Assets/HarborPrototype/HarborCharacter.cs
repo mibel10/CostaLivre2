@@ -197,10 +197,13 @@ namespace CostaLivre
 
         internal void AnimarPassadaLocal(float velocidadeReal, float velocidadeDaPostura, float cadencia, bool correndo)
         {
-            float limite = IsGait(activeMotion) ? .18f : .37f;
-            Motion motion = velocidadeReal < limite ? Motion.Idle : correndo ? Motion.Run : Motion.Walk;
-            float progresso = Mathf.Clamp01(velocidadeReal / Mathf.Max(.01f, velocidadeDaPostura));
-            Animate(motion, cadencia * progresso);
+            float idleThreshold = IsGait(activeMotion) ? .18f : .37f;
+            // Do not play a running stride when the body has only moved one walking step.
+            bool runStride = correndo && velocidadeReal > (activeMotion == Motion.Run ? 3.15f : 3.65f);
+            Motion motion = velocidadeReal < idleThreshold ? Motion.Idle : runStride ? Motion.Run : Motion.Walk;
+            float reference = runStride || !correndo ? velocidadeDaPostura : Mathf.Min(3.8f, velocidadeDaPostura);
+            float speedFraction = Mathf.Clamp01(velocidadeReal / Mathf.Max(.01f, reference));
+            Animate(motion, motion == Motion.Idle ? 1f : cadencia * speedFraction);
         }
 
         internal void Animate(Motion motion, float cycleSpeed = 1f, float progress = -1f, bool snap = false)

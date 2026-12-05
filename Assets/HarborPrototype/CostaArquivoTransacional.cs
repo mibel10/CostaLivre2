@@ -56,7 +56,7 @@ namespace CostaLivre
 
         internal bool Gravar(byte[] dados)
         {
-            if (dados.Length == 0 || dados.Length > Limite || revisao == long.MaxValue)
+            if (dados == null || dados.Length == 0 || dados.Length > Limite || revisao == long.MaxValue)
                 return false;
             int slot = ativo == 0 ? 1 : 0;
             long numero = revisao + 1;
@@ -85,6 +85,9 @@ namespace CostaLivre
             }
             catch (Exception erro) when (ErroDeArquivo(erro) || erro is CryptographicException)
             {
+                // O ativo nunca é tocado; só o temporário da tentativa que falhou é descartado.
+                try { File.Delete(temporario); }
+                catch (Exception limpeza) when (ErroDeArquivo(limpeza)) { }
                 return false;
             }
         }

@@ -31,7 +31,8 @@ namespace CostaLivre
                 return;
             string aviso = ledger.GravandoProgresso ? L("Saving progress…", "Salvando progresso…")
                 : ledger.UltimoProgressoGravado ? L("Progress saved", "Progresso salvo")
-                : L("Save failed. Try again from a safe spot.", "Falha ao salvar. Tente novamente em um local seguro.");
+                : L("Not saved. Previous progress kept. Free some storage and try again in a safe spot.",
+                    "Não salvou. O progresso anterior foi mantido. Libere espaço e tente em um local seguro.");
             float opacidade = ledger.GravandoProgresso ? 1f : Mathf.Clamp01(restante / .25f);
             DesenharCartaoDeEstado(aviso, opacidade, rodape: true);
         }

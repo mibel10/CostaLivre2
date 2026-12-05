@@ -39,7 +39,7 @@ namespace CostaLivre
                 CostaSlots.Continuacao(jobs.Account).Modo != modo)
             {
                 AvisarNoInicio(L("The active save changed. Review the slot and try again.",
-                    "O save ativo mudou. Confira o slot e tente novamente."));
+                    "A partida ativa mudou. Confira o espaço e tente novamente."));
                 return;
             }
 
@@ -95,14 +95,14 @@ namespace CostaLivre
                     missao = L("Last Delivery", "Último Frete");
 
                 Fill(new Rect(x, y + 102, width, 49), Carbon);
-                Text(new Rect(x + 9, y + 101, width - 18, 18), $"Slot {slotAtivo + 1:00}  ·  {local}  ·  {modo}", label, Paper);
+                Text(new Rect(x + 9, y + 101, width - 18, 18), L($"Slot {slotAtivo + 1:00}  ·  {local}  ·  {modo}", $"Espaço {slotAtivo + 1:00}  ·  {local}  ·  {modo}"), label, Paper);
                 if (missao.Length > 0 && missao != modo)
                     Text(new Rect(x + 9, y + 117, width - 18, 18), missao, label, Paper);
                 Text(new Rect(x + 9, missao.Length > 0 && missao != modo ? y + 133 : y + 124, width - 18, 18),
                     CostaSlots.TempoDesdeGravacao(retomada.Utc, DateTimeOffset.UtcNow.ToUnixTimeSeconds()), label, Grey);
             }
             else if (!jobs.Ledger.Disponivel)
-                Text(new Rect(x, y + 118, width, 26), L("Save could not be read", "Não foi possível ler o save"), label, Coral);
+                Text(new Rect(x, y + 118, width, 26), L("Could not read this save", "Não foi possível ler esta partida"), label, Coral);
             bool podeJogar = podeTrocarSlot?.Invoke() == true;
             bool habilitado = GUI.enabled;
             GUI.enabled &= podeJogar && jobs.Ledger.Disponivel;
@@ -116,7 +116,7 @@ namespace CostaLivre
                 futebol();
             int slot = slotAtivo + 1;
             if (MenuButton(new Rect(x + metade + 8, y + 258, metade, 42),
-                    L($"Saves · Slot {slot}", $"Saves · Slot {slot}"), false, foco: 2433))
+                    L($"Saved games · {slot:00}", $"Partidas salvas · {slot:00}"), false, foco: 2433))
                 AbrirSlots(jobs);
             GUI.enabled = habilitado;
             if (MenuButton(new Rect(x + metade + 8, y + 210, metade, 43), "Multiplayer", false, foco: 2434))
@@ -153,7 +153,7 @@ namespace CostaLivre
                 var conta = banco.ContaSoloExistente;
                 slotsDisponiveis[i] = banco.Disponivel;
                 resumosDosSlots[i] = banco.Disponivel ? CostaSlots.Resumir(conta, campanhaDosSlots)
-                    : L("Save could not be read", "Não foi possível ler o save");
+                    : L("Could not read this save", "Não foi possível ler esta partida");
                 if (previasDosSlots[i] != null)
                     UnityEngine.Object.Destroy(previasDosSlots[i]);
                 previasDosSlots[i] = conta != null && banco.Disponivel ? CostaSlots.LerPrevia(i, CostaSlots.Continuacao(conta).Ponto) : null;
@@ -166,7 +166,7 @@ namespace CostaLivre
         {
             float width = Mathf.Min(MenuFrame.Current.Width - x - 24, 650);
             top = Mathf.Min(top, altura - 360);
-            Text(new Rect(x, top, width, 62), L("Saves", "Saves"), headline, Paper);
+            Text(new Rect(x, top, width, 62), L("Saved games", "Partidas salvas"), headline, Paper);
             for (int i = 0; i < CostaSlots.Quantidade; i++)
             {
                 float y = top + 69 + i * 76;
@@ -180,7 +180,7 @@ namespace CostaLivre
                     GUI.DrawTexture(new Rect(x + 8, y + 5, 103, 57), previasDosSlots[i], ScaleMode.ScaleToFit);
                     textoX = x + 122;
                 }
-                string titulo = atual ? L($"Slot {i + 1} · Active", $"Slot {i + 1} · Ativo") : $"Slot {i + 1}";
+                string titulo = atual ? L($"Slot {i + 1:00} · Active", $"Espaço {i + 1:00} · Ativo") : L($"Slot {i + 1:00}", $"Espaço {i + 1:00}");
                 Text(new Rect(textoX, y + 6, width - (textoX - x) - 154, 28), titulo, subhead, Paper);
                 float disponivel = width - (textoX - x) - 154;
                 Text(new Rect(textoX, y + 33, disponivel, 27),
@@ -199,7 +199,7 @@ namespace CostaLivre
                     if (trocarSlot(i))
                         ShowDeploy();
                     else
-                        avisoDosSlots = L("Could not switch saves. Try again.", "Não foi possível trocar de save. Tente de novo.");
+                        avisoDosSlots = L("Could not switch saves. Try again.", "Não foi possível trocar de partida. Tente de novo.");
                 }
             }
             if (MenuButton(new Rect(x, top + 303, 126, 40), L("Back", "Voltar"), false, foco: 2449))

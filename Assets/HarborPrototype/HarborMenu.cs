@@ -363,7 +363,7 @@ namespace CostaLivre
                 if (MenuButton(new Rect(x, top + 286, cardWidth - 32, 42), L("Achievements", "Conquistas"), false))
                     OpenPage(ScreenPage.Achievements);
                 if (splitScreen != null && MenuButton(new Rect(x, top + 334, cardWidth - 32, 38),
-                        L("Split Screen (2P)", "Tela Dividida (2P)"), splitActive))
+                        L("Split screen (2 players)", "Tela dividida (2 jogadores)"), splitActive))
                     splitScreen();
                 if (MenuButton(new Rect(x, top + (splitScreen != null ? 384 : 344), cardWidth - 32, 42), L("Main menu", "Menu principal"), false))
                     home();

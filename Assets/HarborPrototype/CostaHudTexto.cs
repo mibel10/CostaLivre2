@@ -20,7 +20,8 @@ namespace CostaLivre
             }
 
             internal Rect Interior(float x, float y) =>
-                new(x + margemX, y + margemY, Largura - 2f * margemX, Altura - 2f * margemY);
+                new(x + margemX, y + margemY, Mathf.Max(1f, Largura - 2f * margemX),
+                    Mathf.Max(1f, Altura - 2f * margemY));
         }
 
         internal static Caixa Medir(GUIStyle linha, GUIStyle quebra, GUIContent texto, float larguraMaxima,
@@ -31,8 +32,8 @@ namespace CostaLivre
             float folga = 2f / Mathf.Max(.01f, escala);
             Vector2 tamanho = linha.CalcSize(texto);
             float larguraIdeal = Mathf.Ceil(tamanho.x + folga + 2f * margemX);
-            float largura = Mathf.Min(larguraMaxima, larguraIdeal);
-            bool quebrar = quebra != null && larguraIdeal > larguraMaxima;
+            float largura = Mathf.Clamp(larguraIdeal, 2f * margemX + 1f, Mathf.Max(2f * margemX + 1f, larguraMaxima));
+            bool quebrar = quebra != null && (larguraIdeal > largura || (texto.text?.IndexOf('\n') ?? -1) >= 0);
             float altura = quebrar
                 ? Mathf.Max(tamanho.y, quebra.CalcHeight(texto, Mathf.Max(1f, largura - 2f * margemX - folga)))
                 : tamanho.y;

@@ -185,7 +185,7 @@ namespace CostaLivre
             float fimObjetivo = 0f;
             if (objective.Length > 0)
             {
-                float bannerWidth = layout.Android ? layout.LarguraCentral : Mathf.Min(width - 354f, 560f);
+                float bannerWidth = layout.Android ? layout.LarguraCentral : Mathf.Clamp(width - 354f, 130f, 560f);
                 float bannerY = layout.Android ? 26 : wantedLevel > 0 ? Mathf.Max(58f, statusY + 7f) : 28f;
                 float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 2.6f);
                 int timerCeil = timer >= 0 ? Mathf.CeilToInt(timer) : -1;
@@ -260,7 +260,7 @@ namespace CostaLivre
             if (layout.Android)
             {
                 float yAviso = Mathf.Max(72f, fimObjetivo + 6f);
-                float yAcao = 111f;
+                float yAcao = 106f;
                 if (notice.Length > 0)
                 {
                     var caixa = MedirTexto(notice, layout.LarguraCentral, 36f, safe.Scale);
@@ -431,8 +431,8 @@ namespace CostaLivre
 
         private void AndroidChip(CostaHudLayout layout, float y, float height, string text, Color color)
         {
-            float width = TextWidth(text, layout.LarguraCentral);
-            DrawChip(layout.CentroAndroid - width * .5f, y, width, text, color, height);
+            var card = MedirTexto(text, layout.LarguraCentral, height, layout.Safe.Scale);
+            MostrarTexto(layout.CentroAndroid - card.Largura * .5f, y, card, text, color);
         }
 
         private void DrawLoadout(float width, float height, HarborArsenal arsenal, bool touch, bool gamepad,

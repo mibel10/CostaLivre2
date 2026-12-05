@@ -120,6 +120,9 @@ namespace CostaLivre
         internal int VisualTier => Extreme ? 0 :
             Distance >= Distances[4] ? 4 : Distance >= Distances[3] ? 3 :
             Distance >= Distances[2] ? 2 : Distance >= Distances[1] ? 1 : 0;
+        internal bool UltraWorldDetail => !Extreme && VisualTier == MaxPreset &&
+            ShadowQuality == MaxPreset && ResolutionPercent >= Scales[MaxPreset] &&
+            TextureQuality >= Textures[MaxPreset];
         internal int StreetLightBudget
         {
             get

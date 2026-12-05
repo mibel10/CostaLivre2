@@ -129,7 +129,7 @@ namespace CostaLivre
         internal int MirrorQuality { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt("CostaMirrorQuality", 0), 0, 4);
 
         internal int StreetLightBudget => graphics.StreetLightBudget;
-        internal bool Ultra => graphics.Preset == HarborGraphics.MaxPreset;
+        internal bool Ultra => graphics.UltraWorldDetail;
         internal bool FullTextures => graphics.TextureQuality == 3;
         private bool ConflitoDeAtalho => bindings.Conflict >= 0 || padBindings.Conflict >= 0;
         internal bool CapturingKey => !ConflitoDeAtalho && (bindings.Waiting || padBindings.Waiting);

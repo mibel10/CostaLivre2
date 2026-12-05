@@ -4892,12 +4892,16 @@ namespace CostaLivre
         private void UpdateSocialAndFeel()
         {
             hurtPulse = Mathf.MoveTowards(hurtPulse, 0f, Time.unscaledDeltaTime * 2.4f);
-            if (CostaFriends.TryDequeueToast(out string toast))
-            {
-                socialToastText = toast;
-                socialToastUntil = Time.unscaledTime + 4.5f;
-                effects?.Play(Cue.Alert, 0.2f);
-            }
+            float agora = Time.unscaledTime;
+            if (agora < socialToastUntil || !CostaFriends.TryDequeueToast(out string toast))
+                return;
+            // Uma repetição em voo não ocupa outra faixa nem repete o alerta.
+            if (agora < socialToastUntil + 1.5f &&
+                    string.Equals(socialToastText, toast, System.StringComparison.Ordinal))
+                return;
+            socialToastText = toast;
+            socialToastUntil = agora + 4.5f;
+            effects?.Play(Cue.Alert, 0.2f);
         }
 
         private void DrawHurtVignette()

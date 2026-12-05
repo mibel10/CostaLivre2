@@ -246,6 +246,8 @@ namespace CostaLivre
                 return;
             lock (InviteLock)
             {
+                if (ToastQueue.Contains(message))
+                    return;
                 if (ToastQueue.Count >= 12)
                     ToastQueue.Dequeue();
                 ToastQueue.Enqueue(message);

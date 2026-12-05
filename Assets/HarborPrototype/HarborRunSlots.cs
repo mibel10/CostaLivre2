@@ -138,6 +138,7 @@ namespace CostaLivre
                 if (gravacaoDaPrevia.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && gravacaoDaPrevia.Result)
                 {
                     previaDoCheckpoint = previaEmGravacao;
+                    menu?.NotificarPreviaPublicada(CostaSlots.Atual, previaEmGravacao);
                     proximaPreviaDoSlot = Time.unscaledTime + 20f;
                 }
                 else

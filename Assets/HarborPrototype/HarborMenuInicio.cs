@@ -155,6 +155,13 @@ namespace CostaLivre
                 DesenharRotaDaCosta(frame, tinta, regiao);
         }
 
+        internal void NotificarPreviaPublicada(int slot, CostaCheckpoint ponto)
+        {
+            // A successful asynchronous write invalidates a cached miss for this exact save.
+            if (slotDaImagem == slot && imagemDaCapa == null && ReferenceEquals(pontoDaImagem, ponto))
+                slotDaImagem = -1;
+        }
+
         private void AtualizarImagemDaCapa(int slot, CostaCheckpoint ponto, bool disponivel)
         {
             if (!disponivel)

@@ -1887,7 +1887,8 @@ namespace CostaLivre
                 {
                     if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus)
                         traffic.Simulate(Time.deltaTime, hour.Value,
-                            policeSystem?.Fase == FaseProcura.Contato ? policeSystem.LastKnownPosition : null, Time.unscaledDeltaTime);
+                            policeSystem?.Fase == FaseProcura.Contato ? policeSystem.LastKnownPosition : null,
+                            Time.unscaledDeltaTime, player.transform.position);
                     traffic.UpdateSignals(hour.Value);
                 }
             }

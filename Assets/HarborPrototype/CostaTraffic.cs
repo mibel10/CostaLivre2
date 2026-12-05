@@ -34,10 +34,21 @@ namespace CostaLivre
         {
             new(-32.25f, 0, 61), new(20.25f, 0, 108), new(-81.25f, 0, 98)
         };
-        private readonly Car[] state = new Car[6];
-        private readonly CostaVehicle[] cars = new CostaVehicle[6];
+        private const int SharedCars = 6; // Keep the multiplayer wire shape unchanged.
+        private const float SpawnOuter = 88f, DespawnDistance = 115f;
+        private static readonly Vector3[][] LocalRoutes = BuildLocalRoutes();
+        private readonly Car[] state = new Car[SharedCars];
+        private readonly Car[] localState;
+        private readonly CostaVehicle[] cars;
+        private readonly int[] localRoute;
+        private readonly bool[] activeLocal;
+        private readonly bool constrained;
+        private int spawnCursor;
+        private float nextLocalSpawn;
+        private float framePressure;
+        private bool localPopulation;
         private readonly RaycastHit[] obstacles = new RaycastHit[12];
-        private readonly int[] segment = new int[6];
+        private readonly int[] segment;
         private readonly Renderer[,,] lamps = new Renderer[3, 2, 3];
         private readonly HarborCharacter[] streetCrew = new HarborCharacter[3];
         private readonly GameObject[,] eventProps = new GameObject[3, 3];
@@ -57,10 +68,22 @@ namespace CostaLivre
 
         internal CostaTraffic(HarborBlockout art, Transform root)
         {
+            bool mobile = Application.isMobilePlatform;
+            bool xbox = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+            constrained = mobile || xbox;
+            int capacity = mobile ? 8 : xbox ? 10 : 12;
+            cars = new CostaVehicle[capacity];
+            localState = new Car[capacity];
+            localRoute = new int[capacity];
+            activeLocal = new bool[capacity];
+            segment = new int[capacity];
             for (int i = 0; i < cars.Length; i++)
+            {
+                localState[i] = new Car();
                 cars[i] = new CostaVehicle(art, root, Vector3.zero, 0,
-                    Color.Lerp(new Color(.21f, .31f, .34f), new Color(.53f, .38f, .28f), i / 5f),
+                    Color.Lerp(new Color(.21f, .31f, .34f), new Color(.53f, .38f, .28f), i < SharedCars ? i / 5f : (i - SharedCars + 1) / (float)(capacity - SharedCars)),
                     style: i % 2 == 0 ? CostaVehicle.Style.Compact : CostaVehicle.Style.Sedan, traffic: true);
+            }
 
             for (int i = 0; i < EventSites.Length; i++)
             {
@@ -99,6 +122,24 @@ namespace CostaLivre
             new(left + 2.25f,0,bottom + 2.25f), new(left + 2.25f,0,top - 2.25f),
             new(right - 2.25f,0,top - 2.25f), new(right - 2.25f,0,bottom + 2.25f)
         };
+
+        private static Vector3[][] BuildLocalRoutes()
+        {
+            var routes = new Vector3[Routes.Length + 2 + CostaCity.Districts.Length * 2][];
+            Array.Copy(Routes, routes, Routes.Length);
+            routes[Routes.Length] = Loop(-123, -79, 29, 76);
+            routes[Routes.Length + 1] = Loop(-30, 18, 29, 76);
+            int i = Routes.Length + 2;
+            foreach (CostaCity.District district in CostaCity.Districts)
+            {
+                // Both halves of the arterial have independent turnarounds, inside the street.
+                routes[i++] = Loop(district.Area.xMin + 7f, CostaCity.HighwayX - 12f,
+                    district.Center - 4.5f, district.Center + 4.5f);
+                routes[i++] = Loop(CostaCity.HighwayX + 12f, district.Area.xMax - 7f,
+                    district.Center - 4.5f, district.Center + 4.5f);
+            }
+            return routes;
+        }
 
         internal static bool PontoDeApoioPolicial(Vector3 origem, float distanciaMinima, int variante, out Vector3 apoio)
         {
@@ -160,6 +201,10 @@ namespace CostaLivre
         {
             accumulator = 0;
             running = false;
+            localPopulation = false;
+            nextLocalSpawn = 0;
+            framePressure = 0f;
+            Array.Clear(activeLocal, 0, activeLocal.Length);
             lastTrafficFrame = null;
             lastEventFrame = null;
             nextEvent = 24;
@@ -169,6 +214,8 @@ namespace CostaLivre
             {
                 cars[i].FollowPresentation();
                 cars[i].Root.gameObject.SetActive(false);
+                if (i >= SharedCars)
+                    continue;
                 var route = Routes[i / 2];
                 segment[i] = (i % 2) * 2;
                 int a = segment[i], b = (a + 1) % route.Length;
@@ -185,11 +232,18 @@ namespace CostaLivre
         internal CostaVehicle[] VehiclesForAudio => cars;
         internal CityEvent Incident => incident;
 
-        internal void Simulate(float step, float hour, Vector3? pursuit, float elapsed = -1)
+        internal void Simulate(float step, float hour, Vector3? pursuit, float elapsed = -1, Vector3? observer = null)
         {
             if (step <= 0)
                 return;
+            if (localPopulation != observer.HasValue)
+            {
+                Reset();
+                localPopulation = observer.HasValue;
+            }
             float clock = elapsed >= 0 ? elapsed : step;
+            if (localPopulation)
+                framePressure = Mathf.MoveTowards(framePressure, clock > .026f ? 1f : 0f, clock * .4f);
             // Carry a bounded amount of physical work into the next frame.
             accumulator = Mathf.Min(accumulator + clock, .6f);
             motorHour = hour;
@@ -224,18 +278,99 @@ namespace CostaLivre
             accumulator -= dt;
             float night = HarborDaylight.CityNight(hour);
             using (FleetStepMarker.Auto())
-                for (int i = 0; i < cars.Length; i++)
-                    StepCar(i, dt, night, pursuit);
+            {
+                if (observer.HasValue)
+                    StepLocalFleet(observer.Value, dt, night, pursuit);
+                else
+                    for (int i = 0; i < SharedCars; i++)
+                        StepCar(i, state[i], Routes[i / 2], dt, night, pursuit);
+            }
             // The transforms are used by game physics and other systems later this frame.
             using (SyncMarker.Auto())
                 Physics.SyncTransforms();
         }
 
-        private void StepCar(int index, float dt, float night, Vector3? pursuit)
+        private void StepLocalFleet(Vector3 observer, float dt, float night, Vector3? pursuit)
+        {
+            int target = cars.Length - (night > .7f ? (constrained ? 3 : 4) : 0) - (framePressure > .8f ? 2 : 0);
+            int active = 0;
+            foreach (bool occupied in activeLocal)
+                if (occupied)
+                    active++;
+            for (int i = 0; i < cars.Length; i++)
+            {
+                if (!activeLocal[i])
+                    continue;
+                float d = (localState[i].position - observer).sqrMagnitude;
+                if (d > DespawnDistance * DespawnDistance || (active > target && d > SpawnOuter * SpawnOuter))
+                {
+                    activeLocal[i] = false;
+                    cars[i].Root.gameObject.SetActive(false);
+                    active--;
+                    continue;
+                }
+                StepCar(i, localState[i], LocalRoutes[localRoute[i]], dt, night, pursuit);
+            }
+            if (active >= target || Time.unscaledTime < nextLocalSpawn)
+                return;
+            nextLocalSpawn = Time.unscaledTime + (constrained ? .48f : .32f);
+            int free = Array.IndexOf(activeLocal, false);
+            if (free >= 0)
+                TrySpawnLocal(free, observer);
+        }
+
+        private bool TrySpawnLocal(int slot, Vector3 observer)
+        {
+            // Test a bounded rotating batch of lane positions. Do not place a car in viewer's path,
+            // on occupied geometry, or next to another newly placed car awaiting transform sync.
+            const int pointsPerRoute = 12;
+            for (int attempt = 0; attempt < 28; attempt++)
+            {
+                int location = spawnCursor++ % (LocalRoutes.Length * pointsPerRoute);
+                if (spawnCursor == LocalRoutes.Length * pointsPerRoute) spawnCursor = 0;
+                int route = location / pointsPerRoute, point = location % pointsPerRoute;
+                int seg = point / 3;
+                Vector3[] line = LocalRoutes[route];
+                Vector3 a = line[seg], b = line[(seg + 1) % line.Length];
+                if ((b - a).sqrMagnitude < 11f * 11f)
+                    continue;
+                Vector3 at = Vector3.Lerp(a, b, .25f + (point % 3) * .25f);
+                float d = (at - observer).sqrMagnitude;
+                if (d < 25f * 25f || d > SpawnOuter * SpawnOuter)
+                    continue;
+                bool spaced = true;
+                for (int i = 0; i < cars.Length; i++)
+                    if (activeLocal[i] && (localState[i].position - at).sqrMagnitude < 13f * 13f)
+                    {
+                        spaced = false;
+                        break;
+                    }
+                Vector3 bearing = (b - a).normalized;
+                Quaternion rotation = Quaternion.LookRotation(bearing);
+                if (!spaced || !Physics.Raycast(at + Vector3.up, Vector3.down, 1.25f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                    || Physics.CheckBox(at + Vector3.up * .8f, new Vector3(1f, .64f, 2.4f), rotation,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                    || Blocked(cars[slot], at, bearing, 3.0f))
+                    continue;
+                localRoute[slot] = route;
+                segment[slot] = seg;
+                Car car = localState[slot];
+                car.position = at;
+                car.yaw = Yaw(bearing);
+                car.speed = 3f;
+                var vehicle = cars[slot];
+                vehicle.ApplyNetwork(car.position, car.yaw, car.speed, true);
+                vehicle.Root.gameObject.SetActive(true);
+                activeLocal[slot] = true;
+                return true;
+            }
+            return false;
+        }
+
+        private void StepCar(int index, Car car, Vector3[] route, float dt, float night, Vector3? pursuit)
         {
             CostaVehicle vehicle = cars[index];
-            Car car = state[index];
-            var route = Routes[index / 2];
             int a = segment[index], b = (a + 1) % route.Length;
             Vector3 direction = (route[b] - route[a]).normalized;
             Vector3 right = Vector3.Cross(Vector3.up, direction);
@@ -317,13 +452,15 @@ namespace CostaLivre
 
         internal void Present(Car[] remote, CityEvent worldEvent, float hour)
         {
-            if (remote?.Length != cars.Length)
+            if (remote?.Length != SharedCars)
                 return;
+            if (localPopulation)
+                Reset();
             bool receivedTraffic = remote != lastTrafficFrame;
             bool receivedEvent = worldEvent != lastEventFrame;
             bool collisionChanged = false;
             float night = HarborDaylight.CityNight(hour);
-            for (int i = 0; i < cars.Length; i++)
+            for (int i = 0; i < SharedCars; i++)
             {
                 if (remote[i] == null)
                     continue;

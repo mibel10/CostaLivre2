@@ -47,7 +47,8 @@ namespace CostaLivre
         private float falaDaRua, ganhoDaConversa, mixDePrioridade = 1f;
         private Transform pessoaDaConversa;
         private Vector3 pontoDaConversa;
-        private Vector3 bairros;
+        private Vector3 bairros, alvosDosBairros;
+        private float densidadeDaRua, alvoDaRua, proximaAmostraDaZona;
         private float proximaAgua;
         private readonly CostaEffects effects;
 
@@ -122,17 +123,7 @@ namespace CostaLivre
         internal void Update(Vector3 player, float activity, float night, float rain, float abrigoDaChuva, int heat,
             CostaVehicle localCar, Vector3? officer, float combatBlend, bool prioridade, bool palcoOcupado)
         {
-            if (pending != null)
-            {
-                for (int i = 0; i < pending.Length; i++)
-                    if (!pending[i].isDone)
-                        return;
-                for (int i = 0; i < pending.Length; i++)
-                    clips[i] = pending[i].asset as AudioClip;
-                wind.clip = clips[0];
-                streets.clip = clips[1];
-                pending = null;
-            }
+            ResolverClipes();
 
             float now = Time.unscaledTime;
             float dt = Mathf.Min(.1f, Time.unscaledDeltaTime);
@@ -140,11 +131,20 @@ namespace CostaLivre
             presence = Mathf.Lerp(presence, activity, blend);
             mixDePrioridade = Mathf.Lerp(mixDePrioridade, prioridade ? .40f : 1f,
                 1 - Mathf.Exp(-(prioridade ? 13f : 3.2f) * dt));
-            bairros = Vector3.Lerp(bairros, ZonasDaRua(player), 1 - Mathf.Exp(-3.4f * dt));
+            // Geographic targets are sampled at 8 Hz; all audible levels keep fading each frame.
+            if (now >= proximaAmostraDaZona)
+            {
+                proximaAmostraDaZona = now + .125f;
+                alvosDosBairros = ZonasDaRua(player);
+                alvoDaRua = CityDensity(player);
+            }
+            float transicaoRegional = 1f - Mathf.Exp(-2.8f * dt);
+            bairros = Vector3.Lerp(bairros, alvosDosBairros, transicaoRegional);
+            densidadeDaRua = Mathf.Lerp(densidadeDaRua, alvoDaRua, transicaoRegional);
             float passagem = space.TransmissaoExterior;
             bool cabine = localCar != null && !localCar.IsBike;
             AtualizarFiltroDaRua(Mathf.Max((1f - passagem) * .93f, cabine ? .68f : 0f), blend);
-            float density = CityDensity(player);
+            float density = densidadeDaRua;
             float dayTraffic = Mathf.Lerp(1, .34f, night);
             float gust = .91f + .09f * Mathf.Sin(now * .57f);
             float bedPresence = presence * mixDePrioridade * Mathf.Lerp(1f, .64f, combatBlend);
@@ -166,18 +166,49 @@ namespace CostaLivre
 
             UpdateSiren(player, density, heat, officer, blend, now);
             AtualizarConversa(player, activity > .65f && !prioridade && !palcoOcupado && heat < 3, night, now, blend);
-            if (activity > .55f && !prioridade && bairros.x > .25f && now >= proximaAgua)
+            if (activity > .55f && !prioridade && bairros.x > .25f && passagem > .18f && now >= proximaAgua)
             {
-                proximaAgua = now + Between(3.3f, 7.2f);
                 if (PontoDaAgua(player, out Vector3 agua))
-                    effects.OuvirAguaNoCais(agua, .13f * bairros.x);
+                {
+                    float distancia = Vector3.Distance(player, agua);
+                    float ganho = .16f * bairros.x * passagem * (1f - Mathf.InverseLerp(3f, 16f, distancia));
+                    if (ganho > .006f)
+                        effects.OuvirAguaNoCais(agua, ganho);
+                    proximaAgua = now + Between(3.3f, 7.2f);
+                }
+                else
+                    proximaAgua = now + .65f;
             }
+        }
+
+        private void ResolverClipes()
+        {
+            if (pending == null)
+                return;
+            bool carregando = false;
+            for (int i = 0; i < pending.Length; i++)
+            {
+                ResourceRequest pedido = pending[i];
+                if (pedido == null)
+                    continue;
+                if (!pedido.isDone)
+                {
+                    carregando = true;
+                    continue;
+                }
+                clips[i] = pedido.asset as AudioClip;
+                pending[i] = null;
+                if (i == 0) wind.clip = clips[i];
+                if (i == 1) streets.clip = clips[i];
+            }
+            if (!carregando)
+                pending = null;
         }
 
         internal static Vector3 ZonasDaRua(Vector3 ponto)
         {
-            float cais = Mathf.Max(PesoDaZona(ponto, new(-4f, 0f, 1f), 22f, 47f),
-                PesoDaZona(ponto, CostaCity.LetreiroDeCalado, 16f, 41f));
+            Vector3 agua = AguaMaisProxima(ponto);
+            float cais = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(5f, 35f, Vector3.Distance(ponto, agua)));
             float praca = Mathf.Max(PesoDaZona(ponto, CostaBanda.Locais[1], 10f, 29f),
                 Mathf.Max(PesoDaZona(ponto, HarborRun.PracaDoDesafio, 12f, 31f),
                     PesoDaZona(ponto, CostaInteriorPlan.Cafe, 9f, 23f)));
@@ -189,15 +220,34 @@ namespace CostaLivre
         {
             Vector2 distancia = new(ponto.x - centro.x, ponto.z - centro.z);
             return Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(perto, longe, distancia.magnitude)) *
-                (1f - Mathf.InverseLerp(4f, 15f, Mathf.Abs(ponto.y)));
+                (1 - Mathf.InverseLerp(4f, 15f, Mathf.Abs(ponto.y - centro.y)));
+        }
+
+        private static Vector3 AguaMaisProxima(Vector3 ponto)
+        {
+            // Authored shore segments, not a city-wide radius or a moving emitter at the camera.
+            Vector3 agua = new(25.45f, -.49f, Mathf.Clamp(ponto.z, -19f, 20f));
+            float distancia = (agua - ponto).sqrMagnitude;
+            Considerar(new(78.5f, -.49f, Mathf.Clamp(ponto.z, 23f, CostaArquipelago.SulDaMarina)));
+            Considerar(new(78.5f, -.49f, Mathf.Clamp(ponto.z, CostaArquipelago.NorteDaMarina, 163f)));
+            Considerar(new(50.70f, -.49f, Mathf.Clamp(ponto.z, 268f, 298f)));
+            Rect ilha = CostaArquipelago.Ilha;
+            Considerar(new(ilha.xMin - .8f, -.49f, Mathf.Clamp(ponto.z, ilha.yMin, ilha.yMax)));
+            Considerar(new(ilha.xMax + .8f, -.49f, Mathf.Clamp(ponto.z, ilha.yMin, ilha.yMax)));
+            return agua;
+
+            void Considerar(Vector3 candidata)
+            {
+                float d = (candidata - ponto).sqrMagnitude;
+                if (d >= distancia) return;
+                distancia = d;
+                agua = candidata;
+            }
         }
 
         private static bool PontoDaAgua(Vector3 jogador, out Vector3 ponto)
         {
-            if (jogador.z < 35f)
-                ponto = new Vector3(25.45f, -.49f, Mathf.Clamp(jogador.z, -19f, 20f));
-            else
-                ponto = new Vector3(50.70f, -.49f, Mathf.Clamp(jogador.z, 268f, 298f));
+            ponto = AguaMaisProxima(jogador);
             return (ponto - jogador).sqrMagnitude <= 16f * 16f;
         }
 
@@ -266,19 +316,28 @@ namespace CostaLivre
             return maisPerto ?? venues.NearestSpeaker(jogador);
         }
 
-        private static float CityDensity(Vector3 player)
+        internal static float CityDensity(Vector3 player)
         {
-            if (player.z < 23)
-                return .28f;
-            if (player.z < CostaCity.HighwayStart)
-                return 1;
-            foreach (CostaCity.District district in CostaCity.Districts)
+            // Blend across the actual street grid and district edges. A point in
+            // open water at the same latitude should not sound like downtown.
+            var downtown = new Rect(-146f, 33f, 201f, 111f);
+            float density = .20f + .80f * PesoRetangulo(player, downtown, 27f);
+            for (int i = 0; i < CostaCity.Districts.Length; i++)
             {
-                float distance = Mathf.Abs(player.z - district.Center);
-                if (distance < district.Area.height * .5f + 18)
-                    return Mathf.Lerp(.21f, .81f, 1 - Mathf.InverseLerp(42, 80, distance));
+                var area = CostaCity.Districts[i].Area;
+                var streets = Rect.MinMaxRect(area.xMin + 12f, area.yMin + 12f, area.xMax - 12f, area.yMax - 12f);
+                float local = i switch { 0 => .73f, 1 => .61f, _ => .87f };
+                density = Mathf.Max(density, .20f + (local - .20f) * PesoRetangulo(player, streets, 31f));
             }
-            return .20f;
+            return density;
+        }
+
+        private static float PesoRetangulo(Vector3 player, Rect area, float transicao)
+        {
+            float x = Mathf.Clamp(player.x, area.xMin, area.xMax);
+            float z = Mathf.Clamp(player.z, area.yMin, area.yMax);
+            float distance = new Vector2(player.x - x, player.z - z).magnitude;
+            return Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0f, transicao, distance));
         }
 
         private void PickMotors(CostaVehicle localCar, bool active)

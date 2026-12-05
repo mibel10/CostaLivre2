@@ -1,0 +1,93 @@
+using UnityEngine;
+
+namespace CostaLivre
+{
+    /// <summary>Android device haptics; actual support is hardware/OS dependent.</summary>
+    internal sealed class CostaAndroidHaptics
+    {
+#if UNITY_ANDROID && !UNITY_EDITOR
+        private AndroidJavaObject vibrator;
+        private AndroidJavaClass effects;
+        private bool initialized, amplitudeControl;
+        private float activeUntil;
+
+        private bool EnsureVibrator()
+        {
+            if (initialized)
+                return vibrator != null;
+            initialized = true;
+            try
+            {
+                using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+                using var context = activity?.Call<AndroidJavaObject>("getApplicationContext");
+                using var version = new AndroidJavaClass("android.os.Build$VERSION");
+                int sdk = version.GetStatic<int>("SDK_INT");
+                if (sdk >= 31)
+                {
+                    using var manager = context?.Call<AndroidJavaObject>("getSystemService", "vibrator_manager");
+                    vibrator = manager?.Call<AndroidJavaObject>("getDefaultVibrator");
+                }
+                vibrator ??= context?.Call<AndroidJavaObject>("getSystemService", "vibrator");
+                if (vibrator?.Call<bool>("hasVibrator") != true)
+                {
+                    Disable();
+                    return false;
+                }
+                if (sdk >= 26)
+                {
+                    effects = new AndroidJavaClass("android.os.VibrationEffect");
+                    amplitudeControl = vibrator.Call<bool>("hasAmplitudeControl");
+                }
+                return true;
+            }
+            catch (AndroidJavaException)
+            {
+                Disable();
+                return false;
+            }
+        }
+
+        private void Disable()
+        {
+            effects?.Dispose();
+            vibrator?.Dispose();
+            effects = null;
+            vibrator = null;
+        }
+#endif
+
+        internal void Play(int milliseconds, float amplitude)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (!Application.isFocused || !EnsureVibrator())
+                return;
+            long duration = Mathf.Clamp(milliseconds, 12, 100);
+            try
+            {
+                if (effects != null)
+                {
+                    int level = amplitudeControl ? Mathf.Clamp(Mathf.RoundToInt(amplitude * 255f), 1, 255) : -1;
+                    using var effect = effects.CallStatic<AndroidJavaObject>("createOneShot", duration, level);
+                    vibrator.Call("vibrate", effect);
+                }
+                else
+                    vibrator.Call("vibrate", duration);
+                activeUntil = Time.realtimeSinceStartup + duration * .001f;
+            }
+            catch (AndroidJavaException) { Disable(); }
+#endif
+        }
+
+        internal void Stop()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (vibrator == null || Time.realtimeSinceStartup >= activeUntil)
+                return;
+            activeUntil = 0f;
+            try { vibrator.Call("cancel"); }
+            catch (AndroidJavaException) { Disable(); }
+#endif
+        }
+    }
+}

@@ -3318,7 +3318,8 @@ namespace CostaLivre
                 haptics.Update(gamepad ? promptGamepad : null, online ? session.Local.health : encounter.Health,
                     menu.IntensidadeVibracao, motor, EstouNaLancha,
                     menu.VibracaoAderencia && CanUseDrivingControls
-                        ? Mathf.InverseLerp(2f, 13f, Mathf.Abs(car.Slip)) * Mathf.InverseLerp(4f, 13f, car.Speed) : 0f);
+                        ? Mathf.InverseLerp(2f, 13f, Mathf.Abs(car.Slip)) * Mathf.InverseLerp(4f, 13f, car.Speed) : 0f,
+                    allowMobile: CostaTouch.Available);
             }
             else
                 haptics.Stop();

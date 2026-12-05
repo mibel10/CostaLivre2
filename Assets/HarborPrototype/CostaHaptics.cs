@@ -16,6 +16,9 @@ namespace CostaLivre
         private float nextBeat, proximoImpacto;
         private int previousHealth = -1;
         private Vector2 motors;
+        private bool mobile;
+        private float nextMobilePulse;
+        private readonly CostaAndroidHaptics android = new();
 
         private struct Pulse
         {
@@ -25,7 +28,7 @@ namespace CostaLivre
 
         internal void Play(Cue cue, float strength)
         {
-            if (device?.added != true)
+            if (device?.added != true && !mobile)
                 return;
             pulses[(int)cue] = new Pulse { Started = Time.unscaledTime, Strength = Mathf.Clamp01(strength) };
         }
@@ -33,7 +36,7 @@ namespace CostaLivre
         internal void Colisao(float velocidade, float perda)
         {
             float agora = Time.unscaledTime;
-            if (device?.added != true || agora < proximoImpacto)
+            if ((device?.added != true && !mobile) || agora < proximoImpacto)
                 return;
             float intensidade = ForcaDaColisao(velocidade, perda);
             if (intensidade <= 0f)
@@ -45,18 +48,23 @@ namespace CostaLivre
         internal static float ForcaDaColisao(float velocidade, float perda) =>
             .48f * Mathf.Min(Mathf.InverseLerp(2.5f, 21f, velocidade), Mathf.InverseLerp(2f, 12f, perda));
 
-        internal void Update(Gamepad active, int health, float intensidade, float motor = 0f, bool lancha = false, float derrapagem = 0f)
+        internal void Update(Gamepad active, int health, float intensidade, float motor = 0f, bool lancha = false, float derrapagem = 0f,
+            bool allowMobile = false)
         {
-            if (active == null || !active.added || !active.enabled)
+            if (active?.added != true || !active.enabled)
+                active = null;
+            bool useMobile = active == null && allowMobile && Application.platform == RuntimePlatform.Android;
+            if (intensidade <= 0f || (active == null && !useMobile))
             {
                 Stop();
                 return;
             }
 
-            if (device != active)
+            if (device != active || mobile != useMobile)
             {
                 Stop();
                 device = active;
+                mobile = useMobile;
             }
 
             if (previousHealth >= 0 && health < previousHealth)
@@ -79,6 +87,12 @@ namespace CostaLivre
                 pulses[(int)Cue.Heartbeat] = default;
             }
 
+            if (mobile)
+            {
+                UpdateMobile(now, intensidade);
+                return;
+            }
+
             float marcha = .65f + .35f * Mathf.Sin(now * (lancha ? 23f : 37f));
             Vector2 output = new Vector2(motor * .19f * marcha, motor * (lancha ? .045f : .087f));
             output = Vector2.Max(output, new Vector2(.11f * derrapagem, .21f * derrapagem * marcha));
@@ -99,13 +113,61 @@ namespace CostaLivre
             }
         }
 
+        // A phone needs discrete events, not a continuous motor RPM feed.
+        // If multiple cues start together, play only the meaningful strongest one.
+        private void UpdateMobile(float now, float intensity)
+        {
+            float best = 0f;
+            int duration = 0;
+            for (int i = 0; i < pulses.Length; i++)
+            {
+                Pulse pulse = pulses[i];
+                if (pulse.Strength <= 0f)
+                    continue;
+                pulses[i] = default;
+                if (now - pulse.Started > .18f)
+                    continue;
+                var cue = (Cue)i;
+                float weight = pulse.Strength * (cue switch
+                {
+                    Cue.VehicleImpact => 1.15f,
+                    Cue.Impact or Cue.Land => .82f,
+                    Cue.Roll => .55f,
+                    Cue.Thunder or Cue.Slide => .48f,
+                    Cue.Heartbeat => .34f,
+                    _ => .23f
+                });
+                if (weight <= best)
+                    continue;
+                best = weight;
+                duration = cue switch
+                {
+                    Cue.VehicleImpact => 92,
+                    Cue.Impact => 76,
+                    Cue.Land => 50,
+                    Cue.Roll => 36,
+                    Cue.Thunder => 68,
+                    _ => 22
+                };
+            }
+            float amplitude = Mathf.Clamp01(best * intensity);
+            if (now < nextMobilePulse || duration <= 0 || amplitude < .075f)
+                return;
+            nextMobilePulse = now + (amplitude >= .43f ? .15f : .28f);
+            android.Play(Mathf.RoundToInt(Mathf.Lerp(15f, duration, amplitude)), amplitude);
+        }
+
         internal void Stop(Cue cue) => pulses[(int)cue] = default;
 
         internal void Stop()
         {
-            if (device == null)
+            if (device == null && !mobile)
                 return;
-            if (device.added && motors != Vector2.zero)
+            if (mobile)
+                android.Stop();
+            mobile = false;
+            nextMobilePulse = 0f;
+            if (device?.added == true && motors != Vector2.zero)
                 device.SetMotorSpeeds(0, 0);
             device = null;
             motors = Vector2.zero;

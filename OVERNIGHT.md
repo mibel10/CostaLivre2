@@ -6,3 +6,5 @@
 - Próximos: eventos orgânicos da cidade, streaming e transições/pose do personagem, sem mudar o visual baseado na referência.
 
 - C# de referência: Windows, Linux, Android e Xbox compilados. Sem Play Mode ou build.
+
+- Eventos solo: caixa sem colisão nem coleta pelo batching, ocultada ao entrar online. Intervalo passa a contar do fim da ocorrência. Pontos sem chão ou ocupados são descartados. Validar em Play Mode e ao entrar/sair de sala.

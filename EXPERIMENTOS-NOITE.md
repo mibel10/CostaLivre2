@@ -30,3 +30,10 @@ nem sobrescrito. Uma captura por vez e máximo de 9 MP; confirme o
 enquadramento no arquivo. A tela pode parar brevemente para gravar o PNG.
 Validação sugerida: conferir PNG real em Windows, Linux e Xbox, e testar
 gravação com disco cheio. C# compilado; não foi rodado na Unity.
+
+## Grade no modo foto
+Use **G** ou pressione **L3** no modo foto para ligar/desligar as linhas
+de composição dos terços. A grade continua disponível com a ajuda
+escondida e não é gravada no PNG. O estado dura só até fechar o jogo.
+C# de referência em Windows, Linux, Android e Xbox; verificar
+enquadramento e PNG visualmente na Unity.

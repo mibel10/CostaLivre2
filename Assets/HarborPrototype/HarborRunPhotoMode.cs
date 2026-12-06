@@ -9,7 +9,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
-        private bool photoActive, photoOrbit, photoHelp, photoDepthOfField;
+        private bool photoActive, photoOrbit, photoHelp, photoDepthOfField, photoGrid;
         private bool photoCapturePending;
         private string photoCaptureMessage;
         private float photoCaptureNoticeUntil;
@@ -126,6 +126,9 @@ namespace CostaLivre
                 photoDepthOfField = !photoDepthOfField;
             if (keys?.hKey.wasPressedThisFrame == true || pad?.startButton.wasPressedThisFrame == true)
                 photoHelp = !photoHelp;
+            if (keys?.gKey.wasPressedThisFrame == true || (pad?.leftStickButton.wasPressedThisFrame == true &&
+                !pad.rightStickButton.isPressed))
+                photoGrid = !photoGrid;
             if (!photoCapturePending && (keys?.pKey.wasPressedThisFrame == true ||
                 pad?.buttonWest.wasPressedThisFrame == true))
             {
@@ -237,6 +240,8 @@ namespace CostaLivre
                 return;
 
             Rect area = Screen.safeArea;
+            if (photoGrid)
+                DrawPhotoGrid(followCamera.pixelRect);
             if (photoCaptureMessage != null && Time.unscaledTime < photoCaptureNoticeUntil)
                 GUI.Box(new Rect(area.x + 12, Screen.height - area.yMin - 47,
                     Mathf.Min(area.width - 24, 480), 34), photoCaptureMessage);
@@ -244,12 +249,31 @@ namespace CostaLivre
                 return;
             bool pad = Gamepad.current != null && (gamepad || Keyboard.current == null);
             string instructions = pad
-                ? L("Sticks: fly / look   Triggers: height   R3: orbit   D-pad: speed / FOV\nY / △: depth of field   LB / RB: aperture   X / □: save photo   Select: exit",
-                    "Analógicos: voo / mira   Gatilhos: altura   R3: órbita   D-pad: velocidade / FOV\nY / △: profundidade de campo   LB / RB: abertura   X / □: salvar foto   Select: sair")
-                : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   P: save photo   F6 / Esc: exit",
-                    "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   P: salvar foto   F6 / Esc: sair");
-            GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 72),
+                ? L("Sticks: fly / look   Triggers: height   R3: orbit   D-pad: speed / FOV\nY / △: depth of field   LB / RB: aperture   X / □: save photo   Select: exit\nL3: framing grid   Start: help",
+                    "Analógicos: voo / mira   Gatilhos: altura   R3: órbita   D-pad: velocidade / FOV\nY / △: profundidade de campo   LB / RB: abertura   X / □: salvar foto   Select: sair\nL3: grade de composição   Start: ajuda")
+                : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   P: save photo   F6 / Esc: exit\nG: framing grid   H: help",
+                    "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   P: salvar foto   F6 / Esc: sair\nG: grade de composição   H: ajuda");
+            GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 86),
                 L("Photo mode", "Modo foto") + "\n" + instructions);
+        }
+
+        private static void DrawPhotoGrid(Rect viewport)
+        {
+            Color oldColor = GUI.color;
+            float top = Screen.height - viewport.yMax;
+            float thickness = Mathf.Clamp(Mathf.Round(viewport.height / 720f), 1f, 3f);
+            for (int i = 1; i <= 2; i++)
+            {
+                float x = Mathf.Round(viewport.xMin + viewport.width * i / 3f);
+                float y = Mathf.Round(top + viewport.height * i / 3f);
+                GUI.color = new Color(0f, 0f, 0f, .5f);
+                GUI.DrawTexture(new Rect(x - 1f, top, thickness + 2f, viewport.height), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(viewport.xMin, y - 1f, viewport.width, thickness + 2f), Texture2D.whiteTexture);
+                GUI.color = new Color(1f, 1f, 1f, .58f);
+                GUI.DrawTexture(new Rect(x, top, thickness, viewport.height), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(viewport.xMin, y, viewport.width, thickness), Texture2D.whiteTexture);
+            }
+            GUI.color = oldColor;
         }
 
         private static float PhotoAxis(bool positive, bool negative) => (positive ? 1f : 0f) - (negative ? 1f : 0f);

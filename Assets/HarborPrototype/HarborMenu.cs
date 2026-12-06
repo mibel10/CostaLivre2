@@ -10,7 +10,7 @@ namespace CostaLivre
 {
     internal sealed partial class HarborMenu
     {
-        private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements, Saves }
+        private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements, Saves, Campaign }
         private enum SettingsPage { Controls, Graphics, Display, Language, Accessibility, Audio }
         private static bool MenuAndroid => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
         private static bool MenuXbox => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
@@ -24,9 +24,9 @@ namespace CostaLivre
         private static readonly Color Grey = new(0.76f, 0.84f, 0.85f);
         private static readonly Color Copper = new(0.98f, 0.66f, 0.34f);
         private static readonly Color Coral = new(0.95f, 0.42f, 0.44f);
-        private static readonly Color Turquoise = new(0.18f, 0.82f, 0.80f);
-        private static readonly Color Carbon = new(0.055f, 0.082f, 0.125f, 0.90f);
-        private static readonly Color Line = new(0.28f, 0.48f, 0.54f, 0.65f);
+        private static readonly Color Turquoise = new(0.57f, 0.85f, 0.76f);
+        private static readonly Color Carbon = new(0.047f, 0.083f, 0.116f, 0.93f);
+        private static readonly Color Line = new(0.20f, 0.34f, 0.39f, 0.64f);
         private static readonly Color Hover = new(0.11f, 0.24f, 0.32f, 0.96f);
         private static readonly Color Rail = new(0.038f, 0.058f, 0.100f, 0.86f);
         private static readonly GUIContent MeasureContent = new();
@@ -238,9 +238,7 @@ namespace CostaLivre
             for (int x = 0; x < accentBar.width; x++)
             {
                 float t = x / (accentBar.width - 1f);
-                Color c = t < 0.5f
-                    ? Color.Lerp(Coral, Copper, t * 2f)
-                    : Color.Lerp(Copper, Turquoise, (t - 0.5f) * 2f);
+                Color c = Color.Lerp(new Color(.46f, .77f, .69f), Turquoise, t);
                 barPixels[x] = c;
             }
             accentBar.SetPixels32(barPixels);
@@ -267,15 +265,14 @@ namespace CostaLivre
             float left = frame.Safe.x;
             float topInset = Screen.height - frame.Safe.yMax;
             bool stacked = frame.Portrait && page == ScreenPage.Deploy;
-            bool capa = DeployPage && !sessionActive && abrirCampanha != null;
-            float x = frame.Compact ? 24 : capa ? 45 : 242;
+            bool capa = !sessionActive && abrirCampanha != null && (DeployPage || page == ScreenPage.Campaign);
+            float x = frame.Compact ? 24 : 242;
             float top = MenuAndroid ? 31 : frame.Compact ? 88 : Mathf.Max(105, height * 0.18f);
             if (stacked)
                 top = Mathf.Max(134, height * .51f);
-            else if (capa)
-                top = Mathf.Max(MenuAndroid ? 42f : 104f, height * (MenuAndroid ? .095f : .22f));
-
-            if (stacked)
+            if (capa)
+                DesenharHorizonte(LiveTitle || SavedLocationTitle && CostaSlots.Continuacao(jobs.Account).Ponto != null);
+            else if (stacked)
             {
                 Matrix4x4 rotate = Matrix4x4.TRS(new Vector3(0, Screen.height, 0),
                     Quaternion.Euler(0, 0, -90), Vector3.one);
@@ -294,17 +291,15 @@ namespace CostaLivre
                 DrawNavigation(frame, sessionActive, quit);
             GUI.enabled = inputEnabled;
 
-            float offset = PageOffset();
+            float offset = capa ? 0f : PageOffset();
             top += offset;
             CostaUi.FocusOffsetY = offset;
-            DecorarTransicao(new Rect(x, top - offset - 5f, Mathf.Min(width - x - 24, 586), 2),
-                pageChanged, direcaoDaPagina);
+            if (!capa)
+                DecorarTransicao(new Rect(x, top - offset - 5f, Mathf.Min(width - x - 24, 586), 2),
+                    pageChanged, direcaoDaPagina);
             if (capa)
             {
-                // Capa registra a ação principal antes do cabeçalho, para o primeiro foco do controle.
-                DesenharInicio(frame, x, Mathf.Min(top, height - 372f), jobs, football);
-                CostaUi.FocusOffsetY = 0;
-                DesenharNavegacaoDaCapa(frame, quit);
+                DesenharInicio(frame, frame.Height, jobs, football, quit);
             }
             else if (DeployPage)
                 DrawDeploy(x, Mathf.Min(stacked ? top : top + (height - top) * .21f, height - 257f),
@@ -345,7 +340,8 @@ namespace CostaLivre
             float top = (frame.Height - cardHeight) * 0.5f + CostaUi.FocusOffsetY;
             float x = left + 16;
             Fill(new Rect(left, top, cardWidth, cardHeight), new Color(0.042f, 0.068f, 0.115f, 0.95f));
-            GUI.DrawTexture(new Rect(left, top, cardWidth, 3), accentBar);
+            Fill(new Rect(left, top, cardWidth, 1), Line);
+            Fill(new Rect(left + 17f, top, 48f, 2), VerdeDaCapa);
             DecorarTransicao(new Rect(left, top, cardWidth, 2), pageChanged, direcaoDaPagina);
 
             if (DeployPage)
@@ -460,7 +456,7 @@ namespace CostaLivre
                 Fill(new Rect(0, 0, frame.Width, MenuAndroid ? 28 : 78), Rail);
                 if (MenuAndroid)
                     Fill(new Rect(0, y - 6, frame.Width, 61), Rail);
-                GUI.DrawTexture(new Rect(0, 0, frame.Width, 3), accentBar);
+                Fill(new Rect(24f, 0f, 46f, 2f), VerdeDaCapa);
                 Fill(new Rect(24, y - 5, end - 24, 1), Line);
                 Text(new Rect(24, MenuAndroid ? 2 : 7, 290, 27), "COSTA LIVRE 2", subhead, Paper);
                 float gap = 6;
@@ -485,11 +481,10 @@ namespace CostaLivre
                 return;
             }
 
-            Fill(new Rect(24, 24, 194, frame.Height - 48), Rail);
-            GUI.DrawTexture(new Rect(24, 24, 194, 3), accentBar);
+            Fill(new Rect(24, 24, 194, frame.Height - 48), new Color(.024f, .049f, .074f, .72f));
+            Fill(new Rect(40, 28, 42, 2), VerdeDaCapa);
             Fill(new Rect(217, 24, 1, frame.Height - 48), Line);
             Text(new Rect(40, 42, 166, 30), "COSTA LIVRE 2", subhead, Paper);
-            Text(new Rect(40, 68, 166, 20), "SANTA LUZ · BR", label, Turquoise);
             float rail = Mathf.Max(118, frame.Height * 0.22f);
             Tab(new Rect(38, rail, 162, 43), ScreenPage.Deploy, L("Play", "Jogar"));
             Tab(new Rect(38, rail + 50, 162, 43), ScreenPage.Loadout, L("Loadout", "Equipamento"));
@@ -707,7 +702,7 @@ namespace CostaLivre
             if (MenuAndroid && MenuButton(new Rect(x, y + 84, 382, 34),
                 L("Auto sprint with touch stick", "Corrida automática no analógico de toque"), CostaTvSettings.CorridaAutomaticaTouch))
                 CostaTvSettings.MudarCorridaTouch();
-            if (MenuXbox && MenuButton(new Rect(x + 394, y + 269, 187, 40), L("High contrast", "Alto contraste"), CostaTvSettings.AltoContraste))
+            if (MenuXbox && MenuButton(new Rect(x + 308, y + 269, 137, 40), L("High contrast", "Alto contraste"), CostaTvSettings.AltoContraste))
                 CostaTvSettings.AlternarContraste();
             DrawActionMode(x, y + 136, L("Aim", "Mira"), CostaTvSettings.AlternarMira, 1);
             DrawActionMode(x, y + 178, L("Sprint", "Corrida"), CostaTvSettings.AlternarCorrida, 2);
@@ -715,9 +710,16 @@ namespace CostaLivre
             string textoGraficos = graficosAvancados
                 ? L("Hide advanced graphics", "Ocultar Gráficos Avançados")
                 : L("Enable Advanced Graphics", "Ativar Gráficos Avançados");
-            if (MenuButton(new Rect(x, y + 269, 382, 40), textoGraficos, graficosAvancados))
+            if (MenuButton(new Rect(x, y + 269, MenuXbox ? 302 : 382, 40), textoGraficos, graficosAvancados))
                 MostrarGraficosAvancados(!graficosAvancados);
             DesenharEfeitosAcessiveis(x, y + 311f);
+            if (MenuButton(new Rect(x + (MenuXbox ? 451f : 399f), y + 269f, MenuXbox ? 135f : 187f, 40f),
+                    L("Reduce menu motion", "Reduzir animações"), reduzirMovimentoMenu, true))
+            {
+                reduzirMovimentoMenu = !reduzirMovimentoMenu;
+                PlayerPrefs.SetInt("CostaReduzirMovimentoMenu", reduzirMovimentoMenu ? 1 : 0);
+                PlayerPrefs.Save();
+            }
         }
 
         private void DesenharEfeitosAcessiveis(float x, float y)
@@ -1410,7 +1412,28 @@ namespace CostaLivre
 
         private void Tab(Rect bounds, ScreenPage id, string name)
         {
-            if (MenuButton(bounds, name, page == id, foco: 2400 + (int)id))
+            if (CostaTvSettings.ContrasteNaTv)
+            {
+                if (MenuButton(bounds, name, page == id, foco: 2400 + (int)id))
+                    OpenPage(id);
+                return;
+            }
+
+            bool active = page == id;
+            bool hover = GUI.enabled && (CostaUi.Hovering(bounds) || bounds.Contains(Event.current.mousePosition));
+            if (active || hover)
+            {
+                Fill(bounds, hover ? Hover : Carbon);
+                if (active)
+                    Fill(new Rect(bounds.x + 7f, bounds.yMax - 2f, bounds.width - 14f, 2f), VerdeDaCapa);
+            }
+
+            Color antes = GUI.contentColor;
+            GUI.contentColor = active ? VerdeDaCapa : Paper;
+            string texto = AjustarLinha(name, centeredButton, bounds.width - 8f);
+            bool pressionou = CostaUi.Button(bounds, texto, centeredButton, focusId: 2400 + (int)id, animarEscala: false);
+            GUI.contentColor = antes;
+            if (pressionou)
                 OpenPage(id);
         }
 
@@ -1429,7 +1452,7 @@ namespace CostaLivre
         }
 
         private float PageOffset() =>
-            4f * (1f - Mathf.SmoothStep(0, 1, (Time.unscaledTime - pageChanged) / .18f));
+            AnimarMenu ? 4f * (1f - Mathf.SmoothStep(0, 1, (Time.unscaledTime - pageChanged) / .18f)) : 0f;
 
         private void MudarConfiguracao(SettingsPage destino)
         {
@@ -1440,9 +1463,9 @@ namespace CostaLivre
             configuracaoMudouEm = Time.unscaledTime;
         }
 
-        private static void DecorarTransicao(Rect faixa, float inicio, float direcao)
+        private void DecorarTransicao(Rect faixa, float inicio, float direcao)
         {
-            if (Event.current.type != EventType.Repaint)
+            if (!AnimarMenu || Event.current.type != EventType.Repaint)
                 return;
             float tempo = (Time.unscaledTime - inicio) / .20f;
             if (tempo < 0f || tempo >= 1f || faixa.width <= 0)

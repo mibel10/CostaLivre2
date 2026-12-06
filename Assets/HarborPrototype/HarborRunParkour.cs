@@ -16,6 +16,8 @@ namespace CostaLivre
         private int soloParkourCity = -1, soloParkourGate;
         private float soloParkourStarted;
         private int pendingParkourRewards;
+        private readonly float[][] recordesParkour = new float[CostaParkourCourses.All.Length][];
+        private float[] parciaisParkour;
 
         private bool ParkourActive => parkourMove is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun;
 
@@ -51,7 +53,14 @@ namespace CostaLivre
             soloParkourCity = city;
             soloParkourGate = 0;
             soloParkourStarted = Time.time;
-            ShowWorldNotice(CostaParkourCourses.All[city].Name);
+            var prova = CostaParkourCourses.All[city];
+            parciaisParkour = new float[prova.Count];
+            var recorde = recordesParkour[city];
+            if (recorde == null)
+                ShowWorldNotice(prova.Name);
+            else
+                ShowWorldNotice(L($"{prova.Name} · Best this session: {recorde[^1]:0.00}s",
+                    $"{prova.Name} · Melhor nesta sessão: {recorde[^1]:0.00} s"));
         }
 
         private void UpdateSoloParkour()
@@ -80,18 +89,42 @@ namespace CostaLivre
             }
             if (!grounded || !course.Reached(soloParkourGate, point))
                 return;
-            soloParkourGate++;
+            int gate = soloParkourGate++;
+            if (parciaisParkour != null)
+                parciaisParkour[gate] = elapsed;
+            var recorde = recordesParkour[soloParkourCity];
             effects.Play(Cue.Reward, .24f);
             if (soloParkourGate < course.Count)
+            {
+                if (recorde != null)
+                {
+                    float diferenca = elapsed - recorde[gate];
+                    string parcial = Mathf.Abs(diferenca) < .05f
+                        ? L("On pace", "No mesmo ritmo")
+                        : diferenca < 0f
+                            ? L($"{-diferenca:0.00}s ahead", $"{-diferenca:0.00} s à frente")
+                            : L($"{diferenca:0.00}s behind", $"{diferenca:0.00} s atrás");
+                    ShowWorldNotice(L($"Checkpoint {soloParkourGate}/{course.Count} · {parcial}",
+                        $"Parcial {soloParkourGate}/{course.Count} · {parcial}"));
+                }
                 return;
+            }
+            bool melhor = parciaisParkour != null && (recorde == null || elapsed < recorde[^1] - .05f);
+            if (melhor)
+                recordesParkour[soloParkourCity] = parciaisParkour;
+            parciaisParkour = null;
             int mask = CostaFashion.Rewards(CostaFashion.Source.Parkour, course.City);
             bool newReward = (jobs.Account.fashionOwned & mask) != mask;
             if (newReward && !jobs.Ledger.GrantFashion(jobs.Account, CostaFashion.Source.Parkour, course.City))
                 pendingParkourRewards |= 1 << course.City;
             soloParkourCity = -1;
-            ShowWorldNotice(newReward && (pendingParkourRewards & (1 << course.City)) == 0
-                ? L($"Route finished in {elapsed:0.0}s · Wardrobe reward", $"Percurso em {elapsed:0.0}s · Recompensa no guarda-roupa")
-                : L($"Route finished in {elapsed:0.0}s", $"Percurso em {elapsed:0.0}s"));
+            bool recompensa = newReward && (pendingParkourRewards & (1 << course.City)) == 0;
+            string resultado = melhor
+                ? L($"Session best · {elapsed:0.00}s", $"Melhor da sessão · {elapsed:0.00} s")
+                : L($"Route finished in {elapsed:0.00}s", $"Percurso em {elapsed:0.00} s");
+            if (recompensa)
+                resultado += L(" · Wardrobe reward", " · Recompensa no guarda-roupa");
+            ShowWorldNotice(resultado);
         }
 
         private Vector3? SoloParkourCheckpoint => soloParkourCity < 0 ? null :

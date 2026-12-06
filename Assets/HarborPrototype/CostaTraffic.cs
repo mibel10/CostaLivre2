@@ -249,12 +249,13 @@ namespace CostaLivre
             motorHour = hour;
             running = true;
 
+            bool incidentGeometryChanged = false;
             if (incident.site >= 0)
             {
                 incident.remaining -= clock;
                 if (incident.remaining <= 0)
                 {
-                    SetIncident(-1, 0);
+                    incidentGeometryChanged = SetIncident(-1, 0);
                     nextEvent = random.Next(30, 66);
                 }
             }
@@ -265,13 +266,20 @@ namespace CostaLivre
                 if (!Physics.CheckBox(at, new Vector3(1.15f, .66f, 2f), Quaternion.identity,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 {
-                    SetIncident(site, random.Next(3));
+                    incidentGeometryChanged = SetIncident(site, random.Next(3));
                     incident.remaining = random.Next(16, 31);
                 }
                 else
                     nextEvent = 3;
             }
 
+            // Road props must be visible to this tick's obstruction queries. An
+            // incident can also change between fleet ticks.
+            if (incidentGeometryChanged)
+            {
+                using (SyncMarker.Auto())
+                    Physics.SyncTransforms();
+            }
             if (accumulator < .075f)
                 return;
             float dt = Mathf.Min(.2f, accumulator);
@@ -445,9 +453,14 @@ namespace CostaLivre
                 new Vector3(.72f,.52f,.64f), bearing, obstacles, Quaternion.LookRotation(bearing), distance,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
-                if (!vehicle.OwnsCollider(obstacles[i].collider))
+            {
+                Collider obstacle = obstacles[i].collider;
+                if (obstacle != null && !vehicle.OwnsCollider(obstacle))
                     return true;
-            return false;
+            }
+            // A full NonAlloc buffer does not prove the path is clear: other
+            // colliders may have been omitted. Brake rather than moving blind.
+            return count >= obstacles.Length;
         }
 
         internal void Present(Car[] remote, CityEvent worldEvent, float hour)
@@ -474,10 +487,8 @@ namespace CostaLivre
             }
             if (receivedEvent && worldEvent != null)
             {
-                int previousSite = incident.site, previousKind = incident.kind;
-                SetIncident(worldEvent.site, worldEvent.kind);
-                incident.remaining = worldEvent.remaining;
-                collisionChanged |= previousSite != incident.site || previousKind != incident.kind;
+                collisionChanged |= SetIncident(worldEvent.site, worldEvent.kind);
+                incident.remaining = incident.site >= 0 ? worldEvent.remaining : 0f;
             }
             lastTrafficFrame = remote;
             lastEventFrame = worldEvent;
@@ -537,12 +548,15 @@ namespace CostaLivre
                 worker?.Release();
         }
 
-        private void SetIncident(int site, int kind)
+        private bool SetIncident(int site, int kind)
         {
             if (site < 0 || site >= EventSites.Length || kind < 0 || kind >= 3)
+            {
                 site = -1;
+                kind = 0;
+            }
             if (site == incident.site && kind == incident.kind)
-                return;
+                return false;
             if (incident.site >= 0)
             {
                 eventProps[incident.site, incident.kind].SetActive(false);
@@ -552,6 +566,7 @@ namespace CostaLivre
             incident.kind = kind;
             if (site >= 0)
                 eventProps[site, kind].SetActive(true);
+            return true;
         }
 
         internal bool NearbyEvent(Vector3 player, out int kind)

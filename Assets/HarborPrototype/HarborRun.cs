@@ -687,7 +687,7 @@ namespace CostaLivre
             player.radius = 0.36f;
             player.center = Vector3.up * 0.9f;
             player.stepOffset = 0.2f;
-            playerBody = harbor.Person("Runner model", runner.transform, HarborBlockout.Spawn, new Color(0.89f, 0.90f, 0.86f));
+            playerBody = harbor.Person("Runner model", runner.transform, HarborBlockout.Spawn, new Color(0.89f, 0.90f, 0.86f), usarProtagonista: true);
             playerBody.EnableDirectionalBlendTree();
             playerModel = playerBody.Root;
             cargoPack = harbor.Pack(playerModel, playerBody.Chest);
@@ -789,7 +789,7 @@ namespace CostaLivre
                 frond.localRotation = Quaternion.LookRotation(dir) * Quaternion.Euler(22f, 0f, 0f);
             }
 
-            menuBody = harbor.Person("Loadout preview", menuStage, MenuActorPosition, new Color(0.95f, 0.93f, 0.88f));
+            menuBody = harbor.Person("Loadout preview", menuStage, MenuActorPosition, new Color(0.95f, 0.93f, 0.88f), usarProtagonista: true);
             menuLook = new CostaLook(harbor, menuBody);
             menuBody.Root.rotation = Quaternion.Euler(0, 212f, 0);
             menuWeaponMount = new GameObject("Preview weapons").transform;

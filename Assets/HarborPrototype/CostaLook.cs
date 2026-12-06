@@ -70,6 +70,7 @@ namespace CostaLivre
             current = outfit;
             currentFashion = fashion;
             isPolice = policeRole;
+            bool modeloCalado = body.VisualCalado(!policeRole && outfit == 0 && fashion == 0);
             int textureIndex = policeRole ? 4 : outfit % 27;
             if (lastTexture != textureIndex)
             {
@@ -88,7 +89,7 @@ namespace CostaLivre
                     bool replaced = part == legacyVest && CostaFashion.Code(fashion, CostaFashion.Slot.Top) != 0 ||
                         (part.name is "Left sneaker sole" or "Right sneaker sole") &&
                         CostaFashion.Code(fashion, CostaFashion.Slot.Shoes) != 0;
-                    part.SetActive(!policeRole && !replaced);
+                    part.SetActive(!modeloCalado && !policeRole && !replaced);
                 }
             foreach (GameObject part in police)
                 part.SetActive(policeRole);
@@ -109,7 +110,7 @@ namespace CostaLivre
                 }
             }
             if (hair != null)
-                hair.SetActive(!policeRole && !wearingHat && CostaFashion.Code(fashion, CostaFashion.Slot.Hair) == 0);
+                hair.SetActive(!modeloCalado && !policeRole && !wearingHat && CostaFashion.Code(fashion, CostaFashion.Slot.Hair) == 0);
             for (int i = 0; i < equipped.Length; i++)
             {
                 if (equipped[i] != null)

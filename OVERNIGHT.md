@@ -8,3 +8,5 @@
 - C# de referência: Windows, Linux, Android e Xbox compilados. Sem Play Mode ou build.
 
 - Eventos solo: caixa sem colisão nem coleta pelo batching, ocultada ao entrar online. Intervalo passa a contar do fim da ocorrência. Pontos sem chão ou ocupados são descartados. Validar em Play Mode e ao entrar/sair de sala.
+
+- Portado o modelo v2 que já tinha sido preparado e aprovado, com a mesma aparência e as novas curvas de movimento. Usa o rig e as ações já existentes, sem alterar saves; visual padrão local e prévia do menu. Vestuário personalizado mantém visual clássico. Falta validar materiais, mira e clipping dentro da Unity.

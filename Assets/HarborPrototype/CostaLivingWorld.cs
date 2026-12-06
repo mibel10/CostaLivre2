@@ -171,7 +171,7 @@ namespace CostaLivre
             using var profiling = PedestriansMarker.Auto();
             float dt = Time.deltaTime;
             float now = Time.time;
-            framePressure = Mathf.MoveTowards(framePressure, Time.unscaledDeltaTime > .026f ? 1f : 0f, dt * .4f);
+            framePressure = CostaPressaoDeQuadro.Atualizar(framePressure, Time.unscaledDeltaTime, dt);
             if (now >= nextPoolCheck)
             {
                 nextPoolCheck = now + (constrained ? .42f : .3f);

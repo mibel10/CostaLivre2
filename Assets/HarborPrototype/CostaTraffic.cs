@@ -243,7 +243,7 @@ namespace CostaLivre
             }
             float clock = elapsed >= 0 ? elapsed : step;
             if (localPopulation)
-                framePressure = Mathf.MoveTowards(framePressure, clock > .026f ? 1f : 0f, clock * .4f);
+                framePressure = CostaPressaoDeQuadro.Atualizar(framePressure, Time.unscaledDeltaTime, clock);
             // Carry a bounded amount of physical work into the next frame.
             accumulator = Mathf.Min(accumulator + clock, .6f);
             motorHour = hour;

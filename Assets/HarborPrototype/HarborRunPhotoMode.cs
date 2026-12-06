@@ -18,7 +18,7 @@ namespace CostaLivre
         private CursorLockMode photoRestoreCursor;
         private bool photoRestoreCursorVisible;
         private Vector3 photoPivot;
-        private float photoYaw, photoPitch, photoRadius, photoSpeed, photoAperture;
+        private float photoYaw, photoPitch, photoRoll, photoRadius, photoSpeed, photoAperture;
 
         private bool IsSinglePlayer => session != null && !session.Online &&
             !session.Hosting && !session.Connecting && !session.Migrating && !soloConnectionPending;
@@ -52,23 +52,32 @@ namespace CostaLivre
                 return true;
 
             float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
+            bool padTilt = pad != null && pad.leftShoulder.isPressed && pad.rightShoulder.isPressed;
             Vector2 cameraInput = Mouse.current?.delta.ReadValue() ?? Vector2.zero;
             if (cameraInput.sqrMagnitude > 0f || keys?.anyKey.wasPressedThisFrame == true)
                 gamepad = false;
             else if (pad != null && (pad.leftStick.ReadValue().sqrMagnitude > .01f ||
-                pad.rightStick.ReadValue().sqrMagnitude > .01f || pad.buttonSouth.wasPressedThisFrame))
+                pad.rightStick.ReadValue().sqrMagnitude > .01f || pad.buttonSouth.wasPressedThisFrame || padTilt))
                 gamepad = true;
             cameraInput *= .16f;
             if (pad != null)
                 cameraInput += pad.rightStick.ReadValue() * (145f * dt);
             photoYaw = Mathf.Repeat(photoYaw + cameraInput.x, 360f);
             photoPitch = Mathf.Clamp(photoPitch - cameraInput.y, -85f, 85f);
-            Quaternion rotation = Quaternion.Euler(photoPitch, photoYaw, 0f);
+            bool tiltLeftKey = keys?.zKey.isPressed == true;
+            bool tiltRightKey = keys?.cKey.isPressed == true;
+            float tilt = PhotoAxis(tiltLeftKey || (padTilt && pad.dpad.left.isPressed),
+                tiltRightKey || (padTilt && pad.dpad.right.isPressed));
+            if ((tiltLeftKey && tiltRightKey) || (padTilt && pad.dpad.up.wasPressedThisFrame))
+                photoRoll = 0f;
+            else
+                photoRoll = Mathf.Clamp(photoRoll + tilt * 70f * dt, -45f, 45f);
+            Quaternion rotation = Quaternion.Euler(photoPitch, photoYaw, photoRoll);
 
             float speedChange = (Mouse.current?.scroll.ReadValue().y ?? 0f) / 120f;
-            if (pad?.dpad.up.wasPressedThisFrame == true)
+            if (!padTilt && pad?.dpad.up.wasPressedThisFrame == true)
                 speedChange++;
-            if (pad?.dpad.down.wasPressedThisFrame == true)
+            if (!padTilt && pad?.dpad.down.wasPressedThisFrame == true)
                 speedChange--;
             photoSpeed = Mathf.Clamp(photoSpeed * Mathf.Pow(1.25f, speedChange), .5f, 36f);
 
@@ -95,7 +104,7 @@ namespace CostaLivre
                         Vector3 angles = Quaternion.LookRotation(-fromPivot).eulerAngles;
                         photoYaw = angles.y;
                         photoPitch = Mathf.Clamp(Mathf.DeltaAngle(0f, angles.x), -85f, 85f);
-                        rotation = Quaternion.Euler(photoPitch, photoYaw, 0f);
+                        rotation = Quaternion.Euler(photoPitch, photoYaw, photoRoll);
                     }
                 }
             }
@@ -105,7 +114,7 @@ namespace CostaLivre
             {
                 photoYaw = Mathf.Repeat(photoYaw + input.x * 60f * dt, 360f);
                 photoPitch = Mathf.Clamp(photoPitch + rise * 45f * dt, -85f, 85f);
-                rotation = Quaternion.Euler(photoPitch, photoYaw, 0f);
+                rotation = Quaternion.Euler(photoPitch, photoYaw, photoRoll);
                 photoRadius = Mathf.Clamp(photoRadius - input.y * photoSpeed * dt, 1f, 40f);
                 position = photoPivot - rotation * Vector3.forward * photoRadius;
             }
@@ -123,8 +132,8 @@ namespace CostaLivre
                     PickPhotoSubject(position, rotation);
             }
 
-            float fovAxis = PhotoAxis(keys?.rightBracketKey.isPressed == true || pad?.dpad.right.isPressed == true,
-                keys?.leftBracketKey.isPressed == true || pad?.dpad.left.isPressed == true);
+            float fovAxis = PhotoAxis(keys?.rightBracketKey.isPressed == true || (!padTilt && pad?.dpad.right.isPressed == true),
+                keys?.leftBracketKey.isPressed == true || (!padTilt && pad?.dpad.left.isPressed == true));
             followCamera.fieldOfView = Mathf.Clamp(followCamera.fieldOfView + fovAxis * 42f * dt, 20f, 100f);
             float apertureAxis = PhotoAxis(keys?.periodKey.isPressed == true || pad?.rightShoulder.isPressed == true,
                 keys?.commaKey.isPressed == true || pad?.leftShoulder.isPressed == true);
@@ -179,6 +188,7 @@ namespace CostaLivre
             photoPivot = (playerBody != null && playerBody.Head != null) ? playerBody.Head.position : Vector3.zero;
             photoSpeed = 5f;
             photoAperture = 4f;
+            photoRoll = 0f;
             ClearFootInput();
             photoOrbit = false;
             photoHelp = true;
@@ -277,11 +287,11 @@ namespace CostaLivre
                 DrawPhotoTargetReticle(followCamera.pixelRect);
             bool pad = Gamepad.current != null && (gamepad || Keyboard.current == null);
             string instructions = pad
-                ? L("Sticks: fly / look   Triggers: height   R3: orbit   D-pad: speed / FOV\nY / △: depth of field   LB / RB: aperture   X / □: save photo   Select: exit\nA / ×: pick target   L3: framing grid   Start: help",
-                    "Analógicos: voo / mira   Gatilhos: altura   R3: órbita   D-pad: velocidade / FOV\nY / △: profundidade de campo   LB / RB: abertura   X / □: salvar foto   Select: sair\nA / ×: escolher alvo   L3: grade de composição   Start: ajuda")
-                : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   P: save photo   F6 / Esc: exit\nR: pick target   G: framing grid   H: help",
-                    "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   P: salvar foto   F6 / Esc: sair\nR: escolher alvo   G: grade de composição   H: ajuda");
-            GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 86),
+                ? L("Sticks: fly / look   Triggers: height   R3: orbit   D-pad: speed / FOV\nY / △: depth of field   LB / RB: aperture   X / □: save photo   Select: exit\nA / ×: pick target   L3: framing grid   Start: help\nHold LB + RB and press D-pad ← / → to tilt; ↑ to level",
+                    "Analógicos: voo / mira   Gatilhos: altura   R3: órbita   D-pad: velocidade / FOV\nY / △: profundidade de campo   LB / RB: abertura   X / □: salvar foto   Select: sair\nA / ×: escolher alvo   L3: grade de composição   Start: ajuda\nSegure LB + RB e use D-pad ← / → para inclinar; ↑ para nivelar")
+                : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   P: save photo   F6 / Esc: exit\nR: pick target   G: framing grid   H: help\nHold Z / C to tilt; Z + C to level",
+                    "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   P: salvar foto   F6 / Esc: sair\nR: escolher alvo   G: grade de composição   H: ajuda\nSegure Z / C para inclinar; Z + C para nivelar");
+            GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 102),
                 L("Photo mode", "Modo foto") + "\n" + instructions);
         }
 

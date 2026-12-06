@@ -78,3 +78,11 @@ o destino ou marcar outro, `Voltar ao salvo` restaura a rota e centraliza
 o mapa naquele lugar. `Trocar salvo` substitui o ponto só por escolha
 explícita. C# de referência passou nos quatro alvos; testar toque e
 controle, incluindo selecionar, limpar e retornar ao ponto.
+
+## Inclinação da câmera no modo foto
+Dá para inclinar até 45° em cada sentido sem mudar a direção da câmera
+nem abandonar o alvo de órbita. Teclado: `Z / C` para inclinar e os dois
+juntos para nivelar. Controle: segure `LB + RB` e use as setas do
+direcional; para cima, nivela. Enquanto inclina, o direcional não muda
+zoom nem velocidade. O PNG preserva a inclinação, não as guias. C# de
+referência nos quatro alvos; verificar os comandos e o PNG no Play Mode.

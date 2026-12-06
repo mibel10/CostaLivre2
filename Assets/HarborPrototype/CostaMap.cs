@@ -11,9 +11,9 @@ namespace CostaLivre
     internal sealed class CostaMap
     {
         private enum Kind { Landmark, Shop, Robbery, Home, Safehouse, Vendor, Parkour, Police, Travessia, Ritmo }
-        private enum Filtro { Todos, Servicos, Provas, Travessias }
+        private enum Filtro { Todos, Servicos, Provas, Travessias, Descobertas }
         private const string ChaveFiltro = "CostaMapaFiltro";
-        private Filtro filtro = (Filtro)Mathf.Clamp(PlayerPrefs.GetInt(ChaveFiltro, 0), 0, (int)Filtro.Travessias);
+        private Filtro filtro = (Filtro)Mathf.Clamp(PlayerPrefs.GetInt(ChaveFiltro, 0), 0, (int)Filtro.Descobertas);
 
         private readonly struct Pin
         {
@@ -743,7 +743,7 @@ namespace CostaLivre
             for (int i = 0; i < Points.Length; i++)
             {
                 Pin pin = Points[i];
-                if (i != selected && !VisivelNoFiltro(pin.Type))
+                if (i != selected && !VisivelNoFiltro(i))
                     continue;
                 Vector2 center = projection.Point(pin.Position);
                 if (!Inside(center, size, 7))
@@ -1084,7 +1084,7 @@ namespace CostaLivre
             float closest = 13 * 13;
             for (int i = 0; i < Points.Length; i++)
             {
-                if (!VisivelNoFiltro(Points[i].Type))
+                if (!VisivelNoFiltro(i))
                     continue;
                 Vector2 pin = projection.Point(Points[i].Position);
                 float distance = (pin - mouse).sqrMagnitude;
@@ -1316,13 +1316,18 @@ namespace CostaLivre
             mapCenter.y = Mathf.Clamp(mapCenter.y, -64, CostaCity.HighwayEnd);
         }
 
-        private bool VisivelNoFiltro(Kind tipo) => filtro switch
+        private bool VisivelNoFiltro(int index)
         {
-            Filtro.Servicos => tipo is Kind.Shop or Kind.Vendor or Kind.Home or Kind.Police or Kind.Safehouse,
-            Filtro.Provas => tipo is Kind.Parkour or Kind.Ritmo,
-            Filtro.Travessias => tipo == Kind.Travessia,
-            _ => true
-        };
+            Kind tipo = Points[index].Type;
+            return filtro switch
+            {
+                Filtro.Servicos => tipo is Kind.Shop or Kind.Vendor or Kind.Home or Kind.Police or Kind.Safehouse,
+                Filtro.Provas => tipo is Kind.Parkour or Kind.Ritmo,
+                Filtro.Travessias => tipo == Kind.Travessia,
+                Filtro.Descobertas => !visitado[index],
+                _ => true
+            };
+        }
 
         private void MarcarDesafio(Vector3 ponto)
         {
@@ -1334,8 +1339,10 @@ namespace CostaLivre
 
         private void DesenharFiltros(float largura)
         {
-            float botoes = Mathf.Min(125f, (largura - 60f) / 4f);
-            for (int i = 0; i <= (int)Filtro.Travessias; i++)
+            // Reserve a faixa em que aparecem os atalhos das missões de ritmo.
+            const int totalFiltros = (int)Filtro.Descobertas + 1;
+            float botoes = Mathf.Min(125f, (largura - 389f) / totalFiltros);
+            for (int i = 0; i < totalFiltros; i++)
             {
                 var escolha = (Filtro)i;
                 string nome = escolha switch
@@ -1343,6 +1350,7 @@ namespace CostaLivre
                     Filtro.Servicos => L("Services", "Serviços"),
                     Filtro.Provas => L("Races", "Provas"),
                     Filtro.Travessias => L("Crossings", "Travessias"),
+                    Filtro.Descobertas => L("Unvisited", "A descobrir"),
                     _ => L("All", "Todos")
                 };
                 if (!Button(new Rect(27 + i * botoes, 57, botoes - 5f, 28), nome, filtro == escolha) || filtro == escolha)

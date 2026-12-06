@@ -17,6 +17,9 @@ namespace CostaLivre
         private int soloParkourCity = -1, soloParkourGate;
         private float soloParkourStarted;
         private int pendingParkourRewards;
+        private bool carregouPremiosParkour;
+        private float proximaTentativaPremioParkour;
+        private static string ChavePremiosParkour => CostaSlots.ChaveProgresso("CostaParkourPremiosPendentes-v1");
         private string chaveRecordeParkour;
         private float[] recordeParkour, parciaisParkour;
 
@@ -76,10 +79,27 @@ namespace CostaLivre
                 parciaisParkour = recordeParkour = null;
                 return;
             }
-            for (int city = 0; pendingParkourRewards != 0 && city < CostaParkourCourses.All.Length; city++)
-                if ((pendingParkourRewards & (1 << city)) != 0 &&
-                    jobs.Ledger.GrantFashion(jobs.Account, CostaFashion.Source.Parkour, city))
-                    pendingParkourRewards &= ~(1 << city);
+            if (!carregouPremiosParkour)
+            {
+                carregouPremiosParkour = true;
+                int mascara = (1 << CostaParkourCourses.All.Length) - 1;
+                pendingParkourRewards = CostaPreferencias.GetInt(ChavePremiosParkour) & mascara;
+            }
+            if (pendingParkourRewards != 0 && Time.unscaledTime >= proximaTentativaPremioParkour)
+            {
+                proximaTentativaPremioParkour = Time.unscaledTime + 3f;
+                for (int city = 0; city < CostaParkourCourses.All.Length; city++)
+                    if ((pendingParkourRewards & (1 << city)) != 0)
+                    {
+                        if (jobs.Ledger.GrantFashion(jobs.Account, CostaFashion.Source.Parkour, city))
+                        {
+                            pendingParkourRewards &= ~(1 << city);
+                            CostaPreferencias.SetInt(ChavePremiosParkour, pendingParkourRewards);
+                            CostaPreferencias.Save();
+                        }
+                        break; // Uma única tentativa de disco por rodada de retry.
+                    }
+            }
             if (soloParkourCity < 0)
                 return;
 
@@ -130,14 +150,21 @@ namespace CostaLivre
             int mask = CostaFashion.Rewards(CostaFashion.Source.Parkour, course.City);
             bool newReward = (jobs.Account.fashionOwned & mask) != mask;
             if (newReward && !jobs.Ledger.GrantFashion(jobs.Account, CostaFashion.Source.Parkour, course.City))
+            {
                 pendingParkourRewards |= 1 << course.City;
+                proximaTentativaPremioParkour = Time.unscaledTime + 3f;
+                CostaPreferencias.SetInt(ChavePremiosParkour, pendingParkourRewards);
+                CostaPreferencias.Atualizar(interrompendo: true);
+            }
             soloParkourCity = -1;
             bool recompensa = newReward && (pendingParkourRewards & (1 << course.City)) == 0;
             string resultado = melhor
-                ? L($"Personal best · {elapsed:0.00}s", $"Recorde pessoal · {elapsed:0.00} s")
+                ? L($"Personal best in this session · {elapsed:0.00}s", $"Recorde pessoal nesta sessão · {elapsed:0.00} s")
                 : L($"Route finished in {elapsed:0.00}s", $"Percurso em {elapsed:0.00} s");
             if (recompensa)
                 resultado += L(" · Wardrobe reward", " · Recompensa no guarda-roupa");
+            else if (newReward)
+                resultado += L(" · Wardrobe reward pending", " · Recompensa do guarda-roupa pendente");
             ShowWorldNotice(resultado);
         }
 

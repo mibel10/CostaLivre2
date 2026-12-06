@@ -58,6 +58,8 @@ namespace CostaLivre
         private bool launching;
         private Vector3 launchVelocity;
         private float launchTimer;
+        private Vector3 posicaoAntesDoImpacto;
+        private readonly RaycastHit[] pontosDeImpacto = new RaycastHit[12];
         private float recoverTimer;
         private bool cashLooted;
         private int cashDrop;
@@ -183,7 +185,7 @@ namespace CostaLivre
 
         internal void LaunchFromVehicle(Vector3 velocity, float damage)
         {
-            if (dead)
+            if (dead || launching)
                 return;
 
             Health = Mathf.Max(0f, Health - damage);
@@ -191,6 +193,7 @@ namespace CostaLivre
             launching = true;
             launchVelocity = velocity;
             launchTimer = 0f;
+            posicaoAntesDoImpacto = transform.position;
             recoverTimer = 1.4f;
             if (Agent != null && Agent.enabled && Agent.isOnNavMesh)
                 Agent.isStopped = true;
@@ -260,9 +263,9 @@ namespace CostaLivre
                 launchVelocity += Vector3.down * 19.5f * dt;
                 Vector3 nextPos = transform.position + launchVelocity * dt;
                 transform.Rotate(fallAxis, 420f * dt, Space.World);
-                if (nextPos.y <= 0.12f && launchVelocity.y < 0f)
+                if (launchVelocity.y < 0f && TentarPouso(transform.position, nextPos, out Vector3 chao))
                 {
-                    nextPos.y = 0.05f;
+                    nextPos = chao + Vector3.up * .05f;
                     if (launchVelocity.magnitude > 4.5f)
                     {
                         launchVelocity.y = -launchVelocity.y * 0.25f;
@@ -276,6 +279,13 @@ namespace CostaLivre
                         if (Health <= 0f)
                             TriggerDeath(launchVelocity.normalized);
                     }
+                }
+                if (launching && launchTimer >= 4f)
+                {
+                    launching = false;
+                    nextPos = posicaoAntesDoImpacto;
+                    if (Health <= 0f)
+                        TriggerDeath(launchVelocity.normalized);
                 }
                 transform.position = nextPos;
                 return;
@@ -325,6 +335,27 @@ namespace CostaLivre
                 UpdateIntimidationState(dt);
         }
 
+        private bool TentarPouso(Vector3 de, Vector3 ate, out Vector3 fronteira)
+        {
+            Vector3 origem = de + Vector3.up * .08f;
+            Vector3 delta = ate - origem;
+            float alcance = delta.magnitude;
+            fronteira = default;
+            if (alcance <= .001f) return false;
+            int quantidade = Physics.RaycastNonAlloc(origem, delta / alcance, pontosDeImpacto, alcance + .05f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float maisPerto = float.PositiveInfinity;
+            for (int i = 0; i < quantidade; i++)
+            {
+                RaycastHit hit = pontosDeImpacto[i];
+                if (hit.collider == null || hit.collider.transform.IsChildOf(transform) ||
+                    hit.normal.y < .55f || hit.distance >= maisPerto) continue;
+                fronteira = hit.point;
+                maisPerto = hit.distance;
+            }
+            return !float.IsPositiveInfinity(maisPerto);
+        }
+
         internal static int BehaviorPeriodMask(float distanceSquared)
             => distanceSquared > 60f * 60f ? 7 : distanceSquared > 32f * 32f ? 3 : 0;
 
@@ -334,21 +365,31 @@ namespace CostaLivre
                 return;
 
             float timeSinceThreat = Time.time - lastThreatenTime;
-            if (timeSinceThreat > 3.5f && Intimidation > 0f)
+            if (timeSinceThreat > 3.5f)
             {
+                bool recuperandoDaAmeaca = Intimidation > 0f;
                 Intimidation = Mathf.Max(0f, Intimidation - (0.18f + Courage * 0.22f) * dt);
-                if (Intimidation < 0.30f && Courage >= 0.45f)
+                if ((recuperandoDaAmeaca || Surrender == SurrenderState.CallingPolice) &&
+                    Intimidation < .30f && Courage >= .45f && Surrender != SurrenderState.Fleeing)
                 {
-                    Surrender = SurrenderState.CallingPolice;
-                    PoliceCallProgress = Mathf.Min(1f, PoliceCallProgress + 0.28f * dt);
-                    if (PoliceCallProgress >= 1f && Time.time > callTriggeredCooldown)
+                    if (Time.time < callTriggeredCooldown)
                     {
-                        callTriggeredCooldown = Time.time + 15f;
-                        OnPoliceCalled?.Invoke();
                         Surrender = SurrenderState.Fleeing;
+                        PoliceCallProgress = 0f;
+                    }
+                    else
+                    {
+                        Surrender = SurrenderState.CallingPolice;
+                        PoliceCallProgress = Mathf.Min(1f, PoliceCallProgress + .28f * dt);
+                        if (PoliceCallProgress >= 1f)
+                        {
+                            callTriggeredCooldown = Time.time + 15f;
+                            Surrender = SurrenderState.Fleeing;
+                            OnPoliceCalled?.Invoke();
+                        }
                     }
                 }
-                else if (Intimidation <= 0.05f)
+                else if (recuperandoDaAmeaca && Intimidation <= .05f && Surrender != SurrenderState.Fleeing)
                 {
                     Surrender = SurrenderState.None;
                     PoliceCallProgress = 0f;

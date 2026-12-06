@@ -132,7 +132,7 @@ namespace CostaLivre
             }
 
             eventProp = art.Box("Dynamic event crate", Vector3.zero, new Vector3(1.1f, 0.7f, 1.1f),
-                new Color(0.84f, 0.56f, 0.96f), true);
+                new Color(0.84f, 0.56f, 0.96f), solid: false, bake: false);
             eventProp.SetActive(false);
         }
 
@@ -171,7 +171,7 @@ namespace CostaLivre
             using var profiling = PedestriansMarker.Auto();
             float dt = Time.deltaTime;
             float now = Time.time;
-            framePressure = Mathf.MoveTowards(framePressure, Time.unscaledDeltaTime > .026f ? 1f : 0f, dt * .4f);
+            framePressure = CostaPressaoDeQuadro.Atualizar(framePressure, Time.unscaledDeltaTime, dt);
             if (now >= nextPoolCheck)
             {
                 nextPoolCheck = now + (constrained ? .42f : .3f);
@@ -353,6 +353,8 @@ namespace CostaLivre
             }
             nextPoolCheck = 0f;
             framePressure = 0f;
+            if (ActiveEventPoint.HasValue)
+                ClearEvent(Time.time);
         }
 
         internal static float ObstacleInterval(float distanceSquared, bool urgent)
@@ -362,31 +364,32 @@ namespace CostaLivre
         private void UpdateDynamicEvents(Vector3 viewer, float hour, float now)
         {
             if (ActiveEventPoint.HasValue && now >= eventEndsAt)
-                ClearEvent();
+                ClearEvent(now);
 
-            if (!ActiveEventPoint.HasValue && now >= nextEventAt)
-            {
-                SpawnOrganicEvent(viewer, hour, now);
-                nextEventAt = now + 55f;
-            }
+            if (!ActiveEventPoint.HasValue && now >= nextEventAt && !SpawnOrganicEvent(viewer, hour, now))
+                nextEventAt = now + 8f;
         }
 
-        private void SpawnOrganicEvent(Vector3 viewer, float hour, float now)
+        private bool SpawnOrganicEvent(Vector3 viewer, float hour, float now)
         {
-            Vector3 chosen = EventSites[0];
+            Vector3 chosen = default;
             int nearby = 0;
-            float nearest = float.PositiveInfinity;
             foreach (Vector3 site in EventSites)
             {
                 float distance = (site - viewer).sqrMagnitude;
-                if (nearby == 0 && distance < nearest)
-                {
-                    nearest = distance;
-                    chosen = site;
-                }
-                if (distance >= 35f * 35f && distance <= 175f * 175f && Random.Range(0, ++nearby) == 0)
-                    chosen = site;
+                if (distance < 35f * 35f || distance > 175f * 175f)
+                    continue;
+                if (!Physics.Raycast(site + Vector3.up * .8f, Vector3.down, out RaycastHit ground,
+                    1.35f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || ground.normal.y < .67f)
+                    continue;
+                if (Physics.CheckBox(ground.point + Vector3.up * .45f, new Vector3(.57f, .38f, .57f),
+                    Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    continue;
+                if (Random.Range(0, ++nearby) == 0)
+                    chosen = ground.point;
             }
+            if (nearby == 0)
+                return false;
 
             bool night = hour >= 20f || hour < 5f;
             CurrentEvent = night ? EventType.NightParty : (EventType)Random.Range(0, 4);
@@ -404,6 +407,7 @@ namespace CostaLivre
 
             eventProp.transform.position = chosen + Vector3.up * 0.35f;
             eventProp.SetActive(true);
+            return true;
         }
 
         internal bool TryClaimEvent(Vector3 playerPos, System.Func<int, string, bool> claim)
@@ -423,7 +427,7 @@ namespace CostaLivre
             if (!claim(cashReward, $"{ActiveEventTitle}: +${cashReward}"))
                 return true;
             EventClaimed = true;
-            ClearEvent();
+            ClearEvent(Time.time);
             return true;
         }
 
@@ -442,10 +446,12 @@ namespace CostaLivre
             return $"{useKey} {ActiveEventTitle}";
         }
 
-        private void ClearEvent()
+        private void ClearEvent(float now)
         {
             ActiveEventPoint = null;
             ActiveEventTitle = "";
+            eventEndsAt = 0f;
+            nextEventAt = now + 55f;
             eventProp.SetActive(false);
         }
     }

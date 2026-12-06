@@ -27,15 +27,23 @@ namespace CostaLivre
             {
                 try
                 {
-                    using var arquivo = File.OpenRead(caminho + "." + slot);
-                    if (arquivo.Length <= Header || arquivo.Length > Limite + Header)
+                    // O leitor mantém o descritor da revisão que abriu. Em
+                    // Windows, compartilhar exclusão deixa a próxima gravação
+                    // trocar o slot inativo sem bloquear esta leitura.
+                    using var arquivo = new FileStream(caminho + "." + slot, FileMode.Open,
+                        FileAccess.Read, FileShare.Read | FileShare.Delete);
+                    long tamanho = arquivo.Length;
+                    if (tamanho <= Header || tamanho > Limite + Header)
                         continue;
                     using var reader = new BinaryReader(arquivo);
                     long numero = reader.ReadInt64();
                     if (numero <= revisao)
                         continue;
                     byte[] hash = reader.ReadBytes(HashSize);
-                    byte[] dados = reader.ReadBytes((int)arquivo.Length - Header);
+                    int tamanhoDados = (int)tamanho - Header;
+                    byte[] dados = reader.ReadBytes(tamanhoDados);
+                    if (hash.Length != HashSize || dados.Length != tamanhoDados)
+                        continue;
                     using var sha = SHA256.Create();
                     if (!hash.AsSpan().SequenceEqual(Hash(sha, numero, dados)))
                         continue;

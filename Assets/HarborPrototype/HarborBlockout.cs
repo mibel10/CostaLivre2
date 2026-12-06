@@ -372,9 +372,9 @@ namespace CostaLivre
             walkableGeometry.TrimExcess();
         }
 
-        internal HarborCharacter Person(string name, Transform parent, Vector3 position, Color tint)
+        internal HarborCharacter Person(string name, Transform parent, Vector3 position, Color tint, bool usarProtagonista = false)
         {
-            return new HarborCharacter(characterArt ??= new HarborCharacter.Art(), name, parent, position, Surface("Walker", tint, Vector2.one));
+            return new HarborCharacter(characterArt ??= new HarborCharacter.Art(), name, parent, position, Surface("Walker", tint, Vector2.one), usarProtagonista);
         }
 
         internal GameObject[] PoliceUniform(HarborCharacter officer)

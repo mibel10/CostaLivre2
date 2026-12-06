@@ -68,7 +68,7 @@ namespace CostaLivre
             bool rethink = now >= nextNpc;
             if (rethink)
                 nextNpc = now + .28f;
-            bool luzEconomica = low || Application.isMobilePlatform;
+            bool luzEconomica = rethink && (low || Application.isMobilePlatform);
             float noite = rethink ? HarborDaylight.CityNight(hour) : 0f;
             for (int b = 0; b < buildings.Length; b++)
             {
@@ -76,7 +76,8 @@ namespace CostaLivre
                 for (int level = 0; level < building.Rooms.Length; level++)
                 {
                     RoomSet room = building.Rooms[level];
-                    if (!room.Ready)
+                    // Between surveys, only existing visitors need new distance/animation data.
+                    if (!room.Ready || (!rethink && (!running || room.Visitor == null)))
                         continue;
                     float distance = (viewer - building.Plan.Service(level, 0)).sqrMagnitude;
                     bool active = running && distance < (low ? 14 * 14 : 22 * 22)
@@ -95,10 +96,13 @@ namespace CostaLivre
                     }
                     if (active && room.Visitor != null)
                     {
-                        if (room.Visitor.Agent.velocity.sqrMagnitude > .01f)
-                            room.Visitor.Body.AnimateDistance(HarborCharacter.Motion.Walk, distance, .75f);
+                        // Exhibition guides intentionally have no active NavMesh agent.
+                        Visitor visitor = room.Visitor;
+                        if (visitor.Agent.isActiveAndEnabled && visitor.Agent.isOnNavMesh &&
+                            visitor.Agent.velocity.sqrMagnitude > .01f)
+                            visitor.Body.AnimateDistance(HarborCharacter.Motion.Walk, distance, .75f);
                         else
-                            room.Visitor.Body.AnimateDistance(HarborCharacter.Motion.Idle, distance);
+                            visitor.Body.AnimateDistance(HarborCharacter.Motion.Idle, distance);
                     }
                 }
             }
@@ -176,19 +180,21 @@ namespace CostaLivre
                 float horizontal = dx*dx + dz*dz;
                 bool inside = p.Contains(viewer, .5f);
                 int nearest = Mathf.Clamp(Mathf.FloorToInt((viewer.y - CostaInteriorPlan.Base + .16f) / CostaInteriorPlan.Rise), 0, Mathf.Max(0, p.Levels - 1));
+                int destination = inside && state?.moving == true && p.InCabin(viewer, state.height)
+                    ? state.target : -1;
                 for (int level = 0; level < building.Rooms.Length; level++)
                 {
                     RoomSet room = building.Rooms[level];
                     int above = Mathf.Abs(nearest - level);
                     bool want = inside ? above <= 1 : level == 0 && horizontal < (low ? 26 * 26 : 39 * 39)
                         && viewer.y < 5;
-                    // While riding, warm the destination before the doors open.
-                    if (inside && state?.moving == true && state.target == level && p.InCabin(viewer, viewer.y))
-                        want = true;
-                    if (!want)
+                    // Give a real passenger's destination priority over speculative
+                    // adjacent floors without increasing the number of loads per frame.
+                    bool arriving = level == destination;
+                    if (!want && !arriving)
                         continue;
                     room.LastNeeded = now;
-                    float weight = horizontal + above * 90f;
+                    float weight = arriving ? -1f : horizontal + above * 90f;
                     if (stream != null || room.Ready || weight >= best)
                         continue;
                     candidate = building;

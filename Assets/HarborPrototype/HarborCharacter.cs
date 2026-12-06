@@ -21,6 +21,21 @@ namespace CostaLivre
         {
             private static readonly string[] ClipNames = { "idle", "walk", "run", "jump", "roll" };
             internal readonly GameObject Model = Resources.Load<GameObject>("Harbor/Walker");
+            private GameObject protagonista;
+            private bool consultouProtagonista;
+            internal GameObject Protagonista
+            {
+                get
+                {
+                    if (!consultouProtagonista)
+                    {
+                        consultouProtagonista = true;
+                        protagonista = Resources.Load<GameObject>(CostaProtagonista.Recurso);
+                    }
+                    return protagonista;
+                }
+            }
+
             internal readonly AnimationClip[] Clips = new AnimationClip[ClipNames.Length];
 
             internal Art()
@@ -47,6 +62,8 @@ namespace CostaLivre
         internal readonly Transform Root;
         private readonly GameObject mesh;
         private readonly SkinnedMeshRenderer[] skinRenderers;
+        private readonly SkinnedMeshRenderer protagonista;
+        private float pesoDaPassadaNova;
         private readonly AnimationClip[] clips;
         private readonly AnimationClipPlayable[] tracks;
         private readonly PlayableGraph graph;
@@ -113,7 +130,7 @@ namespace CostaLivre
         internal Transform LeftThigh => leftThigh;
         internal Transform RightThigh => rightThigh;
 
-        internal HarborCharacter(Art art, string name, Transform parent, Vector3 position, Material material)
+        internal HarborCharacter(Art art, string name, Transform parent, Vector3 position, Material material, bool usarProtagonista = false)
         {
             Root = new GameObject(name).transform;
             Root.SetParent(parent, false);
@@ -181,6 +198,8 @@ namespace CostaLivre
             leftThigh = Find(bones, "thigh_L");
             leftCalf = Find(bones, "calf_L");
             leftFoot = foot;
+            if (usarProtagonista)
+                protagonista = CostaProtagonista.Montar(art.Protagonista, mesh.transform, bones);
         }
 
         internal void AnimateDistance(Motion motion, float distanceSqr, float cycleSpeed = 1f, float progress = -1f)
@@ -276,6 +295,7 @@ namespace CostaLivre
             graph.Evaluate(0);
             mesh.transform.localPosition = Vector3.zero;
             UpdateTurnLean(snap, dt);
+            AplicarPassadaCalado(snap, dt);
             if (activeMotion < Motion.Jump)
             {
                 float time = Time.unscaledTime + breathOffset;
@@ -286,6 +306,52 @@ namespace CostaLivre
                     float glance = Mathf.Pow(Mathf.Max(0, Mathf.Sin(time * 0.47f)), 7) * Mathf.Sin(time * 1.1f);
                     Head.rotation = Quaternion.AngleAxis(glance * 4f * (1 - aimBlend), Root.up) * Head.rotation;
                 }
+            }
+        }
+
+        internal bool VisualCalado(bool usar)
+        {
+            if (protagonista == null)
+                return false;
+            if (protagonista.enabled != usar)
+            {
+                protagonista.enabled = usar;
+                foreach (SkinnedMeshRenderer renderer in skinRenderers)
+                    if (renderer != null)
+                        renderer.enabled = !usar;
+            }
+            return usar;
+        }
+
+        private void AplicarPassadaCalado(bool snap, float dt)
+        {
+            if (protagonista == null || !protagonista.enabled || activeMotion >= Motion.Jump)
+            {
+                pesoDaPassadaNova = 0;
+                return;
+            }
+            float alvo = (activeMotion == Motion.Idle ? .65f :
+                Mathf.Clamp01(travelBlend.y * 4f) * (1 - Mathf.Clamp01(Mathf.Abs(travelBlend.x) * 3f))) * (1 - aimBlend);
+            pesoDaPassadaNova = snap ? alvo : Mathf.MoveTowards(pesoDaPassadaNova, alvo, dt * 5);
+            if (pesoDaPassadaNova <= .001f)
+                return;
+
+            // O relógio e a velocidade ficam no grafo original; a camada não
+            // move a raiz do jogador e é aplicada antes de mira e apoio dos pés.
+            CostaProtagonista.Amostrar(activeMotion, Clock, out float coxa, out float joelhoE,
+                out float joelhoD, out float braco, out float peito, out float cabeca, out float quadril);
+            float peso = pesoDaPassadaNova;
+            Chest.rotation = Quaternion.AngleAxis(peito * .32f * peso, Root.up) * Chest.rotation;
+            Head.rotation = Quaternion.AngleAxis(cabeca * .32f * peso, Root.up) * Head.rotation;
+            leftShoulder.rotation = Quaternion.AngleAxis(-braco * .23f * peso, Root.right) * leftShoulder.rotation;
+            rightShoulder.rotation = Quaternion.AngleAxis(braco * .23f * peso, Root.right) * rightShoulder.rotation;
+            if (IsGait(activeMotion))
+            {
+                leftThigh.rotation = Quaternion.AngleAxis(coxa * .12f * peso, Root.right) * leftThigh.rotation;
+                rightThigh.rotation = Quaternion.AngleAxis(-coxa * .12f * peso, Root.right) * rightThigh.rotation;
+                leftCalf.rotation = Quaternion.AngleAxis(joelhoE * .088f * peso, Root.right) * leftCalf.rotation;
+                rightCalf.rotation = Quaternion.AngleAxis(joelhoD * .088f * peso, Root.right) * rightCalf.rotation;
+                mesh.transform.localPosition += Vector3.up * (quadril * .18f * peso);
             }
         }
 

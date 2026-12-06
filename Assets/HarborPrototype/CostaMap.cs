@@ -150,6 +150,7 @@ namespace CostaLivre
         private Vector3 routeFrom, routeTo;
         private float routeCheckAt;
         private int routeCount;
+        private float walkingRouteLength, walkingRouteTail;
         private int panFinger = -1;
         private Vector2 panStart, panLast;
         private bool panning;
@@ -669,9 +670,20 @@ namespace CostaLivre
                 Fill(legend, Frame);
             Vector3? destino = Waypoint ?? objective;
             string tituloDestino = Waypoint.HasValue ? WaypointTitle : L("Current objective", "Objetivo atual");
-            string faixaDestino = destino is Vector3 alvo
-                ? $"{tituloDestino}  ·  {CostaHudTexto.Distancia(Mathf.RoundToInt(Vector3.Distance(player, alvo)))}  ·  {Rumo(alvo - player)}"
-                : L("No destination marked", "Sem destino marcado");
+            string faixaDestino = L("No destination marked", "Sem destino marcado");
+            if (destino is Vector3 alvo)
+            {
+                if (Event.current.type == EventType.Repaint)
+                    RefreshRoute(player, alvo);
+                bool completa = routeCount >= 2 && routeCount < route.Length &&
+                    (alvo - routeTo).sqrMagnitude <= 4f && (player - routeFrom).sqrMagnitude <= 25f;
+                float distancia = completa
+                    ? (player - route[0]).magnitude + walkingRouteLength + walkingRouteTail
+                    : Vector3.Distance(player, alvo);
+                string medida = CostaHudTexto.Distancia(Mathf.RoundToInt(distancia));
+                string origem = completa ? L("on foot", "a pé") : L("straight line", "em linha reta");
+                faixaDestino = $"{tituloDestino}  ·  {(completa ? "≈" : "")}{medida} {origem}  ·  {Rumo(alvo - player)}";
+            }
             Label(new Rect(27, 91, width - 230, 33), faixaDestino, small, Text);
             if (Button(new Rect(width - 183, 90, 156, 34), legendaAberta ?
                 L("Hide legend", "Recolher legenda") : L("Show legend", "Abrir legenda"), false))
@@ -958,11 +970,22 @@ namespace CostaLivre
                 routeTo = to;
                 routeCheckAt = Time.unscaledTime + .55f;
                 routeCount = 0;
+                walkingRouteLength = walkingRouteTail = 0f;
                 if (NavMesh.SamplePosition(from, out NavMeshHit start, 4f, NavMesh.AllAreas) &&
                     NavMesh.SamplePosition(to, out NavMeshHit end, 7f, NavMesh.AllAreas) &&
                     NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, path) &&
                     path.status == NavMeshPathStatus.PathComplete)
+                {
                     routeCount = path.GetCornersNonAlloc(route);
+                    // A full corner buffer can be truncated. Never advertise its
+                    // partial length as the distance for a complete walk.
+                    if (routeCount >= 2 && routeCount < route.Length)
+                    {
+                        for (int i = 1; i < routeCount; i++)
+                            walkingRouteLength += Vector3.Distance(route[i - 1], route[i]);
+                        walkingRouteTail = Vector3.Distance(route[routeCount - 1], to);
+                    }
+                }
             }
         }
 

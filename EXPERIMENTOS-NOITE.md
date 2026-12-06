@@ -37,3 +37,11 @@ de composição dos terços. A grade continua disponível com a ajuda
 escondida e não é gravada no PNG. O estado dura só até fechar o jogo.
 C# de referência em Windows, Linux, Android e Xbox; verificar
 enquadramento e PNG visualmente na Unity.
+
+## Distância de caminhada no mapa
+Marque um destino e veja a distância aproximada a pé, usando o traçado
+de navegação já desenhado no mapa. Quando não há caminho completo
+(trecho fora da malha, travessia ou rota longa demais para o buffer),
+o mapa mostra a distância em linha reta e a identifica como tal.
+Não altera navegação, recompensas ou multiplayer. Validar em Play Mode
+um quarteirão com desvio e dois pontos separados por água.

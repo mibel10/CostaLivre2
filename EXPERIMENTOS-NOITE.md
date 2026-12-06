@@ -52,3 +52,11 @@ nesse filtro. O jogo marca e centraliza o ponto não visitado mais perto
 em linha reta. O contador fica na legenda; ao completar, aparece
 «Todos os pontos visitados». Não altera o save nem marca nada sem clique
 ou atalho. C# de referência nos quatro alvos; testar mapa por toque e controle.
+
+## Recordes de parkour por save
+O recorde e suas parciais do parkour solo agora podem voltar depois de
+fechar o jogo: ficam nas preferências transacionais do slot atual. Uma
+alteração no traçado invalida o recorde antigo para evitar comparação
+injusta. Offline apenas, sem alteração na recompensa nem no multiplayer.
+C# de referência passou nos quatro alvos. Validar na Unity com duas voltas,
+reinício completo e troca de slot.

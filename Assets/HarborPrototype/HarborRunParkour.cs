@@ -1,3 +1,4 @@
+using System.Globalization;
 using UnityEngine;
 using static CostaLivre.CostaText;
 using TouchControl = CostaLivre.CostaTouch.Control;
@@ -16,8 +17,8 @@ namespace CostaLivre
         private int soloParkourCity = -1, soloParkourGate;
         private float soloParkourStarted;
         private int pendingParkourRewards;
-        private readonly float[][] recordesParkour = new float[CostaParkourCourses.All.Length][];
-        private float[] parciaisParkour;
+        private string chaveRecordeParkour;
+        private float[] recordeParkour, parciaisParkour;
 
         private bool ParkourActive => parkourMove is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun;
 
@@ -50,17 +51,21 @@ namespace CostaLivre
 
         private void StartSoloParkour(int city)
         {
+            if (!IsSinglePlayer || city < 0 || city >= CostaParkourCourses.All.Length)
+                return;
             soloParkourCity = city;
             soloParkourGate = 0;
             soloParkourStarted = Time.time;
             var prova = CostaParkourCourses.All[city];
             parciaisParkour = new float[prova.Count];
-            var recorde = recordesParkour[city];
+            chaveRecordeParkour = ChaveRecordeParkour(prova);
+            recordeParkour = LerRecordeParkour(chaveRecordeParkour, prova.Count);
+            var recorde = recordeParkour;
             if (recorde == null)
                 ShowWorldNotice(prova.Name);
             else
-                ShowWorldNotice(L($"{prova.Name} · Best this session: {recorde[^1]:0.00}s",
-                    $"{prova.Name} · Melhor nesta sessão: {recorde[^1]:0.00} s"));
+                ShowWorldNotice(L($"{prova.Name} · Personal best: {recorde[^1]:0.00}s",
+                    $"{prova.Name} · Recorde pessoal: {recorde[^1]:0.00} s"));
         }
 
         private void UpdateSoloParkour()
@@ -68,6 +73,7 @@ namespace CostaLivre
             if (session.Online)
             {
                 soloParkourCity = -1;
+                parciaisParkour = recordeParkour = null;
                 return;
             }
             for (int city = 0; pendingParkourRewards != 0 && city < CostaParkourCourses.All.Length; city++)
@@ -77,7 +83,12 @@ namespace CostaLivre
             if (soloParkourCity < 0)
                 return;
 
-            if (soloParkourCity < 0 || soloParkourCity >= CostaParkourCourses.All.Length) return;
+            if (!IsSinglePlayer || soloParkourCity >= CostaParkourCourses.All.Length)
+            {
+                soloParkourCity = -1;
+                parciaisParkour = recordeParkour = null;
+                return;
+            }
             CostaParkourCourses.Course course = CostaParkourCourses.All[soloParkourCity];
             float elapsed = Time.time - soloParkourStarted;
             Vector3 point = player.transform.position;
@@ -92,7 +103,7 @@ namespace CostaLivre
             int gate = soloParkourGate++;
             if (parciaisParkour != null)
                 parciaisParkour[gate] = elapsed;
-            var recorde = recordesParkour[soloParkourCity];
+            var recorde = recordeParkour;
             effects.Play(Cue.Reward, .24f);
             if (soloParkourGate < course.Count)
             {
@@ -110,8 +121,11 @@ namespace CostaLivre
                 return;
             }
             bool melhor = parciaisParkour != null && (recorde == null || elapsed < recorde[^1] - .05f);
-            if (melhor)
-                recordesParkour[soloParkourCity] = parciaisParkour;
+            if (melhor && chaveRecordeParkour == ChaveRecordeParkour(course))
+            {
+                GravarRecordeParkour(chaveRecordeParkour, parciaisParkour);
+                recordeParkour = parciaisParkour;
+            }
             parciaisParkour = null;
             int mask = CostaFashion.Rewards(CostaFashion.Source.Parkour, course.City);
             bool newReward = (jobs.Account.fashionOwned & mask) != mask;
@@ -120,11 +134,58 @@ namespace CostaLivre
             soloParkourCity = -1;
             bool recompensa = newReward && (pendingParkourRewards & (1 << course.City)) == 0;
             string resultado = melhor
-                ? L($"Session best · {elapsed:0.00}s", $"Melhor da sessão · {elapsed:0.00} s")
+                ? L($"Personal best · {elapsed:0.00}s", $"Recorde pessoal · {elapsed:0.00} s")
                 : L($"Route finished in {elapsed:0.00}s", $"Percurso em {elapsed:0.00} s");
             if (recompensa)
                 resultado += L(" · Wardrobe reward", " · Recompensa no guarda-roupa");
             ShowWorldNotice(resultado);
+        }
+
+        private static string ChaveRecordeParkour(CostaParkourCourses.Course prova)
+        {
+            // Um percurso editado não reutiliza parciais de outra ordem ou traçado.
+            uint tracado = 2166136261;
+            for (int i = -1; i < prova.Count; i++)
+            {
+                Vector3 ponto = i < 0 ? prova.Start : prova.Checkpoint(i);
+                unchecked
+                {
+                    tracado = (tracado ^ (uint)Mathf.RoundToInt(ponto.x * 100f)) * 16777619u;
+                    tracado = (tracado ^ (uint)Mathf.RoundToInt(ponto.y * 100f)) * 16777619u;
+                    tracado = (tracado ^ (uint)Mathf.RoundToInt(ponto.z * 100f)) * 16777619u;
+                }
+            }
+            return CostaSlots.ChaveProgresso($"CostaParkourRecord-v1-{prova.City}-{tracado:x8}");
+        }
+
+        private static float[] LerRecordeParkour(string chave, int contagem)
+        {
+            string gravado = CostaPreferencias.GetString(chave, "");
+            if (contagem <= 0 || gravado.Length == 0 || gravado.Length > contagem * 7)
+                return null;
+            string[] entradas = gravado.Split(';');
+            if (entradas.Length != contagem)
+                return null;
+            var valores = new float[contagem];
+            int anterior = 0;
+            for (int i = 0; i < entradas.Length; i++)
+            {
+                if (!int.TryParse(entradas[i], NumberStyles.None, CultureInfo.InvariantCulture, out int tempo) ||
+                    tempo <= 0 || tempo < anterior || tempo > CostaParkourCourses.Duration * 1000f)
+                    return null;
+                anterior = tempo;
+                valores[i] = tempo / 1000f;
+            }
+            return valores;
+        }
+
+        private static void GravarRecordeParkour(string chave, float[] tempos)
+        {
+            var partes = new string[tempos.Length];
+            for (int i = 0; i < partes.Length; i++)
+                partes[i] = Mathf.Max(1, Mathf.RoundToInt(tempos[i] * 1000f)).ToString(CultureInfo.InvariantCulture);
+            CostaPreferencias.SetString(chave, string.Join(";", partes));
+            CostaPreferencias.Save();
         }
 
         private Vector3? SoloParkourCheckpoint => soloParkourCity < 0 ? null :

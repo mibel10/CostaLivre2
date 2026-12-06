@@ -9,26 +9,43 @@ namespace CostaLivre
         private AndroidJavaObject vibrator;
         private AndroidJavaClass effects;
         private bool initialized, amplitudeControl;
-        private float activeUntil;
+        private float activeUntil, nextProbeAt;
 
         private bool EnsureVibrator()
         {
             if (initialized)
                 return vibrator != null;
-            initialized = true;
+            float now = Time.realtimeSinceStartup;
+            if (now < nextProbeAt)
+                return false;
+            nextProbeAt = now + 1f;
             try
             {
                 using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
                 using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
-                using var context = activity?.Call<AndroidJavaObject>("getApplicationContext");
+                // A focus transition can briefly leave Unity without an Activity.
+                // Do not cache that transient state as "no vibrator".
+                if (activity == null)
+                    return false;
+                using var context = activity.Call<AndroidJavaObject>("getApplicationContext");
+                if (context == null)
+                    return false;
+                initialized = true;
                 using var version = new AndroidJavaClass("android.os.Build$VERSION");
                 int sdk = version.GetStatic<int>("SDK_INT");
                 if (sdk >= 31)
                 {
-                    using var manager = context?.Call<AndroidJavaObject>("getSystemService", "vibrator_manager");
-                    vibrator = manager?.Call<AndroidJavaObject>("getDefaultVibrator");
+                    try
+                    {
+                        using var manager = context.Call<AndroidJavaObject>("getSystemService", "vibrator_manager");
+                        vibrator = manager?.Call<AndroidJavaObject>("getDefaultVibrator");
+                    }
+                    catch (AndroidJavaException)
+                    {
+                        // Try the legacy service on devices without a working manager bridge.
+                    }
                 }
-                vibrator ??= context?.Call<AndroidJavaObject>("getSystemService", "vibrator");
+                vibrator ??= context.Call<AndroidJavaObject>("getSystemService", "vibrator");
                 if (vibrator?.Call<bool>("hasVibrator") != true)
                 {
                     Disable();
@@ -36,8 +53,13 @@ namespace CostaLivre
                 }
                 if (sdk >= 26)
                 {
-                    effects = new AndroidJavaClass("android.os.VibrationEffect");
-                    amplitudeControl = vibrator.Call<bool>("hasAmplitudeControl");
+                    try { effects = new AndroidJavaClass("android.os.VibrationEffect"); }
+                    catch (AndroidJavaException) { effects = null; }
+                    if (effects != null)
+                    {
+                        try { amplitudeControl = vibrator.Call<bool>("hasAmplitudeControl"); }
+                        catch (AndroidJavaException) { amplitudeControl = false; }
+                    }
                 }
                 return true;
             }
@@ -54,6 +76,8 @@ namespace CostaLivre
             vibrator?.Dispose();
             effects = null;
             vibrator = null;
+            activeUntil = 0f;
+            amplitudeControl = false;
         }
 #endif
 

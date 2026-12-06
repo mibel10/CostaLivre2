@@ -1,4 +1,5 @@
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 using static CostaLivre.CostaText;
@@ -10,6 +11,7 @@ namespace CostaLivre
         internal const int Quantidade = 3;
         private static int? atual;
         private static readonly object gravacaoPrevia = new();
+        private static readonly long[] pedidosPrevia = new long[Quantidade];
         internal static int Atual => atual ??= LerSelecionado();
         private static string Raiz => Application.persistentDataPath;
         private static CostaArquivoTransacional Selecao() => new(Path.Combine(Raiz, "CostaSlotSelecionado"));
@@ -115,16 +117,21 @@ namespace CostaLivre
         internal static Task<bool> GravarPrevia(int slot, CostaCheckpoint ponto, byte[] jpeg)
         {
             byte[] prefixo = IdentidadeDaPrevia(ponto);
-            if (prefixo == null || jpeg == null || ValidarPrevia(jpeg) == null)
+            if (slot is < 0 or >= Quantidade || prefixo == null || jpeg == null || ValidarPrevia(jpeg) == null)
                 return Task.FromResult(false);
             byte[] registro = new byte[prefixo.Length + jpeg.Length];
             System.Buffer.BlockCopy(prefixo, 0, registro, 0, prefixo.Length);
             System.Buffer.BlockCopy(jpeg, 0, registro, prefixo.Length, jpeg.Length);
             var arquivo = ArquivoDaPrevia(slot);
+            long pedido = Interlocked.Increment(ref pedidosPrevia[slot]);
             return Task.Run(() =>
             {
                 lock (gravacaoPrevia)
                 {
+                    // O agendador não garante a ordem das tarefas. Uma prévia
+                    // atrasada não deve sobrescrever a mais nova deste slot.
+                    if (pedido != Volatile.Read(ref pedidosPrevia[slot]))
+                        return false;
                     arquivo.Ler(dados => dados);
                     return arquivo.Gravar(registro);
                 }

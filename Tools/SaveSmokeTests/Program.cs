@@ -25,6 +25,20 @@ try {
     Check(repaired.Gravar(new byte[] { 7 }) && Latest()[0] == 7, "next save repairs inactive slot");
     var current = new CostaArquivoTransacional(path);
     Check(current.Ler(x => x[0] == 7 ? null : x)[0] == 1, "serializer may reject higher revision");
-    Console.WriteLine("11 transactional assertions passed, including Linux corruption fallback");
+    var writerA = new CostaArquivoTransacional(path);
+    var writerB = new CostaArquivoTransacional(path);
+    Check(writerA.Ler(x => x)[0] == 7 && writerB.Ler(x => x)[0] == 7, "writers open together");
+    Check(writerA.Gravar(new byte[] { 8 }) && writerA.Gravar(new byte[] { 9 }), "fresh writer saves");
+    Check(!writerB.Gravar(new byte[] { 10 }) && Latest()[0] == 9, "stale writer reports conflict without overwriting");
+    Check(writerB.Ler(x => x)[0] == 9 && writerB.Gravar(new byte[] { 10 }) && Latest()[0] == 10, "reloaded writer succeeds");
+    Check(!new CostaArquivoTransacional(path).Gravar(new byte[] { 11 }), "reject blind replacement of an existing save");
+    using (var busy = new FileStream(path + ".writer-lock", FileMode.OpenOrCreate,
+        FileAccess.ReadWrite, FileShare.None))
+    {
+        Check(!writerB.Gravar(new byte[] { 12 }), "an active writer lock blocks the second writer");
+        Check(Latest()[0] == 10, "busy write leaves the current data intact");
+    }
+    Check(writerB.Gravar(new byte[] { 12 }) && Latest()[0] == 12, "writer can retry after unlock");
+    Console.WriteLine("Transactional assertions passed: corruption fallback, stale snapshots, and writer lock");
 }
 finally { root.Delete(true); }

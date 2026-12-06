@@ -26,6 +26,7 @@ namespace CostaLivre
         private float nextSurvey;
         private float nextNpc;
         private float nextEviction;
+        private readonly List<RoomSet> quentes = new(3);
         private AudioSource ambience;
         private ResourceRequest[] ambienceRequests;
         private ResourceRequest visitorWardrobe;
@@ -41,7 +42,7 @@ namespace CostaLivre
             internal Visitor Visitor;
             internal Transform NucleoBanco;
             internal bool Ready;
-            internal float LastNeeded;
+            internal float LastNeeded, GuardadoAte;
         }
 
         private sealed class Building

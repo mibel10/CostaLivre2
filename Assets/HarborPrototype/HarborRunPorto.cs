@@ -125,6 +125,12 @@ namespace CostaLivre
             string old = CampaignProgress?.node;
             if (session.Online || old == null)
                 return false;
+            if (jobs.Ledger.GravacaoOcupada)
+            {
+                ShowWorldNotice(L("Wait until the current save finishes.",
+                    "Aguarde o salvamento atual terminar."));
+                return false;
+            }
             CostaCheckpoint snapshot = CaptureCheckpoint(old);
             if (!session.Campaign.IniciarPorto(jobs.Ledger, jobs.Account, snapshot))
             {

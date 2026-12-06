@@ -47,6 +47,13 @@ namespace CostaLivre
             if (now >= nextEviction)
             {
                 nextEviction = now + .32f;
+                int limiteQuente = low || Application.isMobilePlatform ? 1 : 2;
+                for (int i = quentes.Count - 1; i >= 0; i--)
+                    if (now >= quentes[i].GuardadoAte || i < quentes.Count - limiteQuente)
+                    {
+                        DestruirDecoracao(quentes[i]);
+                        quentes.RemoveAt(i);
+                    }
                 foreach (Building building in buildings)
                 {
                     RoomSet stale = null;
@@ -60,7 +67,7 @@ namespace CostaLivre
                     }
                     if (stale == null)
                         continue;
-                    Evict(stale);
+                    Evict(stale, now, limiteQuente);
                     break;
                 }
             }
@@ -204,7 +211,16 @@ namespace CostaLivre
             }
             if (candidate == null)
                 return;
-            loading = candidate.Rooms[floor];
+            RoomSet selected = candidate.Rooms[floor];
+            if (selected.Visuals != null && quentes.Remove(selected))
+            {
+                selected.Visuals.gameObject.SetActive(true);
+                selected.Ready = true;
+                LoadedFloors++;
+                nextNpc = 0f; // Reapply current switches, lights and visitors this frame.
+                return;
+            }
+            loading = selected;
             stream = Dress(candidate, floor);
         }
 
@@ -454,13 +470,30 @@ namespace CostaLivre
             room.Visitor = null;
         }
 
-        private void Evict(RoomSet room)
+        private void Evict(RoomSet room, float now, int capacity)
         {
             ReturnVisitor(room);
-            Object.Destroy(room.Visuals.gameObject);
-            room.NucleoBanco = null;
             room.Ready = false;
             LoadedFloors--;
+            if (room.Visuals == null) return;
+            if (quentes.Count >= capacity)
+            {
+                DestruirDecoracao(quentes[0]);
+                quentes.RemoveAt(0);
+            }
+            room.Visuals.gameObject.SetActive(false);
+            room.GuardadoAte = now + (capacity == 1 ? 6f : 10f);
+            quentes.Add(room);
+        }
+
+        private static void DestruirDecoracao(RoomSet room)
+        {
+            if (room.Visuals != null) Object.Destroy(room.Visuals.gameObject);
+            room.Visuals = null;
+            room.NucleoBanco = null;
+            room.Lights = null;
+            room.Screen = null;
+            room.FloorNumber = null;
         }
 
         private void UpdateAmbience(Vector3 viewer, float volume, bool localizar)

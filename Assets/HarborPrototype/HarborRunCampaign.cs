@@ -384,10 +384,14 @@ namespace CostaLivre
             GUI.Label(new Rect(18, 86, 555, 80), CostaCampaign.Dialogue(node, progress), campaignProse);
             if (campaignRunner != null && node.ending == 0)
                 GUI.Label(new Rect(18, 148, 570, 21), campaignRunner.Status);
+            bool progressoOcupado = !session.Online && jobs.Ledger.GravacaoOcupada;
+            if (progressoOcupado)
+                GUI.Label(new Rect(18, 297, 365, 23), L("Wait until the current save finishes.",
+                    "Aguarde o salvamento atual terminar."));
             if (!session.Online && campaign.PodeIniciarEpilogo(progress))
             {
                 bool habilitado = GUI.enabled;
-                GUI.enabled = habilitado && !jobs.InProgress;
+                GUI.enabled = habilitado && !jobs.InProgress && !progressoOcupado;
                 bool iniciar = CostaUi.Button(new Rect(18, 266, 577, 36),
                     L("Play epilogue · A Look Back", "Jogar epílogo · Uma Última Volta"), serviceButton);
                 GUI.enabled = habilitado;
@@ -410,7 +414,7 @@ namespace CostaLivre
             if (!session.Online && campaign.PodeIniciarPorto(progress))
             {
                 bool enabled = GUI.enabled;
-                GUI.enabled = enabled && !jobs.InProgress && car == null &&
+                GUI.enabled = enabled && !jobs.InProgress && !progressoOcupado && car == null &&
                     CostaJobs.Near(player.transform.position, CostaCampaign.EntradaPorto, 4.2f);
                 bool iniciar = CostaUi.Button(new Rect(18, 187, 577, 36),
                     L("Begin Dock Shift", "Iniciar Turno do Cais"), serviceButton);
@@ -435,7 +439,7 @@ namespace CostaLivre
                     bool disponivel = CostaCampaign.Available(options[i], progress);
                     if (rotaDoEpilogo && !disponivel)
                         continue;
-                    GUI.enabled = atCheckpoint && disponivel;
+                    GUI.enabled = atCheckpoint && disponivel && !progressoOcupado;
                     string title = options[i].Caption;
                     if (CostaUi.Button(new Rect(18, 172 + linha++ * 44, 577, 38), title, serviceButton))
                     {

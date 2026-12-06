@@ -194,29 +194,12 @@ namespace CostaLivre
                 Graphics.Blit(tela, pequena);
                 if (!leituraAssincronaIndisponivel && SystemInfo.supportsAsyncGPUReadback)
                 {
-                    var completion = new System.Threading.Tasks.TaskCompletionSource<byte[]>(
-                        System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
-                    var transfer = pequena;
                     try
                     {
-                        AsyncGPUReadback.Request(transfer, 0, TextureFormat.RGBA32, request =>
-                        {
-                            try
-                            {
-                                completion.TrySetResult(request.hasError ? null : request.GetData<byte>().ToArray());
-                            }
-                            catch (System.Exception erro) when (erro is UnityException or System.ArgumentException or System.InvalidOperationException)
-                            {
-                                completion.TrySetResult(null);
-                            }
-                            finally
-                            {
-                                RenderTexture.ReleaseTemporary(transfer);
-                            }
-                        });
+                        var leitura = SolicitarLeituraRgba(pequena);
                         pequena = null; // The callback owns it, even if this scene is unloaded.
                         previaEmGravacao = checkpoint;
-                        gravacaoDaPrevia = GravarPreviaQuandoPronta(slot, checkpoint, completion.Task, (uint)largura, (uint)altura);
+                        gravacaoDaPrevia = GravarPreviaQuandoPronta(slot, checkpoint, leitura, (uint)largura, (uint)altura);
                     }
                     catch (System.Exception erro) when (erro is UnityException or System.ArgumentException or System.InvalidOperationException)
                     {
@@ -249,6 +232,29 @@ namespace CostaLivre
                 if (tela != null)
                     RenderTexture.ReleaseTemporary(tela);
             }
+        }
+
+        // Ownership of the temporary RT moves to the callback only if Request returns.
+        private static System.Threading.Tasks.Task<byte[]> SolicitarLeituraRgba(RenderTexture transfer)
+        {
+            var completion = new System.Threading.Tasks.TaskCompletionSource<byte[]>(
+                System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+            AsyncGPUReadback.Request(transfer, 0, TextureFormat.RGBA32, request =>
+            {
+                try
+                {
+                    completion.TrySetResult(request.hasError ? null : request.GetData<byte>().ToArray());
+                }
+                catch (System.Exception erro) when (erro is UnityException or System.ArgumentException or System.InvalidOperationException)
+                {
+                    completion.TrySetResult(null);
+                }
+                finally
+                {
+                    RenderTexture.ReleaseTemporary(transfer);
+                }
+            });
+            return completion.Task;
         }
 
         private async System.Threading.Tasks.Task<bool> GravarPreviaQuandoPronta(int slot,

@@ -217,6 +217,7 @@ namespace CostaLivre
         {
             yield return new WaitForEndOfFrame();
             Texture2D captura = null;
+            RenderTexture tela = null;
             Task<bool> gravacao = null;
             try
             {
@@ -228,14 +229,33 @@ namespace CostaLivre
                         "Escolha uma resolução de até 9 megapixels para fotografar."));
                     yield break;
                 }
-                captura = ScreenCapture.CaptureScreenshotAsTexture(1);
-                if (captura == null)
-                    throw new InvalidOperationException("Frame unavailable");
-                byte[] pixels = captura.GetRawTextureData();
-                var formato = captura.graphicsFormat;
-                uint largura = (uint)captura.width, altura = (uint)captura.height;
                 string pasta = Path.Combine(Application.persistentDataPath, "Fotos");
-                gravacao = Task.Run(() => GravarFoto(pixels, formato, largura, altura, pasta));
+                uint largura = (uint)Screen.width, altura = (uint)Screen.height;
+                if (!leituraAssincronaIndisponivel && SystemInfo.supportsAsyncGPUReadback)
+                {
+                    try
+                    {
+                        tela = RenderTexture.GetTemporary((int)largura, (int)altura, 0, RenderTextureFormat.ARGB32);
+                        ScreenCapture.CaptureScreenshotIntoRenderTexture(tela);
+                        var leitura = SolicitarLeituraRgba(tela);
+                        tela = null;
+                        gravacao = GravarFotoAposLeitura(leitura, largura, altura, pasta);
+                    }
+                    catch (Exception e) when (e is ArgumentException or InvalidOperationException or UnityException)
+                    {
+                        leituraAssincronaIndisponivel = true;
+                    }
+                }
+                if (gravacao == null)
+                {
+                    captura = ScreenCapture.CaptureScreenshotAsTexture(1);
+                    if (captura == null)
+                        throw new InvalidOperationException("Frame unavailable");
+                    byte[] pixels = captura.GetRawTextureData();
+                    var formato = captura.graphicsFormat;
+                    uint w = (uint)captura.width, h = (uint)captura.height;
+                    gravacao = Task.Run(() => GravarFoto(pixels, formato, w, h, pasta));
+                }
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException ||
                 e is InvalidOperationException || e is UnityException)
@@ -246,6 +266,8 @@ namespace CostaLivre
             {
                 if (captura != null)
                     Destroy(captura);
+                if (tela != null)
+                    RenderTexture.ReleaseTemporary(tela);
                 photoFramePending = false;
                 if (gravacao == null)
                     photoCapturePending = false;
@@ -263,6 +285,20 @@ namespace CostaLivre
                 _ = gravacao.Exception;
                 AvisarFalhaDaFoto();
             }
+        }
+
+        private async Task<bool> GravarFotoAposLeitura(Task<byte[]> leitura, uint largura, uint altura, string pasta)
+        {
+            byte[] pixels = await leitura;
+            if (this == null) return false;
+            if (pixels == null)
+            {
+                leituraAssincronaIndisponivel = true;
+                return false;
+            }
+            return await Task.Run(() => GravarFoto(pixels,
+                UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm,
+                largura, altura, pasta));
         }
 
         private void AvisarFalhaDaFoto() => AvisarCaptura(L(

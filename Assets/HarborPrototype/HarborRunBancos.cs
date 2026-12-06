@@ -231,8 +231,45 @@ namespace CostaLivre
                 ? AcaoBanco.Conferir : null;
         }
 
+        private bool acaoBancoPendente;
+
+        private System.Collections.IEnumerator AguardarAcaoBanco(EstadoDoBanco antes,
+            AcaoBanco acao, int valor, int slot, int agencia)
+        {
+            float prazo = Time.unscaledTime + 6f;
+            try
+            {
+                while (jobs.Ledger.GravacaoOcupada && Time.unscaledTime < prazo)
+                {
+                    if (CostaSlots.Atual != slot || overlay != FieldOverlay.BancoDasMares || agenciaAberta != agencia)
+                        yield break;
+                    yield return null;
+                }
+                if (CostaSlots.Atual != slot || overlay != FieldOverlay.BancoDasMares ||
+                    agenciaAberta != agencia || !PodeUsarBanco || EstadoBanco.revisao != antes.revisao)
+                    yield break;
+                if (jobs.Ledger.GravacaoOcupada)
+                {
+                    mensagemBanco = L("The previous save has not finished. Try again later.",
+                        "A gravação anterior ainda não terminou. Tente de novo daqui a pouco.");
+                    yield break;
+                }
+                acaoBancoPendente = false;
+                AplicarAcaoBanco(antes, acao, valor);
+            }
+            finally { acaoBancoPendente = false; }
+        }
+
         private void AplicarAcaoBanco(EstadoDoBanco antes, AcaoBanco acao, int valor)
         {
+            if (acaoBancoPendente) return;
+            if (jobs.Ledger.GravacaoOcupada)
+            {
+                acaoBancoPendente = true;
+                mensagemBanco = L("Finishing the current save…", "Terminando o salvamento atual…");
+                StartCoroutine(AguardarAcaoBanco(antes, acao, valor, CostaSlots.Atual, agenciaAberta));
+                return;
+            }
             if (!jobs.Ledger.AgirNoBanco(jobs.Account, antes.revisao, acao, valor, out int recebido))
             {
                 mensagemBanco = jobs.Ledger.GravacaoOcupada

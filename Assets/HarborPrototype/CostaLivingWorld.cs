@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Profiling;
 using UnityEngine;
 using static CostaLivre.CostaText;
@@ -65,7 +66,41 @@ namespace CostaLivre
         internal EventType CurrentEvent { get; private set; }
         internal bool EventClaimed { get; private set; }
 
+        private const int SpawnSamples = 4, SpawnCellSize = 32;
         private static readonly StreetWalk[] Paths = BuildPaths();
+        private static readonly Dictionary<Vector2Int,List<int>> SpawnGrid = BuildSpawnGrid();
+        private readonly List<int> samplesNearViewer = new(160);
+        private Vector2Int spawnViewerCell = new(int.MinValue, int.MinValue);
+
+        private static Vector2Int SpawnCell(Vector3 p) =>
+            new(Mathf.FloorToInt(p.x / SpawnCellSize), Mathf.FloorToInt(p.z / SpawnCellSize));
+
+        private static Dictionary<Vector2Int,List<int>> BuildSpawnGrid()
+        {
+            var cells = new Dictionary<Vector2Int,List<int>>();
+            for (int i = 0; i < Paths.Length * SpawnSamples; i++)
+            {
+                Vector2Int key = SpawnCell(Paths[i / SpawnSamples].Point(.13f + (i % SpawnSamples) * .245f));
+                if (!cells.TryGetValue(key, out List<int> samples))
+                    cells.Add(key, samples = new List<int>());
+                samples.Add(i);
+            }
+            return cells;
+        }
+
+        private void AtualizarAmostrasDePedestres(Vector3 viewer)
+        {
+            Vector2Int cell = SpawnCell(viewer);
+            if (cell == spawnViewerCell) return;
+            spawnViewerCell = cell;
+            samplesNearViewer.Clear();
+            int span = Mathf.CeilToInt(SpawnRadius / SpawnCellSize);
+            for (int y = -span; y <= span; y++)
+                for (int x = -span; x <= span; x++)
+                    if (SpawnGrid.TryGetValue(new Vector2Int(cell.x + x, cell.y + y), out List<int> samples))
+                        samplesNearViewer.AddRange(samples);
+            spawnCursor = samplesNearViewer.Count > 0 ? spawnCursor % samplesNearViewer.Count : 0;
+        }
 
         private static StreetWalk[] BuildPaths()
         {
@@ -298,16 +333,16 @@ namespace CostaLivre
 
         private bool TrySpawnCitizen(Citizen c, Vector3 viewer, float now)
         {
-            const int points = 4;
-            int total = Paths.Length * points;
+            AtualizarAmostrasDePedestres(viewer);
+            int total = samplesNearViewer.Count;
             if (total == 0) return false;
             int stride = PassoDeAmostra(total);
             for (int attempt = 0; attempt < Mathf.Min(80, total); attempt++)
             {
-                int sample = spawnCursor;
+                int sample = samplesNearViewer[spawnCursor];
                 spawnCursor = (spawnCursor + stride) % total;
-                StreetWalk path = Paths[sample / points];
-                Vector3 spot = path.Point(.13f + (sample % points) * .245f);
+                StreetWalk path = Paths[sample / SpawnSamples];
+                Vector3 spot = path.Point(.13f + (sample % SpawnSamples) * .245f);
                 float distance = (spot - viewer).sqrMagnitude;
                 if (distance < SpawnMin * SpawnMin || distance > SpawnRadius * SpawnRadius)
                     continue;

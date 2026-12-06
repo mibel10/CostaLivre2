@@ -16,3 +16,5 @@
 - C# de referência recompilado em Windows, Linux, Android e Xbox após a alteração.
 
 - NPCs de interiores: guias sem NavMesh permanecem em idle sem consultar velocidade de um agente desativado. Evita cálculos por sala quando não há visitante e a iluminação não precisa de atualização. C# de referência nos quatro alvos; testar guia, NPC em movimento e luzes no Play Mode.
+
+- Áudio espacial: evita escritas nativas repetidas para volume estável e corte passa-baixas, sem interromper fades; lê a posição do ouvinte uma vez por efeito e reaproveita a relevância na escolha de voz. Efeito não tenta tocar se ouvinte foi destruído. C# com referências nos quatro alvos; validar audição, reverb e Profiler em Unity, sem ganho de FPS alegado.

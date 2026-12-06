@@ -13,6 +13,8 @@ namespace CostaLivre
             private float volume;
             private float sampleAt;
             private float absorcaoDoAr;
+            private float appliedVolume = -1f;
+            private float appliedCutoff = -1f;
             private static readonly AnimationCurve CurvaDaSirene = new(
                 new Keyframe(0f, 1f), new Keyframe(.06f, 1f), new Keyframe(.25f, .62f),
                 new Keyframe(.56f, .26f), new Keyframe(.82f, .10f), new Keyframe(1f, 0f));
@@ -95,14 +97,28 @@ namespace CostaLivre
 
             private void Apply()
             {
-                source.volume = volume * Mathf.Lerp(1, .32f, obstruction);
+                float targetVolume = volume * Mathf.Lerp(1f, .32f, obstruction);
+                // Keep fades smooth but avoid resending native audio properties
+                // each frame once a voice has stopped changing.
+                if (Mathf.Abs(appliedVolume - targetVolume) >= .0005f ||
+                    targetVolume == 0f && appliedVolume != 0f)
+                {
+                    source.volume = targetVolume;
+                    appliedVolume = targetVolume;
+                }
                 bool obstructed = obstruction > .015f || absorcaoDoAr > .025f;
                 if (filter.enabled != obstructed)
                     filter.enabled = obstructed;
                 if (obstructed)
-                    filter.cutoffFrequency = Mathf.Min(
-                        Mathf.Lerp(18000, 790, Mathf.Sqrt(obstruction)),
+                {
+                    float cutoff = Mathf.Min(Mathf.Lerp(18000, 790, Mathf.Sqrt(obstruction)),
                         Mathf.Lerp(19000, 2350, absorcaoDoAr));
+                    if (Mathf.Abs(appliedCutoff - cutoff) >= 3f)
+                    {
+                        filter.cutoffFrequency = cutoff;
+                        appliedCutoff = cutoff;
+                    }
+                }
             }
         }
 
@@ -164,30 +180,51 @@ namespace CostaLivre
         internal void Play(AudioClip clip, Vector3 point, float gain, float near, float far, int priority,
             float pitch = 1, CostaAudioMix.Canal canal = CostaAudioMix.Canal.Efeitos)
         {
-            if (clip == null || clip.loadState != AudioDataLoadState.Loaded || gain <= 0
-                || (point - Listener).sqrMagnitude >= far * far)
+            if (clip == null || clip.loadState != AudioDataLoadState.Loaded || gain <= 0 ||
+                !TryGetListener(out Vector3 listenerPosition) || (point - listenerPosition).sqrMagnitude >= far * far)
                 return;
 
             int slot = next;
+            int lowestPriority = -1;
+            float lowestRelevance = 0f;
+            bool relevanceKnown = false;
             for (int i = 0; i < transients.Length; i++)
             {
                 int index = (next + i) % transients.Length;
-                if (!transients[index].Playing)
+                Voice candidate = transients[index];
+                if (!candidate.Playing)
                 {
                     slot = index;
+                    lowestPriority = -1;
                     break;
                 }
-                if (transients[index].Priority > transients[slot].Priority ||
-                    transients[index].Priority == transients[slot].Priority &&
-                    transients[index].Relevancia(Listener) < transients[slot].Relevancia(Listener))
+
+                int voicePriority = candidate.Priority;
+                if (voicePriority > lowestPriority)
+                {
                     slot = index;
+                    lowestPriority = voicePriority;
+                    relevanceKnown = false;
+                }
+                else if (voicePriority == lowestPriority)
+                {
+                    if (!relevanceKnown)
+                    {
+                        lowestRelevance = transients[slot].Relevancia(listenerPosition);
+                        relevanceKnown = true;
+                    }
+                    float relevance = candidate.Relevancia(listenerPosition);
+                    if (relevance < lowestRelevance)
+                    {
+                        slot = index;
+                        lowestRelevance = relevance;
+                    }
+                }
             }
-            if (transients[slot].Playing)
-            {
-                if (priority > transients[slot].Priority || priority == transients[slot].Priority &&
-                    Relevancia(gain, point, Listener, near, far) <= transients[slot].Relevancia(Listener))
-                    return;
-            }
+            if (lowestPriority >= 0 && (priority > lowestPriority ||
+                priority == lowestPriority && Relevancia(gain, point, listenerPosition, near, far) <=
+                    (relevanceKnown ? lowestRelevance : transients[slot].Relevancia(listenerPosition))))
+                return;
 
             transients[slot].Play(clip, point, gain, near, far, priority, pitch, false, this, canal);
             next = (slot + 1) % transients.Length;

@@ -10,25 +10,53 @@ namespace CostaLivre
         internal const int Floors = (int)Floor.Sand + 1;
 
         private readonly AudioClip[,] clips = new AudioClip[Floors, Variants];
+        private readonly bool[,] owned = new bool[Floors, Variants];
         private readonly System.Random choice = new();
 
         internal AudioClip Pick(Floor surface, ref int previous)
         {
             if ((int)surface < 0 || (int)surface >= clips.GetLength(0))
                 return null;
-            bool repetirAnterior = (uint)previous < Variants;
-            int index = VariantWithoutRepeat(previous, choice.Next(repetirAnterior ? Variants - 1 : Variants));
+            int opcoes = Quantidade(surface);
+            bool repetirAnterior = (uint)previous < opcoes;
+            int roll = choice.Next(repetirAnterior ? opcoes - 1 : opcoes);
+            int index = repetirAnterior && roll >= previous ? roll + 1 : roll;
             previous = index;
-            return clips[(int)surface, index] ??= Build(surface, index);
+            return ClipAt(surface, index);
         }
 
         internal static int VariantWithoutRepeat(int previous, int pick) =>
             (uint)previous < Variants && pick >= previous ? pick + 1 : pick;
 
+        private static int Quantidade(Floor surface) => surface switch
+        {
+            Floor.Asphalt or Floor.Stone => 2,
+            Floor.Water => 3,
+            _ => Variants
+        };
+
         internal void Warm(int surface)
         {
-            for (int variant = 0; variant < Variants; variant++)
-                clips[surface, variant] ??= Build((Floor)surface, variant);
+            for (int variant = 0; variant < Quantidade((Floor)surface); variant++)
+                ClipAt((Floor)surface, variant);
+        }
+
+        private AudioClip ClipAt(Floor surface, int variant)
+        {
+            int index = (int)surface;
+            if (clips[index, variant] != null)
+                return clips[index, variant];
+
+            string recurso = surface switch
+            {
+                Floor.Asphalt or Floor.Stone => "StepHard" + (variant % 2 + 1),
+                Floor.Wood => "StepWood" + (variant + 1),
+                Floor.Water => "StepWater" + (variant % 3 + 1),
+                _ => null
+            };
+            AudioClip gravado = recurso != null ? Resources.Load<AudioClip>("Harbor/Sfx2026/" + recurso) : null;
+            owned[index, variant] = gravado == null;
+            return clips[index, variant] = gravado != null ? gravado : Build(surface, variant);
         }
 
         private static AudioClip Build(Floor surface, int variant)
@@ -88,8 +116,10 @@ namespace CostaLivre
 
         internal void Release()
         {
-            foreach (AudioClip clip in clips)
-                Object.Destroy(clip);
+            for (int i = 0; i < Floors; i++)
+                for (int j = 0; j < Variants; j++)
+                    if (owned[i, j])
+                        Object.Destroy(clips[i, j]);
         }
     }
 }

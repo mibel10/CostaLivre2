@@ -46,6 +46,8 @@ namespace CostaLivre
 
         private const int Rate = 22050;
         private readonly AudioClip[] bank = new AudioClip[(int)Cue.Thunder + 1];
+        private readonly AudioClip[] amostras = new AudioClip[(int)Cue.Thunder + 1];
+        private readonly bool[] consultouAmostra = new bool[(int)Cue.Thunder + 1];
         private readonly AudioSource[] feedback = new AudioSource[4];
         private readonly CostaSpatialAudio spatialAudio;
         private readonly CostaAcousticScene acousticScene;
@@ -199,7 +201,8 @@ namespace CostaLivre
             CostaAudioMix.Roteiar(disponivel, CanalDoCue(cue));
             disponivel.clip = Get(cue);
             disponivel.priority = prioridade;
-            disponivel.volume = Mathf.Clamp01(volume);
+            float ganho = cue is Cue.PanelOpen or Cue.PanelClose ? .75f : 1f;
+            disponivel.volume = Mathf.Clamp01(volume * ganho);
             disponivel.Play();
         }
 
@@ -525,7 +528,18 @@ namespace CostaLivre
             return source;
         }
 
-        private AudioClip Get(Cue cue) => bank[(int)cue] ??= Create(cue);
+        private AudioClip Get(Cue cue)
+        {
+            int index = (int)cue;
+            if (!consultouAmostra[index])
+            {
+                consultouAmostra[index] = true;
+                if (cue is Cue.PanelOpen or Cue.PanelClose or Cue.Purchase or Cue.Sale or Cue.DoorOpen or Cue.DoorShut
+                    or Cue.Lock or Cue.Concrete or Cue.MetalHit or Cue.Wood or Cue.Glass or Cue.Earth or Cue.Thunder)
+                    amostras[index] = Resources.Load<AudioClip>("Harbor/Sfx2026/" + cue);
+            }
+            return amostras[index] != null ? amostras[index] : bank[index] ??= Create(cue);
+        }
 
         private static AudioClip Create(Cue cue)
         {

@@ -10,6 +10,7 @@ namespace CostaLivre
     {
         private bool trocandoSlot;
         private float proximaPreviaDoSlot;
+        private bool leituraAssincronaIndisponivel;
         private CostaCheckpoint previaDoCheckpoint;
         private CostaCheckpoint previaEmGravacao;
         private System.Threading.Tasks.Task<bool> gravacaoDaPrevia;
@@ -191,14 +192,48 @@ namespace CostaLivre
                 pequena = RenderTexture.GetTemporary(largura, altura, 0, RenderTextureFormat.ARGB32);
                 ScreenCapture.CaptureScreenshotIntoRenderTexture(tela);
                 Graphics.Blit(tela, pequena);
-                RenderTexture.active = pequena;
-                imagem = new Texture2D(largura, altura, TextureFormat.RGB24, false);
-                imagem.ReadPixels(new Rect(0, 0, largura, altura), 0, 0, false);
-                // Copia só a prévia reduzida; o encoder de array é seguro fora da thread principal.
-                byte[] pixels = imagem.GetRawTextureData();
-                previaEmGravacao = checkpoint;
-                gravacaoDaPrevia = CodificarPreviaDoSlot(slot, checkpoint, pixels, imagem.graphicsFormat,
-                    (uint)largura, (uint)altura);
+                if (!leituraAssincronaIndisponivel && SystemInfo.supportsAsyncGPUReadback)
+                {
+                    var completion = new System.Threading.Tasks.TaskCompletionSource<byte[]>(
+                        System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+                    var transfer = pequena;
+                    try
+                    {
+                        AsyncGPUReadback.Request(transfer, 0, TextureFormat.RGBA32, request =>
+                        {
+                            try
+                            {
+                                completion.TrySetResult(request.hasError ? null : request.GetData<byte>().ToArray());
+                            }
+                            catch (System.Exception erro) when (erro is UnityException or System.ArgumentException or System.InvalidOperationException)
+                            {
+                                completion.TrySetResult(null);
+                            }
+                            finally
+                            {
+                                RenderTexture.ReleaseTemporary(transfer);
+                            }
+                        });
+                        pequena = null; // The callback owns it, even if this scene is unloaded.
+                        previaEmGravacao = checkpoint;
+                        gravacaoDaPrevia = GravarPreviaQuandoPronta(slot, checkpoint, completion.Task, (uint)largura, (uint)altura);
+                    }
+                    catch (System.Exception erro) when (erro is UnityException or System.ArgumentException or System.InvalidOperationException)
+                    {
+                        leituraAssincronaIndisponivel = true;
+                    }
+                }
+                if (pequena != null)
+                {
+                    RenderTexture.active = pequena;
+                    imagem = new Texture2D(largura, altura, TextureFormat.RGB24, false);
+                    imagem.ReadPixels(new Rect(0, 0, largura, altura), 0, 0, false);
+                    // Copia só a prévia reduzida; o encoder de array é seguro fora da thread principal.
+                    byte[] pixels = imagem.GetRawTextureData();
+                    previaEmGravacao = checkpoint;
+                    gravacaoDaPrevia = CodificarPreviaDoSlot(slot, checkpoint, pixels, imagem.graphicsFormat,
+                        (uint)largura, (uint)altura);
+                }
             }
             catch (System.Exception erro) when (erro is UnityException or System.ArgumentException)
             {
@@ -214,6 +249,23 @@ namespace CostaLivre
                 if (tela != null)
                     RenderTexture.ReleaseTemporary(tela);
             }
+        }
+
+        private async System.Threading.Tasks.Task<bool> GravarPreviaQuandoPronta(int slot,
+            CostaCheckpoint checkpoint, System.Threading.Tasks.Task<byte[]> leitura, uint largura, uint altura)
+        {
+            byte[] pixels = await leitura;
+            if (this == null) return false;
+            if (pixels == null)
+            {
+                leituraAssincronaIndisponivel = true;
+                return false;
+            }
+            if (trocandoSlot || slot != CostaSlots.Atual || jobs == null ||
+                CostaSlots.Continuacao(jobs.Account).Ponto != checkpoint)
+                return false;
+            return await CodificarPreviaDoSlot(slot, checkpoint, pixels,
+                UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm, largura, altura);
         }
 
         private async System.Threading.Tasks.Task<bool> CodificarPreviaDoSlot(int slot,

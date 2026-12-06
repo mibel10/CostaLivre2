@@ -43,6 +43,7 @@ namespace CostaLivre
 
         private IEnumerator PolishChecks()
         {
+            TestarSaidasDaSala();
             yield return null;
             CostaHudValidacao.Executar(Require);
             Require(isActiveAndEnabled && bootReady && inMenu && !worldReady && session == null,
@@ -330,6 +331,32 @@ namespace CostaLivre
             yield return null;
             Require(!session.Online && !wasOnline, "return to solo after hosting");
             Debug.Log("COSTA CHECK finished.");
+        }
+
+        private static void TestarSaidasDaSala()
+        {
+            var sala = new CostaSaidasDaSala(4);
+            sala.Begin();
+            Require(sala.Add(1, "Local") && sala.Add(2, "Lia"), "roster baseline");
+            sala.Commit(1, 2);
+            Require(!sala.TryNext(out _), "joining the room does not show a departure");
+
+            sala.Begin();
+            Require(sala.Add(1, "Local"), "local player in incomplete roster");
+            sala.Commit(1, 2);
+            Require(!sala.TryNext(out _), "incomplete roster cannot prove departure");
+
+            sala.Begin();
+            Require(sala.Add(1, "Local"), "local player remaining");
+            sala.Commit(1, 1);
+            Require(sala.TryNext(out string nome) && nome == "Lia" && !sala.TryNext(out _),
+                "complete roster reports exactly one departure by name");
+
+            sala.Reset();
+            sala.Begin();
+            Require(sala.Add(3, "Rui"), "next session baseline");
+            sala.Commit(3, 1);
+            Require(!sala.TryNext(out _), "switching rooms does not leak old notifications");
         }
 
         private static void Require(bool result, string label)

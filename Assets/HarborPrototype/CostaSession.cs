@@ -1135,6 +1135,13 @@ namespace CostaLivre
                     string savedRelay = joinedRelayAddress;
                     string savedCode = joinedRoomCode;
                     var savedChaos = receivedChaos;
+                    string nomeDoAnfitriao = null;
+                    foreach (var entry in SquadRoster)
+                        if (entry?.id == sessionHostId && !string.IsNullOrWhiteSpace(entry.name))
+                        {
+                            nomeDoAnfitriao = SafeName(entry.name);
+                            break;
+                        }
                     DisposeAfterConnectionLoss();
                     migrationChaosMode = savedChaos?.mode ?? CostaChaosMode.Normal;
                     migrationChaosRule = savedChaos?.rule ?? CostaChaosRule.None;
@@ -1142,7 +1149,10 @@ namespace CostaLivre
                     joinedRoomCode = savedCode;
                     migrationWillHost = true;
                     migrationAt = now + .25f + rank * .55f;
-                    status = L("Host left. Migrating room…", "Anfitrião saiu. Migrando sala…");
+                    status = nomeDoAnfitriao == null
+                        ? L("Lost the connection to the host. Migrating room…", "Conexão com o anfitrião perdida. Migrando sala…")
+                        : L($"Lost the connection to {nomeDoAnfitriao}. Migrating room…",
+                            $"Conexão com {nomeDoAnfitriao} perdida. Migrando sala…");
                     PushChat("", status, system: true);
                     return;
                 }

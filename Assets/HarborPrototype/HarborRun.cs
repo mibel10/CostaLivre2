@@ -174,6 +174,7 @@ namespace CostaLivre
         private float onlineJoinedAt;
         private string socialToastText = "";
         private float socialToastUntil;
+        private bool saidaDaSalaNoToast;
         private GUIStyle socialToastStyle;
         private float hurtPulse;
         private HarborWeather.Conditions worldWeather;
@@ -4825,6 +4826,7 @@ namespace CostaLivre
                     mobile ? L("Menu", "Menu") : gamepad ? padBindings.Name(12) : "ESC", ExitFootball, arena.Networked ? null : RestartSoloFootball);
                 if (mobile && football != null)
                     touch.Draw(false, arena.Finished && !arena.Networked);
+                DrawSocialToast();
                 return;
             }
 
@@ -4929,15 +4931,30 @@ namespace CostaLivre
         private void UpdateSocialAndFeel()
         {
             hurtPulse = Mathf.MoveTowards(hurtPulse, 0f, Time.unscaledDeltaTime * 2.4f);
-            float agora = Time.unscaledTime;
-            if (agora < socialToastUntil || !CostaFriends.TryDequeueToast(out string toast))
+            bool online = session?.Online == true;
+            if (saidaDaSalaNoToast && !online)
+            {
+                socialToastUntil = 0f;
+                saidaDaSalaNoToast = false;
+            }
+            if (Time.unscaledTime < socialToastUntil)
                 return;
-            // Uma repetição em voo não ocupa outra faixa nem repete o alerta.
-            if (agora < socialToastUntil + 1.5f &&
+            if (online && session.TryDequeueSaidaDaSala(out string nome))
+            {
+                socialToastText = L($"{nome} left the session.", $"{nome} saiu da sessão.");
+                saidaDaSalaNoToast = true;
+            }
+            else if (CostaFriends.TryDequeueToast(out string toast))
+            {
+                if (!saidaDaSalaNoToast && Time.unscaledTime < socialToastUntil + 1.5f &&
                     string.Equals(socialToastText, toast, System.StringComparison.Ordinal))
+                    return;
+                socialToastText = toast;
+                saidaDaSalaNoToast = false;
+            }
+            else
                 return;
-            socialToastText = toast;
-            socialToastUntil = agora + 4.5f;
+            socialToastUntil = Time.unscaledTime + 4.5f;
             effects?.Play(Cue.Alert, 0.2f);
         }
 

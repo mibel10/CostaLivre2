@@ -26,6 +26,33 @@ namespace CostaLivre
         private readonly List<RosterEntry> roster = new(MaxPlayers);
         private RosterEntry[] bankRoster = Array.Empty<RosterEntry>();
 
+        private readonly CostaSaidasDaSala saidasDaSala = new(MaxPlayers);
+
+        internal bool TryDequeueSaidaDaSala(out string nome)
+        {
+            if (!saidasDaSala.TryNext(out string recebido))
+            {
+                nome = null;
+                return false;
+            }
+            nome = string.IsNullOrWhiteSpace(recebido)
+                ? CostaText.L("A player", "Um jogador") : SafeName(recebido);
+            return true;
+        }
+
+        private void ObservarSaidasDaSala(Frame frame)
+        {
+            // This is the full roster from the host. The avatar slice omits
+            // distant players and cannot be used to detect departures.
+            if (frame.roster == null || frame.roster.Length != frame.humans)
+                return;
+            saidasDaSala.Begin();
+            foreach (RosterEntry entry in frame.roster)
+                if (entry == null || !saidasDaSala.Add(entry.id, entry.name))
+                    return; // A malformed list can't prove anyone left.
+            saidasDaSala.Commit(frame.id, frame.humans);
+        }
+
         private void UpdateRoster()
         {
             roster.Clear();
@@ -167,6 +194,7 @@ namespace CostaLivre
             NetworkEntities=frame.players.Length+frame.vehicleIds.Length;
             networkHumans=frame.humans;
             networkPolice=frame.policeCount;
+            ObservarSaidasDaSala(frame);
             bankRoster=frame.roster;
         }
 
@@ -190,10 +218,59 @@ namespace CostaLivre
         {
             vehicleCache=null; carPresent=null;
             bankRoster=Array.Empty<RosterEntry>();
+            saidasDaSala.Reset();
             latencia.Limpar();
             networkHumans=networkPolice=NetworkEntities=NetworkBytesPerSecond=0;
             lastTrafficSample=nextTrafficReport=0;
             trafficBytes=0;
         }
     }
+
+    /// <summary>Detects membership changes in complete, local-inclusive snapshots only.</summary>
+    internal sealed class CostaSaidasDaSala
+    {
+        private readonly int maximo;
+        private Dictionary<int,string> anterior, atual;
+        private readonly Queue<string> notificacoes;
+        private int idLocalAnterior;
+
+        internal CostaSaidasDaSala(int limite)
+        {
+            maximo = limite;
+            anterior = new Dictionary<int,string>(limite);
+            atual = new Dictionary<int,string>(limite);
+            notificacoes = new Queue<string>(limite);
+        }
+
+        internal void Begin() => atual.Clear();
+        internal bool Add(int id, string nome) => id > 0 && atual.Count < maximo && atual.TryAdd(id, nome);
+
+        internal void Commit(int idLocal, int esperado)
+        {
+            if (idLocal <= 0 || atual.Count != esperado || !atual.ContainsKey(idLocal))
+                return;
+            if (idLocal != idLocalAnterior)
+                notificacoes.Clear(); // First snapshot in a room is a baseline.
+            else
+                foreach (var entry in anterior)
+                    if (entry.Key != idLocal && !atual.ContainsKey(entry.Key))
+                    {
+                        if (notificacoes.Count == maximo) notificacoes.Dequeue();
+                        notificacoes.Enqueue(entry.Value);
+                    }
+            idLocalAnterior = idLocal;
+            (anterior, atual) = (atual, anterior);
+        }
+
+        internal bool TryNext(out string nome) => notificacoes.TryDequeue(out nome);
+
+        internal void Reset()
+        {
+            anterior.Clear();
+            atual.Clear();
+            notificacoes.Clear();
+            idLocalAnterior = 0;
+        }
+    }
+
 }

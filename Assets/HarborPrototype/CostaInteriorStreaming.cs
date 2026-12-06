@@ -68,7 +68,7 @@ namespace CostaLivre
             bool rethink = now >= nextNpc;
             if (rethink)
                 nextNpc = now + .28f;
-            bool luzEconomica = low || Application.isMobilePlatform;
+            bool luzEconomica = rethink && (low || Application.isMobilePlatform);
             float noite = rethink ? HarborDaylight.CityNight(hour) : 0f;
             for (int b = 0; b < buildings.Length; b++)
             {
@@ -76,7 +76,8 @@ namespace CostaLivre
                 for (int level = 0; level < building.Rooms.Length; level++)
                 {
                     RoomSet room = building.Rooms[level];
-                    if (!room.Ready)
+                    // Between surveys, only existing visitors need new distance/animation data.
+                    if (!room.Ready || (!rethink && (!running || room.Visitor == null)))
                         continue;
                     float distance = (viewer - building.Plan.Service(level, 0)).sqrMagnitude;
                     bool active = running && distance < (low ? 14 * 14 : 22 * 22)
@@ -95,10 +96,13 @@ namespace CostaLivre
                     }
                     if (active && room.Visitor != null)
                     {
-                        if (room.Visitor.Agent.velocity.sqrMagnitude > .01f)
-                            room.Visitor.Body.AnimateDistance(HarborCharacter.Motion.Walk, distance, .75f);
+                        // Exhibition guides intentionally have no active NavMesh agent.
+                        Visitor visitor = room.Visitor;
+                        if (visitor.Agent.isActiveAndEnabled && visitor.Agent.isOnNavMesh &&
+                            visitor.Agent.velocity.sqrMagnitude > .01f)
+                            visitor.Body.AnimateDistance(HarborCharacter.Motion.Walk, distance, .75f);
                         else
-                            room.Visitor.Body.AnimateDistance(HarborCharacter.Motion.Idle, distance);
+                            visitor.Body.AnimateDistance(HarborCharacter.Motion.Idle, distance);
                     }
                 }
             }

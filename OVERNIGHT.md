@@ -14,3 +14,5 @@
 - Elevador: o andar de destino do passageiro passa à frente do pré-carregamento especulativo. Sem ampliar o orçamento de streaming. Falta testar travessias em Play Mode.
 
 - C# de referência recompilado em Windows, Linux, Android e Xbox após a alteração.
+
+- NPCs de interiores: guias sem NavMesh permanecem em idle sem consultar velocidade de um agente desativado. Evita cálculos por sala quando não há visitante e a iluminação não precisa de atualização. C# de referência nos quatro alvos; testar guia, NPC em movimento e luzes no Play Mode.

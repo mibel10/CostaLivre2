@@ -4,6 +4,7 @@ Shader "CostaLivre/CoastalAutoGlass"
     {
         [MainColor] _BaseColor ("Cor do vidro", Color) = (0.19, 0.35, 0.40, 0.19)
         _Smoothness ("Polimento", Range(0, 1)) = 0.82
+        [HideInInspector] _VidroFachada ("Vidro de fachada", Float) = 0
         [HideInInspector] _Metallic ("Metallic", Float) = 0
     }
     SubShader
@@ -27,6 +28,7 @@ Shader "CostaLivre/CoastalAutoGlass"
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
                 half _Smoothness;
+                half _VidroFachada;
             CBUFFER_END
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; };
             struct Varyings
@@ -69,10 +71,11 @@ Shader "CostaLivre/CoastalAutoGlass"
                     if (all(isfinite(ambiente)))
                         reflexo = lerp(reflexo, clamp(ambiente, 0, 2), saturate(_CostaReflexoVidro));
                 }
-                half reflectivity = saturate(0.13h + fresnel * .67h * _Smoothness);
+                half reflectivity = saturate(lerp(.13h, .08h, _VidroFachada) +
+                    fresnel * lerp(.67h, .77h, _VidroFachada) * _Smoothness);
                 half3 tint = _BaseColor.rgb * lerp(1.0h, 0.85h, square);
-                return half4(MixFog(lerp(tint, reflexo, reflectivity), input.fog),
-                    saturate(_BaseColor.a + 0.52h * fresnel));
+                half opacidade = saturate(_BaseColor.a + fresnel * lerp(.52h, .62h, _VidroFachada));
+                return half4(MixFog(lerp(tint, reflexo, reflectivity), input.fog), opacidade);
             }
             ENDHLSL
         }

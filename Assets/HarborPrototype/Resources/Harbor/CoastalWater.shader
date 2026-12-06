@@ -6,7 +6,7 @@ Shader "CostaLivre/CoastalWater"
         _Shallow ("Shallow turquoise", Color) = (0.08, 0.64, 0.67, 1)
         _Sky ("Sky reflection", Color) = (0.30, 0.71, 0.86, 1)
         _Daylight ("Daylight", Range(0, 1)) = 1
-        _Coast ("Maré, chuva e detalhe", Vector) = (0, 0, 1, 0)
+        _Coast ("Maré, chuva, detalhe e hora azul", Vector) = (0, 0, 1, 0)
     }
 
     SubShader
@@ -84,6 +84,12 @@ Shader "CostaLivre/CoastalWater"
                 float quebra = pulse * (0.43 + _Coast.y * 0.75) + sin(z * 0.24 + time * 0.61) * 0.29;
                 half shallow = 1.0h - smoothstep(0.0, 17.0, d);
                 half3 waterBase = lerp(_Deep.rgb, _Shallow.rgb, shallow * 0.85h) * tint;
+                // Areia sob a água: amostra analítica de leito, sem passe de transparência.
+                half leito = (1.0h - smoothstep(0.15h, 5.8h, abs(d))) *
+                    saturate(dot(normal, view)) * (.38h + _Daylight * .42h) *
+                    (1.0h - _Coast.y * .67h) * distanceFade;
+                half sedimento = 0.94h + 0.06h * pulse;
+                waterBase = lerp(waterBase, half3(.42h, .41h, .30h) * sedimento, leito * .68h);
                 float trace = sin(z * 1.16 + d * 2.47 + pulse * 1.1);
                 half espuma = (1.0h - smoothstep(0.10, 1.34 + _Coast.y * 1.20, abs(d - quebra)))
                     * smoothstep(-0.42, 0.70, trace);
@@ -98,6 +104,11 @@ Shader "CostaLivre/CoastalWater"
                 half3 color = lerp(waterBase, _Sky.rgb, fresnel * 0.82h) + sun.color * sparkle
                     + half3(0.86h, 0.94h, 0.95h) * (espuma * (0.29h + _Coast.y * 0.46h));
                 color *= lerp(half3(0.14h, 0.24h, 0.42h), half3(1, 1, 1), _Daylight);
+                // Reflexo artístico do cais: sem câmera extra, SSR ou textura nova.
+                half orla = (1.0h - smoothstep(0.0h, 19.0h, d)) * calado;
+                half faixa = smoothstep(0.52h, 0.89h, trace + slope.x * 0.30h);
+                color += half3(0.30h, 0.16h, 0.055h) * (orla * faixa * _Coast.w *
+                    (0.28h + fresnel * 0.62h) * (1.0h - _Coast.y * 0.40h));
                 return half4(MixFog(color, input.fog), 1.0h);
             }
             ENDHLSL

@@ -161,7 +161,8 @@ namespace CostaLivre
                     Transform torso = FashionAnchor(model, body.Chest, "Streetwear top", new(0, 1.28f, .028f));
                     float width = city >= 2 ? .412f : .382f;
                     FashionPart(torso, city == 2 ? PrimitiveType.Capsule : PrimitiveType.Sphere,
-                        "Jacket body", default, new(width, city == 2 ? .223f : .435f, .274f), Color.white);
+                        "Jacket body", default, new(width, city == 2 ? .223f : .435f, .274f), Color.white,
+                        city == 2 ? HarborBlockout.Finish.Couro : HarborBlockout.Finish.Tecido);
                     for (int side = -1; side <= 1; side += 2)
                     {
                         Transform line = FashionPart(torso, PrimitiveType.Cube, "Contrasting lapel",
@@ -179,7 +180,8 @@ namespace CostaLivre
                         Transform leg = FashionAnchor(model, side < 0 ? body.LeftThigh : body.RightThigh,
                             "Trouser leg", new(side * .10f, .77f, .008f));
                         FashionPart(leg, PrimitiveType.Capsule, "Trouser fabric", default,
-                            new(city >= 2 ? .222f : .197f, .218f, .205f), Color.white);
+                            new(city >= 2 ? .222f : .197f, .218f, .205f), Color.white,
+                            city == 1 ? HarborBlockout.Finish.Tecido : HarborBlockout.Finish.Jeans);
                         FashionPart(leg, PrimitiveType.Cube, city == 1 ? "Track stripe" : "Side pocket",
                             new(side * .075f, -.028f, .043f), new(.033f, city == 1 ? .25f : .102f, .079f), trim);
                     }
@@ -256,8 +258,9 @@ namespace CostaLivre
             return anchor;
         }
 
-        private Transform FashionPart(Transform root, PrimitiveType shape, string name, Vector3 position, Vector3 scale, Color color) =>
-            art.Part(root, shape, name, position, scale, color).transform;
+        private Transform FashionPart(Transform root, PrimitiveType shape, string name, Vector3 position, Vector3 scale, Color color,
+            HarborBlockout.Finish finish = HarborBlockout.Finish.Standard) =>
+            art.Part(root, shape, name, position, scale, color, finish: finish).transform;
 
         private static GameObject BuildHair(HarborBlockout art, HarborCharacter body)
         {

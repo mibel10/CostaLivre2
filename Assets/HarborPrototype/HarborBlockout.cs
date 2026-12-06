@@ -9,7 +9,7 @@ namespace CostaLivre
     {
         internal CostaMirrors Mirrors { get; set; }
         internal GameObject PortaoDoPier { get; private set; }
-        internal enum Finish { Standard, Glass, Paint, Metal, Rubber, Tecido, VidroTransparente, VidroPredio }
+        internal enum Finish { Standard, Glass, Paint, Metal, Rubber, Tecido, VidroTransparente, VidroPredio, Jeans, Couro }
         internal static readonly Vector3 Spawn = new(-11, 0, -14);
         internal static readonly Vector3 Cargo = new(17, 0, 12);
         internal static readonly Vector3 Safehouse = new(-20, 0, -11);
@@ -342,7 +342,7 @@ namespace CostaLivre
             group.fadeMode = LODFadeMode.CrossFade;
             group.animateCrossFading = false;
             group.SetLODs(new[] {
-                new LOD(android ? .111f : mobile ? .073f : .056f, close) { fadeTransitionWidth = android ? .046f : .165f },
+                new LOD(android ? .111f : mobile ? .073f : .056f, close) { fadeTransitionWidth = android ? .078f : .165f },
                 new LOD(mobile ? .011f : .008f, simple) { fadeTransitionWidth = android ? .11f : .22f }
             });
             group.RecalculateBounds();
@@ -1072,8 +1072,7 @@ namespace CostaLivre
         {
             streetLights ??= new HarborStreetLights(root, shader);
             GameObject part = Box("Street lamp diffuser", position, size, Color.gray);
-            part.GetComponent<MeshRenderer>().sharedMaterial = streetLights.Diffuser;
-            streetLights.Add(part.transform.position - Vector3.up * 0.08f);
+            part.GetComponent<MeshRenderer>().sharedMaterial = streetLights.Add(part.transform.position - Vector3.up * 0.08f);
             decoration.Add(part);
         }
 
@@ -1308,7 +1307,9 @@ namespace CostaLivre
         private void ApplyExposedPaving(Color tint, Material material)
         {
             // Concrete absorbs the first drops: its sheen grows more slowly than the road.
-            float soak = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.11f, .87f, wetness));
+            // Tons mais claros representam placas porosas que perdem o filme de água primeiro.
+            float drenagem = Mathf.Lerp(.17f, .32f, Mathf.Clamp01(tint.grayscale));
+            float soak = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(drenagem, .94f, wetness));
             material.color = Color.Lerp(tint, tint * new Color(.72f,.77f,.78f,1f), soak);
             material.SetFloat("_Smoothness", Mathf.Lerp(.21f, .57f, soak));
             material.SetFloat("_BumpScale", Mathf.Lerp(detailedSurfaces ? .89f : .65f, .43f, soak));
@@ -1350,11 +1351,13 @@ namespace CostaLivre
             float light = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-0.25f, 0.40f, HarborDaylight.SolarHeight(hour)));
             float tide = Mathf.Sin(hour * (Mathf.PI / 6.2f)) * .19f + rain * .08f;
             float detail = preset > 1 ? 1f : 0f;
+            float azul = HarborDaylight.HoraAzul(hour);
             // Compare against the last value sent, so tiny frame deltas still accumulate.
             if (!waterInitialized || Mathf.Abs(lastCoast.x - tide) >= .002f ||
-                Mathf.Abs(lastCoast.y - rain) >= .002f || lastCoast.z != detail)
+                Mathf.Abs(lastCoast.y - rain) >= .002f || lastCoast.z != detail ||
+                Mathf.Abs(lastCoast.w - azul) >= .005f)
             {
-                lastCoast = new Vector4(tide, rain, detail, 0f);
+                lastCoast = new Vector4(tide, rain, detail, azul);
                 water.SetVector(CoastWater, lastCoast);
                 waterInitialized = true;
             }
@@ -1443,27 +1446,35 @@ namespace CostaLivre
             {
                 Shader acabamento = VidroTransparente(finish) ? Resources.Load<Shader>("Harbor/CoastalAutoGlass") : null;
                 material = new Material(acabamento != null ? acabamento : finish == Finish.Standard ? shader : surfaceTemplate.shader);
-                if (acabamento != null && color.a >= 1f)
-                    color.a = finish == Finish.VidroPredio ? .32f : .24f;
+                if (acabamento != null)
+                {
+                    if (color.a >= 1f)
+                        color.a = finish == Finish.VidroPredio ? .21f : .24f;
+                    material.SetFloat("_VidroFachada", finish == Finish.VidroPredio ? 1f : 0f);
+                }
                 material.color = color;
                 float smoothness = finish switch
                 {
-                    Finish.Glass => .92f, Finish.Paint => .78f, Finish.Metal => .65f,
-                    Finish.Rubber => .095f, Finish.Tecido => .16f,
+                    Finish.Glass => .92f, Finish.Paint => .78f, Finish.Metal => .48f,
+                    Finish.Rubber => .095f, Finish.Tecido => .16f, Finish.Jeans => .10f, Finish.Couro => .36f,
                     Finish.VidroTransparente => .84f, Finish.VidroPredio => .91f, _ => .25f
                 };
                 material.SetFloat("_Smoothness", smoothness);
                 // Paint is a dielectric coating; its smoother outer surface still reflects the sky.
-                material.SetFloat("_Metallic", finish == Finish.Metal ? .86f : finish == Finish.Paint ? .17f : 0f);
-                if (finish is Finish.Paint or Finish.Metal or Finish.Tecido or Finish.Rubber)
+                material.SetFloat("_Metallic", finish == Finish.Metal ? .93f : finish == Finish.Paint ? .10f : 0f);
+                if (finish is Finish.Paint or Finish.Metal or Finish.Tecido or Finish.Rubber or Finish.Jeans or Finish.Couro)
                 {
                     if (detailTemplate == null)
                         detailTemplate = Resources.Load<Material>("Harbor/HarborSurfaceResponseUltra");
                     if (detailTemplate != null)
                     {
                         material.SetTexture("_BumpMap", detailTemplate.GetTexture("_DetailNormalMap"));
-                        material.SetTextureScale("_BaseMap", Vector2.one * (finish is Finish.Paint or Finish.Tecido ? 6 : 2));
-                        material.SetFloat("_BumpScale", finish switch { Finish.Paint => .17f, Finish.Tecido => .42f, _ => .32f });
+                        material.SetTextureScale("_BaseMap", finish switch {
+                            Finish.Jeans => new Vector2(8f, 13f), Finish.Couro => new Vector2(4f, 4f),
+                            Finish.Paint or Finish.Tecido => Vector2.one * 6f, _ => Vector2.one * 2f });
+                        material.SetFloat("_BumpScale", finish switch {
+                            Finish.Paint => .12f, Finish.Metal => .24f, Finish.Tecido => .42f,
+                            Finish.Jeans => .58f, Finish.Couro => .22f, _ => .32f });
                         material.EnableKeyword("_NORMALMAP");
                     }
                 }

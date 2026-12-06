@@ -51,6 +51,13 @@ namespace CostaLivre
             }
         }
 
+        internal static float FilmeDaRua(float chuva, float umidade)
+        {
+            // O filme fino continua pelo relógio do mundo, sem alterar a aderência da simulação.
+            float residual = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.03f, .88f, umidade));
+            return Mathf.Max(chuva, Mathf.Lerp(umidade, residual, .45f));
+        }
+
         private readonly Transform root;
         private ParticleSystem rain;
         private Material rainMaterial;
@@ -166,7 +173,7 @@ namespace CostaLivre
             Vector3 observador, CostaVehicle carro, CostaVehicle[] frota, CostaVehicle[] trafego, bool emJogo)
         {
             AtualizarAbrigo(observador, carro, emJogo && weather.Rain > .015f);
-            float wet = Mathf.Round(weather.Wet * 32) / 32;
+            float wet = Mathf.Round(FilmeDaRua(weather.Rain, weather.Wet) * 32f) / 32f;
             if (wet != lastWet)
             {
                 lastWet = wet;
@@ -213,9 +220,9 @@ namespace CostaLivre
                         : ParticleSystemStopBehavior.StopEmittingAndClear);
             }
 
-            if (weather.Wet > .06f && emJogo && chuvaDaOrla == null)
+            if (wet > .06f && emJogo && chuvaDaOrla == null)
                 chuvaDaOrla = new CostaChuvaOrla(root);
-            chuvaDaOrla?.Atualizar(emJogo ? weather.Wet : 0f, emJogo ? weather.Rain : 0f, observador,
+            chuvaDaOrla?.Atualizar(emJogo ? wet : 0f, emJogo ? weather.Rain : 0f, observador,
                 hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f,
                 preset, mobileTier, art.Acoustics, carro, frota, trafego);
             UpdateReflections(hour.HasValue, camera.transform.position, preset, mobileTier);

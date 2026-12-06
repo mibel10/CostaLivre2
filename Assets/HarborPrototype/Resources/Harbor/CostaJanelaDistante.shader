@@ -65,6 +65,13 @@ Shader "CostaLivre/JanelaDistante"
                 half downlight = smoothstep(0.24, .61, at.y);
                 half3 room = lerp(day, warm * lerp(.56, 1, downlight), saturate(_CostaJanelaNoite) * .81);
                 room *= (1 - furniture * .65 - hanging * .28);
+                float2 tecido = lerp(i.uv, at, .57);
+                float tecidoAA = max(.008, fwidth(tecido.x));
+                half cortina = (1.0h - smoothstep(.13 - tecidoAA, .13 + tecidoAA,
+                    min(tecido.x, 1.0 - tecido.x))) * back;
+                half dobra = .84h + .16h * cos(tecido.x * 73.0) * (1.0h - smoothstep(.013h, .075h, tecidoAA));
+                half3 linho = lerp(half3(.245h, .263h, .250h), half3(.49h, .37h, .25h), saturate(_CostaJanelaNoite));
+                room = lerp(room, linho * dobra, cortina * .82h);
                 float2 pixelUV = max(fwidth(i.uv), .001);
                 float edge = min(min(i.uv.x, i.uv.y), min(1 - i.uv.x, 1 - i.uv.y));
                 float edgeWidth = min(.20, max(pixelUV.x, pixelUV.y) * .64);

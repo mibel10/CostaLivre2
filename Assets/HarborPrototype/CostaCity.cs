@@ -785,6 +785,12 @@ namespace CostaLivre
                 float wallX = entry.x + side * (opening / 2 + wing / 2);
                 art.Box("Stone window base", new Vector3(wallX, .47f, front),
                     new Vector3(wing, .94f, .44f), color, true, "Concrete", new Vector2(wing / 2, 1));
+                if (CostaCity.RegionAt(entry) == RegiaoCalado)
+                {
+                    Color salitre = Color.Lerp(color, new Color(.61f, .63f, .56f), .27f);
+                    art.BatchDecoration(new Vector3(wallX, .14f, front - .231f),
+                        new Vector3(wing * .96f, .22f, .014f), salitre);
+                }
                 art.Box("Stone window lintel", new Vector3(wallX, 2.85f, front),
                     new Vector3(wing, .90f, .44f), color, true, "Concrete", new Vector2(wing / 2, 1));
                 for (int jamb = -1; jamb <= 1; jamb += 2)
@@ -841,9 +847,17 @@ namespace CostaLivre
                 }
             }
             art.ToldoDaFachada(new Vector3(entry.x, 3.08f, front - .21f), Mathf.Min(5.2f, width - 1f), trim);
+            float letreiro = Mathf.Min(width - 1, 10);
             art.Box("Facade sign panel", new Vector3(entry.x, 3.68f, front - 0.252f),
-                new Vector3(Mathf.Min(width - 1, 10), 0.70f, 0.12f), trim);
-            art.Sign(name, new Vector3(entry.x, 3.68f, front - 0.319f), 0.16f, Stone);
+                new Vector3(letreiro, 0.70f, 0.12f), trim);
+            if (width >= 12f)
+            {
+                var moldura = Color.Lerp(trim, new Color(.13f, .15f, .15f), .45f);
+                for (int signEdge = -1; signEdge <= 1; signEdge += 2)
+                    art.BatchDecoration(new Vector3(entry.x, 3.68f + .31f * signEdge, front - .324f),
+                        new Vector3(letreiro, .038f, .042f), moldura, HarborBlockout.Finish.Metal);
+            }
+            art.Sign(name, new Vector3(entry.x, 3.68f, front - 0.339f), 0.16f, Stone);
             if (width >= 16f)
                 art.FaixaDeTecido(new Vector3(entry.x - width * .43f, 2.16f, front - .43f), trim);
             int number = 10 + Mathf.Abs(Mathf.RoundToInt(entry.x + 152)) * 2;
@@ -859,8 +873,13 @@ namespace CostaLivre
             if (plan == null && luzDoLobby)
             {
                 var lobby = new Bounds(center + Vector3.up * 1.65f, new Vector3(width - .42f, 3.3f, depth));
-                Color quente = new(1f, .86f, .72f);
-                VenueLighting.Add(root, lobby, Color.Lerp(quente, color, .26f), Color.Lerp(quente, trim, .56f), 3f);
+                // A identidade do estabelecimento permanece legível mesmo do lado de fora do vidro.
+                Color quente = new(1f, .77f, .52f);
+                Color fria = new(.76f, .88f, 1f);
+                bool servico = name == "SANTA LUZ INFORMÁTICA" || name == "POLÍCIA • SANTA LUZ";
+                Color corDaCasa = servico ? fria : quente;
+                VenueLighting.Add(root, lobby, Color.Lerp(corDaCasa, color, .18f),
+                    Color.Lerp(corDaCasa, trim, .46f), 3f);
             }
 
             if (height > 8f && (plan == null || !plan.Vertical))
@@ -1066,7 +1085,7 @@ namespace CostaLivre
                     art.JanelaDistante(new Vector3(center.x + x, y, facade - 0.046f),
                         new Vector2(1.54f, 1.32f), Glass);
                     art.BatchDecoration(new Vector3(center.x + x, y - 0.65f, facade - 0.09f),
-                        new Vector3(1.68f, 0.11f, 0.23f), Pavement, fine: true);
+                        new Vector3(1.68f, 0.11f, 0.23f), Pavement);
                 }
             }
         }

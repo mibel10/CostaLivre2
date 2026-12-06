@@ -22,7 +22,10 @@ namespace CostaLivre
         private static readonly Color Warm = new(1f, 0.72f, 0.36f);
 
         private readonly Transform root;
-        private readonly List<Vector3> lamps = new();
+        private readonly List<(Vector3 Position, int Group)> lamps = new();
+        private readonly Material[] caladoDiffusers = new Material[3];
+        private readonly float[] groupGlows = new float[4];
+        private readonly int[] nearestGroup = new int[MaxLights + 1];
         private readonly Light[] lights = new Light[MaxLights];
         private readonly Vector3[] nearest = new Vector3[MaxLights + 1];
         private readonly float[] distances = new float[MaxLights + 1];
@@ -45,7 +48,28 @@ namespace CostaLivre
             Diffuser.SetColor(Emission, Color.black);
         }
 
-        internal void Add(Vector3 position) => lamps.Add(position);
+        internal Material Add(Vector3 position)
+        {
+            // Três fileiras a partir da margem para o interior; o restante da cidade não muda.
+            Rect limite = CostaCity.Districts[CostaCity.RegiaoCalado].Area;
+            bool calado = position.z >= limite.yMin && position.z <= limite.yMax &&
+                position.x >= limite.xMin && position.x <= limite.xMax + 1f;
+            int group = calado ? (position.x >= 20f ? 1 : position.x >= -35f ? 2 : 3) : 0;
+            lamps.Add((position, group));
+            if (group == 0)
+                return Diffuser;
+            return caladoDiffusers[group - 1] ??= new Material(Diffuser)
+                { name = $"Difusor de Calado · {group}" };
+        }
+
+        internal static float Acendimento(float noite, int group)
+        {
+            if (group == 0)
+                return noite;
+            float atraso = .04f + (group - 1) * .16f;
+            // Mantém a faixa completa à noite e apaga suavemente no amanhecer.
+            return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(atraso, atraso + .52f, noite));
+        }
 
         internal void Update(float night, Vector3 view, int budget)
         {
@@ -53,7 +77,14 @@ namespace CostaLivre
             if (brightness != level)
             {
                 brightness = level;
-                Diffuser.SetColor(Emission, Warm * (2.65f * level / 32f));
+                for (int group = 0; group < groupGlows.Length; group++)
+                {
+                    float glow = Acendimento(level / 32f, group);
+                    groupGlows[group] = glow;
+                    Material diffuser = group == 0 ? Diffuser : caladoDiffusers[group - 1];
+                    if (diffuser != null)
+                        diffuser.SetColor(Emission, Warm * (2.65f * glow));
+                }
                 nextScan = 0;
             }
 
@@ -73,12 +104,11 @@ namespace CostaLivre
             int candidatos = SelectNearest(view, budget + 1);
             int count = Mathf.Min(budget, candidatos);
             float limite = candidatos > count ? Mathf.Sqrt(distances[count]) : ScanRange;
-            float intensidade = Intensity * level / 32f;
             for (int i = 0; i < count; i++)
             {
                 Light light = lights[i] ??= CreateLight();
                 light.transform.position = nearest[i];
-                light.intensity = intensidade * AtenuacaoDaTroca(Mathf.Sqrt(distances[i]), limite);
+                light.intensity = Intensity * groupGlows[nearestGroup[i]] * AtenuacaoDaTroca(Mathf.Sqrt(distances[i]), limite);
                 if (!light.enabled)
                     light.enabled = true;
             }
@@ -88,7 +118,10 @@ namespace CostaLivre
                 fogLights[i] = new Vector4(nearest[i].x, nearest[i].y, nearest[i].z, Range);
             if (fogCount > 0)
             {
-                Color color = Warm.linear * (Intensity * level / 32f);
+                float brilhoDaNévoa = 0f;
+                for (int i = 0; i < fogCount; i++)
+                    brilhoDaNévoa += groupGlows[nearestGroup[i]];
+                Color color = Warm.linear * (Intensity * brilhoDaNévoa / fogCount);
                 Shader.SetGlobalVector(FogLightColor, new Vector4(color.r, color.g, color.b,
                     Mathf.Cos(OuterCone * Mathf.Deg2Rad * 0.5f)));
                 Shader.SetGlobalVectorArray(FogLights, fogLights);
@@ -103,8 +136,11 @@ namespace CostaLivre
         {
             using var profiling = SelectMarker.Auto();
             int count = 0;
-            foreach (Vector3 position in lamps)
+            foreach (var lamp in lamps)
             {
+                if (groupGlows[lamp.Group] <= .001f)
+                    continue;
+                Vector3 position = lamp.Position;
                 float distance = (position - view).sqrMagnitude;
                 if (distance > ScanRangeSquared || (count == budget && distance >= distances[count - 1]))
                     continue;
@@ -113,10 +149,12 @@ namespace CostaLivre
                 while (insert > 0 && distance < distances[insert - 1])
                 {
                     nearest[insert] = nearest[insert - 1];
+                    nearestGroup[insert] = nearestGroup[insert - 1];
                     distances[insert] = distances[insert - 1];
                     insert--;
                 }
                 nearest[insert] = position;
+                nearestGroup[insert] = lamp.Group;
                 distances[insert] = distance;
                 count = Mathf.Min(count + 1, budget);
             }
@@ -154,6 +192,8 @@ namespace CostaLivre
             foreach (Light light in lights)
                 if (light != null)
                     Object.Destroy(light.gameObject);
+            foreach (var diffuser in caladoDiffusers)
+                Object.Destroy(diffuser);
             Object.Destroy(Diffuser);
         }
     }

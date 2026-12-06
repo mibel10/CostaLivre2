@@ -16,12 +16,15 @@ namespace CostaLivre
         public float yaw, pitch, stamina, vehicleYaw;
         public double daylight;
         public long gravadoEmUtc;
+        public long ordemGravacao;
         public bool atObjective;
         public bool operacaoSalva, segundaFrente;
         public bool chegadaMareBaixa;
         public int etapaOperacao;
         public Vector3 posicaoRafa;
         public float rotacaoRafa;
+
+        internal CostaCheckpoint CopiarParaGravacao() => (CostaCheckpoint)MemberwiseClone();
 
         internal bool Valid(string expected) => node == expected && !string.IsNullOrEmpty(node) &&
             Point(position) && (vehicle < 0 || Point(vehiclePosition)) && vehicle is >= -1 and < 16 &&

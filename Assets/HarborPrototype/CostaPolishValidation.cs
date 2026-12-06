@@ -115,6 +115,13 @@ namespace CostaLivre
                 progresso.FinishBank(wait: true);
                 var salvo = new CostaLedger(progressoPath).Get("test");
                 Require(ProgressoCompleto(salvo) && salvo.retomadaLivre?.position == cais, "progresso completo após recarregar");
+                // Same wall-clock timestamp, distinct durable write order.
+                salvo.retomadaLivre.gravadoEmUtc = salvo.checkpoint.gravadoEmUtc = salvo.ultimoFreteGravadoEmUtc;
+                Require(CostaSlots.Continuacao(salvo).Modo == CostaSlots.Retomada.Livre,
+                    "free roam saved last wins a same-second tie against campaign and delivery");
+                salvo.ultimoFreteOrdemGravacao = salvo.retomadaLivre.ordemGravacao + 1;
+                Require(CostaSlots.Continuacao(salvo).Modo == CostaSlots.Retomada.Frete,
+                    "delivery committed last wins regardless of wall-clock tie");
                 File.WriteAllText(progressoPath + ".0", "incompleto");
                 var restaurado = new CostaLedger(progressoPath).Get("test");
                 Require(ProgressoCompleto(restaurado) && restaurado.retomadaLivre == null, "progresso completo recuperado do slot anterior");

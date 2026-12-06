@@ -121,7 +121,10 @@ namespace CostaLivre
                 return false;
             if (!jobs.Ledger.SalvarUltimoFrete(jobs.Account, 2))
             {
-                AvisarFalhaFrete();
+                if (jobs.Ledger.GravacaoOcupada)
+                    ShowWorldNotice(L("A save is in progress. Try again in a moment.", "Ainda estou salvando. Tente daqui a pouco."));
+                else
+                    AvisarFalhaFrete();
                 return true;
             }
             etapaFrete = FreteEtapa.Revelar;
@@ -274,6 +277,11 @@ namespace CostaLivre
                 {
                     if (Time.unscaledTime < proximoSaveFrete)
                         return false;
+                    if (jobs.Ledger.GravacaoOcupada)
+                    {
+                        proximoSaveFrete = Time.unscaledTime + .25f;
+                        return false;
+                    }
                     proximoSaveFrete = Time.unscaledTime + 3f;
                     if (!jobs.Ledger.SalvarUltimoFrete(jobs.Account, 1))
                     {

@@ -235,7 +235,9 @@ namespace CostaLivre
         {
             if (!jobs.Ledger.AgirNoBanco(jobs.Account, antes.revisao, acao, valor, out int recebido))
             {
-                mensagemBanco = L("Changes could not be saved. Try again.", "Não foi possível salvar. Tente novamente.");
+                mensagemBanco = jobs.Ledger.GravacaoOcupada
+                    ? L("A save is in progress. Try again in a moment.", "Ainda estou salvando. Tente daqui a pouco.")
+                    : L("Changes could not be saved. Try again.", "Não foi possível salvar. Tente novamente.");
                 return;
             }
             mensagemBanco = "";

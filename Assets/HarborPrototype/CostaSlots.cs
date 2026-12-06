@@ -56,9 +56,12 @@ namespace CostaLivre
             long dataLivre = livre?.gravadoEmUtc ?? 0;
             long dataCampanha = campanha?.gravadoEmUtc ?? 0;
             // A data ausente mantém a prioridade legada apenas se as demais também não têm data.
-            if (conta.ultimoFrete == 1 && conta.ultimoFreteGravadoEmUtc >= System.Math.Max(dataLivre, dataCampanha))
+            (long Ordem, long Utc) chaveLivre = (System.Math.Max(livre?.ordemGravacao ?? 0, 0), dataLivre);
+            (long Ordem, long Utc) chaveCampanha = (System.Math.Max(campanha?.ordemGravacao ?? 0, 0), dataCampanha);
+            (long Ordem, long Utc) chaveFrete = (System.Math.Max(conta.ultimoFreteOrdemGravacao, 0), conta.ultimoFreteGravadoEmUtc);
+            if (conta.ultimoFrete == 1 && chaveFrete.CompareTo(chaveLivre) >= 0 && chaveFrete.CompareTo(chaveCampanha) >= 0)
                 return (Retomada.Frete, null, conta.ultimoFreteGravadoEmUtc);
-            if (livre != null && (campanha == null || dataCampanha <= dataLivre))
+            if (livre != null && (campanha == null || chaveLivre.CompareTo(chaveCampanha) >= 0))
                 return (Retomada.Livre, livre, livre.gravadoEmUtc);
             if (campanha != null || !string.IsNullOrEmpty(conta.campaign?.node))
                 return (Retomada.Campanha, campanha, campanha?.gravadoEmUtc ?? 0);

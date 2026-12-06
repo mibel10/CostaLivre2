@@ -123,6 +123,9 @@ namespace CostaLivre
         }
 
         private readonly Voice[] transients;
+        private int rodadaDeAmostras;
+        private int reverbRoomAplicado = int.MinValue;
+        private float reverbDecayAplicado = float.NegativeInfinity;
         private readonly Transform root;
         private readonly Transform listener;
         private readonly AudioReverbZone reverb;
@@ -255,12 +258,17 @@ namespace CostaLivre
                 reverb.enabled = reverberant;
             if (reverberant)
             {
-                reverb.transform.position = Listener;
-                reverb.room = Mathf.RoundToInt(Mathf.Lerp(-8500f, -1550f, enclosure));
-                reverb.decayTime = decay;
+                Vector3 listener = Listener;
+                if ((reverb.transform.position - listener).sqrMagnitude > .0001f)
+                    reverb.transform.position = listener;
+                int room = Mathf.RoundToInt(Mathf.Lerp(-8500f, -1550f, enclosure));
+                if (room != reverbRoomAplicado) reverb.room = reverbRoomAplicado = room;
+                if (Mathf.Abs(decay - reverbDecayAplicado) >= .005f) reverb.decayTime = reverbDecayAplicado = decay;
             }
-            foreach (Voice voice in transients)
-                voice.Update(this, blend, orcamentoReduzido ? .20f : .13f);
+            float intervalo = orcamentoReduzido ? .20f : .13f;
+            for (int i = 0; i < transients.Length; i++)
+                transients[(rodadaDeAmostras + i) % transients.Length].Update(this, blend, intervalo);
+            rodadaDeAmostras = (rodadaDeAmostras + 1) % transients.Length;
         }
 
         private float? Obstruction(Vector3 point, float far, bool loop)

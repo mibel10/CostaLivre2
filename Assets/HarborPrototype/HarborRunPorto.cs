@@ -53,7 +53,9 @@ namespace CostaLivre
                 snapshot.atObjective = false;
                 if (!jobs.Ledger.SaveCheckpoint(jobs.Account, snapshot))
                 {
-                    ShowWorldNotice(L("Checkpoint could not be saved", "Não foi possível salvar o checkpoint"));
+                    ShowWorldNotice(jobs.Ledger.GravacaoOcupada
+                        ? L("A save is in progress. Try again in a moment.", "Ainda estou salvando. Tente daqui a pouco.")
+                        : L("Checkpoint could not be saved", "Não foi possível salvar o checkpoint"));
                     return false;
                 }
             }

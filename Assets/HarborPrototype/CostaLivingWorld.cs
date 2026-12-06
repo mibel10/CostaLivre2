@@ -290,13 +290,22 @@ namespace CostaLivre
                 }
         }
 
+        private static int PassoDeAmostra(int quantidade)
+        {
+            // When it divides the sample space, step 17 would loop through 1/17 of it.
+            return quantidade % 17 == 0 ? 1 : 17;
+        }
+
         private bool TrySpawnCitizen(Citizen c, Vector3 viewer, float now)
         {
             const int points = 4;
-            for (int attempt = 0; attempt < 80; attempt++)
+            int total = Paths.Length * points;
+            if (total == 0) return false;
+            int stride = PassoDeAmostra(total);
+            for (int attempt = 0; attempt < Mathf.Min(80, total); attempt++)
             {
                 int sample = spawnCursor;
-                spawnCursor = (spawnCursor + 17) % (Paths.Length * points);
+                spawnCursor = (spawnCursor + stride) % total;
                 StreetWalk path = Paths[sample / points];
                 Vector3 spot = path.Point(.13f + (sample % points) * .245f);
                 float distance = (spot - viewer).sqrMagnitude;

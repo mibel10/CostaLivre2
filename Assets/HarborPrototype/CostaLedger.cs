@@ -33,6 +33,7 @@ namespace CostaLivre
             public bool naufragioConcluido;
             public int ultimoFrete;
             public long ultimoFreteGravadoEmUtc;
+            public long ultimoFreteOrdemGravacao;
             public CostaBancoCampanha.Estado bancoDasMares;
             public CostaComercio.Conta comercio;
             public CostaInvestigacao.Caderno investigacao;
@@ -255,6 +256,11 @@ namespace CostaLivre
             }
         }
 
+        internal bool GravacaoOcupada
+        {
+            get { lock (gate) return bankWrite != null; }
+        }
+
         internal void FinishBank(bool wait = false)
         {
             while (true)
@@ -462,6 +468,19 @@ namespace CostaLivre
             }
         }
 
+        private static long ProximaOrdemDeGravacao(Account conta)
+        {
+            long atual = Math.Max(conta.ultimoFreteOrdemGravacao,
+                Math.Max(conta.checkpoint?.ordemGravacao ?? 0L, conta.retomadaLivre?.ordemGravacao ?? 0L));
+            return atual == long.MaxValue ? long.MaxValue : Math.Max(atual, 0L) + 1;
+        }
+
+        private static void MarcarGravacao(Account conta, CostaCheckpoint ponto)
+        {
+            ponto.ordemGravacao = ProximaOrdemDeGravacao(conta);
+            ponto.gravadoEmUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        }
+
         internal bool SaveCampaign(Account account,string expected,int serial,CostaCampaign.Progress progress,int reward,CostaCheckpoint checkpoint = null)
         {
             lock (gate)
@@ -474,8 +493,9 @@ namespace CostaLivre
                 account.campaign = progress;
                 if (checkpoint != null)
                 {
-                    checkpoint.gravadoEmUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                    account.checkpoint = checkpoint;
+                    var salvo = checkpoint.CopiarParaGravacao();
+                    MarcarGravacao(account, salvo);
+                    account.checkpoint = salvo;
                 }
                 account.retomadaLivre = null;
                 account.cash += reward;
@@ -495,8 +515,9 @@ namespace CostaLivre
                     !checkpoint.Valid(account.campaign?.node ?? checkpoint.node) || !ContainsAccount(account))
                     return false;
                 var anterior = (account.checkpoint, account.retomadaLivre);
-                checkpoint.gravadoEmUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                account.checkpoint = checkpoint;
+                var salvo = checkpoint.CopiarParaGravacao();
+                MarcarGravacao(account, salvo);
+                account.checkpoint = salvo;
                 if (!preservarModoLivre)
                     account.retomadaLivre = null;
                 if (Write(mostrarProgresso: true))
@@ -521,8 +542,9 @@ namespace CostaLivre
                 }
                 CostaCheckpoint anterior = conta.retomadaLivre;
                 byte[] bytes;
-                snapshot.gravadoEmUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                conta.retomadaLivre = snapshot;
+                var salvo = snapshot.CopiarParaGravacao();
+                MarcarGravacao(conta, salvo);
+                conta.retomadaLivre = salvo;
                 try { bytes = Serializar(); }
                 catch (Exception erro) when (erro is ArgumentException or InvalidOperationException or NotSupportedException)
                 {
@@ -535,7 +557,7 @@ namespace CostaLivre
                 publishBank = success =>
                 {
                     if (success)
-                        conta.retomadaLivre = snapshot;
+                        conta.retomadaLivre = salvo;
                     else
                         Debug.LogWarning("Não foi possível gravar a posição do modo livre.");
                     PublicarResultadoDoProgresso(success);
@@ -551,12 +573,13 @@ namespace CostaLivre
                 if (!available || bankWrite != null || !ContainsAccount(conta) ||
                     etapa is < 1 or > 2 || etapa != conta.ultimoFrete + 1)
                     return false;
-                var anterior = (conta.ultimoFrete, conta.ultimoFreteGravadoEmUtc);
+                var anterior = (conta.ultimoFrete, conta.ultimoFreteGravadoEmUtc, conta.ultimoFreteOrdemGravacao);
+                conta.ultimoFreteOrdemGravacao = ProximaOrdemDeGravacao(conta);
                 conta.ultimoFrete = etapa;
                 conta.ultimoFreteGravadoEmUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 if (Write(mostrarProgresso: true))
                     return true;
-                (conta.ultimoFrete, conta.ultimoFreteGravadoEmUtc) = anterior;
+                (conta.ultimoFrete, conta.ultimoFreteGravadoEmUtc, conta.ultimoFreteOrdemGravacao) = anterior;
                 return false;
             }
         }

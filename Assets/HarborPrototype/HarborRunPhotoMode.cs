@@ -56,7 +56,7 @@ namespace CostaLivre
             if (cameraInput.sqrMagnitude > 0f || keys?.anyKey.wasPressedThisFrame == true)
                 gamepad = false;
             else if (pad != null && (pad.leftStick.ReadValue().sqrMagnitude > .01f ||
-                pad.rightStick.ReadValue().sqrMagnitude > .01f))
+                pad.rightStick.ReadValue().sqrMagnitude > .01f || pad.buttonSouth.wasPressedThisFrame))
                 gamepad = true;
             cameraInput *= .16f;
             if (pad != null)
@@ -115,6 +115,13 @@ namespace CostaLivre
                 position = followCamera.transform.position + Vector3.ClampMagnitude(direction, 1f) * (photoSpeed * dt);
             }
             followCamera.transform.SetPositionAndRotation(position, rotation);
+            if (keys?.rKey.wasPressedThisFrame == true || pad?.buttonSouth.wasPressedThisFrame == true)
+            {
+                if (photoOrbit)
+                    AvisarCaptura(L("Exit orbit to pick a new subject.", "Saia da órbita para escolher outro alvo."));
+                else
+                    PickPhotoSubject(position, rotation);
+            }
 
             float fovAxis = PhotoAxis(keys?.rightBracketKey.isPressed == true || pad?.dpad.right.isPressed == true,
                 keys?.leftBracketKey.isPressed == true || pad?.dpad.left.isPressed == true);
@@ -138,6 +145,25 @@ namespace CostaLivre
             return true;
         }
 
+
+        private void PickPhotoSubject(Vector3 position, Quaternion rotation)
+        {
+            // Match the camera's center direction; query only when the player presses the shortcut.
+            Vector3 forward = rotation * Vector3.forward;
+            if (Physics.Raycast(position + forward * Mathf.Max(.05f, followCamera.nearClipPlane), forward,
+                out RaycastHit hit, 18f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                float distance = Vector3.Dot(hit.point - position, forward);
+                // Orbit cannot start inside its minimum radius without jumping the camera.
+                if (distance >= 1f && distance <= 18f)
+                {
+                    photoPivot = hit.point;
+                    AvisarCaptura(L("New focus and orbit target.", "Novo alvo de foco e órbita."));
+                    return;
+                }
+            }
+            AvisarCaptura(L("Aim at a subject 1–18 m away.", "Mire em um alvo entre 1 e 18 m."));
+        }
 
         private void BeginPhotoMode()
         {
@@ -247,14 +273,28 @@ namespace CostaLivre
                     Mathf.Min(area.width - 24, 480), 34), photoCaptureMessage);
             if (!photoHelp)
                 return;
+            if (!photoOrbit)
+                DrawPhotoTargetReticle(followCamera.pixelRect);
             bool pad = Gamepad.current != null && (gamepad || Keyboard.current == null);
             string instructions = pad
-                ? L("Sticks: fly / look   Triggers: height   R3: orbit   D-pad: speed / FOV\nY / △: depth of field   LB / RB: aperture   X / □: save photo   Select: exit\nL3: framing grid   Start: help",
-                    "Analógicos: voo / mira   Gatilhos: altura   R3: órbita   D-pad: velocidade / FOV\nY / △: profundidade de campo   LB / RB: abertura   X / □: salvar foto   Select: sair\nL3: grade de composição   Start: ajuda")
-                : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   P: save photo   F6 / Esc: exit\nG: framing grid   H: help",
-                    "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   P: salvar foto   F6 / Esc: sair\nG: grade de composição   H: ajuda");
+                ? L("Sticks: fly / look   Triggers: height   R3: orbit   D-pad: speed / FOV\nY / △: depth of field   LB / RB: aperture   X / □: save photo   Select: exit\nA / ×: pick target   L3: framing grid   Start: help",
+                    "Analógicos: voo / mira   Gatilhos: altura   R3: órbita   D-pad: velocidade / FOV\nY / △: profundidade de campo   LB / RB: abertura   X / □: salvar foto   Select: sair\nA / ×: escolher alvo   L3: grade de composição   Start: ajuda")
+                : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   P: save photo   F6 / Esc: exit\nR: pick target   G: framing grid   H: help",
+                    "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   P: salvar foto   F6 / Esc: sair\nR: escolher alvo   G: grade de composição   H: ajuda");
             GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 86),
                 L("Photo mode", "Modo foto") + "\n" + instructions);
+        }
+
+        private static void DrawPhotoTargetReticle(Rect viewport)
+        {
+            Color previous = GUI.color;
+            float x = Mathf.Round(viewport.center.x);
+            float y = Mathf.Round(Screen.height - viewport.center.y);
+            GUI.color = new Color(0f, 0f, 0f, .65f);
+            GUI.DrawTexture(new Rect(x - 3f, y - 3f, 6f, 6f), Texture2D.whiteTexture);
+            GUI.color = new Color(1f, 1f, 1f, .85f);
+            GUI.DrawTexture(new Rect(x - 1f, y - 1f, 2f, 2f), Texture2D.whiteTexture);
+            GUI.color = previous;
         }
 
         private static void DrawPhotoGrid(Rect viewport)

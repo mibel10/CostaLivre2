@@ -60,3 +60,13 @@ alteração no traçado invalida o recorde antigo para evitar comparação
 injusta. Offline apenas, sem alteração na recompensa nem no multiplayer.
 C# de referência passou nos quatro alvos. Validar na Unity com duas voltas,
 reinício completo e troca de slot.
+
+## Alvo de foto selecionável
+Na câmera livre, mire no ponto central e pressione `R` ou `A / ×` para
+escolher uma superfície entre 1 e 18 metros. O foco e a próxima órbita
+usam esse ponto em vez de ficar presos ao personagem. Se não acertar
+uma superfície válida, mantém o alvo anterior. A mira discreta só aparece
+com a ajuda aberta e não vai para o PNG. Uma consulta física por comando,
+sem raycasts contínuos. Desfoque mantém as restrições do gráfico atual.
+C# de referência passou nos quatro alvos. Ainda falta validar na Unity:
+escolher uma fachada, orbitar, mirar no céu e conferir o PNG sem mira.

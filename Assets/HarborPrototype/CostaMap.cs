@@ -164,6 +164,7 @@ namespace CostaLivre
         private static readonly string[] Rumos = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" };
         private static readonly string[] Bearings = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
         private string tituloDoMarcador;
+        private (Vector3 Position, string Title, int Pin)? marcadorGuardado;
         private int selected = -1;
         private GUIStyle title;
         private GUIStyle small;
@@ -690,7 +691,28 @@ namespace CostaLivre
                 string origem = completa ? L("on foot", "a pé") : L("straight line", "em linha reta");
                 faixaDestino = $"{tituloDestino}  ·  {(completa ? "≈" : "")}{medida} {origem}  ·  {Rumo(alvo - player)}";
             }
-            Label(new Rect(27, 91, width - 230, 33), faixaDestino, small, Text);
+            float inicioDaLegenda = width - 183f;
+            if (Session?.Online != true)
+            {
+                bool guardarDisponivel = Waypoint.HasValue &&
+                    (marcadorGuardado == null || (marcadorGuardado.Value.Position - Waypoint.Value).sqrMagnitude > .01f);
+                bool voltarDisponivel = marcadorGuardado.HasValue && (!Waypoint.HasValue || guardarDisponivel);
+                if (voltarDisponivel)
+                {
+                    inicioDaLegenda -= 134f;
+                    if (Button(new Rect(inicioDaLegenda, 90f, 124f, 34f),
+                        L("Recall pin", "Voltar ao salvo"), false))
+                        RestaurarMarcador();
+                }
+                if (guardarDisponivel)
+                {
+                    inicioDaLegenda -= 134f;
+                    if (Button(new Rect(inicioDaLegenda, 90f, 124f, 34f), marcadorGuardado.HasValue
+                        ? L("Replace saved", "Trocar salvo") : L("Save pin", "Guardar ponto"), false))
+                        GuardarMarcador();
+                }
+            }
+            Label(new Rect(27, 91, inicioDaLegenda - 38f, 33), faixaDestino, small, Text);
             if (Button(new Rect(width - 183, 90, 156, 34), legendaAberta ?
                 L("Hide legend", "Recolher legenda") : L("Show legend", "Abrir legenda"), false))
                 legendaAberta = !legendaAberta;
@@ -861,6 +883,23 @@ namespace CostaLivre
                     CostaUi.DicasDeControle ? L("Right stick: pan · LT/RT: zoom · X: mark", "Analógico dir.: mover · LT/RT: zoom · X: marcar")
                         : L("Right-drag to pan · Scroll to zoom", "Botão direito: mover · Roda: zoom"), small, Muted);
             GUI.matrix = previous;
+        }
+
+        private void GuardarMarcador()
+        {
+            if (Session?.Online != true && Waypoint is Vector3 destino)
+                marcadorGuardado = (destino, tituloDoMarcador, selected);
+        }
+
+        private void RestaurarMarcador()
+        {
+            if (Session?.Online == true || !marcadorGuardado.HasValue)
+                return;
+            var salvo = marcadorGuardado.Value;
+            Marcar(salvo.Position, salvo.Title);
+            selected = salvo.Pin;
+            mapCenter = new Vector2(salvo.Position.x, salvo.Position.z);
+            ClampCenter();
         }
 
         private void MarcarDescobertaMaisProxima(Vector3 jogador)

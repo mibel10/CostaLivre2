@@ -70,3 +70,11 @@ com a ajuda aberta e não vai para o PNG. Uma consulta física por comando,
 sem raycasts contínuos. Desfoque mantém as restrições do gráfico atual.
 C# de referência passou nos quatro alvos. Ainda falta validar na Unity:
 escolher uma fachada, orbitar, mirar no céu e conferir o PNG sem mira.
+
+## Um ponto guardado no mapa
+No solo, `Guardar ponto` memoriza o marcador atual enquanto o mapa desse
+mundo estiver aberto ou disponível (sem gravar no save). Depois de limpar
+o destino ou marcar outro, `Voltar ao salvo` restaura a rota e centraliza
+o mapa naquele lugar. `Trocar salvo` substitui o ponto só por escolha
+explícita. C# de referência passou nos quatro alvos; testar toque e
+controle, incluindo selecionar, limpar e retornar ao ponto.

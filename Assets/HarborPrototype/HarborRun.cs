@@ -3455,7 +3455,7 @@ namespace CostaLivre
             effects.UpdateWorldAudio((!inMenu || pauseMenu) && !pausedForFocus, listenerArea + Vector3.up * alturaOuvido);
             CostaVehicle veiculoSonoro = driving ? car : null;
             effects.Drive(veiculoSonoro, veiculoSonoro != null ? engineThrottle : 0f,
-                veiculoSonoro != null ? urbanAudio.AmostraDeMotor(veiculoSonoro.IsBike) : null,
+                veiculoSonoro != null ? urbanAudio.AmostraDeMotor(veiculoSonoro) : null,
                 veiculoSonoro?.NitroActive == true, veiculoSonoro?.Drifting == true);
             float ambience = inMenu && !pauseMenu || pausedForFocus ? 0 : quiet ? .31f : 1;
             bool palcoOcupado = NoiteDoMiranteAtiva || BandaAtual?.fase == CostaBanda.Fase.Tocando;

@@ -648,7 +648,7 @@ namespace CostaLivre
             foreach (GameObject weapon in weapons)
                 Object.Destroy(weapon);
             foreach (AudioClip shot in shotClips)
-                Object.Destroy(shot);
+                HarborArsenal.ReleaseShot(shot);
         }
 
         private void Park(Rendered model)

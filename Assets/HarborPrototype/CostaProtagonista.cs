@@ -6,6 +6,10 @@ namespace CostaLivre
     internal static class CostaProtagonista
     {
         internal const string Recurso = "Harbor/ProtagonistaCalado";
+        private static readonly int Liso = Shader.PropertyToID("_Smoothness");
+        private static readonly int LisoLegado = Shader.PropertyToID("_Glossiness");
+        private static readonly int Metal = Shader.PropertyToID("_Metallic");
+        private static readonly int Relevo = Shader.PropertyToID("_BumpScale");
 
         // O FBX visual foi exportado no bind pose do Walker. Só a malha é usada;
         // ossos, grafo, mãos, câmera, mochila e volumes continuam os do jogo.
@@ -56,7 +60,36 @@ namespace CostaLivre
             renderer.bones = alvos;
             renderer.rootBone = raiz;
             renderer.localBounds = origem.localBounds;
+            AplicarRespostaDoRosto(renderer, materiais);
             return renderer;
+        }
+
+        private static void AplicarRespostaDoRosto(SkinnedMeshRenderer renderer, Material[] materiais)
+        {
+            // Somente slots faciais identificáveis. Não troca pigmentação, malha ou texturas importadas.
+            MaterialPropertyBlock resposta = null;
+            for (int i = 0; i < materiais.Length; i++)
+            {
+                var mat = materiais[i];
+                string id = mat.name.ToLowerInvariant();
+                bool iris = id.Contains("íris") || id.Contains("iris");
+                bool branco = id.Contains("sclera") || id.Contains("eyeball") || id.Contains("olho") ||
+                    id == "eyes" || id == "eye";
+                bool labio = id.Contains("lábio") || id.Contains("labio") || id.Contains("lip");
+                bool pele = id.Contains("skin") || id.Contains("pele") || id.Contains("face") ||
+                    id.Contains("rosto") || id.Contains("head");
+                if (!iris && !branco && !labio && !pele)
+                    continue;
+                resposta ??= new MaterialPropertyBlock();
+                renderer.GetPropertyBlock(resposta, i);
+                float brilho = iris ? .60f : branco ? .42f : labio ? .34f : .29f;
+                if (mat.HasProperty(Metal)) resposta.SetFloat(Metal, 0f);
+                if (mat.HasProperty(Liso)) resposta.SetFloat(Liso, brilho);
+                if (mat.HasProperty(LisoLegado)) resposta.SetFloat(LisoLegado, brilho);
+                if (pele && mat.HasProperty(Relevo))
+                    resposta.SetFloat(Relevo, Mathf.Clamp(mat.GetFloat(Relevo), .5f, .82f));
+                renderer.SetPropertyBlock(resposta, i);
+            }
         }
 
         // Curvas das tomadas Idle_Urbano, Walk_Urbano e Run_Urbano retargetadas

@@ -290,7 +290,7 @@ namespace CostaLivre
                 officer.Character.Release();
             if (shotClip != null)
             {
-                Object.Destroy(shotClip);
+                HarborArsenal.ReleaseShot(shotClip);
                 shotClip = null;
             }
         }

@@ -41,7 +41,7 @@ namespace CostaLivre
         private readonly List<NavMeshBuildSource> walkableGeometry = new();
         private HarborCharacter.Art characterArt;
         private Font signFont;
-        private Material signMaterial;
+        private Material signMaterial, raisedSignMaterial;
         private Renderer bay;
         private Renderer eastOcean;
         private Renderer aguaDaOrlaDeCalado;
@@ -538,6 +538,7 @@ namespace CostaLivre
             {
                 Font.textureRebuilt -= RefreshSignAtlas;
                 Object.Destroy(signMaterial);
+                Object.Destroy(raisedSignMaterial);
             }
             foreach (Material material in neonMaterials.Values)
                 Object.Destroy(material);
@@ -645,7 +646,7 @@ namespace CostaLivre
                 new Color(0.09f, 0.12f, 0.13f), 90);
         }
 
-        internal TextMesh Sign(string caption, Vector3 position, float size, Color color, float yaw = 0)
+        internal TextMesh Sign(string caption, Vector3 position, float size, Color color, float yaw = 0, bool raised = false)
         {
             if (signFont == null)
             {
@@ -658,7 +659,7 @@ namespace CostaLivre
                     Font.textureRebuilt += RefreshSignAtlas;
             }
             signFont.RequestCharactersInTexture(caption, 72, FontStyle.Bold);
-            signMaterial.mainTexture = signFont.material.mainTexture;
+            RefreshSignAtlas(signFont);
             GameObject plaque = new GameObject(caption);
             plaque.transform.SetParent(root, false);
             plaque.transform.SetPositionAndRotation(position, Quaternion.Euler(0, yaw, 0));
@@ -674,14 +675,22 @@ namespace CostaLivre
             MeshRenderer renderer = plaque.GetComponent<MeshRenderer>();
             if (renderer == null)
                 renderer = plaque.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = signMaterial;
+            if (raised && raisedSignMaterial == null)
+            {
+                raisedSignMaterial = new Material(signMaterial) { name = "Letras em relevo" };
+                raisedSignMaterial.EnableKeyword("_COSTA_RAISED_SIGN");
+            }
+            renderer.sharedMaterial = raised ? raisedSignMaterial : signMaterial;
             return type;
         }
 
         private void RefreshSignAtlas(Font font)
         {
-            if (font == signFont && signMaterial != null)
-                signMaterial.mainTexture = font.material.mainTexture;
+            if (font != signFont || signMaterial == null)
+                return;
+            signMaterial.mainTexture = font.material.mainTexture;
+            if (raisedSignMaterial != null)
+                raisedSignMaterial.mainTexture = signMaterial.mainTexture;
         }
 
         private void Pad(string name, Vector3 center, Color color)
@@ -1246,7 +1255,8 @@ namespace CostaLivre
             if (surfaces.TryGetValue(key, out Material material))
                 return material;
 
-            string textureSet = surface == "ExposedPaving" ? "CaisCalcada" : surface;
+            bool pedraDePerto = surface == "BordaDeConcreto";
+            string textureSet = pedraDePerto ? "Concrete" : surface == "ExposedPaving" ? "CaisCalcada" : surface;
             if (!maps.TryGetValue(textureSet, out var textures))
             {
                 textures = (Resources.Load<Texture2D>($"Harbor/{textureSet}Color"),
@@ -1270,8 +1280,14 @@ namespace CostaLivre
             if (textures.Normal != null)
             {
                 material.SetTexture("_BumpMap", textures.Normal);
-                material.SetFloat("_BumpScale", surface == "Walker" ? 0.42f : 0.72f);
+                material.SetFloat("_BumpScale", surface == "Walker" ? 0.42f
+                    : pedraDePerto ? (Application.isMobilePlatform ? .76f : .97f) : 0.72f);
                 material.EnableKeyword("_NORMALMAP");
+            }
+            if (pedraDePerto)
+            {
+                material.SetFloat("_OcclusionStrength", .92f);
+                material.SetFloat("_Smoothness", textures.Response != null ? .79f : .16f);
             }
             if (surface == "Walker")
             {

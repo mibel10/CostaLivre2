@@ -482,15 +482,43 @@ namespace CostaLivre
         public void Dispose()
         {
             foreach (Weapon weapon in weapons)
-                if (weapon.Shot != null) UnityEngine.Object.Destroy(weapon.Shot);
+                ReleaseShot(weapon.Shot);
             if (tracer != null) UnityEngine.Object.Destroy(tracer.gameObject);
             if (mount != null) UnityEngine.Object.Destroy(mount.gameObject);
             if (flash != null) UnityEngine.Object.Destroy(flash.gameObject);
             if (tracerMaterial != null) UnityEngine.Object.Destroy(tracerMaterial);
         }
 
+        private static readonly string[] NomesDeDisparo =
+            { "ShotSidearm", "ShotScatter", "ShotCompact", "ShotCarbine", "ShotLong" };
+        private static readonly AudioClip[] Disparos = new AudioClip[NomesDeDisparo.Length];
+        private static readonly bool[] DisparosConsultados = new bool[NomesDeDisparo.Length];
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void LimparDisparos()
+        {
+            System.Array.Clear(Disparos, 0, Disparos.Length);
+            System.Array.Clear(DisparosConsultados, 0, DisparosConsultados.Length);
+        }
+
+        internal static void ReleaseShot(AudioClip clip)
+        {
+            if (clip != null && System.Array.IndexOf(Disparos, clip) < 0)
+                UnityEngine.Object.Destroy(clip);
+        }
+
         internal static AudioClip MakeShot(string name, int index)
         {
+            if ((uint)index < (uint)NomesDeDisparo.Length)
+            {
+                if (!DisparosConsultados[index])
+                {
+                    DisparosConsultados[index] = true;
+                    Disparos[index] = Resources.Load<AudioClip>("Harbor/Sfx2026/" + NomesDeDisparo[index]);
+                }
+                if (Disparos[index] != null)
+                    return Disparos[index];
+            }
             const int rate = 22050;
             const int sampleCount = 2600;
             AudioClip clip = AudioClip.Create(name + " shot", sampleCount, 1, rate, false);

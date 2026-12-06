@@ -7,7 +7,7 @@ namespace CostaLivre
         private static readonly string[] SoundNames =
         {
             "Wind", "DistantTraffic", "StreetMotor", "BikeMotor", "Siren",
-            "Conversation1", "Conversation2", "Conversation3"
+            "Conversation1", "Conversation2", "Conversation3", "EngineStreet", "EngineSport"
         };
 
         private sealed class Motor
@@ -76,7 +76,7 @@ namespace CostaLivre
                 motors[i] = new Motor { Voice = space.LoopVoice("Passing motor " + (i + 1)) };
             pending = new ResourceRequest[SoundNames.Length];
             for (int i = 0; i < pending.Length; i++)
-                pending[i] = Resources.LoadAsync<AudioClip>("Harbor/CityAudio/" + SoundNames[i]);
+                pending[i] = Resources.LoadAsync<AudioClip>((i < 8 ? "Harbor/CityAudio/" : "Harbor/Sfx2026/") + SoundNames[i]);
             sirenAt = Time.unscaledTime + Between(12, 22);
             conversationAt = Time.unscaledTime + Between(2, 5);
         }
@@ -103,7 +103,17 @@ namespace CostaLivre
             return filter;
         }
 
-        internal AudioClip AmostraDeMotor(bool moto) => clips[moto ? 3 : 2];
+        internal AudioClip AmostraDeMotor(CostaVehicle veiculo)
+        {
+            if (veiculo == null)
+                return null;
+            if (veiculo.IsBike)
+                return clips[3];
+            int perfil = veiculo.VisualStyle is CostaVehicle.Style.Super or CostaVehicle.Style.Track
+                or CostaVehicle.Style.Voluta or CostaVehicle.Style.Vertice ? 9 : 8;
+            return clips[perfil] != null && clips[perfil].loadState == AudioDataLoadState.Loaded
+                ? clips[perfil] : clips[2];
+        }
 
         private float saudeCritica;
 
@@ -409,13 +419,14 @@ namespace CostaLivre
             if (car == null)
                 return;
 
-            float speed = Mathf.Clamp01(car.Speed / (car.TopSpeed * .74f));
+            float speed = Mathf.Clamp01(car.Speed / Mathf.Max(1f, car.TopSpeed * .74f));
             Vector3 point = car.Root.TransformPoint(new Vector3(0, .61f, car.IsBike ? 0 : .87f));
-            motor.Pitch = Mathf.Lerp(motor.Pitch, .74f + speed * .93f, blend);
+            float baseDoMotor = car.IsBike ? .76f : .71f;
+            motor.Pitch = Mathf.Lerp(motor.Pitch, baseDoMotor + speed * (car.IsBike ? .72f : .83f), blend);
             float gain = motor.Gain * (.71f + speed * .41f);
             if (!motor.Voice.Playing && keep)
             {
-                AudioClip clip = clips[car.IsBike ? 3 : 2];
+                AudioClip clip = AmostraDeMotor(car);
                 if (clip != null && clip.loadState == AudioDataLoadState.Loaded)
                     motor.Voice.Play(clip, point, gain, 3.5f, 45, 144, motor.Pitch, true, space,
                         CostaAudioMix.Canal.Veiculos);

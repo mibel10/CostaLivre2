@@ -556,7 +556,7 @@ namespace CostaLivre
             if (root != null)
                 UnityEngine.Object.Destroy(root.gameObject);
             if (enemyShot != null)
-                UnityEngine.Object.Destroy(enemyShot);
+                HarborArsenal.ReleaseShot(enemyShot);
         }
 
         private void CompleteStage()

@@ -253,7 +253,8 @@ namespace CostaLivre
         }
 
         internal void PlayShot(AudioClip clip, Vector3 point, float volume, bool melee = false) =>
-            spatialAudio.Play(clip, point, volume, melee ? 2 : 5.5f, melee ? 23 : 93, 68);
+            spatialAudio.Play(clip, point, volume * (melee ? 1f : .82f), melee ? 2 : 5f,
+                melee ? 23 : 93, 68, 1f, CostaAudioMix.Canal.Efeitos);
 
         internal void CombatFeedback(Vector3 from, int damage)
         {
@@ -422,8 +423,9 @@ namespace CostaLivre
                 giro = Mathf.Max(giro * .76f + speed * .21f, load * (drifting ? .76f : .39f));
                 targetPitch = Mathf.Clamp(timbre.Base + giro * timbre.Faixa + (nitroActive ? .09f : 0f)
                     - timbre.Queda * pulsoDaMarcha, .58f, 1.58f);
-                volume = (.10f + speed * .085f + load * .10f + (nitroActive ? .028f : 0f))
-                    * timbre.Ganho * (1f - .20f * pulsoDaMarcha);
+                float corpoDoMotor = vehicle.IsBike ? .86f : 1f;
+                volume = (.085f + speed * .095f + load * .125f + (nitroActive ? .028f : 0f))
+                    * timbre.Ganho * corpoDoMotor * (1f - .27f * pulsoDaMarcha);
             }
             else
             {
@@ -535,7 +537,8 @@ namespace CostaLivre
             {
                 consultouAmostra[index] = true;
                 if (cue is Cue.PanelOpen or Cue.PanelClose or Cue.Purchase or Cue.Sale or Cue.DoorOpen or Cue.DoorShut
-                    or Cue.Lock or Cue.Concrete or Cue.MetalHit or Cue.Wood or Cue.Glass or Cue.Earth or Cue.Thunder)
+                    or Cue.Lock or Cue.Concrete or Cue.MetalHit or Cue.Wood or Cue.Glass or Cue.Earth or Cue.Thunder
+                    or Cue.Blast or Cue.ReloadOut or Cue.ReloadIn or Cue.ReloadDone)
                     amostras[index] = Resources.Load<AudioClip>("Harbor/Sfx2026/" + cue);
             }
             return amostras[index] != null ? amostras[index] : bank[index] ??= Create(cue);

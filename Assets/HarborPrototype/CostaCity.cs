@@ -784,7 +784,12 @@ namespace CostaLivre
                     new Vector3(0.42f, 3.30f, depth), color, true, "Concrete", new Vector2(depth / 2.4f, 2));
                 float wallX = entry.x + side * (opening / 2 + wing / 2);
                 art.Box("Stone window base", new Vector3(wallX, .47f, front),
-                    new Vector3(wing, .94f, .44f), color, true, "Concrete", new Vector2(wing / 2, 1));
+                    new Vector3(wing, .94f, .44f), color, true, "BordaDeConcreto", new Vector2(wing / 1.48f, 1.08f));
+                float fissuraX = wallX - side * wing * .39f;
+                Color reboco = Color.Lerp(color, new Color(.50f, .48f, .43f), .28f);
+                // Textura pintada abaixo do peitoril, rente à face e só nas fachadas acessíveis.
+                art.BatchDecoration(new Vector3(fissuraX, .22f, front - .224f),
+                    new Vector3(Mathf.Min(.21f, wing * .066f), .055f, .009f), reboco, fine: true);
                 if (CostaCity.RegionAt(entry) == RegiaoCalado)
                 {
                     Color salitre = Color.Lerp(color, new Color(.61f, .63f, .56f), .27f);
@@ -792,7 +797,7 @@ namespace CostaLivre
                         new Vector3(wing * .96f, .22f, .014f), salitre);
                 }
                 art.Box("Stone window lintel", new Vector3(wallX, 2.85f, front),
-                    new Vector3(wing, .90f, .44f), color, true, "Concrete", new Vector2(wing / 2, 1));
+                    new Vector3(wing, .90f, .44f), color, true, "BordaDeConcreto", new Vector2(wing / 1.75f, 1));
                 for (int jamb = -1; jamb <= 1; jamb += 2)
                     art.Box("Stone window jamb", new Vector3(wallX + jamb * wing * .44f, 1.67f, front),
                         new Vector3(wing * .12f, 1.46f, .44f), color, true, "Concrete", Vector2.one);
@@ -857,7 +862,7 @@ namespace CostaLivre
                     art.BatchDecoration(new Vector3(entry.x, 3.68f + .31f * signEdge, front - .324f),
                         new Vector3(letreiro, .038f, .042f), moldura, HarborBlockout.Finish.Metal);
             }
-            art.Sign(name, new Vector3(entry.x, 3.68f, front - 0.339f), 0.16f, Stone);
+            art.Sign(name, new Vector3(entry.x, 3.68f, front - 0.339f), 0.16f, Stone, raised: true);
             if (width >= 16f)
                 art.FaixaDeTecido(new Vector3(entry.x - width * .43f, 2.16f, front - .43f), trim);
             int number = 10 + Mathf.Abs(Mathf.RoundToInt(entry.x + 152)) * 2;
@@ -1070,7 +1075,7 @@ namespace CostaLivre
                 art.BatchDecoration(frente + lateral * (lado * (largura * .5f - .18f)) + paraFora * .028f,
                     deLado ? new(.014f, .40f, .028f) : new(.028f, .40f, .014f), EsmalteCalado);
             art.Sign(titulo, frente + paraFora * .042f + Vector3.up * .074f,
-                Mathf.Min(.155f, largura / Mathf.Max(12, titulo.Length) * .56f), LinenSign, yaw);
+                Mathf.Min(.155f, largura / Mathf.Max(12, titulo.Length) * .56f), LinenSign, yaw, raised: true);
             art.Sign("CALADO · LITORAL", frente + paraFora * .044f + Vector3.down * .212f,
                 .048f, EsmalteCalado, yaw);
         }

@@ -98,7 +98,7 @@ namespace CostaLivre
         {
             ReleaseActors();
             fleeingDriver?.Release();
-            Object.Destroy(enemyShot);
+            HarborArsenal.ReleaseShot(enemyShot);
         }
 
         internal Vector3 Location(Vector3 player)

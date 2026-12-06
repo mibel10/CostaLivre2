@@ -176,19 +176,21 @@ namespace CostaLivre
                 float horizontal = dx*dx + dz*dz;
                 bool inside = p.Contains(viewer, .5f);
                 int nearest = Mathf.Clamp(Mathf.FloorToInt((viewer.y - CostaInteriorPlan.Base + .16f) / CostaInteriorPlan.Rise), 0, Mathf.Max(0, p.Levels - 1));
+                int destination = inside && state?.moving == true && p.InCabin(viewer, state.height)
+                    ? state.target : -1;
                 for (int level = 0; level < building.Rooms.Length; level++)
                 {
                     RoomSet room = building.Rooms[level];
                     int above = Mathf.Abs(nearest - level);
                     bool want = inside ? above <= 1 : level == 0 && horizontal < (low ? 26 * 26 : 39 * 39)
                         && viewer.y < 5;
-                    // While riding, warm the destination before the doors open.
-                    if (inside && state?.moving == true && state.target == level && p.InCabin(viewer, viewer.y))
-                        want = true;
-                    if (!want)
+                    // Give a real passenger's destination priority over speculative
+                    // adjacent floors without increasing the number of loads per frame.
+                    bool arriving = level == destination;
+                    if (!want && !arriving)
                         continue;
                     room.LastNeeded = now;
-                    float weight = horizontal + above * 90f;
+                    float weight = arriving ? -1f : horizontal + above * 90f;
                     if (stream != null || room.Ready || weight >= best)
                         continue;
                     candidate = building;

@@ -45,3 +45,10 @@ de navegação já desenhado no mapa. Quando não há caminho completo
 o mapa mostra a distância em linha reta e a identifica como tal.
 Não altera navegação, recompensas ou multiplayer. Validar em Play Mode
 um quarteirão com desvio e dois pontos separados por água.
+
+## Próximo ponto a descobrir
+No mapa do solo, use **A descobrir → Novo ponto próximo** ou **Y / △**
+nesse filtro. O jogo marca e centraliza o ponto não visitado mais perto
+em linha reta. O contador fica na legenda; ao completar, aparece
+«Todos os pontos visitados». Não altera o save nem marca nada sem clique
+ou atalho. C# de referência nos quatro alvos; testar mapa por toque e controle.

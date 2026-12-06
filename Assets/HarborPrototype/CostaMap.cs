@@ -160,6 +160,7 @@ namespace CostaLivre
         private bool legendaAberta = true;
         private readonly string chaveVisitas = CostaSlots.ChaveProgresso("CostaMapVisits-v1");
         private readonly bool[] visitado = new bool[Points.Length];
+        private int visitasConcluidas;
         private static readonly string[] Rumos = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" };
         private static readonly string[] Bearings = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
         private string tituloDoMarcador;
@@ -189,7 +190,11 @@ namespace CostaLivre
             this.buildings = buildings;
             var salvos = new HashSet<string>(PlayerPrefs.GetString(chaveVisitas, "").Split(';'));
             for (int i = 0; i < visitado.Length; i++)
-                visitado[i] = salvos.Contains(IdDeVisita(Points[i]));
+                if (salvos.Contains(IdDeVisita(Points[i])))
+                {
+                    visitado[i] = true;
+                    visitasConcluidas++;
+                }
         }
 
         private static string IdDeVisita(Pin pin) => $"{(int)pin.Type}:{Mathf.RoundToInt(pin.Position.x * 10f)}:" +
@@ -204,6 +209,7 @@ namespace CostaLivre
                 if (!visitado[i] && (Points[i].Position - local).sqrMagnitude <= RaioDeVisita * RaioDeVisita)
                 {
                     visitado[i] = true;
+                    visitasConcluidas++;
                     mudou = true;
                 }
             if (!mudou)
@@ -712,6 +718,7 @@ namespace CostaLivre
                 ClampCenter();
                 input.Use();
             }
+            bool modoDescoberta = filtro == Filtro.Descobertas && Session?.Online != true;
             Gamepad pad = CostaUi.MenuPad;
             if (pad != null && input.type == EventType.Repaint)
             {
@@ -727,7 +734,9 @@ namespace CostaLivre
                     zoom = Mathf.Clamp(zoom * (1f + zoomInput * Time.unscaledDeltaTime * 2f), 0.90f, 12f);
                     pixelsPerMeter = Mathf.Min(size.x / 245f, size.y / 900f) * zoom;
                 }
-                if (pad.buttonWest.wasPressedThisFrame)
+                if (modoDescoberta && pad.buttonNorth.wasPressedThisFrame)
+                    MarcarDescobertaMaisProxima(player);
+                else if (pad.buttonWest.wasPressedThisFrame)
                     PickDestination(new Projection(mapCenter, size, pixelsPerMeter), size * .5f, size);
             }
             projection = new Projection(mapCenter, size, pixelsPerMeter);
@@ -836,11 +845,47 @@ namespace CostaLivre
             if (legendaAberta)
                 DesenharLegenda(legend);
             DesenharControlesDoMapa(player, width, footer, toque, pixelsPerMeter);
-            if (!toque)
+            if (modoDescoberta)
+            {
+                float xDescoberta = toque ? 488f : 280f;
+                if (visitasConcluidas >= visitado.Length)
+                    Label(new Rect(xDescoberta, footer, 192, 43),
+                        L("All locations visited", "Todos os pontos visitados"), small, Text);
+                else if (Button(new Rect(xDescoberta, footer, 192, 43), CostaUi.DicasDeControle
+                    ? L("Y / △ · Nearest new point", "Y / △ · Novo ponto próximo")
+                    : L("Nearest new point", "Novo ponto próximo"), false))
+                    MarcarDescobertaMaisProxima(player);
+            }
+            else if (!toque)
                 Label(new Rect(370, footer, width - 550f, 42),
                     CostaUi.DicasDeControle ? L("Right stick: pan · LT/RT: zoom · X: mark", "Analógico dir.: mover · LT/RT: zoom · X: marcar")
                         : L("Right-drag to pan · Scroll to zoom", "Botão direito: mover · Roda: zoom"), small, Muted);
             GUI.matrix = previous;
+        }
+
+        private void MarcarDescobertaMaisProxima(Vector3 jogador)
+        {
+            if (Session?.Online == true)
+                return;
+            int indice = -1;
+            float maisPerto = float.PositiveInfinity;
+            for (int i = 0; i < Points.Length; i++)
+            {
+                if (visitado[i])
+                    continue;
+                float distancia = (Points[i].Position - jogador).sqrMagnitude;
+                if (distancia >= maisPerto)
+                    continue;
+                maisPerto = distancia;
+                indice = i;
+            }
+            if (indice < 0)
+                return;
+            Vector3 ponto = Points[indice].Position;
+            Marcar(ponto, Points[indice].Title);
+            selected = indice;
+            mapCenter = new Vector2(ponto.x, ponto.z);
+            ClampCenter();
         }
 
         private void DesenharControlesDoMapa(Vector3 jogador, float largura, float y, bool toque, float pixelsPorMetro)
@@ -877,7 +922,10 @@ namespace CostaLivre
         private void DesenharLegenda(Rect legend)
         {
             float x = legend.x + 15f, y = legend.y + 12f;
-            Label(new Rect(x, y, 222, 25), L("✓ Visited   ◇ New", "✓ Visitado   ◇ Novo"), small, Text);
+            string progresso = Session?.Online == true ? L("✓ Visited   ◇ New", "✓ Visitado   ◇ Novo")
+                : L($"Exploration · {visitasConcluidas}/{visitado.Length} visited",
+                    $"Exploração · {visitasConcluidas}/{visitado.Length} visitados");
+            Label(new Rect(x, y, 222, 25), progresso, small, Text);
             DrawLegend(x, y + 35, ColorFor(Kind.Shop), L("Shop / Workshop", "Loja / Oficina"), Kind.Shop);
             DrawLegend(x, y + 57, ColorFor(Kind.Robbery), L("Robbery location", "Local de roubo"), Kind.Robbery);
             DrawLegend(x, y + 79, ColorFor(Kind.Home), L("Property", "Imóvel"), Kind.Home);

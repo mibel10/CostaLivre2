@@ -21,3 +21,12 @@ o objetivo ativo e os alertas do mundo continuam visíveis. O filtro usa
 as visitas do modo solo registradas pelo jogo; não altera recompensas
 nem mexe nos outros filtros. Volte a **Todos** para restaurar a lista.
 Validar também a largura do menu e os atalhos de missão em tela estreita.
+
+## Cartões-postais locais
+No modo foto do solo (F6 ou pressionar os dois analógicos), use **P**
+ou **X / □** para salvar um PNG sem o painel de instruções. Os arquivos
+ficam em `Fotos` dentro da pasta de dados local do jogo. Nada é enviado
+nem sobrescrito. Uma captura por vez e máximo de 9 MP; confirme o
+enquadramento no arquivo. A tela pode parar brevemente para gravar o PNG.
+Validação sugerida: conferir PNG real em Windows, Linux e Xbox, e testar
+gravação com disco cheio. C# compilado; não foi rodado na Unity.

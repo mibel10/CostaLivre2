@@ -1,3 +1,6 @@
+using System;
+using System.Collections;
+using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using static CostaLivre.CostaText;
@@ -7,6 +10,9 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         private bool photoActive, photoOrbit, photoHelp, photoDepthOfField;
+        private bool photoCapturePending;
+        private string photoCaptureMessage;
+        private float photoCaptureNoticeUntil;
         private Pose photoRestorePose;
         private float photoRestoreFov, photoRestoreTimeScale;
         private CursorLockMode photoRestoreCursor;
@@ -120,6 +126,12 @@ namespace CostaLivre
                 photoDepthOfField = !photoDepthOfField;
             if (keys?.hKey.wasPressedThisFrame == true || pad?.startButton.wasPressedThisFrame == true)
                 photoHelp = !photoHelp;
+            if (!photoCapturePending && (keys?.pKey.wasPressedThisFrame == true ||
+                pad?.buttonWest.wasPressedThisFrame == true))
+            {
+                photoCapturePending = true;
+                StartCoroutine(CapturePhotoFrame());
+            }
             return true;
         }
 
@@ -141,6 +153,7 @@ namespace CostaLivre
             ClearFootInput();
             photoOrbit = false;
             photoHelp = true;
+            photoCaptureMessage = null;
             photoActive = true;
             photoDepthOfField = false;
             Time.timeScale = 0f;
@@ -160,18 +173,81 @@ namespace CostaLivre
             Cursor.visible = photoRestoreCursorVisible;
         }
 
+        private IEnumerator CapturePhotoFrame()
+        {
+            // A captura lê o frame final, depois de suprimir o painel do modo foto.
+            yield return new WaitForEndOfFrame();
+            Texture2D captura = null;
+            string temporario = null;
+            try
+            {
+                if (!photoActive || !IsSinglePlayer)
+                    yield break;
+                if ((long)Screen.width * Screen.height > 9_000_000L)
+                {
+                    AvisarCaptura(L("Choose a resolution up to 9 megapixels for photo capture.",
+                        "Escolha uma resolução de até 9 megapixels para fotografar."));
+                    yield break;
+                }
+                captura = ScreenCapture.CaptureScreenshotAsTexture(1);
+                if (captura == null)
+                    throw new InvalidOperationException("Frame unavailable");
+                byte[] png = captura.EncodeToPNG();
+                if (png == null || png.Length == 0)
+                    throw new InvalidOperationException("Photo encoding failed");
+                string pasta = Path.Combine(Application.persistentDataPath, "Fotos");
+                Directory.CreateDirectory(pasta);
+                string nome = $"CostaLivre_{DateTime.UtcNow:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid():N}.png";
+                string destino = Path.Combine(pasta, nome);
+                temporario = destino + ".tmp";
+                using (var arquivo = new FileStream(temporario, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    arquivo.Write(png, 0, png.Length);
+                File.Move(temporario, destino);
+                temporario = null;
+                AvisarCaptura(L("Photo saved in Fotos.", "Foto salva na pasta Fotos."));
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException ||
+                e is InvalidOperationException || e is UnityException)
+            {
+                AvisarCaptura(L("Could not save the photo. Check available storage.",
+                    "Não deu pra salvar a foto. Confira o espaço livre."));
+            }
+            finally
+            {
+                if (captura != null)
+                    Destroy(captura);
+                if (temporario != null)
+                {
+                    try { File.Delete(temporario); }
+                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+                }
+                photoCapturePending = false;
+            }
+        }
+
+        private void AvisarCaptura(string aviso)
+        {
+            photoCaptureMessage = aviso;
+            photoCaptureNoticeUntil = Time.unscaledTime + 3f;
+        }
+
         private void DrawPhotoMode()
         {
-            if (!photoHelp || Event.current.type != EventType.Repaint)
+            if (photoCapturePending || Event.current.type != EventType.Repaint)
                 return;
 
             Rect area = Screen.safeArea;
+            if (photoCaptureMessage != null && Time.unscaledTime < photoCaptureNoticeUntil)
+                GUI.Box(new Rect(area.x + 12, Screen.height - area.yMin - 47,
+                    Mathf.Min(area.width - 24, 480), 34), photoCaptureMessage);
+            if (!photoHelp)
+                return;
             bool pad = Gamepad.current != null && (gamepad || Keyboard.current == null);
             string instructions = pad
-                ? L("Sticks: fly / look   Triggers: height   R3: orbit   D-pad: speed / FOV\nY / △: depth of field   LB / RB: aperture   Start: hide   Select: exit",
-                    "Analógicos: voo / mira   Gatilhos: altura   R3: órbita   D-pad: velocidade / FOV\nY / △: profundidade de campo   LB / RB: abertura   Start: ocultar   Select: sair")
-                : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   H: hide   F6 / Esc: exit",
-                    "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   H: ocultar   F6 / Esc: sair");
+                ? L("Sticks: fly / look   Triggers: height   R3: orbit   D-pad: speed / FOV\nY / △: depth of field   LB / RB: aperture   X / □: save photo   Select: exit",
+                    "Analógicos: voo / mira   Gatilhos: altura   R3: órbita   D-pad: velocidade / FOV\nY / △: profundidade de campo   LB / RB: abertura   X / □: salvar foto   Select: sair")
+                : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   P: save photo   F6 / Esc: exit",
+                    "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   P: salvar foto   F6 / Esc: sair");
             GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 72),
                 L("Photo mode", "Modo foto") + "\n" + instructions);
         }

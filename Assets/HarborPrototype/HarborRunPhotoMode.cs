@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using static CostaLivre.CostaText;
@@ -10,7 +11,7 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         private bool photoActive, photoOrbit, photoHelp, photoDepthOfField, photoGrid;
-        private bool photoCapturePending;
+        private bool photoCapturePending, photoFramePending;
         private string photoCaptureMessage;
         private float photoCaptureNoticeUntil;
         private Pose photoRestorePose;
@@ -148,7 +149,7 @@ namespace CostaLivre
             if (!photoCapturePending && (keys?.pKey.wasPressedThisFrame == true ||
                 pad?.buttonWest.wasPressedThisFrame == true))
             {
-                photoCapturePending = true;
+                photoCapturePending = photoFramePending = true;
                 StartCoroutine(CapturePhotoFrame());
             }
             return true;
@@ -214,10 +215,9 @@ namespace CostaLivre
 
         private IEnumerator CapturePhotoFrame()
         {
-            // A captura lê o frame final, depois de suprimir o painel do modo foto.
             yield return new WaitForEndOfFrame();
             Texture2D captura = null;
-            string temporario = null;
+            Task<bool> gravacao = null;
             try
             {
                 if (!photoActive || !IsSinglePlayer)
@@ -231,10 +231,53 @@ namespace CostaLivre
                 captura = ScreenCapture.CaptureScreenshotAsTexture(1);
                 if (captura == null)
                     throw new InvalidOperationException("Frame unavailable");
-                byte[] png = captura.EncodeToPNG();
-                if (png == null || png.Length == 0)
-                    throw new InvalidOperationException("Photo encoding failed");
+                byte[] pixels = captura.GetRawTextureData();
+                var formato = captura.graphicsFormat;
+                uint largura = (uint)captura.width, altura = (uint)captura.height;
                 string pasta = Path.Combine(Application.persistentDataPath, "Fotos");
+                gravacao = Task.Run(() => GravarFoto(pixels, formato, largura, altura, pasta));
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException ||
+                e is InvalidOperationException || e is UnityException)
+            {
+                AvisarFalhaDaFoto();
+            }
+            finally
+            {
+                if (captura != null)
+                    Destroy(captura);
+                photoFramePending = false;
+                if (gravacao == null)
+                    photoCapturePending = false;
+            }
+
+            if (gravacao == null)
+                yield break;
+            while (!gravacao.IsCompleted)
+                yield return null;
+            photoCapturePending = false;
+            if (gravacao.Status == TaskStatus.RanToCompletion && gravacao.Result)
+                AvisarCaptura(L("Photo saved in Fotos.", "Foto salva na pasta Fotos."));
+            else
+            {
+                _ = gravacao.Exception;
+                AvisarFalhaDaFoto();
+            }
+        }
+
+        private void AvisarFalhaDaFoto() => AvisarCaptura(L(
+            "Could not save the photo. Check available storage.", "Não deu pra salvar a foto. Confira o espaço livre."));
+
+        private static bool GravarFoto(byte[] pixels, UnityEngine.Experimental.Rendering.GraphicsFormat formato,
+            uint largura, uint altura, string pasta)
+        {
+            string temporario = null;
+            try
+            {
+                // EncodeArrayToPNG is documented thread-safe; this worker owns only plain data.
+                byte[] png = ImageConversion.EncodeArrayToPNG(pixels, formato, largura, altura);
+                if (png == null || png.Length == 0)
+                    return false;
                 Directory.CreateDirectory(pasta);
                 string nome = $"CostaLivre_{DateTime.UtcNow:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid():N}.png";
                 string destino = Path.Combine(pasta, nome);
@@ -243,24 +286,20 @@ namespace CostaLivre
                     arquivo.Write(png, 0, png.Length);
                 File.Move(temporario, destino);
                 temporario = null;
-                AvisarCaptura(L("Photo saved in Fotos.", "Foto salva na pasta Fotos."));
+                return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException ||
-                e is InvalidOperationException || e is UnityException)
+                e is InvalidOperationException || e is ArgumentException || e is UnityException)
             {
-                AvisarCaptura(L("Could not save the photo. Check available storage.",
-                    "Não deu pra salvar a foto. Confira o espaço livre."));
+                return false;
             }
             finally
             {
-                if (captura != null)
-                    Destroy(captura);
                 if (temporario != null)
                 {
                     try { File.Delete(temporario); }
                     catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
                 }
-                photoCapturePending = false;
             }
         }
 
@@ -272,7 +311,7 @@ namespace CostaLivre
 
         private void DrawPhotoMode()
         {
-            if (photoCapturePending || Event.current.type != EventType.Repaint)
+            if (photoFramePending || Event.current.type != EventType.Repaint)
                 return;
 
             Rect area = Screen.safeArea;

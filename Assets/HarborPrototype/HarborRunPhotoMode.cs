@@ -1,3 +1,6 @@
+using System;
+using System.Collections;
+using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using static CostaLivre.CostaText;
@@ -6,13 +9,16 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
-        private bool photoActive, photoOrbit, photoHelp, photoDepthOfField;
+        private bool photoActive, photoOrbit, photoHelp, photoDepthOfField, photoGrid;
+        private bool photoCapturePending;
+        private string photoCaptureMessage;
+        private float photoCaptureNoticeUntil;
         private Pose photoRestorePose;
         private float photoRestoreFov, photoRestoreTimeScale;
         private CursorLockMode photoRestoreCursor;
         private bool photoRestoreCursorVisible;
         private Vector3 photoPivot;
-        private float photoYaw, photoPitch, photoRadius, photoSpeed, photoAperture;
+        private float photoYaw, photoPitch, photoRoll, photoRadius, photoSpeed, photoAperture;
 
         private bool IsSinglePlayer => session != null && !session.Online &&
             !session.Hosting && !session.Connecting && !session.Migrating && !soloConnectionPending;
@@ -46,23 +52,32 @@ namespace CostaLivre
                 return true;
 
             float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
+            bool padTilt = pad != null && pad.leftShoulder.isPressed && pad.rightShoulder.isPressed;
             Vector2 cameraInput = Mouse.current?.delta.ReadValue() ?? Vector2.zero;
             if (cameraInput.sqrMagnitude > 0f || keys?.anyKey.wasPressedThisFrame == true)
                 gamepad = false;
             else if (pad != null && (pad.leftStick.ReadValue().sqrMagnitude > .01f ||
-                pad.rightStick.ReadValue().sqrMagnitude > .01f))
+                pad.rightStick.ReadValue().sqrMagnitude > .01f || pad.buttonSouth.wasPressedThisFrame || padTilt))
                 gamepad = true;
             cameraInput *= .16f;
             if (pad != null)
                 cameraInput += pad.rightStick.ReadValue() * (145f * dt);
             photoYaw = Mathf.Repeat(photoYaw + cameraInput.x, 360f);
             photoPitch = Mathf.Clamp(photoPitch - cameraInput.y, -85f, 85f);
-            Quaternion rotation = Quaternion.Euler(photoPitch, photoYaw, 0f);
+            bool tiltLeftKey = keys?.zKey.isPressed == true;
+            bool tiltRightKey = keys?.cKey.isPressed == true;
+            float tilt = PhotoAxis(tiltLeftKey || (padTilt && pad.dpad.left.isPressed),
+                tiltRightKey || (padTilt && pad.dpad.right.isPressed));
+            if ((tiltLeftKey && tiltRightKey) || (padTilt && pad.dpad.up.wasPressedThisFrame))
+                photoRoll = 0f;
+            else
+                photoRoll = Mathf.Clamp(photoRoll + tilt * 70f * dt, -45f, 45f);
+            Quaternion rotation = Quaternion.Euler(photoPitch, photoYaw, photoRoll);
 
             float speedChange = (Mouse.current?.scroll.ReadValue().y ?? 0f) / 120f;
-            if (pad?.dpad.up.wasPressedThisFrame == true)
+            if (!padTilt && pad?.dpad.up.wasPressedThisFrame == true)
                 speedChange++;
-            if (pad?.dpad.down.wasPressedThisFrame == true)
+            if (!padTilt && pad?.dpad.down.wasPressedThisFrame == true)
                 speedChange--;
             photoSpeed = Mathf.Clamp(photoSpeed * Mathf.Pow(1.25f, speedChange), .5f, 36f);
 
@@ -89,7 +104,7 @@ namespace CostaLivre
                         Vector3 angles = Quaternion.LookRotation(-fromPivot).eulerAngles;
                         photoYaw = angles.y;
                         photoPitch = Mathf.Clamp(Mathf.DeltaAngle(0f, angles.x), -85f, 85f);
-                        rotation = Quaternion.Euler(photoPitch, photoYaw, 0f);
+                        rotation = Quaternion.Euler(photoPitch, photoYaw, photoRoll);
                     }
                 }
             }
@@ -99,7 +114,7 @@ namespace CostaLivre
             {
                 photoYaw = Mathf.Repeat(photoYaw + input.x * 60f * dt, 360f);
                 photoPitch = Mathf.Clamp(photoPitch + rise * 45f * dt, -85f, 85f);
-                rotation = Quaternion.Euler(photoPitch, photoYaw, 0f);
+                rotation = Quaternion.Euler(photoPitch, photoYaw, photoRoll);
                 photoRadius = Mathf.Clamp(photoRadius - input.y * photoSpeed * dt, 1f, 40f);
                 position = photoPivot - rotation * Vector3.forward * photoRadius;
             }
@@ -109,9 +124,16 @@ namespace CostaLivre
                 position = followCamera.transform.position + Vector3.ClampMagnitude(direction, 1f) * (photoSpeed * dt);
             }
             followCamera.transform.SetPositionAndRotation(position, rotation);
+            if (keys?.rKey.wasPressedThisFrame == true || pad?.buttonSouth.wasPressedThisFrame == true)
+            {
+                if (photoOrbit)
+                    AvisarCaptura(L("Exit orbit to pick a new subject.", "Saia da órbita para escolher outro alvo."));
+                else
+                    PickPhotoSubject(position, rotation);
+            }
 
-            float fovAxis = PhotoAxis(keys?.rightBracketKey.isPressed == true || pad?.dpad.right.isPressed == true,
-                keys?.leftBracketKey.isPressed == true || pad?.dpad.left.isPressed == true);
+            float fovAxis = PhotoAxis(keys?.rightBracketKey.isPressed == true || (!padTilt && pad?.dpad.right.isPressed == true),
+                keys?.leftBracketKey.isPressed == true || (!padTilt && pad?.dpad.left.isPressed == true));
             followCamera.fieldOfView = Mathf.Clamp(followCamera.fieldOfView + fovAxis * 42f * dt, 20f, 100f);
             float apertureAxis = PhotoAxis(keys?.periodKey.isPressed == true || pad?.rightShoulder.isPressed == true,
                 keys?.commaKey.isPressed == true || pad?.leftShoulder.isPressed == true);
@@ -120,9 +142,37 @@ namespace CostaLivre
                 photoDepthOfField = !photoDepthOfField;
             if (keys?.hKey.wasPressedThisFrame == true || pad?.startButton.wasPressedThisFrame == true)
                 photoHelp = !photoHelp;
+            if (keys?.gKey.wasPressedThisFrame == true || (pad?.leftStickButton.wasPressedThisFrame == true &&
+                !pad.rightStickButton.isPressed))
+                photoGrid = !photoGrid;
+            if (!photoCapturePending && (keys?.pKey.wasPressedThisFrame == true ||
+                pad?.buttonWest.wasPressedThisFrame == true))
+            {
+                photoCapturePending = true;
+                StartCoroutine(CapturePhotoFrame());
+            }
             return true;
         }
 
+
+        private void PickPhotoSubject(Vector3 position, Quaternion rotation)
+        {
+            // Match the camera's center direction; query only when the player presses the shortcut.
+            Vector3 forward = rotation * Vector3.forward;
+            if (Physics.Raycast(position + forward * Mathf.Max(.05f, followCamera.nearClipPlane), forward,
+                out RaycastHit hit, 18f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                float distance = Vector3.Dot(hit.point - position, forward);
+                // Orbit cannot start inside its minimum radius without jumping the camera.
+                if (distance >= 1f && distance <= 18f)
+                {
+                    photoPivot = hit.point;
+                    AvisarCaptura(L("New focus and orbit target.", "Novo alvo de foco e órbita."));
+                    return;
+                }
+            }
+            AvisarCaptura(L("Aim at a subject 1–18 m away.", "Mire em um alvo entre 1 e 18 m."));
+        }
 
         private void BeginPhotoMode()
         {
@@ -138,9 +188,11 @@ namespace CostaLivre
             photoPivot = (playerBody != null && playerBody.Head != null) ? playerBody.Head.position : Vector3.zero;
             photoSpeed = 5f;
             photoAperture = 4f;
+            photoRoll = 0f;
             ClearFootInput();
             photoOrbit = false;
             photoHelp = true;
+            photoCaptureMessage = null;
             photoActive = true;
             photoDepthOfField = false;
             Time.timeScale = 0f;
@@ -160,20 +212,118 @@ namespace CostaLivre
             Cursor.visible = photoRestoreCursorVisible;
         }
 
+        private IEnumerator CapturePhotoFrame()
+        {
+            // A captura lê o frame final, depois de suprimir o painel do modo foto.
+            yield return new WaitForEndOfFrame();
+            Texture2D captura = null;
+            string temporario = null;
+            try
+            {
+                if (!photoActive || !IsSinglePlayer)
+                    yield break;
+                if ((long)Screen.width * Screen.height > 9_000_000L)
+                {
+                    AvisarCaptura(L("Choose a resolution up to 9 megapixels for photo capture.",
+                        "Escolha uma resolução de até 9 megapixels para fotografar."));
+                    yield break;
+                }
+                captura = ScreenCapture.CaptureScreenshotAsTexture(1);
+                if (captura == null)
+                    throw new InvalidOperationException("Frame unavailable");
+                byte[] png = captura.EncodeToPNG();
+                if (png == null || png.Length == 0)
+                    throw new InvalidOperationException("Photo encoding failed");
+                string pasta = Path.Combine(Application.persistentDataPath, "Fotos");
+                Directory.CreateDirectory(pasta);
+                string nome = $"CostaLivre_{DateTime.UtcNow:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid():N}.png";
+                string destino = Path.Combine(pasta, nome);
+                temporario = destino + ".tmp";
+                using (var arquivo = new FileStream(temporario, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    arquivo.Write(png, 0, png.Length);
+                File.Move(temporario, destino);
+                temporario = null;
+                AvisarCaptura(L("Photo saved in Fotos.", "Foto salva na pasta Fotos."));
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException ||
+                e is InvalidOperationException || e is UnityException)
+            {
+                AvisarCaptura(L("Could not save the photo. Check available storage.",
+                    "Não deu pra salvar a foto. Confira o espaço livre."));
+            }
+            finally
+            {
+                if (captura != null)
+                    Destroy(captura);
+                if (temporario != null)
+                {
+                    try { File.Delete(temporario); }
+                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+                }
+                photoCapturePending = false;
+            }
+        }
+
+        private void AvisarCaptura(string aviso)
+        {
+            photoCaptureMessage = aviso;
+            photoCaptureNoticeUntil = Time.unscaledTime + 3f;
+        }
+
         private void DrawPhotoMode()
         {
-            if (!photoHelp || Event.current.type != EventType.Repaint)
+            if (photoCapturePending || Event.current.type != EventType.Repaint)
                 return;
 
             Rect area = Screen.safeArea;
+            if (photoGrid)
+                DrawPhotoGrid(followCamera.pixelRect);
+            if (photoCaptureMessage != null && Time.unscaledTime < photoCaptureNoticeUntil)
+                GUI.Box(new Rect(area.x + 12, Screen.height - area.yMin - 47,
+                    Mathf.Min(area.width - 24, 480), 34), photoCaptureMessage);
+            if (!photoHelp)
+                return;
+            if (!photoOrbit)
+                DrawPhotoTargetReticle(followCamera.pixelRect);
             bool pad = Gamepad.current != null && (gamepad || Keyboard.current == null);
             string instructions = pad
-                ? L("Sticks: fly / look   Triggers: height   R3: orbit   D-pad: speed / FOV\nY / △: depth of field   LB / RB: aperture   Start: hide   Select: exit",
-                    "Analógicos: voo / mira   Gatilhos: altura   R3: órbita   D-pad: velocidade / FOV\nY / △: profundidade de campo   LB / RB: abertura   Start: ocultar   Select: sair")
-                : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   H: hide   F6 / Esc: exit",
-                    "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   H: ocultar   F6 / Esc: sair");
-            GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 72),
+                ? L("Sticks: fly / look   Triggers: height   R3: orbit   D-pad: speed / FOV\nY / △: depth of field   LB / RB: aperture   X / □: save photo   Select: exit\nA / ×: pick target   L3: framing grid   Start: help\nHold LB + RB and press D-pad ← / → to tilt; ↑ to level",
+                    "Analógicos: voo / mira   Gatilhos: altura   R3: órbita   D-pad: velocidade / FOV\nY / △: profundidade de campo   LB / RB: abertura   X / □: salvar foto   Select: sair\nA / ×: escolher alvo   L3: grade de composição   Start: ajuda\nSegure LB + RB e use D-pad ← / → para inclinar; ↑ para nivelar")
+                : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   P: save photo   F6 / Esc: exit\nR: pick target   G: framing grid   H: help\nHold Z / C to tilt; Z + C to level",
+                    "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   P: salvar foto   F6 / Esc: sair\nR: escolher alvo   G: grade de composição   H: ajuda\nSegure Z / C para inclinar; Z + C para nivelar");
+            GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 102),
                 L("Photo mode", "Modo foto") + "\n" + instructions);
+        }
+
+        private static void DrawPhotoTargetReticle(Rect viewport)
+        {
+            Color previous = GUI.color;
+            float x = Mathf.Round(viewport.center.x);
+            float y = Mathf.Round(Screen.height - viewport.center.y);
+            GUI.color = new Color(0f, 0f, 0f, .65f);
+            GUI.DrawTexture(new Rect(x - 3f, y - 3f, 6f, 6f), Texture2D.whiteTexture);
+            GUI.color = new Color(1f, 1f, 1f, .85f);
+            GUI.DrawTexture(new Rect(x - 1f, y - 1f, 2f, 2f), Texture2D.whiteTexture);
+            GUI.color = previous;
+        }
+
+        private static void DrawPhotoGrid(Rect viewport)
+        {
+            Color oldColor = GUI.color;
+            float top = Screen.height - viewport.yMax;
+            float thickness = Mathf.Clamp(Mathf.Round(viewport.height / 720f), 1f, 3f);
+            for (int i = 1; i <= 2; i++)
+            {
+                float x = Mathf.Round(viewport.xMin + viewport.width * i / 3f);
+                float y = Mathf.Round(top + viewport.height * i / 3f);
+                GUI.color = new Color(0f, 0f, 0f, .5f);
+                GUI.DrawTexture(new Rect(x - 1f, top, thickness + 2f, viewport.height), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(viewport.xMin, y - 1f, viewport.width, thickness + 2f), Texture2D.whiteTexture);
+                GUI.color = new Color(1f, 1f, 1f, .58f);
+                GUI.DrawTexture(new Rect(x, top, thickness, viewport.height), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(viewport.xMin, y, viewport.width, thickness), Texture2D.whiteTexture);
+            }
+            GUI.color = oldColor;
         }
 
         private static float PhotoAxis(bool positive, bool negative) => (positive ? 1f : 0f) - (negative ? 1f : 0f);

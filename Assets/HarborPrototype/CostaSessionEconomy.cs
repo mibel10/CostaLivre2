@@ -111,10 +111,12 @@ namespace CostaLivre
 
         private void ReceiveWorkshop(Peer peer,Frame msg)
         {
-            if (peer.Account == null || peer.Pose == null) return;
+            if (peer?.Account == null || peer.Pose == null || ledger == null) return;
             int i = msg.id;
             var part = (CostaBuildTuning.Part)msg.index;
-            if (i < 0 || i >= sceneVehicles.Length || i != peer.Pose.vehicle || msg.transaction <= 0
+            if (sceneVehicles == null || hostCars == null || i < 0 || i >= sceneVehicles.Length || i >= hostCars.Length
+                || i != peer.Pose.vehicle || msg.transaction <= 0 || sceneVehicles[i] == null || hostCars[i] == null
+                || hostCars[i].driver != peer.Pose.id
                 || msg.option < 0 || msg.option > 0xffffff || !sceneVehicles[i].Customizable
                 || !CostaBuildTuning.AtWorkshop(peer.Pose.pos) || Mathf.Abs(hostCars[i].speed) > .52f
                 || !CostaBuildTuning.Allowed(part,(int)msg.option,sceneVehicles[i].IsBike))
@@ -248,6 +250,13 @@ namespace CostaLivre
                 SetNotice(peer, 37);
                 return;
             }
+            // Sem motorista não significa vazio: uma carona pode continuar no banco.
+            foreach (Peer rider in peers)
+                if (rider?.Pose != null && rider.Pose.vehicle == idx)
+                {
+                    SetNotice(peer, 37);
+                    return;
+                }
             float now = Time.time;
             int summonKey = peer.Pose?.id ?? 0;
             if (summonKey != 0 && nextGarageSummon.TryGetValue(summonKey, out float next) && now < next)

@@ -2162,6 +2162,7 @@ namespace CostaLivre
             Avatar avatar = peer.Pose;
             float previousAt = peer.LastPose;
             Vector3 previous = avatar.pos;
+            float acceptedYaw = pose.yaw;
             float elapsed = Mathf.Clamp(Mathf.Max(0.05f, now - previousAt), 0.05f, 0.65f);
             Vector3 movement = pose.pos - previous;
             float distance = movement.magnitude;
@@ -2304,14 +2305,17 @@ namespace CostaLivre
                     : Mathf.Min(maximum, Mathf.Abs(car.speed) + acceleration * elapsed + 0.45f);
                 float turn = Mathf.Abs(Mathf.DeltaAngle(car.yaw, pose.yaw));
                 float travel = Mathf.Max(Mathf.Abs(car.speed), Mathf.Abs(speed)) * elapsed;
-                distance = (acceptedPoint - car.pos).magnitude;
+                Vector3 displacement = acceptedPoint - car.pos;
+                distance = displacement.magnitude;
                 moving = distance > 0.002f;
+                if (CostaVehicle.PlanarVehicleDistance(displacement) <= .002f)
+                    acceptedYaw = car.yaw;
                 float slack = Mathf.Min(2.2f, peer.TravelSlack + travel - distance);
                 int encodedLimit = CostaVehicle.EncodeSpeed(speedLimit);
                 if (!bouncing && Mathf.Abs(pose.pos.y) > 0.45f || pose.held < -CostaVehicle.EncodeSpeed(rules.ReverseSpeed)
-                    || pose.held < -encodedLimit || pose.held > encodedLimit || turn > rules.MaximumTurnRate * elapsed + 8f
+                    || pose.held < -encodedLimit || pose.held > encodedLimit || !rules.ValidTravelYaw(turn, displacement, elapsed)
                     || slack < 0 || (moving || turn > 0.02f) &&
-                    !rules.ValidNetworkTravel(car.pos, car.yaw, acceptedPoint, pose.yaw, car.speed, speed))
+                    !rules.ValidNetworkTravel(car.pos, car.yaw, acceptedPoint, acceptedYaw, car.speed, speed))
                 {
                     if (distance > 12f || ++peer.ViolationStreak >= 3)
                         CorrectPose(peer, now);
@@ -2325,13 +2329,13 @@ namespace CostaLivre
                 car.nitroActive = boosting;
                 car.chaosBraking = pose.braking;
                 if (moving)
-                    scenery?.BreakGlassAtBumper(acceptedPoint, pose.yaw, acceptedSpeed, rules.BodyLength);
+                    scenery?.BreakGlassAtBumper(acceptedPoint, acceptedYaw, acceptedSpeed, rules.BodyLength);
                 avatar.running = avatar.standing = false;
             }
 
             peer.LastPose = now;
             avatar.pos = acceptedPoint;
-            avatar.yaw = Mathf.Repeat(pose.yaw, 360);
+            avatar.yaw = Mathf.Repeat(acceptedYaw, 360);
             avatar.crouched = pose.crouched && avatar.vehicle < 0;
             avatar.moving = pose.moving;
             avatar.aiming = pose.aiming;
@@ -2350,7 +2354,7 @@ namespace CostaLivre
                 float oldSpeed = car.speed;
                 if (Mathf.Abs(oldSpeed) > 5 && Mathf.Abs(acceptedSpeed) < 1.15f)
                 {
-                    Quaternion facing = Quaternion.Euler(0, pose.yaw, 0);
+                    Quaternion facing = Quaternion.Euler(0, acceptedYaw, 0);
                     float reach = .28f + Mathf.Min(elapsed * Mathf.Abs(oldSpeed), .65f);
                     Vector3 approach = facing * Vector3.forward * Mathf.Sign(oldSpeed);
                     if (sceneVehicles[avatar.vehicle].SimulatedTravel(acceptedPoint, facing, approach, reach) + .025f < reach)

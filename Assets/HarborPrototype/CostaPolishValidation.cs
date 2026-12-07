@@ -46,6 +46,17 @@ namespace CostaLivre
             TestarSaidasDaSala();
             yield return null;
             CostaHudValidacao.Executar(Require);
+            Require(CostaVehicle.RollingYaw(120f, 0f, 23f) == 0f &&
+                CostaVehicle.SettledYaw(6f, .25f, 0f) == 0f,
+                "chassi não gira parado nem com movimento bloqueado");
+            Require(Mathf.Approximately(CostaVehicle.RollingYaw(120f, .20f, 23f), 4.6f) &&
+                Mathf.Approximately(CostaVehicle.RollingYaw(-120f, .20f, 23f), -4.6f) &&
+                Mathf.Approximately(CostaVehicle.SettledYaw(4.6f, .20f, .10f), 2.3f) &&
+                CostaVehicle.SettledYaw(4.6f, .20f, .30f) == 4.6f,
+                "avanço lento e ré mantêm arco progressivo compatível com o deslocamento");
+            Require(Mathf.Approximately(CostaVehicle.TravelYawLimit(.1f, Vector3.up, .12f, 155f, 23f), .1f) &&
+                CostaVehicle.TravelYawLimit(4.6f, Vector3.forward * .20f, .12f, 155f, 23f) >= 4.6f,
+                "anfitrião limita o esterço ao avanço no plano, sem punir a manobra válida");
             Require(isActiveAndEnabled && bootReady && inMenu && !worldReady && session == null,
                 "menu inicial ativo antes de criar o mundo e a sessão");
             CostaCampaign campaign = CostaCampaign.Load();

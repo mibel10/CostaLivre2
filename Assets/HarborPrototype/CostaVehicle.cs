@@ -653,7 +653,35 @@ namespace CostaLivre
         private float CorneringForGrip(float grip) =>
             Mathf.LerpUnclamped(3.6f, IsBike ? 11.5f : 9.2f, grip) * handling.Cornering;
         internal float ReverseSpeed => IsBike ? 3f : 7f;
-        internal float MaximumTurnRate => Mathf.Max(1, 155f * steeringStrength + CombatSteerDrift);
+        private const float YawPerMeter = 23f;
+        internal float MaximumTurnRate => Mathf.Max(1, 155f * steeringStrength + Mathf.Abs(CombatSteerDrift));
+        private float MaximumCurvature => YawPerMeter * steeringStrength;
+
+        internal static float RollingYaw(float request, float distance, float curvature)
+        {
+            float limit = Mathf.Max(0f, distance) * curvature;
+            return Mathf.Clamp(request, -limit, limit);
+        }
+
+        internal static float SettledYaw(float requested, float requestedDistance, float actualDistance) =>
+            requestedDistance > 0f ? requested * Mathf.Clamp01(actualDistance / requestedDistance) : 0f;
+
+        internal static float PlanarVehicleDistance(Vector3 movement) =>
+            Mathf.Sqrt(movement.x * movement.x + movement.z * movement.z);
+
+        internal static float TravelYawLimit(float yaw, Vector3 movement, float elapsed, float turnRate, float curvature)
+        {
+            float distance = PlanarVehicleDistance(movement);
+            // A distância entre duas poses é a corda da curva. Em amostras
+            // espaçadas, recupere o arco usando a diferença de direção.
+            float halfAngle = Mathf.Min(Mathf.Abs(yaw), 180f) * (.5f * Mathf.Deg2Rad);
+            if (halfAngle > .1f)
+                distance *= halfAngle / Mathf.Sin(halfAngle);
+            return Mathf.Min(turnRate * elapsed + 8f, .1f + distance * curvature * 1.05f);
+        }
+
+        internal bool ValidTravelYaw(float delta, Vector3 movement, float elapsed) =>
+            Mathf.Abs(delta) <= TravelYawLimit(delta, movement, elapsed, MaximumTurnRate, MaximumCurvature);
         internal static int EncodeSpeed(float speed) => Mathf.RoundToInt(speed * 10f);
         internal static float DecodeSpeed(int speed) => speed / 10f;
 
@@ -881,27 +909,28 @@ namespace CostaLivre
             float effectiveTop = TopSpeed * CombatTopSpeedFactor;
             float top = boosting ? effectiveTop * NitroSpeedMultiplier : effectiveTop;
             float request = Mathf.Clamp(input.x, -1, 1);
+            float throttle = Mathf.Abs(input.y) > .03f ? Mathf.Clamp(input.y, -1f, 1f) : 0f;
             bool handbrakeDrift = braking && Speed > 7f && Mathf.Abs(request) > .12f && input.y >= -0.2f;
             Drifting = handbrakeDrift && Mathf.Abs(slip) > 6f;
-            float target = handbrakeDrift ? speed - 1.4f * dt : braking ? 0 : input.y >= 0 ? top * input.y : ReverseSpeed * input.y;
+            float target = handbrakeDrift ? speed - 1.4f * dt : braking ? 0 : throttle >= 0 ? top * throttle : ReverseSpeed * throttle;
             bool changingDirection = target * speed < 0 && Speed > .045f;
             if (changingDirection)
                 target = 0;
             // A mesma curva determinística alimenta a condução local e a validação do anfitrião.
-            float power = input.y > 0f ? handling.PowerAt(Speed / Mathf.Max(top, 1f)) : 1f;
+            float power = throttle > 0f ? handling.PowerAt(Speed / Mathf.Max(top, 1f)) : 1f;
             float accelBase = Acceleration * power * (boosting ? NitroAccelerationMultiplier : 1f);
             float acceleration = handbrakeDrift ? 3.2f * effectiveGrip : braking || changingDirection ? BrakePower * effectiveGrip
-                : Mathf.Abs(input.y) > 0.03f ? accelBase * Mathf.Lerp(.64f, 1f, effectiveGrip) : handling.Coast;
+                : throttle != 0f ? accelBase * Mathf.Lerp(.64f, 1f, effectiveGrip) : handling.Coast;
             speed = Mathf.MoveTowards(speed, target, acceleration * dt);
             float y = Root.eulerAngles.y;
             float steeringResponse = handling.SteeringResponse * (request * steeringInput < 0f ? 1.45f : 1f);
             steeringInput = Mathf.Lerp(steeringInput, request, 1f - Mathf.Exp(-dt * steeringResponse));
             wheelVisualAngle = steeringInput * handling.WheelAngle;
             PoseSteering();
-            float rollingTurn = Mathf.Lerp(.68f, 1f, Mathf.InverseLerp(.03f, 0.9f, Speed));
-            float steer = steeringInput * Mathf.Sign(speed) * rollingTurn
+            float steer = steeringInput * Mathf.Sign(speed)
                 * Mathf.Lerp(145f, handling.FastSteer, Speed / Mathf.Max(1f, effectiveTop)) * steeringStrength
                 + CombatSteerDrift * Mathf.Clamp01(Speed / 6f);
+            steer = RollingYaw(steer, Speed, MaximumCurvature);
             float cornerLoad = Mathf.Abs(steer) * Speed * Mathf.Deg2Rad;
             float available = CorneringForGrip(effectiveGrip) * (braking ? .78f : 1f);
             float excess = Mathf.Clamp01((cornerLoad - available) / 12f);
@@ -919,21 +948,28 @@ namespace CostaLivre
                 return false;
             }
 
+            bool bodyWasEnabled = body.enabled;
             body.enabled = false;
             try
             {
-                Quaternion steering = Root.rotation * Quaternion.Euler(0, steer * dt, 0);
-                Vector3 center = Root.position + Vector3.up * body.center.y;
+                Vector3 origin = Root.position;
+                Quaternion initial = Root.rotation;
+                float requestedDistance = Speed * dt;
+                float requestedYaw = RollingYaw(steer * dt, requestedDistance, MaximumCurvature);
+                Quaternion steering = initial * Quaternion.Euler(0, requestedYaw, 0);
+                Vector3 center = origin + Vector3.up * body.center.y;
                 Vector3 halves = body.size * 0.5f - Vector3.one * 0.075f;
-                bool turned = !steering.Equals(Root.rotation)
-                    && !Physics.CheckBox(center, halves, steering, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-                if (turned)
-                    Root.rotation = steering;
+                if (requestedYaw != 0f && Physics.CheckBox(center, halves, steering,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                {
+                    steering = initial;
+                    requestedYaw = 0f;
+                }
 
-                Quaternion bearing = Quaternion.Euler(0, slip, 0) * Root.rotation;
+                Quaternion bearing = Quaternion.Euler(0, slip, 0) * steering;
                 Vector3 direction = bearing * Vector3.forward * Mathf.Sign(speed);
-                float distance = Speed * dt;
-                if (Physics.BoxCast(center, halves, direction, out RaycastHit hit, Root.rotation,
+                float distance = requestedDistance;
+                if (Physics.BoxCast(center, halves, direction, out RaycastHit hit, steering,
                     distance + 0.07f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 {
                     CostaNpcReactions hitNpc = hit.collider.GetComponentInParent<CostaNpcReactions>();
@@ -957,14 +993,14 @@ namespace CostaLivre
                         ImpactPoint = hit.point;
                         ImpactNormal = hit.normal;
                         ImpactSpeed = Speed;
-                        distance = Mathf.Max(0, hit.distance - 0.07f);
+                        distance = Mathf.Clamp(hit.distance - 0.07f, 0f, requestedDistance);
                         if (Speed > 4)
                             RegisterDamage(speed > 0, Speed);
                         Vector3 tangent = Vector3.ProjectOnPlane(direction, hit.normal).normalized;
                         float slideFriction = Mathf.Clamp01(1f - Mathf.Abs(Vector3.Dot(direction, hit.normal)) * .7f);
                         if (tangent.sqrMagnitude > .001f && speed > 0)
                         {
-                            float slideDistance = Mathf.Max(0, hit.distance - .12f) * slideFriction;
+                            float slideDistance = Mathf.Clamp(hit.distance - .12f, 0f, requestedDistance) * slideFriction;
                             Root.position += tangent * slideDistance;
                             speed *= slideFriction;
                             slip *= .45f;
@@ -978,7 +1014,7 @@ namespace CostaLivre
                 if (Speed >= 3.5f)
                 {
                     Vector3 sweepCenter = center + direction * (distance + 0.35f);
-                    int hitCount = Physics.OverlapBoxNonAlloc(sweepCenter, halves + Vector3.one * 0.15f, npcHitBuffer, Root.rotation,
+                    int hitCount = Physics.OverlapBoxNonAlloc(sweepCenter, halves + Vector3.one * 0.15f, npcHitBuffer, steering,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
                     for (int h = 0; h < Mathf.Min(hitCount, npcHitBuffer.Length); h++)
                     {
@@ -992,15 +1028,32 @@ namespace CostaLivre
                 }
 
                 Root.position += direction * distance;
-                if (distance > 0)
-                    SpinWheels(Vector3.Dot(direction, Root.forward) * distance);
+                Vector3 movement = Root.position - origin;
+                float actualDistance = PlanarVehicleDistance(movement);
+                // Rodas esterçam mesmo paradas, mas só aplicar a rotação do
+                // chassi depois do avanço confirmado pela colisão.
+                float appliedYaw = SettledYaw(requestedYaw, requestedDistance, actualDistance);
+                if (Mathf.Abs(appliedYaw) > .0001f)
+                {
+                    if (distance == requestedDistance && Mathf.Abs(appliedYaw - requestedYaw) < .0001f)
+                        Root.rotation = steering;
+                    else
+                    {
+                        Quaternion settled = initial * Quaternion.Euler(0, appliedYaw, 0);
+                        if (!Physics.CheckBox(Root.position + Vector3.up * body.center.y, halves, settled,
+                            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                            Root.rotation = settled;
+                    }
+                }
+                if (actualDistance > 0f)
+                    SpinWheels(Vector3.Dot(movement, Root.forward));
                 AnimateChassis(dt, Mathf.DeltaAngle(y, Root.eulerAngles.y) / dt,
-                    Mathf.Clamp((speed - before) / dt, -34, 16), null, sample: distance > 0);
-                return turned || distance > 0;
+                    Mathf.Clamp((speed - before) / dt, -34, 16), null, sample: actualDistance > 0f);
+                return actualDistance > 0f || !Root.position.Equals(origin);
             }
             finally
             {
-                body.enabled = true;
+                body.enabled = bodyWasEnabled;
             }
         }
 

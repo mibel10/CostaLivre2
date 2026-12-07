@@ -20,6 +20,7 @@ namespace CostaLivre
         private readonly ConcurrentQueue<string> incoming = new();
         private readonly ConcurrentQueue<byte[]> outgoing = new();
         private readonly SemaphoreSlim pending = new(0);
+        private readonly SemaphoreSlim writing = new(1, 1);
         private readonly CancellationTokenSource cancel = new();
         private int inCount;
         private int outCount;
@@ -159,7 +160,7 @@ namespace CostaLivre
 
         internal bool ReceiveDatagram(byte[] frame, int size)
         {
-            if (Closed || size <= 4 || size > Limit + 4)
+            if (Closed || frame == null || size <= 4 || size > Limit + 4 || size > frame.Length)
                 return false;
             int length = (frame[0] << 24) | (frame[1] << 16) | (frame[2] << 8) | frame[3];
             if (length != size - 4)
@@ -173,9 +174,22 @@ namespace CostaLivre
             return true;
         }
 
-        private Task WriteFrame(byte[] frame) => websocket == null
-            ? stream.WriteAsync(frame, 0, frame.Length, cancel.Token)
-            : websocket.SendAsync(new ArraySegment<byte>(frame), WebSocketMessageType.Binary, true, cancel.Token);
+        private async Task WriteFrame(byte[] frame)
+        {
+            // Reject também envia: nunca sobrepor dois envios no mesmo socket.
+            await writing.WaitAsync(cancel.Token).ConfigureAwait(false);
+            try
+            {
+                if (websocket == null)
+                    await stream.WriteAsync(frame, 0, frame.Length, cancel.Token).ConfigureAwait(false);
+                else
+                    await websocket.SendAsync(new ArraySegment<byte>(frame), WebSocketMessageType.Binary, true, cancel.Token).ConfigureAwait(false);
+            }
+            finally
+            {
+                writing.Release();
+            }
+        }
 
         internal static bool NetworkException(Exception error) => error is IOException || error is SocketException
             || error is WebSocketException || error is OperationCanceledException || error is ObjectDisposedException;

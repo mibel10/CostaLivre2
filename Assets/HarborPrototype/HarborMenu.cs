@@ -121,8 +121,10 @@ namespace CostaLivre
             graphics.UpdateFocus(closeShot, subject, aperture);
         internal void UpdateMotionBlur(bool inGameplay) => graphics.UpdateMotionBlur(inGameplay);
         internal int GraphicsPreset => graphics.VisualTier;
+        private bool editarHudFixo;
         internal HarborHud.Mode HudMode { get; private set; } =
-            (HarborHud.Mode)Mathf.Clamp(PlayerPrefs.GetInt("CostaHudMode", 0), 0, 2);
+            (HarborHud.Mode)Mathf.Clamp(PlayerPrefs.GetInt("CostaHudMode",
+                CostaHudContexto.PlataformaAdaptada ? (int)HarborHud.Mode.Contextual : (int)HarborHud.Mode.Full), 0, 2);
         private int titleBackground = Mathf.Clamp(PlayerPrefs.GetInt("CostaCityTitle", -1), -1, 1);
         internal bool LiveTitle => titleBackground < 0 ? !Application.isMobilePlatform && GraphicsPreset >= 2 : titleBackground == 1;
         internal bool SavedLocationTitle => titleBackground != 0;
@@ -1230,6 +1232,11 @@ namespace CostaLivre
 
         private void DrawDisplay(float x, float y)
         {
+            if (editarHudFixo && CostaHudContexto.PlataformaAdaptada)
+            {
+                DesenharHudFixo(x, y);
+                return;
+            }
             if (!MenuSimplificado && !Application.isMobilePlatform)
             {
                 Text(new Rect(x, y, 115, 32), L("Display", "Tela"), label, Paper);
@@ -1306,6 +1313,9 @@ namespace CostaLivre
             SetHud(new Rect(x + 113, hudY, 103, 32), L("Full", "Completo"), HarborHud.Mode.Full);
             SetHud(new Rect(x + 223, hudY, 112, 32), L("Contextual", "Contextual"), HarborHud.Mode.Contextual);
             SetHud(new Rect(x + 342, hudY, 105, 32), L("Minimal", "Mínimo"), HarborHud.Mode.Minimal);
+            if (CostaHudContexto.PlataformaAdaptada && MenuButton(new Rect(x + 453, hudY, 134, 32),
+                    L("Pin HUD items", "Fixar no HUD"), false))
+                editarHudFixo = true;
 
             if (!MenuSimplificado)
                 DesenharEspelhos(new Rect(x + 367, hudY + 40, 128, 32));
@@ -1328,6 +1338,31 @@ namespace CostaLivre
                     ? L("Manual", "Manual")
                     : $"{CostaTvSettings.RetornoCameraSegundos:0.##} s",
                 CostaTvSettings.RetornoCameraIndice, CostaTvSettings.MaximoRetornoCamera, CostaTvSettings.MudarRetornoCamera);
+        }
+
+        private void DesenharHudFixo(float x, float y)
+        {
+            Text(new Rect(x, y, 410, 34), L("Always show in the HUD", "Mostrar sempre no HUD"), label, Paper);
+            Text(new Rect(x, y + 41, 535, 28),
+                L("Applies to the Contextual and Minimal HUDs.", "Vale para os modos Contextual e Mínimo."), label, Grey);
+            DesenharItemFixo(x, y + 82, HudFixo.Mapa, L("Minimap", "Minimapa"));
+            DesenharItemFixo(x + 205, y + 82, HudFixo.Bussola, L("Compass", "Bússola"));
+            DesenharItemFixo(x, y + 126, HudFixo.Medidores, L("Health and stamina", "Vida, colete e fôlego"));
+            DesenharItemFixo(x + 205, y + 126, HudFixo.Dinheiro, L("Money", "Dinheiro"));
+            DesenharItemFixo(x, y + 170, HudFixo.Equipamento, L("Loadout", "Equipamento"));
+            if (MenuXbox)
+                DesenharItemFixo(x + 205, y + 170, HudFixo.Atalhos, L("Button guide", "Guia do controle"));
+            else if (MenuAndroid)
+                DesenharItemFixo(x + 205, y + 170, HudFixo.ControlesDeCombate, L("Combat buttons", "Botões de combate"));
+            if (MenuButton(new Rect(x, y + 232, 202, 38), L("Back to Display", "Voltar à Tela"), false))
+                editarHudFixo = false;
+        }
+
+        private void DesenharItemFixo(float x, float y, HudFixo item, string nome)
+        {
+            bool fixado = CostaHudContexto.Fixado(item);
+            if (MenuButton(new Rect(x, y, 199, 36), fixado ? "✓  " + nome : nome, fixado))
+                CostaHudContexto.Alternar(item);
         }
 
         private void DesenharEspelhos(Rect area)
@@ -1381,6 +1416,7 @@ namespace CostaLivre
             {
                 HudMode = mode;
                 PlayerPrefs.SetInt("CostaHudMode", (int)mode);
+                PlayerPrefs.Save();
             }
         }
 
@@ -1447,6 +1483,7 @@ namespace CostaLivre
             bindings.Cancel();
             padBindings.Cancel();
             // Voltar recolhe para a origem; só o acabamento se move na horizontal, não a área de toque.
+            editarHudFixo = false;
             direcaoDaPagina = target == ScreenPage.Deploy ? -1f : 1f;
             page = target;
             pageChanged = Time.unscaledTime;
@@ -1459,6 +1496,7 @@ namespace CostaLivre
         {
             if (settings == destino)
                 return;
+            editarHudFixo = false;
             direcaoConfiguracao = (int)destino >= (int)settings ? 1 : -1;
             settings = destino;
             configuracaoMudouEm = Time.unscaledTime;

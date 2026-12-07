@@ -2088,7 +2088,8 @@ namespace CostaLivre
             touch.Update(!inMenu && overlay == FieldOverlay.None && !pausedForFocus && !deathScreen.BlocksGameplay,
                 car != null || EstouNaLancha, worldReady && !session.Online && (state == RunState.Caught || state == RunState.Delivered),
                 TouchNitro, TouchVehicleHop, navegando: EstouNaLancha, reinicioMissao: MostrarReinicioFrete,
-                passageiro: PassageiroNoHudTouch, disparoNoVeiculo: DisparoNoHudTouch);
+                passageiro: PassageiroNoHudTouch, disparoNoVeiculo: DisparoNoHudTouch,
+                armaGuardada: CostaHudContexto.Adaptativo(menu.HudMode) && arsenal?.Armed == false);
             bool onlineText = inMenu && menu.OnlinePage && onlinePanel.TextEntryOpen;
             bool menuBack = (inMenu || overlay != FieldOverlay.None) &&
                 (CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true || Pressed(openMenu, TouchControl.Menu));

@@ -103,6 +103,19 @@ namespace CostaLivre
                 !CostaTouch.Visible((int)CostaTouch.Control.Fire, true, false, disparoNoVeiculo: false) &&
                 CostaTouch.Visible((int)CostaTouch.Control.Use, true, false, passageiro: true),
                 "HUD troca controles a pé, no banco do motorista e no banco do passageiro");
+
+            verificar(!CostaHudContexto.DeveMostrar(true, true, false, false) &&
+                CostaHudContexto.DeveMostrar(true, false, true, false) &&
+                CostaHudContexto.DeveMostrar(true, false, false, true) &&
+                !CostaHudContexto.DeveMostrar(false, false, true, true),
+                "elementos contextuais podem ser fixados sem mudar o HUD de PC");
+            verificar(!CostaTouch.VisivelComArmaGuardada(CostaTouch.Control.Fire, true) &&
+                !CostaTouch.VisivelComArmaGuardada(CostaTouch.Control.Aim, true) &&
+                CostaTouch.VisivelComArmaGuardada(CostaTouch.Control.Fire, false) &&
+                CostaTouch.VisivelComArmaGuardada(CostaTouch.Control.Swap, true) &&
+                CostaTouch.VisivelComArmaGuardada(CostaTouch.Control.Reload, true) &&
+                CostaTouch.VisivelComArmaGuardada(CostaTouch.Control.Use, true),
+                "toque mantém acesso à troca de equipamento, ação e comandos de missão");
         }
     }
 }

@@ -187,8 +187,16 @@ namespace CostaLivre
             Move = Look = stickOffset = Vector2.zero;
         }
 
-        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, CenaConvidada cena = CenaConvidada.Nenhuma)
+        // Mesma visibilidade na captura e no desenho. As posições salvas nunca mudam com o contexto.
+        private bool ocultarArmaGuardada;
+        private bool DisponivelNoContexto(int indice) => VisivelComArmaGuardada((Control)indice, ocultarArmaGuardada);
+
+        internal static bool VisivelComArmaGuardada(Control controle, bool ocultar) =>
+            !ocultar || controle is not (Control.Aim or Control.Fire or Control.Holster);
+
+        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, CenaConvidada cena = CenaConvidada.Nenhuma, bool armaGuardada = false)
         {
+            ocultarArmaGuardada = Android && armaGuardada && !CostaHudContexto.Fixado(HudFixo.ControlesDeCombate);
             var screen = Touchscreen.current;
             if (!Available || !gameplay || screen == null)
             {
@@ -223,7 +231,7 @@ namespace CostaLivre
                 {
                     for (int i = fingers.Length - 1; i >= 0; i--)
                     {
-                        if (fingers[i] < 0 && Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo, cena) && Bounds(i, driving && !navegando && !retry).Contains(p))
+                        if (fingers[i] < 0 && DisponivelNoContexto(i) && Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo, cena) && Bounds(i, driving && !navegando && !retry).Contains(p))
                         {
                             button = i;
                             fingers[i] = id;
@@ -238,7 +246,7 @@ namespace CostaLivre
                         (!Android || p.y >= Screen.height - areaDosControles.yMax))
                         lookFinger = id;
                 }
-                if (button >= 0 && Visible(button, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo, cena))
+                if (button >= 0 && (DisponivelNoContexto(button) || (Control)button == Control.Holster) && Visible(button, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo, cena))
                 {
                     down[button] = true;
                     if (button == (int)Control.Move)
@@ -349,7 +357,8 @@ namespace CostaLivre
                 return;
             FitLayout();
             for (int i = 0; i < fingers.Length; i++)
-                if (Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo, cena))
+                if ((DisponivelNoContexto(i) || down[i] && (Control)i == Control.Holster) &&
+                    Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo, cena))
                     DrawButton(i, down[i], driving && !navegando && !retry, false, cena);
         }
 

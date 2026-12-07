@@ -2,6 +2,36 @@ using UnityEngine;
 
 namespace CostaLivre
 {
+    [System.Flags]
+    internal enum HudFixo
+    {
+        Mapa = 1, Bussola = 2, Medidores = 4, Dinheiro = 8,
+        Equipamento = 16, Atalhos = 32, ControlesDeCombate = 64
+    }
+
+    internal static class CostaHudContexto
+    {
+        private const string Chave = "CostaHudFixos";
+        private static HudFixo fixos = (HudFixo)(PlayerPrefs.GetInt(Chave, 0) & 127);
+        internal static bool PlataformaAdaptada => CostaHudLayout.Atual != CostaHudLayout.Plataforma.Padrao;
+        internal static bool Fixado(HudFixo item) => (fixos & item) != 0;
+
+        internal static void Alternar(HudFixo item)
+        {
+            fixos ^= item;
+            PlayerPrefs.SetInt(Chave, (int)fixos);
+            PlayerPrefs.Save();
+        }
+
+        internal static bool Adaptativo(HarborHud.Mode modo) => PlataformaAdaptada && modo != HarborHud.Mode.Full;
+
+        internal static bool Mostrar(bool adaptativo, bool padrao, bool contexto, HudFixo item) =>
+            DeveMostrar(adaptativo, padrao, contexto, Fixado(item));
+
+        internal static bool DeveMostrar(bool adaptativo, bool padrao, bool contexto, bool fixado) =>
+            adaptativo ? contexto || fixado : padrao;
+    }
+
     internal readonly struct CostaHudLayout
     {
         internal enum Plataforma { Padrao, Android, Xbox }

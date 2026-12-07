@@ -10,6 +10,8 @@ namespace CostaLivre
         internal enum Mode { Full, Contextual, Minimal }
         private float mapVisibility = 1, kitVisibility;
         private float equipmentUntil;
+        private bool navegacaoAdaptada = true;
+        private float atalhosAte;
         private (int slot, int loaded) lastEquipment;
 
         internal static readonly Color Panel = new(0.059f, 0.078f, 0.079f, 0.87f);
@@ -63,7 +65,11 @@ namespace CostaLivre
             meters = new CostaHudMeters(scene);
         }
 
-        internal void HideMeters() => meters.Hide();
+        internal void HideMeters()
+        {
+            meters.Hide();
+            atalhosAte = 0;
+        }
         internal void Release()
         {
             meters.Release();
@@ -74,8 +80,11 @@ namespace CostaLivre
             bool danger, bool touch, int velocimetro)
         {
             float damping = FadeDamping;
-            mapVisibility = Approach(mapVisibility, mode != Mode.Minimal, damping);
-            meters.Update(speed, stamina, health, armor, mode, danger, touch, mapVisibility, damping, velocimetro);
+            bool adaptativo = CostaHudContexto.Adaptativo(mode);
+            bool mapa = CostaHudContexto.Mostrar(adaptativo, mode != Mode.Minimal, mode == Mode.Contextual && (navegacaoAdaptada || danger), HudFixo.Mapa);
+            mapVisibility = Approach(mapVisibility, mapa, damping);
+            bool fixarMedidores = adaptativo && CostaHudContexto.Fixado(HudFixo.Medidores);
+            meters.Update(speed, stamina, health, armor, mode, danger, touch, mapVisibility, damping, velocimetro, fixarMedidores);
         }
 
         internal void DrawBossHealth(int health, int maximum)
@@ -138,7 +147,9 @@ namespace CostaLivre
             bool full = mode == Mode.Full;
             bool contextual = mode == Mode.Contextual;
             bool danger = wantedLevel > 0 || arrest > 0 || aiming;
-            if (mode != Mode.Minimal)
+            bool adaptativo = CostaHudContexto.Adaptativo(mode);
+            navegacaoAdaptada = destination.HasValue || driving;
+            if (CostaHudContexto.Mostrar(adaptativo, mode != Mode.Minimal, contextual && (navegacaoAdaptada || danger), HudFixo.Bussola))
             {
                 float compassWidth = layout.Android ? Mathf.Min(layout.LarguraCentral, 255f)
                     : Mathf.Min(width * (layout.Xbox ? .38f : .32f), layout.Xbox ? 330f : 280f);
@@ -154,8 +165,11 @@ namespace CostaLivre
                 equipmentUntil = Time.unscaledTime + 2.6f;
             }
 
-            kitVisibility = Approach(kitVisibility, (!driving && (full || arsenal.Reloading ||
-                (contextual && (danger || Time.unscaledTime < equipmentUntil)))) || (driving && aiming && arsenal.HasFirearm), damping);
+            bool destaqueEquipamento = arsenal.Reloading || (contextual && (danger || Time.unscaledTime < equipmentUntil));
+            bool mostrarEquipamento = CostaHudContexto.Mostrar(adaptativo, full || destaqueEquipamento,
+                arsenal.Reloading || contextual && arsenal.Armed && (danger || Time.unscaledTime < equipmentUntil), HudFixo.Equipamento);
+            kitVisibility = Approach(kitVisibility, (!driving && mostrarEquipamento) ||
+                (driving && aiming && arsenal.HasFirearm), damping);
 
             if (mapVisibility > 0)
             {
@@ -269,21 +283,24 @@ namespace CostaLivre
                     lastCash = cash;
                     cashText = "$ " + cash.ToString("N0");
                 }
-                float cashY = layout.Android ? 138f : touch ? 39f + 119f * mapVisibility + meters.StackHeight + 8f : height - 54 - meters.StackHeight;
-                float cashX = layout.Android ? CostaHudLayout.MargemAndroid : 18f;
-                Rect cashRect = new(cashX, cashY, layout.Android ? layout.MiniMapa(1f).width : 152, 24);
-                Box(cashRect, Panel);
                 bool cashAnim = Time.unscaledTime < cashAnimUntil && cashAnimAmount != 0;
-                var cashColor = layout.Android && cashAnim && cashAnimAmount < 0 ? Danger : new Color(.46f, .88f, .56f);
-                Label(new Rect(cashX + 8, cashY, layout.Android ? 126 : 136, 24), cashText, small, cashColor);
-                if (!layout.Android && cashAnim)
+                if (CostaHudContexto.Mostrar(adaptativo, true, cashAnim, HudFixo.Dinheiro))
                 {
-                    float age = 1f - (cashAnimUntil - Time.unscaledTime) / 1.55f;
-                    string delta = $"{(cashAnimAmount > 0 ? "+" : "-")}${Mathf.Abs(cashAnimAmount):N0}";
-                    Color deltaColor = cashAnimAmount > 0
-                        ? new Color(0.46f, 0.88f, 0.56f, 1f - age * .75f)
-                        : new Color(0.91f, 0.45f, 0.35f, 1f - age * .75f);
-                    Label(new Rect(cashX + 8, touch ? cashY + 24 + age * 10f : cashY - 18 - age * 10f, 150, 19), delta, small, deltaColor);
+                    float cashY = layout.Android ? 138f : touch ? 39f + 119f * mapVisibility + meters.StackHeight + 8f : height - 54 - meters.StackHeight;
+                    float cashX = layout.Android ? CostaHudLayout.MargemAndroid : 18f;
+                    Rect cashRect = new(cashX, cashY, layout.Android ? layout.MiniMapa(1f).width : 152, 24);
+                    Box(cashRect, Panel);
+                    var cashColor = layout.Android && cashAnim && cashAnimAmount < 0 ? Danger : new Color(.46f, .88f, .56f);
+                    Label(new Rect(cashX + 8, cashY, layout.Android ? 126 : 136, 24), cashText, small, cashColor);
+                    if (!layout.Android && cashAnim)
+                    {
+                        float age = 1f - (cashAnimUntil - Time.unscaledTime) / 1.55f;
+                        string delta = $"{(cashAnimAmount > 0 ? "+" : "-")}${Mathf.Abs(cashAnimAmount):N0}";
+                        Color deltaColor = cashAnimAmount > 0
+                            ? new Color(0.46f, 0.88f, 0.56f, 1f - age * .75f)
+                            : new Color(0.91f, 0.45f, 0.35f, 1f - age * .75f);
+                        Label(new Rect(cashX + 8, touch ? cashY + 24 + age * 10f : cashY - 18 - age * 10f, 150, 19), delta, small, deltaColor);
+                    }
                 }
             }
             if (kitVisibility > 0)
@@ -329,7 +346,10 @@ namespace CostaLivre
                     DrawInputPrompt(width * .5f, layout.Xbox ? height - 107f : touch ? height * .60f : height - 38f,
                         layout.Xbox ? width * .52f : width - 36f, prompt, safe.Scale,
                         height - (layout.Xbox ? 35f : 8f));
-                if (layout.Xbox && atalhosTv.mapa != null)
+                if (layout.Xbox && atalhosAte <= 0)
+                    atalhosAte = Time.unscaledTime + 5f;
+                if (layout.Xbox && atalhosTv.mapa != null &&
+                    CostaHudContexto.Mostrar(adaptativo, true, contextual && prompt.Length == 0 && Time.unscaledTime < atalhosAte, HudFixo.Atalhos))
                 {
                     float x = (width - 408f) * .5f;
                     AtalhoXbox(x, height - 30f, atalhosTv.mapa, L("Map", "Mapa"));

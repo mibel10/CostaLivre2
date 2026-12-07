@@ -128,7 +128,7 @@ namespace CostaLivre
         }
 
         internal void Update(float speedMeters, float staminaRatio, int healthValue, int armorValue,
-            HarborHud.Mode mode, bool danger, bool touch, float mapAlpha, float damping, int velocimetro)
+            HarborHud.Mode mode, bool danger, bool touch, float mapAlpha, float damping, int velocimetro, bool fixados = false)
         {
             float now = Time.time;
             bool driving = speedMeters >= 0f;
@@ -136,9 +136,9 @@ namespace CostaLivre
             bool contextual = mode == HarborHud.Mode.Contextual;
             SampleDamage(healthValue, armorValue, now);
             speed.Show(driving && velocimetro != 2, driving ? damping : 1f);
-            stamina.Show(!driving && (full || staminaRatio < .97f), damping);
-            health.Show(healthValue >= 0 && (full || now < damageVisibleUntil || contextual && danger), damping);
-            armor.Show(armorValue >= 0 && (full || now < armorVisibleUntil || contextual && danger), damping);
+            stamina.Show(!driving && (full || fixados || staminaRatio < .97f), damping);
+            health.Show(healthValue >= 0 && (full || fixados || now < damageVisibleUntil || contextual && danger), damping);
+            armor.Show(armorValue >= 0 && (full || fixados || now < armorVisibleUntil || contextual && danger), damping);
 
             if (driving)
                 displayedSpeed = FiltrarVelocidade(displayedSpeed, speedMeters, Time.unscaledDeltaTime, !displayedDriving);

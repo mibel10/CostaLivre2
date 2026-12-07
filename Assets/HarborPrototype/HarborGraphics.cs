@@ -76,6 +76,8 @@ namespace CostaLivre
         private float presetLodBias;
         private FrameTiming[] frameTimings;
         private float nextGpuCheck;
+        private float avisoDeMemoriaAte;
+        private bool pressaoDeMemoria;
         private readonly CostaAdaptiveBudget budget = new();
         private readonly float[] observedFrames = new float[128];
         private readonly float[] sortedFrames = new float[128];
@@ -90,7 +92,9 @@ namespace CostaLivre
             ? Mathf.Min(4, budget.CpuTier + (budget.GpuTier + 1) / 2) : 0;
         internal int PracticalTarget => Application.targetFrameRate is 30 or 60 or 90 or 120 ? Application.targetFrameRate : 60;
         internal float Frame95 { get; private set; }
-        internal float LowOne { get; private set; }
+        internal float Frame99Fps { get; private set; }
+        internal bool AdiarPreviaDoSave => pressaoDeMemoria || Time.unscaledTime < avisoDeMemoriaAte ||
+            (MeanFrame > 1000f / PracticalTarget * 1.20f && observed >= 12);
         internal float MeanFrame { get; private set; }
         internal int ManagedCollections { get; private set; }
         internal double AllocatedMiB { get; private set; }
@@ -181,7 +185,10 @@ namespace CostaLivre
                 AdaptiveResolution = true;
             }
             SetupPipeline();
+            Application.lowMemory += AoReceberAvisoDeMemoria;
         }
+
+        private void AoReceberAvisoDeMemoria() => avisoDeMemoriaAte = Time.unscaledTime + 10f;
 
         internal static (int Scale, int Distance, int Shadows) PresetDetails(int preset)
         {
@@ -340,7 +347,7 @@ namespace CostaLivre
             for(int i=0;i<observed;i++) total+=sortedFrames[i];
             MeanFrame=total/observed;
             Frame95=sortedFrames[Mathf.CeilToInt(observed*.95f)-1];
-            LowOne=1000f/Mathf.Max(.01f,sortedFrames[Mathf.CeilToInt(observed*.99f)-1]);
+            Frame99Fps=1000f/Mathf.Max(.01f,sortedFrames[Mathf.CeilToInt(observed*.99f)-1]);
             int collections=System.GC.CollectionCount(0);
             ManagedCollections=collections-lastCollection;
             lastCollection=collections;
@@ -357,10 +364,11 @@ namespace CostaLivre
                 double busy=System.Math.Max(timing.cpuMainThreadFrameTime-timing.cpuMainThreadPresentWaitTime,timing.cpuRenderThreadFrameTime);
                 if(busy>0){cpu+=busy;cpuSamples++;}
             }
-            bool pressure=SystemInfo.systemMemorySize>0 && AllocatedMiB>SystemInfo.systemMemorySize*.56;
+            pressaoDeMemoria = now < avisoDeMemoriaAte ||
+                SystemInfo.systemMemorySize > 0 && AllocatedMiB > SystemInfo.systemMemorySize * .56;
             CpuMs=cpu/System.Math.Max(1,cpuSamples);
             GpuMs=gpu/System.Math.Max(1,gpuSamples);
-            if (AdaptiveResolution && budget.Sample(now,PracticalTarget,MeanFrame,CpuMs,GpuMs,pressure)) ApplyDynamic();
+            if (AdaptiveResolution && budget.Sample(now,PracticalTarget,MeanFrame,CpuMs,GpuMs,pressaoDeMemoria)) ApplyDynamic();
         }
 
         private void ApplyDynamic()
@@ -547,6 +555,7 @@ namespace CostaLivre
 
         internal void Release()
         {
+            Application.lowMemory -= AoReceberAvisoDeMemoria;
             if (weatherVolume != null)
                 Object.Destroy(weatherVolume.gameObject);
             if (weatherProfile != null)

@@ -251,26 +251,19 @@ namespace CostaLivre
             stage++;
             if (stage == job.Steps.Length)
             {
-                int premio = 0;
                 if (!Completed(Active))
                 {
-                    if (!Ledger.SaveSolo(Account, job.Reward, completed: 1 << Active))
-                    {
-                        segundosParaRegistrar = Mathf.Clamp(Mathf.RoundToInt(Time.time - inicioDoContrato), 0, 86400);
-                        deadline = 0;
-                        if (!RegistrarConclusaoPendente())
-                            Message("Could not record completion yet. Keep the game open to retry.",
-                                "Conclusão ainda não registrada. Mantenha o jogo aberto para tentar de novo.");
-                        return;
-                    }
-                    premio = job.Reward;
-                    Message($"Job complete   + {Money(job.Reward)}", $"Missão concluída   + {Money(job.Reward)}");
+                    segundosParaRegistrar = Mathf.Clamp(Mathf.RoundToInt(Time.time - inicioDoContrato), 0, 86400);
+                    deadline = 0;
+                    if (!RegistrarConclusaoPendente())
+                        Message("Could not record completion yet. Keep the game open to retry.",
+                            "Conclusão ainda não registrada. Mantenha o jogo aberto para tentar de novo.");
+                    else
+                        proximaTentativaDePremio = 0f;
+                    return;
                 }
-                else
-                {
-                    Message("Job complete", "Missão concluída");
-                }
-                UltimoContrato = (job.Title, job.Steps.Length, Mathf.Max(0, Mathf.RoundToInt(Time.time - inicioDoContrato)), premio);
+                Message("Job complete", "Missão concluída");
+                UltimoContrato = (job.Title, job.Steps.Length, Mathf.Max(0, Mathf.RoundToInt(Time.time - inicioDoContrato)), 0);
                 CompletionSerial++;
                 Select(-1);
             }
@@ -325,26 +318,40 @@ namespace CostaLivre
         internal bool PremioPendente(int id) => id >= 0 && id < premiosRegistrados.Length &&
             (id == Active && RegistroDePremioPendente || premiosRegistrados[id] != 0 && !Completed(id));
 
+        private bool premioAcabouDeSerPago;
+
         internal bool AtualizarPremiosPendentes()
         {
+            bool avisarPagamento = premioAcabouDeSerPago;
+            premioAcabouDeSerPago = false;
             if ((!RegistroDePremioPendente && premiosPendentes.Count == 0) || Time.unscaledTime < proximaTentativaDePremio)
-                return false;
+                return avisarPagamento;
             proximaTentativaDePremio = Time.unscaledTime + 3f;
             if (RegistroDePremioPendente)
                 RegistrarConclusaoPendente();
             if (premiosPendentes.Count == 0 || !Ledger.Disponivel || Ledger.BankWritePending)
-                return false;
+                return avisarPagamento;
             var pendente = premiosPendentes.Peek();
             Job job = List[pendente.Id];
-            bool jaPago = Completed(pendente.Id);
+
+            void PublicarPremio(int valor)
+            {
+                premiosPendentes.Dequeue();
+                UltimoContrato = (job.Title, job.Steps.Length, pendente.Segundos, valor);
+                CompletionSerial++;
+                Message("Contract reward saved", "Recompensa do contrato salva");
+                premioAcabouDeSerPago |= valor > 0;
+            }
+
             // A conclusão e o pagamento são gravados juntos; o bit também impede pagar duas vezes.
-            if (!jaPago && !Ledger.SaveSolo(Account, job.Reward, completed: 1 << pendente.Id))
-                return false;
-            premiosPendentes.Dequeue();
-            UltimoContrato = (job.Title, job.Steps.Length, pendente.Segundos, jaPago ? 0 : job.Reward);
-            CompletionSerial++;
-            Message("Contract reward saved", "Recompensa do contrato salva");
-            return !jaPago;
+            if (Completed(pendente.Id))
+                PublicarPremio(0);
+            else
+                Ledger.IniciarMudancaSolo(Account, job.Reward, 1 << pendente.Id, 0, sucesso =>
+                {
+                    if (sucesso) PublicarPremio(job.Reward);
+                });
+            return avisarPagamento;
         }
 
         internal int NearbyProperty(Vector3 position)
@@ -357,7 +364,7 @@ namespace CostaLivre
             return -1;
         }
 
-        internal bool Buy(int index)
+        internal bool Buy(int index, System.Action comprado)
         {
             if (index < 0 || index >= Prices.Length || index >= doors.Length || Owned(index))
                 return false;
@@ -367,9 +374,22 @@ namespace CostaLivre
                 return false;
             }
 
-            if (!Ledger.SaveSolo(Account, -Prices[index], property: 1 << index)) return false;
-            SetDoorObstacle(doors[index], false);
-            Message($"Vila {index + 1:00} purchased", $"Vila {index + 1:00} comprada");
+            if (!Ledger.IniciarMudancaSolo(Account, -Prices[index], 0, 1 << index, sucesso =>
+                {
+                    if (!sucesso)
+                    {
+                        Message("Purchase could not be saved.", "Não foi possível salvar a compra.");
+                        return;
+                    }
+                    SetDoorObstacle(doors[index], false);
+                    Message($"Vila {index + 1:00} purchased", $"Vila {index + 1:00} comprada");
+                    comprado?.Invoke();
+                }))
+            {
+                Message("Save busy. Try again.", "Gravação ocupada. Tente novamente.");
+                return false;
+            }
+            Message("Saving purchase…", "Salvando compra…");
             return true;
         }
 

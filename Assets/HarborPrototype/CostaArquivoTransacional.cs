@@ -11,6 +11,7 @@ namespace CostaLivre
         private const int HashSize = 32;
         private const int Header = sizeof(long) + HashSize;
         private readonly string caminho;
+        private readonly Action<string, string> moverSlot;
         private long revisao;
         private int ativo = -1;
         private readonly object gate = new();
@@ -26,7 +27,14 @@ namespace CostaLivre
                 outro.Cabecalho != null && Cabecalho.AsSpan().SequenceEqual(outro.Cabecalho);
         }
 
-        internal CostaArquivoTransacional(string caminho) => this.caminho = caminho;
+        internal CostaArquivoTransacional(string caminho) : this(caminho, File.Move) { }
+
+        // Permite simular uma falha de E/S entre Delete e Move nos testes.
+        internal CostaArquivoTransacional(string caminho, Action<string, string> moverSlot)
+        {
+            this.caminho = caminho;
+            this.moverSlot = moverSlot ?? throw new ArgumentNullException(nameof(moverSlot));
+        }
 
         internal bool TemArquivos => File.Exists(caminho + ".0") || File.Exists(caminho + ".1");
 
@@ -142,7 +150,10 @@ namespace CostaLivre
                     catch (PlatformNotSupportedException) { stream.Flush(); }
                 }
                 File.Delete(destino);
-                File.Move(temporario, destino);
+                // Nossa exclusão foi bem-sucedida sob o lock: se o rename falhar, o
+                // estado esperado do slot inativo agora é ausente. O ativo não muda.
+                observados[slot] = Selo.Ausente;
+                moverSlot(temporario, destino);
                 observados[slot] = new Selo(Header + (long)dados.Length, cabecalho);
                 revisao = numero;
                 ativo = slot;

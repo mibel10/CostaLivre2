@@ -111,6 +111,7 @@ namespace CostaLivre
 
         internal void SaveGraphicsIfDue() => graphics.SaveIfDue();
         internal int AdaptiveWorldTier => graphics.WorldTier;
+        internal bool AdiarPreviaDoSave => graphics.AdiarPreviaDoSave;
         internal int MobileParticleTier => graphics.MobileParticleTier;
         internal void UpdateAdaptiveResolution(bool inGameplay) => graphics.UpdateAdaptiveResolution(inGameplay);
         internal void FlushGraphics() => graphics.Flush();
@@ -1157,7 +1158,7 @@ namespace CostaLivre
                 DesenharEspelhos(new Rect(options, y + 289, 240, 33));
                 return;
             }
-            Text(new Rect(options,y+291,271,26),$"{graphics.MeanFrame:0.0} ms · P95 {graphics.Frame95:0.0} · 1% {graphics.LowOne:0} FPS",label,Grey);
+            Text(new Rect(options,y+291,271,26),$"{graphics.MeanFrame:0.0} ms · P95 {graphics.Frame95:0.0} · P99 {graphics.Frame99Fps:0} FPS",label,Grey);
             Text(new Rect(options,y+312,275,21),$"{graphics.AdaptiveStatus} · {graphics.AllocatedMiB:0} MiB · GC {graphics.ManagedCollections}",label,Grey);
             string cpu = graphics.CpuMs > 0 ? $"{graphics.CpuMs:0.0} ms" : "—";
             string gpu = graphics.GpuMs > 0 ? $"{graphics.GpuMs:0.0} ms" : "—";

@@ -26,6 +26,27 @@ namespace CostaLivre
 
         internal CostaCheckpoint CopiarParaGravacao() => (CostaCheckpoint)MemberwiseClone();
 
+        // Na suspensão as tolerâncias são estreitas: eliminar só a duplicata do mesmo evento.
+        internal bool EquivalenteNoModoLivre(CostaCheckpoint anterior, bool mesmaInterrupcao = false)
+        {
+            if (anterior == null || node != Livre || anterior.node != Livre ||
+                vehicle != anterior.vehicle || health != anterior.health)
+                return false;
+            float distancia = mesmaInterrupcao ? .05f : 3f;
+            float angulo = mesmaInterrupcao ? .25f : 12f;
+            float folego = mesmaInterrupcao ? .005f : .12f;
+            float desgaste = mesmaInterrupcao ? .005f : .06f;
+            return (position - anterior.position).sqrMagnitude < distancia * distancia &&
+                Mathf.Abs(Mathf.DeltaAngle(yaw, anterior.yaw)) < angulo &&
+                Mathf.Abs(pitch - anterior.pitch) < angulo &&
+                Mathf.Abs(stamina - anterior.stamina) < folego &&
+                Math.Abs(daylight - anterior.daylight) < (mesmaInterrupcao ? 1d : 90d) &&
+                (vehicle < 0 ||
+                    (vehiclePosition - anterior.vehiclePosition).sqrMagnitude < distancia * distancia &&
+                    Mathf.Abs(Mathf.DeltaAngle(vehicleYaw, anterior.vehicleYaw)) < angulo &&
+                    (damage - anterior.damage).sqrMagnitude < desgaste * desgaste);
+        }
+
         internal bool Valid(string expected) => node == expected && !string.IsNullOrEmpty(node) &&
             Point(position) && (vehicle < 0 || Point(vehiclePosition)) && vehicle is >= -1 and < 16 &&
             health is > 0 and <= 125 && float.IsFinite(yaw) && yaw is >= -180 and <= 180 && float.IsFinite(pitch) && pitch is >= -90 and <= 90 &&
@@ -127,12 +148,8 @@ namespace CostaLivre
             proximoAutosave = Time.unscaledTime + 8f;
             if (!interrompendo && jobs.Ledger.BankWritePending)
                 return;
-            CostaCheckpoint anterior = jobs.Account.retomadaLivre;
-            if (!interrompendo && anterior != null && (player.transform.position - anterior.position).sqrMagnitude < 9f &&
-                (car == null ? anterior.vehicle < 0 : anterior.vehicle >= 0 && cars[anterior.vehicle] == car))
-                return;
             CostaCheckpoint snapshot = CaptureCheckpoint(CostaCheckpoint.Livre);
-            if (snapshot == null)
+            if (snapshot == null || !interrompendo && snapshot.EquivalenteNoModoLivre(jobs.Account.retomadaLivre))
                 return;
             snapshot.atObjective = false;
             if (jobs.Ledger.IniciarAutosave(jobs.Account, snapshot, enfileirarSeOcupado: interrompendo))

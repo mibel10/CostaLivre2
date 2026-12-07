@@ -280,6 +280,8 @@ namespace CostaLivre
             bool running,
             bool interactPressed,
             bool kickPressed,
+            string usarAtalho,
+            string chutarAtalho,
             bool shotFired,
             CostaJobs jobs,
             CostaEffects effects,
@@ -441,8 +443,8 @@ namespace CostaLivre
             bool consumedInteract = false;
             if (!active.Unlocked && (playerPos - active.DoorPos).sqrMagnitude <= 2.35f * 2.35f)
             {
-                Prompt = L("[E] Silent Lockpick  ·  [R] Kick Door (Loud)",
-                    "[E] Arrombar Silencioso (Gazua)  ·  [R] Chutar Porta (Barulhento)");
+                Prompt = L($"[{usarAtalho}] Pick lock  ·  [{chutarAtalho}] Kick door (loud)",
+                    $"[{usarAtalho}] Usar gazua  ·  [{chutarAtalho}] Chutar porta (barulho)");
                 if (interactPressed)
                 {
                     StartLockpick(activeHouse, null, 2);
@@ -469,8 +471,8 @@ namespace CostaLivre
                     {
                         bool lockedSafe = item.IsSafe && !item.Unlocked;
                         Prompt = lockedSafe
-                            ? L($"[E] Crack {item.NameEn} (${item.Value})", $"[E] Abrir {item.NamePt} (${item.Value})")
-                            : L($"[E] Steal {item.NameEn} (${item.Value})", $"[E] Pegar {item.NamePt} (${item.Value})");
+                            ? L($"[{usarAtalho}] Crack {item.NameEn} (${item.Value})", $"[{usarAtalho}] Abrir {item.NamePt} (${item.Value})")
+                            : L($"[{usarAtalho}] Take {item.NameEn} (${item.Value})", $"[{usarAtalho}] Pegar {item.NamePt} (${item.Value})");
                         if (interactPressed)
                         {
                             if (lockedSafe)
@@ -569,7 +571,7 @@ namespace CostaLivre
             return consumedInteract;
         }
 
-        internal void DrawHud(Camera cam)
+        internal void DrawHud(Camera cam, string usarAtalho)
         {
             if (activeHouse < 0 || cam == null)
                 return;
@@ -642,9 +644,8 @@ namespace CostaLivre
                 GUI.DrawTexture(new Rect(lx - 12, ly - 32, lw + 24, 72), Texture2D.whiteTexture);
                 GUI.color = Color.white;
                 GUI.Label(new Rect(lx, ly - 28, lw, 20),
-                    CostaTouch.Available
-                        ? L($"LOCKPICK · Pins: {lockpickPinsLeft} · Use", $"ARROMBAR · Pinos: {lockpickPinsLeft} · Usar")
-                        : L($"LOCKPICK · Pins left: {lockpickPinsLeft}  ([E] / Click)", $"ARROMBAR · Pinos: {lockpickPinsLeft}  ([E] / Clique)"), tagStyle);
+                    L($"LOCKPICK · {lockpickPinsLeft} pins · [{usarAtalho}]",
+                      $"GAZUA · {lockpickPinsLeft} pinos · [{usarAtalho}]"), tagStyle);
 
                 // Track
                 GUI.color = new Color(0.18f, 0.22f, 0.26f, 1f);

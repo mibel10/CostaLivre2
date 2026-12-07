@@ -68,6 +68,9 @@ namespace CostaLivre
         private bool staging;
         private Action<bool> publishBank;
         private (Account Conta, CostaCheckpoint Ponto) autosaveNaFila;
+        private Account contaDoUltimoAutosave;
+        private CostaCheckpoint ultimoAutosave;
+        private long ultimoAutosaveConcluidoEm;
         internal bool BankWritePending => bankWrite != null;
         internal bool Disponivel => available;
         internal bool GravandoProgresso { get; private set; }
@@ -216,6 +219,41 @@ namespace CostaLivre
                     return true;
                 (account.cash, account.properties, account.completedJobs, account.soloBag, account.history) = previous;
                 return false;
+            }
+        }
+
+        // Só a confirmação de I/O publica o saldo e a conclusão do contrato.
+        internal bool IniciarMudancaSolo(Account conta, int saldo, int concluido, int imovel, Action<bool> confirmar)
+        {
+            lock (gate)
+            {
+                if (bankWrite != null || !ContainsAccount(conta) || confirmar == null ||
+                    !(saldo > 0 && concluido != 0 && imovel == 0 || saldo < 0 && imovel != 0 && concluido == 0))
+                    return false;
+
+                var anterior = (conta.cash, conta.completedJobs, conta.properties, conta.history);
+                staging = true;
+                try
+                {
+                    if (!SaveSolo(conta, saldo, property: imovel, completed: concluido))
+                        return false;
+                    var resultado = (conta.cash, conta.completedJobs, conta.properties, conta.history);
+                    byte[] bytes = stagedBytes;
+                    bankWrite = Task.Run(() => arquivo.Gravar(bytes));
+                    publishBank = sucesso =>
+                    {
+                        if (sucesso)
+                            (conta.cash, conta.completedJobs, conta.properties, conta.history) = resultado;
+                        confirmar(sucesso);
+                    };
+                    return true;
+                }
+                finally
+                {
+                    staging = false;
+                    stagedBytes = null;
+                    (conta.cash, conta.completedJobs, conta.properties, conta.history) = anterior;
+                }
             }
         }
 
@@ -533,9 +571,18 @@ namespace CostaLivre
             {
                 if (!available || !ContainsAccount(conta) || snapshot?.Valid(CostaCheckpoint.Livre) != true)
                     return false;
+                if (enfileirarSeOcupado && bankWrite == null && ReferenceEquals(contaDoUltimoAutosave, conta) &&
+                    ReferenceEquals(conta.retomadaLivre, ultimoAutosave) &&
+                    System.Diagnostics.Stopwatch.GetTimestamp() - ultimoAutosaveConcluidoEm <=
+                        System.Diagnostics.Stopwatch.Frequency * 2L &&
+                    snapshot.EquivalenteNoModoLivre(ultimoAutosave, mesmaInterrupcao: true))
+                    return true;
                 if (bankWrite != null)
                 {
                     if (!enfileirarSeOcupado) return false;
+                    if (ReferenceEquals(autosaveNaFila.Conta, conta) &&
+                        snapshot.EquivalenteNoModoLivre(autosaveNaFila.Ponto, mesmaInterrupcao: true))
+                        return true;
                     autosaveNaFila = (conta, snapshot);
                     GravandoProgresso = true;
                     return true;
@@ -557,7 +604,17 @@ namespace CostaLivre
                 publishBank = success =>
                 {
                     if (success)
+                    {
                         conta.retomadaLivre = salvo;
+                        contaDoUltimoAutosave = conta;
+                        ultimoAutosave = salvo;
+                        ultimoAutosaveConcluidoEm = System.Diagnostics.Stopwatch.GetTimestamp();
+                        // Focus e Pause podem oferecer o mesmo ponto; só dispense a segunda
+                        // gravação se a primeira realmente persistiu. Em falha, a fila ainda tenta.
+                        if (ReferenceEquals(autosaveNaFila.Conta, conta) &&
+                            salvo.EquivalenteNoModoLivre(autosaveNaFila.Ponto, mesmaInterrupcao: true))
+                            autosaveNaFila = default;
+                    }
                     else
                         Debug.LogWarning("Não foi possível gravar a posição do modo livre.");
                     PublicarResultadoDoProgresso(success);

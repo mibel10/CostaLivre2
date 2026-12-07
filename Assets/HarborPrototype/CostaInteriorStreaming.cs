@@ -32,8 +32,7 @@ namespace CostaLivre
             {
                 if (stream != null && !stream.MoveNext())
                 {
-                    loading.Ready = true;
-                    LoadedFloors++;
+                    MarcarCarregado(loading);
                     stream = null;
                     loading = null;
                 }
@@ -54,20 +53,12 @@ namespace CostaLivre
                         DestruirDecoracao(quentes[i]);
                         quentes.RemoveAt(i);
                     }
-                foreach (Building building in buildings)
+                for (int i = 0; i < andaresCarregados.Count; i++)
                 {
-                    RoomSet stale = null;
-                    foreach (RoomSet room in building.Rooms)
-                    {
-                        if (room.Ready && now - room.LastNeeded > (low ? 5f : 12f))
-                        {
-                            stale = room;
-                            break;
-                        }
-                    }
-                    if (stale == null)
+                    RoomSet room = andaresCarregados[i];
+                    if (now - room.LastNeeded <= (low ? 5f : 12f))
                         continue;
-                    Evict(stale, now, limiteQuente);
+                    Evict(room, now, limiteQuente);
                     break;
                 }
             }
@@ -77,40 +68,37 @@ namespace CostaLivre
                 nextNpc = now + .28f;
             bool luzEconomica = rethink && (low || Application.isMobilePlatform);
             float noite = rethink ? HarborDaylight.CityNight(hour) : 0f;
-            for (int b = 0; b < buildings.Length; b++)
+            for (int i = 0; i < andaresCarregados.Count; i++)
             {
-                var building = buildings[b];
-                for (int level = 0; level < building.Rooms.Length; level++)
+                RoomSet room = andaresCarregados[i];
+                if (!rethink && (!running || room.Visitor == null))
+                    continue;
+                int b = room.Predio, level = room.Andar;
+                Building building = buildings[b];
+                float distance = (viewer - building.Plan.Service(level, 0)).sqrMagnitude;
+                bool active = running && distance < (low ? 14 * 14 : 22 * 22)
+                    && Mathf.Abs(viewer.y - building.Plan.Y(level)) < 2.2f;
+                if (rethink)
                 {
-                    RoomSet room = building.Rooms[level];
-                    // Between surveys, only existing visitors need new distance/animation data.
-                    if (!room.Ready || (!rethink && (!running || room.Visitor == null)))
-                        continue;
-                    float distance = (viewer - building.Plan.Service(level, 0)).sqrMagnitude;
-                    bool active = running && distance < (low ? 14 * 14 : 22 * 22)
-                        && Mathf.Abs(viewer.y - building.Plan.Y(level)) < 2.2f;
-                    if (rethink)
-                    {
-                        State state = b < States.Length ? States[b] : null;
-                        AtualizarLuzes(room, building.Plan, ((state?.lights ?? 3) >> (level * 2)) & 3,
-                            viewer, active, luzEconomica, hour, noite, level);
-                        if (room.Screen != null)
-                            room.Screen.enabled = ((state?.computers ?? 0) & (1 << level)) != 0;
-                        if (active && building.Plan.IsOpen(hour) && level == RoutineFloor(building.Plan, hour))
-                            UpdateVisitor(room, building.Plan, level, hour);
-                        else
-                            ReturnVisitor(room);
-                    }
-                    if (active && room.Visitor != null)
-                    {
-                        // Exhibition guides intentionally have no active NavMesh agent.
-                        Visitor visitor = room.Visitor;
-                        if (visitor.Agent.isActiveAndEnabled && visitor.Agent.isOnNavMesh &&
-                            visitor.Agent.velocity.sqrMagnitude > .01f)
-                            visitor.Body.AnimateDistance(HarborCharacter.Motion.Walk, distance, .75f);
-                        else
-                            visitor.Body.AnimateDistance(HarborCharacter.Motion.Idle, distance);
-                    }
+                    State state = b < States.Length ? States[b] : null;
+                    AtualizarLuzes(room, building.Plan, ((state?.lights ?? 3) >> (level * 2)) & 3,
+                        viewer, active, luzEconomica, hour, noite, level);
+                    if (room.Screen != null)
+                        room.Screen.enabled = ((state?.computers ?? 0) & (1 << level)) != 0;
+                    if (active && building.Plan.IsOpen(hour) && level == RoutineFloor(building.Plan, hour))
+                        UpdateVisitor(room, building.Plan, level, hour);
+                    else
+                        ReturnVisitor(room);
+                }
+                if (active && room.Visitor != null)
+                {
+                    // Exhibition guides intentionally have no active NavMesh agent.
+                    Visitor visitor = room.Visitor;
+                    if (visitor.Agent.isActiveAndEnabled && visitor.Agent.isOnNavMesh &&
+                        visitor.Agent.velocity.sqrMagnitude > .01f)
+                        visitor.Body.AnimateDistance(HarborCharacter.Motion.Walk, distance, .75f);
+                    else
+                        visitor.Body.AnimateDistance(HarborCharacter.Motion.Idle, distance);
                 }
             }
             UpdateAmbience(viewer, running ? audioVolume : 0, rethink);
@@ -215,8 +203,7 @@ namespace CostaLivre
             if (selected.Visuals != null && quentes.Remove(selected))
             {
                 selected.Visuals.gameObject.SetActive(true);
-                selected.Ready = true;
-                LoadedFloors++;
+                MarcarCarregado(selected);
                 nextNpc = 0f; // Reapply current switches, lights and visitors this frame.
                 return;
             }
@@ -470,11 +457,20 @@ namespace CostaLivre
             room.Visitor = null;
         }
 
+        private void MarcarCarregado(RoomSet room)
+        {
+            if (room.Ready) return;
+            room.Ready = true;
+            andaresCarregados.Add(room);
+            LoadedFloors = andaresCarregados.Count;
+        }
+
         private void Evict(RoomSet room, float now, int capacity)
         {
             ReturnVisitor(room);
             room.Ready = false;
-            LoadedFloors--;
+            andaresCarregados.Remove(room);
+            LoadedFloors = andaresCarregados.Count;
             if (room.Visuals == null) return;
             if (quentes.Count >= capacity)
             {

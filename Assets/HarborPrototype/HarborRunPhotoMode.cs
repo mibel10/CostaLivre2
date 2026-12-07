@@ -27,7 +27,7 @@ namespace CostaLivre
         private bool UpdatePhotoMode()
         {
             Keyboard keys = Keyboard.current;
-            Gamepad pad = Gamepad.current;
+            Gamepad pad = CostaUi.MenuPad;
             bool toggle = keys?.f6Key.wasPressedThisFrame == true;
             bool padEnter = pad != null && pad.leftStickButton.isPressed && pad.rightStickButton.isPressed &&
                 (pad.leftStickButton.wasPressedThisFrame || pad.rightStickButton.wasPressedThisFrame);
@@ -360,8 +360,12 @@ namespace CostaLivre
                 return;
             if (!photoOrbit)
                 DrawPhotoTargetReticle(followCamera.pixelRect);
-            bool pad = Gamepad.current != null && (gamepad || Keyboard.current == null);
-            string instructions = pad
+            bool xbox = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+            bool pad = CostaUi.MenuPad != null && (gamepad || Keyboard.current == null);
+            string instructions = xbox
+                ? L("Sticks: move / look   LT / RT: height   RS: orbit   D-pad: speed / FOV\nY: depth of field   LB / RB: aperture   X: save photo   View: exit\nA: pick subject   LS: framing grid   Menu: help\nHold LB + RB and use D-pad ← / → to tilt; ↑ to level",
+                    "Analógicos: mover / olhar   LT / RT: altura   RS: órbita   Direcional: velocidade / FOV\nY: desfoque   LB / RB: abertura   X: salvar foto   Exibir (View): sair\nA: escolher alvo   LS: grade   Menu: ajuda\nSegure LB + RB e use ← / → para inclinar; ↑ para nivelar")
+                : pad
                 ? L("Sticks: fly / look   Triggers: height   R3: orbit   D-pad: speed / FOV\nY / △: depth of field   LB / RB: aperture   X / □: save photo   Select: exit\nA / ×: pick target   L3: framing grid   Start: help\nHold LB + RB and press D-pad ← / → to tilt; ↑ to level",
                     "Analógicos: voo / mira   Gatilhos: altura   R3: órbita   D-pad: velocidade / FOV\nY / △: profundidade de campo   LB / RB: abertura   X / □: salvar foto   Select: sair\nA / ×: escolher alvo   L3: grade de composição   Start: ajuda\nSegure LB + RB e use D-pad ← / → para inclinar; ↑ para nivelar")
                 : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   P: save photo   F6 / Esc: exit\nR: pick target   G: framing grid   H: help\nHold Z / C to tilt; Z + C to level",

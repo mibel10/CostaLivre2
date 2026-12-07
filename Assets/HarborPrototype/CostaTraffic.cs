@@ -412,7 +412,8 @@ namespace CostaLivre
             float steer = Mathf.Clamp(lane * .48f, -.55f, .55f);
             Vector3 heading = (direction + right * steer).normalized;
             float probe = Mathf.Max(2.6f, car.speed * .73f);
-            bool clearCorridor = !Blocked(vehicle, car.position, heading, probe);
+            float primeiroBloqueio = DistanciaDoBloqueio(vehicle, car.position, heading, probe, out bool sondagemCompleta);
+            bool clearCorridor = sondagemCompleta && float.IsPositiveInfinity(primeiroBloqueio);
             if (!clearCorridor)
             {
                 bool bypass = !red && distance > 10 && Mathf.Abs(lane) < .95f;
@@ -421,6 +422,8 @@ namespace CostaLivre
                 {
                     heading = detour;
                     clearCorridor = true;
+                    sondagemCompleta = true;
+                    primeiroBloqueio = float.PositiveInfinity;
                     targetSpeed = Mathf.Min(targetSpeed, 2.6f);
                 }
                 else
@@ -436,8 +439,9 @@ namespace CostaLivre
             // Same origin, extent and bearing: a clear long cast covers a shorter move.
             // A blocked long cast must still try the short move so braking behaviour is unchanged.
             float moveProbe = advance + .23f;
-            if (advance > 0 && ((clearCorridor && moveProbe <= probe) ||
-                !Blocked(vehicle, car.position, heading, moveProbe)))
+            bool percursoLivre = advance > 0 && (sondagemCompleta && moveProbe <= probe
+                ? primeiroBloqueio > moveProbe : !Blocked(vehicle, car.position, heading, moveProbe));
+            if (percursoLivre)
                 car.position += heading * advance;
             else if (advance > 0)
                 car.speed = 0;
@@ -456,6 +460,14 @@ namespace CostaLivre
 
         private bool Blocked(CostaVehicle vehicle, Vector3 from, Vector3 bearing, float distance)
         {
+            float obstaculo = DistanciaDoBloqueio(vehicle, from, bearing, distance, out bool completa);
+            return !completa || !float.IsPositiveInfinity(obstaculo);
+        }
+
+        private float DistanciaDoBloqueio(CostaVehicle vehicle, Vector3 from, Vector3 bearing, float distance,
+            out bool completa)
+        {
+            float maisProximo = float.PositiveInfinity;
             int count = Physics.BoxCastNonAlloc(from + Vector3.up * .69f + bearing * 1.3f,
                 new Vector3(.72f,.52f,.64f), bearing, obstacles, Quaternion.LookRotation(bearing), distance,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
@@ -463,11 +475,11 @@ namespace CostaLivre
             {
                 Collider obstacle = obstacles[i].collider;
                 if (obstacle != null && !vehicle.OwnsCollider(obstacle))
-                    return true;
+                    maisProximo = Mathf.Min(maisProximo, obstacles[i].distance);
             }
-            // A full NonAlloc buffer does not prove the path is clear: other
-            // colliders may have been omitted. Brake rather than moving blind.
-            return count >= obstacles.Length;
+            // Um buffer saturado pode esconder um bloqueio mais próximo. Refaça a sondagem curta nesse caso.
+            completa = count < obstacles.Length;
+            return maisProximo;
         }
 
         internal void Present(Car[] remote, CityEvent worldEvent, float hour)

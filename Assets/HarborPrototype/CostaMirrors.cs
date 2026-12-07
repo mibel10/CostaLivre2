@@ -65,7 +65,7 @@ namespace CostaLivre
             surfaces.Add(new Surface { Renderer = renderer, Vehicle = vehicle });
         }
 
-        internal void Tick(int preset, int quality, bool active, CostaVehicle car)
+        internal void Tick(int preset, int quality, bool active, CostaVehicle car, bool sobPressao = false)
         {
             bool mobile = Application.isMobilePlatform;
             int requested = mobile && quality == 0 ? 0 : MirrorResolution(preset, quality);
@@ -95,6 +95,9 @@ namespace CostaLivre
             if (surfaces.Count == 0 || now < nextCapture)
                 return;
 
+            // Também limita a busca quando nenhuma superfície está visível.
+            float intervalo = mobile ? .26f : preset >= 3 ? .085f : preset == 2 ? .14f : .20f;
+            nextCapture = now + intervalo * (sobPressao ? 1.45f : 1f);
             GeometryUtility.CalculateFrustumPlanes(viewer, frustum);
             Vector3 cameraPosition = viewer.transform.position;
             Surface nearest = null;
@@ -128,7 +131,6 @@ namespace CostaLivre
             if (nearest == null)
                 return;
 
-            nextCapture = now + (mobile ? .26f : preset >= 3 ? .085f : preset == 2 ? .14f : .20f);
             int index = nearest.Slot;
             if (index < 0)
             {

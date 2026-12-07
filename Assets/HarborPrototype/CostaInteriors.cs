@@ -27,6 +27,7 @@ namespace CostaLivre
         private float nextNpc;
         private float nextEviction;
         private readonly List<RoomSet> quentes = new(3);
+        private readonly List<RoomSet> andaresCarregados = new(8);
         private AudioSource ambience;
         private ResourceRequest[] ambienceRequests;
         private ResourceRequest visitorWardrobe;
@@ -42,6 +43,7 @@ namespace CostaLivre
             internal Visitor Visitor;
             internal Transform NucleoBanco;
             internal bool Ready;
+            internal int Predio, Andar;
             internal float LastNeeded, GuardadoAte;
         }
 
@@ -84,7 +86,7 @@ namespace CostaLivre
                     ? CostaInteriorPlan.All[i] : CostaInteriorPlan.Bancos[i - sincronizados];
                 buildings[i] = new Building { Plan = plan, Rooms = new RoomSet[plan.Levels] };
                 for (int j = 0; j < plan.Levels; j++)
-                    buildings[i].Rooms[j] = new RoomSet();
+                    buildings[i].Rooms[j] = new RoomSet { Predio = i, Andar = j };
                 if (i < sincronizados)
                     States[i] = new State { lights = (1 << (plan.Levels * 2)) - 1, height = plan.Y(0) };
             }

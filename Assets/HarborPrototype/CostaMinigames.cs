@@ -102,7 +102,7 @@ namespace CostaLivre
             cursor = 0.1f;
             targetCenter = 0.52f;
             targetWidth = 0.18f;
-            statusText = L("Press Space / A at the green zone to shoot!", "Aperte Espaço / A na faixa verde para arremessar!");
+            statusText = L("Shoot when the marker hits the green zone.", "Arremesse quando o marcador entrar na faixa verde.");
         }
 
         internal void StartFishing(Action<int, string> rewardCallback)
@@ -129,7 +129,7 @@ namespace CostaLivre
             cursor = 0f;
             targetCenter = 0.5f;
             targetWidth = 0.24f;
-            statusText = L("Press Space / A in rhythm to lift!", "Aperte Espaço / A no ritmo para levantar!");
+            statusText = L("Lift when the marker hits the green zone.", "Levante o peso quando o marcador entrar na faixa verde.");
         }
 
         internal void StartDrift(Action<int, string> rewardCallback)
@@ -252,16 +252,17 @@ namespace CostaLivre
             float dt = Time.unscaledDeltaTime;
             sessionTimer -= dt;
             ReadTouch(out bool touchAction, out bool touchHeld, out bool touchExit);
-            if (touchExit || Keyboard.current?.escapeKey.wasPressedThisFrame == true || Gamepad.current?.buttonEast.wasPressedThisFrame == true)
+            var pad = CostaUi.MenuPad;
+            if (touchExit || Keyboard.current?.escapeKey.wasPressedThisFrame == true || pad?.buttonEast.wasPressedThisFrame == true)
             {
                 Active = Mode.None;
                 return;
             }
 
             bool actionPressed = touchAction || Keyboard.current?.spaceKey.wasPressedThisFrame == true
-                || Gamepad.current?.buttonSouth.wasPressedThisFrame == true;
+                || pad?.buttonSouth.wasPressedThisFrame == true;
             bool actionHeld = touchHeld || Keyboard.current?.spaceKey.isPressed == true
-                || Gamepad.current?.buttonSouth.isPressed == true;
+                || pad?.buttonSouth.isPressed == true;
 
             if (Active is Mode.Basketball or Mode.Arcade or Mode.Gym)
             {
@@ -297,7 +298,7 @@ namespace CostaLivre
                     {
                         fishPhase = 1;
                         fishTension = 0.5f;
-                        statusText = L("BITE! Hold Space / A to reel in!", "FISGOU! Segure Espaço / A para puxar!");
+                        statusText = L("BITE! Keep holding the action to reel in.", "FISGOU! Mantenha a ação pressionada para puxar.");
                     }
                 }
                 else
@@ -438,9 +439,15 @@ namespace CostaLivre
                 Label(new Rect(exit.x + 12, exit.y + 4, exit.width - 24, exit.height - 8), L("Exit", "Sair"), bodyStyle, Paper);
             }
             else
+            {
+                bool controle = CostaUi.DicasDeControle;
+                string acao = controle ? "A" : L("Space", "Espaço");
+                string sair = controle ? "B" : "Esc";
+                string verbo = Active == Mode.Fishing ? L("Hold to reel", "Segure para puxar") : L("Action", "Ação");
                 Label(new Rect(box.x + 20, box.y + box.height * .74f, box.width - 40, 24),
-                    L($"Best: {bestScore}  ·  SPACE / A: Action  ·  ESC / B: Exit",
-                      $"Recorde: {bestScore}  ·  ESPAÇO / A: Ação  ·  ESC / B: Sair"), bodyStyle, Paper);
+                    L($"Best: {bestScore}  ·  {acao}: {verbo}  ·  {sair}: Exit",
+                      $"Recorde: {bestScore}  ·  {acao}: {verbo}  ·  {sair}: Sair"), bodyStyle, Paper);
+            }
         }
 
         private static void Label(Rect r, string text, GUIStyle style, Color color)

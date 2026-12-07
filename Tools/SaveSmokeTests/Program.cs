@@ -39,6 +39,34 @@ try {
         Check(Latest()[0] == 10, "busy write leaves the current data intact");
     }
     Check(writerB.Gravar(new byte[] { 12 }) && Latest()[0] == 12, "writer can retry after unlock");
-    Console.WriteLine("Transactional assertions passed: corruption fallback, stale snapshots, and writer lock");
+    bool falharMovimento = true;
+    var falhaEntreDeleteEMove = new CostaArquivoTransacional(path, (origem, destino) =>
+    {
+        Check(!File.Exists(destino), "inactive slot was already deleted");
+        if (falharMovimento) throw new IOException("rename interrompido no teste");
+        File.Move(origem, destino);
+    });
+    Check(falhaEntreDeleteEMove.Ler(x => x)[0] == 12, "read before transient rename failure");
+    Check(!falhaEntreDeleteEMove.Gravar(new byte[] { 13 }), "rename failure is reported");
+    Check(Latest()[0] == 12, "rename failure leaves active slot intact");
+    falharMovimento = false;
+    Check(falhaEntreDeleteEMove.Gravar(new byte[] { 14 }) && Latest()[0] == 14,
+        "same writer retries successfully without reload after failed rename");
+    Console.WriteLine("Transactional assertions passed: corruption fallback, stale snapshots, writer lock, and rename retry");
 }
 finally { root.Delete(true); }
+
+var budget = new CostaAdaptiveBudget();
+bool MemorySample(double t, bool memory) => budget.Sample(t, 60, 16.6, 5, 6, memory);
+Check(!MemorySample(0, true) && !MemorySample(.55, true), "memory transient does not downgrade");
+Check(!MemorySample(1.1, false), "one sample without pressure breaks the sequence");
+Check(!MemorySample(1.65, true) && !MemorySample(2.2, true) && MemorySample(2.75, true),
+    "persistent memory pressure lowers cost even with 60 FPS");
+Check(budget.CpuTier == 1 && budget.GpuTier == 0, "memory pressure targets world budget before GPU");
+Check(!MemorySample(3.3, true) && !MemorySample(3.85, true) && !MemorySample(4.4, true),
+    "cooldown prevents rapid tier changes");
+for (int i = 0; i < 80; ++i) MemorySample(4.95 + i * .55, true);
+Check(budget.CpuTier == 4 && budget.GpuTier == 0, "memory reduction is bounded");
+for (int i = 0; i < 120; ++i) MemorySample(49 + i * .55, false);
+Check(budget.CpuTier == 0, "budget recovers after verified memory and timing headroom");
+Console.WriteLine("Adaptive memory assertions passed: debounce, stable-FPS reduction, cooldown, bound and recovery");

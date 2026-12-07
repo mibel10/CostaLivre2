@@ -1234,13 +1234,15 @@ namespace CostaLivre
                 ultimoComandoDigitalDeAtalho = Time.unscaledTime;
                 CostaUi.RegistrarEntrada(CostaUi.Origem.Toque);
             }
-            else if (Keyboard.current?.anyKey.wasPressedThisFrame == true || mouse?.leftButton.wasPressedThisFrame == true ||
-                mouse?.rightButton.wasPressedThisFrame == true || mouse?.scroll.ReadValue().sqrMagnitude > 0f)
+            else if (CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox &&
+                (Keyboard.current?.anyKey.wasPressedThisFrame == true || mouse?.leftButton.wasPressedThisFrame == true ||
+                 mouse?.rightButton.wasPressedThisFrame == true || mouse?.scroll.ReadValue().sqrMagnitude > 0f))
             {
                 ultimoComandoDigitalDeAtalho = Time.unscaledTime;
                 CostaUi.RegistrarEntrada(CostaUi.Origem.TecladoMouse);
             }
-            else if (mouse?.delta.ReadValue().sqrMagnitude >= 81f && Time.unscaledTime - ultimaSelecaoDeControle >= .36f)
+            else if (CostaHudLayout.Atual == CostaHudLayout.Plataforma.Padrao &&
+                mouse?.delta.ReadValue().sqrMagnitude >= 81f && Time.unscaledTime - ultimaSelecaoDeControle >= .36f)
             {
                 // Recentrar o cursor produz um salto isolado; só troca dicas com gesto contínuo.
                 float agora = Time.unscaledTime;
@@ -2737,6 +2739,8 @@ namespace CostaLivre
                     runningPose,
                     interaction,
                     kickPressed,
+                    NomeDoAtalho(3, "Use", "Usar"),
+                    NomeDoAtalho(4, "Reload", "Recarregar"),
                     shotFiredThisFrame && arsenal.HasFirearm,
                     jobs,
                     effects,
@@ -3160,12 +3164,15 @@ namespace CostaLivre
                     if (jobs.Credits >= preco && !ConfirmarCompraImportante(CompraImportante.Imovel, property, 0, false, preco))
                         ShowWorldNotice(L($"Vila {property + 1:00} · interact again to confirm ${preco:N0}.",
                             $"Vila {property + 1:00} · interaja de novo para confirmar ${preco:N0}."));
-                    else if (jobs.Buy(property))
-                    {
-                        GestureAt(HarborCharacter.Gesture.OpenDoor, city.HouseDoors[property].transform.position
-                            + new Vector3(0.95f, -0.19f, -0.13f));
-                        effects.Play(Cue.Purchase);
-                    }
+                    else
+                        jobs.Buy(property, () =>
+                        {
+                            if (this == null || !worldReady || session.Online) return;
+                            Vector3 porta = city.HouseDoors[property].transform.position;
+                            if (!inMenu && (player.transform.position - porta).sqrMagnitude < 25f)
+                                GestureAt(HarborCharacter.Gesture.OpenDoor, porta + new Vector3(0.95f, -0.19f, -0.13f));
+                            effects.Play(Cue.Purchase);
+                        });
                 }
             }
         }
@@ -3462,7 +3469,8 @@ namespace CostaLivre
             urbanAudio.Update(listenerArea, ambience, cityNight, worldWeather.Rain, atmosphere.AbrigoDaChuva, heat, car,
                 ambience > .05f && heat > 0 ? NearbyPoliceVehicle(listenerArea) : null, score.CombatBlend, AudioDePrimeiroPlano, palcoOcupado);
             harbor.Damage.Animate();
-            harbor.Mirrors.Tick(menu.GraphicsPreset, menu.MirrorQuality, !quiet && cinematics?.Active != true, car);
+            harbor.Mirrors.Tick(menu.GraphicsPreset, menu.MirrorQuality, !quiet && cinematics?.Active != true, car,
+                sobPressao: menu.AdiarPreviaDoSave);
             if (!quiet && !closeShot && football == null && minigames?.BlocksWorld != true && Application.isFocused)
             {
                 ApresentarRecuo(followCamera, arsenal, ref rotacaoAntesDoDisparo);
@@ -4784,6 +4792,43 @@ namespace CostaLivre
             return offset.x * offset.x + offset.z * offset.z <= radius * radius;
         }
 
+        private int quadroDosEventosDoMapa = -1;
+
+        private void AtualizarEventosDoMapa()
+        {
+            if (quadroDosEventosDoMapa == Time.frameCount || cityMap == null)
+                return;
+            quadroDosEventosDoMapa = Time.frameCount;
+            if (cityMap != null)
+            {
+                cityMap.Alarms = session?.Alarms;
+                Vector3? agenda = session == null ? null : ObjetivoDaSala(player != null ? player.transform.position : Vector3.zero, mapa: true);
+                if (session?.RooftopRace is { } prova && RooftopCheckpoint(prova) is Vector3 portao)
+                {
+                    cityMap.EventPoint = portao;
+                    cityMap.EventTitle = CostaParkourCourses.All[prova.city].Name;
+                }
+                else if (agenda.HasValue)
+                {
+                    cityMap.EventPoint = agenda;
+                    cityMap.EventTitle = ObjetivoEntregaOrla().HasValue ? CostaEntregaOrla.Nome :
+                        session.GolpeAtual?.participante == true ? CostaSession.NomeGolpe(session.GolpeAtual.id) :
+                        L("Waterfront festival", "Festa da orla");
+                }
+                else if (session != null && session.TryMapOpportunity(out Vector3 point, out string title))
+                {
+                    cityMap.EventPoint = point;
+                    cityMap.EventTitle = title;
+                }
+                else
+                {
+                    cityMap.EventPoint = session?.Online == true ? session.CargoEvent?.point : livingWorld?.ActiveEventPoint;
+                    cityMap.EventTitle = session?.Online == true && session.CargoEvent != null
+                        ? L("Valuable cargo", "Carga valiosa") : livingWorld?.ActiveEventTitle;
+                }
+            }
+        }
+
         private void OnGUI()
         {
             if (FalhaDaCampanhaAtiva)
@@ -4830,34 +4875,7 @@ namespace CostaLivre
                 return;
             }
 
-            if (cityMap != null)
-            {
-                cityMap.Alarms = session?.Alarms;
-                Vector3? agenda = session == null ? null : ObjetivoDaSala(player != null ? player.transform.position : Vector3.zero, mapa: true);
-                if (session?.RooftopRace is { } prova && RooftopCheckpoint(prova) is Vector3 portao)
-                {
-                    cityMap.EventPoint = portao;
-                    cityMap.EventTitle = CostaParkourCourses.All[prova.city].Name;
-                }
-                else if (agenda.HasValue)
-                {
-                    cityMap.EventPoint = agenda;
-                    cityMap.EventTitle = ObjetivoEntregaOrla().HasValue ? CostaEntregaOrla.Nome :
-                        session.GolpeAtual?.participante == true ? CostaSession.NomeGolpe(session.GolpeAtual.id) :
-                        L("Waterfront festival", "Festa da orla");
-                }
-                else if (session != null && session.TryMapOpportunity(out Vector3 point, out string title))
-                {
-                    cityMap.EventPoint = point;
-                    cityMap.EventTitle = title;
-                }
-                else
-                {
-                    cityMap.EventPoint = session?.Online == true ? session.CargoEvent?.point : livingWorld?.ActiveEventPoint;
-                    cityMap.EventTitle = session?.Online == true && session.CargoEvent != null
-                        ? L("Valuable cargo", "Carga valiosa") : livingWorld?.ActiveEventTitle;
-                }
-            }
+            AtualizarEventosDoMapa();
             if (cinematics?.Active == true)
             {
                 cinematics.Draw();
@@ -5257,7 +5275,7 @@ namespace CostaLivre
                 soloLootSite >= 0 ? hostages.GetLootSpeedMultiplier(soloLootSite) : 1f);
             DrawIntimidationHud();
             if (!session.Online)
-                stealthHeist?.DrawHud(followCamera);
+                stealthHeist?.DrawHud(followCamera, NomeDoAtalho(3, "Use", "Usar"));
             if (session.Online)
                 remotes.DrawNames(followCamera);
 
@@ -5270,8 +5288,10 @@ namespace CostaLivre
                         ? L($"Safehouse reached in {escapeSeconds:0.0} seconds.", $"Você chegou ao esconderijo em {escapeSeconds:0.0} s.")
                         : L("The police intercepted you.", "A polícia interceptou você."),
                     CostaUi.DicasDeToque ? L("Tap Retry or Menu", "Toque em Repetir ou Menu")
-                        : gamepad ? L($"START   Retry     {padBindings.Name(12)}   Menu", $"START   Reiniciar     {padBindings.Name(12)}   Menu")
-                        : L("F5   Retry     ESC   Menu", "F5   Reiniciar     ESC   Menu"),
+                        : CostaUi.DicasDeControle
+                            ? L($"{NomeDoBotaoDeReinicio()}   Retry     {padBindings.Name(12)}   Pause",
+                                $"{NomeDoBotaoDeReinicio()}   Reiniciar     {padBindings.Name(12)}   Pausar")
+                            : L($"F5   Retry     {bindings.NameByKey("Menu")}   Pause", $"F5   Reiniciar     {bindings.NameByKey("Menu")}   Pausar"),
                     delivered ? HarborBlockout.Mint : HarborBlockout.Amber);
                 return;
             }
@@ -5496,6 +5516,12 @@ namespace CostaLivre
             Vector3 second = CostaCity.Vendors[1];
             return (first - point).sqrMagnitude < (second - point).sqrMagnitude ? first : second;
         }
+
+        private static string NomeDoBotaoDeReinicio() =>
+            CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? "Menu" : "Start";
+
+        private string NomeDoAtalho(int slot, string toqueEn, string toquePt) =>
+            CostaUi.DicasDeToque ? L(toqueEn, toquePt) : CostaUi.DicasDeControle ? padBindings.Name(slot) : bindings.Name(slot);
 
         private string InteractionPrompt(Vector3 target)
         {

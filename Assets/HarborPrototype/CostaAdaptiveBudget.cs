@@ -5,7 +5,7 @@ namespace CostaLivre
     internal sealed class CostaAdaptiveBudget
     {
         internal enum Pressure { None, Gpu, Cpu, Memory, Mixed, Unknown }
-        private int slow, fast, paced;
+        private int slow, fast, paced, memorySamples;
         private double lastSampleAt = double.NegativeInfinity;
         private double cooldown, nextPacedProbe;
         private double frame, cpu, gpu;
@@ -22,7 +22,7 @@ namespace CostaLivre
             if (now - lastSampleAt > 2)
             {
                 // A menu/pause or suspend is not a run of either fast or slow frames.
-                slow = fast = paced = 0;
+                slow = fast = paced = memorySamples = 0;
                 frame = cpu = gpu = 0;
             }
             lastSampleAt = now;
@@ -34,12 +34,14 @@ namespace CostaLivre
             if (double.IsFinite(gpuMs) && gpuMs > 0) { gpu = Smooth(gpu,gpuMs); gpuAt = now; }
             double budget = target > 0 ? 1000d / target : 1000d;
             double work=Math.Max(cpu,gpu);
-            Bottleneck=memory ? Pressure.Memory : gpu>budget*.8 && gpu>cpu*1.12 ? Pressure.Gpu
+            Pressure carga = gpu>budget*.8 && gpu>cpu*1.12 ? Pressure.Gpu
                 : cpu>budget*.8 && cpu>gpu*1.10 ? Pressure.Cpu
                 : cpu > budget*.85 && gpu > budget*.85 ? Pressure.Mixed
                 : frame>budget*1.13 ? Pressure.Unknown : Pressure.None;
-            bool constrained=frame>budget*1.10 && Bottleneck!=Pressure.None;
+            Bottleneck = memory ? Pressure.Memory : carga;
+            bool constrained=frame>budget*1.10 && carga!=Pressure.None;
             slow = constrained ? Math.Min(slow + 1, 6) : 0;
+            memorySamples = memory ? Math.Min(memorySamples + 1, 6) : 0;
             // A 60 FPS-vSynced game cannot measure frames faster than the display.
             // Require measured CPU/GPU headroom (or a conservative frametime proxy)
             // across distinct samples to raise resolution without ping-pong.
@@ -50,18 +52,27 @@ namespace CostaLivre
             bool pacedSample = !memory && work == 0 && frame <= budget * 1.025;
             paced = pacedSample ? Math.Min(paced + 1, 48) : 0;
             if(now<cooldown) return false;
-            if(slow>=3)
+            // Reduz o orçamento do mundo antes de a pressão de memória virar travamento.
+            if (memorySamples >= 3 && CpuTier < 4)
+            {
+                CpuTier++;
+                slow = fast = paced = memorySamples = 0;
+                cooldown = now + 3.25;
+                nextPacedProbe = Math.Max(nextPacedProbe, now + 15);
+                return true;
+            }
+            if(slow>=3 && (!memory || CpuTier >= 4))
             {
                 slow = fast = paced = 0;
                 cooldown = now + 3.25;
                 nextPacedProbe = Math.Max(nextPacedProbe, now + 15);
-                if (Bottleneck == Pressure.Mixed && CpuTier < 4 && (CpuTier <= GpuTier || GpuTier >= 8))
+                if (carga == Pressure.Mixed && CpuTier < 4 && (CpuTier <= GpuTier || GpuTier >= 8))
                 {
                     CpuTier++;
                     return true;
                 }
-                if((Bottleneck is Pressure.Gpu or Pressure.Mixed or Pressure.Unknown) && GpuTier<8) { GpuTier++; return true; }
-                if((Bottleneck is Pressure.Cpu or Pressure.Memory or Pressure.Unknown) && CpuTier<4) { CpuTier++; return true; }
+                if((carga is Pressure.Gpu or Pressure.Mixed or Pressure.Unknown) && GpuTier<8) { GpuTier++; return true; }
+                if((carga is Pressure.Cpu or Pressure.Unknown) && CpuTier<4) { CpuTier++; return true; }
             }
             bool pacedProbe = paced >= 32 && now >= nextPacedProbe;
             if ((fast >= 18 || pacedProbe) && (GpuTier > 0 || CpuTier > 0))
@@ -79,7 +90,7 @@ namespace CostaLivre
         internal bool Reset()
         {
             bool changed=GpuTier!=0||CpuTier!=0;
-            GpuTier=CpuTier=slow=fast=paced=0;
+            GpuTier=CpuTier=slow=fast=paced=memorySamples=0;
             cooldown=nextPacedProbe=frame=cpu=gpu=0;
             cpuAt = gpuAt = lastSampleAt = double.NegativeInfinity;
             Bottleneck=Pressure.None;

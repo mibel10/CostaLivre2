@@ -8,8 +8,9 @@ namespace CostaLivre
     {
         internal enum Origem { TecladoMouse, Controle, Toque }
         private static Origem? entrada;
-        internal static Origem Entrada => entrada ?? (Xbox ? Origem.Controle :
-            CostaTouch.Available && Application.isMobilePlatform ? Origem.Toque : Origem.TecladoMouse);
+        // No Xbox, eventos do ponteiro virtual não devem trocar instruções de controle pelas de PC.
+        internal static Origem Entrada => Xbox ? Origem.Controle : entrada ??
+            (CostaTouch.Available && Application.isMobilePlatform ? Origem.Toque : Origem.TecladoMouse);
         internal static bool DicasDeToque => Entrada == Origem.Toque;
         internal static bool DicasDeControle => Entrada == Origem.Controle;
         internal static void RegistrarEntrada(Origem origem) => entrada = origem;

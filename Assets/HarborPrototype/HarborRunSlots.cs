@@ -151,7 +151,7 @@ namespace CostaLivre
                 previaEmGravacao = null;
             }
             if (!IsSinglePlayer || inMenu || !enteredRun || pausedForFocus || overlay != FieldOverlay.None ||
-                Time.unscaledTime < proximaPreviaDoSlot || Application.isBatchMode ||
+                Time.unscaledTime < proximaPreviaDoSlot || menu.AdiarPreviaDoSave || Application.isBatchMode ||
                 cinematics?.Active == true || CampaignShowcaseActive || deathScreen.Active ||
                 wantedLevel > 0 || !Application.isFocused || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 return;
@@ -180,6 +180,15 @@ namespace CostaLivre
                 (checkpoint.position - player.transform.position).sqrMagnitude > 100f)
                 yield break;
 
+            // A miniatura é opcional. Não bloqueia a GPU por leitura síncrona em aparelhos sem readback.
+            bool perfilRestrito = CostaHudLayout.Atual != CostaHudLayout.Plataforma.Padrao;
+            if (menu.AdiarPreviaDoSave || perfilRestrito &&
+                (leituraAssincronaIndisponivel || !SystemInfo.supportsAsyncGPUReadback))
+            {
+                proximaPreviaDoSlot = Time.unscaledTime + 20f;
+                yield break;
+            }
+
             RenderTexture anterior = RenderTexture.active;
             RenderTexture tela = null, pequena = null;
             Texture2D imagem = null;
@@ -206,7 +215,7 @@ namespace CostaLivre
                         leituraAssincronaIndisponivel = true;
                     }
                 }
-                if (pequena != null)
+                if (pequena != null && !perfilRestrito)
                 {
                     RenderTexture.active = pequena;
                     imagem = new Texture2D(largura, altura, TextureFormat.RGB24, false);

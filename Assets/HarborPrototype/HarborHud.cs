@@ -11,6 +11,7 @@ namespace CostaLivre
         private float mapVisibility = 1, kitVisibility;
         private float equipmentUntil;
         private bool navegacaoAdaptada = true;
+        private float ultimoOlharMinimapa;
         private float atalhosAte;
         private (int slot, int loaded) lastEquipment;
 
@@ -174,7 +175,10 @@ namespace CostaLivre
             if (mapVisibility > 0)
             {
                 GUI.color = Fade(color, mapVisibility);
-                map.DrawMini(layout.MiniMapa(mapVisibility), player, heading, destination, wantedLevel, safe.Scale);
+                if (view != null)
+                    ultimoOlharMinimapa = CostaMarcadorJogador.Angulo(view.transform.forward, ultimoOlharMinimapa);
+                map.DrawMini(layout.MiniMapa(mapVisibility), player, heading,
+                    view != null ? ultimoOlharMinimapa : heading, destination, wantedLevel, safe.Scale);
                 GUI.color = color;
             }
 

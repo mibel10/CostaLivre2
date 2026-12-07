@@ -371,6 +371,8 @@ namespace CostaLivre
             CreateMenuPreview();
             ShowMenu();
             bootReady = true;
+            if (onlinePanel.LerConviteDoLauncher())
+                menu.ShowOnline();
         }
 
         private bool ValidateSceneBindings()
@@ -2018,6 +2020,12 @@ namespace CostaLivre
                 CostaUi.Update(false);
             if (blockingWorldLoad || worldLoadFailed)
                 return;
+            if (inMenu && menu.OnlinePage && !pausedForFocus)
+            {
+                onlinePanel.TentarConviteDoLauncher();
+                if (blockingWorldLoad)
+                    return;
+            }
             if (AtualizarControlesLocais())
                 return;
             UpdateSocialAndFeel();
@@ -5032,12 +5040,17 @@ namespace CostaLivre
 
         private void ReloadScene() => SceneManager.LoadSceneAsync(gameObject.scene.buildIndex);
 
+        private float ultimoRumoDoMapa;
+
         private float MapHeading
         {
             get
             {
-                Vector3 forward = (EstouNaLancha ? modeloDaLancha : car != null ? car.Root : playerModel).forward;
-                return CostaMarcadorJogador.Angulo(forward);
+                Transform entidade = EstouNaLancha ? modeloDaLancha : car != null ? car.Root : playerModel;
+                // A cambalhota de impacto é visual, não uma mudança do rumo.
+                if (entidade != null && (entidade != playerModel || knockbackTimer <= 0f))
+                    ultimoRumoDoMapa = CostaMarcadorJogador.Angulo(entidade.forward, ultimoRumoDoMapa);
+                return ultimoRumoDoMapa;
             }
         }
 

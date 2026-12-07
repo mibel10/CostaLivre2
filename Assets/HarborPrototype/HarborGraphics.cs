@@ -36,11 +36,35 @@ namespace CostaLivre
         };
 
 #if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX) && !UNITY_EDITOR
+        private static readonly string[] ArgumentosLauncher = System.Environment.GetCommandLineArgs();
         internal static bool PerfilLeveDoLauncher { get; } =
-            System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--cl2-low-profile") >= 0;
+            System.Array.IndexOf(ArgumentosLauncher, "--cl2-low-profile") >= 0;
+        private static readonly int PerfilDaSessao = LerPerfilDoLauncher(ArgumentosLauncher);
 #else
         internal static bool PerfilLeveDoLauncher => false;
+        private const int PerfilDaSessao = -1;
 #endif
+
+        internal static int LerPerfilDoLauncher(string[] args)
+        {
+            // Ignore unknown values. A launch with conflicting flags leaves the
+            // game settings alone rather than choosing by argument order.
+            int preset = -1;
+            foreach (string arg in args)
+            {
+                int n = arg switch
+                {
+                    "--cl2-quality=low" => 1,
+                    "--cl2-quality=balanced" => 2,
+                    "--cl2-quality=quality" => MaxPreset,
+                    _ => -1,
+                };
+                if (n < 0) continue;
+                if (preset >= 0 && preset != n) return -1;
+                preset = n;
+            }
+            return preset;
+        }
 
         private readonly Camera camera;
         private readonly UniversalAdditionalCameraData cameraData;
@@ -175,17 +199,49 @@ namespace CostaLivre
             ScaleLocked = PlayerPrefs.GetInt("CostaLockScale",0)!=0;
             lockedRenderPercent = Mathf.Clamp(PlayerPrefs.GetInt("CostaLockedRenderPercent", ResolutionPercent), MinActualPercent, 100);
             WorldLocked = PlayerPrefs.GetInt("CostaLockWorld",0)!=0;
-            if (PerfilLeveDoLauncher)
-            {
-                Preset = ShadowQuality = MotionBlurPercent = 0;
-                TextureQuality = Textures[0];
-                ResolutionPercent = lockedRenderPercent = Scales[0];
-                Distance = Distances[0];
-                StpEnabled = Extreme = ScaleLocked = WorldLocked = false;
-                AdaptiveResolution = true;
-            }
+            if (PerfilLeveDoLauncher || PerfilDaSessao >= 0)
+                PrepararPerfilTemporario(PerfilLeveDoLauncher ? 0 : PerfilDaSessao, captura: false);
             SetupPipeline();
             Application.lowMemory += AoReceberAvisoDeMemoria;
+        }
+
+        private void PrepararPerfilTemporario(int preset, bool captura)
+        {
+            preset = Mathf.Clamp(preset, 0, Mathf.Min(MaxPreset, Mathf.Max(0, QualitySettings.names.Length - 1)));
+            Preset = ShadowQuality = preset;
+            TextureQuality = Textures[preset];
+            ResolutionPercent = lockedRenderPercent = Scales[preset];
+            Distance = Distances[preset];
+            MotionBlurPercent = 0;
+            StpEnabled = Extreme = ScaleLocked = WorldLocked = false;
+            AdaptiveResolution = !captura && preset < MaxPreset;
+        }
+
+        // Used only while taking a comparison in single-player Photo Mode.
+        // Snapshot the full graphics state; never queue a preference write.
+        internal System.Action PerfilDeCaptura(int preset)
+        {
+            var anterior = (Preset, ShadowQuality, TextureQuality, ResolutionPercent, Distance,
+                MotionBlurPercent, StpEnabled, AdaptiveResolution, Extreme, ScaleLocked, WorldLocked, lockedRenderPercent);
+            void Restaurar()
+            {
+                (Preset, ShadowQuality, TextureQuality, ResolutionPercent, Distance,
+                    MotionBlurPercent, StpEnabled, AdaptiveResolution, Extreme, ScaleLocked, WorldLocked, lockedRenderPercent) = anterior;
+                budget.Reset();
+                ApplySettings();
+            }
+            try
+            {
+                PrepararPerfilTemporario(preset, captura: true);
+                budget.Reset();
+                ApplySettings();
+                return Restaurar;
+            }
+            catch
+            {
+                Restaurar();
+                throw;
+            }
         }
 
         private void AoReceberAvisoDeMemoria() => avisoDeMemoriaAte = Time.unscaledTime + 10f;
@@ -697,7 +753,7 @@ namespace CostaLivre
 
         private void QueueSave()
         {
-            if (PerfilLeveDoLauncher)
+            if (PerfilLeveDoLauncher || PerfilDaSessao >= 0)
                 return;
             PlayerPrefs.SetInt(MotionBlurKey, MotionBlurPercent);
             PlayerPrefs.SetInt("CostaExtremePotato",Extreme ? 1 : 0);

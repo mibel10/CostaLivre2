@@ -121,6 +121,9 @@ namespace CostaLivre
             graphics.UpdateFocus(closeShot, subject, aperture);
         internal void UpdateMotionBlur(bool inGameplay) => graphics.UpdateMotionBlur(inGameplay);
         internal int GraphicsPreset => graphics.VisualTier;
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX)
+        internal Action PerfilDaCaptura(int preset) => graphics.PerfilDeCaptura(preset);
+#endif
         private bool editarHudFixo;
         internal HarborHud.Mode HudMode { get; private set; } =
             (HarborHud.Mode)Mathf.Clamp(PlayerPrefs.GetInt("CostaHudMode",

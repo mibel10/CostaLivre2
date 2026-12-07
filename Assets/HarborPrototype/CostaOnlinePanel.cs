@@ -64,6 +64,10 @@ namespace CostaLivre
         private string inputError = "";
         private string invite = "";
         private float copiedUntil;
+        private float linkCopiedUntil;
+        private string versaoDoLauncher = "";
+        private long validadeConviteDoLauncher;
+        private bool entrarPeloLauncher;
         private int listPage;
         private const int RoomsPerPage = 4;
         private static readonly int[] Powers = { 1, 3, 9, 27, 81 };
@@ -103,6 +107,61 @@ namespace CostaLivre
         }
 
         internal void AttachSession(CostaSession readySession) => session = readySession;
+
+        private static bool CodigoDeLauncherValido(string valor) =>
+            valor != null && valor.StartsWith(CostaMpsRooms.InvitePrefix, StringComparison.Ordinal)
+            && valor.Length >= 9 && valor.Length <= 37
+            && CaracteresDeConvite(valor, 5, codigo: true);
+
+        private static bool CaracteresDeConvite(string valor, int inicio, bool codigo)
+        {
+            for (int i = inicio; i < valor.Length; i++)
+            {
+                char c = valor[i];
+                if (c is >= 'A' and <= 'Z' or >= '0' and <= '9') continue;
+                if (!codigo && (c is >= 'a' and <= 'z' || i > 0 && c is '-' or '_' or '.')) continue;
+                return false;
+            }
+            return true;
+        }
+
+        internal bool LerConviteDoLauncher()
+        {
+            var args = Environment.GetCommandLineArgs();
+            int versao = Array.IndexOf(args, "--cl2-release-tag");
+            if (versao >= 0 && versao + 1 < args.Length)
+            {
+                string candidata = args[versao + 1];
+                if (candidata.Length is >= 1 and <= 64 && CaracteresDeConvite(candidata, 0, codigo: false))
+                    versaoDoLauncher = candidata;
+            }
+            int acao = Array.IndexOf(args, "--cl2-join-room");
+            if (acao < 0 || acao + 2 >= args.Length || versaoDoLauncher.Length == 0 || !CodigoDeLauncherValido(args[acao + 1])
+                || !long.TryParse(args[acao + 2], System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out long validade))
+                return false;
+            long agora = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (validade <= agora || validade - agora > 3600) return false;
+            validadeConviteDoLauncher = validade;
+            invite = args[acao + 1];
+            internet = true;
+            tab = LobbyTab.Manual;
+            entrarPeloLauncher = true;
+            return true;
+        }
+
+        internal void TentarConviteDoLauncher()
+        {
+            if (!entrarPeloLauncher || !hasChosenName || session?.Connecting == true || session?.Online == true)
+                return;
+            entrarPeloLauncher = false;
+            if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= validadeConviteDoLauncher)
+            {
+                inputError = L("This invite expired.", "Este convite expirou.");
+                return;
+            }
+            StartManualJoin();
+        }
         internal void AttachVivox(CostaVivoxVoice voice) => vivox = voice;
         internal void Release()
         {
@@ -406,9 +465,17 @@ namespace CostaLivre
             }
             if (session.RoomCode.Length > 0)
             {
-                Label(new Rect(x + 8, row + 70, 224, 25), L("ROOM ", "SALA ") + session.RoomCode, labels, Gold);
-                if (Button(new Rect(x + 242, row + 69, 156, 28),
-                    Time.unscaledTime < copiedUntil ? L("Copied", "Copiado") : L("Copy invite", "Copiar convite"), true))
+                bool podeCopiarLink = versaoDoLauncher.Length > 0 && CodigoDeLauncherValido(session.RoomInvite);
+                Label(new Rect(x + 8, row + 70, podeCopiarLink ? 140 : 224, 25), L("ROOM ", "SALA ") + session.RoomCode, labels, Gold);
+                if (podeCopiarLink && Button(new Rect(x + 152, row + 69, 98, 28),
+                    Time.unscaledTime < linkCopiedUntil ? L("Copied", "Copiado") : L("Copy link", "Copiar link"), true))
+                {
+                    long expira = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 30 * 60;
+                    GUIUtility.systemCopyBuffer = $"costalivre2://join/{session.RoomInvite}?tag={versaoDoLauncher}&until={expira.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+                    linkCopiedUntil = Time.unscaledTime + 2f;
+                }
+                if (Button(new Rect(x + (podeCopiarLink ? 256 : 242), row + 69, podeCopiarLink ? 142 : 156, 28),
+                    Time.unscaledTime < copiedUntil ? L("Copied", "Copiado") : L("Copy code", "Copiar código"), true))
                 {
                     GUIUtility.systemCopyBuffer = session.RoomInvite;
                     copiedUntil = Time.unscaledTime + 2f;

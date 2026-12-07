@@ -352,7 +352,7 @@ namespace CostaLivre
             inks[index] = ink;
         }
 
-        internal void DrawMini(Rect rect, Vector3 player, float heading, Vector3? objective, int wantedLevel, float escalaHud)
+        internal void DrawMini(Rect rect, Vector3 player, float heading, float olhar, Vector3? objective, int wantedLevel, float escalaHud)
         {
             if (Event.current.type != EventType.Repaint)
                 return;
@@ -467,6 +467,9 @@ namespace CostaLivre
                     miniDistanceText, markerText, color);
             }
             Label(new Rect(north.x - 6, north.y - 8, 14, 16), "N", markerText, Text);
+            // Não gira o mapa ao orbitar a câmera. Seta sólida = rumo do personagem
+            // ou veículo; o ⌃ aberto mostra para onde a câmera olha.
+            IndicadorDaCamera(center, olhar, heading, escalaHud);
             PlayerArrow(center, heading, escalaHud);
             GUI.EndGroup();
 
@@ -1195,6 +1198,21 @@ namespace CostaLivre
             GUI.DrawTexture(new Rect(position.x - size * .5f, position.y - size * .5f, size, size),
                 objectiveTexture, ScaleMode.StretchToFill, true);
             GUI.color = previous;
+        }
+
+        private static void IndicadorDaCamera(Vector2 centro, float olhar, float rumo, float escala)
+        {
+            var sinal = CostaMarcadorJogador.DirecaoDaCamera(olhar, rumo, CostaMarcadorJogador.Tamanho(escala));
+            if (sinal.Opacidade <= 0f)
+                return;
+            Vector2 ponta = centro + sinal.Ponta, esquerda = centro + sinal.Esquerda, direita = centro + sinal.Direita;
+            Color fundo = new(.03f, .08f, .10f, sinal.Opacidade);
+            Color tinta = new(.57f, .86f, 1f, sinal.Opacidade);
+            float traco = Mathf.Max(1.15f, 1f / Mathf.Max(.5f, escala));
+            RoadLine(esquerda, ponta, traco + 1.5f, fundo);
+            RoadLine(ponta, direita, traco + 1.5f, fundo);
+            RoadLine(esquerda, ponta, traco, tinta);
+            RoadLine(ponta, direita, traco, tinta);
         }
 
         private void PlayerArrow(Vector2 position, float angle, float escalaHud)

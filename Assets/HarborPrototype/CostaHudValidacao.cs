@@ -55,6 +55,19 @@ namespace CostaLivre
                 Mathf.Abs(CostaMarcadorJogador.Angulo(Vector3.right) - 90f) < .01f &&
                 Mathf.Abs(CostaMarcadorJogador.Angulo(Vector3.back) - 180f) < .01f &&
                 Mathf.Abs(CostaMarcadorJogador.Angulo(Vector3.left) + 90f) < .01f, "seta para os pontos cardeais");
+            verificar(CostaMarcadorJogador.Angulo(new Vector3(.002f, 1f, .002f), 73f) == 73f &&
+                CostaMarcadorJogador.Angulo(new Vector3(float.NaN, 0f, 1f), 73f) == 73f,
+                "rumo permanece durante um impacto vertical ou na ausência de direção válida");
+
+            var olharDireita = CostaMarcadorJogador.DirecaoDaCamera(90f, 0f, 19f);
+            var olharEsquerda = CostaMarcadorJogador.DirecaoDaCamera(-90f, 0f, 19f);
+            var olharNorte = CostaMarcadorJogador.DirecaoDaCamera(0f, 90f, 19f);
+            verificar(olharDireita.Ponta.x > 13f && Mathf.Abs(olharDireita.Ponta.y) < .001f &&
+                olharEsquerda.Ponta.x < -13f && olharNorte.Ponta.y < -13f && olharNorte.Opacidade > .8f &&
+                CostaMarcadorJogador.DirecaoDaCamera(359f, 1f, 19f).Opacidade == 0f &&
+                CostaMarcadorJogador.Quadro(0f) != CostaMarcadorJogador.Quadro(90f),
+                "olhar independente da seta de rumo, com norte fixo e passagem contínua por 360 graus");
+
             int lado = CostaMarcadorJogador.Textura;
             verificar(CostaMarcadorJogador.Pixel(lado / 2, lado - 6).a > 0 &&
                 CostaMarcadorJogador.Pixel(lado / 2, 5).a == 0 &&

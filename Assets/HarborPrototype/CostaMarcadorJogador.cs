@@ -26,7 +26,27 @@ namespace CostaLivre
                 (Textura - 1) * pixel, (Textura - 1) * pixel);
         }
 
-        internal static float Angulo(Vector3 frente) => Mathf.Atan2(frente.x, frente.z) * Mathf.Rad2Deg;
+        internal static float Angulo(Vector3 frente, float ultimo = 0f)
+        {
+            float plano = frente.x * frente.x + frente.z * frente.z;
+            // Ignora um eixo quase vertical (mergulho, impacto ou animação de queda).
+            return plano > .0025f && !float.IsInfinity(plano)
+                ? Mathf.Atan2(frente.x, frente.z) * Mathf.Rad2Deg : ultimo;
+        }
+
+        internal static (Vector2 Ponta, Vector2 Esquerda, Vector2 Direita, float Opacidade)
+            DirecaoDaCamera(float camera, float jogador, float tamanhoSeta)
+        {
+            // Na projeção norte para cima, o eixo Z positivo sobe na GUI.
+            float theta = camera * Mathf.Deg2Rad;
+            var frente = new Vector2(Mathf.Sin(theta), -Mathf.Cos(theta));
+            var lado = new Vector2(-frente.y, frente.x);
+            float raio = Mathf.Clamp(tamanhoSeta * .78f, 13f, 18f);
+            float opacidade = Mathf.SmoothStep(0f, .82f, Mathf.InverseLerp(8f, 27f,
+                Mathf.Abs(Mathf.DeltaAngle(jogador, camera))));
+            Vector2 baseDoSinal = frente * (raio - 4.5f);
+            return (frente * raio, baseDoSinal - lado * 4.2f, baseDoSinal + lado * 4.2f, opacidade);
+        }
 
         internal static Color32 Pixel(int x, int y, float seno = 0f, float cosseno = 1f)
         {

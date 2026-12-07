@@ -12,6 +12,9 @@ namespace CostaLivre
     {
         private bool photoActive, photoOrbit, photoHelp, photoDepthOfField, photoGrid;
         private bool photoCapturePending, photoFramePending;
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX)
+        private bool capturandoComparacao;
+#endif
         private string photoCaptureMessage;
         private float photoCaptureNoticeUntil;
         private Pose photoRestorePose;
@@ -38,6 +41,19 @@ namespace CostaLivre
                 EndPhotoMode();
                 return true;
             }
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX)
+            if (capturandoComparacao)
+                return true;
+            if (photoActive && !photoCapturePending && keys?.f8Key.wasPressedThisFrame == true)
+            {
+                if (Screen.width > 1280 || Screen.height > 720)
+                    AvisarCaptura(L("For comparison, choose a resolution up to 1280 × 720.",
+                        "Para comparar, use uma resolução de até 1280 × 720."));
+                else
+                    StartCoroutine(CapturarComparacao());
+                return true;
+            }
+#endif
             if (!photoActive)
             {
                 if ((!toggle && !padEnter) || !Application.isFocused || !IsSinglePlayer || !worldReady || worldLoading || inMenu ||
@@ -213,6 +229,82 @@ namespace CostaLivre
             Cursor.visible = photoRestoreCursorVisible;
         }
 
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX)
+        private IEnumerator CapturarComparacao()
+        {
+            capturandoComparacao = photoCapturePending = photoFramePending = true;
+            string destino = Path.Combine(Application.persistentDataPath, "Fotos",
+                "Comparacao-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..8]);
+            string temporaria = destino + ".tmp";
+            Action restaurar = null;
+            bool salvou = false;
+            bool dof = photoDepthOfField;
+            photoDepthOfField = false;
+            try
+            {
+                if (!ExecutarCaptura(() => Directory.CreateDirectory(temporaria)))
+                    yield break;
+                var perfis = new[] { (1, "leve"), (2, "equilibrado"), (HarborGraphics.MaxPreset, "qualidade") };
+                foreach (var (preset, nome) in perfis)
+                {
+                    if (!photoActive || !IsSinglePlayer || !Application.isFocused)
+                        yield break;
+                    if (!ExecutarCaptura(() => restaurar = menu.PerfilDaCaptura(preset)))
+                        yield break;
+                    // Let the change be presented before reading the framebuffer.
+                    yield return null;
+                    yield return new WaitForEndOfFrame();
+                    if (!photoActive || !IsSinglePlayer || !Application.isFocused ||
+                        Screen.width > 1280 || Screen.height > 720)
+                        yield break;
+                    if (!ExecutarCaptura(() => GravarComparacao(temporaria, nome)))
+                        yield break;
+                    restaurar();
+                    restaurar = null;
+                }
+                salvou = ExecutarCaptura(() => Directory.Move(temporaria, destino));
+            }
+            finally
+            {
+                try { restaurar?.Invoke(); }
+                finally
+                {
+                    photoDepthOfField = dof;
+                    capturandoComparacao = photoCapturePending = photoFramePending = false;
+                    if (!salvou)
+                        ExecutarCaptura(() => { if (Directory.Exists(temporaria)) Directory.Delete(temporaria, true); });
+                    if (photoActive)
+                        AvisarCaptura(salvou ? L("Comparison saved in Fotos.", "Comparação salva em Fotos.")
+                            : L("Comparison canceled or failed.", "Comparação cancelada ou não concluída."));
+                }
+            }
+        }
+
+        private static bool ExecutarCaptura(Action etapa)
+        {
+            try { etapa(); return true; }
+            catch (Exception erro)
+            {
+                Debug.LogWarning("Não foi possível exportar comparação gráfica: " + erro.GetType().Name);
+                return false;
+            }
+        }
+
+        private static void GravarComparacao(string pasta, string nome)
+        {
+            Texture2D imagem = ScreenCapture.CaptureScreenshotAsTexture(1);
+            if (imagem == null) throw new IOException("Captura indisponível");
+            try
+            {
+                byte[] dados = imagem.EncodeToPNG();
+                if (dados == null || dados.Length == 0 || dados.Length > 2 * 1024 * 1024)
+                    throw new IOException("PNG de comparação maior que 2 MiB ou vazio");
+                File.WriteAllBytes(Path.Combine(pasta, nome + ".png"), dados);
+            }
+            finally { Destroy(imagem); }
+        }
+#endif
+
         private IEnumerator CapturePhotoFrame()
         {
             yield return new WaitForEndOfFrame();
@@ -370,7 +462,11 @@ namespace CostaLivre
                     "Analógicos: voo / mira   Gatilhos: altura   R3: órbita   D-pad: velocidade / FOV\nY / △: profundidade de campo   LB / RB: abertura   X / □: salvar foto   Select: sair\nA / ×: escolher alvo   L3: grade de composição   Start: ajuda\nSegure LB + RB e use D-pad ← / → para inclinar; ↑ para nivelar")
                 : L("WASD / mouse: fly / look   Q / E: height   O: orbit   Wheel: speed\n[ / ]: FOV   F: depth of field   , / .: aperture   P: save photo   F6 / Esc: exit\nR: pick target   G: framing grid   H: help\nHold Z / C to tilt; Z + C to level",
                     "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   P: salvar foto   F6 / Esc: sair\nR: escolher alvo   G: grade de composição   H: ajuda\nSegure Z / C para inclinar; Z + C para nivelar");
-            GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 102),
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX)
+            if (!pad)
+                instructions += L("\nF8: export same-scene profile comparison", "\nF8: exportar comparação gráfica da mesma cena");
+#endif
+            GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 122),
                 L("Photo mode", "Modo foto") + "\n" + instructions);
         }
 

@@ -82,7 +82,9 @@ namespace CostaLivre
         {
             float damping = FadeDamping;
             bool adaptativo = CostaHudContexto.Adaptativo(mode);
-            bool mapa = CostaHudContexto.Mostrar(adaptativo, mode != Mode.Minimal, mode == Mode.Contextual && (navegacaoAdaptada || danger), HudFixo.Mapa);
+            bool navegando = speed >= 0f || navegacaoAdaptada;
+            bool mapa = CostaHudContexto.Mostrar(adaptativo || mode == Mode.Contextual,
+                mode == Mode.Full, mode == Mode.Contextual && (navegando || danger), HudFixo.Mapa);
             mapVisibility = Approach(mapVisibility, mapa, damping);
             bool fixarMedidores = adaptativo && CostaHudContexto.Fixado(HudFixo.Medidores);
             meters.Update(speed, stamina, health, armor, mode, danger, touch, mapVisibility, damping, velocimetro, fixarMedidores);
@@ -290,7 +292,7 @@ namespace CostaLivre
                 bool cashAnim = Time.unscaledTime < cashAnimUntil && cashAnimAmount != 0;
                 if (CostaHudContexto.Mostrar(adaptativo, true, cashAnim, HudFixo.Dinheiro))
                 {
-                    float cashY = layout.Android ? 138f : touch ? 39f + 119f * mapVisibility + meters.StackHeight + 8f : height - 54 - meters.StackHeight;
+                    float cashY = layout.Android ? layout.MiniMapa(1f).yMax + 6f : touch ? 39f + 119f * mapVisibility + meters.StackHeight + 8f : height - 54 - meters.StackHeight;
                     float cashX = layout.Android ? CostaHudLayout.MargemAndroid : 18f;
                     Rect cashRect = new(cashX, cashY, layout.Android ? layout.MiniMapa(1f).width : 152, 24);
                     Box(cashRect, Panel);

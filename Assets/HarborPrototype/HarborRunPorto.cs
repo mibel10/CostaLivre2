@@ -12,6 +12,9 @@ namespace CostaLivre
         private GameObject cancelaPorto;
         private int rotaServicoPorto;
         private float proximoServicoPorto;
+        private bool ModoDoAliadoPorto => segundaFrentePorto && session?.Online != true;
+        private float RitmoDoAliadoPorto => ModoDoAliadoPorto ? .92f : 1f;
+        private float ApoioDoAliadoPorto(bool braking) => ModoDoAliadoPorto ? (braking ? 1.14f : 1.09f) : 1f;
         private static readonly Vector3 PostoPorto = new(21f, 0f, 12f);
 
         private void PrepararCampanhaPorto()
@@ -78,7 +81,8 @@ namespace CostaLivre
             MoverFrentePorto(target, assumirAliado ? 90f : rafaYaw);
             AplicarAtorPorto(assumirAliado, node);
             ShowWorldNotice(assumirAliado
-                ? L("Ally in control · Free the loading bay", "Aliado em controle · Libere o pátio de carga")
+                ? L("Ally in control · Shorter stride, quicker stops · Free the loading bay",
+                    "Aliado em controle · Passadas curtas, freadas firmes · Libere o pátio de carga")
                 : L("Rafa in control · Gate opened", "Rafa em controle · Portão aberto"));
             return true;
         }

@@ -542,6 +542,19 @@ namespace CostaLivre
             Palm(new Vector3(41.3f, 0f, 272.6f), litoral: true);
             Palm(new Vector3(41.1f, 0f, 291.6f), litoral: true);
 
+            // Silhuetas do mirante ficam do lado do mar, longe da rota de pedestres.
+            Color verde = new(.18f,.44f,.43f);
+            art.Box("Mirante da Orla · deck", new(54.2f,.105f,278.2f), new(10.7f,.21f,5.3f), LinenSign, true);
+            for (int k = 0; k < 4; k++)
+            {
+                float z = 275.75f + k * 1.63f;
+                art.BatchDecoration(new Vector3(59.37f,.69f,z), new(.107f,1.13f,.109f), verde);
+            }
+            art.BatchDecoration(new Vector3(59.37f,1.19f,278.2f), new(.14f,.085f,5.12f), madeira);
+            art.BatchDecoration(new Vector3(56.3f,.48f,276.48f), new(1.86f,.107f,.46f), madeira);
+            art.BatchDecoration(new Vector3(56.3f,.48f,279.95f), new(1.86f,.107f,.46f), madeira);
+            PlacaDeCalado("MIRANTE DA MARÉ", new Vector3(53.32f,2.28f,280.71f), 3.4f, 0f);
+
             art.Box("Tablado do antigo cais de Calado", new(59f, .13f, 289f), new(17.8f, .35f, 4.2f),
                 Color.Lerp(Color.white, madeira, .36f), surface: "CaisMadeira", tiling: new(8f,2f));
             for (int i = 0; i < 3; i++)

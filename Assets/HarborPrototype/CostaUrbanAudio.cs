@@ -110,7 +110,7 @@ namespace CostaLivre
             if (veiculo.IsBike)
                 return clips[3];
             int perfil = veiculo.VisualStyle is CostaVehicle.Style.Super or CostaVehicle.Style.Track
-                or CostaVehicle.Style.Voluta or CostaVehicle.Style.Vertice ? 9 : 8;
+                or CostaVehicle.Style.Voluta or CostaVehicle.Style.Vertice or CostaVehicle.Style.Arraia ? 9 : 8;
             return clips[perfil] != null && clips[perfil].loadState == AudioDataLoadState.Loaded
                 ? clips[perfil] : clips[2];
         }
@@ -420,8 +420,14 @@ namespace CostaLivre
                 return;
 
             float speed = Mathf.Clamp01(car.Speed / Mathf.Max(1f, car.TopSpeed * .74f));
-            Vector3 point = car.Root.TransformPoint(new Vector3(0, .61f, car.IsBike ? 0 : .87f));
-            float baseDoMotor = car.IsBike ? .76f : .71f;
+            bool rear = car.VisualStyle is CostaVehicle.Style.Kombi or CostaVehicle.Style.Arraia
+                or CostaVehicle.Style.Voluta or CostaVehicle.Style.Vertice or CostaVehicle.Style.Super or CostaVehicle.Style.Track;
+            Vector3 point = car.Root.TransformPoint(new Vector3(0, .61f, car.IsBike ? 0 : rear ? -1.23f : .87f));
+            float baseDoMotor = car.VisualStyle switch
+            {
+                CostaVehicle.Style.Arraia => .78f, CostaVehicle.Style.Kombi => .61f,
+                CostaVehicle.Style.Compact => .85f, _ => car.IsBike ? .76f : .71f
+            };
             motor.Pitch = Mathf.Lerp(motor.Pitch, baseDoMotor + speed * (car.IsBike ? .72f : .83f), blend);
             float gain = motor.Gain * (.71f + speed * .41f);
             if (!motor.Voice.Playing && keep)

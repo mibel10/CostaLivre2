@@ -64,6 +64,23 @@ namespace CostaLivre
             return profiles;
         }
 
+        internal static Vector3 ActivitySpot(Profile p, CostaCitizenGoal goal, float hour, bool weekend)
+        {
+            int region = (p.Id - 1) / 16;
+            float offset = ((p.Id - 1) % 4 - 1.5f) * 1.15f;
+            if (region == 1 && (p.Id % 3 != 0))
+            {
+                float z = CostaCity.Districts[0].Center;
+                if (goal == CostaCitizenGoal.Leisure && hour >= 9f && hour < 18f && (weekend || p.Id % 2 == 0))
+                    return new Vector3(42f + offset, .04f, z + 17.5f + p.Id % 3 * 3.2f);
+                if (goal == CostaCitizenGoal.Leisure && CostaCitizenRules.InWindow(hour, 18f, 1f))
+                    return new Vector3(-51f + offset, .04f, z + 6.5f);
+                if (goal == CostaCitizenGoal.Work && hour > 6f && hour < 11f && p.Id % 4 == 0)
+                    return new Vector3(-66f + offset, .04f, z + 5.2f);
+            }
+            return p.Point(goal);
+        }
+
         internal static Vector3 PreferredSpot(int npcIndex, float hour)
         {
             Profile profile = Profiles[(int)((uint)npcIndex % (uint)Profiles.Length)];

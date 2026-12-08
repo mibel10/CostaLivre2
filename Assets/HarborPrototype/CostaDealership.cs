@@ -41,7 +41,8 @@ namespace CostaLivre
             new(14, "Antutu Executive",    "Antutu Executivo",     7200),
             new(6,  "Solstice Voluta",     "Solstice Voluta",      12500),
             new(15, "Vice Flamingo Super", "Vice Flamingo Super", 14000),
-            new(7,  "Mirante Vértice GT",  "Mirante Vértice GT",    18500)
+            new(7,  "Mirante Vértice GT",  "Mirante Vértice GT",    18500),
+            new(CostaVehicle.ArraiaIndex, "Arraia Strada V12", "Arraia Strada V12", 22400)
         };
 
         internal static bool FindListing(int vehicleIndex, out Listing result)

@@ -4,7 +4,9 @@ namespace CostaLivre
 {
     internal sealed partial class CostaVehicle
     {
-        internal enum Style { Sedan, Compact, Executive, Super, Track, StreetBike, Cruiser, Kombi, Voluta, Vertice }
+        internal enum Style { Sedan, Compact, Executive, Super, Track, StreetBike, Cruiser, Kombi, Voluta, Vertice, Arraia }
+
+        internal const int ArraiaIndex = 16, LegacyGarageSize = 16, GarageSize = 17;
 
         internal const float BrakeAcceleration = 20f;
         internal const float NitroSpeedMultiplier = 1.32f;
@@ -13,9 +15,9 @@ namespace CostaLivre
         internal readonly Transform Root;
         private readonly Transform shell;
         private readonly Style style;
-        private bool BespokeSuper => style is Style.Voluta or Style.Vertice;
+        private bool BespokeSuper => style is Style.Voluta or Style.Vertice or Style.Arraia;
         private bool IsSportsBody => style is Style.Super or Style.Track || BespokeSuper;
-        private bool HasTrackHardware => style is Style.Track or Style.Vertice;
+        private bool HasTrackHardware => style is Style.Track or Style.Vertice or Style.Arraia;
         private readonly float topSpeed;
         private readonly float engine;
         private readonly float steeringStrength;
@@ -55,6 +57,7 @@ namespace CostaLivre
         private static Handling CategoryHandling(Style vehicleStyle) => vehicleStyle switch
         {
             Style.Voluta => new(25f, 86f, 1.14f, 1.20f, 4.3f, 1.16f, .91f, 1.18f, .90f, 1.17f, 1.10f, .79f, 29f),
+            Style.Arraia => new(20f, 67f, 1.28f, 1.01f, 4.7f, 1.31f, 1.04f, 1.24f, 1.06f, 1.37f, 1.23f, .57f, 27f),
             Style.Vertice => new(17f, 72f, 1.24f, .88f, 4.9f, 1.27f, 1.14f, 1.07f, .96f, 1.34f, 1.20f, .62f, 25f),
             Style.Compact => new(23f, 78f, 1f, 1.15f, 4.7f, 1.02f, 1.14f, 1f, .77f, .96f, 1.01f, 1.10f, 33f),
             Style.Kombi => new(11f, 65f, .81f, .76f, 3.6f, .81f, .88f, 1.04f, .76f, .80f, .96f, 1.36f, 30f),
@@ -153,6 +156,7 @@ namespace CostaLivre
             switch (style)
             {
                 case Style.Voluta: topSpeed = 36; engine = 14.1f; steeringStrength = 1.16f; break;
+                case Style.Arraia: topSpeed = 43; engine = 15.8f; steeringStrength = .99f; break;
                 case Style.Vertice: topSpeed = 40; engine = 15.4f; steeringStrength = 1.01f; break;
                 case Style.Kombi: topSpeed = 13.5f; engine = 5.2f; steeringStrength = .95f; break;
                 case Style.Super: topSpeed = 34; engine = 13; steeringStrength = 1.05f; break;
@@ -186,7 +190,7 @@ namespace CostaLivre
         wheelSpin = new float[wheels.Length];
             for (int i = 0; i < wheels.Length; i++)
                 wheelRest[i] = wheels[i].localPosition;
-            float width = IsBike ? .26f : style == Style.Vertice ? 1.60f : style == Style.Voluta ? 1.28f : 1.48f;
+            float width = IsBike ? .26f : style is Style.Vertice or Style.Arraia ? 1.60f : style == Style.Voluta ? 1.28f : 1.48f;
             float nose = IsBike ? 1.02f : BespokeSuper ? 2.13f : 2.18f;
             float frontHeight = IsBike ? .54f : BespokeSuper ? .33f : .38f;
             float trimDepth = BespokeSuper ? .055f : .13f;
@@ -288,6 +292,8 @@ namespace CostaLivre
                         new(0.42f, 0.018f, 0.42f), new Color(0.51f, 0.53f, 0.54f), 90);
                 }
 
+                if (detailed)
+                {
                 Transform door = new GameObject("Door hinge").transform;
                 door.SetParent(shell, false);
                 door.localPosition = new Vector3(side * (style == Style.Voluta ? .88f : super ? 1.01f : .98f), .63f, .65f);
@@ -298,6 +304,14 @@ namespace CostaLivre
                     new(0.016f, 0.017f, 1.18f), trim);
                 Part(art, door, PrimitiveType.Cube, "Door handle", new(side * 0.028f, 0.13f, -0.91f),
                     new(0.038f, 0.023f, 0.14f), trim);
+                }
+                if (detailed && !BespokeSuper && style != Style.Kombi)
+                {
+                    Part(art, shell, PrimitiveType.Cube, "Body sill accent",
+                        new(side * .99f, .285f, -.04f), new(.048f, .065f, 2.41f), trim);
+                    Part(art, shell, PrimitiveType.Cube, "Side marker",
+                        new(side * .989f, .553f, 1.24f), new(.027f, .047f, .154f), new(.92f,.43f,.14f));
+                }
 
                 if (BespokeSuper)
                     AddSignatureLamps(art, side);
@@ -925,7 +939,10 @@ namespace CostaLivre
             float y = Root.eulerAngles.y;
             float steeringResponse = handling.SteeringResponse * (request * steeringInput < 0f ? 1.45f : 1f);
             steeringInput = Mathf.Lerp(steeringInput, request, 1f - Mathf.Exp(-dt * steeringResponse));
-            wheelVisualAngle = steeringInput * handling.WheelAngle;
+            // Feedback de baixa velocidade continua no volante. Em alta a roda usa
+            // um ângulo menor, consistente com a curva do chassi e sem girar o carro parado.
+            wheelVisualAngle = steeringInput * handling.WheelAngle *
+                Mathf.Lerp(1f, .38f, Mathf.InverseLerp(2.5f, Mathf.Max(8f, effectiveTop), Speed));
             PoseSteering();
             float steer = steeringInput * Mathf.Sign(speed)
                 * Mathf.Lerp(145f, handling.FastSteer, Speed / Mathf.Max(1f, effectiveTop)) * steeringStrength

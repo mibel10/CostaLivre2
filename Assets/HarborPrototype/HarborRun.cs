@@ -703,7 +703,7 @@ namespace CostaLivre
             cargo = harbor.Case();
 
             yield return .75f;
-            cars = new CostaVehicle[16];
+            cars = new CostaVehicle[CostaVehicle.GarageSize];
             cars[0] = new(harbor, transform, new Vector3(-30, 0, 27.5f), 0, new Color(0.34f, 0.36f, 0.39f));
             cars[1] = new(harbor, transform, new Vector3(-77, 0, 43), 0, new Color(0.30f, 0.36f, 0.31f));
             cars[2] = new(harbor, transform, new Vector3(18, 0, 44), 180, new Color(0.38f, 0.18f, 0.16f));
@@ -724,6 +724,8 @@ namespace CostaLivre
             cars[13] = new(harbor, transform, new Vector3(-45, 0, CostaCity.Districts[0].Center - 3), 90, new Color(0.36f, 0.52f, 0.57f));
             cars[14] = new(harbor, transform, new Vector3(-45, 0, CostaCity.Districts[1].Center - 3), 90, new Color(0.34f, 0.39f, 0.53f), style: CostaVehicle.Style.Executive);
             cars[15] = new(harbor, transform, new Vector3(-45, 0, CostaCity.Districts[2].Center - 3), 90, new Color(0.65f, 0.22f, 0.35f), style: CostaVehicle.Style.Super);
+            cars[CostaVehicle.ArraiaIndex] = new(harbor, transform, new Vector3(-47.0f, 0, CostaCity.Districts[0].Center - 9),
+                90, new Color(.70f, .77f, .12f), style: CostaVehicle.Style.Arraia);
             MontarUltimoFrete();
             yield return .79f;
 
@@ -1046,6 +1048,8 @@ namespace CostaLivre
             pauseViewStored = false;
             ApplyWorldHour();
             SetCursor(true);
+            if (apresentarCampanha && !restored && IniciarAberturaDaOrla())
+                return;
             System.Action apresentar = apresentarCampanha ? MostrarAberturaDaCosta : null;
             bool chegada = (apresentarCampanha || deployFromMenu && !restored && car == null && !OferecerFrete && !FreteAtivo)
                 && TryCinematic("SantaLuzArrival", apresentar, cartaoInicial: apresentarCampanha);
@@ -1277,6 +1281,7 @@ namespace CostaLivre
         {
             if (CostaLauncherSocial.ProfileUnavailable) return;
             OcultarNoiteDoMirante();
+            if (somDaAbertura != null) somDaAbertura.volume = 0f;
             urbanAudio?.Silenciar(imediato: true);
             city?.Interiors?.SilenciarAmbiencia(imediato: true);
             EncerrarDesafio(restaurarCursor: false);
@@ -1344,6 +1349,8 @@ namespace CostaLivre
             ReleaseWorkshop();
             city?.Interiors.Release();
             traffic?.Release();
+            dudaDaAbertura?.Release();
+            liaDaAbertura?.Release();
             rafaAguardando?.Release();
             aliadoPorto?.Release();
             harbor?.ReleaseMaterials();
@@ -2200,11 +2207,6 @@ namespace CostaLivre
             }
             UpdatePlayFeedback();
             UpdateSplitScreen();
-            if (CampaignShowcaseActive)
-            {
-                TickCampaignShowcase();
-                return;
-            }
             if (AtualizarUltimoFrete())
                 return;
             if (HandleChatInput())
@@ -2223,6 +2225,20 @@ namespace CostaLivre
             }
             if (vehicleMotion.Active)
             {
+                if (!session.Online && vehicleMotion.Entering && vehicleMotion.Progress < .40f &&
+                    (vehicleKey.WasPressedThisFrame() || Pressed(interact, TouchControl.Use)))
+                {
+                    Vector3 inicio = vehicleMotion.Start;
+                    if (TemEspacoDeRetomada(inicio))
+                    {
+                        vehicleMotion.Clear();
+                        car = null;
+                        player.enabled = false;
+                        player.transform.position = inicio;
+                        ResetFootMotion();
+                        ApplyVehiclePresentation();
+                    }
+                }
                 if (vehicleMotion.Sample(playerBody, effects))
                 {
                     PositionCamera(false);
@@ -2316,6 +2332,7 @@ namespace CostaLivre
             city.Animate(followCamera.transform.position, followCamera.farClipPlane);
             city.UpdateHouseDoors(jobs, session.Online);
             bool interaction = !Sliding && Pressed(interact, TouchControl.Use);
+            if (AtualizarAberturaDaOrla(interaction)) interaction = false;
             if (interaction || Pressed(shoulderSwap, TouchControl.Shoulder) || Pressed(jump, TouchControl.Jump))
                 lastInputTime = Time.unscaledTime;
 
@@ -2561,6 +2578,8 @@ namespace CostaLivre
                             nitroMultiplier: HasSoloPerk(CostaProgression.Perk.Nitro) ? 1.35f : 1f) || pendingVehicleSync)
                         Physics.SyncTransforms();
                     float speedLoss = previousSpeed - car.Speed;
+                    if (!session.Online && speedLoss > 7.5f && car.DriveObstacle != null)
+                        livingWorld?.AlertDanger(car.ImpactPoint, 21f);
                     var assinatura = AssinaturaDaCamera(car);
                     if (menu.VibracaoColisao && car.DriveObstacle != null && speedLoss > 2.5f)
                         haptics.Colisao(car.ImpactSpeed, speedLoss, assinatura.Impacto);
@@ -3077,6 +3096,7 @@ namespace CostaLivre
                 : DestinoBanco ?? campaignRunner.Objective);
             worldBeacon?.Update(Time.unscaledTime);
             int wanted = session.Online ? session.Local.wantedLevel : wantedLevel;
+            if (AberturaAtiva) return false;
             bool consumed = campaignRunner.Step(player.transform.position, car != null, car?.Speed ?? 0,
                 use, deathScreen.BlocksGameplay, wanted, Time.deltaTime, normalCobertura != Vector3.zero, espiada,
                 vidaSolo: session.Online ? null : encounter.Health);
@@ -3387,6 +3407,8 @@ namespace CostaLivre
                 SilenciarAmbiencia();
                 return;
             }
+            if (worldReady && CampaignShowcaseActive && cinematics?.Active != true && !photoActive && !aimingPose && car == null)
+                TickCampaignShowcase();
             onlinePanel?.AtualizarVitrine(inMenu && menu.OnlinePage && !blockingWorldLoad && !ControlesInterrompidos);
             if (photoActive)
             {
@@ -3411,7 +3433,7 @@ namespace CostaLivre
             }
             bool quiet = !worldReady || inMenu || worldLoading || pausedForFocus || deathScreen.BlocksGameplay ||
                 overlay != FieldOverlay.None || state == RunState.Delivered || state == RunState.Caught;
-            bool closeShot = cinematics?.Active == true || CampaignShowcaseActive;
+            bool closeShot = cinematics?.Active == true;
             bool online = session?.Online == true;
             if (!quiet && !closeShot && !online && football == null && minigames?.BlocksWorld != true)
             {
@@ -3434,7 +3456,8 @@ namespace CostaLivre
             }
             float danger = session?.Online == true ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat)
                 : Mathf.Max(arrestProgress, pursuit ? .30f : 0);
-            float musica = soloFrete && (radioDoFrete?.isPlaying == true || palcoDoFrete?.isPlaying == true &&
+            if (AberturaAtiva) AtualizarSomDaAbertura(!quiet);
+            float musica = AberturaAtiva ? .14f : soloFrete && (radioDoFrete?.isPlaying == true || palcoDoFrete?.isPlaying == true &&
                 (followCamera.transform.position - MesaDoShow).sqrMagnitude < 30f * 30f) ? .18f : 1f;
             score.Update(CostaAudioMix.GanhoLocalDaMusica * musica, quiet, heat, danger, !quiet && encounter?.Combat == true);
             menu.UpdateAdaptiveResolution(!quiet);
@@ -3824,6 +3847,7 @@ namespace CostaLivre
                 CostaVehicle.Style.Kombi => (2.24f, 6.8f, .048f, 1.23f, 1.14f),
                 CostaVehicle.Style.Executive => (2.09f, 6.55f, .023f, .92f, .86f),
                 CostaVehicle.Style.Voluta => (1.93f, 6.42f, .033f, 1.03f, .93f),
+                CostaVehicle.Style.Arraia => (1.79f, 6.74f, .018f, 1.22f, 1.05f),
                 CostaVehicle.Style.Vertice => (1.88f, 6.65f, .023f, 1.18f, 1.03f),
                 CostaVehicle.Style.StreetBike or CostaVehicle.Style.Cruiser => (1.78f, 5.35f, .035f, 1f, .95f),
                 _ => (2.05f, 6.45f, .035f, 1f, 1f)
@@ -3967,6 +3991,7 @@ namespace CostaLivre
 
             float speed = crouching ? 2f : running ? HarborArsenal.SprintSpeed(arsenal.Slot)
                 : HarborArsenal.WalkSpeed(arsenal.Slot, aiming);
+            if (!aiming && !crouching) speed *= RitmoDoAliadoPorto;
             float landingRecovery = landing > 0 ? landingSeverity * (landing / landingDuration) : 0;
             Vector3 desired = direction * (speed * Mathf.Lerp(1f, 0.69f, landingRecovery));
             Vector3 previousVelocity = groundVelocity;
@@ -4170,7 +4195,7 @@ namespace CostaLivre
             float acceleration = curve != null && curve.length > 0 ? curve.Evaluate(speedRatio) : 32f;
             if (crouched && !braking)
                 acceleration *= .78f;
-            return Mathf.Clamp(acceleration, 8f, 52f);
+            return Mathf.Clamp(acceleration * ApoioDoAliadoPorto(braking), 8f, 52f);
         }
 
         private void GestureAt(HarborCharacter.Gesture kind, Vector3 target = default)
@@ -4598,6 +4623,7 @@ namespace CostaLivre
 
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
+            EncerrarAberturaDaOrla(false);
             mergulhoSolo = false;
             if (!session.Online)
                 barcoSolo = new CostaArquipelago.Barco();
@@ -5298,7 +5324,6 @@ namespace CostaLivre
             if (CampaignShowcaseActive)
             {
                 DrawCampaignShowcase();
-                return;
             }
             if (state != RunState.Delivered && state != RunState.Caught && hud.MiniMapPressed())
             {
@@ -5343,14 +5368,16 @@ namespace CostaLivre
             Vector3? parkourCheckpoint = RooftopCheckpoint(rooftopRace);
             Vector3? missionLocation = CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
                 minigames?.CurrentWaypoint ?? sideJobs?.Destination ?? MissionLocation();
-            Vector3? destination = FreteAtivo ? DestinoFrete ?? missionLocation :
-                parkourCheckpoint ?? cityMap.Waypoint ?? missionLocation;
+            Vector3? destination = DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
+                parkourCheckpoint ?? cityMap.Waypoint ?? missionLocation);
             string objective = "";
             string entregaOrla = StatusEntregaOrla();
             string sala = StatusDaSala();
             string prova = StatusDaProva();
             string temporada = StatusTemporada();
-            if (temporada.Length > 0)
+            if (AberturaAtiva)
+                objective = ObjetivoDaAbertura();
+            else if (temporada.Length > 0)
                 objective = temporada;
             else if (FreteAtivo)
                 objective = StatusUltimoFrete();
@@ -5571,6 +5598,8 @@ namespace CostaLivre
             bool controle = CostaUi.DicasDeControle;
             string use = CostaUi.DicasDeToque ? L("Use", "Usar")
                 : CostaUi.DicasDeControle ? padBindings.Badge(3) : bindings.Name(3);
+            string abertura = PromptDaAbertura(player.transform.position, use);
+            if (abertura.Length != 0) return abertura;
             if (car == null && CurrentSeat < 0 && CurrentLift < 0 &&
                 campaignRunner?.ContatoAtivoPerto(player.transform.position) == true)
                 return campaignRunner.Prompt(player.transform.position, use);

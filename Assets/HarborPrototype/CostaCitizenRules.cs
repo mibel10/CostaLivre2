@@ -34,7 +34,7 @@ namespace CostaLivre
 
     internal static class CostaCitizenRules
     {
-        internal const int MaxVisible = 32, HostCapacity = 12, MaxIdentities = 64, MaxObservers = 16;
+        internal const int MaxVisible = 32, HostCapacity = 16, MaxIdentities = 64, MaxObservers = 16;
 
         internal static bool Finite(float n) => !float.IsNaN(n) && !float.IsInfinity(n);
         internal static bool Finite(double n) => !double.IsNaN(n) && !double.IsInfinity(n);
@@ -85,6 +85,31 @@ namespace CostaLivre
             if (Finite(rain) && rain >= .42f && exposed) return CostaCitizenGoal.Shelter;
             return ScheduledGoal(id, hour, nightShift);
         }
+
+        internal static bool Weekend(double clock, double dayLength)
+        {
+            if (!Finite(clock) || !Finite(dayLength) || clock < 0 || dayLength <= 0) return false;
+            // A semana da sessão começa na sexta; todos os cidadãos usam o mesmo relógio.
+            double day = Math.Floor(clock / dayLength) % 7;
+            return day is 1 or 2;
+        }
+
+        internal static int PopulationBudget(int capacity, int baseline, float hour, float pressure, bool weekend, bool rain)
+        {
+            if (capacity < 1) return 0;
+            baseline = Math.Max(1, Math.Min(capacity, baseline));
+            float h = Hour(hour);
+            int headroom = capacity - baseline;
+            int extra = (int)Math.Round(headroom * Math.Max(0f, Math.Min(1f, 1f - pressure * 1.4f)));
+            int target = baseline + extra + (weekend && !rain ? 2 : 0);
+            if (rain) target -= Math.Max(1, baseline / 5);
+            if (h < 6) target -= Math.Max(2, baseline / 4);
+            return Math.Max(1, Math.Min(!rain && pressure < .65f ? capacity : baseline, target));
+        }
+
+        // 0 continua se estiver longe, 1 recua, 2 mantém distância e observa.
+        internal static int WitnessResponse(int id, float distanceSquared)
+            => distanceSquared <= 6f * 6f ? 1 : (int)(Hash(id) % 5u) switch { 0 => 0, 1 => 2, _ => 1 };
 
         internal static bool Valid(CostaCitizenFrame frame)
         {

@@ -255,7 +255,18 @@ namespace CostaLivre
             if (Physics.SphereCast(showcaseFocus, .14f, delta.normalized, out RaycastHit wall, delta.magnitude,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 destination = showcaseFocus + delta.normalized * Mathf.Max(.3f, wall.distance - .2f);
-            followCamera.transform.SetPositionAndRotation(destination, Quaternion.LookRotation(showcaseFocus - destination));
+            if (delta.sqrMagnitude < .01f) return;
+            float blend = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0f,.60f,elapsed)) *
+                Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0f,.72f,3f-elapsed)) * .49f;
+            var camera = followCamera.transform;
+            Vector3 start = camera.position;
+            Vector3 cameraMove = destination - start;
+            float length = cameraMove.magnitude;
+            if (length > .01f && Physics.SphereCast(start, .15f, cameraMove/length, out var obstacle, length * blend,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                blend = Mathf.Min(blend, Mathf.Max(0f, obstacle.distance - .10f) / length);
+            camera.SetPositionAndRotation(Vector3.Lerp(start,destination,blend),
+                Quaternion.Slerp(camera.rotation, Quaternion.LookRotation(showcaseFocus - destination), blend));
         }
 
         private void DrawCampaignShowcase()
@@ -263,8 +274,10 @@ namespace CostaLivre
             if (Event.current.type != EventType.Repaint)
                 return;
             Color old = GUI.color;
-            GUI.color = Color.black;
-            float bar = Screen.height * .085f;
+            float elapsed = 3f - (showcaseUntil - Time.unscaledTime);
+            float weight = Mathf.Min(Mathf.InverseLerp(0f,.6f,elapsed),Mathf.InverseLerp(0f,.72f,3f-elapsed));
+            GUI.color = new Color(0,0,0,weight * .78f);
+            float bar = Screen.height * .038f * weight;
             GUI.DrawTexture(new Rect(0, 0, Screen.width, bar), Texture2D.whiteTexture);
             GUI.DrawTexture(new Rect(0, Screen.height - bar, Screen.width, bar), Texture2D.whiteTexture);
             GUI.color = old;

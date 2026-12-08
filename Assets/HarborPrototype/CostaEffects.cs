@@ -54,6 +54,9 @@ namespace CostaLivre
         private readonly CostaWorldDamage surfaces;
         private readonly CostaFootstepBank footsteps = new();
         private readonly CostaSpatialAudio.Voice engine;
+        private readonly CostaSpatialAudio.Voice exhaust;
+        private AudioClip exhaustClip;
+        private float exhaustGain;
         private AudioClip engineClip;
         private float engineGain;
         private float enginePitch = .75f, pulsoDaMarcha;
@@ -76,6 +79,7 @@ namespace CostaLivre
             CostaVehicle.Style.Executive => new(.67f, .31f, .84f, .080f, .82f),
             CostaVehicle.Style.Kombi => new(.65f, .32f, 1.08f, .14f, -.94f),
             CostaVehicle.Style.Voluta => new(.84f, .63f, 1.04f, .14f, -.85f),
+            CostaVehicle.Style.Arraia => new(.72f, .76f, 1.14f, .17f, -1.23f),
             CostaVehicle.Style.Vertice => new(.66f, .65f, 1.12f, .13f, -.86f),
             CostaVehicle.Style.Super or CostaVehicle.Style.Track => new(.75f, .56f, 1.07f, .13f, -.7f),
             CostaVehicle.Style.StreetBike => new(.93f, .63f, 1f, .105f, .02f),
@@ -116,6 +120,8 @@ namespace CostaLivre
             surfaces = art.Damage;
             spatialAudio = new CostaSpatialAudio(parent, listener, acousticScene, surfaces);
             engine = spatialAudio.LoopVoice("Local vehicle engine");
+            if (!Application.isMobilePlatform)
+                exhaust = spatialAudio.LoopVoice("Local exhaust perspective");
             particles = new CostaImpactParticles(parent);
             criticalVignette = CostaDeathScreen.CreateVignette("Critical health vignette");
             CostaNpcReactions.BindEffects(this, particles);
@@ -443,6 +449,10 @@ namespace CostaLivre
                     engine.Play(clip, motor, engineGain, 4f, 32f, 84, enginePitch, true, spatialAudio,
                         CostaAudioMix.Canal.Veiculos);
                 engineClip = clip;
+                float clausura = Mathf.Clamp01(spatialAudio.Enclosure);
+                // Cabine e interior reduzem o brilho sem tirar o peso da amostra original.
+                bool dentro = (spatialAudio.Listener - vehicle.Root.position).sqrMagnitude < 4.5f;
+                engine.AtenuarPeloAr((dentro ? .29f : 0f) + clausura * .22f);
                 engine.Move(motor, engineGain, enginePitch);
             }
             else if (engine.Playing)
@@ -453,6 +463,34 @@ namespace CostaLivre
                     engine.Move(engine.Position, engineGain, enginePitch);
             }
             engine.Update(spatialAudio, blend, .12f);
+            if (exhaust != null)
+                AtualizarEscapeSonoro(vehicle, engineClip, load, speed, blend);
+        }
+
+        private void AtualizarEscapeSonoro(CostaVehicle vehicle, AudioClip clip, float carga, float velocidade, float blend)
+        {
+            Vector3 pos = exhaust.Position;
+            float target = 0f;
+            if (vehicle != null && !vehicle.IsBike && clip != null)
+            {
+                Transform carro = vehicle.Root;
+                Vector3 ouvinte = spatialAudio.Listener - carro.position;
+                float paraTras = Mathf.Clamp01(.5f - .12f*Vector3.Dot(ouvinte, carro.forward));
+                target = engineGain * (.10f + carga*.22f) * Mathf.Lerp(.24f, 1f, paraTras)
+                    * (.48f + velocidade*.52f) * (1f-pulsoDaMarcha*.71f);
+                pos = carro.TransformPoint(new Vector3(0,.32f,-2.01f));
+                if (target > .008f && (!exhaust.Playing || exhaustClip != clip))
+                {
+                    exhaust.Play(clip,pos,0f,2.8f,25f,104,enginePitch*.92f,true,spatialAudio,CostaAudioMix.Canal.Veiculos);
+                    exhaustClip=clip;
+                }
+            }
+            exhaustGain = Mathf.Lerp(exhaustGain,target,blend);
+            if (!exhaust.Playing) return;
+            if (exhaustGain < .003f && target == 0f) { exhaust.Stop(); return; }
+            exhaust.AtenuarPeloAr(.52f);
+            exhaust.Move(pos,exhaustGain,enginePitch*.92f);
+            exhaust.Update(spatialAudio,blend,.22f);
         }
 
         private float nextVehicleContact;
@@ -490,6 +528,7 @@ namespace CostaLivre
 
         internal void Skid(CostaVehicle vehicle, float slip, float speed)
         {
+            slip = Mathf.Abs(slip);
             if (slip < 5 || speed < 5.5f || Time.time < nextBrake)
                 return;
             SomDoPneu(vehicle, Mathf.Lerp(.12f, .36f, Mathf.InverseLerp(5, 13, slip)));

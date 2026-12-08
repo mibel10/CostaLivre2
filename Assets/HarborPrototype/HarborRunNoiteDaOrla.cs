@@ -1,0 +1,183 @@
+using UnityEngine;
+using static CostaLivre.CostaText;
+using PlayerPrefs = CostaLivre.CostaPreferencias;
+
+namespace CostaLivre
+{
+    public sealed partial class HarborRun
+    {
+        private enum AberturaDaOrla { Inativa, Escutar, Escolher, Energia, Mesa, Final }
+        private AberturaDaOrla aberturaDaOrla;
+        private bool pelaTecnica;
+        private GameObject postoDaAbertura;
+        private Light luzDaAbertura;
+        private HarborCharacter dudaDaAbertura, liaDaAbertura;
+        private AudioSource somDaAbertura;
+        private static readonly Vector3 OrlaDaAbertura = new(46f, .13f, 277f);
+        private static readonly Vector3 MesaDaAbertura = new(46.3f, .13f, 290f);
+        private static readonly Vector3 EnergiaDaAbertura = new(44.1f, .13f, 284.6f);
+        private static string ChaveDaAbertura => CostaSlots.ChaveProgresso("CostaNoiteDaOrla.v1");
+        private bool AberturaAtiva => aberturaDaOrla != AberturaDaOrla.Inativa;
+        private Vector3? DestinoDaAbertura => aberturaDaOrla switch
+        {
+            AberturaDaOrla.Escutar or AberturaDaOrla.Escolher or AberturaDaOrla.Mesa or AberturaDaOrla.Final => MesaDaAbertura,
+            AberturaDaOrla.Energia => EnergiaDaAbertura, _ => null
+        };
+
+        private bool IniciarAberturaDaOrla()
+        {
+            if (session.Online || session.Hosting || session.Connecting || PlayerPrefs.GetInt(ChaveDaAbertura) != 0) return false;
+            if (postoDaAbertura == null)
+            {
+                postoDaAbertura = new GameObject("Passagem de Som · Calado");
+                postoDaAbertura.transform.SetParent(transform, false);
+                var madeira = new Color(.29f, .23f, .18f);
+                var metal = new Color(.10f, .16f, .19f);
+                harbor.Part(postoDaAbertura.transform, PrimitiveType.Cube, "Mesa de som", MesaDaAbertura + Vector3.up * .85f,
+                    new(1.43f,.19f,.60f), metal);
+                for (int i = -1; i <= 1; i += 2)
+                {
+                    harbor.Part(postoDaAbertura.transform, PrimitiveType.Cube, "Suporte da mesa",
+                        MesaDaAbertura + new Vector3(i*.53f,.42f,0f), new(.09f,.82f,.45f), madeira);
+                    harbor.Part(postoDaAbertura.transform, PrimitiveType.Cube, "Caixa do palco",
+                        MesaDaAbertura + new Vector3(i*1.36f,.81f,.54f), new(.43f,.95f,.42f), metal);
+                }
+                harbor.Part(postoDaAbertura.transform, PrimitiveType.Cube, "Quadro isolado do palco",
+                    EnergiaDaAbertura + Vector3.up*.58f, new(.48f,1.05f,.24f), metal);
+                dudaDaAbertura = harbor.Person("Duda · Mesa de som", postoDaAbertura.transform,
+                    MesaDaAbertura + new Vector3(.0f,0f,.86f), new Color(.36f,.63f,.68f));
+                dudaDaAbertura.Root.rotation = Quaternion.Euler(0,180,0);
+                liaDaAbertura = harbor.Person("Lia · Técnica do palco", postoDaAbertura.transform,
+                    EnergiaDaAbertura + new Vector3(.0f,0f,.72f), new Color(.86f,.55f,.21f));
+                liaDaAbertura.Root.rotation = Quaternion.Euler(0,180,0);
+                luzDaAbertura = new GameObject("Luz de passagem").AddComponent<Light>();
+                luzDaAbertura.transform.SetParent(postoDaAbertura.transform, false);
+                luzDaAbertura.transform.position = MesaDaAbertura + Vector3.up * 2.9f;
+                luzDaAbertura.type = LightType.Point;
+                luzDaAbertura.color = new Color(1f, .67f, .37f);
+                luzDaAbertura.range = 8f;
+                luzDaAbertura.intensity = 2.8f;
+                luzDaAbertura.shadows = LightShadows.None;
+                somDaAbertura = luzDaAbertura.gameObject.AddComponent<AudioSource>();
+                somDaAbertura.playOnAwake = false;
+                somDaAbertura.spatialBlend = 1f;
+                somDaAbertura.loop = true;
+                somDaAbertura.rolloffMode = AudioRolloffMode.Linear;
+                somDaAbertura.minDistance = 2.6f;
+                somDaAbertura.maxDistance = 27f;
+                somDaAbertura.clip = Resources.Load<AudioClip>("Harbor/Score/Shore");
+                CostaAudioMix.Roteiar(somDaAbertura, CostaAudioMix.Canal.Musica);
+            }
+            postoDaAbertura.SetActive(true);
+            player.enabled = false;
+            player.transform.position = OrlaDaAbertura;
+            player.enabled = true;
+            ResetFootMotion();
+            yaw = 0f; pitch = 4f;
+            PositionCamera(false, true);
+            transitions.ResetDiscovery(OrlaDaAbertura);
+            aberturaDaOrla = AberturaDaOrla.Escutar;
+            pelaTecnica = false;
+            luzDaAbertura.enabled = true;
+            somDaAbertura.volume = .35f;
+            if (somDaAbertura.clip != null) somDaAbertura.Play();
+            transitions.Begin(L("Soundcheck", "Passagem de som"), 2.6f, 0f, "Calado · Orla");
+            return true;
+        }
+
+        private string ObjetivoDaAbertura() => aberturaDaOrla switch
+        {
+            AberturaDaOrla.Escutar => L("Follow the music to the sound desk", "Siga a música até a mesa de som"),
+            AberturaDaOrla.Escolher => L("Duda: restart the sound desk · Lia: check the power box",
+                "Duda: reiniciar a mesa de som · Lia: conferir o quadro de energia"),
+            AberturaDaOrla.Energia => L("Help Lia restore the stage power", "Ajude Lia a religar o palco"),
+            AberturaDaOrla.Mesa => L("Help Duda restart the sound desk", "Ajude Duda a reiniciar a mesa de som"),
+            AberturaDaOrla.Final => L("Return to the sound desk to close the soundcheck", "Volte à mesa pra fechar a passagem de som"),
+            _ => ""
+        };
+
+        private bool PertoDaAbertura(Vector3 point, Vector3 alvo) =>
+            (new Vector2(point.x-alvo.x, point.z-alvo.z)).sqrMagnitude < 2.45f*2.45f && Mathf.Abs(point.y-alvo.y)<1.2f;
+
+        private string PromptDaAbertura(Vector3 point, string use)
+        {
+            if (aberturaDaOrla == AberturaDaOrla.Escolher)
+                return PertoDaAbertura(point, MesaDaAbertura) ? L($"{use} Restart with Duda", $"{use} Reiniciar com Duda") :
+                    PertoDaAbertura(point, EnergiaDaAbertura) ? L($"{use} Check power with Lia", $"{use} Checar a energia com Lia") : "";
+            if (aberturaDaOrla == AberturaDaOrla.Mesa && PertoDaAbertura(point, MesaDaAbertura))
+                return L($"{use} Test the PA", $"{use} Testar a mesa");
+            if (aberturaDaOrla == AberturaDaOrla.Final && PertoDaAbertura(point, MesaDaAbertura))
+                return L($"{use} Finish soundcheck", $"{use} Encerrar passagem de som");
+            return "";
+        }
+
+        private bool AtualizarAberturaDaOrla(bool use)
+        {
+            if (!AberturaAtiva) return false;
+            Vector3 pos = player.transform.position;
+            if (session.Online || session.Hosting || session.Connecting || (pos - OrlaDaAbertura).sqrMagnitude > 90f*90f)
+            { EncerrarAberturaDaOrla(false); return false; }
+            dudaDaAbertura?.AnimateDistance(HarborCharacter.Motion.Idle,(pos-MesaDaAbertura).sqrMagnitude);
+            liaDaAbertura?.AnimateDistance(HarborCharacter.Motion.Idle,(pos-EnergiaDaAbertura).sqrMagnitude);
+            if (aberturaDaOrla is AberturaDaOrla.Mesa or AberturaDaOrla.Final && (pos-MesaDaAbertura).sqrMagnitude < 14f*14f)
+                dudaDaAbertura?.PausaDePedestre(3, Mathf.Repeat(Time.time,2.6f), 2.6f);
+            if (aberturaDaOrla == AberturaDaOrla.Energia && (pos-EnergiaDaAbertura).sqrMagnitude < 14f*14f)
+                liaDaAbertura?.PausaDePedestre(4, Mathf.Repeat(Time.time,2.1f), 2.1f);
+            if (aberturaDaOrla == AberturaDaOrla.Escutar && PertoDaAbertura(pos, MesaDaAbertura))
+            {
+                somDaAbertura.Stop();
+                luzDaAbertura.enabled = false;
+                effects.PlayAt(CostaEffects.Cue.PanelClose, MesaDaAbertura, .48f);
+                aberturaDaOrla = AberturaDaOrla.Escolher;
+                ShowWorldNotice(L("Lia: The stage went dark. The sound desk and the power box are both here.",
+                    "Lia: Apagou tudo. Dá pra tentar na mesa ou conferir o quadro ali do lado."));
+                return false;
+            }
+            if (!use || car != null || !grounded) return false;
+            if (aberturaDaOrla == AberturaDaOrla.Escolher)
+            {
+                if (!PertoDaAbertura(pos, MesaDaAbertura) && !PertoDaAbertura(pos, EnergiaDaAbertura)) return false;
+                pelaTecnica = PertoDaAbertura(pos, EnergiaDaAbertura);
+                aberturaDaOrla = pelaTecnica ? AberturaDaOrla.Energia : AberturaDaOrla.Mesa;
+                if (!pelaTecnica)
+                {
+                    effects.PlayAt(CostaEffects.Cue.Lock, MesaDaAbertura, .44f);
+                    ShowWorldNotice(L("Duda: It is back on. Give the PA one quick test.", "Duda: Voltou o sinal. Testa a mesa rapidinho."));
+                    return true;
+                }
+            }
+            if (aberturaDaOrla == AberturaDaOrla.Energia && PertoDaAbertura(pos, EnergiaDaAbertura) ||
+                aberturaDaOrla == AberturaDaOrla.Mesa && PertoDaAbertura(pos, MesaDaAbertura))
+            {
+                effects.PlayAt(CostaEffects.Cue.PanelOpen, pos, .52f);
+                luzDaAbertura.enabled = true;
+                if (somDaAbertura.clip != null) somDaAbertura.Play();
+                aberturaDaOrla = AberturaDaOrla.Final;
+                return true;
+            }
+            if (aberturaDaOrla == AberturaDaOrla.Final && PertoDaAbertura(pos, MesaDaAbertura))
+            { EncerrarAberturaDaOrla(true); return true; }
+            return false;
+        }
+
+        private void AtualizarSomDaAbertura(bool ouvir)
+        {
+            if (somDaAbertura != null && somDaAbertura.isPlaying)
+                somDaAbertura.volume = Mathf.MoveTowards(somDaAbertura.volume, ouvir ? .35f : 0f,
+                    Time.unscaledDeltaTime * 2.4f);
+        }
+
+        private void EncerrarAberturaDaOrla(bool completed)
+        {
+            if (!AberturaAtiva) return;
+            aberturaDaOrla = AberturaDaOrla.Inativa;
+            somDaAbertura.Stop();
+            postoDaAbertura.SetActive(false);
+            if (!completed) return;
+            PlayerPrefs.SetInt(ChaveDaAbertura, pelaTecnica ? 2 : 1);
+            PlayerPrefs.Save();
+            transitions.Begin(L("Soundcheck complete", "Passagem concluída"), 3f, 0f,
+                pelaTecnica ? L("Calado · Lia", "Calado · Lia") : L("Calado · Duda", "Calado · Duda"));
+        }
+    }
+}

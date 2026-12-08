@@ -6,14 +6,44 @@ namespace CostaLivre
     {
         private void BuildSignatureBody(HarborBlockout art, Color paint, Color glass, HarborBlockout.Finish glazing)
         {
-            bool wedge = style == Style.Vertice;
+            bool wedge = style is Style.Vertice or Style.Arraia;
             Color graphite = new(.062f, .073f, .082f);
             // Perfis autorais de carroceria. Sem modelos externos ou marcas de terceiros.
             void Skin(string label, Color color, HarborBlockout.Finish finish, bool flat,
                 params CostaMesh.Section[] sections) =>
                 art.FinishedModel(shell, CostaMesh.Coachwork(label, flat, sections), color, finish);
 
-            if (wedge)
+            if (style == Style.Arraia)
+            {
+                // Supercarro original: cab-forward, ombros largos e traseira vazada, sem logotipos reais.
+                Skin("Wedge body", paint, HarborBlockout.Finish.Paint, true,
+                    new(-2.21f,.83f,.31f,.68f), new(-1.83f,1.035f,.24f,.77f),
+                    new(-1.17f,1.017f,.24f,.79f), new(-.61f,.94f,.23f,.69f),
+                    new(-.08f,.89f,.23f,.63f), new(.55f,.985f,.23f,.59f),
+                    new(1.46f,1.026f,.21f,.54f), new(2.02f,.92f,.24f,.46f),
+                    new(2.21f,.70f,.25f,.37f));
+                Skin("Swept glazing", glass, glazing, true,
+                    new(-1.44f,.69f,.64f,.74f), new(-.90f,.72f,.70f,.99f),
+                    new(-.34f,.70f,.67f,1.13f), new(.24f,.66f,.60f,1.07f),
+                    new(.92f,.65f,.56f,.70f), new(1.19f,.57f,.54f,.56f));
+                Skin("Swept roof", paint, HarborBlockout.Finish.Paint, true,
+                    new(-1.03f,.50f,.97f,1.03f), new(-.54f,.57f,1.07f,1.17f),
+                    new(.04f,.56f,1.05f,1.14f), new(.40f,.48f,.90f,.95f));
+                Skin("Arraia splitter", graphite, HarborBlockout.Finish.Metal, true,
+                    new(1.73f,.96f,.18f,.24f), new(2.25f,.79f,.19f,.24f));
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Part(art, shell, PrimitiveType.Cube, "Deep side cooling", new(side*.98f,.51f,-.78f),
+                        new(.054f,.16f,.61f), graphite).transform.localRotation = Quaternion.Euler(32,0,side*11);
+                    Part(art, shell, PrimitiveType.Cube, "Floating rear wing mount", new(side*.53f,.84f,-1.84f),
+                        new(.082f,.22f,.13f), graphite).transform.localRotation = Quaternion.Euler(-18,0,0);
+                    Part(art, shell, PrimitiveType.Cylinder, "High exhaust", new(side*.21f,.59f,-2.20f),
+                        new(.17f,.055f,.17f), graphite).transform.localRotation = Quaternion.Euler(90,0,0);
+                }
+                Part(art, shell, PrimitiveType.Cube, "Floating rear wing", new(0,.968f,-1.92f),
+                    new(1.64f,.055f,.26f), graphite).transform.localRotation = Quaternion.Euler(-8,0,0);
+            }
+            else if (wedge)
             {
                 Skin("Wedge body", paint, HarborBlockout.Finish.Paint, true,
                     new(-2.19f, .87f, .30f, .74f), new(-1.67f, 1.025f, .23f, .86f),
@@ -82,7 +112,15 @@ namespace CostaLivre
         {
             Color white = new(.72f, .86f, .97f);
             Color red = new(.78f, .083f, .072f);
-            if (style == Style.Vertice)
+            if (style == Style.Arraia)
+            {
+                Part(art, shell, PrimitiveType.Cube, "Headlight", new(side*.73f,.48f,1.989f),
+                    new(.35f,.036f,.072f), white).transform.localRotation = Quaternion.Euler(7,side*-34,0);
+                for (int i = 0; i < 3; i++)
+                    Part(art, shell, PrimitiveType.Cube, "Tail light", new(side*(.49f+i*.145f),.69f-i*.025f,-2.193f+i*.025f),
+                        new(.098f,.039f,.025f), red).transform.localRotation = Quaternion.Euler(0,side*11f,side*9f);
+            }
+            else if (style == Style.Vertice)
             {
                 Transform blade = Part(art, shell, PrimitiveType.Cube, "Headlight",
                     new(side * .76f, .49f, 1.995f), new(.29f, .038f, .248f), white).transform;

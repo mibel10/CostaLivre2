@@ -438,7 +438,8 @@ namespace CostaLivre
             Vector3 local = Root.InverseTransformDirection(velocity);
             float speed = Mathf.Max(maximumSpeed, .01f);
             Vector2 input = Vector2.ClampMagnitude(new Vector2(local.x, local.z) / speed, 1);
-            travelBlend = Vector2.Lerp(travelBlend, input, 1 - Mathf.Exp(-dt * 22));
+            float resposta = input.sqrMagnitude < travelBlend.sqrMagnitude ? 14f : 21f;
+            travelBlend = Vector2.Lerp(travelBlend, input, 1f - Mathf.Exp(-dt * resposta));
             brakingPose = Mathf.Lerp(brakingPose, braking, 1 - Mathf.Exp(-dt * (braking > brakingPose ? 25 : 12)));
 
             if (Mathf.Abs(turn) >= 42 && pivotTime <= 0)
@@ -463,7 +464,9 @@ namespace CostaLivre
                     Quaternion.AngleAxis(-stride * (sideways * 11 - reverse * 15), Root.forward) * rightThigh.rotation;
             }
 
-            Chest.rotation = Quaternion.AngleAxis(-brakingPose * 11, Root.right) * Chest.rotation;
+            float apoioLateral = Mathf.Clamp(travelBlend.x, -1f, 1f);
+            Chest.rotation = Quaternion.AngleAxis(-brakingPose * 12f, Root.right) *
+                Quaternion.AngleAxis(-apoioLateral * 6.5f, Root.forward) * Chest.rotation;
             if (pivotTime <= 0)
                 return;
             pivotTime = Mathf.Max(0, pivotTime - dt);

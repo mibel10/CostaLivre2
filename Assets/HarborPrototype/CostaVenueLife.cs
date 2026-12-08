@@ -14,7 +14,8 @@ namespace CostaLivre
             internal CostaNpcReactions Reactions;
             internal float ReplaceAfter;
             internal Light Lamp;
-            internal Vector3 WorkStart, WorkEnd;
+            internal Vector3 WorkStart, WorkEnd, Threshold;
+            internal GameObject StreetSign, Crate;
         }
 
         private readonly Venue[] venues = new Venue[6];
@@ -86,10 +87,17 @@ namespace CostaLivre
             var reactions = CostaNpcReactions.Attach(clerk.Root.gameObject, clerk, 65f, 0.55f, canDropCash: true);
             reactions.OwnsDespawn = true;
             clerk.Root.gameObject.SetActive(false);
+            Vector3 limite = entry + new Vector3(side * 1.01f, .04f, -.62f);
+            var sign = art.Part(root, PrimitiveType.Cube, "Street opening sign", limite + Vector3.up * .35f,
+                new(.49f, .63f, .074f), index == 5 ? Wood : Green);
+            var crate = art.Part(root, PrimitiveType.Cube, "Morning stock", limite + new Vector3(side * .62f,.16f,.12f),
+                new(.44f,.32f,.38f), Wood);
+            sign.SetActive(false); crate.SetActive(false);
             venues[index] = new Venue
             {
                 En = en, Pt = pt, Kiosk = kiosk, Plan = CostaInteriorPlan.Find(entry), Clerk = clerk, Lamp = lamp, Reactions = reactions,
-                WorkStart = clerkStart, WorkEnd = clerkStart + Vector3.right * 1.13f
+                WorkStart = clerkStart, WorkEnd = clerkStart + Vector3.right * 1.13f,
+                Threshold = limite, StreetSign = sign, Crate = crate
             };
 
             Vector3 nook = entry + new Vector3(side * (index == 5 ? -3.7f : -5.3f), 0, depth + .65f);
@@ -181,15 +189,21 @@ namespace CostaLivre
                 CostaNpcReactions reaction = venue.Reactions;
                 float distSqr = (viewer - venue.Kiosk).sqrMagnitude;
                 bool nearby = distSqr < 42 * 42;
+                var plan = venue.Plan;
+                float open = plan?.IsOpen(hour) != false ? 1 : 0;
+                float activity = plan == null ? 1f : CostaVenueLighting.OpeningLight(hour, plan.Opens, plan.Closes);
+                float afterOpen = plan == null ? 24f : Mathf.Repeat(hour - plan.Opens, 24f);
+                float beforeClose = plan == null ? 24f : Mathf.Repeat(plan.Closes - hour, 24f);
                 if (rethink)
                 {
                     venue.Lamp.enabled = nearby;
-                    venue.Lamp.intensity = Mathf.Lerp(1.2f, 2.6f, night);
+                    venue.Lamp.intensity = Mathf.Lerp(.7f, Mathf.Lerp(1.4f, 2.6f, night), activity);
+                    venue.StreetSign.SetActive(nearby && open > .5f);
+                    venue.Crate.SetActive(nearby && open > .5f && afterOpen < .72f);
                 }
                 // Atendentes de balcão ainda não fazem parte do snapshot de rua.
                 // O integrador os desliga online em TODOS os peers, preservando apenas luzes/terminais.
                 if (replicated) continue;
-                float open = venue.Plan?.IsOpen(hour) != false ? 1 : 0;
                 if (!reaction.Alive)
                 {
                     if (venue.ReplaceAfter == 0) venue.ReplaceAfter = Time.time + 120f;
@@ -218,7 +232,13 @@ namespace CostaLivre
                     reaction.IsIntimidated || reaction.Surrender != CostaNpcReactions.SurrenderState.None)
                     continue;
 
-                Vector3 position = Vector3.Lerp(venue.WorkStart, venue.WorkEnd, walk * open);
+                float turno = Mathf.Max(1f - Mathf.Clamp01(afterOpen / .48f),
+                    1f - Mathf.Clamp01(beforeClose / .36f)) * open;
+                Vector3 nearDoor = Vector3.Lerp(venue.WorkStart, venue.Threshold, .75f);
+                Vector3 position = Vector3.Lerp(Vector3.Lerp(venue.WorkStart, venue.WorkEnd, walk * open), nearDoor, turno);
+                if (turno > .7f && (venue.Clerk.Root.position - position).sqrMagnitude < .51f && distSqr < 18f * 18f)
+                    venue.Clerk.PlayGesture(HarborCharacter.Gesture.Reach, Mathf.PingPong(Time.time * .64f, 1f),
+                        venue.Threshold + Vector3.up * .62f);
                 Vector3 travel = position - venue.Clerk.Root.position;
                 if (travel.sqrMagnitude is > .000002f and < .3025f)
                 {

@@ -37,6 +37,7 @@ namespace CostaLivre
         internal bool Entering => entering;
         internal CostaVehicle Vehicle => vehicle;
         internal float Progress => previousProgress;
+        internal Vector3 Start => start;
 
         internal void Begin(CostaVehicle target, bool enter, int doorSide, Vector3 transitionStart,
             Vector3 stand, Vector3 vehicleCenter, float yaw, float secondsLeft)
@@ -78,9 +79,13 @@ namespace CostaLivre
 
             Vector3 right = heading * Vector3.right * side;
             Vector3 seat = center + right * 0.46f + heading * Vector3.back * 0.18f;
-            float approach = entering ? Ease(progress / 0.29f) : 1f;
+            float approach = entering ? Ease(progress / .35f) : 1f;
+            Vector3 planted = Vector3.Lerp(start, step, approach);
+            // O passo final chega levemente por fora da soleira, sem atravessar a porta.
+            if (entering && (step - start).sqrMagnitude > .045f)
+                planted += right * (.16f * Mathf.Sin(approach * Mathf.PI));
             float slip = entering ? Ease((progress - 0.58f) / 0.35f) : 1f - Ease(progress / 0.72f);
-            Vector3 bodyPosition = Vector3.Lerp(Vector3.Lerp(start, step, approach), seat, slip);
+            Vector3 bodyPosition = Vector3.Lerp(planted, seat, slip);
             Quaternion towardDoor = Quaternion.LookRotation(entering ? -right : right);
             Quaternion rotation = Quaternion.Slerp(towardDoor, heading, slip);
             if (entering && approach < 1f && (step - start).sqrMagnitude > 0.03f)

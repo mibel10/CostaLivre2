@@ -35,7 +35,10 @@ namespace CostaLivre
         {
             new(-32.25f, 0, 61), new(20.25f, 0, 108), new(-81.25f, 0, 98)
         };
-        private const int SharedCars = 6; // Keep the multiplayer wire shape unchanged.
+        private const int LegacySharedCars = 6;
+        private const int SharedCars = 10; // Protocolo 33.
+        private static Vector3[] SharedRoute(int i) => i < LegacySharedCars ? Routes[i / 2] :
+            LocalRoutes[Routes.Length + 2 + (i - LegacySharedCars)];
         private const float SpawnOuter = 88f, DespawnDistance = 115f;
         private static readonly Vector3[][] LocalRoutes = BuildLocalRoutes();
         private readonly Car[] state = new Car[SharedCars];
@@ -82,7 +85,7 @@ namespace CostaLivre
             bool mobile = Application.isMobilePlatform;
             bool xbox = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             constrained = mobile || xbox;
-            int capacity = mobile ? 8 : xbox ? 10 : 12;
+            int capacity = mobile ? 13 : xbox ? 17 : 23;
             cars = new CostaVehicle[capacity];
             localState = new Car[capacity];
             localRoute = new int[capacity];
@@ -94,8 +97,10 @@ namespace CostaLivre
             {
                 localState[i] = new Car();
                 cars[i] = new CostaVehicle(art, root, Vector3.zero, 0,
-                    Color.Lerp(new Color(.21f, .31f, .34f), new Color(.53f, .38f, .28f), i < SharedCars ? i / 5f : (i - SharedCars + 1) / (float)(capacity - SharedCars)),
-                    style: i % 2 == 0 ? CostaVehicle.Style.Compact : CostaVehicle.Style.Sedan, traffic: true);
+                    Color.Lerp(new Color(.21f, .31f, .34f), new Color(.53f, .38f, .28f), i < LegacySharedCars ? i / 5f : (i - LegacySharedCars + 1f) / (capacity - LegacySharedCars)),
+                    style: i < LegacySharedCars ? (i % 2 == 0 ? CostaVehicle.Style.Compact : CostaVehicle.Style.Sedan) :
+                        (i % 6) switch { 0 => CostaVehicle.Style.Kombi, 1 => CostaVehicle.Style.Executive,
+                            2 or 4 => CostaVehicle.Style.Compact, _ => CostaVehicle.Style.Sedan }, traffic: true);
             }
 
             for (int i = 0; i < EventSites.Length; i++)
@@ -232,7 +237,7 @@ namespace CostaLivre
                 cars[i].Root.gameObject.SetActive(false);
                 if (i >= SharedCars)
                     continue;
-                var route = Routes[i / 2];
+                var route = SharedRoute(i);
                 segment[i] = (i % 2) * 2;
                 int a = segment[i], b = (a + 1) % route.Length;
                 state[i] = new Car
@@ -315,7 +320,7 @@ namespace CostaLivre
                     collidersChanged = StepLocalFleet(observer.Value, dt, night, pursuit);
                 else
                     for (int i = 0; i < SharedCars; i++)
-                        collidersChanged |= StepCar(i, state[i], Routes[i / 2], dt, night, pursuit);
+                        collidersChanged |= StepCar(i, state[i], SharedRoute(i), dt, night, pursuit);
             }
             // A changed incident was already synchronized before the fleet queries.
             // Keep scene-wide synchronization for moved/spawned/retired fleet colliders.
@@ -327,7 +332,9 @@ namespace CostaLivre
         private bool StepLocalFleet(Vector3 observer, float dt, float night, Vector3? pursuit)
         {
             bool changed = false;
-            int target = cars.Length - (night > .7f ? (constrained ? 3 : 4) : 0) - (framePressure > .8f ? 2 : 0);
+            int baseline = cars.Length <= 13 ? 8 : cars.Length <= 17 ? 10 : 12;
+            int bonus = Mathf.RoundToInt((cars.Length - baseline) * Mathf.Clamp01(1f - framePressure * 1.7f));
+            int target = Mathf.Clamp(baseline + bonus - (night > .7f ? 2 : 0), LegacySharedCars, cars.Length);
             int active = 0;
             foreach (bool occupied in activeLocal)
                 if (occupied)

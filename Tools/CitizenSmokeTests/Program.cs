@@ -58,4 +58,16 @@ Check(Math.Abs(CostaCitizenRules.SegmentDistanceSquared(0, 1, -2, 0, 2, 0) - 1) 
     "cápsula de jogador usa distância ao corredor");
 Check(CostaCitizenRules.SegmentDistanceSquared(0, 0, 0, 0, 0, 0) == 0, "corredor parado não divide por zero");
 
+Check(!CostaCitizenRules.Weekend(0, 1200) && CostaCitizenRules.Weekend(1200, 1200) &&
+    CostaCitizenRules.Weekend(2400, 1200) && !CostaCitizenRules.Weekend(3600, 1200),
+    "weekend bounded to two days");
+Check(CostaCitizenRules.Weekend(8*1200, 1200) && !CostaCitizenRules.Weekend(double.NaN, 1200),
+    "week wraps and invalid clock is rejected");
+Check(CostaCitizenRules.PopulationBudget(18,12,13,0,false,false)==18, "mobile has extra bodies with spare capacity");
+Check(CostaCitizenRules.PopulationBudget(18,12,13,1,true,false)<=12, "weekend does not override frame pressure");
+Check(CostaCitizenRules.PopulationBudget(18,12,13,0,true,true)<=12, "rain reduces outdoor density");
+Check(CostaCitizenRules.WitnessResponse(3,4)==1 &&
+    Enumerable.Range(1,64).Select(id=>CostaCitizenRules.WitnessResponse(id,400)).Distinct().Count()==3,
+    "nearby danger forces retreat; further witnesses vary");
+
 Console.WriteLine($"Citizen rules: {checks} verificações concluídas.");

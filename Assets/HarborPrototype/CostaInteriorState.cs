@@ -345,7 +345,8 @@ namespace CostaLivre
                 var b = buildings[i];
                 var p = b.Plan;
                 State state = States[i];
-                float door = Mathf.MoveTowards(b.DoorVisual, state.open ? 1 : 0, delta*2.6f);
+                float door = Mathf.MoveTowards(b.DoorVisual, state.open ? 1 : 0,
+                    delta * (state.open ? 3.35f : 2.15f));
                 if (!Mathf.Approximately(door,b.DoorVisual))
                 {
                     if ((b.DoorVisual == 0 || b.DoorVisual == 1) && (listener-p.Entrance).sqrMagnitude < 90)

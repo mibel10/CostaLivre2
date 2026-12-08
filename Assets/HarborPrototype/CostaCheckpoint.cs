@@ -54,7 +54,7 @@ namespace CostaLivre
         }
 
         internal bool Valid(string expected) => node == expected && !string.IsNullOrEmpty(node) &&
-            Point(position) && (vehicle < 0 || Point(vehiclePosition)) && vehicle is >= -1 and < 16 &&
+            Point(position) && (vehicle < 0 || Point(vehiclePosition)) && vehicle is >= -1 and < CostaVehicle.GarageSize &&
             health is > 0 and <= 125 && float.IsFinite(yaw) && yaw is >= -180 and <= 180 && float.IsFinite(pitch) && pitch is >= -90 and <= 90 &&
             float.IsFinite(stamina) && stamina >= 0 && double.IsFinite(daylight) && daylight >= 0 &&
             float.IsFinite(vehicleYaw) && float.IsFinite(damage.x) && float.IsFinite(damage.y) &&

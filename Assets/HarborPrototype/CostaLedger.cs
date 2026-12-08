@@ -44,7 +44,7 @@ namespace CostaLivre
             public Entry[] history = Array.Empty<Entry>();
             public CostaCampaign.Progress campaign;
             public CostaCheckpoint checkpoint, retomadaLivre;
-            public long[] mods = new long[16];
+            public long[] mods = new long[CostaVehicle.GarageSize];
             public int ownedVehicles;
             public int activeGarageVehicle = -1;
             public int territoryMask;
@@ -127,7 +127,7 @@ namespace CostaLivre
                 {
                     if (a == null || string.IsNullOrEmpty(a.key) || a.cash is < 0 or > Limit
                         || a.personal is < 0 or > Limit || a.business is < 0 or > Limit
-                        || a.mods?.Length != 16 || a.history == null || a.history.Length > 12 || a.serial < 0 || !keys.Add(a.key)
+                        || (a.mods?.Length != CostaVehicle.LegacyGarageSize && a.mods?.Length != CostaVehicle.GarageSize) || a.history == null || a.history.Length > 12 || a.serial < 0 || !keys.Add(a.key)
                         || (a.fashionOwned & ~CostaFashion.InventoryMask) != 0
                         || !CostaFashion.OwnsLook(a.fashionOwned, a.fashionEquipped)
                         || Array.Exists(a.history, entry => entry == null || string.IsNullOrEmpty(entry.id)
@@ -135,9 +135,11 @@ namespace CostaLivre
                         || a.soloMigrated && (a.soloBag == null || (a.soloBag.Length != CostaBag.Catalog.Length && a.soloBag.Length != CostaBag.LegacyCatalogSize)))
                         return null;
                     if (Array.Exists(a.mods, mod => !CostaBuildTuning.Valid(mod)) ||
-                        a.territoryVault is < 0 or > Limit || (a.ownedVehicles & ~0xffff) != 0)
+                        a.territoryVault is < 0 or > Limit || (a.ownedVehicles & ~((1 << CostaVehicle.GarageSize) - 1)) != 0)
                         return null;
-                    if (a.activeGarageVehicle is < -1 or >= 16 ||
+                    if (a.mods.Length == CostaVehicle.LegacyGarageSize)
+                        Array.Resize(ref a.mods, CostaVehicle.GarageSize);
+                    if (a.activeGarageVehicle is < -1 or >= CostaVehicle.GarageSize ||
                         a.activeGarageVehicle >= 0 && (a.ownedVehicles & (1 << a.activeGarageVehicle)) == 0)
                         a.activeGarageVehicle = -1;
                     if (a.checkpoint != null && !a.checkpoint.Valid(a.campaign?.node ?? a.checkpoint.node))
@@ -796,7 +798,7 @@ namespace CostaLivre
         {
             lock (gate)
             {
-                if (!available || bankWrite != null || vehicleIndex < 0 || vehicleIndex >= 16
+                if (!available || bankWrite != null || vehicleIndex < 0 || vehicleIndex >= CostaVehicle.GarageSize
                     || price <= 0 || price > Limit || serial < 0 || serial != 0 && serial <= account.serial
                     || (account.ownedVehicles & (1 << vehicleIndex)) != 0
                     || !ContainsAccount(account))
@@ -823,7 +825,7 @@ namespace CostaLivre
         {
             lock (gate)
             {
-                if (!available || bankWrite != null || vehicleIndex < 0 || vehicleIndex >= 16
+                if (!available || bankWrite != null || vehicleIndex < 0 || vehicleIndex >= CostaVehicle.GarageSize
                     || (account.ownedVehicles & (1 << vehicleIndex)) == 0
                     || !ContainsAccount(account))
                     return false;

@@ -69,9 +69,12 @@ namespace CostaLivre
         {
             float deslocamento = (1 - visibilidade) * 8;
             if (Android)
-                return new(MargemAndroid, 34 - deslocamento, 140, 101);
+                {
+                float largura = Mathf.Clamp(Safe.Width * .222f, 102f, 140f);
+                return new(MargemAndroid, 34 - deslocamento, largura, largura * .72f);
+            }
             if (Xbox)
-                return new(25, 49 - deslocamento, 187, 137);
+                return new(25, 49 - deslocamento, 191, 139);
             return new(18, 39 - deslocamento, 152, 112);
         }
 

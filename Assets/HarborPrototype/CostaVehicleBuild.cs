@@ -42,8 +42,32 @@ namespace CostaLivre
                     "Glazing" or "Swept glazing" or "Windshield" => BuildPart.WindowTint,
                     _ => null
                 };
-                if (part.HasValue) styling.Add((renderer,renderer.transform.localScale,part.Value));
+                if (!part.HasValue) continue;
+                styling.Add((renderer,renderer.transform.localScale,part.Value));
+                if (part.Value == BuildPart.Paint)
+                {
+                    renderer.GetPropertyBlock(paintBlock);
+                    AplicarAcabamentoFabrica(paintBlock);
+                    renderer.SetPropertyBlock(paintBlock);
+                    paintBlock.Clear();
+                }
             }
+        }
+
+        private void AplicarAcabamentoFabrica(MaterialPropertyBlock block)
+        {
+            // Compacto lavado pelo sol, executivo brilhante e verniz profundo nos esportivos.
+            var acabamento = style switch
+            {
+                Style.Compact => (.17f, .57f, .10f),
+                Style.Executive => (.39f, .88f, .36f),
+                Style.Arraia => (.52f, .92f, .68f),
+                Style.Voluta or Style.Vertice or Style.Super or Style.Track => (.42f, .89f, .47f),
+                _ => (.25f, .73f, .20f)
+            };
+            block.SetFloat(Metallic, acabamento.Item1);
+            block.SetFloat(Smoothness, acabamento.Item2);
+            block.SetFloat(Coat, acabamento.Item3);
         }
 
         internal void ApplyBuild(long build)
@@ -66,9 +90,13 @@ namespace CostaLivre
                 {
                     case BuildPart.Paint:
                         paintBlock.SetColor(BaseColor,bodyColor);
-                        paintBlock.SetFloat(Metallic,paint == 1 || paint == 3 ? .78f : paint == 2 ? .16f : .30f);
-                        paintBlock.SetFloat(Smoothness,paint == 2 ? .16f : paint == 0 ? .85f : .88f);
-                        paintBlock.SetFloat(Coat,paint == 3 ? 1 : 0);
+                        if (paint == 0) AplicarAcabamentoFabrica(paintBlock);
+                        else
+                        {
+                            paintBlock.SetFloat(Metallic,paint == 2 ? .16f : .78f);
+                            paintBlock.SetFloat(Smoothness,paint == 2 ? .16f : .88f);
+                            paintBlock.SetFloat(Coat,paint == 3 ? 1 : 0);
+                        }
                         break;
                     case BuildPart.Tires: mesh.localScale = target.Scale * (1 + level*.028f); break;
                     case BuildPart.Wheels:

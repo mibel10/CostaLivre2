@@ -294,16 +294,16 @@ namespace CostaLivre
 
                 if (detailed)
                 {
-                Transform door = new GameObject("Door hinge").transform;
-                door.SetParent(shell, false);
-                door.localPosition = new Vector3(side * (style == Style.Voluta ? .88f : super ? 1.01f : .98f), .63f, .65f);
-                doors[DoorIndex(side)] = door;
-                Part(art, door, PrimitiveType.Cube, "Door skin", new(0, 0.035f, -0.60f),
-                    new(0.035f, super ? 0.29f : 0.39f, 1.17f), paint);
-                Part(art, door, PrimitiveType.Cube, "Door seal", new(side * 0.018f, -0.18f, -0.60f),
-                    new(0.016f, 0.017f, 1.18f), trim);
-                Part(art, door, PrimitiveType.Cube, "Door handle", new(side * 0.028f, 0.13f, -0.91f),
-                    new(0.038f, 0.023f, 0.14f), trim);
+                    Transform door = new GameObject("Door hinge").transform;
+                    door.SetParent(shell, false);
+                    door.localPosition = new Vector3(side * (style == Style.Voluta ? .88f : super ? 1.01f : .98f), .63f, .65f);
+                    doors[DoorIndex(side)] = door;
+                    Part(art, door, PrimitiveType.Cube, "Door skin", new(0, 0.035f, -0.60f),
+                        new(0.035f, super ? 0.29f : 0.39f, 1.17f), paint);
+                    Part(art, door, PrimitiveType.Cube, "Door seal", new(side * 0.018f, -0.18f, -0.60f),
+                        new(0.016f, 0.017f, 1.18f), trim);
+                    Part(art, door, PrimitiveType.Cube, "Door handle", new(side * 0.028f, 0.13f, -0.91f),
+                        new(0.038f, 0.023f, 0.14f), trim);
                 }
                 if (detailed && !BespokeSuper && style != Style.Kombi)
                 {
@@ -566,7 +566,10 @@ namespace CostaLivre
             if (door == null)
                 return;
             doorUpdated[DoorIndex(side)] = Time.unscaledTime;
-            door.localRotation = Quaternion.Euler(0, -side * 62f * open, 0);
+            open = Mathf.Clamp01(open);
+            door.localRotation = style == Style.Arraia
+                ? Quaternion.Euler(64f * open, -side * 18f * Mathf.SmoothStep(0f,1f,open), 0f)
+                : Quaternion.Euler(0f, -side * 62f * open, 0f);
         }
 
         internal Vector3? DoorHandle(int side)

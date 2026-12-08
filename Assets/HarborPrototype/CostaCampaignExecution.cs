@@ -57,7 +57,7 @@ namespace CostaLivre
             new(0f, 0f, -4f), new(-5.1f, 0f, 1.2f), new(5f, 0f, 1.4f), new(0f, 0f, 4.6f)
         };
         private readonly CostaCampaign.Node node;
-        private readonly float[] aim = new float[8];
+        private float[] aim = new float[8];
         private float nextSpawn;
         private int spawnAttempts;
         internal State Data { get; private set; }
@@ -82,6 +82,15 @@ namespace CostaLivre
                 Data.escapeStarted = Data.sawWanted = false;
                 Changed();
             }
+        }
+
+        // Ação que precisa ser persistida antes de entrar no estado autoritativo.
+        internal CostaCampaignExecution CopyForIntent()
+        {
+            var copy = (CostaCampaignExecution)MemberwiseClone();
+            copy.Data = Data.Copy();
+            copy.aim = (float[])aim.Clone();
+            return copy;
         }
 
         internal static int RequiredVehicle(CostaCampaign.Node node)

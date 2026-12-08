@@ -215,20 +215,15 @@ namespace CostaLivre
             }
             else if (intent == CampaignIntent.Retry)
             {
-                var previous = run.Execution;
-                var candidate = new CostaCampaignExecution(Campaign.Current(peer.Account.campaign), previous.Data);
-                accepted = candidate.Retry();
-                if (accepted)
-                {
-                    run.Execution = candidate;
-                    accepted = SaveCampaignAuthority(peer, run, Time.realtimeSinceStartup, force: true);
-                    if (!accepted) run.Execution = previous;
-                }
+                var candidate = run.Execution.CopyForIntent();
+                accepted = candidate.Retry() && CommitCampaignIntent(peer, run, candidate);
             }
             else if (intent == CampaignIntent.Abandon)
             {
-                run.Execution.Fail(abandon: true);
-                accepted = SaveCampaignAuthority(peer, run, Time.realtimeSinceStartup, force: true);
+                var candidate = run.Execution.CopyForIntent();
+                int revision = candidate.Data.revision;
+                candidate.Fail(abandon: true);
+                accepted = revision != candidate.Data.revision && CommitCampaignIntent(peer, run, candidate);
             }
             else if (run.Execution.Data.outcome == CostaCampaignExecution.Outcome.Active)
             {
@@ -238,14 +233,25 @@ namespace CostaLivre
                 var stage = node.stages[run.Execution.Data.stage];
                 if (stage.type is CostaCampaign.StageType.LootCollect or CostaCampaign.StageType.WorldContact)
                 {
-                    int revision = run.Execution.Data.revision;
-                    run.Execution.Step(CampaignObservation(peer), peer.Account.campaign, 0f, true,
-                        CampaignGuardSpawn, CampaignVisible, stars => EscalateCampaignAuthority(peer, stars));
-                    accepted = revision != run.Execution.Data.revision;
-                    if (accepted) SaveCampaignAuthority(peer, run, Time.realtimeSinceStartup, force: true);
+                    var candidate = run.Execution.CopyForIntent();
+                    int revision = candidate.Data.revision;
+                    candidate.Step(CampaignObservation(peer), peer.Account.campaign, 0f, true,
+                        CampaignGuardSpawn, CampaignVisible, null);
+                    accepted = revision != candidate.Data.revision && CommitCampaignIntent(peer, run, candidate);
                 }
             }
             SetNotice(peer, accepted ? 39 : 37);
+        }
+
+        private bool CommitCampaignIntent(Peer peer, CampaignAuthorityRun run, CostaCampaignExecution candidate)
+        {
+            var previous = run.Execution;
+            float nextSave = run.NextSave;
+            run.Execution = candidate;
+            if (SaveCampaignAuthority(peer, run, Time.realtimeSinceStartup, force: true)) return true;
+            run.Execution = previous;
+            run.NextSave = nextSave;
+            return false;
         }
 
         // O chamador já consumiu munição/cooldown e calculou a oclusão e o peer mais próximo.

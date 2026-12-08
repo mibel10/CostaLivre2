@@ -69,6 +69,11 @@ static class Program
         Check(run.Data.stage == 2, "Etapa só avança com todos mortos no domínio");
         Tick(run, old, Actor(workshop), use: true);
         Check(run.Data.stage == 2, "Saque remoto não avança");
+        var intent = run.CopyForIntent();
+        int originalRevision = run.Data.revision;
+        Tick(intent, old, Actor(quay), use: true);
+        Check(intent.Data.stage == 3 && run.Data.stage == 2 && run.Data.revision == originalRevision,
+            "Intenção sem commit não modifica execução autoritativa");
         Tick(run, old, Actor(quay), use: true);
         Check(run.Data.stage == 3, "Saque próximo avança uma vez");
         int escalations = 0;

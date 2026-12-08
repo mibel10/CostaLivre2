@@ -377,13 +377,15 @@ namespace CostaLivre
                 soloRun = Guid.NewGuid().ToString("N");
                 ultimaApresentacaoDeCombate = -1;
                 bool restoredReady = false;
+                CostaCampaignExecution.State savedExecution = null;
                 if (retomadaOperacao != null && retomadaOperacao.node == node.id)
                 {
                     if (CostaCampaignExecution.Valid(retomadaOperacao.execution, node))
                     {
-                        stageIndex = retomadaOperacao.execution.stage;
-                        soloRun = retomadaOperacao.execution.runId;
-                        restoredReady = retomadaOperacao.execution.outcome == CostaCampaignExecution.Outcome.Ready;
+                        savedExecution = retomadaOperacao.execution;
+                        stageIndex = savedExecution.stage;
+                        soloRun = savedExecution.runId;
+                        restoredReady = savedExecution.outcome == CostaCampaignExecution.Outcome.Ready;
                     }
                     else
                     {
@@ -396,13 +398,19 @@ namespace CostaLivre
                 retomadaOperacao = null;
                 kills = 0;
                 EntradaDoCombate = null;
-                elapsed = 0;
+                elapsed = savedExecution?.elapsed ?? 0f;
                 complete = restoredReady || node.ending != 0 || node.stages == null || node.stages.Length == 0;
-                failed = false;
+                failed = savedExecution?.outcome is CostaCampaignExecution.Outcome.Failed or CostaCampaignExecution.Outcome.Abandoned;
+                // O procurado não é persistido: reabrir uma perseguição não equivale a concluí-la.
                 escapeStarted = false;
                 sawWanted = false;
                 health = 100;
                 ClearScene();
+                if (!failed && !complete && savedExecution?.guards.Length > 0)
+                {
+                    SpawnGuards(default, savedExecution.guards.Length, false, player, savedExecution.guards);
+                    if (guards.Count > 0) ultimaApresentacaoDeCombate = stageIndex;
+                }
                 if (node.act != observedAct && CostaCampaign.TryPoint(node.anchor, out Vector3 focus)
                     && (player - focus).sqrMagnitude < 80f * 80f)
                     Showcase?.Invoke(focus);
@@ -686,7 +694,8 @@ namespace CostaLivre
             return true;
         }
 
-        private bool SpawnGuards(Vector3 anchor, int count, bool bossEncounter, Vector3 player)
+        private bool SpawnGuards(Vector3 anchor, int count, bool bossEncounter, Vector3 player,
+            CostaCampaignExecution.GuardState[] restored = null)
         {
             if (root == null)
                 return false;
@@ -694,7 +703,7 @@ namespace CostaLivre
             if (spawnCount <= 0)
                 return false;
             bool mareBaixa = nodeId == CostaCampaignDefinition.MareBaixa;
-            bool verificarAparicao = mareBaixa || nodeId == "m12_cerco_vice";
+            bool verificarAparicao = restored == null && (mareBaixa || nodeId == "m12_cerco_vice");
             if (verificarAparicao)
             {
                 for (int i = 0; i < spawnCount; i++)
@@ -708,12 +717,14 @@ namespace CostaLivre
             scene.transform.SetParent(root, false);
             for (int i = 0; i < spawnCount; i++)
             {
-                Vector3 point = verificarAparicao ? posicoesDosCapangas[i] : Walkable(anchor + GuardOffsets[i]);
-                bool boss = bossEncounter && i == 0;
+                var saved = restored?[i];
+                Vector3 point = saved?.position ?? (verificarAparicao ? posicoesDosCapangas[i] : Walkable(anchor + GuardOffsets[i]));
+                bool boss = saved?.boss ?? (bossEncounter && i == 0);
                 HarborCharacter character = art.Person(boss ? "Armored campaign target" : "Campaign guard", scene.transform, point,
                     boss ? new Color(.16f, .22f, .31f) : new Color(.52f, .21f, .18f));
                 if (boss)
                     character.Root.localScale *= 1.15f;
+                if (saved != null) character.Root.rotation = Quaternion.Euler(0f, saved.yaw, 0f);
                 CapsuleCollider hitbox = character.Root.gameObject.AddComponent<CapsuleCollider>();
                 hitbox.center = Vector3.up * 0.91f;
                 hitbox.radius = 0.32f;
@@ -742,11 +753,16 @@ namespace CostaLivre
                 {
                     Agent = agent, Flanco = (i & 2) == 0 ? 1 : -1,
                     Character = character, Hitbox = hitbox, Flash = flash,
-                    Boss = boss, Health = boss ? BossMaxHealth : 70,
+                    Boss = boss, Health = saved?.health ?? (boss ? BossMaxHealth : 70),
                     AimInterval = 1.65f + .18f * i
                 });
+                if (saved?.health == 0)
+                {
+                    kills++;
+                    character.Root.gameObject.SetActive(false);
+                }
             }
-            if (verificarAparicao)
+            if (verificarAparicao || restored != null)
                 Physics.SyncTransforms();
             return true;
         }

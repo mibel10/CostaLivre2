@@ -1,0 +1,61 @@
+using CostaLivre;
+
+int checks = 0;
+void Check(bool condition, string label)
+{
+    if (!condition) throw new InvalidOperationException(label);
+    checks++;
+}
+
+Check(CostaCitizenRules.Hour(-1) == 23 && CostaCitizenRules.Hour(25) == 1, "normalização de hora");
+Check(CostaCitizenRules.Hour(float.NaN) == 8, "hora inválida não propaga NaN");
+Check(CostaCitizenRules.InWindow(23, 17, 2) && CostaCitizenRules.InWindow(1, 17, 2) &&
+    !CostaCitizenRules.InWindow(12, 17, 2), "turno cruza meia-noite");
+Check(CostaCitizenRules.ScheduledGoal(1, 9, false) == CostaCitizenGoal.Work, "trabalho diurno");
+Check(CostaCitizenRules.ScheduledGoal(1, 18, false) == CostaCitizenGoal.Leisure, "lazer após trabalho");
+Check(CostaCitizenRules.ScheduledGoal(1, 4, false) == CostaCitizenGoal.Home, "retorno a casa");
+Check(CostaCitizenRules.ScheduledGoal(1, 23, true) == CostaCitizenGoal.Work, "trabalho noturno");
+for (int id = 1; id <= 64; id++)
+{
+    var before = CostaCitizenRules.ScheduledGoal(id, 9, false);
+    _ = CostaCitizenRules.ScheduledGoal(64 - id + 1, 18, true);
+    Check(before == CostaCitizenRules.ScheduledGoal(id, 9, false), "identidade não depende de ordem/lista");
+}
+Check(CostaCitizenRules.Goal(7, 9, false, 1, true, true) == CostaCitizenGoal.Escape, "perigo vence chuva");
+Check(CostaCitizenRules.Goal(7, 9, false, 1, true, false) == CostaCitizenGoal.Shelter, "chuva busca abrigo");
+Check(CostaCitizenRules.Goal(7, 9, false, 1, false, false) == CostaCitizenGoal.Work, "já coberto mantém turno");
+Check(CostaCitizenRules.Goal(7, 9, false, 0, true, false) == CostaCitizenGoal.Work, "fim da chuva retoma turno");
+
+var life = new CostaCitizenLife(65);
+Check(life.Health == 65 && life.Alive, "uma fonte de HP");
+Check(life.Damage(25) && life.Health == 40, "dano aplicado uma vez");
+Check(life.Kill() && !life.Kill() && !life.Alive && life.Health == 0, "morte idempotente");
+Check(!life.Damage(10), "morto não recebe dano repetido");
+life.SetHealth(65);
+Check(life.Health == 0 && life.Dead, "setter não ressuscita morto");
+for (int cycle = 0; cycle < 100; cycle++)
+{
+    life.Reset(cycle % 2 == 0 ? 65 : 140);
+    Check(life.Alive && life.Health == life.Maximum && !life.Dead, "pool restaura vida normal/chefe");
+    life.Kill();
+}
+life.Reset(55);
+Check(!life.Damage(float.NaN) && !life.Damage(-4) && life.Health == 55, "dano inválido rejeitado");
+Check(CostaCitizenRules.GenerationAfter(int.MaxValue) == 1 && CostaCitizenRules.GenerationAfter(1) == 2,
+    "geração não volta a uma antiga no overflow");
+Check(CostaCitizenRules.GenerationIsNewer(1, int.MaxValue) &&
+    !CostaCitizenRules.GenerationIsNewer(int.MaxValue, 1) &&
+    !CostaCitizenRules.GenerationIsNewer(7, 8), "ordem de geração sobrevive ao wrap e rejeita snapshots antigos");
+
+var progress = new CostaCitizenProgress();
+Check(progress.Tick(1, 0, 0, true) == 0, "watchdog começa sem falso positivo");
+Check(progress.Tick(3.01, 0, 0, true) == 1, "watchdog pede primeiro replanejamento");
+Check(progress.Tick(5.02, 0, 0, true) == 2 && progress.Tick(7.03, 0, 0, true) == 3,
+    "bloqueio persistente tem tentativas limitadas");
+Check(progress.Tick(8, 0, 0, false) == 0 && progress.Attempts == 0, "sinal/rendição/serviço não contam como travamento");
+Check(progress.Tick(10.1, 1, 0, true) == 0, "progresso reinicia watchdog");
+Check(Math.Abs(CostaCitizenRules.SegmentDistanceSquared(0, 1, -2, 0, 2, 0) - 1) < .001,
+    "cápsula de jogador usa distância ao corredor");
+Check(CostaCitizenRules.SegmentDistanceSquared(0, 0, 0, 0, 0, 0) == 0, "corredor parado não divide por zero");
+
+Console.WriteLine($"Citizen rules: {checks} verificações concluídas.");

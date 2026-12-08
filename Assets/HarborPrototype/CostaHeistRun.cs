@@ -1,0 +1,158 @@
+using System;
+using static CostaLivre.CostaHeistPlan;
+
+namespace CostaLivre
+{
+    // Somente valores: o mesmo domínio é usado pelo RoomWork e pelo adaptador solo.
+    [Serializable]
+    internal sealed class CostaHeistRun
+    {
+        [Serializable] internal sealed class Membro
+        {
+            public string chave, nome;
+            public Papel papel;
+            public bool pronto, participou, extraido;
+            internal Membro Copiar() => (Membro)MemberwiseClone();
+        }
+
+        public int versao = 1, revisao, alvo, rota, transporte, veiculo = -1, objetivos;
+        public string id, autoridade, motivo;
+        public bool solo, pausa;
+        public Abordagem abordagem;
+        public Fase fase;
+        public long prazo, pausaAte, pausadoEm, coordenacaoAte;
+        public Membro[] membros = Array.Empty<Membro>();
+        public int[] atores = { -1, -1, -1 };
+
+        internal CostaHeistRun Copiar()
+        {
+            var copia = (CostaHeistRun)MemberwiseClone();
+            copia.membros = Array.ConvertAll(membros, m => m.Copiar());
+            copia.atores = (int[])atores.Clone();
+            return copia;
+        }
+
+        internal int Indice(string chave) => Array.FindIndex(membros, m => m.chave == chave);
+        internal bool Encerrado => Terminal(fase);
+        internal bool EmJogo => fase is Fase.Preparacao or Fase.Execucao or Fase.Fuga;
+
+        internal static CostaHeistRun Criar(string autoridade, bool solo, int alvo, string[] chaves, string[] nomes)
+        {
+            if (string.IsNullOrEmpty(autoridade) || !AlvoValido(alvo) || chaves == null || nomes?.Length != chaves.Length ||
+                chaves.Length < (solo ? 1 : 2) || chaves.Length > (solo ? 1 : MaxMembros)) return null;
+            var run = new CostaHeistRun { id = Guid.NewGuid().ToString("N"), autoridade = autoridade, solo = solo, alvo = alvo };
+            run.membros = new Membro[chaves.Length];
+            for (int i = 0; i < chaves.Length; i++)
+                run.membros[i] = new Membro { chave = chaves[i], nome = nomes[i], papel = (Papel)i };
+            return run.Valido() ? run : null;
+        }
+
+        internal bool Valido()
+        {
+            if (versao != 1 || string.IsNullOrEmpty(id) || id.Length > 80 || string.IsNullOrEmpty(autoridade) || autoridade.Length > 80 ||
+                revisao < 0 || !AlvoValido(alvo) || rota is < 0 or > 1 || transporte is < 0 or > 1 || veiculo is < -1 or >= 16 ||
+                abordagem is < Abordagem.Furtiva or > Abordagem.Forcada || fase is < Fase.Planejamento or > Fase.Interrompido ||
+                prazo < 0 || pausaAte < 0 || pausadoEm < 0 || coordenacaoAte < 0 || objetivos is < 0 or > 7 ||
+                membros == null || membros.Length < (solo ? 1 : 2) || membros.Length > (solo ? 1 : 4) || atores?.Length != 3) return false;
+            for (int i = 0; i < membros.Length; i++)
+            {
+                var membro = membros[i];
+                if (membro == null || string.IsNullOrEmpty(membro.chave) || membro.chave.Length > 512 || membro.nome?.Length > 80 ||
+                    membro.papel is < Papel.Operador or > Papel.Apoio) return false;
+                for (int j = 0; j < i; j++) if (membros[j].chave == membro.chave) return false;
+            }
+            foreach (int ator in atores) if (ator < -1 || ator >= membros.Length) return false;
+            return true;
+        }
+
+        // O adaptador já comprovou posição/LOS/vida/veículo no mundo autoritativo.
+        internal bool Agir(string chave, int revisaoEsperada, Acao acao, int valor, long agora, int veiculoValidado = -1)
+        {
+            int ator = Indice(chave);
+            if (!Valido() || ator < 0 || revisao != revisaoEsperada || revisao == int.MaxValue || Encerrado || agora < 0) return false;
+            if (acao == Acao.Abandonar && fase != Fase.PagamentoPendente)
+            {
+                Encerrar(Fase.Abandonado, "Abandono confirmado");
+                return true;
+            }
+            if (pausa) return false;
+            if (fase == Fase.Planejamento)
+            {
+                bool mudou = true;
+                switch (acao)
+                {
+                    case Acao.Alvo when ator == 0 && AlvoValido(valor): alvo = valor; break;
+                    case Acao.Abordagem when ator == 0 && valor is >= 0 and <= 1: abordagem = (Abordagem)valor; break;
+                    case Acao.Rota when ator == 0 && valor is >= 0 and <= 1: rota = valor; break;
+                    case Acao.Transporte when ator == 0 && valor is >= 0 and <= 1: transporte = valor; break;
+                    case Acao.Papel when valor is >= 0 and <= 3: membros[ator].papel = (Papel)valor; break;
+                    case Acao.Pronto: membros[ator].pronto = !membros[ator].pronto; mudou = false; break;
+                    case Acao.Iniciar when ator == 0 && PapeisValidos(this) && Array.TrueForAll(membros, m => m.pronto):
+                        fase = Fase.Preparacao; prazo = agora + Duracao; mudou = false; break;
+                    default: return false;
+                }
+                if (mudou) foreach (var membro in membros) membro.pronto = false;
+                revisao++;
+                return true;
+            }
+            if (EmJogo && agora >= prazo) return false;
+            if (acao == Acao.Objetivo && fase is Fase.Preparacao or Fase.Execucao)
+            {
+                int total = Objetivos(this);
+                if (valor < 0 || valor >= total || (objetivos & (1 << valor)) != 0 ||
+                    !solo && membros[ator].papel != PapelDoObjetivo(this, valor)) return false;
+                if (!solo)
+                    for (int i = 0; i < total; i++) if (atores[i] == ator) return false;
+                if (fase == Fase.Preparacao && valor == 1 && transporte == 1 && veiculoValidado < 0) return false;
+                if (fase == Fase.Execucao && objetivos != 0 && agora > coordenacaoAte) return false;
+                if (fase == Fase.Execucao && objetivos == 0) coordenacaoAte = agora + (solo ? Duracao : JanelaCoordenada);
+                if (fase == Fase.Preparacao && valor == 1) veiculo = transporte == 1 ? veiculoValidado : -1;
+                objetivos |= 1 << valor; atores[valor] = ator; membros[ator].participou = true;
+                if (objetivos == (1 << total) - 1)
+                {
+                    fase = fase == Fase.Preparacao ? Fase.Execucao : Fase.Fuga;
+                    objetivos = 0; coordenacaoAte = 0; Array.Fill(atores, -1);
+                }
+                revisao++;
+                return true;
+            }
+            if (acao == Acao.Extrair && fase == Fase.Fuga && !membros[ator].extraido)
+            {
+                membros[ator].extraido = membros[ator].participou = true;
+                if (Array.TrueForAll(membros, m => m.extraido)) fase = Fase.PagamentoPendente;
+                revisao++;
+                return true;
+            }
+            return false;
+        }
+
+        internal bool Observar(long agora, bool todosPresentes, bool falha, bool semAutoridade = false)
+        {
+            if (Encerrado || fase == Fase.PagamentoPendente || revisao == int.MaxValue) return false;
+            if (semAutoridade) { Encerrar(Fase.Interrompido, "Sem checkpoint de autoridade; não haverá pagamento por estado do cliente"); return true; }
+            if (falha) { Encerrar(Fase.Falhou, "Morte, prisão, alarme furtivo ou veículo de fuga perdido"); return true; }
+            if (pausa)
+            {
+                if (agora >= pausaAte) { Encerrar(Fase.Interrompido, "Reconexão expirou; operação interrompida"); return true; }
+                if (!todosPresentes) return false;
+                if (prazo > 0) prazo += Math.Max(0, agora - pausadoEm);
+                pausa = false; pausaAte = pausadoEm = 0; revisao++; return true;
+            }
+            if (!todosPresentes)
+            {
+                pausa = true; pausadoEm = agora; pausaAte = agora + Reconexao; revisao++; return true;
+            }
+            if (fase != Fase.Planejamento && agora >= prazo) { Encerrar(Fase.Falhou, "Tempo de operação esgotado"); return true; }
+            if (fase == Fase.Execucao && objetivos != 0 && agora > coordenacaoAte)
+            {
+                objetivos = 0; coordenacaoAte = 0; Array.Fill(atores, -1); revisao++; return true;
+            }
+            return false;
+        }
+
+        internal void Encerrar(Fase resultado, string razao)
+        {
+            fase = resultado; motivo = razao; pausa = false; revisao++;
+        }
+    }
+}

@@ -17,6 +17,13 @@ namespace CostaLivre
         private void PrepararCampanhaPorto()
         {
             campaignRunner.TrocarFrente = TrocarFrentePorto;
+            campaignRunner.ReplicaOnline = () => session != null && (session.Online || session.Connecting || session.Hosting);
+            campaignRunner.ReplicaState = () => session?.CampaignAuthorityView;
+            campaignRunner.RequestUse = state => session?.CampaignAuthorityUse(state);
+            campaignRunner.Vehicles = () => cars;
+            campaignRunner.CurrentVehicle = () => car == null ? -1 : System.Array.IndexOf(cars, car);
+            if (stealthHeist != null)
+                stealthHeist.CanInteract = () => session?.Online == false && encounter.Health > 0 && !deathScreen.BlocksGameplay;
         }
 
         private bool TrocarFrentePorto(string node, CostaCampaign.Stage stage, int nextStage)
@@ -51,6 +58,13 @@ namespace CostaLivre
                 snapshot.pitch = 0f;
                 snapshot.yaw = assumirAliado ? 90f : rafaYaw;
                 snapshot.atObjective = false;
+                if (snapshot.execution != null)
+                {
+                    snapshot.execution.stage = nextStage;
+                    snapshot.execution.outcome = CostaCampaignExecution.Outcome.Active;
+                    snapshot.execution.elapsed = 0f;
+                    snapshot.execution.revision++;
+                }
                 if (!jobs.Ledger.SaveCheckpoint(jobs.Account, snapshot))
                 {
                     ShowWorldNotice(jobs.Ledger.GravacaoOcupada
@@ -163,6 +177,7 @@ namespace CostaLivre
 
         private void AtualizarPorto()
         {
+            AtualizarApoioDaOficina();
             var node = session.Campaign?.Current(CampaignProgress);
             int rota = session.Online || node == null ? 0 : node.id == "porto_final_coop" ? 1 :
                 node.id == "porto_final_oficina" ? 2 : 0;
@@ -190,6 +205,23 @@ namespace CostaLivre
             }
             if (cancelaPorto != null && cancelaPorto.activeSelf != trancada)
                 cancelaPorto.SetActive(trancada);
+        }
+
+        private void AtualizarApoioDaOficina()
+        {
+            // Serviço pessoal, derivado da decisão salva; nenhum efeito é reexecutado ao carregar.
+            // Cooldown UTC é gravado antes da cura, para reload não gerar suprimento infinito.
+            if (session.Online || inMenu || suspendedCampaign != null || encounter.Health <= 0 || encounter.Health >= encounter.MaximumHealth ||
+                car != null || wantedLevel != 0 || pursuit || !CostaCampaignConsequences.WorkshopSupport(CampaignProgress) ||
+                !CostaCampaign.TryPoint("oficina", out Vector3 point) || !CostaJobs.Near(player.transform.position, point, 3.4f)) return;
+            long now = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var old = jobs.Account.campaign;
+            if (old == null || old.nextSupportUtc > now) return;
+            var next = CostaCampaign.CopyProgress(old);
+            next.nextSupportUtc = now + 95;
+            if (!jobs.Ledger.SaveCampaign(jobs.Account, old.node, 0, next, 0)) return;
+            encounter.RestoreHealth(25);
+            ShowWorldNotice(L("Duda's workshop · +25 health (personal, 95s)", "Oficina da Duda · +25 vida (pessoal, 95s)"));
         }
     }
 }

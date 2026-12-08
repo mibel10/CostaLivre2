@@ -30,6 +30,8 @@ namespace CostaLivre
 
         private bool UsarAtividadeDaSala()
         {
+            if (car == null && session.TentarColetarSaqueAutorizado(player.transform.position)) return true;
+            if (UsarObjetivoDoPlano()) return true;
             if (!session.Online || car != null)
                 return false;
             Vector3 pos = player.transform.position;
@@ -46,8 +48,9 @@ namespace CostaLivre
 
         private Vector3? ObjetivoDaSala(Vector3 from, bool mapa = false)
         {
-            if (!session.Online)
-                return null;
+            var plano = PlanoVisivel;
+            if (plano?.plano?.EmJogo == true && !plano.concluido && !plano.pausa) return plano.ponto;
+            if (!session.Online) return null;
             if (ObjetivoEntregaOrla() is Vector3 entrega)
                 return entrega;
             var golpe = session.GolpeAtual;
@@ -67,6 +70,9 @@ namespace CostaLivre
 
         private string StatusDaSala()
         {
+            var vista = PlanoVisivel;
+            if (vista?.plano != null && (!vista.plano.Encerrado || vista.recebivel > 0))
+                return $"{CostaSession.NomeGolpe(vista.id)} · {NomeDaFase(vista.plano.fase)} {vista.feitos}/{vista.total} · {vista.segundos}s";
             if (!session.Online)
                 return "";
             if (session.GolpeAtual is { participante: true } golpe)
@@ -95,6 +101,12 @@ namespace CostaLivre
 
         private string PromptDaSala(string use, Vector3 pos)
         {
+            if (session.Online && car == null)
+                foreach (var saque in session.SaquesRecebidos)
+                    if (saque != null && CostaJobs.Near(pos, saque.ponto, 2.2f)) return L($"{use} Collect authorized cash", $"{use} Recolher saque confirmado");
+            var vista = PlanoVisivel;
+            if (vista?.plano?.EmJogo == true && !vista.concluido && !vista.pausa && CostaJobs.Near(pos, vista.ponto, 4.5f))
+                return $"{use} {InstrucaoDoPlano(vista)}";
             if (!session.Online || car != null)
                 return "";
             if (PertoDoGolpe(pos, session.GolpeAtual))
@@ -120,7 +132,7 @@ namespace CostaLivre
             if (caixasDaFesta != null && caixasDaFesta.activeSelf != (projeto != null && !projeto.festa))
                 caixasDaFesta.SetActive(projeto != null && !projeto.festa);
 
-            var golpe = session.Online ? session.GolpeAtual : null;
+            var golpe = PlanoVisivel;
             if (golpe?.participante != true || golpe.pausa || golpe.concluido)
             {
                 if (sinalDoGolpe != null) sinalDoGolpe.SetActive(false);

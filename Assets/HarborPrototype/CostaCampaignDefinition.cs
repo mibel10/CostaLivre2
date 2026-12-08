@@ -14,7 +14,7 @@ namespace CostaLivre
         [SerializeField] private string start = MareBaixa;
         [SerializeField] private CostaCampaign.Node[] objectives;
 
-        internal CostaCampaign Compile() => new(start, ComArcoPortuario(ComEpilogo(ComFesta(ComApagao(objectives)))));
+        internal CostaCampaign Compile() => new(start, ComVeiculos(ComArcoPortuario(ComEpilogo(ComFesta(ComApagao(objectives))))));
 
         internal static CostaCampaign CreateDefaultCampaign()
         {
@@ -159,13 +159,13 @@ namespace CostaLivre
                     }),
 
                 Mission("m9_porto_fantasma", "porto", 3, "Ghost Port", "Porto Fantasma", "Rui · Porto",
-                    "Take back the smuggling pier. Hit the guards, steal the cargo truck, and prove Santa Luz belongs to you.",
-                    "Retome o píer de contrabando. Acerte os guardas, roube o caminhão de carga e prove que Santa Luz pertence a você.",
+                    "Take back the smuggling pier. Hit the guards and deliver the marked cargo car.",
+                    "Retome o píer de contrabando. Acerte os guardas e entregue o carro de carga marcado.",
                     new[]
                     {
                         Reach("porto", "Reach the smuggling pier", "Chegue ao píer de contrabando"),
                         Combat("porto", 7, "Clear the pier guards", "Limpe os guardas do píer"),
-                        Delivery("porto", "Steal the cargo truck", "Roube o caminhão de carga"),
+                        Delivery("porto", "Deliver marked cargo car #4", "Entregue o carro de carga marcado #4"),
                         Escape(2, "Escape the port pursuit", "Fuja da perseguição no porto")
                     },
                     new[]
@@ -236,13 +236,13 @@ namespace CostaLivre
                     }),
 
                 Mission("m14_ultima_travessia", "safehouse", 4, "The Last Crossing", "A Última Travessia", "Duda · Safehouse",
-                    "The final run is set. Pick up the cash, deliver the armored car, and survive one last police sweep before the endgame.",
-                    "A corrida final está pronta. Pegue o dinheiro, entregue o carro blindado e sobreviva a uma última varredura policial antes do fim.",
+                    "The final run is set. Pick up the cash, deliver the marked executive car and survive one last police sweep.",
+                    "A corrida final está pronta. Pegue o dinheiro, entregue o executivo marcado e sobreviva a uma última varredura policial.",
                     new[]
                     {
                         Reach("safehouse", "Reach the safehouse", "Chegue ao esconderijo"),
                         Loot("safehouse", "Collect the emergency cash", "Recolha o dinheiro de emergência"),
-                        Delivery("delivery", "Deliver the armored car", "Entregue o carro blindado"),
+                        Delivery("delivery", "Deliver marked executive car #9", "Entregue o executivo marcado #9"),
                         Escape(3, "Survive the final police sweep", "Sobreviva à varredura policial final")
                     },
                     new[]
@@ -295,7 +295,24 @@ namespace CostaLivre
                     "You disappear with the proof, the cash, and the last laugh. Santa Luz never sees you coming again.",
                     "Você some com a prova, o dinheiro e a última risada. Santa Luz nunca mais te vê chegando.")
             };
-            return new CostaCampaign(MareBaixa, ComArcoPortuario(ComEpilogo(ComFesta(ComApagao(nodes)))));
+            return new CostaCampaign(MareBaixa, ComVeiculos(ComArcoPortuario(ComEpilogo(ComFesta(ComApagao(nodes))))));
+        }
+
+        private static CostaCampaign.Node[] ComVeiculos(CostaCampaign.Node[] nodes)
+        {
+            if (nodes == null) return null;
+            foreach (var node in nodes)
+                foreach (var stage in node?.stages ?? Array.Empty<CostaCampaign.Stage>())
+                    if (stage?.type == CostaCampaign.StageType.VehicleDelivery && stage.vehicleId < 0)
+                        stage.vehicleId = node.id switch
+                        {
+                            "m2_divida_sangue" => 2,
+                            "m4_comboio_fantasma" => 13,
+                            "m9_porto_fantasma" => 4,
+                            "m14_ultima_travessia" => 9,
+                            _ => -1
+                        };
+            return nodes;
         }
 
         private static CostaCampaign.Node[] ComApagao(CostaCampaign.Node[] original)

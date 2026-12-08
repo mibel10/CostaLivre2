@@ -4,37 +4,76 @@ namespace CostaLivre
 {
     internal static class CostaDailyRoutines
     {
-        private static readonly Vector3[] morning = { new(-48,0,43), new(12,0,-8), new(-20,0,60) };
-        private static readonly Vector3[] day = { new(30,0,20), new(-60,0,-30), new(0,0,0) };
-        private static readonly Vector3[] evening = { new(-48,0,43), new(14,0,10), new(-30,0,-20) };
-        private static readonly Vector3[] night = { new(-48,0,43), new(-10,0,5), new(20,0,-10) };
+        internal readonly struct Profile
+        {
+            internal readonly int Id;
+            internal readonly Vector3 Home, Work, Leisure, Shelter;
+            internal readonly bool NightShift;
+            internal readonly float Speed;
+
+            internal Profile(int id, Vector3 home, Vector3 work, Vector3 leisure, Vector3 shelter, bool night)
+            {
+                Id = id; Home = home; Work = work; Leisure = leisure; Shelter = shelter; NightShift = night;
+                Speed = 1.35f + (CostaCitizenRules.Hash(id) % 61) * .01f;
+            }
+
+            internal Vector3 Point(CostaCitizenGoal goal) => goal switch
+            {
+                CostaCitizenGoal.Work => Work, CostaCitizenGoal.Leisure => Leisure,
+                CostaCitizenGoal.Shelter => Shelter, _ => Home
+            };
+        }
+
+        // Cadastro lógico separado das 12/16/22 vagas visuais. A ordem de Active não participa da identidade.
+        internal static readonly Profile[] Profiles = BuildProfiles();
+
+        private static Profile[] BuildProfiles()
+        {
+            var profiles = new Profile[64];
+            Vector3[] services = { CostaCity.Hotel, CostaCity.Jeweler, CostaCity.Museum, CostaCity.Electronics };
+            for (int region = 0; region < 4; region++)
+                for (int resident = 0; resident < 16; resident++)
+                {
+                    int id = region * 16 + resident + 1;
+                    float offset = (resident % 4 - 1.5f) * 1.1f;
+                    Vector3 home, work, leisure, shelter;
+                    if (region == 0)
+                    {
+                        home = CostaCity.Estate[resident % CostaCity.Estate.Length] + new Vector3(offset, .04f, -3.6f);
+                        work = services[(resident / 4) % services.Length] + new Vector3(offset, .04f, -3.5f);
+                        leisure = resident % 2 == 0 ? CostaCity.ParkGate + new Vector3(offset, .04f, -2f)
+                            : CostaInteriorPlan.Cafe + new Vector3(offset, .04f, -3.5f);
+                        shelter = services[(resident / 4) % services.Length] + new Vector3(offset, .04f, .9f);
+                    }
+                    else
+                    {
+                        float z = CostaCity.Districts[region - 1].Center;
+                        bool east = resident >= 8;
+                        int block = resident % 3;
+                        float x = east ? -4f + block * 16f : -91f + block * 16f;
+                        home = new Vector3(x + offset, .04f, z - 46.5f - block);
+                        work = east ? new Vector3(9f + block * 9f + offset, .04f, z - 15f)
+                            : new Vector3((region == 1 ? -69f : region == 2 ? -73f : -72f) + offset, .04f, z + 5.5f);
+                        leisure = east ? new Vector3(39f + offset, .04f, z + 7.4f)
+                            : new Vector3(-51f + offset, .04f, z - 7.4f);
+                        shelter = east ? new Vector3(x + offset, .04f, home.z + 1.1f)
+                            : work + Vector3.forward * 4f;
+                    }
+                    profiles[id - 1] = new Profile(id, home, work, leisure, shelter, region == 3 && resident % 3 != 0);
+                }
+            return profiles;
+        }
 
         internal static Vector3 PreferredSpot(int npcIndex, float hour)
         {
-            Vector3[] set = hour < 6f ? night : hour < 10f ? morning : hour < 18f ? day : hour < 22f ? evening : night;
-            return set[Mathf.Abs(npcIndex) % set.Length];
+            Profile profile = Profiles[(int)((uint)npcIndex % (uint)Profiles.Length)];
+            return profile.Point(CostaCitizenRules.ScheduledGoal(profile.Id, hour, profile.NightShift));
         }
 
         internal static void Tick(System.Collections.Generic.List<CostaNpcReactions> npcs, float hour)
         {
-            if (npcs == null) return;
-            float dt = Time.deltaTime;
-            float maxStep = 0.4f * dt;
-            for (int i = 0; i < npcs.Count; i++)
-            {
-                var npc = npcs[i];
-                if (npc == null || !npc.Alive) continue;
-                if (npc.IsIntimidated || npc.IsLaunched) continue;
-                Transform t = npc.transform;
-                Vector3 to = PreferredSpot(i, hour) - t.position;
-                to.y = 0f;
-                float sq = to.sqrMagnitude;
-                if (sq < 4f || sq > 40000f) continue;
-                float mag = Mathf.Sqrt(sq);
-                Vector3 dir = to / mag;
-                t.position += dir * Mathf.Min(mag, maxStep);
-                t.rotation = Quaternion.Slerp(t.rotation, Quaternion.LookRotation(dir), dt * 2f);
-            }
+            // Compatibilidade com HarborRun antigo. Nunca mover a lista global: contém polícia,
+            // reféns e gangues. LivingWorld consulta a agenda dos seus próprios cidadãos.
         }
     }
 }

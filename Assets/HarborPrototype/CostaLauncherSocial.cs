@@ -120,6 +120,80 @@ namespace CostaLivre
         private static byte[] inviteDigestKey;
         private static readonly List<CostaFriends.RoomInvite> inviteBuffer = new();
 
+        // Capability is emitted only by a build whose bootstrap recognizes the
+        // flag. Old players must NEVER be launched speculatively as helpers.
+#if UNITY_EDITOR
+        [UnityEditor.Callbacks.PostProcessBuild(100)]
+        private static void WriteProfileLeaseCapability(UnityEditor.BuildTarget target, string player)
+        {
+            if (target != UnityEditor.BuildTarget.StandaloneWindows64 &&
+                target != UnityEditor.BuildTarget.StandaloneLinux64) return;
+            string path = Path.Combine(Path.GetDirectoryName(player),
+                Path.GetFileNameWithoutExtension(player) + "_Data", "StreamingAssets");
+            Directory.CreateDirectory(path);
+            File.WriteAllText(Path.Combine(path, "costa-profile-lease-v2.txt"), "cl2-profile-lease-v2", new UTF8Encoding(false));
+        }
+#endif
+
+        // The lease helper uses EXACTLY the same Windows LockFile / native flock
+        // as normal players, including older builds. It performs no login, no
+        // gameplay initialization and no save read/write. No global TCP port.
+        private static void HoldProfileLease(string root, string nonce)
+        {
+            string temporary = null;
+            bool ownsTemporary = false;
+            bool ownsAlive = false;
+            string alive = null;
+            try
+            {
+                folder = Path.Combine(root, "social");
+                if (!ValidFolder()) return;
+                string request = Path.Combine(folder, "lease-" + nonce + ".req");
+                var info = new FileInfo(request);
+                if (!info.Exists || info.Length != 0 || (info.Attributes & FileAttributes.ReparsePoint) != 0 ||
+                    (DateTime.UtcNow - info.LastWriteTimeUtc).TotalSeconds is < -2 or > 4) return;
+                bool held = TryLeaseProfile(root);
+                string outcome = held ? "held" : "busy";
+                alive = Path.Combine(folder, "lease-" + nonce + ".alive");
+                if (held)
+                {
+                    using (var file = new FileStream(alive, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+                    { ownsAlive = true; file.WriteByte(1); }
+                }
+                temporary = Path.Combine(folder, "lease-" + nonce + ".tmp");
+                string response = Path.Combine(folder, "lease-" + nonce + ".result");
+                using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    ownsTemporary = true;
+                    byte[] proof = Encoding.ASCII.GetBytes(nonce + ":" + outcome);
+                    file.Write(proof, 0, proof.Length);
+                    file.Flush();
+                }
+                File.Move(temporary, response);
+                temporary = null;
+                ownsTemporary = false;
+                while (held)
+                {
+                    info.Refresh();
+                    if (!info.Exists || info.Length != 0 || (info.Attributes & FileAttributes.ReparsePoint) != 0 ||
+                        (DateTime.UtcNow - info.LastWriteTimeUtc).TotalSeconds is < -2 or > 4) break;
+                    File.SetLastWriteTimeUtc(alive, DateTime.UtcNow);
+                    System.Threading.Thread.Sleep(250);
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            finally
+            {
+                profileLease?.Dispose();
+                profileLease = null;
+                if (ownsAlive)
+                    try { File.Delete(alive); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                if (ownsTemporary && temporary != null)
+                    try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                Application.Quit();
+            }
+        }
+
         [Serializable] private sealed class Person
         {
             public string name, state;
@@ -150,6 +224,15 @@ namespace CostaLivre
             inviteBuffer.Clear();
             if (!BridgeAvailable) return;
             string root = LauncherRoot();
+            string[] args = Environment.GetCommandLineArgs();
+            int gateCheck = Array.IndexOf(args, "--cl2-profile-lease-v2");
+            if (Application.isBatchMode && gateCheck >= 0 && gateCheck + 1 < args.Length && ValidNonce(args[gateCheck + 1]))
+            {
+                ProfileUnavailable = true; // HarborRun must not initialize even while Quit is pending.
+                if (!string.IsNullOrEmpty(root)) HoldProfileLease(root, args[gateCheck + 1]);
+                else Application.Quit(73);
+                return;
+            }
             if (string.IsNullOrEmpty(root) || !TryLeaseProfile(root))
             {
                 ProfileUnavailable = true;
@@ -158,7 +241,6 @@ namespace CostaLivre
                 return;
             }
             folder = Path.Combine(root, "social");
-            string[] args = Environment.GetCommandLineArgs();
             int flag = Array.IndexOf(args, Flag);
             if (flag >= 0 && flag + 1 < args.Length && ValidNonce(args[flag + 1]) && Application.isBatchMode)
                 helperNonce = args[flag + 1];

@@ -15,7 +15,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun : MonoBehaviour
     {
-        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda, Frete, BancoDasMares }
+        private enum FieldOverlay { None, Map, Shop, Bag, Vendor, Elevator, Bank, Workshop, Campaign, Dealership, Garage, Football, Fashion, PlacarDaOrla, Sede, Decoracao, JogosBairro, Comercio, Investigacao, Provas, Temporada, Banda, Frete, BancoDasMares, Heists }
         private enum RunState { FindCargo, Escape, Delivered, Caught }
 
         [SerializeField] private Camera followCamera;
@@ -623,8 +623,8 @@ namespace CostaLivre
             livingWorld.BindCallbacks(
                 drop =>
                 {
-                    if (session.Online)
-                        session.Request("cash_pickup", drop);
+                    if (session?.Online == true)
+                        return false; // Só token de fonte autoritativa pode dar crédito online.
                     else if (!jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Reward, drop))
                         return false;
                     ShowWorldNotice(L($"+${drop} intimidated", $"+${drop} intimidação"));
@@ -735,6 +735,7 @@ namespace CostaLivre
                 InteriorEffects = effects,
                 Campaign = CostaCampaign.Load()
             };
+            session.AttachLivingWorld(livingWorld);
             campaignRunner = new CostaCampaignRunner(harbor, transform, effects, session.Campaign,
                 () => session.Online ? session.Narrative : jobs.Account.campaign,
                 stars =>
@@ -1674,7 +1675,7 @@ namespace CostaLivre
                 arsenal.SetLoanerPistol(false);
 
                 wasOnline = true;
-                livingWorld?.HidePopulation();
+                // A ponte da sessão alterna Host/Replica e aplica snapshots, sem população local paralela.
                 onlineJoinedAt = Time.unscaledTime;
                 string presenceRoom = string.IsNullOrWhiteSpace(session.RoomName) ? L("In match", "Em partida") : session.RoomName;
                 CostaFriends.SetPresence(Unity.Services.Friends.Models.Availability.Busy, presenceRoom);
@@ -2054,6 +2055,7 @@ namespace CostaLivre
             {
                 deathScreen.Tick(pausedForFocus || inMenu);
                 TickNetwork();
+                AtualizarPlanoSolo();
                 if (!deathScreen.BlocksGameplay)
                     arsenal.CompletarRecargaSolo(effects, !inMenu && !pausedForFocus);
                 AtualizarSede();
@@ -2190,6 +2192,11 @@ namespace CostaLivre
                 if (!session.Online)
                     CoastIdleVehicles();
                 return;
+            }
+            if (Keyboard.current?.f6Key.wasPressedThisFrame == true)
+            {
+                AbrirPlanejadorDeGolpe();
+                if (overlay == FieldOverlay.Heists) return;
             }
             UpdatePlayFeedback();
             UpdateSplitScreen();
@@ -2345,13 +2352,16 @@ namespace CostaLivre
                 return;
             if (interaction && arsenal.KnifeEquipped)
             {
+                if (session.Online)
+                {
+                    if (session.PedirExecucaoCidadao(player.transform.position)) interaction = false;
+                }
+                else
                 foreach (CostaNpcReactions npc in CostaNpcReactions.Active)
                 {
                     if (npc != null && npc.CanExecute && (npc.transform.position - player.transform.position).sqrMagnitude < 4f)
                     {
-                        npc.Health = 0;
-                        npc.OnDied?.Invoke();
-                        interaction = false;
+                        interaction = !npc.TryExecute((npc.transform.position - player.transform.position).normalized * 4f);
                         break;
                     }
                 }
@@ -3049,6 +3059,13 @@ namespace CostaLivre
         private bool StepCampaign(bool use)
         {
             AtualizarAlertaBanco();
+            if (UsandoPlanoSolo)
+            {
+                var vista = PlanoVisivel;
+                worldBeacon?.Set(vista?.concluido == false ? vista.ponto : (Vector3?)null);
+                worldBeacon?.Update(Time.unscaledTime);
+                return false;
+            }
             if (campaignRunner == null)
             {
                 worldBeacon?.Set(null);
@@ -4202,6 +4219,11 @@ namespace CostaLivre
         private void UpdateThreaten(bool aiming)
         {
             bool shout = (threatenKey != null && threatenKey.WasPressedThisFrame()) || touch.Pressed(TouchControl.Threaten);
+            if (session.Online)
+            {
+                if (shout || aiming && arsenal.Armed) session.PedirAmeacaCidadaos(shout, aiming, followCamera.transform.forward);
+                return;
+            }
             if (!arsenal.Armed && !shout)
                 return;
             if (!aiming && !shout)
@@ -4304,6 +4326,7 @@ namespace CostaLivre
 
         private void ResolveSoloHit(RaycastHit hit, int damage, bool primary)
         {
+            if (session.Online) return; // Acertos e reações online são decididos uma vez no host.
             if (territories != null && territories.TryDamageCollider(hit.collider, damage, player.transform.position,
                 ShowWorldNotice, out bool territorialKill))
             {
@@ -5115,6 +5138,12 @@ namespace CostaLivre
         {
             if (trocandoSlot)
                 return;
+            if (overlay == FieldOverlay.Heists)
+            {
+                DesenharPlanejadorDeGolpe();
+                return;
+            }
+            DesenharEntradaDoPlanejador();
             if (inMenu)
             {
                 bool online = session?.Online == true;

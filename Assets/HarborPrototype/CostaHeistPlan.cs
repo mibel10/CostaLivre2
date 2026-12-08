@@ -1,0 +1,32 @@
+using System;
+
+namespace CostaLivre
+{
+    // IDs 0/1 são as rotas do RoomWork original. Não são IDs dos contratos solo.
+    internal static class CostaHeistPlan
+    {
+        internal enum Fase { Planejamento, Preparacao, Execucao, Fuga, PagamentoPendente, Concluido, Falhou, Abandonado, Interrompido }
+        internal enum Abordagem { Furtiva, Forcada }
+        internal enum Papel { Operador, Vigia, Motorista, Apoio }
+        internal enum Acao { Alvo, Abordagem, Rota, Transporte, Papel, Pronto, Iniciar, Objetivo, Extrair, Abandonar }
+        internal const int MaxMembros = 4;
+        internal const long Duracao = 360000, Reconexao = 60000, JanelaCoordenada = 20000;
+
+        internal static bool AlvoValido(int id) => id is >= 0 and < 2;
+        internal static bool Terminal(Fase fase) => fase is Fase.Concluido or Fase.Falhou or Fase.Abandonado or Fase.Interrompido;
+        internal static int Premio(CostaHeistRun run) => (run.alvo == 0 ? 4000 : 4600) +
+            (run.abordagem == Abordagem.Furtiva ? 600 : 0) + (run.transporte == 1 ? 400 : 0);
+        internal static int Objetivos(CostaHeistRun run) => run.fase == Fase.Execucao && run.membros.Length == 4 ? 3 : 2;
+        internal static Papel PapelDoObjetivo(CostaHeistRun run, int objetivo) => objetivo == 0 ? Papel.Operador :
+            run.fase == Fase.Preparacao && run.membros.Length >= 3 ? Papel.Motorista : objetivo == 2 ? Papel.Apoio : Papel.Vigia;
+
+        internal static bool PapeisValidos(CostaHeistRun run)
+        {
+            if (run.solo) return run.membros.Length == 1;
+            int mask = 0;
+            foreach (var membro in run.membros) mask |= 1 << (int)membro.papel;
+            int precisa = 3 | (run.membros.Length >= 3 ? 4 : 0) | (run.membros.Length == 4 ? 8 : 0);
+            return (mask & precisa) == precisa;
+        }
+    }
+}

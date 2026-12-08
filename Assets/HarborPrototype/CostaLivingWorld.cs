@@ -1,55 +1,77 @@
-using System.Collections.Generic;
+using System;
 using Unity.Profiling;
 using UnityEngine;
 using static CostaLivre.CostaText;
+using Random = UnityEngine.Random;
 
 namespace CostaLivre
 {
     /// <summary>
     /// Proximity-pooled living urban pedestrians and organic dynamic world events.
     /// </summary>
-    internal sealed class CostaLivingWorld
+    internal sealed class CostaLivingWorld : ICostaCitizenObstacles
     {
         private static readonly ProfilerMarker PedestriansMarker = new("Costa.City.Pedestrians");
         private sealed class Citizen
         {
-            internal HarborCharacter Body;
-            internal CostaNpcReactions Reactions;
-            internal StreetWalk Path;
-            internal Vector3 Target;
-            internal float PauseUntil;
-            internal float PauseStarted;
-            internal int IdleVariation;
-            internal int Number;
+            internal CostaDailyRoutines.Profile Profile;
+            internal readonly CostaCitizenLife Life = new(55);
+            internal readonly CostaCitizenNavigation Navigation = new();
+            internal CostaCitizenProgress Progress;
+            internal Vector3 Position, Target, DangerOrigin;
+            internal CostaCitizenGoal Goal;
+            internal CostaCitizenActivity Activity;
+            internal int Generation = 1, Slot = -1, FailedPaths, StallAttempts;
+            internal bool Initialized, HasGoal, Exposed = true, Completed;
+            internal double ThinkAt, MoveAt, ShelterAt, PanicUntil, RetryAt, DeadUntil, TaskAt;
             internal float Speed;
-            internal float PanicUntil;
-            internal float NextObstacleCheck;
-            internal float ReusableAt;
-            internal bool Active;
+            internal CostaNpcReactions.Memory Reactions;
         }
 
-        private readonly struct StreetWalk
+        private sealed class BodySlot
         {
-            internal readonly Vector3 A, B;
+            internal HarborCharacter Body;
+            internal CostaNpcReactions Reactions;
+            internal readonly CostaCitizenLife DetachedLife = new(55);
+            internal Citizen Citizen;
+            internal int ReplicaId, Generation;
+            internal CitizenSnapshot Target;
+        }
 
-            internal StreetWalk(Vector3 a, Vector3 b)
-            {
-                A = a;
-                B = b;
-            }
-
-            internal Vector3 Point(float t) => Vector3.Lerp(A, B, t);
+        [Serializable]
+        public struct CitizenSnapshot
+        {
+            public int id, generation;
+            public Vector3 position;
+            public float yaw, pitch, roll, speed, health;
+            public int vital, activity, reaction;
         }
 
         internal enum EventType { StreetFair, CarMeet, LostPackage, MysteryMerchant, NightParty }
 
         private const float SpawnMin = 18f, SpawnRadius = 50f, RetireRadius = 65f;
         private readonly Citizen[] citizens;
+        private readonly BodySlot[] bodies;
+        private readonly CostaCitizenVisibility observers = new();
+        private readonly CostaCitizenObserver[] soloObserver = new CostaCitizenObserver[1];
+        private readonly Texture2D[] wardrobe = new Texture2D[20];
+        private readonly int[] generations = new int[CostaCitizenRules.MaxIdentities + 1];
+        private readonly HarborBlockout art;
+        private readonly int visualCapacity;
+        private CostaCitizenSimulationMode mode;
+        private CostaCitizenWeather currentWeather;
+        private CostaTraffic currentTraffic;
+        private Camera soloCamera;
+        private double simulationNow = -1, localClock;
+        private int epoch = 1, lastSequence = -1, logicalCursor;
+        private Func<int, bool> cashCallback;
+        private Action policeCallback;
+        private bool collisionDirty;
         private readonly bool constrained;
         private int spawnCursor;
         private float framePressure;
         private readonly Transform root;
-        private float nextPoolCheck;
+        private double nextPoolCheck;
         private float nextEventAt = 18f;
         private float eventEndsAt;
         private GameObject eventProp;
@@ -66,105 +88,23 @@ namespace CostaLivre
         internal EventType CurrentEvent { get; private set; }
         internal bool EventClaimed { get; private set; }
 
-        private const int SpawnSamples = 4, SpawnCellSize = 32;
-        private static readonly StreetWalk[] Paths = BuildPaths();
-        private static readonly Dictionary<Vector2Int,List<int>> SpawnGrid = BuildSpawnGrid();
-        private readonly List<int> samplesNearViewer = new(160);
-        private Vector2Int spawnViewerCell = new(int.MinValue, int.MinValue);
-
-        private static Vector2Int SpawnCell(Vector3 p) =>
-            new(Mathf.FloorToInt(p.x / SpawnCellSize), Mathf.FloorToInt(p.z / SpawnCellSize));
-
-        private static Dictionary<Vector2Int,List<int>> BuildSpawnGrid()
-        {
-            var cells = new Dictionary<Vector2Int,List<int>>();
-            for (int i = 0; i < Paths.Length * SpawnSamples; i++)
-            {
-                Vector2Int key = SpawnCell(Paths[i / SpawnSamples].Point(.13f + (i % SpawnSamples) * .245f));
-                if (!cells.TryGetValue(key, out List<int> samples))
-                    cells.Add(key, samples = new List<int>());
-                samples.Add(i);
-            }
-            return cells;
-        }
-
-        private void AtualizarAmostrasDePedestres(Vector3 viewer)
-        {
-            Vector2Int cell = SpawnCell(viewer);
-            if (cell == spawnViewerCell) return;
-            spawnViewerCell = cell;
-            samplesNearViewer.Clear();
-            int span = Mathf.CeilToInt(SpawnRadius / SpawnCellSize);
-            for (int y = -span; y <= span; y++)
-                for (int x = -span; x <= span; x++)
-                    if (SpawnGrid.TryGetValue(new Vector2Int(cell.x + x, cell.y + y), out List<int> samples))
-                        samplesNearViewer.AddRange(samples);
-            spawnCursor = samplesNearViewer.Count > 0 ? spawnCursor % samplesNearViewer.Count : 0;
-        }
-
-        private static StreetWalk[] BuildPaths()
-        {
-            // Match the actual sidewalk geometry in CostaCity, including the breaks around
-            // intersections/highway. Each pedestrian stays within one continuous sidewalk.
-            var result = new System.Collections.Generic.List<StreetWalk>(78);
-            float[] starts = { -147f, -118f, -74f, -25f, 23f };
-            float[] ends = { -128f, -84f, -35f, 13f, 71f };
-            foreach (float z in CostaCity.CrossStreets)
-                for (int s = 0; s < starts.Length; s++)
-                    for (int side = -1; side <= 1; side += 2)
-                        result.Add(new StreetWalk(new Vector3(starts[s] + 1.25f, .10f, z + side * 5.6f),
-                            new Vector3(ends[s] - 1.25f, .10f, z + side * 5.6f)));
-
-            foreach (float x in CostaCity.Avenues)
-            {
-                if (Mathf.Abs(x - CostaCity.HighwayX) <= 1f)
-                    continue;
-                for (int block = 0; block < 3; block++)
-                    for (int side = -1; side <= 1; side += 2)
-                    {
-                        float center = 52.5f + block * 47f;
-                        result.Add(new StreetWalk(new Vector3(x + side * 5.8f, .10f, center - 15f),
-                            new Vector3(x + side * 5.8f, .10f, center + 15f)));
-                    }
-            }
-
-            foreach (CostaCity.District city in CostaCity.Districts)
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    float z = city.Center + side * 7.4f;
-                    result.Add(new StreetWalk(new Vector3(city.Area.xMin + 3.25f, .08f, z),
-                        new Vector3(CostaCity.HighwayArea.xMin - 2f, .08f, z)));
-                    result.Add(new StreetWalk(new Vector3(CostaCity.HighwayArea.xMax + 2f, .08f, z),
-                        new Vector3(city.Area.xMax - 3.25f, .08f, z)));
-                }
-            return result.ToArray();
-        }
-
         internal CostaLivingWorld(HarborBlockout art, Transform parent)
         {
+            this.art = art;
             bool mobile = Application.isMobilePlatform;
             bool xbox = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             constrained = mobile || xbox;
-            citizens = new Citizen[mobile ? 12 : xbox ? 16 : 22];
+            visualCapacity = mobile ? 12 : xbox ? 16 : 22;
+            bodies = new BodySlot[visualCapacity];
+            citizens = new Citizen[CostaDailyRoutines.Profiles.Length];
             root = new GameObject("Living urban population").transform;
             root.SetParent(parent, false);
 
+            for (int i = 0; i < wardrobe.Length; i++)
+                wardrobe[i] = Resources.Load<Texture2D>($"Harbor/Wardrobe/look-{i + 1}");
             for (int i = 0; i < citizens.Length; i++)
-            {
-                HarborCharacter body = art.Person($"Citizen {i + 1}", root, Vector3.zero, Color.white);
-                var lookTexture = Resources.Load<Texture2D>($"Harbor/Wardrobe/look-{(i % 20) + 1}");
-                if (lookTexture != null) body.WearTexture(lookTexture);
-                CostaNpcReactions reactions = CostaNpcReactions.Attach(body.Root.gameObject, body, 55f,
-                    Random.Range(0.15f, 0.75f), canDropCash: true);
-                body.Root.gameObject.SetActive(false);
-                citizens[i] = new Citizen
-                {
-                    Body = body,
-                    Reactions = reactions,
-                    Number = i,
-                    Speed = Random.Range(1.35f, 1.95f)
-                };
-            }
+                citizens[i] = new Citizen { Profile = CostaDailyRoutines.Profiles[i] };
+            for (int i = 0; i < visualCapacity; i++) EnsureBody(i);
 
             eventProp = art.Box("Dynamic event crate", Vector3.zero, new Vector3(1.1f, 0.7f, 1.1f),
                 new Color(0.84f, 0.56f, 0.96f), solid: false, bake: false);
@@ -173,227 +113,610 @@ namespace CostaLivre
 
         internal void BindCallbacks(System.Func<int, bool> onCashDropped, System.Action onPoliceCalled)
         {
-            for (int i = 0; i < citizens.Length; i++)
+            cashCallback = onCashDropped;
+            policeCallback = onPoliceCalled;
+            for (int i = 0; i < bodies.Length; i++)
             {
-                if (citizens[i].Reactions == null)
-                    continue;
-                citizens[i].Reactions.OnCashDropped = onCashDropped;
-                citizens[i].Reactions.OnPoliceCalled = onPoliceCalled;
+                if (bodies[i] == null) continue;
+                // A recompensa online precisa de vítima validada pelo host; nunca chamar cash_pickup legado.
+                bodies[i].Reactions.OnCashDropped = mode == CostaCitizenSimulationMode.Solo ? cashCallback : null;
+                bodies[i].Reactions.OnPoliceCalled = mode == CostaCitizenSimulationMode.Replica ? null : policeCallback;
             }
         }
 
         internal void AlertDanger(Vector3 origin, float radius)
         {
+            if (!CostaCitizenNavigation.Finite(origin) || !CostaCitizenRules.Finite(radius) || radius <= 0) return;
             float rSq = radius * radius;
             for (int i = 0; i < citizens.Length; i++)
             {
                 Citizen c = citizens[i];
-                if (!c.Active)
-                    continue;
-                Vector3 delta = c.Body.Root.position - origin;
+                if (!c.Initialized || !c.Life.Alive || mode == CostaCitizenSimulationMode.Replica) continue;
+                Vector3 delta = c.Position - origin;
                 if (delta.sqrMagnitude <= rSq)
                 {
-                    c.PanicUntil = Time.time + 7f;
-                    c.Target = (c.Path.A - origin).sqrMagnitude > (c.Path.B - origin).sqrMagnitude
-                        ? c.Path.A : c.Path.B;
-                    c.NextObstacleCheck = 0f;
+                    c.PanicUntil = (float)Math.Max(simulationNow, 0) + 7f;
+                    c.DangerOrigin = origin;
+                    c.HasGoal = false;
+                    c.ThinkAt = 0;
                 }
             }
         }
 
         internal void Update(Vector3 viewer, float hour, bool dangerActive)
         {
+            if (mode != CostaCitizenSimulationMode.Solo || Time.deltaTime <= 0f) return;
+            if (soloCamera == null) soloCamera = Camera.main;
+            soloObserver[0] = new CostaCitizenObserver(viewer, soloCamera);
+            var weather = HarborWeather.Conditions.At(hour);
+            localClock += Mathf.Min(Time.deltaTime, .1f);
+            TickAuthority(Time.deltaTime, localClock, hour, soloObserver, 1,
+                new CostaCitizenWeather(weather.Rain, weather.Mist), CostaTraffic.Current, dangerActive);
+            UpdateDynamicEvents(viewer, hour, Time.time);
+        }
+
+        public void SetReplicated(bool replica) => SetMode(replica ? CostaCitizenSimulationMode.Replica : CostaCitizenSimulationMode.Host, epoch);
+
+        internal void SetMode(CostaCitizenSimulationMode value, int worldEpoch = 1)
+        {
+            if (worldEpoch <= 0) throw new ArgumentOutOfRangeException(nameof(worldEpoch));
+            if (value == mode && epoch == worldEpoch) return;
+            HidePopulation();
+            mode = value;
+            epoch = worldEpoch;
+            lastSequence = -1;
+            simulationNow = -1;
+            localClock = 0;
+            Array.Clear(generations, 0, generations.Length);
+            foreach (BodySlot slot in bodies)
+                if (slot != null)
+                {
+                    slot.Reactions.SetReplica(value == CostaCitizenSimulationMode.Replica || value == CostaCitizenSimulationMode.Disabled);
+                    // Uma réplica jamais pode escrever na vida lógica solo anteriormente ligada à vaga.
+                    slot.Reactions.BindLife(slot.DetachedLife);
+                }
+            foreach (Citizen c in citizens)
+            {
+                c.MoveAt = c.ThinkAt = c.RetryAt = c.PanicUntil = 0;
+                c.Progress = default;
+                c.Navigation.Clear();
+                c.HasGoal = false;
+                c.Reactions = default;
+            }
+            if (currentTraffic != null) currentTraffic.SetCitizenObstacles(
+                value is CostaCitizenSimulationMode.Solo or CostaCitizenSimulationMode.Host ? this : null);
+            BindCallbacks(cashCallback, policeCallback);
+        }
+
+        internal void UpdateAuthoritative(CostaCitizenObserver[] views, float hour, bool danger, float delta)
+        {
+            if (mode != CostaCitizenSimulationMode.Host) return;
+            var weather = HarborWeather.Conditions.At(hour);
+            localClock += Mathf.Clamp(delta, 0, .1f);
+            TickAuthority(delta, localClock, hour, views, views?.Length ?? 0,
+                new CostaCitizenWeather(weather.Rain, weather.Mist), CostaTraffic.Current, danger);
+        }
+
+        internal void TickAuthority(float delta, double now, float hour, CostaCitizenObserver[] views,
+            int count, CostaCitizenWeather weather, CostaTraffic traffic = null, bool dangerActive = false)
+        {
+            if (mode is CostaCitizenSimulationMode.Replica or CostaCitizenSimulationMode.Disabled ||
+                !CostaCitizenRules.Finite(delta) || delta <= 0 || !CostaCitizenRules.Finite(now) || now < 0 ||
+                !CostaCitizenRules.Finite(hour) || now <= simulationNow || !observers.Set(views, count)) return;
             using var profiling = PedestriansMarker.Auto();
-            float dt = Time.deltaTime;
-            float now = Time.time;
-            framePressure = CostaPressaoDeQuadro.Atualizar(framePressure, Time.unscaledDeltaTime, dt);
+            simulationNow = now;
+            delta = Mathf.Min(delta, .1f);
+            hour = CostaCitizenRules.Hour(hour);
+            currentWeather = weather;
+            currentTraffic = traffic;
+            if (traffic != null)
+            {
+                traffic.SetObservers(views, count);
+                traffic.SetCitizenObstacles(this);
+            }
+            framePressure = CostaPressaoDeQuadro.Atualizar(framePressure, Time.unscaledDeltaTime, delta);
+            // Orçamento de até dois cálculos de caminho/inicializações por tick.
+            int paths = 2;
+            for (int n = 0; n < citizens.Length; n++)
+            {
+                Citizen c = citizens[(logicalCursor + n) % citizens.Length];
+                BodySlot slot = c.Slot >= 0 ? bodies[c.Slot] : null;
+                if (slot != null)
+                {
+                    slot.Reactions.TickAuthority(delta, now);
+                    c.Position = slot.Body.Root.position;
+                }
+                if (!c.Initialized)
+                {
+                    if (paths > 0 && now >= c.RetryAt)
+                    {
+                        paths--;
+                        Vector3 seed = c.Profile.Point(CostaCitizenRules.ScheduledGoal(c.Profile.Id, hour, c.Profile.NightShift));
+                        c.Initialized = FindPoint(c, seed, false, out c.Position);
+                        c.RetryAt = now + 5;
+                        c.MoveAt = now;
+                    }
+                    if (!c.Initialized) continue;
+                }
+                if (!c.Life.Alive)
+                {
+                    c.Activity = slot?.Reactions.IsLaunched == true ? CostaCitizenActivity.Injured : CostaCitizenActivity.Dead;
+                    c.Speed = 0;
+                    if (c.DeadUntil == 0) c.DeadUntil = now + 120;
+                    if (slot == null && now >= c.DeadUntil && observers.CanChange(c.Position))
+                    {
+                        Vector3 home = c.Profile.Point(CostaCitizenGoal.Home);
+                        if (FindPoint(c, home, false, out Vector3 newHome))
+                        {
+                            int generation = CostaCitizenRules.GenerationAfter(c.Generation);
+                            if (generation > 0)
+                            {
+                                c.Generation = generation;
+                                c.Life.Reset(55);
+                                c.Position = newHome;
+                                c.DeadUntil = 0;
+                                c.HasGoal = false;
+                                c.Completed = false;
+                                c.Activity = CostaCitizenActivity.Home;
+                                c.Reactions = default;
+                            }
+                        }
+                    }
+                    continue;
+                }
+                float distance = observers.DistanceSquared(c.Position);
+                if (dangerActive)
+                    for (int v = 0; v < observers.Count; v++)
+                        if ((observers[v].Feet - c.Position).sqrMagnitude < 24 * 24)
+                        {
+                            c.PanicUntil = (float)(now + 3.5);
+                            c.DangerOrigin = observers[v].Feet;
+                            break;
+                        }
+                CostaNpcReactions reaction = slot?.Reactions;
+                if (reaction != null && (reaction.IsLaunched || reaction.IsRecovering || reaction.IsIntimidated ||
+                    reaction.Surrender == CostaNpcReactions.SurrenderState.CallingPolice))
+                {
+                    c.Activity = reaction.IsLaunched || reaction.IsRecovering ? CostaCitizenActivity.Injured :
+                        reaction.IsIntimidated ? CostaCitizenActivity.Surrendered : CostaCitizenActivity.CallingPolice;
+                    c.Speed = 0;
+                    c.MoveAt = now;
+                    c.Progress = default;
+                    c.HasGoal = false;
+                    Animate(c, distance);
+                    continue;
+                }
+                if (reaction?.Surrender == CostaNpcReactions.SurrenderState.Fleeing)
+                {
+                    c.PanicUntil = (float)(now + 1);
+                    c.DangerOrigin = reaction.ThreatOrigin;
+                }
+                if (now >= c.ThinkAt)
+                {
+                    c.ThinkAt = now + (distance < 30 * 30 ? .25 : distance < 65 * 65 ? .65 : 2);
+                    if (now >= c.ShelterAt)
+                    {
+                        c.ShelterAt = now + 2;
+                        c.Exposed = !CostaCitizenNavigation.Covered(c.Position);
+                    }
+                    CostaCitizenGoal goal = CostaCitizenRules.Goal(c.Profile.Id, hour, c.Profile.NightShift,
+                        currentWeather.RainAt(c.Position), c.Exposed || c.Goal == CostaCitizenGoal.Shelter, now < c.PanicUntil);
+                    if (!c.HasGoal || goal != c.Goal)
+                    {
+                        c.Goal = goal;
+                        c.Target = goal == CostaCitizenGoal.Escape ? EscapePoint(c) : c.Profile.Point(goal);
+                        c.Navigation.Clear();
+                        c.HasGoal = true;
+                        c.Completed = false;
+                        c.Progress = default;
+                        c.FailedPaths = 0;
+                        c.StallAttempts = 0;
+                        c.RetryAt = now;
+                    }
+                    else if (c.Completed && now >= c.TaskAt && (goal is CostaCitizenGoal.Work or CostaCitizenGoal.Leisure))
+                    {
+                        c.TaskAt = now + 12 + c.Profile.Id % 9;
+                        // Atividade no posto/praça, além da ida e volta de turno. O desvio passa pelo mesmo path/sweep.
+                        float direction = ((int)(now / 12) + c.Profile.Id) % 2 == 0 ? 1 : -1;
+                        c.Target = c.Profile.Point(goal) + new Vector3(direction * 1.1f, 0, goal == CostaCitizenGoal.Work ? .45f : 1.4f);
+                        c.Completed = false;
+                        c.Navigation.Clear();
+                        c.RetryAt = now;
+                    }
+                }
+                if (!c.Completed && !c.Navigation.HasPath && now >= c.RetryAt && paths > 0)
+                {
+                    paths--;
+                    c.RetryAt = now + 1.2 + c.Profile.Id % 4 * .2;
+                    Transform own = slot?.Body.Root;
+                    if (FindPoint(c, c.Target, c.Goal == CostaCitizenGoal.Shelter, out Vector3 target) &&
+                        c.Navigation.Plan(c.Position, target, own))
+                    {
+                        c.FailedPaths = 0;
+                        c.Target = c.Navigation.Destination;
+                    }
+                    else
+                    {
+                        c.FailedPaths++;
+                        c.Activity = CostaCitizenActivity.WaitingPath;
+                        if (c.FailedPaths >= 3 && c.Goal == CostaCitizenGoal.Escape)
+                            c.Target = EscapePoint(c) + new Vector3(c.FailedPaths % 2 == 0 ? 3 : -3, 0, 2);
+                        // Caminho inválido nunca vira deslocamento em linha reta ou teleporte visível.
+                        c.RetryAt = now + Math.Min(8, 1.2 * c.FailedPaths);
+                    }
+                }
+                double movePeriod = slot == null ? 1 : distance > 45 * 45 ? .2 : distance > 30 * 30 ? .08 : 0;
+                if (now - c.MoveAt >= movePeriod)
+                {
+                    float dt = Mathf.Min(slot == null ? 1.2f : .24f, (float)(now - c.MoveAt));
+                    c.MoveAt = now;
+                    Vector3 before = c.Position;
+                    bool waiting = false;
+                    float speed = c.Goal == CostaCitizenGoal.Escape ? 4.8f : c.Profile.Speed *
+                        Mathf.Lerp(1f, 1.18f, currentWeather.RainAt(c.Position));
+                    if (c.Navigation.HasPath)
+                    {
+                        c.Navigation.Step(ref c.Position, speed * dt, slot?.Body.Root, slot != null,
+                            observers, currentTraffic, out waiting);
+                        if (slot != null && TooCloseToCitizen(c, c.Position)) c.Position = before;
+                        c.Completed = !c.Navigation.HasPath && (c.Position - c.Target).sqrMagnitude < .5f * .5f;
+                    }
+                    c.Speed = dt > 0 ? (c.Position - before).magnitude / dt : 0;
+                    c.Activity = waiting ? CostaCitizenActivity.WaitingTraffic : ActivityFor(c);
+                    bool shouldMove = c.Navigation.HasPath && !waiting;
+                    int stuck = c.Progress.Tick(now, c.Position.x, c.Position.z, shouldMove);
+                    if (stuck > 0)
+                    {
+                        c.StallAttempts++;
+                        c.Navigation.Clear();
+                        c.RetryAt = now + stuck * .5;
+                        c.Completed = false;
+                        c.Activity = CostaCitizenActivity.WaitingPath;
+                        if (c.StallAttempts >= 3 && observers.CanChange(c.Position, slot?.Body.Root))
+                        {
+                            if (slot != null) Retire(c);
+                            // Só fora de vista: recuperar malha próxima, nunca saltar ao destino da agenda.
+                            if (FindPoint(c, c.Position, false, out Vector3 recovery)) c.Position = recovery;
+                            c.Progress = default;
+                            c.StallAttempts = 0;
+                        }
+                    }
+                    else if ((c.Position - before).sqrMagnitude > .12f * .12f) c.StallAttempts = 0;
+                    if (slot != null && c.Slot >= 0)
+                    {
+                        Vector3 direction = c.Position - before;
+                        direction.y = 0;
+                        if ((slot.Body.Root.position - c.Position).sqrMagnitude > .000001f) collisionDirty = true;
+                        slot.Body.Root.position = c.Position;
+                        if (direction.sqrMagnitude > .000001f)
+                            slot.Body.Root.rotation = Quaternion.RotateTowards(slot.Body.Root.rotation,
+                                Quaternion.LookRotation(direction), dt * 320f);
+                    }
+                }
+                Animate(c, distance);
+            }
+            logicalCursor = (logicalCursor + 2) % citizens.Length;
             if (now >= nextPoolCheck)
             {
                 nextPoolCheck = now + (constrained ? .42f : .3f);
-                RefreshPopulation(viewer, hour, now);
+                RefreshPopulation(hour, now);
             }
-
-            for (int i = 0; i < citizens.Length; i++)
-            {
-                Citizen c = citizens[i];
-                if (!c.Active || (c.Reactions != null && (!c.Reactions.Alive || c.Reactions.IsLaunched)))
-                    continue;
-                if (c.Reactions != null && c.Reactions.IsIntimidated)
-                {
-                    c.Body.AnimateDistance(HarborCharacter.Motion.Idle, (c.Body.Root.position - viewer).sqrMagnitude);
-                    continue;
-                }
-
-                Vector3 pos = c.Body.Root.position;
-                float viewerDistSq = (pos - viewer).sqrMagnitude;
-                if (dangerActive && viewerDistSq < 24f * 24f)
-                    c.PanicUntil = Mathf.Max(c.PanicUntil, now + 3.5f);
-
-                bool panicking = now < c.PanicUntil;
-                if (!panicking && now < c.PauseUntil)
-                {
-                    c.Body.AnimateDistance(HarborCharacter.Motion.Idle, viewerDistSq);
-                    if (viewerDistSq < 18f * 18f)
-                        c.Body.PausaDePedestre(c.IdleVariation, now - c.PauseStarted, c.PauseUntil - c.PauseStarted);
-                    continue;
-                }
-
-                Vector3 toTarget = c.Target - pos;
-                toTarget.y = 0f;
-                if (toTarget.sqrMagnitude < 0.4f)
-                {
-                    c.PauseStarted = now;
-                    // Some people stop briefly, others look around. Each rotates its choices
-                    // without sharing a scene-wide gesture timer.
-                    c.IdleVariation = (c.IdleVariation + 1 + c.Number % 3) % 5;
-                    c.PauseUntil = now + (c.IdleVariation == 0 ? Random.Range(.55f, 1.25f) :
-                        c.IdleVariation == 4 ? Random.Range(3.7f, 6.3f) : Random.Range(1.5f, 3.8f));
-                    c.Target = NextOnSidewalk(c, pos);
-                    c.NextObstacleCheck = 0f;
-                    c.Body.AnimateDistance(HarborCharacter.Motion.Idle, viewerDistSq);
-                }
-                else
-                {
-                    float spd = panicking ? 4.8f : c.Speed;
-                    float distanciaAoDestino = toTarget.magnitude;
-                    Vector3 dir = toTarget / distanciaAoDestino;
-                    float travel = Mathf.Min(spd * dt, distanciaAoDestino);
-                    float intervalo = ObstacleInterval(viewerDistSq, panicking);
-                    // Switching from far to near or entering panic immediately restores
-                    // the short sampling cadence, even if a long interval was pending.
-                    if (now >= c.NextObstacleCheck || c.NextObstacleCheck - now > intervalo)
-                    {
-                        c.NextObstacleCheck = now + intervalo;
-                        float alcance = Mathf.Max(travel + .14f, .85f);
-                        if (intervalo > .22f)
-                            alcance = Mathf.Max(alcance, Mathf.Min(distanciaAoDestino, spd * intervalo) + .22f);
-                        if (Physics.SphereCast(pos + Vector3.up * .8f, .24f, dir, out _, alcance,
-                            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                        {
-                            c.Target = NextOnSidewalk(c, pos);
-                            c.PauseStarted = now;
-                            c.PauseUntil = now + .4f;
-                            c.Body.AnimateDistance(HarborCharacter.Motion.Idle, viewerDistSq);
-                            continue;
-                        }
-                    }
-                    c.Body.Root.position = pos + dir * travel;
-                    c.Body.Root.rotation = Quaternion.RotateTowards(
-                        c.Body.Root.rotation, Quaternion.LookRotation(dir), dt * 320f);
-                    c.Body.AnimateDistance(panicking ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Walk,
-                        viewerDistSq, panicking ? 1.1f : 0.72f);
-                }
-            }
-
-            UpdateDynamicEvents(viewer, hour, now);
+            if (collisionDirty) { Physics.SyncTransforms(); collisionDirty = false; }
         }
 
-        private void RefreshPopulation(Vector3 viewer, float hour, float now)
+        private bool FindPoint(Citizen c, Vector3 center, bool covered, out Vector3 point)
         {
-            int target = citizens.Length - (hour >= 20f || hour < 6f ? (constrained ? 4 : 7) : 0)
-                - (framePressure > .8f ? 3 : 0);
-            int active = 0;
-            foreach (Citizen c in citizens)
-                if (c.Active)
-                    active++;
-            foreach (Citizen c in citizens)
+            Transform own = c.Slot >= 0 ? bodies[c.Slot].Body.Root : null;
+            for (int i = 0; i < 13; i++)
             {
-                if (!c.Active)
-                    continue;
-                if (!c.Body.Root.gameObject.activeSelf)
-                {
-                    c.Active = false;
-                    c.ReusableAt = now + 10f;
-                    active--;
-                    continue;
-                }
-                float d = (c.Body.Root.position - viewer).sqrMagnitude;
-                if (d > RetireRadius * RetireRadius || (active > target && d > SpawnRadius * SpawnRadius))
-                {
-                    c.Active = false;
-                    c.Body.Root.gameObject.SetActive(false);
-                    active--;
-                }
+                float angle = (i + c.Profile.Id % 8) * 2.399963f;
+                float radius = i == 0 ? 0 : i <= 4 ? .75f : i <= 8 ? 1.8f : 3.2f;
+                Vector3 target = center + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * radius;
+                if (c.Navigation.Sample(target, own, out point) && (!covered || CostaCitizenNavigation.Covered(point))) return true;
             }
-
-            // At most one entrant per update, small batches of checks, and distance hysteresis.
-            for (int i = 0; i < citizens.Length && active < target; i++)
-                if (!citizens[i].Active && now >= citizens[i].ReusableAt)
-                {
-                    TrySpawnCitizen(citizens[i], viewer, now);
-                    break;
-                }
-        }
-
-        private static int PassoDeAmostra(int quantidade)
-        {
-            // When it divides the sample space, step 17 would loop through 1/17 of it.
-            return quantidade % 17 == 0 ? 1 : 17;
-        }
-
-        private bool TrySpawnCitizen(Citizen c, Vector3 viewer, float now)
-        {
-            AtualizarAmostrasDePedestres(viewer);
-            int total = samplesNearViewer.Count;
-            if (total == 0) return false;
-            int stride = PassoDeAmostra(total);
-            for (int attempt = 0; attempt < Mathf.Min(80, total); attempt++)
-            {
-                int sample = samplesNearViewer[spawnCursor];
-                spawnCursor = (spawnCursor + stride) % total;
-                StreetWalk path = Paths[sample / SpawnSamples];
-                Vector3 spot = path.Point(.13f + (sample % SpawnSamples) * .245f);
-                float distance = (spot - viewer).sqrMagnitude;
-                if (distance < SpawnMin * SpawnMin || distance > SpawnRadius * SpawnRadius)
-                    continue;
-                bool spaced = true;
-                foreach (Citizen other in citizens)
-                    if (other.Active && (other.Body.Root.position - spot).sqrMagnitude < 3f * 3f)
-                    {
-                        spaced = false;
-                        break;
-                    }
-                if (!spaced || !Physics.Raycast(spot + Vector3.up * .5f, Vector3.down, .95f,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    || Physics.CheckCapsule(spot + Vector3.up * .45f, spot + Vector3.up * 1.45f, .32f,
-                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                    continue;
-                c.Path = path;
-                c.Target = NextOnSidewalk(c, spot);
-                Vector3 heading = c.Target - spot;
-                c.Reactions?.ResetState();
-                c.Body.Root.SetPositionAndRotation(spot, Quaternion.LookRotation(heading));
-                c.NextObstacleCheck = now;
-                c.PauseStarted = now;
-                c.PauseUntil = now + (c.Number % 7) * .19f;
-                c.PanicUntil = 0;
-                c.Active = true;
-                c.Body.Root.gameObject.SetActive(true);
-                return true;
-            }
+            point = default;
             return false;
         }
 
-        private static Vector3 NextOnSidewalk(Citizen citizen, Vector3 from)
+        private static Vector3 EscapePoint(Citizen c)
         {
-            float t = Random.Range(.07f, .93f);
-            Vector3 point = citizen.Path.Point(t);
-            if ((point - from).sqrMagnitude > 2f * 2f)
-                return point;
-            return (citizen.Path.A - from).sqrMagnitude > (citizen.Path.B - from).sqrMagnitude
-                ? citizen.Path.A : citizen.Path.B;
+            Vector3 away = c.Position - c.DangerOrigin;
+            away.y = 0;
+            if (away.sqrMagnitude < .01f) away = c.Profile.Id % 2 == 0 ? Vector3.left : Vector3.right;
+            return c.Position + away.normalized * 12;
+        }
+
+        private static CostaCitizenActivity ActivityFor(Citizen c)
+        {
+            if (!c.Completed && !c.Navigation.HasPath) return CostaCitizenActivity.WaitingPath;
+            return c.Goal switch
+            {
+                CostaCitizenGoal.Work => c.Completed ? CostaCitizenActivity.Working : CostaCitizenActivity.GoingToWork,
+                CostaCitizenGoal.Leisure => c.Completed ? CostaCitizenActivity.Leisure : CostaCitizenActivity.GoingToLeisure,
+                CostaCitizenGoal.Shelter => c.Completed ? CostaCitizenActivity.Sheltered : CostaCitizenActivity.SeekingShelter,
+                CostaCitizenGoal.Escape => CostaCitizenActivity.Fleeing,
+                _ => c.Completed ? CostaCitizenActivity.Home : CostaCitizenActivity.ReturningHome
+            };
+        }
+
+        private bool TooCloseToCitizen(Citizen citizen, Vector3 point)
+        {
+            foreach (BodySlot slot in bodies)
+                if (slot?.Citizen is Citizen other && other != citizen && other.Life.Alive &&
+                    (other.Position - point).sqrMagnitude < .76f * .76f) return true;
+            return false;
+        }
+
+        private void Animate(Citizen c, float distance)
+        {
+            if (c.Slot < 0 || !c.Life.Alive) return;
+            BodySlot slot = bodies[c.Slot];
+            if (slot.Reactions.IsLaunched) return;
+            slot.Body.AnimateDistance(c.Speed > 2.5f ? HarborCharacter.Motion.Run :
+                c.Speed > .08f ? HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle, distance,
+                c.Speed > 2.5f ? 1.1f : .72f);
+            if (slot.Reactions.IsIntimidated) slot.Body.CrouchPose();
+            else if (c.Speed < .08f && distance < 24 * 24 && c.Activity == CostaCitizenActivity.Working)
+            {
+                float phase = Mathf.Repeat((float)simulationNow * .17f + c.Profile.Id * .37f, 1f);
+                if (phase < .5f) slot.Body.PlayGesture(HarborCharacter.Gesture.Reach, phase * 2,
+                    c.Position + slot.Body.Root.forward * .6f + Vector3.up * 1.1f);
+            }
+            else if (c.Speed < .08f && c.Activity is CostaCitizenActivity.Leisure or CostaCitizenActivity.Home)
+                slot.Body.PausaDePedestre(c.Profile.Id % 5, (float)simulationNow % 7, 7);
+        }
+
+        public bool TryGetCitizen(int id, int generation, out CostaNpcReactions reactions)
+        {
+            reactions = null;
+            if (mode is CostaCitizenSimulationMode.Replica or CostaCitizenSimulationMode.Disabled || id < 1 || id > citizens.Length)
+                return false;
+            Citizen c = citizens[id - 1];
+            if (c.Generation != generation || c.Slot < 0) return false;
+            reactions = bodies[c.Slot].Reactions;
+            return true;
+        }
+
+        public bool BlocksTraffic(Vector3 from, Vector3 bearing, float length, float halfWidth)
+        {
+            if (mode is CostaCitizenSimulationMode.Replica or CostaCitizenSimulationMode.Disabled) return false;
+            Vector3 end = from + bearing * length;
+            foreach (BodySlot slot in bodies)
+                if (slot?.Citizen is Citizen c && c.Life.Alive && Mathf.Abs(c.Position.y - from.y) < 2 &&
+                    CostaCitizenRules.SegmentDistanceSquared(c.Position.x, c.Position.z,
+                        from.x, from.z, end.x, end.z) < (halfWidth + .45f) * (halfWidth + .45f)) return true;
+            return false;
+        }
+
+        public CitizenSnapshot[] CaptureState()
+        {
+            if (mode is CostaCitizenSimulationMode.Replica or CostaCitizenSimulationMode.Disabled) return Array.Empty<CitizenSnapshot>();
+            int count = 0;
+            foreach (BodySlot slot in bodies) if (slot?.Citizen != null) count++;
+            var result = new CitizenSnapshot[count];
+            int index = 0;
+            foreach (BodySlot slot in bodies)
+            {
+                if (slot?.Citizen is not Citizen c) continue;
+                Vector3 angles = slot.Body.Root.eulerAngles;
+                result[index++] = new CitizenSnapshot { id = c.Profile.Id, generation = c.Generation,
+                    position = slot.Body.Root.position, yaw = angles.y, pitch = angles.x, roll = angles.z,
+                    health = c.Life.Health, speed = c.Speed,
+                    vital = (int)(slot.Reactions.IsLaunched ? CostaCitizenVital.Launched : !c.Life.Alive ? CostaCitizenVital.Dead :
+                        c.Life.Health < c.Life.Maximum ? CostaCitizenVital.Injured : CostaCitizenVital.Alive),
+                    activity = (int)c.Activity, reaction = (int)slot.Reactions.Surrender };
+            }
+            return result;
+        }
+
+        public bool ApplyState(CitizenSnapshot[] states)
+        {
+            if (mode != CostaCitizenSimulationMode.Replica || !ValidateStates(states) || states.Length > bodies.Length) return false;
+            foreach (BodySlot slot in bodies)
+            {
+                if (slot == null || slot.ReplicaId == 0) continue;
+                bool present = false;
+                for (int i = 0; i < states.Length; i++) if (states[i].id == slot.ReplicaId) { present = true; break; }
+                if (!present) { slot.Body.Root.gameObject.SetActive(false); slot.ReplicaId = 0; }
+            }
+            foreach (CitizenSnapshot state in states)
+            {
+                BodySlot slot = null;
+                for (int i = 0; i < bodies.Length; i++)
+                    if (bodies[i]?.ReplicaId == state.id) { slot = bodies[i]; break; }
+                bool spawn = slot == null || slot.Generation != state.generation;
+                if (slot == null)
+                    for (int i = 0; i < bodies.Length; i++)
+                        if (bodies[i] == null || bodies[i].ReplicaId == 0) { slot = EnsureBody(i); break; }
+                slot.Reactions.SetReplica(true);
+                slot.Reactions.OnCashDropped = null;
+                slot.Reactions.OnPoliceCalled = null;
+                slot.Reactions.ApplyReplica(state.health, (CostaCitizenVital)state.vital, state.reaction);
+                slot.ReplicaId = state.id;
+                slot.Generation = state.generation;
+                slot.Target = state;
+                generations[state.id] = state.generation;
+                if (spawn)
+                {
+                    slot.Body.WearTexture(wardrobe[(state.id - 1) % wardrobe.Length]);
+                    slot.Body.Root.SetPositionAndRotation(state.position, Quaternion.Euler(state.pitch, state.yaw, state.roll));
+                }
+                slot.Body.Root.gameObject.SetActive(true);
+            }
+            return true;
+        }
+
+        private bool ValidateStates(CitizenSnapshot[] states)
+        {
+            if (states == null || states.Length > CostaCitizenRules.MaxVisible) return false;
+            for (int i = 0; i < states.Length; i++)
+            {
+                CitizenSnapshot c = states[i];
+                if (c.id < 1 || c.id > citizens.Length || c.generation <= 0 ||
+                    (c.generation != generations[c.id] && !CostaCitizenRules.GenerationIsNewer(c.generation, generations[c.id])) ||
+                    !CostaCitizenNavigation.Finite(c.position) || c.position.x < -512 || c.position.x > 512 ||
+                    c.position.z < -256 || c.position.z > 1200 || c.position.y < -256 || c.position.y > 100 ||
+                    !CostaCitizenRules.Finite(c.yaw) || !CostaCitizenRules.Finite(c.pitch) || !CostaCitizenRules.Finite(c.roll) ||
+                    !CostaCitizenRules.Finite(c.health) || !CostaCitizenRules.Finite(c.speed) || c.health < 0 || c.health > 55 ||
+                    c.speed < 0 || c.speed > 40 || c.vital < 0 || c.vital > 3 || c.activity < 0 ||
+                    c.activity > (int)CostaCitizenActivity.WaitingPath || c.reaction < 0 || c.reaction > 4 ||
+                    (c.vital == (int)CostaCitizenVital.Dead && c.health != 0) ||
+                    (c.health == 0 && c.vital != (int)CostaCitizenVital.Dead && c.vital != (int)CostaCitizenVital.Launched)) return false;
+                for (int j = 0; j < i; j++) if (states[j].id == c.id) return false;
+            }
+            return true;
+        }
+
+        internal CostaCitizenFrame CaptureSnapshot(int sequence, double now)
+        {
+            CitizenSnapshot[] state = CaptureState();
+            var frame = new CostaCitizenFrame { epoch = epoch, sequence = sequence, time = now,
+                citizens = new CostaCitizenSnapshot[state.Length] };
+            for (int i = 0; i < state.Length; i++)
+            {
+                CitizenSnapshot c = state[i];
+                frame.citizens[i] = new CostaCitizenSnapshot { id = c.id, generation = c.generation,
+                    x = c.position.x, y = c.position.y, z = c.position.z, yaw = c.yaw, pitch = c.pitch, roll = c.roll,
+                    speed = c.speed, health = c.health, vital = (CostaCitizenVital)c.vital,
+                    activity = (CostaCitizenActivity)c.activity, surrender = c.reaction };
+            }
+            return frame;
+        }
+
+        internal bool ApplySnapshot(CostaCitizenFrame frame)
+        {
+            if (mode != CostaCitizenSimulationMode.Replica || !CostaCitizenRules.Valid(frame) ||
+                frame.epoch != epoch || frame.sequence <= lastSequence) return false;
+            var states = new CitizenSnapshot[frame.citizens.Length];
+            for (int i = 0; i < states.Length; i++)
+            {
+                CostaCitizenSnapshot c = frame.citizens[i];
+                states[i] = new CitizenSnapshot { id = c.id, generation = c.generation,
+                    position = new Vector3(c.x, c.y, c.z), yaw = c.yaw, pitch = c.pitch, roll = c.roll,
+                    speed = c.speed, health = c.health, vital = (int)c.vital, activity = (int)c.activity, reaction = c.surrender };
+            }
+            if (!ApplyState(states)) return false;
+            lastSequence = frame.sequence;
+            return true;
+        }
+
+        public void PresentReplicas(float delta)
+        {
+            if (mode != CostaCitizenSimulationMode.Replica || !CostaCitizenRules.Finite(delta) || delta <= 0) return;
+            float blend = 1 - Mathf.Exp(-15 * Mathf.Min(delta, .1f));
+            foreach (BodySlot slot in bodies)
+            {
+                if (slot == null || slot.ReplicaId == 0) continue;
+                CitizenSnapshot state = slot.Target;
+                slot.Body.Root.position = Vector3.Lerp(slot.Body.Root.position, state.position, blend);
+                slot.Body.Root.rotation = Quaternion.Slerp(slot.Body.Root.rotation,
+                    Quaternion.Euler(state.pitch, state.yaw, state.roll), blend);
+                slot.Body.AnimateDistance(state.speed > 2.5f ? HarborCharacter.Motion.Run : state.speed > .08f ?
+                    HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle, 0, state.speed > 2.5f ? 1.1f : .72f);
+                if (state.reaction is 1 or 2) slot.Body.CrouchPose();
+            }
+        }
+
+        private void RefreshPopulation(float hour, double now)
+        {
+            int capacity = mode == CostaCitizenSimulationMode.Host ? Mathf.Min(CostaCitizenRules.HostCapacity, visualCapacity) : visualCapacity;
+            int target = capacity - (hour >= 20f || hour < 6f ? (constrained ? 4 : 7) : 0)
+                - (framePressure > .8f ? 3 : 0);
+            int active = 0;
+            foreach (BodySlot slot in bodies) if (slot?.Citizen != null) active++;
+            foreach (Citizen c in citizens)
+            {
+                if (c.Slot < 0) continue;
+                BodySlot slot = bodies[c.Slot];
+                float d = observers.DistanceSquared(c.Position);
+                bool corpse = !c.Life.Alive && slot.Reactions.DespawnReady;
+                bool passive = !slot.Reactions.IsLaunched && !slot.Reactions.IsRecovering &&
+                    slot.Reactions.Intimidation <= .01f && slot.Reactions.Surrender == CostaNpcReactions.SurrenderState.None;
+                if ((corpse || passive && (d > RetireRadius * RetireRadius || (active > target && d > SpawnRadius * SpawnRadius))) &&
+                    !slot.Reactions.IsLaunched && observers.CanChange(c.Position, slot.Body.Root))
+                {
+                    Retire(c);
+                    active--;
+                }
+            }
+            // Uma materialização por consulta; o cidadão continua existindo quando não tem corpo.
+            int examined = Mathf.Min(12, citizens.Length);
+            for (int i = 0; i < examined && active < target; i++)
+            {
+                Citizen c = citizens[(spawnCursor + i) % citizens.Length];
+                if (c.Slot < 0 && c.Initialized && c.Life.Alive && c.PanicUntil <= now &&
+                    observers.DistanceSquared(c.Position) is >= SpawnMin * SpawnMin and <= SpawnRadius * SpawnRadius &&
+                    observers.CanChange(c.Position) && c.Navigation.Free(c.Position, null) &&
+                    !observers.Blocks(c.Position, c.Position, .5f, 1.8f))
+                {
+                    Materialize(c);
+                    spawnCursor = (spawnCursor + i + 1) % citizens.Length;
+                    break;
+                }
+            }
+            spawnCursor = (spawnCursor + examined) % citizens.Length;
+        }
+
+        private BodySlot EnsureBody(int index)
+        {
+            if (bodies[index] != null) return bodies[index];
+            HarborCharacter body = art.Person($"Citizen body {index + 1}", root, Vector3.zero, Color.white);
+            var reactions = CostaNpcReactions.Attach(body.Root.gameObject, body, 55f);
+            reactions.SetExternalTick(true);
+            reactions.OwnsDespawn = true;
+            body.Root.gameObject.SetActive(false);
+            return bodies[index] = new BodySlot { Body = body, Reactions = reactions };
+        }
+
+        private void Materialize(Citizen c)
+        {
+            for (int i = 0; i < visualCapacity; i++)
+            {
+                BodySlot slot = bodies[i];
+                if (slot.Citizen != null) continue;
+                slot.Reactions.SetReplica(false);
+                slot.Body.Root.position = c.Position;
+                slot.Reactions.BindLife(slot.DetachedLife);
+                slot.Reactions.ResetForSpawn(55);
+                // ResetState limpa pose/cooldowns da vaga; a vida lógica do cidadão é a única fonte de HP.
+                slot.Reactions.BindLife(c.Life);
+                slot.Reactions.RestoreMemory(c.Reactions);
+                slot.Reactions.Courage = .2f + (CostaCitizenRules.Hash(c.Profile.Id) % 56) * .01f;
+                slot.Reactions.OnCashDropped = mode == CostaCitizenSimulationMode.Solo ? cashCallback : null;
+                slot.Reactions.OnPoliceCalled = policeCallback;
+                slot.Body.WearTexture(wardrobe[(c.Profile.Id - 1) % wardrobe.Length]);
+                slot.Citizen = c;
+                c.Slot = i;
+                c.MoveAt = simulationNow;
+                c.Progress = default;
+                slot.Body.Root.gameObject.SetActive(true);
+                collisionDirty = true;
+                return;
+            }
+        }
+
+        private void Retire(Citizen c)
+        {
+            BodySlot slot = bodies[c.Slot];
+            c.Reactions = slot.Reactions.CaptureMemory();
+            slot.Body.Root.gameObject.SetActive(false);
+            collisionDirty = true;
+            slot.Citizen = null;
+            c.Slot = -1;
+            c.MoveAt = simulationNow;
         }
 
         internal void HidePopulation()
         {
             // These pedestrians only exist in the solo simulation and must not
             // leave local-only colliders behind when joining a synchronized world.
-            foreach (Citizen c in citizens)
+            foreach (BodySlot slot in bodies)
             {
-                if (!c.Active)
-                    continue;
-                c.Active = false;
-                c.Body.Root.gameObject.SetActive(false);
+                if (slot == null) continue;
+                if (slot.Citizen != null) slot.Citizen.Slot = -1;
+                slot.Citizen = null;
+                slot.ReplicaId = 0;
+                slot.Body.Root.gameObject.SetActive(false);
             }
             nextPoolCheck = 0f;
             framePressure = 0f;
@@ -407,7 +730,8 @@ namespace CostaLivre
 
         private void UpdateDynamicEvents(Vector3 viewer, float hour, float now)
         {
-            if (ActiveEventPoint.HasValue && now >= eventEndsAt)
+            if (ActiveEventPoint.HasValue && now >= eventEndsAt &&
+                observers.CanChange(ActiveEventPoint.Value, eventProp.transform, 20, new Vector3(1.3f, 1.3f, 1.3f)))
                 ClearEvent(now);
 
             if (!ActiveEventPoint.HasValue && now >= nextEventAt && !SpawnOrganicEvent(viewer, hour, now))
@@ -423,6 +747,7 @@ namespace CostaLivre
                 float distance = (site - viewer).sqrMagnitude;
                 if (distance < 35f * 35f || distance > 175f * 175f)
                     continue;
+                if (!observers.CanChange(site, null, 35, new Vector3(1.3f, 1.3f, 1.3f))) continue;
                 if (!Physics.Raycast(site + Vector3.up * .8f, Vector3.down, out RaycastHit ground,
                     1.35f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || ground.normal.y < .67f)
                     continue;
@@ -477,8 +802,10 @@ namespace CostaLivre
 
         internal void Release()
         {
-            foreach (Citizen citizen in citizens)
-                citizen.Body?.Release();
+            if (currentTraffic != null) currentTraffic.SetCitizenObstacles(null);
+            foreach (BodySlot slot in bodies) slot?.Body?.Release();
+            UnityEngine.Object.Destroy(eventProp);
+            UnityEngine.Object.Destroy(root.gameObject);
         }
 
         internal string EventPrompt(Vector3 playerPos, string useKey)

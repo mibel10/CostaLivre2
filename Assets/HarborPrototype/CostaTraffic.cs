@@ -6,6 +6,7 @@ namespace CostaLivre
 {
     internal sealed class CostaTraffic
     {
+        internal static CostaTraffic Current { get; private set; }
         private static readonly ProfilerMarker FleetStepMarker = new("Costa.Traffic.FleetStep");
         private static readonly ProfilerMarker SyncMarker = new("Costa.Traffic.SyncTransforms");
         [Serializable]
@@ -65,9 +66,19 @@ namespace CostaLivre
         private bool running;
         private Car[] lastTrafficFrame;
         private CityEvent lastEventFrame;
+        private readonly CostaCitizenVisibility observers = new();
+        private readonly CostaCitizenProgress[] progress;
+        private readonly int[] detourSide;
+        private ICostaCitizenObstacles citizens;
+        private Camera soloCamera;
+        private double simulationTime;
+
+        internal bool SetObservers(CostaCitizenObserver[] views, int count) => observers.Set(views, count);
+        internal void SetCitizenObstacles(ICostaCitizenObstacles provider) => citizens = provider;
 
         internal CostaTraffic(HarborBlockout art, Transform root)
         {
+            Current = this;
             bool mobile = Application.isMobilePlatform;
             bool xbox = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             constrained = mobile || xbox;
@@ -77,6 +88,8 @@ namespace CostaLivre
             localRoute = new int[capacity];
             activeLocal = new bool[capacity];
             segment = new int[capacity];
+            progress = new CostaCitizenProgress[capacity];
+            detourSide = new int[capacity];
             for (int i = 0; i < cars.Length; i++)
             {
                 localState[i] = new Car();
@@ -205,6 +218,9 @@ namespace CostaLivre
             nextLocalSpawn = 0;
             framePressure = 0f;
             Array.Clear(activeLocal, 0, activeLocal.Length);
+            Array.Clear(progress, 0, progress.Length);
+            Array.Clear(detourSide, 0, detourSide.Length);
+            simulationTime = 0;
             lastTrafficFrame = null;
             lastEventFrame = null;
             nextEvent = 24;
@@ -234,7 +250,7 @@ namespace CostaLivre
 
         internal void Simulate(float step, float hour, Vector3? pursuit, float elapsed = -1, Vector3? observer = null)
         {
-            if (step <= 0)
+            if (!CostaCitizenRules.Finite(step) || step <= 0 || !CostaCitizenRules.Finite(hour))
                 return;
             if (localPopulation != observer.HasValue)
             {
@@ -242,6 +258,13 @@ namespace CostaLivre
                 localPopulation = observer.HasValue;
             }
             float clock = elapsed >= 0 ? elapsed : step;
+            if (!CostaCitizenRules.Finite(clock) || clock < 0) return;
+            simulationTime += Mathf.Min(clock, .6f);
+            if (observer.HasValue)
+            {
+                if (soloCamera == null) soloCamera = Camera.main;
+                observers.Solo(observer.Value, soloCamera);
+            }
             if (localPopulation)
                 framePressure = CostaPressaoDeQuadro.Atualizar(framePressure, Time.unscaledDeltaTime, clock);
             // Carry a bounded amount of physical work into the next frame.
@@ -314,7 +337,8 @@ namespace CostaLivre
                 if (!activeLocal[i])
                     continue;
                 float d = (localState[i].position - observer).sqrMagnitude;
-                if (d > DespawnDistance * DespawnDistance || (active > target && d > SpawnOuter * SpawnOuter))
+                if ((d > DespawnDistance * DespawnDistance || (active > target && d > SpawnOuter * SpawnOuter)) &&
+                    observers.CanChange(localState[i].position, cars[i].Root, 25, new Vector3(3, 2.5f, 5)))
                 {
                     activeLocal[i] = false;
                     cars[i].Root.gameObject.SetActive(false);
@@ -352,6 +376,7 @@ namespace CostaLivre
                 float d = (at - observer).sqrMagnitude;
                 if (d < 25f * 25f || d > SpawnOuter * SpawnOuter)
                     continue;
+                if (!observers.CanChange(at, null, 25, new Vector3(3, 2.5f, 5))) continue;
                 bool spaced = true;
                 for (int i = 0; i < cars.Length; i++)
                     if (activeLocal[i] && (localState[i].position - at).sqrMagnitude < 13f * 13f)
@@ -377,6 +402,7 @@ namespace CostaLivre
                 vehicle.ApplyNetwork(car.position, car.yaw, car.speed, true);
                 vehicle.Root.gameObject.SetActive(true);
                 activeLocal[slot] = true;
+                progress[slot] = default;
                 return true;
             }
             return false;
@@ -417,7 +443,7 @@ namespace CostaLivre
             if (!clearCorridor)
             {
                 bool bypass = !red && distance > 10 && Mathf.Abs(lane) < .95f;
-                Vector3 detour = (direction + right * .62f).normalized;
+                Vector3 detour = (direction + right * (detourSide[index] % 2 == 0 ? .62f : -.62f)).normalized;
                 if (bypass && !Blocked(vehicle, car.position, detour, probe))
                 {
                     heading = detour;
@@ -451,6 +477,15 @@ namespace CostaLivre
             if (car.speed > .04f)
                 car.yaw = Mathf.MoveTowardsAngle(car.yaw, idealYaw, dt * 116f);
 
+            // Esperar sinal/jogador não é falha de navegação. Bloqueio persistente tem recuperação
+            // limitada, mas só muda de posição quando origem E destino estão fora de todas as vistas.
+            bool waitingPerson = observers.Blocks(car.position, car.position + heading * (probe + 2.4f), 1.05f, 1.8f) ||
+                citizens?.BlocksTraffic(car.position, heading, probe + 2.4f, 1.05f) == true;
+            int stalled = progress[index].Tick(simulationTime, car.position.x, car.position.z,
+                !red && !waitingPerson && distance > .5f);
+            if (stalled > 0) detourSide[index]++;
+            if (stalled >= 3 && TryRecover(index, car, route)) progress[index] = default;
+
             bool activated = !vehicle.Root.gameObject.activeSelf;
             if (activated) vehicle.Root.gameObject.SetActive(true);
             bool poseChanged = vehicle.ApplyNetwork(car.position, car.yaw, car.speed, true);
@@ -467,6 +502,12 @@ namespace CostaLivre
         private float DistanciaDoBloqueio(CostaVehicle vehicle, Vector3 from, Vector3 bearing, float distance,
             out bool completa)
         {
+            if (observers.Blocks(from - bearing * 1.5f, from + bearing * (distance + 2.6f), 1.05f, 1.8f) ||
+                citizens?.BlocksTraffic(from - bearing * 1.5f, bearing, distance + 4.1f, 1.05f) == true)
+            {
+                completa = true;
+                return 0f;
+            }
             float maisProximo = float.PositiveInfinity;
             int count = Physics.BoxCastNonAlloc(from + Vector3.up * .69f + bearing * 1.3f,
                 new Vector3(.72f,.52f,.64f), bearing, obstacles, Quaternion.LookRotation(bearing), distance,
@@ -480,6 +521,52 @@ namespace CostaLivre
             // Um buffer saturado pode esconder um bloqueio mais próximo. Refaça a sondagem curta nesse caso.
             completa = count < obstacles.Length;
             return maisProximo;
+        }
+
+        internal bool ShouldWaitForTraffic(Vector3 from, Vector3 to, float radius)
+        {
+            if (!running) return false;
+            int count = localPopulation ? cars.Length : SharedCars;
+            for (int i = 0; i < count; i++)
+            {
+                if (localPopulation && !activeLocal[i]) continue;
+                Car car = localPopulation ? localState[i] : state[i];
+                if (car == null || Mathf.Abs(car.position.y - from.y) > 2) continue;
+                Vector3 forward = Quaternion.Euler(0, car.yaw) * Vector3.forward;
+                Vector3 end = car.position + forward * (car.speed < .15f ? 2.4f : Mathf.Max(4f, car.speed * 1.4f));
+                float width = 1.12f + radius;
+                if (CostaCitizenRules.SegmentDistanceSquared(to.x, to.z,
+                    car.position.x, car.position.z, end.x, end.z) < width * width) return true;
+            }
+            return false;
+        }
+
+        private bool TryRecover(int index, Car car, Vector3[] route)
+        {
+            Vector3 size = new(3, 2.5f, 5);
+            if (!observers.CanChange(car.position, cars[index].Root, 30, size)) return false;
+            for (int i = 0; i < route.Length * 2; i++)
+            {
+                int part = (segment[index] + 1 + i / 2) % route.Length;
+                Vector3 direction = (route[(part + 1) % route.Length] - route[part]).normalized;
+                Vector3 candidate = Vector3.Lerp(route[part], route[(part + 1) % route.Length], i % 2 == 0 ? .3f : .65f);
+                if (!observers.CanChange(candidate, null, 30, size) ||
+                    !Physics.Raycast(candidate + Vector3.up, Vector3.down, 1.3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                    Physics.CheckBox(candidate + Vector3.up * .8f, new Vector3(1.08f, .7f, 2.5f),
+                        Quaternion.LookRotation(direction), Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                    Blocked(cars[index], candidate, direction, 3)) continue;
+                bool separated = true;
+                for (int j = 0; j < cars.Length; j++)
+                    if (j != index && cars[j].Root.gameObject.activeSelf &&
+                        (cars[j].Root.position - candidate).sqrMagnitude < 13 * 13) { separated = false; break; }
+                if (!separated) continue;
+                car.position = candidate;
+                car.yaw = Yaw(direction);
+                car.speed = 0;
+                segment[index] = part;
+                return true;
+            }
+            return false;
         }
 
         internal void Present(Car[] remote, CityEvent worldEvent, float hour)
@@ -563,6 +650,8 @@ namespace CostaLivre
 
         internal void Release()
         {
+            if (Current == this) Current = null;
+            citizens = null;
             foreach (HarborCharacter worker in streetCrew)
                 worker?.Release();
         }

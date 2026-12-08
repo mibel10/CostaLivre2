@@ -40,7 +40,8 @@ namespace CostaLivre
             internal NavMeshAgent Agent;
             internal CapsuleCollider Hitbox;
             internal Renderer Bandana;
-            internal int Health;
+            internal CostaNpcReactions Reactions;
+            internal float Health => Reactions.Health;
             internal int Territory;
             internal int Faction;
             internal bool Active;
@@ -172,9 +173,12 @@ namespace CostaLivre
                     Body = body,
                     Agent = agent,
                     Hitbox = hitbox,
+                    Reactions = reactions,
                     Bandana = bandanaObj.GetComponent<Renderer>(),
                     Territory = -1
                 };
+                Member member = pool[i];
+                reactions.Died += () => Deactivate(member);
             }
 
             nextIncomeAt = Time.time + 90f;
@@ -260,6 +264,7 @@ namespace CostaLivre
                     onlineEnteredAt = Time.time;
                 wasOnline = true;
                 if (warZone >= 0) ResetActiveWar();
+                else DespawnAll();
                 return;
             }
             if (wasOnline)
@@ -404,6 +409,8 @@ namespace CostaLivre
             {
                 Member m = pool[i];
                 if (!m.Active) continue;
+                if (!m.Reactions.Alive) { Deactivate(m); continue; }
+                if (m.Reactions.IsLaunched || m.Reactions.IsRecovering) continue;
                 Vector3 pos = m.Body.Root.position;
                 Vector3 toPlayer = playerPos - pos;
                 float distSq = toPlayer.sqrMagnitude;
@@ -414,7 +421,7 @@ namespace CostaLivre
                 }
 
                 bool hostile = warZone >= 0 || m.Health < (m.IsBoss ? 140 : 65);
-                if (now >= m.ThinkAt && m.Agent.isOnNavMesh)
+                if (now >= m.ThinkAt && m.Agent.isActiveAndEnabled && m.Agent.isOnNavMesh)
                 {
                     m.ThinkAt = now + 0.35f;
                     if (hostile)
@@ -452,7 +459,7 @@ namespace CostaLivre
                     }
                 }
 
-                float speedSq = m.Agent.velocity.sqrMagnitude;
+                float speedSq = m.Agent.isActiveAndEnabled && m.Agent.isOnNavMesh ? m.Agent.velocity.sqrMagnitude : 0;
                 HarborCharacter.Motion motion = speedSq > 9f ? HarborCharacter.Motion.Run
                     : speedSq > 0.2f ? HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle;
                 m.Body.AnimateDistance(motion, distSq, motion == HarborCharacter.Motion.Run ? 1.0f : 0.72f);
@@ -467,13 +474,12 @@ namespace CostaLivre
             {
                 Member m = pool[i];
                 if (!m.Active || m.Hitbox != hit) continue;
-                m.Health -= damage;
-                m.Body.Root.GetComponent<CostaNpcReactions>()?.TakeHit(damage, hit.bounds.center, Vector3.up,
-                    (m.Body.Root.position - playerPos).normalized * 5f);
-                if (m.Health <= 0)
+                int zone = m.Territory;
+                if (!m.Reactions.TakeHit(damage, hit.bounds.center, Vector3.up,
+                    (m.Body.Root.position - playerPos).normalized * 5f)) return false;
+                if (!m.Reactions.Alive)
                 {
                     kill = true;
-                    int zone = m.Territory;
                     Deactivate(m);
                     if (warZone < 0 && zone >= 0 && zones[zone].Owner != PlayerFaction)
                     {
@@ -557,12 +563,13 @@ namespace CostaLivre
             slot.Territory = zoneIndex;
             slot.Faction = faction;
             slot.IsBoss = boss;
-            slot.Health = boss ? 140 : 65;
+            slot.Reactions.ResetForSpawn(boss ? 140 : 65);
             slot.FireCooldown = UnityEngine.Random.Range(0.7f, 1.4f);
             slot.ThinkAt = 0f;
             slot.Body.Root.position = spawn;
             slot.Body.Root.localScale = boss ? Vector3.one * 1.10f : Vector3.one;
             slot.Body.Root.gameObject.SetActive(true);
+            slot.Agent.enabled = true;
             if (!slot.Agent.Warp(spawn))
             {
                 slot.Body.Root.gameObject.SetActive(false);

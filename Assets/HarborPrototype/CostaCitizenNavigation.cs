@@ -1,0 +1,270 @@
+using System;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace CostaLivre
+{
+    internal readonly struct CostaCitizenObserver
+    {
+        internal readonly Vector3 Feet, Eye;
+        internal readonly float Radius, Height;
+        internal readonly bool OnFoot;
+        internal readonly Camera Camera;
+
+        internal CostaCitizenObserver(Vector3 feet, Camera camera = null, bool onFoot = true,
+            float radius = .36f, float height = 1.8f)
+        {
+            Feet = feet;
+            Camera = camera;
+            Eye = camera != null ? camera.transform.position : feet + Vector3.up * 1.6f;
+            OnFoot = onFoot;
+            Radius = Mathf.Clamp(radius, .2f, .8f);
+            Height = Mathf.Clamp(height, .8f, 2.4f);
+        }
+
+        internal bool Valid => CostaCitizenNavigation.Finite(Feet) && CostaCitizenNavigation.Finite(Eye) &&
+            CostaCitizenRules.Finite(Radius) && CostaCitizenRules.Finite(Height) && Radius >= .2f && Height >= .8f;
+    }
+
+    internal readonly struct CostaCitizenWeather
+    {
+        internal readonly float Rain, Mist;
+        // Opcional: a intensidade deve ser calculada na posição do cidadão, não na câmera do host.
+        private readonly Func<Vector3, float> regionalRain;
+        internal CostaCitizenWeather(float rain, float mist = 0, Func<Vector3, float> regionalRain = null)
+        {
+            Rain = CostaCitizenRules.Finite(rain) ? Mathf.Clamp01(rain) : 0;
+            Mist = CostaCitizenRules.Finite(mist) ? Mathf.Clamp01(mist) : 0;
+            this.regionalRain = regionalRain;
+        }
+        internal float RainAt(Vector3 point)
+        {
+            float value = regionalRain != null ? regionalRain(point) : Rain;
+            return CostaCitizenRules.Finite(value) ? Mathf.Clamp01(value) : Rain;
+        }
+    }
+
+    internal interface ICostaCitizenObstacles
+    {
+        bool BlocksTraffic(Vector3 from, Vector3 bearing, float length, float halfWidth);
+    }
+
+    // Cópia limitada dos observadores: o chamador pode reutilizar seu array após o tick.
+    internal sealed class CostaCitizenVisibility
+    {
+        private readonly CostaCitizenObserver[] views = new CostaCitizenObserver[CostaCitizenRules.MaxObservers];
+        private readonly Plane[][] planes = new Plane[CostaCitizenRules.MaxObservers][];
+        internal int Count { get; private set; }
+        internal CostaCitizenObserver this[int index] => views[index];
+
+        internal CostaCitizenVisibility()
+        {
+            for (int i = 0; i < planes.Length; i++) planes[i] = new Plane[6];
+        }
+
+        internal bool Set(CostaCitizenObserver[] observers, int count)
+        {
+            if (count < 0 || count > views.Length || (count > 0 && (observers == null || count > observers.Length)))
+                return false;
+            for (int i = 0; i < count; i++) if (!observers[i].Valid) return false;
+            Count = count;
+            for (int i = 0; i < count; i++) Set(i, observers[i]);
+            return true;
+        }
+
+        internal void Solo(Vector3 position, Camera camera)
+        {
+            Count = 1;
+            Set(0, new CostaCitizenObserver(position, camera));
+        }
+
+        private void Set(int index, CostaCitizenObserver observer)
+        {
+            views[index] = observer;
+            if (observer.Camera != null) GeometryUtility.CalculateFrustumPlanes(observer.Camera, planes[index]);
+        }
+
+        internal float DistanceSquared(Vector3 point)
+        {
+            float nearest = float.PositiveInfinity;
+            for (int i = 0; i < Count; i++) nearest = Mathf.Min(nearest, (views[i].Feet - point).sqrMagnitude);
+            return nearest;
+        }
+
+        internal bool CanChange(Vector3 point, Transform own = null, float minimumDistance = 18f, Vector3? size = null)
+        {
+            if (Count == 0) return false; // Sem visão conhecida, não provar invisibilidade por engano.
+            Vector3 extent = size ?? new Vector3(1f, 2f, 1f);
+            var bounds = new Bounds(point + Vector3.up * extent.y * .5f, extent);
+            for (int i = 0; i < Count; i++)
+            {
+                CostaCitizenObserver observer = views[i];
+                float distance = (observer.Feet - point).sqrMagnitude;
+                if (distance < minimumDistance * minimumDistance) return false;
+                float far = observer.Camera != null ? Mathf.Max(180f, observer.Camera.farClipPlane) : float.PositiveInfinity;
+                if (distance > far * far) continue;
+                if (observer.Camera != null && !GeometryUtility.TestPlanesAABB(planes[i], bounds)) continue;
+                // Sem câmera remota assume 360 graus e não presume distância de corte.
+                bool covered = true;
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    Vector3 target = point + new Vector3((corner & 1) == 0 ? -extent.x * .5f : extent.x * .5f,
+                        (corner & 2) == 0 ? .2f : extent.y, (corner & 4) == 0 ? -extent.z * .5f : extent.z * .5f);
+                    if (!Physics.Linecast(observer.Eye, target, out RaycastHit hit,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    {
+                        covered = false;
+                        break;
+                    }
+                    // O próprio ator e objetos móveis não são cobertura segura para um spawn.
+                    if ((own != null && hit.collider.transform.IsChildOf(own)) ||
+                        hit.collider.attachedRigidbody != null || hit.collider.name == "Vehicle collision" ||
+                        hit.collider.GetComponentInParent<CostaNpcReactions>() != null)
+                    {
+                        covered = false;
+                        break;
+                    }
+                }
+                if (!covered) return false;
+            }
+            return true;
+        }
+
+        internal bool Blocks(Vector3 from, Vector3 to, float radius, float height)
+        {
+            for (int i = 0; i < Count; i++)
+            {
+                CostaCitizenObserver observer = views[i];
+                if (!observer.OnFoot || observer.Feet.y + observer.Height < from.y || observer.Feet.y > from.y + height)
+                    continue;
+                float combined = radius + observer.Radius;
+                if (CostaCitizenRules.SegmentDistanceSquared(observer.Feet.x, observer.Feet.z,
+                    from.x, from.z, to.x, to.z) < combined * combined) return true;
+            }
+            return false;
+        }
+    }
+
+    internal sealed class CostaCitizenNavigation
+    {
+        private const float Radius = .36f;
+        private readonly NavMeshPath query = new();
+        private readonly Vector3[] corners = new Vector3[48];
+        private readonly RaycastHit[] hits = new RaycastHit[16];
+        private readonly Collider[] overlaps = new Collider[16];
+        private int count, corner;
+        internal bool HasPath => count > 0 && corner < count;
+        internal Vector3 Destination { get; private set; }
+
+        internal static bool Finite(Vector3 p) => CostaCitizenRules.Finite(p.x) &&
+            CostaCitizenRules.Finite(p.y) && CostaCitizenRules.Finite(p.z);
+
+        internal void Clear() { count = corner = 0; }
+
+        internal bool Plan(Vector3 from, Vector3 target, Transform own = null)
+        {
+            Clear();
+            if (!Finite(from) || !Finite(target) ||
+                !NavMesh.SamplePosition(from, out NavMeshHit start, .8f, NavMesh.AllAreas) ||
+                !NavMesh.SamplePosition(target, out NavMeshHit end, 1.6f, NavMesh.AllAreas) ||
+                Mathf.Abs(start.position.y - from.y) > .55f || Mathf.Abs(end.position.y - target.y) > .55f ||
+                !Free(end.position, own) ||
+                !NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, query) ||
+                query.status != NavMeshPathStatus.PathComplete)
+                return false;
+            count = query.GetCornersNonAlloc(corners);
+            if (count == 0 || count >= corners.Length) { Clear(); return false; }
+            // Não usar o SamplePosition como teleporte de partida.
+            if ((start.position - from).sqrMagnitude > .12f * .12f) { Clear(); return false; }
+            Destination = end.position;
+            corner = 0;
+            return true;
+        }
+
+        internal bool Sample(Vector3 target, Transform own, out Vector3 point)
+        {
+            point = default;
+            if (!Finite(target) || !NavMesh.SamplePosition(target, out NavMeshHit sample, 1.3f, NavMesh.AllAreas) ||
+                Mathf.Abs(sample.position.y - target.y) > .6f || !Free(sample.position, own)) return false;
+            point = sample.position;
+            return true;
+        }
+
+        internal bool Free(Vector3 point, Transform own)
+        {
+            int found = Physics.OverlapCapsuleNonAlloc(point + Vector3.up * .41f,
+                point + Vector3.up * 1.43f, Radius, overlaps, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (found >= overlaps.Length) return false;
+            for (int i = 0; i < found; i++)
+                if (overlaps[i] != null && (own == null || !overlaps[i].transform.IsChildOf(own))) return false;
+            return true;
+        }
+
+        internal bool Step(ref Vector3 position, float travel, Transform own, bool physical,
+            CostaCitizenVisibility observers, CostaTraffic traffic, out bool waitingTraffic)
+        {
+            waitingTraffic = false;
+            if (!HasPath || travel <= 0) return false;
+            Vector3 before = position;
+            // Passos pequenos, inclusive quando o tick distante acumula tempo. Nunca usar um cast antigo.
+            for (int step = 0; step < 16 && travel > .001f && corner < count; step++)
+            {
+                Vector3 delta = corners[corner] - position;
+                if (delta.sqrMagnitude < .10f * .10f) { corner++; continue; }
+                float length = delta.magnitude;
+                Vector3 direction = delta / length;
+                float distance = Mathf.Min(.18f, Mathf.Min(travel, length));
+                Vector3 next = position + direction * distance;
+                if (physical && (traffic?.ShouldWaitForTraffic(position, next, Radius) == true ||
+                    observers.Blocks(position, next, Radius + .12f, 1.8f)))
+                {
+                    waitingTraffic = true;
+                    break;
+                }
+                if (NavMesh.Raycast(position, next, out _, NavMesh.AllAreas) ||
+                    !NavMesh.SamplePosition(next, out NavMeshHit sample, .24f, NavMesh.AllAreas) ||
+                    Mathf.Abs(sample.position.y - next.y) > .28f ||
+                    new Vector2(sample.position.x - next.x, sample.position.z - next.z).sqrMagnitude > .01f)
+                    break;
+                next = sample.position;
+                if (physical && (!Sweep(position, direction, distance, own) || !Free(next, own)))
+                {
+                    bool detoured = false;
+                    for (int turn = 0; turn < 4; turn++)
+                    {
+                        float angle = (turn / 2 + 1) * 34f * (turn % 2 == 0 ? 1 : -1);
+                        Vector3 lateral = Quaternion.Euler(0, angle, 0) * direction;
+                        Vector3 candidate = position + lateral * distance;
+                        if (NavMesh.Raycast(position, candidate, out _, NavMesh.AllAreas) ||
+                            !NavMesh.SamplePosition(candidate, out NavMeshHit alternative, .15f, NavMesh.AllAreas) ||
+                            (alternative.position - candidate).sqrMagnitude > .025f * .025f ||
+                            observers.Blocks(position, candidate, Radius + .1f, 1.8f) ||
+                            traffic?.ShouldWaitForTraffic(position, candidate, Radius) == true ||
+                            !Sweep(position, lateral, distance, own) || !Free(alternative.position, own)) continue;
+                        next = alternative.position;
+                        detoured = true;
+                        break;
+                    }
+                    if (!detoured) break;
+                }
+                position = next;
+                travel -= distance;
+            }
+            return (position - before).sqrMagnitude > .000001f;
+        }
+
+        private bool Sweep(Vector3 position, Vector3 direction, float distance, Transform own)
+        {
+            int found = Physics.CapsuleCastNonAlloc(position + Vector3.up * .41f,
+                position + Vector3.up * 1.43f, Radius, direction, hits, distance + .035f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (found >= hits.Length) return false;
+            for (int i = 0; i < found; i++)
+                if (hits[i].collider != null && (own == null || !hits[i].collider.transform.IsChildOf(own))) return false;
+            return true;
+        }
+
+        internal static bool Covered(Vector3 point) => Physics.Raycast(point + Vector3.up * 1.7f,
+            Vector3.up, 5.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+    }
+}

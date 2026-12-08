@@ -1,0 +1,288 @@
+using System;
+using UnityEngine;
+
+namespace CostaLivre
+{
+    // Domínio de execução: só recebe observações do dono da simulação, nunca resultados do cliente.
+    internal sealed class CostaCampaignExecution
+    {
+        internal const int Version = 1;
+        internal enum Outcome { Active, Ready, Failed, Abandoned }
+
+        [Serializable] internal sealed class GuardState
+        {
+            public int id, health;
+            public Vector3 position;
+            public float yaw;
+            public bool boss;
+            internal GuardState Copy() => (GuardState)MemberwiseClone();
+        }
+
+        [Serializable] internal sealed class State
+        {
+            public int version = Version;
+            public string node, runId;
+            public int revision = 1, stage, targetVehicle = -1;
+            public Outcome outcome;
+            public float elapsed;
+            public long deadlineUtc;
+            public bool escapeStarted, sawWanted;
+            public bool savePending;
+            public GuardState[] guards = Array.Empty<GuardState>();
+            internal State Copy()
+            {
+                var copy = (State)MemberwiseClone();
+                copy.guards = new GuardState[guards?.Length ?? 0];
+                for (int i = 0; i < copy.guards.Length; i++) copy.guards[i] = guards[i]?.Copy();
+                return copy;
+            }
+        }
+
+        internal readonly struct Observation
+        {
+            internal readonly Vector3 Position;
+            internal readonly int Vehicle, Health, Wanted;
+            internal readonly float Speed;
+            internal readonly bool CanAct, TargetWrecked;
+            internal Observation(Vector3 position, int vehicle, float speed, int health, int wanted, bool canAct, bool targetWrecked)
+            {
+                Position = position; Vehicle = vehicle; Speed = speed; Health = health;
+                Wanted = wanted; CanAct = canAct; TargetWrecked = targetWrecked;
+            }
+        }
+
+        internal static readonly Vector3[] Offsets =
+        {
+            new(-3.4f, 0f, -1.6f), new(3.5f, 0f, -1.3f), new(-2.4f, 0f, 3.2f), new(3.1f, 0f, 3f),
+            new(0f, 0f, -4f), new(-5.1f, 0f, 1.2f), new(5f, 0f, 1.4f), new(0f, 0f, 4.6f)
+        };
+        private readonly CostaCampaign.Node node;
+        private readonly float[] aim = new float[8];
+        private float nextSpawn;
+        private int spawnAttempts;
+        internal State Data { get; private set; }
+        internal bool Dirty { get; private set; }
+        internal int DamageTaken { get; private set; }
+        internal Vector3 DamageSource { get; private set; }
+        internal bool Ready => Data.outcome == Outcome.Ready;
+
+        internal CostaCampaignExecution(CostaCampaign.Node node, State saved = null)
+        {
+            this.node = node;
+            Data = Valid(saved, node) ? saved.Copy() : new State
+            {
+                node = node.id, runId = Guid.NewGuid().ToString("N"),
+                targetVehicle = RequiredVehicle(node),
+                outcome = (node.stages?.Length ?? 0) == 0 ? Outcome.Ready : Outcome.Active
+            };
+            Dirty = !Valid(saved, node);
+            if (Data.outcome == Outcome.Active && Data.escapeStarted)
+            {
+                // Procurado não atravessa reinício de sala. Retomar exige perseguição real novamente.
+                Data.escapeStarted = Data.sawWanted = false;
+                Changed();
+            }
+        }
+
+        internal static int RequiredVehicle(CostaCampaign.Node node)
+        {
+            foreach (var stage in node?.stages ?? Array.Empty<CostaCampaign.Stage>())
+                if (stage?.type == CostaCampaign.StageType.VehicleDelivery)
+                    return stage.vehicleId;
+            return -1;
+        }
+
+        internal static bool Valid(State state, CostaCampaign.Node node)
+        {
+            int total = node?.stages?.Length ?? 0;
+            if (state == null || node == null || state.version != Version || state.node != node.id ||
+                !Guid.TryParseExact(state.runId, "N", out _) || state.revision <= 0 || state.stage < 0 || state.stage > total ||
+                state.targetVehicle != RequiredVehicle(node) || !float.IsFinite(state.elapsed) || state.elapsed < 0f || state.deadlineUtc < 0 ||
+                (int)state.outcome < (int)Outcome.Active || (int)state.outcome > (int)Outcome.Abandoned ||
+                (state.outcome == Outcome.Ready) != (state.stage == total) || state.guards == null || state.guards.Length > 8 ||
+                state.guards.Length > 0 && (state.stage >= total || node.stages[state.stage].type != CostaCampaign.StageType.CombatEliminate))
+                return false;
+            for (int i = 0; i < state.guards.Length; i++)
+            {
+                var guard = state.guards[i];
+                if (guard == null || guard.id != i || guard.health < 0 || guard.health > (guard.boss ? 245 : 70) ||
+                    !Point(guard.position) || !float.IsFinite(guard.yaw)) return false;
+            }
+            return true;
+        }
+
+        internal static bool Point(Vector3 point) => float.IsFinite(point.x) && float.IsFinite(point.y) && float.IsFinite(point.z) &&
+            point.x is > -700f and < 700f && point.y is > -3f and < 140f && point.z is > -300f and < 1060f;
+
+        internal bool Matches(string runId, int revision, int stage) =>
+            Data.runId == runId && Data.revision == revision && Data.stage == stage;
+        internal void Saved() => Dirty = false;
+        private void Changed() { Data.revision++; Dirty = true; }
+
+        internal void FinishStage()
+        {
+            if (Data.outcome != Outcome.Active) return;
+            Data.stage++;
+            Data.elapsed = 0f;
+            Data.deadlineUtc = 0;
+            nextSpawn = 0f; spawnAttempts = 0;
+            Data.escapeStarted = Data.sawWanted = false;
+            Data.guards = Array.Empty<GuardState>();
+            Array.Clear(aim, 0, aim.Length);
+            if (Data.stage >= (node.stages?.Length ?? 0)) Data.outcome = Outcome.Ready;
+            Changed();
+        }
+
+        internal void Fail(bool abandon = false)
+        {
+            if (Data.outcome != Outcome.Active) return;
+            Data.outcome = abandon ? Outcome.Abandoned : Outcome.Failed;
+            Changed();
+        }
+
+        internal bool Retry()
+        {
+            if (Data.outcome is not (Outcome.Failed or Outcome.Abandoned)) return false;
+            Data.runId = Guid.NewGuid().ToString("N");
+            Data.outcome = Outcome.Active;
+            Data.elapsed = 0f;
+            Data.deadlineUtc = 0;
+            nextSpawn = 0f; spawnAttempts = 0;
+            Data.escapeStarted = Data.sawWanted = false;
+            Data.guards = Array.Empty<GuardState>();
+            Array.Clear(aim, 0, aim.Length);
+            Changed();
+            return true;
+        }
+
+        internal void Step(Observation actor, CostaCampaign.Progress progress, float dt, bool use,
+            Func<Vector3, Vector3?> spawn, Func<Vector3, Vector3, bool> visible, Action<int> escalate)
+        {
+            DamageTaken = 0;
+            if (Data.outcome != Outcome.Active || !float.IsFinite(dt) || dt < 0f || !Point(actor.Position)) return;
+            if (actor.Health <= 0) { Fail(); return; }
+            if (!actor.CanAct) return; // Pausa por desconexão/menu; não renova execução ou objetivos.
+            var stages = node.stages ?? Array.Empty<CostaCampaign.Stage>();
+            if (Data.stage >= stages.Length) return;
+            var stage = stages[Data.stage];
+            if (stage.requiresAnyFlag != 0 && ((progress?.flags ?? 0) & stage.requiresAnyFlag) == 0)
+            { FinishStage(); return; }
+            Data.elapsed += dt;
+            if (stage.timeLimit > 0f)
+            {
+                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                if (Data.deadlineUtc == 0)
+                {
+                    Data.deadlineUtc = now + (long)Math.Ceiling(Math.Max(0f, stage.timeLimit - Data.elapsed));
+                    Changed();
+                }
+                if (Data.elapsed > stage.timeLimit || now >= Data.deadlineUtc) { Fail(); return; }
+            }
+            if (!CostaCampaign.StagePoint(node, stage, out Vector3 anchor)) { Fail(); return; }
+            bool near = CostaJobs.Near(actor.Position, anchor, 4.5f);
+            switch (stage.type)
+            {
+                case CostaCampaign.StageType.ReachLocation:
+                case CostaCampaign.StageType.KeyChoice:
+                    if (near && actor.Vehicle < 0) FinishStage();
+                    break;
+                case CostaCampaign.StageType.LootCollect:
+                case CostaCampaign.StageType.WorldContact:
+                    if (near && actor.Vehicle < 0 && use) FinishStage();
+                    break;
+                case CostaCampaign.StageType.VehicleDelivery:
+                    if (Data.targetVehicle < 0 || actor.TargetWrecked) { Fail(); break; }
+                    if (actor.Vehicle == Data.targetVehicle && actor.Speed <= .8f && near) FinishStage();
+                    break;
+                case CostaCampaign.StageType.EscapePolice:
+                    if (!Data.escapeStarted)
+                    {
+                        Data.escapeStarted = true;
+                        escalate?.Invoke(CostaCampaignConsequences.Wanted(node, stage, progress));
+                        Changed();
+                    }
+                    if (!Data.sawWanted && actor.Wanted > 0) { Data.sawWanted = true; Changed(); }
+                    if (Data.sawWanted && actor.Wanted == 0) FinishStage();
+                    break;
+                case CostaCampaign.StageType.CombatEliminate:
+                    if (Data.guards.Length == 0 && (actor.Position - anchor).sqrMagnitude < 68f * 68f && Data.elapsed >= nextSpawn)
+                    {
+                        Spawn(stage, anchor, progress, spawn, actor.Position);
+                        if (Data.guards.Length == 0)
+                        {
+                            nextSpawn = Data.elapsed + .35f;
+                            if (++spawnAttempts >= 8) { Fail(); break; }
+                        }
+                    }
+                    TickGuards(actor, dt, visible);
+                    if (Data.guards.Length > 0 && Array.TrueForAll(Data.guards, guard => guard.health == 0)) FinishStage();
+                    break;
+                case CostaCampaign.StageType.PortSwitch:
+                    // Exclusivamente solo. Uma intenção remota nunca troca personagens por teleporte.
+                    Fail();
+                    break;
+            }
+        }
+
+        private void Spawn(CostaCampaign.Stage stage, Vector3 anchor, CostaCampaign.Progress progress, Func<Vector3, Vector3?> spawn, Vector3 actor)
+        {
+            int count = CostaCampaignConsequences.GuardCount(node, stage, progress);
+            bool boss = node.act is >= 2 and <= 4;
+            for (int i = Data.stage + 1; i < node.stages.Length; i++)
+                if (node.stages[i].type == CostaCampaign.StageType.CombatEliminate) boss = false;
+            if (boss) count = Math.Max(3, count);
+            var guards = new GuardState[count];
+            for (int i = 0; i < count; i++)
+            {
+                Vector3? point = null;
+                for (int attempt = 0; attempt < Offsets.Length * 2; attempt++)
+                {
+                    Vector3 candidate = anchor + Offsets[(i + attempt) % Offsets.Length] * (attempt >= Offsets.Length ? 1.5f : 1f);
+                    var safe = spawn?.Invoke(candidate);
+                    if (!safe.HasValue || !Point(safe.Value) || (safe.Value - actor).sqrMagnitude < 1.15f * 1.15f) continue;
+                    bool separate = true;
+                    for (int previous = 0; previous < i; previous++)
+                        if ((safe.Value - guards[previous].position).sqrMagnitude < 1.12f * 1.12f) separate = false;
+                    if (separate) { point = safe; break; }
+                }
+                if (!point.HasValue) return; // Não aceitar inimigo dentro de parede como prova.
+                guards[i] = new GuardState { id = i, position = point.Value, boss = boss && i == 0, health = boss && i == 0 ? 245 : 70 };
+            }
+            Data.guards = guards;
+            Changed();
+        }
+
+        private void TickGuards(Observation actor, float dt, Func<Vector3, Vector3, bool> visible)
+        {
+            for (int i = 0; i < Data.guards.Length; i++)
+            {
+                var guard = Data.guards[i];
+                if (guard.health <= 0) continue;
+                Vector3 delta = actor.Position - guard.position;
+                guard.yaw = Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg;
+                if (delta.sqrMagnitude > 24f * 24f || visible?.Invoke(guard.position + Vector3.up * 1.3f,
+                    actor.Position + Vector3.up * 1.1f) != true) { aim[i] = 0f; continue; }
+                aim[i] += dt;
+                if (aim[i] < 1.65f + .18f * i) continue;
+                aim[i] = 0f;
+                DamageTaken += 6;
+                DamageSource = guard.position + Vector3.up;
+            }
+        }
+
+        internal bool Hit(int guardId, int damage, out bool killed)
+        {
+            killed = false;
+            if (Data.outcome != Outcome.Active || guardId < 0 || guardId >= Data.guards.Length || damage <= 0) return false;
+            var guard = Data.guards[guardId];
+            if (guard.health <= 0) return false;
+            guard.health = Math.Max(0, guard.health - damage);
+            killed = guard.health == 0;
+            Changed();
+            return true;
+        }
+
+        internal CostaCampaign.CompletionProof Proof(CostaCampaign.Progress progress) =>
+            Ready && !Dirty && progress?.node == node.id ? new CostaCampaign.CompletionProof(progress, node.id) : null;
+    }
+}

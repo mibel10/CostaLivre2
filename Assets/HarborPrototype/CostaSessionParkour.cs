@@ -127,6 +127,8 @@ namespace CostaLivre
             peer.Snapshot.harmSequence++;
             if (avatar.health > 0)
                 return;
+            FailCampaignAuthority(peer);
+            FalharGolpesDoMembro(peer, "Participante morto");
             CancelarRecarga(peer);
             avatar.health = 100;
             avatar.armor = avatar.police ? PoliceArmor : 0;

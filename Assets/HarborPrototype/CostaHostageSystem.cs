@@ -21,8 +21,8 @@ namespace CostaLivre
             internal bool AlarmTriggered;
             internal bool ArmedReacting;
             internal float FireCooldown;
-            internal int Health;
-            internal bool Alive = true;
+            internal CostaNpcReactions Reaction;
+            internal bool Alive => Reaction?.Alive == true;
             internal float RespawnAt;
             internal Vector3 CurrentPos;
         }
@@ -82,10 +82,10 @@ namespace CostaLivre
                     col.radius = 0.32f;
                     col.height = 1.84f;
                     col.isTrigger = true;
-                    CostaNpcReactions.Attach(body.Root.gameObject, body, armed ? 90f : 60f, courage, false, false);
+                    var reaction = CostaNpcReactions.Attach(body.Root.gameObject, body, armed ? 90f : 60f, courage, false, false);
                     body.Root.gameObject.SetActive(false);
 
-                    pool[s, n] = new Hostage
+                    var hostage = new Hostage
                     {
                         Body = body,
                         Hitbox = col,
@@ -94,10 +94,12 @@ namespace CostaLivre
                         IsClerk = clerk,
                         ArmedSecurity = armed,
                         Courage = courage,
-                        Health = armed ? 90 : 60,
-                        Alive = true,
+                        Reaction = reaction,
                         CurrentPos = home
                     };
+                    pool[s, n] = hostage;
+                    int site = s;
+                    reaction.Died += () => HostageDied(hostage, site);
                 }
             }
         }
@@ -158,7 +160,7 @@ namespace CostaLivre
         internal bool TryHit(Collider collider, int damage, Action<string> onNotice, Action onCrime, out bool kill)
         {
             kill = false;
-            if (collider == null || activeSite < 0)
+            if (collider == null || activeSite < 0 || damage <= 0)
                 return false;
             for (int n = 0; n < NpcsPerSite; n++)
             {
@@ -167,18 +169,14 @@ namespace CostaLivre
                     continue;
                 if (h.Body == null || h.Body.Root == null)
                     return false;
-                h.Health -= damage;
-                h.Body.Root.GetComponent<CostaNpcReactions>()?.TakeHit(damage, h.CurrentPos + Vector3.up * 1.1f, Vector3.up, Vector3.back * 4f);
+                // Uma única fonte de HP e uma aplicação de dano, também para execução/atropelamento.
+                h.Reaction.TakeHit(damage, h.CurrentPos + Vector3.up * 1.1f, Vector3.up, Vector3.back * 4f);
                 h.Fear = Mathf.Clamp01(h.Fear + 0.35f);
                 siteAlerted[activeSite] = true;
                 siteCalmAt[activeSite] = Time.time + 50f;
-                if (h.Health <= 0)
+                if (!h.Alive)
                 {
                     kill = true;
-                    h.Alive = false;
-                    h.ArmedReacting = false;
-                    h.RespawnAt = Time.time + 90f;
-                    h.Body.Root.gameObject.SetActive(false);
                     onNotice?.Invoke(h.ArmedSecurity
                         ? L("Armed security neutralized!", "Segurança armado neutralizado!")
                         : L("Hostage down! Police alerted.", "Refém abatido! Polícia alertada."));
@@ -187,6 +185,32 @@ namespace CostaLivre
                 return true;
             }
             return false;
+        }
+
+        private void HostageDied(Hostage hostage, int site)
+        {
+            // Callback é notificação idempotente, não um segundo pedido de morte.
+            if (hostage.RespawnAt > 0f) return;
+            hostage.RespawnAt = Time.time + 90f;
+            hostage.ArmedReacting = false;
+            if (hostage.Body?.Root != null)
+                hostage.Body.Root.gameObject.SetActive(false);
+            siteAlerted[site] = true;
+            siteCalmAt[site] = Time.time + 50f;
+        }
+
+        private static void RespawnHostage(Hostage hostage)
+        {
+            hostage.Body.Root.gameObject.SetActive(false);
+            hostage.CurrentPos = hostage.Home;
+            hostage.Reaction.ResetForSpawn(hostage.ArmedSecurity ? 90f : 60f);
+            hostage.Body.Root.SetPositionAndRotation(hostage.Home, Quaternion.Euler(0f, hostage.HomeYaw, 0f));
+            hostage.Hitbox.enabled = true;
+            hostage.Fear = hostage.GazeAwayTimer = hostage.SilentAlarmProgress = hostage.FireCooldown = 0f;
+            hostage.AlarmTriggered = hostage.ArmedReacting = false;
+            hostage.RespawnAt = 0f;
+            hostage.Body.Animate(HarborCharacter.Motion.Idle, snap: true);
+            hostage.Body.Root.gameObject.SetActive(true);
         }
 
         internal void Update(
@@ -250,16 +274,13 @@ namespace CostaLivre
                     continue;
                 if (!h.Alive)
                 {
-                    if (Time.time >= h.RespawnAt && distToSite > 18f)
+                    // HP zero por atropelamento pode anteceder o fim da queda. Encerrar a vida
+                    // pela API única também nesse caminho, sem reviver a partir de RespawnAt=0.
+                    if (h.RespawnAt <= 0f)
+                        h.Reaction.Kill(-h.Body.Root.forward);
+                    if (h.RespawnAt > 0f && Time.time >= h.RespawnAt && distToSite > 18f)
                     {
-                        h.Alive = true;
-                        h.Health = h.ArmedSecurity ? 90 : 60;
-                        h.Fear = 0f;
-                        h.GazeAwayTimer = 0f;
-                        h.SilentAlarmProgress = 0f;
-                        h.AlarmTriggered = false;
-                        h.ArmedReacting = false;
-                        h.Body.Root.gameObject.SetActive(true);
+                        RespawnHostage(h);
                     }
                     continue;
                 }
@@ -343,6 +364,8 @@ namespace CostaLivre
                 }
 
                 // Pose & animation (lightweight distance-culled)
+                if (h.Reaction.IsLaunched || h.Reaction.IsIntimidated)
+                    continue;
                 Vector3 lookDir = playerPos - h.CurrentPos;
                 lookDir.y = 0f;
                 float targetYaw = siteAlerted[activeSite] && lookDir.sqrMagnitude > 0.04f
@@ -450,7 +473,7 @@ namespace CostaLivre
             for (int n = 0; n < NpcsPerSite; n++)
             {
                 Hostage h = pool[site, n];
-                if (h.Alive && h.Body != null && h.Body.Root != null)
+                if ((!visible || h.Alive) && h.Body != null && h.Body.Root != null)
                     h.Body.Root.gameObject.SetActive(visible);
             }
         }

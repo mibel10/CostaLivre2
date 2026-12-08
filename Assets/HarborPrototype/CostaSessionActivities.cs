@@ -105,6 +105,8 @@ namespace CostaLivre
 
         private sealed class Crew
         {
+            internal string Run, CollectorKey, LookoutKey, DriverKey, CarrierKey;
+            internal float PauseSince;
             internal Peer Collector;
             internal Peer Lookout;
             internal Peer Driver;
@@ -131,8 +133,39 @@ namespace CostaLivre
             return -1;
         }
 
-        private static int CrewRole(Crew crew, Peer peer) => crew.Collector == peer ? 1
-            : crew.Lookout == peer ? 2 : crew.Driver == peer ? 3 : 0;
+        private static int CrewRole(Crew crew, Peer peer) => peer?.ResumeKey == null ? 0 : crew.CollectorKey == peer.ResumeKey ? 1
+            : crew.LookoutKey == peer.ResumeKey ? 2 : crew.DriverKey == peer.ResumeKey ? 3 : 0;
+
+        private void ReatarEquipesDeRoubo(float now)
+        {
+            for (int i = 0; i < crews.Length; i++)
+            {
+                var crew = crews[i];
+                if (crew == null) continue;
+                var coletor = EncontrarMembroDoGolpe(crew.CollectorKey);
+                var vigia = EncontrarMembroDoGolpe(crew.LookoutKey);
+                var motorista = EncontrarMembroDoGolpe(crew.DriverKey);
+                var portador = EncontrarMembroDoGolpe(crew.CarrierKey);
+                bool falta = coletor == null || !coletor.Pose.playing ||
+                    crew.LookoutKey != null && (vigia == null || !vigia.Pose.playing) ||
+                    crew.DriverKey != null && (motorista == null || !motorista.Pose.playing) ||
+                    crew.CarrierKey != null && (portador == null || !portador.Pose.playing);
+                if (falta)
+                {
+                    if (crew.PauseSince == 0f) crew.PauseSince = now;
+                    if (now - crew.PauseSince >= 60f) { crews[i] = null; robbers[i] = null; }
+                    continue;
+                }
+                crew.Collector = coletor; crew.Lookout = vigia; crew.Driver = motorista; crew.Carrier = portador;
+                if (robbers[i] != null) robbers[i] = coletor;
+                if (crew.PauseSince > 0f)
+                {
+                    float pausa = now - crew.PauseSince;
+                    crew.AlarmAt += pausa; crew.Ends += pausa; robberyEnds[i] += pausa;
+                    crew.PauseSince = 0f;
+                }
+            }
+        }
 
         private CrewOrder CrewState(Peer peer, float now)
         {
@@ -167,7 +200,7 @@ namespace CostaLivre
 
         private void UseCrew(Peer peer, int site, float now)
         {
-            if (site < 0 || site >= crews.Length || crews[site] is not Crew crew || !CrewAvailable(peer, now)
+            if (site < 0 || site >= crews.Length || crews[site] is not Crew crew || crew.PauseSince > 0f || !CrewAvailable(peer, now)
                 || now < peer.DoorUntil)
                 return;
             if (crew.Carrier != null)
@@ -177,25 +210,28 @@ namespace CostaLivre
                     && Near(crew.Driver.Pose.pos, DriverSpot(site), 8)
                     && Near(peer.Pose.pos, crew.Driver.Pose.pos, 4)
                     && CanHandOff(peer, crew.Driver)
-                    && peer.Bag.TransferLoot(site, crew.Driver.Bag))
+                    && TransferirSaqueDaEquipe(peer, crew.Driver, site))
                 {
                     crew.Carrier = crew.Driver;
+                    crew.CarrierKey = crew.DriverKey;
                     RaiseHeat(crew.Driver, now, false);
                     SetNotice(peer, 20);
                     SetNotice(crew.Driver, 20);
                 }
                 return;
             }
-            if (CrewIndex(peer) >= 0)
+            if (CrewIndex(peer) >= 0 || TemGolpeAtivo(peer.ResumeKey))
                 return;
             if (peer.Pose.vehicle >= 0 && crew.Driver == null && Near(peer.Pose.pos, DriverSpot(site), 7))
             {
                 crew.Driver = peer;
+                crew.DriverKey = peer.ResumeKey;
                 SetNotice(peer, 19);
             }
             else if (peer.Pose.vehicle < 0 && crew.Lookout == null && Near(peer.Pose.pos, Entrance(site), 3))
             {
                 crew.Lookout = peer;
+                crew.LookoutKey = peer.ResumeKey;
                 SetNotice(peer, 18);
             }
         }
@@ -208,6 +244,14 @@ namespace CostaLivre
                 || sceneVehicles[driver.Pose.vehicle].OwnsCollider(hit.collider);
         }
 
+        private bool TransferirSaqueDaEquipe(Peer origem, Peer destino, int site)
+        {
+            int[] a = (int[])origem.Bag.Amounts.Clone(), b = (int[])destino.Bag.Amounts.Clone();
+            if (!origem.Bag.TransferLoot(site, destino.Bag)) return false;
+            if (ledger.SalvarMochilas(origem.Account, origem.Bag.Amounts, destino.Account, destino.Bag.Amounts)) return true;
+            origem.Bag.Replace(a); destino.Bag.Replace(b); return false;
+        }
+
         private bool LookoutInPlace(Crew crew, int site, float now) =>
             CrewAvailable(crew.Lookout, now) && crew.Lookout.Pose.vehicle < 0 && Near(crew.Lookout.Pose.pos, Entrance(site), 4);
 
@@ -215,16 +259,23 @@ namespace CostaLivre
         {
             Crew crew = crews[site];
             if (!LookoutInPlace(crew, site, now))
+            {
                 crew.Lookout = null;
+                crew.LookoutKey = null;
+            }
             if (!CrewAvailable(crew.Driver, now) || crew.Driver.Pose.vehicle < 0
                 || !Near(crew.Driver.Pose.pos, DriverSpot(site), 8))
+            {
                 crew.Driver = null;
+                crew.DriverKey = null;
+            }
             if (crew.Lookout == null && crew.Driver == null)
             {
                 crews[site] = null;
                 return;
             }
             crew.Carrier = crew.Collector;
+            crew.CarrierKey = crew.CollectorKey;
             crew.Ends = now + 90;
         }
 
@@ -235,6 +286,7 @@ namespace CostaLivre
                 Crew crew = crews[i];
                 if (crew?.Carrier == null)
                     continue;
+                if (crew.PauseSince > 0f) continue;
                 if (now >= crew.Ends || !CrewAvailable(crew.Carrier, now))
                 {
                     crews[i] = null;
@@ -252,17 +304,25 @@ namespace CostaLivre
                 Crew crew = crews[i];
                 if (crew?.Carrier != seller || !CostaBag.FromSite(i, item))
                     continue;
-                foreach (Peer partner in peers)
-                {
-                    if (!CrewAvailable(partner, now) || (partner != crew.Collector && partner != crew.Lookout && partner != crew.Driver && partner != seller))
-                        continue;
-                    if (!Reward(partner, SquadMates(seller, partner) ? 480 : 400))
-                        continue;
-                    SetNotice(partner, 21);
-                }
+                // VenderSaque já registrou todos os direitos na mesma gravação da venda.
                 crews[i] = null;
                 return;
             }
+        }
+
+        private CostaHeistReceipt[] BonusDaFuga(Peer vendedor, int item)
+        {
+            for (int i = 0; i < crews.Length; i++)
+            {
+                var crew = crews[i];
+                if (crew?.CarrierKey != vendedor.ResumeKey || !CostaBag.FromSite(i, item)) continue;
+                var bonus = new System.Collections.Generic.List<CostaHeistReceipt>(3);
+                foreach (string chave in new[] { crew.CollectorKey, crew.LookoutKey, crew.DriverKey })
+                    if (chave != null && !bonus.Exists(r => r.beneficiario == chave))
+                        bonus.Add(new CostaHeistReceipt { run = "vitrine-" + crew.Run, beneficiario = chave, valor = 400 });
+                return bonus.ToArray();
+            }
+            return Array.Empty<CostaHeistReceipt>();
         }
 
         private bool CrewActivity(out Vector3 point, out string title)
@@ -342,7 +402,10 @@ namespace CostaLivre
             0 => CostaCity.Hotel,
             1 => CostaCity.Museum,
             2 => CostaCity.Jeweler,
-            _ => CostaCity.Electronics
+            3 => CostaCity.Electronics,
+            4 => CostaRobberies.Sites[4].Point - new Vector3(0, 0, 1.8f),
+            5 or 6 or 7 or 8 => CostaRobberies.Sites[site].Point + new Vector3(0, 0, 1.65f),
+            _ => Vector3.positiveInfinity
         }) + Vector3.back * 4.5f;
 
         private void TickDispatch(float now)

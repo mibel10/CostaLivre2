@@ -67,6 +67,48 @@ namespace CostaLivre
         private int cachedStatusKills;
         private bool cachedStatusComplete;
         private bool cachedStatusPortuguese;
+        internal Func<bool> ReplicaOnline;
+        internal Func<CostaCampaignExecution.State> ReplicaState;
+        internal Action<CostaCampaignExecution.State> RequestUse;
+        internal Func<CostaVehicle[]> Vehicles;
+        internal Func<int> CurrentVehicle;
+        private string replicaRun;
+        private bool wasReplica;
+        private string soloRun = Guid.NewGuid().ToString("N");
+        private bool IsReplica => ReplicaOnline?.Invoke() == true;
+        internal CostaCampaign.CompletionProof Proof => !IsReplica && ReadyForChoice && Current != null
+            ? new CostaCampaign.CompletionProof(progress?.Invoke(), Current.id) : null;
+
+        internal CostaCampaignExecution.State CaptureState()
+        {
+            var current = Current;
+            if (IsReplica || current == null || current.id != nodeId) return null;
+            var state = new CostaCampaignExecution.State
+            {
+                node = nodeId, runId = soloRun, stage = CompletedStages,
+                targetVehicle = CostaCampaignExecution.RequiredVehicle(current),
+                outcome = complete ? CostaCampaignExecution.Outcome.Ready : failed ? CostaCampaignExecution.Outcome.Failed :
+                    CostaCampaignExecution.Outcome.Active,
+                elapsed = elapsed, escapeStarted = escapeStarted, sawWanted = sawWanted,
+                guards = Array.Empty<CostaCampaignExecution.GuardState>()
+            };
+            if (!complete && current.stages != null && state.stage < current.stages.Length &&
+                current.stages[state.stage]?.type == CostaCampaign.StageType.CombatEliminate)
+            {
+                state.guards = new CostaCampaignExecution.GuardState[guards.Count];
+                for (int i = 0; i < guards.Count; i++)
+                {
+                    Guard guard = guards[i];
+                    state.guards[i] = new CostaCampaignExecution.GuardState
+                    {
+                        id = i, health = Mathf.Clamp(guard.Health, 0, guard.Boss ? BossMaxHealth : 70),
+                        boss = guard.Boss, position = guard.Character?.Root?.position ?? default,
+                        yaw = guard.Character?.Root?.eulerAngles.y ?? 0f
+                    };
+                }
+            }
+            return state;
+        }
 
         internal CostaCampaignRunner(HarborBlockout art, Transform parent, CostaEffects effects, CostaCampaign campaign,
             Func<CostaCampaign.Progress> progress, Action<int> escalate, Action<string> notice)
@@ -102,7 +144,7 @@ namespace CostaLivre
                 return false;
             if (!CostaCampaign.TryPoint(no.anchor, out Vector3 ponto))
                 return true;
-            if ((no.soloOnly || no.etapasPorMarco) && CostaCampaign.TryPoint(etapa.anchor, out Vector3 pontoDaEtapa))
+            if (CostaCampaign.TryPoint(etapa.anchor, out Vector3 pontoDaEtapa))
                 ponto = pontoDaEtapa;
             // O mesmo raio em que a campanha pode ativar os guardas.
             return (jogador - ponto).sqrMagnitude < 68f * 68f;
@@ -149,14 +191,14 @@ namespace CostaLivre
                 if (no == null || no.id != nodeId || !CostaCampaign.TryPoint(no.anchor, out Vector3 marco))
                     return null;
                 CostaCampaign.Stage[] etapas = no.stages;
-                if ((no.soloOnly || no.etapasPorMarco) && etapas != null && stageIndex >= 0 && stageIndex < etapas.Length &&
+                if (etapas != null && stageIndex >= 0 && stageIndex < etapas.Length &&
                     CostaCampaign.TryPoint(etapas[stageIndex]?.anchor, out Vector3 marcoDaEtapa))
                     marco = marcoDaEtapa;
                 return marco;
             }
         }
-        internal bool ReadyForChoice => Current == null || Current.ending != 0 ||
-            (nodeId != null && nodeId == Current.id && complete);
+        internal bool ReadyForChoice => Current != null && (Current.ending != 0 ||
+            (nodeId != null && nodeId == Current.id && complete));
         internal int CompletedStages
         {
             get
@@ -177,7 +219,7 @@ namespace CostaLivre
             get
             {
                 CostaCampaign.Node node = Current;
-                if (node == null || node.ending != 0 || !CostaCampaign.TryPoint(node.anchor, out Vector3 anchor))
+                if (node == null || node.ending != 0 || !CostaCampaign.ChoicePoint(node, out Vector3 anchor))
                     return null;
                 CostaCampaign.Stage[] stages = node.stages;
                 int idx = Mathf.Clamp(stageIndex, 0, (stages?.Length ?? 1) - 1);
@@ -185,8 +227,12 @@ namespace CostaLivre
                 {
                     if (stages[idx].type == CostaCampaign.StageType.EscapePolice)
                         return null;
-                    if ((node.soloOnly || node.etapasPorMarco) && CostaCampaign.TryPoint(stages[idx].anchor, out Vector3 stagePoint))
+                    if (CostaCampaign.TryPoint(stages[idx].anchor, out Vector3 stagePoint))
                         anchor = stagePoint;
+                    if (stages[idx].type == CostaCampaign.StageType.VehicleDelivery &&
+                        CurrentVehicle?.Invoke() != stages[idx].vehicleId && Vehicles?.Invoke() is { } fleet &&
+                        stages[idx].vehicleId >= 0 && stages[idx].vehicleId < fleet.Length && fleet[stages[idx].vehicleId]?.Root != null)
+                        return fleet[stages[idx].vehicleId].Root.position;
                 }
                 if (!complete && stages != null && idx >= 0 && idx < stages.Length && stages[idx] != null && stages[idx].type == CostaCampaign.StageType.CombatEliminate)
                 {
@@ -216,6 +262,8 @@ namespace CostaLivre
             {
                 if (failed && !string.IsNullOrEmpty(motivoDaFalha))
                     return motivoDaFalha;
+                if (IsReplica && ReplicaState?.Invoke() == null)
+                    return L("Waiting for the host's campaign state", "Aguardando a campanha validada pelo anfitrião");
                 CostaCampaign.Node node = Current;
                 if (node == null)
                     return "";
@@ -240,7 +288,7 @@ namespace CostaLivre
             else
             {
                 result = currentStage.type == CostaCampaign.StageType.CombatEliminate
-                    ? $"{currentStage.Title} · {Mathf.Min(Mathf.Max(0, kills), Mathf.Max(1, currentStage.targetCount))}/{Mathf.Max(1, currentStage.targetCount)}"
+                    ? $"{currentStage.Title} · {Mathf.Min(Mathf.Max(0, kills), CostaCampaignConsequences.GuardCount(node, currentStage, progress?.Invoke()))}/{CostaCampaignConsequences.GuardCount(node, currentStage, progress?.Invoke())}"
                     : currentStage.Title;
             }
                 cachedStatus = result;
@@ -275,7 +323,7 @@ namespace CostaLivre
             if (stages == null || idx < 0 || idx >= stages.Length)
                 return "";
             CostaCampaign.Stage stage = stages[idx];
-            if ((node.soloOnly || node.etapasPorMarco) && stage != null && CostaCampaign.TryPoint(stage.anchor, out Vector3 authored))
+            if (stage != null && CostaCampaign.TryPoint(stage.anchor, out Vector3 authored))
                 anchor = authored;
             if (stage == null || !CostaJobs.Near(player, anchor, 4.5f))
                 return "";
@@ -285,7 +333,7 @@ namespace CostaLivre
                 CostaCampaign.StageType.PortSwitch => L($"{use} Switch character", $"{use} Trocar de personagem"),
                 CostaCampaign.StageType.LootCollect => L($"{use} Collect", $"{use} Recolher"),
                 CostaCampaign.StageType.KeyChoice => L($"{use} Decide", $"{use} Decidir"),
-                CostaCampaign.StageType.VehicleDelivery => L("Park the marked vehicle here", "Estacione o veículo marcado aqui"),
+                CostaCampaign.StageType.VehicleDelivery => L($"Park marked vehicle #{stage.vehicleId} here (stopped)", $"Estacione o veículo marcado #{stage.vehicleId} aqui (parado)"),
                 _ => ""
             };
         }
@@ -297,6 +345,21 @@ namespace CostaLivre
             alturaEspiada = peek;
             DamageTaken = 0;
             DamageSource = null;
+            if (wasReplica != IsReplica)
+            {
+                ClearScene(); nodeId = null; replicaRun = null; complete = failed = false;
+                wasReplica = IsReplica;
+            }
+            if (IsReplica)
+            {
+                ApplyReplica();
+                if (use && Active && ReplicaState?.Invoke() is { } state)
+                {
+                    RequestUse?.Invoke(state);
+                    return true;
+                }
+                return false;
+            }
             CostaCampaign.Progress prog = progress?.Invoke();
             CostaCampaign.Node node = campaign?.Current(prog);
             if (node == null)
@@ -311,15 +374,30 @@ namespace CostaLivre
                 nodeId = node.id;
                 decisionCount = decisions;
                 stageIndex = 0;
+                soloRun = Guid.NewGuid().ToString("N");
                 ultimaApresentacaoDeCombate = -1;
+                bool restoredReady = false;
                 if (retomadaOperacao != null && retomadaOperacao.node == node.id)
-                    stageIndex = retomadaOperacao.operacaoSalva ? retomadaOperacao.etapaOperacao :
-                        node.id == CostaCampaignDefinition.MareBaixa && retomadaOperacao.chegadaMareBaixa ? 1 : 0;
+                {
+                    if (CostaCampaignExecution.Valid(retomadaOperacao.execution, node))
+                    {
+                        stageIndex = retomadaOperacao.execution.stage;
+                        soloRun = retomadaOperacao.execution.runId;
+                        restoredReady = retomadaOperacao.execution.outcome == CostaCampaignExecution.Outcome.Ready;
+                    }
+                    else
+                    {
+                        // Migração do checkpoint solo antigo. Não é usado como prova online.
+                        restoredReady = retomadaOperacao.atObjective && !retomadaOperacao.operacaoSalva;
+                        stageIndex = restoredReady ? node.stages?.Length ?? 0 : retomadaOperacao.operacaoSalva ? retomadaOperacao.etapaOperacao :
+                            node.id == CostaCampaignDefinition.MareBaixa && retomadaOperacao.chegadaMareBaixa ? 1 : 0;
+                    }
+                }
                 retomadaOperacao = null;
                 kills = 0;
                 EntradaDoCombate = null;
                 elapsed = 0;
-                complete = node.ending != 0 || node.stages == null || node.stages.Length == 0;
+                complete = restoredReady || node.ending != 0 || node.stages == null || node.stages.Length == 0;
                 failed = false;
                 escapeStarted = false;
                 sawWanted = false;
@@ -332,10 +410,9 @@ namespace CostaLivre
             }
             else if (decisions != decisionCount)
             {
-                // A choice was accepted by the host; re-read the node on the next frame.
+                // Objetivo opcional no mesmo nó não obriga a repetir o combate.
                 decisionCount = decisions;
-                nodeId = null;
-                return false;
+                if (!complete) { nodeId = null; return false; }
             }
 
             if (failed || complete || node.ending != 0)
@@ -356,8 +433,7 @@ namespace CostaLivre
             }
             if (!CostaCampaign.TryPoint(node.anchor, out Vector3 anchor))
             {
-                complete = true;
-                ClearScene();
+                Fail(L("Invalid mission marker", "Marco de missão inválido"));
                 return false;
             }
 
@@ -374,7 +450,7 @@ namespace CostaLivre
                 Fail();
                 return false;
             }
-            if ((node.soloOnly || node.etapasPorMarco) && CostaCampaign.TryPoint(stage.anchor, out Vector3 authored))
+            if (CostaCampaign.TryPoint(stage.anchor, out Vector3 authored))
                 anchor = authored;
             bool near = CostaJobs.Near(player, anchor, 4.5f);
             switch (stage.type)
@@ -388,7 +464,7 @@ namespace CostaLivre
                     }
                     break;
                 case CostaCampaign.StageType.CombatEliminate:
-                    int targetCount = Mathf.Clamp(stage.targetCount, 1, GuardOffsets.Length);
+                    int targetCount = CostaCampaignConsequences.GuardCount(node, stage, prog);
                     bool decisive = node.act is >= 2 and <= 4 && IsLastCombat(stages, stageIndex);
                     float distanciaDaArea = (player - anchor).sqrMagnitude;
                     if (!vidaSolo.HasValue && guards.Count == 0 && tentativasDeAparicao >= LimiteDeTentativasDeAparicao &&
@@ -428,7 +504,14 @@ namespace CostaLivre
                         CompleteStage();
                     break;
                 case CostaCampaign.StageType.VehicleDelivery:
-                    if (driving && speed < 4f && near)
+                    var fleet = Vehicles?.Invoke();
+                    bool exists = stage.vehicleId >= 0 && fleet != null && stage.vehicleId < fleet.Length && fleet[stage.vehicleId] != null;
+                    if (!exists || fleet[stage.vehicleId].Wrecked)
+                    {
+                        Fail(L("The marked vehicle is unavailable. Restart the stage.", "O veículo marcado está indisponível. Reinicie a etapa."));
+                        break;
+                    }
+                    if (driving && CurrentVehicle?.Invoke() == stage.vehicleId && speed <= .8f && near)
                         CompleteStage();
                     break;
                 case CostaCampaign.StageType.LootCollect:
@@ -442,11 +525,11 @@ namespace CostaLivre
                     if (!escapeStarted)
                     {
                         escapeStarted = true;
-                        escalate?.Invoke(Mathf.Max(1, stage.wantedStars));
+                        escalate?.Invoke(CostaCampaignConsequences.Wanted(node, stage, prog));
                     }
                     if (wanted > 0)
                         sawWanted = true;
-                    if ((sawWanted || elapsed > 4f) && wanted == 0)
+                    if (sawWanted && wanted == 0)
                         CompleteStage();
                     break;
                 case CostaCampaign.StageType.WorldContact:
@@ -483,7 +566,7 @@ namespace CostaLivre
         internal bool TryHit(Collider hit, int damage, out bool kill)
         {
             kill = false;
-            if (!Active || hit == null || damage <= 0)
+            if (IsReplica || !Active || hit == null || damage <= 0)
                 return false;
             foreach (Guard guard in guards)
             {
@@ -532,6 +615,7 @@ namespace CostaLivre
 
         internal void Retry(bool avisar = true)
         {
+            if (IsReplica) return;
             failed = false;
             complete = false;
             health = 100;
@@ -545,6 +629,7 @@ namespace CostaLivre
             DamageTaken = 0;
             DamageSource = null;
             retomadaOperacao = null;
+            soloRun = Guid.NewGuid().ToString("N");
             ClearScene();
             if (avisar)
                 notice?.Invoke(L("Mission restarted", "Missão reiniciada"));
@@ -831,6 +916,47 @@ namespace CostaLivre
                 UnityEngine.Object.Destroy(scene);
                 scene = null;
             }
+        }
+
+        private void ApplyReplica()
+        {
+            var no = Current;
+            var state = ReplicaState?.Invoke();
+            if (no == null || no.soloOnly || !CostaCampaignExecution.Valid(state, no))
+            {
+                ClearScene(); nodeId = null; complete = failed = false; replicaRun = null;
+                return;
+            }
+            if (nodeId != no.id || replicaRun != state.runId || stageIndex != state.stage || guards.Count != state.guards.Length)
+            {
+                ClearScene();
+                scene = new GameObject("Campaign replicas · personal");
+                scene.transform.SetParent(root, false);
+                foreach (var guard in state.guards)
+                {
+                    var body = art.Person(guard.boss ? "Campaign target replica" : "Campaign guard replica", scene.transform,
+                        guard.position, new Color(.52f, .21f, .18f));
+                    var hitbox = body.Root.gameObject.AddComponent<CapsuleCollider>();
+                    hitbox.center = Vector3.up * .91f; hitbox.radius = .32f; hitbox.height = 1.82f; hitbox.isTrigger = true;
+                    guards.Add(new Guard { Character = body, Hitbox = hitbox, Boss = guard.boss });
+                }
+            }
+            nodeId = no.id; replicaRun = state.runId; stageIndex = state.stage;
+            complete = state.outcome == CostaCampaignExecution.Outcome.Ready;
+            failed = state.outcome is CostaCampaignExecution.Outcome.Failed or CostaCampaignExecution.Outcome.Abandoned;
+            kills = 0;
+            for (int i = 0; i < guards.Count; i++)
+            {
+                var guard = guards[i]; var received = state.guards[i];
+                guard.Health = received.health;
+                guard.Character.Root.SetPositionAndRotation(received.position, Quaternion.Euler(0f, received.yaw, 0f));
+                guard.Character.Root.gameObject.SetActive(received.health > 0);
+                guard.Character.Animate(HarborCharacter.Motion.Idle);
+                guard.Character.HoldWeapon(true, 0, true);
+                if (received.health == 0) kills++;
+            }
+            cachedStatus = null;
+            if (failed) motivoDaFalha = L("Campaign interrupted · retry in the journal", "Campanha interrompida · retome no diário");
         }
 
         private static bool Accessible(Vector3 from, Vector3 to) =>

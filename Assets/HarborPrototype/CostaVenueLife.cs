@@ -11,6 +11,8 @@ namespace CostaLivre
             internal Vector3 Kiosk;
             internal CostaInteriorPlan Plan;
             internal HarborCharacter Clerk;
+            internal CostaNpcReactions Reactions;
+            internal float ReplaceAfter;
             internal Light Lamp;
             internal Vector3 WorkStart, WorkEnd;
         }
@@ -22,6 +24,21 @@ namespace CostaLivre
         private string notice = "";
         private readonly Transform root;
         private readonly HarborBlockout art;
+        private readonly CostaCitizenVisibility visibility = new();
+        private Camera viewerCamera;
+        private bool replicated;
+
+        internal void SetReplicated(bool replica)
+        {
+            if (replicated == replica) return;
+            replicated = replica;
+            foreach (Venue venue in venues)
+            {
+                venue.Reactions.SetReplica(replica);
+                venue.Clerk.Root.gameObject.SetActive(false);
+                if (!replica) venue.Reactions.ResetForSpawn(65);
+            }
+        }
         private static readonly Color Wood = new(.43f, .29f, .20f);
         private static readonly Color Linen = new(.74f, .70f, .61f);
         private static readonly Color Bronze = new(.63f, .46f, .24f);
@@ -66,10 +83,12 @@ namespace CostaLivre
             Vector3 clerkStart = kiosk + new Vector3(-.46f, .03f, .90f);
             HarborCharacter clerk = art.Person("Venue attendant", root, clerkStart, Color.white);
             clerk.WearTexture(Resources.Load<Texture2D>($"Harbor/Wardrobe/look-{index + 6}"));
-            CostaNpcReactions.Attach(clerk.Root.gameObject, clerk, 65f, 0.55f, canDropCash: true);
+            var reactions = CostaNpcReactions.Attach(clerk.Root.gameObject, clerk, 65f, 0.55f, canDropCash: true);
+            reactions.OwnsDespawn = true;
+            clerk.Root.gameObject.SetActive(false);
             venues[index] = new Venue
             {
-                En = en, Pt = pt, Kiosk = kiosk, Plan = CostaInteriorPlan.Find(entry), Clerk = clerk, Lamp = lamp,
+                En = en, Pt = pt, Kiosk = kiosk, Plan = CostaInteriorPlan.Find(entry), Clerk = clerk, Lamp = lamp, Reactions = reactions,
                 WorkStart = clerkStart, WorkEnd = clerkStart + Vector3.right * 1.13f
             };
 
@@ -150,6 +169,8 @@ namespace CostaLivre
         internal void Update(float hour, Vector3 viewer)
         {
             venueHour = hour;
+            if (viewerCamera == null) viewerCamera = Camera.main;
+            if (!replicated) visibility.Solo(viewer, viewerCamera);
             float night = HarborDaylight.CityNight(hour);
             bool rethink = Time.unscaledTime >= updateAt;
             if (rethink)
@@ -157,6 +178,7 @@ namespace CostaLivre
             for (int i = 0; i < venues.Length; i++)
             {
                 Venue venue = venues[i];
+                CostaNpcReactions reaction = venue.Reactions;
                 float distSqr = (viewer - venue.Kiosk).sqrMagnitude;
                 bool nearby = distSqr < 42 * 42;
                 if (rethink)
@@ -164,15 +186,36 @@ namespace CostaLivre
                     venue.Lamp.enabled = nearby;
                     venue.Lamp.intensity = Mathf.Lerp(1.2f, 2.6f, night);
                 }
+                // Atendentes de balcão ainda não fazem parte do snapshot de rua.
+                // O integrador os desliga online em TODOS os peers, preservando apenas luzes/terminais.
+                if (replicated) continue;
                 float open = venue.Plan?.IsOpen(hour) != false ? 1 : 0;
+                if (!reaction.Alive)
+                {
+                    if (venue.ReplaceAfter == 0) venue.ReplaceAfter = Time.time + 120f;
+                    if (reaction.DespawnReady && venue.Clerk.Root.gameObject.activeSelf &&
+                        visibility.CanChange(venue.Clerk.Root.position, venue.Clerk.Root, 12))
+                        venue.Clerk.Root.gameObject.SetActive(false);
+                    // Outra vida só pode aparecer após reset explícito e fora da vista.
+                    if (Time.time >= venue.ReplaceAfter && !venue.Clerk.Root.gameObject.activeSelf &&
+                        visibility.CanChange(venue.WorkStart, venue.Clerk.Root, 18))
+                    {
+                        reaction.ResetForSpawn(65);
+                        venue.Clerk.Root.position = venue.WorkStart;
+                        venue.ReplaceAfter = 0;
+                    }
+                    continue;
+                }
                 // Attendants slowly move between service and stock during business hours.
                 float phase = Mathf.Repeat(hour * 3.75f + i * .71f, 4);
                 float walk = phase < 1 ? Mathf.SmoothStep(0, 1, phase)
                     : phase < 2 ? 1 : phase < 3 ? 1 - Mathf.SmoothStep(0, 1, phase - 2) : 0;
                 bool visible = nearby && open > .06f;
-                if (venue.Clerk.Root.gameObject.activeSelf != visible)
+                if (venue.Clerk.Root.gameObject.activeSelf != visible &&
+                    visibility.CanChange(venue.Clerk.Root.position, venue.Clerk.Root, 12))
                     venue.Clerk.Root.gameObject.SetActive(visible);
-                if (!visible)
+                if (!venue.Clerk.Root.gameObject.activeSelf || reaction.IsLaunched || reaction.IsRecovering ||
+                    reaction.IsIntimidated || reaction.Surrender != CostaNpcReactions.SurrenderState.None)
                     continue;
 
                 Vector3 position = Vector3.Lerp(venue.WorkStart, venue.WorkEnd, walk * open);
@@ -190,7 +233,12 @@ namespace CostaLivre
                         Quaternion.Euler(0, 180, 0), Time.unscaledDeltaTime * 185f);
                     venue.Clerk.AnimateDistance(HarborCharacter.Motion.Idle, distSqr);
                 }
-                venue.Clerk.Root.position = position;
+                // Deslocamento curto de serviço também respeita geometria, sem forçar a pose após impacto.
+                Vector3 step = Vector3.ClampMagnitude(position - venue.Clerk.Root.position, Time.deltaTime * .65f);
+                if (step.sqrMagnitude > .000001f &&
+                    !Physics.SphereCast(venue.Clerk.Root.position + Vector3.up * .9f, .28f, step.normalized,
+                        out _, step.magnitude + .05f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    venue.Clerk.Root.position += step;
             }
         }
 

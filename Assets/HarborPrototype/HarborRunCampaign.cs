@@ -7,6 +7,7 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         private GUIStyle campaignProse;
+        private GUIStyle campaignConsequenceStyle;
         private CostaCampaignRunner suspendedCampaign;
         private int replayPage;
         private bool replayList, recapList;
@@ -328,7 +329,8 @@ namespace CostaLivre
         private CostaCampaign.Progress CampaignProgress => session.Online ? session.Narrative : jobs.Account.campaign;
 
         private bool CanOpenCampaign() => suspendedCampaign == null && session.Campaign != null
-            && (campaignRunner == null || campaignRunner.ReadyForChoice)
+            && campaignRunner?.ReadyForChoice == true
+            && (!session.Online || session.CampaignAuthorityView?.savePending == false)
             && session.Campaign.Checkpoint(CampaignProgress, player.transform.position, car != null, CurrentBag,
                 car?.Speed ?? 0);
 
@@ -338,7 +340,7 @@ namespace CostaLivre
             if (campaign == null) return;
             var progress = CampaignProgress;
             var node = campaign.Current(progress);
-            DrawServiceFrame(L("ACTION CAMPAIGN · SANTA LUZ", "CAMPANHA DE AÇÃO · SANTA LUZ"), 360);
+            DrawServiceFrame(L("PERSONAL CAMPAIGN · SANTA LUZ", "CAMPANHA PESSOAL · SANTA LUZ"), 440);
             if (overlay != FieldOverlay.Campaign)
             {
                 EndServiceFrame();
@@ -370,24 +372,40 @@ namespace CostaLivre
                 EndServiceFrame();
                 return;
             }
-            if (!session.Online && CostaUi.Button(new Rect(18, 321, 221, 28), L("Completed missions", "Missões concluídas"), serviceButton))
+            if (!session.Online && CostaUi.Button(new Rect(18, 401, 221, 28), L("Completed missions", "Missões concluídas"), serviceButton))
             {
                 replayPage = 0;
                 replayList = true;
             }
-            if (!session.Online && CostaUi.Button(new Rect(250, 321, 195, 28),
+            if (!session.Online && CostaUi.Button(new Rect(250, 401, 195, 28),
                 L("Chapter recap", "Resumo do capítulo"), serviceButton))
                 recapList = true;
             GUI.Label(new Rect(18, 51, 570, 25), $"{L("Mission", "Missão")} · {node.Title}   ·   {node.speaker}");
             campaignProse ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
             campaignProse.fontSize = Mathf.RoundToInt(16f * CostaTvSettings.EscalaLegendas);
-            GUI.Label(new Rect(18, 86, 555, 80), CostaCampaign.Dialogue(node, progress), campaignProse);
-            if (campaignRunner != null && node.ending == 0)
-                GUI.Label(new Rect(18, 148, 570, 21), campaignRunner.Status);
+            GUI.Label(new Rect(18, 86, 555, 54), CostaCampaign.Dialogue(node, progress), campaignProse);
             bool progressoOcupado = !session.Online && jobs.Ledger.GravacaoOcupada;
-            if (progressoOcupado)
-                GUI.Label(new Rect(18, 297, 365, 23), L("Wait until the current save finishes.",
-                    "Aguarde o salvamento atual terminar."));
+            if (campaignRunner != null && node.ending == 0)
+            {
+                string status = progressoOcupado ? L("Wait until the current save finishes.", "Aguarde o salvamento atual terminar.") :
+                    session.Online && session.CampaignAuthorityView?.savePending == true
+                        ? L("Host save pending · decision not committed", "Save do anfitrião pendente · decisão não confirmada") : campaignRunner.Status;
+                GUI.Label(new Rect(18, 148, 570, 21), status);
+            }
+            if (session.Online)
+            {
+                var execution = session.CampaignAuthorityView;
+                if (execution?.outcome is CostaCampaignExecution.Outcome.Failed or CostaCampaignExecution.Outcome.Abandoned)
+                {
+                    if (CostaUi.Button(new Rect(18, 266, 577, 36), L("Retry current stage (no reward)", "Retomar etapa atual (sem prêmio)"), serviceButton))
+                        session.CampaignAuthorityRetry();
+                    EndServiceFrame();
+                    return;
+                }
+                else if (execution?.outcome == CostaCampaignExecution.Outcome.Active &&
+                    CostaUi.Button(new Rect(400, 401, 195, 28), L("Abandon operation", "Abandonar operação"), serviceButton))
+                    session.CampaignAuthorityAbandon();
+            }
             if (!session.Online && campaign.PodeIniciarEpilogo(progress))
             {
                 bool habilitado = GUI.enabled;
@@ -439,12 +457,15 @@ namespace CostaLivre
                     bool disponivel = CostaCampaign.Available(options[i], progress);
                     if (rotaDoEpilogo && !disponivel)
                         continue;
-                    GUI.enabled = atCheckpoint && disponivel && !progressoOcupado;
                     string title = options[i].Caption;
-                    if (CostaUi.Button(new Rect(18, 172 + linha++ * 44, 577, 38), title, serviceButton))
+                    int row = linha++;
+                    campaignConsequenceStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 12 };
+                    GUI.Label(new Rect(18, 210 + row * 56, 577, 18), CostaCampaignConsequences.Preview(options[i], progress), campaignConsequenceStyle);
+                    GUI.enabled = atCheckpoint && disponivel && !progressoOcupado;
+                    if (CostaUi.Button(new Rect(18, 172 + row * 56, 577, 38), title, serviceButton))
                     {
                         if (session.Online)
-                            session.CampaignRequest(node.id, i);
+                            session.CampaignAuthorityChoice(i);
                         else
                         {
                             int saldoAnterior = jobs.Credits;
@@ -456,7 +477,7 @@ namespace CostaLivre
                             if (checkpoint == null)
                                 ShowWorldNotice(L("Stop in a safe place to save the campaign.", "Pare em um lugar seguro para salvar a campanha."));
                             else if (campaign.TryAdvance(jobs.Ledger, jobs.Account, i, node.id, 0, player.transform.position,
-                                car != null, CurrentBag, car?.Speed ?? 0, checkpoint))
+                                car != null, CurrentBag, car?.Speed ?? 0, checkpoint, campaignRunner?.Proof))
                             {
                                 if (iniciarApagao)
                                     soloDaySeconds = checkpoint.daylight;
@@ -493,7 +514,7 @@ namespace CostaLivre
                 }
             }
             if (!session.Online && !jobs.InProgress && jobs.Account.checkpoint?.node == node.id &&
-                CostaUi.Button(new Rect(400, 293, 195, 28), L("Restart stage", "Reiniciar etapa"), serviceButton))
+                CostaUi.Button(new Rect(456, 401, 139, 28), L("Reload save", "Recarregar save"), serviceButton))
             {
                 campaignRunner?.Retry();
                 CloseOverlay();

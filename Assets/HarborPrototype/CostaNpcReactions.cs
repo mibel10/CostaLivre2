@@ -26,8 +26,18 @@ namespace CostaLivre
         private const float FallDuration = 0.36f;
         private static readonly ProfilerMarker BehaviorStepMarker = new("Costa.NPC.ReactionStep");
 
-        internal float MaxHealth = 60f;
-        internal float Health = 60f;
+        private CostaCitizenLife life = new(60f);
+        internal float MaxHealth { get => life.Maximum; set => life.SetMaximum(value); }
+        internal float Health
+        {
+            get => life.Health;
+            set
+            {
+                if (replica) return;
+                life.SetHealth(value);
+                if (life.Health <= 0f && !launching) TriggerDeath(-transform.forward);
+            }
+        }
         internal float Courage = 0.35f;
         internal bool CanDropCash = true;
         internal bool ImmuneToIntimidation;
@@ -35,19 +45,37 @@ namespace CostaLivre
         internal NavMeshAgent Agent;
         internal CapsuleCollider Hitbox;
         internal Action<int, Vector3, Vector3> ExternalHitHandler;
-        internal Action OnDied;
+        public event Action Died;
+        private Action legacyDeath;
+        // Compatibilidade com Health=0; OnDied?.Invoke() do HarborRun antigo.
+        // Notificações novas devem assinar Died, não invocar nem substituir a morte.
+        internal Action OnDied => legacyDeath ??= NotifyLegacyDeath;
         internal Func<int, bool> OnCashDropped;
         internal Action OnPoliceCalled;
 
         internal bool Alive => Health > 0f && !dead;
-        internal bool CanExecute => Alive && Health <= MaxHealth * 0.3f && !launching;
+        internal bool CanExecute => !replica && Alive && Health <= MaxHealth * 0.3f && !launching;
         internal bool IsLaunched => launching;
         internal bool IsIntimidated => Surrender == SurrenderState.HandsUp || Surrender == SurrenderState.Kneeling;
         internal SurrenderState Surrender { get; private set; } = SurrenderState.None;
         internal float Intimidation { get; private set; }
         internal float PoliceCallProgress { get; private set; }
+        internal bool IsReplica => replica;
+        internal bool IsRecovering => recoverTimer > 0f;
+        internal bool DespawnReady => dead && deadTimer >= DeathDespawnDelay;
+        internal bool OwnsDespawn;
+        internal Vector3 ThreatOrigin { get; private set; }
 
-        private bool dead;
+        private bool dead => life.Dead;
+        private bool replica, externalTick, suspendedAgent, agentWasEnabled;
+        private bool agentUpdatedPosition, agentUpdatedRotation;
+        private Collider[] replicaColliders;
+        private bool[] replicaColliderStates;
+        private Rigidbody[] replicaBodies;
+        private bool[] replicaKinematic, replicaCollisions;
+        private double simulationNow;
+        private float Now => externalTick ? (float)simulationNow : Time.time;
+        private float fleeUntil;
         private float deadTimer;
         private float staggerTimer;
         private Vector3 staggerAxis;
@@ -58,7 +86,6 @@ namespace CostaLivre
         private bool launching;
         private Vector3 launchVelocity;
         private float launchTimer;
-        private Vector3 posicaoAntesDoImpacto;
         private readonly RaycastHit[] pontosDeImpacto = new RaycastHit[12];
         private float recoverTimer;
         private bool cashLooted;
@@ -77,7 +104,7 @@ namespace CostaLivre
         private void OnEnable()
         {
             scheduleBias = GetInstanceID() & 7;
-            if (!Active.Contains(this))
+            if (!replica && !Active.Contains(this))
                 Active.Add(this);
         }
 
@@ -102,8 +129,6 @@ namespace CostaLivre
                 reactions = npcRoot.AddComponent<CostaNpcReactions>();
             reactions.Character = character;
             reactions.Agent = npcRoot.GetComponent<NavMeshAgent>();
-            reactions.MaxHealth = maxHealth;
-            reactions.Health = maxHealth;
             reactions.Courage = courage;
             reactions.CanDropCash = canDropCash;
 
@@ -116,13 +141,25 @@ namespace CostaLivre
                 col.height = 1.8f;
             }
             reactions.Hitbox = col;
+            reactions.ResetForSpawn(maxHealth);
             return reactions;
         }
 
-        internal void ResetState(float? newHealth = null)
+        public void ResetForSpawn(float maximumHealth)
         {
-            Health = newHealth ?? MaxHealth;
-            dead = false;
+            if (replica) return;
+            life.Reset(maximumHealth);
+            ResetState();
+        }
+
+        internal void BindLife(CostaCitizenLife state) => life = state ?? throw new ArgumentNullException(nameof(state));
+
+        public void ResetState(float? newHealth = null)
+        {
+            if (replica) return;
+            float maximum = MaxHealth;
+            life.Reset(maximum);
+            life.SetHealth(newHealth ?? maximum);
             deadTimer = 0f;
             staggerTimer = 0f;
             fallProgress = 0f;
@@ -133,26 +170,110 @@ namespace CostaLivre
             cashLooted = false;
             cashDrop = 0;
             nextCashDropAt = 0f;
+            nextBloodAt = 0f;
+            lastThreatenTime = -100f;
+            callTriggeredCooldown = fleeUntil = 0f;
+            ThreatOrigin = transform.position;
             Intimidation = 0f;
             PoliceCallProgress = 0f;
             Surrender = SurrenderState.None;
-            if (hasBaseRotation)
-                transform.localRotation = baseRotation;
+            hasBaseRotation = false;
+            transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+            // Reset de uma vida nova é feito antes da ativação/warp pelo dono do pool.
+            if (suspendedAgent && Agent != null)
+            {
+                Agent.updatePosition = agentUpdatedPosition;
+                Agent.updateRotation = agentUpdatedRotation;
+                Agent.enabled = agentWasEnabled;
+                suspendedAgent = false;
+            }
             if (Hitbox != null)
                 Hitbox.enabled = true;
-            if (Agent != null && Agent.isOnNavMesh)
+            if (Agent != null && Agent.isActiveAndEnabled && Agent.isOnNavMesh)
+            {
+                Agent.ResetPath();
                 Agent.isStopped = false;
+            }
+            if (Health <= 0f) TriggerDeath(-transform.forward);
+        }
+
+        public bool TryExecute(Vector3 impulse) => CanExecute && Kill(impulse);
+        public bool Execute(Vector3 impulse) => TryExecute(impulse);
+
+        public bool Kill(Vector3 impulse)
+        {
+            if (replica || dead || !CostaCitizenNavigation.Finite(impulse)) return false;
+            launching = false;
+            return TriggerDeath(impulse);
+        }
+
+        private void NotifyLegacyDeath()
+        {
+            if (Health <= 0f && !dead && !replica) Kill(-transform.forward);
+        }
+
+        internal void SetExternalTick(bool value) { externalTick = value; simulationNow = Time.time; }
+
+        internal void SetReplica(bool value)
+        {
+            if (replica == value) return;
+            replica = value;
+            if (value)
+            {
+                Active.Remove(this);
+                replicaColliders = GetComponentsInChildren<Collider>(true);
+                replicaColliderStates = new bool[replicaColliders.Length];
+                for (int i = 0; i < replicaColliders.Length; i++)
+                {
+                    replicaColliderStates[i] = replicaColliders[i].enabled;
+                    replicaColliders[i].enabled = false;
+                }
+                replicaBodies = GetComponentsInChildren<Rigidbody>(true);
+                replicaKinematic = new bool[replicaBodies.Length];
+                replicaCollisions = new bool[replicaBodies.Length];
+                for (int i = 0; i < replicaBodies.Length; i++)
+                {
+                    replicaKinematic[i] = replicaBodies[i].isKinematic;
+                    replicaCollisions[i] = replicaBodies[i].detectCollisions;
+                    replicaBodies[i].isKinematic = true;
+                    replicaBodies[i].detectCollisions = false;
+                }
+                if (Agent != null) Agent.enabled = false;
+            }
+            else
+            {
+                if (replicaColliders != null)
+                    for (int i = 0; i < replicaColliders.Length; i++)
+                        if (replicaColliders[i] != null) replicaColliders[i].enabled = replicaColliderStates[i];
+                if (replicaBodies != null)
+                    for (int i = 0; i < replicaBodies.Length; i++)
+                        if (replicaBodies[i] != null)
+                        {
+                            replicaBodies[i].isKinematic = replicaKinematic[i];
+                            replicaBodies[i].detectCollisions = replicaCollisions[i];
+                        }
+                if (isActiveAndEnabled && !Active.Contains(this)) Active.Add(this);
+            }
+        }
+
+        internal void ApplyReplica(float health, CostaCitizenVital vital, int surrender)
+        {
+            if (!replica) return;
+            life.Read(health, vital == CostaCitizenVital.Dead);
+            launching = vital == CostaCitizenVital.Launched;
+            Surrender = (SurrenderState)Mathf.Clamp(surrender, 0, 4);
+            if (Hitbox != null) Hitbox.enabled = false;
         }
 
         internal bool TakeHit(int damage, Vector3 hitPoint, Vector3 hitNormal, Vector3 impulse)
         {
-            if (dead)
+            if (replica || dead || damage <= 0 || !CostaCitizenNavigation.Finite(impulse))
                 return false;
 
             if (ExternalHitHandler != null)
                 ExternalHitHandler.Invoke(damage, hitPoint, impulse);
 
-            Health = Mathf.Max(0f, Health - Mathf.Max(1, damage));
+            life.Damage(damage);
             SpawnBlood(hitPoint, hitNormal);
 
             Vector3 flatDir = new Vector3(impulse.x, 0f, impulse.z);
@@ -178,46 +299,47 @@ namespace CostaLivre
                 staggerTimer = StaggerDuration;
                 staggerAxis = fallAxis;
                 Intimidation = Mathf.Clamp01(Intimidation + 0.35f);
-                lastThreatenTime = Time.time;
+                lastThreatenTime = Now;
             }
             return true;
         }
 
         internal void LaunchFromVehicle(Vector3 velocity, float damage)
         {
-            if (dead || launching)
+            if (replica || dead || launching || !CostaCitizenNavigation.Finite(velocity) ||
+                !CostaCitizenRules.Finite(damage) || damage < 0)
                 return;
 
-            Health = Mathf.Max(0f, Health - damage);
+            life.Damage(damage);
             SpawnBlood(transform.position + Vector3.up * 0.9f, Vector3.up);
             launching = true;
             launchVelocity = velocity;
             launchTimer = 0f;
-            posicaoAntesDoImpacto = transform.position;
             recoverTimer = 1.4f;
-            if (Agent != null && Agent.enabled && Agent.isOnNavMesh)
-                Agent.isStopped = true;
+            SuspendAgent();
 
             Vector3 flatDir = new Vector3(velocity.x, 0f, velocity.z);
             if (flatDir.sqrMagnitude > 0.01f)
                 fallAxis = Vector3.Cross(Vector3.up, flatDir.normalized).normalized;
         }
 
-        internal void ApplyThreat(float amount, bool aimingDirectly)
+        internal void ApplyThreat(float amount, bool aimingDirectly, Vector3? origin = null)
         {
-            if (dead || ImmuneToIntimidation)
+            if (replica || dead || ImmuneToIntimidation || !CostaCitizenRules.Finite(amount) || amount <= 0f)
                 return;
 
-            lastThreatenTime = Time.time;
+            lastThreatenTime = Now;
+            ThreatOrigin = origin.HasValue && CostaCitizenNavigation.Finite(origin.Value)
+                ? origin.Value : transform.position - transform.forward * 2f;
             PoliceCallProgress = Mathf.Max(0f, PoliceCallProgress - amount * 0.8f);
             Intimidation = Mathf.Clamp01(Intimidation + amount);
 
             if (Intimidation >= 0.85f)
             {
                 Surrender = SurrenderState.Kneeling;
-                if (CanDropCash && !cashLooted && aimingDirectly && OnCashDropped != null && Time.time >= nextCashDropAt)
+                if (CanDropCash && !cashLooted && aimingDirectly && OnCashDropped != null && Now >= nextCashDropAt)
                 {
-                    nextCashDropAt = Time.time + 1f;
+                    nextCashDropAt = Now + 1f;
                     if (cashDrop == 0)
                         cashDrop = UnityEngine.Random.Range(45, 185);
                     cashLooted = OnCashDropped(cashDrop);
@@ -229,33 +351,42 @@ namespace CostaLivre
             }
         }
 
-        private void TriggerDeath(Vector3 pushDir)
+        public bool TriggerDeath(Vector3 pushDir)
         {
-            dead = true;
+            if (replica || !life.Kill()) return false;
+            Vector3 planar = new(pushDir.x, 0, pushDir.z);
+            if (planar.sqrMagnitude > .001f) fallAxis = Vector3.Cross(Vector3.up, planar.normalized);
+            launching = false;
             deadTimer = 0f;
             fallProgress = 0f;
             Surrender = SurrenderState.None;
-            if (Agent != null && Agent.enabled && Agent.isOnNavMesh)
-                Agent.isStopped = true;
+            SuspendAgent();
             if (Hitbox != null)
                 Hitbox.enabled = false;
             SpawnBlood(transform.position + Vector3.up * 0.35f, Vector3.up);
-            OnDied?.Invoke();
+            Died?.Invoke();
+            return true;
         }
 
         private void SpawnBlood(Vector3 point, Vector3 normal)
         {
-            if (Time.time < nextBloodAt)
+            if (Now < nextBloodAt)
                 return;
-            nextBloodAt = Time.time + 0.06f;
+            nextBloodAt = Now + 0.06f;
             sharedParticles?.SpawnBlood(point, normal, transform);
         }
 
         private void Update()
         {
-            float dt = Time.deltaTime;
-            if (dt <= 0f)
-                return;
+            if (!replica && !externalTick) TickAuthority(Time.deltaTime, Time.time);
+        }
+
+        internal void TickAuthority(float dt, double now)
+        {
+            if (replica || dt <= 0f || !CostaCitizenRules.Finite(dt) || !CostaCitizenRules.Finite(now)) return;
+            simulationNow = now;
+            dt = Mathf.Min(dt, .1f);
+            if (!dead && !launching && Health <= 0f) TriggerDeath(-transform.forward);
 
             if (launching)
             {
@@ -283,11 +414,18 @@ namespace CostaLivre
                 if (launching && launchTimer >= 4f)
                 {
                     launching = false;
-                    nextPos = posicaoAntesDoImpacto;
+                    // Não saltar para o ponto do impacto na frente de uma câmera.
+                    // O dono do pool poderá recuperar uma posição inválida somente fora de vista.
+                    launchVelocity = Vector3.zero;
                     if (Health <= 0f)
                         TriggerDeath(launchVelocity.normalized);
                 }
                 transform.position = nextPos;
+                if (!launching && !dead)
+                {
+                    transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+                    RestoreAgent();
+                }
                 return;
             }
 
@@ -300,7 +438,7 @@ namespace CostaLivre
                     float angle = Mathf.SmoothStep(0f, 88f, fallProgress);
                     transform.rotation = Quaternion.AngleAxis(angle, fallAxis) * Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
                 }
-                if (deadTimer >= DeathDespawnDelay)
+                if (!OwnsDespawn && deadTimer >= DeathDespawnDelay)
                     gameObject.SetActive(false);
                 return;
             }
@@ -335,6 +473,38 @@ namespace CostaLivre
                 UpdateIntimidationState(dt);
         }
 
+        private void SuspendAgent()
+        {
+            if (Agent == null || suspendedAgent) return;
+            suspendedAgent = true;
+            agentWasEnabled = Agent.enabled;
+            agentUpdatedPosition = Agent.updatePosition;
+            agentUpdatedRotation = Agent.updateRotation;
+            if (Agent.isActiveAndEnabled && Agent.isOnNavMesh) Agent.isStopped = true;
+            Agent.updatePosition = Agent.updateRotation = false;
+            Agent.enabled = false;
+        }
+
+        private void RestoreAgent()
+        {
+            if (Agent == null || !suspendedAgent || replica) return;
+            Agent.updatePosition = agentUpdatedPosition;
+            Agent.updateRotation = agentUpdatedRotation;
+            // Só uma correção subcentimétrica pode ser aplicada na aterrissagem visível.
+            if (agentWasEnabled && NavMesh.SamplePosition(transform.position, out NavMeshHit hit, .12f, NavMesh.AllAreas) &&
+                (hit.position - transform.position).sqrMagnitude < .025f * .025f)
+            {
+                Agent.enabled = true;
+                if (Agent.isActiveAndEnabled)
+                {
+                    Agent.ResetPath();
+                    Agent.Warp(hit.position);
+                    Agent.isStopped = recoverTimer > 0;
+                }
+                suspendedAgent = false;
+            }
+        }
+
         private bool TentarPouso(Vector3 de, Vector3 ate, out Vector3 fronteira)
         {
             Vector3 origem = de + Vector3.up * .08f;
@@ -364,7 +534,12 @@ namespace CostaLivre
             if (ImmuneToIntimidation)
                 return;
 
-            float timeSinceThreat = Time.time - lastThreatenTime;
+            float timeSinceThreat = Now - lastThreatenTime;
+            if (Surrender == SurrenderState.Fleeing && Now >= fleeUntil)
+            {
+                Surrender = SurrenderState.None;
+                PoliceCallProgress = 0f;
+            }
             if (timeSinceThreat > 3.5f)
             {
                 bool recuperandoDaAmeaca = Intimidation > 0f;
@@ -372,9 +547,10 @@ namespace CostaLivre
                 if ((recuperandoDaAmeaca || Surrender == SurrenderState.CallingPolice) &&
                     Intimidation < .30f && Courage >= .45f && Surrender != SurrenderState.Fleeing)
                 {
-                    if (Time.time < callTriggeredCooldown)
+                    if (Now < callTriggeredCooldown)
                     {
                         Surrender = SurrenderState.Fleeing;
+                        fleeUntil = Now + 7f;
                         PoliceCallProgress = 0f;
                     }
                     else
@@ -383,8 +559,9 @@ namespace CostaLivre
                         PoliceCallProgress = Mathf.Min(1f, PoliceCallProgress + .28f * dt);
                         if (PoliceCallProgress >= 1f)
                         {
-                            callTriggeredCooldown = Time.time + 15f;
+                            callTriggeredCooldown = Now + 15f;
                             Surrender = SurrenderState.Fleeing;
+                            fleeUntil = Now + 7f;
                             OnPoliceCalled?.Invoke();
                         }
                     }

@@ -14,6 +14,9 @@ namespace CostaLivre
             public bool pausa, participante, concluido;
             public Vector3 ponto, alternativa;
             public bool temAlternativa;
+            public CostaHeistRun plano;
+            public int membro, recebivel;
+            public CostaHeistConsequences.Estado consequencias;
         }
 
         [Serializable]
@@ -21,21 +24,6 @@ namespace CostaLivre
         {
             public int entregas, segundos;
             public bool festa;
-        }
-
-        private sealed class MembroGolpe
-        {
-            internal string Chave;
-            internal Peer Presente;
-            internal bool Participou;
-            internal bool Saiu;
-        }
-
-        private sealed class Golpe
-        {
-            internal int Id, Fase, Pontos;
-            internal float Ate, PausaAte, PausadoEm, ProximoPagamento;
-            internal readonly List<MembroGolpe> Membros = new(4);
         }
 
         private readonly struct RotaGolpe
@@ -73,7 +61,7 @@ namespace CostaLivre
         internal const int MetaDaFesta = 6;
         private const int GolpePago = 49, GolpeEncerrado = 50, GolpeEmEspera = 51, FestaConcluida = 52, GolpeEquipeInsuficiente = 53;
 
-        private readonly Dictionary<int, Golpe> golpes = new();
+        private readonly Dictionary<int, CostaHeistRun> golpes = new();
         private readonly List<int> golpesEncerrados = new();
         private readonly Dictionary<string, float> caixasEntregues = new();
         private ProjetoVista projetoHost;
@@ -87,37 +75,12 @@ namespace CostaLivre
             : L("Warehouse diversion", "Desvio no galpão");
 
         internal void PedirGolpe(int id) => Request("golpe_iniciar", id);
-        internal void UsarGolpe() => Request("golpe_usar");
+        internal void UsarGolpe() => ComandarGolpe(CostaHeistPlan.Acao.Objetivo);
         internal void UsarProjeto() => Request("projeto_usar");
 
         private void IniciarGolpe(Peer lider, int id, float now)
         {
-            int squad = lider.Pose.squad;
-            if (!lider.AtividadesDaSala || squad <= 0 || id < 0 || id >= RotasDeGolpe.Length || lider.Pose.police || golpes.ContainsKey(squad))
-                return;
-
-            var golpe = new Golpe { Id = id, Ate = now + 360f };
-            foreach (Peer peer in peers)
-            {
-                if (!peer.Ready || !peer.AtividadesDaSala || peer.Pose.squad != squad || peer.Pose.police || peer.Football != null ||
-                    string.IsNullOrEmpty(peer.ResumeKey) || peer.Account == null)
-                    continue;
-                golpe.Membros.Add(new MembroGolpe { Chave = peer.ResumeKey, Presente = peer });
-            }
-            if (golpe.Membros.Count is < 2 or > 4)
-            {
-                SetNotice(lider, GolpeEquipeInsuficiente);
-                return;
-            }
-            golpes.Add(squad, golpe);
-        }
-
-        private static MembroGolpe Participante(Golpe golpe, Peer peer)
-        {
-            foreach (var member in golpe.Membros)
-                if (member.Chave == peer.ResumeKey)
-                    return member;
-            return null;
+            CriarPlanoDeGolpe(lider, id, now);
         }
 
         private static bool AtividadeAPe(Peer peer, float now) => CanCarryCargo(peer, now) &&
@@ -129,141 +92,26 @@ namespace CostaLivre
 
         private void InteragirGolpe(Peer peer, float now)
         {
-            if (!AtividadeAPe(peer, now) || !golpes.TryGetValue(peer.Pose.squad, out var golpe) ||
-                golpe.PausaAte > 0f || now >= golpe.Ate || golpe.Fase > 2 ||
-                Participante(golpe, peer) is not MembroGolpe member)
-                return;
-
-            int connected = 0;
-            foreach (var colleague in golpe.Membros)
-                if (colleague.Presente != null && colleague.Presente.Wire != null && colleague.Presente.Pose.squad == peer.Pose.squad)
-                    connected++;
-            if (connected < 2)
-                return;
-
-            RotaGolpe rota = RotasDeGolpe[golpe.Id];
-            if (golpe.Fase == 2)
-            {
-                if (NaMarca(peer.Pose.pos, rota.Ponto(2, 0), 4.5f))
-                {
-                    member.Participou = true;
-                    member.Saiu = true;
-                }
-                return;
-            }
-
-            for (int p = 0; p < 2; p++)
-            {
-                int bit = 1 << p;
-                if ((golpe.Pontos & bit) != 0 || !NaMarca(peer.Pose.pos, rota.Ponto(golpe.Fase, p), 3.6f))
-                    continue;
-
-                member.Participou = true;
-                golpe.Pontos |= bit;
-                if (golpe.Pontos == 3)
-                {
-                    golpe.Fase++;
-                    golpe.Pontos = 0;
-                    if (golpe.Fase == 2)
-                    {
-                        foreach (var colleague in golpe.Membros)
-                            if (colleague.Presente?.Pose.playing == true)
-                                RaiseHeat(colleague.Presente, now, false);
-                    }
-                }
-                return;
-            }
+            // O comando legado sem run/revisão não constitui prova de uma ação.
+            SetNotice(peer, 37);
         }
 
         private void AtualizarGolpes(float now)
         {
-            golpesEncerrados.Clear();
-            foreach (var entrada in golpes)
-            {
-                Golpe golpe = entrada.Value;
-                int presentes = 0;
-                foreach (var member in golpe.Membros)
-                {
-                    member.Presente = null;
-                    foreach (Peer peer in peers)
-                    {
-                        if (!peer.Ready || !peer.AtividadesDaSala || peer.Wire == null || peer.Pose.squad != entrada.Key || peer.Pose.police ||
-                            peer.ResumeKey != member.Chave || peer.Football != null)
-                            continue;
-                        member.Presente = peer;
-                        presentes++;
-                        break;
-                    }
-                }
-
-                if (golpe.PausaAte > 0f && now >= golpe.PausaAte)
-                {
-                    NotificarGolpe(golpe, GolpeEncerrado);
-                    golpesEncerrados.Add(entrada.Key);
-                    continue;
-                }
-                if (presentes < 2)
-                {
-                    if (golpe.PausaAte <= 0f)
-                    {
-                        golpe.PausaAte = now + 60f;
-                        golpe.PausadoEm = now;
-                        NotificarGolpe(golpe, GolpeEmEspera);
-                    }
-                    continue;
-                }
-                if (golpe.PausaAte > 0f)
-                {
-                    golpe.Ate += now - golpe.PausadoEm;
-                    golpe.PausaAte = 0f;
-                }
-                if (now >= golpe.Ate)
-                {
-                    NotificarGolpe(golpe, GolpeEncerrado);
-                    golpesEncerrados.Add(entrada.Key);
-                    continue;
-                }
-                if (golpe.Fase != 2 || now < golpe.ProximoPagamento)
-                    continue;
-                int escaparam = 0;
-                bool aguardando = false;
-                foreach (var member in golpe.Membros)
-                {
-                    bool vivo = member.Presente != null && CanCarryCargo(member.Presente, now);
-                    if (vivo && !member.Saiu)
-                        aguardando = true;
-                    if (vivo && member.Saiu)
-                        escaparam++;
-                }
-                if (aguardando || escaparam < 2)
-                    continue;
-
-                var contas = new List<CostaLedger.Account>(4);
-                foreach (var member in golpe.Membros)
-                    if (member.Saiu && member.Participou && member.Presente != null && CanCarryCargo(member.Presente, now))
-                        contas.Add(member.Presente.Account);
-                if (ledger == null || !ledger.RewardGroup(contas, RotasDeGolpe[golpe.Id].Premio))
-                {
-                    golpe.ProximoPagamento = now + 2f;
-                    continue;
-                }
-                NotificarGolpe(golpe, GolpePago);
-                golpesEncerrados.Add(entrada.Key);
-            }
-            foreach (int squad in golpesEncerrados)
-                golpes.Remove(squad);
+            AtualizarPlanosDeGolpe(now);
         }
 
-        private static void NotificarGolpe(Golpe golpe, int notice)
+        private void NotificarGolpe(CostaHeistRun golpe, int notice)
         {
-            foreach (var member in golpe.Membros)
+            foreach (var member in golpe.membros)
             {
-                if (member.Presente?.Wire == null)
+                var peer = EncontrarMembroDoGolpe(member.chave);
+                if (peer?.Wire == null)
                     continue;
-                member.Presente.Wire.Send(JsonUtility.ToJson(new Frame
+                peer.Wire.Send(JsonUtility.ToJson(new Frame
                 {
                     type = "notice", protocol = Protocol, notice = notice,
-                    index = golpe.Id, amount = golpe.Fase, evidence = golpe.Pontos
+                    index = golpe.alvo, amount = (int)golpe.fase, evidence = golpe.objetivos
                 }));
             }
         }
@@ -272,7 +120,7 @@ namespace CostaLivre
         {
             string nome = NomeGolpe(frame.index);
             if (frame.notice == GolpePago)
-                return L($"{nome} · Escape confirmed. Reward paid.", $"{nome} · Fuga confirmada. Recompensa paga.");
+                return L($"{nome} · Result saved. Credits queued safely.", $"{nome} · Resultado salvo. Créditos registrados com segurança.");
             if (frame.notice == GolpeEmEspera)
                 return L($"{nome} · Paused for 60s.", $"{nome} · Pausa de até 60s.");
             int fase = Mathf.Clamp(frame.amount, 0, 2);
@@ -282,38 +130,7 @@ namespace CostaLivre
 
         private GolpeVista VistaGolpe(Peer peer, float now)
         {
-            if (!golpes.TryGetValue(peer.Pose.squad, out var golpe))
-                return null;
-            RotaGolpe rota = RotasDeGolpe[golpe.Id];
-            int equipe = 0, feitos = 0, total = 0;
-            foreach (var member in golpe.Membros)
-            {
-                if (member.Presente == null)
-                    continue;
-                equipe++;
-                if (golpe.Fase == 2 && CanCarryCargo(member.Presente, now))
-                {
-                    total++;
-                    if (member.Saiu) feitos++;
-                }
-            }
-            if (golpe.Fase < 2)
-            {
-                feitos = ((golpe.Pontos & 1) != 0 ? 1 : 0) + ((golpe.Pontos & 2) != 0 ? 1 : 0);
-                total = 2;
-            }
-
-            var participant = Participante(golpe, peer);
-            int primeiro = (golpe.Pontos & 1) == 0 ? 0 : 1;
-            bool pausa = golpe.PausaAte > 0f;
-            return new GolpeVista
-            {
-                id = golpe.Id, fase = golpe.Fase, feitos = feitos, total = total, equipe = equipe,
-                segundos = Mathf.Max(0, Mathf.CeilToInt((pausa ? golpe.PausaAte : golpe.Ate) - now)), pausa = pausa,
-                ponto = rota.Ponto(golpe.Fase, primeiro), participante = participant != null,
-                alternativa = rota.Ponto(golpe.Fase, 1), temAlternativa = golpe.Fase < 2 && golpe.Pontos == 0,
-                concluido = participant?.Saiu == true
-            };
+            return CriarVistaDoPlano(peer, now);
         }
 
         private void AtualizarProjeto(float now)

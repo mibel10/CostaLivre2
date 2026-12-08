@@ -1,0 +1,192 @@
+using System;
+using System.Collections.Generic;
+using static CostaLivre.CostaHeistPlan;
+
+namespace CostaLivre
+{
+    internal sealed partial class CostaLedger
+    {
+        private static bool ValidarJournalDeAssaltos(Book livro)
+        {
+            foreach (var conta in livro.accounts)
+                if (conta.networkBag != null && !MochilaValida(conta.networkBag)) return false;
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var run in livro.heists)
+            {
+                if (run?.Valido() != true || !ids.Add(run.id)) return false;
+                foreach (var membro in run.membros)
+                    if (!Array.Exists(livro.accounts, a => a.key == membro.chave)) return false;
+            }
+            ids.Clear();
+            foreach (var recibo in livro.heistReceipts)
+                if (recibo?.Valido() != true || !ids.Add(recibo.run + ":" + recibo.beneficiario) ||
+                    !Array.Exists(livro.accounts, a => a.key == recibo.beneficiario)) return false;
+            return true;
+        }
+
+        private static bool MochilaValida(int[] mochila)
+        {
+            if (mochila?.Length != CostaBag.Catalog.Length) return false;
+            int total = 0;
+            foreach (int quantidade in mochila)
+            {
+                if (quantidade < 0 || quantidade > CostaBag.Capacity) return false;
+                total += quantidade;
+            }
+            return total <= CostaBag.Capacity;
+        }
+
+        internal CostaHeistRun Assalto(string id)
+        {
+            lock (gate) return Array.Find(book.heists, run => run.id == id)?.Copiar();
+        }
+
+        internal CostaHeistRun[] Assaltos()
+        {
+            lock (gate) return Array.ConvertAll(book.heists, run => run.Copiar());
+        }
+
+        internal bool SalvarAssalto(CostaHeistRun run, int esperado = -1)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || run?.Valido() != true) return false;
+                foreach (var membro in run.membros) if (FindByKey(membro.chave) == null) return false;
+                int indice = Array.FindIndex(book.heists, r => r.id == run.id);
+                if (indice < 0 ? esperado != -1 || run.revisao != 0 : book.heists[indice].revisao != esperado ||
+                    book.heists[indice].Encerrado || run.revisao != esperado + 1 || book.heists[indice].autoridade != run.autoridade) return false;
+                // Não descartar recibos antigos para abrir espaço: ao atingir o limite, novos planos aguardam manutenção.
+                if (indice < 0 && book.heists.Length >= 16384) return false;
+                var anterior = book.heists;
+                var proximo = new CostaHeistRun[anterior.Length + (indice < 0 ? 1 : 0)];
+                Array.Copy(anterior, proximo, anterior.Length);
+                proximo[indice < 0 ? anterior.Length : indice] = run.Copiar();
+                book.heists = proximo;
+                if (Write(mostrarProgresso: run.solo)) return true;
+                book.heists = anterior;
+                return false;
+            }
+        }
+
+        // Resultado e recebíveis são duráveis ANTES de a operação sair do RoomWork.
+        // Um saldo cheio não elimina o direito; o crédito será tentado depois.
+        internal bool ResolverAssalto(string id)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null) return false;
+                int indice = Array.FindIndex(book.heists, r => r.id == id);
+                if (indice < 0) return false;
+                var run = book.heists[indice];
+                bool sucesso = run.fase == Fase.PagamentoPendente;
+                if (!sucesso && !run.Encerrado) return false;
+                if (run.fase == Fase.Concluido) return true;
+                int total = sucesso ? Premio(run) : 0;
+                var pedidos = new CostaHeistReceipt[run.membros.Length];
+                for (int i = 0; i < pedidos.Length; i++)
+                    pedidos[i] = new CostaHeistReceipt { run = run.id, beneficiario = run.membros[i].chave,
+                        valor = total / pedidos.Length + (i == 0 ? total % pedidos.Length : 0),
+                        efeito = sucesso ? run.abordagem == Abordagem.Furtiva ? 1 : 2 : 3 };
+                if (!CostaHeistReceipt.Acrescentar(book.heistReceipts, pedidos, out var recibos)) return false;
+                var anterior = (book.heists, book.heistReceipts);
+                book.heistReceipts = recibos;
+                book.heists = (CostaHeistRun[])book.heists.Clone();
+                if (sucesso)
+                {
+                    var final = run.Copiar(); final.Encerrar(Fase.Concluido, "Resultado e recebíveis gravados");
+                    book.heists[indice] = final;
+                }
+                if (Write(mostrarProgresso: run.solo)) return true;
+                (book.heists, book.heistReceipts) = anterior;
+                return false;
+            }
+        }
+
+        internal int Recebivel(string chave)
+        {
+            lock (gate)
+            {
+                long total = 0;
+                foreach (var recibo in book.heistReceipts) if (recibo.beneficiario == chave && !recibo.pago) total += recibo.valor;
+                return (int)Math.Min(Limit, total);
+            }
+        }
+
+        internal void PagarRecebiveis(int limite = 4)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null) return;
+                for (int i = 0; i < book.heistReceipts.Length && limite > 0; i++)
+                {
+                    var recibo = book.heistReceipts[i];
+                    if (recibo.pago) continue;
+                    var conta = FindByKey(recibo.beneficiario);
+                    if (conta == null || (long)conta.cash + recibo.valor > Limit) continue;
+                    var anterior = (conta.cash, conta.history, conta.heists);
+                    conta.cash += recibo.valor;
+                    conta.heists = CostaHeistConsequences.Aplicar(conta.heists, recibo.efeito);
+                    if (recibo.valor > 0) Append(conta, Operation.Reward, recibo.valor, recibo.run);
+                    var pago = recibo.Copiar(); pago.pago = true;
+                    book.heistReceipts[i] = pago;
+                    if (!Write())
+                    {
+                        (conta.cash, conta.history, conta.heists) = anterior;
+                        book.heistReceipts[i] = recibo;
+                        return;
+                    }
+                    limite--;
+                }
+            }
+        }
+
+        internal bool RegistrarRecebiveis(CostaHeistReceipt[] pedidos)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || pedidos == null ||
+                    !CostaHeistReceipt.Acrescentar(book.heistReceipts, pedidos, out var novo)) return false;
+                foreach (var pedido in pedidos) if (FindByKey(pedido.beneficiario) == null) return false;
+                var anterior = book.heistReceipts;
+                book.heistReceipts = novo;
+                if (Write()) return true;
+                book.heistReceipts = anterior;
+                return false;
+            }
+        }
+
+        internal bool SalvarMochilas(Account origem, int[] mochila, Account destino = null, int[] outra = null)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || !ContainsAccount(origem) || !MochilaValida(mochila) ||
+                    destino != null && (!ContainsAccount(destino) || destino == origem || !MochilaValida(outra))) return false;
+                var anterior = origem.networkBag;
+                var anteriorDestino = destino?.networkBag;
+                origem.networkBag = (int[])mochila.Clone();
+                if (destino != null) destino.networkBag = (int[])outra.Clone();
+                if (Write()) return true;
+                origem.networkBag = anterior;
+                if (destino != null) destino.networkBag = anteriorDestino;
+                return false;
+            }
+        }
+
+        internal bool VenderSaque(Account conta, int valor, int[] mochila, CostaHeistReceipt[] bonus)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || !ContainsAccount(conta) || valor <= 0 ||
+                    (long)conta.cash + valor > Limit || !MochilaValida(mochila) || bonus == null ||
+                    !CostaHeistReceipt.Acrescentar(book.heistReceipts, bonus, out var recibos)) return false;
+                foreach (var recibo in bonus) if (FindByKey(recibo.beneficiario) == null) return false;
+                var anterior = (conta.cash, conta.history, conta.networkBag, book.heistReceipts);
+                conta.cash += valor; conta.networkBag = (int[])mochila.Clone(); book.heistReceipts = recibos;
+                Append(conta, Operation.Reward, valor, Guid.NewGuid().ToString("N"));
+                if (Write()) return true;
+                (conta.cash, conta.history, conta.networkBag, book.heistReceipts) = anterior;
+                return false;
+            }
+        }
+    }
+}

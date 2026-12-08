@@ -167,7 +167,7 @@ namespace CostaLivre
         {
             if (frame.vehicles == null || frame.vehicleIds?.Length != frame.vehicles.Length
                 || frame.vehicles.Length > sceneVehicles.Length || frame.humans is < 1 or > MaxPlayers
-                || frame.policeCount is < 0 or > 4)
+                || frame.policeCount < 0 || frame.policeCount > AllowedPolice(frame.humans))
                 return false;
             uint present = 0;
             foreach (int i in frame.vehicleIds)

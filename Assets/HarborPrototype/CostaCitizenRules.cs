@@ -1,0 +1,200 @@
+using System;
+
+namespace CostaLivre
+{
+    // Regras sem Unity: compartilhadas pela simulação e pelos testes isolados.
+    internal enum CostaCitizenSimulationMode { Solo, Host, Replica, Disabled }
+    internal enum CostaCitizenActivity
+    {
+        Home, GoingToWork, Working, GoingToLeisure, Leisure, ReturningHome,
+        SeekingShelter, Sheltered, Fleeing, WaitingTraffic, Yielding,
+        CallingPolice, Surrendered, Injured, Dead, WaitingPath
+    }
+    internal enum CostaCitizenVital { Alive, Injured, Launched, Dead }
+    internal enum CostaCitizenGoal { Home, Work, Leisure, Shelter, Escape }
+
+    [Serializable]
+    internal struct CostaCitizenSnapshot
+    {
+        public int id, generation;
+        public float x, y, z, yaw, pitch, roll, speed, health;
+        public CostaCitizenVital vital;
+        public CostaCitizenActivity activity;
+        public int surrender;
+    }
+
+    [Serializable]
+    internal sealed class CostaCitizenFrame
+    {
+        public int schema = 1;
+        public int epoch, sequence;
+        public double time;
+        public CostaCitizenSnapshot[] citizens;
+    }
+
+    internal static class CostaCitizenRules
+    {
+        internal const int MaxVisible = 32, HostCapacity = 12, MaxIdentities = 64, MaxObservers = 16;
+
+        internal static bool Finite(float n) => !float.IsNaN(n) && !float.IsInfinity(n);
+        internal static bool Finite(double n) => !double.IsNaN(n) && !double.IsInfinity(n);
+        internal static float Hour(float hour) => Finite(hour) ? (hour % 24f + 24f) % 24f : 8f;
+        internal static int GenerationAfter(int generation) => generation >= int.MaxValue ? 1 : Math.Max(1, generation + 1);
+        internal static bool GenerationIsNewer(int candidate, int current)
+        {
+            if (candidate <= 0) return false;
+            if (current <= 0) return true;
+            if (candidate == current) return false;
+            const int halfCycle = int.MaxValue / 2;
+            long distance = candidate > current
+                ? candidate - (long)current
+                : candidate + (long)int.MaxValue - current;
+            return distance <= halfCycle;
+        }
+
+        internal static uint Hash(int id)
+        {
+            uint x = unchecked((uint)id * 747796405u + 2891336453u);
+            x = ((x >> (int)((x >> 28) + 4)) ^ x) * 277803737u;
+            return (x >> 22) ^ x;
+        }
+
+        internal static bool InWindow(float hour, float start, float end)
+        {
+            hour = Hour(hour); start = Hour(start); end = Hour(end);
+            return start == end || (start < end ? hour >= start && hour < end : hour >= start || hour < end);
+        }
+
+        internal static CostaCitizenGoal ScheduledGoal(int id, float hour, bool nightShift)
+        {
+            // Turnos individuais, inclusive os que atravessam a meia-noite.
+            float bias = (Hash(id) % 5) * .16f;
+            float start = (nightShift ? 17.6f : 7.2f) + bias;
+            float end = (nightShift ? 1.6f : 16.2f) + bias;
+            float lunch = (nightShift ? 21f : 12f) + bias;
+            if (InWindow(hour, lunch, lunch + .65f)) return CostaCitizenGoal.Leisure;
+            if (InWindow(hour, start - .8f, end)) return CostaCitizenGoal.Work;
+            if (InWindow(hour, end, end + 3.2f)) return CostaCitizenGoal.Leisure;
+            return CostaCitizenGoal.Home;
+        }
+
+        internal static CostaCitizenGoal Goal(int id, float hour, bool nightShift,
+            float rain, bool exposed, bool danger)
+        {
+            if (danger) return CostaCitizenGoal.Escape;
+            if (Finite(rain) && rain >= .42f && exposed) return CostaCitizenGoal.Shelter;
+            return ScheduledGoal(id, hour, nightShift);
+        }
+
+        internal static bool Valid(CostaCitizenFrame frame)
+        {
+            if (frame == null || frame.schema != 1 || frame.epoch <= 0 || frame.sequence < 0 ||
+                !Finite(frame.time) || frame.time < 0 || frame.citizens == null || frame.citizens.Length > MaxVisible)
+                return false;
+            // No máximo 32: busca limitada evita HashSet/alocação na recepção.
+            for (int i = 0; i < frame.citizens.Length; i++)
+            {
+                CostaCitizenSnapshot c = frame.citizens[i];
+                if (c.id < 1 || c.id > MaxIdentities || c.generation <= 0 ||
+                    !Finite(c.x) || !Finite(c.y) || !Finite(c.z) || !Finite(c.yaw) ||
+                    !Finite(c.pitch) || !Finite(c.roll) || !Finite(c.speed) || !Finite(c.health) ||
+                    c.x < -512 || c.x > 512 || c.z < -256 || c.z > 1200 || c.y < -256 || c.y > 100 ||
+                    c.speed < 0 || c.speed > 40 || c.health < 0 || c.health > 55 ||
+                    c.vital < CostaCitizenVital.Alive || c.vital > CostaCitizenVital.Dead ||
+                    c.activity < CostaCitizenActivity.Home || c.activity > CostaCitizenActivity.WaitingPath ||
+                    c.surrender < 0 || c.surrender > 4 ||
+                    (c.vital == CostaCitizenVital.Dead && c.health != 0) ||
+                    (c.health == 0 && c.vital != CostaCitizenVital.Dead && c.vital != CostaCitizenVital.Launched))
+                    return false;
+                for (int j = 0; j < i; j++)
+                    if (frame.citizens[j].id == c.id) return false;
+            }
+            return true;
+        }
+
+        internal static float SegmentDistanceSquared(float px, float pz, float ax, float az, float bx, float bz)
+        {
+            float dx = bx - ax, dz = bz - az;
+            float length = dx * dx + dz * dz;
+            float t = length > .000001f ? ((px - ax) * dx + (pz - az) * dz) / length : 0;
+            t = Math.Max(0, Math.Min(1, t));
+            dx = px - ax - t * dx; dz = pz - az - t * dz;
+            return dx * dx + dz * dz;
+        }
+    }
+
+    internal sealed class CostaCitizenLife
+    {
+        internal float Maximum { get; private set; }
+        internal float Health { get; private set; }
+        internal bool Dead { get; private set; }
+        internal bool Alive => !Dead && Health > 0;
+
+        internal CostaCitizenLife(float maximum) => Reset(maximum);
+
+        internal void Reset(float maximum)
+        {
+            Maximum = CostaCitizenRules.Finite(maximum) ? Math.Max(1, Math.Min(200, maximum)) : 60;
+            Health = Maximum;
+            Dead = false;
+        }
+
+        internal void SetMaximum(float maximum)
+        {
+            if (!CostaCitizenRules.Finite(maximum)) return;
+            Maximum = Math.Max(1, Math.Min(200, maximum));
+            Health = Math.Min(Health, Maximum);
+        }
+
+        internal void SetHealth(float health)
+        {
+            if (!Dead && CostaCitizenRules.Finite(health)) Health = Math.Max(0, Math.Min(Maximum, health));
+        }
+
+        internal bool Damage(float damage)
+        {
+            if (Dead || !CostaCitizenRules.Finite(damage) || damage <= 0) return false;
+            Health = Math.Max(0, Health - damage);
+            return true;
+        }
+
+        internal bool Kill()
+        {
+            if (Dead) return false;
+            Health = 0;
+            Dead = true;
+            return true;
+        }
+
+        // Apenas o receptor de snapshot usa isto; nunca dispara recompensa/callback.
+        internal void Read(float health, bool dead)
+        {
+            Health = health;
+            Dead = dead;
+        }
+    }
+
+    internal struct CostaCitizenProgress
+    {
+        private double at;
+        private float x, z;
+        private int attempts;
+        internal int Attempts => attempts;
+
+        internal int Tick(double now, float px, float pz, bool shouldMove)
+        {
+            if (!shouldMove || at == 0 || now < at - 2)
+            {
+                at = now + 2;
+                x = px; z = pz; attempts = 0;
+                return 0;
+            }
+            if (now < at) return 0;
+            at = now + 2;
+            float dx = px - x, dz = pz - z;
+            x = px; z = pz;
+            attempts = dx * dx + dz * dz >= .35f * .35f ? 0 : Math.Min(3, attempts + 1);
+            return attempts;
+        }
+    }
+}

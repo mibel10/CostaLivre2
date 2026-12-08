@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaHeistPlan.cs" Link="CostaHeistPlan.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaHeistRun.cs" Link="CostaHeistRun.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaHeistConsequences.cs" Link="CostaHeistConsequences.cs" />
+  </ItemGroup>
+</Project>

@@ -90,6 +90,7 @@ namespace CostaLivre
         private GUIStyle tagStyle;
 
         internal bool BlocksMovement => lockpicking;
+        internal Func<bool> CanInteract;
         internal string Prompt { get; private set; } = "";
 
         internal CostaStealthHeist(HarborBlockout art, Transform parent)
@@ -200,7 +201,7 @@ namespace CostaLivre
                 NameEn = $"Vila {estateIdx + 1:00} (Heist)",
                 NamePt = $"Vila {estateIdx + 1:00} (Invasão)",
                 Center = estatePos + new Vector3(0f, 0f, 3.2f),
-                DoorPos = estatePos + new Vector3(0f, 0f, -0.5f),
+                DoorPos = estatePos + new Vector3(0f, 0f, -2.8f),
                 LinkedEstateIndex = estateIdx,
                 Unlocked = false,
                 InteriorBounds = new Bounds(estatePos + new Vector3(0f, 1.6f, 3.2f), new Vector3(8.5f, 3.4f, 7.6f))
@@ -319,12 +320,14 @@ namespace CostaLivre
 
             if (activeHouse < 0)
             {
-                lockpicking = false;
+                CancelLockpick();
                 return false;
             }
 
             House active = houses[activeHouse];
             bool inside = active.InteriorBounds.Contains(playerPos + Vector3.up * 0.8f);
+            if (active.LinkedEstateIndex >= 0)
+                CostaCity.SetHouseIntrusionAccess(active.LinkedEstateIndex, active.Unlocked);
 
             // Animate door swing
             if (active.DoorHinge != null)
@@ -375,7 +378,15 @@ namespace CostaLivre
             currentNoise = Mathf.Clamp01(Mathf.Max(stepNoise, noiseImpulse));
             noiseRadius = Mathf.Lerp(2f, 18f, currentNoise);
 
-            // Handle active lockpick minigame
+            bool consumedInteract = false;
+            bool wasLockpicking = lockpicking;
+            if (lockpicking && !LockpickStillValid(playerPos, jobs))
+            {
+                CancelLockpick();
+                consumedInteract = true;
+                onNotice?.Invoke(L("Lockpick cancelled: target out of reach or unavailable.", "Gazua cancelada: alvo fora de alcance ou indisponível."));
+            }
+            // O minijogo só consome a interação: percepção/patrulha continuam abaixo.
             if (lockpicking)
             {
                 lockpickCursor += lockpickDir * delta * 1.35f;
@@ -386,10 +397,9 @@ namespace CostaLivre
                 bool cancel = Keyboard.current?.escapeKey.wasPressedThisFrame == true;
                 if (cancel)
                 {
-                    lockpicking = false;
-                    return true;
+                    CancelLockpick();
                 }
-                if (attempt)
+                else if (attempt)
                 {
                     if (Mathf.Abs(lockpickCursor - lockpickTarget) <= 0.14f)
                     {
@@ -397,19 +407,19 @@ namespace CostaLivre
                         effects.Play(CostaEffects.Cue.Equip, 0.35f);
                         if (lockpickPinsLeft <= 0)
                         {
-                            lockpicking = false;
+                            House owner = houses[lockpickHouse];
                             if (lockpickSafe != null)
                             {
                                 lockpickSafe.Unlocked = true;
-                                CollectLoot(active, lockpickSafe, jobs, effects, onNotice);
-                                lockpickSafe = null;
+                                CollectLoot(owner, lockpickSafe, jobs, effects, onNotice);
                             }
                             else if (lockpickHouse >= 0)
                             {
-                                houses[lockpickHouse].Unlocked = true;
+                                UnlockHouse(owner);
                                 effects.Play(CostaEffects.Cue.PanelOpen, 0.3f);
                                 onNotice?.Invoke(L("Door unlocked silently!", "Porta destrancada silenciosamente!"));
                             }
+                            CancelLockpick();
                         }
                         else
                         {
@@ -423,9 +433,11 @@ namespace CostaLivre
                         onNotice?.Invoke(L("Lockpick slipped! Noise generated.", "Gazua escapou! Ruído gerado."));
                     }
                 }
-                return true;
+                consumedInteract = true;
             }
 
+            if (!wasLockpicking && CanInteract?.Invoke() != false)
+            {
             // Stealth escape bonus check
             if (!inside && active.LootedSafe && !active.AlertTriggered && !active.StealthBonusPaid
                 && Time.time >= active.NextBonusAttemptAt)
@@ -440,7 +452,6 @@ namespace CostaLivre
             }
 
             // Door breach prompt & actions (for locked houses)
-            bool consumedInteract = false;
             if (!active.Unlocked && (playerPos - active.DoorPos).sqrMagnitude <= 2.35f * 2.35f)
             {
                 Prompt = L($"[{usarAtalho}] Pick lock  ·  [{chutarAtalho}] Kick door (loud)",
@@ -452,7 +463,7 @@ namespace CostaLivre
                 }
                 else if (kickPressed)
                 {
-                    active.Unlocked = true;
+                    UnlockHouse(active);
                     noiseImpulse = 1.0f; // 2.0x max burst
                     effects.Play(CostaEffects.Cue.Blast, 0.52f);
                     onNotice?.Invoke(L("Door kicked open! Residents heard you!", "Porta arrombada no chute! Moradores ouviram!"));
@@ -485,12 +496,16 @@ namespace CostaLivre
                     }
                 }
             }
+            }
 
             // Update residents & guards (vision cone + acoustic detection)
             Vector3 playerChest = playerPos + Vector3.up * (crouching ? 0.72f : 1.25f);
             for (int r = 0; r < active.Residents.Count; r++)
             {
                 Resident res = active.Residents[r];
+                var reaction = res.Body?.Root?.GetComponent<CostaNpcReactions>();
+                if (reaction != null && (!reaction.Alive || reaction.IsLaunched || reaction.IsIntimidated))
+                    continue;
                 float distToPlayer = Vector3.Distance(res.CurrentPos, playerPos);
 
                 // Acoustic check
@@ -670,8 +685,35 @@ namespace CostaLivre
             lockpickTarget = UnityEngine.Random.Range(0.28f, 0.72f);
         }
 
+        private void CancelLockpick()
+        {
+            lockpicking = false;
+            lockpickHouse = -1;
+            lockpickSafe = null;
+        }
+
+        private bool LockpickStillValid(Vector3 player, CostaJobs jobs)
+        {
+            if (CanInteract?.Invoke() == false || lockpickHouse < 0 || lockpickHouse >= houses.Count || activeHouse != lockpickHouse)
+                return false;
+            var house = houses[lockpickHouse];
+            if (house.LinkedEstateIndex >= 0 && jobs.Owned(house.LinkedEstateIndex)) return false;
+            if (lockpickSafe == null)
+                return !house.Unlocked && (player - house.DoorPos).sqrMagnitude <= 2.35f * 2.35f;
+            return house.Loot.Contains(lockpickSafe) && !lockpickSafe.Collected &&
+                house.InteriorBounds.Contains(player + Vector3.up * .8f) &&
+                (player - lockpickSafe.Position).sqrMagnitude <= 2f * 2f;
+        }
+
+        private static void UnlockHouse(House house)
+        {
+            house.Unlocked = true;
+            if (house.LinkedEstateIndex >= 0) CostaCity.SetHouseIntrusionAccess(house.LinkedEstateIndex, true);
+        }
+
         private void CollectLoot(House house, LootItem item, CostaJobs jobs, CostaEffects effects, Action<string> onNotice)
         {
+            if (house == null || item == null || item.Collected || !house.Loot.Contains(item)) return;
             if (!jobs.Ledger.SaveSolo(jobs.Account, item.Value))
             {
                 onNotice?.Invoke(L("Loot could not be saved. Try again.", "Não foi possível salvar o saque. Tente de novo."));
@@ -689,6 +731,7 @@ namespace CostaLivre
         private void ResetHouse(House h)
         {
             h.Unlocked = h.DoorHinge == null && h.LinkedEstateIndex < 0;
+            if (h.LinkedEstateIndex >= 0) CostaCity.SetHouseIntrusionAccess(h.LinkedEstateIndex, false);
             h.AlertTriggered = false;
             h.StealthBonusPaid = false;
             h.NextBonusAttemptAt = 0f;
@@ -707,13 +750,19 @@ namespace CostaLivre
                 res.Suspicion = 0f;
                 res.Alerted = false;
                 res.Sleeping = !res.IsGuard;
+                var reaction = res.Body?.Root?.GetComponent<CostaNpcReactions>();
+                reaction?.ResetForSpawn(res.IsGuard ? 85f : 55f);
             }
         }
 
         private static void SetResidentsVisible(House h, bool visible)
         {
             for (int r = 0; r < h.Residents.Count; r++)
-                h.Residents[r].Body.Root.gameObject.SetActive(visible);
+            {
+                var body = h.Residents[r].Body;
+                var reaction = body.Root.GetComponent<CostaNpcReactions>();
+                body.Root.gameObject.SetActive(visible && (reaction == null || reaction.Alive));
+            }
         }
 
         private void EnsureStyles()

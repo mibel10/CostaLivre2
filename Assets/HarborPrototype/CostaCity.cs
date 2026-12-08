@@ -159,6 +159,13 @@ namespace CostaLivre
         internal readonly GameObject[] HouseDoors = new GameObject[Estate.Length];
         private readonly Transform[] houseHinges = new Transform[Estate.Length];
         private readonly float[] houseDoorOpening = new float[Estate.Length];
+        private static readonly bool[] houseIntrusionAccess = new bool[Estate.Length];
+
+        // Acesso temporário solo é diferente de propriedade. Só a cidade anima a porta real.
+        internal static void SetHouseIntrusionAccess(int estate, bool unlocked)
+        {
+            if (estate >= 0 && estate < houseIntrusionAccess.Length) houseIntrusionAccess[estate] = unlocked;
+        }
 
         internal CostaCity(HarborBlockout art, Transform root)
         {
@@ -601,9 +608,15 @@ namespace CostaLivre
 
         internal void UpdateHouseDoors(CostaJobs jobs, bool online, bool snap = false)
         {
+            if (online || snap) System.Array.Clear(houseIntrusionAccess, 0, houseIntrusionAccess.Length);
             for (int i = 0; i < houseHinges.Length; i++)
             {
-                float target = !online && jobs.Owned(i) ? 1 : 0;
+                bool open = !online && (jobs.Owned(i) || houseIntrusionAccess[i]);
+                float target = open ? 1 : 0;
+                var doorCollider = HouseDoors[i] != null ? HouseDoors[i].GetComponent<Collider>() : null;
+                if (doorCollider != null) doorCollider.enabled = !open;
+                var obstacle = HouseDoors[i] != null ? HouseDoors[i].GetComponent<UnityEngine.AI.NavMeshObstacle>() : null;
+                if (obstacle != null) obstacle.enabled = !open;
                 float current = houseDoorOpening[i];
                 float next = snap ? target : Mathf.MoveTowards(current, target, Time.deltaTime * 1.85f);
                 if (!snap && next == current)

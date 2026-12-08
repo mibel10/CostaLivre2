@@ -1,0 +1,216 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using static CostaLivre.CostaHeistPlan;
+using static CostaLivre.CostaText;
+
+namespace CostaLivre
+{
+    public sealed partial class HarborRun
+    {
+        private CostaHeistRun planoSolo;
+        private CostaLedger livroDoPlanoSolo;
+        private string avisoDoPlano = "";
+        private int alvoDoPlano;
+        private Vector2 rolagemDoPlano;
+        private GUIStyle prosaDoPlano;
+        private float proximoTickDoPlano;
+        private bool UsandoPlanoSolo => session?.Online == false && planoSolo?.EmJogo == true;
+        private CostaSession.GolpeVista PlanoVisivel => session?.Online == true ? session.GolpeAtual :
+            CostaSession.VistaDoPlano(planoSolo, "solo", jobs?.Ledger.Recebivel("solo") ?? 0, jobs.Account.heists);
+
+        private void AtualizarPlanoSolo()
+        {
+            if (jobs == null || session == null || session.Online || session.Hosting || session.Connecting || !worldReady) return;
+            if (!ReferenceEquals(livroDoPlanoSolo, jobs.Ledger))
+            {
+                livroDoPlanoSolo = jobs.Ledger;
+                planoSolo = null;
+                foreach (var run in jobs.Ledger.Assaltos())
+                    if (run.solo && run.Indice("solo") >= 0) planoSolo = run;
+            }
+            if (Time.unscaledTime < proximoTickDoPlano) return;
+            proximoTickDoPlano = Time.unscaledTime + .5f;
+            if (planoSolo != null)
+            {
+                var proximo = planoSolo.Copiar();
+                bool falha = encounter.Health <= 0 || deathScreen.BlocksGameplay ||
+                    planoSolo.fase == Fase.Execucao && planoSolo.abordagem == Abordagem.Furtiva && wantedLevel > 0 ||
+                    planoSolo.veiculo >= 0 && cars[planoSolo.veiculo].Wrecked;
+                if (proximo.Observar(CostaSession.AgoraDoGolpe, true, falha) && jobs.Ledger.SalvarAssalto(proximo, planoSolo.revisao))
+                    planoSolo = proximo;
+                if ((planoSolo.fase == Fase.PagamentoPendente || planoSolo.Encerrado) && jobs.Ledger.ResolverAssalto(planoSolo.id))
+                    planoSolo = jobs.Ledger.Assalto(planoSolo.id);
+            }
+            jobs.Ledger.PagarRecebiveis();
+        }
+
+        private void AbrirPlanejadorDeGolpe()
+        {
+            if (!worldReady || session?.UsesChaosRounds == true || deathScreen.BlocksGameplay || football != null ||
+                session.Online && session.Local?.police == true) return;
+            inMenu = pauseMenu = false;
+            if (menuStage != null) menuStage.gameObject.SetActive(false);
+            OpenOverlay(FieldOverlay.Heists);
+        }
+
+        private void CriarPlanoPelaInterface()
+        {
+            avisoDoPlano = "";
+            if (session?.Online == true)
+            {
+                if (session.Local.squad <= 0) { avisoDoPlano = L("Create or join a squad in Multiplayer first.", "Crie ou entre num esquadrão em Multiplayer primeiro."); return; }
+                session.PedirGolpe(alvoDoPlano);
+                return;
+            }
+            if (jobs.InProgress || harborJob || FreteAtivo || suspendedCampaign != null || segundaFrentePorto)
+            { avisoDoPlano = L("Finish or leave the current contract first.", "Termine ou deixe o contrato atual primeiro."); return; }
+            var novo = CostaHeistRun.Criar("solo-slot-" + CostaSlots.Atual, true, alvoDoPlano, new[] { "solo" }, new[] { L("You", "Você") });
+            if (!jobs.Ledger.SalvarAssalto(novo)) avisoDoPlano = L("Save busy or unavailable.", "Save ocupado ou indisponível.");
+            else { planoSolo = novo; livroDoPlanoSolo = jobs.Ledger; }
+        }
+
+        private void ComandoDoPlanejador(Acao acao, int valor = 0)
+        {
+            if (session.Online) { session.ComandarGolpe(acao, valor); return; }
+            if (planoSolo == null) return;
+            var proximo = planoSolo.Copiar();
+            int objetivo = CostaSession.ProximoObjetivo(planoSolo, 0);
+            if (acao == Acao.Objetivo && planoSolo.fase == Fase.Fuga) acao = Acao.Extrair;
+            int veiculo = car == null ? -1 : Array.IndexOf(cars, car);
+            bool apto = encounter.Health > 0 && !deathScreen.BlocksGameplay && soloSeat < 0 && soloLift < 0 &&
+                !vehicleMotion.Active && !Sliding && rollClock <= 0;
+            if (!CostaSession.ValidarAcaoNoMundo(planoSolo, 0, acao, objetivo, player.transform.position, apto,
+                car != null, veiculo, car?.Speed ?? 0f, wantedLevel, crouching) ||
+                !proximo.Agir("solo", planoSolo.revisao, acao, acao == Acao.Objetivo ? objetivo : valor,
+                    CostaSession.AgoraDoGolpe, veiculo) || !jobs.Ledger.SalvarAssalto(proximo, planoSolo.revisao))
+            { avisoDoPlano = L("Action rejected or not saved. Check the objective and retry.", "Ação recusada ou não salva. Confira o objetivo e tente novamente."); return; }
+            bool alerta = planoSolo.fase != proximo.fase && proximo.fase == Fase.Execucao && proximo.abordagem == Abordagem.Forcada;
+            planoSolo = proximo;
+            if (alerta) StartPursuit(.45f, nivelDaMissao: 2);
+            avisoDoPlano = "";
+        }
+
+        private bool UsarObjetivoDoPlano()
+        {
+            var vista = PlanoVisivel;
+            var run = vista?.plano;
+            if (run == null || !run.EmJogo || run.pausa || vista.concluido ||
+                !CostaJobs.Near(player.transform.position, vista.ponto, 4.5f)) return false;
+            ComandoDoPlanejador(Acao.Objetivo);
+            return true;
+        }
+
+        private static string NomeDaFase(Fase fase) => fase switch
+        {
+            Fase.Planejamento => L("Planning", "Planejamento"), Fase.Preparacao => L("Preparation", "Preparação"),
+            Fase.Execucao => L("Execution", "Execução"), Fase.Fuga => L("Getaway", "Fuga"),
+            Fase.PagamentoPendente => L("Saving result", "Salvando resultado"), Fase.Concluido => L("Completed", "Concluído"),
+            Fase.Abandonado => L("Abandoned", "Abandonado"), Fase.Interrompido => L("Interrupted safely", "Interrompido com segurança"),
+            _ => L("Failed", "Falhou")
+        };
+
+        private static string NomeDoPapel(Papel papel) => papel switch
+        {
+            Papel.Operador => L("Operator", "Operador"), Papel.Vigia => L("Lookout", "Vigia"),
+            Papel.Motorista => L("Driver", "Motorista"), _ => L("Support", "Apoio")
+        };
+
+        private string InstrucaoDoPlano(CostaSession.GolpeVista vista)
+        {
+            var run = vista.plano;
+            if (run.pausa) return L("Waiting for the original team to reconnect (60s maximum).", "Aguardando a equipe original reconectar (até 60s).");
+            if (run.Encerrado) return run.motivo ?? NomeDaFase(run.fase);
+            if (run.fase == Fase.Planejamento) return L("Choose a plan, assign roles, everybody ready, then launch.", "Escolha o plano, distribua papéis, todos prontos e então inicie.");
+            if (run.fase == Fase.PagamentoPendente) return L("Escape accepted. Durable reward pending; do not restart the heist.", "Fuga aceita. Recompensa durável pendente; não reinicie o golpe.");
+            if (run.fase == Fase.Fuga) return run.transporte == 1
+                ? L("All original members: reach extraction in the reserved vehicle, stop and lose the police.", "Todos os membros originais: cheguem no veículo reservado, parem e despistem a polícia.")
+                : L("All original members: reach the selected exit on foot and lose the police.", "Todos os membros originais: cheguem a pé à saída escolhida e despistem a polícia.");
+            int objetivo = CostaSession.ProximoObjetivo(run, vista.membro);
+            if (objetivo < 0) return L("Hold position while the other roles act.", "Aguarde a ação dos outros papéis.");
+            if (run.fase == Fase.Preparacao) return objetivo == 0
+                ? L("Scout the marked access and secure the access codes.", "Reconheça o acesso marcado e obtenha os códigos.")
+                : run.transporte == 1 ? L("Bring a vehicle to the staging point and stop to reserve it.", "Leve um veículo ao ponto de preparação e pare para reservá-lo.")
+                : L("Secure the pedestrian escape route.", "Prepare a rota de fuga a pé.");
+            return run.abordagem == Abordagem.Furtiva
+                ? L("Crouch at your assigned control; coordinate distinct actors within 20s. No wanted level.", "Agache no controle do seu papel; atores distintos coordenam em até 20s. Sem procurado.")
+                : L("Breach and collect at the assigned points; distinct actors within 20s.", "Force o acesso e recolha nos pontos atribuídos; atores distintos em até 20s.");
+        }
+
+        private void DesenharEntradaDoPlanejador()
+        {
+            if (!worldReady || inMenu || overlay != FieldOverlay.None || deathScreen.BlocksGameplay || session.UsesChaosRounds) return;
+            Rect safe = Screen.safeArea;
+            if (CostaUi.Button(new Rect(safe.xMax - 206, Screen.height - safe.yMin - 48, 194, 34),
+                L("Plan heist · F6", "Planejar golpe · F6"), GUI.skin.button)) AbrirPlanejadorDeGolpe();
+        }
+
+        private void DesenharPlanejadorDeGolpe()
+        {
+            prosaDoPlano ??= new GUIStyle(GUI.skin.label) { wordWrap = true };
+            Rect safe = Screen.safeArea;
+            float escala = Mathf.Min(1f, safe.width / 640f, safe.height / 650f);
+            Matrix4x4 anterior = GUI.matrix;
+            GUI.matrix = Matrix4x4.TRS(new Vector3(safe.center.x - 310f * escala, Screen.height - safe.center.y - 315f * escala, 0),
+                Quaternion.identity, Vector3.one * escala);
+            GUI.Box(new Rect(0, 0, 620, 630), L("PLANNED HEIST · SQUAD / SOLO", "GOLPE PLANEJADO · ESQUADRÃO / SOLO"));
+            var vista = PlanoVisivel;
+            var run = vista?.plano;
+            rolagemDoPlano = GUI.BeginScrollView(new Rect(12, 30, 596, 540), rolagemDoPlano, new Rect(0, 0, 570, 780));
+            float y = 0;
+            if (run == null || run.Encerrado)
+            {
+                if (run != null)
+                {
+                    GUI.Label(new Rect(0, y, 560, 65), $"{NomeDaFase(run.fase)} · {run.motivo}\n{L("Pending credit", "Crédito pendente")}: ${vista.recebivel}", prosaDoPlano); y += 70;
+                }
+                for (int i = 0; i < 2; i++)
+                {
+                    if (CostaUi.Button(new Rect(i * 280, y, 270, 35), (alvoDoPlano == i ? "✓ " : "") + CostaSession.NomeGolpe(i), GUI.skin.button)) alvoDoPlano = i;
+                }
+                y += 45;
+                if (CostaUi.Button(new Rect(0, y, 550, 38), L("Create plan for this target", "Criar plano para este alvo"), GUI.skin.button)) CriarPlanoPelaInterface();
+                y += 48;
+                GUI.Label(new Rect(0, y, 550, 95), L("Online: 2–4 original squad members. Solo: the same tasks, performed sequentially. Existing quick robberies and contracts remain available.",
+                    "Online: 2–4 membros originais do esquadrão. Solo: as mesmas tarefas, feitas em sequência. Roubos rápidos e contratos existentes continuam disponíveis."), prosaDoPlano);
+            }
+            else
+            {
+                GUI.Label(new Rect(0, y, 560, 28), $"{CostaSession.NomeGolpe(run.alvo)} · {NomeDaFase(run.fase)} · {vista.segundos}s"); y += 32;
+            bool editavel = run.fase == Fase.Planejamento;
+                bool lider = vista.membro == 0;
+                string[] opcoes = { L("Target", "Alvo"), L("Approach", "Abordagem"), L("Escape", "Fuga"), L("Transport", "Transporte") };
+                string[] valores = { CostaSession.NomeGolpe(run.alvo), run.abordagem == Abordagem.Furtiva ? L("Silent controls", "Controles furtivos") : L("Forced entry", "Entrada forçada"),
+                    run.rota == 0 ? L("Original safehouse", "Esconderijo original") : L("Fence / exchange", "Receptador / posto de venda"), run.transporte == 0 ? L("On foot", "A pé") : L("Reserved vehicle", "Veículo reservado") };
+                for (int i = 0; i < 4; i++)
+                {
+                    bool habilitado = GUI.enabled; GUI.enabled = habilitado && editavel && lider;
+                    if (CostaUi.Button(new Rect(0, y, 550, 34), opcoes[i] + ": " + valores[i] + "  ›", GUI.skin.button))
+                        ComandoDoPlanejador((Acao)i, i == 0 ? 1 - run.alvo : i == 1 ? 1 - (int)run.abordagem : i == 2 ? 1 - run.rota : 1 - run.transporte);
+                    GUI.enabled = habilitado; y += 40;
+                }
+                foreach (var membro in run.membros)
+                { GUI.Label(new Rect(0, y, 550, 25), $"{membro.nome} · {NomeDoPapel(membro.papel)} · {(membro.pronto ? L("ready", "pronto") : L("not ready", "não pronto"))}"); y += 27; }
+                if (editavel && vista.membro >= 0)
+                {
+                    var proprio = run.membros[vista.membro];
+                    if (!run.solo && CostaUi.Button(new Rect(0, y, 270, 34), L("Change my role", "Trocar meu papel"), GUI.skin.button))
+                        ComandoDoPlanejador(Acao.Papel, ((int)proprio.papel + 1) % 4);
+                    if (CostaUi.Button(new Rect(280, y, 270, 34), proprio.pronto ? L("Not ready", "Não pronto") : L("Ready", "Pronto"), GUI.skin.button)) ComandoDoPlanejador(Acao.Pronto);
+                    y += 42;
+                    if (lider && CostaUi.Button(new Rect(0, y, 550, 36), L("Launch the agreed plan", "Iniciar o plano combinado"), GUI.skin.button))
+                    { ComandoDoPlanejador(Acao.Iniciar); CloseOverlay(); }
+                    y += 44;
+                }
+                GUI.Label(new Rect(0, y, 550, 100), InstrucaoDoPlano(vista), prosaDoPlano); y += 105;
+                GUI.Label(new Rect(0, y, 550, 60), L("Silent success unlocks +10% loot sales. Reserving a vehicle adds $400 to the team pool. Outcomes and failures persist.",
+                    "Sucesso furtivo libera +10% nas vendas de saque. Reservar veículo soma $400 ao prêmio da equipe. Resultados e falhas persistem."), prosaDoPlano); y += 65;
+                if (run.fase != Fase.PagamentoPendente && CostaUi.Button(new Rect(0, y, 550, 33), L("Abandon operation (whole original team)", "Abandonar operação (toda a equipe original)"), GUI.skin.button)) ComandoDoPlanejador(Acao.Abandonar);
+            }
+            GUI.EndScrollView();
+            GUI.Label(new Rect(16, 571, 580, 23), !string.IsNullOrEmpty(avisoDoPlano) ? avisoDoPlano : session.Online ? session.CurrentNotice : jobs.Notice);
+            if (CostaUi.Button(new Rect(16, 597, 588, 27), L("Back to the world", "Voltar ao mundo"), GUI.skin.button)) CloseOverlay();
+            GUI.matrix = anterior;
+        }
+    }
+}

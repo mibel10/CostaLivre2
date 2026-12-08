@@ -23,8 +23,14 @@ namespace CostaLivre
         public int etapaOperacao;
         public Vector3 posicaoRafa;
         public float rotacaoRafa;
+        public CostaCampaignExecution.State execution;
 
-        internal CostaCheckpoint CopiarParaGravacao() => (CostaCheckpoint)MemberwiseClone();
+        internal CostaCheckpoint CopiarParaGravacao()
+        {
+            var copy = (CostaCheckpoint)MemberwiseClone();
+            copy.execution = execution?.Copy();
+            return copy;
+        }
 
         // Na suspensão as tolerâncias são estreitas: eliminar só a duplicata do mesmo evento.
         internal bool EquivalenteNoModoLivre(CostaCheckpoint anterior, bool mesmaInterrupcao = false)
@@ -77,8 +83,10 @@ namespace CostaLivre
             var checkpoint = new CostaCheckpoint
             {
                 node = node, position = position, yaw = Mathf.DeltaAngle(0f, yaw), pitch = pitch, health = encounter.Health,
-                stamina = stamina, daylight = soloDaySeconds, atObjective = !chegadaMareBaixa.HasValue,
-                chegadaMareBaixa = chegadaMareBaixa.HasValue
+                stamina = stamina, daylight = soloDaySeconds,
+                atObjective = !chegadaMareBaixa.HasValue && campaignRunner?.ReadyForChoice == true,
+                chegadaMareBaixa = chegadaMareBaixa.HasValue,
+                execution = !chegadaMareBaixa.HasValue && node != CostaCheckpoint.Livre ? campaignRunner?.CaptureState() : null
             };
             if (car != null && !chegadaMareBaixa.HasValue)
             {
@@ -123,7 +131,7 @@ namespace CostaLivre
                 !CanOpenCampaign())
                 return;
             string node = session.Campaign.Current(CampaignProgress).id;
-            if (jobs.Account.checkpoint is { } saved && saved.node == node && (saved.atObjective || saved.chegadaMareBaixa))
+            if (jobs.Account.checkpoint is { } saved && saved.node == node && saved.atObjective)
                 return;
 
             checkpointRetry = Time.unscaledTime + 1.25f;

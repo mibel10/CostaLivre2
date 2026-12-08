@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 31;
+        internal const int Protocol = 32;
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
@@ -180,6 +180,7 @@ namespace CostaLivre
             public string name;
             public string password;
             public string chatText;
+            public string heistAuthority;
             public int hostId;
             public string challenge;
             public bool atividadesDaSala;
@@ -208,6 +209,8 @@ namespace CostaLivre
             public int[] scenery;
             public CostaTraffic.Car[] traffic;
             public CostaTraffic.CityEvent cityEvent;
+            public CostaCitizenFrame citizens;
+            public CostaCampaignExecution.State campaignAuthority;
             public int harmSequence;
             public int harmAmount;
             public Vector3 harmSource;
@@ -223,6 +226,7 @@ namespace CostaLivre
             public ChaosView chaos;
             public CostaSideJobs.View sideJob;
             public GolpeVista golpe;
+            public SaqueAutorizado[] cashTokens;
             public EntregaOrlaVista entregaOrla;
             public bool caixaFesta;
             public int naufragio;
@@ -263,6 +267,7 @@ namespace CostaLivre
             public int[] scenery;
             public CostaTraffic.Car[] traffic;
             public CostaTraffic.CityEvent cityEvent;
+            public CostaCitizenFrame citizens;
             public ChaosView chaos;
         }
 
@@ -298,6 +303,8 @@ namespace CostaLivre
             public ParkourRaceView parkourRace;
             public CostaSideJobs.View sideJob;
             public GolpeVista golpe;
+            public SaqueAutorizado[] cashTokens;
+            public CostaCampaignExecution.State campaignAuthority;
             public EntregaOrlaVista entregaOrla;
             public bool caixaFesta;
             public int naufragio;
@@ -369,6 +376,7 @@ namespace CostaLivre
             internal float SiegeStarted = -1f;
             internal float NextCrime;
  internal float NextCashPickup;
+            internal float NextCitizenCommand;
             internal float NextInteriorUse;
             internal CostaSideJobs SideJob;
             internal float NextChat;
@@ -722,6 +730,7 @@ namespace CostaLivre
                     StartChaos(chaosMode, chaosRule);
                     interiors?.UseLocalWorld(true);
                     ledger = new CostaLedger(System.IO.Path.Combine(Application.persistentDataPath,"CostaLanBank-v1.json"));
+                    RecuperarAssaltosDaAutoridade();
                     bool relayed = useNoray || relay != null;
                     listener = new TcpListener(relayed ? IPAddress.Loopback : IPAddress.Any, relayed ? 0 : port);
                     listener.Start(MaxPlayers);
@@ -823,6 +832,11 @@ namespace CostaLivre
                 TickHost(now, delta, elapsed);
             }
             TickClient(now, localPose);
+            if (Online && !Hosting)
+            {
+                ModoCidadaos(CostaCitizenSimulationMode.Replica, epocaDosCidadaos);
+                cidadaosDaSessao?.PresentReplicas(delta);
+            }
             TickMpsRoom();
             if (Online && !Hosting)
                 traffic?.Present(trafficTarget, cityEventTarget, WorldHour);
@@ -1036,6 +1050,9 @@ namespace CostaLivre
                 AtividadesDisponiveis = frame.atividadesDisponiveis;
                 ProjetoAtual = frame.projeto;
                 GolpeAtual = frame.golpe;
+                ApplyCampaignAuthoritySnapshot(frame.campaignAuthority);
+                SaquesRecebidos = frame.cashTokens ?? Array.Empty<SaqueAutorizado>();
+                if (Hosting) CitizensReceived = frame.citizens;
                 EntregaNaOrla = frame.entregaOrla is { id: > 0 } ? frame.entregaOrla : null;
                 TemporalDaOrla = Mathf.Clamp(frame.temporalDaOrla, 0, 32) / 32f;
                 BarcoDaSessao = frame.barco;
@@ -1120,6 +1137,14 @@ namespace CostaLivre
             {
                 if (TentarReconectarDaSuspensao(now))
                     return;
+                if (!explicitLeave && !Hosting && GolpeAtual?.plano != null)
+                {
+                    DisposeAfterConnectionLoss();
+                    MigracaoDeGolpeInterrompida = true;
+                    status = L("Heist interrupted: no confirmed host checkpoint. Rejoin the original host; no client-side payout.",
+                        "Golpe interrompido: sem checkpoint confirmado do anfitrião. Retorne ao host original; não haverá pagamento pelo cliente.");
+                    return;
+                }
                 if (!explicitLeave && !Hosting && Local != null
                     && !string.IsNullOrEmpty(joinedRelayAddress)
                     && joinedRelayAddress != CostaNorayRoom.Service
@@ -1163,6 +1188,7 @@ namespace CostaLivre
 
             if (presentation != null)
             {
+                ApplyCitizens(presentation.citizens);
                 interiors?.Read(presentation.interiors);
                 scenery?.Apply(presentation.scenery);
                 trafficTarget = presentation.traffic;
@@ -1181,6 +1207,9 @@ namespace CostaLivre
 
         private bool InvalidStateFrame(Frame frame)
         {
+            if (frame?.citizens != null && !CostaCitizenRules.Valid(frame.citizens)) return true;
+            if (frame?.golpe?.plano != null && !frame.golpe.plano.Valido()) return true;
+            if (frame?.cashTokens?.Length > 32) return true;
             if (frame == null || frame.type != "state" || frame.protocol != Protocol || frame.players == null
                 || frame.players.Length > MaxPlayers + 1 || !ValidVehicleSlice(frame) || frame.roster?.Length != frame.humans ||
                 !ValidarBarco(frame.barco))
@@ -1335,6 +1364,7 @@ namespace CostaLivre
                         peer.ResumeKey = resumeKey;
                         peer.AtividadesDaSala = message.atividadesDaSala;
                         peer.Account = ledger.Get(resumeKey);
+                        peer.Bag.Replace(peer.Account.networkBag);
                         peer.Weapons = peer.Account.weapons;
                         peer.Challenge = null;
                         if (disconnected.TryGetValue(peer.ResumeKey, out var resume))
@@ -1358,6 +1388,7 @@ namespace CostaLivre
                             peer.PursuitPeak = saved.PursuitPeak;
                             peer.SiegeStarted = saved.SiegeStarted;
                             peer.NextCrime = saved.NextCrime;
+                            peer.NextCashPickup = saved.NextCashPickup;
                             peer.DoorUntil = 0;
                             peer.NextTreatment = saved.NextTreatment;
                             peer.NextPayroll = saved.NextPayroll;
@@ -1431,6 +1462,8 @@ namespace CostaLivre
             TickInteriors(now, delta);
             TickPayroll(now);
             TickSideJobs(elapsed);
+            TickCampaignAuthorityHost(delta);
+            ReatarEquipesDeRoubo(now);
             TickGetaways(now);
             TickRobberies(now);
 
@@ -1500,6 +1533,7 @@ namespace CostaLivre
                     strongest = peer.Pose.wantedLevel;
                     chase = peer.Rastro.Ponto;
                 }
+            TickCitizensHost(now, delta);
             if (traffic != null)
             {
                 float hour = WorldHour;
@@ -1579,6 +1613,7 @@ namespace CostaLivre
             world.scenery = scenery?.Capture();
             world.traffic = traffic?.Cars;
             world.cityEvent = traffic?.Incident;
+            world.citizens = CaptureCitizens(now);
             world.chaos = hostChaos;
             for (int i = 0; i < world.sites.Length; i++)
                 {
@@ -1623,6 +1658,8 @@ namespace CostaLivre
                 WriteParkourRace(peer, snapshot, now);
                 snapshot.sideJob = peer.SideJob?.Current;
                 snapshot.golpe = VistaGolpe(peer, now);
+                snapshot.campaignAuthority = CampaignAuthoritySnapshot(peer);
+                snapshot.cashTokens = SaquesPara(peer);
                 snapshot.entregaOrla = VistaEntregaOrla(peer, now);
                 snapshot.caixaFesta = peer.CaixaFesta;
                 SnapshotNaufragio(peer, snapshot, now);
@@ -1666,6 +1703,7 @@ namespace CostaLivre
         {
             if (msg == null || string.IsNullOrEmpty(msg.type)) return;
             Avatar avatar = peer.Pose;
+            if (HandleCitizenCommand(peer, msg, now)) return;
             if (msg.type == "ping")
             {
                 peer.Snapshot.pong = msg.index;
@@ -1724,6 +1762,11 @@ namespace CostaLivre
             if (msg.type == "golpe_iniciar")
             {
                 IniciarGolpe(peer, msg.index, now);
+                return;
+            }
+            if (msg.type == "golpe_acao")
+            {
+                ReceberAcaoDeGolpe(peer, msg, now);
                 return;
             }
             if (msg.type == "squad_ping")
@@ -1801,27 +1844,18 @@ namespace CostaLivre
                 case "campaign":
                     ReceiveCampaign(peer,msg);
                     break;
+                case "campaign_authority":
+                    ReceiveCampaignAuthority(peer, msg);
+                    break;
                 case "workshop":
                     ReceiveWorkshop(peer,msg);
                     break;
                 case "cash_pickup":
-                    if (now >= peer.NextCashPickup && peer.Account != null && peer.Pose.playing
-                        && peer.Pose.vehicle < 0 && Mathf.Abs(peer.Pose.pos.y) < 2f)
-                    {
-                        bool nearSource = false;
-                        Vector3 pp = peer.Pose.pos;
-                        for (int si = 0; si < CostaRobberies.Sites.Length; si++)
-                        {
-                            if ((CostaRobberies.Sites[si].Point - pp).sqrMagnitude < 64f)
-                            { nearSource = true; break; }
-                        }
-                        if (nearSource)
-                        {
-                            int gain = Mathf.Clamp(msg.index, 1, 200);
-                            if (Reward(peer, gain))
-                                peer.NextCashPickup = now + 4f;
-                        }
-                    }
+                    // Legado carregava apenas valor escolhido pelo cliente, nunca prova de saque.
+                    SetNotice(peer, 37);
+                    break;
+                case "cash_token":
+                    ReceberTokenDeDinheiro(peer, msg, now);
                     break;
                 case "side_job_start":
                     StartSideJob(peer);
@@ -1874,10 +1908,13 @@ namespace CostaLivre
                 case "sell":
                     if (!avatar.police && avatar.vehicle < 0 && AtVendor(avatar.pos))
                     {
-                        int amount = RobberySquadPay(peer, peer.Bag.PriceOfSale(msg.index));
-                        if (Reward(peer,amount))
+                        int amount = CostaHeistConsequences.ValorDeVenda(peer.Account.heists,
+                            RobberySquadPay(peer, peer.Bag.PriceOfSale(msg.index)));
+                        var depois = new CostaBag(); depois.Replace(peer.Bag.Amounts); depois.Sell(msg.index);
+                        var bonus = BonusDaFuga(peer, msg.index);
+                        if (ledger.VenderSaque(peer.Account, amount, depois.Amounts, bonus))
                         {
-                            peer.Bag.Sell(msg.index);
+                            peer.Bag.Replace(depois.Amounts);
                             BeginGesture(peer, HarborCharacter.Gesture.Reach, now);
                             SetNotice(peer, 7);
                             FinishGetaway(peer, msg.index, now);
@@ -1988,7 +2025,7 @@ namespace CostaLivre
         private void StartRobbery(Peer peer, int site, float now)
         {
             if (site < 0 || site >= robbers.Length || now < restock[site]
-                || robbers[site] != null || crews[site] != null || CrewIndex(peer) >= 0 || !CanCollect(peer, site, now))
+                || robbers[site] != null || crews[site] != null || CrewIndex(peer) >= 0 || TemGolpeAtivo(peer.ResumeKey) || !CanCollect(peer, site, now))
                 return;
             if (!peer.Bag.CanLoot(site))
             {
@@ -1996,7 +2033,8 @@ namespace CostaLivre
                 return;
             }
             robbers[site] = peer;
-            crews[site] = new Crew { Collector = peer, AlarmAt = now + PreparationTime };
+            crews[site] = new Crew { Collector = peer, CollectorKey = peer.ResumeKey,
+                Run = Guid.NewGuid().ToString("N"), AlarmAt = now + PreparationTime };
             robberyEnds[site] = now + PreparationTime + (Vulnerable(site) ? 4.5f : RobberyDuration);
             SetNotice(peer, 22);
         }
@@ -2015,6 +2053,7 @@ namespace CostaLivre
                 Peer collector = robbers[i];
                 if (collector == null)
                     continue;
+                if (crews[i]?.PauseSince > 0f) continue;
                 if (!peers.Contains(collector) || !CanCollect(collector, i, now))
                 {
                     robbers[i] = null;
@@ -2039,10 +2078,17 @@ namespace CostaLivre
                 if (now < robberyEnds[i] - assist)
                     continue;
                 robbers[i] = null;
+                var mochilaAnterior = (int[])collector.Bag.Amounts.Clone();
                 if (!collector.Bag.AddLoot(i))
                 {
                     crews[i] = null;
                     SetNotice(collector, 6);
+                    continue;
+                }
+                if (!ledger.SalvarMochilas(collector.Account, collector.Bag.Amounts))
+                {
+                    collector.Bag.Replace(mochilaAnterior);
+                    robbers[i] = collector;
                     continue;
                 }
                 StartGetaway(i, now);
@@ -2578,6 +2624,17 @@ namespace CostaLivre
         {
             float closest = Physics.Raycast(origin, direction, out RaycastHit cover, range,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? cover.distance : range;
+            // O corpo sólido do próprio cidadão não é cobertura contra a cápsula
+            // autoritativa. Ainda respeitar toda a geometria atrás/à frente dele.
+            if (ColisorDeCidadaoDaSessao(cover.collider))
+            {
+                closest = range;
+                cover = default;
+                foreach (var hit in Physics.RaycastAll(origin, direction, range,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    if (hit.distance < closest && !ColisorDeCidadaoDaSessao(hit.collider))
+                    { closest = hit.distance; cover = hit; }
+            }
             Peer victim = null;
             foreach (Peer candidate in peers)
             {
@@ -2603,6 +2660,16 @@ namespace CostaLivre
 
             if (!melee)
                 NearMiss(shooter, victim, origin, direction, closest, now);
+
+            float distanciaDoCidadao = closest;
+            CidadaoNoRaio(origin, direction, ref distanciaDoCidadao);
+            if (TryDamageCampaignAlongRay(shooter, origin, direction, distanciaDoCidadao, damage, out bool guardaMorto))
+            {
+                retorno.acerto = true;
+                retorno.baixa |= guardaMorto;
+                return;
+            }
+            if (AtingirCidadaoNoHost(shooter, origin, direction, closest, damage, now, ref retorno)) return;
 
             if (victim == null)
             {
@@ -2660,12 +2727,16 @@ namespace CostaLivre
             victim.Pose.impactStrength = Mathf.Clamp01(feedback.harmAmount / 55f);
             if (victim.Pose.health <= 0)
             {
+                FailCampaignAuthority(victim);
+                FalharGolpesDoMembro(victim, "Participante morto");
                 CancelarRecarga(victim);
                 WithdrawParkourRace(victim);
                 RetirarDoBarco(victim);
                 SairDoMergulho(victim, false);
                 victim.Pose.wantedLevel = 0;
                 LimparProcura(victim);
+                if (victim.Bag.Count > 0 && ledger.SalvarMochilas(victim.Account, new int[CostaBag.Catalog.Length]))
+                    victim.Bag.Clear();
                 victim.Pose.carryingLoot = false;
                 victim.Pose.health = 100;
                 victim.Pose.seat = victim.Pose.lift = -1;
@@ -2884,8 +2955,12 @@ namespace CostaLivre
                 return;
             }
 
+            // A apreensão da mochila deve persistir antes de publicar a prisão.
+            if (!ledger.SalvarMochilas(target.Account, new int[CostaBag.Catalog.Length])) return;
             officer.ArrestTarget = 0;
             officer.Pose.arrestProgress = 0;
+            FailCampaignAuthority(target);
+            FalharGolpesDoMembro(target, "Participante preso");
             if (officer.Wire != null)
                 officer.Evidence += target.Bag.Count;
             target.Bag.Clear();
@@ -3214,6 +3289,11 @@ namespace CostaLivre
         {
             migrationAt = -1f;
             migrationRetryUntil = 0f;
+            MigracaoDeGolpeInterrompida = false;
+            LimparPlanosDeGolpe();
+            LimparTokensDeDinheiro();
+            ClearCampaignAuthority();
+            ResetCitizensBridge();
             UltimoSinal = default;
             ResetCargoEvent();
             LimparAtividadesDaSala();

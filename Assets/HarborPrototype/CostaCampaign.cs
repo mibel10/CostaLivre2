@@ -19,6 +19,8 @@ namespace CostaLivre
             public int targetCount = 1;
             public int wantedStars;
             public float timeLimit;
+            // Índice estável da frota jogável, não o carro escolhido pelo cliente.
+            public int vehicleId = -1;
             public string Title => L(en, pt);
         }
 
@@ -29,7 +31,24 @@ namespace CostaLivre
             public int journalist, mechanic, inspector;
             public int stage;
             public string[] decisions = Array.Empty<string>();
+            public int consequenceVersion;
+            public CostaCampaignConsequences.Receipt[] consequences = Array.Empty<CostaCampaignConsequences.Receipt>();
+            public CostaCampaignExecution.State execution;
+            public long nextSupportUtc;
+
+            internal Progress Copy() => (Progress)MemberwiseClone();
         }
+
+        // Não é um DTO de rede. Só o executor solo ou a autoridade da sessão o produz.
+        internal sealed class CompletionProof
+        {
+            private readonly Progress source;
+            private readonly string node;
+            internal CompletionProof(Progress source, string node) { this.source = source; this.node = node; }
+            internal bool Matches(Progress current, string expected) => ReferenceEquals(source, current) && node == expected;
+        }
+
+        internal static Progress CopyProgress(Progress progress) => progress?.Copy();
 
         [Serializable] public sealed class Choice
         {
@@ -202,6 +221,7 @@ namespace CostaLivre
             var next = Branch(old, new Choice { next = InicioPorto });
             snapshot.node = InicioPorto;
             snapshot.atObjective = false;
+            snapshot.execution = null;
             return ledger.SaveCampaign(account, old.node, 0, next, 0, snapshot);
         }
 
@@ -226,6 +246,7 @@ namespace CostaLivre
             var proximo = Branch(anterior, new Choice { next = InicioEpilogo, earns = desfecho });
             snapshot.node = InicioEpilogo;
             snapshot.atObjective = false;
+            snapshot.execution = null;
             return ledger.SaveCampaign(conta, anterior.node, 0, proximo, 0, snapshot);
         }
 
@@ -237,7 +258,10 @@ namespace CostaLivre
             mechanic = (old?.mechanic ?? 0) + (choice?.mechanic ?? 0),
             inspector = (old?.inspector ?? 0) + (choice?.inspector ?? 0),
             stage = 0,
-            decisions = old?.decisions ?? Array.Empty<string>()
+            decisions = old?.decisions ?? Array.Empty<string>(),
+            consequenceVersion = old?.consequenceVersion ?? 0,
+            consequences = old?.consequences ?? Array.Empty<CostaCampaignConsequences.Receipt>(),
+            nextSupportUtc = old?.nextSupportUtc ?? 0
         };
 
         internal static CostaCampaign Load()
@@ -287,11 +311,24 @@ namespace CostaLivre
             return node?.Title ?? "";
         }
 
+        internal static bool ChoicePoint(Node node, out Vector3 point)
+        {
+            string anchor = node?.anchor;
+            // A última âncora autorada também é o lugar da decisão após a fuga.
+            if (node?.stages != null)
+                for (int i = node.stages.Length - 1; i >= 0; i--)
+                    if (TryPoint(node.stages[i]?.anchor, out point))
+                        return true;
+            return TryPoint(anchor, out point);
+        }
+
+        internal static bool StagePoint(Node node, Stage stage, out Vector3 point) =>
+            TryPoint(stage?.anchor, out point) || TryPoint(node?.anchor, out point);
+
         internal bool Checkpoint(Progress progress,Vector3 position,bool driving,CostaBag bag,float vehicleSpeed = 0)
         {
             Node node = Current(progress);
-            if (node == null || node.ending != 0 || string.IsNullOrEmpty(node.anchor)
-                || !TryPoint(node.anchor, out Vector3 point)
+            if (node == null || node.ending != 0 || !ChoicePoint(node, out Vector3 point)
                 || !float.IsFinite(position.x) || !float.IsFinite(position.y) || !float.IsFinite(position.z)
                 || !float.IsFinite(vehicleSpeed) || vehicleSpeed < 0f)
                 return false;
@@ -308,7 +345,8 @@ namespace CostaLivre
         }
 
         internal bool TryAdvance(CostaLedger ledger,CostaLedger.Account account, int index, string checkpoint, int serial,
-            Vector3 position,bool driving,CostaBag bag,float vehicleSpeed = 0, CostaCheckpoint snapshot = null)
+            Vector3 position,bool driving,CostaBag bag,float vehicleSpeed = 0, CostaCheckpoint snapshot = null,
+            CompletionProof proof = null)
         {
             if (ledger == null || account == null || string.IsNullOrEmpty(checkpoint) || serial < 0)
                 return false;
@@ -320,8 +358,15 @@ namespace CostaLivre
                 return false;
             if (node.soloOnly && snapshot == null)
                 return false;
+            if (node.stages?.Length > 0 && (proof == null || !proof.Matches(account.campaign, node.id)))
+                return false;
+            if (old.consequenceVersion > CostaCampaignConsequences.Version)
+                return false; // Não regravar silenciosamente decisões de uma versão futura.
             Choice choice = choices[index];
             if (choice == null || string.IsNullOrWhiteSpace(choice.next) || !nodes.ContainsKey(choice.next))
+                return false;
+            // O histórico é permanente: retry/replay nunca aplica outra vez a mesma decisão.
+            if (Array.IndexOf(old.decisions ?? Array.Empty<string>(), choice.id) >= 0)
                 return false;
             if (!Checkpoint(old, position, driving, bag, vehicleSpeed) || !Available(choice, old))
                 return false;
@@ -333,18 +378,28 @@ namespace CostaLivre
             trail[prior.Length] = choice.id;
             Progress progress = Branch(old, choice);
             progress.decisions = trail;
+            if (choice.optional)
+            {
+                progress.stage = old.stage;
+                progress.execution = old.execution;
+            }
             if (progress.node == null || !nodes.ContainsKey(progress.node))
                 return false;
             if (snapshot != null)
             {
+                snapshot = snapshot.CopiarParaGravacao();
                 snapshot.node = progress.node;
                 snapshot.atObjective = choice.optional;
                 snapshot.operacaoSalva = false;
                 snapshot.segundaFrente = false;
+                snapshot.execution = choice.optional ? snapshot.execution : null;
             }
             int bonus = choice.bonusFlags != 0 && (old.flags & choice.bonusFlags) == choice.bonusFlags
                 ? Math.Max(0, choice.bonusPay) : 0;
-            int reward = Math.Max(0, choice.pay) + bonus;
+            long totalReward = (long)Math.Max(0, choice.pay) + bonus;
+            if (totalReward > int.MaxValue) return false;
+            int reward = (int)totalReward;
+            CostaCampaignConsequences.Record(progress, node.id, choice, reward);
             return ledger.SaveCampaign(account, old.node, serial, progress, reward, snapshot);
         }
 

@@ -1,0 +1,137 @@
+using CostaLivre;
+using UnityEngine;
+using Execution = CostaLivre.CostaCampaignExecution;
+using Campaign = CostaLivre.CostaCampaign;
+
+static class Program
+{
+    static int checks;
+    static void Check(bool condition, string label)
+    {
+        if (!condition) throw new Exception(label);
+        checks++;
+    }
+
+    static Execution.Observation Actor(Vector3 point, int vehicle = -1, int wanted = 0, float speed = 0f,
+        int health = 100, bool canAct = true, bool wrecked = false) => new(point, vehicle, speed, health, wanted, canAct, wrecked);
+
+    static void Tick(Execution run, Campaign.Progress progress, Execution.Observation actor, bool use = false,
+        float dt = .1f, Action<int> escalate = null) =>
+        run.Step(actor, progress, dt, use, point => point, (_, _) => true, escalate);
+
+    static Campaign.Stage Stage(Campaign.StageType type, string anchor = "cais", int count = 1) =>
+        new() { type = type, anchor = anchor, targetCount = count };
+
+    static void Main()
+    {
+        var production = CostaCampaignDefinition.CreateDefaultCampaign();
+        Check(production.Current(null).id == CostaCampaignDefinition.MareBaixa, "Primeira missão preservada");
+        var bay = production.Current(new Campaign.Progress { node = "m2_divida_sangue" });
+        Campaign.TryPoint("oficina", out var workshop);
+        Campaign.TryPoint("porto", out var port);
+        Check(Campaign.ChoicePoint(bay, out var final) && (final - workshop).sqrMagnitude < .01f, "C04: decisão na oficina");
+        Check(!production.Checkpoint(new Campaign.Progress { node = bay.id }, port, false, new CostaBag()), "C04: porto não é destino final");
+        Check(Execution.RequiredVehicle(bay) == 2, "C05: frota estável m2");
+        Check(Execution.RequiredVehicle(production.Current(new Campaign.Progress { node = "m9_porto_fantasma" })) == 4, "C05: frota estável porto");
+        Check(Execution.RequiredVehicle(production.Current(new Campaign.Progress { node = "m14_ultima_travessia" })) == 9, "C05: frota estável travessia");
+
+        var stages = new[] { Stage(Campaign.StageType.ReachLocation), Stage(Campaign.StageType.CombatEliminate, count: 2),
+            Stage(Campaign.StageType.LootCollect), Stage(Campaign.StageType.EscapePolice), Stage(Campaign.StageType.KeyChoice) };
+        var choice = new Campaign.Choice { id = "test_choice", next = "end", pay = 125, journalist = 1 };
+        var node = new Campaign.Node { id = "test", anchor = "cais", objective = "action", stages = stages, choices = new[] { choice } };
+        var campaign = new Campaign(node.id, new[] { node, new Campaign.Node { id = "end", ending = 1 } });
+        var old = new Campaign.Progress { node = node.id };
+        var account = new CostaLedger.Account { campaign = old };
+        var ledger = new CostaLedger();
+        Campaign.TryPoint("cais", out var quay);
+        Check(!campaign.TryAdvance(ledger, account, 0, node.id, 1, quay, false, new CostaBag()), "C01: decisão sem etapas é rejeitada");
+        Check(ledger.Writes == 0 && account.cash == 4500, "C01: rejeição não grava nem paga");
+        Check(!campaign.TryAdvance(ledger, account, 0, node.id, 1, quay, false, new CostaBag(),
+            snapshot: new CostaCheckpoint { node = node.id, atObjective = true }), "C01: checkpoint físico não substitui prova de etapas");
+
+        var run = new Execution(node);
+        Tick(run, old, Actor(new(float.NaN, 0, 0)));
+        Check(run.Data.stage == 0, "Pose NaN não é prova");
+        int revision = run.Data.revision;
+        string firstRun = run.Data.runId;
+        Tick(run, old, Actor(quay));
+        Check(run.Data.stage == 1 && !run.Matches(firstRun, revision, 0), "Revisão obsoleta rejeitada");
+        Tick(run, old, Actor(quay));
+        Check(run.Data.guards.Length == 2 && !run.Ready, "C03: guardas pertencem à execução autoritativa");
+        Check(run.Proof(old) == null, "C01: combate não gera prova final");
+        Check(run.Hit(0, 70, out var killed) && killed, "Dano real elimina guarda");
+        Check(!run.Hit(0, 70, out _), "Baixa repetida não reaplica");
+        var copy = run.Data.Copy();
+        copy.guards[1].health = 0;
+        Check(run.Data.guards[1].health == 70, "Snapshot não compartilha HP mutável");
+        run.Hit(1, 70, out _);
+        Tick(run, old, Actor(quay));
+        Check(run.Data.stage == 2, "Etapa só avança com todos mortos no domínio");
+        Tick(run, old, Actor(workshop), use: true);
+        Check(run.Data.stage == 2, "Saque remoto não avança");
+        Tick(run, old, Actor(quay), use: true);
+        Check(run.Data.stage == 3, "Saque próximo avança uma vez");
+        int escalations = 0;
+        Tick(run, old, Actor(quay), dt: 10f, escalate: stars => escalations += stars);
+        Check(run.Data.stage == 3 && escalations == 1, "C03: wanted zero por 10s não completa fuga");
+        Tick(run, old, Actor(quay, wanted: 1));
+        var escapeSave = run.Data.Copy();
+        var resumedEscape = new Execution(node, escapeSave);
+        Check(!resumedEscape.Data.sawWanted && !resumedEscape.Data.escapeStarted, "Reload reexige perseguição real");
+        Tick(run, old, Actor(quay));
+        Check(run.Data.stage == 4, "Fuga exige ter visto wanted e depois zero");
+        Tick(run, old, Actor(workshop));
+        Check(!run.Ready, "Decisão exige ponto final");
+        Tick(run, old, Actor(quay));
+        Check(run.Ready && run.Proof(old) == null, "Pronto ainda não salvo não gera prova");
+        run.Saved();
+        var proof = run.Proof(old);
+        Check(proof != null && !proof.Matches(old.Copy(), node.id), "Prova vinculada à revisão de Progress em memória");
+        var resumed = new Execution(node, run.Data.Copy());
+        Check(resumed.Ready && resumed.Data.stage == stages.Length, "C14: Ready conserva etapas no reload");
+        ledger.FailWrite = true;
+        Check(!campaign.TryAdvance(ledger, account, 0, node.id, 1, quay, false, new CostaBag(), proof: proof), "Falha de save não confirma");
+        Check(ReferenceEquals(account.campaign, old) && account.cash == 4500 && old.decisions.Length == 0, "Falha conserva decisão e saldo (sink fake)");
+        ledger.FailWrite = false;
+        Check(campaign.TryAdvance(ledger, account, 0, node.id, 1, quay, false, new CostaBag(), proof: proof), "Commit após retry");
+        Check(account.cash == 4625 && account.campaign.journalist == 1 && account.campaign.decisions.Length == 1, "Prêmio/relação/decisão no mesmo commit");
+        Check(account.campaign.consequences.Length == 1 && account.campaign.consequences[0].version == 1 &&
+            account.campaign.consequences[0].scope == "personal", "Recibo versionado pessoal");
+        Check(!campaign.TryAdvance(ledger, account, 0, node.id, 2, quay, false, new CostaBag(), proof: proof) && ledger.Writes == 1,
+            "Replay da decisão não repaga");
+        CostaCampaignConsequences.Record(account.campaign, node.id, choice, 125);
+        Check(account.campaign.consequences.Length == 1, "Aplicação idempotente do recibo");
+
+        var vehicleNode = new Campaign.Node { id = "vehicle", anchor = "porto", stages = new[]
+            { new Campaign.Stage { type = Campaign.StageType.VehicleDelivery, anchor = "oficina", vehicleId = 2 } } };
+        var vehicleRun = new Execution(vehicleNode);
+        var vehicleProgress = new Campaign.Progress { node = vehicleNode.id };
+        Tick(vehicleRun, vehicleProgress, Actor(workshop, vehicle: 1));
+        Check(!vehicleRun.Ready, "C05: carro errado rejeitado");
+        Tick(vehicleRun, vehicleProgress, Actor(workshop, vehicle: 2, speed: 2));
+        Check(!vehicleRun.Ready, "C05: carro em movimento rejeitado");
+        Tick(vehicleRun, vehicleProgress, Actor(workshop, vehicle: 2));
+        Check(vehicleRun.Ready, "Carro correto e parado no destino é aceito");
+        var failed = new Execution(vehicleNode);
+        Tick(failed, vehicleProgress, Actor(port, wrecked: true));
+        string failedId = failed.Data.runId;
+        Check(failed.Data.outcome == Execution.Outcome.Failed && failed.Retry() && failed.Data.runId != failedId, "Falha/retry cria execução distinta");
+        failed.Fail(abandon: true);
+        Check(failed.Data.outcome == Execution.Outcome.Abandoned && failed.Proof(vehicleProgress) == null, "Abandono não paga");
+
+        var legacy = new Campaign.Progress { decisions = new[] { "c2_reconstruir_oficina", "c5_expor", "c6_proteger", "c10_guerra", "c12_capturar" } };
+        Check(CostaCampaignConsequences.WorkshopSupport(legacy), "Save antigo projeta serviço sem recibo novo");
+        Check(CostaCampaignConsequences.GuardCount(new Campaign.Node { id = "m6_cerco_favela" }, stages[1], legacy) == 1, "Relação altera objetivo real");
+        Check(CostaCampaignConsequences.Wanted(new Campaign.Node { id = "m11_livro_varela" }, new Campaign.Stage { wantedStars = 2 }, legacy) == 3,
+            "Guerra altera perseguição real");
+        Check(CostaCampaignConsequences.Wanted(new Campaign.Node { id = "m13_sangue_marina" }, new Campaign.Stage { wantedStars = 2 }, legacy) == 1,
+            "Captura altera perseguição real");
+        var timedNode = new Campaign.Node { id = "timed", anchor = "cais", stages = new[]
+            { new Campaign.Stage { type = Campaign.StageType.LootCollect, anchor = "cais", timeLimit = 10f } } };
+        var timed = new Execution(timedNode);
+        timed.Data.deadlineUtc = 1;
+        Tick(timed, new Campaign.Progress { node = timedNode.id }, Actor(quay));
+        Check(timed.Data.outcome == Execution.Outcome.Failed, "Deadline antigo não renova por reload");
+        Console.WriteLine($"Campanha: {checks} verificações puras concluídas. Isto não valida Unity, transporte ou disco real.");
+    }
+}

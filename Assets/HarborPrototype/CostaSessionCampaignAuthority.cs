@@ -1,0 +1,293 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace CostaLivre
+{
+    internal sealed partial class CostaSession
+    {
+        private enum CampaignIntent { Use, Choice, Retry, Abandon }
+        private sealed class CampaignAuthorityRun
+        {
+            internal CostaCampaignExecution Execution;
+            internal float NextSave, LastSeen;
+        }
+
+        // Identidade vem da conexão autenticada. Cada conta tem objetivos/inimigos pessoais;
+        // não há voto que sobrescreva decisões pessoais dos demais membros da sala.
+        private readonly Dictionary<string, CampaignAuthorityRun> campaignAuthorityRuns = new(StringComparer.Ordinal);
+        private readonly List<string> campaignAuthorityExpired = new();
+        internal CostaCampaignExecution.State CampaignAuthorityView { get; private set; }
+
+        internal void CampaignAuthorityUse(CostaCampaignExecution.State expected) => SendCampaignIntent(CampaignIntent.Use, expected);
+        internal void CampaignAuthorityChoice(int choice) => SendCampaignIntent(CampaignIntent.Choice, CampaignAuthorityView, choice);
+        internal void CampaignAuthorityRetry() => SendCampaignIntent(CampaignIntent.Retry, CampaignAuthorityView);
+        internal void CampaignAuthorityAbandon() => SendCampaignIntent(CampaignIntent.Abandon, CampaignAuthorityView);
+
+        private void SendCampaignIntent(CampaignIntent intent, CostaCampaignExecution.State expected, int choice = 0)
+        {
+            if (!Online || expected == null) return;
+            Send(new Frame { type = "campaign_authority", index = (int)intent, name = expected.node,
+                chatText = expected.runId, option = expected.revision, amount = expected.stage, id = choice,
+                transaction = NextTransaction() });
+        }
+
+        internal void ApplyCampaignAuthoritySnapshot(CostaCampaignExecution.State state)
+        {
+            var node = Campaign?.Current(Narrative);
+            if (!Online || node == null || node.soloOnly || !CostaCampaignExecution.Valid(state, node))
+            { CampaignAuthorityView = null; return; }
+            // O transporte entrega estado da autoridade atual; nunca mesclar execuções de outra sala.
+            CampaignAuthorityView = state.Copy();
+        }
+
+        private bool CampaignActor(Peer peer) => Hosting && ledger != null && peer?.Ready == true && peer.Account != null &&
+            peer.Pose != null && peers.Contains(peer) && !string.IsNullOrEmpty(peer.ResumeKey) &&
+            string.Equals(peer.ResumeKey, peer.Account.key, StringComparison.Ordinal) && peer.Pose.playing &&
+            !peer.Pose.police && peer.Pose.health > 0 && peer.Pose.held == 0 && Time.realtimeSinceStartup >= peer.HeldUntil &&
+            Time.realtimeSinceStartup >= peer.DoorUntil && peer.Football == null && peer.Pose.seat < 0 && peer.Pose.lift < 0;
+
+        private CampaignAuthorityRun GetCampaignAuthority(Peer peer)
+        {
+            if (!CampaignActor(peer) || Campaign == null) return null;
+            var node = Campaign.Current(peer.Account.campaign);
+            if (node == null || node.soloOnly || node.ending != 0) return null;
+            string key = peer.ResumeKey;
+            if (campaignAuthorityRuns.TryGetValue(key, out var run) && run.Execution.Data.node == node.id)
+                return run;
+            if (campaignAuthorityRuns.Count >= ResumeLimit && !campaignAuthorityRuns.ContainsKey(key)) return null;
+            run = new CampaignAuthorityRun
+            {
+                Execution = new CostaCampaignExecution(node, peer.Account.campaign?.execution), LastSeen = Time.realtimeSinceStartup
+            };
+            campaignAuthorityRuns[key] = run;
+            return run;
+        }
+
+        private CostaCampaignExecution.Observation CampaignObservation(Peer peer)
+        {
+            int vehicle = peer.Pose.vehicle;
+            float speed = 0f;
+            bool valid = CampaignActor(peer);
+            if (vehicle >= 0)
+            {
+                valid &= hostCars != null && sceneVehicles != null && vehicle < hostCars.Length && vehicle < sceneVehicles.Length &&
+                    hostCars[vehicle] != null && sceneVehicles[vehicle] != null && hostCars[vehicle].driver == peer.Pose.id &&
+                    !hostCars[vehicle].wrecked && (hostCars[vehicle].pos - peer.Pose.pos).sqrMagnitude < 4f * 4f;
+                if (valid) speed = Mathf.Abs(hostCars[vehicle].speed);
+            }
+            int target = CostaCampaignExecution.RequiredVehicle(Campaign.Current(peer.Account.campaign));
+            bool targetWrecked = target >= 0 && (hostCars == null || target >= hostCars.Length || hostCars[target] == null || hostCars[target].wrecked);
+            return new CostaCampaignExecution.Observation(peer.Pose.pos, vehicle, speed, peer.Pose.health,
+                peer.Pose.wantedLevel, valid, targetWrecked);
+        }
+
+        // Chamar uma vez no tick host existente; não há Update/segundo relógio nesta partial.
+        internal void TickCampaignAuthorityHost(float dt)
+        {
+            if (!Hosting || Campaign == null || ledger == null || !float.IsFinite(dt) || dt < 0f) return;
+            float now = Time.realtimeSinceStartup;
+            foreach (Peer peer in peers)
+            {
+                if (peer?.Account == null || peer.Pose == null || string.IsNullOrEmpty(peer.ResumeKey)) continue;
+                if (!CampaignActor(peer))
+                {
+                    if (campaignAuthorityRuns.TryGetValue(peer.ResumeKey, out var paused))
+                    {
+                        paused.LastSeen = now;
+                        if (peer.Pose.health <= 0 || now < peer.HeldUntil || peer.Pose.police) paused.Execution.Fail();
+                        SaveCampaignAuthority(peer, paused, now);
+                    }
+                    continue;
+                }
+                TickCampaignWorkshopSupport(peer);
+                var run = GetCampaignAuthority(peer);
+                if (run == null) continue;
+                run.LastSeen = now;
+                var observation = CampaignObservation(peer);
+                run.Execution.Step(observation, peer.Account.campaign, dt, false, CampaignGuardSpawn, CampaignVisible,
+                    stars => EscalateCampaignAuthority(peer, stars));
+                int damage = run.Execution.DamageTaken;
+                if (damage > 0 && now >= peer.RespawnProtection)
+                {
+                    int absorbed = Math.Min(peer.Pose.armor, (damage + 1) / 2);
+                    peer.Pose.armor -= absorbed;
+                    damage -= absorbed;
+                    if (damage >= peer.Pose.health)
+                    {
+                        run.Execution.Fail();
+                        if (peer.Pose.vehicle >= 0) ReleaseVehicle(peer);
+                    }
+                    ApplyFallDamage(peer, damage, now);
+                    peer.Snapshot.harmSource = run.Execution.DamageSource;
+                }
+                SaveCampaignAuthority(peer, run, now);
+            }
+            campaignAuthorityExpired.Clear();
+            foreach (var pair in campaignAuthorityRuns)
+                if (now - pair.Value.LastSeen > ResumeLifetime) campaignAuthorityExpired.Add(pair.Key);
+            foreach (string key in campaignAuthorityExpired) campaignAuthorityRuns.Remove(key);
+        }
+
+        private bool SaveCampaignAuthority(Peer peer, CampaignAuthorityRun run, float now, bool force = false)
+        {
+            if (!run.Execution.Dirty) return true;
+            if (!force && now < run.NextSave) return false;
+            run.NextSave = now + .75f;
+            var old = peer.Account.campaign;
+            var next = CostaCampaign.CopyProgress(old) ?? new CostaCampaign.Progress { node = run.Execution.Data.node };
+            next.node = run.Execution.Data.node;
+            next.execution = run.Execution.Data.Copy();
+            next.execution.savePending = false;
+            next.stage = next.execution.stage;
+            if (!ledger.SaveCampaign(peer.Account, old?.node, 0, next, 0)) return false;
+            run.Execution.Saved();
+            return true;
+        }
+
+        private void TickCampaignWorkshopSupport(Peer peer)
+        {
+            var old = peer.Account.campaign;
+            if (!CostaCampaignConsequences.WorkshopSupport(old) || peer.Pose.health >= 100 || peer.Pose.vehicle >= 0 ||
+                peer.Pose.wantedLevel != 0 || !CostaCampaign.TryPoint("oficina", out Vector3 workshop) ||
+                !Near(peer.Pose.pos, workshop, 3.4f)) return;
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (old.nextSupportUtc > now) return;
+            var next = CostaCampaign.CopyProgress(old);
+            next.nextSupportUtc = now + 95;
+            if (ledger.SaveCampaign(peer.Account, old.node, 0, next, 0)) peer.Pose.health = Math.Min(100, peer.Pose.health + 25);
+        }
+
+        private static bool CampaignVisible(Vector3 from, Vector3 to) => !Physics.Linecast(from, to,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+
+        private static Vector3? CampaignGuardSpawn(Vector3 candidate)
+        {
+            if (!NavMesh.SamplePosition(candidate, out NavMeshHit nav, 2f, NavMesh.AllAreas) ||
+                Mathf.Abs(nav.position.y - candidate.y) > .6f) return null;
+            candidate = nav.position;
+            if (!Physics.Raycast(candidate + Vector3.up * .5f, Vector3.down, out RaycastHit floor, 1.1f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || floor.normal.y < .7f ||
+                Physics.CheckCapsule(floor.point + Vector3.up * .4f, floor.point + Vector3.up * 1.5f, .37f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return null;
+            return floor.point;
+        }
+
+        private static void EscalateCampaignAuthority(Peer peer, int stars)
+        {
+            float now = Time.realtimeSinceStartup;
+            peer.Pose.wantedLevel = Mathf.Clamp(Math.Max(peer.Pose.wantedLevel, stars), 1, MaxWanted);
+            int level = peer.Pose.wantedLevel;
+            peer.Rastro.Registrar(peer.Pose.pos, level, now, PerfilProcurado.Para(level).Resposta);
+            peer.PursuitPeak = Math.Max(peer.PursuitPeak, level);
+        }
+
+        private bool CampaignAuthorityValidateChoice(Peer peer, string node, string expectedRun, int expectedRevision,
+            int expectedStage, out CostaCampaign.CompletionProof proof)
+        {
+            proof = null;
+            var run = GetCampaignAuthority(peer);
+            if (run == null || run.Execution.Data.node != node || !run.Execution.Matches(expectedRun, expectedRevision, expectedStage) ||
+                !run.Execution.Ready || run.Execution.Dirty ||
+                !Campaign.Checkpoint(peer.Account.campaign, peer.Pose.pos, peer.Pose.vehicle >= 0, peer.Bag,
+                    CampaignObservation(peer).Speed)) return false;
+            proof = run.Execution.Proof(peer.Account.campaign);
+            return proof != null;
+        }
+
+        // Integrar depois dos gates comuns de autenticação/estado do Receive existente.
+        private void ReceiveCampaignAuthority(Peer peer, Frame msg)
+        {
+            if (!CampaignActor(peer) || msg == null || msg.transaction <= 0 || msg.option < 1 || msg.option >= int.MaxValue ||
+                msg.index < 0 || msg.index > (int)CampaignIntent.Abandon || msg.name?.Length > 96 || msg.chatText?.Length != 32) return;
+            var run = GetCampaignAuthority(peer);
+            if (run == null || run.Execution.Data.node != msg.name ||
+                !run.Execution.Matches(msg.chatText, (int)msg.option, msg.amount)) { SetNotice(peer, 37); return; }
+            var intent = (CampaignIntent)msg.index;
+            bool accepted = false;
+            if (intent == CampaignIntent.Choice)
+            {
+                if (CampaignAuthorityValidateChoice(peer, msg.name, msg.chatText, (int)msg.option, msg.amount, out var proof))
+                    accepted = Campaign.TryAdvance(ledger, peer.Account, msg.id, msg.name, msg.transaction, peer.Pose.pos,
+                        peer.Pose.vehicle >= 0, peer.Bag, CampaignObservation(peer).Speed, proof: proof);
+                if (accepted) campaignAuthorityRuns.Remove(peer.ResumeKey);
+            }
+            else if (intent == CampaignIntent.Retry)
+            {
+                var previous = run.Execution;
+                var candidate = new CostaCampaignExecution(Campaign.Current(peer.Account.campaign), previous.Data);
+                accepted = candidate.Retry();
+                if (accepted)
+                {
+                    run.Execution = candidate;
+                    accepted = SaveCampaignAuthority(peer, run, Time.realtimeSinceStartup, force: true);
+                    if (!accepted) run.Execution = previous;
+                }
+            }
+            else if (intent == CampaignIntent.Abandon)
+            {
+                run.Execution.Fail(abandon: true);
+                accepted = SaveCampaignAuthority(peer, run, Time.realtimeSinceStartup, force: true);
+            }
+            else if (run.Execution.Data.outcome == CostaCampaignExecution.Outcome.Active)
+            {
+                var node = Campaign.Current(peer.Account.campaign);
+                if (node == null || run.Execution.Data.stage < 0 || run.Execution.Data.stage >= (node.stages?.Length ?? 0))
+                { SetNotice(peer, 37); return; }
+                var stage = node.stages[run.Execution.Data.stage];
+                if (stage.type is CostaCampaign.StageType.LootCollect or CostaCampaign.StageType.WorldContact)
+                {
+                    int revision = run.Execution.Data.revision;
+                    run.Execution.Step(CampaignObservation(peer), peer.Account.campaign, 0f, true,
+                        CampaignGuardSpawn, CampaignVisible, stars => EscalateCampaignAuthority(peer, stars));
+                    accepted = revision != run.Execution.Data.revision;
+                    if (accepted) SaveCampaignAuthority(peer, run, Time.realtimeSinceStartup, force: true);
+                }
+            }
+            SetNotice(peer, accepted ? 39 : 37);
+        }
+
+        // O chamador já consumiu munição/cooldown e calculou a oclusão e o peer mais próximo.
+        // Não expor via pedido de "matei guarda" nem aceitar guardId/dano do cliente.
+        private bool TryDamageCampaignAlongRay(Peer shooter, Vector3 origin, Vector3 direction, float closest, int damage, out bool killed)
+        {
+            killed = false;
+            var run = GetCampaignAuthority(shooter);
+            if (run == null || damage <= 0 || run.Execution.Data.outcome != CostaCampaignExecution.Outcome.Active) return false;
+            int target = -1;
+            foreach (var guard in run.Execution.Data.guards)
+            {
+                if (guard.health <= 0) continue;
+                float distance = CapsuleEntry(origin - (guard.position + Vector3.up * .91f), direction, .56f, .32f);
+                if (distance < closest) { closest = distance; target = guard.id; }
+            }
+            if (target < 0 || !run.Execution.Hit(target, damage, out killed)) return false;
+            shooter.Snapshot.hitMarkerSequence++;
+            shooter.Snapshot.hitMarkerKill = killed;
+            RaiseHeat(shooter, Time.realtimeSinceStartup, true);
+            return true;
+        }
+
+        private CostaCampaignExecution.State CampaignAuthoritySnapshot(Peer peer)
+        {
+            if (peer?.ResumeKey == null || !campaignAuthorityRuns.TryGetValue(peer.ResumeKey, out var run) ||
+                Campaign?.Current(peer.Account?.campaign)?.id != run.Execution.Data.node) return null;
+            var state = run.Execution.Data.Copy();
+            state.savePending = run.Execution.Dirty;
+            return state;
+        }
+
+        private void FailCampaignAuthority(Peer peer)
+        {
+            if (peer?.ResumeKey == null || !campaignAuthorityRuns.TryGetValue(peer.ResumeKey, out var run)) return;
+            run.Execution.Fail();
+            SaveCampaignAuthority(peer, run, Time.realtimeSinceStartup, force: true);
+        }
+
+        internal void ClearCampaignAuthority()
+        {
+            campaignAuthorityRuns.Clear(); campaignAuthorityExpired.Clear(); CampaignAuthorityView = null;
+        }
+    }
+}

@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace CostaLivre
 {
-    internal sealed class CostaLedger
+    internal sealed partial class CostaLedger
     {
         internal const int Limit = 1000000000;
         internal enum Operation { Deposit, Withdraw, ToBusiness, ToPersonal, Transfer, Reward, Purchase, Workshop, Payroll, PropertyFee, Dealer, TerritoryIncome }
@@ -51,15 +51,20 @@ namespace CostaLivre
             public int territoryVault;
             public int fashionOwned;
             public long fashionEquipped;
+            public int[] networkBag;
+            public CostaHeistConsequences.Estado heists;
         }
 
         [Serializable] private sealed class Book
         {
             public int version = 1;
             public Account[] accounts = Array.Empty<Account>();
+            public CostaHeistRun[] heists = Array.Empty<CostaHeistRun>();
+            public CostaHeistReceipt[] heistReceipts = Array.Empty<CostaHeistReceipt>();
         }
 
         private readonly CostaArquivoTransacional arquivo;
+        private readonly Func<byte[], bool> gravarParaTeste;
         private readonly object gate = new();
         private Book book;
         private bool available;
@@ -89,8 +94,9 @@ namespace CostaLivre
             get { lock (gate) return FindByKey("solo"); }
         }
 
-        internal CostaLedger(string path)
+        internal CostaLedger(string path, Func<byte[], bool> gravarParaTeste = null)
         {
+            this.gravarParaTeste = gravarParaTeste;
             arquivo = new CostaArquivoTransacional(path);
             book = arquivo.Ler(bytes => LerLivro(System.Text.Encoding.UTF8.GetString(bytes)));
             // Legado serve para migração, não para ocultar a perda das gerações atuais.
@@ -143,6 +149,9 @@ namespace CostaLivre
                     if (a.ultimoFrete is < 0 or > 2)
                         a.ultimoFrete = 0;
                 }
+                result.heists ??= Array.Empty<CostaHeistRun>();
+                result.heistReceipts ??= Array.Empty<CostaHeistReceipt>();
+                if (!ValidarJournalDeAssaltos(result)) return null;
                 return result;
             }
             catch (ArgumentException)
@@ -897,7 +906,7 @@ namespace CostaLivre
                 stagedBytes = bytes;
                 return true;
             }
-            bool gravado = arquivo.Gravar(bytes);
+            bool gravado = gravarParaTeste != null ? gravarParaTeste(bytes) : arquivo.Gravar(bytes);
             if (mostrarProgresso)
                 PublicarResultadoDoProgresso(gravado);
             if (gravado)

@@ -126,28 +126,56 @@ namespace CostaLivre
             return false;
         }
 
-        internal bool Observar(long agora, bool todosPresentes, bool falha, bool semAutoridade = false)
+        private enum MudancaObservada { Nada, SemAutoridade, Falha, Expirou, Retomou, Pausou, TempoEsgotado, JanelaEsgotada }
+
+        private MudancaObservada ClassificarObservacao(long agora, bool todosPresentes, bool falha, bool semAutoridade)
         {
-            if (Encerrado || fase == Fase.PagamentoPendente || revisao == int.MaxValue) return false;
-            if (semAutoridade) { Encerrar(Fase.Interrompido, "Sem checkpoint de autoridade; não haverá pagamento por estado do cliente"); return true; }
-            if (falha) { Encerrar(Fase.Falhou, "Morte, prisão, alarme furtivo ou veículo de fuga perdido"); return true; }
+            if (Encerrado || fase == Fase.PagamentoPendente || revisao == int.MaxValue) return MudancaObservada.Nada;
+            if (semAutoridade) return MudancaObservada.SemAutoridade;
+            if (falha) return MudancaObservada.Falha;
             if (pausa)
+                return agora >= pausaAte ? MudancaObservada.Expirou :
+                    todosPresentes ? MudancaObservada.Retomou : MudancaObservada.Nada;
+            if (!todosPresentes) return MudancaObservada.Pausou;
+            if (fase != Fase.Planejamento && agora >= prazo) return MudancaObservada.TempoEsgotado;
+            if (fase == Fase.Execucao && objetivos != 0 && agora > coordenacaoAte) return MudancaObservada.JanelaEsgotada;
+            return MudancaObservada.Nada;
+        }
+
+        internal CostaHeistRun PrepararObservacao(long agora, bool todosPresentes, bool falha)
+        {
+            var mudanca = ClassificarObservacao(agora, todosPresentes, falha, false);
+            if (mudanca == MudancaObservada.Nada) return null;
+            var proximo = Copiar();
+            proximo.AplicarObservacao(agora, mudanca);
+            return proximo;
+        }
+
+        internal bool Observar(long agora, bool todosPresentes, bool falha, bool semAutoridade = false)
+            => AplicarObservacao(agora, ClassificarObservacao(agora, todosPresentes, falha, semAutoridade));
+
+        private bool AplicarObservacao(long agora, MudancaObservada mudanca)
+        {
+            switch (mudanca)
             {
-                if (agora >= pausaAte) { Encerrar(Fase.Interrompido, "Reconexão expirou; operação interrompida"); return true; }
-                if (!todosPresentes) return false;
-                if (prazo > 0) prazo += Math.Max(0, agora - pausadoEm);
-                pausa = false; pausaAte = pausadoEm = 0; revisao++; return true;
+                case MudancaObservada.SemAutoridade:
+                    Encerrar(Fase.Interrompido, "Sem checkpoint de autoridade; não haverá pagamento por estado do cliente"); return true;
+                case MudancaObservada.Falha:
+                    Encerrar(Fase.Falhou, "Morte, prisão, alarme furtivo ou veículo de fuga perdido"); return true;
+                case MudancaObservada.Expirou:
+                    Encerrar(Fase.Interrompido, "Reconexão expirou; operação interrompida"); return true;
+                case MudancaObservada.Retomou:
+                    if (prazo > 0) prazo += Math.Max(0, agora - pausadoEm);
+                    pausa = false; pausaAte = pausadoEm = 0; revisao++; return true;
+                case MudancaObservada.Pausou:
+                    pausa = true; pausadoEm = agora; pausaAte = agora + Reconexao; revisao++; return true;
+                case MudancaObservada.TempoEsgotado:
+                    Encerrar(Fase.Falhou, "Tempo de operação esgotado"); return true;
+                case MudancaObservada.JanelaEsgotada:
+                    objetivos = 0; coordenacaoAte = 0; Array.Fill(atores, -1); revisao++; return true;
+                default:
+                    return false;
             }
-            if (!todosPresentes)
-            {
-                pausa = true; pausadoEm = agora; pausaAte = agora + Reconexao; revisao++; return true;
-            }
-            if (fase != Fase.Planejamento && agora >= prazo) { Encerrar(Fase.Falhou, "Tempo de operação esgotado"); return true; }
-            if (fase == Fase.Execucao && objetivos != 0 && agora > coordenacaoAte)
-            {
-                objetivos = 0; coordenacaoAte = 0; Array.Fill(atores, -1); revisao++; return true;
-            }
-            return false;
         }
 
         internal void Encerrar(Fase resultado, string razao)

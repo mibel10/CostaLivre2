@@ -11,6 +11,7 @@ namespace CostaLivre
         private string autoridadeDosGolpes;
         private bool assaltosRecuperados;
         private float proximoCreditoDoGolpe;
+        private readonly List<KeyValuePair<int, CostaHeistRun>> golpesParaObservar = new();
         private readonly Dictionary<string, CostaHeistRun> ultimoGolpePorMembro = new();
         private readonly Dictionary<string, string> falhasDeGolpe = new();
         internal bool MigracaoDeGolpeInterrompida { get; private set; }
@@ -185,10 +186,12 @@ namespace CostaLivre
             RecuperarAssaltosDaAutoridade();
             golpesEncerrados.Clear();
             // Snapshot da coleção: SalvarAssalto só publica depois de gravar.
-            foreach (var entrada in new List<KeyValuePair<int, CostaHeistRun>>(golpes))
+            golpesParaObservar.Clear();
+            golpesParaObservar.AddRange(golpes);
+            long agora = AgoraDoGolpe;
+            foreach (var entrada in golpesParaObservar)
             {
                 var atual = entrada.Value;
-                var proximo = atual.Copiar();
                 bool presentes = true, falha = falhasDeGolpe.ContainsKey(atual.id);
                 foreach (var membro in atual.membros)
                 {
@@ -201,7 +204,8 @@ namespace CostaLivre
                 }
                 if (atual.veiculo >= 0 && atual.transporte == 1 &&
                     (hostCars == null || atual.veiculo >= hostCars.Length || hostCars[atual.veiculo] == null || hostCars[atual.veiculo].wrecked)) falha = true;
-                if (proximo.Observar(AgoraDoGolpe, presentes, falha))
+                var proximo = atual.PrepararObservacao(agora, presentes, falha);
+                if (proximo != null)
                 {
                     if (!ledger.SalvarAssalto(proximo, atual.revisao)) continue;
                     golpes[entrada.Key] = atual = proximo;
@@ -213,6 +217,7 @@ namespace CostaLivre
                 NotificarGolpe(final, final.fase == Fase.Concluido ? GolpePago : GolpeEncerrado);
                 golpesEncerrados.Add(entrada.Key);
             }
+            golpesParaObservar.Clear();
             foreach (int squad in golpesEncerrados) golpes.Remove(squad);
             if (now >= proximoCreditoDoGolpe)
             {

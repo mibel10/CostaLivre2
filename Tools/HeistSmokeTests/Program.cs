@@ -44,6 +44,11 @@ Act(solo, "a", Acao.Objetivo, 0); Act(solo, "a", Acao.Objetivo, 1);
 Act(solo, "a", Acao.Objetivo, 0); Act(solo, "a", Acao.Objetivo, 1); Act(solo, "a", Acao.Extrair);
 Check(solo.fase == Fase.PagamentoPendente, "same domain solo sequential");
 var paused = Team(); Launch(paused);
+Check(paused.PrepararObservacao(1900, true, false) == null, "steady tick has no candidate to allocate");
+int beforePause = paused.revisao;
+var candidate = paused.PrepararObservacao(2000, false, false);
+Check(candidate != null && candidate.pausa && candidate.revisao == beforePause + 1 &&
+    !paused.pausa && paused.revisao == beforePause, "pause candidate does not mutate ledger state before commit");
 Check(paused.Observar(2000, false, false) && paused.pausa, "disconnect pauses");
 Check(paused.Observar(3000, true, false) && !paused.pausa && paused.prazo == 362000, "reconnect extends only the pause");
 Check(paused.Observar(4000, false, false), "second pause");

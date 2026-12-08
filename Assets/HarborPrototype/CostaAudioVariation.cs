@@ -27,6 +27,7 @@ namespace CostaLivre
     {
         private readonly GameObject root;
         private readonly AudioClip clip;
+        private readonly bool ownsClip;
         private readonly AudioSource[] voices = new AudioSource[3];
         private readonly CostaAudioVariation variation = new(57313);
 
@@ -34,7 +35,9 @@ namespace CostaLivre
         {
             root = new GameObject("Menu feedback");
             root.transform.SetParent(parent, false);
-            clip = MakeClick();
+            clip = Resources.Load<AudioClip>("Harbor/Foley2026/MenuClick");
+            ownsClip = clip == null;
+            clip ??= MakeClick();
             for (int i = 0; i < voices.Length; i++)
             {
                 AudioSource audio = root.AddComponent<AudioSource>();
@@ -67,7 +70,7 @@ namespace CostaLivre
             foreach (AudioSource voice in voices)
                 if (voice != null)
                     voice.Stop();
-            Object.Destroy(clip);
+            if (ownsClip) Object.Destroy(clip);
             Object.Destroy(root);
         }
 

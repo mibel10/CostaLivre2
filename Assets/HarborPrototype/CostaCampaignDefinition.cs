@@ -509,6 +509,8 @@ namespace CostaLivre
                     })),
                 MissaoOperacao(true),
                 MissaoOperacao(false),
+                MissaoParceria(true, false), MissaoParceria(false, false),
+                MissaoParceria(true, true), MissaoParceria(false, true),
                 MissaoAbertura(true),
                 MissaoAbertura(false),
                 Solo(Ending("porto_final_coop", 4, "The Open Pier", "O Píer Aberto", "Lia · Cooperativa",
@@ -540,7 +542,44 @@ namespace CostaLivre
                     Decision(acesso, "Confirm the gate is clear", "Confirme o portão liberado")
                 },
                 new[] { Choice("porto_operacao_" + id, "Proceed to the pier", "Prossiga ao píer",
-                    cooperativa ? "porto_abertura_coop" : "porto_abertura_oficina", 900) }));
+                    cooperativa ? "porto_parceria_coop" : "porto_parceria_oficina", 900) }));
+        }
+
+        internal static bool FrenteDaCooperativa(string id) =>
+            id is "porto_fase_coop" or "porto_parceria_coop" or "porto_entrega_coop";
+
+        private static CostaCampaign.Node MissaoParceria(bool cooperativa, bool entrega)
+        {
+            string rota = cooperativa ? "coop" : "oficina";
+            string id = (entrega ? "porto_entrega_" : "porto_parceria_") + rota;
+            string retorno = entrega ? "porto_grade" : "porto_radio";
+            string alvo = cooperativa ? (entrega ? "porto_estiva" : "porto_patio") :
+                (entrega ? "porto_patio" : "porto_gerador");
+            string nome = cooperativa ? "Lia" : "Rui";
+            CostaCampaign.Stage tarefa = cooperativa
+                ? entrega
+                    ? Contato(alvo, "Joana", "Lia · Confirm the handover with Joana", "Lia · Confirme a passagem com Joana",
+                        "Joana: With the crew clear, Rafa can cross the main gate.", "Joana: Com a equipe fora do pátio, o Rafa pode cruzar o portão.")
+                    : Contato(alvo, "Beto", "Lia · Meet the dockworkers", "Lia · Encontre os estivadores",
+                        "Beto: Here is the shift list. Joana will clear the loading lane.", "Beto: Aqui está a lista do turno. A Joana libera a faixa de carga.")
+                : entrega
+                    ? Contato(alvo, "Téo", "Rui · Check the gate circuit with Téo", "Rui · Confira o circuito do portão com Téo",
+                        "Téo: The gate can stay open. Have Rafa retrieve the permit.", "Téo: O portão já pode ficar aberto. Pede pro Rafa buscar a autorização.")
+                    : Loot(alvo, "Rui · Collect the workshop test kit", "Rui · Pegue o estojo de teste da oficina");
+            return Solo(Mission(id, retorno, 5, entrega ? "The Last Shift" : "Across the Pier",
+                entrega ? "Último Turno" : "Do Outro Lado do Píer", "Rafa e " + nome,
+                entrega ? "Confirm the handover from both sides before Rafa secures the permit." :
+                    "Rafa holds the approach while your partner works with their own crew.",
+                entrega ? "Confirme a passagem dos dois lados antes de Rafa buscar a autorização." :
+                    "Rafa segura o acesso enquanto seu parceiro resolve a situação com a própria equipe.",
+                new[] {
+                    Frente(retorno, alvo, 1, "Switch from Rafa to " + nome, "Troque de Rafa para " + nome),
+                    tarefa,
+                    Frente(alvo, retorno, 2, "Report back and switch to Rafa", "Passe o recado e retome Rafa"),
+                    Decision(retorno, "Rafa · Check the handover board", "Rafa · Confira o quadro de passagem")
+                },
+                new[] { Choice(id + "_fechar", "Continue with both crews", "Prosseguir com as duas equipes",
+                    (entrega ? "porto_abertura_" : "porto_entrega_") + rota, entrega ? 320 : 280) }));
         }
 
         private static CostaCampaign.Node MissaoAbertura(bool cooperativa)

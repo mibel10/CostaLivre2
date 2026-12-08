@@ -252,10 +252,36 @@ namespace CostaLivre
             float far = cue == Cue.Blast ? 85 : cue == Cue.Incoming ? 18 : 32;
             float pitch = cue is Cue.Concrete or Cue.MetalHit or Cue.Wood or Cue.Glass or Cue.Earth or Cue.Land or Cue.Blast
                 ? variation.Next(ref volume) : 1f;
-            AudioClip clip = cue == Cue.Land
-                ? footsteps.Pick(acousticScene.FloorAt(point, surfaces), ref varianteDePouso)
-                : Get(cue);
-            spatialAudio.Play(clip, point, volume, cue == Cue.Blast ? 8 : 2, far, 100, pitch, CanalDoCue(cue));
+            if (cue == Cue.Land)
+            {
+                var piso = acousticScene.FloorAt(point, surfaces);
+                spatialAudio.Play(footsteps.Pick(piso, ref varianteDePouso), point, volume, 2f, far, 100, pitch, CanalDoCue(cue));
+                if (piso != CostaAcousticScene.Floor.Water && volume >= .23f)
+                    spatialAudio.Play(Get(Cue.Land), point, volume * .43f, 2f, 18f, 142, pitch * .94f, CanalDoCue(cue));
+                return;
+            }
+            spatialAudio.Play(Get(cue), point, volume, cue == Cue.Blast ? 8 : 2, far, 100, pitch, CanalDoCue(cue));
+        }
+
+        private AudioClip portaDeMadeira;
+        private bool preparouPortaDeMadeira;
+        internal void PortaDeInterior(Vector3 ponto, bool abrindo, bool madeira)
+        {
+            if (madeira && abrindo)
+            {
+                if (!preparouPortaDeMadeira)
+                {
+                    portaDeMadeira = Resources.Load<AudioClip>("Harbor/Foley2026/DoorWood");
+                    preparouPortaDeMadeira = true;
+                }
+                if (portaDeMadeira != null && portaDeMadeira.loadState == AudioDataLoadState.Loaded)
+                {
+                    float ganho = .28f, pitch = variation.Next(ref ganho);
+                    spatialAudio.Play(portaDeMadeira, ponto, ganho, 2f, 18f, 107, pitch, CostaAudioMix.Canal.Ambiente);
+                    return;
+                }
+            }
+            PlayAt(abrindo ? Cue.DoorOpen : Cue.DoorShut, ponto, .21f);
         }
 
         internal void PlayShot(AudioClip clip, Vector3 point, float volume, bool melee = false) =>
@@ -575,9 +601,10 @@ namespace CostaLivre
             if (!consultouAmostra[index])
             {
                 consultouAmostra[index] = true;
-                if (cue is Cue.PanelOpen or Cue.PanelClose or Cue.Purchase or Cue.Sale or Cue.DoorOpen or Cue.DoorShut
+                amostras[index] = Resources.Load<AudioClip>("Harbor/Foley2026/" + cue);
+                if (amostras[index] == null && (cue is Cue.PanelOpen or Cue.PanelClose or Cue.Purchase or Cue.Sale or Cue.DoorOpen or Cue.DoorShut
                     or Cue.Lock or Cue.Concrete or Cue.MetalHit or Cue.Wood or Cue.Glass or Cue.Earth or Cue.Thunder
-                    or Cue.Blast or Cue.ReloadOut or Cue.ReloadIn or Cue.ReloadDone)
+                    or Cue.Blast or Cue.ReloadOut or Cue.ReloadIn or Cue.ReloadDone))
                     amostras[index] = Resources.Load<AudioClip>("Harbor/Sfx2026/" + cue);
             }
             return amostras[index] != null ? amostras[index] : bank[index] ??= Create(cue);

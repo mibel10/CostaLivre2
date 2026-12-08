@@ -330,7 +330,10 @@ namespace CostaLivre
             return stage.type switch
             {
                 CostaCampaign.StageType.WorldContact => L($"{use} Talk to {ContatoDaEtapa(stage)}", $"{use} Falar com {ContatoDaEtapa(stage)}"),
-                CostaCampaign.StageType.PortSwitch => L($"{use} Switch character", $"{use} Trocar de personagem"),
+                CostaCampaign.StageType.PortSwitch => stage.targetCount == 2
+                    ? L($"{use} Control Rafa", $"{use} Controlar Rafa")
+                    : CostaCampaignDefinition.FrenteDaCooperativa(node.id) ? L($"{use} Control Lia", $"{use} Controlar Lia")
+                        : L($"{use} Control Rui", $"{use} Controlar Rui"),
                 CostaCampaign.StageType.LootCollect => L($"{use} Collect", $"{use} Recolher"),
                 CostaCampaign.StageType.KeyChoice => L($"{use} Decide", $"{use} Decidir"),
                 CostaCampaign.StageType.VehicleDelivery => L($"Park marked vehicle #{stage.vehicleId} here (stopped)", $"Estacione o veículo marcado #{stage.vehicleId} aqui (parado)"),

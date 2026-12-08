@@ -2940,6 +2940,8 @@ namespace CostaLivre
                 playerBody.Sit();
                 arsenal.SetVisible(false);
             }
+            interiors.ObservarPassagem(player.transform.position, running && overlay == FieldOverlay.None &&
+                !deathScreen.BlocksGameplay && !photoActive && cinematics?.Active != true && !EstouNaLancha, delta);
             interiors.Stream(player.transform.position,hour,running || pauseMenu || titleCheckpointVisible,
                 menu.GraphicsPreset <= 1 || menu.AdaptiveWorldTier >= 2,
                 running && overlay == FieldOverlay.None ? AudioDePrimeiroPlano ? .22f : 1f : 0f);
@@ -4956,6 +4958,7 @@ namespace CostaLivre
                 DrawOnlineChat();
                 DrawFootballInvitation();
                 transitions.DrawDiscovery();
+                city?.Interiors?.DesenharPassagem();
                 transitions.Draw();
                 deathScreen.Draw();
             }

@@ -35,6 +35,30 @@ static class Program
         Check(Execution.RequiredVehicle(production.Current(new Campaign.Progress { node = "m9_porto_fantasma" })) == 4, "C05: frota estável porto");
         Check(Execution.RequiredVehicle(production.Current(new Campaign.Progress { node = "m14_ultima_travessia" })) == 9, "C05: frota estável travessia");
 
+        foreach (string rota in new[] { "coop", "oficina" })
+        {
+            string first = "porto_parceria_" + rota, second = "porto_entrega_" + rota;
+            var previous = production.Current(new Campaign.Progress { node = "porto_fase_" + rota });
+            var part = production.Current(new Campaign.Progress { node = first });
+            var delivery = production.Current(new Campaign.Progress { node = second });
+            Check(previous.choices.Any(x => x.next == first) &&
+                part.choices.Any(x => x.next == second) &&
+                delivery.choices.Any(x => x.next == "porto_abertura_" + rota), "Capítulos integrados à rota " + rota);
+            foreach (var chapter in new[] { part, delivery })
+            {
+                Check(chapter.soloOnly && chapter.stages.Length == 4 &&
+                    chapter.stages[0].type == Campaign.StageType.PortSwitch && chapter.stages[0].targetCount == 1 &&
+                    chapter.stages[2].type == Campaign.StageType.PortSwitch && chapter.stages[2].targetCount == 2,
+                    "As duas trocas permanecem no limite do checkpoint");
+                Check(Campaign.TryPoint(chapter.stages[0].transfer, out _) &&
+                    Campaign.TryPoint(chapter.stages[2].transfer, out _) &&
+                    CostaCampaignDefinition.FrenteDaCooperativa(chapter.id) == (rota == "coop"),
+                    "Destinos e identidade do parceiro estão cadastrados");
+            }
+            Check(part.stages[1].type == (rota == "coop" ? Campaign.StageType.WorldContact : Campaign.StageType.LootCollect),
+                "Lia e Rui têm objetivos diferentes");
+        }
+
         var stages = new[] { Stage(Campaign.StageType.ReachLocation), Stage(Campaign.StageType.CombatEliminate, count: 2),
             Stage(Campaign.StageType.LootCollect), Stage(Campaign.StageType.EscapePolice), Stage(Campaign.StageType.KeyChoice) };
         var choice = new Campaign.Choice { id = "test_choice", next = "end", pay = 125, journalist = 1 };

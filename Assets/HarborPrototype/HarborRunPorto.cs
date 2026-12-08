@@ -12,9 +12,12 @@ namespace CostaLivre
         private GameObject cancelaPorto;
         private int rotaServicoPorto;
         private float proximoServicoPorto;
+        private bool segundaFrenteDaCooperativa;
         private bool ModoDoAliadoPorto => segundaFrentePorto && session?.Online != true;
-        private float RitmoDoAliadoPorto => ModoDoAliadoPorto ? .92f : 1f;
-        private float ApoioDoAliadoPorto(bool braking) => ModoDoAliadoPorto ? (braking ? 1.14f : 1.09f) : 1f;
+        private string NomeDoAliadoPorto => segundaFrenteDaCooperativa ? "Lia" : "Rui";
+        private float RitmoDoAliadoPorto => !ModoDoAliadoPorto ? 1f : segundaFrenteDaCooperativa ? 1.055f : .91f;
+        private float ApoioDoAliadoPorto(bool braking) => !ModoDoAliadoPorto ? 1f : segundaFrenteDaCooperativa
+            ? (braking ? 1.12f : 1.16f) : (braking ? 1.24f : .92f);
         private static readonly Vector3 PostoPorto = new(21f, 0f, 12f);
 
         private void PrepararCampanhaPorto()
@@ -80,10 +83,10 @@ namespace CostaLivre
             yawRafaPorto = rafaYaw;
             MoverFrentePorto(target, assumirAliado ? 90f : rafaYaw);
             AplicarAtorPorto(assumirAliado, node);
-            ShowWorldNotice(assumirAliado
-                ? L("Ally in control · Shorter stride, quicker stops · Free the loading bay",
-                    "Aliado em controle · Passadas curtas, freadas firmes · Libere o pátio de carga")
-                : L("Rafa in control · Gate opened", "Rafa em controle · Portão aberto"));
+            string nome = assumirAliado ? NomeDoAliadoPorto : "Rafa";
+            transitions.Begin(nome, 1.65f, 0f, assumirAliado
+                ? segundaFrenteDaCooperativa ? L("Dockworkers' side", "Frente dos estivadores")
+                    : L("Workshop side", "Frente da oficina") : L("Main gate", "Portão principal"));
             return true;
         }
 
@@ -105,6 +108,7 @@ namespace CostaLivre
         private void AplicarAtorPorto(bool alternate, string node)
         {
             segundaFrentePorto = alternate;
+            segundaFrenteDaCooperativa = alternate && CostaCampaignDefinition.FrenteDaCooperativa(node);
             if (rafaAguardando != null)
             {
                 rafaAguardando.Release();
@@ -121,7 +125,7 @@ namespace CostaLivre
                 rafaAguardando.Animate(HarborCharacter.Motion.Idle, snap: true);
             }
             if (alternate)
-                localLook.Apply(node == "porto_fase_coop" ? 38 : 71, false);
+                localLook.Apply(segundaFrenteDaCooperativa ? 38 : 71, false);
             else
                 localLook.Apply(onlinePanel.Outfit, false, jobs.Account.fashionEquipped);
         }

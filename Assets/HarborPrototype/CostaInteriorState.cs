@@ -350,7 +350,7 @@ namespace CostaLivre
                 if (!Mathf.Approximately(door,b.DoorVisual))
                 {
                     if ((b.DoorVisual == 0 || b.DoorVisual == 1) && (listener-p.Entrance).sqrMagnitude < 90)
-                        effects?.PlayAt(state.open ? CostaEffects.Cue.DoorOpen : CostaEffects.Cue.DoorShut,p.Entrance,.21f);
+                        effects?.PortaDeInterior(p.Entrance, state.open, p.Door == CostaInteriorPlan.EntranceDoor.Swing);
                     b.DoorVisual = door;
                     float eased = Mathf.SmoothStep(0,1,door);
                     if (p.Door is CostaInteriorPlan.EntranceDoor.Swing or CostaInteriorPlan.EntranceDoor.Revolve)

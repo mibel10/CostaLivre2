@@ -185,16 +185,17 @@ namespace CostaLivre
                         && viewer.y < 5;
                     // Give a real passenger's destination priority over speculative
                     // adjacent floors without increasing the number of loads per frame.
+                    bool portaDeAgora = i == passagemPredio && level == passagemAndar;
                     bool arriving = level == destination;
                     // Prioriza o térreo da porta que o jogador está de fato se aproximando.
                     // O cenário continua renderizado: nenhum overlay ou bloqueio extra na travessia.
                     float doorDistance = (viewer - p.Entrance).sqrMagnitude;
                     bool atDoor = !inside && level == 0 && doorDistance < 13f*13f &&
                         (state?.open == true || p.Contains(viewer, 3.5f));
-                    if (!want && !arriving)
+                    if (!want && !arriving && !portaDeAgora)
                         continue;
                     room.LastNeeded = now;
-                    float weight = arriving ? -240f : inside && above == 0 ? -190f :
+                    float weight = portaDeAgora ? -300f : arriving ? -240f : inside && above == 0 ? -190f :
                         atDoor ? -160f + doorDistance * .20f : horizontal + above * 90f;
                     if (stream != null || room.Ready || weight >= best)
                         continue;

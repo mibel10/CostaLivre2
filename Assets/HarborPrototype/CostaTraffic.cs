@@ -532,7 +532,7 @@ namespace CostaLivre
                 if (localPopulation && !activeLocal[i]) continue;
                 Car car = localPopulation ? localState[i] : state[i];
                 if (car == null || Mathf.Abs(car.position.y - from.y) > 2) continue;
-                Vector3 forward = Quaternion.Euler(0, car.yaw) * Vector3.forward;
+                Vector3 forward = Quaternion.Euler(0f, car.yaw, 0f) * Vector3.forward;
                 Vector3 end = car.position + forward * (car.speed < .15f ? 2.4f : Mathf.Max(4f, car.speed * 1.4f));
                 float width = 1.12f + radius;
                 if (CostaCitizenRules.SegmentDistanceSquared(to.x, to.z,

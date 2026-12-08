@@ -152,6 +152,53 @@ namespace CostaLivre
             ResetState();
         }
 
+        // Estado lógico do cidadão, não do corpo que o representa no pool.
+        // Os prazos usam o mesmo relógio da população e continuam a vencer sem corpo.
+        internal readonly struct Memory
+        {
+            internal readonly bool Valid, CashLooted;
+            internal readonly SurrenderState Surrender;
+            internal readonly Vector3 ThreatOrigin;
+            internal readonly float Intimidation, CallProgress, LastThreat, FleeUntil, CallCooldown, NextCashDrop;
+            internal readonly int CashDrop;
+
+            internal Memory(CostaNpcReactions npc)
+            {
+                Valid = true;
+                CashLooted = npc.cashLooted;
+                CashDrop = npc.cashDrop;
+                Surrender = npc.Surrender;
+                ThreatOrigin = npc.ThreatOrigin;
+                Intimidation = npc.Intimidation;
+                CallProgress = npc.PoliceCallProgress;
+                LastThreat = npc.lastThreatenTime;
+                FleeUntil = npc.fleeUntil;
+                CallCooldown = npc.callTriggeredCooldown;
+                NextCashDrop = npc.nextCashDropAt;
+            }
+        }
+
+        internal Memory CaptureMemory() => new(this);
+
+        internal void RestoreMemory(Memory memory, double now)
+        {
+            // Ajusta o relógio inclusive na primeira materialização deste cidadão;
+            // eventos podem chegar antes do primeiro TickAuthority do corpo.
+            simulationNow = now;
+            if (!memory.Valid) return;
+
+            cashLooted = memory.CashLooted;
+            cashDrop = memory.CashDrop;
+            nextCashDropAt = memory.NextCashDrop;
+            Surrender = memory.Surrender;
+            ThreatOrigin = memory.ThreatOrigin;
+            Intimidation = memory.Intimidation;
+            PoliceCallProgress = memory.CallProgress;
+            lastThreatenTime = memory.LastThreat;
+            fleeUntil = memory.FleeUntil;
+            callTriggeredCooldown = memory.CallCooldown;
+        }
+
         internal void BindLife(CostaCitizenLife state) => life = state ?? throw new ArgumentNullException(nameof(state));
 
         public void ResetState(float? newHealth = null)

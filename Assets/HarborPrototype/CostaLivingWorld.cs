@@ -680,7 +680,7 @@ namespace CostaLivre
                 slot.Reactions.ResetForSpawn(55);
                 // ResetState limpa pose/cooldowns da vaga; a vida lógica do cidadão é a única fonte de HP.
                 slot.Reactions.BindLife(c.Life);
-                slot.Reactions.RestoreMemory(c.Reactions);
+                slot.Reactions.RestoreMemory(c.Reactions, simulationNow);
                 slot.Reactions.Courage = .2f + (CostaCitizenRules.Hash(c.Profile.Id) % 56) * .01f;
                 slot.Reactions.OnCashDropped = mode == CostaCitizenSimulationMode.Solo ? cashCallback : null;
                 slot.Reactions.OnPoliceCalled = policeCallback;

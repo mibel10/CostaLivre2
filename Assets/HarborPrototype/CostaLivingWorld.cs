@@ -488,24 +488,34 @@ namespace CostaLivre
             return false;
         }
 
-        public CitizenSnapshot[] CaptureState()
+        private int MaterializedCount()
         {
-            if (mode is CostaCitizenSimulationMode.Replica or CostaCitizenSimulationMode.Disabled) return Array.Empty<CitizenSnapshot>();
+            if (mode is CostaCitizenSimulationMode.Replica or CostaCitizenSimulationMode.Disabled) return 0;
             int count = 0;
             foreach (BodySlot slot in bodies) if (slot?.Citizen != null) count++;
+            return count;
+        }
+
+        private static CitizenSnapshot CaptureBody(BodySlot slot, Citizen citizen)
+        {
+            Transform body = slot.Body.Root;
+            Vector3 angles = body.eulerAngles;
+            return new CitizenSnapshot { id = citizen.Profile.Id, generation = citizen.Generation,
+                position = body.position, yaw = angles.y, pitch = angles.x, roll = angles.z,
+                health = citizen.Life.Health, speed = citizen.Speed,
+                vital = (int)(slot.Reactions.IsLaunched ? CostaCitizenVital.Launched : !citizen.Life.Alive ? CostaCitizenVital.Dead :
+                    citizen.Life.Health < citizen.Life.Maximum ? CostaCitizenVital.Injured : CostaCitizenVital.Alive),
+                activity = (int)citizen.Activity, reaction = (int)slot.Reactions.Surrender };
+        }
+
+        public CitizenSnapshot[] CaptureState()
+        {
+            int count = MaterializedCount();
+            if (count == 0) return Array.Empty<CitizenSnapshot>();
             var result = new CitizenSnapshot[count];
             int index = 0;
             foreach (BodySlot slot in bodies)
-            {
-                if (slot?.Citizen is not Citizen c) continue;
-                Vector3 angles = slot.Body.Root.eulerAngles;
-                result[index++] = new CitizenSnapshot { id = c.Profile.Id, generation = c.Generation,
-                    position = slot.Body.Root.position, yaw = angles.y, pitch = angles.x, roll = angles.z,
-                    health = c.Life.Health, speed = c.Speed,
-                    vital = (int)(slot.Reactions.IsLaunched ? CostaCitizenVital.Launched : !c.Life.Alive ? CostaCitizenVital.Dead :
-                        c.Life.Health < c.Life.Maximum ? CostaCitizenVital.Injured : CostaCitizenVital.Alive),
-                    activity = (int)c.Activity, reaction = (int)slot.Reactions.Surrender };
-            }
+                if (slot?.Citizen is Citizen citizen) result[index++] = CaptureBody(slot, citizen);
             return result;
         }
 
@@ -569,13 +579,16 @@ namespace CostaLivre
 
         internal CostaCitizenFrame CaptureSnapshot(int sequence, double now)
         {
-            CitizenSnapshot[] state = CaptureState();
+            int count = MaterializedCount();
             var frame = new CostaCitizenFrame { epoch = epoch, sequence = sequence, time = now,
-                citizens = new CostaCitizenSnapshot[state.Length] };
-            for (int i = 0; i < state.Length; i++)
+                citizens = count == 0 ? Array.Empty<CostaCitizenSnapshot>() : new CostaCitizenSnapshot[count] };
+            if (count == 0) return frame;
+            int index = 0;
+            foreach (BodySlot slot in bodies)
             {
-                CitizenSnapshot c = state[i];
-                frame.citizens[i] = new CostaCitizenSnapshot { id = c.id, generation = c.generation,
+                if (slot?.Citizen is not Citizen citizen) continue;
+                CitizenSnapshot c = CaptureBody(slot, citizen);
+                frame.citizens[index++] = new CostaCitizenSnapshot { id = c.id, generation = c.generation,
                     x = c.position.x, y = c.position.y, z = c.position.z, yaw = c.yaw, pitch = c.pitch, roll = c.roll,
                     speed = c.speed, health = c.health, vital = (CostaCitizenVital)c.vital,
                     activity = (CostaCitizenActivity)c.activity, surrender = c.reaction };

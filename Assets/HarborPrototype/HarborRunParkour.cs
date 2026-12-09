@@ -14,6 +14,8 @@ namespace CostaLivre
         private float parkourProgress, nextParkour, wallKickUntil;
         private Vector3 parkourCameraLead;
         private bool parkourAssisted;
+        private float proximaSondaAutomatica;
+        private float impulsoDaTravessia;
         private int soloParkourCity = -1, soloParkourGate;
         private float soloParkourStarted;
         private int pendingParkourRewards;
@@ -296,6 +298,10 @@ namespace CostaLivre
             if (parkourMove == CostaParkour.Move.Mantle && parkourProgress >= 1f)
             {
                 FinishParkour();
+                if (!session.Online && impulsoDaTravessia > 0f && !aiming && direction.sqrMagnitude > .1f &&
+                    Vector3.Dot(CostaParkour.Planar(direction), parkourLedge.Direction) > .50f)
+                    groundVelocity = parkourLedge.Direction * impulsoDaTravessia;
+                impulsoDaTravessia = 0f;
                 return false;
             }
             Vector3 feet = player.transform.position;
@@ -303,13 +309,20 @@ namespace CostaLivre
             if (!ParkourActive && !aiming && !crouching && rollClock <= 0 && now >= nextParkour &&
                 direction.sqrMagnitude > .10f)
             {
-                bool assisted = grounded && sprinting && !jumpPressed;
+                bool fogo = Held(shoot, TouchControl.Fire) || now < attackBufferedUntil ||
+                    (!session.Online && encounter.Combat);
+                bool assisted = grounded && sprinting && !jumpPressed && !fogo && now >= proximaSondaAutomatica &&
+                    groundVelocity.sqrMagnitude >= 6.25f &&
+                    Vector3.Dot(groundVelocity.normalized, CostaParkour.Planar(direction)) > .68f;
+                if (assisted)
+                    proximaSondaAutomatica = now + (Application.isMobilePlatform ? .115f : .06f);
                 if ((assisted || jumpPressed) && CostaParkour.TryLedge(feet, direction, assisted, out var ledge))
                 {
                     parkourLedge = ledge;
                     parkourStart = feet;
                     parkourDirection = CostaParkour.Planar(direction);
                     parkourAssisted = assisted;
+                    impulsoDaTravessia = assisted ? Mathf.Min(4.2f, groundVelocity.magnitude * .62f) : 0f;
                     jumpBufferedUntil = 0f;
                     BeginParkour(CostaParkour.Move.Mantle);
                 }

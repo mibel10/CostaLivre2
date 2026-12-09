@@ -51,7 +51,7 @@ namespace CostaLivre
             CurrentSeat < 0 && CurrentLift < 0 && !deathScreen.BlocksGameplay &&
             !pursuit && wantedLevel == 0 && !encounter.Active && !jobs.InProgress &&
             campaignRunner?.BloqueiaDesafioDeRitmo(player.transform.position) != true &&
-            sideJobs?.Active != true && cinematics?.Active != true &&
+            sideJobs?.Active != true && !chamado.Ativo && cinematics?.Active != true &&
             !CampaignShowcaseActive && minigames?.BlocksWorld != true && football == null &&
             state is not (RunState.Delivered or RunState.Caught);
 

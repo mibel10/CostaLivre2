@@ -22,7 +22,7 @@ namespace CostaLivre
         private void GravarEtapaDaOrla(int etapa)
         {
             // Um único valor mantém rota e etapa consistentes sem alterar o banco de saves.
-            PlayerPrefs.SetInt(ChaveDaEtapaDaOrla, etapa * 2 + (pelaTecnica ? 1 : 0));
+            PlayerPrefs.SetInt(ChaveDaEtapaDaOrla, etapa == 0 ? 0 : etapa * 2 + (pelaTecnica ? 1 : 0));
             PlayerPrefs.Save();
         }
 

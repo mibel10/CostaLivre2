@@ -169,6 +169,12 @@ namespace CostaLivre
 
             Vector3 alvo = DestinoChamado ?? posicao;
             float distancia = Vector3.Distance(posicao, alvo);
+            if (!chamado.Pagar && (FreteAtivo || harborJob || jobs.InProgress || encounter.Active))
+            {
+                CancelarChamado();
+                ShowWorldNotice(L("Dispatch cancelled · another operation has started", "Chamado cancelado · outra operação começou"));
+                return false;
+            }
             if (chamado.Volante && carroDoChamado?.Wrecked == true)
             {
                 CancelarChamado();
@@ -200,6 +206,12 @@ namespace CostaLivre
             {
                 pagarChamadoApos = Time.unscaledTime + 1.5f;
                 int premio = chamado.Premio(Mathf.RoundToInt(Vector3.Distance(pontosChamado[0], pontosChamado[2])));
+                if (jobs.Account.cash > CostaLedger.Limit - premio)
+                {
+                    ShowWorldNotice(L("Dispatch payment on hold · make room in your wallet",
+                        "Pagamento pendente · libere espaço na carteira"));
+                    return false;
+                }
                 if (jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Reward, premio))
                 {
                     if (chamado.Trabalho is Tipo.Entrega or Tipo.Resgate or Tipo.Protecao)

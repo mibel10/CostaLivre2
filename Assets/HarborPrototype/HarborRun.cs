@@ -597,6 +597,7 @@ namespace CostaLivre
                 () =>
                 {
                     if (!TrySpendSolo(CotarNaCidade(45, 0))) return;
+                    RegistrarCompraDaCidade(0);
                     encounter.RestoreHealth(40);
                     worldInteractive.AddReputation(player.transform.position, 25);
                     ShowWorldNotice(L("Vice Nights drink (+40 HP · +Rep)", "Drink na Vice Nights (+40 Vida · +Rep)"));
@@ -618,6 +619,7 @@ namespace CostaLivre
                         ShowWorldNotice(L("Repair could not be purchased.", "Não foi possível comprar o reparo."));
                         return;
                     }
+                    RegistrarCompraDaCidade(1);
                     car.ApplyBuild(tuned);
                     car.SetDamage(Vector2.zero);
                     car.ResetCombat();
@@ -4756,12 +4758,22 @@ namespace CostaLivre
             arsenal.HideEffects();
         }
 
+        private readonly CostaMercadoDaCidade mercadoLocal = new();
+
+        private void RegistrarCompraDaCidade(int categoria)
+        {
+            if (session?.Online != true && player != null)
+                mercadoLocal.VendaConfirmada(CostaCity.RegionAt(player.transform.position), categoria);
+        }
+
         private int CotarNaCidade(int basePrice, int category)
         {
             if (session?.Online == true || player == null) return basePrice;
             Vector3 pos = player.transform.position;
             bool evento = livingWorld?.ActiveEventPoint is Vector3 local && (local - pos).sqrMagnitude < 75f * 75f;
-            float fator = CostaCitizenRules.FatorDePreco(CostaCity.RegionAt(pos), InteriorHour, worldWeather.Rain, evento, category);
+            int regiao = CostaCity.RegionAt(pos);
+            float fator = CostaCitizenRules.FatorDePreco(regiao, InteriorHour, worldWeather.Rain, evento, category);
+            fator = Mathf.Clamp(fator * mercadoLocal.Fator(regiao, category), .88f, 1.24f);
             float reputacao = category == 0 ? worldInteractive?.PriceMultiplier(pos) ?? 1f : 1f;
             return Mathf.Max(1, Mathf.RoundToInt(basePrice * fator * reputacao));
         }
@@ -4771,6 +4783,7 @@ namespace CostaLivre
             int price = CotarNaCidade(basePrice, 0);
             if (!TrySpendSolo(price))
                 return;
+            RegistrarCompraDaCidade(0);
             encounter.RestoreHealth(healAmount);
             stamina = Mathf.Min(MaxStamina, stamina + MaxStamina * staminaBoost);
             worldInteractive?.AddReputation(player.transform.position, 10);

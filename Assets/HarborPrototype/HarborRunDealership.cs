@@ -176,6 +176,7 @@ namespace CostaLivre
             }
             if (jobs.Ledger.BuyVehicle(jobs.Account, listing.VehicleIndex, cotacao, 0, dealerBank))
             {
+                RegistrarCompraDaCidade(2);
                 achievements.OnCarPurchase();
                 effects.Play(Cue.Purchase);
                 dealerMessage = L($"{listing.Name} delivered to your Garage!", $"{listing.Name} entregue na sua Garagem!");

@@ -132,7 +132,8 @@ namespace CostaLivre
                 }
             }
 
-            GUI.Label(new Rect(220, 276, 380, 26), $"{listing.Name}  ·  ${listing.Price:N0}");
+            int cotacao = CotarNaCidade(listing.Price, 2);
+            GUI.Label(new Rect(220, 276, 380, 26), $"{listing.Name}  ·  ${cotacao:N0}");
             GUI.Label(new Rect(220, 304, 380, 22),
                 $"{L("Top speed", "Vel. Máx")}: {vehicle.TopSpeed * 3.6f:0} km/h     " +
                 $"{L("Class", "Classe")}: {vehicle.VisualStyle}");
@@ -147,13 +148,13 @@ namespace CostaLivre
                 CancelarConfirmacaoCompra();
             }
 
-            bool confirmar = CompraAguardando(CompraImportante.Veiculo, listing.VehicleIndex, 0, dealerBank, listing.Price);
+            bool confirmar = CompraAguardando(CompraImportante.Veiculo, listing.VehicleIndex, 0, dealerBank, cotacao);
             GUI.enabled = !owned;
             if (CostaUi.Button(new Rect(178, 386, 200, 34),
                 owned ? L("Already owned", "Já adquirido") : (confirmar ? L("Confirm", "Confirmar") : L("Buy vehicle", "Comprar"))
-                    + $"  ${listing.Price:N0}", serviceButton)
-                && ConfirmarCompraImportante(CompraImportante.Veiculo, listing.VehicleIndex, 0, dealerBank, listing.Price))
-                BuyDealershipVehicle(listing);
+                    + $"  ${cotacao:N0}", serviceButton)
+                && ConfirmarCompraImportante(CompraImportante.Veiculo, listing.VehicleIndex, 0, dealerBank, cotacao))
+                BuyDealershipVehicle(listing, cotacao);
             GUI.enabled = true;
 
             if (owned && CostaUi.Button(new Rect(386, 386, 214, 34), L("Deliver outside", "Entregar na rua"), serviceButton))
@@ -166,14 +167,14 @@ namespace CostaLivre
             EndServiceFrame();
         }
 
-        private void BuyDealershipVehicle(CostaDealership.Listing listing)
+        private void BuyDealershipVehicle(CostaDealership.Listing listing, int cotacao)
         {
             if (session.Online)
             {
                 session.DealerRequest(listing.VehicleIndex, dealerBank);
                 return;
             }
-            if (jobs.Ledger.BuyVehicle(jobs.Account, listing.VehicleIndex, listing.Price, 0, dealerBank))
+            if (jobs.Ledger.BuyVehicle(jobs.Account, listing.VehicleIndex, cotacao, 0, dealerBank))
             {
                 achievements.OnCarPurchase();
                 effects.Play(Cue.Purchase);

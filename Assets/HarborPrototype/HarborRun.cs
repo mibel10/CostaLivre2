@@ -595,7 +595,7 @@ namespace CostaLivre
                 },
                 () =>
                 {
-                    if (!TrySpendSolo(45)) return;
+                    if (!TrySpendSolo(CotarNaCidade(45, 0))) return;
                     encounter.RestoreHealth(40);
                     worldInteractive.AddReputation(player.transform.position, 25);
                     ShowWorldNotice(L("Vice Nights drink (+40 HP · +Rep)", "Drink na Vice Nights (+40 Vida · +Rep)"));
@@ -612,7 +612,7 @@ namespace CostaLivre
                     if (tuned == car.Build && car.Damage == Vector2.zero)
                         return;
                     int vehicle = System.Array.IndexOf(cars, car);
-                    if (!jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Workshop, 120, vehicle: vehicle, build: tuned))
+                    if (!jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Workshop, CotarNaCidade(120, 1), vehicle: vehicle, build: tuned))
                     {
                         ShowWorldNotice(L("Repair could not be purchased.", "Não foi possível comprar o reparo."));
                         return;
@@ -4754,9 +4754,19 @@ namespace CostaLivre
             arsenal.HideEffects();
         }
 
+        private int CotarNaCidade(int basePrice, int category)
+        {
+            if (session?.Online == true || player == null) return basePrice;
+            Vector3 pos = player.transform.position;
+            bool evento = livingWorld?.ActiveEventPoint is Vector3 local && (local - pos).sqrMagnitude < 75f * 75f;
+            float fator = CostaCitizenRules.FatorDePreco(CostaCity.RegionAt(pos), InteriorHour, worldWeather.Rain, evento, category);
+            float reputacao = category == 0 ? worldInteractive?.PriceMultiplier(pos) ?? 1f : 1f;
+            return Mathf.Max(1, Mathf.RoundToInt(basePrice * fator * reputacao));
+        }
+
         private void BuyWorldFood(string item, int basePrice, int healAmount, float staminaBoost)
         {
-            int price = Mathf.RoundToInt(basePrice * (worldInteractive?.PriceMultiplier(player.transform.position) ?? 1f));
+            int price = CotarNaCidade(basePrice, 0);
             if (!TrySpendSolo(price))
                 return;
             encounter.RestoreHealth(healAmount);
@@ -5751,7 +5761,8 @@ namespace CostaLivre
             {
                 var node = worldInteractive.FindNearby(player.transform.position, car != null);
                 if (node != null)
-                    return worldInteractive.Prompt(node, use, InteriorHour);
+                    return worldInteractive.Prompt(node, use, InteriorHour,
+                        node.PrecoBase > 0 ? CotarNaCidade(node.PrecoBase, node.CategoriaPreco) : 0);
             }
             if (car != null)
                 return L($"{use} Exit", $"{use} Sair");

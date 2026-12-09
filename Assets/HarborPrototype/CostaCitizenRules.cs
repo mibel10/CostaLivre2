@@ -117,6 +117,16 @@ namespace CostaLivre
             return Math.Clamp(Math.Clamp(target, 1, capacity) + ajuste, 1, capacity);
         }
 
+        internal static float FatorDePreco(int region, float hour, float rain, bool eventNearby, int category)
+        {
+            float fator = 1f + (region == 2 ? .04f : region == 1 ? -.03f : region == 0 ? .02f : 0f);
+            if (InWindow(hour, 11.5f, 14.5f) || InWindow(hour, 17f, 20.5f))
+                fator += category == 0 ? .07f : .03f;
+            if (eventNearby) fator += category == 0 ? .04f : .025f;
+            if (Finite(rain) && rain >= .55f) fator += category == 1 ? .07f : -.035f;
+            return Math.Clamp(fator, .90f, 1.14f);
+        }
+
         // 0 continua se estiver longe, 1 recua, 2 mantém distância e observa.
         internal static int WitnessResponse(int id, float distanceSquared)
             => distanceSquared <= 6f * 6f ? 1 : (int)(Hash(id) % 5u) switch { 0 => 0, 1 => 2, _ => 1 };

@@ -33,6 +33,7 @@ namespace CostaLivre
             internal GameObject Visual;
             internal bool Collected;
             internal bool RequiresVehicle;
+            internal int PrecoBase, CategoriaPreco;
         }
 
         private static readonly string[] CityNames = { "Santa Luz", "Calado City", "Antutu City", "Vice City" };
@@ -110,7 +111,7 @@ namespace CostaLivre
                 new Node
                 {
                     Id = "food_santaluz", Kind = NodeKind.Food, Position = new Vector3(-42f, 0f, 35.4f),
-                    Radius = 2.4f, OpenHour = 6, CloseHour = 23,
+                    Radius = 2.4f, OpenHour = 6, CloseHour = 23, PrecoBase = 35,
                     TitleEn = "Santa Luz Market", TitlePt = "Empório Santa Luz",
                     ActionEn = "Buy snack ($35 · +35 HP)", ActionPt = "Comprar lanche ($35 · +35 Vida)",
                     OnInteract = () => onBuyFood("Lanche & Café", 35, 35, 0.45f)
@@ -122,7 +123,7 @@ namespace CostaLivre
                 new Node
                 {
                     Id = "food_calado", Kind = NodeKind.Food, Position = new Vector3(-69f, 0f, CostaCity.Districts[0].Center - 17.6f),
-                    Radius = 2.4f, OpenHour = 7, CloseHour = 24,
+                    Radius = 2.4f, OpenHour = 7, CloseHour = 24, PrecoBase = 65,
                     TitleEn = "Calado Diner", TitlePt = "Restaurante Calado",
                     ActionEn = "Order full meal ($65 · +70 HP)", ActionPt = "Pedir prato feito ($65 · +70 Vida)",
                     OnInteract = () => onBuyFood("Prato Costeiro", 65, 70, 0.85f)
@@ -313,6 +314,7 @@ namespace CostaLivre
                 Id = "club_vice", Kind = NodeKind.Bar, Position = pos + new Vector3(0f, 0f, -3.2f),
                 Radius = 2.7f, OpenHour = 19, CloseHour = 6,
                 TitleEn = "Vice Nights Club", TitlePt = "Boate Vice Nights",
+                PrecoBase = 45,
                 ActionEn = "Order club drink ($45 · +40 HP & Rep)", ActionPt = "Pedir drink ($45 · +40 Vida & Rep)",
                 OnInteract = onNightclubDrink
             });
@@ -329,6 +331,7 @@ namespace CostaLivre
                 Id = "dealer_antutu", Kind = NodeKind.Dealer, Position = pos + new Vector3(0f, 0f, -2.5f),
                 Radius = 3.0f, OpenHour = 0, CloseHour = 24,
                 TitleEn = "Antutu Tuners", TitlePt = "Tunagem Antutu",
+                PrecoBase = 120, CategoriaPreco = 1,
                 ActionEn = "Repair and tune vehicle ($120)", ActionPt = "Reparar e ajustar veículo ($120)",
                 RequiresVehicle = true,
                 OnInteract = onDealerUpgrade
@@ -404,13 +407,16 @@ namespace CostaLivre
             return best;
         }
 
-        internal string Prompt(Node node, string useKey, float hour)
+        internal string Prompt(Node node, string useKey, float hour, int preco = 0)
         {
             if (node == null)
                 return "";
             if (!IsOpen(node, hour))
                 return L($"{node.TitleEn} (Opens {node.OpenHour:00}:00)", $"{node.TitlePt} (Abre às {node.OpenHour:00}:00)");
-            return $"{useKey} {L(node.ActionEn, node.ActionPt)}";
+            string rotulo = L(node.ActionEn, node.ActionPt);
+            if (node.PrecoBase > 0 && preco > 0 && preco != node.PrecoBase)
+                rotulo = rotulo.Replace($"${node.PrecoBase}", $"${preco}");
+            return $"{useKey} {rotulo}";
         }
     }
 }

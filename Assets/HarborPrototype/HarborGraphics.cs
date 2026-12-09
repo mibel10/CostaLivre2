@@ -733,9 +733,11 @@ namespace CostaLivre
             var shadow = Shadows[Mathf.Max(0, ShadowQuality - reduction)];
             // High-tier mobile keeps contact shadows near the player without paying
             // for a 2K atlas and four sparse long-distance cascades.
-            pipeline.shadowDistance = mobile ? Mathf.Min(66, shadow.Distance) : shadow.Distance;
+            pipeline.shadowDistance = mobile ? Mathf.Min(58, shadow.Distance) : shadow.Distance;
             pipeline.mainLightShadowmapResolution = mobile ? Mathf.Min(1024, shadow.Resolution) : shadow.Resolution;
             pipeline.shadowCascadeCount = mobile ? Mathf.Min(2, shadow.Cascades) : shadow.Cascades;
+            // Dilui o término das sombras antes do limite de alcance.
+            pipeline.cascadeBorder = mobile ? .18f : .13f;
         }
 
         private void ApplyTextures()

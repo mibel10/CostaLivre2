@@ -25,6 +25,18 @@ static class Program
     static void Main()
     {
         var production = CostaCampaignDefinition.CreateDefaultCampaign();
+        var auditoria = production.AuditarEscolhas();
+        Check(auditoria.bloqueio == null && auditoria.finais >= 3, "Grafo vivo da campanha: " + auditoria.bloqueio);
+        var impossivel = new Campaign.Node { id = "entrada", choices = new[] { new Campaign.Choice { id = "fechado", next = "fim", needs = 8 } } };
+        var outro = new Campaign("entrada", new[] { impossivel, new Campaign.Node { id = "fim", ending = 1 } });
+        Check(outro.AuditarEscolhas().bloqueio?.StartsWith("entrada:") == true, "Exigência impossível detectada");
+        var entrada = new Campaign.Node { id = "inicio", choices = new[] { new Campaign.Choice { id = "direto", next = "fim" },
+            new Campaign.Choice { id = "entrar", next = "beco" } } };
+        var becoComCiclo = new Campaign.Node { id = "beco", choices = new[] { new Campaign.Choice { id = "repetir", next = "beco" },
+            new Campaign.Choice { id = "impossivel", next = "fim", needs = 16 } } };
+        var beco = new Campaign("inicio", new[] { entrada, becoComCiclo, new Campaign.Node { id = "fim", ending = 1 } });
+        Check(beco.AuditarEscolhas().bloqueio?.StartsWith("beco:") == true, "Ciclo sem saída detectado apesar de final acessível em outra rota");
+        Console.WriteLine($"Grafo de decisões: {auditoria.estados} estados, {auditoria.finais} chegadas a final.");
         Check(production.Current(null).id == CostaCampaignDefinition.MareBaixa, "Primeira missão preservada");
         var bay = production.Current(new Campaign.Progress { node = "m2_divida_sangue" });
         var favorLia = new Campaign.Progress { node = bay.id, flags = 1, decisions = new[] { "c5_expor", "c6_proteger" } };

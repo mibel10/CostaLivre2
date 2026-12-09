@@ -691,8 +691,13 @@ namespace CostaLivre
         {
             try
             {
-                Compile();
-                Debug.Log("Campanha válida. Todos os objetivos e finais estão acessíveis.", this);
+                var auditoria = Compile().AuditarEscolhas();
+                if (auditoria.bloqueio != null)
+                {
+                    Debug.LogError("Fluxo de escolhas bloqueado: " + auditoria.bloqueio, this);
+                    return;
+                }
+                Debug.Log($"Campanha: {auditoria.estados} estados de decisão e {auditoria.finais} chegadas a final verificadas.", this);
             }
             catch (ArgumentException exception)
             {

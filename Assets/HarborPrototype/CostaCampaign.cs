@@ -141,6 +141,60 @@ namespace CostaLivre
                     throw new ArgumentException("Não há caminho para um final a partir de: " + node.id);
         }
 
+        // Diagnóstico de autoria e smoke test; não é executado ao abrir o jogo.
+        internal (int estados, int finais, string bloqueio) AuditarEscolhas(int maximo = 100_000)
+        {
+            var ids = new Dictionary<(string, int, int, int, int), int>();
+            var estados = new List<Progress>();
+            var predecessores = new List<List<int>>();
+            var finais = new List<int>();
+            int Identificar(Progress p)
+            {
+                var chave = (p.node, p.flags, p.journalist, p.mechanic, p.inspector);
+                if (ids.TryGetValue(chave, out int id)) return id;
+                id = estados.Count;
+                estados.Add(p);
+                predecessores.Add(new List<int>());
+                ids.Add(chave, id);
+                return id;
+            }
+            Identificar(new Progress { node = first });
+            for (int i = 0; i < estados.Count; i++)
+            {
+                if (estados.Count > maximo)
+                    return (estados.Count, finais.Count, "Limite da auditoria; verifique ciclos de confiança ou flags.");
+                Progress p = estados[i];
+                Node no = nodes[p.node];
+                if (no.ending != 0) { finais.Add(i); continue; }
+                foreach (Choice escolha in no.choices ?? Array.Empty<Choice>())
+                {
+                    if (!Available(escolha, p)) continue;
+                    Progress seguinte = Branch(p, escolha);
+                    if (escolha.optional && seguinte.flags == p.flags && seguinte.node == p.node)
+                        continue;
+                    int destino = Identificar(seguinte);
+                    if (destino != i) predecessores[destino].Add(i);
+                }
+            }
+            var fila = new Queue<int>(finais);
+            var chegaAoFinal = new bool[estados.Count];
+            foreach (int fim in finais) chegaAoFinal[fim] = true;
+            while (fila.Count > 0)
+                foreach (int anterior in predecessores[fila.Dequeue()])
+                    if (!chegaAoFinal[anterior])
+                    {
+                        chegaAoFinal[anterior] = true;
+                        fila.Enqueue(anterior);
+                    }
+            for (int i = 0; i < estados.Count; i++)
+                if (!chegaAoFinal[i])
+                {
+                    Progress p = estados[i];
+                    return (estados.Count, finais.Count, $"{p.node}: flags={p.flags}, confiança={p.journalist}/{p.mechanic}/{p.inspector}");
+                }
+            return (estados.Count, finais.Count, null);
+        }
+
         internal System.Collections.Generic.IEnumerable<Node> CompletedMissions(Progress progress, bool incluirOpcionais = true)
         {
             var completed = new HashSet<string>();

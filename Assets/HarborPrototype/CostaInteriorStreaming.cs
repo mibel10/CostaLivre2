@@ -11,6 +11,8 @@ namespace CostaLivre
         private int nucleoEmExposicao = -1;
         private int proximaZonaSonora = -1;
         private float proximaConversaInterior;
+        private Vector3 ultimoObservadorStreaming;
+        private bool observadorStreamingValido;
 
         internal void ApresentarNucleoDoBanco(int capitulo)
         {
@@ -39,10 +41,19 @@ namespace CostaLivre
                 if (running && now >= nextSurvey)
                 {
                     nextSurvey = now + .18f;
-                    Survey(viewer, low, now);
+                    Vector3 movimento = observadorStreamingValido ? viewer - ultimoObservadorStreaming : Vector3.zero;
+                    ultimoObservadorStreaming = viewer;
+                    observadorStreamingValido = true;
+                    movimento.y = 0f;
+                    // Sem previsão após teleporte ou movimento lento: não preaqueça outro bairro.
+                    Vector3 frente = movimento.sqrMagnitude is > 2.25f and < 256f
+                        ? viewer + Vector3.ClampMagnitude(movimento * 4f, low ? 12f : 23f) : viewer;
+                    Survey(viewer, frente, low, now);
                 }
             }
 
+            if (!running)
+                observadorStreamingValido = false;
             if (now >= nextEviction)
             {
                 nextEviction = now + .32f;
@@ -160,7 +171,7 @@ namespace CostaLivre
             }
         }
 
-        private void Survey(Vector3 viewer, bool low, float now)
+        private void Survey(Vector3 viewer, Vector3 frente, bool low, float now)
         {
             float best = float.PositiveInfinity;
             Building candidate = null;
@@ -174,6 +185,9 @@ namespace CostaLivre
                 float dz = viewer.z - Mathf.Clamp(viewer.z, p.Front, p.Back);
                 float horizontal = dx*dx + dz*dz;
                 bool inside = p.Contains(viewer, .5f);
+                float px = frente.x - Mathf.Clamp(frente.x, p.Left, p.Right);
+                float pz = frente.z - Mathf.Clamp(frente.z, p.Front, p.Back);
+                float adiantado = px * px + pz * pz;
                 int nearest = Mathf.Clamp(Mathf.FloorToInt((viewer.y - CostaInteriorPlan.Base + .16f) / CostaInteriorPlan.Rise), 0, Mathf.Max(0, p.Levels - 1));
                 int destination = inside && state?.moving == true && p.InCabin(viewer, state.height)
                     ? state.target : -1;
@@ -192,11 +206,14 @@ namespace CostaLivre
                     float doorDistance = (viewer - p.Entrance).sqrMagnitude;
                     bool atDoor = !inside && level == 0 && doorDistance < 13f*13f &&
                         (state?.open == true || p.Contains(viewer, 3.5f));
-                    if (!want && !arriving && !portaDeAgora)
+                    bool preCarregar = !inside && level == 0 && viewer.y < 5f && adiantado < 18f * 18f &&
+                        adiantado + 64f < horizontal;
+                    if (!want && !arriving && !portaDeAgora && !preCarregar)
                         continue;
                     room.LastNeeded = now;
                     float weight = portaDeAgora ? -300f : arriving ? -240f : inside && above == 0 ? -190f :
-                        atDoor ? -160f + doorDistance * .20f : horizontal + above * 90f;
+                        atDoor ? -160f + doorDistance * .20f :
+                        Mathf.Min(horizontal, preCarregar ? adiantado + 64f : horizontal) + above * 90f;
                     if (stream != null || room.Ready || weight >= best)
                         continue;
                     candidate = building;

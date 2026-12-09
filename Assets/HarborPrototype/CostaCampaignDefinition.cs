@@ -295,6 +295,24 @@ namespace CostaLivre
                     "You disappear with the proof, the cash, and the last laugh. Santa Luz never sees you coming again.",
                     "Você some com a prova, o dinheiro e a última risada. Santa Luz nunca mais te vê chegando.")
             };
+            var resgate = Array.Find(nodes, no => no.id == "m2_divida_sangue");
+            var anterior = resgate.dialogue[0];
+            resgate.dialogue = new[]
+            {
+                new CostaCampaign.ConditionalDialogue
+                {
+                    flags = FlagLiaManifest,
+                    en = "Lia: I got the manifest to the newsroom. Duda disappeared near the port warehouse. Stay behind the loading concrete until you spot the marked car.",
+                    pt = "Lia: O manifesto chegou à redação. Duda sumiu perto do galpão do porto. Fica atrás do concreto da doca até avistar o carro marcado."
+                },
+                new CostaCampaign.ConditionalDialogue
+                {
+                    flags = FlagRuiManifest,
+                    en = "Rui: That manifest bought us a lead. They dragged Duda into the port warehouse. Get the key and bring the marked car to my workshop.",
+                    pt = "Rui: O manifesto comprou uma pista. Arrastaram a Duda pro galpão do porto. Pega a chave e traz o carro marcado pra minha oficina."
+                },
+                anterior
+            };
             return new CostaCampaign(MareBaixa, ComVeiculos(ComArcoPortuario(ComEpilogo(ComFesta(ComApagao(nodes))))));
         }
 

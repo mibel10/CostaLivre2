@@ -348,14 +348,22 @@ namespace CostaLivre
 
         private void StartCampaignReplay(CostaCampaign.Node node)
         {
-            if (session.Online || suspendedCampaign != null || segundaFrentePorto)
+            if (session.Online || session.Hosting || session.Connecting || campaignRunner == null ||
+                suspendedCampaign != null || segundaFrentePorto || pursuit || wantedLevel > 0 ||
+                campaignRunner.EntradaDoCombate.HasValue || jobs.InProgress || FreteAtivo || harborJob ||
+                encounter.Active || AberturaAtiva)
+            {
+                ShowWorldNotice(L("Finish the active operation before starting a replay.",
+                    "Finalize a operação ativa antes de iniciar um replay."));
                 return;
+            }
             replayRecord = node.id;
             replayStart = Time.realtimeSinceStartupAsDouble;
             replayShots = replayHits = replayDamage = 0;
             replayHitThisShot = false;
             var replay = new CostaCampaign.Progress { node = node.id };
             suspendedCampaign = campaignRunner;
+            suspendedCampaign.MostrarDuranteReplay(false);
             campaignRunner = new CostaCampaignRunner(harbor, transform, effects, session.Campaign, () => replay,
                 stars =>
                 {
@@ -379,6 +387,7 @@ namespace CostaLivre
             }
             campaignRunner.Dispose();
             campaignRunner = suspendedCampaign;
+            campaignRunner.MostrarDuranteReplay(true);
             suspendedCampaign = null;
             replayRecord = null;
             showcaseUntil = 0f;

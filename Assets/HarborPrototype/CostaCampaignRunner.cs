@@ -693,6 +693,12 @@ namespace CostaLivre
                 notice?.Invoke(L("Mission restarted", "Missão reiniciada"));
         }
 
+        internal void MostrarDuranteReplay(bool visivel)
+        {
+            if (root != null && root.gameObject.activeSelf != visivel)
+                root.gameObject.SetActive(visivel);
+        }
+
         internal void Dispose()
         {
             ClearScene();

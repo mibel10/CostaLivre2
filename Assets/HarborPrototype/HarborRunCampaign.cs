@@ -31,6 +31,7 @@ namespace CostaLivre
             avisoDaRetomadaDaCampanha = null;
             showcaseUntil = 0f;
             touch.ResetInput();
+            ClearFootInput();
             aimingPose = walking = runningPose = false;
             groundVelocity = knockbackVelocity = Vector3.zero;
             knockbackTimer = engineThrottle = 0f;
@@ -97,8 +98,11 @@ namespace CostaLivre
             touch.ResetInput();
             if (escolha == HarborHud.MissionChoice.Back)
             {
-                FinishCampaignReplay();
-                campaignRunner.Retry(avisar: false);
+                // Exiting a failed replay must not retry/reset the suspended live campaign.
+                if (suspendedCampaign != null)
+                    FinishCampaignReplay();
+                else
+                    campaignRunner.Retry(avisar: false);
                 ReturnToMainMenu();
                 return;
             }

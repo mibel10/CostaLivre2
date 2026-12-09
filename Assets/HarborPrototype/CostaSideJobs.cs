@@ -41,6 +41,8 @@ namespace CostaLivre
         private readonly View idle = new();
         private float totalTime;
         private int basePay;
+        private int ultimoDestino = -1, penultimoDestino = -1;
+        private readonly int[] candidatosDeRota = new int[CityStops.Length];
         private int pendingPay;
         private float payoutRetry;
         private string cachedHud = "";
@@ -273,19 +275,28 @@ namespace CostaLivre
             _ => ""
         };
 
-        private static Vector3 PickStop(Vector3 origin, float minDist, float maxDist)
+        private Vector3 PickStop(Vector3 origin, float minDist, float maxDist)
         {
-            Vector3 best = CityStops[UnityEngine.Random.Range(0, CityStops.Length)];
-            for (int attempt = 0; attempt < 12; attempt++)
+            // Rotas vêm dos pontos autorados; evita os últimos dois sem excluir
+            // o único destino possível da faixa. A seleção roda só entre etapas.
+            int n = 0, melhor = -1;
+            float custo = float.PositiveInfinity;
+            for (int i = 0; i < CityStops.Length; i++)
             {
-                Vector3 candidate = CityStops[UnityEngine.Random.Range(0, CityStops.Length)];
-                float d = Vector3.Distance(origin, candidate);
-                if (d >= minDist && d <= maxDist)
-                    return candidate;
-                if (d > 20f)
-                    best = candidate;
+                float distancia = Vector3.Distance(origin, CityStops[i]);
+                if (distancia >= minDist && distancia <= maxDist && i != ultimoDestino && i != penultimoDestino)
+                    candidatosDeRota[n++] = i;
+                if (distancia <= 12f) continue;
+                float erro = Mathf.Max(0f, Mathf.Max(minDist - distancia, distancia - maxDist));
+                if (i == ultimoDestino) erro += .2f;
+                if (i == penultimoDestino) erro += .1f;
+                if (erro < custo) { custo = erro; melhor = i; }
             }
-            return best;
+            if (n > 0) melhor = candidatosDeRota[UnityEngine.Random.Range(0, n)];
+            if (melhor < 0) melhor = (Mathf.Max(0, ultimoDestino) + 1) % CityStops.Length;
+            penultimoDestino = ultimoDestino;
+            ultimoDestino = melhor;
+            return CityStops[melhor];
         }
     }
 }

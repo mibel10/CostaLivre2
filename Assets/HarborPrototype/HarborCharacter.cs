@@ -481,6 +481,10 @@ namespace CostaLivre
         internal void ClearFootContacts()
         {
             heldContact[0] = heldContact[1] = false;
+            footBlend[0] = footBlend[1] = 0f;
+            footHeightCorrection[0] = footHeightCorrection[1] = 0f;
+            footNormal[0] = footNormal[1] = Vector3.up;
+            inclinacaoDoPiso = Vector2.zero;
             pesoDaPostura = velocidadeDaPostura = Vector2.zero;
             pivotTime = brakingPose = 0;
             travelBlend = Vector2.zero;
@@ -570,10 +574,30 @@ namespace CostaLivre
         internal void RegisterAttachment(Transform anchor, float response) =>
             attachments.Add((anchor, anchor.localRotation, response));
 
+        private Vector2 inclinacaoDoPiso;
+
         internal void PlantFeet(Collider ownCollider = null)
         {
             PlantFoot(0, leftThigh, leftCalf, leftFoot, ownCollider);
             PlantFoot(1, rightThigh, rightCalf, rightFoot, ownCollider);
+            if (ownCollider == null)
+                return;
+            // Deriva a postura dos dois pontos de contato existentes, sem nova consulta de física.
+            float peso = footBlend[0] + footBlend[1];
+            Vector3 perpendicular = peso > .30f
+                ? (footNormal[0] * footBlend[0] + footNormal[1] * footBlend[1]) / peso
+                : Vector3.up;
+            Vector3 local = Root.InverseTransformDirection(perpendicular);
+            var corrente = new Vector2(
+                Mathf.Clamp(local.z * 14f, -6.5f, 6.5f), Mathf.Clamp(-local.x * 14f, -6.5f, 6.5f));
+            inclinacaoDoPiso = Vector2.Lerp(inclinacaoDoPiso, corrente, 1f - Mathf.Exp(-8f * Time.deltaTime));
+            if (inclinacaoDoPiso.sqrMagnitude < .003f || aimBlend >= .94f)
+                return;
+            Vector2 postura = inclinacaoDoPiso * (1f - aimBlend);
+            Quaternion giro = Quaternion.AngleAxis(postura.x, Root.right) * Quaternion.AngleAxis(postura.y, Root.forward);
+            Chest.rotation = giro * Chest.rotation;
+            if (!Application.isMobilePlatform)
+                Head.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.Inverse(giro), .52f) * Head.rotation;
         }
 
         private void PlantFoot(int index, Transform thigh, Transform calf, Transform foot, Collider ownCollider)

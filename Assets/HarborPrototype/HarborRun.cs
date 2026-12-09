@@ -3778,6 +3778,8 @@ namespace CostaLivre
         private static float AberturaDoVeiculo(float velocidade, float maxima) =>
             Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.5f, Mathf.Max(18f, maxima * .85f), velocidade));
 
+        private float aberturaDePerseguicao;
+
         private void PositionCamera(bool aiming, bool snap = false)
         {
             if (Time.unscaledTime < hitstopUntil)
@@ -3794,6 +3796,12 @@ namespace CostaLivre
             float velocidade = driving && !cameraLivre && car.SignedSpeed > 0f ? car.Speed : 0f;
             vehicleFrameSpeed = snap || !driving ? velocidade : Mathf.Lerp(vehicleFrameSpeed, velocidade, 1f - Mathf.Exp(-dt * 3.8f));
             float abertura = driving ? AberturaDoVeiculo(vehicleFrameSpeed, car.TopSpeed) : 0f;
+            int nivelDaBusca = session.Online ? session.Local?.wantedLevel ?? 0 : wantedLevel;
+            float cinema = !cameraLivre && driving && car.SignedSpeed > 0f && secondPlayer == null
+                ? menu.LenteDePerseguicao * Mathf.InverseLerp(5f, 23f, velocidade) *
+                    (nivelDaBusca > 0 ? 1f : .38f) : 0f;
+            aberturaDePerseguicao = snap || !driving || cameraLivre || menu.LenteDePerseguicao <= 0f ? 0f :
+                Mathf.Lerp(aberturaDePerseguicao, cinema, 1f - Mathf.Exp(-dt * (cinema > aberturaDePerseguicao ? 3f : 7f)));
             CostaVehicle cameraVehicle = car ?? vehicleMotion.Vehicle;
             var assinatura = AssinaturaDaCamera(cameraVehicle);
             float giro = driving && !cameraLivre
@@ -3850,7 +3858,11 @@ namespace CostaLivre
                 new Vector3(0.54f * shoulder, 0.10f, -2.05f), cameraAim);
             float vehicleDistance = assinatura.Distancia;
             float distanciaPorVelocidade = driving ? Mathf.Lerp(-.9f, 1.5f, abertura) * menu.BalancoCamera : 0f;
-            Vector3 chaseOffset = new(0, .68f + abertura * .26f * menu.BalancoCamera, -vehicleDistance - distanciaPorVelocidade - air * .55f);
+            float margemDeCurva = driving ? Mathf.Clamp(car.DirecaoAtual, -1f, 1f) * .46f *
+                aberturaDePerseguicao : 0f;
+            Vector3 chaseOffset = new(margemDeCurva, .68f + abertura * .26f * menu.BalancoCamera +
+                aberturaDePerseguicao * .24f, -vehicleDistance - distanciaPorVelocidade - air * .55f -
+                aberturaDePerseguicao * .80f);
             Vector3 cameraOffset = Vector3.Lerp(footOffset, chaseOffset, vehicleCameraBlend);
 
             float blastImpulse = effects?.ConsumeExplosionImpulse() ?? 0f;
@@ -3870,7 +3882,8 @@ namespace CostaLivre
                 yaw = Mathf.Repeat(yaw + 6f * dt, 360f);
             followCamera.transform.SetPositionAndRotation(pivot + direction * boomDistance, rotation);
             float walkingFov = FootSpeedFov(groundVelocity.magnitude, verticalSpeed, grounded);
-            float speedFov = Mathf.Lerp(walkingFov, abertura * 8f * menu.BalancoCamera, vehicleCameraBlend);
+            float speedFov = Mathf.Lerp(walkingFov, abertura * 8f * menu.BalancoCamera + aberturaDePerseguicao * 6f,
+                vehicleCameraBlend);
             float fov = Mathf.Lerp(DefaultFov + speedFov, arsenal.AimFov, Mathf.SmoothStep(0f, 1f, cameraAim));
             followCamera.fieldOfView = snap ? fov : Mathf.Lerp(followCamera.fieldOfView, fov, quick);
         }

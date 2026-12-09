@@ -182,6 +182,8 @@ namespace CostaLivre
             PlayerPrefs.GetInt("CostaVibracaoAderencia", 1)) == 1;
 
         internal float Sensitivity { get; private set; } = PlayerPrefs.GetFloat("HarborSensitivity", 1f);
+        private int chaseLens = Mathf.Clamp(PlayerPrefs.GetInt("CostaChaseLens", 0), 0, 4);
+        internal float LenteDePerseguicao => reduzirMovimentoMenu ? 0f : chaseLens * .25f;
         internal float CameraShake { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaCameraShake", 0.65f));
         internal float IntensidadeVibracao { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaVibracao", .75f));
         internal bool MostrarFps { get; private set; } = PlayerPrefs.GetInt("CostaMostrarFps", 0) != 0;
@@ -711,6 +713,14 @@ namespace CostaLivre
                 CostaTvSettings.MudarCorridaTouch();
             if (MenuXbox && MenuButton(new Rect(x + 308, y + 269, 137, 40), L("High contrast", "Alto contraste"), CostaTvSettings.AltoContraste))
                 CostaTvSettings.AlternarContraste();
+            if (MenuButton(new Rect(x + 478f, y + 136f, 109f, 34f),
+                chaseLens == 0 ? L("Chase: off", "Perseg.: não") : L($"Chase: {chaseLens * 25}%", $"Perseg.: {chaseLens * 25}%"),
+                chaseLens > 0, true))
+            {
+                chaseLens = (chaseLens + 1) % 5;
+                PlayerPrefs.SetInt("CostaChaseLens", chaseLens);
+                PlayerPrefs.Save();
+            }
             DrawActionMode(x, y + 136, L("Aim", "Mira"), CostaTvSettings.AlternarMira, 1);
             DrawActionMode(x, y + 178, L("Sprint", "Corrida"), CostaTvSettings.AlternarCorrida, 2);
             DrawActionMode(x, y + 220, L("Crouch", "Agachar"), CostaTvSettings.AlternarAgachar, 4);

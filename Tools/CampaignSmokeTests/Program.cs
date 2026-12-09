@@ -80,7 +80,16 @@ static class Program
         string firstRun = run.Data.runId;
         Tick(run, old, Actor(quay));
         Check(run.Data.stage == 1 && !run.Matches(firstRun, revision, 0), "Revisão obsoleta rejeitada");
+        Check(Execution.PodeAutossalvarEtapa(node, run.Data, null), "Checkpoint antes do combate");
+        Check(!Execution.PodeAutossalvarEtapa(node, run.Data, run.Data.Copy()), "Não regrava a mesma etapa");
+        var stale = run.Data.Copy();
+        stale.elapsed = 4.01f;
+        Check(!Execution.PodeAutossalvarEtapa(node, stale, null), "Não grava etapa já em andamento");
+        stale.elapsed = 0;
+        stale.stage = 3;
+        Check(!Execution.PodeAutossalvarEtapa(node, stale, null), "Não grava uma fuga");
         Tick(run, old, Actor(quay));
+        Check(!Execution.PodeAutossalvarEtapa(node, run.Data, null), "Não grava combate já montado");
         Check(run.Data.guards.Length == 2 && !run.Ready, "C03: guardas pertencem à execução autoritativa");
         Check(run.Proof(old) == null, "C01: combate não gera prova final");
         Check(run.Hit(0, 70, out var killed) && killed, "Dano real elimina guarda");

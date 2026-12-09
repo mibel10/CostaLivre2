@@ -120,6 +120,20 @@ namespace CostaLivre
             return true;
         }
 
+        // Escolhe apenas fronteiras seguras de etapa, nunca um combate já montado ou fuga em curso.
+        internal static bool PodeAutossalvarEtapa(CostaCampaign.Node node, State state, State anterior)
+        {
+            if (state == null || state.stage <= 0 || state.outcome != Outcome.Active ||
+                state.guards == null || state.guards.Length != 0 || state.elapsed > 4f ||
+                !Valid(state, node))
+                return false;
+            if (anterior != null && anterior.node == node.id &&
+                (anterior.outcome == Outcome.Ready || anterior.stage >= state.stage))
+                return false;
+            var etapa = node.stages[state.stage];
+            return etapa.type is not (CostaCampaign.StageType.PortSwitch or CostaCampaign.StageType.EscapePolice);
+        }
+
         internal static bool Point(Vector3 point) => float.IsFinite(point.x) && float.IsFinite(point.y) && float.IsFinite(point.z) &&
             point.x is > -700f and < 700f && point.y is > -3f and < 140f && point.z is > -300f and < 1060f;
 

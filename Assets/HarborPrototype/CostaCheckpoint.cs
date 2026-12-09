@@ -127,15 +127,27 @@ namespace CostaLivre
 
         private void TrySaveStage()
         {
-            if (session.Online || session.Campaign == null || Time.unscaledTime < checkpointRetry ||
-                !CanOpenCampaign())
-                return;
-            string node = session.Campaign.Current(CampaignProgress).id;
-            if (jobs.Account.checkpoint is { } saved && saved.node == node && saved.atObjective)
+            if (session.Online || session.Hosting || session.Connecting || session.Campaign == null ||
+                suspendedCampaign != null || segundaFrentePorto || FalhaDaCampanhaAtiva || deathScreen.BlocksGameplay ||
+                harborJob || FreteAtivo || jobs.InProgress || cinematics?.Active == true || CampaignShowcaseActive ||
+                jobs.Ledger.GravacaoOcupada || Time.unscaledTime < checkpointRetry)
                 return;
 
             checkpointRetry = Time.unscaledTime + 1.25f;
-            CostaCheckpoint snapshot = CaptureCheckpoint(node);
+            CostaCampaign.Node node = session.Campaign.Current(jobs.Account.campaign);
+            CostaCheckpoint saved = jobs.Account.checkpoint;
+            if (saved?.node == node.id && (saved.atObjective || saved.operacaoSalva))
+                return;
+            bool noMarco = CanOpenCampaign();
+            if (!noMarco)
+            {
+                if (campaignRunner?.CompletedStages <= 0 ||
+                    !CostaCampaignExecution.PodeAutossalvarEtapa(node, campaignRunner?.CaptureState(), saved?.execution))
+                    return;
+                if (car == null && !TemEspacoDeRetomada(player.transform.position))
+                    return;
+            }
+            CostaCheckpoint snapshot = CaptureCheckpoint(node.id);
             if (snapshot != null && jobs.Ledger.SaveCheckpoint(jobs.Account, snapshot))
                 ShowWorldNotice(L("Stage checkpoint saved", "Checkpoint da etapa salvo"));
         }

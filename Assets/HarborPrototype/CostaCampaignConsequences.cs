@@ -65,7 +65,7 @@ namespace CostaLivre
         };
 
         internal static float FatorDeReputacao(CostaCampaign.Progress progress, int regiao) =>
-            Mathf.Clamp(1f - ReputacaoRegional(progress, regiao) * .015f, .95f, 1.04f);
+            Math.Clamp(1f - ReputacaoRegional(progress, regiao) * .015f, .95f, 1.04f);
 
         internal static bool WorkshopSupport(CostaCampaign.Progress progress) => Decided(progress, "c2_reconstruir_oficina");
 

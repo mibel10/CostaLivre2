@@ -27,6 +27,21 @@ static class Program
         var production = CostaCampaignDefinition.CreateDefaultCampaign();
         Check(production.Current(null).id == CostaCampaignDefinition.MareBaixa, "Primeira missão preservada");
         var bay = production.Current(new Campaign.Progress { node = "m2_divida_sangue" });
+        var favorLia = new Campaign.Progress { node = bay.id, flags = 1, decisions = new[] { "c5_expor", "c6_proteger" } };
+        var favorRui = new Campaign.Progress { node = bay.id, flags = 2, decisions = new[] { "c2_tomar_divida" } };
+        Check(Campaign.Dialogue(bay, favorLia).StartsWith("Lia:"), "Rota da Lia altera a fala do resgate");
+        Check(Campaign.Dialogue(bay, favorRui).StartsWith("Rui:"), "Rota do Rui altera a fala do resgate");
+        Check(CostaCampaignConsequences.FatorDeReputacao(favorLia, 1) < 1f, "Ações benéficas abaixam a cotação local");
+        Check(CostaCampaignConsequences.FatorDeReputacao(favorRui, 0) > 1f, "Reputação negativa aumenta a cotação local");
+        Check(CostaCampaignConsequences.FatorDeReputacao(new Campaign.Progress(), 0) == 1f, "Save antigo sem escolhas mantém os preços");
+        bool rejeitouCiclo = false;
+        try
+        {
+            var ciclo = new Campaign.Node { id = "ciclo", choices = new[] { new Campaign.Choice { id = "seguir", next = "ciclo" } } };
+            _ = new Campaign("ciclo", new[] { ciclo, new Campaign.Node { id = "fim", ending = 1 } });
+        }
+        catch (ArgumentException) { rejeitouCiclo = true; }
+        Check(rejeitouCiclo, "Grafo rejeita ramo cíclico sem fim");
         Campaign.TryPoint("oficina", out var workshop);
         Campaign.TryPoint("porto", out var port);
         Check(Campaign.ChoicePoint(bay, out var final) && (final - workshop).sqrMagnitude < .01f, "C04: decisão na oficina");

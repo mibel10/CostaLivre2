@@ -22,6 +22,8 @@ namespace CostaLivre
             internal int Ordem, Disparos;
             internal float ProximaVisao;
             internal bool ViuJogador;
+            internal float BuscarAbrigoAte;
+            internal Vector3? Abrigo;
         }
 
         private static readonly Vector3[] GuardOffsets =
@@ -590,6 +592,11 @@ namespace CostaLivre
                     (guard.Hitbox != hit && !hit.transform.IsChildOf(guard.Hitbox.transform)))
                     continue;
                 guard.Health -= damage;
+                if (guard.Health > 0 && guard.Agent != null && damage >= 12)
+                {
+                    guard.BuscarAbrigoAte = Time.time + 2.6f;
+                    guard.ReverFlanco = Mathf.Min(guard.ReverFlanco, .15f);
+                }
                 if (guard.Health <= 0)
                 {
                     guard.Health = 0;
@@ -860,18 +867,28 @@ namespace CostaLivre
                     if (guard.ReverFlanco <= 0f && distancia2 is > 15f and < 28f * 28f)
                     {
                         guard.ReverFlanco = (Application.isMobilePlatform ? 1.3f : .94f) + guard.Ordem * .043f;
-                        if (!taticaSolo || aiming || agora < lembrarAlvoAte)
+                        Vector3 centro = taticaSolo && !aiming ? ultimoAlvoDoGrupo : player;
+                        if (taticaSolo && aiming && distancia2 > 18f && agora < guard.BuscarAbrigoAte &&
+                            TentarAbrigoDoGuarda(guard, enemy.position, player, out Vector3 abrigo) &&
+                            guard.Agent.SetDestination(abrigo))
+                            guard.Abrigo = abrigo;
+                        else if (!taticaSolo || aiming || agora < lembrarAlvoAte)
                         {
-                            Vector3 centro = taticaSolo && !aiming ? ultimoAlvoDoGrupo : player;
+                            guard.Abrigo = null;
                             Vector3 direcao = Vector3.ProjectOnPlane(centro - enemy.position, Vector3.up).normalized;
                             Vector3 lateral = Vector3.Cross(Vector3.up, direcao) * (6f * guard.Flanco);
-                            Vector3 destino = centro + lateral - direcao * (guard.Ordem % 3 == 0 ? 8f : 4.3f);
-                            if (NavMesh.SamplePosition(destino, out NavMeshHit flank, 2.4f, NavMesh.AllAreas) &&
+                            float recuo = !taticaSolo ? 5f : guard.Ordem % 3 == 0 ? 8f : 4.3f;
+                            Vector3 destino = centro + lateral - direcao * recuo;
+                            if (NavMesh.SamplePosition(destino, out NavMeshHit flank, taticaSolo ? 2.4f : 3.3f, NavMesh.AllAreas) &&
                                 !guard.Agent.SetDestination(flank.position) && guard.Agent.hasPath)
                                 guard.Agent.ResetPath();
                         }
-                        else if (guard.Agent.hasPath && !guard.Agent.pathPending)
-                            guard.Agent.ResetPath();
+                        else
+                        {
+                            guard.Abrigo = null;
+                            if (guard.Agent.hasPath && !guard.Agent.pathPending)
+                                guard.Agent.ResetPath();
+                        }
                     }
                     bool moving = guard.Agent.velocity.sqrMagnitude > .4f;
                     guard.Character.Animate(moving ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Idle);
@@ -914,6 +931,39 @@ namespace CostaLivre
                     return;
                 }
             }
+        }
+
+        private bool TentarAbrigoDoGuarda(Guard guard, Vector3 origem, Vector3 jogador, out Vector3 abrigo)
+        {
+            abrigo = default;
+            Vector3 longe = Vector3.ProjectOnPlane(origem - jogador, Vector3.up).normalized;
+            if (longe.sqrMagnitude < .1f)
+                return false;
+            Vector3 lado = Vector3.Cross(Vector3.up, longe) * guard.Flanco;
+            int tentativas = Application.isMobilePlatform ? 2 : 4;
+            for (int i = 0; i < tentativas; i++)
+            {
+                Vector3 candidato = origem + lado * ((i & 1) == 0 ? 2.4f : -2.4f) + longe * (i < 2 ? 1.4f : 3.1f);
+                if (!NavMesh.SamplePosition(candidato, out NavMeshHit ponto, 1.1f, NavMesh.AllAreas) ||
+                    Vector3.Distance(ponto.position, origem) < .8f ||
+                    NavMesh.Raycast(origem, ponto.position, out _, NavMesh.AllAreas) ||
+                    Accessible(ponto.position, jogador))
+                    continue;
+
+                bool reservado = false;
+                foreach (Guard outro in guards)
+                    if (outro != guard && outro.Health > 0 && outro.Abrigo is Vector3 pos &&
+                        (pos - ponto.position).sqrMagnitude < 1.7f * 1.7f)
+                    {
+                        reservado = true;
+                        break;
+                    }
+                if (reservado)
+                    continue;
+                abrigo = ponto.position;
+                return true;
+            }
+            return false;
         }
 
         private bool LinhaDeTiroInimiga(Vector3 posicao, Vector3 alvo) =>

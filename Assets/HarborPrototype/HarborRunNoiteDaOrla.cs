@@ -13,6 +13,40 @@ namespace CostaLivre
         private Light luzDaAbertura;
         private HarborCharacter dudaDaAbertura, liaDaAbertura;
         private AudioSource somDaAbertura;
+        private HarborCharacter interlocutorDaOrla;
+        private float orlaFalaAte, orlaPesoDaFala;
+
+        private void ReagirNaOrla(HarborCharacter pessoa, float expressao)
+        {
+            interlocutorDaOrla?.ClearExpression();
+            interlocutorDaOrla = pessoa;
+            orlaPesoDaFala = expressao;
+            orlaFalaAte = Time.unscaledTime + 1.9f;
+        }
+
+        private void AnimarConversaDaOrla(Vector3 jogador)
+        {
+            if (interlocutorDaOrla == null) return;
+            float restante = orlaFalaAte - Time.unscaledTime;
+            if (restante <= 0f)
+            {
+                interlocutorDaOrla.ClearExpression();
+                interlocutorDaOrla = null;
+                return;
+            }
+            Vector3 separacao = jogador - interlocutorDaOrla.Root.position;
+            if (separacao.sqrMagnitude > 12f * 12f) return;
+            Vector3 olhar = jogador + Vector3.up * 1.5f;
+            Vector3 rumo = Vector3.ProjectOnPlane(separacao, Vector3.up);
+            if (rumo.sqrMagnitude > .03f)
+                interlocutorDaOrla.Root.rotation = Quaternion.RotateTowards(interlocutorDaOrla.Root.rotation,
+                    Quaternion.LookRotation(rumo), 130f * Mathf.Min(.06f, Time.deltaTime));
+            // Não simula fala gravada quando uma cena só tem texto.
+            bool leve = Application.isMobilePlatform;
+            interlocutorDaOrla.Speak(0f, orlaPesoDaFala * (leve ? .5f : 1f), 1f - restante / 1.9f,
+                leve ? interlocutorDaOrla.Root.position : olhar);
+        }
+
         private static readonly Vector3 OrlaDaAbertura = new(46f, .13f, 277f);
         private static readonly Vector3 MesaDaAbertura = new(46.3f, .13f, 290f);
         private static readonly Vector3 RecadoDaAbertura = new(47.8f, .13f, 287.3f);
@@ -135,12 +169,14 @@ namespace CostaLivre
                 dudaDaAbertura?.PausaDePedestre(3, Mathf.Repeat(Time.time,2.6f), 2.6f);
             if (aberturaDaOrla == AberturaDaOrla.Energia && (pos-EnergiaDaAbertura).sqrMagnitude < 14f*14f)
                 liaDaAbertura?.PausaDePedestre(4, Mathf.Repeat(Time.time,2.1f), 2.1f);
+            AnimarConversaDaOrla(pos);
             if (aberturaDaOrla == AberturaDaOrla.Escutar && PertoDaAbertura(pos, MesaDaAbertura))
             {
                 somDaAbertura.Stop();
                 luzDaAbertura.enabled = false;
                 effects.PlayAt(CostaEffects.Cue.PanelClose, MesaDaAbertura, .48f);
                 aberturaDaOrla = AberturaDaOrla.Escolher;
+                ReagirNaOrla(liaDaAbertura, -.62f);
                 ShowWorldNotice(L("Lia: The stage went dark. The sound desk and the power box are both here.",
                     "Lia: Apagou tudo. Dá pra tentar na mesa ou conferir o quadro ali do lado."));
                 return false;
@@ -165,6 +201,7 @@ namespace CostaLivre
                 luzDaAbertura.enabled = true;
                 if (somDaAbertura.clip != null) somDaAbertura.Play();
                 aberturaDaOrla = AberturaDaOrla.Recado;
+                ReagirNaOrla(pelaTecnica ? liaDaAbertura : dudaDaAbertura, -.75f);
                 radioDoRecado.SetActive(true);
                 effects.PlayAt(CostaEffects.Cue.PanelClose, RecadoDaAbertura, .38f);
                 ShowWorldNotice(pelaTecnica
@@ -176,6 +213,7 @@ namespace CostaLivre
             {
                 radioDoRecado.SetActive(false);
                 aberturaDaOrla = AberturaDaOrla.Final;
+                ReagirNaOrla(dudaDaAbertura, .7f);
                 ShowWorldNotice(L("Radio: Clear the quay. Varela wants the manifest gone.",
                     "Rádio: Esvaziem o cais. Varela quer o manifesto sumido."));
                 return true;
@@ -196,6 +234,8 @@ namespace CostaLivre
         {
             if (!AberturaAtiva) return;
             aberturaDaOrla = AberturaDaOrla.Inativa;
+            interlocutorDaOrla?.ClearExpression();
+            interlocutorDaOrla = null;
             somDaAbertura.Stop();
             postoDaAbertura.SetActive(false);
             if (!completed) return;

@@ -595,8 +595,9 @@ namespace CostaLivre
             int stalled = progress[index].Tick(simulationTime, car.position.x, car.position.z,
                 !red && !waitingPerson && simulationTime >= colisaoAte[index] && distance > .5f);
             if (stalled > 0) detourSide[index]++;
-            if (stalled >= 3 && (localPopulation && Descongestionar(index, car, route) ||
-                TryRecover(index, car, route))) progress[index] = default;
+            if (stalled >= 3 && (!localPopulation || viagens[index].N == 0) &&
+                (localPopulation && Descongestionar(index, car, route) || TryRecover(index, car, route)))
+                progress[index] = default;
 
             bool activated = !vehicle.Root.gameObject.activeSelf;
             if (activated) vehicle.Root.gameObject.SetActive(true);

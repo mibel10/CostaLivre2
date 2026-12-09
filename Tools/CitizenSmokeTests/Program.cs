@@ -94,4 +94,27 @@ Check(CostaCitizenRules.LimiteDeEventos(2, true, 0f) == 1, "mobile limita simult
 Check(CostaCitizenRules.LimiteDeEventos(2, false, .7f) == 1, "pressão corta novos eventos");
 Check(CostaCitizenRules.LimiteDeEventos(20, false, 0f) == 2, "desktop mantém tipos simultâneos com teto");
 Check(CostaCitizenRules.LimiteDeEventos(0, false, 0f) == 0, "eventos ambientais desativáveis");
+var vias = new CostaCaminhoViario(7);
+vias.Ligar(0, 1, 2f); vias.Ligar(1, 2, 2f); vias.Ligar(2, 5, 2f);
+vias.Ligar(1, 3, 3f); vias.Ligar(3, 4, 3f); vias.Ligar(4, 5, 2f);
+vias.Ligar(5, 6, 1f); vias.Ligar(0, 5, float.NaN);
+int[] saida = new int[vias.Total];
+int n = vias.Buscar(0, 6, saida);
+Check(n == 5 && saida.Take(n).SequenceEqual(new[] {0, 1, 2, 5, 6}), "vias escolhem o caminho curto");
+n = vias.Buscar(0, 6, saida, 1, 2);
+Check(n == 6 && saida.Take(n).SequenceEqual(new[] {0, 1, 3, 4, 5, 6}), "interdição escolhe rota alternativa");
+Check(vias.Buscar(6, 0, saida) == 0 && vias.Buscar(0, 6, new int[2]) == 0, "sentido e espaço de destino validados");
+for (int c = 0; c < 3; c++)
+{
+    var estoque = CostaOfertaLocal.Ler(-1, -1, 100, c);
+    float inicial = estoque.Fator(c);
+    for (int venda = 0; venda < 100; venda++) estoque.Vender(c);
+    Check(estoque.Estoque == 0 && estoque.Fator(c) > inicial, "escassez limita estoque e aumenta preço");
+    var recuperado = CostaOfertaLocal.Ler(estoque.Valor, estoque.UltimoPeriodo, 99, c);
+    Check(recuperado.Estoque == 0 && recuperado.Procura == estoque.Procura, "montagem do save retém estado com relógio recuado");
+    recuperado.Repor(200, c);
+    Check(recuperado.Estoque == CostaOfertaLocal.Capacidade(c) && recuperado.Procura == 0,
+        "reposição após ausência é limitada à capacidade");
+}
+
 Console.WriteLine($"Citizen rules: {checks} verificações concluídas.");

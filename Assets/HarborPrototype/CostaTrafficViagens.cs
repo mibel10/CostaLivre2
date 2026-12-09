@@ -200,6 +200,14 @@ namespace CostaLivre
 
             bool parado = !vermelho && alvo < .4f && folga > 0f;
             int travou = progress[slot].Tick(simulationTime, carro.position.x, carro.position.z, parado);
+            if (travou >= 3 && simulationTime >= v.TentarEm &&
+                (carro.position - cruzamentos[a]).sqrMagnitude >= 6f * 6f &&
+                TryRecover(slot, carro, LocalRoutes[localRoute[slot]]))
+            {
+                LimparViagem(slot);
+                progress[slot] = default;
+                return veiculo.ApplyNetwork(carro.position, carro.yaw, carro.speed, true) || mudou;
+            }
             if (travou >= 2 && simulationTime >= v.TentarEm &&
                 (carro.position - cruzamentos[a]).sqrMagnitude < 6f * 6f)
             {

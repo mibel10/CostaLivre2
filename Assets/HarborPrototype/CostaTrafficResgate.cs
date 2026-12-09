@@ -149,7 +149,10 @@ namespace CostaLivre
             {
                 Vector3 porta = CostaInteriorPlan.Hospital.Entrance;
                 Vector3 trecho = porta - maca.position; trecho.y = 0f;
-                if (simulationTime >= prazoResgate || trecho.sqrMagnitude < 1.4f * 1.4f)
+                bool chegou = trecho.sqrMagnitude < 1.4f * 1.4f;
+                bool foraDeVista = simulationTime >= prazoResgate &&
+                    observers.CanChange(maca.position, maca, 20f, new Vector3(2f, 2f, 2f));
+                if (chegou || foraDeVista)
                 {
                     maca.gameObject.SetActive(false);
                     socorrista.Root.gameObject.SetActive(false);

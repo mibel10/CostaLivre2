@@ -6,6 +6,8 @@
     <Nullable>disable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaCaminhoViario.cs" Link="CostaCaminhoViario.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaOfertaLocal.cs" Link="CostaOfertaLocal.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCitizenRules.cs" Link="CostaCitizenRules.cs" />
   </ItemGroup>
 </Project>

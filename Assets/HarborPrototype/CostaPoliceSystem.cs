@@ -23,7 +23,7 @@ namespace CostaLivre
             internal bool Elite;
             internal bool EmServico, Viu;
             internal float ConfirmarEm, ProximoCaminho;
-            internal int PontoDeBusca;
+            internal int PontoDeBusca, PassoDePatrulha;
             internal CostaVigiaDeslocamento Vigia;
         }
 
@@ -51,7 +51,9 @@ namespace CostaLivre
         private Light heliSpotlight;
         private AudioClip shotClip;
 
-        private float nextAiTick;
+        private float nextAiTick, vistoriaAte;
+        private Vector3 pontoDaVistoria;
+        private Officer agenteDaVistoria;
         private CostaRastroPolicial rastro;
         private int nivelDoApoio, nivelPedido;
         private float apoioEm, proximoReforco, contatoAereoEm, proximoImpacto;
@@ -227,6 +229,8 @@ namespace CostaLivre
             veiculoDescrito = null;
             descricaoBusca = "";
             ArrestProgress = 0f;
+            vistoriaAte = 0f;
+            agenteDaVistoria = null;
             rastro = default;
             nivelDoApoio = nivelPedido = 0;
             nextAiTick = apoioEm = proximoReforco = contatoAereoEm = proximoImpacto = 0f;
@@ -244,6 +248,7 @@ namespace CostaLivre
                 o.ReloadUntil = 0f;
                 o.FireCooldown = 0.5f + (i % 3) * 0.25f;
                 o.EmServico = o.Viu = false;
+                o.PassoDePatrulha = i % voltasDaBusca.Length;
                 o.ConfirmarEm = o.ProximoCaminho = 0f;
                 o.PontoDeBusca = i % voltasDaBusca.Length;
                 o.Vigia = default;
@@ -312,6 +317,29 @@ namespace CostaLivre
                 return true;
             }
             return false;
+        }
+
+        internal void RegistrarVistoria(Vector3 ponto)
+        {
+            if (rastro.Ativo || Time.time < vistoriaAte || !CostaCitizenNavigation.Finite(ponto))
+                return;
+            float menor = 115f * 115f;
+            agenteDaVistoria = null;
+            foreach (Officer agente in officers)
+            {
+                if (agente.Elite || !agente.Agent.isActiveAndEnabled || !agente.Agent.isOnNavMesh)
+                    continue;
+                float d = (ponto - agente.Agent.transform.position).sqrMagnitude;
+                if (d < menor)
+                {
+                    menor = d;
+                    agenteDaVistoria = agente;
+                }
+            }
+            if (agenteDaVistoria == null)
+                return;
+            pontoDaVistoria = ponto;
+            vistoriaAte = Time.time + 22f;
         }
 
         internal void RegistrarOcorrencia(Vector3 ponto, int nivel, float aviso, CostaVehicle veiculo)
@@ -685,6 +713,20 @@ namespace CostaLivre
                 }
 
                 Vector3 objetivo = agente.Post;
+                if (nivel == 0 && !agente.Elite)
+                {
+                    if (agora < vistoriaAte && agenteDaVistoria == agente)
+                        objetivo = pontoDaVistoria;
+                    else
+                    {
+                        objetivo += voltasDaBusca[agente.PassoDePatrulha] * 1.55f;
+                        if ((ponto - objetivo).sqrMagnitude < 5f)
+                        {
+                            agente.PassoDePatrulha = (agente.PassoDePatrulha + 1) % voltasDaBusca.Length;
+                            objetivo = agente.Post + voltasDaBusca[agente.PassoDePatrulha] * 1.55f;
+                        }
+                    }
+                }
                 if (agente.EmServico)
                 {
                     Vector3 centro = LastKnownPosition;
@@ -728,6 +770,8 @@ namespace CostaLivre
                     nav.speed = agente.EmServico ? Mathf.Lerp(4.65f, 6.3f, (nivel - 1f) / 4f) : 2.2f;
                     if (NavMesh.SamplePosition(objetivo, out NavMeshHit destino, 3f, NavMesh.AllAreas))
                         nav.SetDestination(destino.position);
+                    else if (!agente.EmServico)
+                        agente.PassoDePatrulha = (agente.PassoDePatrulha + 1) % voltasDaBusca.Length;
                 }
             }
         }

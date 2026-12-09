@@ -2583,7 +2583,11 @@ namespace CostaLivre
                     if (!session.Online && speedLoss > 7.5f && car.DriveObstacle != null)
                     {
                         livingWorld?.AlertDanger(car.ImpactPoint, 21f);
-                        if (speedLoss >= 13f) traffic?.ReportarAcidente(car.ImpactPoint);
+                        if (speedLoss >= 13f)
+                        {
+                            traffic?.ReportarAcidente(car.ImpactPoint);
+                            policeSystem?.RegistrarVistoria(car.ImpactPoint);
+                        }
                     }
                     var assinatura = AssinaturaDaCamera(car);
                     if (menu.VibracaoColisao && car.DriveObstacle != null && speedLoss > 2.5f)

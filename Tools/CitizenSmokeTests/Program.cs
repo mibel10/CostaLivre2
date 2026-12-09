@@ -90,4 +90,8 @@ Check(CostaCitizenRules.IntervaloDeTrafego(60f * 60f, 0f, false) <
 Check(CostaCitizenRules.IntervaloDeTrafego(80f * 80f, 1f, true) <= .22f &&
     CostaCitizenRules.IntervaloDeTrafego(float.NaN, 1f, true) == 0f, "intervalo válido e recuperação de entrada inválida");
 
+Check(CostaCitizenRules.LimiteDeEventos(2, true, 0f) == 1, "mobile limita simultaneidade ambiental");
+Check(CostaCitizenRules.LimiteDeEventos(2, false, .7f) == 1, "pressão corta novos eventos");
+Check(CostaCitizenRules.LimiteDeEventos(20, false, 0f) == 2, "desktop mantém tipos simultâneos com teto");
+Check(CostaCitizenRules.LimiteDeEventos(0, false, 0f) == 0, "eventos ambientais desativáveis");
 Console.WriteLine($"Citizen rules: {checks} verificações concluídas.");

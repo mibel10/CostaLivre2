@@ -117,6 +117,9 @@ namespace CostaLivre
             return Math.Clamp(Math.Clamp(target, 1, capacity) + ajuste, 1, capacity);
         }
 
+        internal static int LimiteDeEventos(int configurado, bool compacto, float pressao)
+            => Math.Clamp(configurado, 0, compacto || pressao >= .65f ? 1 : 2);
+
         internal static float IntervaloDeTrafego(float squareDistance, float pressure, bool constrained)
         {
             if (!Finite(squareDistance) || squareDistance < 42f * 42f) return 0f;

@@ -761,7 +761,23 @@ namespace CostaLivre
                     agente.EmServico = agente.Viu = false;
                     agente.Vigia = default;
                     nav.ResetPath();
-                    nav.gameObject.SetActive(false);
+                    if (nivel > 0 || agente.Elite)
+                        nav.gameObject.SetActive(false);
+                    else
+                    {
+                        // Uma patrulha de bairro não perde o único agente por um
+                        // destino sem acesso. Deixa de insistir e tenta outro ponto.
+                        if (ForaDaVista(agente.Post, observador, camera, 20f) &&
+                            NavMesh.SamplePosition(agente.Post, out NavMeshHit retorno, 3f, NavMesh.AllAreas))
+                            nav.Warp(retorno.position);
+                        agente.PassoDePatrulha = (agente.PassoDePatrulha + 1) % voltasDaBusca.Length;
+                        agente.ProximoCaminho = agora + .8f;
+                        if (agenteDaVistoria == agente)
+                        {
+                            agenteDaVistoria = null;
+                            vistoriaAte = Mathf.Min(vistoriaAte, agora + 2f);
+                        }
+                    }
                     continue;
                 }
                 if (acao != AcaoDeNavegacao.Nenhuma)

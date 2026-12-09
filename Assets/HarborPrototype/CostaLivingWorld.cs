@@ -594,6 +594,25 @@ namespace CostaLivre
                     a.Conversa = b;
                     b.Conversa = a;
                     a.FimDaConversa = b.FimDaConversa = now + 4d;
+                    if (!constrained && framePressure < .40f)
+                        for (int terceiro = 0; terceiro < bodies.Length; terceiro++)
+                        {
+                            if (terceiro == i || terceiro == j) continue;
+                            Citizen c = bodies[terceiro]?.Citizen;
+                            if (!Disponivel(c)) continue;
+                            Vector3 delta = a.Position - c.Position;
+                            if (delta.sqrMagnitude is < 1.1f * 1.1f or > 3.1f * 3.1f ||
+                                (b.Position - c.Position).sqrMagnitude < 1.1f * 1.1f)
+                                continue;
+                            Vector3 margem = delta.normalized * .43f;
+                            if (Physics.Linecast(c.Position + margem + Vector3.up * 1.45f,
+                                a.Position - margem + Vector3.up * 1.45f,
+                                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                                continue;
+                            c.Conversa = a;
+                            c.FimDaConversa = a.FimDaConversa;
+                            break;
+                        }
                     return;
                 }
             }
@@ -984,8 +1003,14 @@ namespace CostaLivre
                 observers.CanChange(ActiveEventPoint.Value, eventProp.transform, 20, new Vector3(1.3f, 1.3f, 1.3f)))
                 ClearEvent(now);
 
-            if (!ActiveEventPoint.HasValue && now >= nextEventAt && !SpawnOrganicEvent(viewer, hour, now))
-                nextEventAt = now + 8f;
+            if (!ActiveEventPoint.HasValue && now >= nextEventAt)
+            {
+                int limite = CostaCitizenRules.LimiteDeEventos(
+                    CostaPreferencias.GetInt("CostaLimiteEventosSolo", constrained ? 1 : 2), constrained, framePressure);
+                int ocupados = currentTraffic?.Incident.site >= 0 ? 1 : 0;
+                if (limite <= ocupados || !SpawnOrganicEvent(viewer, hour, now))
+                    nextEventAt = now + 8f;
+            }
         }
 
         private bool SpawnOrganicEvent(Vector3 viewer, float hour, float now)

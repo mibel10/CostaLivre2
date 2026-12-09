@@ -78,6 +78,7 @@ namespace CostaLivre
         private readonly double[] colisaoAte;
         private readonly float[] creditoDeSimulacao;
         internal Action<Vector3> AoColidir;
+        internal Func<bool> EventoDeRuaAtivo;
         private Collider bloqueioReportado;
         private Vector3 buzinaOrigem, buzinaFrente;
         private double buzinaAte;
@@ -90,6 +91,7 @@ namespace CostaLivre
         }
         private ICostaCitizenObstacles citizens;
         private Camera soloCamera;
+        private readonly CostaCitizenObserver[] vistasLocais = new CostaCitizenObserver[2];
         private double simulationTime;
 
         internal bool SetObservers(CostaCitizenObserver[] views, int count) => observers.Set(views, count);
@@ -276,7 +278,8 @@ namespace CostaLivre
         internal CostaVehicle[] VehiclesForAudio => cars;
         internal CityEvent Incident => incident;
 
-        internal void Simulate(float step, float hour, Vector3? pursuit, float elapsed = -1, Vector3? observer = null)
+        internal void Simulate(float step, float hour, Vector3? pursuit, float elapsed = -1, Vector3? observer = null,
+            Vector3? segundoObservador = null, Camera segundaCamera = null)
         {
             if (!CostaCitizenRules.Finite(step) || step <= 0 || !CostaCitizenRules.Finite(hour))
                 return;
@@ -291,7 +294,15 @@ namespace CostaLivre
             if (observer.HasValue)
             {
                 if (soloCamera == null) soloCamera = Camera.main;
-                observers.Solo(observer.Value, soloCamera);
+                int vistas = 1;
+                vistasLocais[0] = new CostaCitizenObserver(observer.Value, soloCamera);
+                if (segundoObservador.HasValue && segundaCamera != null && segundaCamera.isActiveAndEnabled)
+                {
+                    vistasLocais[1] = new CostaCitizenObserver(segundoObservador.Value, segundaCamera);
+                    vistas = 2;
+                }
+                if (!observers.Set(vistasLocais, vistas))
+                    return;
             }
             if (localPopulation)
                 framePressure = CostaPressaoDeQuadro.Atualizar(framePressure, Time.unscaledDeltaTime, clock);
@@ -312,19 +323,26 @@ namespace CostaLivre
             }
             else if ((nextEvent -= clock) <= 0)
             {
-                int site = random.Next(EventSites.Length);
-                if (site == ultimoIncidente)
-                    site = (site + 1 + random.Next(EventSites.Length - 1)) % EventSites.Length;
-                Vector3 at = EventSites[site] + Vector3.up * .7f;
-                if (!Physics.CheckBox(at, new Vector3(1.15f, .66f, 2f), Quaternion.identity,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                {
-                    incidentGeometryChanged = SetIncident(site, random.Next(3));
-                    ultimoIncidente = site;
-                    incident.remaining = random.Next(16, 31);
-                }
+                if (localPopulation && CostaCitizenRules.LimiteDeEventos(
+                    CostaPreferencias.GetInt("CostaLimiteEventosSolo", constrained ? 1 : 2), constrained, framePressure) <=
+                    (EventoDeRuaAtivo?.Invoke() == true ? 1 : 0))
+                    nextEvent = 5f;
                 else
-                    nextEvent = 3;
+                {
+                    int site = random.Next(EventSites.Length);
+                    if (site == ultimoIncidente)
+                        site = (site + 1 + random.Next(EventSites.Length - 1)) % EventSites.Length;
+                    Vector3 at = EventSites[site] + Vector3.up * .7f;
+                    if (!Physics.CheckBox(at, new Vector3(1.15f, .66f, 2f), Quaternion.identity,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    {
+                        incidentGeometryChanged = SetIncident(site, random.Next(3));
+                        ultimoIncidente = site;
+                        incident.remaining = random.Next(16, 31);
+                    }
+                    else
+                        nextEvent = 3;
+                }
             }
 
             // Road props must be visible to this tick's obstruction queries. An
@@ -379,7 +397,7 @@ namespace CostaLivre
             {
                 if (!activeLocal[i])
                     continue;
-                float d = (localState[i].position - observer).sqrMagnitude;
+                float d = observers.DistanceSquared(localState[i].position);
                 if ((d > DespawnDistance * DespawnDistance || (active > target && d > SpawnOuter * SpawnOuter)) &&
                     observers.CanChange(localState[i].position, cars[i].Root, 25, new Vector3(3, 2.5f, 5)))
                 {

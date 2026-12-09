@@ -535,6 +535,7 @@ namespace CostaLivre
             loadingPhase = L("Preparing vehicles and contracts", "Preparando veículos e missões");
             yield return 0.69f;
             traffic = new CostaTraffic(harbor, transform);
+            traffic.EventoDeRuaAtivo = () => livingWorld?.ActiveEventPoint.HasValue == true;
             traffic.AoColidir = ponto =>
             {
                 livingWorld?.AlertDanger(ponto, 23f);
@@ -1928,7 +1929,8 @@ namespace CostaLivre
                     if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus)
                         traffic.Simulate(Time.deltaTime, hour.Value,
                             policeSystem?.Fase == FaseProcura.Contato ? policeSystem.LastKnownPosition : null,
-                            Time.unscaledDeltaTime, player.transform.position);
+                            Time.unscaledDeltaTime, player.transform.position,
+                            secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null, secondCamera);
                     traffic.UpdateSignals(hour.Value);
                 }
             }

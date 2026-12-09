@@ -1934,7 +1934,7 @@ namespace CostaLivre
                 case "fire":
                     if (CanEquip(peer, msg.index) && avatar.equipped == msg.index
                         && now + 0.025f >= peer.NextShot && UpdatePose(peer, msg.pose, now, forShot: true))
-                        Fire(peer, msg.index, msg.direction, now);
+                        Fire(peer, msg.index, msg.direction, now, msg.option);
                     break;
                 case "reload":
                     if (!avatar.sliding && PodeRecarregar(msg.index) && CanEquip(peer, msg.index) && avatar.equipped == msg.index)
@@ -2570,7 +2570,9 @@ namespace CostaLivre
             peer.Pose.reloadProgress = -1f;
         }
 
-        private void Fire(Peer shooter, int weapon, Vector3 direction, float now)
+        private readonly RaycastHit[] trajetoriaDaEspiada = new RaycastHit[12];
+
+        private void Fire(Peer shooter, int weapon, Vector3 direction, float now, long lado)
         {
             if (!CanEquip(shooter, weapon) || shooter.Pose.equipped != weapon
                 || shooter.Pose.rollPose >= 0 || shooter.Pose.sliding ||
@@ -2581,6 +2583,22 @@ namespace CostaLivre
                 return;
             var rules = HarborArsenal.ShotRules(weapon);
             bool melee = weapon == HarborArsenal.Knife;
+            Vector3 deslocamento = Vector3.zero;
+            if (lado != 0)
+            {
+                // O pacote escolhe só o lado. Posição, postura, direção e volume vêm do host.
+                if (lado is < -1 or > 2 || melee || shooter.Pose.vehicle >= 0 ||
+                    !shooter.Pose.crouched || !shooter.Pose.aiming || shooter.Pose.jumpPose >= 0f ||
+                    !Supported(shooter.Pose.pos))
+                    return;
+                Vector3 frente = Quaternion.Euler(0f, shooter.Pose.yaw, 0f) * Vector3.forward;
+                if (Vector3.Dot(direction.normalized, frente) < .18f ||
+                    !CostaEspiada.Sondar(shooter.Pose.pos + Vector3.up * .75f, frente, out Vector3 normal) ||
+                    Vector3.Dot(frente, -normal) <= .1f ||
+                    !CostaEspiada.Tentar(shooter.Pose.pos + Vector3.up * .90f, normal, (int)lado,
+                        trajetoriaDaEspiada, null, out deslocamento))
+                    return;
+            }
             if (melee)
             {
                 if (shooter.Pose.crouched
@@ -2600,7 +2618,7 @@ namespace CostaLivre
             direction.Normalize();
 
             float heightAboveFeet = melee ? HarborArsenal.KnifeHitHeight : shooter.Pose.crouched ? 0.90f : 1.22f;
-            Vector3 origin = shooter.Pose.pos + Vector3.up * heightAboveFeet;
+            Vector3 origin = shooter.Pose.pos + Vector3.up * heightAboveFeet + deslocamento;
             Vector3 right = Vector3.Cross(Vector3.up, direction).normalized;
             if (right == Vector3.zero)
                 right = Vector3.right;
@@ -3268,8 +3286,8 @@ namespace CostaLivre
         internal void Equip(int weapon, int sequence) =>
             Send(new Frame { type = "equip", index = weapon, equipSequence = sequence });
 
-        internal void Fire(int weapon, Vector3 direction, Avatar pose) =>
-            Send(new Frame { type = "fire", index = weapon, direction = direction, pose = pose });
+        internal void Fire(int weapon, Vector3 direction, Avatar pose, int lado = 0) =>
+            Send(new Frame { type = "fire", index = weapon, direction = direction, pose = pose, option = lado });
 
         internal void ExitVehicle(int side) => Request("exit", side);
 

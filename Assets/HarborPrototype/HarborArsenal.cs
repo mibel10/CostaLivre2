@@ -407,7 +407,7 @@ namespace CostaLivre
             RegistrarRecuo(resposta, aiming);
             // Start collision checks at the shoulder so the visual barrel cannot bypass cover.
             Vector3 origin = mount.parent.position + Vector3.up * (crouching ? 0.90f : 1.22f);
-            if (onlineWeapons.HasValue == false && peek != Vector3.zero && !Physics.Linecast(origin, origin + peek,
+            if (peek != Vector3.zero && !Physics.Linecast(origin, origin + peek,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 origin += peek;
             Vector3 aimPoint = Physics.Raycast(view, out RaycastHit aimHit, weapon.Range,

@@ -2766,7 +2766,7 @@ namespace CostaLivre
                     livingWorld?.PerceberDisparo(player.transform.position, 32f);
                 }
                 if (session.Online)
-                    session.Fire(arsenal.Slot, arsenal.ShotDirection, CaptureNetworkPose());
+                    session.Fire(arsenal.Slot, arsenal.ShotDirection, CaptureNetworkPose(), ladoDeEspiada);
                 else if (!contractCombat)
                     StartPursuit(0.25f, combat: true);
             }

@@ -2596,8 +2596,9 @@ namespace CostaLivre
                     bool infiniteNitro = session.ChaosRule == CostaChaosRule.InfiniteNitro;
                     if (session.ChaosRule == CostaChaosRule.BouncyCars && Pressed(roll, TouchControl.Roll))
                         session.Request("chaos_hop");
-                    // Preserva a simulação compartilhada de rede até validar piso no anfitrião e cliente.
-                    car.AjustarAtritoDePiso(session.Online ? null : effects, Time.unscaledTime, Time.deltaTime);
+                    // Atrito de piso só reduz força/aderência; o host ainda valida
+                    // velocidade, trajetória, obstrução e distância da pose recebida.
+                    car.AjustarAtritoDePiso(effects, Time.unscaledTime, Time.deltaTime);
                     if (car.Drive(steering, braking, nitro, infiniteNitro,
                             nitroMultiplier: HasSoloPerk(CostaProgression.Perk.Nitro) ? 1.35f : 1f) || pendingVehicleSync)
                         Physics.SyncTransforms();

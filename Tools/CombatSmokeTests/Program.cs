@@ -47,3 +47,14 @@ foreach (var rig in new [] { (k:85f, d:13f), (k:147f, d:17f), (k:190f,d:14f) })
     Check(MathF.Abs(x - .08f) < .004f, "spring settles after a pothole");
 }
 Console.WriteLine($"{disparoChecks} verificações de dispersão e {checks-disparoChecks} de suspensão passaram.");
+int antesDaEspiada = checks;
+foreach (long lado in new long[] { long.MinValue, -2, -1, 0, 1, 2, 3, long.MaxValue })
+for (int estado = 0; estado < 32; estado++)
+{
+    bool faca = (estado & 1) != 0, carro = (estado & 2) != 0, agachado = (estado & 4) != 0;
+    bool mira = (estado & 8) != 0, ar = (estado & 16) != 0;
+    bool esperado = estado == 12 && (lado == -1 || lado == 1 || lado == 2);
+    Check(CostaIntencaoDeEspiada.PodeConsultar(lado, faca, carro, agachado, mira, ar) == esperado,
+        "only grounded crouched firearm aim with a discrete side gets geometry validation");
+}
+Console.WriteLine($"{checks-antesDaEspiada} verificações de intenção de cobertura passaram.");

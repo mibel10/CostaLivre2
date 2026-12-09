@@ -2587,8 +2587,8 @@ namespace CostaLivre
             if (lado != 0)
             {
                 // O pacote escolhe só o lado. Posição, postura, direção e volume vêm do host.
-                if (lado is < -1 or > 2 || melee || shooter.Pose.vehicle >= 0 ||
-                    !shooter.Pose.crouched || !shooter.Pose.aiming || shooter.Pose.jumpPose >= 0f ||
+                if (!CostaIntencaoDeEspiada.PodeConsultar(lado, melee, shooter.Pose.vehicle >= 0,
+                        shooter.Pose.crouched, shooter.Pose.aiming, shooter.Pose.jumpPose >= 0f) ||
                     !Supported(shooter.Pose.pos))
                     return;
                 Vector3 frente = Quaternion.Euler(0f, shooter.Pose.yaw, 0f) * Vector3.forward;

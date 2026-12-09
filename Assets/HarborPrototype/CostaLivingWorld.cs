@@ -23,7 +23,8 @@ namespace CostaLivre
             internal CostaCitizenActivity Activity;
             internal int Generation = 1, Slot = -1, FailedPaths, StallAttempts;
             internal bool Initialized, HasGoal, Exposed = true, Completed;
-            internal double ThinkAt, MoveAt, ShelterAt, PanicUntil, RetryAt, DeadUntil, TaskAt, ObserveUntil;
+            internal double ThinkAt, MoveAt, ShelterAt, PanicUntil, RetryAt, DeadUntil, TaskAt, ObserveUntil, FimDaConversa;
+            internal Citizen Conversa;
             internal float Speed;
             internal CostaNpcReactions.Memory Reactions;
         }
@@ -78,7 +79,7 @@ namespace CostaLivre
         private int spawnCursor;
         private float framePressure;
         private readonly Transform root;
-        private double nextPoolCheck;
+        private double nextPoolCheck, proximaConversa;
         private float nextEventAt = 18f;
         private float eventEndsAt;
         private int ultimoLocalDeEvento = -1, ultimoTipoDeEvento = -1;
@@ -272,6 +273,11 @@ namespace CostaLivre
                 traffic.SetCitizenObstacles(this);
             }
             framePressure = CostaPressaoDeQuadro.Atualizar(framePressure, Time.unscaledDeltaTime, delta);
+            if (mode == CostaCitizenSimulationMode.Solo && now >= proximaConversa && !dangerActive)
+            {
+                proximaConversa = now + (constrained ? 3.8d : 2.2d);
+                FormarConversa(now);
+            }
             // Orçamento de até dois cálculos de caminho/inicializações por tick.
             int paths = 2;
             for (int n = 0; n < citizens.Length; n++)
@@ -360,6 +366,29 @@ namespace CostaLivre
                     slot.Body.AnimateDistance(HarborCharacter.Motion.Idle, distance);
                     if (distance < 24 * 24) slot.Body.PausaDePedestre(4, (float)(1.4 - c.ObserveUntil + now), 1.4f);
                     continue;
+                }
+                if (slot != null && c.Conversa != null)
+                {
+                    Citizen par = c.Conversa;
+                    if (c.FimDaConversa > now && par.Slot >= 0 && par.Life.Alive &&
+                        par.PanicUntil <= now && c.PanicUntil <= now &&
+                        (par.Position - c.Position).sqrMagnitude < 3.9f * 3.9f)
+                    {
+                        c.MoveAt = now;
+                        c.Speed = 0f;
+                        c.Progress = default;
+                        Vector3 rumo = par.Position - c.Position;
+                        rumo.y = 0f;
+                        if (rumo.sqrMagnitude > .04f)
+                            slot.Body.Root.rotation = Quaternion.RotateTowards(slot.Body.Root.rotation,
+                                Quaternion.LookRotation(rumo), delta * 140f);
+                        slot.Body.AnimateDistance(HarborCharacter.Motion.Idle, distance);
+                        if (distance < 32f * 32f)
+                            slot.Body.PausaDePedestre(c.Profile.Id % 2 + 1,
+                                (float)(4d - (c.FimDaConversa - now)), 4f);
+                        continue;
+                    }
+                    c.Conversa = null;
                 }
                 if (now >= c.ThinkAt)
                 {
@@ -495,6 +524,36 @@ namespace CostaLivre
                 RefreshPopulation(hour, now);
             }
             if (collisionDirty) { Physics.SyncTransforms(); collisionDirty = false; }
+        }
+
+        private void FormarConversa(double now)
+        {
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                Citizen a = bodies[i]?.Citizen;
+                if (!Disponivel(a)) continue;
+                for (int j = i + 1; j < bodies.Length; j++)
+                {
+                    Citizen b = bodies[j]?.Citizen;
+                    if (!Disponivel(b)) continue;
+                    float d = (a.Position - b.Position).sqrMagnitude;
+                    if (!(d is >= 1.1f * 1.1f and <= 3.1f * 3.1f))
+                        continue;
+                    Vector3 rumo = (b.Position - a.Position).normalized * .43f;
+                    if (Physics.Linecast(a.Position + rumo + Vector3.up * 1.45f,
+                        b.Position - rumo + Vector3.up * 1.45f,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                        continue;
+                    a.Conversa = b;
+                    b.Conversa = a;
+                    a.FimDaConversa = b.FimDaConversa = now + 4d;
+                    return;
+                }
+            }
+
+            bool Disponivel(Citizen c) => c != null && c.Life.Alive && c.Goal == CostaCitizenGoal.Leisure &&
+                c.Completed && c.Speed < .2f && c.PanicUntil <= now && c.FimDaConversa + 9d < now &&
+                observers.DistanceSquared(c.Position) < 34f * 34f;
         }
 
         private bool FindPoint(Citizen c, Vector3 center, bool covered, out Vector3 point)

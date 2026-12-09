@@ -41,7 +41,8 @@ namespace CostaLivre
             {
                 if (Wrecked) return 0f;
                 int burst = CountBits(TireMask);
-                return Mathf.Max(0.38f, 1f - 0.14f * burst);
+                float desgasteDoMotor = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.15f, 1f, frontDamage));
+                return Mathf.Max(0.32f, (1f - .14f * burst) * (1f - .28f * desgasteDoMotor));
             }
         }
 
@@ -50,7 +51,8 @@ namespace CostaLivre
             get
             {
                 int burst = CountBits(TireMask);
-                return Mathf.Max(0.28f, 1f - 0.22f * burst);
+                float cargaDaSuspensao = Mathf.Max(frontDamage, rearDamage);
+                return Mathf.Max(.25f, (1f - .22f * burst) * (1f - .15f * cargaDaSuspensao));
             }
         }
 

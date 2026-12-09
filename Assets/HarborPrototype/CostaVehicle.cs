@@ -596,7 +596,8 @@ namespace CostaLivre
             if (door == null)
                 return;
             doorUpdated[DoorIndex(side)] = Time.unscaledTime;
-            open = Mathf.Clamp01(open);
+            // Avaria limita a abertura visual, nunca impede saída de emergência.
+            open = Mathf.Clamp01(open) * (1f - .22f * Mathf.Max(frontDamage, rearDamage));
             door.localRotation = style == Style.Arraia
                 ? Quaternion.Euler(64f * open, -side * 18f * Mathf.SmoothStep(0f,1f,open), 0f)
                 : Quaternion.Euler(0f, -side * 62f * open, 0f);
@@ -1046,8 +1047,12 @@ namespace CostaLivre
                         ImpactNormal = hit.normal;
                         ImpactSpeed = Speed;
                         distance = Mathf.Clamp(hit.distance - 0.07f, 0f, requestedDistance);
-                        if (Speed > 4)
-                            RegisterDamage(speed > 0, Speed);
+                        float impactoNormal = Mathf.Max(0f, -Vector3.Dot(direction, hit.normal)) * Speed;
+                        if (impactoNormal > 4f)
+                        {
+                            float localZ = Root.InverseTransformPoint(hit.point).z;
+                            RegisterDamage(Mathf.Abs(localZ) > .23f ? localZ > 0f : speed > 0f, impactoNormal);
+                        }
                         Vector3 tangent = Vector3.ProjectOnPlane(direction, hit.normal).normalized;
                         float slideFriction = Mathf.Clamp01(1f - Mathf.Abs(Vector3.Dot(direction, hit.normal)) * .7f);
                         if (tangent.sqrMagnitude > .001f && speed > 0)
@@ -1152,7 +1157,8 @@ namespace CostaLivre
                 float cargaLateral = Mathf.Sign(rest.x) * lateral * .003f;
                 float target = groundHeights[i] + transferencia + cargaLateral +
                     (rest.z < 0 && NitroActive ? .045f : 0f);
-                float suporteDoEixo = IsBike ? 1f : rest.z > 0f && style == Style.Kombi ? 1.16f : 1.03f;
+                float suporteDoEixo = (IsBike ? 1f : rest.z > 0f && style == Style.Kombi ? 1.16f : 1.03f)
+                    * (1f - .22f * (rest.z > 0f ? frontDamage : rearDamage));
                 CostaMolaNumerica.Avancar(ref springTravel[i], ref springSpeed[i], target, dt,
                     springRate * suporteDoEixo, damping * (1f + .16f * Mathf.InverseLerp(16f, 38f, Speed)));
                 wheels[i].localPosition = rest + Vector3.up * springTravel[i] * .72f;

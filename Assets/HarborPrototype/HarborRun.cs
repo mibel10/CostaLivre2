@@ -3404,6 +3404,8 @@ namespace CostaLivre
 
         private void LateUpdate()
         {
+            if (worldReady && !blockingWorldLoad && !aplicativoSuspenso && !trocandoSlot)
+                harbor.AtualizarExterior(followCamera, secondCamera);
             if (desafioDeRitmo.Ativo || quadroDeSaidaDoDesafio == Time.frameCount || FalhaDaCampanhaAtiva)
             {
                 SilenciarAmbiencia();

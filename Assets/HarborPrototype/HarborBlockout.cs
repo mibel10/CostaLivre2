@@ -33,6 +33,8 @@ namespace CostaLivre
         private float wetness;
         private readonly List<Mesh> models = new();
         private const float RenderCellSize = 24f;
+        private readonly CostaExteriorStreaming exterior = new();
+
         private readonly HashSet<GameObject> decoration = new();
         private readonly List<(Vector3 Position, Vector3 Size, Material Material, ReflectionProbeUsage Reflections, bool Fine)> cubeDetails = new();
         private Mesh cubeMesh;
@@ -525,8 +527,11 @@ namespace CostaLivre
             return material;
         }
 
+        internal void AtualizarExterior(Camera vista, Camera segunda) => exterior.Atualizar(vista, segunda);
+
         internal void ReleaseMaterials()
         {
+            exterior.Liberar();
             Object.Destroy(water);
             exposedPaving.Clear();
             Object.Destroy(materialJanelaDistante);
@@ -1181,16 +1186,40 @@ namespace CostaLivre
                 if (pieces.Count == 1 && pieces[0].Original != null)
                     continue;
 
-                var batch = new GameObject("Static city geometry");
-                batch.transform.SetParent(root, false);
-                batch.transform.localPosition = new Vector3(entry.Key.Cell.x * RenderCellSize, 0, entry.Key.Cell.y * RenderCellSize);
-                Matrix4x4 toCell = Matrix4x4.Translate(-batch.transform.localPosition);
+                Vector3 cellCenter = new((entry.Key.Cell.x + .5f) * RenderCellSize, 0,
+                    (entry.Key.Cell.y + .5f) * RenderCellSize);
+                Matrix4x4 toCell = Matrix4x4.Translate(-cellCenter);
+                bool regional = entry.Key.Shadow == ShadowCastingMode.Off;
+                bool desgaste = entry.Key.Material == wearMaterial;
+                bool superficieLocal = desgaste || entry.Key.Material == materialJanelaDistante;
                 var sources = new CombineInstance[pieces.Count];
                 for (int i = 0; i < pieces.Count; i++)
                 {
                     sources[i] = pieces[i].Source;
                     sources[i].transform = toCell * sources[i].transform;
+                    // Só as janelas virtuais e o desgaste foram criados
+                    // exclusivamente para desenho, sem estado ou interação.
+                    regional &= pieces[i].Original == null || superficieLocal &&
+                        !pieces[i].Original.TryGetComponent<Collider>(out _);
                 }
+                float threshold = entry.Key.Fine ? (Application.isMobilePlatform ? .11f : .064f)
+                    : desgaste ? .075f : 0f;
+                if (regional)
+                {
+                    exterior.Registrar(root, cellCenter, entry.Key.Material, entry.Key.ReceiveShadows,
+                        entry.Key.Reflections, entry.Key.LightProbes, sources, threshold);
+                    foreach (var (_, original) in pieces)
+                        if (original != null)
+                        {
+                            original.enabled = false;
+                            Object.Destroy(original.gameObject);
+                        }
+                    continue;
+                }
+
+                var batch = new GameObject("Static city geometry");
+                batch.transform.SetParent(root, false);
+                batch.transform.localPosition = cellCenter;
                 var mesh = new Mesh { name = "Static city geometry" };
                 long vertices = 0;
                 foreach (var source in sources)
@@ -1207,12 +1236,11 @@ namespace CostaLivre
                 renderer.receiveShadows = entry.Key.ReceiveShadows;
                 renderer.reflectionProbeUsage = entry.Key.Reflections;
                 renderer.lightProbeUsage = entry.Key.LightProbes;
-                if (entry.Key.Material == wearMaterial || entry.Key.Fine)
+                if (threshold > 0)
                 {
                     var lod = batch.AddComponent<LODGroup>();
                     lod.fadeMode = LODFadeMode.CrossFade;
                     lod.animateCrossFading = false;
-                    float threshold = entry.Key.Fine ? (Application.isMobilePlatform ? .11f : .064f) : .075f;
                     lod.SetLODs(new[] { new LOD(threshold, new Renderer[] { renderer }) { fadeTransitionWidth = .16f } });
                     lod.RecalculateBounds();
                 }

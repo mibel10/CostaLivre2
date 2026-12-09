@@ -41,8 +41,62 @@ namespace CostaLivre
             finish(0);
         }
 
+        private static void TestarStreamingExterior()
+        {
+            var exterior = new CostaExteriorStreaming();
+            var raiz = new GameObject("Validação exterior");
+            var a = new GameObject("Vista A").AddComponent<Camera>();
+            var b = new GameObject("Vista B").AddComponent<Camera>();
+            var malha = new Mesh {
+                vertices = new[] { Vector3.zero, Vector3.right, Vector3.up },
+                triangles = new[] { 0, 1, 2 },
+            };
+            malha.RecalculateBounds();
+            try
+            {
+                var fontes = new[] { new CombineInstance { mesh = malha, transform = Matrix4x4.identity } };
+                a.farClipPlane = b.farClipPlane = 80f;
+                var longe = new Vector3(0f, 0f, 400f);
+                b.transform.position = longe;
+                exterior.Registrar(raiz.transform, Vector3.zero, null, false,
+                    ReflectionProbeUsage.Off, LightProbeUsage.Off, fontes, 0f);
+                exterior.Registrar(raiz.transform, longe, null, false,
+                    ReflectionProbeUsage.Off, LightProbeUsage.Off, fontes, 0f);
+                Require(Contar() == 0, "streaming não monta a região distante na inicialização");
+                exterior.Atualizar(a, null, 1f);
+                Require(Contar() == 1, "região vista pela câmera principal é montada");
+                exterior.Atualizar(a, b, 1.2f);
+                Require(Contar() == 2, "segunda câmera carrega sua região sem remover a primeira");
+                a.transform.position = longe;
+                exterior.Atualizar(a, b, 1.4f);
+                Require(Contar() == 2, "passagem rápida mantém reserva temporária");
+                exterior.Atualizar(a, b, 4.1f);
+                Require(Contar() == 1, "streaming libera a região fora do alcance após retenção");
+                exterior.Liberar();
+                Require(Contar() == 0, "reset de cena desativa e libera as malhas");
+            }
+            finally
+            {
+                exterior.Liberar();
+                UnityEngine.Object.Destroy(malha);
+                UnityEngine.Object.Destroy(raiz);
+                UnityEngine.Object.Destroy(a.gameObject);
+                UnityEngine.Object.Destroy(b.gameObject);
+            }
+
+            int Contar()
+            {
+                int count = 0;
+                foreach (Transform filho in raiz.transform)
+                    if (filho.gameObject.activeSelf && filho.GetComponent<MeshFilter>().sharedMesh != null)
+                        count++;
+                return count;
+            }
+        }
+
         private IEnumerator PolishChecks()
         {
+            TestarStreamingExterior();
             TestarSaidasDaSala();
             yield return null;
             CostaHudValidacao.Executar(Require);

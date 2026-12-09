@@ -65,10 +65,17 @@ namespace CostaLivre
             voice.spatialBlend = 0;
         }
 
+        private static bool PontoDaCena(Vector3 ponto) =>
+            float.IsFinite(ponto.x) && float.IsFinite(ponto.y) && float.IsFinite(ponto.z);
+
         internal bool Play(CostaCinematic asset, HarborCharacter body, Collider collider, Action finish, bool cartaoInicial = false)
         {
-            if (Active || asset == null || asset.shots == null || asset.shots.Length == 0 ||
-                Array.Exists(asset.shots, shot => shot.seconds <= 0 || shot.fieldOfView <= 0))
+            if (Active || asset == null || body?.Root == null || collider == null || camera == null ||
+                asset.shots == null || asset.shots.Length == 0 ||
+                Array.Exists(asset.shots, shot => !float.IsFinite(shot.seconds) || shot.seconds <= 0 ||
+                    !float.IsFinite(shot.dissolve) || !float.IsFinite(shot.fieldOfView) ||
+                    shot.fieldOfView is < 15f or > 95f || !PontoDaCena(shot.start) ||
+                    !PontoDaCena(shot.finish) || !PontoDaCena(shot.lookAt)))
                 return false;
             sequence = asset;
             usarCartaoInicial = cartaoInicial;
@@ -329,8 +336,9 @@ namespace CostaLivre
                 return;
             Action complete = ended;
             Release();
-            camera.transform.SetPositionAndRotation(gameplay.position, gameplay.rotation);
-            camera.fieldOfView = gameplayFov;
+            if (camera != null)
+                camera.transform.SetPositionAndRotation(gameplay.position, gameplay.rotation);
+            if (camera != null) camera.fieldOfView = gameplayFov;
             complete?.Invoke();
         }
 

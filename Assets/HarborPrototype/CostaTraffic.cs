@@ -621,7 +621,7 @@ namespace CostaLivre
                 cars[i].SetDamage(Vector2.Max(cars[i].Damage, new Vector2(.12f,.30f)));
                 cars[origem].SetDamage(Vector2.Max(cars[origem].Damage, new Vector2(.30f,.12f)));
                 Vector3 ponto = (carro.position + localState[i].position) * .5f;
-                ReportarAcidente(ponto);
+                ReportarAcidente(ponto, ferido: true);
                 AoColidir?.Invoke(ponto);
                 return true;
             }
@@ -813,6 +813,8 @@ namespace CostaLivre
             citizens = null;
             EncerrarResgate();
             socorrista?.Release();
+            paciente?.Release();
+            if (maca != null) UnityEngine.Object.Destroy(maca.gameObject);
             foreach (HarborCharacter worker in streetCrew)
                 worker?.Release();
         }

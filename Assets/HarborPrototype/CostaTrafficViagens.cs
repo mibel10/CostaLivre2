@@ -18,6 +18,7 @@ namespace CostaLivre
         private Viagem[] viagens;
         private int[] consulta;
         private int[] terminais;
+        private int noHospital;
         private double proximaViagem;
         private const int PontosPorLaco = 4;
 
@@ -36,6 +37,8 @@ namespace CostaLivre
                 pt.Add(new Vector3(CostaCity.HighwayX + 2.25f, 0f, z));
                 pt.Add(new Vector3(CostaCity.HighwayX - 2.25f, 0f, z));
             }
+            noHospital = pt.Count;
+            pt.Add(new Vector3(15.75f, 0f, CostaInteriorPlan.Hospital.Entry.z));
             cruzamentos = pt.ToArray();
             rede = new CostaCaminhoViario(cruzamentos.Length);
             int baseRodovia = LocalRoutes.Length * PontosPorLaco;
@@ -54,6 +57,16 @@ namespace CostaLivre
                     Liga(baseRodovia + i * 2, baseRodovia + i * 2 + 1, 9f);
                     Liga(baseRodovia + i * 2 + 1, baseRodovia + i * 2, 9f);
                 }
+            // Conecta os circuitos que dividem o mesmo cruzamento de Santa Luz.
+            int locais = (Routes.Length + 2) * PontosPorLaco;
+            for (int a = 0; a < locais; a++)
+                for (int b = 0; b < locais; b++)
+                    if (a / PontosPorLaco != b / PontosPorLaco &&
+                        (cruzamentos[a] - cruzamentos[b]).sqrMagnitude <= 6.5f * 6.5f)
+                        Liga(a, b, 3f);
+            int avenue = (Routes.Length + 1) * PontosPorLaco;
+            Liga(avenue + 2, noHospital);
+            Liga(noHospital, avenue + 3);
             // Santa Luz: cantos vizinhos ao eixo de -30 m.
             Liga(1 * PontosPorLaco + 1, baseRodovia, 3f);
             Liga(baseRodovia + 1, 1 * PontosPorLaco + 1, 4f);
@@ -85,6 +98,29 @@ namespace CostaLivre
 
             void Liga(int a, int b, float penalidade = 0f)
                 => rede.Ligar(a, b, Vector3.Distance(cruzamentos[a], cruzamentos[b]) + penalidade);
+        }
+
+        private int TrajetoAoHospital(Vector3 onde, float yaw, int[] rota, CostaVehicle veiculo)
+        {
+            // Limita o acesso por solo válido, sem teleporte ou entrada atravessando
+            // parede. A parte longa segue as faixas do grafo e sondas por passo.
+            Vector3 frente = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            int escolhido = -1;
+            float menor = 32f * 32f;
+            for (int i = 0; i < cruzamentos.Length; i++)
+            {
+                if (i == noHospital) continue;
+                Vector3 delta = cruzamentos[i] - onde;
+                delta.y = 0f;
+                float d = delta.sqrMagnitude;
+                if (d >= menor || d > 3f * 3f && Vector3.Dot(delta, frente) < -1f) continue;
+                if (d > .6f * .6f && Blocked(veiculo, onde, delta.normalized, Mathf.Sqrt(d) + .4f))
+                    continue;
+                if (rede.Buscar(i, noHospital, consulta) < 2) continue;
+                menor = d;
+                escolhido = i;
+            }
+            return escolhido < 0 ? 0 : rede.Buscar(escolhido, noHospital, rota);
         }
 
         private void LimparViagem(int slot)

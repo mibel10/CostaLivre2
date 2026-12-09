@@ -620,6 +620,7 @@ namespace CostaLivre
             if (slice.Exhausted) { yield return .72f; slice.BeginFrame(); }
             livingWorld = new CostaLivingWorld(harbor, transform);
             livingWorld.ConectarEstabelecimentos(venues);
+            livingWorld.AoRelatarOcorrencia = ponto => policeSystem?.RegistrarRelato(ponto);
             if (slice.Exhausted) { yield return .728f; slice.BeginFrame(); }
             sideJobs = new CostaSideJobs(harbor, transform);
             livingWorld.BindCallbacks(
@@ -2660,7 +2661,7 @@ namespace CostaLivre
                         ResolveSoloHit, effects, ProgressoDeRecargaOnline(), true))
                     {
                         score.Combat();
-                        livingWorld?.AlertDanger(player.transform.position, 36f);
+                        livingWorld?.PerceberDisparo(player.transform.position, 36f);
                         AplicarRecuoDeMira();
                         if (session.Online)
                         {
@@ -2734,7 +2735,7 @@ namespace CostaLivre
                 if (arsenal.HasFirearm)
                 {
                     score.Combat();
-                    livingWorld?.AlertDanger(player.transform.position, 32f);
+                    livingWorld?.PerceberDisparo(player.transform.position, 32f);
                 }
                 if (session.Online)
                     session.Fire(arsenal.Slot, arsenal.ShotDirection, CaptureNetworkPose());

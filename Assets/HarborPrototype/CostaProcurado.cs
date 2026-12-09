@@ -62,6 +62,14 @@ namespace CostaLivre
             usandoRefugio = false;
         }
 
+        internal bool ReceberRelato(Vector3 ponto, float agora)
+        {
+            if (Fase(agora) != FaseProcura.Busca || (Ponto - ponto).sqrMagnitude > 32f * 32f)
+                return false;
+            Ponto = ponto;
+            return true; // Não confirma contato nem estende o prazo de fuga.
+        }
+
         internal FaseProcura Fase(float agora) => !Ativo ? FaseProcura.Nenhuma :
             agora < chegada ? FaseProcura.Aviso : agora < contatoAte ? FaseProcura.Contato :
             usandoRefugio ? FaseProcura.Refugio : FaseProcura.Busca;

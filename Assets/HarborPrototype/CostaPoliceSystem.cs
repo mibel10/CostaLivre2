@@ -319,6 +319,13 @@ namespace CostaLivre
             return false;
         }
 
+        internal void RegistrarRelato(Vector3 ponto)
+        {
+            if (!CostaCitizenNavigation.Finite(ponto)) return;
+            if (!rastro.ReceberRelato(ponto, Time.time))
+                RegistrarVistoria(ponto);
+        }
+
         internal void RegistrarVistoria(Vector3 ponto)
         {
             if (rastro.Ativo || Time.time < vistoriaAte || !CostaCitizenNavigation.Finite(ponto))

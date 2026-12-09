@@ -74,6 +74,10 @@ namespace CostaLivre
         private int epoch = 1, lastSequence = -1, logicalCursor;
         private Func<int, bool> cashCallback;
         private Action policeCallback;
+        private double proximoRelato;
+        private Vector3 pontoDoRelato;
+        private double entregarRelato;
+        private Citizen testemunha;
         private bool collisionDirty;
         private readonly bool constrained;
         private int spawnCursor;
@@ -92,6 +96,7 @@ namespace CostaLivre
             new(14f, 0f, CostaCity.Districts[2].Center - 14f)
         };
 
+        internal Action<Vector3> AoRelatarOcorrencia;
         internal Vector3? ActiveEventPoint { get; private set; }
         internal string ActiveEventTitle { get; private set; } = "";
         internal EventType CurrentEvent { get; private set; }
@@ -165,6 +170,38 @@ namespace CostaLivre
             }
         }
 
+        internal void PerceberDisparo(Vector3 origem, float alcance)
+        {
+            AlertDanger(origem, alcance);
+            if (mode != CostaCitizenSimulationMode.Solo || simulationNow < proximoRelato ||
+                !CostaCitizenNavigation.Finite(origem))
+                return;
+            proximoRelato = simulationNow + 4d;
+            Citizen melhor = null;
+            float menor = alcance * alcance;
+            foreach (BodySlot slot in bodies)
+            {
+                Citizen c = slot?.Citizen;
+                if (c == null || !c.Life.Alive || slot.Reactions.IsLaunched ||
+                    slot.Reactions.IsIntimidated) continue;
+                Vector3 delta = origem - c.Position;
+                float d = delta.sqrMagnitude;
+                if (d >= menor) continue;
+                menor = d;
+                melhor = c;
+            }
+            if (melhor == null) return;
+            testemunha = melhor;
+            Vector3 olhos = melhor.Position + Vector3.up * 1.5f;
+            Vector3 alvo = origem + Vector3.up * 1.35f;
+            Vector3 rumo = alvo - olhos;
+            bool viu = menor < 18f * 18f && !Physics.Raycast(olhos, rumo.normalized, Mathf.Max(0f, rumo.magnitude - .82f),
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float erro = viu ? 0f : 5f;
+            pontoDoRelato = origem + new Vector3(erro, 0f, -erro);
+            entregarRelato = simulationNow + (viu ? 1.8d : 3.2d);
+        }
+
         internal void ReagirAVeiculo(CostaVehicle veiculo)
         {
             float agora = Time.time;
@@ -199,6 +236,13 @@ namespace CostaLivre
             localClock += Mathf.Min(Time.deltaTime, .1f);
             TickAuthority(Time.deltaTime, localClock, hour, soloObserver, 1,
                 new CostaCitizenWeather(weather.Rain, weather.Mist), CostaTraffic.Current, dangerActive);
+            if (testemunha != null && simulationNow >= entregarRelato)
+            {
+                if (testemunha.Life.Alive && testemunha.Slot >= 0 &&
+                    bodies[testemunha.Slot].Reactions is { IsIntimidated: false, IsLaunched: false })
+                    AoRelatarOcorrencia?.Invoke(pontoDoRelato);
+                testemunha = null;
+            }
             UpdateDynamicEvents(viewer, hour, Time.time);
         }
 
@@ -920,6 +964,8 @@ namespace CostaLivre
                 slot.Body.Root.gameObject.SetActive(false);
             }
             nextPoolCheck = 0f;
+            testemunha = null;
+            entregarRelato = proximoRelato = proximaConversa = 0d;
             framePressure = 0f;
             if (ActiveEventPoint.HasValue)
                 ClearEvent(Time.time);

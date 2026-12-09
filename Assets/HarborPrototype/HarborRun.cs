@@ -1876,7 +1876,7 @@ namespace CostaLivre
             atmosphere.TickThunder(hour, weather, effects, haptics);
             menu.SetWorldHour(hour, CostaTvSettings.ReduzirClaroes ? weather.SemClarao() : weather);
             atmosphere.Apply(hour, weather, followCamera, menu.GraphicsPreset, harbor, menu.MobileParticleTier,
-                observador, car, cars, traffic?.VehiclesForAudio, !inMenu || pauseMenu);
+                observador, car, cars, traffic?.VehiclesForAudio, !inMenu || pauseMenu, menu.PressaoGrafica);
             harbor.SetWaterDaylight(hour ?? HarborDaylight.StartHour, weather.Rain, menu.GraphicsPreset);
             float exposure = city?.VenueLighting.Update(followCamera.transform.position, observador, menu.GraphicsPreset, hour) ?? 0f;
             // Reduce the abrupt change from a bright view into a dark cabin/shoulder

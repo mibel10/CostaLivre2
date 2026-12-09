@@ -111,6 +111,7 @@ namespace CostaLivre
 
         internal void SaveGraphicsIfDue() => graphics.SaveIfDue();
         internal int AdaptiveWorldTier => graphics.WorldTier;
+        internal int PressaoGrafica => graphics.PressaoGrafica;
         internal bool AdiarPreviaDoSave => graphics.AdiarPreviaDoSave;
         internal int MobileParticleTier => graphics.MobileParticleTier;
         internal void UpdateAdaptiveResolution(bool inGameplay) => graphics.UpdateAdaptiveResolution(inGameplay);

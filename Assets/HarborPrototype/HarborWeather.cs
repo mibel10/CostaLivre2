@@ -178,7 +178,7 @@ namespace CostaLivre
         internal HarborWeather(Transform root) => this.root = root;
 
         internal void Apply(float? hour, Conditions weather, Camera camera, int preset, HarborBlockout art, int mobileTier,
-            Vector3 observador, CostaVehicle carro, CostaVehicle[] frota, CostaVehicle[] trafego, bool emJogo)
+            Vector3 observador, CostaVehicle carro, CostaVehicle[] frota, CostaVehicle[] trafego, bool emJogo, int pressaoGrafica)
         {
             AtualizarAbrigo(observador, carro, emJogo && weather.Rain > .015f);
             float wet = Mathf.Round(FilmeDaRua(weather.Rain, weather.Wet) * 32f) / 32f;
@@ -233,7 +233,7 @@ namespace CostaLivre
             chuvaDaOrla?.Atualizar(emJogo ? wet : 0f, emJogo ? weather.Rain : 0f, observador,
                 hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f,
                 preset, mobileTier, art.Acoustics, carro, frota, trafego);
-            UpdateReflections(hour.HasValue, camera.transform.position, preset, mobileTier);
+            UpdateReflections(hour.HasValue, camera.transform.position, preset, mobileTier, pressaoGrafica);
         }
 
         private void CreateRain()
@@ -283,18 +283,23 @@ namespace CostaLivre
             emitter.SetActive(true);
         }
 
-        private void UpdateReflections(bool worldVisible, Vector3 view, int preset, int mobileTier)
+        private void UpdateReflections(bool worldVisible, Vector3 view, int preset, int mobileTier, int pressaoGrafica)
         {
             bool mobile = Application.isMobilePlatform;
-            int vidro = !worldVisible ? 0 : mobile
+            int vidro = !worldVisible || pressaoGrafica >= 5 ? 0 : mobile
                 ? (preset >= 3 && mobileTier == 0 ? 1 : 0) : (preset >= 2 ? 2 : 0);
             if (presetDoVidro != vidro)
             {
                 presetDoVidro = vidro;
                 Shader.SetGlobalFloat(ReflexoVidro, vidro == 2 ? .85f : vidro == 1 ? .55f : 0f);
             }
-            int budget = worldVisible && !Application.isMobilePlatform &&
-                SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && preset >= 3 ? preset : 0;
+            bool suporte = !mobile && CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox &&
+                SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null &&
+                SystemInfo.maxCubemapSize >= 64 && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf);
+            int budget = worldVisible && suporte && pressaoGrafica < 4 && preset >= 3
+                ? Mathf.Min(preset - (pressaoGrafica >= 2 && preset == 4 ? 1 : 0),
+                    SystemInfo.maxCubemapSize >= 128 ? 4 : 3)
+                : 0;
             if (previousBudget != budget)
             {
                 previousBudget = budget;

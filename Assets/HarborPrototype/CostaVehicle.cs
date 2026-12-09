@@ -1081,10 +1081,11 @@ namespace CostaLivre
         {
             if (sample && Time.unscaledTime >= nextGroundSample)
             {
-                nextGroundSample = Time.unscaledTime + .07f;
+                nextGroundSample = Time.unscaledTime + (Application.isMobilePlatform ? .105f : .065f);
                 for (int i = 0; i < wheels.Length; i++)
                 {
-                    Vector3 wheel = (shell != null ? shell : Root).TransformPoint(Vector3.Scale(wheelRest[i], shell != null ? shell.localScale : Vector3.one));
+                    // Root não oscila junto com a carroceria; a escala é aplicada uma só vez.
+                    Vector3 wheel = Root.TransformPoint(Vector3.Scale(wheelRest[i], shell.localScale));
                     int n = Physics.RaycastNonAlloc(wheel + Vector3.up * .38f, Vector3.down, contacts, 1.02f,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                     float offset = -.095f;
@@ -1101,21 +1102,19 @@ namespace CostaLivre
 
             float lateral = Mathf.Clamp(turn * Speed * Mathf.Deg2Rad, -14, 14);
             float front = 0, rear = 0, left = 0, right = 0, mean = 0;
-            int slices = Mathf.Clamp(Mathf.CeilToInt(dt / .016f), 1, 6);
-            float step = Mathf.Min(dt, .096f) / slices;
             float springRate = 115f * handling.Spring * CostaBuildTuning.Spring(appliedBuild);
             float damping = 15f * handling.Damping;
             for (int i = 0; i < wheels.Length; i++)
             {
                 Vector3 rest = wheelRest[i];
-                float load = -Mathf.Sign(rest.z) * acceleration * .0037f + Mathf.Sign(rest.x) * lateral * .003f
-                + (rest.z < 0 && NitroActive ? .055f : 0f);
-                float target = groundHeights[i] + load;
-                for (int j = 0; j < slices; j++)
-                {
-                    springSpeed[i] += ((target - springTravel[i]) * springRate - springSpeed[i] * damping) * step;
-                    springTravel[i] += springSpeed[i] * step;
-                }
+                float eixo = rest.z > 0f ? 1f : -1f;
+                float transferencia = Mathf.Clamp(-eixo * acceleration * .0036f, -.074f, .074f);
+                float cargaLateral = Mathf.Sign(rest.x) * lateral * .003f;
+                float target = groundHeights[i] + transferencia + cargaLateral +
+                    (rest.z < 0 && NitroActive ? .045f : 0f);
+                float suporteDoEixo = IsBike ? 1f : rest.z > 0f && style == Style.Kombi ? 1.16f : 1.03f;
+                CostaMolaNumerica.Avancar(ref springTravel[i], ref springSpeed[i], target, dt,
+                    springRate * suporteDoEixo, damping * (1f + .16f * Mathf.InverseLerp(16f, 38f, Speed)));
                 wheels[i].localPosition = rest + Vector3.up * springTravel[i] * .72f;
                 mean += springTravel[i];
                 if (rest.z > 0) front += springTravel[i]; else rear += springTravel[i];

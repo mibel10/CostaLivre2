@@ -16,6 +16,7 @@ namespace CostaLivre
             internal Vector3 UltimoContato;
             internal int ProximoGuarda;
             internal int EtapaTatica = -1;
+            internal readonly float[] PressaoAte = new float[CostaCampaignExecution.Offsets.Length];
         }
 
         // Identidade vem da conexão autenticada. Cada conta tem objetivos/inimigos pessoais;
@@ -148,6 +149,7 @@ namespace CostaLivre
                 run.EtapaTatica = dados.stage;
                 run.UltimoContatoAte = run.ProximaTatica = 0f;
                 run.ProximoGuarda = 0;
+                Array.Clear(run.PressaoAte, 0, run.PressaoAte.Length);
             }
             if (agora < run.ProximaTatica)
                 return;
@@ -165,19 +167,40 @@ namespace CostaLivre
                 run.UltimoContato = observacao.Position;
                 run.UltimoContatoAte = agora + 2.4f;
             }
-            if (guarda.boss || indice % 3 == 0 || !avistou && agora >= run.UltimoContatoAte || dist.sqrMagnitude < 4f * 4f)
+            if (guarda.boss || dist.sqrMagnitude < 3.5f * 3.5f)
+                return;
+            bool pressionado = agora < run.PressaoAte[indice];
+            if (pressionado && !avistou)
+                return; // mantém a posição protegida, sem sair para perseguir um alvo no escuro
+            if (!pressionado && (indice % 3 == 0 || !avistou && agora >= run.UltimoContatoAte))
                 return;
             Vector3 vetor = Vector3.ProjectOnPlane(run.UltimoContato - guarda.position, Vector3.up);
             if (vetor.sqrMagnitude < 1f)
                 return;
             vetor.Normalize();
             float lado = (indice & 1) != 0 ? 1f : -1f;
-            Vector3 passo = Vector3.Cross(Vector3.up, vetor) * lado + vetor * (avistou ? .07f : .53f);
+            Vector3 lateral = Vector3.Cross(Vector3.up, vetor) * lado;
+            if (pressionado)
+            {
+                // Procura a margem próxima de uma obstrução. Nunca escolhe uma posição
+                // vinda do cliente, nem ocupa a cápsula reservada de outro guarda.
+                Vector3 recuo = -vetor * .12f;
+                for (int ladoDaParede = 1; ladoDaParede >= -1; ladoDaParede -= 2)
+                {
+                    Vector3 passoDeAbrigo = lateral * (.34f * ladoDaParede) + recuo;
+                    if (TentarDeslocarGuardaDaCampanha(guardas, indice, passoDeAbrigo, observacao.Position,
+                        exigirAbrigo: true))
+                        return;
+                }
+                TentarDeslocarGuardaDaCampanha(guardas, indice, -vetor * .29f, observacao.Position);
+                return;
+            }
+            Vector3 passo = lateral + vetor * (avistou ? .07f : .53f);
             TentarDeslocarGuardaDaCampanha(guardas, indice, passo * .30f, observacao.Position);
         }
 
         private static bool TentarDeslocarGuardaDaCampanha(CostaCampaignExecution.GuardState[] guardas,
-            int indice, Vector3 passo, Vector3 jogador)
+            int indice, Vector3 passo, Vector3 jogador, bool exigirAbrigo = false)
         {
             var guarda = guardas[indice];
             Vector3 origem = guarda.position;
@@ -186,7 +209,8 @@ namespace CostaLivre
                 Mathf.Abs(malha.position.y - origem.y) > .20f ||
                 (malha.position - jogador).sqrMagnitude < 2.2f * 2.2f ||
                 NavMesh.Raycast(origem, malha.position, out _, NavMesh.AllAreas) ||
-                !CostaParkour.Sweep(origem, malha.position) || !CostaParkour.Fits(malha.position))
+                !CostaParkour.Sweep(origem, malha.position) || !CostaParkour.Fits(malha.position) ||
+                exigirAbrigo && CampaignVisible(malha.position + Vector3.up * 1.25f, jogador + Vector3.up))
                 return false;
             for (int i = 0; i < guardas.Length; i++)
                 if (i != indice && guardas[i].health > 0 && (malha.position - guardas[i].position).sqrMagnitude < 1.2f * 1.2f)
@@ -334,6 +358,8 @@ namespace CostaLivre
                 if (distance < closest) { closest = distance; target = guard.id; }
             }
             if (target < 0 || !run.Execution.Hit(target, damage, out killed)) return false;
+            if (!killed)
+                run.PressaoAte[target] = Time.realtimeSinceStartup + 2f;
             shooter.Snapshot.hitMarkerSequence++;
             shooter.Snapshot.hitMarkerKill = killed;
             RaiseHeat(shooter, Time.realtimeSinceStartup, true);

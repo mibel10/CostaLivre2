@@ -51,6 +51,72 @@ namespace CostaLivre
         private Vector3 showcaseFocus;
         private string avisoDaRetomadaDaCampanha;
         private bool contatosNoDiario;
+        private bool atividadesNoDiario;
+        private int categoriaDoDiario;
+        private void DesenharAtividadesDoDiario()
+        {
+            if (CostaUi.Button(new Rect(18, 52, 213, 35), L("Back to journal", "Voltar ao diário"), serviceButton))
+                atividadesNoDiario = false;
+            for (int i = 0; i < 3; i++)
+            {
+                string titulo = i == 0 ? L("Campaign", "Campanha") : i == 1 ? L("Side activities", "Secundárias") : L("City events", "Eventos");
+                if (CostaUi.Button(new Rect(18 + 192 * i, 99, 177, 40),
+                    categoriaDoDiario == i ? "• " + titulo : titulo, serviceButton))
+                    categoriaDoDiario = i;
+            }
+            switch (categoriaDoDiario)
+            {
+                case 0:
+                    GUI.Label(new Rect(18, 164, 561, 25), session.Campaign.Current(CampaignProgress).Title);
+                    GUI.Label(new Rect(18, 194, 561, 25), campaignRunner?.Status ?? "");
+                    if (campaignRunner?.Objective is Vector3 ponto)
+                        MarcarPeloDiario(234, ponto, L("Track active objective", "Rastrear objetivo ativo"));
+                    if (!session.Online && CostaUi.Button(new Rect(18, 294, 294, 39),
+                        L("Completed and personal records", "Concluídas e recordes pessoais"), serviceButton))
+                    {
+                        atividadesNoDiario = false;
+                        replayPage = 0;
+                        replayList = true;
+                    }
+                    break;
+                case 1:
+                    if (sideJobs?.Destination is Vector3 secundario)
+                    {
+                        GUI.Label(new Rect(18, 164, 561, 25), sideJobs.HudStatus);
+                        MarcarPeloDiario(202, secundario, L("Track active side job", "Rastrear serviço ativo"));
+                    }
+                    else
+                    {
+                        MarcarPeloDiario(164, CostaSideJobs.DeliveryHub, L("Fast delivery", "Entrega rápida"));
+                        MarcarPeloDiario(222, CostaSideJobs.TaxiStand, L("Taxi stand", "Ponto de táxi"));
+                    }
+                    if (IsSinglePlayer)
+                    {
+                        MarcarPeloDiario(280, PracaDoDesafio, NomeDoDesafio(CostaDesafioDeRitmo.Missao.Pose));
+                        MarcarPeloDiario(338, PalcoDoDesafio, NomeDoDesafio(CostaDesafioDeRitmo.Missao.Refrao));
+                    }
+                    break;
+                default:
+                    if (IsSinglePlayer && livingWorld?.ActiveEventPoint is Vector3 evento)
+                    {
+                        GUI.Label(new Rect(18, 170, 561, 28), L("Active city event", "Evento ativo na cidade"));
+                        MarcarPeloDiario(216, evento, livingWorld.ActiveEventTitle);
+                    }
+                    else
+                        GUI.Label(new Rect(18, 170, 561, 28), L("No city events visible right now.", "Nenhum evento da cidade visível agora."));
+                    break;
+            }
+        }
+
+        private void MarcarPeloDiario(float linha, Vector3 destino, string titulo)
+        {
+            if (!CostaUi.Button(new Rect(18, linha, 557, 43), titulo, serviceButton))
+                return;
+            cityMap.Marcar(destino, titulo);
+            atividadesNoDiario = false;
+            CloseOverlay();
+        }
+
         private static string RelacaoDoContato(int nivel) => nivel switch
         {
             >= 3 => L("Ally", "Aliado"), > 0 => L("Trust", "Confiança"),
@@ -441,6 +507,12 @@ namespace CostaLivre
                 EndServiceFrame();
                 return;
             }
+            if (suspendedCampaign == null && atividadesNoDiario)
+            {
+                DesenharAtividadesDoDiario();
+                EndServiceFrame();
+                return;
+            }
             if (suspendedCampaign == null && contatosNoDiario)
             {
                 DesenharContatosDaCampanha(progress);
@@ -501,9 +573,11 @@ namespace CostaLivre
             if (!session.Online && CostaUi.Button(new Rect(250, 401, 195, 28),
                 L("Chapter recap", "Resumo do capítulo"), serviceButton))
                 recapList = true;
-            if (CostaUi.Button(new Rect(448, 45, 147, 35), L("Contacts", "Contatos"), serviceButton))
+            if (CostaUi.Button(new Rect(442, 45, 153, 35), L("Contacts", "Contatos"), serviceButton))
                 contatosNoDiario = true;
-            GUI.Label(new Rect(18, 51, 418, 25), $"{L("Mission", "Missão")} · {node.Title}   ·   {node.speaker}");
+            if (CostaUi.Button(new Rect(328, 45, 108, 35), L("Filters", "Filtros"), serviceButton))
+                atividadesNoDiario = true;
+            GUI.Label(new Rect(18, 51, 306, 25), $"{L("Mission", "Missão")} · {node.Title}   ·   {node.speaker}");
             campaignProse ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
             campaignProse.fontSize = Mathf.RoundToInt(16f * CostaTvSettings.EscalaLegendas);
             GUI.Label(new Rect(18, 86, 555, 54), CostaCampaign.Dialogue(node, progress), campaignProse);

@@ -442,7 +442,27 @@ namespace CostaLivre
                     recapList = false;
                 campaignProse ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
                 campaignProse.fontSize = Mathf.RoundToInt(16f * CostaTvSettings.EscalaLegendas);
-                GUI.Label(new Rect(18, 98, 555, 186), campaign.ResumoDoCapitulo(progress), campaignProse);
+                GUI.Label(new Rect(18, 99, 555, 88), campaign.ResumoDoCapitulo(progress), campaignProse);
+                if (campaignRunner?.Objective is Vector3 destino &&
+                    CostaUi.Button(new Rect(18, 195, 340, 36), L("Pin active objective", "Marcar objetivo atual no GPS"), serviceButton))
+                {
+                    cityMap.Marcar(destino, node.Title);
+                    recapList = false;
+                    CloseOverlay();
+                    EndServiceFrame();
+                    return;
+                }
+                string[] decisoes = progress?.decisions ?? System.Array.Empty<string>();
+                GUI.Label(new Rect(18, 244, 566, 29), L("Recent decisions", "Decisões recentes"));
+                int exibidas = 0;
+                for (int i = decisoes.Length - 1; i >= 0 && exibidas < 4; i--)
+                {
+                    string escolha = campaign.Caption(decisoes[i]);
+                    if (string.IsNullOrEmpty(escolha) || escolha == decisoes[i]) continue;
+                    GUI.Label(new Rect(18, 276 + exibidas++ * 29, 555, 27), escolha, campaignProse);
+                }
+                if (exibidas == 0)
+                    GUI.Label(new Rect(18, 276, 555, 32), L("No decisions saved yet.", "Nenhuma decisão salva ainda."));
                 EndServiceFrame();
                 return;
             }

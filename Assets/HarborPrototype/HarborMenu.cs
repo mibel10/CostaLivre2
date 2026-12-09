@@ -1164,8 +1164,13 @@ namespace CostaLivre
                 DesenharEspelhos(new Rect(options, y + 289, 240, 33));
                 return;
             }
-            Text(new Rect(options,y+291,271,26),$"{graphics.MeanFrame:0.0} ms · P95 {graphics.Frame95:0.0} · P99 {graphics.Frame99Fps:0} FPS",label,Grey);
-            Text(new Rect(options,y+312,275,21),$"{graphics.AdaptiveStatus} · {graphics.AllocatedMiB:0} MiB · GC {graphics.ManagedCollections}",label,Grey);
+            string desempenho = graphics.DiagnosticoDisponivel
+                ? $"{1000f / graphics.MeanFrame:0} FPS · P95 {graphics.Frame95:0.#} / P99 {graphics.Frame99:0.#} ms"
+                : L("Play to sample performance", "Jogue para medir o desempenho");
+            Text(new Rect(options,y+291,271,26),desempenho,label,Grey);
+            string memoria = graphics.ReservedMiB > 0
+                ? $"Unity {graphics.AllocatedMiB:0}/{graphics.ReservedMiB:0} MiB" : L("Memory N/A", "Memória N/D");
+            Text(new Rect(options,y+312,275,21),$"{graphics.AdaptiveStatus} · {memoria} · GC {graphics.ManagedCollections}",label,Grey);
             string cpu = graphics.CpuMs > 0 ? $"{graphics.CpuMs:0.0} ms" : "—";
             string gpu = graphics.GpuMs > 0 ? $"{graphics.GpuMs:0.0} ms" : "—";
             Text(new Rect(inset,y+319,260,22),$"CPU {cpu}  ·  GPU {gpu}",label,Grey);

@@ -132,6 +132,9 @@ namespace CostaLivre
         internal int PracticalTarget => Application.targetFrameRate is 30 or 60 or 90 or 120 ? Application.targetFrameRate : 60;
         internal float Frame95 { get; private set; }
         internal float Frame99Fps { get; private set; }
+        internal float Frame99 { get; private set; }
+        internal double ReservedMiB { get; private set; }
+        internal bool DiagnosticoDisponivel => MeanFrame > 0f;
         internal bool AdiarPreviaDoSave => pressaoDeMemoria || Time.unscaledTime < avisoDeMemoriaAte ||
             (MeanFrame > 1000f / PracticalTarget * 1.20f && observed >= 12);
         internal float MeanFrame { get; private set; }
@@ -139,7 +142,16 @@ namespace CostaLivre
         internal double AllocatedMiB { get; private set; }
         internal double CpuMs { get; private set; }
         internal double GpuMs { get; private set; }
-        internal string AdaptiveStatus => budget.Bottleneck.ToString();
+        internal string AdaptiveStatus => !AdaptiveResolution
+            ? (pressaoDeMemoria ? "Memória" : "Fixo") : budget.Bottleneck switch
+        {
+            CostaAdaptiveBudget.Pressure.Cpu => "CPU",
+            CostaAdaptiveBudget.Pressure.Gpu => "GPU",
+            CostaAdaptiveBudget.Pressure.Memory => "Memória",
+            CostaAdaptiveBudget.Pressure.Mixed => "CPU + GPU",
+            CostaAdaptiveBudget.Pressure.Unknown => "Indefinido",
+            _ => "Estável",
+        };
 
         internal int Preset { get; private set; }
         internal int ShadowQuality { get; private set; }
@@ -400,14 +412,15 @@ namespace CostaLivre
             {
                 observed=cursor=0;
                 nextGpuCheck=0;
-                return;
+                return; // Mantém a última amostra de jogo para a tela de pausa.
             }
             float ms=Time.unscaledDeltaTime*1000;
-            if (ms>0)
+            if (float.IsFinite(ms) && ms > 0f)
             {
                 observedFrames[cursor++ & 127]=ms;
                 observed=Mathf.Min(observed+1,128);
             }
+            // A captura é pedida por frame; a leitura e ordenação permanecem em janelas espaçadas.
             if (canMeasureGpu) FrameTimingManager.CaptureFrameTimings();
             float now=Time.unscaledTime;
             if(now<nextGpuCheck || observed<12) return;
@@ -418,7 +431,9 @@ namespace CostaLivre
             for(int i=0;i<observed;i++) total+=sortedFrames[i];
             MeanFrame=total/observed;
             Frame95=sortedFrames[Mathf.CeilToInt(observed*.95f)-1];
-            Frame99Fps=1000f/Mathf.Max(.01f,sortedFrames[Mathf.CeilToInt(observed*.99f)-1]);
+            Frame99=sortedFrames[Mathf.CeilToInt(observed*.99f)-1];
+            Frame99Fps=1000f/Mathf.Max(.01f,Frame99);
+            ReservedMiB = UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() / 1048576.0;
             int collections=System.GC.CollectionCount(0);
             ManagedCollections=collections-lastCollection;
             lastCollection=collections;
@@ -431,9 +446,9 @@ namespace CostaLivre
             for(int i=0;i<count;i++)
             {
                 var timing=frameTimings[i];
-                if(timing.gpuFrameTime>0){gpu+=timing.gpuFrameTime;gpuSamples++;}
+                if(double.IsFinite(timing.gpuFrameTime) && timing.gpuFrameTime > 0){gpu+=timing.gpuFrameTime;gpuSamples++;}
                 double busy=System.Math.Max(timing.cpuMainThreadFrameTime-timing.cpuMainThreadPresentWaitTime,timing.cpuRenderThreadFrameTime);
-                if(busy>0){cpu+=busy;cpuSamples++;}
+                if(double.IsFinite(busy) && busy > 0){cpu+=busy;cpuSamples++;}
             }
             pressaoDeMemoria = now < avisoDeMemoriaAte ||
                 SystemInfo.systemMemorySize > 0 && AllocatedMiB > SystemInfo.systemMemorySize * .56;

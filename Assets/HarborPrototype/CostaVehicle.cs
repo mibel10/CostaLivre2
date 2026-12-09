@@ -100,6 +100,36 @@ namespace CostaLivre
         private readonly MaterialPropertyBlock lampProperties = new();
         private int lampsLevel = -1;
         internal float Grip { get; set; } = 1;
+        private Collider apoioDePneu;
+        private Vector3 pontoDePneu;
+        private float atualizaAtritoDePiso;
+        private float atritoDePiso = 1f, atritoAlvo = 1f;
+
+        internal void AjustarAtritoDePiso(CostaEffects efeitos, float agora, float dt)
+        {
+            if (efeitos == null)
+            {
+                atritoAlvo = atritoDePiso = 1f;
+                atualizaAtritoDePiso = 0f;
+                return;
+            }
+            if (agora >= atualizaAtritoDePiso)
+            {
+                atualizaAtritoDePiso = agora + .19f;
+                float baseDePiso = efeitos.SuperficieDaRoda(apoioDePneu, pontoDePneu) switch
+                {
+                    CostaAcousticScene.Floor.Sand => .68f,
+                    CostaAcousticScene.Floor.Earth => .80f,
+                    CostaAcousticScene.Floor.Grass => .77f,
+                    CostaAcousticScene.Floor.Water => .71f,
+                    _ => 1f
+                };
+                float categoria = style == Style.Kombi ? .80f :
+                    style is Style.Arraia or Style.Vertice or Style.Track ? 1.16f : 1f;
+                atritoAlvo = 1f - (1f - baseDePiso) * categoria;
+            }
+            atritoDePiso = Mathf.Lerp(atritoDePiso, atritoAlvo, 1f - Mathf.Exp(-6f * dt));
+        }
         internal float NitroCharge { get; private set; } = 1f;
         internal bool NitroActive { get; private set; }
         internal bool HasNitro => CostaBuildTuning.HasNitro(appliedBuild);
@@ -805,6 +835,8 @@ namespace CostaLivre
             for (int i = 0; i < wheels.Length; i++)
                 wheels[i].localRotation = Quaternion.identity;
             nextGroundSample = 0;
+            apoioDePneu = null;
+            AjustarAtritoDePiso(null, 0f, 0f);
             for (int i = 0; i < wheels.Length; i++)
                 wheels[i].localPosition = wheelRest[i];
             Root.SetPositionAndRotation(Home, Quaternion.Euler(0, homeYaw, 0));
@@ -922,7 +954,7 @@ namespace CostaLivre
                 AnimateChassis(dt, 0f, (speed - before) / dt, null, false);
                 return false;
             }
-            float effectiveGrip = TireGrip * CombatGripFactor;
+            float effectiveGrip = TireGrip * CombatGripFactor * atritoDePiso;
             float effectiveTop = TopSpeed * CombatTopSpeedFactor;
             float top = boosting ? effectiveTop * NitroSpeedMultiplier : effectiveTop;
             float request = Mathf.Clamp(input.x, -1, 1);
@@ -1082,6 +1114,8 @@ namespace CostaLivre
             if (sample && Time.unscaledTime >= nextGroundSample)
             {
                 nextGroundSample = Time.unscaledTime + (Application.isMobilePlatform ? .105f : .065f);
+                apoioDePneu = null;
+                float pisoMaisAlto = float.NegativeInfinity;
                 for (int i = 0; i < wheels.Length; i++)
                 {
                     // Root não oscila junto com a carroceria; a escala é aplicada uma só vez.
@@ -1095,6 +1129,12 @@ namespace CostaLivre
                         if (OwnsCollider(hit.collider) || hit.normal.y < .65f)
                             continue;
                         offset = Mathf.Max(offset, hit.point.y - Root.position.y);
+                        if (hit.point.y > pisoMaisAlto)
+                        {
+                            apoioDePneu = hit.collider;
+                            pontoDePneu = hit.point;
+                            pisoMaisAlto = hit.point.y;
+                        }
                     }
                     groundHeights[i] = Mathf.Clamp(offset, -.095f, .17f);
                 }

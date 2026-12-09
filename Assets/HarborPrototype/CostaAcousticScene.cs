@@ -48,6 +48,34 @@ namespace CostaLivre
         internal bool EhAsfalto(Collider piso) => asphalt.Contains(piso);
         internal void AddFloor(Bounds bounds, Floor floor) => floorFinishes.Add((bounds, floor));
 
+        internal Floor PisoDeRoda(Collider apoio, Vector3 contato, CostaWorldDamage damage)
+        {
+            if (apoio == null)
+                return Floor.Asphalt;
+            Floor piso = ClassificarApoio(apoio, damage);
+            float topo = contato.y - .005f;
+            for (int i = 0; i < floorFinishes.Count; i++)
+            {
+                var acabamento = floorFinishes[i];
+                Bounds area = acabamento.Bounds;
+                if (area.max.y < topo || area.max.y > contato.y + .13f || contato.x < area.min.x ||
+                    contato.x > area.max.x || contato.z < area.min.z || contato.z > area.max.z)
+                    continue;
+                topo = area.max.y;
+                piso = acabamento.Floor;
+            }
+            return piso;
+        }
+
+        private Floor ClassificarApoio(Collider apoio, CostaWorldDamage damage) =>
+            MaterialFloor(apoio.sharedMaterial) ?? (damage.Resolve(apoio) switch
+            {
+                CostaWorldDamage.Surface.Earth => Floor.Earth,
+                CostaWorldDamage.Surface.Wood => Floor.Wood,
+                CostaWorldDamage.Surface.Metal => Floor.Metal,
+                _ => asphalt.Contains(apoio) ? Floor.Asphalt : Floor.Stone
+            });
+
         internal Floor FloorAt(Vector3 feet, CostaWorldDamage damage) => FloorAt(feet, damage, out _, out _);
 
         internal Floor FloorAt(Vector3 feet, CostaWorldDamage damage, out Vector3 point, out Vector3 normal)
@@ -60,13 +88,7 @@ namespace CostaLivre
             Floor floor = Floor.Stone;
             if (supported)
             {
-                floor = MaterialFloor(hit.collider.sharedMaterial) ?? (damage.Resolve(hit.collider) switch
-                {
-                    CostaWorldDamage.Surface.Earth => Floor.Earth,
-                    CostaWorldDamage.Surface.Wood => Floor.Wood,
-                    CostaWorldDamage.Surface.Metal => Floor.Metal,
-                    _ => asphalt.Contains(hit.collider) ? Floor.Asphalt : Floor.Stone
-                });
+                floor = ClassificarApoio(hit.collider, damage);
             }
             for (int i = 0; i < floorFinishes.Count; i++)
             {

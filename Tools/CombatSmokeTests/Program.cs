@@ -31,4 +31,19 @@ for (int i = 0; i < 240; ++i)
 Check(Near(pulse.Disparar(3, 20f, .01f, false, false, false), stand), "bloom recovers after cease fire");
 Check(Near(pulse.Disparar(2, 20.01f, .01f, false, false, false), stand), "changing weapons discards previous bloom");
 Check(Near(pulse.Disparar(2, 1f, .01f, false, false, false), stand), "restart/clock reversal clears bloom");
-Console.WriteLine($"{checks} verificações de dispersão passaram.");
+int disparoChecks = checks;
+foreach (var dt in new [] { 1f / 120f, 1f / 60f, 1f / 30f, 1f / 15f, .18f })
+foreach (var rig in new [] { (k:85f, d:13f), (k:147f, d:17f), (k:190f,d:14f) })
+{
+    float x = 0f, v = 0f;
+    for (int i = 0; i * dt < 4.5f; i++)
+    {
+        var t = i * dt;
+        var alvo = t < 1.1f ? .12f : t < 1.36f ? -.55f : .08f;
+        CostaMolaNumerica.Avancar(ref x, ref v, alvo, dt, rig.k, rig.d);
+        Check(float.IsFinite(x) && float.IsFinite(v) && x >= -.19f && x <= .25f,
+            "implicit suspension step remains physically bounded");
+    }
+    Check(MathF.Abs(x - .08f) < .004f, "spring settles after a pothole");
+}
+Console.WriteLine($"{disparoChecks} verificações de dispersão e {checks-disparoChecks} de suspensão passaram.");

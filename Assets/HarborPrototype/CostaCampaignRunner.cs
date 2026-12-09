@@ -337,6 +337,9 @@ namespace CostaLivre
             return stage.type switch
             {
                 CostaCampaign.StageType.WorldContact => L($"{use} Talk to {ContatoDaEtapa(stage)}", $"{use} Falar com {ContatoDaEtapa(stage)}"),
+                CostaCampaign.StageType.CombatEliminate when node.id == CostaCampaignDefinition.MareBaixa && !IsReplica &&
+                    kills == 0 && guards.Count > 0 => L($"{use} Slip past from cover, out of sight",
+                        $"{use} Passe sem ser visto enquanto estiver em cobertura"),
                 CostaCampaign.StageType.PortSwitch => stage.targetCount == 2
                     ? L($"{use} Control Rafa", $"{use} Controlar Rafa")
                     : CostaCampaignDefinition.FrenteDaCooperativa(node.id) ? L($"{use} Control Lia", $"{use} Controlar Lia")
@@ -518,6 +521,15 @@ namespace CostaLivre
                         }
                     }
                     TickGuards(player, invulnerable, delta, vidaSolo);
+                    if (!failed && vidaSolo.HasValue && node.id == CostaCampaignDefinition.MareBaixa &&
+                        near && inCover && use && wanted == 0 && kills == 0 && guards.Count > 0 &&
+                        Time.time >= lembrarAlvoAte && CoberturaOcultaDosCapangas(player))
+                    {
+                        CompleteStage();
+                        notice?.Invoke(L("Quiet approach · collect the manifest before the patrol returns",
+                            "Acesso furtivo · pegue o manifesto antes de atrair atenção"));
+                        return true;
+                    }
                     if (!failed && kills >= guards.Count && guards.Count > 0)
                         CompleteStage();
                     break;
@@ -841,6 +853,17 @@ namespace CostaLivre
                 if ((ponto - posicoesDosCapangas[i]).sqrMagnitude < 1.12f * 1.12f)
                     return false;
             posicoesDosCapangas[indice] = ponto;
+            return true;
+        }
+
+        private bool CoberturaOcultaDosCapangas(Vector3 jogador)
+        {
+            // Confirma no clique, sem confiar no cache de visão escalonado.
+            foreach (Guard guarda in guards)
+                if (guarda.Health > 0 && guarda.Character?.Root != null &&
+                    (guarda.Character.Root.position - jogador).sqrMagnitude < 24f * 24f &&
+                    LinhaDeTiroInimiga(guarda.Character.Root.position, jogador))
+                    return false;
             return true;
         }
 

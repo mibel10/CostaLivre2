@@ -3826,7 +3826,7 @@ namespace CostaLivre
             shoulder = snap ? shoulderSide : Mathf.Lerp(shoulder, shoulderSide, 1f - Mathf.Exp(-dt * 19f));
             Vector3 pivot = focus + Vector3.up * cameraHeight;
             if (!driving && normalCobertura != Vector3.zero && aiming)
-                pivot += espiada;
+                pivot += EspiadaDaCamera(pivot);
             if (!driving && !vehicleMotion.Active && Time.unscaledTime >= proximaTrocaAutomaticaDeOmbro)
             {
                 Vector3 left = followCamera.transform.right * -1f;

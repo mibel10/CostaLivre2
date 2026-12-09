@@ -17,7 +17,7 @@ namespace CostaLivre
             Move, Sprint, Crouch, Jump, Roll, Use, Aim, Fire, Reload, Swap, Map, Bag, Menu, Retry, Shoulder, Threaten, Holster
         }
 
-        internal enum CenaConvidada { Nenhuma, Movimento, Pose, Revelacao }
+        internal enum CenaConvidada { Nenhuma, Movimento, Pose, Revelacao, Batida }
 
         private static readonly string[] English =
         {
@@ -277,7 +277,7 @@ namespace CostaLivre
             Control control = (Control)index;
             if (cena != CenaConvidada.Nenhuma)
                 return control == Control.Menu || cena != CenaConvidada.Revelacao && control == Control.Move ||
-                    cena == CenaConvidada.Pose && control == Control.Use;
+                    (cena is CenaConvidada.Pose or CenaConvidada.Batida) && control == Control.Use;
             if (retry)
                 return control == Control.Retry || control == Control.Menu;
             if (navegando)

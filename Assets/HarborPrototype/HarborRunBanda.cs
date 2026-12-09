@@ -301,7 +301,7 @@ namespace CostaLivre
         private void DesenharRefraoSolo()
         {
             string nome = NomeDoDesafio(CostaDesafioDeRitmo.Missao.Refrao);
-            DrawServiceFrame(nome, 284);
+            DrawServiceFrame(nome, 350);
             GUI.Label(new Rect(22, 59, 570, 26),
                 L("Join Manon and Daniela on Lookout Stage.", "Complete o trio com Manon e Daniela no Palco do Mirante."));
             bool perto = CostaBanda.Perto(player.transform.position) == PalcoDoRefrao;
@@ -319,6 +319,19 @@ namespace CostaLivre
                 : L("Lookout Night · every evening, 20:00–22:00", "Noite no Mirante · todo dia, das 20h às 22h"));
             bool marcarRoda = NoiteDoMiranteAtiva && CostaUi.Button(new Rect(22, 215, 330, 36),
                 L("Mark the Ferris wheel", "Marcar a roda-gigante"), serviceButton);
+            string nivel = dificuldadeDoRefrao switch
+            {
+                CostaPulsoMusical.Nivel.Assistido => L("Assisted", "Assistido"),
+                CostaPulsoMusical.Nivel.Expert => L("Expert", "Especialista"),
+                _ => L("Normal", "Normal")
+            };
+            if (CostaUi.Button(new Rect(22, 269, 222, 37), L("Timing: ", "Ritmo: ") + nivel, serviceButton))
+                PlayerPrefs.SetInt("costa.refrao.nivel", ((int)dificuldadeDoRefrao + 1) % 3);
+            if (CostaUi.Button(new Rect(256, 269, 65, 37), "−10", serviceButton))
+                PlayerPrefs.SetInt("costa.refrao.latencia", CostaPulsoMusical.Milissegundos(atrasoDoRefrao - 10));
+            if (CostaUi.Button(new Rect(330, 269, 65, 37), "+10", serviceButton))
+                PlayerPrefs.SetInt("costa.refrao.latencia", CostaPulsoMusical.Milissegundos(atrasoDoRefrao + 10));
+            GUI.Label(new Rect(405, 273, 179, 28), L($"Offset {atrasoDoRefrao} ms", $"Latência {atrasoDoRefrao} ms"));
             EndServiceFrame();
             if (marcarRoda)
             {

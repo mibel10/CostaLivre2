@@ -188,7 +188,10 @@ namespace CostaLivre
                 manon.Dancar(formando ? 0 : -1, jogo.Pulso, true, formando, jogo.Venceu, final, dt);
                 daniela.Dancar(formando ? 2 : -1, jogo.Pulso, false, formando, jogo.Venceu, final, dt);
                 AtualizarMarca(jogo);
-                PintarLuzes(fase == Fase.Entrada ? TotalLuzes : jogo.Formacoes * TotalLuzes / TotalFormacoes);
+                int luzesDaFormacao = jogo.Formacoes * TotalLuzes / TotalFormacoes;
+                PintarLuzes(fase == Fase.Entrada ? TotalLuzes :
+                    Mathf.Clamp(Mathf.RoundToInt(luzesDaFormacao * jogo.EnergiaDoPalco +
+                        (jogo.Pulso < .16f ? jogo.EnergiaDoPalco : 0f)), 0, TotalLuzes));
                 foco = Vector3.Lerp(foco, origemPalco + new Vector3(0, .98f, 1.24f), .62f);
                 deslocamento = new(0, 2.05f, -5.25f);
             }

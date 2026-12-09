@@ -33,6 +33,19 @@ namespace CostaLivre
             new(0, .088f, .86f), new(-.87f, .088f, 1.48f), new(.87f, .088f, 1.19f)
         };
 
+        private readonly CostaPulsoMusical pulsoMusical = new(7, 11, 15, 19, 28, 32, 36, 40, 48, 52, 56, 60, 68, 72, 76, 80);
+        internal int Pontos => pulsoMusical.Pontos;
+        internal int Combo => pulsoMusical.Combo;
+        internal int MelhorCombo => pulsoMusical.MelhorCombo;
+        internal int Acertos => pulsoMusical.Acertos;
+        internal int TotalBatidas => pulsoMusical.Total;
+        internal double ProximaBatida => pulsoMusical.ProximoTempo;
+        internal float EnergiaDoPalco => LuzesCaidas ?
+            Mathf.Clamp01((Acertos - acertosAntesDoApagao) / 4f) : 1f;
+        private int acertosAntesDoApagao;
+        private bool LuzesCaidas => Tipo == Missao.Refrao && Decorrido >= EntradaDaFaixa + 43 * intervalo;
+        internal CostaPulsoMusical.Acerto MarcarBatida() =>
+            Ativo && Etapa == Fase.Formacao ? pulsoMusical.Tocar(Decorrido) : CostaPulsoMusical.Acerto.Nenhum;
         private double inicio;
         private float intervalo;
         private float segurou;
@@ -47,7 +60,7 @@ namespace CostaLivre
         internal int Formacoes { get; private set; }
         internal int Segundos => Mathf.CeilToInt((float)Math.Max(0, (Tipo == Missao.Pose ? FimDaParada : FimDaFaixa) - Decorrido));
         internal bool Encerrado => Decorrido >= FimDaFaixa + TempoResultado;
-        internal bool Venceu => Tipo == Missao.Pose ? NaAreaDaPose : Formacoes == TotalFormacoes;
+        internal bool Venceu => Tipo == Missao.Pose ? NaAreaDaPose : Formacoes == TotalFormacoes && Acertos >= 8;
         internal float Pulso => Mathf.Repeat((float)Math.Max(0, Decorrido - EntradaDaFaixa) / intervalo, 1f);
         internal float ProgressoDaRevelacao => Mathf.Clamp01((float)(Decorrido - FimDaParada) / DuracaoDaRevelacao);
         internal float ProgressoDaMarca => Mathf.Clamp01(segurou / ManterFormacao);
@@ -58,20 +71,31 @@ namespace CostaLivre
         internal Fase Etapa => Decorrido >= FimDaFaixa ? Fase.Resultado : Decorrido < EntradaDaFaixa ? Fase.Entrada :
             Tipo == Missao.Refrao ? Fase.Formacao : Decorrido < FimDaParada ? Fase.TempoParado : Fase.Revelacao;
 
-        internal void Iniciar(Missao missao, Marcacao marcacao, double agora)
+        internal void Iniciar(Missao missao, Marcacao marcacao, double agora,
+            CostaPulsoMusical.Nivel nivel = CostaPulsoMusical.Nivel.Padrao, int latenciaMs = 0)
         {
             Tipo = missao;
             inicio = agora;
             EntradaDaFaixa = Mathf.Clamp(marcacao?.entrada ?? 4f, 2f, 8f);
             intervalo = Mathf.Clamp(marcacao?.intervalo ?? CostaBanda.Intervalo, .55f, .85f);
-            Pose = Formacoes = 0;
+            pulsoMusical.Iniciar(EntradaDaFaixa, intervalo, nivel, CostaPulsoMusical.Milissegundos(latenciaMs) / 1000d);
+            Pose = Formacoes = acertosAntesDoApagao = 0;
             NaAreaDaPose = false;
             segurou = 0f;
             Decorrido = 0;
             Ativo = true;
         }
 
-        internal void Atualizar(double agora) => Decorrido = Math.Max(Decorrido, agora - inicio);
+        internal void Atualizar(double agora)
+        {
+            if (!Ativo || !double.IsFinite(agora)) return;
+            bool antesDoApagao = !LuzesCaidas;
+            Decorrido = Math.Max(Decorrido, agora - inicio);
+            if (Tipo != Missao.Refrao) return;
+            if (antesDoApagao && LuzesCaidas)
+                acertosAntesDoApagao = Acertos;
+            pulsoMusical.Avancar(Decorrido);
+        }
 
         internal void TrocarPose()
         {

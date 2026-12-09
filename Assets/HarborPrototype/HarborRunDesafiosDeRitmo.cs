@@ -21,6 +21,11 @@ namespace CostaLivre
         [SerializeField, HideInInspector] private AudioClip faixaPose, faixaRefrao;
         private AudioSource somDoDesafio;
         private bool desafioUsaRelogioDeAudio;
+        private CostaPulsoMusical.Nivel dificuldadeDoRefrao =>
+            (CostaPulsoMusical.Nivel)Mathf.Clamp(PlayerPrefs.GetInt("costa.refrao.nivel", 1), 0, 2);
+        private int atrasoDoRefrao => CostaPulsoMusical.Milissegundos(PlayerPrefs.GetInt("costa.refrao.latencia"));
+        private CostaPulsoMusical.Acerto feedbackDoRefrao;
+        private double fimFeedbackDoRefrao;
         private float ganhoDoDesafio;
         private CostaCenaConvidados cenaDeRitmo;
         private float escalaAntesDoDesafio;
@@ -103,10 +108,12 @@ namespace CostaLivre
             bool pose = missao == MissaoDeRitmo.Pose;
             var marcacao = pose ? marcacaoPose : marcacaoRefrao;
             double dsp = AudioSettings.dspTime;
-            desafioDeRitmo.Iniciar(missao, marcacao, dsp);
+            feedbackDoRefrao = CostaPulsoMusical.Acerto.Nenhum;
+            fimFeedbackDoRefrao = 0d;
+            desafioDeRitmo.Iniciar(missao, marcacao, dsp, dificuldadeDoRefrao, atrasoDoRefrao);
             desafioUsaRelogioDeAudio = ProgramarFaixaDoDesafio(pose ? faixaPose : faixaRefrao, marcacao, dsp);
             if (!desafioUsaRelogioDeAudio)
-                desafioDeRitmo.Iniciar(missao, marcacao, Time.realtimeSinceStartupAsDouble);
+                desafioDeRitmo.Iniciar(missao, marcacao, Time.realtimeSinceStartupAsDouble, dificuldadeDoRefrao, atrasoDoRefrao);
             if (pose)
                 desafioDeRitmo.ObservarPose(player.transform.position - PracaDoDesafio);
             hud?.HideMeters();
@@ -183,7 +190,7 @@ namespace CostaLivre
             bool interagir = Pressed(interact, TouchControl.Use);
             if (Pressed(openMenu, TouchControl.Menu) || desafioDeRitmo.Encerrado ||
                 CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true &&
-                (fase != CostaDesafioDeRitmo.Fase.TempoParado || !interagir))
+                !interagir)
             {
                 EncerrarDesafio();
                 return;
@@ -207,7 +214,14 @@ namespace CostaLivre
                 MoverNoDesafio(dt, fase == CostaDesafioDeRitmo.Fase.TempoParado);
 
             if (desafioDeRitmo.Tipo == MissaoDeRitmo.Refrao)
+            {
                 desafioDeRitmo.OcuparMarca(player.transform.position - PalcoDoDesafio, dt);
+                if (interagir && fase == CostaDesafioDeRitmo.Fase.Formacao)
+                {
+                    feedbackDoRefrao = desafioDeRitmo.MarcarBatida();
+                    fimFeedbackDoRefrao = desafioDeRitmo.Decorrido + .38;
+                }
+            }
             else
                 desafioDeRitmo.ObservarPose(player.transform.position - PracaDoDesafio);
             if (desafioUsaRelogioDeAudio)
@@ -219,6 +233,7 @@ namespace CostaLivre
         {
             CostaDesafioDeRitmo.Fase.TempoParado => CostaTouch.CenaConvidada.Pose,
             CostaDesafioDeRitmo.Fase.Revelacao => CostaTouch.CenaConvidada.Revelacao,
+            CostaDesafioDeRitmo.Fase.Formacao => CostaTouch.CenaConvidada.Batida,
             _ => CostaTouch.CenaConvidada.Movimento
         };
 
@@ -317,6 +332,9 @@ namespace CostaLivre
                     jogo.Venceu ? L("The trio brought the lights back!", "O trio trouxe as luzes de volta!") :
                     L($"Formations completed: {jogo.Formacoes}/{CostaDesafioDeRitmo.TotalFormacoes}.",
                       $"Formações completas: {jogo.Formacoes}/{CostaDesafioDeRitmo.TotalFormacoes}."));
+                if (!pose)
+                    GUI.Label(new Rect(267, 98, 326, 25), L($"{jogo.Pontos} pts · best combo {jogo.MelhorCombo} · {jogo.Acertos}/{jogo.TotalBatidas}",
+                        $"{jogo.Pontos} pts · melhor combo {jogo.MelhorCombo} · {jogo.Acertos}/{jogo.TotalBatidas}"));
                 if (jogo.Ativo && CostaUi.Button(new Rect(22, 88, 224, 44), L("Play again", "Jogar novamente"), serviceButton))
                     RepetirDesafio();
                 EndServiceFrame();
@@ -344,6 +362,22 @@ namespace CostaLivre
             };
             if (fase == CostaDesafioDeRitmo.Fase.TempoParado && !jogo.NaAreaDaPose)
                 dica += L(" Step inside the floor lines.", " Entre nas linhas do chão.");
+            if (!pose && fase == CostaDesafioDeRitmo.Fase.Formacao)
+            {
+                double ate = jogo.ProximaBatida - jogo.Decorrido;
+                string tecla = toque ? L("Use button", "Botão de ação") : controle ? padBindings.Badge(3) : bindings.Name(3);
+                string tempo = double.IsPositiveInfinity(ate) ? L("End of chart", "Fim da sequência") :
+                    ate <= .09 ? L("NOW", "AGORA") : $"{ate:0.00}s";
+                string feedback = jogo.Decorrido < fimFeedbackDoRefrao ? feedbackDoRefrao switch
+                {
+                    CostaPulsoMusical.Acerto.Perfeito => L(" · PERFECT", " · PERFEITO"),
+                    CostaPulsoMusical.Acerto.Bom => L(" · Good", " · Bom"),
+                    CostaPulsoMusical.Acerto.Fora => L(" · Off-beat", " · Fora do tempo"),
+                    _ => ""
+                } : "";
+                dica += L($"\n{tecla}: {tempo} · {jogo.Pontos} pts · combo {jogo.Combo}{feedback}",
+                    $"\n{tecla}: {tempo} · {jogo.Pontos} pts · combo {jogo.Combo}{feedback}");
+            }
             DesenharFaixaDoDesafio(NomeDoDesafio(jogo.Tipo), dica);
             if (CostaTouch.Available)
                 touch.Draw(false, false, cena: ControlesDoDesafio(fase));

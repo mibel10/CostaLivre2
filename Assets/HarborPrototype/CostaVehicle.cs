@@ -105,6 +105,7 @@ namespace CostaLivre
         private Vector3 pontoDePneu;
         private float atualizaAtritoDePiso;
         private float atritoDePiso = 1f, atritoAlvo = 1f;
+        internal float TremorDoPiso => Mathf.InverseLerp(1f, .62f, atritoDePiso);
 
         internal void AjustarAtritoDePiso(CostaEffects efeitos, float agora, float dt)
         {

@@ -185,6 +185,15 @@ namespace CostaLivre
         private int chaseLens = Mathf.Clamp(PlayerPrefs.GetInt("CostaChaseLens", 0), 0, 4);
         internal float LenteDePerseguicao => reduzirMovimentoMenu ? 0f : chaseLens * .25f;
         internal float CameraShake { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaCameraShake", 0.65f));
+        private int vibracaoDisparo = LerVibracao("Disparo");
+        private int vibracaoMotor = LerVibracao("Motor");
+        private int vibracaoPiso = LerVibracao("Piso");
+        private int vibracaoChoque = LerVibracao("Choque");
+        internal float GanhoVibracaoDisparo => vibracaoDisparo * .25f;
+        internal float GanhoVibracaoMotor => vibracaoMotor * .25f;
+        internal float GanhoVibracaoPiso => vibracaoPiso * .25f;
+        internal float GanhoVibracaoChoque => vibracaoChoque * .25f;
+        private static int LerVibracao(string grupo) => Mathf.Clamp(PlayerPrefs.GetInt("CostaPulso" + grupo, 4), 0, 4);
         internal float IntensidadeVibracao { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaVibracao", .75f));
         internal bool MostrarFps { get; private set; } = PlayerPrefs.GetInt("CostaMostrarFps", 0) != 0;
         internal int Velocimetro { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt("CostaVelocimetro", 0), 0, 2);
@@ -730,6 +739,10 @@ namespace CostaLivre
             if (MenuButton(new Rect(x, y + 269, MenuXbox ? 302 : 382, 40), textoGraficos, graficosAvancados))
                 MostrarGraficosAvancados(!graficosAvancados);
             DesenharEfeitosAcessiveis(x, y + 311f);
+            ControleDePulso(x + 478f, y, L("Shot", "Tiro"), "Disparo", ref vibracaoDisparo);
+            ControleDePulso(x + 478f, y + 42f, L("Engine", "Motor"), "Motor", ref vibracaoMotor);
+            ControleDePulso(x + 478f, y + 84f, L("Ground", "Piso"), "Piso", ref vibracaoPiso);
+            ControleDePulso(x + 478f, y + 178f, L("Impact", "Impacto"), "Choque", ref vibracaoChoque);
             if (MenuButton(new Rect(x + (MenuXbox ? 451f : 399f), y + 269f, MenuXbox ? 135f : 187f, 40f),
                     L("Reduce menu motion", "Reduzir animações"), reduzirMovimentoMenu, true))
             {
@@ -737,6 +750,15 @@ namespace CostaLivre
                 PlayerPrefs.SetInt("CostaReduzirMovimentoMenu", reduzirMovimentoMenu ? 1 : 0);
                 PlayerPrefs.Save();
             }
+        }
+
+        private void ControleDePulso(float x, float y, string rotulo, string grupo, ref int nivel)
+        {
+            if (!MenuButton(new Rect(x, y, 109, 34), $"{rotulo}: {nivel * 25}%", nivel > 0, true))
+                return;
+            nivel = (nivel + 1) % 5;
+            PlayerPrefs.SetInt("CostaPulso" + grupo, nivel);
+            PlayerPrefs.Save();
         }
 
         private void DesenharEfeitosAcessiveis(float x, float y)

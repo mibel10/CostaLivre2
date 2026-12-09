@@ -6,11 +6,11 @@ namespace CostaLivre
 {
     internal sealed class CostaHaptics
     {
-        internal enum Cue { HeavyStep, Land, Roll, Impact, Thunder, Heartbeat, Slide, SandStep, WoodStep, WaterStep, VehicleImpact }
+        internal enum Cue { HeavyStep, Land, Roll, Impact, Thunder, Heartbeat, Slide, SandStep, WoodStep, WaterStep, VehicleImpact, Shot, DriveKick, RoughRoad }
 
-        private const int CueCount = (int)Cue.VehicleImpact + 1;
+        private const int CueCount = (int)Cue.RoughRoad + 1;
         private static readonly float[] Durations = { .11f, .23f, .32f, .24f, .88f, .38f, CostaSlide.Duration,
-            .13f, .16f, .19f, .33f };
+            .13f, .16f, .19f, .33f, .10f, .18f, .08f };
         private readonly Pulse[] pulses = new Pulse[CueCount];
         private Gamepad device;
         private float nextBeat, proximoImpacto;
@@ -50,7 +50,7 @@ namespace CostaLivre
                 Mathf.InverseLerp(2.5f, 22f, velocidade), Mathf.InverseLerp(2f, 13f, perda)));
 
         internal void Update(Gamepad active, int health, float intensidade, float motor = 0f, bool lancha = false, float derrapagem = 0f,
-            bool allowMobile = false)
+            bool allowMobile = false, float ganhoDeImpacto = 1f)
         {
             if (active?.added != true || !active.enabled)
                 active = null;
@@ -69,7 +69,8 @@ namespace CostaLivre
             }
 
             if (previousHealth >= 0 && health < previousHealth)
-                Play(Cue.Impact, Mathf.Lerp(.32f, 1f, Mathf.InverseLerp(1, 45, previousHealth - health)));
+                Play(Cue.Impact, Mathf.Clamp01(ganhoDeImpacto) *
+                    Mathf.Lerp(.32f, 1f, Mathf.InverseLerp(1, 45, previousHealth - health)));
             previousHealth = health;
 
             float now = Time.unscaledTime;
@@ -137,6 +138,9 @@ namespace CostaLivre
                 {
                     Cue.VehicleImpact => 1.15f,
                     Cue.Impact or Cue.Land => .82f,
+                    Cue.Shot => .84f,
+                    Cue.DriveKick => .57f,
+                    Cue.RoughRoad => .50f,
                     Cue.Roll => .55f,
                     Cue.Thunder or Cue.Slide => .48f,
                     Cue.Heartbeat => .34f,
@@ -153,6 +157,9 @@ namespace CostaLivre
                     Cue.Land => 50,
                     Cue.Roll => 36,
                     Cue.Thunder => 68,
+                    Cue.Shot => 41,
+                    Cue.DriveKick => 53,
+                    Cue.RoughRoad => 29,
                     _ => 22
                 };
             }
@@ -223,6 +230,9 @@ namespace CostaLivre
                 Cue.SandStep => new Vector2(.34f * decay, .08f * decay * decay),
                 Cue.WoodStep => new Vector2(.36f * decay * decay, .42f * decay * (1f - .6f * Mathf.Sin(t * 16f))),
                 Cue.WaterStep => new Vector2(.16f * decay, .32f * Mathf.Sin(t * Mathf.PI) * decay),
+                Cue.Shot => new Vector2(decay * decay * .52f, decay * .76f),
+                Cue.DriveKick => new Vector2(decay * .63f, decay * decay * .26f),
+                Cue.RoughRoad => new Vector2(decay * .24f, decay * .50f),
                 Cue.VehicleImpact => new Vector2(decay * decay,
                     .69f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .48f, t)))),
                 _ => Vector2.zero

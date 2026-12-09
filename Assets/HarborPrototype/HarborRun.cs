@@ -2602,6 +2602,20 @@ namespace CostaLivre
                             nitroMultiplier: HasSoloPerk(CostaProgression.Perk.Nitro) ? 1.35f : 1f) || pendingVehicleSync)
                         Physics.SyncTransforms();
                     float speedLoss = previousSpeed - car.Speed;
+                    if (motorPulsoEm <= Time.unscaledTime)
+                    {
+                        float acelerando = Mathf.InverseLerp(1.8f, 11f, -speedLoss / Mathf.Max(.016f, Time.deltaTime));
+                        if (acelerando > .2f && engineThrottle > .35f && menu.GanhoVibracaoMotor > 0f)
+                        {
+                            haptics.Play(CostaHaptics.Cue.DriveKick, acelerando * menu.GanhoVibracaoMotor * .66f);
+                            motorPulsoEm = Time.unscaledTime + .54f;
+                        }
+                        else if (car.TremorDoPiso > .28f && menu.GanhoVibracaoPiso > 0f && car.Speed > 5f)
+                        {
+                            haptics.Play(CostaHaptics.Cue.RoughRoad, car.TremorDoPiso * menu.GanhoVibracaoPiso * .68f);
+                            motorPulsoEm = Time.unscaledTime + .47f;
+                        }
+                    }
                     if (!session.Online)
                         livingWorld?.ReagirAVeiculo(car);
                     if (!session.Online && speedLoss > 7.5f && car.DriveObstacle != null)
@@ -2615,7 +2629,7 @@ namespace CostaLivre
                     }
                     var assinatura = AssinaturaDaCamera(car);
                     if (menu.VibracaoColisao && car.DriveObstacle != null && speedLoss > 2.5f)
-                        haptics.Colisao(car.ImpactSpeed, speedLoss, assinatura.Impacto);
+                        haptics.Colisao(car.ImpactSpeed, speedLoss, assinatura.Impacto * menu.GanhoVibracaoChoque);
                     if (car.DriveObstacle != null && speedLoss > Mathf.Max(2.6f, Time.deltaTime * 24f))
                     {
                         effects.VehicleContact(car, speedLoss);
@@ -2675,6 +2689,7 @@ namespace CostaLivre
                         score.Combat();
                         livingWorld?.PerceberDisparo(player.transform.position, 36f);
                         AplicarRecuoDeMira();
+                        PulsarDisparo();
                         if (session.Online)
                         {
                             ResolveOnlineCampaignShot(playerBody.Root.position + Vector3.up * 1.22f);
@@ -2740,6 +2755,7 @@ namespace CostaLivre
                 attackBufferedUntil = 0f;
                 shotFiredThisFrame = true;
                 AplicarRecuoDeMira();
+                PulsarDisparo();
                 if (!session.Online && arsenal.ReacaoDeBaixaAtiva)
                     hitstopUntil = Time.unscaledTime + 0.07f;
                 if (session.Online)
@@ -3518,10 +3534,11 @@ namespace CostaLivre
                 float motor = EstouNaLancha ? Mathf.InverseLerp(.4f, 8f, Mathf.Abs(Lancha.velocidade)) :
                     CanUseDrivingControls ? Mathf.Clamp01(.28f * Mathf.Abs(engineThrottle) + .72f * car.Speed / car.TopSpeed) : 0f;
                 haptics.Update(gamepad ? promptGamepad : null, online ? session.Local.health : encounter.Health,
-                    menu.IntensidadeVibracao, motor, EstouNaLancha,
+                    menu.IntensidadeVibracao, motor * menu.GanhoVibracaoMotor, EstouNaLancha,
                     menu.VibracaoAderencia && CanUseDrivingControls
-                        ? Mathf.InverseLerp(2f, 13f, Mathf.Abs(car.Slip)) * Mathf.InverseLerp(4f, 13f, car.Speed) : 0f,
-                    allowMobile: CostaTouch.Available);
+                        ? Mathf.InverseLerp(2f, 13f, Mathf.Abs(car.Slip)) * Mathf.InverseLerp(4f, 13f, car.Speed)
+                            * menu.GanhoVibracaoPiso : 0f,
+                    allowMobile: CostaTouch.Available, ganhoDeImpacto: menu.GanhoVibracaoChoque);
             }
             else
                 haptics.Stop();
@@ -3781,6 +3798,15 @@ namespace CostaLivre
             Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.5f, Mathf.Max(18f, maxima * .85f), velocidade));
 
         private float aberturaDePerseguicao;
+        private float motorPulsoEm;
+
+        private void PulsarDisparo()
+        {
+            if (!arsenal.HasFirearm || menu.GanhoVibracaoDisparo <= 0f)
+                return;
+            float peso = arsenal.Slot switch { 1 => .92f, 4 => .85f, 3 => .66f, 2 => .37f, _ => .49f };
+            haptics.Play(CostaHaptics.Cue.Shot, peso * menu.GanhoVibracaoDisparo);
+        }
 
         private void PositionCamera(bool aiming, bool snap = false)
         {

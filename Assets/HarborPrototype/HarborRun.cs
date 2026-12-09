@@ -4024,6 +4024,10 @@ namespace CostaLivre
                 verticalSpeed -= gravity * step;
             }
 
+            float limiteDegrau = grounded && verticalSpeed <= 0f && !sliding && !rolling && knockbackTimer <= 0f
+                ? crouching ? .15f : .25f : 0f;
+            if (Mathf.Abs(player.stepOffset - limiteDegrau) > .001f)
+                player.stepOffset = limiteDegrau;
             float speed = crouching ? 2f : running ? HarborArsenal.SprintSpeed(arsenal.Slot)
                 : HarborArsenal.WalkSpeed(arsenal.Slot, aiming);
             if (!aiming && !crouching) speed *= RitmoDoAliadoPorto;
@@ -4054,7 +4058,13 @@ namespace CostaLivre
                 float velocityRatio = Mathf.Clamp01(groundVelocity.magnitude / Mathf.Max(speed, .01f));
                 brakeWeight = Mathf.Clamp01(velocityRatio * (braking ? 1.15f - .32f * alignment : 0));
                 float acceleration = GroundAcceleration(grounded, braking, aiming, crouching, velocityRatio);
-                velocity = Vector3.MoveTowards(groundVelocity, desired, acceleration * step);
+                float piso = grounded ? (braking ? 18f : aiming ? 16f : 11f) : 6f;
+                float adesao = 1f - Mathf.Exp(-piso * step);
+                Vector3 tentativa = Vector3.LerpUnclamped(groundVelocity, desired, adesao);
+                // Filtra o último trecho da passada, mas respeita a aceleração e o teto da postura.
+                velocity = Vector3.MoveTowards(groundVelocity, tentativa, acceleration * step);
+                if (grounded && desired.sqrMagnitude < .0001f && velocity.sqrMagnitude < .0121f)
+                    velocity = Vector3.zero;
                 float turnRate = aiming ? 1350f : running ? HarborCharacter.SprintTurnRate : HarborCharacter.WalkTurnRate;
                 Quaternion facing = aiming ? heading : direction.sqrMagnitude > 0.015f
                     ? Quaternion.LookRotation(direction) : playerModel.rotation;

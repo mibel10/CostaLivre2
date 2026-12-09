@@ -78,6 +78,9 @@ namespace CostaLivre
                 if (goal == CostaCitizenGoal.Work && hour > 6f && hour < 11f && p.Id % 4 == 0)
                     return new Vector3(-66f + offset, .04f, z + 5.2f);
             }
+            if (goal == CostaCitizenGoal.Leisure && weekend && region > 0 &&
+                CostaCitizenRules.InWindow(hour, 10f, 18f))
+                return p.Leisure + new Vector3(offset, 0f, region == 3 ? -2.6f : 2.8f);
             return p.Point(goal);
         }
 

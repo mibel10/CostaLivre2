@@ -18,7 +18,7 @@ namespace CostaLivre
             internal readonly CostaCitizenLife Life = new(55);
             internal readonly CostaCitizenNavigation Navigation = new();
             internal CostaCitizenProgress Progress;
-            internal Vector3 Position, Target, DangerOrigin;
+            internal Vector3 Position, Target, DangerOrigin, RotinaAtual;
             internal CostaCitizenGoal Goal;
             internal CostaCitizenActivity Activity;
             internal int Generation = 1, Slot = -1, FailedPaths, StallAttempts;
@@ -344,10 +344,13 @@ namespace CostaLivre
                     }
                     CostaCitizenGoal goal = CostaCitizenRules.Goal(c.Profile.Id, hour, c.Profile.NightShift,
                         currentWeather.RainAt(c.Position), c.Exposed || c.Goal == CostaCitizenGoal.Shelter, now < c.PanicUntil);
-                    if (!c.HasGoal || goal != c.Goal)
+                    Vector3 agenda = goal == CostaCitizenGoal.Escape ? c.DangerOrigin :
+                        CostaDailyRoutines.ActivitySpot(c.Profile, goal, hour, weekend);
+                    if (!c.HasGoal || goal != c.Goal || (agenda - c.RotinaAtual).sqrMagnitude > 9f)
                     {
                         c.Goal = goal;
-                        c.Target = goal == CostaCitizenGoal.Escape ? EscapePoint(c) : CostaDailyRoutines.ActivitySpot(c.Profile, goal, hour, weekend);
+                        c.RotinaAtual = agenda;
+                        c.Target = goal == CostaCitizenGoal.Escape ? EscapePoint(c) : agenda;
                         c.Navigation.Clear();
                         c.HasGoal = true;
                         c.Completed = false;

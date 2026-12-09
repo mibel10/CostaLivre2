@@ -448,7 +448,10 @@ namespace CostaLivre
         {
             // The user ceiling can lower the adaptive floor, but not the renderer's hard minimum.
             int ceiling = Mathf.Clamp(configured, minimum, 100);
-            int floor = Mathf.Min(ceiling, Mathf.Max(minimum, extreme ? 25 : mobile ? 75 : 45));
+            // No Android, o piso acompanha o preset: a escala de 70% não
+            // pode ficar travada no teto de 70% justamente sob pressão.
+            int limiteDeQualidade = mobile ? Mathf.Clamp(ceiling - 20, 50, 75) : 45;
+            int floor = Mathf.Min(ceiling, Mathf.Max(minimum, extreme ? 25 : limiteDeQualidade));
             int scaleTier = Mathf.Clamp(gpuTier - (mobile && !extreme ? 1 : 0), 0, 8);
             return Mathf.Clamp(ceiling - scaleTier * 5, floor, ceiling);
         }

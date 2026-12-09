@@ -19,6 +19,9 @@ namespace CostaLivre
             internal float ReverFlanco;
             internal NavMeshAgent Agent;
             internal float AimTime, AimInterval, FlashTime;
+            internal int Ordem, Disparos;
+            internal float ProximaVisao;
+            internal bool ViuJogador;
         }
 
         private static readonly Vector3[] GuardOffsets =
@@ -59,6 +62,8 @@ namespace CostaLivre
         private string nodeId;
         private int decisionCount, stageIndex, kills;
         private float elapsed;
+        private Vector3 ultimoAlvoDoGrupo;
+        private float lembrarAlvoAte;
         private bool complete, failed, escapeStarted, sawWanted;
         private int health = 100;
         private string cachedStatus;
@@ -757,7 +762,8 @@ namespace CostaLivre
                     Agent = agent, Flanco = (i & 2) == 0 ? 1 : -1,
                     Character = character, Hitbox = hitbox, Flash = flash,
                     Boss = boss, Health = saved?.health ?? (boss ? BossMaxHealth : 70),
-                    AimInterval = 1.65f + .18f * i
+                    AimInterval = 1.65f + .18f * i, Ordem = i,
+                    ProximaVisao = Time.time + i * .036f
                 });
                 if (saved?.health == 0)
                 {
@@ -818,6 +824,9 @@ namespace CostaLivre
                 Fail();
                 return;
             }
+            float agora = Time.time;
+            bool taticaSolo = vidaSolo.HasValue && !IsReplica;
+            int nivel = Mathf.Clamp((Current?.act ?? 1) - 1, 0, 2);
             foreach (Guard guard in guards)
             {
                 if (guard.Health <= 0 || guard.Character == null)
@@ -830,19 +839,39 @@ namespace CostaLivre
                 Vector3 toward = player - enemy.position;
                 toward.y = 0f;
                 Vector3 alvo = player + alturaEspiada;
-                bool aiming = toward.sqrMagnitude < 24f * 24f && (protegidoNaCobertura
-                    ? !Physics.Linecast(enemy.position + Vector3.up * 1.3f, alvo + Vector3.up * .9f,
-                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    : Accessible(enemy.position, alvo));
+                float distancia2 = toward.sqrMagnitude;
+                bool naFaixa = distancia2 < 24f * 24f;
+                if (!naFaixa)
+                    guard.ViuJogador = false;
+                else if (!taticaSolo || agora >= guard.ProximaVisao)
+                {
+                    guard.ProximaVisao = agora + (Application.isMobilePlatform ? .18f : .095f) + guard.Ordem * .008f;
+                    guard.ViuJogador = LinhaDeTiroInimiga(enemy.position, alvo);
+                    if (taticaSolo && guard.ViuJogador)
+                    {
+                        ultimoAlvoDoGrupo = player;
+                        lembrarAlvoAte = agora + 2.2f + .45f * nivel;
+                    }
+                }
+                bool aiming = guard.ViuJogador;
                 if (guard.Agent != null && guard.Agent.isOnNavMesh)
                 {
                     guard.ReverFlanco -= delta;
-                    if (guard.ReverFlanco <= 0f && toward.sqrMagnitude is > 15f and < 28f * 28f)
+                    if (guard.ReverFlanco <= 0f && distancia2 is > 15f and < 28f * 28f)
                     {
-                        guard.ReverFlanco = 1.05f;
-                        Vector3 lateral = Vector3.Cross(Vector3.up, toward.normalized) * (6f * guard.Flanco);
-                        if (NavMesh.SamplePosition(player + lateral - toward.normalized * 5f, out NavMeshHit flank, 3.3f, NavMesh.AllAreas))
-                            guard.Agent.SetDestination(flank.position);
+                        guard.ReverFlanco = (Application.isMobilePlatform ? 1.3f : .94f) + guard.Ordem * .043f;
+                        if (!taticaSolo || aiming || agora < lembrarAlvoAte)
+                        {
+                            Vector3 centro = taticaSolo && !aiming ? ultimoAlvoDoGrupo : player;
+                            Vector3 direcao = Vector3.ProjectOnPlane(centro - enemy.position, Vector3.up).normalized;
+                            Vector3 lateral = Vector3.Cross(Vector3.up, direcao) * (6f * guard.Flanco);
+                            Vector3 destino = centro + lateral - direcao * (guard.Ordem % 3 == 0 ? 8f : 4.3f);
+                            if (NavMesh.SamplePosition(destino, out NavMeshHit flank, 2.4f, NavMesh.AllAreas) &&
+                                !guard.Agent.SetDestination(flank.position) && guard.Agent.hasPath)
+                                guard.Agent.ResetPath();
+                        }
+                        else if (guard.Agent.hasPath && !guard.Agent.pathPending)
+                            guard.Agent.ResetPath();
                     }
                     bool moving = guard.Agent.velocity.sqrMagnitude > .4f;
                     guard.Character.Animate(moving ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Idle);
@@ -857,12 +886,21 @@ namespace CostaLivre
                 if (toward.sqrMagnitude > .001f)
                     enemy.rotation = Quaternion.LookRotation(toward);
                 guard.AimTime += delta;
-                if (guard.AimTime < guard.AimInterval)
+                float demora = guard.AimInterval * (taticaSolo ? 1.20f - .08f * nivel : 1f);
+                if (guard.AimTime < demora)
                     continue;
                 guard.AimTime = 0f;
+                if (taticaSolo && !LinhaDeTiroInimiga(enemy.position, alvo))
+                {
+                    guard.ViuJogador = false;
+                    continue; // A mira em cache nunca autoriza dano através de uma parede.
+                }
                 guard.FlashTime = .07f;
                 effects.PlayShot(enemyShot, guard.Flash.transform.position, .28f);
-                int amount = Mathf.Min(6, restante);
+                float amostra = Mathf.Repeat(++guard.Disparos * .618034f + guard.Ordem * .193f, 1f);
+                if (taticaSolo && amostra > Mathf.Lerp(.91f, .48f, Mathf.InverseLerp(5f, 24f, Mathf.Sqrt(distancia2))))
+                    continue;
+                int amount = Mathf.Min(taticaSolo ? 4 + nivel : 6, restante);
                 if (invulnerable || amount <= 0)
                     continue;
                 restante -= amount;
@@ -877,6 +915,12 @@ namespace CostaLivre
                 }
             }
         }
+
+        private bool LinhaDeTiroInimiga(Vector3 posicao, Vector3 alvo) =>
+            protegidoNaCobertura
+                ? !Physics.Linecast(posicao + Vector3.up * 1.3f, alvo + Vector3.up * .9f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                : Accessible(posicao, alvo);
 
         private bool UsaContatoAlternativo(CostaCampaign.Stage etapa) => etapa.alternateFlag != 0 &&
             ((progress?.Invoke()?.flags ?? 0) & etapa.alternateFlag) == etapa.alternateFlag;
@@ -919,6 +963,7 @@ namespace CostaLivre
 
         private void ClearScene()
         {
+            lembrarAlvoAte = 0f;
             proximaTentativaDeAparicao = 0f;
             tentativasDeAparicao = 0;
             motivoDaFalha = null;

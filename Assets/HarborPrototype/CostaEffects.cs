@@ -9,7 +9,7 @@ namespace CostaLivre
             Jump = 3, Land, Roll, Lock, DoorOpen, DoorShut, Mount, Brake,
             Equip, PanelOpen, PanelClose, Loot, Sale, Purchase, Alert, Cuffs, Reward, CarEngine, BikeEngine,
             Concrete, MetalHit, Wood, Glass, Earth, Blast, Incoming, Hurt, ReloadOut, ReloadIn, ReloadDone, LiftChime,
-            Wasted, Discovery, Thunder
+            Wasted, Discovery, Thunder, Buzina
         }
 
         internal struct Footfalls
@@ -45,9 +45,9 @@ namespace CostaLivre
         }
 
         private const int Rate = 22050;
-        private readonly AudioClip[] bank = new AudioClip[(int)Cue.Thunder + 1];
-        private readonly AudioClip[] amostras = new AudioClip[(int)Cue.Thunder + 1];
-        private readonly bool[] consultouAmostra = new bool[(int)Cue.Thunder + 1];
+        private readonly AudioClip[] bank = new AudioClip[(int)Cue.Buzina + 1];
+        private readonly AudioClip[] amostras = new AudioClip[(int)Cue.Buzina + 1];
+        private readonly bool[] consultouAmostra = new bool[(int)Cue.Buzina + 1];
         private readonly AudioSource[] feedback = new AudioSource[4];
         private readonly CostaSpatialAudio spatialAudio;
         private readonly CostaAcousticScene acousticScene;
@@ -625,6 +625,7 @@ namespace CostaLivre
                 Cue.Wasted => 1.55f,
                 Cue.Discovery => 1.24f,
                 Cue.Thunder => 2.6f,
+                Cue.Buzina => .33f,
                 Cue.ReloadOut or Cue.ReloadIn or Cue.ReloadDone => .13f,
                 _ => 1f
             };
@@ -671,6 +672,8 @@ namespace CostaLivre
                         * Fade(time, 21) * Mathf.Clamp01(time * 53),
                     Cue.Blast => (.87f * low + .51f * Wave(time, 66 - 72 * time)) * Fade(time, 8)
                         + .35f * high * Fade(time, 20),
+                    Cue.Buzina => (.44f * Wave(time, 381f) + .36f * Wave(time, 454f) +
+                        .09f * Wave(time, 762f)) * Mathf.Clamp01(time * 70f),
                     Cue.Thunder => (.74f * low + .28f * Wave(time, 37f) + .15f * Wave(time, 53f))
                         * Mathf.Clamp01(time * 13f) * (Fade(time, 1.75f) + .32f * Fade(time - .58f, 2.4f)),
                     Cue.ReloadOut => .54f * Metal(time, high, 680),

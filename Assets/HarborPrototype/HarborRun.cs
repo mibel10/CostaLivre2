@@ -229,7 +229,8 @@ namespace CostaLivre
         private InputActionAsset controls;
         private InputAction move;
         private InputAction sprint;
-        private InputAction interact;
+        private InputAction interact, buzina;
+        private float buzinaEm;
         private InputAction look;
         private InputAction shoot;
         private InputAction aim;
@@ -1095,6 +1096,7 @@ namespace CostaLivre
             move = map.FindAction("Move", true);
             sprint = map.FindAction("Sprint", true);
             interact = map.FindAction("Interact", true);
+            buzina = AddButton(map, "Vehicle horn", "<Keyboard>/j", "<Gamepad>/leftStickPress");
             look = map.FindAction("Look", true);
             jump = map.FindAction("Jump", true);
             roll = map.FindAction("Crouch", true);
@@ -2570,6 +2572,13 @@ namespace CostaLivre
                     AplicarDirecaoControle(ref steering);
                     engineThrottle = steering.y;
                     float previousSpeed = car.Speed;
+                    if (!session.Online && !car.IsBike && Time.unscaledTime >= buzinaEm &&
+                        Pressed(buzina, TouchControl.Use))
+                    {
+                        buzinaEm = Time.unscaledTime + .65f;
+                        effects.PlayAt(Cue.Buzina, car.Root.position, .72f);
+                        traffic?.OuvirBuzina(car.Root.position, car.Root.forward);
+                    }
                     bool braking = Held(jump, TouchControl.Jump);
                     vehicleBraking = braking;
                     bool nitro = Held(sprint, TouchControl.Sprint);

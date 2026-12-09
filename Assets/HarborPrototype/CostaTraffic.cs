@@ -75,6 +75,15 @@ namespace CostaLivre
         private readonly CostaCitizenVisibility observers = new();
         private readonly CostaCitizenProgress[] progress;
         private readonly int[] detourSide;
+        private Vector3 buzinaOrigem, buzinaFrente;
+        private double buzinaAte;
+
+        internal void OuvirBuzina(Vector3 ponto, Vector3 frente)
+        {
+            buzinaOrigem = ponto;
+            buzinaFrente = frente;
+            buzinaAte = simulationTime + 1.4d;
+        }
         private ICostaCitizenObstacles citizens;
         private Camera soloCamera;
         private double simulationTime;
@@ -447,6 +456,13 @@ namespace CostaLivre
             float distance = Vector3.Dot(route[b] - car.position, direction);
             bool flee = pursuit.HasValue && (pursuit.Value - car.position).sqrMagnitude < 24 * 24;
             float targetSpeed = Mathf.Lerp(index % 2 == 0 ? 8.1f : 6.7f, index % 2 == 0 ? 6.4f : 3.7f, night);
+            bool resgatePerto = localPopulation && ambulancia.Root.gameObject.activeSelf &&
+                (ambulancia.Root.position - car.position).sqrMagnitude < 16f * 16f;
+            bool aviso = localPopulation && simulationTime < buzinaAte &&
+                (car.position - buzinaOrigem).sqrMagnitude < 23f * 23f &&
+                Vector3.Dot(car.position - buzinaOrigem, buzinaFrente) > 0f;
+            if (resgatePerto || aviso)
+                targetSpeed = Mathf.Min(targetSpeed, resgatePerto ? 2.25f : 3.6f);
             if (flee)
             {
                 float separation = Vector3.Distance(pursuit.Value, car.position);

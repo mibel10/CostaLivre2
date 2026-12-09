@@ -52,6 +52,21 @@ namespace CostaLivre
             return Mathf.Clamp(stars, 1, 5);
         }
 
+        // Reputação projetada a partir de escolhas já gravadas. Saves antigos recuperam
+        // o mesmo valor do histórico, sem criar uma segunda fonte que possa duplicar bônus.
+        internal static int ReputacaoRegional(CostaCampaign.Progress progress, int regiao) => regiao switch
+        {
+            0 => (Decided(progress, "c2_reconstruir_oficina") ? 2 : 0) -
+                (Decided(progress, "c2_tomar_divida") ? 1 : 0) + (Decided(progress, "c5_expor") ? 1 : 0),
+            1 => (Decided(progress, "c6_proteger") ? 2 : 0) -
+                (Decided(progress, "c10_guerra") ? 1 : 0),
+            2 => (Decided(progress, "c12_capturar") ? 2 : 0),
+            _ => 0
+        };
+
+        internal static float FatorDeReputacao(CostaCampaign.Progress progress, int regiao) =>
+            Mathf.Clamp(1f - ReputacaoRegional(progress, regiao) * .015f, .95f, 1.04f);
+
         internal static bool WorkshopSupport(CostaCampaign.Progress progress) => Decided(progress, "c2_reconstruir_oficina");
 
         internal static string Preview(CostaCampaign.Choice choice, CostaCampaign.Progress progress)

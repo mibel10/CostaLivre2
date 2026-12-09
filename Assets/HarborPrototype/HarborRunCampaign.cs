@@ -67,8 +67,10 @@ namespace CostaLivre
             for (int i = 0; i < nomes.Length; i++)
                 GUI.Label(new Rect(18, 150 + 44 * i, 560, 32),
                     $"{nomes[i]} · {RelacaoDoContato(valores[i])} ({valores[i]:+0;-0;0})");
-            GUI.Label(new Rect(18, 302, 570, 33), L("Contacts may open new options where available.",
-                "Contatos podem abrir novas opções quando a missão permitir."));
+            if (!session.Online)
+                for (int i = 0; i < 3; i++)
+                    GUI.Label(new Rect(18, 292 + i * 32, 570, 24), L("Campaign reputation · ", "Reputação de campanha · ") +
+                        CostaCity.RegionName(i) + $"   {CostaCampaignConsequences.ReputacaoRegional(progress, i):+0;-0;0}");
         }
 
         private float LuzDaRuaDuranteApagao(float noite, Vector3 observador)

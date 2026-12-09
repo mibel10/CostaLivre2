@@ -4844,6 +4844,7 @@ namespace CostaLivre
             float fator = CostaCitizenRules.FatorDePreco(regiao, InteriorHour, worldWeather.Rain, evento, category);
             fator = Mathf.Clamp(fator * mercadoLocal.Fator(regiao, category), .88f, 1.24f);
             float reputacao = category == 0 ? worldInteractive?.PriceMultiplier(pos) ?? 1f : 1f;
+            reputacao *= CostaCampaignConsequences.FatorDeReputacao(jobs?.Account?.campaign, regiao);
             return Mathf.Max(1, Mathf.RoundToInt(basePrice * fator * reputacao));
         }
 

@@ -73,8 +73,13 @@ Shader "CostaLivre/CoastalAutoGlass"
                 }
                 half reflectivity = saturate(lerp(.13h, .08h, _VidroFachada) +
                     fresnel * lerp(.67h, .77h, _VidroFachada) * _Smoothness);
-                half3 tint = _BaseColor.rgb * lerp(1.0h, 0.85h, square);
-                half opacidade = saturate(_BaseColor.a + fresnel * lerp(.52h, .62h, _VidroFachada));
+                // Fachadas têm vidro mais espesso; o para-brisa permanece legível de frente.
+                half fachada = saturate(_VidroFachada);
+                half percurso = lerp(1.0h, lerp(1.55h, 2.0h, fachada), square);
+                half translucidez = saturate(1.0h - _BaseColor.a);
+                half absorcao = 1.0h - lerp(translucidez, translucidez * translucidez, percurso - 1.0h);
+                half3 tint = lerp(_BaseColor.rgb, _BaseColor.rgb * _BaseColor.rgb, (percurso - 1.0h) * .40h);
+                half opacidade = min(lerp(.80h, .94h, fachada), absorcao + fresnel * lerp(.47h, .62h, fachada));
                 return half4(MixFog(lerp(tint, reflexo, reflectivity), input.fog), opacidade);
             }
             ENDHLSL

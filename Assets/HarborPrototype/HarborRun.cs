@@ -618,6 +618,7 @@ namespace CostaLivre
                 });
             if (slice.Exhausted) { yield return .72f; slice.BeginFrame(); }
             livingWorld = new CostaLivingWorld(harbor, transform);
+            livingWorld.ConectarEstabelecimentos(venues);
             if (slice.Exhausted) { yield return .728f; slice.BeginFrame(); }
             sideJobs = new CostaSideJobs(harbor, transform);
             livingWorld.BindCallbacks(

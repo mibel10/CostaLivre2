@@ -174,6 +174,24 @@ namespace CostaLivre
             }
         }
 
+        internal bool DestinoDeCliente(int id, Vector3 origem, float hour, out Vector3 destino)
+        {
+            destino = default;
+            float melhor = 45f * 45f;
+            for (int i = 0; i < venues.Length; i++)
+            {
+                Venue local = venues[i];
+                if (local.Plan?.IsOpen(hour) == false)
+                    continue;
+                Vector3 ponto = local.Threshold + new Vector3(((id % 5) - 2) * .65f, 0f, -1.2f);
+                float d = (origem - ponto).sqrMagnitude;
+                if (d >= melhor) continue;
+                melhor = d;
+                destino = ponto;
+            }
+            return melhor < 45f * 45f;
+        }
+
         internal void Update(float hour, Vector3 viewer)
         {
             venueHour = hour;
@@ -196,8 +214,9 @@ namespace CostaLivre
                 float beforeClose = plan == null ? 24f : Mathf.Repeat(plan.Closes - hour, 24f);
                 if (rethink)
                 {
-                    venue.Lamp.enabled = nearby;
-                    venue.Lamp.intensity = Mathf.Lerp(.7f, Mathf.Lerp(1.4f, 2.6f, night), activity);
+                    venue.Lamp.enabled = nearby && (open > .5f || night > .26f);
+                    venue.Lamp.intensity = open > .5f ? Mathf.Lerp(.55f, Mathf.Lerp(1.4f, 2.6f, night), activity)
+                        : night * .32f;
                     venue.StreetSign.SetActive(nearby && open > .5f);
                     venue.Crate.SetActive(nearby && open > .5f && afterOpen < .72f);
                 }

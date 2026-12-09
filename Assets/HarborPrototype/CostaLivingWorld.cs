@@ -65,6 +65,8 @@ namespace CostaLivre
         private CostaCitizenSimulationMode mode;
         private CostaCitizenWeather currentWeather;
         private CostaTraffic currentTraffic;
+        private CostaVenueLife estabelecimentos;
+        internal void ConectarEstabelecimentos(CostaVenueLife vida) => estabelecimentos = vida;
         private Camera soloCamera;
         private float proximaAmeacaDeTransito;
         private double simulationNow = -1, localClock;
@@ -372,6 +374,9 @@ namespace CostaLivre
                         currentWeather.RainAt(c.Position), c.Exposed || c.Goal == CostaCitizenGoal.Shelter, now < c.PanicUntil);
                     Vector3 agenda = goal == CostaCitizenGoal.Escape ? c.DangerOrigin :
                         CostaDailyRoutines.ActivitySpot(c.Profile, goal, hour, weekend);
+                    if (goal == CostaCitizenGoal.Leisure && c.Profile.Id % 3 == 0 &&
+                        estabelecimentos?.DestinoDeCliente(c.Profile.Id, c.Profile.Leisure, hour, out Vector3 mercado) == true)
+                        agenda = mercado;
                     if (!c.HasGoal || goal != c.Goal || (agenda - c.RotinaAtual).sqrMagnitude > 9f)
                     {
                         c.Goal = goal;
@@ -390,7 +395,7 @@ namespace CostaLivre
                         c.TaskAt = now + 12 + c.Profile.Id % 9;
                         // Atividade no posto/praça, além da ida e volta de turno. O desvio passa pelo mesmo path/sweep.
                         float direction = ((int)(now / 12) + c.Profile.Id) % 2 == 0 ? 1 : -1;
-                        c.Target = CostaDailyRoutines.ActivitySpot(c.Profile, goal, hour, weekend) + new Vector3(direction * 1.1f, 0, goal == CostaCitizenGoal.Work ? .45f : 1.4f);
+                        c.Target = c.RotinaAtual + new Vector3(direction * 1.1f, 0, goal == CostaCitizenGoal.Work ? .45f : 1.4f);
                         c.Completed = false;
                         c.Navigation.Clear();
                         c.RetryAt = now;

@@ -1317,6 +1317,7 @@ namespace CostaLivre
             haptics.Release();
             deathScreen.Release();
             LiberarNotasDaBanda();
+            civilDoChamado?.Release();
             LiberarMoradoresDaOrla();
             football?.Release();
             if (inMenu || overlay != FieldOverlay.None || minigames?.BlocksWorld == true || FalhaDaCampanhaAtiva)
@@ -2210,6 +2211,7 @@ namespace CostaLivre
             }
             if (deathScreen.BlocksGameplay)
             {
+                if (chamado.Ativo) CancelarChamado();
                 deathScreen.UpdateCameraAndBody(followCamera, player.transform, playerModel, yaw, pitch, car != null);
                 if (!session.Online)
                     CoastIdleVehicles();
@@ -2348,6 +2350,7 @@ namespace CostaLivre
             city.UpdateHouseDoors(jobs, session.Online);
             bool interaction = !Sliding && Pressed(interact, TouchControl.Use);
             if (AtualizarAberturaDaOrla(interaction)) interaction = false;
+            if (AtualizarChamado(interaction, player.transform.position)) interaction = false;
             if (interaction || Pressed(shoulderSwap, TouchControl.Shoulder) || Pressed(jump, TouchControl.Jump))
                 lastInputTime = Time.unscaledTime;
 
@@ -4722,6 +4725,7 @@ namespace CostaLivre
         private void ResetRun(bool resetJob = true, bool capturarCursor = true)
         {
             EncerrarAberturaDaOrla(false);
+            CancelarChamado();
             mergulhoSolo = false;
             if (!session.Online)
                 barcoSolo = new CostaArquipelago.Barco();
@@ -5509,7 +5513,7 @@ namespace CostaLivre
             CostaSession.ParkourRaceView rooftopRace = session.RooftopRace;
             Vector3? parkourCheckpoint = RooftopCheckpoint(rooftopRace);
             Vector3? missionLocation = CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
-                minigames?.CurrentWaypoint ?? sideJobs?.Destination ?? MissionLocation();
+                minigames?.CurrentWaypoint ?? DestinoChamado ?? sideJobs?.Destination ?? MissionLocation();
             Vector3? destination = DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
                 parkourCheckpoint ?? cityMap.Waypoint ?? missionLocation);
             string objective = "";
@@ -5521,6 +5525,8 @@ namespace CostaLivre
                 objective = ObjetivoDaAbertura();
             else if (temporada.Length > 0)
                 objective = temporada;
+            else if (chamado.Ativo)
+                objective = ObjetivoChamado();
             else if (FreteAtivo)
                 objective = StatusUltimoFrete();
             else if (prova.Length > 0)
@@ -5624,6 +5630,7 @@ namespace CostaLivre
                         : L($"Nitro ready ({car.NitroCharge:P0}) · Hold {sprint.GetBindingDisplayString(0)}",
                             $"Nitro pronto ({car.NitroCharge:P0}) · Segure {sprint.GetBindingDisplayString(0)}");
             float clock = rooftopRace?.seconds ?? (parkourCheckpoint.HasValue ? Mathf.Max(0, CostaParkourCourses.Duration - (Time.time - soloParkourStarted))
+                : chamado.Ativo ? chamado.Pagar ? -1f : chamado.Segundos
                 : sideJobs?.Active == true ? sideJobs.Timer
                 : session.Online ? session.ActivityTime : jobs.Remaining);
             hud.DrawRun(followCamera, position, MapHeading, destination, viewport, side, objective, clock,
@@ -5740,6 +5747,8 @@ namespace CostaLivre
             bool controle = CostaUi.DicasDeControle;
             string use = CostaUi.DicasDeToque ? L("Use", "Usar")
                 : CostaUi.DicasDeControle ? padBindings.Badge(3) : bindings.Name(3);
+            string promptChamado = PromptChamado(player.transform.position, use);
+            if (promptChamado.Length > 0) return promptChamado;
             string abertura = PromptDaAbertura(player.transform.position, use);
             if (abertura.Length != 0) return abertura;
             if (car == null && CurrentSeat < 0 && CurrentLift < 0 &&

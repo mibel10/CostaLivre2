@@ -80,7 +80,21 @@ namespace CostaLivre
                     }
                     break;
                 case 1:
-                    if (sideJobs?.Destination is Vector3 secundario)
+                    if (DestinoChamado is Vector3 destinoChamado)
+                    {
+                        GUI.Label(new Rect(18, 160, 565, 31), ObjetivoChamado());
+                        MarcarPeloDiario(206, destinoChamado, NomeChamado(chamado.Trabalho));
+                    }
+                    else if (IsSinglePlayer)
+                    {
+                        int regiao = Mathf.Clamp(CostaCity.RegionAt(player.transform.position), 0, CostaCity.Districts.Length - 1);
+                        MarcarPeloDiario(164, BalcaoChamados(regiao), L("City dispatch · six call types", "Central de chamados · seis tipos"));
+                        if (sideJobs?.Destination is Vector3 secundarioSolo)
+                            MarcarPeloDiario(222, secundarioSolo, sideJobs.HudStatus);
+                        else
+                            MarcarPeloDiario(222, CostaSideJobs.DeliveryHub, L("Fast delivery", "Entrega rápida"));
+                    }
+                    else if (sideJobs?.Destination is Vector3 secundario)
                     {
                         GUI.Label(new Rect(18, 164, 561, 25), sideJobs.HudStatus);
                         MarcarPeloDiario(202, secundario, L("Track active side job", "Rastrear serviço ativo"));

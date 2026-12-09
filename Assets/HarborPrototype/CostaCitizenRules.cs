@@ -107,6 +107,16 @@ namespace CostaLivre
             return Math.Max(1, Math.Min(!rain && pressure < .65f ? capacity : baseline, target));
         }
 
+        internal static int LimitarCidade(int target, int capacity, int region, float hour, float rain, bool busy)
+        {
+            if (capacity <= 0) return 0;
+            int ajuste = region == 3 ? -3 : region == 2 ? 2 : region == 0 ? 1 : 0;
+            if (InWindow(hour, 7f, 9f) || InWindow(hour, 16.5f, 19f)) ajuste += 2;
+            if (Finite(rain) && rain >= .55f) ajuste -= 2;
+            if (busy) ajuste += 1;
+            return Math.Clamp(Math.Clamp(target, 1, capacity) + ajuste, 1, capacity);
+        }
+
         // 0 continua se estiver longe, 1 recua, 2 mantém distância e observa.
         internal static int WitnessResponse(int id, float distanceSquared)
             => distanceSquared <= 6f * 6f ? 1 : (int)(Hash(id) % 5u) switch { 0 => 0, 1 => 2, _ => 1 };

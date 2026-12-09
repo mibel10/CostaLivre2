@@ -1915,6 +1915,7 @@ namespace CostaLivre
                 traffic.PresentCrew(followCamera.transform.position);
                 if (!online && session?.Hosting != true)
                 {
+                    traffic.ClimaDoTrafego(weather.Rain);
                     if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus)
                         traffic.Simulate(Time.deltaTime, hour.Value,
                             policeSystem?.Fase == FaseProcura.Contato ? policeSystem.LastKnownPosition : null,

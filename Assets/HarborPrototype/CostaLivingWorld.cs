@@ -727,6 +727,14 @@ namespace CostaLivre
             bool chuva = observers.Count > 0 && currentWeather.RainAt(observers[0].Feet) >= .42f;
             int baseline = Mathf.Min(capacity, framePressure > .8f ? baselineCapacity - 3 : baselineCapacity);
             int target = CostaCitizenRules.PopulationBudget(capacity, baseline, hour, framePressure, weekend, chuva);
+            if (mode == CostaCitizenSimulationMode.Solo && observers.Count > 0)
+            {
+                Vector3 ponto = observers[0].Feet;
+                int limite = Mathf.Clamp(CostaPreferencias.GetInt("CostaLimitePedestresSolo", capacity), 3, capacity);
+                bool ativoAqui = ActiveEventPoint.HasValue && (ActiveEventPoint.Value - ponto).sqrMagnitude < 60f * 60f;
+                target = CostaCitizenRules.LimitarCidade(target, limite, CostaCity.RegionAt(ponto), hour,
+                    currentWeather.RainAt(ponto), ativoAqui);
+            }
             int active = 0;
             foreach (BodySlot slot in bodies) if (slot?.Citizen != null) active++;
             foreach (Citizen c in citizens)

@@ -66,7 +66,8 @@ namespace CostaLivre
         private readonly CityEvent incident = new();
         private float nextEvent = 24;
         private float accumulator;
-        private float motorHour;
+        private float motorHour, chuvaLocal;
+        internal void ClimaDoTrafego(float chuva) => chuvaLocal = Mathf.Clamp01(chuva);
         private bool running;
         private Car[] lastTrafficFrame;
         private CityEvent lastEventFrame;
@@ -340,7 +341,10 @@ namespace CostaLivre
             bool changed = false;
             int baseline = cars.Length <= 13 ? 8 : cars.Length <= 17 ? 10 : 12;
             int bonus = Mathf.RoundToInt((cars.Length - baseline) * Mathf.Clamp01(1f - framePressure * 1.7f));
-            int target = Mathf.Clamp(baseline + bonus - (night > .7f ? 2 : 0), LegacySharedCars, cars.Length);
+            int limite = Mathf.Clamp(CostaPreferencias.GetInt("CostaLimiteCarrosSolo", cars.Length), 3, cars.Length);
+            int target = CostaCitizenRules.LimitarCidade(baseline + bonus - (night > .7f ? 2 : 0), limite,
+                CostaCity.RegionAt(observer), motorHour, chuvaLocal, incident.site >= 0 &&
+                (observer - EventSites[incident.site]).sqrMagnitude < 60f * 60f);
             int active = 0;
             Array.Clear(ocupacaoDeRota, 0, ocupacaoDeRota.Length);
             for (int i = 0; i < activeLocal.Length; i++)

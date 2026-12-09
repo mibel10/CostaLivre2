@@ -6,7 +6,9 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
-        private enum AberturaDaOrla { Inativa, Escutar, Escolher, Energia, Mesa, Recado, Final }
+        private enum AberturaDaOrla { Inativa, Escutar, Escolher, Energia, Mesa, Recado, Final, Saida }
+        private static readonly Vector3 SaidaDaAbertura = new(23f, .13f, 265f);
+        private bool perseguiuNaAbertura;
         private AberturaDaOrla aberturaDaOrla;
         private bool pelaTecnica;
         private GameObject postoDaAbertura;
@@ -126,7 +128,8 @@ namespace CostaLivre
         private Vector3? DestinoDaAbertura => aberturaDaOrla switch
         {
             AberturaDaOrla.Escutar or AberturaDaOrla.Escolher or AberturaDaOrla.Mesa or AberturaDaOrla.Final => MesaDaAbertura,
-            AberturaDaOrla.Energia => EnergiaDaAbertura, AberturaDaOrla.Recado => RecadoDaAbertura, _ => null
+            AberturaDaOrla.Energia => EnergiaDaAbertura, AberturaDaOrla.Recado => RecadoDaAbertura,
+            AberturaDaOrla.Saida => SaidaDaAbertura, _ => null
         };
 
         private bool IniciarAberturaDaOrla()
@@ -187,6 +190,7 @@ namespace CostaLivre
             int salvo = Mathf.Clamp(PlayerPrefs.GetInt(ChaveDaEtapaDaOrla), 0, 5);
             aberturaDaOrla = (salvo >> 1) switch { 1 => AberturaDaOrla.Recado, 2 => AberturaDaOrla.Final, _ => AberturaDaOrla.Escutar };
             pelaTecnica = (salvo & 1) != 0;
+            perseguiuNaAbertura = false;
             radioDoRecado.SetActive(aberturaDaOrla == AberturaDaOrla.Recado);
             luzDaAbertura.enabled = true;
             somDaAbertura.volume = .35f;
@@ -209,6 +213,9 @@ namespace CostaLivre
             AberturaDaOrla.Recado => L("Pick up the emergency radio. Duda recognized the voice.",
                 "Pegue o rádio de emergência. Duda reconheceu a voz."),
             AberturaDaOrla.Final => L("Give Duda the intercepted message", "Conte à Duda o recado interceptado"),
+            AberturaDaOrla.Saida when pursuit || wantedLevel > 0 =>
+                L("Lose the patrol and reach the crossing", "Despiste a patrulha e chegue ao cruzamento"),
+            AberturaDaOrla.Saida => L("Leave by the crossing · on foot or by car", "Saia pelo cruzamento · a pé ou de carro"),
             _ => ""
         };
 
@@ -233,7 +240,7 @@ namespace CostaLivre
         {
             if (!AberturaAtiva) return false;
             Vector3 pos = player.transform.position;
-            if (session.Online || session.Hosting || session.Connecting || (pos - OrlaDaAbertura).sqrMagnitude > 90f*90f)
+            if (session.Online || session.Hosting || session.Connecting || (pos - OrlaDaAbertura).sqrMagnitude > (aberturaDaOrla == AberturaDaOrla.Saida ? 155f*155f : 90f*90f))
             { EncerrarAberturaDaOrla(false); return false; }
             dudaDaAbertura?.AnimateDistance(HarborCharacter.Motion.Idle,(pos-MesaDaAbertura).sqrMagnitude);
             liaDaAbertura?.AnimateDistance(HarborCharacter.Motion.Idle,(pos-EnergiaDaAbertura).sqrMagnitude);
@@ -251,6 +258,23 @@ namespace CostaLivre
                 ReagirNaOrla(liaDaAbertura, -.62f);
                 ShowWorldNotice(L("Lia: The stage went dark. The sound desk and the power box are both here.",
                     "Lia: Apagou tudo. Dá pra tentar na mesa ou conferir o quadro ali do lado."));
+                return false;
+            }
+            if (aberturaDaOrla == AberturaDaOrla.Saida)
+            {
+                float distancia = (pos - SaidaDaAbertura).sqrMagnitude;
+                // Quando entrar de carro pelo lado vigiado, usa a perseguição
+                // do mundo existente. O trajeto a pé continua possível.
+                if (!perseguiuNaAbertura && car != null && CanUseDrivingControls &&
+                    distancia > 64f && distancia < 32f * 32f && !pursuit && wantedLevel == 0)
+                {
+                    perseguiuNaAbertura = true;
+                    wantedLevel = 1;
+                    StartPursuit(.7f);
+                    ShowWorldNotice(L("A patrol spotted the car. Shake it off.", "A patrulha viu o carro. Despista ela."));
+                }
+                if (distancia <= 6f * 6f && wantedLevel == 0 && !pursuit)
+                    EncerrarAberturaDaOrla(true);
                 return false;
             }
             if (!use || car != null || !grounded) return false;
@@ -294,7 +318,12 @@ namespace CostaLivre
                 return true;
             }
             if (aberturaDaOrla == AberturaDaOrla.Final && PertoDaAbertura(pos, MesaDaAbertura))
-            { EncerrarAberturaDaOrla(true); return true; }
+            {
+                aberturaDaOrla = AberturaDaOrla.Saida;
+                ShowWorldNotice(L("Duda: Take the crossing. The avenue is under watch.",
+                    "Duda: Vai pelo cruzamento. Tão vigiando a avenida."));
+                return true;
+            }
             return false;
         }
 

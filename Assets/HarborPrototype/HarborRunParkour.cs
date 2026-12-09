@@ -337,9 +337,27 @@ namespace CostaLivre
 
             if (parkourMove == CostaParkour.Move.Mantle)
             {
-                parkourProgress = Mathf.Clamp01(parkourProgress + step / CostaParkour.ClimbTime);
+                // O cancelamento abandona a trajetória, não teleporta de volta ao início.
+                bool desistiu = Pressed(crouchKey, TouchControl.Crouch) ||
+                    (parkourProgress < .72f && direction.sqrMagnitude > .25f &&
+                        Vector3.Dot(CostaParkour.Planar(direction), parkourLedge.Direction) < -.66f);
+                float seguinte = Mathf.Clamp01(parkourProgress + step / CostaParkour.ClimbTime);
+                if (desistiu || (parkourProgress < .61f && seguinte >= .61f &&
+                    !CostaParkour.ApoioNaBorda(parkourLedge.End, player)))
+                {
+                    impulsoDaTravessia = 0f;
+                    FinishParkour();
+                    return true;
+                }
+                parkourProgress = seguinte;
                 Vector3 target = parkourLedge.Point(parkourProgress);
-                player.Move(session.LimitRacerMotion(feet, target - feet));
+                CollisionFlags contatoDaEscalada = player.Move(session.LimitRacerMotion(feet, target - feet));
+                if ((contatoDaEscalada & CollisionFlags.Above) != 0 && target.y > feet.y)
+                {
+                    impulsoDaTravessia = 0f;
+                    FinishParkour();
+                    return true;
+                }
                 if ((player.transform.position - target).sqrMagnitude > .16f * .16f)
                 {
                     FinishParkour();

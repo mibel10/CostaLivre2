@@ -82,6 +82,13 @@ namespace CostaLivre
             return along != Vector3.zero;
         }
 
+        internal static bool ApoioNaBorda(Vector3 feet, Collider proprio)
+        {
+            return Physics.Raycast(feet + Vector3.up * .15f, Vector3.down, out RaycastHit piso,
+                    .30f, Layers, Triggers) && piso.collider != proprio && piso.normal.y >= .82f &&
+                piso.collider.attachedRigidbody == null;
+        }
+
         internal static bool Fits(Vector3 feet) => !Physics.CheckCapsule(feet + Vector3.up * .35f,
             feet + Vector3.up * 1.48f, Radius, Layers, Triggers);
 

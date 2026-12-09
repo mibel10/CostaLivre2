@@ -1,0 +1,183 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace CostaLivre
+{
+    internal sealed partial class CostaTraffic
+    {
+        private sealed class Viagem
+        {
+            internal int[] Nos;
+            internal int Final, Passo, N, RotaFinal;
+            internal double TentarEm;
+        }
+
+        private Vector3[] cruzamentos;
+        private CostaCaminhoViario rede;
+        private Viagem[] viagens;
+        private int[] consulta;
+        private int[] terminais;
+        private double proximaViagem;
+        private const int PontosPorLaco = 4;
+
+        private void MontarRedeViaria()
+        {
+            var pt = new List<Vector3>();
+            foreach (Vector3[] via in LocalRoutes)
+                pt.AddRange(via);
+
+            // A rodovia cruza o eixo das três cidades. Duas faixas dirigidas,
+            // com conectores apenas na abertura real da avenida transversal.
+            float[] cortes = { 120.75f, 168f, 200f, 262.75f, 267.25f, 330f, 430f, 492.75f,
+                497.25f, 560f, 656f, 718.75f, 723.25f, 777f };
+            foreach (float z in cortes)
+            {
+                pt.Add(new Vector3(CostaCity.HighwayX + 2.25f, 0f, z));
+                pt.Add(new Vector3(CostaCity.HighwayX - 2.25f, 0f, z));
+            }
+            cruzamentos = pt.ToArray();
+            rede = new CostaCaminhoViario(cruzamentos.Length);
+            int baseRodovia = LocalRoutes.Length * PontosPorLaco;
+            for (int r = 0; r < LocalRoutes.Length; r++)
+                for (int n = 0; n < PontosPorLaco; n++)
+                    Liga(r * PontosPorLaco + n, r * PontosPorLaco + (n + 1) % PontosPorLaco);
+            for (int i = 0; i < cortes.Length - 1; i++)
+            {
+                Liga(baseRodovia + i * 2, baseRodovia + (i + 1) * 2);
+                Liga(baseRodovia + (i + 1) * 2 + 1, baseRodovia + i * 2 + 1);
+            }
+            // Retornos dentro das áreas urbanas, não no meio do trecho entre bairros.
+            for (int i = 0; i < cortes.Length; i++)
+                if (i is 0 or 3 or 4 or 7 or 8 or 11 or 12 or 13)
+                {
+                    Liga(baseRodovia + i * 2, baseRodovia + i * 2 + 1, 9f);
+                    Liga(baseRodovia + i * 2 + 1, baseRodovia + i * 2, 9f);
+                }
+            // Santa Luz: cantos vizinhos ao eixo de -30 m.
+            Liga(1 * PontosPorLaco + 1, baseRodovia, 3f);
+            Liga(baseRodovia + 1, 1 * PontosPorLaco + 1, 4f);
+            Liga(baseRodovia, 0 * PontosPorLaco + 2, 5f);
+            Liga(0 * PontosPorLaco + 2, baseRodovia + 1, 5f);
+
+            terminais = new int[1 + CostaCity.Districts.Length];
+            terminais[0] = PontosPorLaco + 2;
+            for (int bairro = 0; bairro < CostaCity.Districts.Length; bairro++)
+            {
+                int oeste = (Routes.Length + 2 + bairro * 2) * PontosPorLaco;
+                int leste = oeste + PontosPorLaco;
+                int sul = baseRodovia + (3 + bairro * 4) * 2;
+                int norte = sul + 2;
+                Liga(oeste + 3, sul + 1, 4f);
+                Liga(sul + 1, oeste + 3, 5f);
+                Liga(oeste + 2, norte + 1, 3f);
+                Liga(norte + 1, oeste + 2, 4f);
+                Liga(leste, sul, 4f);
+                Liga(sul, leste, 5f);
+                Liga(leste + 1, norte, 3f);
+                Liga(norte, leste + 1, 4f);
+                terminais[bairro + 1] = oeste + 2;
+            }
+            consulta = new int[rede.Total];
+            viagens = new Viagem[cars.Length];
+            for (int i = 0; i < viagens.Length; i++)
+                viagens[i] = new Viagem { Nos = new int[rede.Total] };
+
+            void Liga(int a, int b, float penalidade = 0f)
+                => rede.Ligar(a, b, Vector3.Distance(cruzamentos[a], cruzamentos[b]) + penalidade);
+        }
+
+        private void LimparViagem(int slot)
+        {
+            viagens[slot].N = 0;
+            viagens[slot].Passo = 0;
+            viagens[slot].TentarEm = simulationTime + 4d + slot % 3;
+        }
+
+        private bool TentarViagem(int slot, Car car, int rota, int vertice)
+        {
+            Viagem v = viagens[slot];
+            if (simulationTime < proximaViagem || simulationTime < v.TentarEm ||
+                framePressure > .73f || slot % (constrained ? 5 : 3) != 0)
+                return false;
+            proximaViagem = simulationTime + (constrained ? 4d : 2.2d);
+            v.TentarEm = simulationTime + 19d;
+            int inicio = rota * PontosPorLaco + vertice;
+            if ((cruzamentos[inicio] - car.position).sqrMagnitude > 2f * 2f)
+                return false;
+            int bairro = rota < Routes.Length + 2 ? 0 : 1 + (rota - Routes.Length - 2) / 2;
+            int longe = (bairro + 1 + random.Next(terminais.Length - 1)) % terminais.Length;
+            int final = terminais[longe];
+            int n = rede.Buscar(inicio, final, v.Nos);
+            if (n < 2) return false;
+            v.Final = final;
+            v.RotaFinal = final / PontosPorLaco;
+            v.Passo = 1;
+            v.N = n;
+            return true;
+        }
+
+        private bool Viajar(int slot, Car carro, float dt, float noite)
+        {
+            Viagem v = viagens[slot];
+            CostaVehicle veiculo = cars[slot];
+            int a = v.Nos[v.Passo - 1], b = v.Nos[v.Passo];
+            Vector3 destino = cruzamentos[b], delta = destino - carro.position;
+            delta.y = 0f;
+            float restante = delta.magnitude;
+            if (restante <= .7f)
+            {
+                if (++v.Passo >= v.N)
+                {
+                    ocupacaoDeRota[localRoute[slot]]--;
+                    localRoute[slot] = v.RotaFinal;
+                    ocupacaoDeRota[v.RotaFinal]++;
+                    segment[slot] = v.Final % PontosPorLaco;
+                    progress[slot] = default;
+                    LimparViagem(slot);
+                }
+                return false;
+            }
+
+            Vector3 rumo = delta / restante;
+            float guinada = Mathf.Abs(Mathf.DeltaAngle(carro.yaw, Yaw(rumo)));
+            int sinal = SignalAt(destino);
+            bool vermelho = sinal >= 0 && !Green(sinal, Mathf.Abs(rumo.x) > .5f, motorHour);
+            float velocidade = vermelho ? Mathf.Sqrt(5f * Mathf.Max(0, restante - 5f)) :
+                Mathf.Lerp(4f, 8.5f, Mathf.Clamp01(restante / 21f));
+            velocidade = Mathf.Min(velocidade, guinada > 35f ? 2.5f : 8.5f);
+            float sonda = Mathf.Min(restante + .3f, Mathf.Max(2.3f, carro.speed * .9f));
+            float folga = DistanciaDoBloqueio(veiculo, carro.position, rumo, sonda, out bool completa);
+            float alvo = completa ? Mathf.Min(velocidade, Mathf.Sqrt(8f * Mathf.Max(0f, folga - 1.55f))) : 0f;
+            carro.speed = Mathf.MoveTowards(carro.speed, alvo, dt * (alvo < carro.speed ? 8f : 3.4f));
+            float passo = Mathf.Min(restante, carro.speed * dt);
+            if (vermelho) passo = Mathf.Min(passo, Mathf.Max(0f, restante - 5f));
+            if (passo > .001f && completa && folga > passo + .52f &&
+                Physics.Raycast(carro.position + rumo * passo + Vector3.up, Vector3.down, 1.5f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                carro.position += rumo * passo;
+            else
+                carro.speed = 0f;
+            carro.yaw = Mathf.MoveTowardsAngle(carro.yaw, Yaw(rumo), dt * 112f);
+            bool mudou = veiculo.ApplyNetwork(carro.position, carro.yaw, carro.speed, true);
+            veiculo.SetRunningLights(noite);
+
+            bool parado = !vermelho && alvo < .4f && folga > 0f;
+            int travou = progress[slot].Tick(simulationTime, carro.position.x, carro.position.z, parado);
+            if (travou >= 2 && simulationTime >= v.TentarEm &&
+                (carro.position - cruzamentos[a]).sqrMagnitude < 6f * 6f)
+            {
+                v.TentarEm = simulationTime + 5d;
+                int n = rede.Buscar(a, v.Final, consulta, a, b);
+                if (n >= 2)
+                {
+                    Array.Copy(consulta, v.Nos, n);
+                    v.N = n;
+                    v.Passo = 1;
+                    progress[slot] = default;
+                }
+            }
+            return mudou;
+        }
+    }
+}

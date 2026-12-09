@@ -148,6 +148,7 @@ namespace CostaLivre
                     prop.SetActive(false);
                 }
             }
+            MontarRedeViaria();
             PrepararAmbulancia(art, root);
             Reset();
         }
@@ -249,7 +250,8 @@ namespace CostaLivre
             Array.Clear(colisaoAte, 0, colisaoAte.Length);
             Array.Clear(creditoDeSimulacao, 0, creditoDeSimulacao.Length);
             buzinaAte = 0d;
-            simulationTime = 0;
+            simulationTime = proximaViagem = 0d;
+            for (int i = 0; i < viagens.Length; i++) LimparViagem(i);
             EncerrarResgate();
             lastTrafficFrame = null;
             lastEventFrame = null;
@@ -402,6 +404,7 @@ namespace CostaLivre
                     observers.CanChange(localState[i].position, cars[i].Root, 25, new Vector3(3, 2.5f, 5)))
                 {
                     activeLocal[i] = false;
+                    LimparViagem(i);
                     ocupacaoDeRota[localRoute[i]]--;
                     cars[i].Root.gameObject.SetActive(false);
                     changed = true;
@@ -412,14 +415,16 @@ namespace CostaLivre
                 if (intervalo <= 0f)
                 {
                     creditoDeSimulacao[i] = 0f;
-                    changed |= StepCar(i, localState[i], LocalRoutes[localRoute[i]], dt, night, pursuit);
+                    changed |= viagens[i].N > 0 ? Viajar(i, localState[i], dt, night) :
+                        StepCar(i, localState[i], LocalRoutes[localRoute[i]], dt, night, pursuit);
                 }
                 else
                 {
                     creditoDeSimulacao[i] = Mathf.Min(.22f, creditoDeSimulacao[i] + dt);
                     if (creditoDeSimulacao[i] >= intervalo)
                     {
-                        changed |= StepCar(i, localState[i], LocalRoutes[localRoute[i]], creditoDeSimulacao[i], night, pursuit);
+                        changed |= viagens[i].N > 0 ? Viajar(i, localState[i], creditoDeSimulacao[i], night) :
+                            StepCar(i, localState[i], LocalRoutes[localRoute[i]], creditoDeSimulacao[i], night, pursuit);
                         creditoDeSimulacao[i] = 0f;
                     }
                 }
@@ -473,6 +478,7 @@ namespace CostaLivre
                     || Blocked(cars[slot], at, bearing, 3.0f))
                     continue;
                 localRoute[slot] = route;
+                LimparViagem(slot);
                 colisaoAte[slot] = 0d;
                 creditoDeSimulacao[slot] = 0f;
                 cars[slot].SetDamage(Vector2.zero);
@@ -574,7 +580,11 @@ namespace CostaLivre
                 car.speed = 0;
 
             if (distance <= .38f)
+            {
                 segment[index] = b;
+                if (localPopulation && !red && !flee && simulationTime >= colisaoAte[index])
+                    TentarViagem(index, car, localRoute[index], b);
+            }
             if (car.speed > .04f)
                 car.yaw = Mathf.MoveTowardsAngle(car.yaw, idealYaw, dt * 116f);
 

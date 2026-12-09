@@ -1206,13 +1206,21 @@ namespace CostaLivre
                 Quaternion.Euler(18f * frontDamage, -10f * frontDamage, -9f * frontDamage));
             rearPanel.SetLocalPositionAndRotation(rearRest + new Vector3(-.07f,.07f,.16f) * rearDamage,
                 Quaternion.Euler(-17f * rearDamage, 9f * rearDamage, 8f * rearDamage));
-            // Amassa os painéis existentes no seu eixo longitudinal; evita alocar malhas
-            // ou refazer o colisor durante a batida. Mobile quantiza o detalhe visual.
+            AtualizarEscalaDosParaChoques();
+            AtualizarRetrovisoresDanificados();
+        }
+
+        private void AtualizarEscalaDosParaChoques()
+        {
+            // Compor a escala paga na oficina com a avaria, em ambas as ordens.
+            int nivel = CostaBuildTuning.Option(appliedBuild, CostaBuildTuning.Part.Bumper);
+            Vector3 escalaDaOficina = new(1f + nivel * .035f, 1f + nivel * .30f, 1f + nivel * .22f);
+            // Mobile quantiza o detalhe visual, sem alocar malhas nem refazer colisores.
             float dianteira = Application.isMobilePlatform ? Mathf.Round(frontDamage * 4f) * .25f : frontDamage;
             float traseira = Application.isMobilePlatform ? Mathf.Round(rearDamage * 4f) * .25f : rearDamage;
-            frontPanel.localScale = Vector3.Scale(frontEscalaInteira,
+            frontPanel.localScale = Vector3.Scale(Vector3.Scale(frontEscalaInteira, escalaDaOficina),
                 new Vector3(1f - .17f * dianteira, 1f - .07f * dianteira, 1f + .36f * dianteira));
-            rearPanel.localScale = Vector3.Scale(rearEscalaInteira,
+            rearPanel.localScale = Vector3.Scale(Vector3.Scale(rearEscalaInteira, escalaDaOficina),
                 new Vector3(1f - .12f * traseira, 1f - .09f * traseira, 1f + .29f * traseira));
         }
 

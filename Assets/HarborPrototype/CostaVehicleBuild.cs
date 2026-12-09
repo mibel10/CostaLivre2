@@ -105,7 +105,6 @@ namespace CostaLivre
                             3 => new(.69f,.74f,.79f), _ => target.Mesh.sharedMaterial.color });
                         break;
                     case BuildPart.Bumper:
-                        mesh.localScale = Vector3.Scale(target.Scale,new Vector3(1 + level*.035f,1 + level*.30f,1+level*.22f));
                         paintBlock.SetColor(BaseColor,level == 0 ? bodyColor : new(.15f,.19f,.20f));
                         break;
                     case BuildPart.Lights:
@@ -122,6 +121,7 @@ namespace CostaLivre
                 paintBlock.Clear();
             }
 
+            AtualizarEscalaDosParaChoques();
             if (addOns != null)
             {
                 addOns.gameObject.SetActive(false);

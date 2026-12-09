@@ -6,6 +6,7 @@ namespace CostaLivre
     internal sealed partial class CostaVehicle
     {
         private Renderer[] glassRenderers;
+        private Renderer retrovisorEsquerdo, retrovisorDireito;
         private Transform fuelFlame;
         private int fuelTankDamage;
         internal int TireMask { get; private set; }
@@ -19,6 +20,14 @@ namespace CostaLivre
         {
             glassRenderers = System.Array.FindAll(renderers, r =>
                 r != null && (r.name == "Glass cabin" || r.name == "Swept glazing" || r.name == "Glazing" || r.name == "Windshield"));
+            foreach (var rende in renderers)
+                if (rende != null && rende.name == "Mirror")
+                {
+                    if (rende.transform.localPosition.x < 0f)
+                        retrovisorEsquerdo = rende;
+                    else
+                        retrovisorDireito = rende;
+                }
         }
 
         internal Vector3 GetSeatLocalOffset(int seatIndex)
@@ -219,8 +228,17 @@ namespace CostaLivre
             wheels[index].localScale = burst ? new Vector3(0.86f, 0.76f, 0.86f) : Vector3.one;
         }
 
+        private void AtualizarRetrovisoresDanificados()
+        {
+            if (retrovisorEsquerdo != null)
+                retrovisorEsquerdo.enabled = frontDamage < .62f || (GlassMask & 2) == 0;
+            if (retrovisorDireito != null)
+                retrovisorDireito.enabled = frontDamage < .62f || (GlassMask & 4) == 0;
+        }
+
         private void ApplyGlassVisual()
         {
+            AtualizarRetrovisoresDanificados();
             if (glassRenderers == null)
                 return;
             bool shattered = (GlassMask & 1) != 0 || CountBits(GlassMask) >= 2;

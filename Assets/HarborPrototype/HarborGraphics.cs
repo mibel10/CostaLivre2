@@ -85,6 +85,7 @@ namespace CostaLivre
         private DepthOfField depthOfField;
         private float? worldHour;
         private HarborWeather.Conditions weather;
+        private float ultimoClimaEm = float.NegativeInfinity;
         private RenderPipelineAsset originalPipeline;
         private int originalMipLimit;
         private AnisotropicFiltering originalAnisotropic;
@@ -468,14 +469,24 @@ namespace CostaLivre
         internal void SetWorldHour(float? hour, HarborWeather.Conditions conditions)
         {
             bool movingPalette = daylight.UpdateRegion(camera.transform.position, Time.unscaledDeltaTime, hour.HasValue);
+            float agora = Time.unscaledTime;
+            // Não arraste o clima anterior para o menu, um save carregado ou um salto de relógio.
+            if (hour.HasValue && worldHour.HasValue &&
+                Mathf.Abs(Mathf.DeltaAngle(worldHour.Value * 15f, hour.Value * 15f)) < 15f)
+            {
+                conditions = HarborWeather.Conditions.TransicaoDaLuz(weather, conditions,
+                    Mathf.Min(.25f, Mathf.Max(0f, agora - ultimoClimaEm)));
+            }
             bool horaIgual = worldHour == hour || (worldHour.HasValue && hour.HasValue &&
                 Mathf.Abs(worldHour.Value - hour.Value) < .0025f);
             if (horaIgual && !movingPalette && Mathf.Abs(weather.Rain - conditions.Rain) < .015f &&
                 Mathf.Abs(weather.Clouds - conditions.Clouds) < .015f && Mathf.Abs(weather.Mist - conditions.Mist) < .015f &&
+                Mathf.Abs(weather.Wet - conditions.Wet) < .015f &&
                 Mathf.Abs(weather.Flash - conditions.Flash) < .015f)
                 return;
             worldHour = hour;
             weather = conditions;
+            ultimoClimaEm = agora;
             UpdateDaylight(hour);
             ApplyWeatherVolume(hour);
         }

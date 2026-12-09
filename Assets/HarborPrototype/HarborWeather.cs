@@ -31,6 +31,14 @@ namespace CostaLivre
 
             internal Conditions SemClarao() => new Conditions(Rain, Mist, Clouds, Wet, 0f);
 
+            internal static Conditions TransicaoDaLuz(Conditions de, Conditions para, float segundos)
+            {
+                float t = 1f - Mathf.Exp(-2.6f * segundos);
+                // Relâmpagos não devem se arrastar além da duração original.
+                return new Conditions(Mathf.Lerp(de.Rain, para.Rain, t), Mathf.Lerp(de.Mist, para.Mist, t),
+                    Mathf.Lerp(de.Clouds, para.Clouds, t), Mathf.Lerp(de.Wet, para.Wet, t), para.Flash);
+            }
+
             internal Conditions ComTemporalDaOrla(float intensidade, Vector3 observador)
             {
                 float perto = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(38f, 130f,

@@ -81,6 +81,7 @@ namespace CostaLivre
         private double nextPoolCheck;
         private float nextEventAt = 18f;
         private float eventEndsAt;
+        private int ultimoLocalDeEvento = -1, ultimoTipoDeEvento = -1;
         private GameObject eventProp;
         private static readonly Vector3[] EventSites =
         {
@@ -377,6 +378,13 @@ namespace CostaLivre
                     if (goal == CostaCitizenGoal.Leisure && c.Profile.Id % 3 == 0 &&
                         estabelecimentos?.DestinoDeCliente(c.Profile.Id, c.Profile.Leisure, hour, out Vector3 mercado) == true)
                         agenda = mercado;
+                    if (mode == CostaCitizenSimulationMode.Solo && goal == CostaCitizenGoal.Leisure &&
+                        c.Profile.Id % 4 == 1 && ActiveEventPoint is Vector3 encontro &&
+                        (encontro - c.Profile.Leisure).sqrMagnitude < 55f * 55f)
+                    {
+                        float lado = (c.Profile.Id % 3 - 1) * 1.8f;
+                        agenda = encontro + new Vector3(lado, 0f, 2.8f + lado * .25f);
+                    }
                     if (!c.HasGoal || goal != c.Goal || (agenda - c.RotinaAtual).sqrMagnitude > 9f)
                     {
                         c.Goal = goal;
@@ -875,9 +883,12 @@ namespace CostaLivre
         private bool SpawnOrganicEvent(Vector3 viewer, float hour, float now)
         {
             Vector3 chosen = default;
-            int nearby = 0;
-            foreach (Vector3 site in EventSites)
+            int nearby = 0, localEscolhido = -1;
+            for (int i = 0; i < EventSites.Length; i++)
             {
+                Vector3 site = EventSites[i];
+                if (i == ultimoLocalDeEvento)
+                    continue;
                 float distance = (site - viewer).sqrMagnitude;
                 if (distance < 35f * 35f || distance > 175f * 175f)
                     continue;
@@ -889,13 +900,25 @@ namespace CostaLivre
                     Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                     continue;
                 if (Random.Range(0, ++nearby) == 0)
+                {
                     chosen = ground.point;
+                    localEscolhido = i;
+                }
             }
             if (nearby == 0)
+            {
+                ultimoLocalDeEvento = -1;
                 return false;
+            }
 
             bool night = hour >= 20f || hour < 5f;
-            CurrentEvent = night ? EventType.NightParty : (EventType)Random.Range(0, 4);
+            bool tempestade = currentWeather.RainAt(chosen) > .6f;
+            int sorteio = Random.Range(0, night && !tempestade ? 5 : 4);
+            int tipos = night && !tempestade ? 5 : 4;
+            if (sorteio == ultimoTipoDeEvento) sorteio = (sorteio + 1) % tipos;
+            CurrentEvent = (EventType)sorteio;
+            ultimoTipoDeEvento = sorteio;
+            ultimoLocalDeEvento = localEscolhido;
             ActiveEventPoint = chosen;
             EventClaimed = false;
             eventEndsAt = now + 75f;

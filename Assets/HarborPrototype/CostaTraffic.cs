@@ -65,6 +65,7 @@ namespace CostaLivre
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         private readonly CityEvent incident = new();
         private float nextEvent = 24;
+        private int ultimoIncidente = -1;
         private float accumulator;
         private float motorHour, chuvaLocal;
         internal void ClimaDoTrafego(float chuva) => chuvaLocal = Mathf.Clamp01(chuva);
@@ -294,11 +295,14 @@ namespace CostaLivre
             else if ((nextEvent -= clock) <= 0)
             {
                 int site = random.Next(EventSites.Length);
+                if (site == ultimoIncidente)
+                    site = (site + 1 + random.Next(EventSites.Length - 1)) % EventSites.Length;
                 Vector3 at = EventSites[site] + Vector3.up * .7f;
                 if (!Physics.CheckBox(at, new Vector3(1.15f, .66f, 2f), Quaternion.identity,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 {
                     incidentGeometryChanged = SetIncident(site, random.Next(3));
+                    ultimoIncidente = site;
                     incident.remaining = random.Next(16, 31);
                 }
                 else

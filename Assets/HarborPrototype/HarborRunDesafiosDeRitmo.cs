@@ -179,7 +179,7 @@ namespace CostaLivre
             desafioDeRitmo.Atualizar(RelogioDoDesafio());
             var fase = desafioDeRitmo.Etapa;
             bool resultado = fase == CostaDesafioDeRitmo.Fase.Resultado;
-            bool podeAndar = fase != CostaDesafioDeRitmo.Fase.Revelacao && !resultado;
+            bool podeAndar = fase is not (CostaDesafioDeRitmo.Fase.Revelacao or CostaDesafioDeRitmo.Fase.Bis) && !resultado;
             touch.Update(!resultado, false, false, cena: ControlesDoDesafio(fase));
             if (resultado)
             {
@@ -259,7 +259,7 @@ namespace CostaLivre
         private static CostaTouch.CenaConvidada ControlesDoDesafio(CostaDesafioDeRitmo.Fase fase) => fase switch
         {
             CostaDesafioDeRitmo.Fase.TempoParado => CostaTouch.CenaConvidada.Pose,
-            CostaDesafioDeRitmo.Fase.Revelacao => CostaTouch.CenaConvidada.Revelacao,
+            CostaDesafioDeRitmo.Fase.Revelacao or CostaDesafioDeRitmo.Fase.Bis => CostaTouch.CenaConvidada.Revelacao,
             CostaDesafioDeRitmo.Fase.Formacao => CostaTouch.CenaConvidada.Batida,
             _ => CostaTouch.CenaConvidada.Movimento
         };
@@ -361,8 +361,8 @@ namespace CostaLivre
                     L($"Formations completed: {jogo.Formacoes}/{CostaDesafioDeRitmo.TotalFormacoes}.",
                       $"Formações completas: {jogo.Formacoes}/{CostaDesafioDeRitmo.TotalFormacoes}."));
                 if (!pose)
-                    GUI.Label(new Rect(267, 98, 326, 25), L($"{jogo.Pontos} pts · best combo {jogo.MelhorCombo} · {jogo.Acertos}/{jogo.TotalBatidas}",
-                        $"{jogo.Pontos} pts · melhor combo {jogo.MelhorCombo} · {jogo.Acertos}/{jogo.TotalBatidas}"));
+                    GUI.Label(new Rect(267, 98, 326, 25), L($"{jogo.Pontos} pts · Rank {jogo.CategoriaDoShow} · combo {jogo.MelhorCombo}",
+                        $"{jogo.Pontos} pts · Classe {jogo.CategoriaDoShow} · combo {jogo.MelhorCombo}"));
                 if (jogo.Ativo && CostaUi.Button(new Rect(22, 88, 224, 44), L("Play again", "Jogar novamente"), serviceButton))
                     RepetirDesafio();
                 EndServiceFrame();
@@ -389,6 +389,8 @@ namespace CostaLivre
                     $"Duelo {jogo.Duelo.Fase + 1}/3 · {jogo.Duelo.Vitais} vidas · " +
                     (jogo.Duelo.Janela ? $"CONTRA-ATAQUE: {comando}!" : $"Área segura: {faixaSegura}.")),
                 CostaDesafioDeRitmo.Fase.Revelacao => L("Time moves again. The pose is revealed.", "O tempo voltou. Hora de ver sua pose."),
+                CostaDesafioDeRitmo.Fase.Bis when jogo.Venceu => L("Lookout Stage · Thanks, Calado!", "Palco do Mirante · Valeu, Calado!"),
+                CostaDesafioDeRitmo.Fase.Bis => L("Final bow · check your score next", "Agradecimento final · confira seu resultado a seguir"),
                 _ when jogo.Venceu => L("All three formations are complete. Enjoy the chorus!", "As três formações estão completas. Aproveite o refrão!"),
                 _ when jogo.MarcaDisponivel => L(
                     $"Formation {jogo.Formacoes + 1}/{CostaDesafioDeRitmo.TotalFormacoes} · {jogo.Segundos}s. Stand inside the lit mark briefly.",

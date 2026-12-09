@@ -6,7 +6,7 @@ namespace CostaLivre
     internal sealed class CostaDesafioDeRitmo
     {
         internal enum Missao { Pose, Refrao }
-        internal enum Fase { Entrada, TempoParado, Revelacao, Formacao, Resultado }
+        internal enum Fase { Entrada, TempoParado, Revelacao, Formacao, Bis, Resultado }
         internal const int TotalFormacoes = 3;
         internal const float RaioDaMarca = .55f;
         internal const float ManterFormacao = .65f;
@@ -53,7 +53,10 @@ namespace CostaLivre
         internal double Decorrido { get; private set; }
         internal float EntradaDaFaixa { get; private set; }
         private double FimDaParada => EntradaDaFaixa + DuracaoDaParada;
-        internal double FimDaFaixa => Tipo == Missao.Pose ? FimDaParada + DuracaoDaRevelacao : EntradaDaFaixa + 88 * intervalo;
+        private double FimDasFormacoes => EntradaDaFaixa + 85 * intervalo;
+        internal double FimDaFaixa => Tipo == Missao.Pose ? FimDaParada + DuracaoDaRevelacao : EntradaDaFaixa + 89 * intervalo;
+        internal float ProgressoDoBis => Mathf.Clamp01((float)((Decorrido - FimDasFormacoes) / (4d * intervalo)));
+        internal string CategoriaDoShow => Acertos >= 15 && MelhorCombo >= 12 ? "S" : Acertos >= 12 ? "A" : Acertos >= 8 ? "B" : "C";
         internal Missao Tipo { get; private set; }
         internal bool Ativo { get; private set; }
         internal int Pose { get; private set; }
@@ -70,7 +73,7 @@ namespace CostaLivre
             Decorrido >= EntradaDaFaixa + Formacoes * 12f + 2f;
 
         internal Fase Etapa => Decorrido >= FimDaFaixa ? Fase.Resultado : Decorrido < EntradaDaFaixa ? Fase.Entrada :
-            Tipo == Missao.Refrao ? Fase.Formacao : Decorrido < FimDaParada ? Fase.TempoParado : Fase.Revelacao;
+            Tipo == Missao.Refrao ? (Decorrido < FimDasFormacoes ? Fase.Formacao : Fase.Bis) : Decorrido < FimDaParada ? Fase.TempoParado : Fase.Revelacao;
 
         internal void Iniciar(Missao missao, Marcacao marcacao, double agora,
             CostaPulsoMusical.Nivel nivel = CostaPulsoMusical.Nivel.Padrao, int latenciaMs = 0)

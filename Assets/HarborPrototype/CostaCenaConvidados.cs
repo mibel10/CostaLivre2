@@ -202,7 +202,8 @@ namespace CostaLivre
                 PosicionarDancarina(manon, vaga, -1f, balanco, dt, corte);
                 PosicionarDancarina(daniela, vaga, 1f, -balanco, dt, corte);
                 bool formando = fase == Fase.Formacao;
-                bool final = fase == Fase.Resultado || jogo.Venceu;
+                bool bis = fase == Fase.Bis;
+                bool final = fase == Fase.Resultado || bis;
                 manon.Dancar(formando ? 0 : -1, jogo.Pulso, true, formando, jogo.Venceu, final, dt);
                 daniela.Dancar(formando ? 2 : -1, jogo.Pulso, false, formando, jogo.Venceu, final, dt);
                 AtualizarMarca(jogo);
@@ -212,6 +213,14 @@ namespace CostaLivre
                         (jogo.Pulso < .16f ? jogo.EnergiaDoPalco : 0f)), 0, TotalLuzes));
                 foco = Vector3.Lerp(foco, origemPalco + new Vector3(0, .98f, 1.24f), .62f);
                 deslocamento = new(0, 2.05f, -5.25f);
+                if (bis)
+                {
+                    float t = Mathf.SmoothStep(0, 1, jogo.ProgressoDoBis);
+                    foco = origemPalco + new Vector3(0, .94f, 1.34f);
+                    deslocamento = new Vector3(Mathf.Lerp(1.18f, -.64f, t), Mathf.Lerp(1.72f, 1.24f, t), Mathf.Lerp(-5.18f, -4.05f, t));
+                    fov = Mathf.Lerp(48f, 43f, t);
+                    if (jogo.Venceu) PintarLuzes(TotalLuzes);
+                }
             }
 
             Vector3 vista = VistaSemObstaculo(foco, deslocamento);

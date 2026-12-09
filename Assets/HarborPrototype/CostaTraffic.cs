@@ -446,14 +446,17 @@ namespace CostaLivre
             float lane = Mathf.Clamp(Vector3.Dot(route[b] - car.position, right), -1.4f, 1.4f);
             float steer = Mathf.Clamp(lane * .48f, -.55f, .55f);
             Vector3 heading = (direction + right * steer).normalized;
-            float probe = Mathf.Max(2.6f, car.speed * .73f);
+            float probe = Mathf.Max(3.3f, car.speed * 1.05f + 1.3f);
             float primeiroBloqueio = DistanciaDoBloqueio(vehicle, car.position, heading, probe, out bool sondagemCompleta);
             bool clearCorridor = sondagemCompleta && float.IsPositiveInfinity(primeiroBloqueio);
             if (!clearCorridor)
             {
-                bool bypass = !red && distance > 10 && Mathf.Abs(lane) < .95f;
-                Vector3 detour = (direction + right * (detourSide[index] % 2 == 0 ? .62f : -.62f)).normalized;
-                if (bypass && !Blocked(vehicle, car.position, detour, probe))
+                // Mantém zona de frenagem junto ao cruzamento e nunca usa
+                // a contramão para desviar do veículo parado à frente.
+                bool bypass = !red && distance > 14f && Mathf.Abs(lane) < .8f && sondagemCompleta &&
+                    primeiroBloqueio > 1.2f && car.speed < 4.5f;
+                Vector3 detour = (direction + right * .46f).normalized;
+                if (bypass && !Blocked(vehicle, car.position, detour, probe + 1f))
                 {
                     heading = detour;
                     clearCorridor = true;
@@ -462,7 +465,8 @@ namespace CostaLivre
                     targetSpeed = Mathf.Min(targetSpeed, 2.6f);
                 }
                 else
-                    targetSpeed = 0;
+                    targetSpeed = sondagemCompleta
+                        ? Mathf.Min(targetSpeed, Mathf.Sqrt(7.5f * Mathf.Max(0f, primeiroBloqueio - 1.8f))) : 0f;
             }
 
             car.speed = Mathf.MoveTowards(car.speed, targetSpeed, dt * (targetSpeed < car.speed ? 8.1f : 3.2f));
@@ -475,7 +479,7 @@ namespace CostaLivre
             // A blocked long cast must still try the short move so braking behaviour is unchanged.
             float moveProbe = advance + .23f;
             bool percursoLivre = advance > 0 && (sondagemCompleta && moveProbe <= probe
-                ? primeiroBloqueio > moveProbe : !Blocked(vehicle, car.position, heading, moveProbe));
+                ? primeiroBloqueio > moveProbe + .45f : !Blocked(vehicle, car.position, heading, moveProbe + .45f));
             if (percursoLivre)
                 car.position += heading * advance;
             else if (advance > 0)

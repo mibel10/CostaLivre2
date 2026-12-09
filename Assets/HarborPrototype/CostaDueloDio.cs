@@ -15,11 +15,14 @@ namespace CostaLivre
         internal bool Encerrado { get; private set; }
         internal bool Janela { get; private set; }
         internal bool Aviso { get; private set; }
+        internal float EntradaDaFase { get; private set; }
+        internal int Impactos => marcadas;
         internal bool Venceu => Respostas == 3 && Vitais > 0;
         internal void Reiniciar()
         {
             faseAnterior = marcadas = Fase = Respostas = 0;
             contraAtacou = Encerrado = Janela = Aviso = false;
+            EntradaDaFase = 0f;
             Vitais = 3;
         }
 
@@ -41,6 +44,7 @@ namespace CostaLivre
                 faseAnterior = fase;
             }
             Fase = fase;
+            EntradaDaFase = (float)Math.Clamp(local / .82, 0d, 1d);
             // Um salto do relógio nunca transforma ataques já vencidos em contra-ataques válidos.
             while (marcadas < 3 && tempo >= marcadas * Intervalo + Golpe)
             {

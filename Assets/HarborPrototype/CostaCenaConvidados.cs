@@ -170,6 +170,14 @@ namespace CostaLivre
                     bool ativa = parado && jogo.Duelo.Fase == i && !jogo.Duelo.Encerrado;
                     if (faixasDio[i].enabled != ativa) faixasDio[i].enabled = ativa;
                 }
+                if (parado)
+                {
+                    float faseEntrada = Mathf.SmoothStep(0, 1, jogo.Duelo.EntradaDaFase);
+                    float lado = jogo.Duelo.Fase == 0 ? -.56f : jogo.Duelo.Fase == 1 ? .56f : 0f;
+                    foco = Vector3.Lerp(foco, dio.Raiz.position + Vector3.up * 1.1f, Mathf.Lerp(.37f, .13f, faseEntrada));
+                    deslocamento = new Vector3(lado * faseEntrada, 2.28f, -5.65f);
+                    fov = Mathf.Lerp(43f, 49f, faseEntrada);
+                }
                 dio.PoseDoDesafio(parado ? jogo.Duelo.Fase : 0, parado && !jogo.Duelo.Janela ? 0f : jogo.Pulso,
                     revelacao, jogo.Venceu, dt);
                 if (revelacao)

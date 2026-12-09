@@ -26,6 +26,8 @@ namespace CostaLivre
         private int atrasoDoRefrao => CostaPulsoMusical.Milissegundos(PlayerPrefs.GetInt("costa.refrao.latencia"));
         private CostaPulsoMusical.Acerto feedbackDoRefrao;
         private double fimFeedbackDoRefrao;
+        private int ultimoImpactoDio, ultimaFaseDio;
+        private double fimDicaDio;
         private float ganhoDoDesafio;
         private double fimAudioDoDesafio;
         private CostaCenaConvidados cenaDeRitmo;
@@ -111,6 +113,9 @@ namespace CostaLivre
             double dsp = AudioSettings.dspTime;
             feedbackDoRefrao = CostaPulsoMusical.Acerto.Nenhum;
             fimFeedbackDoRefrao = 0d;
+            ultimoImpactoDio = 0;
+            ultimaFaseDio = -1;
+            fimDicaDio = 0d;
             desafioDeRitmo.Iniciar(missao, marcacao, dsp, dificuldadeDoRefrao, atrasoDoRefrao);
             desafioUsaRelogioDeAudio = ProgramarFaixaDoDesafio(pose ? faixaPose : faixaRefrao, marcacao, dsp);
             if (!desafioUsaRelogioDeAudio)
@@ -225,8 +230,26 @@ namespace CostaLivre
             else
             {
                 desafioDeRitmo.ObservarPose(player.transform.position - PracaDoDesafio);
-                if (interagir && fase == CostaDesafioDeRitmo.Fase.TempoParado && desafioDeRitmo.Duelo.Revidar())
-                    desafioDeRitmo.TrocarPose();
+                if (fase == CostaDesafioDeRitmo.Fase.TempoParado)
+                {
+                    var duelo = desafioDeRitmo.Duelo;
+                    if (ultimaFaseDio != duelo.Fase)
+                    {
+                        ultimaFaseDio = duelo.Fase;
+                        fimDicaDio = desafioDeRitmo.Decorrido + .9d;
+                        effects.Play(CostaEffects.Cue.Alert, .22f);
+                    }
+                    if (ultimoImpactoDio != duelo.Impactos)
+                    {
+                        ultimoImpactoDio = duelo.Impactos;
+                        effects.Play(CostaEffects.Cue.Blast, .28f);
+                    }
+                    if (interagir && duelo.Revidar())
+                    {
+                        desafioDeRitmo.TrocarPose();
+                        effects.Play(CostaEffects.Cue.MetalHit, .37f);
+                    }
+                }
             }
             if (desafioUsaRelogioDeAudio)
                 AtualizarGanhoDoDesafio();
@@ -354,7 +377,7 @@ namespace CostaLivre
                 1 => L("left side", "lado esquerdo"),
                 _ => L("center strip", "faixa central")
             };
-            string comando = toque ? L("Tap the arrows", "Toque nas setas") :
+            string comando = toque ? L("Use button", "Botão de ação") :
                 controle ? padBindings.Badge(3) : bindings.Name(3);
             string dica = fase switch
             {
@@ -372,6 +395,13 @@ namespace CostaLivre
                     $"Formação {jogo.Formacoes + 1}/{CostaDesafioDeRitmo.TotalFormacoes} · {jogo.Segundos}s. Fique um instante na marca iluminada."),
                 _ => L("Manon and Daniela are making room for you.", "Manon e Daniela estão abrindo espaço para você.")
             };
+            if (fase == CostaDesafioDeRitmo.Fase.TempoParado && jogo.Decorrido < fimDicaDio)
+                dica = (jogo.Duelo.Fase switch
+                {
+                    0 => L("DIO · SWEEP", "DIO · VARRIDA"),
+                    1 => L("DIO · REVERSE SWEEP", "DIO · VARRIDA REVERSA"),
+                    _ => L("DIO · DOUBLE STRIKE", "DIO · GOLPE DUPLO")
+                }) + "  ·  " + dica;
             if (fase == CostaDesafioDeRitmo.Fase.TempoParado && !jogo.NaAreaDaPose)
                 dica += L(" Step inside the floor lines.", " Entre nas linhas do chão.");
             if (!pose && fase == CostaDesafioDeRitmo.Fase.Formacao)

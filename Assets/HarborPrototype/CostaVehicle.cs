@@ -1062,8 +1062,16 @@ namespace CostaLivre
                         if (tangent.sqrMagnitude > .001f && speed > 0)
                         {
                             float slideDistance = Mathf.Clamp(hit.distance - .12f, 0f, requestedDistance) * slideFriction;
+                            float antesDaVarredura = slideDistance;
+                            // Uma quina ou outro carro pode bloquear o desvio lateral mesmo se o
+                            // movimento inicial bateu só no primeiro obstáculo.
+                            if (slideDistance > .015f &&
+                                Physics.BoxCast(center, halves, tangent, out RaycastHit segundoContato, steering,
+                                    slideDistance + .07f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                                slideDistance = Mathf.Clamp(segundoContato.distance - .07f, 0f, slideDistance);
                             Root.position += tangent * slideDistance;
-                            speed *= slideFriction;
+                            speed *= slideFriction * (antesDaVarredura > .015f
+                                ? Mathf.Clamp01(slideDistance / antesDaVarredura) : 0f);
                             slip *= .45f;
                             distance = 0;
                         }

@@ -250,7 +250,7 @@ namespace CostaLivre
             if (secondPad.buttonNorth.wasPressedThisFrame)
                 secondArsenal.Select(secondArsenal.KnifeEquipped && secondArsenal.Owned(0) ? 0 : HarborArsenal.Knife);
             secondArsenal.Update(secondCamera, secondBody, secondPitch, secondPad.rightTrigger.wasPressedThisFrame,
-                secondPad.rightTrigger.isPressed, aiming, false, ResolveSecondHit, effects, -1f, true);
+                secondPad.rightTrigger.isPressed, aiming, false, ResolveSecondHit, effects, -1f, true, moving: moveInput.sqrMagnitude > .02f);
         }
 
         private void ResolveSecondHit(RaycastHit hit, int damage, bool primary)

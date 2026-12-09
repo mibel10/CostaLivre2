@@ -99,6 +99,7 @@ namespace CostaLivre
         private float reacaoDeBaixaAte;
         private float knifeSwingUntil;
         private CostaRecuoVisual recuoVisual;
+        private CostaPulsoDisparo pulsoDisparo;
         private bool recuoParaEsquerda;
 
         private Weapon Current => weapons[slot];
@@ -244,6 +245,7 @@ namespace CostaLivre
 
         internal void Reset()
         {
+            pulsoDisparo = default;
             SuprirCarregadores();
             CancelarRecarga();
             nextShot = 0;
@@ -353,7 +355,7 @@ namespace CostaLivre
         }
 
         internal bool Update(Camera camera, HarborCharacter body, float pitch, bool triggerPressed, bool triggerHeld, bool aiming, bool crouching,
-            Action<RaycastHit, int, bool> applyHit, CostaEffects effects, float onlineReload, bool canPoseReload, Vector3 peek = default)
+            Action<RaycastHit, int, bool> applyHit, CostaEffects effects, float onlineReload, bool canPoseReload, Vector3 peek = default, bool moving = false, bool running = false)
         {
             if (!Armed)
                 return false;
@@ -361,7 +363,13 @@ namespace CostaLivre
             float progress = onlineWeapons.HasValue ? onlineReload : ReloadProgress;
             if (!reloadMotion.Apply(progress, body, mount, effects,
                 animar: canPoseReload && mount.gameObject.activeInHierarchy, audivel: canPoseReload))
-                mount.SetPositionAndRotation(body.WeaponHand, mount.parent.rotation * Quaternion.Euler(KnifeEquipped ? 20f : pitch, 0, 0));
+            {
+                Vector3 impulso = KnifeEquipped ? Vector3.zero : recuoVisual.Amostrar(Time.unscaledTime);
+                Quaternion postura = mount.parent.rotation * Quaternion.Euler(KnifeEquipped ? 20f : pitch, 0, 0);
+                Vector3 recuoModelo = postura * new Vector3(impulso.z * .028f, -impulso.x * .019f, impulso.x * .076f);
+                mount.SetPositionAndRotation(body.WeaponHand + recuoModelo,
+                    postura * Quaternion.Euler(impulso.x * 13f, impulso.z * 10f, -impulso.z * 6f));
+            }
             if (flash.gameObject.activeSelf && Time.time >= flashUntil)
                 HideEffects();
 
@@ -411,10 +419,12 @@ namespace CostaLivre
             ShotDirection = forward;
             Vector3 tracerEnd = origin + forward * weapon.Range;
             int visualPellets = onlineWeapons.HasValue ? 1 : weapon.Pellets;
+            float cone = onlineWeapons.HasValue ? 0f :
+                pulsoDisparo.Disparar(slot, Time.time, weapon.Spread, moving, running, crouching);
             bool firstHit = true;
             for (int i = 0; i < visualPellets; i++)
             {
-                Vector2 scatter = onlineWeapons.HasValue ? Vector2.zero : Scatter(i, weapon.Pellets, weapon.Spread, aiming);
+                Vector2 scatter = onlineWeapons.HasValue ? Vector2.zero : Scatter(i, weapon.Pellets, cone, aiming);
                 Vector3 direction = (forward + camera.transform.right * scatter.x + camera.transform.up * scatter.y).normalized;
                 if (Physics.Raycast(origin, direction, out RaycastHit hit, weapon.Range,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))

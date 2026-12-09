@@ -360,6 +360,7 @@ namespace CostaLivre
             internal float RecoverAfter;
             internal float RollUntil;
             internal float NextRoll;
+            internal CostaPulsoDisparo PulsoDisparo;
             internal bool ReportedRoll;
             internal Vector3 SprintVelocity, SlideDirection;
             internal float SlideStarted;
@@ -2604,11 +2605,13 @@ namespace CostaLivre
             if (right == Vector3.zero)
                 right = Vector3.right;
             Vector3 up = Vector3.Cross(direction, right);
+            float cone = melee ? 0f : shooter.PulsoDisparo.Disparar(weapon, now, rules.spread,
+                shooter.Pose.moving, shooter.Pose.running, shooter.Pose.crouched);
             int sequenciaAnterior = shooter.Snapshot.hitMarkerSequence;
             var retorno = (surface: false, bloqueio: false, acerto: false, baixa: false);
             for (int i = 0; i < rules.pellets; i++)
             {
-                Vector2 scatter = HarborArsenal.Scatter(i, rules.pellets, rules.spread, shooter.Pose.aiming);
+                Vector2 scatter = HarborArsenal.Scatter(i, rules.pellets, cone, shooter.Pose.aiming);
                 Vector3 ray = (direction + right * scatter.x + up * scatter.y).normalized;
                 DamageAlongRay(shooter, origin, ray, rules.range, rules.damage, now, melee, ref retorno);
             }

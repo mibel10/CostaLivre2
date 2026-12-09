@@ -2733,7 +2733,7 @@ namespace CostaLivre
             bool shotFiredThisFrame = false;
             if (arsenal.Update(followCamera, playerBody, pitch, firePressed,
                 fireHeld || firePressed, aiming, crouching, ResolveSoloHit, effects, ProgressoDeRecargaOnline(),
-                !slideLocked && rollClock <= 0, espiada))
+                !slideLocked && rollClock <= 0, espiada, moving: walking, running: runningPose))
             {
                 attackBufferedUntil = 0f;
                 shotFiredThisFrame = true;

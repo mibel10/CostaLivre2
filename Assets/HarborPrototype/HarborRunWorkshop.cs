@@ -22,8 +22,14 @@ namespace CostaLivre
         private string workshopMessage;
         private static readonly Vector3 PreviewSite = new(290,-360,600);
 
-        private bool CanOpenWorkshop() => car != null && car.Customizable && car.Speed < .52f
-            && CostaBuildTuning.AtWorkshop(car.Root.position);
+        private bool CanOpenWorkshop() => car != null && car.Customizable && !car.Wrecked && car.Speed < .52f
+            && (!session.Online || session.Local?.seatIndex == 0) && CostaBuildTuning.AtWorkshop(car.Root.position);
+
+        private int PrecoDaOficina(Part p, int valor)
+        {
+            int cheio = CostaBuildTuning.Price(p, valor);
+            return session.Online ? cheio : CotarNaCidade(ShopPrice(cheio), 2);
+        }
 
         private void OpenWorkshop()
         {
@@ -153,8 +159,16 @@ namespace CostaLivre
                 {
                     int shift = (2-c)*8;
                     int v = (selectedValue>>shift)&255;
-                    if (CostaUi.Button(new Rect(223+c*122,307,111,30),$"{("RGB"[c])}  {v}  +",serviceButton))
-                        selectedValue = (selectedValue & ~(255<<shift)) | (((v+17)&255)<<shift);
+                    float canalX = 218 + c * 125;
+                    GUI.Label(new Rect(canalX + 32, 311, 64, 25), $"{("RGB"[c])} {v}");
+                    int novo = v;
+                    if (CostaUi.Button(new Rect(canalX,307,28,30),"−",serviceButton)) novo = (v + 239) & 255;
+                    if (CostaUi.Button(new Rect(canalX+93,307,28,30),"+",serviceButton)) novo = (v + 17) & 255;
+                    if (novo != v)
+                    {
+                        selectedValue = (selectedValue & ~(255<<shift)) | (novo << shift);
+                        CancelarConfirmacaoCompra();
+                    }
                 }
             }
             else
@@ -177,13 +191,13 @@ namespace CostaLivre
                 workshopBank = !workshopBank;
                 CancelarConfirmacaoCompra();
             }
-            int preco = ShopPrice(CostaBuildTuning.Price(selectedPart,selectedValue));
+            int preco = PrecoDaOficina(selectedPart, selectedValue);
             bool confirmar = CompraAguardando(CompraImportante.Oficina, workshopCar, next, workshopBank, preco);
             GUI.enabled = old != next;
             if (CostaUi.Button(new Rect(171,405,190,33),
                     (confirmar ? L("Confirm","Confirmar") : L("Buy","Comprar"))+$"  ${preco:N0}",serviceButton)
                 && ConfirmarCompraImportante(CompraImportante.Oficina, workshopCar, next, workshopBank, preco))
-                BuyWorkshop(vehicle,old,next);
+                BuyWorkshop(vehicle, old, next, preco);
             GUI.enabled = true;
             GUI.Label(new Rect(370,406,231,22),session.Online ? session.CurrentNotice : workshopMessage);
             if (CostaUi.Button(new Rect(463,432,139,29),L("Exit vehicle","Sair do veículo"),serviceButton))
@@ -194,15 +208,22 @@ namespace CostaLivre
             EndServiceFrame();
         }
 
-        private void BuyWorkshop(CostaVehicle v,long old,long next)
+        private void BuyWorkshop(CostaVehicle v,long old,long next,int precoConfirmado)
         {
+            if (!CanOpenWorkshop() || car != v || v.Build != old ||
+                precoConfirmado != PrecoDaOficina(selectedPart, selectedValue))
+            {
+                workshopMessage = L("Quote updated; confirm again.", "Cotação mudou; confirme de novo.");
+                return;
+            }
             if (session.Online)
                 session.WorkshopRequest(workshopCar,selectedPart,selectedValue,workshopBank);
             else if (CostaSession.CanTune(old,selectedPart,selectedValue,jobs.Account) &&
-                jobs.Ledger.Apply(jobs.Account,CostaLedger.Operation.Workshop,ShopPrice(CostaBuildTuning.Price(selectedPart,selectedValue)),
+                jobs.Ledger.Apply(jobs.Account,CostaLedger.Operation.Workshop,precoConfirmado,
                     vehicle:workshopCar,build:next,fromBank:workshopBank))
             {
                 v.ApplyBuild(next);
+                RegistrarCompraDaCidade(2);
                 workshopMessage = L("Applied","Alteração aplicada");
             }
             else

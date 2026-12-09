@@ -116,7 +116,8 @@ namespace CostaLivre
             var part = (CostaBuildTuning.Part)msg.index;
             if (sceneVehicles == null || hostCars == null || i < 0 || i >= sceneVehicles.Length || i >= hostCars.Length
                 || i != peer.Pose.vehicle || msg.transaction <= 0 || sceneVehicles[i] == null || hostCars[i] == null
-                || hostCars[i].driver != peer.Pose.id
+                || hostCars[i].driver != peer.Pose.id || hostCars[i].wrecked ||
+                !CostaBuildTuning.AtWorkshop(hostCars[i].pos) || (msg.amount != 0 && msg.amount != 1)
                 || msg.option < 0 || msg.option > 0xffffff || !sceneVehicles[i].Customizable
                 || !CostaBuildTuning.AtWorkshop(peer.Pose.pos) || Mathf.Abs(hostCars[i].speed) > .52f
                 || !CostaBuildTuning.Allowed(part,(int)msg.option,sceneVehicles[i].IsBike))

@@ -11,6 +11,7 @@ namespace CostaLivre
         [SerializeField] private Shader atmosphereShader;
         [SerializeField] private bool highQuality;
         internal static bool Enabled = true;
+        internal static bool Reduced;
         private Material material;
         private AtmospherePass pass;
 
@@ -119,7 +120,9 @@ namespace CostaLivre
                 Vector4 composite = default;
                 if (world)
                 {
-                    int divisor = highQuality ? 3 : 4;
+                    bool economico = Reduced;
+                    bool refinado = highQuality && !economico;
+                    int divisor = economico ? 5 : refinado ? 3 : 4;
                     desc.name = "Costa low resolution scattering";
                     desc.width = Mathf.Max(1, (desc.width + divisor - 1) / divisor);
                     desc.height = Mathf.Max(1, (desc.height + divisor - 1) / divisor);
@@ -127,7 +130,8 @@ namespace CostaLivre
                     desc.filterMode = FilterMode.Bilinear;
                     scattering = graph.CreateTexture(desc);
                     Draw(graph, "Costa light transport", 1, color, scattering, depth: resources.cameraDepthTexture,
-                        shadows: resources.mainShadowsTexture, parameters: new Vector4(highQuality ? 1 : 0, 0, 0, 0));
+                        shadows: resources.mainShadowsTexture,
+                        parameters: new Vector4(refinado ? 1 : 0, economico ? 3 : 6, economico ? 1 : 0, 0));
                     composite = new Vector4(1, 1f / desc.width, 1f / desc.height, 0);
                 }
 

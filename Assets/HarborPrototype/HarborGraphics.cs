@@ -103,7 +103,9 @@ namespace CostaLivre
         private int originalMipLimit;
         private AnisotropicFiltering originalAnisotropic;
         private float originalLodBias;
-        private bool originalAtmosphereEnabled;
+        private bool originalAtmosphereEnabled, originalAtmosphereReduced;
+        private static readonly int JanelaEconomica = Shader.PropertyToID("_CostaJanelaEconomica");
+        private float janelaOriginal, ultimoPerfilDaJanela = -1f;
         private VolumeFeatureMode featureMode;
         private enum VolumeFeatureMode { Off, Desktop }
         private UniversalRenderPipelineAsset pipeline;
@@ -460,6 +462,12 @@ namespace CostaLivre
         private void ApplyDynamic()
         {
             ApplyUpscaling();
+            float perfilDaJanela = Application.isMobilePlatform || Preset <= 1 || PressaoGrafica >= 3 ? 1f : 0f;
+            if (ultimoPerfilDaJanela != perfilDaJanela)
+            {
+                ultimoPerfilDaJanela = perfilDaJanela;
+                Shader.SetGlobalFloat(JanelaEconomica, perfilDaJanela);
+            }
             float distancia = WorldLocked || !AdaptiveResolution ? Distance :
                 Mathf.Max(MinDistance, Distance * (1f - budget.CpuTier * .06f - (budget.GpuTier / 2) * .045f));
             if (!Mathf.Approximately(camera.farClipPlane, distancia))
@@ -529,8 +537,12 @@ namespace CostaLivre
 
         private void UpdateDaylight(float? hour)
         {
+            // Mantém a névoa analítica do ciclo climático quando o passo volumétrico
+            // excede o orçamento. Preset alto não deve exigir o efeito para desenhar a cidade.
             HarborAtmosphereFeature.Enabled = featureMode == VolumeFeatureMode.Desktop && !Extreme &&
-                Distance >= Distances[2] && ResolutionPercent >= 65 && cameraData.renderPostProcessing;
+                Distance >= Distances[2] && ResolutionPercent >= 65 && cameraData.renderPostProcessing &&
+                PressaoGrafica < 6;
+            HarborAtmosphereFeature.Reduced = Preset <= 2 || PressaoGrafica >= 2;
             daylight.Apply(hour, weather, HarborAtmosphereFeature.Enabled, camera.farClipPlane);
         }
 
@@ -705,6 +717,8 @@ namespace CostaLivre
             originalAnisotropic = QualitySettings.anisotropicFiltering;
             originalLodBias = QualitySettings.lodBias;
             originalAtmosphereEnabled = HarborAtmosphereFeature.Enabled;
+            originalAtmosphereReduced = HarborAtmosphereFeature.Reduced;
+            janelaOriginal = Shader.GetGlobalFloat(JanelaEconomica);
             originalPipeline = QualitySettings.renderPipeline;
             bool mobileRenderer = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
 #if UNITY_WSA
@@ -741,6 +755,8 @@ namespace CostaLivre
             QualitySettings.globalTextureMipmapLimit = originalMipLimit;
             QualitySettings.anisotropicFiltering = originalAnisotropic;
             HarborAtmosphereFeature.Enabled = originalAtmosphereEnabled;
+            HarborAtmosphereFeature.Reduced = originalAtmosphereReduced;
+            Shader.SetGlobalFloat(JanelaEconomica, janelaOriginal);
             if (pipeline == null)
                 return;
             if (QualitySettings.renderPipeline == pipeline)

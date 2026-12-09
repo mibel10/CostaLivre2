@@ -20,7 +20,7 @@ Shader "CostaLivre/JanelaDistante"
                 float2 uv : TEXCOORD1;
                 half fog : TEXCOORD2;
             };
-            float _CostaJanelaNoite;
+            float _CostaJanelaNoite, _CostaJanelaEconomica;
 
             Varyings Vert(Attributes i)
             {
@@ -35,6 +35,20 @@ Shader "CostaLivre/JanelaDistante"
 
             half4 Frag(Varyings i) : SV_Target
             {
+                // Uniforme no draw: mantém esquadria e luz da fachada sem
+                // calcular um cômodo virtual inteiro nos perfis leves.
+                UNITY_BRANCH if (_CostaJanelaEconomica > 0.5)
+                {
+                    float2 largura = min(.18, max(fwidth(i.uv), .002));
+                    float borda = min(min(i.uv.x, i.uv.y), min(1 - i.uv.x, 1 - i.uv.y));
+                    float aa = max(largura.x, largura.y);
+                    half moldura = 1 - smoothstep(.028 - aa, .028 + aa, borda);
+                    half divisao = 1 - smoothstep(0, .024 + largura.x, abs(i.uv.x - .5));
+                    half3 fundoDia = lerp(half3(.11, .17, .20), half3(.22, .31, .35), i.uv.y);
+                    half3 fundoNoite = lerp(half3(.25, .145, .095), half3(.43, .30, .18), i.uv.y);
+                    half3 vidro = lerp(fundoDia, fundoNoite, saturate(_CostaJanelaNoite));
+                    return half4(MixFog(lerp(vidro, half3(.085, .122, .144), max(moldura, divisao)), i.fog), 1);
+                }
                 // A fachada olha para -Z. O raio entra por uma abertura e bate no fundo,
                 // no teto ou nas laterais do cômodo virtual; não depende de câmera extra.
                 float3 ray = SafeNormalize(i.positionWS - _WorldSpaceCameraPos);

@@ -204,8 +204,10 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                 float3 positionWS = WorldPoint(uv, rawDepth);
                 float3 ray = positionWS - _WorldSpaceCameraPos;
                 float distanceToSurface = length(ray);
+                if (!all(isfinite(ray)) || !isfinite(distanceToSurface))
+                    return float4(0, 0, 0, 1); // Transparência neutra quando o depth do céu não é finito.
                 float3 direction = ray / max(distanceToSurface, 0.001);
-                int steps = (int)_CostaMist.w;
+                int steps = (int)clamp(min(_CostaMist.w, _CostaMeterParams.y), 1.0, 6.0);
                 float rayLength = min(distanceToSurface, 250.0);
                 float segment = rayLength / max(steps, 1);
                 Light sunlight = GetMainLight();
@@ -221,14 +223,17 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                     float3 samplePoint = _WorldSpaceCameraPos + direction * ((index + lerp(0.18, 0.82, jitter)) * segment);
                     float density = _CostaMist.y * exp(-max(0, samplePoint.y) * _CostaMist.z);
                     float through = exp(-density * segment);
-                    float shadowFade = GetMainLightShadowFade(samplePoint);
                     half shadow = 1;
-                    UNITY_BRANCH if (shadowFade < 0.999)
+                    UNITY_BRANCH if (_CostaMeterParams.z < .5)
                     {
-                        float4 shadowCoord = TransformWorldToShadowCoord(samplePoint);
-                        // A sombra direcional usa xyz. Evita um divisor zero no código de projeção da URP em D3D11.
-                        shadowCoord.w = 1.0;
-                        shadow = lerp(MainLightRealtimeShadow(shadowCoord), 1, shadowFade);
+                        float shadowFade = GetMainLightShadowFade(samplePoint);
+                        if (shadowFade < 0.999)
+                        {
+                            float4 shadowCoord = TransformWorldToShadowCoord(samplePoint);
+                            // Mantém o denominador seguro na URP em D3D11.
+                            shadowCoord.w = 1.0;
+                            shadow = lerp(MainLightRealtimeShadow(shadowCoord), 1, shadowFade);
+                        }
                     }
                     float3 light = _CostaMistColor.rgb * 0.67 + sunlight.color * (0.095 * phase * shadow);
                     if (_CostaFogLightCount > 0)

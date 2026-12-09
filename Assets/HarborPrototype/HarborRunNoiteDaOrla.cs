@@ -6,7 +6,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
-        private enum AberturaDaOrla { Inativa, Escutar, Escolher, Energia, Mesa, Final }
+        private enum AberturaDaOrla { Inativa, Escutar, Escolher, Energia, Mesa, Recado, Final }
         private AberturaDaOrla aberturaDaOrla;
         private bool pelaTecnica;
         private GameObject postoDaAbertura;
@@ -15,13 +15,15 @@ namespace CostaLivre
         private AudioSource somDaAbertura;
         private static readonly Vector3 OrlaDaAbertura = new(46f, .13f, 277f);
         private static readonly Vector3 MesaDaAbertura = new(46.3f, .13f, 290f);
+        private static readonly Vector3 RecadoDaAbertura = new(47.8f, .13f, 287.3f);
+        private GameObject radioDoRecado;
         private static readonly Vector3 EnergiaDaAbertura = new(44.1f, .13f, 284.6f);
         private static string ChaveDaAbertura => CostaSlots.ChaveProgresso("CostaNoiteDaOrla.v1");
         private bool AberturaAtiva => aberturaDaOrla != AberturaDaOrla.Inativa;
         private Vector3? DestinoDaAbertura => aberturaDaOrla switch
         {
             AberturaDaOrla.Escutar or AberturaDaOrla.Escolher or AberturaDaOrla.Mesa or AberturaDaOrla.Final => MesaDaAbertura,
-            AberturaDaOrla.Energia => EnergiaDaAbertura, _ => null
+            AberturaDaOrla.Energia => EnergiaDaAbertura, AberturaDaOrla.Recado => RecadoDaAbertura, _ => null
         };
 
         private bool IniciarAberturaDaOrla()
@@ -44,6 +46,8 @@ namespace CostaLivre
                 }
                 harbor.Part(postoDaAbertura.transform, PrimitiveType.Cube, "Quadro isolado do palco",
                     EnergiaDaAbertura + Vector3.up*.58f, new(.48f,1.05f,.24f), metal);
+                radioDoRecado = harbor.Part(postoDaAbertura.transform, PrimitiveType.Cube, "Rádio de emergência",
+                    RecadoDaAbertura + Vector3.up * .16f, new(.22f,.18f,.21f), new Color(.65f,.44f,.22f));
                 dudaDaAbertura = harbor.Person("Duda · Mesa de som", postoDaAbertura.transform,
                     MesaDaAbertura + new Vector3(.0f,0f,.86f), new Color(.36f,.63f,.68f));
                 dudaDaAbertura.Root.rotation = Quaternion.Euler(0,180,0);
@@ -69,6 +73,7 @@ namespace CostaLivre
                 CostaAudioMix.Roteiar(somDaAbertura, CostaAudioMix.Canal.Musica);
             }
             postoDaAbertura.SetActive(true);
+            radioDoRecado.SetActive(false);
             player.enabled = false;
             player.transform.position = OrlaDaAbertura;
             player.enabled = true;
@@ -81,7 +86,10 @@ namespace CostaLivre
             luzDaAbertura.enabled = true;
             somDaAbertura.volume = .35f;
             if (somDaAbertura.clip != null) somDaAbertura.Play();
-            transitions.Begin(L("Soundcheck", "Passagem de som"), 2.6f, 0f, "Calado · Orla");
+            void MostrarCartao() => transitions.Begin(L("Soundcheck", "Passagem de som"), 2.6f, 0f,
+                L("Calado promenade · before Low Tide", "Orla de Calado · antes de Maré Baixa"));
+            if (!TryCinematic("SantaLuzArrival", MostrarCartao, cartaoInicial: true))
+                MostrarCartao();
             return true;
         }
 
@@ -92,7 +100,9 @@ namespace CostaLivre
                 "Duda: reiniciar a mesa de som · Lia: conferir o quadro de energia"),
             AberturaDaOrla.Energia => L("Help Lia restore the stage power", "Ajude Lia a religar o palco"),
             AberturaDaOrla.Mesa => L("Help Duda restart the sound desk", "Ajude Duda a reiniciar a mesa de som"),
-            AberturaDaOrla.Final => L("Return to the sound desk to close the soundcheck", "Volte à mesa pra fechar a passagem de som"),
+            AberturaDaOrla.Recado => L("Pick up the emergency radio. Duda recognized the voice.",
+                "Pegue o rádio de emergência. Duda reconheceu a voz."),
+            AberturaDaOrla.Final => L("Give Duda the intercepted message", "Conte à Duda o recado interceptado"),
             _ => ""
         };
 
@@ -106,6 +116,8 @@ namespace CostaLivre
                     PertoDaAbertura(point, EnergiaDaAbertura) ? L($"{use} Check power with Lia", $"{use} Checar a energia com Lia") : "";
             if (aberturaDaOrla == AberturaDaOrla.Mesa && PertoDaAbertura(point, MesaDaAbertura))
                 return L($"{use} Test the PA", $"{use} Testar a mesa");
+            if (aberturaDaOrla == AberturaDaOrla.Recado && PertoDaAbertura(point, RecadoDaAbertura))
+                return L($"{use} Listen to the emergency radio", $"{use} Ouvir o rádio de emergência");
             if (aberturaDaOrla == AberturaDaOrla.Final && PertoDaAbertura(point, MesaDaAbertura))
                 return L($"{use} Finish soundcheck", $"{use} Encerrar passagem de som");
             return "";
@@ -152,7 +164,20 @@ namespace CostaLivre
                 effects.PlayAt(CostaEffects.Cue.PanelOpen, pos, .52f);
                 luzDaAbertura.enabled = true;
                 if (somDaAbertura.clip != null) somDaAbertura.Play();
+                aberturaDaOrla = AberturaDaOrla.Recado;
+                radioDoRecado.SetActive(true);
+                effects.PlayAt(CostaEffects.Cue.PanelClose, RecadoDaAbertura, .38f);
+                ShowWorldNotice(pelaTecnica
+                    ? L("Lia: This wasn't an outage. Someone cut the stage cable.", "Lia: Não foi pane. Alguém cortou o cabo do palco.")
+                    : L("Duda: The desk recorded someone giving orders. Check the radio.", "Duda: A mesa gravou alguém dando ordens. Confere o rádio."));
+                return true;
+            }
+            if (aberturaDaOrla == AberturaDaOrla.Recado && PertoDaAbertura(pos, RecadoDaAbertura))
+            {
+                radioDoRecado.SetActive(false);
                 aberturaDaOrla = AberturaDaOrla.Final;
+                ShowWorldNotice(L("Radio: Clear the quay. Varela wants the manifest gone.",
+                    "Rádio: Esvaziem o cais. Varela quer o manifesto sumido."));
                 return true;
             }
             if (aberturaDaOrla == AberturaDaOrla.Final && PertoDaAbertura(pos, MesaDaAbertura))
@@ -176,8 +201,14 @@ namespace CostaLivre
             if (!completed) return;
             PlayerPrefs.SetInt(ChaveDaAbertura, pelaTecnica ? 2 : 1);
             PlayerPrefs.Save();
-            transitions.Begin(L("Soundcheck complete", "Passagem concluída"), 3f, 0f,
-                pelaTecnica ? L("Calado · Lia", "Calado · Lia") : L("Calado · Duda", "Calado · Duda"));
+            Vector3? cais = campaignRunner?.Objective;
+            if (!cais.HasValue && CostaCampaign.TryPoint("cais", out Vector3 destino)) cais = destino;
+            if (cais.HasValue) cityMap.Marcar(cais.Value, L("Low Tide · Santa Luz quay", "Maré Baixa · Cais de Santa Luz"));
+            transitions.Begin(L("The last transmission", "A última transmissão"), 3.6f, .11f,
+                pelaTecnica ? L("Lia: I'll follow the cut cable. Rafa, head to the quay.",
+                    "Lia: Eu sigo o cabo cortado. Rafa, vai pro cais.") :
+                    L("Duda: Keep that transmission quiet. Meet me at the quay.",
+                    "Duda: Não espalha o que ouviu. Me encontra no cais."));
         }
     }
 }

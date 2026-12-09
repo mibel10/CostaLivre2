@@ -1086,7 +1086,13 @@ namespace CostaLivre
             {
                 var guard = guards[i]; var received = state.guards[i];
                 guard.Health = received.health;
-                guard.Character.Root.SetPositionAndRotation(received.position, Quaternion.Euler(0f, received.yaw, 0f));
+                Vector3 antes = guard.Character.Root.position;
+                Vector3 destino = (received.position - antes).sqrMagnitude > 1.4f * 1.4f ? received.position :
+                    Vector3.MoveTowards(antes, received.position, Time.deltaTime * 4.4f);
+                guard.Character.Root.SetPositionAndRotation(destino, Quaternion.Euler(0f, received.yaw, 0f));
+                if (received.health > 0)
+                    guard.Character.Animate((destino - antes).sqrMagnitude > .000025f
+                        ? HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle);
                 guard.Character.Root.gameObject.SetActive(received.health > 0);
                 guard.Character.Animate(HarborCharacter.Motion.Idle);
                 guard.Character.HoldWeapon(true, 0, true);

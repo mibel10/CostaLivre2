@@ -12,6 +12,10 @@ namespace CostaLivre
         {
             internal CostaCampaignExecution Execution;
             internal float NextSave, LastSeen;
+            internal float ProximaTatica, UltimoContatoAte;
+            internal Vector3 UltimoContato;
+            internal int ProximoGuarda;
+            internal int EtapaTatica = -1;
         }
 
         // Identidade vem da conexão autenticada. Cada conta tem objetivos/inimigos pessoais;
@@ -108,6 +112,7 @@ namespace CostaLivre
                 var observation = CampaignObservation(peer);
                 run.Execution.Step(observation, peer.Account.campaign, dt, false, CampaignGuardSpawn, CampaignVisible,
                     stars => EscalateCampaignAuthority(peer, stars));
+                AvancarEsquadraoDaCampanha(run, observation, now);
                 int damage = run.Execution.DamageTaken;
                 if (damage > 0 && now >= peer.RespawnProtection)
                 {
@@ -128,6 +133,66 @@ namespace CostaLivre
             foreach (var pair in campaignAuthorityRuns)
                 if (now - pair.Value.LastSeen > ResumeLifetime) campaignAuthorityExpired.Add(pair.Key);
             foreach (string key in campaignAuthorityExpired) campaignAuthorityRuns.Remove(key);
+        }
+
+        private static void AvancarEsquadraoDaCampanha(CampaignAuthorityRun run,
+            CostaCampaignExecution.Observation observacao, float agora)
+        {
+            var dados = run.Execution.Data;
+            var guardas = dados.guards;
+            if (dados.outcome != CostaCampaignExecution.Outcome.Active || guardas.Length == 0 ||
+                !observacao.CanAct || observacao.Vehicle >= 0)
+                return;
+            if (run.EtapaTatica != dados.stage)
+            {
+                run.EtapaTatica = dados.stage;
+                run.UltimoContatoAte = run.ProximaTatica = 0f;
+                run.ProximoGuarda = 0;
+            }
+            if (agora < run.ProximaTatica)
+                return;
+            run.ProximaTatica = agora + (Application.isMobilePlatform ? .24f : .16f);
+            int indice = run.ProximoGuarda++ % guardas.Length;
+            var guarda = guardas[indice];
+            if (guarda.health <= 0)
+                return;
+            Vector3 dist = observacao.Position - guarda.position;
+            if (dist.sqrMagnitude >= 28f * 28f)
+                return;
+            bool avistou = CampaignVisible(guarda.position + Vector3.up * 1.25f, observacao.Position + Vector3.up);
+            if (avistou)
+            {
+                run.UltimoContato = observacao.Position;
+                run.UltimoContatoAte = agora + 2.4f;
+            }
+            if (guarda.boss || indice % 3 == 0 || !avistou && agora >= run.UltimoContatoAte || dist.sqrMagnitude < 4f * 4f)
+                return;
+            Vector3 vetor = Vector3.ProjectOnPlane(run.UltimoContato - guarda.position, Vector3.up);
+            if (vetor.sqrMagnitude < 1f)
+                return;
+            vetor.Normalize();
+            float lado = (indice & 1) != 0 ? 1f : -1f;
+            Vector3 passo = Vector3.Cross(Vector3.up, vetor) * lado + vetor * (avistou ? .07f : .53f);
+            TentarDeslocarGuardaDaCampanha(guardas, indice, passo * .30f, observacao.Position);
+        }
+
+        private static bool TentarDeslocarGuardaDaCampanha(CostaCampaignExecution.GuardState[] guardas,
+            int indice, Vector3 passo, Vector3 jogador)
+        {
+            var guarda = guardas[indice];
+            Vector3 origem = guarda.position;
+            if (!NavMesh.SamplePosition(origem + passo, out NavMeshHit malha, .33f, NavMesh.AllAreas) ||
+                (malha.position - origem).sqrMagnitude > .52f * .52f ||
+                Mathf.Abs(malha.position.y - origem.y) > .20f ||
+                (malha.position - jogador).sqrMagnitude < 2.2f * 2.2f ||
+                NavMesh.Raycast(origem, malha.position, out _, NavMesh.AllAreas) ||
+                !CostaParkour.Sweep(origem, malha.position) || !CostaParkour.Fits(malha.position))
+                return false;
+            for (int i = 0; i < guardas.Length; i++)
+                if (i != indice && guardas[i].health > 0 && (malha.position - guardas[i].position).sqrMagnitude < 1.2f * 1.2f)
+                    return false;
+            guarda.position = malha.position;
+            return true;
         }
 
         private bool SaveCampaignAuthority(Peer peer, CampaignAuthorityRun run, float now, bool force = false)

@@ -76,6 +76,7 @@ namespace CostaLivre
         private readonly CostaCitizenProgress[] progress;
         private readonly int[] detourSide;
         private readonly double[] colisaoAte;
+        private readonly float[] creditoDeSimulacao;
         internal Action<Vector3> AoColidir;
         private Collider bloqueioReportado;
         private Vector3 buzinaOrigem, buzinaFrente;
@@ -109,6 +110,7 @@ namespace CostaLivre
             progress = new CostaCitizenProgress[capacity];
             detourSide = new int[capacity];
             colisaoAte = new double[capacity];
+            creditoDeSimulacao = new float[capacity];
             for (int i = 0; i < cars.Length; i++)
             {
                 localState[i] = new Car();
@@ -243,6 +245,7 @@ namespace CostaLivre
             Array.Clear(progress, 0, progress.Length);
             Array.Clear(detourSide, 0, detourSide.Length);
             Array.Clear(colisaoAte, 0, colisaoAte.Length);
+            Array.Clear(creditoDeSimulacao, 0, creditoDeSimulacao.Length);
             buzinaAte = 0d;
             simulationTime = 0;
             EncerrarResgate();
@@ -387,7 +390,21 @@ namespace CostaLivre
                     active--;
                     continue;
                 }
-                changed |= StepCar(i, localState[i], LocalRoutes[localRoute[i]], dt, night, pursuit);
+                float intervalo = CostaCitizenRules.IntervaloDeTrafego(d, framePressure, constrained);
+                if (intervalo <= 0f)
+                {
+                    creditoDeSimulacao[i] = 0f;
+                    changed |= StepCar(i, localState[i], LocalRoutes[localRoute[i]], dt, night, pursuit);
+                }
+                else
+                {
+                    creditoDeSimulacao[i] = Mathf.Min(.22f, creditoDeSimulacao[i] + dt);
+                    if (creditoDeSimulacao[i] >= intervalo)
+                    {
+                        changed |= StepCar(i, localState[i], LocalRoutes[localRoute[i]], creditoDeSimulacao[i], night, pursuit);
+                        creditoDeSimulacao[i] = 0f;
+                    }
+                }
             }
             if (active >= target || Time.unscaledTime < nextLocalSpawn)
                 return changed;
@@ -439,6 +456,7 @@ namespace CostaLivre
                     continue;
                 localRoute[slot] = route;
                 colisaoAte[slot] = 0d;
+                creditoDeSimulacao[slot] = 0f;
                 cars[slot].SetDamage(Vector2.zero);
                 segment[slot] = seg;
                 Car car = localState[slot];

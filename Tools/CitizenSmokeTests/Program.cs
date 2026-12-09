@@ -70,4 +70,24 @@ Check(CostaCitizenRules.WitnessResponse(3,4)==1 &&
     Enumerable.Range(1,64).Select(id=>CostaCitizenRules.WitnessResponse(id,400)).Distinct().Count()==3,
     "nearby danger forces retreat; further witnesses vary");
 
+// Testes das regras puras usadas pelo trânsito, população e economia do Dia 2.
+for (int capacity = 1; capacity <= 40; capacity++)
+for (int region = 0; region <= 5; region++)
+for (int hour = 0; hour < 24; hour++)
+{
+    int normal = CostaCitizenRules.LimitarCidade(capacity / 2, capacity, region, hour, 0, false);
+    int chuva = CostaCitizenRules.LimitarCidade(capacity / 2, capacity, region, hour, 1, false);
+    Check(normal >= 1 && normal <= capacity && chuva >= 1 && chuva <= normal, "limite e chuva da população");
+    for (int category = 0; category < 3; category++)
+    {
+        float valor = CostaCitizenRules.FatorDePreco(region, hour, .8f, true, category);
+        Check(float.IsFinite(valor) && valor >= .90f && valor <= 1.14f, "cotação limitada nas três categorias");
+    }
+}
+Check(CostaCitizenRules.IntervaloDeTrafego(41f * 41f, 1f, true) == 0f, "tráfego perto não perde ticks");
+Check(CostaCitizenRules.IntervaloDeTrafego(60f * 60f, 0f, false) <
+    CostaCitizenRules.IntervaloDeTrafego(80f * 80f, 0f, false), "distância reduz a frequência");
+Check(CostaCitizenRules.IntervaloDeTrafego(80f * 80f, 1f, true) <= .22f &&
+    CostaCitizenRules.IntervaloDeTrafego(float.NaN, 1f, true) == 0f, "intervalo válido e recuperação de entrada inválida");
+
 Console.WriteLine($"Citizen rules: {checks} verificações concluídas.");

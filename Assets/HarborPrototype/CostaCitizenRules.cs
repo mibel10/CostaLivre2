@@ -117,6 +117,13 @@ namespace CostaLivre
             return Math.Clamp(Math.Clamp(target, 1, capacity) + ajuste, 1, capacity);
         }
 
+        internal static float IntervaloDeTrafego(float squareDistance, float pressure, bool constrained)
+        {
+            if (!Finite(squareDistance) || squareDistance < 42f * 42f) return 0f;
+            if (squareDistance < 70f * 70f) return pressure > .5f ? .14f : .10f;
+            return constrained || pressure > .37f ? .20f : .16f;
+        }
+
         internal static float FatorDePreco(int region, float hour, float rain, bool eventNearby, int category)
         {
             float fator = 1f + (region == 2 ? .04f : region == 1 ? -.03f : region == 0 ? .02f : 0f);

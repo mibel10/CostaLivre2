@@ -438,8 +438,11 @@ namespace CostaLivre
                 {
                     if (slot != null && mode == CostaCitizenSimulationMode.Solo && distance < 35f * 35f)
                         ApplyRainCape(c, slot, currentWeather.RainAt(c.Position));
-                    c.ThinkAt = now + (distance < 30 * 30 ? .25 : distance < 65 * 65 ? .65 : 2);
-                    if (now >= c.ShelterAt)
+                    c.ThinkAt = now + (distance < 30 * 30 ? .25 :
+                        distance < 65 * 65 ? framePressure > .45f && mode == CostaCitizenSimulationMode.Solo ? .96 : .65 :
+                        framePressure > .55f && mode == CostaCitizenSimulationMode.Solo ? 2.8 : 2);
+                    if (now >= c.ShelterAt && (currentWeather.RainAt(c.Position) >= .28f ||
+                        c.Goal == CostaCitizenGoal.Shelter))
                     {
                         c.ShelterAt = now + 2;
                         c.Exposed = !CostaCitizenNavigation.Covered(c.Position);

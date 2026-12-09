@@ -357,19 +357,20 @@ namespace CostaLivre
             }
             if (active >= target || Time.unscaledTime < nextLocalSpawn)
                 return changed;
-            nextLocalSpawn = Time.unscaledTime + (constrained ? .48f : .32f);
+            bool leve = constrained || framePressure > .22f;
+            nextLocalSpawn = Time.unscaledTime + (leve ? .48f : .32f);
             int free = Array.IndexOf(activeLocal, false);
             if (free >= 0)
-                changed |= TrySpawnLocal(free, observer);
+                changed |= TrySpawnLocal(free, observer, leve ? 12 : 28);
             return changed;
         }
 
-        private bool TrySpawnLocal(int slot, Vector3 observer)
+        private bool TrySpawnLocal(int slot, Vector3 observer, int tentativas)
         {
             // Test a bounded rotating batch of lane positions. Do not place a car in viewer's path,
             // on occupied geometry, or next to another newly placed car awaiting transform sync.
             const int pointsPerRoute = 12;
-            for (int attempt = 0; attempt < 28; attempt++)
+            for (int attempt = 0; attempt < tentativas; attempt++)
             {
                 int location = spawnCursor++ % (LocalRoutes.Length * pointsPerRoute);
                 if (spawnCursor == LocalRoutes.Length * pointsPerRoute) spawnCursor = 0;
@@ -383,7 +384,6 @@ namespace CostaLivre
                 float d = (at - observer).sqrMagnitude;
                 if (d < 25f * 25f || d > SpawnOuter * SpawnOuter)
                     continue;
-                if (!observers.CanChange(at, null, 25, new Vector3(3, 2.5f, 5))) continue;
                 bool spaced = true;
                 for (int i = 0; i < cars.Length; i++)
                     if (activeLocal[i] && (localState[i].position - at).sqrMagnitude < 13f * 13f)
@@ -391,9 +391,11 @@ namespace CostaLivre
                         spaced = false;
                         break;
                     }
+                if (!spaced || !observers.CanChange(at, null, 25, new Vector3(3, 2.5f, 5)))
+                    continue;
                 Vector3 bearing = (b - a).normalized;
                 Quaternion rotation = Quaternion.LookRotation(bearing);
-                if (!spaced || !Physics.Raycast(at + Vector3.up, Vector3.down, 1.25f,
+                if (!Physics.Raycast(at + Vector3.up, Vector3.down, 1.25f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                     || Physics.CheckBox(at + Vector3.up * .8f, new Vector3(1f, .64f, 2.4f), rotation,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)

@@ -389,6 +389,14 @@ namespace CostaLivre
                     }
                 }
                 double movePeriod = slot == null ? 1 : distance > 45 * 45 ? .2 : distance > 30 * 30 ? .08 : 0;
+                // Só no jogo solo. Não atrase reações próximas, travessias ou fugas,
+                // nem mude a cadência do estado replicado pelo anfitrião.
+                if (mode == CostaCitizenSimulationMode.Solo && framePressure > .45f &&
+                    distance > 60 * 60 && c.Goal != CostaCitizenGoal.Escape &&
+                    c.Activity != CostaCitizenActivity.WaitingTraffic)
+                {
+                    movePeriod = slot == null ? 1.15 : .23;
+                }
                 if (now - c.MoveAt >= movePeriod)
                 {
                     float dt = Mathf.Min(slot == null ? 1.2f : .24f, (float)(now - c.MoveAt));

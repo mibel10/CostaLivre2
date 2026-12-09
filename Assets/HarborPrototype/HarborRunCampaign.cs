@@ -50,6 +50,27 @@ namespace CostaLivre
         private float showcaseUntil;
         private Vector3 showcaseFocus;
         private string avisoDaRetomadaDaCampanha;
+        private bool contatosNoDiario;
+        private static string RelacaoDoContato(int nivel) => nivel switch
+        {
+            >= 3 => L("Ally", "Aliado"), > 0 => L("Trust", "Confiança"),
+            < 0 => L("Rivalry", "Rivalidade"), _ => L("Neutral", "Neutro")
+        };
+
+        private void DesenharContatosDaCampanha(CostaCampaign.Progress progress)
+        {
+            if (CostaUi.Button(new Rect(18, 54, 205, 36), L("Back to journal", "Voltar ao diário"), serviceButton))
+                contatosNoDiario = false;
+            GUI.Label(new Rect(18, 110, 560, 24), L("Relationships from campaign decisions", "Relações construídas pelas decisões da campanha"));
+            string[] nomes = { "Lia Navarro", "Rui “Chave”", "Inspetor" };
+            int[] valores = { progress?.journalist ?? 0, progress?.mechanic ?? 0, progress?.inspector ?? 0 };
+            for (int i = 0; i < nomes.Length; i++)
+                GUI.Label(new Rect(18, 150 + 44 * i, 560, 32),
+                    $"{nomes[i]} · {RelacaoDoContato(valores[i])} ({valores[i]:+0;-0;0})");
+            GUI.Label(new Rect(18, 302, 570, 33), L("Contacts may open new options where available.",
+                "Contatos podem abrir novas opções quando a missão permitir."));
+        }
+
         private float LuzDaRuaDuranteApagao(float noite, Vector3 observador)
         {
             if (inMenu || session?.Online != false || campaignRunner?.ApagaoAtivo != true ||
@@ -409,6 +430,12 @@ namespace CostaLivre
                 EndServiceFrame();
                 return;
             }
+            if (suspendedCampaign == null && contatosNoDiario)
+            {
+                DesenharContatosDaCampanha(progress);
+                EndServiceFrame();
+                return;
+            }
             if (!session.Online && suspendedCampaign == null && recapList)
             {
                 if (CostaUi.Button(new Rect(18, 54, 205, 31), L("Back to journal", "Voltar ao diário"), serviceButton))
@@ -443,7 +470,9 @@ namespace CostaLivre
             if (!session.Online && CostaUi.Button(new Rect(250, 401, 195, 28),
                 L("Chapter recap", "Resumo do capítulo"), serviceButton))
                 recapList = true;
-            GUI.Label(new Rect(18, 51, 570, 25), $"{L("Mission", "Missão")} · {node.Title}   ·   {node.speaker}");
+            if (CostaUi.Button(new Rect(448, 45, 147, 35), L("Contacts", "Contatos"), serviceButton))
+                contatosNoDiario = true;
+            GUI.Label(new Rect(18, 51, 418, 25), $"{L("Mission", "Missão")} · {node.Title}   ·   {node.speaker}");
             campaignProse ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
             campaignProse.fontSize = Mathf.RoundToInt(16f * CostaTvSettings.EscalaLegendas);
             GUI.Label(new Rect(18, 86, 555, 54), CostaCampaign.Dialogue(node, progress), campaignProse);

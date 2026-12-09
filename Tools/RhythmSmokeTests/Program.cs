@@ -39,3 +39,19 @@ dio.Reiniciar();
 dio.Observar(CostaDueloDio.Duracao, 0, false);
 Check(!dio.Venceu && dio.Vitais == 0 && dio.Encerrado);
 Console.WriteLine(n + " verificações incluindo o duelo aprovadas.");
+var calib = new CostaCalibracaoRitmica();
+calib.Iniciar(100);
+Check(!calib.Tocar(100));
+Check(!calib.Estimar(out _));
+for (int i = 1; i < 11; i++)
+{
+    double t = 100 + i * CostaCalibracaoRitmica.Periodo + (i % 2 == 0 ? .074 : .086);
+    Check(calib.Tocar(t));
+    Check(!calib.Tocar(t + .04));
+}
+Check(calib.Estimar(out int milis) && milis == 80);
+calib.Iniciar(200);
+for (int i = 1; i < 11; i++)
+    Check(calib.Tocar(200 + i * CostaCalibracaoRitmica.Periodo + (i % 2 == 0 ? -.13 : .13)));
+Check(!calib.Estimar(out _));
+Console.WriteLine(n + " verificações incluindo calibração aprovadas.");

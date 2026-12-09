@@ -2939,6 +2939,7 @@ namespace CostaLivre
 
         private void FecharPainelAtual()
         {
+            PararCalibracaoDoRefrao();
             CancelarConfirmacaoCompra();
             if (overlay == FieldOverlay.JogosBairro && session?.Online == true)
                 session.Request("bairro_sair");

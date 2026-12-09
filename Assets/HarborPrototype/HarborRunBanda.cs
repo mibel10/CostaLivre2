@@ -260,6 +260,8 @@ namespace CostaLivre
 
         private void LiberarNotasDaBanda()
         {
+            PararCalibracaoDoRefrao();
+            if (clipCalibracao != null) Destroy(clipCalibracao);
             if (publicoDoMirante != null)
                 foreach (HarborCharacter pessoa in publicoDoMirante)
                     pessoa.Release();
@@ -298,14 +300,99 @@ namespace CostaLivre
             EndServiceFrame();
         }
 
+        private readonly CostaCalibracaoRitmica calibracaoRefrao = new();
+        private AudioSource fonteCalibracao;
+        private AudioClip clipCalibracao;
+        private bool calibrandoRefrao;
+        private string resultadoCalibracao;
+        private double ultimoCliqueCalibracao;
+
+        private void PararCalibracaoDoRefrao()
+        {
+            calibrandoRefrao = false;
+            if (fonteCalibracao != null) fonteCalibracao.Stop();
+        }
+
+        private void IniciarCalibracaoDoRefrao()
+        {
+            const int hz = 22050;
+            if (clipCalibracao == null)
+            {
+                var pcm = new float[(int)Math.Ceiling((CostaCalibracaoRitmica.Total - .4) * CostaCalibracaoRitmica.Periodo * hz)];
+                for (int i = 0; i < CostaCalibracaoRitmica.Total; i++)
+                {
+                    int pos = (int)Math.Round(i * CostaCalibracaoRitmica.Periodo * hz);
+                    for (int x = 0; x < hz / 36; x++)
+                    {
+                        double envelope = Math.Min(1, x / 35d) * Math.Exp(-x / 115d);
+                        pcm[pos + x] = (float)(Math.Sin(x * (2 * Math.PI) * 1000 / hz) * envelope * .55);
+                    }
+                }
+                clipCalibracao = AudioClip.Create("Pulso de calibração", pcm.Length, 1, hz, false);
+                if (!clipCalibracao.SetData(pcm, 0))
+                {
+                    Destroy(clipCalibracao);
+                    clipCalibracao = null;
+                    resultadoCalibracao = L("Audio unavailable.", "Áudio indisponível.");
+                    return;
+                }
+            }
+            if (fonteCalibracao == null)
+            {
+                fonteCalibracao = gameObject.AddComponent<AudioSource>();
+                fonteCalibracao.playOnAwake = false;
+                fonteCalibracao.spatialBlend = 0;
+                fonteCalibracao.clip = clipCalibracao;
+                CostaAudioMix.Roteiar(fonteCalibracao, CostaAudioMix.Canal.Efeitos);
+            }
+            resultadoCalibracao = null;
+            ultimoCliqueCalibracao = double.NegativeInfinity;
+            calibracaoRefrao.Iniciar(AudioSettings.dspTime + .6);
+            fonteCalibracao.PlayScheduled(calibracaoRefrao.Inicio);
+            calibrandoRefrao = true;
+        }
+
+        private void DesenharCalibracaoDoRefrao()
+        {
+            double agora = AudioSettings.dspTime;
+            if (calibrandoRefrao && !Application.isFocused)
+            {
+                PararCalibracaoDoRefrao();
+                resultadoCalibracao = L("Calibration interrupted.", "Calibração interrompida.");
+            }
+            if (calibrandoRefrao && agora >= calibracaoRefrao.Fim)
+            {
+                PararCalibracaoDoRefrao();
+                if (calibracaoRefrao.Estimar(out int ms))
+                {
+                    PlayerPrefs.SetInt("costa.refrao.latencia", ms);
+                    PlayerPrefs.Save();
+                    resultadoCalibracao = L($"Measured offset: {ms:+0;-0;0} ms", $"Atraso estimado: {ms:+0;-0;0} ms");
+                }
+                else
+                    resultadoCalibracao = L("Not enough consistent taps. Try again.", "Poucos toques consistentes. Tente outra vez.");
+            }
+            string texto = calibrandoRefrao
+                ? L($"Tap on each sound · {calibracaoRefrao.Capturadas}/10", $"Toque a cada som · {calibracaoRefrao.Capturadas}/10")
+                : resultadoCalibracao ?? L("Use this device's usual audio output.", "Use a saída de áudio com que você costuma jogar.");
+            GUI.Label(new Rect(264, 331, 323, 35), texto);
+            if (CostaUi.Button(new Rect(22, 326, 220, 44),
+                calibrandoRefrao ? L("TAP ON THE BEEP", "TOQUE NO BIP") : L("Measure latency", "Medir latência"), serviceButton))
+            {
+                if (!calibrandoRefrao) IniciarCalibracaoDoRefrao();
+                else if (agora - ultimoCliqueCalibracao > .07 && calibracaoRefrao.Tocar(agora))
+                    ultimoCliqueCalibracao = agora;
+            }
+        }
+
         private void DesenharRefraoSolo()
         {
             string nome = NomeDoDesafio(CostaDesafioDeRitmo.Missao.Refrao);
-            DrawServiceFrame(nome, 350);
+            DrawServiceFrame(nome, 392);
             GUI.Label(new Rect(22, 59, 570, 26),
                 L("Join Manon and Daniela on Lookout Stage.", "Complete o trio com Manon e Daniela no Palco do Mirante."));
             bool perto = CostaBanda.Perto(player.transform.position) == PalcoDoRefrao;
-            bool disponivel = perto && PodeIniciarDesafio;
+            bool disponivel = perto && PodeIniciarDesafio && !calibrandoRefrao;
             bool habilitado = GUI.enabled;
             GUI.enabled = habilitado && disponivel;
             bool iniciar = CostaUi.Button(new Rect(22, 96, 330, 42),
@@ -332,6 +419,7 @@ namespace CostaLivre
             if (CostaUi.Button(new Rect(330, 269, 65, 37), "+10", serviceButton))
                 PlayerPrefs.SetInt("costa.refrao.latencia", CostaPulsoMusical.Milissegundos(atrasoDoRefrao + 10));
             GUI.Label(new Rect(405, 273, 179, 28), L($"Offset {atrasoDoRefrao} ms", $"Latência {atrasoDoRefrao} ms"));
+            DesenharCalibracaoDoRefrao();
             EndServiceFrame();
             if (marcarRoda)
             {

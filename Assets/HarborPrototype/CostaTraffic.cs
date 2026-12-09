@@ -75,6 +75,9 @@ namespace CostaLivre
         private readonly CostaCitizenVisibility observers = new();
         private readonly CostaCitizenProgress[] progress;
         private readonly int[] detourSide;
+        private readonly double[] colisaoAte;
+        internal Action<Vector3> AoColidir;
+        private Collider bloqueioReportado;
         private Vector3 buzinaOrigem, buzinaFrente;
         private double buzinaAte;
 
@@ -105,6 +108,7 @@ namespace CostaLivre
             segment = new int[capacity];
             progress = new CostaCitizenProgress[capacity];
             detourSide = new int[capacity];
+            colisaoAte = new double[capacity];
             for (int i = 0; i < cars.Length; i++)
             {
                 localState[i] = new Car();
@@ -238,6 +242,8 @@ namespace CostaLivre
             Array.Clear(activeLocal, 0, activeLocal.Length);
             Array.Clear(progress, 0, progress.Length);
             Array.Clear(detourSide, 0, detourSide.Length);
+            Array.Clear(colisaoAte, 0, colisaoAte.Length);
+            buzinaAte = 0d;
             simulationTime = 0;
             EncerrarResgate();
             lastTrafficFrame = null;
@@ -432,6 +438,8 @@ namespace CostaLivre
                     || Blocked(cars[slot], at, bearing, 3.0f))
                     continue;
                 localRoute[slot] = route;
+                colisaoAte[slot] = 0d;
+                cars[slot].SetDamage(Vector2.zero);
                 segment[slot] = seg;
                 Car car = localState[slot];
                 car.position = at;
@@ -485,6 +493,8 @@ namespace CostaLivre
             Vector3 heading = (direction + right * steer).normalized;
             float probe = Mathf.Max(3.3f, car.speed * 1.05f + 1.3f);
             float primeiroBloqueio = DistanciaDoBloqueio(vehicle, car.position, heading, probe, out bool sondagemCompleta);
+            bool acidente = localPopulation && sondagemCompleta && primeiroBloqueio <= .55f &&
+                car.speed > 3.2f && RegistrarColisaoDeFrota(index, car, bloqueioReportado);
             bool clearCorridor = sondagemCompleta && float.IsPositiveInfinity(primeiroBloqueio);
             if (!clearCorridor)
             {
@@ -506,6 +516,11 @@ namespace CostaLivre
                         ? Mathf.Min(targetSpeed, Mathf.Sqrt(7.5f * Mathf.Max(0f, primeiroBloqueio - 1.8f))) : 0f;
             }
 
+            if (acidente || localPopulation && simulationTime < colisaoAte[index])
+            {
+                car.speed = 0f;
+                targetSpeed = 0f;
+            }
             car.speed = Mathf.MoveTowards(car.speed, targetSpeed, dt * (targetSpeed < car.speed ? 8.1f : 3.2f));
             float idealYaw = Yaw(heading);
             float angleError = Mathf.Abs(Mathf.DeltaAngle(car.yaw, idealYaw));
@@ -532,7 +547,7 @@ namespace CostaLivre
             bool waitingPerson = observers.Blocks(car.position, car.position + heading * (probe + 2.4f), 1.05f, 1.8f) ||
                 citizens?.BlocksTraffic(car.position, heading, probe + 2.4f, 1.05f) == true;
             int stalled = progress[index].Tick(simulationTime, car.position.x, car.position.z,
-                !red && !waitingPerson && distance > .5f);
+                !red && !waitingPerson && simulationTime >= colisaoAte[index] && distance > .5f);
             if (stalled > 0) detourSide[index]++;
             if (stalled >= 3 && (localPopulation && Descongestionar(index, car, route) ||
                 TryRecover(index, car, route))) progress[index] = default;
@@ -544,6 +559,29 @@ namespace CostaLivre
             return activated || poseChanged;
         }
 
+        private bool RegistrarColisaoDeFrota(int origem, Car carro, Collider outro)
+        {
+            if (outro == null || simulationTime < colisaoAte[origem]) return false;
+            for (int i = 0; i < cars.Length; i++)
+            {
+                if (i == origem || !activeLocal[i] || simulationTime < colisaoAte[i] ||
+                    !cars[i].OwnsCollider(outro))
+                    continue;
+                float diferenca = (Quaternion.Euler(0, carro.yaw, 0) * Vector3.forward * carro.speed -
+                    Quaternion.Euler(0, localState[i].yaw, 0) * Vector3.forward * localState[i].speed).magnitude;
+                if (diferenca < 2.7f) return false;
+                colisaoAte[i] = colisaoAte[origem] = simulationTime + Mathf.Clamp(diferenca, 4f, 10f);
+                localState[i].speed = 0f;
+                cars[i].SetDamage(Vector2.Max(cars[i].Damage, new Vector2(.12f,.30f)));
+                cars[origem].SetDamage(Vector2.Max(cars[origem].Damage, new Vector2(.30f,.12f)));
+                Vector3 ponto = (carro.position + localState[i].position) * .5f;
+                ReportarAcidente(ponto);
+                AoColidir?.Invoke(ponto);
+                return true;
+            }
+            return false;
+        }
+
         private bool Blocked(CostaVehicle vehicle, Vector3 from, Vector3 bearing, float distance)
         {
             float obstaculo = DistanciaDoBloqueio(vehicle, from, bearing, distance, out bool completa);
@@ -553,6 +591,7 @@ namespace CostaLivre
         private float DistanciaDoBloqueio(CostaVehicle vehicle, Vector3 from, Vector3 bearing, float distance,
             out bool completa)
         {
+            bloqueioReportado = null;
             if (observers.Blocks(from - bearing * 1.5f, from + bearing * (distance + 2.6f), 1.05f, 1.8f) ||
                 citizens?.BlocksTraffic(from - bearing * 1.5f, bearing, distance + 4.1f, 1.05f) == true)
             {
@@ -566,8 +605,11 @@ namespace CostaLivre
             for (int i = 0; i < count; i++)
             {
                 Collider obstacle = obstacles[i].collider;
-                if (obstacle != null && !vehicle.OwnsCollider(obstacle))
-                    maisProximo = Mathf.Min(maisProximo, obstacles[i].distance);
+                if (obstacle != null && !vehicle.OwnsCollider(obstacle) && obstacles[i].distance < maisProximo)
+                {
+                    maisProximo = obstacles[i].distance;
+                    bloqueioReportado = obstacle;
+                }
             }
             // Um buffer saturado pode esconder um bloqueio mais próximo. Refaça a sondagem curta nesse caso.
             completa = count < obstacles.Length;

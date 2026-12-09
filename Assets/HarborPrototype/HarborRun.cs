@@ -535,6 +535,12 @@ namespace CostaLivre
             loadingPhase = L("Preparing vehicles and contracts", "Preparando veículos e missões");
             yield return 0.69f;
             traffic = new CostaTraffic(harbor, transform);
+            traffic.AoColidir = ponto =>
+            {
+                livingWorld?.AlertDanger(ponto, 23f);
+                policeSystem?.RegistrarVistoria(ponto);
+                effects?.PlayAt(Cue.MetalHit, ponto + Vector3.up * .7f, .65f);
+            };
             yield return .71f;
             slice.BeginFrame();
             venues = new CostaVenueLife(harbor, transform);

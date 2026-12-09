@@ -27,6 +27,7 @@ namespace CostaLivre
         private CostaPulsoMusical.Acerto feedbackDoRefrao;
         private double fimFeedbackDoRefrao;
         private float ganhoDoDesafio;
+        private double fimAudioDoDesafio;
         private CostaCenaConvidados cenaDeRitmo;
         private float escalaAntesDoDesafio;
         private Vector3 entradaDoDesafio;
@@ -203,8 +204,7 @@ namespace CostaLivre
                     tempoParadoPeloDesafio = true;
                     Time.timeScale = 0f;
                 }
-                if (interagir)
-                    desafioDeRitmo.TrocarPose();
+                // A ação é processada depois de mover e validar a nova posição.
             }
             else
                 RestaurarTempoDoDesafio();
@@ -223,7 +223,11 @@ namespace CostaLivre
                 }
             }
             else
+            {
                 desafioDeRitmo.ObservarPose(player.transform.position - PracaDoDesafio);
+                if (interagir && fase == CostaDesafioDeRitmo.Fase.TempoParado && desafioDeRitmo.Duelo.Revidar())
+                    desafioDeRitmo.TrocarPose();
+            }
             if (desafioUsaRelogioDeAudio)
                 AtualizarGanhoDoDesafio();
             ApresentarDesafio(dt);
@@ -287,8 +291,9 @@ namespace CostaLivre
                 return false;
             double trecho = desafioDeRitmo.FimDaFaixa - desafioDeRitmo.EntradaDaFaixa;
             double ponto = System.Math.Max(0d, marcacao.pontoNaFaixa);
-            if (ponto + trecho >= faixa.samples / (double)faixa.frequency)
-                return false;
+            double restante = faixa.samples / (double)faixa.frequency - ponto;
+            if (restante < .5) return false;
+            fimAudioDoDesafio = desafioDeRitmo.EntradaDaFaixa + System.Math.Min(trecho, restante - .01d);
             if (somDoDesafio == null)
             {
                 somDoDesafio = gameObject.AddComponent<AudioSource>();
@@ -305,7 +310,7 @@ namespace CostaLivre
             somDoDesafio.volume = 0f;
             ganhoDoDesafio = float.IsFinite(marcacao.ganhoDaFaixa) ? Mathf.Clamp01(marcacao.ganhoDaFaixa) : 0f;
             somDoDesafio.PlayScheduled(dsp + desafioDeRitmo.EntradaDaFaixa);
-            somDoDesafio.SetScheduledEndTime(dsp + desafioDeRitmo.FimDaFaixa);
+            somDoDesafio.SetScheduledEndTime(dsp + fimAudioDoDesafio);
             score?.SilenciarNoDesafio(true);
             return true;
         }
@@ -314,7 +319,7 @@ namespace CostaLivre
         {
             double agora = desafioDeRitmo.Decorrido;
             float entrada = Mathf.Clamp01((float)((agora - desafioDeRitmo.EntradaDaFaixa) / .05));
-            float saida = Mathf.Clamp01((float)((desafioDeRitmo.FimDaFaixa - agora) / .24));
+            float saida = Mathf.Clamp01((float)((fimAudioDoDesafio - agora) / .24));
             somDoDesafio.volume = ganhoDoDesafio * CostaAudioMix.GanhoLocalDaMusica * Mathf.Min(entrada, saida);
         }
 
@@ -327,8 +332,8 @@ namespace CostaLivre
             {
                 DrawServiceFrame(NomeDoDesafio(jogo.Tipo), 148, () => EncerrarDesafio(), rodape: true);
                 GUI.Label(new Rect(22, 51, 568, 26), pose ? (jogo.Venceu ?
-                    L("Your pose stole the scene!", "Sua pose roubou a cena!") :
-                    L("Strike the pose inside the marked area.", "Monte a pose dentro da área marcada.")) :
+                    L("All three counters landed. Dio is defeated!", "Três contra-ataques certeiros. Dio foi derrotado!") :
+                    L($"Dio won · counters {jogo.Duelo.Respostas}/3.", $"Dio venceu · contra-ataques {jogo.Duelo.Respostas}/3.")) :
                     jogo.Venceu ? L("The trio brought the lights back!", "O trio trouxe as luzes de volta!") :
                     L($"Formations completed: {jogo.Formacoes}/{CostaDesafioDeRitmo.TotalFormacoes}.",
                       $"Formações completas: {jogo.Formacoes}/{CostaDesafioDeRitmo.TotalFormacoes}."));
@@ -343,7 +348,12 @@ namespace CostaLivre
 
             bool toque = CostaUi.DicasDeToque;
             bool controle = CostaUi.DicasDeControle;
-            string poseAtual = jogo.Pose switch { 0 => L("High", "Alta"), 1 => L("Low", "Baixa"), _ => L("Side", "Lateral") };
+            string faixaSegura = jogo.Duelo.Fase switch
+            {
+                0 => L("right side", "lado direito"),
+                1 => L("left side", "lado esquerdo"),
+                _ => L("center strip", "faixa central")
+            };
             string comando = toque ? L("Tap the arrows", "Toque nas setas") :
                 controle ? padBindings.Badge(3) : bindings.Name(3);
             string dica = fase switch
@@ -351,8 +361,10 @@ namespace CostaLivre
                 CostaDesafioDeRitmo.Fase.Entrada when pose => L("Dio is preparing to stop time. Explore the marked square.",
                     "Dio vai parar o tempo. Explore a área marcada na praça."),
                 CostaDesafioDeRitmo.Fase.TempoParado => L(
-                    $"Time stopped · {jogo.Segundos}s. Pick a spot and face any direction. {comando} to change pose ({poseAtual}).",
-                    $"Tempo parado · {jogo.Segundos}s. Escolha onde ficar e para onde olhar. {comando} para trocar de pose ({poseAtual})."),
+                    $"Duel {jogo.Duelo.Fase + 1}/3 · {jogo.Duelo.Vitais} lives · " +
+                    (jogo.Duelo.Janela ? $"COUNTER with {comando}!" : $"Safe: {faixaSegura}."),
+                    $"Duelo {jogo.Duelo.Fase + 1}/3 · {jogo.Duelo.Vitais} vidas · " +
+                    (jogo.Duelo.Janela ? $"CONTRA-ATAQUE: {comando}!" : $"Área segura: {faixaSegura}.")),
                 CostaDesafioDeRitmo.Fase.Revelacao => L("Time moves again. The pose is revealed.", "O tempo voltou. Hora de ver sua pose."),
                 _ when jogo.Venceu => L("All three formations are complete. Enjoy the chorus!", "As três formações estão completas. Aproveite o refrão!"),
                 _ when jogo.MarcaDisponivel => L(

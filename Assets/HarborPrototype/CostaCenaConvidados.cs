@@ -27,6 +27,7 @@ namespace CostaLivre
         private readonly RaycastHit[] obstaculosDaCamera = new RaycastHit[12];
         private int luzesAcesas = -1;
         private Vector3 ladoDaRevelacao;
+        private readonly MeshRenderer[] faixasDio = new MeshRenderer[3];
 
         internal CostaCenaConvidados(HarborBlockout arte, Transform pai, Vector3 pontoPraca, Vector3 pontoPalco)
         {
@@ -53,6 +54,9 @@ namespace CostaLivre
             Piso(praca, "Linha oeste", new(-2.72f, .055f, 0f), new(.06f, .014f, 4.0f), Turquesa);
             Piso(praca, "Linha leste", new(2.72f, .055f, 0f), new(.06f, .014f, 4.0f), Turquesa);
             Piso(praca, "Limite frontal da pose", new(0f, .055f, -1.96f), new(5.44f, .014f, .06f), Turquesa);
+            faixasDio[0] = Piso(planoDeCalado.transform, "Abrigo direito", new(1.48f,.064f,-.11f), new(1.95f,.008f,3.56f), Turquesa);
+            faixasDio[1] = Piso(planoDeCalado.transform, "Abrigo esquerdo", new(-1.48f,.064f,-.11f), new(1.95f,.008f,3.56f), Turquesa);
+            faixasDio[2] = Piso(planoDeCalado.transform, "Abrigo central", new(0,.064f,-.11f), new(.84f,.008f,3.56f), Turquesa);
             Vector3 placa = new(0f, 1.28f, 1.90f);
             Piso(praca, "Placa do desafio de Calado", placa, new(2.65f, .47f, .12f), Escuro);
             Piso(praca, "Suporte da placa de Calado", new(0f, .55f, 1.92f), new(.09f, 1.10f, .10f), Escuro);
@@ -161,7 +165,13 @@ namespace CostaLivre
             {
                 bool parado = fase == Fase.TempoParado;
                 bool revelacao = fase is Fase.Revelacao or Fase.Resultado;
-                dio.PoseDoDesafio(parado ? 2 : 0, parado ? 0f : jogo.Pulso, revelacao, jogo.Venceu, dt);
+                for (int i = 0; i < faixasDio.Length; i++)
+                {
+                    bool ativa = parado && jogo.Duelo.Fase == i && !jogo.Duelo.Encerrado;
+                    if (faixasDio[i].enabled != ativa) faixasDio[i].enabled = ativa;
+                }
+                dio.PoseDoDesafio(parado ? jogo.Duelo.Fase : 0, parado && !jogo.Duelo.Janela ? 0f : jogo.Pulso,
+                    revelacao, jogo.Venceu, dt);
                 if (revelacao)
                 {
                     if (ladoDaRevelacao == Vector3.zero)

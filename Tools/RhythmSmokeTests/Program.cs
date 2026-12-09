@@ -26,3 +26,16 @@ Check(ritmo.Combo == 0 && ritmo.MelhorCombo == 1);
 Check(ritmo.Tocar(double.NaN) == CostaPulsoMusical.Acerto.Nenhum);
 Check(CostaPulsoMusical.Milissegundos(400) == 200);
 Console.WriteLine(n + " verificações de ritmo aprovadas.");
+var dio = new CostaDueloDio();
+dio.Reiniciar();
+for (int i = 0; i < 3; i++)
+{
+    float x = i == 0 ? 1 : i == 1 ? -1 : 0;
+    dio.Observar(i * CostaDueloDio.Intervalo + 2.6, x, true);
+    Check(dio.Janela && dio.Revidar() && !dio.Revidar());
+}
+Check(dio.Venceu && dio.Vitais == 3);
+dio.Reiniciar();
+dio.Observar(CostaDueloDio.Duracao, 0, false);
+Check(!dio.Venceu && dio.Vitais == 0 && dio.Encerrado);
+Console.WriteLine(n + " verificações incluindo o duelo aprovadas.");

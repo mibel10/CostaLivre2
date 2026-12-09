@@ -12,7 +12,7 @@ namespace CostaLivre
         internal const float ManterFormacao = .65f;
         internal static readonly Rect LimitesDaPraca = new(-2.52f, -1.9f, 5.04f, 3.58f);
         internal static readonly Rect LimitesDoPalco = new(-2.12f, .15f, 4.24f, 2.20f);
-        private const float DuracaoDaParada = 9f;
+        private const double DuracaoDaParada = CostaDueloDio.Duracao;
         private const float DuracaoDaRevelacao = 2.6f;
         private const float TempoResultado = 8f;
 
@@ -33,6 +33,7 @@ namespace CostaLivre
             new(0, .088f, .86f), new(-.87f, .088f, 1.48f), new(.87f, .088f, 1.19f)
         };
 
+        internal readonly CostaDueloDio Duelo = new();
         private readonly CostaPulsoMusical pulsoMusical = new(7, 11, 15, 19, 28, 32, 36, 40, 48, 52, 56, 60, 68, 72, 76, 80);
         internal int Pontos => pulsoMusical.Pontos;
         internal int Combo => pulsoMusical.Combo;
@@ -60,7 +61,7 @@ namespace CostaLivre
         internal int Formacoes { get; private set; }
         internal int Segundos => Mathf.CeilToInt((float)Math.Max(0, (Tipo == Missao.Pose ? FimDaParada : FimDaFaixa) - Decorrido));
         internal bool Encerrado => Decorrido >= FimDaFaixa + TempoResultado;
-        internal bool Venceu => Tipo == Missao.Pose ? NaAreaDaPose : Formacoes == TotalFormacoes && Acertos >= 8;
+        internal bool Venceu => Tipo == Missao.Pose ? Duelo.Venceu : Formacoes == TotalFormacoes && Acertos >= 8;
         internal float Pulso => Mathf.Repeat((float)Math.Max(0, Decorrido - EntradaDaFaixa) / intervalo, 1f);
         internal float ProgressoDaRevelacao => Mathf.Clamp01((float)(Decorrido - FimDaParada) / DuracaoDaRevelacao);
         internal float ProgressoDaMarca => Mathf.Clamp01(segurou / ManterFormacao);
@@ -79,6 +80,7 @@ namespace CostaLivre
             EntradaDaFaixa = Mathf.Clamp(marcacao?.entrada ?? 4f, 2f, 8f);
             intervalo = Mathf.Clamp(marcacao?.intervalo ?? CostaBanda.Intervalo, .55f, .85f);
             pulsoMusical.Iniciar(EntradaDaFaixa, intervalo, nivel, CostaPulsoMusical.Milissegundos(latenciaMs) / 1000d);
+            Duelo.Reiniciar();
             Pose = Formacoes = acertosAntesDoApagao = 0;
             NaAreaDaPose = false;
             segurou = 0f;
@@ -105,9 +107,10 @@ namespace CostaLivre
 
         internal void ObservarPose(Vector3 local)
         {
-            if (Ativo && Tipo == Missao.Pose && Etapa is Fase.Entrada or Fase.TempoParado)
-                NaAreaDaPose = Mathf.Abs(local.y) <= .5f &&
-                    LimitesDaPraca.Contains(new Vector2(local.x, local.z));
+            if (!Ativo || Tipo != Missao.Pose) return;
+            NaAreaDaPose = Mathf.Abs(local.y) <= .5f && LimitesDaPraca.Contains(new Vector2(local.x, local.z));
+            if (Decorrido >= EntradaDaFaixa && Decorrido <= FimDaFaixa)
+                Duelo.Observar(Decorrido - EntradaDaFaixa, local.x, NaAreaDaPose);
         }
 
         internal void OcuparMarca(Vector3 local, float dt)

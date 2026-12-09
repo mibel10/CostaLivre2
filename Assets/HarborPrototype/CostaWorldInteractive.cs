@@ -66,6 +66,7 @@ namespace CostaLivre
             return 0;
         }
 
+        internal int ApoioDeBairro(Vector3 position) => Reputation(CityIndex(position));
         internal int Reputation(int cityIndex) => cityRep[Mathf.Clamp(cityIndex, 0, cityRep.Length - 1)];
 
         internal string CityTitle(int cityIndex) => CityNames[Mathf.Clamp(cityIndex, 0, CityNames.Length - 1)];

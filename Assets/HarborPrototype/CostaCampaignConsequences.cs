@@ -64,8 +64,15 @@ namespace CostaLivre
             _ => 0
         };
 
-        internal static float FatorDeReputacao(CostaCampaign.Progress progress, int regiao) =>
-            Math.Clamp(1f - ReputacaoRegional(progress, regiao) * .015f, .95f, 1.04f);
+        internal static int ReputacaoComApoio(CostaCampaign.Progress progress, int regiao, int apoio)
+        {
+            int narrativa = ReputacaoRegional(progress, regiao);
+            // Ajuda comunitária repara a penalidade, sem recontar recompensa ou empilhar desconto positivo.
+            return narrativa < 0 ? narrativa + Math.Clamp(apoio / 100, 0, -narrativa) : narrativa;
+        }
+
+        internal static float FatorDeReputacao(CostaCampaign.Progress progress, int regiao, int apoio = 0) =>
+            Math.Clamp(1f - ReputacaoComApoio(progress, regiao, apoio) * .015f, .95f, 1.04f);
 
         internal static bool WorkshopSupport(CostaCampaign.Progress progress) => Decided(progress, "c2_reconstruir_oficina");
 

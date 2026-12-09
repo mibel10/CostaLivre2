@@ -92,6 +92,8 @@ namespace CostaLivre
                     {
                         GUI.Label(new Rect(18, 160, 565, 31), ObjetivoChamado());
                         MarcarPeloDiario(206, destinoChamado, NomeChamado(chamado.Trabalho));
+                        if (CostaUi.Button(new Rect(18, 267, 228, 39), L("Cancel side dispatch", "Abandonar chamado"), serviceButton))
+                            CancelarChamado();
                     }
                     else if (IsSinglePlayer)
                     {
@@ -157,8 +159,12 @@ namespace CostaLivre
                     $"{nomes[i]} · {RelacaoDoContato(valores[i])} ({valores[i]:+0;-0;0})");
             if (!session.Online)
                 for (int i = 0; i < 3; i++)
+                {
+                    int apoio = worldInteractive?.ApoioDeBairro(BalcaoChamados(i)) ?? 0;
+                    int reputacao = CostaCampaignConsequences.ReputacaoComApoio(progress, i, apoio);
                     GUI.Label(new Rect(18, 292 + i * 32, 570, 24), L("Campaign reputation · ", "Reputação de campanha · ") +
-                        CostaCity.RegionName(i) + $"   {CostaCampaignConsequences.ReputacaoRegional(progress, i):+0;-0;0}");
+                        CostaCity.RegionName(i) + $"   {reputacao:+0;-0;0}");
+                }
         }
 
         private float LuzDaRuaDuranteApagao(float noite, Vector3 observador)

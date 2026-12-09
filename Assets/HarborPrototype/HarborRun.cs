@@ -4850,7 +4850,8 @@ namespace CostaLivre
             float fator = CostaCitizenRules.FatorDePreco(regiao, InteriorHour, worldWeather.Rain, evento, category);
             fator = Mathf.Clamp(fator * mercadoLocal.Fator(regiao, category), .88f, 1.24f);
             float reputacao = category == 0 ? worldInteractive?.PriceMultiplier(pos) ?? 1f : 1f;
-            reputacao *= CostaCampaignConsequences.FatorDeReputacao(jobs?.Account?.campaign, regiao);
+            reputacao *= CostaCampaignConsequences.FatorDeReputacao(jobs?.Account?.campaign, regiao,
+                worldInteractive?.ApoioDeBairro(pos) ?? 0);
             return Mathf.Max(1, Mathf.RoundToInt(basePrice * fator * reputacao));
         }
 
@@ -5516,7 +5517,7 @@ namespace CostaLivre
             Vector3? missionLocation = CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
                 minigames?.CurrentWaypoint ?? DestinoChamado ?? sideJobs?.Destination ?? MissionLocation();
             Vector3? destination = DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
-                parkourCheckpoint ?? cityMap.Waypoint ?? missionLocation);
+                parkourCheckpoint ?? DestinoChamado ?? cityMap.Waypoint ?? missionLocation);
             string objective = "";
             string entregaOrla = StatusEntregaOrla();
             string sala = StatusDaSala();

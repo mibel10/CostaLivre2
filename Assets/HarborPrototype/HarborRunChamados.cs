@@ -141,6 +141,9 @@ namespace CostaLivre
                     return false;
                 sorteioChamado = unchecked(sorteioChamado * 1664525u + 1013904223u + (uint)jobs.Account.history.Length);
                 int escolha = CostaChamados.Proximo(ultimoChamado, sorteioChamado, 0);
+                int apoio = worldInteractive?.ApoioDeBairro(posicao) ?? 0;
+                if (CostaCampaignConsequences.ReputacaoComApoio(jobs.Account.campaign, regiao, apoio) < 0)
+                    escolha = ultimoChamado == (int)Tipo.Protecao ? (int)Tipo.Entrega : (int)Tipo.Protecao;
                 Vector3? evento = livingWorld?.ActiveEventPoint;
                 if (evento.HasValue && CostaCity.RegionAt(evento.Value) != regiao) evento = null;
                 if (evento.HasValue && livingWorld.CurrentEvent == CostaLivingWorld.EventType.LostPackage && ultimoChamado != (int)Tipo.Investigacao)
@@ -199,6 +202,8 @@ namespace CostaLivre
                 int premio = chamado.Premio(Mathf.RoundToInt(Vector3.Distance(pontosChamado[0], pontosChamado[2])));
                 if (jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Reward, premio))
                 {
+                    if (chamado.Trabalho is Tipo.Entrega or Tipo.Resgate or Tipo.Protecao)
+                        worldInteractive?.AddReputation(pontosChamado[0], chamado.Trabalho == Tipo.Entrega ? 20 : 35);
                     CancelarChamado();
                     ShowWorldNotice(L($"Dispatch complete · +${premio}", $"Chamado concluído · +${premio}"));
                 }

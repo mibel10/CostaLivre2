@@ -45,6 +45,8 @@ static class Program
         Check(Campaign.Dialogue(bay, favorRui).StartsWith("Rui:"), "Rota do Rui altera a fala do resgate");
         Check(CostaCampaignConsequences.FatorDeReputacao(favorLia, 1) < 1f, "Ações benéficas abaixam a cotação local");
         Check(CostaCampaignConsequences.FatorDeReputacao(favorRui, 0) > 1f, "Reputação negativa aumenta a cotação local");
+        Check(CostaCampaignConsequences.FatorDeReputacao(favorRui, 0, 100) == 1f, "Apoio da comunidade recupera reputação");
+        Check(CostaCampaignConsequences.FatorDeReputacao(favorRui, 0, 800) == 1f, "Recuperação não vira desconto extra");
         Check(CostaCampaignConsequences.FatorDeReputacao(new Campaign.Progress(), 0) == 1f, "Save antigo sem escolhas mantém os preços");
         bool rejeitouCiclo = false;
         try

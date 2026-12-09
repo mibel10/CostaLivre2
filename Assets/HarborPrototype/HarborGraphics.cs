@@ -77,6 +77,7 @@ namespace CostaLivre
         private Volume weatherVolume;
         private VolumeProfile weatherProfile;
         private Bloom weatherBloom;
+        private Tonemapping weatherTonemap;
         private ColorAdjustments weatherColor;
         private Vignette weatherVignette;
         private MotionBlur motionBlur;
@@ -445,6 +446,7 @@ namespace CostaLivre
                 QualitySettings.lodBias = lod;
             ApplyShadows();
             UpdateDaylight(worldHour);
+            ApplyWeatherVolume(worldHour);
         }
 
         internal static int AdaptiveScale(int configured, int gpuTier, int minimum, bool mobile, bool extreme)
@@ -526,15 +528,22 @@ namespace CostaLivre
                 weatherProfile = ScriptableObject.CreateInstance<VolumeProfile>();
                 weatherVolume.sharedProfile = weatherProfile;
                 weatherBloom = weatherProfile.Add<Bloom>();
+                weatherTonemap = weatherProfile.Add<Tonemapping>();
                 weatherColor = weatherProfile.Add<ColorAdjustments>();
                 weatherVignette = weatherProfile.Add<Vignette>();
             }
             float night = HarborDaylight.CityNight(hour.Value);
             const float strength = .65f;
             weatherVolume.weight = 1f;
-            weatherBloom.intensity.Override(Application.isMobilePlatform ? 0f : .23f * strength);
-            weatherColor.contrast.Override(Mathf.Lerp(6f, 13f, night) * strength);
-            weatherColor.saturation.Override(Mathf.Lerp(9f, -8f, night) * strength);
+            bool perfilLeve = Application.isMobilePlatform || Preset <= 1;
+            weatherTonemap.mode.Override(!perfilLeve && Preset >= 3 ? TonemappingMode.ACES : TonemappingMode.Neutral);
+            // Intensidade zero como override ainda suprime o bloom do perfil de base.
+            weatherBloom.active = true;
+            weatherBloom.intensity.Override(perfilLeve || PressaoGrafica >= 3 ? 0f :
+                Mathf.Lerp(.15f, .28f, night) * strength);
+            weatherBloom.threshold.Override(Mathf.Lerp(1.18f, 1.04f, night));
+            weatherColor.contrast.Override(Mathf.Lerp(6f, 13f, night) * strength - weather.Clouds * 2f);
+            weatherColor.saturation.Override(Mathf.Lerp(9f, -8f, night) * strength - weather.Rain * 4f);
             weatherColor.colorFilter.Override(Color.Lerp(Color.white, new Color(.85f, .92f, 1f), night * strength));
             weatherVignette.intensity.Override(.15f * strength);
         }
@@ -621,7 +630,8 @@ namespace CostaLivre
                 return;
             }
 
-            bool leve = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+            bool leve = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ||
+                PressaoGrafica >= 2;
             motionBlur.quality.value = leve ? MotionBlurQuality.Low : MotionBlurQuality.Medium;
             motionBlur.clamp.value = leve ? .024f : .04f;
             motionBlur.intensity.value = MotionBlurPercent * (leve ? .0022f : .0042f);
@@ -718,7 +728,6 @@ namespace CostaLivre
             ApplyDynamic();
             if (volume != null)
                 volume.sharedProfile = originalVolume;
-            ApplyWeatherVolume(worldHour);
             cameraData.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
             cameraData.antialiasingQuality = AntialiasingQuality.Low;
         }

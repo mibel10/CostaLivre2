@@ -68,7 +68,7 @@ namespace CostaLivre
         private bool detailedSurfaces;
         private float ventoDaOrla, proximoVentoDaCidade;
         private int trechoDoVento;
-        private readonly List<(Transform Part, Quaternion Base, float Strength, float Phase)> cityWind = new(180);
+        private readonly List<(Transform Part, Vector3 Ponto, Quaternion Base, float Strength, float Phase)> cityWind = new(180);
 
         internal HarborBlockout(Transform root, Shader shader)
         {
@@ -749,7 +749,8 @@ namespace CostaLivre
         {
             Vector3 position = part.position;
             float phase = Mathf.Repeat(position.x * 1.27f + position.z * 2.03f, 6.283185f);
-            cityWind.Add((part, part.localRotation, strength, phase));
+            // As folhas, bandeiras e placas são montadas em estruturas fixas.
+            cityWind.Add((part, position, part.localRotation, strength, phase));
         }
 
         internal void AtualizarVentoDaCidade(Vector3 observer, bool title)
@@ -766,10 +767,9 @@ namespace CostaLivre
             {
                 var item = cityWind[trechoDoVento];
                 trechoDoVento = trechoDoVento + 1 == count ? 0 : trechoDoVento + 1;
-                if (item.Part == null) continue;
-                Vector3 p = item.Part.position;
+                Vector3 p = item.Ponto;
                 float dist2 = (p - observer).sqrMagnitude;
-                if (dist2 >= 48f * 48f) continue;
+                if (dist2 >= 48f * 48f || item.Part == null) continue;
                 float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(28f * 28f, 48f * 48f, dist2));
                 float wind = gust * fade * item.Strength * (.76f * CostaAderecosVivos.CampoDeVento(p, now) +
                     .24f * Mathf.Sin(now * 3.23f + item.Phase));

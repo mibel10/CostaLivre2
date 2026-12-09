@@ -433,13 +433,13 @@ namespace CostaLivre
         {
             ApplyUpscaling();
             camera.farClipPlane=WorldLocked ? Distance : Mathf.Max(MinDistance,Distance-(budget.CpuTier+budget.GpuTier/3)*18);
-            if (Application.isMobilePlatform)
-            {
-                float lodScale = AdaptiveResolution && !WorldLocked
-                    ? Mathf.Max(.65f, 1f - (budget.CpuTier + budget.GpuTier) * .05f)
-                    : 1f;
-                QualitySettings.lodBias = presetLodBias * lodScale;
-            }
+            bool leve = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+            float lodScale = AdaptiveResolution && !WorldLocked
+                ? Mathf.Max(leve ? .65f : .78f, 1f - (budget.CpuTier + budget.GpuTier) * (leve ? .045f : .025f))
+                : 1f;
+            float lod = presetLodBias * lodScale;
+            if (!Mathf.Approximately(QualitySettings.lodBias, lod))
+                QualitySettings.lodBias = lod;
             ApplyShadows();
             UpdateDaylight(worldHour);
         }

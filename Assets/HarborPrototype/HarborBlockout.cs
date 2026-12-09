@@ -342,8 +342,8 @@ namespace CostaLivre
             group.fadeMode = LODFadeMode.CrossFade;
             group.animateCrossFading = false;
             group.SetLODs(new[] {
-                new LOD(android ? .111f : mobile ? .073f : .056f, close) { fadeTransitionWidth = android ? .078f : .165f },
-                new LOD(mobile ? .011f : .008f, simple) { fadeTransitionWidth = android ? .11f : .22f }
+                new LOD(android ? .111f : mobile ? .073f : .056f, close) { fadeTransitionWidth = android ? .11f : .21f },
+                new LOD(mobile ? .011f : .008f, simple) { fadeTransitionWidth = android ? .14f : .24f }
             });
             group.RecalculateBounds();
         }

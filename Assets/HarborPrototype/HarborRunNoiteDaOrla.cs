@@ -14,6 +14,75 @@ namespace CostaLivre
         private HarborCharacter dudaDaAbertura, liaDaAbertura;
         private AudioSource somDaAbertura;
         private HarborCharacter interlocutorDaOrla;
+        private CostaCinematic planoDaAbertura;
+        private static string ChaveDaEtapaDaOrla => CostaSlots.ChaveProgresso("CostaNoiteDaOrla.etapa.v1");
+
+        private void GravarEtapaDaOrla(int etapa)
+        {
+            // Um único valor mantém rota e etapa consistentes sem alterar o banco de saves.
+            PlayerPrefs.SetInt(ChaveDaEtapaDaOrla, etapa * 2 + (pelaTecnica ? 1 : 0));
+            PlayerPrefs.Save();
+        }
+
+        private bool ExibirPlanoDaOrla(bool chegada, System.Action fim)
+        {
+            if (cinematics == null || cinematics.Active || playerBody?.Root == null || player == null)
+                return false;
+            if (planoDaAbertura == null)
+                planoDaAbertura = ScriptableObject.CreateInstance<CostaCinematic>();
+            planoDaAbertura.name = chegada ? "Passagem de som · orla" : "A última transmissão";
+            var origem = playerBody.Root.position;
+            var inv = Quaternion.Inverse(playerBody.Root.rotation);
+            Vector3 Local(Vector3 v) => inv * (v - origem);
+            CostaCinematic.Shot Plano(Vector3 foco, Vector3 a, Vector3 b, float tempo, float fov) =>
+                new() {
+                    seconds = tempo, dissolve = .41f, fieldOfView = fov,
+                    start = Local(foco + a), finish = Local(foco + b), lookAt = Local(foco)
+                };
+            Vector3 mesa = MesaDaAbertura + Vector3.up * 1.35f;
+            Vector3 energia = EnergiaDaAbertura + Vector3.up * 1.1f;
+            Vector3 radio = RecadoDaAbertura + Vector3.up * .23f;
+            if (chegada)
+            {
+                planoDaAbertura.shots = new[] {
+                    Plano(mesa, new(-7,4.2f,-8), new(-4,3.6f,-6), 2.0f, 57),
+                    Plano(energia, new(-2.2f,.7f,-3.3f), new(-1.5f,.6f,-2.5f), 1.5f, 49),
+                    Plano(mesa, new(2.1f,.7f,-3.4f), new(1.6f,.45f,-2.7f), 1.65f, 48)
+                };
+                planoDaAbertura.lines = new[] {
+                    new CostaCinematic.Line { start = .8f, seconds = 2.4f,
+                        expression = 0f }
+                };
+                planoDaAbertura.lines[0].english = "Duda: Rafa, over here. Something's wrong with the sound.";
+                planoDaAbertura.lines[0].portuguese = "Duda: Rafa, aqui. Tem alguma coisa errada no som.";
+            }
+            else
+            {
+                planoDaAbertura.shots = new[] {
+                    Plano(radio, new(.96f, .47f, -1.72f), new(.73f,.34f,-1.32f), 1.55f, 40),
+                    Plano(mesa, new(-3.3f,.65f,-4.1f), new(-2.65f,.52f,-3.5f), 2.1f, 49)
+                };
+                planoDaAbertura.lines = new[] {
+                    new CostaCinematic.Line { start = .47f, seconds = 2.4f,
+                        english = "Radio: Move before dawn. Take the manifest before anyone sees.",
+                        portuguese = "Rádio: Antes do amanhecer. Peguem o manifesto sem deixar ninguém ver." }
+                };
+            }
+            float yawAntes = yaw, pitchAntes = pitch;
+            if (!cinematics.Play(planoDaAbertura, playerBody, player, () =>
+            {
+                yaw = yawAntes;
+                pitch = pitchAntes;
+                SetCursor(true);
+                fim?.Invoke();
+            }))
+                return false;
+            touch?.ResetInput();
+            ClearFootInput();
+            SetCursor(false);
+            return true;
+        }
+
         private float orlaFalaAte, orlaPesoDaFala;
 
         private void ReagirNaOrla(HarborCharacter pessoa, float expressao)
@@ -115,15 +184,18 @@ namespace CostaLivre
             yaw = 0f; pitch = 4f;
             PositionCamera(false, true);
             transitions.ResetDiscovery(OrlaDaAbertura);
-            aberturaDaOrla = AberturaDaOrla.Escutar;
-            pelaTecnica = false;
+            int salvo = Mathf.Clamp(PlayerPrefs.GetInt(ChaveDaEtapaDaOrla), 0, 5);
+            aberturaDaOrla = (salvo >> 1) switch { 1 => AberturaDaOrla.Recado, 2 => AberturaDaOrla.Final, _ => AberturaDaOrla.Escutar };
+            pelaTecnica = (salvo & 1) != 0;
+            radioDoRecado.SetActive(aberturaDaOrla == AberturaDaOrla.Recado);
             luzDaAbertura.enabled = true;
             somDaAbertura.volume = .35f;
             if (somDaAbertura.clip != null) somDaAbertura.Play();
             void MostrarCartao() => transitions.Begin(L("Soundcheck", "Passagem de som"), 2.6f, 0f,
                 L("Calado promenade · before Low Tide", "Orla de Calado · antes de Maré Baixa"));
-            if (!TryCinematic("SantaLuzArrival", MostrarCartao, cartaoInicial: true))
-                MostrarCartao();
+            if (salvo == 0 && ExibirPlanoDaOrla(true, MostrarCartao))
+                return true;
+            MostrarCartao();
             return true;
         }
 
@@ -202,6 +274,7 @@ namespace CostaLivre
                 if (somDaAbertura.clip != null) somDaAbertura.Play();
                 aberturaDaOrla = AberturaDaOrla.Recado;
                 ReagirNaOrla(pelaTecnica ? liaDaAbertura : dudaDaAbertura, -.75f);
+                GravarEtapaDaOrla(1);
                 radioDoRecado.SetActive(true);
                 effects.PlayAt(CostaEffects.Cue.PanelClose, RecadoDaAbertura, .38f);
                 ShowWorldNotice(pelaTecnica
@@ -214,8 +287,10 @@ namespace CostaLivre
                 radioDoRecado.SetActive(false);
                 aberturaDaOrla = AberturaDaOrla.Final;
                 ReagirNaOrla(dudaDaAbertura, .7f);
-                ShowWorldNotice(L("Radio: Clear the quay. Varela wants the manifest gone.",
+                GravarEtapaDaOrla(2);
+                void MostrarRecado() => ShowWorldNotice(L("Radio: Clear the quay. Varela wants the manifest gone.",
                     "Rádio: Esvaziem o cais. Varela quer o manifesto sumido."));
+                if (!ExibirPlanoDaOrla(false, MostrarRecado)) MostrarRecado();
                 return true;
             }
             if (aberturaDaOrla == AberturaDaOrla.Final && PertoDaAbertura(pos, MesaDaAbertura))
@@ -240,7 +315,7 @@ namespace CostaLivre
             postoDaAbertura.SetActive(false);
             if (!completed) return;
             PlayerPrefs.SetInt(ChaveDaAbertura, pelaTecnica ? 2 : 1);
-            PlayerPrefs.Save();
+            GravarEtapaDaOrla(0);
             Vector3? cais = campaignRunner?.Objective;
             if (!cais.HasValue && CostaCampaign.TryPoint("cais", out Vector3 destino)) cais = destino;
             if (cais.HasValue) cityMap.Marcar(cais.Value, L("Low Tide · Santa Luz quay", "Maré Baixa · Cais de Santa Luz"));

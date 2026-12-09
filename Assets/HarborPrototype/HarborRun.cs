@@ -1323,6 +1323,7 @@ namespace CostaLivre
             if (inMenu || overlay != FieldOverlay.None || minigames?.BlocksWorld == true || FalhaDaCampanhaAtiva)
                 Time.timeScale = 1;
             cinematics?.Release();
+            if (planoDaAbertura != null) Destroy(planoDaAbertura);
             if (cenaDoBanco != null)
                 Destroy(cenaDoBanco);
             harbor?.Mirrors?.Release();
@@ -2513,7 +2514,7 @@ namespace CostaLivre
                     progression.Award(120);
                 if (jobNotice != CostaSideJobs.Notice.None)
                     ShowWorldNotice(CostaSideJobs.FormatNotice(jobNotice, pay, sideJobs.Current.streak));
-                if (interaction && sideJobs.TryStart(jobPosition, taxiDriver) is var started && started != CostaSideJobs.Notice.None)
+                if (interaction && !chamado.Ativo && sideJobs.TryStart(jobPosition, taxiDriver) is var started && started != CostaSideJobs.Notice.None)
                 {
                     ShowWorldNotice(CostaSideJobs.FormatNotice(started));
                     interaction = false;

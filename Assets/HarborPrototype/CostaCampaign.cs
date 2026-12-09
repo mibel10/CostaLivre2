@@ -122,6 +122,23 @@ namespace CostaLivre
                 foreach (Choice choice in node.choices ?? Array.Empty<Choice>())
                     if (string.IsNullOrWhiteSpace(choice.next) || !nodes.ContainsKey(choice.next))
                         throw new ArgumentException("Destino de campanha inexistente: " + choice.next);
+
+            // Validação estrutural reversa: escolhas opcionais não podem fingir que uma
+            // região sem saída tem conclusão. Rotas condicionais ainda são checadas em jogo.
+            var comFinal = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Node node in objectives)
+                if (node.ending != 0) comFinal.Add(node.id);
+            for (bool mudou = true; mudou;)
+            {
+                mudou = false;
+                foreach (Node node in objectives)
+                    if (!comFinal.Contains(node.id) && Array.Exists(node.choices ?? Array.Empty<Choice>(),
+                        choice => !choice.optional && comFinal.Contains(choice.next)))
+                        mudou |= comFinal.Add(node.id);
+            }
+            foreach (Node node in objectives)
+                if (!comFinal.Contains(node.id))
+                    throw new ArgumentException("Não há caminho para um final a partir de: " + node.id);
         }
 
         internal System.Collections.Generic.IEnumerable<Node> CompletedMissions(Progress progress, bool incluirOpcionais = true)

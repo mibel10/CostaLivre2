@@ -48,6 +48,7 @@ namespace CostaLivre
         private readonly bool[] activeLocal;
         private readonly bool constrained;
         private int spawnCursor;
+        private readonly int[] ocupacaoDeRota = new int[LocalRoutes.Length];
         private float nextLocalSpawn;
         private float framePressure;
         private bool localPopulation;
@@ -336,9 +337,13 @@ namespace CostaLivre
             int bonus = Mathf.RoundToInt((cars.Length - baseline) * Mathf.Clamp01(1f - framePressure * 1.7f));
             int target = Mathf.Clamp(baseline + bonus - (night > .7f ? 2 : 0), LegacySharedCars, cars.Length);
             int active = 0;
-            foreach (bool occupied in activeLocal)
-                if (occupied)
+            Array.Clear(ocupacaoDeRota, 0, ocupacaoDeRota.Length);
+            for (int i = 0; i < activeLocal.Length; i++)
+                if (activeLocal[i])
+                {
                     active++;
+                    ocupacaoDeRota[localRoute[i]]++;
+                }
             for (int i = 0; i < cars.Length; i++)
             {
                 if (!activeLocal[i])
@@ -348,6 +353,7 @@ namespace CostaLivre
                     observers.CanChange(localState[i].position, cars[i].Root, 25, new Vector3(3, 2.5f, 5)))
                 {
                     activeLocal[i] = false;
+                    ocupacaoDeRota[localRoute[i]]--;
                     cars[i].Root.gameObject.SetActive(false);
                     changed = true;
                     active--;
@@ -375,6 +381,8 @@ namespace CostaLivre
                 int location = spawnCursor++ % (LocalRoutes.Length * pointsPerRoute);
                 if (spawnCursor == LocalRoutes.Length * pointsPerRoute) spawnCursor = 0;
                 int route = location / pointsPerRoute, point = location % pointsPerRoute;
+                if (ocupacaoDeRota[route] >= (constrained ? 2 : 3))
+                    continue;
                 int seg = point / 3;
                 Vector3[] line = LocalRoutes[route];
                 Vector3 a = line[seg], b = line[(seg + 1) % line.Length];
@@ -497,7 +505,8 @@ namespace CostaLivre
             int stalled = progress[index].Tick(simulationTime, car.position.x, car.position.z,
                 !red && !waitingPerson && distance > .5f);
             if (stalled > 0) detourSide[index]++;
-            if (stalled >= 3 && TryRecover(index, car, route)) progress[index] = default;
+            if (stalled >= 3 && (localPopulation && Descongestionar(index, car, route) ||
+                TryRecover(index, car, route))) progress[index] = default;
 
             bool activated = !vehicle.Root.gameObject.activeSelf;
             if (activated) vehicle.Root.gameObject.SetActive(true);
@@ -550,6 +559,26 @@ namespace CostaLivre
                 float width = 1.12f + radius;
                 if (CostaCitizenRules.SegmentDistanceSquared(to.x, to.z,
                     car.position.x, car.position.z, end.x, end.z) < width * width) return true;
+            }
+            return false;
+        }
+
+        private bool Descongestionar(int index, Car car, Vector3[] original)
+        {
+            int atual = localRoute[index];
+            for (int passo = 1; passo <= 3; passo++)
+            {
+                int rota = (atual + passo) % LocalRoutes.Length;
+                Vector3[] alternativa = LocalRoutes[rota];
+                if (ocupacaoDeRota[rota] >= ocupacaoDeRota[atual] ||
+                    (alternativa[0] - original[0]).sqrMagnitude > 75f * 75f)
+                    continue;
+                if (!TryRecover(index, car, alternativa))
+                    continue;
+                ocupacaoDeRota[atual]--;
+                ocupacaoDeRota[rota]++;
+                localRoute[index] = rota;
+                return true;
             }
             return false;
         }

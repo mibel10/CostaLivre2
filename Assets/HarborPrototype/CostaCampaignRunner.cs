@@ -579,6 +579,29 @@ namespace CostaLivre
             return false;
         }
 
+        // Raycasts do PhysX não retornam o collider que já contém a origem do raio.
+        internal bool AtingirGuardaNaOrigem(Vector3 origem, Vector3 direcao, int dano, out bool baixa)
+        {
+            baixa = false;
+            if (!Active || IsReplica || dano <= 0)
+                return false;
+            foreach (Guard guard in guards)
+            {
+                CapsuleCollider caixa = guard.Hitbox;
+                if (guard.Health <= 0 || caixa == null || !caixa.enabled || !caixa.gameObject.activeInHierarchy ||
+                    !caixa.bounds.Contains(origem) || (caixa.ClosestPoint(origem) - origem).sqrMagnitude > .000004f)
+                    continue;
+                Vector3 torax = caixa.transform.TransformPoint(caixa.center);
+                torax.y = origem.y;
+                Vector3 linha = torax - origem;
+                if (linha.sqrMagnitude > .001f && Vector3.Dot(direcao, linha.normalized) < .18f ||
+                    Physics.Linecast(origem, torax, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    continue;
+                return TryHit(caixa, dano, out baixa);
+            }
+            return false;
+        }
+
         internal bool TryHit(Collider hit, int damage) => TryHit(hit, damage, out _);
 
         internal bool TryHit(Collider hit, int damage, out bool kill)

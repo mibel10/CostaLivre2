@@ -100,6 +100,7 @@ namespace CostaLivre
         private float knifeSwingUntil;
         private CostaRecuoVisual recuoVisual;
         private CostaPulsoDisparo pulsoDisparo;
+        internal Func<Vector3, Vector3, int, bool> AcertoInicialDaCampanha;
         private bool recuoParaEsquerda;
 
         private Weapon Current => weapons[slot];
@@ -426,6 +427,13 @@ namespace CostaLivre
             {
                 Vector2 scatter = onlineWeapons.HasValue ? Vector2.zero : Scatter(i, weapon.Pellets, cone, aiming);
                 Vector3 direction = (forward + camera.transform.right * scatter.x + camera.transform.up * scatter.y).normalized;
+                if (!onlineWeapons.HasValue && AcertoInicialDaCampanha?.Invoke(origin, direction, weapon.Damage) == true)
+                {
+                    firstHit = false;
+                    if (i == 0)
+                        tracerEnd = origin;
+                    continue;
+                }
                 if (Physics.Raycast(origin, direction, out RaycastHit hit, weapon.Range,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
                 {

@@ -23,6 +23,7 @@ namespace CostaLivre
         private void PrepararCampanhaPorto()
         {
             campaignRunner.TrocarFrente = TrocarFrentePorto;
+            arsenal.AcertoInicialDaCampanha = AplicarDisparoDentroDoAlvo;
             campaignRunner.ReplicaOnline = () => session != null && (session.Online || session.Connecting || session.Hosting);
             campaignRunner.ReplicaState = () => session?.CampaignAuthorityView;
             campaignRunner.RequestUse = state => session?.CampaignAuthorityUse(state);
@@ -30,6 +31,14 @@ namespace CostaLivre
             campaignRunner.CurrentVehicle = () => car == null ? -1 : System.Array.IndexOf(cars, car);
             if (stealthHeist != null)
                 stealthHeist.CanInteract = () => session?.Online == false && encounter.Health > 0 && !deathScreen.BlocksGameplay;
+        }
+
+        private bool AplicarDisparoDentroDoAlvo(Vector3 origem, Vector3 direcao, int dano)
+        {
+            if (session.Online || campaignRunner?.AtingirGuardaNaOrigem(origem, direcao, dano, out bool baixa) != true)
+                return false;
+            RegisterCombatHit(baixa);
+            return true;
         }
 
         private bool TrocarFrentePorto(string node, CostaCampaign.Stage stage, int nextStage)

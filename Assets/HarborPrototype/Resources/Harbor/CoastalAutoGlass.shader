@@ -57,14 +57,15 @@ Shader "CostaLivre/CoastalAutoGlass"
                 half fresnel = 0.045h + 0.955h * square * square * edge;
                 half3 reflected = reflect(-view, normal);
                 half skyWeight = smoothstep(-0.24h, 0.38h, reflected.y);
-                // Footprint-based gloss filtering makes wet specular transitions stable in motion.
-                float3 dx = ddx(reflected);
-                float3 dy = ddy(reflected);
-                half blurFootprint = min(.38h, sqrt(max(dot(dx, dx), dot(dy, dy))) * .46h);
                 half3 reflexo = lerp(half3(0.12h, 0.13h, 0.14h), half3(0.29h, 0.36h, 0.42h), skyWeight);
                 UNITY_BRANCH
                 if (_CostaReflexoVidro > 0.0h)
                 {
+                    // A condição é uniforme para o draw. No perfil barato,
+                    // a reflexão de céu não precisa de derivadas nem da sonda.
+                    float3 dx = ddx(reflected);
+                    float3 dy = ddy(reflected);
+                    half blurFootprint = min(.38h, sqrt(max(dot(dx, dx), dot(dy, dy))) * .46h);
                     half roughness = saturate(max(.12h, 1.0h - _Smoothness) + blurFootprint);
                     half3 ambiente = GlossyEnvironmentReflection(reflected, input.positionWS, roughness, 1,
                         GetNormalizedScreenSpaceUV(input.positionCS));

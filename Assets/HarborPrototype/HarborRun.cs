@@ -4749,6 +4749,13 @@ namespace CostaLivre
         private void EndRun(RunState result)
         {
             state = result;
+            touch.ResetInput();
+            aimingPose = walking = runningPose = false;
+            groundVelocity = knockbackVelocity = Vector3.zero;
+            knockbackTimer = engineThrottle = 0f;
+            vehicleBraking = false;
+            haptics.Stop();
+            arsenal.CancelarRecarga();
             transitions.Begin("", .59f, .76f);
             if (result == RunState.Caught)
                 RegistrarFalhaBanco();
@@ -4888,8 +4895,8 @@ namespace CostaLivre
 
         private void SetCursor(bool locked)
         {
-            // A tela de falha é a dona do cursor, inclusive se o respawn tentar recapturá-lo.
-            locked = locked && !FalhaDaCampanhaAtiva;
+            // Result screens keep the cursor available even on return from pause or focus.
+            locked = locked && !FalhaDaCampanhaAtiva && state is not (RunState.Delivered or RunState.Caught);
             if (!locked)
             {
                 ClearFootInput();

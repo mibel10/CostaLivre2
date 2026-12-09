@@ -2578,6 +2578,8 @@ namespace CostaLivre
                             nitroMultiplier: HasSoloPerk(CostaProgression.Perk.Nitro) ? 1.35f : 1f) || pendingVehicleSync)
                         Physics.SyncTransforms();
                     float speedLoss = previousSpeed - car.Speed;
+                    if (!session.Online)
+                        livingWorld?.ReagirAVeiculo(car);
                     if (!session.Online && speedLoss > 7.5f && car.DriveObstacle != null)
                         livingWorld?.AlertDanger(car.ImpactPoint, 21f);
                     var assinatura = AssinaturaDaCamera(car);

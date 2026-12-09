@@ -66,6 +66,7 @@ namespace CostaLivre
         private CostaCitizenWeather currentWeather;
         private CostaTraffic currentTraffic;
         private Camera soloCamera;
+        private float proximaAmeacaDeTransito;
         private double simulationNow = -1, localClock;
         private int epoch = 1, lastSequence = -1, logicalCursor;
         private Func<int, bool> cashCallback;
@@ -157,6 +158,31 @@ namespace CostaLivre
                     }
                     c.DangerOrigin = origin;
                 }
+            }
+        }
+
+        internal void ReagirAVeiculo(CostaVehicle veiculo)
+        {
+            float agora = Time.time;
+            if (mode != CostaCitizenSimulationMode.Solo || veiculo == null || veiculo.Speed < 11f ||
+                agora < proximaAmeacaDeTransito)
+                return;
+            proximaAmeacaDeTransito = agora + .24f;
+            Vector3 frente = veiculo.Root.forward;
+            Vector3 origem = veiculo.Root.position;
+            float alcance = Mathf.Min(18f, veiculo.Speed * .8f);
+            double tempo = Math.Max(simulationNow, 0d);
+            foreach (Citizen c in citizens)
+            {
+                if (!c.Initialized || c.Slot < 0 || !c.Life.Alive || c.PanicUntil > tempo) continue;
+                Vector3 delta = c.Position - origem;
+                float avanco = Vector3.Dot(delta, frente);
+                if (avanco < 1f || avanco > alcance || Mathf.Abs(delta.y) > 1.7f ||
+                    (delta - frente * avanco).sqrMagnitude > 3.2f * 3.2f) continue;
+                c.DangerOrigin = origem;
+                c.PanicUntil = tempo + 2.8d;
+                c.HasGoal = false;
+                c.ThinkAt = 0d;
             }
         }
 

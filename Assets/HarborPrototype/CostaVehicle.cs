@@ -86,6 +86,7 @@ namespace CostaLivre
         private readonly Transform frontPanel;
         private readonly Transform rearPanel;
         private readonly Vector3 frontRest, rearRest;
+        private readonly Vector3 frontEscalaInteira, rearEscalaInteira;
         private float speed;
         private float slip;
         private float steeringInput;
@@ -232,6 +233,8 @@ namespace CostaLivre
                 new(0, IsBike ? .55f : BespokeSuper ? .35f : .39f, -nose), new(width,trimHeight,trimDepth), paint,
                 finish: HarborBlockout.Finish.Paint).transform;
             frontRest = frontPanel.localPosition;
+            frontEscalaInteira = frontPanel.localScale;
+            rearEscalaInteira = rearPanel.localScale;
             rearRest = rearPanel.localPosition;
             Renderer[] renderers = shell.GetComponentsInChildren<Renderer>();
             SetupCustomization(art,!service && !traffic && style != Style.Kombi,paint,renderers);
@@ -1194,6 +1197,14 @@ namespace CostaLivre
                 Quaternion.Euler(18f * frontDamage, -10f * frontDamage, -9f * frontDamage));
             rearPanel.SetLocalPositionAndRotation(rearRest + new Vector3(-.07f,.07f,.16f) * rearDamage,
                 Quaternion.Euler(-17f * rearDamage, 9f * rearDamage, 8f * rearDamage));
+            // Amassa os painéis existentes no seu eixo longitudinal; evita alocar malhas
+            // ou refazer o colisor durante a batida. Mobile quantiza o detalhe visual.
+            float dianteira = Application.isMobilePlatform ? Mathf.Round(frontDamage * 4f) * .25f : frontDamage;
+            float traseira = Application.isMobilePlatform ? Mathf.Round(rearDamage * 4f) * .25f : rearDamage;
+            frontPanel.localScale = Vector3.Scale(frontEscalaInteira,
+                new Vector3(1f - .17f * dianteira, 1f - .07f * dianteira, 1f + .36f * dianteira));
+            rearPanel.localScale = Vector3.Scale(rearEscalaInteira,
+                new Vector3(1f - .12f * traseira, 1f - .09f * traseira, 1f + .29f * traseira));
         }
 
         internal void SetRunningLights(float night)

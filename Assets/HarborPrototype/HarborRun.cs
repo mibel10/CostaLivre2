@@ -5206,15 +5206,29 @@ namespace CostaLivre
         private void ReloadScene() => SceneManager.LoadSceneAsync(gameObject.scene.buildIndex);
 
         private float ultimoRumoDoMapa;
+        private Transform corpoDoMarcador;
+        private int quadroDoRumo = -1;
 
         private float MapHeading
         {
             get
             {
-                Transform entidade = EstouNaLancha ? modeloDaLancha : car != null ? car.Root : playerModel;
-                // A cambalhota de impacto é visual, não uma mudança do rumo.
-                if (entidade != null && (entidade != playerModel || knockbackTimer <= 0f))
-                    ultimoRumoDoMapa = CostaMarcadorJogador.Angulo(entidade.forward, ultimoRumoDoMapa);
+                Transform entidade = EstouNaLancha && modeloDaLancha != null ? modeloDaLancha :
+                    car != null ? car.Root : playerModel;
+                if (entidade != corpoDoMarcador)
+                {
+                    corpoDoMarcador = entidade;
+                    ultimoRumoDoMapa = entidade != null ? CostaMarcadorJogador.Angulo(entidade.forward, yaw) : yaw;
+                    quadroDoRumo = -1;
+                }
+                if (quadroDoRumo != Time.frameCount)
+                {
+                    quadroDoRumo = Time.frameCount;
+                    // O HUD e o mapa grande recebem a mesma amostra. Em uma
+                    // cambalhota de impacto, manter o rumo físico tem prioridade.
+                    if (entidade != null && (entidade != playerModel || knockbackTimer <= 0f))
+                        ultimoRumoDoMapa = CostaMarcadorJogador.Angulo(entidade.forward, ultimoRumoDoMapa);
+                }
                 return ultimoRumoDoMapa;
             }
         }

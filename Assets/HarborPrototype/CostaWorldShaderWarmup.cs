@@ -41,13 +41,19 @@ namespace CostaLivre
                 // Do not compile all project shaders. One selected variant per frame
                 // during initial loading, no material or render-pipeline changes.
                 int total = variantes.variantCount;
+                double acumulado = 0;
+                bool limitado = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
                 for (int i = 0; i < total; i++)
                 {
+                    double inicio = Time.realtimeSinceStartupAsDouble;
                     bool pronto;
                     using (WarmupMarker.Auto())
                         pronto = TryWarmOne(variantes);
+                    acumulado += Time.realtimeSinceStartupAsDouble - inicio;
                     yield return (i + 1f) / total;
-                    if (pronto)
+                    // A API é síncrona por variante: não podemos interromper uma
+                    // compilação em curso. Só deixamos de antecipar a próxima.
+                    if (pronto || (limitado && acumulado >= .050))
                         break;
                 }
                 feito = true;

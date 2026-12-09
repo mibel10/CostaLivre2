@@ -3154,6 +3154,8 @@ namespace CostaLivre
                 vidaSolo: session.Online ? null : encounter.Health);
             if (campaignRunner.DamageTaken > 0)
             {
+                if (replayRecord != null)
+                    replayDamage = Mathf.Min(10000, replayDamage + campaignRunner.DamageTaken);
                 Vector3 source = campaignRunner.DamageSource ?? player.transform.position;
                 effects.CombatFeedback(source, campaignRunner.DamageTaken);
                 GestureAt(HarborCharacter.Gesture.Impact, source);
@@ -3164,6 +3166,7 @@ namespace CostaLivre
             }
             if (suspendedCampaign != null && campaignRunner.Complete)
             {
+                RecordReplay();
                 FinishCampaignReplay();
                 ShowWorldNotice(L("Replay ended", "Replay encerrado"));
             }
@@ -3803,6 +3806,12 @@ namespace CostaLivre
 
         private void PulsarDisparo()
         {
+            if (replayRecord != null && arsenal.HasFirearm)
+            {
+                replayShots++;
+                if (replayHitThisShot) replayHits++;
+                replayHitThisShot = false;
+            }
             if (!arsenal.HasFirearm || menu.GanhoVibracaoDisparo <= 0f)
                 return;
             float peso = arsenal.Slot switch { 1 => .92f, 4 => .85f, 3 => .66f, 2 => .37f, _ => .49f };
@@ -4493,11 +4502,12 @@ namespace CostaLivre
                 arsenal.ShowBlock();
             else
                 arsenal.ShowHit(visual == CostaSession.ResultadoDisparo.Legado ? kill : visual == CostaSession.ResultadoDisparo.Baixa);
-            if (kill)
+            if (replayRecord != null && arsenal.HasFirearm && visual != CostaSession.ResultadoDisparo.Bloqueio)
+                replayHitThisShot = true;
+            if (kill && suspendedCampaign == null)
             {
                 achievements.OnKill();
-                if (suspendedCampaign == null)
-                    progression.Award(25);
+                progression.Award(25);
             }
         }
 

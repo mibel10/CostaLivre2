@@ -11,6 +11,42 @@ namespace CostaLivre
         private CostaCampaignRunner suspendedCampaign;
         private int replayPage;
         private bool replayList, recapList;
+        private string replayRecord;
+        private double replayStart;
+        private int replayShots, replayHits, replayDamage;
+        private bool replayHitThisShot;
+        private static string ReplayRecordKey(string node, string field) =>
+            CostaSlots.ChaveProgresso("CostaReplay.v1." + node + "." + field);
+        private static string ReplayMedal(int tier) => tier switch
+        {
+            4 => L("Platinum", "Platina"), 3 => L("Gold", "Ouro"), 2 => L("Silver", "Prata"),
+            1 => L("Bronze", "Bronze"), _ => L("Unranked", "Sem medalha")
+        };
+
+        private void RecordReplay()
+        {
+            if (replayRecord == null || suspendedCampaign == null || campaignRunner?.Complete != true)
+                return;
+            var node = session.Campaign.Current(new CostaCampaign.Progress { node = replayRecord });
+            double segundos = System.Math.Max(0d, Time.realtimeSinceStartupAsDouble - replayStart);
+            int tempo = (int)System.Math.Min(segundos, 25_000d);
+            int precisao = replayShots > 0 ? Mathf.Clamp(Mathf.RoundToInt(replayHits * 100f / replayShots), 0, 100) : -1;
+            int alvo = Mathf.Max(180, (node.stages?.Length ?? 1) * 85);
+            int nota = tempo <= alvo && replayDamage == 0 && (precisao == -1 || precisao >= 80) ? 4 :
+                tempo <= alvo * 1.35f && replayDamage <= 40 && (precisao == -1 || precisao >= 55) ? 3 :
+                tempo <= alvo * 2f && replayDamage <= 100 ? 2 : 1;
+            string medalha = ReplayRecordKey(replayRecord, "medal");
+            string recorde = ReplayRecordKey(replayRecord, "time");
+            int anterior = PlayerPrefs.GetInt(medalha);
+            int melhorTempo = PlayerPrefs.GetInt(recorde, int.MaxValue);
+            if (nota > anterior) PlayerPrefs.SetInt(medalha, nota);
+            if (tempo < melhorTempo) PlayerPrefs.SetInt(recorde, tempo);
+            PlayerPrefs.Save();
+            string acerto = precisao < 0 ? L("no shots", "sem disparos") : $"{precisao}%";
+            transitions.Begin(ReplayMedal(nota), 3.2f, .1f,
+                L($"{tempo}s · {acerto} · {replayDamage} damage · no rewards",
+                  $"{tempo}s · {acerto} · {replayDamage} de dano · sem prêmio"));
+        }
         private float showcaseUntil;
         private Vector3 showcaseFocus;
         private string avisoDaRetomadaDaCampanha;
@@ -291,6 +327,10 @@ namespace CostaLivre
         {
             if (session.Online || suspendedCampaign != null || segundaFrentePorto)
                 return;
+            replayRecord = node.id;
+            replayStart = Time.realtimeSinceStartupAsDouble;
+            replayShots = replayHits = replayDamage = 0;
+            replayHitThisShot = false;
             var replay = new CostaCampaign.Progress { node = node.id };
             suspendedCampaign = campaignRunner;
             campaignRunner = new CostaCampaignRunner(harbor, transform, effects, session.Campaign, () => replay,
@@ -317,6 +357,7 @@ namespace CostaLivre
             campaignRunner.Dispose();
             campaignRunner = suspendedCampaign;
             suspendedCampaign = null;
+            replayRecord = null;
             showcaseUntil = 0f;
         }
 
@@ -331,7 +372,12 @@ namespace CostaLivre
                 int row = index++ - replayPage * pageSize;
                 if (row < 0 || row >= pageSize)
                     continue;
-                if (CostaUi.Button(new Rect(18, 96 + row * 43, 577, 36), mission.Title, serviceButton))
+                int nota = PlayerPrefs.GetInt(ReplayRecordKey(mission.id, "medal"));
+                int segundos = PlayerPrefs.GetInt(ReplayRecordKey(mission.id, "time"), -1);
+                string rotulo = nota > 0 && segundos >= 0
+                    ? $"{mission.Title} · {ReplayMedal(nota)} · {segundos}s"
+                    : mission.Title;
+                if (CostaUi.Button(new Rect(18, 96 + row * 43, 577, 36), rotulo, serviceButton))
                 {
                     StartCampaignReplay(mission);
                     return;

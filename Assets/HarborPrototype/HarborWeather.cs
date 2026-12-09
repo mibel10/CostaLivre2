@@ -192,19 +192,20 @@ namespace CostaLivre
             if (rain != null)
             {
                 bool mobile = Application.isMobilePlatform;
-                float emissionBudget = mobile ? .72f - .10f * mobileTier : 1f;
+                int tierDeChuva = mobile ? mobileTier : Mathf.Min(4, pressaoGrafica / 2);
+                float emissionBudget = (mobile ? .72f : 1f) - .10f * tierDeChuva;
                 int level = hour.HasValue && weather.Rain > .015f
                     ? Mathf.Max(1, Mathf.RoundToInt(weather.Rain * 48f * emissionBudget)) : 0;
                 var emission = rain.emission;
-                if (rainPreset != preset || rainMobileTier != mobileTier)
+                if (rainPreset != preset || rainMobileTier != tierDeChuva)
                 {
                     rainPreset = preset;
-                    rainMobileTier = mobileTier;
+                    rainMobileTier = tierDeChuva;
                     rainLevel = -1;
                     var main = rain.main;
-                    main.maxParticles = mobile ? 320 - 50 * mobileTier : 640;
+                    main.maxParticles = mobile ? 320 - 50 * tierDeChuva : 640 - 80 * tierDeChuva;
                     var collision = rain.collision;
-                    collision.enabled = preset >= 3 && (!mobile || mobileTier == 0);
+                    collision.enabled = preset >= 3 && tierDeChuva == 0;
                     collision.quality = ParticleSystemCollisionQuality.Low;
                 }
                 if (rainLevel != level)

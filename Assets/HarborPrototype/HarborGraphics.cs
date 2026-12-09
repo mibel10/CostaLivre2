@@ -432,7 +432,10 @@ namespace CostaLivre
         private void ApplyDynamic()
         {
             ApplyUpscaling();
-            camera.farClipPlane=WorldLocked ? Distance : Mathf.Max(MinDistance,Distance-(budget.CpuTier+budget.GpuTier/3)*18);
+            float distancia = WorldLocked || !AdaptiveResolution ? Distance :
+                Mathf.Max(MinDistance, Distance * (1f - budget.CpuTier * .06f - (budget.GpuTier / 2) * .045f));
+            if (!Mathf.Approximately(camera.farClipPlane, distancia))
+                camera.farClipPlane = distancia;
             bool leve = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             float lodScale = AdaptiveResolution && !WorldLocked
                 ? Mathf.Max(leve ? .65f : .78f, 1f - (budget.CpuTier + budget.GpuTier) * (leve ? .045f : .025f))

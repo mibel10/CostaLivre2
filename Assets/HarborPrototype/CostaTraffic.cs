@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace CostaLivre
 {
-    internal sealed class CostaTraffic
+    internal sealed partial class CostaTraffic
     {
         internal static CostaTraffic Current { get; private set; }
         private static readonly ProfilerMarker FleetStepMarker = new("Costa.Traffic.FleetStep");
@@ -129,6 +129,7 @@ namespace CostaLivre
                     prop.SetActive(false);
                 }
             }
+            PrepararAmbulancia(art, root);
             Reset();
         }
 
@@ -227,6 +228,7 @@ namespace CostaLivre
             Array.Clear(progress, 0, progress.Length);
             Array.Clear(detourSide, 0, detourSide.Length);
             simulationTime = 0;
+            EncerrarResgate();
             lastTrafficFrame = null;
             lastEventFrame = null;
             nextEvent = 24;
@@ -318,7 +320,10 @@ namespace CostaLivre
             using (FleetStepMarker.Auto())
             {
                 if (observer.HasValue)
+                {
                     collidersChanged = StepLocalFleet(observer.Value, dt, night, pursuit);
+                    collidersChanged |= AtualizarResgate(dt, night);
+                }
                 else
                     for (int i = 0; i < SharedCars; i++)
                         collidersChanged |= StepCar(i, state[i], SharedRoute(i), dt, night, pursuit);
@@ -694,6 +699,8 @@ namespace CostaLivre
         {
             if (Current == this) Current = null;
             citizens = null;
+            EncerrarResgate();
+            socorrista?.Release();
             foreach (HarborCharacter worker in streetCrew)
                 worker?.Release();
         }

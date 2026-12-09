@@ -45,6 +45,18 @@ namespace CostaLivre
         private const int PerfilDaSessao = -1;
 #endif
 
+        internal static int PresetInicial(bool mobile, int ramMiB, int vramMiB, int shaderLevel)
+        {
+            // VRAM reportada em telefones geralmente é memória compartilhada.
+            if ((ramMiB > 0 && ramMiB <= 4096) || (shaderLevel > 0 && shaderLevel < 35))
+                return 0;
+            if (mobile)
+                return ramMiB >= 8192 && shaderLevel >= 45 ? 2 : 1;
+            if ((ramMiB > 0 && ramMiB <= 6144) || (vramMiB > 0 && vramMiB <= 1536))
+                return 1;
+            return ramMiB >= 16384 && vramMiB >= 6144 && shaderLevel >= 45 ? 3 : 2;
+        }
+
         internal static int LerPerfilDoLauncher(string[] args)
         {
             // Ignore unknown values. A launch with conflicting flags leaves the
@@ -179,8 +191,8 @@ namespace CostaLivre
             daylight = new HarborDaylight(sun);
             this.volume = volume;
             originalVolume = volume != null ? volume.sharedProfile : null;
-            bool lowMemory = SystemInfo.systemMemorySize is > 0 and <= 6144;
-            int defaultPreset = Application.isMobilePlatform || lowMemory ? 1 : 2;
+            int defaultPreset = PresetInicial(Application.isMobilePlatform, SystemInfo.systemMemorySize,
+                SystemInfo.graphicsMemorySize, SystemInfo.graphicsShaderLevel);
 #if UNITY_WSA
             defaultPreset = ConsolePerformancePreset;
 #endif
@@ -188,11 +200,11 @@ namespace CostaLivre
                 defaultPreset = PlayerPrefs.GetInt("CostaQuality") == 0 ? 1 : 2;
             if (CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox)
                 defaultPreset = ConsolePerformancePreset;
-            int maxPreset = Mathf.Min(MaxPreset, QualitySettings.names.Length - 1);
+            int maxPreset = Mathf.Clamp(QualitySettings.names.Length - 1, 0, MaxPreset);
             Preset = Mathf.Clamp(PlayerPrefs.GetInt(PresetKey, defaultPreset), 0, maxPreset);
             ShadowQuality = Mathf.Clamp(PlayerPrefs.GetInt(ShadowKey, Preset), 0, MaxPreset);
             TextureQuality = Mathf.Clamp(PlayerPrefs.GetInt(TextureKey, Textures[Preset]), 0, 3);
-            ResolutionPercent = RoundScale(PlayerPrefs.GetInt(ScaleKey, Application.isMobilePlatform ? 100 : Scales[Preset]));
+            ResolutionPercent = RoundScale(PlayerPrefs.GetInt(ScaleKey, Scales[Preset]));
             Distance = Mathf.Clamp(PlayerPrefs.GetInt(DistanceKey, Distances[Preset]), MinDistance, MaxDistance);
             MotionBlurPercent = Mathf.Clamp(PlayerPrefs.GetInt(MotionBlurKey), 0, 100);
             StpEnabled = PlayerPrefs.GetInt(StpKey, PlayerPrefs.GetInt(LegacyFsrKey, 0)) != 0;

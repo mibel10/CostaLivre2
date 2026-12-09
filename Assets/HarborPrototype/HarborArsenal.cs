@@ -161,6 +161,22 @@ namespace CostaLivre
                 SelectDefault();
             }
         }
+        internal void GuardarPenteDoReplay(int[] destino)
+        {
+            if (onlineWeapons.HasValue || destino == null) return;
+            for (int i = 0; i < Mathf.Min(destino.Length, weapons.Length); i++)
+                destino[i] = weapons[i].Loaded;
+        }
+
+        internal void RestaurarPenteDoReplay(int[] origem, int arma)
+        {
+            if (onlineWeapons.HasValue || origem == null) return;
+            CancelarRecarga();
+            for (int i = 0; i < Mathf.Min(origem.Length, weapons.Length); i++)
+                weapons[i].Loaded = Mathf.Clamp(origem[i], 0, weapons[i].Capacity);
+            Select(arma);
+        }
+
         internal int Loaded => Armed ? Current.Loaded : 0;
         internal int Capacity => Armed ? Current.Capacity : 0;
         internal float AimFov => Armed ? Current.AimFov : 66f;

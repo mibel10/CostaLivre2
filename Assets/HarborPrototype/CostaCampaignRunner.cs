@@ -134,6 +134,7 @@ namespace CostaLivre
         internal Vector3? DamageSource { get; private set; }
         internal Vector3? EntradaDoCombate { get; private set; }
         internal bool Failed => failed;
+        internal bool PassagemSilenciosa { get; private set; }
         internal bool Complete => complete;
         internal bool Active => nodeId != null && !failed && !complete;
         internal bool BloqueiaDesafioDeRitmo(Vector3 jogador)
@@ -387,6 +388,7 @@ namespace CostaLivre
                 nodeId = node.id;
                 decisionCount = decisions;
                 stageIndex = 0;
+                PassagemSilenciosa = false;
                 soloRun = Guid.NewGuid().ToString("N");
                 ultimaApresentacaoDeCombate = -1;
                 bool restoredReady = false;
@@ -525,6 +527,7 @@ namespace CostaLivre
                         near && inCover && use && wanted == 0 && kills == 0 && guards.Count > 0 &&
                         Time.time >= lembrarAlvoAte && CoberturaOcultaDosCapangas(player))
                     {
+                        PassagemSilenciosa = true;
                         CompleteStage();
                         notice?.Invoke(L("Quiet approach · collect the manifest before the patrol returns",
                             "Acesso furtivo · pegue o manifesto antes de atrair atenção"));

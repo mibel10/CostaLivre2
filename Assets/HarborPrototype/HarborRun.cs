@@ -1352,7 +1352,7 @@ namespace CostaLivre
             cityMap?.Release();
             encounter?.Dispose();
             StopSplitScreen();
-            FinishCampaignReplay();
+            FinishCampaignReplay(restaurarJogador: false);
             campaignRunner?.Dispose();
             worldBeacon?.Dispose();
             farolDaProva?.Dispose();

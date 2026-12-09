@@ -15,6 +15,10 @@ namespace CostaLivre
         private double replayStart;
         private int replayShots, replayHits, replayDamage;
         private bool replayHitThisShot;
+        private readonly int[] penteAntesDoReplay = new int[HarborArsenal.Knife + 1];
+        private int armaAntesDoReplay, vidaAntesDoReplay;
+        private Vector3 posicaoAntesDoReplay;
+        private float rumoAntesDoReplay;
         private static string ReplayRecordKey(string node, string field) =>
             CostaSlots.ChaveProgresso("CostaReplay.v1." + node + "." + field);
         private static string ReplayMedal(int tier) => tier switch
@@ -39,13 +43,17 @@ namespace CostaLivre
             string recorde = ReplayRecordKey(replayRecord, "time");
             int anterior = PlayerPrefs.GetInt(medalha);
             int melhorTempo = PlayerPrefs.GetInt(recorde, int.MaxValue);
+            bool provaLimpa = replayRecord == CostaCampaignDefinition.MareBaixa && replayShots == 0 && replayDamage == 0 &&
+                campaignRunner.PassagemSilenciosa;
+            if (provaLimpa) PlayerPrefs.SetInt(ReplayRecordKey(replayRecord, "quiet"), 1);
             if (nota > anterior) PlayerPrefs.SetInt(medalha, nota);
             if (tempo < melhorTempo) PlayerPrefs.SetInt(recorde, tempo);
             PlayerPrefs.Save();
             string acerto = precisao < 0 ? L("no shots", "sem disparos") : $"{precisao}%";
+            string prova = provaLimpa ? L(" · Ghost Quay", " · Cais Fantasma") : "";
             transitions.Begin(ReplayMedal(nota), 3.2f, .1f,
-                L($"{tempo}s · {acerto} · {replayDamage} damage · no rewards",
-                  $"{tempo}s · {acerto} · {replayDamage} de dano · sem prêmio"));
+                L($"{tempo}s · {acerto} · {replayDamage} damage · no rewards{prova}",
+                  $"{tempo}s · {acerto} · {replayDamage} de dano · sem prêmio{prova}"));
         }
         private float showcaseUntil;
         private Vector3 showcaseFocus;
@@ -431,12 +439,18 @@ namespace CostaLivre
             if (session.Online || session.Hosting || session.Connecting || campaignRunner == null ||
                 suspendedCampaign != null || segundaFrentePorto || pursuit || wantedLevel > 0 ||
                 campaignRunner.EntradaDoCombate.HasValue || jobs.InProgress || FreteAtivo || harborJob ||
-                encounter.Active || AberturaAtiva)
+                encounter.Active || AberturaAtiva || car != null || EstouNaLancha || Mergulhando ||
+                CurrentSeat >= 0 || CurrentLift >= 0 || !grounded || chamado.Ativo || sideJobs?.Active == true)
             {
                 ShowWorldNotice(L("Finish the active operation before starting a replay.",
                     "Finalize a operação ativa antes de iniciar um replay."));
                 return;
             }
+            armaAntesDoReplay = arsenal.Slot;
+            arsenal.GuardarPenteDoReplay(penteAntesDoReplay);
+            vidaAntesDoReplay = encounter.Health;
+            posicaoAntesDoReplay = player.transform.position;
+            rumoAntesDoReplay = yaw;
             replayRecord = node.id;
             replayStart = Time.realtimeSinceStartupAsDouble;
             replayShots = replayHits = replayDamage = 0;
@@ -456,7 +470,7 @@ namespace CostaLivre
             CloseOverlay();
         }
 
-        private void FinishCampaignReplay()
+        private void FinishCampaignReplay(bool restaurarJogador = true)
         {
             if (suspendedCampaign == null)
                 return;
@@ -469,6 +483,16 @@ namespace CostaLivre
             campaignRunner = suspendedCampaign;
             campaignRunner.MostrarDuranteReplay(true);
             suspendedCampaign = null;
+            if (restaurarJogador && IsSinglePlayer && worldReady && encounter != null && player != null)
+            {
+                arsenal.RestaurarPenteDoReplay(penteAntesDoReplay, armaAntesDoReplay);
+                encounter.RestoreHealth(vidaAntesDoReplay - encounter.Health);
+                StopPursuit();
+                // Só volta ao ponto anterior após confirmar piso e cápsula livres.
+                if (car == null && !EstouNaLancha && TemPisoDeRetomada(posicaoAntesDoReplay, out var piso) &&
+                    TemEspacoDeRetomada(piso.point))
+                    MoverFrentePorto(piso.point, rumoAntesDoReplay);
+            }
             replayRecord = null;
             showcaseUntil = 0f;
         }
@@ -489,6 +513,8 @@ namespace CostaLivre
                 string rotulo = nota > 0 && segundos >= 0
                     ? $"{mission.Title} · {ReplayMedal(nota)} · {segundos}s"
                     : mission.Title;
+                if (PlayerPrefs.GetInt(ReplayRecordKey(mission.id, "quiet")) != 0)
+                    rotulo += L(" · Ghost Quay", " · Cais Fantasma");
                 if (CostaUi.Button(new Rect(18, 96 + row * 43, 577, 36), rotulo, serviceButton))
                 {
                     StartCampaignReplay(mission);

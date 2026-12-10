@@ -3468,7 +3468,7 @@ namespace CostaLivre
         private void LateUpdate()
         {
             if (worldReady && !blockingWorldLoad && !aplicativoSuspenso && !trocandoSlot)
-                harbor.AtualizarExterior(followCamera, secondCamera);
+                harbor.AtualizarExterior(followCamera, secondCamera, menu.AdaptiveWorldTier, menu.MemoriaPressionada);
             if (desafioDeRitmo.Ativo || quadroDeSaidaDoDesafio == Time.frameCount || FalhaDaCampanhaAtiva)
             {
                 SilenciarAmbiencia();

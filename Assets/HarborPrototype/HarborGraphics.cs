@@ -127,6 +127,7 @@ namespace CostaLivre
         internal bool Extreme { get; private set; }
         internal bool ScaleLocked { get; private set; }
         internal bool WorldLocked { get; private set; }
+        internal bool MemoriaPressionada => pressaoDeMemoria || Time.unscaledTime < avisoDeMemoriaAte;
         internal int WorldTier => WorldLocked ? 0 : budget.CpuTier;
         internal int PressaoGrafica => AdaptiveResolution && !WorldLocked ? budget.GpuTier : 0;
         internal int MobileParticleTier => Application.isMobilePlatform && AdaptiveResolution && !WorldLocked

@@ -22,6 +22,11 @@ namespace CostaLivre
         private readonly List<Parte> pendentes = new();
         private static readonly Comparison<Parte> PorDistancia = (a, b) => a.Prioridade.CompareTo(b.Prioridade);
         private int proxima;
+        private long bytesResidentes;
+        private static readonly bool PlataformaLeve = Application.isMobilePlatform ||
+            CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+
+        internal long BytesResidentesEstimados => bytesResidentes;
 
         private sealed class Parte
         {
@@ -32,7 +37,8 @@ namespace CostaLivre
             internal ReflectionProbeUsage Reflexos;
             internal LightProbeUsage Luz;
             internal CombineInstance[] Fontes;
-            internal bool IndiceLongo;
+            internal bool IndiceLongo, PertoDaCamera;
+            internal long BytesEstimados;
             internal Transform Pai;
             internal float Limiar, Prioridade, UltimoUso = float.NegativeInfinity;
             internal GameObject Objeto;
@@ -53,10 +59,11 @@ namespace CostaLivre
                     Array.Copy(fontes, inicio, grupo, 0, tamanho);
                 }
                 float raio = 0f;
-                long vertices = 0;
+                long vertices = 0, indices = 0;
                 foreach (CombineInstance fonte in grupo)
                 {
                     vertices += fonte.mesh.vertexCount;
+                    indices += fonte.mesh.GetIndexCount(fonte.subMeshIndex);
                     Bounds b = fonte.mesh.bounds;
                     Matrix4x4 m = fonte.transform;
                     Vector3 x = m.MultiplyVector(new Vector3(b.extents.x, 0f, 0f));
@@ -67,7 +74,8 @@ namespace CostaLivre
                 }
                 partes.Add(new Parte {
                     Pai = pai, Centro = centro, Raio = raio, Material = material,
-                    RecebeSombras = recebeSombras, Reflexos = reflexos, Luz = luz, Fontes = grupo, Limiar = limiar, IndiceLongo = vertices > ushort.MaxValue
+                    RecebeSombras = recebeSombras, Reflexos = reflexos, Luz = luz, Fontes = grupo, Limiar = limiar, IndiceLongo = vertices > ushort.MaxValue,
+                    BytesEstimados = vertices * 64 + indices * (vertices > ushort.MaxValue ? 4 : 2)
                 });
             }
         }
@@ -91,15 +99,18 @@ namespace CostaLivre
             return atual + trecho * (Mathf.Min(64f, dist * 1.05f / dt) / dist);
         }
 
-        internal void Atualizar(Camera vista, Camera segunda) => Atualizar(vista, segunda, Time.unscaledTime);
+        internal void Atualizar(Camera vista, Camera segunda, int pressao, bool memoria) =>
+            Atualizar(vista, segunda, Time.unscaledTime, pressao, memoria);
 
-        internal void Atualizar(Camera vista, Camera segunda, float agora)
+        internal void Atualizar(Camera vista, Camera segunda, float agora, int pressao = 0, bool memoria = false)
         {
             if (partes.Count == 0 || vista == null || !vista.isActiveAndEnabled)
                 return;
             Vector3 pos = vista.transform.position;
             bool dupla = segunda != null && segunda.isActiveAndEnabled;
             Vector3 pos2 = dupla ? segunda.transform.position : pos;
+            long orcamento = CostaOrcamentoExterior.Limite(PlataformaLeve, pressao, memoria);
+            bool excedeuOrcamento = bytesResidentes > orcamento;
             if (agora >= revisarEm || (pos - anterior).sqrMagnitude > 32f * 32f ||
                 dupla != mediu2 || dupla && (pos2 - anterior2).sqrMagnitude > 32f * 32f)
             {
@@ -120,18 +131,22 @@ namespace CostaLivre
                 for (int i = 0; i < partes.Count; i++)
                 {
                     Parte p = partes[i];
-                    if (Quer(p, pos, olhar, vista.farClipPlane, dupla, pos2, olhar2, dupla ? segunda.farClipPlane : 0f))
-                    {
+                    Vector3 centro = p.Pai.TransformPoint(p.Centro);
+                    p.PertoDaCamera = PertoImediato(centro - pos,p.Raio) || dupla && PertoImediato(centro - pos2,p.Raio);
+                    bool quer = Quer(p, centro, pos, olhar, vista.farClipPlane, dupla,
+                        pos2, olhar2, dupla ? segunda.farClipPlane : 0f);
+                    if (quer && (!excedeuOrcamento || p.PertoDaCamera))
                         p.UltimoUso = agora;
-                        if (p.Objeto == null)
-                        {
-                            Vector3 centro = p.Pai.TransformPoint(p.Centro);
-                            p.Prioridade = (centro - pos).sqrMagnitude;
-                            if (dupla) p.Prioridade = Mathf.Min(p.Prioridade, (centro - pos2).sqrMagnitude);
+                    if (quer && p.Objeto == null)
+                    {
+                        p.Prioridade = (centro - pos).sqrMagnitude;
+                        if (dupla) p.Prioridade = Mathf.Min(p.Prioridade, (centro - pos2).sqrMagnitude);
+                        if (p.PertoDaCamera) p.Prioridade -= 1_000_000f;
+                        if (p.PertoDaCamera || bytesResidentes + p.BytesEstimados <= orcamento)
                             pendentes.Add(p);
-                        }
                     }
-                    else if (p.Objeto != null && agora - p.UltimoUso >= Retencao && p.UltimoUso < maisAntigo)
+                    else if ((!quer || excedeuOrcamento) && !p.PertoDaCamera && p.Objeto != null &&
+                        agora - p.UltimoUso >= Retencao && p.UltimoUso < maisAntigo)
                     {
                         despejo = i;
                         maisAntigo = p.UltimoUso;
@@ -142,14 +157,23 @@ namespace CostaLivre
                 pendentes.Sort(PorDistancia);
             }
 
-            if (proxima < pendentes.Count)
-                Montar(pendentes[proxima++]);
+            while (proxima < pendentes.Count)
+            {
+                Parte p = pendentes[proxima++];
+                if (!p.PertoDaCamera && bytesResidentes + p.BytesEstimados > orcamento)
+                    continue;
+                Montar(p);
+                bytesResidentes += p.BytesEstimados;
+                break;
+            }
         }
 
-        private static bool Quer(Parte p, Vector3 pos, Vector3 futuro, float alcance,
+        private static bool PertoImediato(Vector3 delta, float raio) =>
+            delta.x * delta.x + delta.z * delta.z <= (raio + 65f) * (raio + 65f);
+
+        private static bool Quer(Parte p, Vector3 c, Vector3 pos, Vector3 futuro, float alcance,
             bool dupla, Vector3 pos2, Vector3 futuro2, float alcance2)
         {
-            Vector3 c = p.Pai.TransformPoint(p.Centro);
             bool residente = p.Objeto != null;
             return Perto(c - pos, alcance) || Perto(c - futuro, alcance) ||
                 dupla && (Perto(c - pos2, alcance2) || Perto(c - futuro2, alcance2));
@@ -188,7 +212,7 @@ namespace CostaLivre
             }
         }
 
-        private static void Soltar(Parte p)
+        private void Soltar(Parte p)
         {
             using (SoltarMarcador.Auto())
             {
@@ -198,8 +222,12 @@ namespace CostaLivre
                     Object.Destroy(p.Objeto);
                     p.Objeto = null;
                 }
-                Object.Destroy(p.Malha);
-                p.Malha = null;
+                if (p.Malha != null)
+                {
+                    Object.Destroy(p.Malha);
+                    bytesResidentes = Math.Max(0, bytesResidentes - p.BytesEstimados);
+                    p.Malha = null;
+                }
             }
         }
 
@@ -209,6 +237,7 @@ namespace CostaLivre
                 if (p.Objeto != null || p.Malha != null)
                     Soltar(p);
             partes.Clear();
+            bytesResidentes = 0;
             pendentes.Clear();
             proxima = 0;
             revisarEm = 0;

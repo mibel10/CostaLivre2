@@ -110,6 +110,7 @@ namespace CostaLivre
         private const int JobsPerPage = 6;
 
         internal void SaveGraphicsIfDue() => graphics.SaveIfDue();
+        internal bool MemoriaPressionada => graphics?.MemoriaPressionada == true;
         internal int AdaptiveWorldTier => graphics.WorldTier;
         internal int PressaoGrafica => graphics.PressaoGrafica;
         internal bool AdiarPreviaDoSave => graphics.AdiarPreviaDoSave;

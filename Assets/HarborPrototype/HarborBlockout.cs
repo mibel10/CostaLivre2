@@ -527,7 +527,8 @@ namespace CostaLivre
             return material;
         }
 
-        internal void AtualizarExterior(Camera vista, Camera segunda) => exterior.Atualizar(vista, segunda);
+        internal void AtualizarExterior(Camera vista, Camera segunda, int pressao, bool memoria) =>
+            exterior.Atualizar(vista, segunda, pressao, memoria);
 
         internal void ReleaseMaterials()
         {

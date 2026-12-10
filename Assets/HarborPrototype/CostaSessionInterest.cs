@@ -105,6 +105,7 @@ namespace CostaLivre
         private readonly List<int> relevantIds = new(16);
         private Vehicle[] vehicleCache;
         private bool[] carPresent;
+        private bool[] veiculosVisiveis, idsRecebidos;
         private float lastTrafficSample;
         private int trafficBytes;
         private float nextTrafficReport;
@@ -132,28 +133,27 @@ namespace CostaLivre
         {
             interest.Query(peer.Pose.pos,nearby);
             relevantPlayers.Clear(); relevantCars.Clear(); relevantIds.Clear();
-            uint visible = 0;
-            foreach(int index in nearby)
+            if (veiculosVisiveis?.Length != hostCars.Length)
+                veiculosVisiveis = new bool[hostCars.Length];
+            Array.Clear(veiculosVisiveis, 0, veiculosVisiveis.Length);
+            foreach (int index in nearby)
             {
-                if(index < active.Count) relevantPlayers.Add(active[index]);
+                if (index < active.Count)
+                    relevantPlayers.Add(active[index]);
                 else
-                {
-                    int id = index-active.Count;
-                    if (id is >= 0 and < 32) visible |= 1u<<id;
-                }
+                    IncluirVeiculo(index - active.Count);
             }
-            if (peer.Pose.vehicle is >= 0 and < 32) visible |= 1u<<peer.Pose.vehicle;
-            if (peer.Pose.doorCar is >= 0 and < 32) visible |= 1u<<peer.Pose.doorCar;
+            IncluirVeiculo(peer.Pose.vehicle);
+            IncluirVeiculo(peer.Pose.doorCar);
             foreach (Avatar avatar in relevantPlayers)
             {
-                if (avatar.vehicle is >= 0 and < 32) visible |= 1u<<avatar.vehicle;
-                if (avatar.doorCar is >= 0 and < 32) visible |= 1u<<avatar.doorCar;
+                IncluirVeiculo(avatar.vehicle);
+                IncluirVeiculo(avatar.doorCar);
             }
-            // The transport can replace a pending snapshot, so each vehicle slice
-            // must stand alone, including stationary cars.
+            // Cada snapshot substituível contém a fatia inteira de veículos relevantes.
             for (int i = 0; i < hostCars.Length; i++)
             {
-                if ((visible & (1u << i)) == 0)
+                if (!veiculosVisiveis[i])
                     continue;
                 relevantIds.Add(i);
                 relevantCars.Add(hostCars[i]);
@@ -163,18 +163,26 @@ namespace CostaLivre
             Copy(relevantIds,ref peer.Snapshot.vehicleIds);
         }
 
+        private void IncluirVeiculo(int id)
+        {
+            if ((uint)id < (uint)veiculosVisiveis.Length)
+                veiculosVisiveis[id] = true;
+        }
+
         private bool ValidVehicleSlice(Frame frame)
         {
             if (frame.vehicles == null || frame.vehicleIds?.Length != frame.vehicles.Length
                 || frame.vehicles.Length > sceneVehicles.Length || frame.humans is < 1 or > MaxPlayers
                 || frame.policeCount < 0 || frame.policeCount > AllowedPolice(frame.humans))
                 return false;
-            uint present = 0;
+            if (idsRecebidos?.Length != sceneVehicles.Length)
+                idsRecebidos = new bool[sceneVehicles.Length];
+            Array.Clear(idsRecebidos, 0, idsRecebidos.Length);
             foreach (int i in frame.vehicleIds)
             {
-                if (i < 0 || i >= sceneVehicles.Length || (present & (1u << i)) != 0)
+                if (i < 0 || i >= sceneVehicles.Length || idsRecebidos[i])
                     return false;
-                present |= 1u << i;
+                idsRecebidos[i] = true;
             }
             return true;
         }
@@ -217,6 +225,7 @@ namespace CostaLivre
         private void ResetInterest()
         {
             vehicleCache=null; carPresent=null;
+            veiculosVisiveis = idsRecebidos = null;
             bankRoster=Array.Empty<RosterEntry>();
             saidasDaSala.Reset();
             latencia.Limpar();

@@ -141,10 +141,16 @@ namespace CostaLivre
                 Send(new Frame { type = "squad_reply", index = convite.id, amount = aceita ? 1 : 0 });
         }
 
-        private static bool ConviteVigente(Peer destino, float agora) =>
-            destino.ConviteEquipeDe is { Ready: true, Wire: { Closed: false }, Pose: { police: false } } autor &&
-            autor.Pose.squad > 0 && autor.Pose.squad == destino.EquipeConvidada &&
-            !destino.Pose.police && destino.Pose.squad == 0 && agora < destino.ConviteEquipeAte;
+        private bool ConviteVigente(Peer destino, float agora)
+        {
+            if (destino.ConviteEquipeDe is not { Ready: true, Wire: { Closed: false }, Pose: { police: false } } autor ||
+                autor.Pose.squad <= 0 || autor.Pose.squad != destino.EquipeConvidada ||
+                destino.Pose.police || destino.Pose.squad != 0 || agora >= destino.ConviteEquipeAte)
+                return false;
+            return !politicasEsquadrao.TryGetValue(autor.Pose.squad, out var politica) ||
+                !politica.Privado && !politica.Removidos.Contains(destino.ResumeKey) ||
+                LiderDoEsquadrao(autor.Pose.squad) == autor.Pose.id;
+        }
 
         private ConviteEsquadrao VistaConviteEsquadrao(Peer destino, float agora)
         {

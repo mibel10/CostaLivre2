@@ -281,7 +281,7 @@ namespace CostaLivre
         internal CityEvent Incident => incident;
 
         internal void Simulate(float step, float hour, Vector3? pursuit, float elapsed = -1, Vector3? observer = null,
-            Vector3? segundoObservador = null, Camera segundaCamera = null)
+            Vector3? segundoObservador = null, Camera segundaCamera = null, int orcamentoDoMundo = 0)
         {
             if (!CostaCitizenRules.Finite(step) || step <= 0 || !CostaCitizenRules.Finite(hour))
                 return;
@@ -307,7 +307,10 @@ namespace CostaLivre
                     return;
             }
             if (localPopulation)
-                framePressure = CostaPressaoDeQuadro.Atualizar(framePressure, Time.unscaledDeltaTime, clock);
+            {
+                float desejado = Mathf.Clamp(orcamentoDoMundo, 0, 4) * .19f;
+                framePressure = Mathf.Max(CostaPressaoDeQuadro.Atualizar(framePressure, Time.unscaledDeltaTime, clock), desejado);
+            }
             // Carry a bounded amount of physical work into the next frame.
             accumulator = Mathf.Min(accumulator + clock, .6f);
             motorHour = hour;

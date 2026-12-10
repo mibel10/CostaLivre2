@@ -227,7 +227,7 @@ namespace CostaLivre
             }
         }
 
-        internal void Update(Vector3 viewer, float hour, bool dangerActive)
+        internal void Update(Vector3 viewer, float hour, bool dangerActive, int orcamentoDoMundo = 0)
         {
             if (mode != CostaCitizenSimulationMode.Solo || Time.deltaTime <= 0f) return;
             if (soloCamera == null) soloCamera = Camera.main;
@@ -235,7 +235,7 @@ namespace CostaLivre
             var weather = HarborWeather.Conditions.At(hour);
             localClock += Mathf.Min(Time.deltaTime, .1f);
             TickAuthority(Time.deltaTime, localClock, hour, soloObserver, 1,
-                new CostaCitizenWeather(weather.Rain, weather.Mist), CostaTraffic.Current, dangerActive);
+                new CostaCitizenWeather(weather.Rain, weather.Mist), CostaTraffic.Current, dangerActive, orcamentoDoMundo);
             if (testemunha != null && simulationNow >= entregarRelato)
             {
                 if (testemunha.Life.Alive && testemunha.Slot >= 0 &&
@@ -291,7 +291,7 @@ namespace CostaLivre
         }
 
         internal void TickAuthority(float delta, double now, float hour, CostaCitizenObserver[] views,
-            int count, CostaCitizenWeather weather, CostaTraffic traffic = null, bool dangerActive = false)
+            int count, CostaCitizenWeather weather, CostaTraffic traffic = null, bool dangerActive = false, int orcamentoDoMundo = 0)
         {
             if (mode is CostaCitizenSimulationMode.Replica or CostaCitizenSimulationMode.Disabled ||
                 !CostaCitizenRules.Finite(delta) || delta <= 0 || !CostaCitizenRules.Finite(now) || now < 0 ||
@@ -317,13 +317,15 @@ namespace CostaLivre
                 traffic.SetCitizenObstacles(this);
             }
             framePressure = CostaPressaoDeQuadro.Atualizar(framePressure, Time.unscaledDeltaTime, delta);
+            if (mode == CostaCitizenSimulationMode.Solo)
+                framePressure = Mathf.Max(framePressure, Mathf.Clamp(orcamentoDoMundo, 0, 4) * .19f);
             if (mode == CostaCitizenSimulationMode.Solo && now >= proximaConversa && !dangerActive)
             {
                 proximaConversa = now + (constrained ? 3.8d : 2.2d);
                 FormarConversa(now);
             }
             // Orçamento de até dois cálculos de caminho/inicializações por tick.
-            int paths = 2;
+            int paths = mode == CostaCitizenSimulationMode.Solo && orcamentoDoMundo >= 3 && !dangerActive ? 1 : 2;
             for (int n = 0; n < citizens.Length; n++)
             {
                 Citizen c = citizens[(logicalCursor + n) % citizens.Length];

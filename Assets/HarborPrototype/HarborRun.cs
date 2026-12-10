@@ -1939,7 +1939,7 @@ namespace CostaLivre
                         traffic.Simulate(Time.deltaTime, hour.Value,
                             policeSystem?.Fase == FaseProcura.Contato ? policeSystem.LastKnownPosition : null,
                             Time.unscaledDeltaTime, player.transform.position,
-                            secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null, secondCamera);
+                            secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null, secondCamera, menu.AdaptiveWorldTier);
                     traffic.UpdateSignals(hour.Value);
                 }
             }
@@ -2241,7 +2241,7 @@ namespace CostaLivre
             }
             if (!session.Online)
             {
-                livingWorld?.Update(player.transform.position, InteriorHour, pursuit);
+                livingWorld?.Update(player.transform.position, InteriorHour, pursuit, menu.AdaptiveWorldTier);
                 CostaDailyRoutines.Tick(CostaNpcReactions.Active, InteriorHour);
                 minigames?.UpdateWorldActivity(player.transform.position, car);
                 UpdateTerritories();

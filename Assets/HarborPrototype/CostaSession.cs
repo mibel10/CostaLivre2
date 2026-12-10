@@ -1331,13 +1331,7 @@ namespace CostaLivre
                 Frame pendingPose = null;
                 for (int n = 0; n < 12 && peer.Wire.Receive(out string text); n++)
                 {
-                    Frame message = Parse(text);
-                    if (message == null)
-                    {
-                        peer.Wire.Dispose();
-                        break;
-                    }
-                    peer.LastPacket = now;
+                    // Limita custo de desserialização, não apenas a execução de comandos.
                     if (peer.Ready)
                     {
                         if (now - peer.CommandWindowStart >= CommandWindowSeconds)
@@ -1345,9 +1339,18 @@ namespace CostaLivre
                             peer.CommandWindowStart = now;
                             peer.CommandCount = 0;
                         }
-                        if (++peer.CommandCount > MaxCommandsPerWindow)
+                        if (peer.CommandCount >= MaxCommandsPerWindow)
                             continue;
+                        peer.CommandCount++;
                     }
+                    Frame message = Parse(text);
+                    if (message == null || (message.protocol != 0 && message.protocol != Protocol) ||
+                        string.IsNullOrEmpty(message.type) || message.type.Length > 48)
+                    {
+                        peer.Wire.Dispose();
+                        break;
+                    }
+                    peer.LastPacket = now;
                     if (!peer.Ready)
                     {
                         if (!VerifyIdentity(peer.Challenge, message, out string resumeKey)
@@ -3279,7 +3282,11 @@ namespace CostaLivre
             return count > start ? new string(buffer, start, count - start) : "Santa Luz";
         }
 
-        private void Send(Frame frame) => connection?.Send(JsonUtility.ToJson(frame));
+        private void Send(Frame frame)
+        {
+            frame.protocol = Protocol;
+            connection?.Send(JsonUtility.ToJson(frame));
+        }
 
         internal void Request(string type, int index = 0) => Send(new Frame { type = type, index = index });
 

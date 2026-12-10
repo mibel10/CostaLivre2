@@ -101,6 +101,9 @@ namespace CostaLivre
         private float ultimoClimaEm = float.NegativeInfinity;
         private RenderPipelineAsset originalPipeline;
         private int originalMipLimit;
+        private readonly bool streamingOriginal = QualitySettings.streamingMipmapsActive;
+        private readonly float orcamentoMipsOriginal = QualitySettings.streamingMipmapsMemoryBudget;
+        private readonly int reducaoMipsOriginal = QualitySettings.streamingMipmapsMaxLevelReduction;
         private AnisotropicFiltering originalAnisotropic;
         private float originalLodBias;
         private bool originalAtmosphereEnabled, originalAtmosphereReduced;
@@ -475,8 +478,10 @@ namespace CostaLivre
                 double busy=System.Math.Max(timing.cpuMainThreadFrameTime-timing.cpuMainThreadPresentWaitTime,timing.cpuRenderThreadFrameTime);
                 if(double.IsFinite(busy) && busy > 0){cpu+=busy;cpuSamples++;}
             }
+            bool pressaoAnterior = pressaoDeMemoria;
             pressaoDeMemoria = now < avisoDeMemoriaAte ||
                 SystemInfo.systemMemorySize > 0 && AllocatedMiB > SystemInfo.systemMemorySize * .56;
+            if (pressaoAnterior != pressaoDeMemoria) AplicarOrcamentoDeTexturas();
             CpuMs=cpu/System.Math.Max(1,cpuSamples);
             GpuMs=gpu/System.Math.Max(1,gpuSamples);
             if (AdaptiveResolution && budget.Sample(now,PracticalTarget,MeanFrame,CpuMs,GpuMs,pressaoDeMemoria)) ApplyDynamic();
@@ -502,6 +507,7 @@ namespace CostaLivre
             float lod = presetLodBias * lodScale;
             if (!Mathf.Approximately(QualitySettings.lodBias, lod))
                 QualitySettings.lodBias = lod;
+            AplicarOrcamentoDeTexturas();
             ApplyShadows();
             UpdateDaylight(worldHour);
             ApplyWeatherVolume(worldHour);
@@ -703,6 +709,9 @@ namespace CostaLivre
         {
             Application.lowMemory -= AoReceberAvisoDeMemoria;
             temperatura.Dispose();
+            QualitySettings.streamingMipmapsActive = streamingOriginal;
+            QualitySettings.streamingMipmapsMemoryBudget = orcamentoMipsOriginal;
+            QualitySettings.streamingMipmapsMaxLevelReduction = reducaoMipsOriginal;
             if (weatherVolume != null)
                 Object.Destroy(weatherVolume.gameObject);
             if (weatherProfile != null)
@@ -818,9 +827,31 @@ namespace CostaLivre
 
         private void ApplyTextures()
         {
+            AplicarOrcamentoDeTexturas();
             QualitySettings.globalTextureMipmapLimit = 3 - TextureQuality;
             QualitySettings.anisotropicFiltering = TextureQuality >= 2
                 ? AnisotropicFiltering.Enable : originalAnisotropic;
+        }
+
+        private void AplicarOrcamentoDeTexturas()
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+                return;
+            // No Ultra e em modo manual, não baixar mips adicionais por
+            // pressão do controlador. Respeita a qualidade escolhida.
+            bool adaptavel = AdaptiveResolution && !WorldLocked && Preset < MaxPreset;
+            bool habilitar = adaptavel || streamingOriginal;
+            bool leve = Application.isMobilePlatform || SystemInfo.systemMemorySize is > 0 and <= 4096;
+            float teto = adaptavel ? (leve ? 384f : 768f) : orcamentoMipsOriginal;
+            if (adaptavel && MemoriaPressionada)
+                teto *= leve ? .70f : .8f;
+            if (QualitySettings.streamingMipmapsActive != habilitar)
+                QualitySettings.streamingMipmapsActive = habilitar;
+            if (!Mathf.Approximately(QualitySettings.streamingMipmapsMemoryBudget, teto))
+                QualitySettings.streamingMipmapsMemoryBudget = teto;
+            int reducao = adaptavel ? 2 : reducaoMipsOriginal;
+            if (QualitySettings.streamingMipmapsMaxLevelReduction != reducao)
+                QualitySettings.streamingMipmapsMaxLevelReduction = reducao;
         }
 
         private void ApplyUpscaling() => ApplyUpscaling(ScaleLocked ? lockedRenderPercent :

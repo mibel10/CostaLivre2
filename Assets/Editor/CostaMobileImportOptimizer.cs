@@ -61,7 +61,8 @@ namespace CostaLivre.Editor
                 default: return false;
             }
 
-            bool changed = SetTexturePlatform(importer, "Android", format);
+            bool changed = CostaTextureStreamingImport.Aplicar(importer);
+            changed |= SetTexturePlatform(importer, "Android", format);
             changed |= SetTexturePlatform(importer, "iPhone", format);
             if (importer.isReadable && !HasLabel(AssetDatabase.LoadMainAssetAtPath(importer.assetPath), KeepReadable))
             {
@@ -120,5 +121,32 @@ namespace CostaLivre.Editor
 
         private static bool HasLabel(UnityEngine.Object asset, string label) =>
             asset != null && Array.IndexOf(AssetDatabase.GetLabels(asset), label) >= 0;
+    }
+    // Importa só superfícies urbanas revisadas. Não toca em HUD, retratos,
+    // roupa, normal maps de personagens ou na resolução máxima dos arquivos.
+    internal sealed class CostaTextureStreamingImport : AssetPostprocessor
+    {
+        private const string Pasta = "Assets/HarborPrototype/Resources/Harbor/";
+
+        public override uint GetVersion() => 1;
+
+        private void OnPreprocessTexture()
+        {
+            if (assetImporter is TextureImporter texture) Aplicar(texture);
+        }
+
+        internal static bool Aplicar(TextureImporter textura)
+        {
+            if (textura.assetPath is not (Pasta + "AsphaltColor.jpg" or Pasta + "AsphaltNormal.jpg" or
+                Pasta + "ConcreteColor.jpg" or Pasta + "ConcreteNormal.jpg") ||
+                !textura.mipmapEnabled || textura.textureShape != TextureImporterShape.Texture2D)
+                return false;
+            int prioridade = textura.textureType == TextureImporterType.NormalMap ? -1 : 0;
+            if (textura.streamingMipmaps && textura.streamingMipmapsPriority == prioridade)
+                return false;
+            textura.streamingMipmaps = true;
+            textura.streamingMipmapsPriority = prioridade;
+            return true;
+        }
     }
 }

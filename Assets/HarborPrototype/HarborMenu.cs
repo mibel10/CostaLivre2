@@ -115,7 +115,12 @@ namespace CostaLivre
         internal int PressaoGrafica => graphics.PressaoGrafica;
         internal bool AdiarPreviaDoSave => graphics.AdiarPreviaDoSave;
         internal int MobileParticleTier => graphics.MobileParticleTier;
-        internal void UpdateAdaptiveResolution(bool inGameplay) => graphics.UpdateAdaptiveResolution(inGameplay);
+        private readonly CostaBenchmark benchmark = new();
+        internal void UpdateAdaptiveResolution(bool inGameplay, bool online)
+        {
+            graphics.UpdateAdaptiveResolution(inGameplay);
+            benchmark.Passo(inGameplay, online, Time.unscaledDeltaTime * 1000f, graphics);
+        }
         internal void FlushGraphics() => graphics.Flush();
         internal void AdaptarExposicao(float exposure) => graphics.AdaptarExposicao(exposure);
         internal void SetWorldHour(float? hour, HarborWeather.Conditions weather) => graphics.SetWorldHour(hour, weather);
@@ -1104,6 +1109,8 @@ namespace CostaLivre
                 Text(new Rect(x, y, 588, 23), detalhes, label, Grey);
             }
 
+            DesenharBenchmark(x, y + (MenuXbox ? 208 : 348));
+
             if (!graficosAvancados)
             {
                 Text(new Rect(x, y + (MenuXbox ? 181 : 86), 588, 28),
@@ -1207,6 +1214,28 @@ namespace CostaLivre
             string cpu = graphics.CpuMs > 0 ? $"{graphics.CpuMs:0.0} ms" : "—";
             string gpu = graphics.GpuMs > 0 ? $"{graphics.GpuMs:0.0} ms" : "—";
             Text(new Rect(inset,y+319,260,22),$"CPU {cpu}  ·  GPU {gpu}",label,Grey);
+        }
+
+        private void DesenharBenchmark(float x, float y)
+        {
+            string arquivo = benchmark.UltimoArquivo;
+            bool ativo = benchmark.Estado is CostaBenchmark.Etapa.NaFila or CostaBenchmark.Etapa.Aquecendo or CostaBenchmark.Etapa.Gravando;
+            if (MenuButton(new Rect(x, y, 181, 28), ativo ? L("Cancel benchmark", "Cancelar medição") :
+                L("Benchmark · 30s", "Medição · 30 s"), ativo, true))
+            {
+                if (ativo) benchmark.Cancelar(); else benchmark.Armar();
+            }
+            if (benchmark.PodeExportar && MenuButton(new Rect(x + 186, y, 133, 28), L("Export JSON", "Exportar JSON"), false, true))
+                benchmark.Exportar();
+            string texto = arquivo != null ? (arquivo.Length == 0 ? L("Export failed", "Falha ao exportar") :
+                L("Saved in Benchmarks", "Salvo em Benchmarks")) : benchmark.Estado switch
+            {
+                CostaBenchmark.Etapa.NaFila => L("Resume gameplay to measure", "Volte ao jogo para medir"),
+                CostaBenchmark.Etapa.Interrompido => L("Benchmark interrupted", "Medição interrompida"),
+                CostaBenchmark.Etapa.Resultado => benchmark.ResultadoCurto,
+                _ => ""
+            };
+            Text(new Rect(x + 325, y, 267, 28), texto, label, Grey);
         }
 
         private void SetGraphicsPreset(int preset)

@@ -28,6 +28,8 @@ namespace CostaLivre
         internal CostaInvestigacao.Noticia[] NoticiasRecebidas { get; private set; }
         internal long InicioDaAusencia { get; private set; }
         private readonly List<CostaInvestigacao.Noticia> noticiasDaSala = new(5);
+        private bool noticiasMudaram;
+        private byte[] bufferDoMundo = Array.Empty<byte>();
 
         private void RegistrarNoticia(int tipo, string nome)
         {
@@ -35,6 +37,7 @@ namespace CostaLivre
                 noticiasDaSala.RemoveAt(4);
             noticiasDaSala.Insert(0, new CostaInvestigacao.Noticia { tipo = tipo, nome = nome,
                 momento = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+            noticiasMudaram = true;
         }
         private const float Interval = 0.083f;
         private readonly CostaQuadrosDaSessao quadrosRecebidos = new();
@@ -1711,7 +1714,11 @@ namespace CostaLivre
             world.quadroDaSessao++;
             world.worldHour = WorldHour;
             world.temporalDaOrla = Mathf.RoundToInt(32f * temporalDaOrlaHost);
-            world.noticias = noticiasDaSala.ToArray();
+            if (noticiasMudaram)
+            {
+                Copy(noticiasDaSala, ref world.noticias);
+                noticiasMudaram = false;
+            }
             world.banda = bandaHost.Para(now);
             world.barco = barcoHost;
             world.clube = clubeHost;
@@ -1738,7 +1745,11 @@ namespace CostaLivre
             UpdateRoster();
             world.humans = CountPlayers();
             world.policeCount = CountPolice();
-            byte[] shared = Encoding.UTF8.GetBytes(JsonUtility.ToJson(world));
+            string estadoComum = JsonUtility.ToJson(world);
+            int limiteUtf8 = Encoding.UTF8.GetMaxByteCount(estadoComum.Length);
+            if (limiteUtf8 > bufferDoMundo.Length)
+                Array.Resize(ref bufferDoMundo, Math.Max(limiteUtf8, Math.Min(CostaWire.Limit * 3, bufferDoMundo.Length * 2)));
+            int tamanhoComum = Encoding.UTF8.GetBytes(estadoComum, 0, estadoComum.Length, bufferDoMundo, 0);
             foreach (Peer peer in peers)
             {
                 if (!peer.Ready)
@@ -1791,7 +1802,7 @@ namespace CostaLivre
                     snapshot.reloading[i] = peer.ReloadEnds[i] > 0;
                 }
                 FilterSnapshot(peer);
-                peer.Wire.SendState(shared, JsonUtility.ToJson(snapshot));
+                peer.Wire.SendState(bufferDoMundo, tamanhoComum, JsonUtility.ToJson(snapshot));
             }
         }
 
@@ -3469,6 +3480,9 @@ namespace CostaLivre
             NoticiasRecebidas = null;
             InicioDaAusencia = 0;
             noticiasDaSala.Clear();
+            world.noticias = null;
+            noticiasMudaram = false;
+            bufferDoMundo = Array.Empty<byte>();
             criadorHost = new CostaProvas.Criador();
             ProvaRecebida = null;
             temporadaHost = new CostaTemporada();

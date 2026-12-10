@@ -107,11 +107,14 @@ namespace CostaLivre
                 pending.Release();
         }
 
-        internal void SendState(byte[] shared, string personal, bool critical = true)
+        internal void SendState(byte[] shared, string personal, bool critical = true) =>
+            SendState(shared, shared.Length, personal, critical);
+
+        internal void SendState(byte[] shared, int sharedLength, string personal, bool critical = true)
         {
-            int length = shared.Length - 1 + Encoding.UTF8.GetByteCount(personal);
-            if (Closed)
+            if (Closed || sharedLength < 2 || sharedLength > shared.Length)
                 return;
+            int length = sharedLength - 1 + Encoding.UTF8.GetByteCount(personal);
             if (length > Limit)
             {
                 if (critical) Dispose();
@@ -120,9 +123,9 @@ namespace CostaLivre
             }
 
             byte[] frame = AllocateFrame(length);
-            Buffer.BlockCopy(shared, 0, frame, 4, shared.Length - 1);
-            frame[shared.Length + 3] = (byte)',';
-            Encoding.UTF8.GetBytes(personal, 1, personal.Length - 1, frame, shared.Length + 4);
+            Buffer.BlockCopy(shared, 0, frame, 4, sharedLength - 1);
+            frame[sharedLength + 3] = (byte)',';
+            Encoding.UTF8.GetBytes(personal, 1, personal.Length - 1, frame, sharedLength + 4);
             // One queue marker represents the newest state waiting to be sent.
             if (Interlocked.Exchange(ref latestState, frame) == null)
             {

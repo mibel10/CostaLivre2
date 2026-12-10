@@ -1664,6 +1664,11 @@ namespace CostaLivre
                 return;
             }
 
+            if (session.ConfirmouRetomada)
+            {
+                netRevision = -1;
+                remotes.Clear();
+            }
             bool joined = !wasOnline;
             if (joined)
             {

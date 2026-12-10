@@ -509,6 +509,7 @@ namespace CostaLivre
         private float janelaRetomada, proximaRetomada;
         private int tentativasRetomada;
         internal bool ReconectandoPorSuspensao => retomandoConexao;
+        internal bool ConfirmouRetomada { get; private set; }
 
         internal void SuspenderConexao(bool suspenso)
         {
@@ -552,7 +553,7 @@ namespace CostaLivre
                 janelaRetomada = limite;
                 tentativasRetomada = tentativa - 1;
                 InicioDaAusencia = ausencia;
-                proximaRetomada = now + (tentativa == 2 ? 1f : 2f);
+                proximaRetomada = now + (tentativa == 2 ? 3f : 8f);
                 retomandoConexao = true;
                 status = L("Waiting to retry…", "Aguardando nova tentativa…");
                 return true;
@@ -820,6 +821,7 @@ namespace CostaLivre
 
         internal void Tick(Avatar localPose)
         {
+            ConfirmouRetomada = false;
             Harm = default;
             Pressure = null;
             float now = Time.realtimeSinceStartup;
@@ -1127,6 +1129,7 @@ namespace CostaLivre
                         Local = avatar;
                 if (Local == null)
                     continue;
+                ConfirmouRetomada |= retomandoConexao;
                 retomandoConexao = false;
                 janelaRetomada = proximaRetomada = 0f;
                 tentativasRetomada = 0;
@@ -1432,6 +1435,7 @@ namespace CostaLivre
                             peer.Pose.name = SafeName(message.name);
                             peer.Pose.fashion = peer.Account.fashionEquipped;
                             peer.Pose.playing = false;
+                            peer.Pose.revision++;
                             peer.Pose.doorCar = -1;
                             peer.Pose.doorTime = 0;
                             peer.DoorUntil = 0;

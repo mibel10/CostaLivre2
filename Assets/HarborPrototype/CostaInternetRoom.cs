@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.WebSockets;
@@ -37,6 +38,8 @@ namespace CostaLivre
         }
 
         internal string Code { get; private set; } = "";
+        // Token de migração emitido pelo relay no Join (jogo de sessão única); consumido uma vez no Claim.
+        internal static string MigrationToken { get; private set; }
         internal bool Ended => Volatile.Read(ref ended) != 0;
         internal const string LockedListingPrefix = "\u2063🔒 ";
 
@@ -94,8 +97,17 @@ namespace CostaLivre
             OpenHost(new Uri(relay, "host"), port, Listing(name, host, listed, 1, CostaSession.MaxPlayers, locked),
                 true, token);
 
-        internal Task<CostaWire> Claim(int port, string code, CancellationToken token) =>
-            OpenHost(new Uri(relay, "claim/" + code), port, null, false, token);
+        internal async Task<CostaWire> Claim(int port, string code, CancellationToken token)
+        {
+            string migrationToken = MigrationToken;
+            var target = new Uri(relay, !string.IsNullOrEmpty(migrationToken)
+                ? "claim/" + code + "/" + migrationToken
+                : "claim/" + code);
+            // Só consome o token após o relay aceitar: falha de rede/429 permite nova tentativa na janela de migração.
+            CostaWire wire = await OpenHost(target, port, null, false, token).ConfigureAwait(false);
+            MigrationToken = null;
+            return wire;
+        }
 
         private async Task WaitForRelay(CancellationToken token)
         {
@@ -106,7 +118,7 @@ namespace CostaLivre
                 {
                     using var response = await Health.GetAsync(health, token).ConfigureAwait(false);
                     if (response.IsSuccessStatusCode &&
-                        (await response.Content.ReadAsStringAsync().ConfigureAwait(false)).Trim() == "Costa Livre 2 relay")
+                        await IsRelayHealth(response.Content, token).ConfigureAwait(false))
                         return;
                 }
                 catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
@@ -115,6 +127,24 @@ namespace CostaLivre
                 }
                 await Task.Delay(1500, token).ConfigureAwait(false);
             }
+        }
+
+        private static async Task<bool> IsRelayHealth(HttpContent content, CancellationToken token)
+        {
+            // Lê no máximo 65 bytes: corpo maior que o cap de 64 é rejeitado sem alocar o corpo inteiro.
+            byte[] buffer = new byte[65];
+            int offset = 0;
+            using Stream stream = await content.ReadAsStreamAsync().ConfigureAwait(false);
+            while (offset < buffer.Length)
+            {
+                int read = await stream.ReadAsync(buffer, offset, buffer.Length - offset, token).ConfigureAwait(false);
+                if (read == 0)
+                    break;
+                offset += read;
+            }
+            if (offset > 64)
+                return false;
+            return Encoding.ASCII.GetString(buffer, 0, offset).Trim() == "Costa Livre 2 relay";
         }
 
         private async Task<CostaWire> OpenHost(Uri target, int port, byte[] metadata, bool waitForRelay, CancellationToken token)
@@ -135,8 +165,52 @@ namespace CostaLivre
             return await CostaWire.ConnectTcp(IPAddress.Loopback, port, token).ConfigureAwait(false);
         }
 
-        internal static async Task<CostaWire> Join(Uri relay, string code, CancellationToken token) =>
-            new CostaWire(await Connect(new Uri(relay, "join/" + code), token).ConfigureAwait(false));
+        internal static async Task<CostaWire> Join(Uri relay, string code, CancellationToken token)
+        {
+            ClientWebSocket socket = await Connect(new Uri(relay, "join/" + code), token).ConfigureAwait(false);
+            try
+            {
+                // Relay novo envia primeiro "mig <token>"; relay antigo envia direto o binário do anfitrião.
+                // O buffer cobre um frame de wire (replay binário); texto acima de 64 bytes é rejeitado.
+                byte[] buffer = new byte[CostaWire.Limit + 4];
+                int offset = 0;
+                WebSocketMessageType messageType = WebSocketMessageType.Binary;
+                while (true)
+                {
+                    var result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer, offset, buffer.Length - offset), token).ConfigureAwait(false);
+                    messageType = result.MessageType;
+                    if (messageType == WebSocketMessageType.Close)
+                        throw new WebSocketException("Invalid relay join response.");
+                    offset += result.Count;
+                    if (messageType == WebSocketMessageType.Text && offset > 64)
+                        throw new WebSocketException("Invalid relay join response.");
+                    if (result.EndOfMessage)
+                        break;
+                    if (offset >= buffer.Length)
+                        throw new WebSocketException("Invalid relay join response.");
+                }
+
+                if (messageType == WebSocketMessageType.Binary)
+                {
+                    MigrationToken = null;
+                    byte[] initialFrame = new byte[offset];
+                    Buffer.BlockCopy(buffer, 0, initialFrame, 0, offset);
+                    return new CostaWire(socket, initialFrame);
+                }
+
+                string message = Encoding.ASCII.GetString(buffer, 0, offset);
+                if (!message.StartsWith("mig ", StringComparison.Ordinal) ||
+                    !ValidCode(message.Substring(4), 32, LowerHex))
+                    throw new WebSocketException("Invalid relay join response.");
+                MigrationToken = message.Substring(4);
+                return new CostaWire(socket);
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        }
 
         private static async Task<ClientWebSocket> Connect(Uri uri, CancellationToken token)
         {

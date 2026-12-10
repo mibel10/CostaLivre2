@@ -11,6 +11,8 @@ const maxGuests = 15;
 const maxPayload = 32772;
 const maxTotalConnections = Math.max(32, Number(process.env.MAX_TOTAL_CONNECTIONS) || 512);
 const maxConnectionsPerIp = Math.max(4, Number(process.env.MAX_CONNECTIONS_PER_IP) || 32);
+const maxHostedRoomsPerIp = 4;
+const maxRoomsRequestsPerIpPerMinute = 30;
 const maxUpgradesPerIpPerMinute = Math.max(10, Number(process.env.MAX_UPGRADES_PER_IP_PER_MINUTE) || 120);
 const metaWindowMs = 10000;
 const metaMaxPerWindow = 10;
@@ -47,19 +49,53 @@ function clientIp(request) {
     return request.socket.remoteAddress || 'unknown';
 }
 
-function pruneRateWindow(map, ip, windowMs, now) {
-    let entry = map.get(ip);
-    if (!entry || now - entry.start >= windowMs) {
-        entry = { start: now, count: 0 };
-        map.set(ip, entry);
+function hitRateLimit(map, key, windowMs, limit, now = Date.now()) {
+    // Token bucket (burst = limit, refill = limit/windowMs): sem burst 2x na virada da janela fixa.
+    let entry = map.get(key);
+    if (!entry) {
+        entry = { tokens: limit, updated: now, windowMs };
+        map.set(key, entry);
     }
-    return entry;
+    const elapsed = Math.max(0, now - entry.updated);
+    entry.tokens = Math.min(limit, entry.tokens + elapsed * (limit / windowMs));
+    entry.updated = now;
+    entry.windowMs = windowMs;
+    if (entry.tokens >= 1) {
+        entry.tokens -= 1;
+        return false;
+    }
+    return true;
 }
 
-function hitRateLimit(map, ip, windowMs, limit, now = Date.now()) {
-    const entry = pruneRateWindow(map, ip, windowMs, now);
-    entry.count += 1;
-    return entry.count > limit;
+function hostedRoomsForIp(ip) {
+    // O mapa rooms só guarda salas vivas ou em migração; fechadas já são removidas.
+    let count = 0;
+    for (const room of rooms.values())
+        if (room.hostIp === ip) count += 1;
+    return count;
+}
+
+function consumeDataPlaneRate(source, bytes, now = Date.now()) {
+    // Folgado vs. tráfego legítimo: frames de até 32768B, <=40 comandos/s guest->host
+    // e estado do anfitrião na cadência do TickHost (~32KB máx.). Burst alto absorve rajadas;
+    // excesso sustentado esgota o bucket e o chamador fecha o par.
+    if (source._dpMsgTokens === undefined) {
+        source._dpMsgTokens = 600;
+        source._dpMsgAt = now;
+        source._dpByteTokens = 8 * 1024 * 1024;
+        source._dpByteAt = now;
+    }
+    const msgElapsed = Math.max(0, now - source._dpMsgAt) / 1000;
+    source._dpMsgTokens = Math.min(600, source._dpMsgTokens + msgElapsed * 300);
+    source._dpMsgAt = now;
+    const byteElapsed = Math.max(0, now - source._dpByteAt) / 1000;
+    source._dpByteTokens = Math.min(8 * 1024 * 1024, source._dpByteTokens + byteElapsed * 4 * 1024 * 1024);
+    source._dpByteAt = now;
+    if (source._dpMsgTokens < 1 || source._dpByteTokens < bytes)
+        return false;
+    source._dpMsgTokens -= 1;
+    source._dpByteTokens -= bytes;
+    return true;
 }
 
 function trackIpConnection(ip) {
@@ -99,10 +135,14 @@ const server = createServer((request, response) => {
             return;
         }
         if (request.method === 'GET' && request.url === '/rooms') {
+            if (hitRateLimit(ipUpgrades, 'rooms:' + clientIp(request), 60000, maxRoomsRequestsPerIpPerMinute)) {
+                response.writeHead(429, { 'content-type': 'text/plain' });
+                response.end('Too Many Requests\n');
+                return;
+            }
             response.writeHead(200, {
                 'content-type': 'application/json; charset=utf-8',
-                'cache-control': 'no-store',
-                'access-control-allow-origin': '*'
+                'cache-control': 'no-store'
             });
             response.end(publicRoomsPayload());
             return;
@@ -119,6 +159,7 @@ server.requestTimeout = 10000;
 server.headersTimeout = 10000;
 server.keepAliveTimeout = 5000;
 server.maxHeadersCount = 40;
+server.maxConnections = maxTotalConnections + 128;
 
 server.on('clientError', (err, socket) => {
     log('warn', 'http_client_error', { message: err?.message });
@@ -127,7 +168,9 @@ server.on('clientError', (err, socket) => {
 
 function reject(socket, status) {
     try {
-        socket.end('HTTP/1.1 ' + status + '\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+        socket.end('HTTP/1.1 ' + status + '\r\nConnection: close\r\nContent-Length: 0\r\n\r\n', () => {
+            try { socket.destroy(); } catch { /* ignore */ }
+        });
     } catch {
         try { socket.destroy(); } catch { /* ignore */ }
     }
@@ -143,6 +186,7 @@ function safeClose(ws, code, reason) {
 
 function attachHostHandlers(code, room, host, ip) {
     room.host = host;
+    room.hostIp = ip;
     room.migrating = false;
     if (room.migrateTimer) {
         clearTimeout(room.migrateTimer);
@@ -161,8 +205,11 @@ function attachHostHandlers(code, room, host, ip) {
         }
         const text = data.toString('utf8');
         if (!text.startsWith('meta ')) {
-            log('warn', 'host_invalid_control', { code, ip });
-            safeTerminate(host);
+            const loggedAt = Date.now();
+            if (!host._invalidControlLoggedAt || loggedAt - host._invalidControlLoggedAt >= 10000) {
+                host._invalidControlLoggedAt = loggedAt;
+                log('warn', 'host_invalid_control', { code, ip });
+            }
             return;
         }
         const now = Date.now();
@@ -172,8 +219,9 @@ function attachHostHandlers(code, room, host, ip) {
         }
         host._metaCount = (host._metaCount || 0) + 1;
         if (host._metaCount > metaMaxPerWindow) {
-            log('warn', 'host_meta_rate_limited', { code, ip, count: host._metaCount });
-            safeTerminate(host);
+            // Dropa só a atualização (log apenas no primeiro excesso da janela); nunca derruba a sala.
+            if (host._metaCount === metaMaxPerWindow + 1)
+                log('warn', 'host_meta_rate_limited', { code, ip, count: host._metaCount });
             return;
         }
         try {
@@ -190,19 +238,22 @@ function attachHostHandlers(code, room, host, ip) {
                 room.maxPlayers = cap;
         } catch {
             log('warn', 'host_meta_invalid_json', { code, ip });
-            safeTerminate(host);
         }
     });
 
     host.on('close', () => {
         if (room.host !== host) return;
         const hadGuests = room.guests.size > 0;
+        // Retém os tokens de migração: os closes dos guests abaixo não podem apagá-los.
+        const retainedMigTokens = room.migTokens;
         for (const guest of room.guests) safeTerminate(guest);
         room.guests.clear();
         if (hadGuests) {
+            room.migTokens = retainedMigTokens || new Set();
             room.migrating = true;
             room.migrateTimer = setTimeout(() => {
                 if (room.migrating) {
+                    if (room.migTokens) room.migTokens.clear();
                     rooms.delete(code);
                     log('info', 'room_migration_expired', { code });
                 }
@@ -222,7 +273,9 @@ function createRoom(host, ip) {
     } while (rooms.has(code));
     const room = {
         host,
+        hostIp: ip,
         guests: new Set(),
+        migTokens: new Set(),
         name: 'Santa Luz',
         hostName: 'Jogador',
         isPublic: false,
@@ -237,19 +290,25 @@ function createRoom(host, ip) {
     attachHostHandlers(code, room, host, ip);
 }
 
-function claimRoom(code, newHost, ip) {
+function claimRoom(code, newHost, ip, token) {
     const room = rooms.get(code);
-    if (!room || !room.migrating) {
-        log('warn', 'claim_rejected', { code, ip, exists: !!room, migrating: !!room?.migrating });
+    if (!room || !room.migrating || !token || !room.migTokens || !room.migTokens.has(token)) {
+        log('warn', 'claim_rejected', { code, ip, exists: !!room, migrating: !!room?.migrating, hasToken: !!token });
         safeTerminate(newHost);
         return;
     }
+    room.migTokens.delete(token);
+    room.migTokens.clear();
     log('info', 'room_claimed', { code, ip });
     attachHostHandlers(code, room, newHost, ip);
 }
 
 function addGuest(room, guest, ip) {
     const ticket = randomBytes(16).toString('hex');
+    const token = randomBytes(16).toString('hex');
+    if (!room.migTokens) room.migTokens = new Set();
+    room.migTokens.add(token);
+    guest._migToken = token;
     room.guests.add(guest);
     const waiting = setTimeout(() => {
         tickets.delete(ticket);
@@ -263,8 +322,18 @@ function addGuest(room, guest, ip) {
         tickets.delete(ticket);
         room.guests.delete(guest);
         clearTimeout(waiting);
+        // Só apaga o token em saída voluntária com anfitrião vivo; em migração ele é retido para o Claim.
+        if (!room.migrating && room.host && guest._migToken && room.migTokens)
+            room.migTokens.delete(guest._migToken);
     });
     log('info', 'guest_waiting', { ip, guests: room.guests.size });
+    try {
+        guest.send('mig ' + token);
+    } catch (err) {
+        log('warn', 'mig_notify_failed', { ip, message: err?.message });
+        safeTerminate(guest);
+        return;
+    }
     try {
         room.host.send('peer ' + ticket);
     } catch (err) {
@@ -304,6 +373,11 @@ function pair(ticket, hostPeer, ip) {
                 closeBoth();
                 return;
             }
+            if (!consumeDataPlaneRate(source, data.length || 0)) {
+                log('warn', 'forward_rate_limited', { direction });
+                closeBoth();
+                return;
+            }
             try {
                 destination.send(data, { binary: true });
             } catch {
@@ -322,6 +396,11 @@ server.on('upgrade', (request, socket, head) => {
     socket.on('error', () => {
         try { socket.destroy(); } catch { /* ignore */ }
     });
+    try {
+        socket.setTimeout(5000, () => {
+            try { socket.destroy(); } catch { /* ignore */ }
+        });
+    } catch { /* ignore */ }
     const ip = clientIp(request);
     const now = Date.now();
     if (websocket.clients.size >= maxTotalConnections) {
@@ -344,15 +423,22 @@ server.on('upgrade', (request, socket, head) => {
     const path = request.url || '';
     let handle;
     let kind = 'unknown';
-    if (path === '/host' && rooms.size < maxRooms) {
+    if (path === '/host') {
+        if (rooms.size >= maxRooms) {
+            log('warn', 'host_rejected_rooms_full', { ip, rooms: rooms.size });
+            reject(socket, '503 Service Unavailable');
+            return;
+        }
+        const hosted = hostedRoomsForIp(ip);
+        if (hosted >= maxHostedRoomsPerIp) {
+            log('warn', 'host_rejected_ip_room_quota', { ip, rooms: rooms.size, hosted });
+            reject(socket, '503 Service Unavailable');
+            return;
+        }
         kind = 'host';
         handle = (connection) => createRoom(connection, ip);
-    } else if (path === '/host') {
-        log('warn', 'host_rejected_rooms_full', { ip, rooms: rooms.size });
-        reject(socket, '503 Service Unavailable');
-        return;
     } else {
-        const claim = /^\/claim\/([A-F0-9]{10})$/.exec(path);
+        const claim = /^\/claim\/([A-F0-9]{10})\/([a-f0-9]{32})$/.exec(path);
         const join = /^\/join\/([A-F0-9]{10})$/.exec(path);
         const peer = /^\/peer\/([a-f0-9]{32})$/.exec(path);
         const claimTarget = claim && rooms.get(claim[1]);
@@ -364,8 +450,14 @@ server.on('upgrade', (request, socket, head) => {
                 reject(socket, '429 Too Many Requests');
                 return;
             }
-            if (claimTarget && claimTarget.migrating)
-                handle = (newHost) => claimRoom(claim[1], newHost, ip);
+            if (claimTarget && claimTarget.migrating) {
+                if (claimTarget.hostIp !== ip && hostedRoomsForIp(ip) >= maxHostedRoomsPerIp) {
+                    log('warn', 'claim_rejected_ip_room_quota', { ip, code: claim[1] });
+                    reject(socket, '503 Service Unavailable');
+                    return;
+                }
+                handle = (newHost) => claimRoom(claim[1], newHost, ip, claim[2]);
+            }
         } else if (join) {
             kind = 'join';
             if (room && !room.migrating && room.host.readyState === WebSocket.OPEN && room.guests.size < maxGuests)
@@ -383,6 +475,7 @@ server.on('upgrade', (request, socket, head) => {
     }
 
     websocket.handleUpgrade(request, socket, head, (connection) => {
+        try { socket.setTimeout(0); } catch { /* ignore */ }
         connection._ip = ip;
         connection.alive = true;
         trackIpConnection(ip);
@@ -398,7 +491,7 @@ server.on('upgrade', (request, socket, head) => {
         });
         connection.on('pong', () => { connection.alive = true; });
         connection.on('close', cleanup);
-        log('info', 'ws_upgrade', { ip, kind, path });
+        log('info', 'ws_upgrade', { ip, kind });
         try {
             handle(connection);
         } catch (err) {
@@ -423,12 +516,13 @@ const heartbeat = setInterval(() => {
     // prune stale per-IP rate windows to avoid unbounded growth
     const now = Date.now();
     for (const [ip, entry] of ipUpgrades) {
-        if (now - entry.start > 60000) ipUpgrades.delete(ip);
+        if (now - entry.updated >= (entry.windowMs || 60000)) ipUpgrades.delete(ip);
     }
 }, heartbeatMs);
 heartbeat.unref();
 
 let shuttingDown = false;
+let listening = false;
 function shutdown(signal) {
     if (shuttingDown) return;
     shuttingDown = true;
@@ -468,13 +562,23 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('uncaughtException', (err) => {
     log('error', 'uncaught_exception', { message: err?.message, stack: err?.stack });
+    if (!listening) process.exit(1);
 });
 process.on('unhandledRejection', (reason) => {
     log('error', 'unhandled_rejection', { message: reason?.message || String(reason) });
 });
 
 const port = Number(process.env.PORT || 8080);
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    log('error', 'invalid_port', { port: process.env.PORT || 8080 });
+    process.exit(1);
+}
 const bind = process.env.BIND || '0.0.0.0';
+server.on('error', (err) => {
+    log('error', 'server_error', { message: err?.message, code: err?.code, listening });
+    process.exit(1);
+});
 server.listen(port, bind, () => {
+    listening = true;
     log('info', 'relay_listening', { bind, port, maxRooms, maxGuests, maxTotalConnections, maxConnectionsPerIp });
 });

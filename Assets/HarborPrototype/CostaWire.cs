@@ -25,6 +25,7 @@ namespace CostaLivre
         private int inCount;
         private int outCount;
         private byte[] latestState;
+        private readonly byte[] initialFrame;
         private int closed;
         private int dropWarnTick;
 
@@ -41,9 +42,10 @@ namespace CostaLivre
             _ = WriteLoop();
         }
 
-        internal CostaWire(ClientWebSocket websocket)
+        internal CostaWire(ClientWebSocket websocket, byte[] initialFrame = null)
         {
             this.websocket = websocket;
+            this.initialFrame = initialFrame;
             _ = ReadLoop();
             _ = WriteLoop();
         }
@@ -203,7 +205,8 @@ namespace CostaLivre
         }
 
         internal static bool NetworkException(Exception error) => error is IOException || error is SocketException
-            || error is WebSocketException || error is OperationCanceledException || error is ObjectDisposedException;
+            || error is WebSocketException || error is OperationCanceledException || error is ObjectDisposedException
+            || error is InvalidDataException;
 
         private static byte[] Encode(string text, int length)
         {
@@ -229,10 +232,18 @@ namespace CostaLivre
                 byte[] websocketFrame = websocket == null ? null : new byte[Limit + 4];
                 byte[] header = websocket == null ? new byte[4] : null;
                 byte[] payload = Array.Empty<byte>();
+                byte[] replayFrame = initialFrame;
                 while (!Closed)
                 {
                     if (websocket != null)
                     {
+                        if (replayFrame != null)
+                        {
+                            byte[] frame = replayFrame;
+                            replayFrame = null;
+                            if (!EnqueueWebSocketFrame(frame, frame.Length))
+                                break;
+                        }
                         if (!await ReadWebSocketFrame(websocketFrame).ConfigureAwait(false))
                             break;
                         continue;
@@ -276,6 +287,11 @@ namespace CostaLivre
                     throw new InvalidDataException("WebSocket message exceeds the wire limit.");
             }
 
+            return EnqueueWebSocketFrame(frame, total);
+        }
+
+        private bool EnqueueWebSocketFrame(byte[] frame, int total)
+        {
             if (total < 5)
                 throw new InvalidDataException("Incomplete WebSocket wire frame.");
             int length = (frame[0] << 24) | (frame[1] << 16) | (frame[2] << 8) | frame[3];

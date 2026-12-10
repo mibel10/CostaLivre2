@@ -15,7 +15,10 @@ namespace CostaLivre
         private string mensagemBanco;
         private CostaCinematic cenaDoBanco;
         private int ocorrenciaBanco = -1;
+        private CostaLedger.Account contaDaOcorrenciaBanco;
         private float tentarSalvarAlertaBanco;
+        private bool falhaBancoPendente;
+        private float proximaTentativaFalhaBanco;
 
         private EstadoDoBanco EstadoBanco => jobs?.Account.bancoDasMares ?? default;
         private bool PodeUsarBanco => IsSinglePlayer && secondPlayer == null && !harborJob &&
@@ -331,15 +334,25 @@ namespace CostaLivre
         {
             StartPursuit(1.2f, nivelDaMissao: 1 + estado.dificuldade);
             ocorrenciaBanco = estado.revisao;
-            tentarSalvarAlertaBanco = 0;
+            contaDaOcorrenciaBanco = jobs?.Account;
+            tentarSalvarAlertaBanco = 0f;
         }
 
         private void AtualizarAlertaBanco()
         {
+            if (falhaBancoPendente)
+                TentarRegistrarFalhaBanco();
             var estado = EstadoBanco;
-            if (!PodeUsarBanco || estado.fase != FaseBanco.Entrega || estado.alertaEncerrado)
+            if (!PodeUsarBanco)
                 return;
-            if (ocorrenciaBanco != estado.revisao)
+            if (estado.fase != FaseBanco.Entrega || estado.alertaEncerrado)
+            {
+                ocorrenciaBanco = -1;
+                contaDaOcorrenciaBanco = null;
+                tentarSalvarAlertaBanco = 0f;
+                return;
+            }
+            if (contaDaOcorrenciaBanco != jobs.Account || ocorrenciaBanco != estado.revisao)
             {
                 AcionarAlertaBanco(estado);
                 return;
@@ -353,12 +366,36 @@ namespace CostaLivre
 
         private void RegistrarFalhaBanco()
         {
+            if (!IsSinglePlayer || !EstadoBanco.Ativo)
+                return;
+            falhaBancoPendente = true;
+            proximaTentativaFalhaBanco = 0f;
+            TentarRegistrarFalhaBanco();
+        }
+
+        private void TentarRegistrarFalhaBanco()
+        {
+            if (!IsSinglePlayer || Time.unscaledTime < proximaTentativaFalhaBanco)
+                return;
+            proximaTentativaFalhaBanco = Time.unscaledTime + 2f;
             var estado = EstadoBanco;
-            if (IsSinglePlayer && estado.Ativo)
+            if (!estado.Ativo)
             {
-                jobs.Ledger.FinishBank(wait: true);
-                jobs.Ledger.AgirNoBanco(jobs.Account, estado.revisao, AcaoBanco.Perder, 0, out _);
+                falhaBancoPendente = false;
+                return;
             }
+            jobs.Ledger.FinishBank(wait: true);
+            // FinishBank pode publicar uma gravação anterior e mudar a revisão; reler antes do CAS.
+            estado = EstadoBanco;
+            if (!estado.Ativo)
+            {
+                falhaBancoPendente = false;
+                return;
+            }
+            if (jobs.Ledger.AgirNoBanco(jobs.Account, estado.revisao, AcaoBanco.Perder, 0, out _))
+                falhaBancoPendente = false;
+            else
+                Debug.LogWarning("Não foi possível salvar a falha do Banco das Marés; tentando novamente.");
         }
 
         private void FecharComCenaDoBanco(int capitulo, bool introducao, string resultado = null)

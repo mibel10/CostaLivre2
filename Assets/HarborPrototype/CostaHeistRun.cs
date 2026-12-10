@@ -50,7 +50,7 @@ namespace CostaLivre
         internal bool Valido()
         {
             if (versao != 1 || string.IsNullOrEmpty(id) || id.Length > 80 || string.IsNullOrEmpty(autoridade) || autoridade.Length > 80 ||
-                revisao < 0 || !AlvoValido(alvo) || rota is < 0 or > 1 || transporte is < 0 or > 1 || veiculo is < -1 or >= 16 ||
+                revisao < 0 || !AlvoValido(alvo) || rota is < 0 or > 1 || transporte is < 0 or > 1 || veiculo is < -1 or >= CostaVehicle.GarageSize ||
                 abordagem is < Abordagem.Furtiva or > Abordagem.Forcada || fase is < Fase.Planejamento or > Fase.Interrompido ||
                 prazo < 0 || pausaAte < 0 || pausadoEm < 0 || coordenacaoAte < 0 || objetivos is < 0 or > 7 ||
                 membros == null || membros.Length < (solo ? 1 : 2) || membros.Length > (solo ? 1 : 4) || atores?.Length != 3) return false;

@@ -50,6 +50,7 @@ namespace CostaLivre
             internal float NextBonusAttemptAt;
             internal bool LootedSafe;
             internal float ResetAt;
+            internal long RestauraEmUtc;
             internal readonly List<LootItem> Loot = new();
             internal readonly List<Resident> Residents = new();
         }
@@ -68,6 +69,7 @@ namespace CostaLivre
         private readonly List<House> houses = new();
         private readonly HarborBlockout art;
         private int activeHouse = -1;
+        private bool saqueAplicado;
 
         // Acoustic state
         private Floor currentFloor = Floor.Stone;
@@ -274,6 +276,55 @@ namespace CostaLivre
             });
         }
 
+        private static int MascaraDe(House house)
+        {
+            int mascara = 0;
+            int total = Math.Min(house.Loot.Count, 31);
+            for (int i = 0; i < total; i++)
+                if (house.Loot[i].Collected)
+                    mascara |= 1 << i;
+            return mascara;
+        }
+
+        // Saque/restauração gravados (UTC) aplicados na primeira atualização solo, quando há conta.
+        // Expirado ou ausente (save antigo) mantém a casa recém-construída como estava.
+        private void AplicarSaquePersistido(CostaJobs jobs)
+        {
+            if (saqueAplicado || jobs?.Account == null)
+                return;
+            saqueAplicado = true;
+            var conta = jobs.Account;
+            long agora = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            for (int c = 0; c < houses.Count; c++)
+            {
+                long restaura = conta.furtivoRestauraEmUtc != null && c < conta.furtivoRestauraEmUtc.Length
+                    ? conta.furtivoRestauraEmUtc[c] : 0;
+                if (restaura <= agora)
+                    continue;
+                House house = houses[c];
+                int mascara = conta.furtivoSaqueMascara != null && c < conta.furtivoSaqueMascara.Length
+                    ? conta.furtivoSaqueMascara[c] : 0;
+                house.RestauraEmUtc = restaura;
+                house.ResetAt = Time.time + (float)(restaura - agora);
+                if (c < 31 && (conta.furtivoBonusMascara & (1 << c)) != 0)
+                    house.StealthBonusPaid = true;
+                for (int i = 0; i < house.Loot.Count && i < 31; i++)
+                {
+                    if ((mascara & (1 << i)) == 0)
+                        continue;
+                    LootItem item = house.Loot[i];
+                    item.Collected = true;
+                    if (item.IsSafe)
+                    {
+                        item.Unlocked = true;
+                        house.LootedSafe = true;
+                    }
+                    if (item.Visual != null)
+                        item.Visual.SetActive(false);
+                }
+            }
+        }
+
         internal bool Update(
             Vector3 playerPos,
             float horizontalSpeed,
@@ -291,6 +342,7 @@ namespace CostaLivre
             Action onPoliceAlert)
         {
             Prompt = "";
+            AplicarSaquePersistido(jobs);
 
             // Find nearest active target residence
             int nearest = -1;
@@ -443,7 +495,8 @@ namespace CostaLivre
                 && Time.time >= active.NextBonusAttemptAt)
             {
                 active.NextBonusAttemptAt = Time.time + 3f;
-                if (jobs.Ledger.SaveSolo(jobs.Account, 1000))
+                if (jobs.Ledger.SalvarSaqueFurtivo(jobs.Account, activeHouse, MascaraDe(active),
+                    active.RestauraEmUtc, true, 1000))
                 {
                     active.StealthBonusPaid = true;
                     effects.Play(CostaEffects.Cue.Sale, 0.55f);
@@ -714,7 +767,13 @@ namespace CostaLivre
         private void CollectLoot(House house, LootItem item, CostaJobs jobs, CostaEffects effects, Action<string> onNotice)
         {
             if (house == null || item == null || item.Collected || !house.Loot.Contains(item)) return;
-            if (!jobs.Ledger.SaveSolo(jobs.Account, item.Value))
+            int casa = houses.IndexOf(house);
+            int indiceItem = house.Loot.IndexOf(item);
+            if (casa < 0 || casa > 30 || indiceItem < 0 || indiceItem >= 31) return;
+            long restauraEmUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 150;
+            // Prêmio, máscara e restauração na mesma gravação, antes de marcar o item como recolhido.
+            if (!jobs.Ledger.SalvarSaqueFurtivo(jobs.Account, casa, MascaraDe(house) | (1 << indiceItem),
+                restauraEmUtc, house.StealthBonusPaid, item.Value))
             {
                 onNotice?.Invoke(L("Loot could not be saved. Try again.", "Não foi possível salvar o saque. Tente de novo."));
                 return;
@@ -724,6 +783,7 @@ namespace CostaLivre
             effects.Play(CostaEffects.Cue.Loot, 0.5f);
             if (item.IsSafe)
                 house.LootedSafe = true;
+            house.RestauraEmUtc = restauraEmUtc;
             house.ResetAt = Time.time + 150f;
             onNotice?.Invoke(L($"Stolen {item.NameEn}: +${item.Value}", $"Roubado {item.NamePt}: +${item.Value}"));
         }
@@ -737,6 +797,8 @@ namespace CostaLivre
             h.NextBonusAttemptAt = 0f;
             h.LootedSafe = false;
             h.ResetAt = 0f;
+            // A restauração gravada já expirou neste caminho; na recarga é ignorada até o próximo saque sobrescrevê-la.
+            h.RestauraEmUtc = 0;
             for (int i = 0; i < h.Loot.Count; i++)
             {
                 h.Loot[i].Collected = false;

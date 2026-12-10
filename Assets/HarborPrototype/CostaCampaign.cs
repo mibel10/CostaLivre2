@@ -81,11 +81,15 @@ namespace CostaLivre
 
         private readonly Dictionary<string,Node> nodes = new(StringComparer.Ordinal);
         private readonly Dictionary<string,string> captions = new(StringComparer.Ordinal);
+        private readonly Dictionary<string,Choice> escolhas = new(StringComparer.Ordinal);
+        private readonly Dictionary<string,Node> donos = new(StringComparer.Ordinal);
+        private readonly int flagsConhecidas, tetoJournalist, tetoMechanic, tetoInspector;
         private readonly string first;
         internal const string InicioPorto = "porto_turno";
         internal const int RotaCooperativa = 1 << 20;
         internal const int RotaOficina = 1 << 21;
         internal const string InicioEpilogo = "calado_epilogo_cais";
+        private const string EpilogoMirante = "calado_epilogo_mirante";
         internal const int EpilogoRei = 1 << 24;
         internal const int EpilogoCostaLimpa = 1 << 25;
         internal const int EpilogoFantasma = 1 << 26;
@@ -113,9 +117,31 @@ namespace CostaLivre
                 if (node.ending != 0 && stages.Length > 0)
                     throw new ArgumentException("Nó final não pode ter etapas: " + node.id + ".");
                 foreach (Choice choice in node.choices ?? Array.Empty<Choice>())
+                {
                     if (choice == null || string.IsNullOrWhiteSpace(choice.id) || !captions.TryAdd(choice.id, choice.Caption))
                         throw new ArgumentException("Escolha de campanha inválida ou duplicada.");
+                    escolhas.Add(choice.id, choice);
+                    donos.Add(choice.id, node);
+                }
             }
+            foreach (Node node in objectives)
+            {
+                foreach (Stage stage in node.stages ?? Array.Empty<Stage>())
+                    flagsConhecidas |= stage.requiresAnyFlag | stage.alternateFlag;
+                foreach (ConditionalDialogue dialogo in node.dialogue ?? Array.Empty<ConditionalDialogue>())
+                    if (dialogo != null)
+                        flagsConhecidas |= dialogo.flags;
+                foreach (Choice choice in node.choices ?? Array.Empty<Choice>())
+                {
+                    flagsConhecidas |= choice.earns | choice.needs | choice.excludes | choice.bonusFlags;
+                    tetoJournalist += Math.Max(0, choice.journalist);
+                    tetoMechanic += Math.Max(0, choice.mechanic);
+                    tetoInspector += Math.Max(0, choice.inspector);
+                }
+            }
+            // Flags sintéticas de IniciarEpilogo/IniciarPorto, mesmo fora do conteúdo autorado.
+            flagsConhecidas |= EpilogoRei | EpilogoCostaLimpa | EpilogoFantasma | EpilogoConcluido |
+                RotaCooperativa | RotaOficina;
             if (!nodes.ContainsKey(first))
                 throw new ArgumentException("Nó inicial da campanha não existe.");
             foreach (Node node in objectives)
@@ -274,8 +300,145 @@ namespace CostaLivre
             return contagens[node.id] = (node.stages?.Length > 0 ? 1 : 0) + restantes;
         }
 
-        internal Node Current(Progress progress) =>
-            progress?.node != null && nodes.TryGetValue(progress.node, out Node node) ? node : nodes[first];
+        // Save corrompido ou legado é corrigido no lugar, nunca rejeitado por campo fora do
+        // intervalo: nó desconhecido sem execução válida volta ao início com tudo zerado.
+        internal Progress Validar(Progress progress)
+        {
+            if (progress == null)
+                return null;
+            bool recuperado = false;
+            if (progress.node == null || !nodes.TryGetValue(progress.node, out Node node))
+            {
+                // Sem checkpoint aqui: a execução salva ainda aponta o nó em curso.
+                if (progress.execution?.node != null && nodes.TryGetValue(progress.execution.node, out node))
+                {
+                    progress.node = node.id;
+                    recuperado = true;
+                }
+                else
+                {
+                    Reiniciar(progress);
+                    return progress;
+                }
+            }
+
+            string[] decisoes = progress.decisions ?? Array.Empty<string>();
+            bool filtrarDecisoes = progress.decisions == null;
+            for (int i = 0; i < decisoes.Length; i++)
+            {
+                string id = decisoes[i];
+                if (id == null || !escolhas.TryGetValue(id, out Choice escolha) ||
+                    Array.IndexOf(decisoes, id, 0, i) >= 0 ||
+                    recuperado && !escolha.optional && donos[id] == node)
+                    filtrarDecisoes = true;
+            }
+            if (filtrarDecisoes)
+            {
+                var mantidas = new List<string>(decisoes.Length);
+                foreach (string id in decisoes)
+                {
+                    if (id == null || !escolhas.TryGetValue(id, out Choice escolha) || mantidas.Contains(id) ||
+                        recuperado && !escolha.optional && donos[id] == node)
+                        continue;
+                    mantidas.Add(id);
+                }
+                decisoes = mantidas.ToArray();
+                progress.decisions = decisoes;
+            }
+
+            // Flags e confiança derivam do histórico (Branch é o único escritor): recompor
+            // apaga bits desconhecidos e repara campo perdido sem mudar save válido.
+            int flags = progress.flags & flagsConhecidas;
+            int journalist = 0, mechanic = 0, inspector = 0;
+            foreach (string id in decisoes)
+            {
+                Choice escolha = escolhas[id];
+                flags |= escolha.earns;
+                journalist += escolha.journalist;
+                mechanic += escolha.mechanic;
+                inspector += escolha.inspector;
+            }
+            progress.flags = flags;
+            progress.journalist = Math.Clamp(journalist, 0, tetoJournalist);
+            progress.mechanic = Math.Clamp(mechanic, 0, tetoMechanic);
+            progress.inspector = Math.Clamp(inspector, 0, tetoInspector);
+
+            if (node.id == EpilogoMirante && (flags & (EpilogoRei | EpilogoCostaLimpa | EpilogoFantasma)) == 0)
+            {
+                // Sem a flag sintética de IniciarEpilogo nenhuma escolha do mirante abre;
+                // o final de origem se recupera da decisão que levou ao nó final.
+                int desfecho = 0;
+                foreach (string id in decisoes)
+                    if (nodes.TryGetValue(escolhas[id].next, out Node destino) && destino.ending is >= 1 and <= 3)
+                    {
+                        desfecho = destino.ending switch
+                        {
+                            1 => EpilogoRei,
+                            2 => EpilogoCostaLimpa,
+                            _ => EpilogoFantasma
+                        };
+                        break;
+                    }
+                if (desfecho == 0)
+                {
+                    Reiniciar(progress);
+                    return progress;
+                }
+                progress.flags |= desfecho;
+            }
+
+            progress.stage = Math.Clamp(progress.stage, 0, node.stages?.Length ?? 0);
+            if (progress.nextSupportUtc < 0)
+                progress.nextSupportUtc = 0;
+            if (progress.consequenceVersion < 0)
+                progress.consequenceVersion = 0;
+            if (progress.execution != null && !CostaCampaignExecution.Valid(progress.execution, node))
+                progress.execution = null;
+
+            var recibos = progress.consequences ?? Array.Empty<CostaCampaignConsequences.Receipt>();
+            bool filtrarRecibos = progress.consequences == null || filtrarDecisoes;
+            for (int i = 0; !filtrarRecibos && i < recibos.Length; i++)
+            {
+                var recibo = recibos[i];
+                if (recibo?.id == null || recibo.choice == null || recibo.reward < 0 ||
+                    Array.IndexOf(decisoes, recibo.choice) < 0 ||
+                    Array.Exists(recibos, outro => outro != null && outro != recibo && outro.id == recibo.id))
+                    filtrarRecibos = true;
+            }
+            if (filtrarRecibos)
+            {
+                var mantidos = new List<CostaCampaignConsequences.Receipt>(recibos.Length);
+                foreach (var recibo in recibos)
+                {
+                    if (recibo?.id == null || recibo.choice == null || recibo.reward < 0 ||
+                        Array.IndexOf(decisoes, recibo.choice) < 0 ||
+                        mantidos.Exists(outro => outro.id == recibo.id))
+                        continue;
+                    mantidos.Add(recibo);
+                }
+                progress.consequences = mantidos.ToArray();
+            }
+            return progress;
+        }
+
+        private void Reiniciar(Progress progress)
+        {
+            progress.node = first;
+            progress.flags = 0;
+            progress.journalist = progress.mechanic = progress.inspector = 0;
+            progress.stage = 0;
+            progress.decisions = Array.Empty<string>();
+            progress.consequenceVersion = 0;
+            progress.consequences = Array.Empty<CostaCampaignConsequences.Receipt>();
+            progress.execution = null;
+            progress.nextSupportUtc = 0;
+        }
+
+        internal Node Current(Progress progress)
+        {
+            Validar(progress);
+            return progress?.node != null && nodes.TryGetValue(progress.node, out Node node) ? node : nodes[first];
+        }
 
         internal bool PodeIniciarPorto(Progress progress)
         {
@@ -422,6 +585,7 @@ namespace CostaLivre
             if (ledger == null || account == null || string.IsNullOrEmpty(checkpoint) || serial < 0)
                 return false;
             Progress old = account.campaign ?? new Progress();
+            Validar(old);
             Node node = Current(old);
             Choice[] choices = node?.choices;
             if (node == null || node.ending != 0 || choices == null || index < 0 || index >= choices.Length

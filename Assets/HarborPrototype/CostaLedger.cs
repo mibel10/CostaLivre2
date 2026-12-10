@@ -53,6 +53,12 @@ namespace CostaLivre
             public long fashionEquipped;
             public int[] networkBag;
             public CostaHeistConsequences.Estado heists;
+            // Saque solo com relógio UTC: máscara por casa/item e restauração por casa/local.
+            // Save antigo não tem estes campos: nulo/0 significa "nada saqueado" (comportamento anterior).
+            public int[] furtivoSaqueMascara = Array.Empty<int>();
+            public long[] furtivoRestauraEmUtc = Array.Empty<long>();
+            public int furtivoBonusMascara;
+            public long[] assaltoRestauraEmUtc = Array.Empty<long>();
         }
 
         [Serializable] private sealed class Book
@@ -150,6 +156,20 @@ namespace CostaLivre
                     a.bancoDasMares = CostaBancoCampanha.Validar(a.bancoDasMares);
                     if (a.ultimoFrete is < 0 or > 2)
                         a.ultimoFrete = 0;
+                    // Campos novos de saque: ausência/vazio em save antigo é solo sem saque pendente.
+                    a.furtivoSaqueMascara ??= Array.Empty<int>();
+                    a.furtivoRestauraEmUtc ??= Array.Empty<long>();
+                    a.assaltoRestauraEmUtc ??= Array.Empty<long>();
+                    if (a.furtivoSaqueMascara.Length > 128) Array.Resize(ref a.furtivoSaqueMascara, 128);
+                    if (a.furtivoRestauraEmUtc.Length > 128) Array.Resize(ref a.furtivoRestauraEmUtc, 128);
+                    if (a.assaltoRestauraEmUtc.Length > 128) Array.Resize(ref a.assaltoRestauraEmUtc, 128);
+                    if (a.furtivoBonusMascara < 0) a.furtivoBonusMascara = 0;
+                    for (int i = 0; i < a.furtivoSaqueMascara.Length; i++)
+                        if (a.furtivoSaqueMascara[i] < 0) a.furtivoSaqueMascara[i] = 0;
+                    for (int i = 0; i < a.furtivoRestauraEmUtc.Length; i++)
+                        if (a.furtivoRestauraEmUtc[i] < 0) a.furtivoRestauraEmUtc[i] = 0;
+                    for (int i = 0; i < a.assaltoRestauraEmUtc.Length; i++)
+                        if (a.assaltoRestauraEmUtc[i] < 0) a.assaltoRestauraEmUtc[i] = 0;
                 }
                 result.heists ??= Array.Empty<CostaHeistRun>();
                 result.heistReceipts ??= Array.Empty<CostaHeistReceipt>();
@@ -178,6 +198,12 @@ namespace CostaLivre
                 if (ReferenceEquals(accounts[i], account))
                     return true;
             return false;
+        }
+
+        internal bool ContaExiste(string key)
+        {
+            lock (gate)
+                return FindByKey(key) != null;
         }
 
         internal Account Get(string key, int initial = 4500)
@@ -229,6 +255,67 @@ namespace CostaLivre
                 if (Write())
                     return true;
                 (account.cash, account.properties, account.completedJobs, account.soloBag, account.history) = previous;
+                return false;
+            }
+        }
+
+        // Prêmio e estado de restauração do saque furtivo na mesma gravação: relançar não repete o saque.
+        internal bool SalvarSaqueFurtivo(Account conta, int casa, int mascaraSaque, long restauraEmUtc,
+            bool bonusPago, int recompensa)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || !ContainsAccount(conta) || !conta.soloMigrated ||
+                    casa is < 0 or > 30 || mascaraSaque < 0 || restauraEmUtc < 0 ||
+                    recompensa is < 0 or > Limit || (long)conta.cash + recompensa > Limit)
+                    return false;
+                var anterior = (conta.cash, conta.history, conta.furtivoSaqueMascara,
+                    conta.furtivoRestauraEmUtc, conta.furtivoBonusMascara);
+                int tamanho = Math.Max(Math.Max(conta.furtivoSaqueMascara?.Length ?? 0,
+                    conta.furtivoRestauraEmUtc?.Length ?? 0), casa + 1);
+                var mascaras = new int[tamanho];
+                var restauras = new long[tamanho];
+                if (conta.furtivoSaqueMascara != null)
+                    Array.Copy(conta.furtivoSaqueMascara, mascaras, Math.Min(conta.furtivoSaqueMascara.Length, tamanho));
+                if (conta.furtivoRestauraEmUtc != null)
+                    Array.Copy(conta.furtivoRestauraEmUtc, restauras, Math.Min(conta.furtivoRestauraEmUtc.Length, tamanho));
+                mascaras[casa] = mascaraSaque;
+                restauras[casa] = restauraEmUtc;
+                conta.cash += recompensa;
+                conta.furtivoSaqueMascara = mascaras;
+                conta.furtivoRestauraEmUtc = restauras;
+                conta.furtivoBonusMascara = bonusPago
+                    ? conta.furtivoBonusMascara | (1 << casa)
+                    : conta.furtivoBonusMascara & ~(1 << casa);
+                if (recompensa > 0)
+                    Append(conta, Operation.Reward, recompensa, Guid.NewGuid().ToString("N"));
+                if (Write())
+                    return true;
+                (conta.cash, conta.history, conta.furtivoSaqueMascara,
+                    conta.furtivoRestauraEmUtc, conta.furtivoBonusMascara) = anterior;
+                return false;
+            }
+        }
+
+        // Mochila e restauração do local de assalto na mesma gravação, como em SaveSolo com bag.
+        internal bool SalvarSaqueDeAssalto(Account conta, int[] mochila, int local, long restauraEmUtc)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || !ContainsAccount(conta) || !conta.soloMigrated ||
+                    mochila == null || local < 0 || restauraEmUtc < 0)
+                    return false;
+                var anterior = (conta.soloBag, conta.assaltoRestauraEmUtc);
+                var restauras = new long[Math.Max(conta.assaltoRestauraEmUtc?.Length ?? 0, local + 1)];
+                if (conta.assaltoRestauraEmUtc != null)
+                    Array.Copy(conta.assaltoRestauraEmUtc, restauras,
+                        Math.Min(conta.assaltoRestauraEmUtc.Length, restauras.Length));
+                restauras[local] = restauraEmUtc;
+                conta.soloBag = (int[])mochila.Clone();
+                conta.assaltoRestauraEmUtc = restauras;
+                if (Write())
+                    return true;
+                (conta.soloBag, conta.assaltoRestauraEmUtc) = anterior;
                 return false;
             }
         }

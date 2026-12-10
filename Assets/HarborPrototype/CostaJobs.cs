@@ -393,11 +393,12 @@ namespace CostaLivre
             return true;
         }
 
-        internal bool AddLoot(int site)
+        // Mochila e restauração UTC do local na mesma gravação: relançar não repete o assalto.
+        internal bool AddLoot(int site, int localAssalto, long restauraEmUtc)
         {
             if (!Bag.AddLoot(site))
                 return false;
-            if (Ledger.SaveSolo(Account, bag: Bag.Amounts))
+            if (Ledger.SalvarSaqueDeAssalto(Account, Bag.Amounts, localAssalto, restauraEmUtc))
                 return true;
             Bag.Replace(Account.soloBag);
             Message("Backpack could not be saved.", "Não foi possível salvar a mochila.");

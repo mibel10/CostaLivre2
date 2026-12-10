@@ -406,8 +406,10 @@ namespace CostaLivre
                     {
                         // Migração do checkpoint solo antigo. Não é usado como prova online.
                         restoredReady = retomadaOperacao.atObjective && !retomadaOperacao.operacaoSalva;
-                        stageIndex = restoredReady ? node.stages?.Length ?? 0 : retomadaOperacao.operacaoSalva ? retomadaOperacao.etapaOperacao :
+                        int etapaMigrada = retomadaOperacao.operacaoSalva ? retomadaOperacao.etapaOperacao :
                             node.id == CostaCampaignDefinition.MareBaixa && retomadaOperacao.chegadaMareBaixa ? 1 : 0;
+                        stageIndex = restoredReady ? node.stages?.Length ?? 0 :
+                            Mathf.Clamp(etapaMigrada, 0, Math.Max(0, (node.stages?.Length ?? 0) - 1));
                     }
                 }
                 retomadaOperacao = null;
@@ -1126,7 +1128,6 @@ namespace CostaLivre
                     guard.Character.Animate((destino - antes).sqrMagnitude > .000025f
                         ? HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle);
                 guard.Character.Root.gameObject.SetActive(received.health > 0);
-                guard.Character.Animate(HarborCharacter.Motion.Idle);
                 guard.Character.HoldWeapon(true, 0, true);
                 if (received.health == 0) kills++;
             }

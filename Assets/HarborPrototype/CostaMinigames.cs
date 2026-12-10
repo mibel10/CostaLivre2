@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using static CostaLivre.CostaText;
@@ -27,7 +28,19 @@ namespace CostaLivre
         private float driftScore;
         private int checkpointIndex;
         private Vector3[] raceWaypoints;
-        private Action<int, string> onReward;
+        private Func<int, string, bool> onReward;
+
+        // Prêmios cuja gravação falhou: nova tentativa até o ledger confirmar.
+        private struct RecompensaPendente
+        {
+            internal Func<int, string, bool> Callback;
+            internal int Valor;
+            internal string Mensagem;
+            internal int Tentativas;
+        }
+
+        private readonly Queue<RecompensaPendente> recompensasPendentes = new();
+        private float proximaTentativaRecompensa;
 
         // UI minigame state
         private float sessionTimer;
@@ -96,7 +109,7 @@ namespace CostaLivre
             }
         }
 
-        internal void StartBasketball(Action<int, string> rewardCallback)
+        internal void StartBasketball(Func<int, string, bool> rewardCallback)
         {
             BeginUi(Mode.Basketball, "CostaBest_Basket", 40f, rewardCallback);
             cursor = 0.1f;
@@ -105,7 +118,7 @@ namespace CostaLivre
             statusText = L("Shoot when the marker hits the green zone.", "Arremesse quando o marcador entrar na faixa verde.");
         }
 
-        internal void StartFishing(Action<int, string> rewardCallback)
+        internal void StartFishing(Func<int, string, bool> rewardCallback)
         {
             BeginUi(Mode.Fishing, "CostaBest_Fish", 50f, rewardCallback);
             fishPhase = 0;
@@ -114,7 +127,7 @@ namespace CostaLivre
             statusText = L("Line cast... Wait for a bite!", "Linha lançada... Aguarde a fisgada!");
         }
 
-        internal void StartArcade(Action<int, string> rewardCallback)
+        internal void StartArcade(Func<int, string, bool> rewardCallback)
         {
             BeginUi(Mode.Arcade, "CostaBest_Arcade", 35f, rewardCallback);
             cursor = 0.5f;
@@ -123,7 +136,7 @@ namespace CostaLivre
             statusText = L("Hit the neon targets fast!", "Acerte os alvos neon rapidamente!");
         }
 
-        internal void StartGym(Action<int, string> rewardCallback)
+        internal void StartGym(Func<int, string, bool> rewardCallback)
         {
             BeginUi(Mode.Gym, "CostaBest_Gym", 30f, rewardCallback);
             cursor = 0f;
@@ -132,7 +145,7 @@ namespace CostaLivre
             statusText = L("Lift when the marker hits the green zone.", "Levante o peso quando o marcador entrar na faixa verde.");
         }
 
-        internal void StartDrift(Action<int, string> rewardCallback)
+        internal void StartDrift(Func<int, string, bool> rewardCallback)
         {
             var districts = CostaCity.Districts;
             if (districts == null || districts.Length < 1)
@@ -155,7 +168,7 @@ namespace CostaLivre
             };
         }
 
-        internal void StartStreetRace(Action<int, string> rewardCallback)
+        internal void StartStreetRace(Func<int, string, bool> rewardCallback)
         {
             var districts = CostaCity.Districts;
             if (districts == null || districts.Length < 3)
@@ -176,7 +189,7 @@ namespace CostaLivre
             };
         }
 
-        private void BeginUi(Mode mode, string prefKey, float duration, Action<int, string> rewardCallback)
+        private void BeginUi(Mode mode, string prefKey, float duration, Func<int, string, bool> rewardCallback)
         {
             Active = mode;
             onReward = rewardCallback;
@@ -189,6 +202,7 @@ namespace CostaLivre
 
         internal void UpdateWorldActivity(Vector3 playerPos, CostaVehicle car)
         {
+            TentarRecompensasPendentes();
             if (Active is not (Mode.Drift or Mode.StreetRace))
                 return;
             if (car == null)
@@ -239,13 +253,48 @@ namespace CostaLivre
         {
             Active = Mode.None;
             raceWaypoints = null;
-            Action<int, string> callback = onReward;
-            onReward = null;
-            callback?.Invoke(reward, message);
+            EntregarRecompensa(reward, message);
+        }
+
+        private void EntregarRecompensa(int valor, string mensagem)
+        {
+            var callback = onReward;
+            if (callback == null)
+                return;
+            if (callback(valor, mensagem))
+            {
+                if (ReferenceEquals(onReward, callback))
+                    onReward = null;
+                return;
+            }
+            // Gravação não confirmada: mantém o callback e tenta de novo depois.
+            recompensasPendentes.Enqueue(new RecompensaPendente
+            {
+                Callback = callback, Valor = valor, Mensagem = mensagem, Tentativas = 1
+            });
+            proximaTentativaRecompensa = Time.unscaledTime + 3f;
+        }
+
+        private void TentarRecompensasPendentes()
+        {
+            if (recompensasPendentes.Count == 0 || Time.unscaledTime < proximaTentativaRecompensa)
+                return;
+            proximaTentativaRecompensa = Time.unscaledTime + 3f;
+            RecompensaPendente pendente = recompensasPendentes.Dequeue();
+            if (pendente.Callback(pendente.Valor, pendente.Mensagem))
+            {
+                if (ReferenceEquals(onReward, pendente.Callback))
+                    onReward = null;
+                return;
+            }
+            // Falha permanente (disco/limite) não pode repetir para sempre: desiste após ~1 min.
+            if (++pendente.Tentativas < 20)
+                recompensasPendentes.Enqueue(pendente);
         }
 
         internal void UpdateUiActivity()
         {
+            TentarRecompensasPendentes();
             if (!BlocksWorld)
                 return;
 
@@ -256,6 +305,7 @@ namespace CostaLivre
             if (touchExit || Keyboard.current?.escapeKey.wasPressedThisFrame == true || pad?.buttonEast.wasPressedThisFrame == true)
             {
                 Active = Mode.None;
+                onReward = null;
                 return;
             }
 
@@ -327,6 +377,8 @@ namespace CostaLivre
         private void FinishUi()
         {
             Mode finished = Active;
+            if (finished is not (Mode.Basketball or Mode.Fishing or Mode.Arcade or Mode.Gym))
+                return;
             Active = Mode.None;
             string prefKey = finished switch
             {
@@ -344,7 +396,7 @@ namespace CostaLivre
                 : finished == Mode.Fishing ? score
                 : finished == Mode.Arcade ? Mathf.RoundToInt(score * 0.4f)
                 : score * 20;
-            onReward?.Invoke(cash, L($"Activity complete · Score {score} (+${cash})",
+            EntregarRecompensa(cash, L($"Activity complete · Score {score} (+${cash})",
                 $"Atividade concluída · Pontuação {score} (+${cash})"));
         }
 

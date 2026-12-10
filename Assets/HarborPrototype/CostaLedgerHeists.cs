@@ -8,19 +8,24 @@ namespace CostaLivre
     {
         private static bool ValidarJournalDeAssaltos(Book livro)
         {
+            var chaves = new HashSet<string>(StringComparer.Ordinal);
             foreach (var conta in livro.accounts)
+            {
+                if (conta == null) continue;
                 if (conta.networkBag != null && !MochilaValida(conta.networkBag)) return false;
+                chaves.Add(conta.key);
+            }
             var ids = new HashSet<string>(StringComparer.Ordinal);
             foreach (var run in livro.heists)
             {
                 if (run?.Valido() != true || !ids.Add(run.id)) return false;
                 foreach (var membro in run.membros)
-                    if (!Array.Exists(livro.accounts, a => a.key == membro.chave)) return false;
+                    if (!chaves.Contains(membro.chave)) return false;
             }
             ids.Clear();
             foreach (var recibo in livro.heistReceipts)
                 if (recibo?.Valido() != true || !ids.Add(recibo.run + ":" + recibo.beneficiario) ||
-                    !Array.Exists(livro.accounts, a => a.key == recibo.beneficiario)) return false;
+                    !chaves.Contains(recibo.beneficiario)) return false;
             return true;
         }
 
@@ -88,6 +93,8 @@ namespace CostaLivre
                         valor = total / pedidos.Length + (i == 0 ? total % pedidos.Length : 0),
                         efeito = sucesso ? run.abordagem == Abordagem.Furtiva ? 1 : 2 : 3 };
                 if (!CostaHeistReceipt.Acrescentar(book.heistReceipts, pedidos, out var recibos)) return false;
+                // Falha terminal já registrada (recibos valor 0 existentes): repetir não muda o livro.
+                if (!sucesso && recibos.Length == book.heistReceipts.Length) return true;
                 var anterior = (book.heists, book.heistReceipts);
                 book.heistReceipts = recibos;
                 book.heists = (CostaHeistRun[])book.heists.Clone();

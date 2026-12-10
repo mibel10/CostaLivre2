@@ -38,6 +38,8 @@ namespace CostaLivre
         internal static Vector3 PickupTarget(int site) => Sites[site].Point + Vector3.up * 0.81f;
         private readonly GameObject[] cases = new GameObject[Sites.Length];
         private readonly float[] available = new float[Sites.Length];
+        private readonly long[] availableUtc = new long[Sites.Length];
+        private bool saqueAplicado;
         private float messageUntil;
         private string noticeEn = "";
         private string noticePt = "";
@@ -169,19 +171,48 @@ namespace CostaLivre
         internal bool Ready(int site, bool[] network = null)
         {
             if (site < 0 || site >= available.Length) return false;
-            return network != null && site < network.Length ? network[site] : Time.time >= available[site];
+            if (network != null && site < network.Length) return network[site];
+            if (availableUtc[site] > 0)
+                return System.DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= availableUtc[site];
+            return Time.time >= available[site];
+        }
+
+        // Restauração gravada (UTC) só é conhecida via CostaJobs: aplica na primeira coleta solo,
+        // antes de conceder o saque; expirado/nunca saqueado mantém o comportamento anterior.
+        private void AplicarSaquePersistido(CostaJobs jobs)
+        {
+            if (saqueAplicado || jobs?.Account == null)
+                return;
+            saqueAplicado = true;
+            var salvos = jobs.Account.assaltoRestauraEmUtc;
+            if (salvos == null)
+                return;
+            long agora = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            int total = System.Math.Min(salvos.Length, available.Length);
+            for (int i = 0; i < total; i++)
+            {
+                if (salvos[i] <= agora)
+                    continue;
+                availableUtc[i] = salvos[i];
+                available[i] = Time.time + (float)(salvos[i] - agora);
+                if (cases[i] != null)
+                    cases[i].SetActive(false);
+            }
         }
 
         internal bool Take(int site, CostaJobs account)
         {
+            AplicarSaquePersistido(account);
             if (!Ready(site))
                 return false;
-            if (!account.AddLoot(site))
+            long restauraEmUtc = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds() + (long)Cooldown;
+            if (!account.AddLoot(site, site, restauraEmUtc))
             {
                 Message("Not enough space in your backpack.", "Espaço insuficiente na mochila.");
                 return false;
             }
 
+            availableUtc[site] = restauraEmUtc;
             available[site] = Time.time + Cooldown;
             cases[site].SetActive(false);
             Message("Loot in your backpack. Find an exchange.", "Saque na mochila. Procure um posto de venda.");

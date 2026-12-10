@@ -11,7 +11,6 @@ namespace CostaLivre
         private HarborCharacter aliadoPorto, rafaAguardando;
         private GameObject cancelaPorto;
         private int rotaServicoPorto;
-        private float proximoServicoPorto;
         private bool segundaFrenteDaCooperativa;
         private bool ModoDoAliadoPorto => segundaFrentePorto && session?.Online != true;
         private string NomeDoAliadoPorto => segundaFrenteDaCooperativa ? "Lia" : "Rui";
@@ -177,15 +176,22 @@ namespace CostaLivre
         {
             if (session.Online || !CostaJobs.Near(player.transform.position, PostoPorto, 3.4f) || rotaServicoPorto == 0)
                 return "";
-            if (Time.unscaledTime < proximoServicoPorto)
+            // Mesmo cooldown pessoal da oficina (nextSupportUtc): UTC gravado antes do
+            // benefício, para reload/troca de slot não renovar o suprimento do cais.
+            long now = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var old = jobs.Account.campaign;
+            if (old == null || old.nextSupportUtc > now)
                 return L("Dock post · Supplies restocking", "Posto do cais · Repondo suprimentos");
             if (use && car == null)
             {
+                var next = CostaCampaign.CopyProgress(old);
+                next.nextSupportUtc = now + 95;
+                if (!jobs.Ledger.SaveCampaign(jobs.Account, old.node, 0, next, 0))
+                    return L("Dock post · Supplies restocking", "Posto do cais · Repondo suprimentos");
                 if (rotaServicoPorto == 1)
                     encounter.RestoreHealth(30);
                 else
                     arsenal.SuprirCarregadores();
-                proximoServicoPorto = Time.unscaledTime + 95f;
                 ShowWorldNotice(L("Ally assistance received", "Apoio do aliado recebido"));
             }
             return rotaServicoPorto == 1 ? L("Use · First aid with Lia", "Usar · Primeiros socorros com Lia")

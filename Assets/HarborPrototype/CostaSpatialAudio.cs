@@ -57,6 +57,8 @@ namespace CostaLivre
                 source.maxDistance = far;
                 CostaAudioMix.Roteiar(source, canal);
                 volume = gain;
+                // Não herdar a absorção do ar do ciclo anterior desta voz.
+                absorcaoDoAr = 0f;
                 obstruction = targetObstruction = audio.Obstruction(point, far, loop) ?? 0f;
                 sampleAt = Time.unscaledTime + .095f;
                 Apply();

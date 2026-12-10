@@ -448,9 +448,24 @@ namespace CostaLivre
             Rect scaledToolbar = new(origem.x + toolbarRect.x * scale, origem.y + toolbarRect.y * scale,
                 toolbarRect.width * scale, toolbarRect.height * scale);
 
-            if (Available && Touchscreen.current is { } screen)
+            // O ramo de toque só vale com dedo pressionado ou arrasto de toque
+            // em curso; senão o mouse (laptop com tela sensível, tablet + Dex)
+            // nunca alcança o fallback abaixo. Arrasto com mouse tem
+            // dragFingerId < 0 e continua pelo ramo do mouse.
+            bool arrastoDeMouse = draggingIndex >= 0 && dragFingerId < 0;
+            bool arrastoDeToque = draggingIndex >= 0 && dragFingerId >= 0;
+            bool dedoPressionado = false;
+            Touchscreen tela = Available ? Touchscreen.current : null;
+            if (tela != null && !arrastoDeMouse)
+                foreach (var finger in tela.touches)
+                    if (finger.press.isPressed || finger.press.wasPressedThisFrame)
+                    {
+                        dedoPressionado = true;
+                        break;
+                    }
+            if (tela != null && !arrastoDeMouse && (arrastoDeToque || dedoPressionado))
             {
-                foreach (var finger in screen.touches)
+                foreach (var finger in tela.touches)
                 {
                     int id = finger.touchId.ReadValue();
                     Vector2 p = ScreenPoint(finger.position.ReadValue());
@@ -498,6 +513,7 @@ namespace CostaLivre
                     {
                         selected = i;
                         draggingIndex = i;
+                        dragFingerId = -1;
                         dragOffset = b.center - mouse;
                         e.Use();
                         break;
@@ -511,7 +527,7 @@ namespace CostaLivre
             }
             else if (e.type == EventType.MouseUp && draggingIndex >= 0)
             {
-                draggingIndex = -1;
+                draggingIndex = dragFingerId = -1;
                 e.Use();
             }
         }

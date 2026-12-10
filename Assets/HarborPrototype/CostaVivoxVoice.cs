@@ -77,10 +77,12 @@ namespace CostaLivre
         private float nextRetryAt;
         private float nextTextSendAt;
         private int retryCount;
+        private int posUpdateFailures;
         private string currentChannel;
         private string desiredRoomCode;
         private string desiredChannel;
         private string displayName = "Player";
+        private string loggedInDisplayName;
         private Transform localListener;
 
         internal bool Available => !destroyed && sdkOwner == this && initialized && loggedIn;
@@ -124,8 +126,15 @@ namespace CostaLivre
 
         internal void SetDisplayName(string playerName)
         {
-            if (!string.IsNullOrWhiteSpace(playerName))
-                displayName = playerName.Trim();
+            if (string.IsNullOrWhiteSpace(playerName))
+                return;
+            string clean = playerName.Trim();
+            if (displayName == clean)
+                return;
+            displayName = clean;
+            // Já logado no Vivox: o nome só chega ao SDK no LoginAsync, então força o relogin do BeginAsync.
+            if (!destroyed && loggedIn && initialized && sdkOwner == this && !initializing)
+                Begin(displayName, localListener);
         }
 
         internal void Begin(string playerName, Transform listener)
@@ -133,7 +142,8 @@ namespace CostaLivre
             if (destroyed) return;
             SetDisplayName(playerName);
             SetListener(listener);
-            if (initialized || initializing) return;
+            if (initializing) return;
+            if (initialized && loggedIn && loggedInDisplayName == displayName) return;
             _ = BeginAsync();
         }
 
@@ -176,8 +186,46 @@ namespace CostaLivre
 
                     if (!VivoxService.Instance.IsLoggedIn)
                     {
-                        await VivoxService.Instance.LoginAsync(new LoginOptions { DisplayName = displayName });
+                        string loginName = displayName;
+                        await VivoxService.Instance.LoginAsync(new LoginOptions { DisplayName = loginName });
+                        loggedInDisplayName = loginName;
                         if (destroyed) return;
+                    }
+                    else if (loggedInDisplayName != displayName)
+                    {
+                        // Nome trocado após o login: o LoginAsync só recebe o nome no login,
+                        // então refaz logout+login para o SDK usar o nome atual.
+                        string loginName = displayName;
+                        await VivoxService.Instance.LeaveAllChannelsAsync();
+                        if (destroyed) return;
+                        await VivoxService.Instance.LogoutAsync();
+                        if (destroyed) return;
+                        loggedIn = false;
+                        initialized = false;
+                        currentChannel = null;
+                        joinedRevision = -1;
+                        appliedInputMuted = null;
+                        appliedOutputMuted = null;
+                        ClearParticipants();
+                        if (!string.IsNullOrEmpty(desiredChannel))
+                            pendingJoin = true;
+                        try
+                        {
+                            await VivoxService.Instance.InitializeAsync();
+                        }
+                        catch (Exception initEx)
+                        {
+                            // 5041 VxErrorAlreadyInitialized pode ocorrer ao recarregar cena/sessão.
+                            if (initEx.Message == null || !initEx.Message.Contains("5041"))
+                                throw;
+                        }
+                        if (destroyed) return;
+                        initialized = true;
+                        await VivoxService.Instance.LoginAsync(new LoginOptions { DisplayName = loginName });
+                        loggedInDisplayName = loginName;
+                        if (destroyed) return;
+                        retryCount = 0;
+                        nextRetryAt = 0f;
                     }
                     // O evento LoggedIn normalmente atualiza o estado; garantimos o estado pronto aqui também.
                     if (!loggedIn)
@@ -226,6 +274,14 @@ namespace CostaLivre
             {
                 var svc = VivoxService.Instance;
                 if (svc == null) return;
+                // Remove antes de assinar: retry após falha parcial não duplica handlers já assinados.
+                svc.LoggedIn -= OnLoggedIn;
+                svc.LoggedOut -= OnLoggedOut;
+                svc.ChannelLeft -= OnChannelLeft;
+                svc.ChannelMessageReceived -= OnChannelMessageReceived;
+                svc.DirectedMessageReceived -= OnDirectedMessageReceived;
+                svc.ParticipantAddedToChannel -= OnParticipantAdded;
+                svc.ParticipantRemovedFromChannel -= OnParticipantRemoved;
                 svc.LoggedIn += OnLoggedIn;
                 svc.LoggedOut += OnLoggedOut;
                 svc.ChannelLeft += OnChannelLeft;
@@ -262,7 +318,7 @@ namespace CostaLivre
 
         private void OnLoggedIn()
         {
-            if (destroyed) return;
+            if (destroyed || sdkOwner != this) return;
             loggedIn = true;
             retryCount = 0;
             SetState(VoiceState.Ready, L("Voice ready", "Voz pronta"));
@@ -272,7 +328,7 @@ namespace CostaLivre
 
         private void OnLoggedOut()
         {
-            if (destroyed) return;
+            if (destroyed || sdkOwner != this) return;
             loggedIn = false;
             initialized = false;
             currentChannel = null;
@@ -293,7 +349,7 @@ namespace CostaLivre
 
         private void OnChannelLeft(string channelName)
         {
-            if (destroyed || currentChannel != channelName) return;
+            if (destroyed || sdkOwner != this || currentChannel != channelName) return;
             currentChannel = null;
             joinedRevision = -1;
             ClearParticipants();
@@ -307,7 +363,7 @@ namespace CostaLivre
 
         private void OnParticipantAdded(VivoxParticipant participant)
         {
-            if (destroyed || participant == null || string.IsNullOrEmpty(participant.PlayerId) ||
+            if (destroyed || sdkOwner != this || participant == null || string.IsNullOrEmpty(participant.PlayerId) ||
                 participant.ChannelName != desiredChannel)
                 return;
             participants[participant.PlayerId] = participant;
@@ -317,7 +373,7 @@ namespace CostaLivre
 
         private void OnParticipantRemoved(VivoxParticipant participant)
         {
-            if (participant == null || string.IsNullOrEmpty(participant.PlayerId))
+            if (destroyed || sdkOwner != this || participant == null || string.IsNullOrEmpty(participant.PlayerId))
                 return;
             if (participants.TryGetValue(participant.PlayerId, out var atual) && ReferenceEquals(atual, participant))
                 participants.Remove(participant.PlayerId);
@@ -443,7 +499,7 @@ namespace CostaLivre
 
         private void OnChannelMessageReceived(VivoxMessage msg)
         {
-            if (!IsInChannel || msg == null || msg.ChannelName != currentChannel ||
+            if (destroyed || sdkOwner != this || !IsInChannel || msg == null || msg.ChannelName != currentChannel ||
                 BloqueadoNaVoz(msg.SenderPlayerId) || string.IsNullOrWhiteSpace(msg.MessageText))
                 return;
             string sender = string.IsNullOrWhiteSpace(msg.SenderDisplayName) ? "Player" : msg.SenderDisplayName.Trim();
@@ -452,7 +508,7 @@ namespace CostaLivre
 
         private void OnDirectedMessageReceived(VivoxMessage msg)
         {
-            if (destroyed || msg == null || BloqueadoNaVoz(msg.SenderPlayerId) || string.IsNullOrWhiteSpace(msg.MessageText))
+            if (destroyed || sdkOwner != this || msg == null || BloqueadoNaVoz(msg.SenderPlayerId) || string.IsNullOrWhiteSpace(msg.MessageText))
                 return;
             string sender = string.IsNullOrWhiteSpace(msg.SenderDisplayName) ? "Player" : msg.SenderDisplayName.Trim();
             EnqueueMessage(new IncomingTextMessage(sender, msg.SenderPlayerId ?? "", msg.MessageText.Trim(), true, msg.FromSelf));
@@ -767,11 +823,13 @@ namespace CostaLivre
             try
             {
                 VivoxService.Instance.Set3DPosition(localListener.gameObject, currentChannel);
+                posUpdateFailures = 0;
             }
             catch (Exception e)
             {
-                // Positional update failure should not kill voice; log rarely.
-                if (retryCount == 0) Debug.LogWarning("[Vivox] Pos update failed: " + e.Message);
+                // Falha de posição não deve matar a voz; loga só na primeira falha da sequência.
+                posUpdateFailures++;
+                if (posUpdateFailures == 1) Debug.LogWarning("[Vivox] Pos update failed: " + e.Message);
             }
         }
 
@@ -843,6 +901,7 @@ namespace CostaLivre
 #else
 using System.Collections.Generic;
 using UnityEngine;
+using static CostaLivre.CostaText;
 
 namespace CostaLivre
 {
@@ -884,7 +943,7 @@ namespace CostaLivre
         internal bool ProximityMode => false;
         internal int ParticipantCount => 0;
         internal VoiceState State => VoiceState.Disabled;
-        internal string Status { get; private set; } = "Vivox disabled (add COSTA_VIVOX define)";
+        internal string Status { get; private set; } = L("Voice unavailable in this build", "Voz indisponível nesta versão");
         internal string CurrentChannel => "";
         internal string DesiredRoom => "";
         internal void SetProximityMode(bool enabled) { }

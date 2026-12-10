@@ -13,14 +13,25 @@ namespace CostaLivre
         private readonly Queue<LineRenderer> pool = new();
         private Material mat;
         private float nextEmit;
+        private float nextEmitTraseiro;
+        private int frameEmitPrincipal;
         private float nextCleanup;
         private int SegmentLimit => Application.isMobilePlatform ? MaxMobileSegments : MaxDesktopSegments;
 
         internal void Emit(Vector3 pos, Vector3 dir, float speed, bool braking)
         {
             float now = Time.time;
-            if (now < nextEmit || speed < 8f && !braking) return;
-            nextEmit = now + 0.06f;
+            if (speed < 8f && !braking) return;
+            // O segundo Emit do mesmo quadro (trilha traseira do nitro) usa a
+            // própria cadência: senão ele cairia sempre no throttle do primeiro.
+            if (now >= nextEmit)
+            {
+                nextEmit = now + 0.06f;
+                frameEmitPrincipal = Time.frameCount;
+            }
+            else if (Time.frameCount == frameEmitPrincipal && now >= nextEmitTraseiro)
+                nextEmitTraseiro = now + 0.06f;
+            else return;
             if (segments.Count >= SegmentLimit)
                 RecycleOldest();
             LineRenderer lr = Get();

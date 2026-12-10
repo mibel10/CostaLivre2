@@ -49,6 +49,7 @@ namespace CostaLivre
                 if (vibrator?.Call<bool>("hasVibrator") != true)
                 {
                     Disable();
+                    initialized = true; // Sem vibrador: não repetir a sondagem.
                     return false;
                 }
                 if (sdk >= 26)
@@ -78,6 +79,7 @@ namespace CostaLivre
             vibrator = null;
             activeUntil = 0f;
             amplitudeControl = false;
+            initialized = false; // Falha transitória: a próxima sondagem retorna após nextProbeAt.
         }
 #endif
 

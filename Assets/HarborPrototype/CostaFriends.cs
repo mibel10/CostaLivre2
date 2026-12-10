@@ -71,6 +71,7 @@ namespace CostaLivre
         private static Availability desiredAvailability = Availability.Online;
         private static string desiredActivity = "Menu";
         private static bool publishingPresence;
+        private static bool presencePending;
         private static int presenceRevision;
 
         internal static string Status { get; private set; } = "";
@@ -312,6 +313,7 @@ namespace CostaLivre
             desiredAvailability = availability;
             desiredActivity = clean;
             presenceRevision++;
+            presencePending = true;
             _ = PublishPresenceAsync();
         }
 
@@ -326,13 +328,27 @@ namespace CostaLivre
                 do
                 {
                     revision = presenceRevision;
-                    try
+                    Availability availability = desiredAvailability;
+                    string activity = desiredActivity;
+                    // Tentativas limitadas: falha transitória não deixa a presença velha até a próxima transição.
+                    for (int tentativa = 1; tentativa <= 3; tentativa++)
                     {
-                        await service.SetPresenceAsync(desiredAvailability, new PresenceActivity { status = desiredActivity });
-                    }
-                    catch (Exception)
-                    {
-                        // No retry loop on outage; a newer transition still gets one attempt.
+                        try
+                        {
+                            await service.SetPresenceAsync(availability, new PresenceActivity { status = activity });
+                            if (revision == presenceRevision)
+                                presencePending = false;
+                            break;
+                        }
+                        catch (Exception)
+                        {
+                            presencePending = true;
+                            if (tentativa >= 3 || service == null || revision != presenceRevision)
+                                break;
+                            await Task.Delay(2000);
+                            if (service == null || revision != presenceRevision)
+                                break;
+                        }
                     }
                 } while (revision != presenceRevision && service != null);
             }
@@ -376,7 +392,15 @@ namespace CostaLivre
                 if (service == null)
                     return;
                 await action(service);
-                await service.ForceRelationshipsRefreshAsync();
+                try
+                {
+                    await service.ForceRelationshipsRefreshAsync();
+                }
+                catch (Exception refreshEx)
+                {
+                    // Ação já aplicada no servidor; falha do refresh não vira erro da ação.
+                    Debug.LogWarning("[Friends] Refresh após ação falhou: " + refreshEx.Message);
+                }
                 Status = success;
             }
             catch (Exception ex)
@@ -386,6 +410,8 @@ namespace CostaLivre
             finally
             {
                 busy = false;
+                if (presencePending)
+                    _ = PublishPresenceAsync();
             }
         }
 

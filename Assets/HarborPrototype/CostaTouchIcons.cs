@@ -87,14 +87,16 @@ namespace CostaLivre
             return Mathf.Min(Mathf.Max(d.x, d.y), 0f) + new Vector2(Mathf.Max(d.x, 0f), Mathf.Max(d.y, 0f)).magnitude - round;
         }
 
-        private static float Min(params float[] values)
-        {
-            float m = float.MaxValue;
-            for (int i = 0; i < values.Length; i++)
-                if (values[i] < m)
-                    m = values[i];
-            return m;
-        }
+        // Sobrecargas de aridade fixa: sem o array de params alocado a cada pixel.
+        private static float Min(float a, float b) => Mathf.Min(a, b);
+        private static float Min(float a, float b, float c) => Mathf.Min(a, Mathf.Min(b, c));
+        private static float Min(float a, float b, float c, float d) => Mathf.Min(Mathf.Min(a, b), Mathf.Min(c, d));
+        private static float Min(float a, float b, float c, float d, float e) => Mathf.Min(Mathf.Min(a, b), Mathf.Min(c, Mathf.Min(d, e)));
+        private static float Min(float a, float b, float c, float d, float e, float f) => Mathf.Min(Mathf.Min(a, b), Mathf.Min(c, Mathf.Min(d, Mathf.Min(e, f))));
+        private static float Min(float a, float b, float c, float d, float e, float f, float g) => Mathf.Min(Mathf.Min(a, b), Mathf.Min(c, Mathf.Min(d, Mathf.Min(e, Mathf.Min(f, g)))));
+        private static float Min(float a, float b, float c, float d, float e, float f, float g, float h) => Mathf.Min(Mathf.Min(a, b), Mathf.Min(c, Mathf.Min(d, Mathf.Min(e, Mathf.Min(f, Mathf.Min(g, h))))));
+        private static float Min(float a, float b, float c, float d, float e, float f, float g, float h, float i) => Mathf.Min(Mathf.Min(a, b), Mathf.Min(c, Mathf.Min(d, Mathf.Min(e, Mathf.Min(f, Mathf.Min(g, Mathf.Min(h, i)))))));
+        private static float Min(float a, float b, float c, float d, float e, float f, float g, float h, float i, float j) => Mathf.Min(Mathf.Min(a, b), Mathf.Min(c, Mathf.Min(d, Mathf.Min(e, Mathf.Min(f, Mathf.Min(g, Mathf.Min(h, Mathf.Min(i, j))))))));
 
         private static float Glyph(int index, Vector2 p)
         {

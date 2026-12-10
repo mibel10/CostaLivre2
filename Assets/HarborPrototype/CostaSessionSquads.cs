@@ -36,6 +36,7 @@ namespace CostaLivre
             public string nome;
         }
 
+        internal bool ConvitesDeEsquadraoDisponiveis { get; private set; }
         internal ConviteEsquadrao ConviteDeEsquadrao { get; private set; }
 
         internal void ConvidarParaEsquadrao(int id) => Request("squad_invite", id);

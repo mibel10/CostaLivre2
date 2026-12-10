@@ -219,7 +219,7 @@ namespace CostaLivre
 
         private void DrawSquads(float x, float y)
         {
-            if (mostrarConvitesDeEquipe)
+            if (mostrarConvitesDeEquipe && session.ConvitesDeEsquadraoDisponiveis)
             {
                 DesenharConvitesDeEquipe(x, y);
                 return;
@@ -252,7 +252,7 @@ namespace CostaLivre
                 }
             }
             string conviteLabel = session.ConviteDeEsquadrao != null ? L("New invite!", "Novo convite!") : L("Invites", "Convites");
-            if (!session.Local.police && Button(new Rect(x + 127, y + 185, 145, 28), conviteLabel, true))
+            if (session.ConvitesDeEsquadraoDisponiveis && !session.Local.police && Button(new Rect(x + 127, y + 185, 145, 28), conviteLabel, true))
             {
                 mostrarConvitesDeEquipe = true;
                 paginaConvitesDeEquipe = 0;

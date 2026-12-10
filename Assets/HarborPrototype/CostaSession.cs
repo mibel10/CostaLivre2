@@ -171,6 +171,7 @@ namespace CostaLivre
             public CrewOrder crew;
             public int weapons;
             public int notice;
+            public bool habilitaConvitesEsquadrao;
             public long quadroDaSessao;
             public bool hasWorldHour;
             public float worldHour;
@@ -247,6 +248,7 @@ namespace CostaLivre
         {
             public string type = "state";
             public int protocol = Protocol;
+            public bool habilitaConvitesEsquadrao = true;
             public long quadroDaSessao;
             public bool hasWorldHour = true;
             public float worldHour;
@@ -1140,6 +1142,7 @@ namespace CostaLivre
                 retomandoConexao = false;
                 janelaRetomada = proximaRetomada = 0f;
                 tentativasRetomada = 0;
+                ConvitesDeEsquadraoDisponiveis = frame.habilitaConvitesEsquadrao;
                 LerConviteEsquadrao(frame.conviteEsquadrao);
                 ReadFootball(frame);
                 ProvaRecebida = frame.provaCriada;
@@ -3516,6 +3519,7 @@ namespace CostaLivre
             Cars = null;
             ResetInterest();
             ConviteDeEsquadrao = null;
+            ConvitesDeEsquadraoDisponiveis = false;
             world.quadroDaSessao = 0;
             quadrosRecebidos.Limpar();
             Sites = null;

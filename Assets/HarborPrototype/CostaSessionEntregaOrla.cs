@@ -14,7 +14,7 @@ namespace CostaLivre
             public Fase fase;
             public bool participante;
             public int pontosEscolta;
-            public bool bonusEscolta;
+            public bool bonusEscolta, temEscolta;
         }
 
         private sealed class EntregaOrla
@@ -179,7 +179,7 @@ namespace CostaLivre
             {
                 id = entrega.Id, fase = entrega.Fase, inscritos = entrega.Inscritos, participante = participa,
                 portador = entrega.Portador?.Pose.id ?? 0, pontoSeguro = entrega.PontoSeguro,
-                pontosEscolta = entrega.PontosEscolta, bonusEscolta = entrega.BonusPago,
+                pontosEscolta = entrega.PontosEscolta, bonusEscolta = entrega.BonusPago, temEscolta = true,
                 segundos = float.IsPositiveInfinity(entrega.Ate) ? 0 : Mathf.Max(0, Mathf.CeilToInt(entrega.Ate - agora))
             };
         }

@@ -1220,7 +1220,7 @@ namespace CostaLivre
 
         private void DesenharBenchmark(float x, float y)
         {
-            string arquivo = benchmark.UltimoArquivo;
+            _ = benchmark.UltimoArquivo; // Recolhe a escrita concluída antes de habilitar Exportar.
             bool ativo = benchmark.Estado is CostaBenchmark.Etapa.NaFila or CostaBenchmark.Etapa.Aquecendo or CostaBenchmark.Etapa.Gravando;
             if (MenuButton(new Rect(x, y, 181, 28), ativo ? L("Cancel benchmark", "Cancelar medição") :
                 L("Benchmark · 30s", "Medição · 30 s"), ativo, true))
@@ -1229,6 +1229,7 @@ namespace CostaLivre
             }
             if (benchmark.PodeExportar && MenuButton(new Rect(x + 186, y, 133, 28), L("Export JSON", "Exportar JSON"), false, true))
                 benchmark.Exportar();
+            string arquivo = benchmark.UltimoArquivo;
             string texto = arquivo != null ? (arquivo.Length == 0 ? L("Export failed", "Falha ao exportar") :
                 L("Saved in Benchmarks", "Salvo em Benchmarks")) : benchmark.Estado switch
             {

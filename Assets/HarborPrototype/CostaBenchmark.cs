@@ -58,6 +58,8 @@ namespace CostaLivre
             SoltarContadores();
             Estado = Etapa.NaFila;
             tempo = 0f;
+            // O JSON anterior ainda pode terminar de gravar, mas não pertence a esta medição.
+            exportacao = null;
             retorno = null;
             n = 0;
             resultado = null;

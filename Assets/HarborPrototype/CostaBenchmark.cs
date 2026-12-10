@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using UnityEngine;
+using Unity.Profiling;
 
 namespace CostaLivre
 {
@@ -18,6 +19,9 @@ namespace CostaLivre
         private Resultado resultado;
         private Task<string> exportacao;
         private string retorno;
+        private ProfilerRecorder drawCalls, gcBytes;
+        private long totalDesenhos, totalGc;
+        private int amostrasDesenhos, amostrasGc;
         internal string UltimoArquivo
         {
             get
@@ -38,6 +42,9 @@ namespace CostaLivre
             public bool editor, adaptativo;
             public int ramSistemaMiB, largura, altura, alvoFps, preset, texturas, sombras, amostras, gcGeracao0;
             public int escalaInicial, escalaMin, escalaMax;
+            public int amostrasDrawCalls, amostrasGcBytes;
+            // -1 + zero amostras significa que o contador não estava disponível.
+            public double drawCallsPorQuadro = -1, gcBytesPorQuadro = -1;
             public double mediaMs, p95Ms, p99Ms, fpsMedio, fpsPior1, fpsPior01;
             public double memoriaUnityInicioMiB, memoriaUnityFimMiB, memoriaUnityPicoMiB, cpuMsUltimaJanela, gpuMsUltimaJanela;
         }
@@ -48,6 +55,7 @@ namespace CostaLivre
 
         internal void Armar()
         {
+            SoltarContadores();
             Estado = Etapa.NaFila;
             tempo = 0f;
             retorno = null;
@@ -57,6 +65,7 @@ namespace CostaLivre
 
         internal void Cancelar()
         {
+            SoltarContadores();
             if (Estado is Etapa.NaFila or Etapa.Aquecendo or Etapa.Gravando) Estado = Etapa.Interrompido;
             quadros = null;
         }
@@ -85,6 +94,10 @@ namespace CostaLivre
                 tempo = 0;
                 Estado = Etapa.Gravando;
                 gcInicial = GC.CollectionCount(0);
+                drawCalls = AbrirContador(ProfilerCategory.Render, "Draw Calls Count");
+                gcBytes = AbrirContador(ProfilerCategory.Memory, "GC Allocated In Frame");
+                totalDesenhos = totalGc = 0;
+                amostrasDesenhos = amostrasGc = 0;
                 proximaTelemetria = 0;
                 double memoria = MemoriaAtual();
                 resultado = new Resultado
@@ -108,6 +121,9 @@ namespace CostaLivre
                 return;
             }
             quadros[n++] = ms;
+            // LateUpdate lê o último quadro completo, correspondente ao unscaledDeltaTime.
+            Acumular(drawCalls, ref totalDesenhos, ref amostrasDesenhos);
+            Acumular(gcBytes, ref totalGc, ref amostrasGc);
             if (Time.realtimeSinceStartupAsDouble >= proximaTelemetria)
             {
                 proximaTelemetria = Time.realtimeSinceStartupAsDouble + .5;
@@ -129,8 +145,45 @@ namespace CostaLivre
             resultado.gcGeracao0 = GC.CollectionCount(0) - gcInicial;
             resultado.cpuMsUltimaJanela = graficos.CpuMs;
             resultado.gpuMsUltimaJanela = graficos.GpuMs;
+            resultado.amostrasDrawCalls = amostrasDesenhos;
+            resultado.amostrasGcBytes = amostrasGc;
+            if (amostrasDesenhos > 0) resultado.drawCallsPorQuadro = (double)totalDesenhos / amostrasDesenhos;
+            if (amostrasGc > 0) resultado.gcBytesPorQuadro = (double)totalGc / amostrasGc;
+            SoltarContadores();
             quadros = null;
             Estado = Etapa.Resultado;
+        }
+
+        private static ProfilerRecorder AbrirContador(ProfilerCategory categoria, string nome)
+        {
+            try
+            {
+                var contador = ProfilerRecorder.StartNew(categoria, nome, 2);
+                if (contador.Valid)
+                    return contador;
+                contador.Dispose();
+            }
+            catch (ArgumentException) { }
+            catch (InvalidOperationException) { }
+            return default;
+        }
+
+        private static void Acumular(ProfilerRecorder contador, ref long total, ref int amostras)
+        {
+            if (!contador.Valid || (contador.Count == 0 && !contador.WrappedAround))
+                return;
+            long valor = contador.LastValue;
+            if (valor < 0)
+                return;
+            total += valor;
+            amostras++;
+        }
+
+        private void SoltarContadores()
+        {
+            drawCalls.Dispose();
+            gcBytes.Dispose();
+            drawCalls = gcBytes = default;
         }
 
         private static double MemoriaAtual() => UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576d;

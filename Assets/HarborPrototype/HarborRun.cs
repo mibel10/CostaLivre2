@@ -1376,6 +1376,7 @@ namespace CostaLivre
 
         private void OnApplicationFocus(bool focused)
         {
+            if (!focused) menu?.CancelarMedicaoInterrompida();
             if (!bootReady)
                 return;
             if (!focused)
@@ -1424,6 +1425,7 @@ namespace CostaLivre
 
         private void OnApplicationPause(bool paused)
         {
+            if (paused) menu?.CancelarMedicaoInterrompida();
             if (!bootReady || aplicativoSuspenso == paused)
                 return;
             aplicativoSuspenso = paused;

@@ -121,6 +121,7 @@ namespace CostaLivre
             graphics.UpdateAdaptiveResolution(inGameplay);
             benchmark.Passo(inGameplay, online, Time.unscaledDeltaTime * 1000f, graphics);
         }
+        internal void CancelarMedicaoInterrompida() => benchmark.Cancelar();
         internal void FlushGraphics() => graphics.Flush();
         internal void AdaptarExposicao(float exposure) => graphics.AdaptarExposicao(exposure);
         internal void SetWorldHour(float? hour, HarborWeather.Conditions weather) => graphics.SetWorldHour(hour, weather);
@@ -1515,6 +1516,7 @@ namespace CostaLivre
 
         internal void Release()
         {
+            benchmark.Cancelar();
             LiberarPrevias();
             graphics.Release();
             PlayerPrefs.Save();

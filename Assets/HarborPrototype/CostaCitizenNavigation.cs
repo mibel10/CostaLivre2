@@ -54,6 +54,7 @@ namespace CostaLivre
     {
         private readonly CostaCitizenObserver[] views = new CostaCitizenObserver[CostaCitizenRules.MaxObservers];
         private readonly Plane[][] planes = new Plane[CostaCitizenRules.MaxObservers][];
+        private readonly bool[] calculados = new bool[CostaCitizenRules.MaxObservers];
         internal int Count { get; private set; }
         internal CostaCitizenObserver this[int index] => views[index];
 
@@ -81,7 +82,7 @@ namespace CostaLivre
         private void Set(int index, CostaCitizenObserver observer)
         {
             views[index] = observer;
-            if (observer.Camera != null) GeometryUtility.CalculateFrustumPlanes(observer.Camera, planes[index]);
+            calculados[index] = false;
         }
 
         internal float DistanceSquared(Vector3 point)
@@ -103,7 +104,17 @@ namespace CostaLivre
                 if (distance < minimumDistance * minimumDistance) return false;
                 float far = observer.Camera != null ? Mathf.Max(180f, observer.Camera.farClipPlane) : float.PositiveInfinity;
                 if (distance > far * far) continue;
-                if (observer.Camera != null && !GeometryUtility.TestPlanesAABB(planes[i], bounds)) continue;
+                if (observer.Camera != null)
+                {
+                    // Gameplay usa a distância com frequência. Só consulte a
+                    // câmera se um spawn/despawn realmente chegou a este teste.
+                    if (!calculados[i])
+                    {
+                        GeometryUtility.CalculateFrustumPlanes(observer.Camera, planes[i]);
+                        calculados[i] = true;
+                    }
+                    if (!GeometryUtility.TestPlanesAABB(planes[i], bounds)) continue;
+                }
                 // Sem câmera remota assume 360 graus e não presume distância de corte.
                 bool covered = true;
                 for (int corner = 0; corner < 8; corner++)

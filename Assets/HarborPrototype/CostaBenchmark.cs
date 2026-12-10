@@ -50,6 +50,7 @@ namespace CostaLivre
         {
             Estado = Etapa.NaFila;
             tempo = 0f;
+            retorno = null;
             n = 0;
             resultado = null;
         }

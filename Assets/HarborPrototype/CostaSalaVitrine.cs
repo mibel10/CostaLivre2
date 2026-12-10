@@ -74,8 +74,13 @@ namespace CostaLivre
             proximoQuadro = 0f;
         }
 
-        internal void Ocultar()
+        internal void Ocultar(bool liberarTextura = false)
         {
+            if (liberarTextura && superficie != null && superficie.IsCreated())
+            {
+                camera.enabled = false;
+                superficie.Release();
+            }
             if (palco != null && palco.gameObject.activeSelf)
                 palco.gameObject.SetActive(false);
             paginaExibida = -1;

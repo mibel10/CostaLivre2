@@ -3476,7 +3476,8 @@ namespace CostaLivre
             }
             if (worldReady && CampaignShowcaseActive && cinematics?.Active != true && !photoActive && !aimingPose && car == null)
                 TickCampaignShowcase();
-            onlinePanel?.AtualizarVitrine(inMenu && menu.OnlinePage && !blockingWorldLoad && !ControlesInterrompidos);
+            onlinePanel?.AtualizarVitrine(inMenu && menu.OnlinePage && !blockingWorldLoad && !ControlesInterrompidos,
+                menu.MemoriaPressionada);
             if (photoActive)
             {
                 SilenciarAmbiencia();

@@ -27,13 +27,13 @@ namespace CostaLivre
             return true;
         }
 
-        internal void AtualizarVitrine(bool paginaMultiplayer)
+        internal void AtualizarVitrine(bool paginaMultiplayer, bool memoria = false)
         {
             if (vitrine == null)
                 return;
-            if (!paginaMultiplayer || !verVitrine || session?.Online != true || TextEntryOpen)
+            if (!paginaMultiplayer || !verVitrine || verEncontro || session?.Online != true || TextEntryOpen)
             {
-                vitrine.Ocultar();
+                vitrine.Ocultar(memoria);
                 return;
             }
             vitrine.Atualizar(session, paginaDaSala, verGaragem);

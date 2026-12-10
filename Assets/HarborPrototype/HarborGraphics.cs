@@ -723,6 +723,7 @@ namespace CostaLivre
             if (weatherProfile != null)
             {
                 Object.Destroy(weatherBloom);
+                Object.Destroy(weatherTonemap);
                 Object.Destroy(weatherColor);
                 Object.Destroy(weatherVignette);
                 Object.Destroy(motionBlur);

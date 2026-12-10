@@ -273,10 +273,15 @@ namespace CostaLivre
                 slotsDisponiveis[i] = banco.Disponivel;
                 resumosDosSlots[i] = banco.Disponivel ? CostaSlots.Resumir(conta, campanhaDosSlots)
                     : L("Could not read this save", "Não foi possível ler esta partida");
-                if (previasDosSlots[i] != null)
-                    UnityEngine.Object.Destroy(previasDosSlots[i]);
-                pontosDosSlots[i] = conta != null && banco.Disponivel ? CostaSlots.Continuacao(conta).Ponto : null;
-                previasDosSlots[i] = pontosDosSlots[i] != null ? CostaSlots.LerPrevia(i, pontosDosSlots[i]) : null;
+                var ponto = conta != null && banco.Disponivel ? CostaSlots.Continuacao(conta).Ponto : null;
+                // Reaproveita a prévia quando o checkpoint é o mesmo; relê só na troca.
+                if (!ReferenceEquals(ponto, pontosDosSlots[i]) || previasDosSlots[i] == null)
+                {
+                    if (previasDosSlots[i] != null)
+                        UnityEngine.Object.Destroy(previasDosSlots[i]);
+                    previasDosSlots[i] = ponto != null ? CostaSlots.LerPrevia(i, ponto) : null;
+                }
+                pontosDosSlots[i] = ponto;
             }
             avisoDosSlots = "";
             OpenPage(ScreenPage.Saves);

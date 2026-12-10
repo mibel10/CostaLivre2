@@ -73,7 +73,8 @@ namespace CostaLivre
         private readonly float homeYaw;
         private readonly BoxCollider body;
         private readonly Collider[] nearbyColliders = new Collider[16];
-        private readonly Collider[] npcHitBuffer = new Collider[16];
+        private readonly Collider[] npcHitBuffer = new Collider[32];
+        private readonly System.Collections.Generic.Dictionary<Collider, CostaNpcReactions> npcReactionsCache = new();
         private readonly Transform[] wheels;
         private Transform steeringPivot;
         private float wheelVisualAngle;
@@ -833,6 +834,7 @@ namespace CostaLivre
             NitroActive = false;
             ResetCombat();
             SetDamage(Vector2.zero);
+            npcReactionsCache.Clear();
             System.Array.Clear(springTravel, 0, springTravel.Length);
             System.Array.Clear(springSpeed, 0, springSpeed.Length);
             System.Array.Clear(groundHeights, 0, groundHeights.Length);
@@ -845,6 +847,7 @@ namespace CostaLivre
             for (int i = 0; i < wheels.Length; i++)
                 wheels[i].localPosition = wheelRest[i];
             Root.SetPositionAndRotation(Home, Quaternion.Euler(0, homeYaw, 0));
+            FollowPresentation();
             shell.localRotation = Quaternion.identity;
             foreach (Transform door in doors)
                 if (door != null)
@@ -923,6 +926,11 @@ namespace CostaLivre
             if (snap || changed || Mathf.Abs(velocity) > .001f || Mathf.Abs(acceleration) > .001f || Mathf.Abs(lean) > .001f)
                 settleUntil = Time.unscaledTime + .85f;
             speed = velocity;
+            if (snap)
+            {
+                steeringInput = slip = 0f;
+                Drifting = false;
+            }
             AnimateChassis(dt, turnRate, acceleration, IsBike ? lean : null, sample: changed);
             return changed;
         }
@@ -937,6 +945,17 @@ namespace CostaLivre
             position.y = next;
             Root.position = position;
             return true;
+        }
+
+        private CostaNpcReactions ResolveNpcReactions(Collider collider)
+        {
+            if (npcReactionsCache.TryGetValue(collider, out CostaNpcReactions npc))
+                return npc;
+            npc = collider.GetComponentInParent<CostaNpcReactions>();
+            if (npcReactionsCache.Count >= 128)
+                npcReactionsCache.Clear();
+            npcReactionsCache[collider] = npc;
+            return npc;
         }
 
         internal bool Drive(Vector2 input, bool braking, bool nitro = false, bool infiniteNitro = false, float elapsed = -1f, float nitroMultiplier = 1f)
@@ -1082,16 +1101,26 @@ namespace CostaLivre
 
                 if (Speed >= 3.5f)
                 {
-                    Vector3 sweepCenter = center + direction * (distance + 0.35f);
-                    int hitCount = Physics.OverlapBoxNonAlloc(sweepCenter, halves + Vector3.one * 0.15f, npcHitBuffer, steering,
-                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
-                    for (int h = 0; h < Mathf.Min(hitCount, npcHitBuffer.Length); h++)
+                    // Em frames longos, varre o trecho em subpassos para não perder
+                    // pedestres ao lado do meio do caminho; Collide porque há NPCs
+                    // com hitbox trigger (ex.: policiais), resolvidos pelo cache.
+                    float meiaExtensao = halves.z + .15f;
+                    int passos = distance > meiaExtensao * 2f
+                        ? Mathf.Min(8, Mathf.CeilToInt(distance / meiaExtensao)) : 0;
+                    for (int passo = 0; passo <= passos; passo++)
                     {
-                        CostaNpcReactions npc = npcHitBuffer[h].GetComponentInParent<CostaNpcReactions>();
-                        if (npc != null && npc.Alive && !npc.IsLaunched)
+                        float fracao = passos > 0 ? passo / (float)passos : 1f;
+                        Vector3 sweepCenter = center + direction * (.35f + distance * fracao);
+                        int hitCount = Physics.OverlapBoxNonAlloc(sweepCenter, halves + Vector3.one * 0.15f, npcHitBuffer, steering,
+                            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+                        for (int h = 0; h < Mathf.Min(hitCount, npcHitBuffer.Length); h++)
                         {
-                            Vector3 launch = direction * Speed * 1.2f + Vector3.up * Mathf.Clamp(Speed * 0.45f, 3.8f, 9.5f);
-                            npc.LaunchFromVehicle(launch, Speed * 5f);
+                            CostaNpcReactions npc = ResolveNpcReactions(npcHitBuffer[h]);
+                            if (npc != null && npc.Alive && !npc.IsLaunched)
+                            {
+                                Vector3 launch = direction * Speed * 1.2f + Vector3.up * Mathf.Clamp(Speed * 0.45f, 3.8f, 9.5f);
+                                npc.LaunchFromVehicle(launch, Speed * 5f);
+                            }
                         }
                     }
                 }

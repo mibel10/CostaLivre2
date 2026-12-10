@@ -64,6 +64,7 @@ namespace CostaLivre
         private readonly SkinnedMeshRenderer[] skinRenderers;
         private readonly SkinnedMeshRenderer protagonista;
         private float pesoDaPassadaNova;
+        private float caladoBob;
         private readonly AnimationClip[] clips;
         private readonly AnimationClipPlayable[] tracks;
         private readonly PlayableGraph graph;
@@ -294,6 +295,7 @@ namespace CostaLivre
             }
             graph.Evaluate(0);
             mesh.transform.localPosition = Vector3.zero;
+            caladoBob = 0;
             UpdateTurnLean(snap, dt);
             AplicarPassadaCalado(snap, dt);
             if (activeMotion < Motion.Jump)
@@ -351,7 +353,8 @@ namespace CostaLivre
                 rightThigh.rotation = Quaternion.AngleAxis(-coxa * .12f * peso, Root.right) * rightThigh.rotation;
                 leftCalf.rotation = Quaternion.AngleAxis(joelhoE * .088f * peso, Root.right) * leftCalf.rotation;
                 rightCalf.rotation = Quaternion.AngleAxis(joelhoD * .088f * peso, Root.right) * rightCalf.rotation;
-                mesh.transform.localPosition += Vector3.up * (quadril * .18f * peso);
+                caladoBob = quadril * .18f * peso;
+                mesh.transform.localPosition += Vector3.up * caladoBob;
             }
         }
 
@@ -552,7 +555,8 @@ namespace CostaLivre
             crouchDrop = Mathf.MoveTowards(crouchDrop, crouched ? 0.38f : 0, dt * 2.8f);
             float apoio = pesoLocal && grounded ? Mathf.InverseLerp(4f, 29f, localAccel.magnitude) * .048f : 0f;
             float compressaoDeMovimento = pesoLocal ? pesoDaPostura.y : 0f;
-            mesh.transform.localPosition = Vector3.down * (crouchDrop + landing * 0.24f + apoio + compressaoDeMovimento);
+            mesh.transform.localPosition = Vector3.down * (crouchDrop + landing * 0.24f + apoio + compressaoDeMovimento) +
+                Vector3.up * caladoBob;
             float corpoImpulso = pesoLocal ? pesoDaPostura.x : 0f;
             Chest.rotation = Root.rotation * Quaternion.Euler(pitchLean + corpoImpulso + landing * 19f - impact * 15f, 0, lateralLean) *
                 Quaternion.Inverse(Root.rotation) * Chest.rotation;

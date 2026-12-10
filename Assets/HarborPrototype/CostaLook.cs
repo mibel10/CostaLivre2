@@ -20,6 +20,7 @@ namespace CostaLivre
         private readonly MaterialPropertyBlock tint = new();
         private readonly Dictionary<int, Texture2D> wardrobeTextures = new();
         private readonly List<Renderer> tintRenderers = new(8);
+        private readonly Dictionary<int, Color> lastTintByPiece = new();
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorProperty = Shader.PropertyToID("_Color");
         private int current = -1;
@@ -125,11 +126,15 @@ namespace CostaLivre
                 if (!pieces.TryGetValue(piece.Id, out List<GameObject> model))
                     pieces.Add(piece.Id, model = BuildPiece(piece));
                 Color color = CostaFashion.Tint(piece, CostaFashion.Variant(code));
+                bool tintChanged = !lastTintByPiece.TryGetValue(piece.Id, out Color lastTint) || lastTint != color;
                 foreach (GameObject part in model)
                 {
-                    TintPiece(part, color);
+                    if (tintChanged)
+                        TintPiece(part, color);
                     part.SetActive(true);
                 }
+                if (tintChanged)
+                    lastTintByPiece[piece.Id] = color;
                 equipped[i] = model;
             }
         }

@@ -94,7 +94,7 @@ namespace CostaLivre
             return true;
         }
         private readonly HarborGraphics graphics;
-        private int frameCap = PlayerPrefs.GetInt("CostaFrameCap", 60);
+        private int frameCap = FrameCapValido(PlayerPrefs.GetInt("CostaFrameCap", 60));
         private bool vsync = PlayerPrefs.GetInt("CostaVSync", 0) != 0;
         private readonly CostaBindings bindings;
 
@@ -141,7 +141,7 @@ namespace CostaLivre
         internal bool LiveTitle => titleBackground < 0 ? !Application.isMobilePlatform && GraphicsPreset >= 2 : titleBackground == 1;
         internal bool SavedLocationTitle => titleBackground != 0;
         internal bool LoadoutPage => page == ScreenPage.Loadout;
-        internal int MirrorQuality { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt("CostaMirrorQuality", 0), 0, 4);
+        internal int MirrorQuality { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt("CostaMirrorQuality", 0), 0, MenuAndroid ? 3 : 4);
 
         internal int StreetLightBudget => graphics.StreetLightBudget;
         internal bool Ultra => graphics.UltraWorldDetail;
@@ -189,7 +189,7 @@ namespace CostaLivre
         internal bool VibracaoColisao { get; private set; } = PlayerPrefs.GetInt("CostaVibracaoColisao",
             PlayerPrefs.GetInt("CostaVibracaoAderencia", 1)) == 1;
 
-        internal float Sensitivity { get; private set; } = PlayerPrefs.GetFloat("HarborSensitivity", 1f);
+        internal float Sensitivity { get; private set; } = Mathf.Clamp(PlayerPrefs.GetFloat("HarborSensitivity", 1f), .35f, 2.1f);
         private int chaseLens = Mathf.Clamp(PlayerPrefs.GetInt("CostaChaseLens", 0), 0, 4);
         internal float LenteDePerseguicao => reduzirMovimentoMenu ? 0f : chaseLens * .25f;
         internal float CameraShake { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaCameraShake", 0.65f));
@@ -350,6 +350,10 @@ namespace CostaLivre
                 return;
             }
 
+            // A capa não tem conteúdo de pausa: página Campaign herdada volta ao Deploy.
+            if (page == ScreenPage.Campaign)
+                ShowDeploy();
+
             if (headline == null)
                 CreateStyles();
 
@@ -361,6 +365,18 @@ namespace CostaLivre
 
             float cardWidth = DeployPage ? 440 : 624;
             float cardHeight = DeployPage ? (splitScreen != null ? 451 : 410) : MenuSimplificado ? 498 : 459;
+            if (!DeployPage && page == ScreenPage.Options)
+            {
+                // Gráficos avançados e Acessibilidade passam do cartão fixo; cresce só nesses casos.
+                float alturaNecessaria = cardHeight;
+                if (settings == SettingsPage.Graphics && graficosAvancados)
+                    alturaNecessaria = 548;
+                else if (settings == SettingsPage.Accessibility)
+                    alturaNecessaria = 521;
+                else if (settings == SettingsPage.Display && !MenuSimplificado && !Application.isMobilePlatform)
+                    alturaNecessaria = 492;
+                cardHeight = Mathf.Min(Mathf.Max(cardHeight, alturaNecessaria), Mathf.Max(410f, frame.Height - 16f));
+            }
             float left = (frame.Width - cardWidth) * 0.5f;
             CostaUi.FocusOffsetY = PageOffset();
             float top = (frame.Height - cardHeight) * 0.5f + CostaUi.FocusOffsetY;
@@ -468,6 +484,9 @@ namespace CostaLivre
                     break;
                 case ScreenPage.Online:
                     online.Draw(x, top, height, continueRun);
+                    break;
+                case ScreenPage.Campaign:
+                    ShowDeploy();
                     break;
             }
         }
@@ -858,7 +877,7 @@ namespace CostaLivre
                 DrawPadBindings(x, y);
                 return;
             }
-            string[] cats = { L("Movement", "Movimento"), L("Combat", "Combate"), L("General", "Geral") };
+            string[] cats = Portuguese ? CategoriasControlePt : CategoriasControleEn;
             GUI.enabled = old && !bindings.Waiting;
             for (int c = 0; c < cats.Length; c++)
             {
@@ -895,11 +914,23 @@ namespace CostaLivre
             }
         }
 
-        private static string[] RotulosDoControle() => new[] { L("Run", "Correr"), L("Jump / brake", "Pular / frear"), L("Roll", "Rolar"),
+        private static readonly string[] CategoriasControleEn = { "Movement", "Combat", "General" };
+        private static readonly string[] CategoriasControlePt = { "Movimento", "Combate", "Geral" };
+        private static string[] rotulosDoControle;
+        private static bool rotulosEmPortugues;
+
+        private static string[] RotulosDoControle()
+        {
+            if (rotulosDoControle != null && rotulosEmPortugues == Portuguese)
+                return rotulosDoControle;
+            rotulosEmPortugues = Portuguese;
+            rotulosDoControle = new[] { L("Run", "Correr"), L("Jump / brake", "Pular / frear"), L("Roll", "Rolar"),
                 L("Interact / vehicle", "Interagir / veículo"), L("Reload", "Recarregar"), L("Fire", "Atirar"),
                 L("Aim", "Mirar"), L("Next weapon", "Próxima arma"), L("Previous weapon", "Arma anterior"),
                 L("Crouch", "Agachar"), L("Map", "Mapa"), L("Backpack", "Mochila"),
                 "Menu", L("Jobs", "Missões"), L("Swap shoulder", "Trocar ombro") };
+            return rotulosDoControle;
+        }
 
         private void DesenharConflitoDeAtalho(float x, float y)
         {
@@ -1304,6 +1335,27 @@ namespace CostaLivre
             return result;
         }
 
+        private static readonly int[] LimitesDeQuadros = { 30, 45, 60, 90, 120 };
+        private double hzDasLegendas = -1d;
+        private string[] legendasDeLimite;
+
+        private string LegendaDoLimite(int pedido, double displayHz)
+        {
+            if (legendasDeLimite == null || hzDasLegendas != displayHz)
+            {
+                hzDasLegendas = displayHz;
+                legendasDeLimite = new string[LimitesDeQuadros.Length];
+                for (int i = 0; i < LimitesDeQuadros.Length; i++)
+                {
+                    int limite = LimitesDeQuadros[i];
+                    int efetivo = MenuAndroid ? CostaCadenciaMobile.Efetiva(limite, displayHz) : limite;
+                    legendasDeLimite[i] = efetivo == limite ? limite.ToString() : $"{limite} → {efetivo}";
+                }
+            }
+            int indice = Array.IndexOf(LimitesDeQuadros, pedido);
+            return indice >= 0 ? legendasDeLimite[indice] : pedido.ToString();
+        }
+
         private void DrawDisplay(float x, float y)
         {
             if (editarHudFixo && CostaHudContexto.PlataformaAdaptada)
@@ -1325,30 +1377,25 @@ namespace CostaLivre
             {
                 Text(new Rect(x, frame, 108, 34), L("Frame limit", "Limite de FPS"), label, Paper);
                 double displayHz = Screen.currentResolution.refreshRateRatio.value;
-                string LegendaDoLimite(int pedido)
-                {
-                    int efetivo = MenuAndroid ? CostaCadenciaMobile.Efetiva(pedido, displayHz) : pedido;
-                    return efetivo == pedido ? pedido.ToString() : $"{pedido} → {efetivo}";
-                }
-                if (MenuButton(new Rect(x + 113, frame, 56, 34), LegendaDoLimite(30), frameCap == 30, true))
+                if (MenuButton(new Rect(x + 113, frame, 56, 34), LegendaDoLimite(30, displayHz), frameCap == 30, true))
                 {
                     frameCap = 30;
                     ApplyFrameSettings();
                 }
-                if (MenuButton(new Rect(x + 175, frame, 56, 34), LegendaDoLimite(60), frameCap == 60, true))
+                if (MenuButton(new Rect(x + 175, frame, 56, 34), LegendaDoLimite(60, displayHz), frameCap == 60, true))
                 {
                     frameCap = 60;
                     ApplyFrameSettings();
                 }
                 if (MenuAndroid && (frameCap == 45 || displayHz >= 89.5 &&
                     CostaCadenciaMobile.Efetiva(45, displayHz) == 45) &&
-                    MenuButton(new Rect(x + 361, frame, 56, 34), LegendaDoLimite(45), frameCap == 45, true))
+                    MenuButton(new Rect(x + 361, frame, 56, 34), LegendaDoLimite(45, displayHz), frameCap == 45, true))
                 { frameCap = 45; ApplyFrameSettings(); }
                 if ((!MenuAndroid || frameCap == 90 || displayHz >= 89.5) &&
-                    MenuButton(new Rect(x + 237, frame, 56, 34), LegendaDoLimite(90), frameCap == 90, true))
+                    MenuButton(new Rect(x + 237, frame, 56, 34), LegendaDoLimite(90, displayHz), frameCap == 90, true))
                 { frameCap = 90; ApplyFrameSettings(); }
                 if ((!MenuAndroid || frameCap == 120 || displayHz >= 119.5) &&
-                    MenuButton(new Rect(x + 299, frame, 56, 34), LegendaDoLimite(120), frameCap == 120, true))
+                    MenuButton(new Rect(x + 299, frame, 56, 34), LegendaDoLimite(120, displayHz), frameCap == 120, true))
                 { frameCap = 120; ApplyFrameSettings(); }
                 if (!MenuSimplificado && !Application.isMobilePlatform &&
                     MenuButton(new Rect(x + 361, frame, 86, 34), "VSync", vsync))
@@ -1503,6 +1550,9 @@ namespace CostaLivre
             }
         }
 
+        private static int FrameCapValido(int valor) =>
+            valor is 30 or 45 or 60 or 90 or 120 ? valor : 60;
+
         private void ApplyFrameSettings()
         {
             QualitySettings.vSyncCount = vsync ? 1 : 0;
@@ -1523,6 +1573,7 @@ namespace CostaLivre
 
         internal void Release()
         {
+            PararTesteVibracao();
             benchmark.Cancelar();
             LiberarPrevias();
             graphics.Release();

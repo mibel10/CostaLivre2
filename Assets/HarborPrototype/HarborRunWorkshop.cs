@@ -218,13 +218,20 @@ namespace CostaLivre
             }
             if (session.Online)
                 session.WorkshopRequest(workshopCar,selectedPart,selectedValue,workshopBank);
-            else if (CostaSession.CanTune(old,selectedPart,selectedValue,jobs.Account) &&
-                jobs.Ledger.Apply(jobs.Account,CostaLedger.Operation.Workshop,precoConfirmado,
-                    vehicle:workshopCar,build:next,fromBank:workshopBank))
+            else if (CostaSession.CanTune(old,selectedPart,selectedValue,jobs.Account))
             {
                 v.ApplyBuild(next);
-                RegistrarCompraDaCidade(2);
-                workshopMessage = L("Applied","Alteração aplicada");
+                if (jobs.Ledger.Apply(jobs.Account,CostaLedger.Operation.Workshop,precoConfirmado,
+                    vehicle:workshopCar,build:next,fromBank:workshopBank))
+                {
+                    RegistrarCompraDaCidade(2);
+                    workshopMessage = L("Applied","Alteração aplicada");
+                }
+                else
+                {
+                    v.ApplyBuild(old);
+                    workshopMessage = L("Insufficient funds or tier locked","Saldo insuficiente ou nível bloqueado");
+                }
             }
             else
                 workshopMessage = L("Insufficient funds or tier locked","Saldo insuficiente ou nível bloqueado");

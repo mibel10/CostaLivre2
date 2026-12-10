@@ -52,6 +52,7 @@ namespace CostaLivre
         private string joinPassword = "";
         private CostaRoomBrowser.RoomEntry pendingLockedRoom;
         private CostaRoomBrowser.RoomEntry joiningListedRoom;
+        private bool passwordRejectionHandled;
         private bool publicRoom = true;
         private CostaChaosMode chaosMode;
         private string ip = "127.0.0.1";
@@ -86,6 +87,7 @@ namespace CostaLivre
         private int lobbyStatusHumanCount = -1;
         private bool lobbyStatusPortuguese;
         private string lobbyStatusText;
+        private string mpsListingFailureText = "";
         private TouchScreenKeyboard keyboard;
         private int editing;
         private string controllerText;
@@ -217,6 +219,12 @@ namespace CostaLivre
                     }
                 }
                 const int porPagina = 5;
+                int totalCandidatos = 0;
+                foreach (var outro in session.SquadRoster)
+                    if (outro != null && outro.id != session.Local.id && !outro.police && outro.squad == 0)
+                        totalCandidatos++;
+                int paginasDeConvites = Mathf.Max(1, (totalCandidatos + porPagina - 1) / porPagina);
+                paginaConvitesDeEquipe = Mathf.Clamp(paginaConvitesDeEquipe, 0, paginasDeConvites - 1);
                 int candidatos = 0;
                 foreach (var outro in session.SquadRoster)
                 {
@@ -279,6 +287,13 @@ namespace CostaLivre
                 paginaConvitesDeEquipe = 0;
             }
             const int pageSize = 4;
+            int totalSquads = 0;
+            var countedSquads = new System.Collections.Generic.HashSet<int>();
+            foreach (var entry in session.SquadRoster)
+                if (entry != null && entry.squad > 0 && countedSquads.Add(entry.squad))
+                    totalSquads++;
+            int squadPages = Mathf.Max(1, (totalSquads + pageSize - 1) / pageSize);
+            squadPage = Mathf.Clamp(squadPage, 0, squadPages - 1);
             int seen = 0;
             var shown = new System.Collections.Generic.HashSet<int>();
             foreach (var entry in session.SquadRoster)
@@ -346,6 +361,8 @@ namespace CostaLivre
                 joiningListedRoom = null;
                 pendingLockedRoom = null;
                 passwordRetryInvite = null;
+                if (session?.Status == L("Room is playable, but MPS listing is unavailable.", "A sala está jogável, mas não foi possível publicá-la no MPS."))
+                    mpsListingFailureText = session.Status;
                 if (pendingRoomInvite != null)
                 {
                     if (CostaMpsRooms.TryCode(session.RoomInvite, out string joinedCode)
@@ -357,29 +374,40 @@ namespace CostaLivre
             else
             {
                 socialOpen = false;
+                mpsListingFailureText = "";
                 if (session?.PasswordRejected == true)
                 {
-                    if (joiningListedRoom != null)
+                    // Latch só é limpo na próxima tentativa: consome uma vez por rejeição.
+                    if (!passwordRejectionHandled)
                     {
-                        pendingLockedRoom = joiningListedRoom;
-                        passwordRetryInvite = pendingRoomInvite;
-                        pendingRoomInvite = null;
-                        joinPassword = "";
-                        tab = LobbyTab.Matches;
-                        joiningListedRoom = null;
-                    }
-                    else if (tab != LobbyTab.Manual || inputError != (session?.Status ?? ""))
-                    {
-                        tab = LobbyTab.Manual;
-                        inputError = session?.Status ?? inputError;
+                        passwordRejectionHandled = true;
+                        if (joiningListedRoom != null)
+                        {
+                            pendingLockedRoom = joiningListedRoom;
+                            passwordRetryInvite = pendingRoomInvite;
+                            pendingRoomInvite = null;
+                            joinPassword = "";
+                            tab = LobbyTab.Matches;
+                            joiningListedRoom = null;
+                        }
+                        else if (pendingLockedRoom == null
+                            && (tab != LobbyTab.Manual || inputError != (session?.Status ?? "")))
+                        {
+                            tab = LobbyTab.Manual;
+                            inputError = session?.Status ?? inputError;
+                        }
                     }
                 }
-                else if (!connecting && joiningListedRoom != null
-                    && !string.IsNullOrEmpty(session?.Status)
-                    && session.Status != L("Connecting…", "Conectando…"))
+                else
                 {
-                    joiningListedRoom = null;
-                    pendingRoomInvite = null;
+                    passwordRejectionHandled = false;
+                    if (!connecting && joiningListedRoom != null
+                        && !string.IsNullOrEmpty(session?.Status)
+                        && session.Status != L("Connecting…", "Conectando…"))
+                    {
+                        joiningListedRoom = null;
+                        pendingRoomInvite = null;
+                    }
                 }
             }
 
@@ -564,6 +592,18 @@ namespace CostaLivre
                 Label(new Rect(x + 8, row + 70, 388, 25), L("WARDROBE", "VESTUÁRIO"), labels, Muted);
 
             float sectionY = (!police && !canJoinPolice) ? row + 118 : row + 99;
+            string sessionStatusText = "";
+            if (!string.IsNullOrEmpty(mpsListingFailureText))
+                sessionStatusText = mpsListingFailureText;
+            else if (!string.IsNullOrEmpty(session.Status)
+                && session.Status != L("Hosting", "Hospedando")
+                && session.Status != L("Connected", "Conectado"))
+                sessionStatusText = session.Status;
+            if (sessionStatusText.Length > 0)
+            {
+                Label(new Rect(x + 8, sectionY, 386, 19), sessionStatusText, labels, Gold);
+                sectionY += 20;
+            }
             Label(new Rect(x + 8, sectionY, 386, 19), StatusDaRede(), labels, Gold);
             sectionY += 20;
             if (vivox != null && session.Chaos == null)
@@ -1202,6 +1242,14 @@ namespace CostaLivre
         {
             pendingRoomInvite = null;
             inputError = "";
+            string cleanPlayer = (name ?? "").Trim();
+            if (cleanPlayer.Length < 2)
+            {
+                hasChosenName = false;
+                inputError = L("Choose a player name first.", "Escolha seu nome de jogador primeiro.");
+                return;
+            }
+            name = cleanPlayer;
             if (room.Key?.StartsWith("net:", StringComparison.Ordinal) == true
                 && (!CostaInternetRoom.TryEndpoint(ConfiguredRelay, out Uri configured)
                     || !CostaInternetRoom.TryEndpoint(room.RelayEndpoint, out Uri rowEndpoint)
@@ -1219,6 +1267,7 @@ namespace CostaLivre
             pendingRoomInvite = selectedInvite;
             joiningListedRoom = room;
             SavePlayerPrefs();
+            passwordRejectionHandled = false;
             if (room.IsLan)
                 connect(name, room.Address, room.Port, false, null, room.Name, true, pwd, CostaChaosMode.Normal);
             else
@@ -1257,6 +1306,7 @@ namespace CostaLivre
                 endpoint = ConfiguredRelay;
             }
             SavePlayerPrefs();
+            passwordRejectionHandled = false;
             connect(name, "", number, true, endpoint, roomName, publicRoom, roomPassword, chaosMode);
         }
 
@@ -1267,28 +1317,53 @@ namespace CostaLivre
             pendingLockedRoom = null;
             joiningListedRoom = null;
             inputError = "";
+            string cleanPlayer = (name ?? "").Trim();
+            if (cleanPlayer.Length < 2)
+            {
+                hasChosenName = false;
+                inputError = L("Choose a player name first.", "Escolha seu nome de jogador primeiro.");
+                return;
+            }
+            name = cleanPlayer;
             int.TryParse(port, out int number);
             string address = ip;
             string endpoint = null;
             if (internet)
             {
-                if (CostaMpsRooms.TryCode(invite.Trim(), out _))
+                // Aceita o link do painel (costalivre2://join/<código>?tag=...&until=...)
+                // colado aqui, ignorando a query do launcher.
+                string pastedInvite = (invite ?? "").Trim();
+                const string launcherPrefix = "costalivre2://join/";
+                if (pastedInvite.StartsWith(launcherPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    pastedInvite = pastedInvite.Substring(launcherPrefix.Length);
+                    int queryIndex = pastedInvite.IndexOf('?');
+                    if (queryIndex >= 0)
+                        pastedInvite = pastedInvite.Substring(0, queryIndex);
+                    int fragmentIndex = pastedInvite.IndexOf('#');
+                    if (fragmentIndex >= 0)
+                        pastedInvite = pastedInvite.Substring(0, fragmentIndex);
+                    pastedInvite = pastedInvite.Trim().TrimEnd('/');
+                    invite = pastedInvite;
+                }
+                if (CostaMpsRooms.TryCode(pastedInvite, out _))
                 {
                     endpoint = CostaMpsRooms.Service;
-                    address = invite.Trim();
+                    address = pastedInvite;
                 }
-                else if (CostaNorayRoom.TryCode(invite.Trim(), out _))
+                else if (CostaNorayRoom.TryCode(pastedInvite, out _))
                 {
                     endpoint = CostaNorayRoom.Service;
-                    address = invite.Trim();
+                    address = pastedInvite;
                 }
-                else if (!CostaInternetRoom.TryInvite(invite, ConfiguredRelay, out endpoint, out address))
+                else if (!CostaInternetRoom.TryInvite(pastedInvite, ConfiguredRelay, out endpoint, out address))
                 {
                     inputError = L("Paste a valid room invitation.", "Cole um convite de sala válido.");
                     return;
                 }
             }
             SavePlayerPrefs();
+            passwordRejectionHandled = false;
             connect(name, address, number, false, endpoint, "", false, joinPassword, CostaChaosMode.Normal);
         }
 

@@ -16,19 +16,27 @@ namespace CostaLivre
         private float started;
         private string localDaFoto;
         private string destino;
+        private int slotDaPrevia = -1;
+        private CostaCheckpoint pontoDaPrevia;
+        private int quadroDaPrevia;
+        private int quadroPintado = -1;
 
         internal void Begin(int slot = -1, CostaCheckpoint ponto = null)
         {
             started = Time.unscaledTime;
             if (previa != null)
                 UnityEngine.Object.Destroy(previa);
-            previa = slot >= 0 ? CostaSlots.LerPrevia(slot, ponto) : null;
+            previa = null;
+            slotDaPrevia = slot;
+            pontoDaPrevia = ponto;
+            quadroDaPrevia = Time.frameCount;
+            quadroPintado = -1;
             destino = ponto != null ? CostaCity.RegionName(ponto.position) : "";
-            localDaFoto = previa != null ? destino : "Santa Luz";
+            localDaFoto = "Santa Luz";
             // Foto original do jogo. Prévia vinculada à identidade exata do checkpoint,
             // em vez de mostrar uma imagem genérica rotulada como outra região.
-            if (previa == null)
-                imageRequest ??= Resources.LoadAsync<Texture2D>("Harbor/SantaLuzLoading");
+            // A decodificação da prévia fica para depois do primeiro quadro (ver Draw).
+            imageRequest ??= Resources.LoadAsync<Texture2D>("Harbor/SantaLuzLoading");
         }
 
         internal void Draw(string phase, bool failed, Action retry)
@@ -38,6 +46,19 @@ namespace CostaLivre
 
             Rect screen = new(0, 0, Screen.width, Screen.height);
             Paint(screen, Night);
+            if (slotDaPrevia >= 0 && previa == null)
+            {
+                if (quadroPintado < 0)
+                    quadroPintado = Time.frameCount;
+                else if (Time.frameCount > quadroDaPrevia && Time.frameCount > quadroPintado)
+                {
+                    previa = CostaSlots.LerPrevia(slotDaPrevia, pontoDaPrevia);
+                    if (previa != null)
+                        localDaFoto = destino;
+                    slotDaPrevia = -1;
+                    pontoDaPrevia = null;
+                }
+            }
             Texture2D artwork = previa ?? (imageRequest is { isDone: true } ? imageRequest.asset as Texture2D : null);
             if (artwork != null)
             {
@@ -94,6 +115,8 @@ namespace CostaLivre
 
         internal void Release()
         {
+            slotDaPrevia = -1;
+            pontoDaPrevia = null;
             if (imageRequest is { isDone: true, asset: Texture2D artwork })
                 Resources.UnloadAsset(artwork);
             UnityEngine.Object.Destroy(previa);

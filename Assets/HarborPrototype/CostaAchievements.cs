@@ -38,6 +38,8 @@ namespace CostaLivre
 
         private readonly HashSet<string> unlocked = new();
         private readonly List<Notification> notifications = new();
+        private readonly string[] panelLabels = new string[defs.Length];
+        private bool? panelPortuguese;
         private GUIStyle notificationStyle;
         private int robberyCount;
 
@@ -51,6 +53,12 @@ namespace CostaLivre
 
         internal void DrawPanel(float x, float top)
         {
+            if (panelPortuguese != CostaText.Portuguese)
+            {
+                panelPortuguese = CostaText.Portuguese;
+                for (int i = 0; i < defs.Length; i++)
+                    panelLabels[i] = defs[i].icon + "  " + L(defs[i].en, defs[i].pt);
+            }
             for (int i = 0; i < defs.Length; i++)
             {
                 var entry = defs[i];
@@ -58,7 +66,7 @@ namespace CostaLivre
                 float y = top + i % 5 * 43f;
                 string status = unlocked.Contains(entry.id)
                     ? L("Unlocked", "Desbloqueada") : L("Locked", "Bloqueada");
-                GUI.Label(new Rect(left, y, 280, 21), entry.icon + "  " + L(entry.en, entry.pt));
+                GUI.Label(new Rect(left, y, 280, 21), panelLabels[i]);
                 GUI.Label(new Rect(left + 18, y + 19, 260, 17), status);
             }
         }

@@ -74,7 +74,6 @@ namespace CostaLivre
         {
             if (!customizable || build == appliedBuild || !Valid(build))
                 return;
-            appliedBuild = build;
             int paint = Option(build,BuildPart.Paint);
             int rgb = Option(build,BuildPart.Color);
             Color bodyColor = rgb == 0 ? originalPaint : new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255);
@@ -121,7 +120,6 @@ namespace CostaLivre
                 paintBlock.Clear();
             }
 
-            AtualizarEscalaDosParaChoques();
             if (addOns != null)
             {
                 addOns.gameObject.SetActive(false);
@@ -205,6 +203,8 @@ namespace CostaLivre
                     new(0.085f, 0.22f, 0.085f), new Color(0.14f, 0.62f, 0.96f), finish: HarborBlockout.Finish.Metal);
                 bottle.transform.localRotation = Quaternion.Euler(0, 0, 90);
             }
+            appliedBuild = build;
+            AtualizarEscalaDosParaChoques();
         }
 
         internal float BrakePower => BrakePowerForBuild(appliedBuild);

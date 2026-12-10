@@ -41,6 +41,8 @@ namespace CostaLivre
         private int lastCash = -1;
         private string cashText;
         private int cashAnimAmount;
+        private int cashDeltaAmount = int.MinValue;
+        private string cashDeltaText;
         private float cashAnimUntil;
         private int bannerTimer = int.MinValue;
         private string bannerCache;
@@ -249,7 +251,7 @@ namespace CostaLivre
                     layout.Android ? 26f : wantedLevel > 0 ? Mathf.Max(58f, statusY + 7f) : 28f);
                 float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 2.6f);
                 int timerCeil = timer >= 0 ? Mathf.CeilToInt(timer) : -1;
-                if (bannerTimer != timerCeil || !ReferenceEquals(bannerObjective, objective))
+                if (bannerTimer != timerCeil || bannerObjective != objective)
                 {
                     bannerTimer = timerCeil;
                     bannerObjective = objective;
@@ -301,7 +303,12 @@ namespace CostaLivre
                     if (!layout.Android && cashAnim)
                     {
                         float age = 1f - (cashAnimUntil - Time.unscaledTime) / 1.55f;
-                        string delta = $"{(cashAnimAmount > 0 ? "+" : "-")}${Mathf.Abs(cashAnimAmount):N0}";
+                        if (cashDeltaAmount != cashAnimAmount)
+                        {
+                            cashDeltaAmount = cashAnimAmount;
+                            cashDeltaText = $"{(cashAnimAmount > 0 ? "+" : "-")}${Mathf.Abs(cashAnimAmount):N0}";
+                        }
+                        string delta = cashDeltaText;
                         Color deltaColor = cashAnimAmount > 0
                             ? new Color(0.46f, 0.88f, 0.56f, 1f - age * .75f)
                             : new Color(0.91f, 0.45f, 0.35f, 1f - age * .75f);

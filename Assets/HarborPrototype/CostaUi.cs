@@ -18,7 +18,28 @@ namespace CostaLivre
 
         internal static Gamepad PreferredPad { get; set; }
         internal static Gamepad PadDosAtalhos { get; set; }
-        internal static Gamepad MenuPad => PreferredPad ?? PadDosAtalhos ?? Gamepad.current;
+        private static bool PadValido(Gamepad pad) => pad != null && pad.added && pad.enabled;
+
+        // Controle desconectado/desabilitado não bloqueia o fallback para o próximo controle.
+        internal static Gamepad MenuPad
+        {
+            get
+            {
+                if (PreferredPad != null)
+                {
+                    if (PadValido(PreferredPad))
+                        return PreferredPad;
+                    // Não limpa a atribuição: um pad momentaneamente inválido pode voltar.
+                }
+                if (PadDosAtalhos != null)
+                {
+                    if (PadValido(PadDosAtalhos))
+                        return PadDosAtalhos;
+                }
+                Gamepad atual = Gamepad.current;
+                return PadValido(atual) ? atual : null;
+            }
+        }
         private static Vector2 pointer;
         private static readonly List<(int Id, Vector2 Point)> focusTargets = new();
         private static int focusFrame = -1;
@@ -85,33 +106,76 @@ namespace CostaLivre
                 menuTouchId = -1;
             if (Touchscreen.current != null && CostaTouch.Available)
             {
+                // Escaneia todos os dedos: um toque novo vence um dedo só segurado.
+                bool hasCandidate = false;
+                Vector2 candidatePointer = Vector2.zero;
+                bool candidateHeld = false;
+                bool hasPressed = false;
+                int pressedId = -1;
+                Vector2 pressedPointer = Vector2.zero;
+                bool pressedHeld = false;
+                bool hasRelease = false;
+                Vector2 releasePointer = Vector2.zero;
+                bool releaseClick = false;
                 foreach (var finger in Touchscreen.current.touches)
                 {
                     int id = finger.touchId.ReadValue();
-                    if (confirmTouchOnRelease &&
-                        (menuTouchId >= 0 ? id != menuTouchId : !finger.press.wasPressedThisFrame))
+                    bool pressed = finger.press.wasPressedThisFrame;
+                    bool isPressed = finger.press.isPressed;
+                    bool released = finger.press.wasReleasedThisFrame;
+                    if (!pressed && !isPressed && !released)
                         continue;
-                    if (!finger.press.wasPressedThisFrame && !finger.press.isPressed && !finger.press.wasReleasedThisFrame)
+                    bool isMenuFinger = menuTouchId >= 0 && id == menuTouchId;
+                    if (confirmTouchOnRelease && !isMenuFinger && !pressed)
                         continue;
+                    Vector2 point = CostaTouch.ScreenPoint(finger.position.ReadValue());
+                    if (!hasCandidate)
+                    {
+                        hasCandidate = true;
+                        candidatePointer = point;
+                        candidateHeld = isPressed;
+                    }
+                    if (!hasPressed && pressed)
+                    {
+                        hasPressed = true;
+                        pressedId = id;
+                        pressedPointer = point;
+                        pressedHeld = isPressed;
+                    }
+                    if (confirmTouchOnRelease && isMenuFinger && released)
+                    {
+                        float tolerance = Mathf.Max(12f, Mathf.Min(Screen.width, Screen.height) * .035f);
+                        hasRelease = true;
+                        releasePointer = point;
+                        releaseClick = finger.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended &&
+                            (point - menuTouchStart).sqrMagnitude <= tolerance * tolerance;
+                    }
+                }
+                if (hasCandidate)
+                {
                     active = TouchPointer = true;
-                    pointer = CostaTouch.ScreenPoint(finger.position.ReadValue());
-                    held = finger.press.isPressed;
-                    if (!confirmTouchOnRelease)
-                        click = finger.press.wasPressedThisFrame;
+                    if (confirmTouchOnRelease && hasRelease)
+                    {
+                        pointer = releasePointer;
+                        held = false;
+                        click = menuTouchClick = releaseClick;
+                        menuTouchId = -1;
+                    }
+                    else if (hasPressed)
+                    {
+                        pointer = pressedPointer;
+                        held = pressedHeld;
+                        click = !confirmTouchOnRelease;
+                        if (confirmTouchOnRelease && held && Application.isFocused && pressedId != menuTouchId)
+                        {
+                            menuTouchId = pressedId;
+                            menuTouchStart = pressedPointer;
+                        }
+                    }
                     else
                     {
-                        if (menuTouchId < 0 && held && finger.press.wasPressedThisFrame && Application.isFocused)
-                        {
-                            menuTouchId = id;
-                            menuTouchStart = pointer;
-                        }
-                        if (id == menuTouchId && finger.press.wasReleasedThisFrame)
-                        {
-                            float tolerance = Mathf.Max(12f, Mathf.Min(Screen.width, Screen.height) * .035f);
-                            click = menuTouchClick = finger.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended &&
-                                (pointer - menuTouchStart).sqrMagnitude <= tolerance * tolerance;
-                            menuTouchId = -1;
-                        }
+                        pointer = candidatePointer;
+                        held = candidateHeld;
                     }
                     return;
                 }

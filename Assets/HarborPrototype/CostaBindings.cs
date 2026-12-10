@@ -33,6 +33,8 @@ namespace CostaLivre
         }
 
         private readonly List<Entry> entries = new();
+        private readonly List<string> nameCache = new();
+        private bool? nameCachePortuguese;
         private int pending = -1;
         private int beginFrame = -1;
         private string candidate;
@@ -74,6 +76,7 @@ namespace CostaLivre
         private void AddExplicit(InputAction action, int bindingIndex, string saveKey, string en, string pt, int category)
         {
             entries.Add(new Entry(action, bindingIndex, saveKey, en, pt, category));
+            nameCache.Add(null);
             string saved = PlayerPrefs.GetString($"CostaBind.{saveKey}", "");
             if (saved.Length > 0)
                 action.ApplyBindingOverride(bindingIndex, saved);
@@ -102,6 +105,20 @@ namespace CostaLivre
         {
             if (index < 0 || index >= entries.Count)
                 return "-";
+            if (nameCachePortuguese != CostaText.Portuguese)
+            {
+                for (int i = 0; i < nameCache.Count; i++)
+                    nameCache[i] = null;
+                nameCachePortuguese = CostaText.Portuguese;
+            }
+            string cached = nameCache[index];
+            if (cached == null)
+                nameCache[index] = cached = ComputeName(index);
+            return cached;
+        }
+
+        private string ComputeName(int index)
+        {
             Entry e = entries[index];
             string path = e.Action.bindings[e.BindingIndex].effectivePath ?? "";
             if (path.Equals("<Mouse>/leftButton", StringComparison.OrdinalIgnoreCase))
@@ -163,6 +180,8 @@ namespace CostaLivre
             {
                 Entry e = entries[i];
                 e.Action.RemoveBindingOverride(e.BindingIndex);
+                if (i < nameCache.Count)
+                    nameCache[i] = null;
                 PlayerPrefs.DeleteKey($"CostaBind.{e.SaveKey}");
             }
             PlayerPrefs.Save();
@@ -258,6 +277,8 @@ namespace CostaLivre
         {
             Entry entry = entries[index];
             entry.Action.ApplyBindingOverride(entry.BindingIndex, path);
+            if (index >= 0 && index < nameCache.Count)
+                nameCache[index] = null;
             PlayerPrefs.SetString($"CostaBind.{entry.SaveKey}", path);
         }
     }

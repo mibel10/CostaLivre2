@@ -13,6 +13,7 @@ namespace CostaLivre
         private readonly InputAction[] actions;
         private readonly int[] indices;
         private readonly string[] promptNames;
+        private readonly string[] promptBadges;
         private Gamepad device;
         private bool playStation;
         private int pending = -1;
@@ -28,6 +29,7 @@ namespace CostaLivre
         {
             this.actions = actions;
             promptNames = new string[actions.Length];
+            promptBadges = new string[actions.Length];
             indices = Array.ConvertAll(actions, action =>
             {
                 for (int i = 0; i < action.bindings.Count; i++)
@@ -55,14 +57,17 @@ namespace CostaLivre
             playStation = layout.IndexOf("DualShock", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 layout.IndexOf("DualSense", StringComparison.OrdinalIgnoreCase) >= 0;
             Array.Clear(promptNames, 0, promptNames.Length);
+            Array.Clear(promptBadges, 0, promptBadges.Length);
         }
 
         internal string Name(int i) => promptNames[i] ??= Describe(i);
 
         internal string Badge(int i)
         {
-            string button = Name(i);
-            return "[" + button + "]";
+            string badge = promptBadges[i];
+            if (badge == null)
+                promptBadges[i] = badge = "[" + Name(i) + "]";
+            return badge;
         }
 
         private string Describe(int i)
@@ -141,6 +146,7 @@ namespace CostaLivre
             {
                 actions[i].RemoveBindingOverride(indices[i]);
                 promptNames[i] = null;
+                promptBadges[i] = null;
                 PlayerPrefs.DeleteKey(Key(i));
             }
             PlayerPrefs.Save();
@@ -232,6 +238,7 @@ namespace CostaLivre
         {
             actions[i].ApplyBindingOverride(indices[i], path);
             promptNames[i] = null;
+            promptBadges[i] = null;
             PlayerPrefs.SetString(Key(i), path);
         }
     }

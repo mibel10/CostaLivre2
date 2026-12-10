@@ -48,6 +48,7 @@ namespace CostaLivre
             internal float SnapshotYawVelocity;
             internal bool HasSnapshot;
             internal bool WasVisible;
+            internal int VistoNaAtualizacao;
             internal float SlideDustAt;
             internal bool WasTransitioning;
             internal GUIContent Name = new();
@@ -60,9 +61,14 @@ namespace CostaLivre
             internal CostaEffects.Footfalls Footfalls;
         }
 
-        private readonly Dictionary<int, Rendered> models = new();
-        private readonly List<int> stale = new();
-        private readonly Stack<Rendered> parked = new();
+        private readonly Dictionary<int, Rendered> models = new(CostaSession.MaxPlayers);
+        private readonly List<int> stale = new(CostaSession.MaxPlayers);
+        private readonly Stack<Rendered> parked = new(CostaSession.MaxPlayers);
+        private int atualizacao, modelosCriados, modelosReusados, modelosLiberados;
+        private readonly int limiteInativo = Application.isMobilePlatform ? 8 : CostaSession.MaxPlayers;
+        internal (int ativos, int reservados, int criados, int reusados, int liberados) Pool =>
+            (models.Count, parked.Count, modelosCriados, modelosReusados, modelosLiberados);
+        private float proximaLiberacao;
         private readonly Plane[] viewPlanes = new Plane[6];
         private float interpolationDelay = .12f;
         private const float MaxExtrapolation = 0.10f;
@@ -85,6 +91,7 @@ namespace CostaLivre
         internal void Refresh(CostaSession session, CostaVehicle[] cars, Camera camera)
         {
             float now = Time.time;
+            atualizacao++;
             interpolationDelay = Mathf.MoveTowards(interpolationDelay, session.AtrasoVisualRemoto, .10f * Time.unscaledDeltaTime);
             GeometryUtility.CalculateFrustumPlanes(camera, viewPlanes);
             foreach (CostaSession.Avatar avatar in session.Players)
@@ -93,12 +100,22 @@ namespace CostaLivre
                     continue;
                 if (!models.TryGetValue(avatar.id, out Rendered model))
                 {
-                    model = parked.Count > 0 ? parked.Pop() : Create(avatar.pos);
+                    if (parked.Count > 0)
+                    {
+                        model = parked.Pop();
+                        modelosReusados++;
+                    }
+                    else
+                    {
+                        model = Create(avatar.pos);
+                        modelosCriados++;
+                    }
                     model.Look.DefinirPerfil(avatar.id - 1);
                     ResetVisualState(model, avatar, now);
                     model.LastShot = avatar.shotNumber;
                     models.Add(avatar.id, model);
                 }
+                model.VistoNaAtualizacao = atualizacao;
                 CostaSession.Avatar previous = model.State;
                 bool continuous = previous?.revision == avatar.revision;
                 if (!continuous)
@@ -297,12 +314,8 @@ namespace CostaLivre
 
             stale.Clear();
             foreach (var pair in models)
-            {
-                bool found = false;
-                foreach (CostaSession.Avatar avatar in session.Players)
-                    if (avatar.id == pair.Key && avatar.playing) { found = true; break; }
-                if (!found) stale.Add(pair.Key);
-            }
+                if (pair.Value.VistoNaAtualizacao != atualizacao)
+                    stale.Add(pair.Key);
             foreach (int id in stale)
             {
                 Park(models[id]);
@@ -632,6 +645,14 @@ namespace CostaLivre
             }
         }
 
+        internal void ReduzirReserva()
+        {
+            float agora = Time.unscaledTime;
+            if (parked.Count <= 2 || agora < proximaLiberacao) return;
+            proximaLiberacao = agora + .35f;
+            Release(parked.Pop());
+        }
+
         internal void Clear()
         {
             foreach (Rendered model in models.Values)
@@ -687,11 +708,13 @@ namespace CostaLivre
             model.NameInPortuguese = false;
             model.Body.Root.gameObject.SetActive(false);
             model.State = null;
-            parked.Push(model);
+            if (parked.Count >= limiteInativo) Release(model);
+            else parked.Push(model);
         }
 
         private void Release(Rendered model)
         {
+            modelosLiberados++;
             model.VehicleMotion.Clear();
             model.Body.Release();
             foreach (Mesh mesh in model.UniformMeshes)

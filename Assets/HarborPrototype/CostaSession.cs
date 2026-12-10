@@ -1447,6 +1447,7 @@ namespace CostaLivre
                             peer.Pose.fashion = peer.Account.fashionEquipped;
                             peer.Pose.playing = false;
                             peer.Pose.revision++;
+                            RestaurarEquipeDepoisDaQueda(peer);
                             peer.Pose.doorCar = -1;
                             peer.Pose.doorTime = 0;
                             peer.DoorUntil = 0;

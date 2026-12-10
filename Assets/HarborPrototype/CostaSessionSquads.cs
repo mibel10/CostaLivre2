@@ -116,6 +116,19 @@ namespace CostaLivre
                 peer.Pose.squad = id;
         }
 
+        private void RestaurarEquipeDepoisDaQueda(Peer peer)
+        {
+            int equipe = peer.Pose.squad;
+            if (equipe <= 0)
+                return;
+            int membros = 0;
+            foreach (Peer outro in peers)
+                if (outro != peer && outro.Ready && !outro.Pose.police && outro.Pose.squad == equipe)
+                    membros++;
+            if (peer.Pose.police || membros >= 4 || membros == 0 && equipe != peer.Pose.id)
+                peer.Pose.squad = 0;
+        }
+
         private static bool SquadMates(Peer first, Peer second) =>
             first != second && first.Pose.squad > 0 && first.Pose.squad == second.Pose.squad &&
             !first.Pose.police && !second.Pose.police;

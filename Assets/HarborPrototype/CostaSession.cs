@@ -324,6 +324,8 @@ namespace CostaLivre
 
         private sealed class Peer
         {
+            internal float InicioContrarrelogio;
+            internal Vector3 LargadaContrarrelogio;
             internal CostaWire Wire;
             internal readonly RosterEntry Roster=new();
             internal Avatar Pose;

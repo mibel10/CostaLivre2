@@ -185,6 +185,8 @@ namespace CostaLivre
                     spawn = CostaChaosCourse.FlagGrid(peer.ChaosScore.team, peer.ChaosTeamSlot);
                     heading = peer.ChaosScore.team == 0 ? 90f : 270f;
                 }
+                peer.InicioContrarrelogio = -1f;
+                peer.LargadaContrarrelogio = spawn;
                 ResetChaosCar(index, spawn, heading);
                 car.driver = peer.Pose.id;
                 peer.Pose.pos = car.pos;
@@ -277,12 +279,16 @@ namespace CostaLivre
             }
             if (ChaosFlag)
                 return;
+            if (hostChaos.modoCorrida == CostaModosDeCorrida.Tempo && peer.InicioContrarrelogio < 0f &&
+                ((state.pos - peer.LargadaContrarrelogio).sqrMagnitude >= .25f || now >= corridaComecou + 6f))
+                peer.InicioContrarrelogio = Mathf.Min(now, corridaComecou + 6f);
             if (!CostaChaosCourse.PassesCheckpoint(before, state.pos, peer.ChaosScore.progress))
                 return;
             if (!CostaModosDeCorrida.PassarPortao(hostChaos.modoCorrida, CostaChaosCourse.Checkpoints.Length,
                 ref peer.ChaosScore.progress, ref peer.ChaosScore.volta))
                 return;
-            peer.ChaosScore.tempoMs = Mathf.Clamp(Mathf.RoundToInt((now - corridaComecou) * 1000f), 1, 165000);
+            float partida = peer.InicioContrarrelogio < 0f ? corridaComecou : peer.InicioContrarrelogio;
+            peer.ChaosScore.tempoMs = Mathf.Clamp(Mathf.RoundToInt((now - partida) * 1000f), 1, 165000);
             peer.ChaosScore.place = ++chaosFinishCount;
             StopChaosCar(index);
             if (chaosFinishCount == 1)
@@ -448,6 +454,27 @@ namespace CostaLivre
 
         private void FinishChaosRound(float now)
         {
+            if (!NeedsRival && hostChaos.modoCorrida == CostaModosDeCorrida.Tempo)
+            {
+                hostChaos.winner = null;
+                foreach (Peer peer in peers)
+                {
+                    var alvo = peer.ChaosScore;
+                    if (!peer.ChaosCompeting || alvo.tempoMs <= 0)
+                        continue;
+                    int lugar = 1;
+                    foreach (Peer outro in peers)
+                    {
+                        var rival = outro.ChaosScore;
+                        if (outro.ChaosCompeting && rival.tempoMs > 0 &&
+                            CostaModosDeCorrida.MaisRapido(rival.tempoMs, rival.id, alvo.tempoMs, alvo.id))
+                            lugar++;
+                    }
+                    alvo.place = lugar;
+                    if (lugar == 1)
+                        hostChaos.winner = alvo.name;
+                }
+            }
             hostChaos.phase = CostaChaosPhase.Results;
             chaosPhaseUntil = now + 9f;
             foreach (Peer peer in peers)

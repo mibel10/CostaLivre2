@@ -18,6 +18,8 @@ namespace CostaLivre
         private float nextChaosDrive;
         private float lastChaosSpeed;
         private GUIStyle chaosHeading;
+        private CostaSession.ChaosView vistaDeRecorde;
+        private int recordeCorridaMs;
 
         private void SetChaosCourse(bool visible)
         {
@@ -107,6 +109,24 @@ namespace CostaLivre
 
             var state = session.Chaos;
             var score = LocalChaosScore();
+            if (state.phase == CostaChaosPhase.Results && state.challenge == CostaChaosChallenge.Race &&
+                score is { tempoMs: > 0 } && vistaDeRecorde?.round != state.round)
+            {
+                vistaDeRecorde = state;
+                string chave = CostaSlots.ChaveProgresso($"CostaChaosRace-v1-{state.modoCorrida}-{(int)state.rule}");
+                int anterior = PlayerPrefs.GetInt(chave, 0);
+                recordeCorridaMs = anterior > 0 ? Mathf.Min(anterior, score.tempoMs) : score.tempoMs;
+                if (recordeCorridaMs != anterior)
+                {
+                    PlayerPrefs.SetInt(chave, recordeCorridaMs);
+                    PlayerPrefs.Save();
+                }
+            }
+            else if (state.phase != CostaChaosPhase.Results)
+            {
+                vistaDeRecorde = null;
+                recordeCorridaMs = 0;
+            }
             bool competing = score != null && score.place == 0 && !score.eliminated && state.phase == CostaChaosPhase.Playing;
             int next = competing && state.challenge == CostaChaosChallenge.Race ? score.progress : -1;
             if (next != shownChaosGate)
@@ -187,6 +207,8 @@ namespace CostaLivre
                 CostaChaosPhase.Playing when score.eliminated => L("Eliminated · Spectating", "Eliminado · Assistindo"),
                 CostaChaosPhase.Playing when arena => L($"{state.remaining} cars in the ring · {state.phaseSeconds}s",
                     $"{state.remaining} carros na arena · {state.phaseSeconds}s"),
+                CostaChaosPhase.Playing when score.place > 0 && state.modoCorrida == CostaModosDeCorrida.Tempo =>
+                    L($"Clocked · {score.tempoMs / 1000f:0.00}s", $"Tempo marcado · {score.tempoMs / 1000f:0.00}s"),
                 CostaChaosPhase.Playing when score.place > 0 => L($"Finished · #{score.place}", $"Chegada · #{score.place}"),
                 CostaChaosPhase.Playing when state.modoCorrida == CostaModosDeCorrida.Circuito =>
                     L($"Lap {score.volta + 1}/2 · Gate {score.progress + 1}/{CostaChaosCourse.Checkpoints.Length} · {state.phaseSeconds}s",
@@ -208,7 +230,9 @@ namespace CostaLivre
                 rule += L($" · {key} Hop", $" · {key} Quicar");
             }
             string speed = car != null ? $" · {car.Speed * 3.6f:0} km/h" : "";
-            GUI.Label(new Rect(x, y + 50, width, 24), rule + speed, chaosHeading);
+            string recorde = recordeCorridaMs > 0 && state.phase == CostaChaosPhase.Results
+                ? L($" · PB {recordeCorridaMs / 1000f:0.00}s", $" · Recorde {recordeCorridaMs / 1000f:0.00}s") : "";
+            GUI.Label(new Rect(x, y + 50, width, 24), rule + speed + recorde, chaosHeading);
 
             if (flag && state.phase == CostaChaosPhase.Results)
                 GUI.Box(new Rect(x, y + 85f, width, 24f), $"{CostaChaosCourse.TeamName(0)} {state.teamScores[0]} · " +

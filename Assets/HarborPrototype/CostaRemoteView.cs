@@ -64,7 +64,7 @@ namespace CostaLivre
         private readonly List<int> stale = new();
         private readonly Stack<Rendered> parked = new();
         private readonly Plane[] viewPlanes = new Plane[6];
-        private const float InterpolationDelay = 0.12f;
+        private float interpolationDelay = .12f;
         private const float MaxExtrapolation = 0.10f;
         private const float MaxBufferedSeconds = 0.65f;
         private readonly HarborBlockout art;
@@ -85,6 +85,7 @@ namespace CostaLivre
         internal void Refresh(CostaSession session, CostaVehicle[] cars, Camera camera)
         {
             float now = Time.time;
+            interpolationDelay = Mathf.MoveTowards(interpolationDelay, session.AtrasoVisualRemoto, .10f * Time.unscaledDeltaTime);
             GeometryUtility.CalculateFrustumPlanes(camera, viewPlanes);
             foreach (CostaSession.Avatar avatar in session.Players)
             {
@@ -469,7 +470,7 @@ namespace CostaLivre
                 return;
             }
 
-            float renderTime = now - InterpolationDelay;
+            float renderTime = now - interpolationDelay;
             int newest = (model.BufferStart + model.BufferCount - 1) % model.Buffer.Length;
             Rendered.Snapshot last = model.Buffer[newest];
 

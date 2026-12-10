@@ -12,7 +12,7 @@ namespace CostaLivre
         private int pingExibido = int.MinValue;
         private bool pingEmPortugues;
         private string textoDoPing;
-        private (string ping, int kib, int entidades) ultimaRede;
+        private (string ping, int kib, int entidades, int variacao) ultimaRede;
         private string textoDaRede;
         private GUIStyle rotuloDaVitrine;
 
@@ -64,11 +64,14 @@ namespace CostaLivre
             if (session.Hosting || session.NetworkBytesPerSecond <= 0)
                 return ping;
             int kib = Mathf.RoundToInt(session.NetworkBytesPerSecond / 102.4f);
-            var rede = (ping, kib, session.NetworkEntities);
+            int variacao = session.VariacaoDeChegada is float ms ? Mathf.RoundToInt(ms) : -1;
+            var rede = (ping, kib, session.NetworkEntities, variacao);
             if (rede != ultimaRede)
             {
                 ultimaRede = rede;
                 textoDaRede = $"{ping}  ·  {kib / 10f:0.0} KiB/s  ·  {session.NetworkEntities} {L("entities", "entidades")}";
+                if (variacao >= 0)
+                    textoDaRede += L($"  ·  Δ frames {variacao} ms", $"  ·  Δ quadros {variacao} ms");
             }
             return textoDaRede;
         }

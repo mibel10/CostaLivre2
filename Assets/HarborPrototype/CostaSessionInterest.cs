@@ -113,6 +113,9 @@ namespace CostaLivre
         internal int NetworkBytesPerSecond { get; private set; }
         private readonly CostaLatenciaSala latencia = new();
         internal float? NetworkRoundTrip => Online && !Hosting ? latencia.Amostra(Time.realtimeSinceStartup) : null;
+        internal float? VariacaoDeChegada => Online && !Hosting && quadrosRecebidos.TemDados
+            ? quadrosRecebidos.VariacaoMs : null;
+        internal float AtrasoVisualRemoto => Hosting ? .12f : quadrosRecebidos.AtrasoVisual;
         internal int IdAnfitriao => Online ? sessionHostId : 0;
 
         private static void Copy<T>(List<T> source, ref T[] destination)

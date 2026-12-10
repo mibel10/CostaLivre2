@@ -441,14 +441,11 @@ namespace CostaLivre
             if (Application.isMobilePlatform && AdaptiveResolution && !WorldLocked && now >= termoAte)
             {
                 termoAte = now + 3f;
-                ultimoTermico = temperatura.Ler();
-                if (ultimoTermico < 0 && controleTermico.Nivel > 0)
-                {
-                    controleTermico.Reset();
-                    termicoMudou = true;
-                }
-                else
-                    termicoMudou = controleTermico.Amostrar(ultimoTermico);
+                int leitura = temperatura.Ler();
+                if (leitura is >= 0 and <= 6)
+                    ultimoTermico = leitura;
+                // Falha de leitura interrompe a sequência fria, não a proteção.
+                termicoMudou = controleTermico.Amostrar(leitura);
             }
             if (termicoMudou) ApplyDynamic();
             if(now<nextGpuCheck || observed<12) return;

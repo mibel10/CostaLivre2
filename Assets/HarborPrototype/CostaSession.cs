@@ -1271,23 +1271,34 @@ namespace CostaLivre
                 || frame.players.Length > MaxPlayers + 1 || !ValidVehicleSlice(frame) || frame.roster?.Length != frame.humans ||
                 !ValidarBarco(frame.barco))
                 return true;
+            if (frame.id <= 0 || !ListaDaSalaValida(frame))
+                return true;
+            bool temAvatarLocal = false;
             for (int i = 0; i < frame.players.Length; i++)
             {
                 Avatar avatar = frame.players[i];
-                if (avatar == null || avatar.vehicle < -1 || avatar.vehicle >= sceneVehicles.Length
+                if (avatar == null || avatar.id == 0 || avatar.id < -1 || !PosicaoFinita(avatar.pos) || !Finite(avatar.yaw)
+                    || avatar.vehicle < -1 || avatar.vehicle >= sceneVehicles.Length
                     || avatar.doorCar < -1 || avatar.doorCar >= sceneVehicles.Length
                     || avatar.parkourRace < 0 || avatar.parkourRace > parkourRaces.Length
                     || !CostaFashion.Valid(avatar.fashion)
                     || avatar.procuraFase is < FaseProcura.Nenhuma or > FaseProcura.Refugio || avatar.procuraSegundos is < 0 or > 40
                     || avatar.wantedLevel < 0 || avatar.wantedLevel > MaxWanted || !CostaInteriors.ValidRider(avatar.lift, avatar.seat))
                     return true;
+                for (int anterior = 0; anterior < i; anterior++)
+                    if (frame.players[anterior].id == avatar.id)
+                        return true;
+                temAvatarLocal |= avatar.id == frame.id;
             }
+            if (!temAvatarLocal)
+                return true;
             if (frame.vehicles != null)
             {
                 for (int i = 0; i < frame.vehicles.Length; i++)
                 {
                     Vehicle vehicle = frame.vehicles[i];
-                    if (vehicle == null || !CostaBuildTuning.Valid(vehicle.tune)
+                    if (vehicle == null || !PosicaoFinita(vehicle.pos) || !Finite(vehicle.yaw) || !Finite(vehicle.speed)
+                        || !CostaBuildTuning.Valid(vehicle.tune)
                         || !Finite(vehicle.nitroCharge) || vehicle.nitroCharge is < 0 or > 1)
                         return true;
                 }
@@ -3177,6 +3188,25 @@ namespace CostaLivre
                 if (!SeatOccupied(vehicleIndex, s))
                     return s;
             return -1;
+        }
+
+        private static bool PosicaoFinita(Vector3 posicao) =>
+            Finite(posicao.x) && Finite(posicao.y) && Finite(posicao.z);
+
+        private static bool ListaDaSalaValida(Frame frame)
+        {
+            bool temLocal = false;
+            for (int i = 0; i < frame.roster.Length; i++)
+            {
+                RosterEntry entrada = frame.roster[i];
+                if (entrada == null || entrada.id <= 0 || !PosicaoFinita(entrada.position))
+                    return false;
+                for (int anterior = 0; anterior < i; anterior++)
+                    if (frame.roster[anterior].id == entrada.id)
+                        return false;
+                temLocal |= entrada.id == frame.id;
+            }
+            return temLocal;
         }
 
         private static bool ValidPoint(Vector3 point) => Finite(point.x) && Finite(point.y) && Finite(point.z)

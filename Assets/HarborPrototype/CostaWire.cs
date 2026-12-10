@@ -17,7 +17,7 @@ namespace CostaLivre
         private readonly TcpClient client;
         private readonly NetworkStream stream;
         private readonly ClientWebSocket websocket;
-        private readonly ConcurrentQueue<string> incoming = new();
+        private readonly ConcurrentQueue<(string texto, int payload)> incoming = new();
         private readonly ConcurrentQueue<byte[]> outgoing = new();
         private readonly SemaphoreSlim pending = new(0);
         private readonly SemaphoreSlim writing = new(1, 1);
@@ -65,11 +65,19 @@ namespace CostaLivre
             }
         }
 
-        internal bool Receive(out string frame)
+        internal bool Receive(out string frame) => Receive(out frame, out _);
+
+        internal bool Receive(out string frame, out int bytes)
         {
-            if (!incoming.TryDequeue(out frame))
+            if (!incoming.TryDequeue(out var recebido))
+            {
+                frame = null;
+                bytes = 0;
                 return false;
+            }
             Interlocked.Decrement(ref inCount);
+            frame = recebido.texto;
+            bytes = recebido.payload + 4; // framing da sessão, sem overhead de TCP/KCP.
             return true;
         }
 
@@ -170,7 +178,7 @@ namespace CostaLivre
                 Interlocked.Decrement(ref inCount);
                 return false;
             }
-            incoming.Enqueue(Encoding.UTF8.GetString(frame, 4, length));
+            incoming.Enqueue((Encoding.UTF8.GetString(frame, 4, length), length));
             return true;
         }
 
@@ -235,7 +243,7 @@ namespace CostaLivre
                     if (payload.Length < length)
                         payload = new byte[Math.Max(length, Math.Min(Limit, payload.Length * 2))];
                     await ReadExact(payload, length).ConfigureAwait(false);
-                    incoming.Enqueue(Encoding.UTF8.GetString(payload, 0, length));
+                    incoming.Enqueue((Encoding.UTF8.GetString(payload, 0, length), length));
                 }
             }
             catch (Exception exception) when (NetworkException(exception))
@@ -275,7 +283,7 @@ namespace CostaLivre
                 Interlocked.Decrement(ref inCount);
                 return false;
             }
-            incoming.Enqueue(Encoding.UTF8.GetString(frame, 4, length));
+            incoming.Enqueue((Encoding.UTF8.GetString(frame, 4, length), length));
             return true;
         }
 

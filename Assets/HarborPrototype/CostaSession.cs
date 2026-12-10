@@ -1035,9 +1035,9 @@ namespace CostaLivre
                 return;
 
             Frame presentation = null;
-            for (int messages = 0; messages < 24 && connection.Receive(out string text); messages++)
+            for (int messages = 0; messages < 24 && connection.Receive(out string text, out int bytesRecebidos); messages++)
             {
-                TrackNetwork(text,now);
+                TrackNetwork(bytesRecebidos,now);
                 Frame frame = Parse(text);
                 if (Local == null && frame?.type == "challenge" && frame.protocol != Protocol)
                 {

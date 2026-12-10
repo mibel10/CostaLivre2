@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 
 namespace CostaLivre
@@ -216,9 +215,9 @@ namespace CostaLivre
         internal bool CarRelevant(int i) => carPresent != null && carPresent[i] && vehicleCache[i]!=null;
         private int networkHumans, networkPolice;
 
-        private void TrackNetwork(string text,float now)
+        private void TrackNetwork(int bytes,float now)
         {
-            trafficBytes += Encoding.UTF8.GetByteCount(text)+4;
+            trafficBytes += bytes;
             if(now>=nextTrafficReport)
             {
                 if(lastTrafficSample>0)

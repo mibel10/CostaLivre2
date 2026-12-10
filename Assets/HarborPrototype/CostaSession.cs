@@ -160,6 +160,7 @@ namespace CostaLivre
             public int amount;
             public long option;
             public int id;
+            public ConviteEsquadrao conviteEsquadrao;
             public int credits;
             public int bankPersonal, bankBusiness, transaction;
             public int ownedVehicles, territoryVault;
@@ -278,6 +279,7 @@ namespace CostaLivre
         private sealed class PlayerSnapshot
         {
             public int id;
+            public ConviteEsquadrao conviteEsquadrao;
             public int pong;
             public int staminaRefill;
             public Avatar[] players;
@@ -327,6 +329,9 @@ namespace CostaLivre
             internal float InicioContrarrelogio;
             internal Vector3 LargadaContrarrelogio;
             internal CostaWire Wire;
+            internal Peer ConviteEquipeDe;
+            internal int EquipeConvidada;
+            internal float ConviteEquipeAte, ProximoConviteEquipe;
             internal readonly RosterEntry Roster=new();
             internal Avatar Pose;
             internal bool Ready;
@@ -1135,6 +1140,7 @@ namespace CostaLivre
                 retomandoConexao = false;
                 janelaRetomada = proximaRetomada = 0f;
                 tentativasRetomada = 0;
+                LerConviteEsquadrao(frame.conviteEsquadrao);
                 ReadFootball(frame);
                 ProvaRecebida = frame.provaCriada;
                 TemporadaRecebida = frame.temporada;
@@ -1708,6 +1714,7 @@ namespace CostaLivre
                     continue;
                 var snapshot = peer.Snapshot;
                 snapshot.id = peer.Pose.id;
+                snapshot.conviteEsquadrao = VistaConviteEsquadrao(peer, now);
                 snapshot.credits = peer.Credits;
                 snapshot.bankPersonal = peer.Account.personal;
                 snapshot.bankBusiness = peer.Account.business;
@@ -1850,6 +1857,8 @@ namespace CostaLivre
                 DistribuirSinal(peer, msg.index, now);
                 return;
             }
+            if (ComandoConviteEsquadrao(peer, msg, now))
+                return;
             if (msg.type == "squad")
             {
                 ChangeSquad(peer, msg.index);
@@ -3506,6 +3515,7 @@ namespace CostaLivre
             Players = Array.Empty<Avatar>();
             Cars = null;
             ResetInterest();
+            ConviteDeEsquadrao = null;
             world.quadroDaSessao = 0;
             quadrosRecebidos.Limpar();
             Sites = null;

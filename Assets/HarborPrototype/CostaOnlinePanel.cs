@@ -172,8 +172,58 @@ namespace CostaLivre
         private bool showSquad;
         private int squadPage;
 
+        private bool mostrarConvitesDeEquipe;
+        private int paginaConvitesDeEquipe;
+
+        private void DesenharConvitesDeEquipe(float x, float y)
+        {
+            if (Button(new Rect(x + 8, y, 104, 29), L("Back", "Voltar"), true))
+            {
+                mostrarConvitesDeEquipe = false;
+                return;
+            }
+            if (session.ConviteDeEsquadrao is { } convite)
+            {
+                Label(new Rect(x + 8, y + 40, 387, 26),
+                    $"{convite.nome} · #{convite.grupo} · {convite.segundos}s", labels, Gold);
+                if (Button(new Rect(x + 8, y + 75, 177, 30), L("Accept invite", "Aceitar convite"), true))
+                    session.ResponderConviteEsquadrao(true);
+                if (Button(new Rect(x + 190, y + 75, 170, 30), L("Decline", "Recusar"), true))
+                    session.ResponderConviteEsquadrao(false);
+            }
+            else if (session.Local.squad == 0)
+                Label(new Rect(x + 8, y + 41, 387, 26), L("No squad invite", "Nenhum convite de esquadrão"), labels, Muted);
+            else
+            {
+                const int porPagina = 5;
+                int candidatos = 0;
+                foreach (var outro in session.SquadRoster)
+                {
+                    if (outro == null || outro.id == session.Local.id || outro.police || outro.squad != 0)
+                        continue;
+                    int indice = candidatos++ - paginaConvitesDeEquipe * porPagina;
+                    if (indice >= 0 && indice < porPagina &&
+                        Button(new Rect(x + 8, y + 40 + indice * 34, 387, 30),
+                            L($"Invite {outro.name}", $"Convidar {outro.name}"), true))
+                        session.ConvidarParaEsquadrao(outro.id);
+                }
+                if (candidatos == 0)
+                    Label(new Rect(x + 8, y + 41, 387, 26), L("No available players", "Nenhum jogador disponível"), labels, Muted);
+                if (paginaConvitesDeEquipe > 0 && Button(new Rect(x + 8, y + 215, 112, 28), L("Previous", "Anterior"), true))
+                    paginaConvitesDeEquipe--;
+                if (candidatos > (paginaConvitesDeEquipe + 1) * porPagina &&
+                    Button(new Rect(x + 284, y + 215, 112, 28), L("Next", "Próxima"), true))
+                    paginaConvitesDeEquipe++;
+            }
+        }
+
         private void DrawSquads(float x, float y)
         {
+            if (mostrarConvitesDeEquipe)
+            {
+                DesenharConvitesDeEquipe(x, y);
+                return;
+            }
             int current = session.Local.squad;
             Label(new Rect(x + 8, y, 196, 28),
                 current > 0 ? L($"Squad #{current}", $"Esquadrão #{current}") : L("Open squads", "Esquadrões abertos"),
@@ -200,6 +250,12 @@ namespace CostaLivre
                         session.PedirGolpe(1);
                     Label(new Rect(x + 8, y + 264, 395, 24), L("Heists require 2–4 squad members", "Golpes exigem 2–4 pessoas no esquadrão"), labels, Gold);
                 }
+            }
+            string conviteLabel = session.ConviteDeEsquadrao != null ? L("New invite!", "Novo convite!") : L("Invites", "Convites");
+            if (!session.Local.police && Button(new Rect(x + 127, y + 185, 145, 28), conviteLabel, true))
+            {
+                mostrarConvitesDeEquipe = true;
+                paginaConvitesDeEquipe = 0;
             }
             const int pageSize = 4;
             int seen = 0;
@@ -404,6 +460,7 @@ namespace CostaLivre
                 showSquad = !showSquad;
                 socialOpen = verVitrine = false;
                 squadPage = 0;
+                mostrarConvitesDeEquipe = false;
             }
             if (verVitrine)
             {

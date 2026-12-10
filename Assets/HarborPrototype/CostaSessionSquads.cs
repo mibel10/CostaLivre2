@@ -29,6 +29,75 @@ namespace CostaLivre
 
         internal void RequestSquad(int id) => Request("squad", id);
 
+        [Serializable]
+        internal sealed class ConviteEsquadrao
+        {
+            public int id, grupo, segundos;
+            public string nome;
+        }
+
+        internal ConviteEsquadrao ConviteDeEsquadrao { get; private set; }
+
+        internal void ConvidarParaEsquadrao(int id) => Request("squad_invite", id);
+        internal void ResponderConviteEsquadrao(bool aceita)
+        {
+            if (ConviteDeEsquadrao is { } convite)
+                Send(new Frame { type = "squad_reply", index = convite.id, amount = aceita ? 1 : 0 });
+        }
+
+        private static bool ConviteVigente(Peer destino, float agora) =>
+            destino.ConviteEquipeDe is { Ready: true, Wire: { Closed: false }, Pose: { police: false } } autor &&
+            autor.Pose.squad > 0 && autor.Pose.squad == destino.EquipeConvidada &&
+            !destino.Pose.police && destino.Pose.squad == 0 && agora < destino.ConviteEquipeAte;
+
+        private ConviteEsquadrao VistaConviteEsquadrao(Peer destino, float agora)
+        {
+            if (!ConviteVigente(destino, agora))
+            {
+                destino.ConviteEquipeDe = null;
+                return null;
+            }
+            var vista = destino.Snapshot.conviteEsquadrao ?? new ConviteEsquadrao();
+            vista.id = destino.ConviteEquipeDe.Pose.id;
+            vista.grupo = destino.EquipeConvidada;
+            vista.segundos = Mathf.CeilToInt(destino.ConviteEquipeAte - agora);
+            vista.nome = destino.ConviteEquipeDe.Pose.name;
+            return vista;
+        }
+
+        private void LerConviteEsquadrao(ConviteEsquadrao convite) =>
+            ConviteDeEsquadrao = convite is { id: > 0, grupo: > 0, segundos: > 0 and <= 30 } ? convite : null;
+
+        private bool ComandoConviteEsquadrao(Peer origem, Frame msg, float agora)
+        {
+            if (msg.type == "squad_reply")
+            {
+                if (ConviteVigente(origem, agora) && origem.ConviteEquipeDe.Pose.id == msg.index && msg.amount is 0 or 1)
+                {
+                    int grupo = origem.EquipeConvidada;
+                    origem.ConviteEquipeDe = null;
+                    if (msg.amount == 1)
+                        ChangeSquad(origem, grupo); // Reconfere a capacidade no instante da aceitação.
+                }
+                return true;
+            }
+            if (msg.type != "squad_invite")
+                return false;
+            if (origem.Pose.police || origem.Pose.squad <= 0 || agora < origem.ProximoConviteEquipe)
+                return true;
+            origem.ProximoConviteEquipe = agora + 5f;
+            foreach (Peer destino in peers)
+                if (destino != origem && destino.Ready && destino.Pose.id == msg.index &&
+                    !destino.Pose.police && destino.Pose.squad == 0 && !ConviteVigente(destino, agora))
+                {
+                    destino.ConviteEquipeDe = origem;
+                    destino.EquipeConvidada = origem.Pose.squad;
+                    destino.ConviteEquipeAte = agora + 30f;
+                    break;
+                }
+            return true;
+        }
+
         internal enum SinalDeEquipe { Destino, Espera, Entrada }
 
         internal readonly struct SinalRecebido

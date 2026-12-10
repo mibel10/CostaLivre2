@@ -119,6 +119,10 @@ namespace CostaLivre
         private float avisoDeMemoriaAte;
         private bool pressaoDeMemoria;
         private readonly CostaAdaptiveBudget budget = new();
+        private readonly CostaControleTermico controleTermico = new();
+        private readonly CostaTemperaturaAndroid temperatura = new();
+        private float termoAte;
+        private int ultimoTermico = -1;
         private readonly float[] observedFrames = new float[128];
         private readonly float[] sortedFrames = new float[128];
         private int observed;
@@ -128,11 +132,12 @@ namespace CostaLivre
         internal bool ScaleLocked { get; private set; }
         internal bool WorldLocked { get; private set; }
         internal bool MemoriaPressionada => pressaoDeMemoria || Time.unscaledTime < avisoDeMemoriaAte;
-        internal int WorldTier => WorldLocked ? 0 : budget.CpuTier;
-        internal int PressaoGrafica => AdaptiveResolution && !WorldLocked ? budget.GpuTier : 0;
+        internal int WorldTier => WorldLocked || !AdaptiveResolution ? 0 : Mathf.Max(budget.CpuTier, controleTermico.Nivel);
+        private int GpuTierAtivo => WorldLocked || !AdaptiveResolution ? 0 : Mathf.Max(budget.GpuTier, controleTermico.Nivel * 2);
+        internal int PressaoGrafica => GpuTierAtivo;
         internal int MobileParticleTier => Application.isMobilePlatform && AdaptiveResolution && !WorldLocked
-            ? Mathf.Min(4, budget.CpuTier + (budget.GpuTier + 1) / 2) : 0;
-        internal int PracticalTarget => Application.targetFrameRate is 30 or 60 or 90 or 120 ? Application.targetFrameRate : 60;
+            ? Mathf.Min(4, WorldTier + (GpuTierAtivo + 1) / 2) : 0;
+        internal int PracticalTarget => Application.targetFrameRate is 30 or 45 or 60 or 90 or 120 ? Application.targetFrameRate : 60;
         internal float Frame95 { get; private set; }
         internal float Frame99Fps { get; private set; }
         internal float Frame99 { get; private set; }
@@ -145,7 +150,8 @@ namespace CostaLivre
         internal double AllocatedMiB { get; private set; }
         internal double CpuMs { get; private set; }
         internal double GpuMs { get; private set; }
-        internal string AdaptiveStatus => !AdaptiveResolution
+        internal string AdaptiveStatus => AdaptiveResolution && !WorldLocked && controleTermico.Nivel > 0
+            ? $"Térmico {ultimoTermico}" : !AdaptiveResolution
             ? (pressaoDeMemoria ? "Memória" : "Fixo") : budget.Bottleneck switch
         {
             CostaAdaptiveBudget.Pressure.Cpu => "CPU",
@@ -186,7 +192,7 @@ namespace CostaLivre
             get
             {
                 int quality = StreetLights[VisualTier];
-                int gpuTier = WorldLocked ? 0 : budget.GpuTier;
+                int gpuTier = GpuTierAtivo;
                 // Preserve the two nearest functional egress/road lights. Extra point
                 // lights are the first things to go under phone GPU pressure.
                 if (Application.isMobilePlatform)
@@ -381,6 +387,8 @@ namespace CostaLivre
             if (!AdaptiveSupported)
                 return;
             AdaptiveResolution = !AdaptiveResolution;
+            controleTermico.Reset();
+            termoAte = 0f;
             budget.Reset();
             ApplyDynamic();
             QueueSave();
@@ -426,6 +434,20 @@ namespace CostaLivre
             // A captura é pedida por frame; a leitura e ordenação permanecem em janelas espaçadas.
             if (canMeasureGpu) FrameTimingManager.CaptureFrameTimings();
             float now=Time.unscaledTime;
+            bool termicoMudou = false;
+            if (Application.isMobilePlatform && AdaptiveResolution && !WorldLocked && now >= termoAte)
+            {
+                termoAte = now + 3f;
+                ultimoTermico = temperatura.Ler();
+                if (ultimoTermico < 0 && controleTermico.Nivel > 0)
+                {
+                    controleTermico.Reset();
+                    termicoMudou = true;
+                }
+                else
+                    termicoMudou = controleTermico.Amostrar(ultimoTermico);
+            }
+            if (termicoMudou) ApplyDynamic();
             if(now<nextGpuCheck || observed<12) return;
             nextGpuCheck=now+.55f;
             System.Array.Copy(observedFrames,sortedFrames,observed);
@@ -470,12 +492,12 @@ namespace CostaLivre
                 Shader.SetGlobalFloat(JanelaEconomica, perfilDaJanela);
             }
             float distancia = WorldLocked || !AdaptiveResolution ? Distance :
-                Mathf.Max(MinDistance, Distance * (1f - budget.CpuTier * .06f - (budget.GpuTier / 2) * .045f));
+                Mathf.Max(MinDistance, Distance * (1f - WorldTier * .06f - (GpuTierAtivo / 2) * .045f));
             if (!Mathf.Approximately(camera.farClipPlane, distancia))
                 camera.farClipPlane = distancia;
             bool leve = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
             float lodScale = AdaptiveResolution && !WorldLocked
-                ? Mathf.Max(leve ? .65f : .78f, 1f - (budget.CpuTier + budget.GpuTier) * (leve ? .045f : .025f))
+                ? Mathf.Max(leve ? .65f : .78f, 1f - (WorldTier + GpuTierAtivo) * (leve ? .045f : .025f))
                 : 1f;
             float lod = presetLodBias * lodScale;
             if (!Mathf.Approximately(QualitySettings.lodBias, lod))
@@ -680,6 +702,7 @@ namespace CostaLivre
         internal void Release()
         {
             Application.lowMemory -= AoReceberAvisoDeMemoria;
+            temperatura.Dispose();
             if (weatherVolume != null)
                 Object.Destroy(weatherVolume.gameObject);
             if (weatherProfile != null)
@@ -781,7 +804,7 @@ namespace CostaLivre
             if (pipeline == null)
                 return;
             bool mobile = Application.isMobilePlatform;
-            int gpuTier = WorldLocked ? 0 : budget.GpuTier;
+            int gpuTier = GpuTierAtivo;
             int reduction = mobile ? (gpuTier + 1) / 2 : gpuTier / 3;
             var shadow = Shadows[Mathf.Max(0, ShadowQuality - reduction)];
             // High-tier mobile keeps contact shadows near the player without paying
@@ -801,7 +824,7 @@ namespace CostaLivre
         }
 
         private void ApplyUpscaling() => ApplyUpscaling(ScaleLocked ? lockedRenderPercent :
-            AdaptiveResolution ? AdaptiveScale(ResolutionPercent, budget.GpuTier, MinActualPercent, Application.isMobilePlatform, Extreme)
+            AdaptiveResolution ? AdaptiveScale(ResolutionPercent, GpuTierAtivo, MinActualPercent, Application.isMobilePlatform, Extreme)
             : Mathf.Max(ResolutionPercent, MinActualPercent));
 
         private void ApplyUpscaling(int percent)

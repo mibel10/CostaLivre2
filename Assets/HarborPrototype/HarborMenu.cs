@@ -1332,6 +1332,9 @@ namespace CostaLivre
                     ApplyFrameSettings();
                 }
                 double displayHz = Screen.currentResolution.refreshRateRatio.value;
+                if (MenuAndroid && displayHz >= 89.5 &&
+                    MenuButton(new Rect(x + 361, frame, 56, 34), "45", frameCap == 45, true))
+                { frameCap = 45; ApplyFrameSettings(); }
                 if ((!MenuAndroid || displayHz >= 89.5) &&
                     MenuButton(new Rect(x + 237, frame, 56, 34), "90", frameCap == 90, true))
                 { frameCap = 90; ApplyFrameSettings(); }

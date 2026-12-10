@@ -114,6 +114,9 @@ namespace CostaLivre
             GoldenGoal = false;
             Winner = LastScorer = -1;
             Runners[0].Goals = Runners[1].Goals = 0;
+            botDecisionTicks = 0;
+            botCachedDir = Vector2.zero;
+            botTackleCooldownTicks = 0;
             PlaceKickoff(0);
         }
 

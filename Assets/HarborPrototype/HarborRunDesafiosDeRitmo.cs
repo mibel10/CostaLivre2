@@ -176,7 +176,10 @@ namespace CostaLivre
 
         private void AtualizarDesafio()
         {
+            double decorridoAnterior = desafioDeRitmo.Decorrido;
             desafioDeRitmo.Atualizar(RelogioDoDesafio());
+            // O compasso anda pelo relógio absoluto; o tempo de tela abaixo também.
+            float tempoDoRelogio = Mathf.Max(0f, (float)(desafioDeRitmo.Decorrido - decorridoAnterior));
             var fase = desafioDeRitmo.Etapa;
             bool resultado = fase == CostaDesafioDeRitmo.Fase.Resultado;
             bool podeAndar = fase is not (CostaDesafioDeRitmo.Fase.Revelacao or CostaDesafioDeRitmo.Fase.Bis) && !resultado;
@@ -216,11 +219,21 @@ namespace CostaLivre
 
             float dt = Mathf.Min(.05f, Time.unscaledDeltaTime);
             if (podeAndar)
-                MoverNoDesafio(dt, fase == CostaDesafioDeRitmo.Fase.TempoParado);
+            {
+                // Subdividir o tempo decorrido mantém o ritmo abaixo de 20 fps
+                // sem um passo só depois de um travamento longo.
+                float restante = Mathf.Min(tempoDoRelogio, .25f);
+                while (restante > 0f)
+                {
+                    float passo = Mathf.Min(.05f, restante);
+                    MoverNoDesafio(passo, fase == CostaDesafioDeRitmo.Fase.TempoParado);
+                    restante -= passo;
+                }
+            }
 
             if (desafioDeRitmo.Tipo == MissaoDeRitmo.Refrao)
             {
-                desafioDeRitmo.OcuparMarca(player.transform.position - PalcoDoDesafio, dt);
+                desafioDeRitmo.OcuparMarca(player.transform.position - PalcoDoDesafio, tempoDoRelogio);
                 if (interagir && fase == CostaDesafioDeRitmo.Fase.Formacao)
                 {
                     feedbackDoRefrao = desafioDeRitmo.MarcarBatida();

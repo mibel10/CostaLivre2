@@ -111,7 +111,7 @@ namespace CostaLivre
             int ownedMask = CurrentOwnedVehicles;
             var listing = CostaDealership.Catalog[dealerSelection];
             bool owned = (ownedMask & (1 << listing.VehicleIndex)) != 0;
-            if (listing.VehicleIndex < 0 || listing.VehicleIndex >= cars.Length) return;
+            if (listing.VehicleIndex < 0 || listing.VehicleIndex >= cars.Length) { EndServiceFrame(); return; }
             CostaVehicle vehicle = cars[listing.VehicleIndex];
 
             if (workshopImage != null)

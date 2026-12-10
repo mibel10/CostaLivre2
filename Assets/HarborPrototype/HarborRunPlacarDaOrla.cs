@@ -6,7 +6,7 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
-        private int ultimaRodadaExibida, pedidoDeRevanche;
+        private int ultimaRodadaExibida, pedidoDeRevanche, anfitriaoDoPlacar;
         private float instanteDoPedido;
         private GUIStyle tituloDoPlacar, textoDoPlacar, botaoDoPlacar;
 
@@ -17,12 +17,19 @@ namespace CostaLivre
         private void AtualizarPlacarDaOrla()
         {
             var prova = ResultadoDaOrla;
+            // Novo anfitrião reinicia a numeração das rodadas: rodada coincidente de outra
+            // sessão não pode suprimir o placar/revanche desta.
+            int anfitriao = session?.IdAnfitriao ?? 0;
+            if (anfitriao != anfitriaoDoPlacar)
+            {
+                anfitriaoDoPlacar = anfitriao;
+                ultimaRodadaExibida = pedidoDeRevanche = 0;
+            }
             if (prova == null)
             {
                 if (overlay == FieldOverlay.PlacarDaOrla)
                     CloseOverlay();
-                if (!session.Online)
-                    ultimaRodadaExibida = pedidoDeRevanche = 0;
+                ultimaRodadaExibida = pedidoDeRevanche = 0;
                 return;
             }
             if (ultimaRodadaExibida != prova.rodada && !inMenu && !pausedForFocus && overlay == FieldOverlay.None &&

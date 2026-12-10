@@ -413,11 +413,20 @@ namespace CostaLivre
                 _ => L("Normal", "Normal")
             };
             if (CostaUi.Button(new Rect(22, 269, 222, 37), L("Timing: ", "Ritmo: ") + nivel, serviceButton))
+            {
                 PlayerPrefs.SetInt("costa.refrao.nivel", ((int)dificuldadeDoRefrao + 1) % 3);
+                PlayerPrefs.Save();
+            }
             if (CostaUi.Button(new Rect(256, 269, 65, 37), "−10", serviceButton))
+            {
                 PlayerPrefs.SetInt("costa.refrao.latencia", CostaPulsoMusical.Milissegundos(atrasoDoRefrao - 10));
+                PlayerPrefs.Save();
+            }
             if (CostaUi.Button(new Rect(330, 269, 65, 37), "+10", serviceButton))
+            {
                 PlayerPrefs.SetInt("costa.refrao.latencia", CostaPulsoMusical.Milissegundos(atrasoDoRefrao + 10));
+                PlayerPrefs.Save();
+            }
             GUI.Label(new Rect(405, 273, 179, 28), L($"Offset {atrasoDoRefrao} ms", $"Latência {atrasoDoRefrao} ms"));
             DesenharCalibracaoDoRefrao();
             EndServiceFrame();

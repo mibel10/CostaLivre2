@@ -118,7 +118,8 @@ namespace CostaLivre
             bool resultados = false;
             foreach (Registro registro in inscricoes.Values)
             {
-                if (registro.Volta != null)
+                // Tentativa que nunca passou pelo portão 0 não bloqueia a nova temporada.
+                if (registro.Volta?.Largada >= 0f)
                     return false;
                 resultados |= registro.Finalizou || registro.Eliminado;
             }

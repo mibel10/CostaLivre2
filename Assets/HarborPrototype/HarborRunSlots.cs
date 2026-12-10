@@ -70,7 +70,16 @@ namespace CostaLivre
                 trocandoSlot = false;
             }
             if (!trocandoSlot)
-                CostaSlots.Selecionar(anterior);
+            {
+                // Se a volta falhar, o arquivo pode apontar para o novo slot:
+                // reler o disco mantém arquivo e cache de acordo e avisa o jogador.
+                if (!CostaSlots.Selecionar(anterior) && !CostaSlots.Selecionar(anterior))
+                {
+                    CostaSlots.AtivarSelecionado();
+                    menu.AvisarNoInicio(L("The previous slot could not be restored. The selected slot will be adopted on reload.",
+                        "Não foi possível restaurar o slot anterior. O slot selecionado será adotado ao recarregar."));
+                }
+            }
             else
             {
                 loadingScreen ??= new HarborLoadingScreen();

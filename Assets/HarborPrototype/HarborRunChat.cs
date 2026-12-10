@@ -168,7 +168,9 @@ namespace CostaLivre
                     if (!chatOpen && age >= 10f)
                         continue;
                     float alpha = chatOpen ? 1f : Mathf.Clamp01(1f - Mathf.InverseLerp(8f, 10f, age));
-                    string line = msg.System ? msg.Text : $"{msg.Sender}: {msg.Text}";
+                    string line = msg.System
+                        ? LimitarTextoDoChat(msg.Text, 200)
+                        : $"{LimitarTextoDoChat(msg.Sender, 32)}: {LimitarTextoDoChat(msg.Text, 200)}";
                     chatMeasureContent.text = line;
                     float textH = Mathf.Max(18f, chatStyle.CalcHeight(chatMeasureContent, boxW - 16f));
                     float boxH = textH + 6f;
@@ -265,6 +267,15 @@ namespace CostaLivre
             }
 
             GUI.matrix = prev;
+        }
+
+        // Defesa local na exibição: o caminho externo (Vivox) não tem o teto do envio; limitar antes de medir/desenhar.
+        private static string LimitarTextoDoChat(string texto, int limite)
+        {
+            if (string.IsNullOrEmpty(texto))
+                return "";
+            string limpo = texto.Replace('\r', ' ').Replace('\n', ' ');
+            return limpo.Length > limite ? limpo.Substring(0, limite) : limpo;
         }
 
         private static bool IsTouchHoldingGuiRect(Rect guiRect, float scale)

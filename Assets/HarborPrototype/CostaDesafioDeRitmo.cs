@@ -40,14 +40,15 @@ namespace CostaLivre
         internal int MelhorCombo => pulsoMusical.MelhorCombo;
         internal int Acertos => pulsoMusical.Acertos;
         internal int TotalBatidas => pulsoMusical.Total;
-        internal double ProximaBatida => pulsoMusical.ProximoTempo;
+        // A dica usa o mesmo deslocamento de latência da pontuação.
+        internal double ProximaBatida => pulsoMusical.ProximoTempo + ajuste;
         internal float EnergiaDoPalco => LuzesCaidas ?
             Mathf.Clamp01((Acertos - acertosAntesDoApagao) / 4f) : 1f;
         private int acertosAntesDoApagao;
         private bool LuzesCaidas => Tipo == Missao.Refrao && Decorrido >= EntradaDaFaixa + 43 * intervalo;
         internal CostaPulsoMusical.Acerto MarcarBatida() =>
             Ativo && Etapa == Fase.Formacao ? pulsoMusical.Tocar(Decorrido) : CostaPulsoMusical.Acerto.Nenhum;
-        private double inicio;
+        private double inicio, ajuste;
         private float intervalo;
         private float segurou;
         internal double Decorrido { get; private set; }
@@ -82,7 +83,8 @@ namespace CostaLivre
             inicio = agora;
             EntradaDaFaixa = Mathf.Clamp(marcacao?.entrada ?? 4f, 2f, 8f);
             intervalo = Mathf.Clamp(marcacao?.intervalo ?? CostaBanda.Intervalo, .55f, .85f);
-            pulsoMusical.Iniciar(EntradaDaFaixa, intervalo, nivel, CostaPulsoMusical.Milissegundos(latenciaMs) / 1000d);
+            ajuste = CostaPulsoMusical.Milissegundos(latenciaMs) / 1000d;
+            pulsoMusical.Iniciar(EntradaDaFaixa, intervalo, nivel, ajuste);
             Duelo.Reiniciar();
             Pose = Formacoes = acertosAntesDoApagao = 0;
             NaAreaDaPose = false;

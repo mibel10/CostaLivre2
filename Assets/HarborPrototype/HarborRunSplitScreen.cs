@@ -94,7 +94,10 @@ namespace CostaLivre
                 Destroy(secondCamera.gameObject);
             }
             secondPlayer = null;
+            secondBody = null;
+            secondArsenal = null;
             secondCamera = null;
+            miraAlternadaP2 = false;
             primeiroPad = secondPad = null;
             CostaUi.PreferredPad = null;
         }

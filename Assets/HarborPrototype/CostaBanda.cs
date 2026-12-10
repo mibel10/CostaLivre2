@@ -85,7 +85,7 @@ namespace CostaLivre
         {
             int instrumento = Array.IndexOf(musicos, jogador);
             if (jogador <= 0 || fase != Fase.Tocando || instrumento < 0 || sessao != id || nota is < 0 or > 2 ||
-                agora < inicio - .14f || agora >= ate)
+                agora < inicio - .28f || agora >= ate)
                 return false;
             float relogio = agora - inicio;
             int batida = Mathf.RoundToInt(relogio / Intervalo);

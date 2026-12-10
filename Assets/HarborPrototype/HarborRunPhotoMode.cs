@@ -11,7 +11,7 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         private bool photoActive, photoOrbit, photoHelp, photoDepthOfField, photoGrid;
-        private bool photoCapturePending, photoFramePending;
+        private bool photoCapturePending, photoFramePending, splitScreenSuspendedForPhoto;
 #if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX)
         private bool capturandoComparacao;
 #endif
@@ -212,6 +212,14 @@ namespace CostaLivre
             photoCaptureMessage = null;
             photoActive = true;
             photoDepthOfField = false;
+            if (secondPlayer != null)
+            {
+                splitScreenSuspendedForPhoto = true;
+                if (followCamera != null)
+                    followCamera.rect = singleViewport;
+                if (secondCamera != null)
+                    secondCamera.enabled = false;
+            }
             Time.timeScale = 0f;
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
@@ -222,6 +230,14 @@ namespace CostaLivre
             if (!photoActive)
                 return;
             photoActive = false;
+            if (splitScreenSuspendedForPhoto)
+            {
+                splitScreenSuspendedForPhoto = false;
+                if (secondPlayer != null && followCamera != null)
+                    followCamera.rect = new Rect(0f, .5f, 1f, .5f);
+                if (secondCamera != null)
+                    secondCamera.enabled = true;
+            }
             followCamera.transform.SetPositionAndRotation(photoRestorePose.position, photoRestorePose.rotation);
             followCamera.fieldOfView = photoRestoreFov;
             Time.timeScale = photoRestoreTimeScale;

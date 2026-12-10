@@ -13,6 +13,8 @@ namespace CostaLivre
             public int id, inscritos, portador, pontoSeguro, segundos;
             public Fase fase;
             public bool participante;
+            public int pontosEscolta;
+            public bool bonusEscolta;
         }
 
         private sealed class EntregaOrla
@@ -21,6 +23,9 @@ namespace CostaLivre
             internal Fase Fase;
             internal float Ate, ProximaTentativa;
             internal Peer Portador;
+            internal string ChaveEscolta;
+            internal int PontosEscolta;
+            internal bool BonusPago;
             internal readonly string[] Chaves = new string[2];
             internal readonly CostaLedger.Account[] Contas = new CostaLedger.Account[2];
 
@@ -29,7 +34,7 @@ namespace CostaLivre
         }
 
         private const int EntregaOrlaPaga = 54, EntregaOrlaPagamentoPendente = 55;
-        private const int PremioEntregaOrla = 600;
+        private const int PremioEntregaOrla = 600, PremioEscoltaOrla = 240;
         private const float EsperaEntregaOrla = 60f, DuracaoEntregaOrla = 240f, IntervaloEntregaOrla = 25f;
         private EntregaOrla entregaOrlaHost;
         private int proximaEntregaOrla;
@@ -64,6 +69,7 @@ namespace CostaLivre
                 entrega.Portador = null;
                 return;
             }
+            AtualizarEscolta(entrega, portador, agora);
             if (!AtividadeAPe(portador, agora) || !Supported(portador.Pose.pos))
                 return;
             for (int i = 0; i < CostaEntregaOrla.PontosSeguros.Length; i++)
@@ -72,6 +78,29 @@ namespace CostaLivre
                     entrega.PontoSeguro = i;
                     break;
                 }
+        }
+
+        private Peer ParceiroDaEntrega(EntregaOrla entrega, Peer portador, float agora)
+        {
+            foreach (Peer candidato in peers)
+                if (candidato != portador && candidato.Ready && !candidato.Wire.Closed &&
+                    entrega.Participa(candidato) && AtividadeAPe(candidato, agora) && Supported(candidato.Pose.pos))
+                    return candidato;
+            return null;
+        }
+
+        private void AtualizarEscolta(EntregaOrla entrega, Peer portador, float agora)
+        {
+            if (entrega.PontosEscolta >= CostaEntregaOrla.PontosEscolta.Length)
+                return;
+            Peer parceiro = ParceiroDaEntrega(entrega, portador, agora);
+            if (parceiro == null || (parceiro.Pose.pos - portador.Pose.pos).sqrMagnitude > 18f * 18f ||
+                !CostaEntregaOrla.Perto(parceiro.Pose.pos, CostaEntregaOrla.PontosEscolta[entrega.PontosEscolta], 3f))
+                return;
+            if (entrega.ChaveEscolta != null && entrega.ChaveEscolta != parceiro.ResumeKey)
+                return;
+            entrega.ChaveEscolta = parceiro.ResumeKey;
+            entrega.PontosEscolta++;
         }
 
         private void LargarEntregaOrla(Peer peer)
@@ -105,17 +134,29 @@ namespace CostaLivre
                 case Acao.Recolher when (entrega.Fase is Fase.Coleta or Fase.Transporte) &&
                     entrega.Portador == null && entrega.Participa(peer) &&
                     CostaEntregaOrla.Perto(pos, CostaEntregaOrla.PontosSeguros[entrega.PontoSeguro]):
+                    if (entrega.ChaveEscolta == peer.ResumeKey)
+                    {
+                        // Trocar de função não reaproveita os pontos checados no papel anterior.
+                        entrega.ChaveEscolta = null;
+                        entrega.PontosEscolta = 0;
+                    }
                     entrega.Portador = peer;
                     entrega.Fase = Fase.Transporte;
                     break;
                 case Acao.Entregar when entrega.Fase == Fase.Transporte && entrega.Portador == peer &&
                     agora >= entrega.ProximaTentativa && CostaEntregaOrla.Perto(pos, CostaEntregaOrla.Destino):
-                    if (ledger == null || !ledger.RewardGroup(entrega.Contas, PremioEntregaOrla))
+                    Peer escolta = ParceiroDaEntrega(entrega, peer, agora);
+                    bool bonus = escolta != null && escolta.ResumeKey == entrega.ChaveEscolta &&
+                        entrega.PontosEscolta == CostaEntregaOrla.PontosEscolta.Length &&
+                        CostaEntregaOrla.Perto(escolta.Pose.pos, CostaEntregaOrla.Destino, 5.5f);
+                    int premio = PremioEntregaOrla + (bonus ? PremioEscoltaOrla : 0);
+                    if (ledger == null || !ledger.RewardGroup(entrega.Contas, premio))
                     {
                         entrega.ProximaTentativa = agora + 1.5f;
                         SetNotice(peer, EntregaOrlaPagamentoPendente);
                         break;
                     }
+                    entrega.BonusPago = bonus;
                     entrega.Fase = Fase.Concluida;
                     entrega.Portador = null;
                     entrega.Ate = agora + IntervaloEntregaOrla;
@@ -138,6 +179,7 @@ namespace CostaLivre
             {
                 id = entrega.Id, fase = entrega.Fase, inscritos = entrega.Inscritos, participante = participa,
                 portador = entrega.Portador?.Pose.id ?? 0, pontoSeguro = entrega.PontoSeguro,
+                pontosEscolta = entrega.PontosEscolta, bonusEscolta = entrega.BonusPago,
                 segundos = float.IsPositiveInfinity(entrega.Ate) ? 0 : Mathf.Max(0, Mathf.CeilToInt(entrega.Ate - agora))
             };
         }

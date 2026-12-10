@@ -26,6 +26,8 @@ namespace CostaLivre
             new(60.9f, 0, 68.4f)
         };
 
+        internal static readonly Vector3[] PontosEscolta = { PontosSeguros[1], PontosSeguros[6] };
+
         internal static string Nome => L("Waterfront delivery", "Entrega na orla");
 
         internal static bool Perto(Vector3 posicao, Vector3 marca, float raio = Raio) =>

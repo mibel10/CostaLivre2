@@ -44,6 +44,9 @@ namespace CostaLivre
             var entrega = EntregaDaOrla;
             if (entrega?.participante != true || entrega.fase == Fase.Concluida)
                 return null;
+            if (entrega.portador > 0 && entrega.portador != session.Local.id &&
+                (uint)entrega.pontosEscolta < (uint)CostaEntregaOrla.PontosEscolta.Length)
+                return CostaEntregaOrla.PontosEscolta[entrega.pontosEscolta];
             return entrega.portador == 0 ? PontoDaEncomenda(entrega) : CostaEntregaOrla.Destino;
         }
 
@@ -59,7 +62,10 @@ namespace CostaLivre
                 Fase.Transporte when entrega.portador == 0 => L("Recover the parcel", "Recupere a encomenda"),
                 Fase.Transporte when entrega.portador == session.Local.id =>
                     L("Carry the parcel via the avenue or rooftops", "Leve a encomenda pela avenida ou pelos telhados"),
-                Fase.Transporte => L("Your partner has the parcel", "Seu parceiro está com a encomenda"),
+                Fase.Transporte when entrega.pontosEscolta < CostaEntregaOrla.PontosEscolta.Length =>
+                    L($"Escort · checkpoint {entrega.pontosEscolta + 1}/2", $"Escolta · ponto {entrega.pontosEscolta + 1}/2"),
+                Fase.Transporte => L("Meet your partner at the drop-off for the bonus", "Encontre seu parceiro na entrega para receber o bônus"),
+                Fase.Concluida when entrega.bonusEscolta => L("Completed with escort bonus", "Concluída com bônus de escolta"),
                 _ => L("Completed", "Concluída")
             };
             return entrega.fase == Fase.Concluida

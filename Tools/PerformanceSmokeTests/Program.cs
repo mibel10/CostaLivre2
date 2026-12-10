@@ -1,0 +1,77 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using System.Text;
+using CostaLivre;
+
+int total = 0;
+void Check(bool valor)
+{
+    if (!valor) throw new InvalidOperationException($"Falha no teste {total + 1}");
+    total++;
+}
+float[] quadros = Enumerable.Repeat(16f, 998).Concat(new[] { 80f, 40f }).ToArray();
+var m = CostaAmostraDesempenho.Resumir(quadros, quadros.Length);
+Check(Math.Abs(m.Media - 16.088) < .000001);
+Check(m.P95 == 16 && m.P99 == 16 && m.Pior01 == 12.5);
+Check(Math.Abs(m.Pior1 - 10000d / 248) < .000001);
+Check(CostaAmostraDesempenho.Resumir(new[] { 16f }, 1).Pior1 == 0);
+Check(CostaAmostraDesempenho.Resumir(new[] { float.NaN }, 1).Media == 0);
+Check(CostaAmostraDesempenho.Resumir(quadros, quadros.Length + 1).Media == 0);
+var termico = new CostaControleTermico();
+Check(!termico.Amostrar(-1) && !termico.Amostrar(7) && !termico.Amostrar(1));
+Check(termico.Amostrar(4) && termico.Nivel == 3);
+for (int i = 0; i < 3; i++) Check(!termico.Amostrar(0) && termico.Nivel == 3);
+Check(!termico.Amostrar(4));
+for (int i = 0; i < 3; i++) Check(!termico.Amostrar(0));
+Check(termico.Amostrar(0) && termico.Nivel == 2);
+for (int i = 0; i < 3; i++) Check(!termico.Amostrar(0));
+Check(termico.Amostrar(0) && termico.Nivel == 1);
+Check(termico.Amostrar(3) && termico.Nivel == 2);
+termico.Reset();
+Check(termico.Nivel == 0);
+foreach (bool leve in new[] { false, true })
+{
+    for (int nivel = 1; nivel <= 4; nivel++)
+    {
+        Check(CostaOrcamentoExterior.Limite(leve, nivel, false) < CostaOrcamentoExterior.Limite(leve, nivel - 1, false));
+        Check(CostaOrcamentoExterior.Limite(leve, nivel, true) < CostaOrcamentoExterior.Limite(leve, nivel, false));
+    }
+}
+using var envio = new CostaWire();
+using var leitura = new CostaWire();
+string mundo = "{\"bairro\":\"Praça da Orla\",\"amostra\":\"" + new string('x', 9000) + "\"}";
+string pessoal = "{\"nome\":\"João\"}";
+string esperado = mundo[..^1] + "," + pessoal[1..];
+byte[] compartilhado = new byte[Encoding.UTF8.GetMaxByteCount(mundo.Length)];
+int tamanho = Encoding.UTF8.GetBytes(mundo, 0, mundo.Length, compartilhado, 0);
+envio.SendState(compartilhado, tamanho, pessoal);
+Array.Fill(compartilhado, (byte)0); // O frame enfileirado não depende do buffer do tick.
+Check(envio.TakeOutgoing(out var frame) && leitura.ReceiveDatagram(frame, frame.Length));
+Check(leitura.Receive(out string texto, out int bytes) && texto == esperado && bytes == Encoding.UTF8.GetByteCount(esperado) + 4);
+Console.WriteLine($"{total} verificações de desempenho, térmica e enquadramento passaram.");
+
+const int iteracoes = 50000;
+for (int i = 0; i < 2; i++) { Medir(false, 2000); Medir(true, 2000); }
+Medir(false, iteracoes);
+Medir(true, iteracoes);
+void Medir(bool reusar, int repeticoes)
+{
+    byte[] area = reusar ? new byte[Encoding.UTF8.GetMaxByteCount(mundo.Length)] : null;
+    long inicio = GC.GetAllocatedBytesForCurrentThread();
+    var t = Stopwatch.StartNew();
+    int acumulado = 0;
+    for (int i = 0; i < repeticoes; i++)
+    {
+        if (reusar) acumulado += Encoding.UTF8.GetBytes(mundo, 0, mundo.Length, area, 0);
+        else acumulado += Encoding.UTF8.GetBytes(mundo).Length;
+    }
+    t.Stop();
+    long delta = GC.GetAllocatedBytesForCurrentThread() - inicio;
+    if (repeticoes == iteracoes)
+        Console.WriteLine($"UTF-8 isolado {(reusar ? "reuso" : "nova matriz")}: {repeticoes} iterações; {delta} B; {t.Elapsed.TotalMilliseconds:F2} ms; {acumulado} bytes codificados.");
+}
+namespace UnityEngine
+{
+    internal static class Debug { internal static void LogWarning(string texto) => Console.Error.WriteLine(texto); }
+}

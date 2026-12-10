@@ -37,6 +37,7 @@ namespace CostaLivre
                 momento = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
         }
         private const float Interval = 0.083f;
+        private readonly CostaQuadrosDaSessao quadrosRecebidos = new();
         internal const int PoliceArmor = 50;
         internal const int MaxWanted = PerfilProcurado.MaxSala;
         internal const int VehiclePurchasedNotice = 44;
@@ -169,6 +170,7 @@ namespace CostaLivre
             public CrewOrder crew;
             public int weapons;
             public int notice;
+            public long quadroDaSessao;
             public bool hasWorldHour;
             public float worldHour;
             public int temporalDaOrla;
@@ -244,6 +246,7 @@ namespace CostaLivre
         {
             public string type = "state";
             public int protocol = Protocol;
+            public long quadroDaSessao;
             public bool hasWorldHour = true;
             public float worldHour;
             public int temporalDaOrla;
@@ -1037,6 +1040,8 @@ namespace CostaLivre
                     return;
                 }
 
+                if (!quadrosRecebidos.Aceitar(frame.quadroDaSessao, now))
+                    continue;
                 identity = frame.id;
                 if (frame.hostId > 0)
                     sessionHostId = frame.hostId;
@@ -1600,6 +1605,7 @@ namespace CostaLivre
             if (active.Count == 0)
                 return;
             IndexEntities();
+            world.quadroDaSessao++;
             world.worldHour = WorldHour;
             world.temporalDaOrla = Mathf.RoundToInt(32f * temporalDaOrlaHost);
             world.noticias = noticiasDaSala.ToArray();
@@ -3414,6 +3420,8 @@ namespace CostaLivre
             Players = Array.Empty<Avatar>();
             Cars = null;
             ResetInterest();
+            world.quadroDaSessao = 0;
+            quadrosRecebidos.Limpar();
             Sites = null;
             Local = null;
             SideJob = null;

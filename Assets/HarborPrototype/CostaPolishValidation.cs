@@ -72,6 +72,16 @@ namespace CostaLivre
                 Require(Contar() == 2, "passagem rápida mantém reserva temporária");
                 exterior.Atualizar(a, b, 4.1f);
                 Require(Contar() == 1, "streaming libera a região fora do alcance após retenção");
+                Require(exterior.VisuaisEmReserva == 1, "despejo guarda só o visual vazio");
+                a.transform.position = Vector3.zero;
+                exterior.Atualizar(a, b, 4.4f);
+                Require(Contar() == 2 && exterior.VisuaisCriados == 2 && exterior.VisuaisReutilizados == 1,
+                    "retorno à região usa o mesmo renderer e reconstrói a malha certa");
+                a.transform.position = longe;
+                exterior.Atualizar(a, b, 4.6f);
+                exterior.Atualizar(a, b, 7.2f, 3, true);
+                Require(Contar() == 1 && exterior.VisuaisEmReserva == 0,
+                    "pressão de memória esvazia reserva sem apagar visual perto das câmeras");
                 exterior.Liberar();
                 Require(Contar() == 0, "reset de cena desativa e libera as malhas");
             }

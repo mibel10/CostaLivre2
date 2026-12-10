@@ -1,8 +1,10 @@
 using System;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
+using System.Threading;
 using CostaLivre;
 
 int testes = 0;
@@ -66,6 +68,71 @@ for (int tentativas = 0; tentativas < 100 && !par.Receive(out mensagem); tentati
     await Task.Delay(10);
 Check(mensagem == "{\"type\":\"ping\"}");
 Console.WriteLine($"{testes} checagens: CostaWire TCP loopback/datagrama, ordem e janelas de variação simuladas.");
+
+if (Array.IndexOf(args, "--carga") >= 0)
+    foreach (int clientes in new[] { 2, 4, 8, 16, 32, 64 })
+        await CargaLocal(clientes);
+
+static async Task<string> Esperar(CostaWire wire, CancellationToken prazo)
+{
+    string envelope;
+    while (!wire.Receive(out envelope))
+        await Task.Delay(1, prazo);
+    // A retirada precisa acontecer exatamente uma vez.
+    return envelope;
+}
+
+static async Task CargaLocal(int quantidade)
+{
+    const int rodadas = 24;
+    using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+    using var escuta = new TcpListener(IPAddress.Loopback, 0);
+    escuta.Start(quantidade);
+    int porta = ((IPEndPoint)escuta.LocalEndpoint).Port;
+    using var processo = Process.GetCurrentProcess();
+    var cpuAntes = processo.TotalProcessorTime;
+    var tempo = Stopwatch.StartNew();
+    var tarefas = new Task[quantidade * 2];
+    for (int i = 0; i < quantidade; i++)
+    {
+        int indice = i;
+        tarefas[i * 2] = Eco();
+        tarefas[i * 2 + 1] = Enviar(indice);
+    }
+    await Task.WhenAll(tarefas);
+    tempo.Stop();
+    processo.Refresh();
+    Console.WriteLine($"Loopback {quantidade,2}: {quantidade * rodadas,4} ecos; {tempo.Elapsed.TotalMilliseconds:F0} ms total; " +
+        $"{(processo.TotalProcessorTime - cpuAntes).TotalMilliseconds:F0} ms CPU e {processo.WorkingSet64 / 1048576.0:F1} MiB RSS do processo combinado.");
+
+    async Task Eco()
+    {
+        using var par = new CostaWire(await escuta.AcceptTcpClientAsync(prazo.Token));
+        for (int rodada = 0; rodada < rodadas; rodada++)
+            par.Send(await Esperar(par, prazo.Token));
+        // Não fechar antes que o writer libere o último eco.
+        if (await Esperar(par, prazo.Token) != "fim")
+            throw new InvalidOperationException("Fechamento de teste inesperado.");
+        par.Send("ok");
+        while (!par.Closed)
+            await Task.Delay(1, prazo.Token);
+    }
+
+    async Task Enviar(int cliente)
+    {
+        using var wire = await CostaWire.ConnectTcp(IPAddress.Loopback, porta, prazo.Token);
+        for (int rodada = 0; rodada < rodadas; rodada++)
+        {
+            string mensagem = $"{{\"cliente\":{cliente},\"rodada\":{rodada}}}";
+            wire.Send(mensagem);
+            if (await Esperar(wire, prazo.Token) != mensagem)
+                throw new InvalidOperationException("Eco duplicado, trocado ou corrompido.");
+        }
+        wire.Send("fim");
+        if (await Esperar(wire, prazo.Token) != "ok")
+            throw new InvalidOperationException("Fechamento de teste não confirmado.");
+    }
+}
 
 namespace UnityEngine
 {

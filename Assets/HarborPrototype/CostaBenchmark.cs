@@ -70,12 +70,18 @@ namespace CostaLivre
             quadros = null;
         }
 
+        internal void InterromperEmAndamento()
+        {
+            if (Estado is Etapa.Aquecendo or Etapa.Gravando)
+                Cancelar();
+        }
+
         internal void Passo(bool gameplay, bool online, float ms, HarborGraphics graficos)
         {
             if (Estado is not (Etapa.NaFila or Etapa.Aquecendo or Etapa.Gravando)) return;
             if (!gameplay)
             {
-                if (Estado != Etapa.NaFila) Cancelar();
+                InterromperEmAndamento();
                 return;
             }
             if (!(ms > 0) || !float.IsFinite(ms)) return;
@@ -115,7 +121,8 @@ namespace CostaLivre
                 return;
             }
 
-            if (online != (resultado.sessao == "multiplayer") || (resultado.largura != Screen.width || resultado.altura != Screen.height))
+            if (online != (resultado.sessao == "multiplayer") || resultado.largura != Screen.width ||
+                resultado.altura != Screen.height || resultado.alvoFps != graficos.PracticalTarget)
             {
                 Cancelar();
                 return;

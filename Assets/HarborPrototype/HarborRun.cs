@@ -3474,6 +3474,7 @@ namespace CostaLivre
                 harbor.AtualizarExterior(followCamera, secondCamera, menu.AdaptiveWorldTier, menu.MemoriaPressionada);
             if (desafioDeRitmo.Ativo || quadroDeSaidaDoDesafio == Time.frameCount || FalhaDaCampanhaAtiva)
             {
+                menu?.InterromperMedicaoEmAndamento();
                 SilenciarAmbiencia();
                 return;
             }
@@ -3483,6 +3484,7 @@ namespace CostaLivre
                 menu.MemoriaPressionada);
             if (photoActive)
             {
+                menu?.InterromperMedicaoEmAndamento();
                 SilenciarAmbiencia();
                 haptics.Stop();
                 hud?.HideMeters();
@@ -3510,7 +3512,10 @@ namespace CostaLivre
             {
                 UpdatePursuit();
                 if (FalhaDaCampanhaAtiva)
+                {
+                    menu?.InterromperMedicaoEmAndamento();
                     return;
+                }
                 quiet = deathScreen.BlocksGameplay || state is RunState.Delivered or RunState.Caught;
             }
             else if (!online && pursuit && Time.deltaTime > 0f)
@@ -3531,7 +3536,10 @@ namespace CostaLivre
             float musica = AberturaAtiva ? .14f : soloFrete && (radioDoFrete?.isPlaying == true || palcoDoFrete?.isPlaying == true &&
                 (followCamera.transform.position - MesaDoShow).sqrMagnitude < 30f * 30f) ? .18f : 1f;
             score.Update(CostaAudioMix.GanhoLocalDaMusica * musica, quiet, heat, danger, !quiet && encounter?.Combat == true);
-            menu.UpdateAdaptiveResolution(!quiet && !aplicativoSuspenso, online);
+            bool gameplay = !quiet && !aplicativoSuspenso;
+            bool medirGameplay = gameplay && !closeShot && !blockingWorldLoad && !worldLoadFailed && !trocandoSlot &&
+                Time.timeScale > 0f && football == null && minigames?.BlocksWorld != true;
+            menu.UpdateAdaptiveResolution(gameplay, online, medirGameplay);
             if (!quiet && !closeShot && secondPlayer == null && football == null && minigames?.BlocksWorld != true &&
                 !session.UsesChaosRounds && (!online || session.Local.playing))
             {

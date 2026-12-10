@@ -116,12 +116,13 @@ namespace CostaLivre
         internal bool AdiarPreviaDoSave => graphics.AdiarPreviaDoSave;
         internal int MobileParticleTier => graphics.MobileParticleTier;
         private readonly CostaBenchmark benchmark = new();
-        internal void UpdateAdaptiveResolution(bool inGameplay, bool online)
+        internal void UpdateAdaptiveResolution(bool inGameplay, bool online, bool medirGameplay)
         {
             graphics.UpdateAdaptiveResolution(inGameplay);
-            benchmark.Passo(inGameplay, online, Time.unscaledDeltaTime * 1000f, graphics);
+            benchmark.Passo(medirGameplay, online, Time.unscaledDeltaTime * 1000f, graphics);
         }
         internal void CancelarMedicaoInterrompida() => benchmark.Cancelar();
+        internal void InterromperMedicaoEmAndamento() => benchmark.InterromperEmAndamento();
         internal void FlushGraphics() => graphics.Flush();
         internal void AdaptarExposicao(float exposure) => graphics.AdaptarExposicao(exposure);
         internal void SetWorldHour(float? hour, HarborWeather.Conditions weather) => graphics.SetWorldHour(hour, weather);

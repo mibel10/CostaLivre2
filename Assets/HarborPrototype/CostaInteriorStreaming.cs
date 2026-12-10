@@ -27,17 +27,11 @@ namespace CostaLivre
             }
         }
 
-        internal void Stream(Vector3 viewer, float hour, bool running, bool low, float audioVolume)
+        internal void Stream(Vector3 viewer, float hour, bool running, bool low, float audioVolume, bool pressaoMemoria = false)
         {
             float now = Time.unscaledTime;
             if (running || stream != null)
             {
-                if (stream != null && !stream.MoveNext())
-                {
-                    MarcarCarregado(loading);
-                    stream = null;
-                    loading = null;
-                }
                 if (running && now >= nextSurvey)
                 {
                     nextSurvey = now + .18f;
@@ -50,6 +44,11 @@ namespace CostaLivre
                         ? viewer + Vector3.ClampMagnitude(movimento * 4f, low ? 12f : 23f) : viewer;
                     Survey(viewer, frente, low, now);
                 }
+                if (stream != null && !stream.MoveNext())
+                {
+                    MarcarCarregado(loading);
+                    EncerrarConstrucao(false);
+                }
             }
 
             if (!running)
@@ -57,7 +56,7 @@ namespace CostaLivre
             if (now >= nextEviction)
             {
                 nextEviction = now + .32f;
-                int limiteQuente = low || Application.isMobilePlatform ? 1 : 2;
+                int limiteQuente = pressaoMemoria ? 0 : low || Application.isMobilePlatform ? 1 : 2;
                 for (int i = quentes.Count - 1; i >= 0; i--)
                     if (now >= quentes[i].GuardadoAte || i < quentes.Count - limiteQuente)
                     {
@@ -67,7 +66,7 @@ namespace CostaLivre
                 for (int i = 0; i < andaresCarregados.Count; i++)
                 {
                     RoomSet room = andaresCarregados[i];
-                    if (now - room.LastNeeded <= (low ? 5f : 12f))
+                    if (now - room.LastNeeded <= (pressaoMemoria ? 2.5f : low ? 5f : 12f))
                         continue;
                     Evict(room, now, limiteQuente);
                     break;
@@ -214,12 +213,20 @@ namespace CostaLivre
                     float weight = portaDeAgora ? -300f : arriving ? -240f : inside && above == 0 ? -190f :
                         atDoor ? -160f + doorDistance * .20f :
                         Mathf.Min(horizontal, preCarregar ? adiantado + 64f : horizontal) + above * 90f;
-                    if (stream != null || room.Ready || weight >= best)
+                    if (room.Ready || weight >= best)
                         continue;
                     candidate = building;
                     floor = level;
                     best = weight;
                 }
+            }
+            // Survey just refreshed LastNeeded for every relevant floor.
+            // Do not cancel a build that still matters, even if another floor scored higher.
+            if (stream != null)
+            {
+                if (loading.LastNeeded == now)
+                    return;
+                EncerrarConstrucao(true);
             }
             if (candidate == null)
                 return;
@@ -233,6 +240,15 @@ namespace CostaLivre
             }
             loading = selected;
             stream = Dress(candidate, floor);
+        }
+
+        private void EncerrarConstrucao(bool descartar)
+        {
+            (stream as System.IDisposable)?.Dispose();
+            stream = null;
+            if (descartar && loading != null)
+                DestruirDecoracao(loading);
+            loading = null;
         }
 
         private IEnumerator Dress(Building building, int level)
@@ -496,6 +512,11 @@ namespace CostaLivre
             andaresCarregados.Remove(room);
             LoadedFloors = andaresCarregados.Count;
             if (room.Visuals == null) return;
+            if (capacity == 0)
+            {
+                DestruirDecoracao(room);
+                return;
+            }
             if (quentes.Count >= capacity)
             {
                 DestruirDecoracao(quentes[0]);
@@ -508,7 +529,11 @@ namespace CostaLivre
 
         private static void DestruirDecoracao(RoomSet room)
         {
-            if (room.Visuals != null) Object.Destroy(room.Visuals.gameObject);
+            if (room.Visuals != null)
+            {
+                room.Visuals.gameObject.SetActive(false);
+                Object.Destroy(room.Visuals.gameObject);
+            }
             room.Visuals = null;
             room.NucleoBanco = null;
             room.Lights = null;
@@ -605,6 +630,7 @@ namespace CostaLivre
 
         internal void Release()
         {
+            EncerrarConstrucao(true);
             foreach (Visitor visitor in allVisitors)
                 visitor.Body.Release();
             if (ambience != null)

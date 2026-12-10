@@ -50,6 +50,13 @@ namespace CostaLivre
         private CostaWorldInteractive worldInteractive;
         private CostaPoliceSystem policeSystem;
         private CostaTerritorySystem territories;
+        // Delegados em cache (atribuídos uma vez no Awake) para não alocar lambdas por frame.
+        private System.Action<string> avisoMundial;
+        private System.Action<int, string> alarmeSilencioso;
+        private System.Action<int> danoSeguranca;
+        private System.Action alertaFurtivo;
+        private System.Action<int, int, string> territorioMudou;
+        private System.Action<int, string> rendaTerritorio;
         private CostaLivingWorld livingWorld;
         private CostaSideJobs sideJobs;
         private CostaMinigames minigames;
@@ -141,7 +148,11 @@ namespace CostaLivre
             return false;
         }
 
-        private void CancelarConfirmacaoCompra() => confirmacaoCompraAte = 0f;
+        private void CancelarConfirmacaoCompra()
+        {
+            compraPedida = default;
+            confirmacaoCompraAte = 0f;
+        }
         private float nextReloadRequest;
         private int appliedSelection;
         private CostaBag CurrentBag => session.Online ? session.Bag : jobs.Bag;
@@ -362,6 +373,34 @@ namespace CostaLivre
             score = new CostaScore(transform);
             StartCoroutine(score.Load());
             closeOverlay = VoltarPainel;
+            avisoMundial = ShowWorldNotice;
+            alarmeSilencioso = (_, alarmMsg) =>
+            {
+                ShowWorldNotice(alarmMsg);
+                if (!session.Online)
+                    StartPursuit(0.35f, combat: true);
+            };
+            danoSeguranca = dmg =>
+            {
+                effects.Play(Cue.Incoming, 0.55f);
+                if (!session.Online && rollClock <= 0f)
+                    encounter.TakeDamage(dmg);
+            };
+            alertaFurtivo = () => StartPursuit(0.4f, combat: true);
+            territorioMudou = (mask, bonus, message) =>
+            {
+                jobs.Ledger.SaveTerritoryState(jobs.Account, mask);
+                if (bonus > 0)
+                    jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Reward, bonus);
+                worldInteractive?.AddReputation(player.transform.position, 45);
+                effects.Play(bonus > 0 ? Cue.Reward : Cue.Alert);
+                ShowWorldNotice(message);
+            };
+            rendaTerritorio = (income, message) =>
+            {
+                jobs.Ledger.SaveTerritoryState(jobs.Account, territories.PlayerMask(), income);
+                ShowWorldNotice(message);
+            };
             deploy = () => WithWorld(StartRun);
             resume = ResumeRun;
             continueTitle = ContinueFromTitle;
@@ -565,9 +604,9 @@ namespace CostaLivre
                     minigames.StartDrift((reward, message) =>
                     {
                         if (reward > 0)
-                            RewardWorldActivity(reward, message);
-                        else
-                            ShowWorldNotice(message);
+                            return RewardWorldActivity(reward, message);
+                        ShowWorldNotice(message);
+                        return true;
                     });
                 },
                 () =>
@@ -684,6 +723,8 @@ namespace CostaLivre
                 yield return Mathf.Lerp(.95f, .99f, part);
             policeSystem = new CostaPoliceSystem(harbor, transform, effects, GuardPosts);
             territories = new CostaTerritorySystem(harbor, transform, jobs.Account.territoryMask);
+            session.TerritoryOwnersSource = () => territories.OwnersSnapshot();
+            session.TerritoryContestedSource = () => territories.ContestedZone;
             cityMap.Territories = territories;
             ResetRun();
             SetCursor(false);
@@ -1043,6 +1084,7 @@ namespace CostaLivre
                 EquipWeapon(menu.SelectedWeapon);
             }
             inMenu = false;
+            lastInputTime = Time.unscaledTime;
             cityTitleVisible = false;
             menuStage.gameObject.SetActive(false);
             Time.timeScale = 1;
@@ -1596,6 +1638,7 @@ namespace CostaLivre
                 {
                     onlinePanel.LimparErroAnterior();
                     deathScreen.Cancel();
+                    CancelarConfirmacaoCompra();
             sideJobs?.Cancel();
                     wasOnline = false;
                     if (vivoxVoice != null) vivoxVoice.Leave();
@@ -1625,6 +1668,7 @@ namespace CostaLivre
                     if (soloContractCar != null)
                         soloContractCar.ApplyNetwork(soloContractCarPosition, soloContractCarYaw, 0, true);
                     encounter.SetOnline(false);
+                    hostages?.SetOnline(false);
                     UpdateContractWeapon();
                     if (soloResumable)
                     {
@@ -1701,6 +1745,7 @@ namespace CostaLivre
                 soloCrimeRemaining = Mathf.Max(0, nextCrime - Time.time);
                 jobs.PauseForSession();
                 encounter.SetOnline(true);
+                hostages?.SetOnline(true);
                 arsenal.SetLoanerPistol(false);
 
                 wasOnline = true;
@@ -2246,8 +2291,8 @@ namespace CostaLivre
                 livingWorld?.Update(player.transform.position, InteriorHour, pursuit, menu.AdaptiveWorldTier);
                 CostaDailyRoutines.Tick(CostaNpcReactions.Active, InteriorHour);
                 minigames?.UpdateWorldActivity(player.transform.position, car);
-                UpdateTerritories();
             }
+            UpdateTerritories();
             if (vehicleMotion.Active)
             {
                 if (!session.Online && vehicleMotion.Entering && vehicleMotion.Progress < .40f &&
@@ -2349,7 +2394,13 @@ namespace CostaLivre
                 SetCursor(true);
 
             AtualizarVeiculoDaCamera();
+            // Movimento de câmera também é atividade: sem isto o AFK giraria a câmera em jogo ativo.
+            float yawAntesDaMira = yaw;
+            float pitchAntesDaMira = pitch;
             ReadGameplayLook(recapturing);
+            if (Mathf.Abs(Mathf.DeltaAngle(yawAntesDaMira, yaw)) > .001f ||
+                Mathf.Abs(pitch - pitchAntesDaMira) > .001f)
+                lastInputTime = Time.unscaledTime;
 
             if (Pressed(shoulderSwap, TouchControl.Shoulder))
                 shoulderSide = -shoulderSide;
@@ -2604,6 +2655,8 @@ namespace CostaLivre
                     bool braking = Held(jump, TouchControl.Jump);
                     vehicleBraking = braking;
                     bool nitro = Held(sprint, TouchControl.Sprint);
+                    if (steering.sqrMagnitude > .01f || braking || nitro)
+                        lastInputTime = Time.unscaledTime;
                     bool infiniteNitro = session.ChaosRule == CostaChaosRule.InfiniteNitro;
                     if (session.ChaosRule == CostaChaosRule.BouncyCars && Pressed(roll, TouchControl.Roll))
                         session.Request("chaos_hop");
@@ -2686,6 +2739,8 @@ namespace CostaLivre
                         (touch.Down(TouchControl.Fire) || Cursor.lockState == CursorLockMode.Locked || shoot.activeControl?.device is Gamepad);
                     bool dbFirePressed = dbFireEnabled && Pressed(shoot, TouchControl.Fire);
                     bool dbFireHeld = dbFireEnabled && Held(shoot, TouchControl.Fire);
+                    if (dbFirePressed || dbFireHeld)
+                        lastInputTime = Time.unscaledTime;
                     if (Pressed(reload, TouchControl.Reload) || (arsenal.Loaded == 0 && (dbFirePressed || dbFireHeld)))
                     {
                         if (!session.Online) arsenal.Reload();
@@ -2728,6 +2783,7 @@ namespace CostaLivre
             {
                 bufferedAttackSlot = arsenal.Slot;
                 attackBufferedUntil = Time.unscaledTime + FootInputBuffer;
+                lastInputTime = Time.unscaledTime;
             }
 
             bool aiming = !ParkourActive && !Sliding && arsenal.Armed && !arsenal.Reloading && rollClock <= 0 && EntradaDeMira()
@@ -2747,6 +2803,8 @@ namespace CostaLivre
                 && (normalCobertura == Vector3.zero || espiada != Vector3.zero);
             bool firePressed = fireEnabled && Time.unscaledTime < attackBufferedUntil;
             bool fireHeld = fireEnabled && attackInput && Held(shoot, TouchControl.Fire);
+            if (fireHeld)
+                lastInputTime = Time.unscaledTime;
             if (!slideLocked && (Pressed(reload, TouchControl.Reload) || arsenal.Loaded == 0 && (firePressed || fireHeld)))
             {
                 if (!session.Online)
@@ -2785,18 +2843,8 @@ namespace CostaLivre
 
             hostages?.Update(player.transform.position, followCamera, aiming, arsenal.HasFirearm, pitch,
                 shotFiredThisFrame, Time.deltaTime,
-                (_, alarmMsg) =>
-                {
-                    ShowWorldNotice(alarmMsg);
-                    if (!session.Online)
-                        StartPursuit(0.35f, combat: true);
-                },
-                dmg =>
-                {
-                    effects.Play(Cue.Incoming, 0.55f);
-                    if (!session.Online)
-                        encounter.TakeDamage(dmg);
-                });
+                alarmeSilencioso,
+                danoSeguranca);
 
             if (!session.Online && soloLootSite >= 0)
             {
@@ -2844,8 +2892,8 @@ namespace CostaLivre
                     jobs,
                     effects,
                     Time.deltaTime,
-                    ShowWorldNotice,
-                    () => StartPursuit(0.4f, combat: true));
+                    avisoMundial,
+                    alertaFurtivo);
                 if (stealthUsed)
                     interaction = false;
             }
@@ -3997,6 +4045,8 @@ namespace CostaLivre
         {
             float step = Time.deltaTime;
             Vector2 input = Vector2.ClampMagnitude(MovementInput(), 1f);
+            if (input.sqrMagnitude > .01f)
+                lastInputTime = Time.unscaledTime;
             Quaternion heading = Quaternion.Euler(0, yaw, 0);
             Vector3 direction = heading * new Vector3(input.x, 0, input.y);
 
@@ -4004,6 +4054,8 @@ namespace CostaLivre
             {
                 bool agachar = Pressed(crouchKey, TouchControl.Crouch);
                 bool correr = Pressed(sprint, TouchControl.Sprint);
+                if (agachar || correr)
+                    lastInputTime = Time.unscaledTime;
                 if (agachar)
                 {
                     TryStartSlide(aiming);
@@ -4022,9 +4074,15 @@ namespace CostaLivre
 
             float now = Time.unscaledTime;
             if (Pressed(jump, TouchControl.Jump))
+            {
                 jumpBufferedUntil = now + FootInputBuffer;
+                lastInputTime = Time.unscaledTime;
+            }
             if (Pressed(roll, TouchControl.Roll))
+            {
                 rollBufferedUntil = now + FootInputBuffer;
+                lastInputTime = Time.unscaledTime;
+            }
 
             rollCooldown = Mathf.Max(0, rollCooldown - step);
             bool sliding = Sliding;
@@ -4546,12 +4604,12 @@ namespace CostaLivre
                 RegisterCombatHit(campaignKill);
                 return true;
             }
-            if (policeSystem != null && policeSystem.TryHit(hit, damage, out bool policeKill))
+            if (policeSystem != null && policeSystem.TryHit(hit, damage, player.transform.position, out bool policeKill))
             {
                 arsenal.ShowHit(policeKill, comReacao: false);
                 return true;
             }
-            if (hostages != null && hostages.TryHit(hit, damage, ShowWorldNotice, () => StartPursuit(0.25f, combat: true),
+            if (hostages != null && hostages.TryHit(hit, damage, player.transform.position, ShowWorldNotice, () => StartPursuit(0.25f, combat: true),
                 out bool hostageKill))
             {
                 arsenal.ShowHit(hostageKill, comReacao: false);
@@ -4632,25 +4690,15 @@ namespace CostaLivre
         {
             if (territories == null)
                 return;
+            if (session.Online && !session.Hosting && session.TerritoryOwners != null)
+                territories.ApplyNetworkOwners(session.TerritoryOwners, session.TerritoryContested);
             territories.Update(
                 player.transform.position,
                 rollClock > 0,
                 session.Online,
-                (mask, bonus, message) =>
-                {
-                    jobs.Ledger.SaveTerritoryState(jobs.Account, mask);
-                    if (bonus > 0)
-                        jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Reward, bonus);
-                    worldInteractive?.AddReputation(player.transform.position, 45);
-                    effects.Play(bonus > 0 ? Cue.Reward : Cue.Alert);
-                    ShowWorldNotice(message);
-                },
-                (income, message) =>
-                {
-                    jobs.Ledger.SaveTerritoryState(jobs.Account, territories.PlayerMask(), income);
-                    ShowWorldNotice(message);
-                },
-                ShowWorldNotice);
+                territorioMudou,
+                rendaTerritorio,
+                avisoMundial);
 
             if (territories.DamageThisFrame > 0)
             {
@@ -4693,6 +4741,9 @@ namespace CostaLivre
 
         private void RespawnAtHospital(bool fromContract)
         {
+            knockbackVelocity = Vector3.zero;
+            knockbackTimer = 0f;
+            lastInputTime = Time.unscaledTime;
             if (RestaurarUltimoFrete())
                 return;
             if (segundaFrentePorto && suspendedCampaign == null && RestoreCheckpoint(notify: false))
@@ -4756,6 +4807,13 @@ namespace CostaLivre
             soloParkourCity = -1;
             deathScreen.Cancel();
             sideJobs?.Cancel();
+            CancelarConfirmacaoCompra();
+            ocorrenciaBanco = -1;
+            contaDaOcorrenciaBanco = null;
+            tentarSalvarAlertaBanco = 0f;
+            knockbackVelocity = Vector3.zero;
+            knockbackTimer = 0f;
+            lastInputTime = Time.unscaledTime;
             territories?.ResetActiveWar();
             if (!session.Online)
                 harbor.Damage.Reset();
@@ -4900,9 +4958,9 @@ namespace CostaLivre
             return false;
         }
 
-        private void RewardWorldActivity(int cash, string message)
+        private bool RewardWorldActivity(int cash, string message)
         {
-            TryRewardWorldActivity(cash, message);
+            return TryRewardWorldActivity(cash, message);
         }
 
         private bool TryRewardWorldActivity(int cash, string message)

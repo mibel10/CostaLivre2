@@ -161,6 +161,7 @@ namespace CostaLivre
             public long option;
             public int id;
             public ConviteEsquadrao conviteEsquadrao;
+            public VistaEncontro encontro;
             public int credits;
             public int bankPersonal, bankBusiness, transaction;
             public int ownedVehicles, territoryVault;
@@ -171,6 +172,7 @@ namespace CostaLivre
             public CrewOrder crew;
             public int weapons;
             public int notice;
+            public bool encontroDisponivel;
             public bool chatIdentificado;
             public bool habilitaConvitesEsquadrao;
             public long quadroDaSessao;
@@ -249,6 +251,7 @@ namespace CostaLivre
         {
             public string type = "state";
             public int protocol = Protocol;
+            public bool encontroDisponivel = true;
             public bool chatIdentificado = true;
             public bool habilitaConvitesEsquadrao = true;
             public long quadroDaSessao;
@@ -284,6 +287,7 @@ namespace CostaLivre
         {
             public int id;
             public ConviteEsquadrao conviteEsquadrao;
+            public VistaEncontro encontro;
             public int pong;
             public int staminaRefill;
             public Avatar[] players;
@@ -1165,6 +1169,8 @@ namespace CostaLivre
                 PodeSilenciarChat = frame.chatIdentificado;
                 ConvitesDeEsquadraoDisponiveis = frame.habilitaConvitesEsquadrao;
                 LerConviteEsquadrao(frame.conviteEsquadrao);
+                EncontroDisponivel = frame.encontroDisponivel;
+                LerEncontro(frame.encontro);
                 ReadFootball(frame);
                 ProvaRecebida = frame.provaCriada;
                 TemporadaRecebida = frame.temporada;
@@ -1537,6 +1543,7 @@ namespace CostaLivre
 
             if (left)
                 Rebalance();
+            TickEncontro(now);
             TickFootball(now, elapsed);
             TickParkourRaces(now);
             AtualizarBarco(now, delta);
@@ -1738,6 +1745,7 @@ namespace CostaLivre
                     continue;
                 var snapshot = peer.Snapshot;
                 snapshot.id = peer.Pose.id;
+                snapshot.encontro = SnapshotEncontro(peer, now);
                 snapshot.conviteEsquadrao = VistaConviteEsquadrao(peer, now);
                 snapshot.credits = peer.Credits;
                 snapshot.bankPersonal = peer.Account.personal;
@@ -1881,6 +1889,8 @@ namespace CostaLivre
                 DistribuirSinal(peer, msg.index, now);
                 return;
             }
+            if (ComandoEncontro(peer, msg, now))
+                return;
             if (ComandoPoliticaEsquadrao(peer, msg) || ComandoConviteEsquadrao(peer, msg, now))
                 return;
             if (msg.type == "squad")
@@ -3542,6 +3552,10 @@ namespace CostaLivre
             ConviteDeEsquadrao = null;
             ConvitesDeEsquadraoDisponiveis = false;
             politicasEsquadrao.Clear();
+            EncontroAtual = null;
+            encontroHost = null;
+            EncontroDisponivel = GuiaDoEncontro = false;
+            idEncontro = 0;
             PodeSilenciarChat = false;
             chatSilenciado.Clear();
             chatLog.Clear();

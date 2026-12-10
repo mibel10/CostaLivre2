@@ -6,7 +6,7 @@ namespace CostaLivre
     internal sealed partial class CostaOnlinePanel
     {
         private CostaSalaVitrine vitrine;
-        private bool verVitrine, verGaragem;
+        private bool verVitrine, verGaragem, verEncontro;
         private int paginaDaSala;
         internal bool VitrineVisivel => verVitrine || socialOpen || showSquad;
         private int pingExibido = int.MinValue;
@@ -81,11 +81,27 @@ namespace CostaLivre
             if (vitrine == null)
                 return;
 
+            if (verEncontro && session.EncontroDisponivel)
+            {
+                DesenharEncontro(x, y);
+                return;
+            }
+
             bool preparada = vitrine.Pagina >= 0;
             string total = preparada
                 ? L($"Players in room · {vitrine.Total}", $"Jogadores na sala · {vitrine.Total}")
                 : L("Loading participants…", "Carregando participantes…");
-            Label(new Rect(x + 8, y, 244, 30), total, labels, Gold);
+            if (verGaragem && session.EncontroDisponivel && !session.UsesChaosRounds)
+            {
+                Label(new Rect(x + 8, y, 136, 30), L("Social garage", "Garagem social"), labels, Gold);
+                if (Button(new Rect(x + 140, y, 106, 28), L("Car meet", "Encontro"), true))
+                {
+                    verEncontro = true;
+                    vitrine.Ocultar();
+                }
+            }
+            else
+                Label(new Rect(x + 8, y, 244, 30), total, labels, Gold);
             if (Button(new Rect(x + 251, y, 147, 28), verGaragem ? L("Players", "Jogadores") :
                     L("Social garage", "Garagem social"), true))
             {
@@ -161,6 +177,62 @@ namespace CostaLivre
             Label(new Rect(x + 159, linha, 88, 31), $"{vitrine.Pagina + 1} / {vitrine.Paginas}", rotuloDaVitrine, Muted);
             if (Button(new Rect(x + 286, linha, 112, 31), L("Next", "Próxima"), paginaDaSala + 1 < vitrine.Paginas))
                 paginaDaSala++;
+        }
+        private void DesenharEncontro(float x, float y)
+        {
+            if (Button(new Rect(x + 8, y, 88, 28), L("Back", "Voltar"), true))
+            {
+                verEncontro = false;
+                return;
+            }
+            if (Button(new Rect(x + 245, y, 152, 28), session.GuiaDoEncontro ?
+                L("Clear marker", "Tirar marcação") : L("Mark workshop", "Marcar oficina"), true))
+                session.AlternarGuiaEncontro();
+            Label(new Rect(x + 8, y + 34, 390, 27),
+                L("Santa Luz workshop · Park your own car", "Oficina de Santa Luz · Estacione seu carro"), labels, Gold);
+            bool perto = (session.Local.pos - CostaBuildTuning.CityWorkshop).sqrMagnitude < 100f && session.Local.playing;
+            var evento = session.EncontroAtual;
+            if (evento == null)
+            {
+                if (Button(new Rect(x + 8, y + 70, 187, 30), L("Open public meet", "Abrir encontro público"),
+                    perto && session.Local.id == session.IdAnfitriao))
+                    session.AbrirEncontro(false);
+                if (Button(new Rect(x + 200, y + 70, 197, 30), L("Squad-only meet", "Só para o esquadrão"),
+                    perto && System.Array.Exists(session.SquadRoster, p => p?.id == session.Local.id &&
+                        p.liderEsquadrao == session.Local.id)))
+                    session.AbrirEncontro(true);
+                return;
+            }
+            string fase = evento.fase == 0 ? L("Registration", "Inscrições") : evento.fase == 1 ? L("Voting", "Votação") :
+                L("Results", "Resultado");
+            int maior = 0;
+            foreach (var item in evento.expositores)
+                if (item != null && item.votos > maior) maior = item.votos;
+            Label(new Rect(x + 8, y + 68, 214, 29), $"{fase} · {evento.segundos}s", labels, Gold);
+            if (evento.fase == 0 && Button(new Rect(x + 235, y + 67, 162, 28),
+                evento.inscrito ? L("Registered", "Inscrito") : L("Register your car", "Inscrever meu carro"),
+                perto && !evento.inscrito && session.Local.vehicle >= 0 && session.Local.seatIndex == 0))
+                session.InscreverNoEncontro(evento.id);
+            for (int i = 0; i < evento.expositores.Length; i++)
+            {
+                var item = evento.expositores[i];
+                if (item == null || item.carro < 0 || item.carro >= CostaVehicle.GarageSize) continue;
+                float top = y + 101 + i * 31;
+                int cor = CostaBuildTuning.Option(item.preparo, CostaBuildTuning.Part.Paint);
+                int rodas = CostaBuildTuning.Option(item.preparo, CostaBuildTuning.Part.Wheels);
+                string medalha = evento.fase == 2 && maior > 0 && item.votos == maior ? "★ " : "";
+                Label(new Rect(x + 8, top, 281, 28),
+                    medalha + L($"{item.nome} · #{item.carro + 1} · paint {cor + 1} / wheels {rodas + 1}",
+                    $"{item.nome} · #{item.carro + 1} · cor {cor + 1} / rodas {rodas + 1}"), labels, Gold);
+                if (evento.fase == 1)
+                {
+                    if (Button(new Rect(x + 296, top, 99, 27), L("Vote", "Votar"),
+                        perto && !evento.votou && item.id != session.Local.id))
+                        session.VotarNoEncontro(evento.id, item.id);
+                }
+                else if (evento.fase == 2)
+                    Label(new Rect(x + 296, top, 98, 27), L($"{item.votos} votes", $"{item.votos} votos"), labels, Muted);
+            }
         }
     }
 }

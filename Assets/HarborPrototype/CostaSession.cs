@@ -171,6 +171,7 @@ namespace CostaLivre
             public CrewOrder crew;
             public int weapons;
             public int notice;
+            public bool chatIdentificado;
             public bool habilitaConvitesEsquadrao;
             public long quadroDaSessao;
             public bool hasWorldHour;
@@ -248,6 +249,7 @@ namespace CostaLivre
         {
             public string type = "state";
             public int protocol = Protocol;
+            public bool chatIdentificado = true;
             public bool habilitaConvitesEsquadrao = true;
             public long quadroDaSessao;
             public bool hasWorldHour = true;
@@ -483,17 +485,34 @@ namespace CostaLivre
             internal readonly string Text;
             internal readonly float Time;
             internal readonly bool System;
+            internal readonly int IdDaSala;
 
-            internal ChatMessage(string sender, string text, float time, bool system = false)
+            internal ChatMessage(string sender, string text, float time, bool system = false, int idDaSala = 0)
             {
                 Sender = sender;
                 Text = text;
                 Time = time;
                 System = system;
+                IdDaSala = idDaSala;
             }
         }
 
         private readonly List<ChatMessage> chatLog = new();
+        private readonly HashSet<int> chatSilenciado = new();
+        internal bool PodeSilenciarChat { get; private set; }
+        internal bool ChatSilenciado(int id) => chatSilenciado.Contains(id);
+        internal void AlternarSilencioChat(int id)
+        {
+            if (!Online || !PodeSilenciarChat || id <= 0 || id == Local.id)
+                return;
+            if (chatSilenciado.Remove(id))
+                return;
+            if (chatSilenciado.Count >= MaxPlayers * 4)
+                return;
+            chatSilenciado.Add(id);
+            chatLog.RemoveAll(mensagem => mensagem.IdDaSala == id);
+        }
+
         internal IReadOnlyList<ChatMessage> ChatMessages => chatLog;
 
         private string playerName = "";
@@ -683,9 +702,9 @@ namespace CostaLivre
             PushChat(cleanSender, text.Trim(), system);
         }
 
-        private void PushChat(string sender, string text, bool system = false)
+        private void PushChat(string sender, string text, bool system = false, int idDaSala = 0)
         {
-            chatLog.Add(new ChatMessage(sender, text, Time.unscaledTime, system));
+            chatLog.Add(new ChatMessage(sender, text, Time.unscaledTime, system, idDaSala));
             if (chatLog.Count > 12)
                 chatLog.RemoveAt(0);
         }
@@ -1053,7 +1072,8 @@ namespace CostaLivre
                 }
                 if (frame != null && frame.protocol == Protocol && frame.type == "chat" && !string.IsNullOrEmpty(frame.chatText))
                 {
-                    PushChat(string.IsNullOrEmpty(frame.name) ? "?" : frame.name, frame.chatText);
+                    if (!ChatSilenciado(frame.id))
+                        PushChat(string.IsNullOrEmpty(frame.name) ? "?" : frame.name, frame.chatText, idDaSala: frame.id);
                     continue;
                 }
                 if (frame != null && frame.protocol == Protocol && frame.type == "notice")
@@ -1142,6 +1162,7 @@ namespace CostaLivre
                 retomandoConexao = false;
                 janelaRetomada = proximaRetomada = 0f;
                 tentativasRetomada = 0;
+                PodeSilenciarChat = frame.chatIdentificado;
                 ConvitesDeEsquadraoDisponiveis = frame.habilitaConvitesEsquadrao;
                 LerConviteEsquadrao(frame.conviteEsquadrao);
                 ReadFootball(frame);
@@ -1970,7 +1991,7 @@ namespace CostaLivre
                         {
                             string packet = JsonUtility.ToJson(new Frame
                             {
-                                type = "chat", protocol = Protocol, name = peer.Pose.name, chatText = clean
+                                type = "chat", protocol = Protocol, name = peer.Pose.name, id = peer.Pose.id, chatText = clean
                             });
                             foreach (Peer recipient in peers)
                                 if (recipient.Ready && (recipient.Pose.pos - peer.Pose.pos).sqrMagnitude <= 60f * 60f)
@@ -3521,6 +3542,9 @@ namespace CostaLivre
             ConviteDeEsquadrao = null;
             ConvitesDeEsquadraoDisponiveis = false;
             politicasEsquadrao.Clear();
+            PodeSilenciarChat = false;
+            chatSilenciado.Clear();
+            chatLog.Clear();
             world.quadroDaSessao = 0;
             quadrosRecebidos.Limpar();
             Sites = null;

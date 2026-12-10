@@ -94,7 +94,8 @@ namespace CostaLivre
                 return;
             }
 
-            Rect area = new(x + 8, y + 34, 390, Mathf.Clamp(altura - 153f, 78f, 172f));
+            bool moderarTexto = !verGaragem && session.PodeSilenciarChat;
+            Rect area = new(x + 8, y + 34, 390, Mathf.Clamp(altura - (moderarTexto ? 180f : 153f), 70f, 172f));
             Fill(area, RowBg);
             rotuloDaVitrine ??= Style(13, TextAnchor.MiddleCenter);
             if (preparada && vitrine.Total == 0)
@@ -137,9 +138,12 @@ namespace CostaLivre
                         pessoa.veiculoEmUsoMaisUm > 0 ? L("Driving", "Dirigindo") : L("On foot", "Sem veículo");
                 }
                 Label(new Rect(esquerda + 3, area.yMax + 24, coluna - 6, 22), estado, rotuloDaVitrine, Muted);
+                if (moderarTexto && pessoa.id != local && Button(new Rect(esquerda + 3, area.yMax + 48, coluna - 6, 24),
+                    session.ChatSilenciado(pessoa.id) ? L("Unmute chat", "Reativar chat") : L("Mute chat", "Silenciar chat"), true))
+                    session.AlternarSilencioChat(pessoa.id);
             }
 
-            float linha = area.yMax + 52;
+            float linha = area.yMax + (moderarTexto ? 78f : 52f);
             if (verGaragem && selecionado != null && selecionado.id != local)
             {
                 bool perto = session.PodePedirCarona(selecionado);

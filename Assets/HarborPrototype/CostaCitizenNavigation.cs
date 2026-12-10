@@ -53,6 +53,9 @@ namespace CostaLivre
     internal sealed class CostaCitizenVisibility
     {
         private readonly CostaCitizenObserver[] views = new CostaCitizenObserver[CostaCitizenRules.MaxObservers];
+        // Classificação recente de colisores: .name e GetComponentInParent custam por canto.
+        private readonly Collider[] coberturaCache = new Collider[CostaCitizenRules.MaxObservers];
+        private readonly bool[] coberturaMovel = new bool[CostaCitizenRules.MaxObservers];
         private readonly Plane[][] planes = new Plane[CostaCitizenRules.MaxObservers][];
         private readonly bool[] calculados = new bool[CostaCitizenRules.MaxObservers];
         internal int Count { get; private set; }
@@ -128,9 +131,7 @@ namespace CostaLivre
                         break;
                     }
                     // O próprio ator e objetos móveis não são cobertura segura para um spawn.
-                    if ((own != null && hit.collider.transform.IsChildOf(own)) ||
-                        hit.collider.attachedRigidbody != null || hit.collider.name == "Vehicle collision" ||
-                        hit.collider.GetComponentInParent<CostaNpcReactions>() != null)
+                    if ((own != null && hit.collider.transform.IsChildOf(own)) || CoberturaMovel(hit.collider))
                     {
                         covered = false;
                         break;
@@ -139,6 +140,17 @@ namespace CostaLivre
                 if (!covered) return false;
             }
             return true;
+        }
+
+        private bool CoberturaMovel(Collider colisor)
+        {
+            int faixa = (int)((uint)colisor.GetInstanceID() % (uint)coberturaCache.Length);
+            if (coberturaCache[faixa] == colisor) return coberturaMovel[faixa];
+            bool movel = colisor.attachedRigidbody != null || colisor.name == "Vehicle collision" ||
+                colisor.GetComponentInParent<CostaNpcReactions>() != null;
+            coberturaCache[faixa] = colisor;
+            coberturaMovel[faixa] = movel;
+            return movel;
         }
 
         internal bool Blocks(Vector3 from, Vector3 to, float radius, float height)

@@ -62,12 +62,17 @@ namespace CostaLivre
         private readonly int visualCapacity, baselineCapacity;
         private bool weekend;
         private int authorityDay;
-        private float previousHour;
+        private float previousHour = -1f;
         private CostaCitizenSimulationMode mode;
         private CostaCitizenWeather currentWeather;
         private CostaTraffic currentTraffic;
         private CostaVenueLife estabelecimentos;
-        internal void ConectarEstabelecimentos(CostaVenueLife vida) => estabelecimentos = vida;
+        internal void ConectarEstabelecimentos(CostaVenueLife vida)
+        {
+            estabelecimentos = vida;
+            // Se o modo já estiver online ao conectar, os balcões seguem desligados.
+            vida?.SetReplicated(mode != CostaCitizenSimulationMode.Solo);
+        }
         private Camera soloCamera;
         private float proximaAmeacaDeTransito;
         private double simulationNow = -1, localClock;
@@ -259,7 +264,7 @@ namespace CostaLivre
             simulationNow = -1;
             localClock = 0;
             authorityDay = 0;
-            previousHour = 0f;
+            previousHour = -1f;
             Array.Clear(generations, 0, generations.Length);
             foreach (BodySlot slot in bodies)
                 if (slot != null)
@@ -271,6 +276,10 @@ namespace CostaLivre
             foreach (Citizen c in citizens)
             {
                 c.MoveAt = c.ThinkAt = c.RetryAt = c.PanicUntil = c.ObserveUntil = 0;
+                // Prazos do relógio anterior (host usa realtime; solo reinicia) não valem no novo modo.
+                c.DeadUntil = c.ShelterAt = c.TaskAt = c.FimDaConversa = 0;
+                c.Conversa = null;
+                c.FailedPaths = c.StallAttempts = 0;
                 c.Progress = default;
                 c.Navigation.Clear();
                 c.HasGoal = false;
@@ -278,6 +287,8 @@ namespace CostaLivre
             }
             if (currentTraffic != null) currentTraffic.SetCitizenObstacles(
                 value is CostaCitizenSimulationMode.Solo or CostaCitizenSimulationMode.Host ? this : null);
+            // Atendentes de balcão não estão no snapshot: desligados online em todos os peers.
+            estabelecimentos?.SetReplicated(value != CostaCitizenSimulationMode.Solo);
             BindCallbacks(cashCallback, policeCallback);
         }
 
@@ -305,7 +316,9 @@ namespace CostaLivre
                     HarborDaylight.CycleSeconds);
             else
             {
-                if (hour < 10f && previousHour > 18f) authorityDay = (authorityDay + 1) % 7;
+                // O dia vira na virada do ciclo (06:00), como no solo — não à meia-noite.
+                if (previousHour >= 0f && previousHour < 6f && hour >= 6f)
+                    authorityDay = (authorityDay + 1) % 7;
                 weekend = authorityDay is 1 or 2;
             }
             previousHour = hour;

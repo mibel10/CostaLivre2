@@ -40,6 +40,7 @@ namespace CostaLivre
         private float fleeTime;
         private int remaining;
         private float breach;
+        private bool pendingSceneBuild;
         private const float BreachSeconds = 1.8f;
 
         internal int Health { get; private set; } = 100;
@@ -84,7 +85,11 @@ namespace CostaLivre
             ClearFleeingDriver();
             Health = MaximumHealth;
             CarryingLoot = false;
-            SceneChanged();
+            // Reconstrução adiada: quem chama pode dese-selecionar o job logo
+            // após (morte em contrato faz Select(-1) depois do Reset). Se o job
+            // continuar ativo, o próximo Advance reconstrói a cena.
+            TeardownScene();
+            pendingSceneBuild = true;
         }
 
         internal void SetOnline(bool online)
@@ -199,6 +204,8 @@ namespace CostaLivre
             TickDespawn(delta);
             if (!Active)
                 return null;
+            if (pendingSceneBuild)
+                BuildScene();
 
             CostaJobs.Step step = jobs.Current;
             if (step.Mode == Action.Fight)
@@ -299,13 +306,25 @@ namespace CostaLivre
 
         private void SceneChanged()
         {
+            TeardownScene();
+            BuildScene();
+        }
+
+        private void TeardownScene()
+        {
             ReleaseActors();
             Remove(scene);
+            scene = null;
             loot = null;
             opponents = null;
             driver = null;
             contact = null;
             breach = 0;
+        }
+
+        private void BuildScene()
+        {
+            pendingSceneBuild = false;
             if (!Active)
                 return;
 

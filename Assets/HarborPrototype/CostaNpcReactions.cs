@@ -460,12 +460,13 @@ namespace CostaLivre
                 }
                 if (launching && launchTimer >= 4f)
                 {
+                    Vector3 rumo = launchVelocity.normalized;
                     launching = false;
                     // Não saltar para o ponto do impacto na frente de uma câmera.
                     // O dono do pool poderá recuperar uma posição inválida somente fora de vista.
                     launchVelocity = Vector3.zero;
                     if (Health <= 0f)
-                        TriggerDeath(launchVelocity.normalized);
+                        TriggerDeath(rumo);
                 }
                 transform.position = nextPos;
                 if (!launching && !dead)

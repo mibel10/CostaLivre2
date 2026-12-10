@@ -37,6 +37,8 @@ namespace CostaLivre
         private readonly Hostage[,] pool;
         private readonly bool[] siteAlerted;
         private readonly float[] siteCalmAt;
+        private readonly Transform root;
+        private bool online;
         private int activeSite = -1;
         private GUIStyle labelStyle;
         private GUIStyle barTextStyle;
@@ -48,7 +50,7 @@ namespace CostaLivre
             siteAlerted = new bool[count];
             siteCalmAt = new float[count];
 
-            Transform root = new GameObject("RobberyHostages").transform;
+            root = new GameObject("RobberyHostages").transform;
             root.SetParent(parent, false);
 
             Vector3[] offsets =
@@ -101,6 +103,17 @@ namespace CostaLivre
                     int site = s;
                     reaction.Died += () => HostageDied(hostage, site);
                 }
+            }
+        }
+
+        internal void SetOnline(bool online)
+        {
+            this.online = online;
+            root.gameObject.SetActive(!online);
+            if (online && activeSite >= 0)
+            {
+                SetSiteVisible(activeSite, false);
+                activeSite = -1;
             }
         }
 
@@ -157,7 +170,22 @@ namespace CostaLivre
             }
         }
 
-        internal bool TryHit(Collider collider, int damage, Action<string> onNotice, Action onCrime, out bool kill)
+        internal bool TryHit(Collider collider, int damage, Action<string> onNotice, Action onCrime, out bool kill) =>
+            TryHitComImpulso(collider, damage, Vector3.back * 4f, onNotice, onCrime, out kill);
+
+        internal bool TryHit(Collider collider, int damage, Vector3 origin, Action<string> onNotice, Action onCrime, out bool kill)
+        {
+            Vector3 impulso = Vector3.back * 4f;
+            if (collider != null)
+            {
+                Vector3 direcao = new Vector3(collider.bounds.center.x - origin.x, 0f, collider.bounds.center.z - origin.z);
+                if (direcao.sqrMagnitude > .01f)
+                    impulso = direcao.normalized * 4f;
+            }
+            return TryHitComImpulso(collider, damage, impulso, onNotice, onCrime, out kill);
+        }
+
+        private bool TryHitComImpulso(Collider collider, int damage, Vector3 impulso, Action<string> onNotice, Action onCrime, out bool kill)
         {
             kill = false;
             if (collider == null || activeSite < 0 || damage <= 0)
@@ -170,7 +198,7 @@ namespace CostaLivre
                 if (h.Body == null || h.Body.Root == null)
                     return false;
                 // Uma única fonte de HP e uma aplicação de dano, também para execução/atropelamento.
-                h.Reaction.TakeHit(damage, h.CurrentPos + Vector3.up * 1.1f, Vector3.up, Vector3.back * 4f);
+                h.Reaction.TakeHit(damage, h.CurrentPos + Vector3.up * 1.1f, Vector3.up, impulso);
                 h.Fear = Mathf.Clamp01(h.Fear + 0.35f);
                 siteAlerted[activeSite] = true;
                 siteCalmAt[activeSite] = Time.time + 50f;
@@ -224,6 +252,8 @@ namespace CostaLivre
             Action<int, string> onSilentAlarm,
             Action<int> onSecurityHitPlayer)
         {
+            if (online)
+                return;
             float bestDistSq = ActiveRadius * ActiveRadius;
             int nearest = -1;
             for (int s = 0; s < CostaRobberies.Sites.Length; s++)
@@ -295,7 +325,7 @@ namespace CostaLivre
                         h.ArmedReacting = false;
                 }
 
-                Vector3 npcHead = h.CurrentPos + Vector3.up * 1.35f;
+                Vector3 npcHead = (h.Reaction.IsLaunched ? h.Body.Root.position : h.CurrentPos) + Vector3.up * 1.35f;
                 Vector3 toNpc = npcHead - camPos;
                 float npcDist = toNpc.magnitude;
                 bool playerAimingAtNpc = aiming && hasFirearm && npcDist <= AimRange
@@ -359,13 +389,19 @@ namespace CostaLivre
                     if (h.FireCooldown <= 0f)
                     {
                         h.FireCooldown = 1.35f;
-                        onSecurityHitPlayer?.Invoke(9);
+                        // Sem linha de visão, sem dano através da parede (padrão Territory).
+                        if (!Physics.Linecast(npcHead, playerPos + Vector3.up * 1.1f,
+                            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                            onSecurityHitPlayer?.Invoke(9);
                     }
                 }
 
                 // Pose & animation (lightweight distance-culled)
                 if (h.Reaction.IsLaunched || h.Reaction.IsIntimidated)
                     continue;
+                // Aterrissagem veicular: adota o ponto real do corpo em vez de
+                // saltar de volta para Home na primeira pose pós-voo.
+                h.CurrentPos = h.Body.Root.position;
                 Vector3 lookDir = playerPos - h.CurrentPos;
                 lookDir.y = 0f;
                 float targetYaw = siteAlerted[activeSite] && lookDir.sqrMagnitude > 0.04f
@@ -386,7 +422,7 @@ namespace CostaLivre
 
         internal void DrawHud(Camera cam, int lootingSite, float lootProgress, float lootMult)
         {
-            if (cam == null)
+            if (online || cam == null)
                 return;
 
             EnsureStyles();
@@ -397,7 +433,8 @@ namespace CostaLivre
                 {
                     Hostage h = pool[activeSite, n];
                     if (!h.Alive) continue;
-                    Vector3 worldHead = h.CurrentPos + Vector3.up * (h.Fear >= 0.60f ? 1.55f : 2.08f);
+                    Vector3 worldHead = (h.Reaction != null && h.Reaction.IsLaunched ? h.Body.Root.position : h.CurrentPos)
+                        + Vector3.up * (h.Fear >= 0.60f ? 1.55f : 2.08f);
                     Vector3 screen = cam.WorldToScreenPoint(worldHead);
                     if (screen.z <= 0.3f || screen.z > 18f)
                         continue;

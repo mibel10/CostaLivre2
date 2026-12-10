@@ -15,6 +15,10 @@ namespace CostaLivre
             internal Vector3 Post;
             internal int Health;
             internal int MaxHealth;
+            internal CostaNpcReactions Reaction;
+            // Fonte única de vida: a reação. Sem componente, vale a cópia local.
+            // Lançado (morte só na aterrissagem) ainda conta como em voo: não revive.
+            internal bool Vivo => Reaction != null ? Reaction.Alive : Health > 0;
             internal int Ammo;
             internal int MagSize;
             internal float FireCooldown;
@@ -89,7 +93,7 @@ namespace CostaLivre
         internal void BuscarAlvoDeMira(ref CostaAssistenciaMira mira)
         {
             foreach (Officer policial in officers)
-                if (policial.EmServico && policial.Health > 0 && policial.Agent.gameObject.activeInHierarchy)
+                if (policial.EmServico && policial.Vivo && policial.Agent.gameObject.activeInHierarchy)
                     mira.Considerar(policial.Hitbox);
         }
 
@@ -144,12 +148,27 @@ namespace CostaLivre
             if (elite)
                 model.gameObject.SetActive(false);
 
-            return new Officer
+            Officer officer = new Officer
             {
                 Character = character, Agent = agent, Hitbox = hitbox, Flash = flash,
                 Post = post, MaxHealth = elite ? 110 : 70, Health = elite ? 110 : 70,
+                Reaction = reactions,
                 MagSize = elite ? 14 : 8, Ammo = elite ? 14 : 8, Elite = elite
             };
+            if (reactions != null)
+                reactions.Died += () => OfficerDied(officer);
+            return officer;
+        }
+
+        private static void OfficerDied(Officer o)
+        {
+            // Morte fora de TryHit (lançamento veicular, tiros do P2): a cópia
+            // local acompanha e o oficial sai de serviço, sem reviver com HP cheio.
+            o.Health = 0;
+            o.EmServico = o.Viu = false;
+            o.ConfirmarEm = o.ProximoCaminho = 0f;
+            o.Flash.SetActive(false);
+            o.Agent.gameObject.SetActive(false);
         }
 
         private void BuildPatrolCars()
@@ -253,7 +272,7 @@ namespace CostaLivre
                 o.PontoDeBusca = i % voltasDaBusca.Length;
                 o.Vigia = default;
                 o.Flash.SetActive(false);
-                o.Character.Root.GetComponent<CostaNpcReactions>()?.ResetState(o.MaxHealth);
+                o.Reaction?.ResetForSpawn(o.MaxHealth);
                 bool baseGuard = !o.Elite;
                 o.Agent.gameObject.SetActive(baseGuard);
                 if (baseGuard)
@@ -300,7 +319,23 @@ namespace CostaLivre
             }
         }
 
-        internal bool TryHit(Collider hit, int damage, out bool kill)
+        internal bool TryHit(Collider hit, int damage, out bool kill) =>
+            TryHitComImpulso(hit, damage, Vector3.back * 4f, out kill);
+
+        internal bool TryHit(Collider hit, int damage, Vector3 origem, out bool kill)
+        {
+            Vector3 impulso = Vector3.back * 4f;
+            if (hit != null)
+            {
+                Vector3 direcao = hit.bounds.center - origem;
+                direcao.y = 0f;
+                if (direcao.sqrMagnitude > .01f)
+                    impulso = direcao.normalized * 4f;
+            }
+            return TryHitComImpulso(hit, damage, impulso, out kill);
+        }
+
+        private bool TryHitComImpulso(Collider hit, int damage, Vector3 impulso, out bool kill)
         {
             kill = false;
             for (int i = 0; i < officers.Length; i++)
@@ -308,10 +343,21 @@ namespace CostaLivre
                 Officer o = officers[i];
                 if (!o.Agent.gameObject.activeSelf || o.Hitbox != hit)
                     continue;
-                o.Health -= damage;
-                Vector3 hitPos = hit.bounds.center;
-                o.Character.Root.GetComponent<CostaNpcReactions>()?.TakeHit(damage, hitPos, Vector3.up, Vector3.back * 4f);
-                kill = o.Health <= 0;
+                CostaNpcReactions reacao = o.Reaction ?? o.Character.Root.GetComponent<CostaNpcReactions>();
+                if (reacao == null)
+                {
+                    o.Health -= damage;
+                    kill = o.Health <= 0;
+                    if (kill)
+                        o.Agent.gameObject.SetActive(false);
+                    return true;
+                }
+                // Fonte única de HP: a reação decide dano e morte (inclusive
+                // morte prévia por lançamento/P2, honrada via Alive/Died).
+                if (!reacao.TakeHit(damage, hit.bounds.center, Vector3.up, impulso))
+                    return false;
+                o.Health = Mathf.CeilToInt(reacao.Health);
+                kill = !reacao.Alive;
                 if (kill)
                     o.Agent.gameObject.SetActive(false);
                 return true;
@@ -414,6 +460,8 @@ namespace CostaLivre
                     continue;
                 if (agente.Flash.activeSelf && agora >= agente.FlashUntil)
                     agente.Flash.SetActive(false);
+                if (agente.Reaction != null && (agente.Reaction.IsLaunched || !agente.Reaction.Alive))
+                    continue;
                 Vector3 ponto = agente.Agent.transform.position;
                 float distancia = (ponto - posicao).sqrMagnitude;
                 if (distancia < 64f * 64f)
@@ -561,17 +609,18 @@ namespace CostaLivre
             Vector3 centro = LastKnownPosition;
             foreach (Officer agente in officers)
             {
-                if (nivel == 0 && agente.Health <= 0)
+                if (nivel == 0 && !agente.Vivo && !(agente.Reaction != null && agente.Reaction.IsLaunched))
                 {
                     agente.Health = agente.MaxHealth;
                     agente.Ammo = agente.MagSize;
                     agente.ReloadUntil = 0f;
                     agente.Flash.SetActive(false);
-                    agente.Character.Root.GetComponent<CostaNpcReactions>()?.ResetState(agente.MaxHealth);
+                    if (agente.Reaction != null)
+                        agente.Reaction.ResetForSpawn(agente.MaxHealth);
                 }
                 if (!agente.EmServico)
                     continue;
-                if (vagas > 0 && agente.Health > 0 && agente.Agent.gameObject.activeSelf &&
+                if (vagas > 0 && agente.Vivo && agente.Agent.gameObject.activeSelf &&
                     (centro - agente.Agent.transform.position).sqrMagnitude < 95f * 95f)
                 {
                     vagas--;
@@ -605,7 +654,7 @@ namespace CostaLivre
                     proximoReforco = agora + .88f;
                     foreach (Officer agente in officers)
                     {
-                        if (agente.EmServico || agente.Health <= 0 || agente.Agent.gameObject.activeSelf &&
+                        if (agente.EmServico || !agente.Vivo || (agente.Reaction != null && agente.Reaction.IsLaunched) || agente.Agent.gameObject.activeSelf &&
                             !ForaDaVista(agente.Agent.transform.position, jogador, camera, 20f))
                             continue;
                         if (BuscarEntrada(centro, jogador, camera, out Vector3 ponto))

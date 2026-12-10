@@ -1109,7 +1109,7 @@ namespace CostaLivre
                 Text(new Rect(x, y, 588, 23), detalhes, label, Grey);
             }
 
-            DesenharBenchmark(x, y + (MenuXbox ? 208 : 348));
+            DesenharBenchmark(x, y + (graficosAvancados ? 344 : MenuXbox ? 208 : 117));
 
             if (!graficosAvancados)
             {
@@ -1333,6 +1333,7 @@ namespace CostaLivre
                 }
                 double displayHz = Screen.currentResolution.refreshRateRatio.value;
                 if (MenuAndroid && displayHz >= 89.5 &&
+                    System.Math.Abs(displayHz / 45 - System.Math.Round(displayHz / 45)) < .04 &&
                     MenuButton(new Rect(x + 361, frame, 56, 34), "45", frameCap == 45, true))
                 { frameCap = 45; ApplyFrameSettings(); }
                 if ((!MenuAndroid || displayHz >= 89.5) &&

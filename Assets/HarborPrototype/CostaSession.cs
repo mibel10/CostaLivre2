@@ -506,8 +506,9 @@ namespace CostaLivre
         internal bool Migrating => migrationAt >= 0f || migrationRetryUntil > 0f;
         private (string Name, string Address, int Port, string Relay, string Password)? destinoRetomada;
         private bool suspendeuConectado, retomandoConexao;
-        private float janelaRetomada;
-        internal bool ReconectandoPorSuspensao => retomandoConexao && Connecting;
+        private float janelaRetomada, proximaRetomada;
+        private int tentativasRetomada;
+        internal bool ReconectandoPorSuspensao => retomandoConexao;
 
         internal void SuspenderConexao(bool suspenso)
         {
@@ -524,21 +525,50 @@ namespace CostaLivre
             }
         }
 
+        private void PrepararRetomadaDeConexao(float now)
+        {
+            // O relay com migração tem seu próprio fluxo de eleição; não disputar
+            // com ele. Também não reiniciar automaticamente um golpe ativo.
+            if (janelaRetomada > 0 || explicitLeave || Hosting || Local == null || GolpeAtual?.plano != null ||
+                destinoRetomada is not { } destino ||
+                (destino.Relay != null && destino.Relay != CostaNorayRoom.Service))
+                return;
+            janelaRetomada = now + 18f;
+            InicioDaAusencia = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        }
+
         private bool TentarReconectarDaSuspensao(float now)
         {
-            if (janelaRetomada <= 0f || now > janelaRetomada || explicitLeave || Hosting ||
+            if (janelaRetomada <= now || tentativasRetomada >= 3 || explicitLeave || Hosting ||
                 destinoRetomada is not { } destino)
                 return false;
+            float limite = janelaRetomada;
+            int tentativa = tentativasRetomada + 1;
             long ausencia = InicioDaAusencia;
-            StartInternal(destino.Name, destino.Address, destino.Port, false, destino.Relay, "", true, destino.Password, null);
-            destinoRetomada = destino;
-            retomandoConexao = Connecting;
-            if (retomandoConexao)
+            if (retomandoConexao && proximaRetomada <= 0f)
+            {
+                Dispose();
+                destinoRetomada = destino;
+                janelaRetomada = limite;
+                tentativasRetomada = tentativa - 1;
                 InicioDaAusencia = ausencia;
-            janelaRetomada = 0f;
-            if (retomandoConexao)
-                status = L("Reconnecting to your room…", "Reconectando à sua sala…");
-            return retomandoConexao;
+                proximaRetomada = now + (tentativa == 2 ? 1f : 2f);
+                retomandoConexao = true;
+                status = L("Waiting to retry…", "Aguardando nova tentativa…");
+                return true;
+            }
+
+            StartInternal(destino.Name, destino.Address, destino.Port, false, destino.Relay, "", true, destino.Password, null);
+            if (!Connecting)
+                return false;
+            destinoRetomada = destino;
+            retomandoConexao = true;
+            InicioDaAusencia = ausencia;
+            janelaRetomada = limite;
+            tentativasRetomada = tentativa;
+            connectDeadline = Mathf.Min(limite, now + 5f);
+            status = L("Reconnecting to your room…", "Reconectando à sua sala…");
+            return true;
         }
 
         internal Avatar[] Players { get; private set; } = Array.Empty<Avatar>();
@@ -797,6 +827,16 @@ namespace CostaLivre
             float delta = Mathf.Min(elapsed, .10f);
             lastClock = now;
 
+            if (retomandoConexao && proximaRetomada > 0f)
+            {
+                if (now >= proximaRetomada && !TentarReconectarDaSuspensao(now))
+                {
+                    Dispose();
+                    status = L("Could not reconnect to the room.", "Não foi possível reconectar à sala.");
+                }
+                return;
+            }
+
             if (migrationAt >= 0f)
             {
                 if (now >= migrationAt)
@@ -824,6 +864,7 @@ namespace CostaLivre
 
             if ((internetRoom?.Ended == true || norayRoom?.Ended == true) && connecting == null)
             {
+                PrepararRetomadaDeConexao(now);
                 if (TentarReconectarDaSuspensao(now))
                     return;
                 DisposeAfterConnectionLoss();
@@ -909,12 +950,14 @@ namespace CostaLivre
                     connectionCancellation = null;
                     if (connection == null)
                     {
+                        if (TentarReconectarDaSuspensao(now))
+                            return;
                         Dispose();
                         status = L("Connection failed.", "A conexão falhou.");
                         return;
                     }
                     migrationRetryUntil = 0f;
-                    nextWatchdog = now + 10f;
+                    nextWatchdog = retomandoConexao ? Mathf.Min(janelaRetomada, now + 5f) : now + 10f;
                     if (requestedHost && internetRoom != null && !mpsHostAttempted)
                         TickMpsRoom();
                 }
@@ -931,6 +974,8 @@ namespace CostaLivre
                         status = L("Waiting for the new host…", "Aguardando o novo anfitrião…");
                         return;
                     }
+                    if (TentarReconectarDaSuspensao(now))
+                        return;
                     bool internet = RelayAddress.Length > 0 || norayRoom != null;
                     bool creatingRoom = requestedHost;
                     bool expirou = now >= connectDeadline;
@@ -1083,6 +1128,8 @@ namespace CostaLivre
                 if (Local == null)
                     continue;
                 retomandoConexao = false;
+                janelaRetomada = proximaRetomada = 0f;
+                tentativasRetomada = 0;
                 ReadFootball(frame);
                 ProvaRecebida = frame.provaCriada;
                 TemporadaRecebida = frame.temporada;
@@ -1141,6 +1188,7 @@ namespace CostaLivre
 
             if (connection.Closed || now >= nextWatchdog)
             {
+                PrepararRetomadaDeConexao(now);
                 if (TentarReconectarDaSuspensao(now))
                     return;
                 if (!explicitLeave && !Hosting && GolpeAtual?.plano != null)
@@ -3356,7 +3404,8 @@ namespace CostaLivre
             TemporalDaOrla = temporalDaOrlaHost = 0f;
             destinoRetomada = null;
             suspendeuConectado = retomandoConexao = false;
-            janelaRetomada = 0f;
+            janelaRetomada = proximaRetomada = 0f;
+            tentativasRetomada = 0;
             PasswordRejected = false;
             mpsCancellation?.Cancel();
             mpsCancellation?.Dispose();

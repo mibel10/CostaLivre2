@@ -195,6 +195,27 @@ namespace CostaLivre
                 Label(new Rect(x + 8, y + 41, 387, 26), L("No squad invite", "Nenhum convite de esquadrão"), labels, Muted);
             else
             {
+                CostaSession.RosterEntry local = Array.Find(session.SquadRoster, membro => membro?.id == session.Local.id);
+                bool lider = local != null && local.liderEsquadrao == session.Local.id;
+                if (lider && Button(new Rect(x + 128, y, 257, 29), local.esquadraoPrivado
+                    ? L("Private · make public", "Privado · abrir")
+                    : L("Public · make private", "Público · fechar"), true))
+                    session.PedirPrivacidadeEsquadrao(!local.esquadraoPrivado);
+                if (lider)
+                {
+                    int linha = 0;
+                    foreach (var membro in session.SquadRoster)
+                    {
+                        if (membro == null || membro.id == local.id || membro.squad != local.squad)
+                            continue;
+                        float yy = y + 251 + linha++ * 25;
+                        Label(new Rect(x + 8, yy, 191, 23), membro.name, labels, Gold);
+                        if (Button(new Rect(x + 202, yy, 91, 23), L("Promote", "Liderar"), true))
+                            session.PedirLiderEsquadrao(membro.id);
+                        if (Button(new Rect(x + 297, yy, 98, 23), L("Remove", "Expulsar"), true))
+                            session.RemoverDoEsquadrao(membro.id);
+                    }
+                }
                 const int porPagina = 5;
                 int candidatos = 0;
                 foreach (var outro in session.SquadRoster)
@@ -273,7 +294,8 @@ namespace CostaLivre
                         count++;
                 Rect rect = new(x + 8, y + 40 + row * 34, 387, 30);
                 string caption = $"#{entry.squad}  ·  {entry.name}  ·  {count}/4";
-                if (entry.squad == current || count >= 4 || session.Local.police)
+                if (entry.esquadraoPrivado) caption += L(" · Private", " · Privado");
+                if (entry.squad == current || count >= 4 || session.Local.police || entry.esquadraoPrivado)
                     Label(rect, caption, labels, Gold);
                 else if (Button(rect, L($"Join {caption}", $"Entrar {caption}"), true))
                     session.RequestSquad(entry.squad);

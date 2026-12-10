@@ -29,6 +29,101 @@ namespace CostaLivre
 
         internal void RequestSquad(int id) => Request("squad", id);
 
+        private sealed class PoliticaEsquadrao
+        {
+            internal int Lider;
+            internal bool Privado;
+            internal readonly System.Collections.Generic.HashSet<string> Removidos = new();
+        }
+
+        private readonly System.Collections.Generic.Dictionary<int, PoliticaEsquadrao> politicasEsquadrao = new();
+
+        internal void PedirPrivacidadeEsquadrao(bool fechado) => Request("squad_privacy", fechado ? 1 : 0);
+        internal void PedirLiderEsquadrao(int id) => Request("squad_leader", id);
+        internal void RemoverDoEsquadrao(int id) => Request("squad_remove", id);
+
+        private int LiderDoEsquadrao(int grupo)
+        {
+            if (grupo <= 0)
+                return 0;
+            politicasEsquadrao.TryGetValue(grupo, out var politica);
+            int primeiro = int.MaxValue;
+            int preferido = politica?.Lider ?? grupo;
+            foreach (Peer membro in peers)
+            {
+                if (!membro.Ready || membro.Wire.Closed || membro.Pose.police || membro.Pose.squad != grupo)
+                    continue;
+                int id = membro.Pose.id;
+                if (id == preferido)
+                    return id;
+                primeiro = Math.Min(primeiro, id);
+            }
+            int lider = primeiro == int.MaxValue ? 0 : primeiro;
+            if (politica != null && lider > 0)
+                politica.Lider = lider;
+            return lider;
+        }
+
+        private void PrepararPoliticaEsquadrao()
+        {
+            // IDs de jogadores crescem na sala. Limpa somente grupos sem membros
+            // ativos ou retomada em cache antes de inserir um grupo novo.
+            if (politicasEsquadrao.Count < MaxPlayers * 5)
+                return;
+            var remover = new System.Collections.Generic.List<int>();
+            foreach (var par in politicasEsquadrao)
+            {
+                if (LiderDoEsquadrao(par.Key) > 0)
+                    continue;
+                bool salvo = false;
+                foreach (var ausente in disconnected.Values)
+                    if (ausente.State.Pose.squad == par.Key)
+                    {
+                        salvo = true;
+                        break;
+                    }
+                if (!salvo) remover.Add(par.Key);
+            }
+            foreach (int id in remover)
+                politicasEsquadrao.Remove(id);
+        }
+
+        private bool ComandoPoliticaEsquadrao(Peer origem, Frame pedido)
+        {
+            if (pedido.type is not ("squad_privacy" or "squad_leader" or "squad_remove"))
+                return false;
+            int grupo = origem.Pose.squad;
+            if (grupo <= 0 || origem.Pose.police || LiderDoEsquadrao(grupo) != origem.Pose.id)
+                return true;
+            if (!politicasEsquadrao.TryGetValue(grupo, out var politica))
+            {
+                PrepararPoliticaEsquadrao();
+                politica = new PoliticaEsquadrao { Lider = origem.Pose.id };
+                politicasEsquadrao.Add(grupo, politica);
+            }
+            if (pedido.type == "squad_privacy")
+            {
+                if (pedido.index is 0 or 1)
+                    politica.Privado = pedido.index == 1;
+                return true;
+            }
+            foreach (Peer membro in peers)
+            {
+                if (membro == origem || !membro.Ready || membro.Wire.Closed ||
+                    membro.Pose.id != pedido.index || membro.Pose.squad != grupo || membro.Pose.police)
+                    continue;
+                if (pedido.type == "squad_leader")
+                    politica.Lider = membro.Pose.id;
+                else if (!TemGolpeAtivo(membro.ResumeKey) && politica.Removidos.Count < MaxPlayers * 4)
+                {
+                    politica.Removidos.Add(membro.ResumeKey);
+                    membro.Pose.squad = 0;
+                }
+                break;
+            }
+            return true;
+        }
+
         [Serializable]
         internal sealed class ConviteEsquadrao
         {
@@ -78,13 +173,15 @@ namespace CostaLivre
                     int grupo = origem.EquipeConvidada;
                     origem.ConviteEquipeDe = null;
                     if (msg.amount == 1)
-                        ChangeSquad(origem, grupo); // Reconfere a capacidade no instante da aceitação.
+                        ChangeSquad(origem, grupo, convidado: true); // Reconfere a capacidade ao aceitar.
                 }
                 return true;
             }
             if (msg.type != "squad_invite")
                 return false;
-            if (origem.Pose.police || origem.Pose.squad <= 0 || agora < origem.ProximoConviteEquipe)
+            if (origem.Pose.police || origem.Pose.squad <= 0 || agora < origem.ProximoConviteEquipe ||
+                politicasEsquadrao.TryGetValue(origem.Pose.squad, out var politica) &&
+                (politica.Privado || politica.Removidos.Count > 0) && LiderDoEsquadrao(origem.Pose.squad) != origem.Pose.id)
                 return true;
             origem.ProximoConviteEquipe = agora + 5f;
             foreach (Peer destino in peers)
@@ -154,7 +251,7 @@ namespace CostaLivre
             PushChat("", $"{NomeDoSinal(tipo)} · {sinal.name}", system: true);
         }
 
-        private void ChangeSquad(Peer peer, int id)
+        private void ChangeSquad(Peer peer, int id, bool convidado = false)
         {
             if (HostUsesChaosRounds)
                 return;
@@ -163,9 +260,13 @@ namespace CostaLivre
                 peer.Pose.squad = 0;
                 return;
             }
-            if (peer.Pose.police)
+            if (peer.Pose.police || id < 0)
                 return;
-            if (id == peer.Pose.id)
+            politicasEsquadrao.TryGetValue(id, out var politica);
+            if (!convidado && politica != null && (politica.Privado || politica.Removidos.Contains(peer.ResumeKey)) &&
+                peer.Pose.squad != id)
+                return;
+            if (id == peer.Pose.id && !convidado)
             {
                 if (peer.Pose.squad == 0)
                 {
@@ -183,7 +284,10 @@ namespace CostaLivre
                 if (other.Ready && !other.Pose.police && other.Pose.squad == id)
                     members++;
             if (members is > 0 and < 4)
+            {
+                if (convidado) politica?.Removidos.Remove(peer.ResumeKey);
                 peer.Pose.squad = id;
+            }
         }
 
         private void RestaurarEquipeDepoisDaQueda(Peer peer)

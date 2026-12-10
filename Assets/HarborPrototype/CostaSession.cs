@@ -1860,7 +1860,7 @@ namespace CostaLivre
                 DistribuirSinal(peer, msg.index, now);
                 return;
             }
-            if (ComandoConviteEsquadrao(peer, msg, now))
+            if (ComandoPoliticaEsquadrao(peer, msg) || ComandoConviteEsquadrao(peer, msg, now))
                 return;
             if (msg.type == "squad")
             {
@@ -3520,6 +3520,7 @@ namespace CostaLivre
             ResetInterest();
             ConviteDeEsquadrao = null;
             ConvitesDeEsquadraoDisponiveis = false;
+            politicasEsquadrao.Clear();
             world.quadroDaSessao = 0;
             quadrosRecebidos.Limpar();
             Sites = null;

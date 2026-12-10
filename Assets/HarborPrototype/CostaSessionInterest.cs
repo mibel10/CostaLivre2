@@ -13,6 +13,8 @@ namespace CostaLivre
             public int id;
             public string name;
             public int squad;
+            public int liderEsquadrao;
+            public bool esquadraoPrivado;
             public Vector3 position;
             public bool playing;
             public bool visualRecebido;
@@ -62,6 +64,8 @@ namespace CostaLivre
                     peer.Roster.id=peer.Pose.id;
                     peer.Roster.name=peer.Pose.name;
                     peer.Roster.squad = peer.Pose.squad;
+                    peer.Roster.liderEsquadrao = LiderDoEsquadrao(peer.Pose.squad);
+                    peer.Roster.esquadraoPrivado = politicasEsquadrao.TryGetValue(peer.Pose.squad, out var politica) && politica.Privado;
                     peer.Roster.position = peer.Pose.pos;
                     peer.Roster.playing = peer.Pose.playing;
                     peer.Roster.visualRecebido = true;

@@ -13,6 +13,19 @@ void Check(bool condicao)
     if (!condicao) throw new InvalidOperationException($"Falhou na checagem {testes + 1}");
     testes++;
 }
+for (int modo = 0; modo < 3; modo++)
+{
+    int portao = 0, volta = 0;
+    int total = modo == CostaModosDeCorrida.Circuito ? 12 : 6;
+    for (int passo = 1; passo <= total; passo++)
+        Check(CostaModosDeCorrida.PassarPortao(modo, 6, ref portao, ref volta) == (passo == total));
+    Check(portao == 6 && volta == total / 6);
+    Check(!CostaModosDeCorrida.PassarPortao(modo, 6, ref portao, ref volta));
+}
+Check(CostaModosDeCorrida.MaisRapido(5100, 2, 5600, 1));
+Check(CostaModosDeCorrida.MaisRapido(5100, 1, 5100, 2));
+Check(!CostaModosDeCorrida.MaisRapido(5100, 2, 5100, 1));
+Check(CostaModosDeCorrida.Proximo(CostaModosDeCorrida.Tempo) == CostaModosDeCorrida.Sprint);
 var quadros = new CostaQuadrosDaSessao();
 Check(quadros.Aceitar(0, 0));
 Check(!quadros.Aceitar(-1, .01f));

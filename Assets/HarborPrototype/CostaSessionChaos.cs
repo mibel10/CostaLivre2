@@ -18,6 +18,7 @@ namespace CostaLivre
             public int[] votes = new int[3];
             public CostaChaosPhase phase;
             public int round, phaseSeconds;
+            public int modoCorrida;
             public CostaChaosChallenge challenge;
             public int remaining;
             public int[] teamScores = new int[2];
@@ -161,13 +162,14 @@ namespace CostaLivre
             vehicle.chaosVerticalSpeed = bounce ? 2.8f : 0;
         }
 
-        private static bool ValidChaosScores(ChaosScore[] scores)
+        private static bool ValidChaosScores(ChaosScore[] scores, int modoCorrida)
         {
             int maxProgress = CostaChaosCourse.Checkpoints.Length;
             for (int i = 0; i < scores.Length; i++)
             {
                 ChaosScore score = scores[i];
-                if (score == null || score.team is < 0 or > 1 || score.progress < 0 || score.progress > maxProgress)
+                if (score == null || score.team is < 0 or > 1 || score.progress < 0 || score.progress > maxProgress ||
+                    score.volta < 0 || score.volta > CostaModosDeCorrida.Voltas(modoCorrida) || score.tempoMs is < 0 or > 165000)
                     return false;
             }
             return true;
@@ -180,7 +182,8 @@ namespace CostaLivre
                 state.challenge is CostaChaosChallenge.Race or CostaChaosChallenge.Arena or CostaChaosChallenge.Flag &&
                 state.teamScores?.Length == 2 && Finite(state.flagPoint.x) && Finite(state.flagPoint.y) && Finite(state.flagPoint.z) &&
                 (int)state.phase is >= 0 and <= 4 && state.scores != null && state.scores.Length > 0 && state.scores.Length <= MaxPlayers &&
-                ValidChaosScores(state.scores) ? state : null;
+                state.modoCorrida is >= CostaModosDeCorrida.Sprint and <= CostaModosDeCorrida.Tempo &&
+                ValidChaosScores(state.scores, state.modoCorrida) ? state : null;
         }
 
         private void ResetChaos()

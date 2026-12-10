@@ -173,7 +173,7 @@ namespace CostaLivre
             chaosHeading ??= new GUIStyle(GUI.skin.label)
                 { alignment = TextAnchor.MiddleCenter, fontSize = 18, fontStyle = FontStyle.Bold };
 
-            string heading = L($"Round {state.round} · ", $"Rodada {state.round} · ") + CostaSession.ChaosChallengeName(state.challenge);
+            string heading = L($"Round {state.round} · ", $"Rodada {state.round} · ") + CostaSession.ChaosChallengeName(state.challenge, state.modoCorrida);
             bool arena = state.challenge == CostaChaosChallenge.Arena;
             string status = state.phase switch
             {
@@ -188,6 +188,9 @@ namespace CostaLivre
                 CostaChaosPhase.Playing when arena => L($"{state.remaining} cars in the ring · {state.phaseSeconds}s",
                     $"{state.remaining} carros na arena · {state.phaseSeconds}s"),
                 CostaChaosPhase.Playing when score.place > 0 => L($"Finished · #{score.place}", $"Chegada · #{score.place}"),
+                CostaChaosPhase.Playing when state.modoCorrida == CostaModosDeCorrida.Circuito =>
+                    L($"Lap {score.volta + 1}/2 · Gate {score.progress + 1}/{CostaChaosCourse.Checkpoints.Length} · {state.phaseSeconds}s",
+                      $"Volta {score.volta + 1}/2 · Portão {score.progress + 1}/{CostaChaosCourse.Checkpoints.Length} · {state.phaseSeconds}s"),
                 CostaChaosPhase.Playing => $"Checkpoint {score.progress + 1}/{CostaChaosCourse.Checkpoints.Length} · {state.phaseSeconds}s",
                 CostaChaosPhase.Results when flag => state.winnerTeam is 0 or 1
                     ? L($"Winner · {CostaChaosCourse.TeamName(state.winnerTeam)}", $"Vencedor · {CostaChaosCourse.TeamName(state.winnerTeam)}")
@@ -260,7 +263,8 @@ namespace CostaLivre
                 foreach (var entry in state.scores)
                     if (entry.place == place)
                     {
-                        GUI.Box(new Rect(x, y + count * 24f, width, 23f), $"{place}.  {entry.name}");
+                        string tempo = entry.tempoMs > 0 ? $" · {entry.tempoMs / 1000f:0.00}s" : "";
+                        GUI.Box(new Rect(x, y + count * 24f, width, 23f), $"{place}.  {entry.name}{tempo}");
                         count++;
                         break;
                     }

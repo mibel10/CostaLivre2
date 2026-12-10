@@ -8,7 +8,7 @@ namespace CostaLivre
         private sealed class FootballGame
         {
             internal readonly CostaFootballMatch Match = new();
-            internal readonly CostaFootballMatch.View View = new();
+            internal readonly CostaFootballMatch.View View = new() { winner = -1 };
             internal readonly Peer[] Seats = new Peer[2];
             internal float Accumulator;
             internal float ReturnAt;
@@ -182,7 +182,7 @@ namespace CostaLivre
                 return;
             if (peer.FootballSide is >= 0 and < 2 && game.Seats[peer.FootballSide] == peer)
             {
-                if (game.View.winner == peer.FootballSide && game.RewardAccount == null)
+                if (game.ReturnAt > 0 && game.View.winner == peer.FootballSide && game.RewardAccount == null)
                     game.RewardAccount = peer.Account;
                 game.Seats[peer.FootballSide] = null;
             }
@@ -191,7 +191,7 @@ namespace CostaLivre
                 for (int side = 0; side < game.Seats.Length; side++)
                     if (game.Seats[side] == peer)
                     {
-                        if (game.View.winner == side && game.RewardAccount == null)
+                        if (game.ReturnAt > 0 && game.View.winner == side && game.RewardAccount == null)
                             game.RewardAccount = peer.Account;
                         game.Seats[side] = null;
                         break;

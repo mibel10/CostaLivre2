@@ -48,6 +48,7 @@ namespace CostaLivre
             internal bool IsBoss;
             internal float FireCooldown;
             internal float ThinkAt;
+            internal float NextRecoveryAt;
         }
 
         private static readonly Color[] FactionColors =
@@ -94,6 +95,7 @@ namespace CostaLivre
         private readonly Member[] pool = new Member[6];
         private readonly Transform root;
         private readonly MaterialPropertyBlock bandanaProps = new();
+        private readonly Plane[] enquadramento = new Plane[6];
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
 
         // Active war / defense state
@@ -124,6 +126,7 @@ namespace CostaLivre
         private bool bannerWarDefense;
         private int bannerDefZone = -2;
         private int bannerDefSec = int.MinValue;
+        private bool bannerPortuguese;
 
         private void InvalidateBannerCache()
         {
@@ -134,6 +137,7 @@ namespace CostaLivre
             bannerWarDefense = false;
             bannerDefZone = -2;
             bannerDefSec = int.MinValue;
+            bannerPortuguese = !Portuguese;
         }
 
         internal CostaTerritorySystem(HarborBlockout art, Transform parent, int savedMask)
@@ -218,6 +222,14 @@ namespace CostaLivre
             return sum;
         }
 
+        internal int[] OwnersSnapshot()
+        {
+            var owners = new int[zones.Length];
+            for (int i = 0; i < zones.Length; i++)
+                owners[i] = zones[i].Owner;
+            return owners;
+        }
+
         internal void ApplyNetworkOwners(int[] owners, int contested)
         {
             if (owners == null) return;
@@ -248,6 +260,7 @@ namespace CostaLivre
             warKillsToStart = 0;
             warTriggerZone = -1;
             Banner = "";
+            InvalidateBannerCache();
             DespawnAll();
         }
 
@@ -330,8 +343,22 @@ namespace CostaLivre
                 if (currentZone != warZone)
                 {
                     outsideWarTimer += dt;
-                    Banner = L($"Return to {zones[warZone].Name} ({Mathf.CeilToInt(15f - outsideWarTimer)}s)",
-                               $"Volte para {zones[warZone].Name} ({Mathf.CeilToInt(15f - outsideWarTimer)}s)");
+                    int outsideSec = Mathf.CeilToInt(15f - outsideWarTimer);
+                    if (bannerOutsideSec != outsideSec || bannerWarZone != warZone || bannerWarWave != -1
+                        || bannerWarAlive != -1 || bannerWarDefense || bannerDefZone != -2
+                        || bannerPortuguese != Portuguese)
+                    {
+                        bannerOutsideSec = outsideSec;
+                        bannerWarZone = warZone;
+                        bannerWarWave = -1;
+                        bannerWarAlive = -1;
+                        bannerWarDefense = false;
+                        bannerDefZone = -2;
+                        bannerDefSec = int.MinValue;
+                        bannerPortuguese = Portuguese;
+                        Banner = L($"Return to {zones[warZone].Name} ({outsideSec}s)",
+                                   $"Volte para {zones[warZone].Name} ({outsideSec}s)");
+                    }
                     if (outsideWarTimer >= 15f)
                     {
                         string msg = L("Territory war abandoned.", "Guerra de território abandonada.");
@@ -377,16 +404,49 @@ namespace CostaLivre
                         }
                     }
                     int totalWaves = warIsDefense ? 1 : 3;
-                    Banner = L($"GANG WAR · {zones[warZone].Name} · Wave {warWave}/{totalWaves} · Enemies: {alive}",
-                               $"GUERRA DE BAIRRO · {zones[warZone].Name} · Onda {warWave}/{totalWaves} · Rivais: {alive}");
+                    if (bannerWarZone != warZone || bannerWarWave != warWave || bannerWarAlive != alive
+                        || bannerWarDefense != warIsDefense || bannerOutsideSec != int.MinValue
+                        || bannerDefZone != -2 || bannerPortuguese != Portuguese)
+                    {
+                        bannerWarZone = warZone;
+                        bannerWarWave = warWave;
+                        bannerWarAlive = alive;
+                        bannerWarDefense = warIsDefense;
+                        bannerOutsideSec = int.MinValue;
+                        bannerDefZone = -2;
+                        bannerDefSec = int.MinValue;
+                        bannerPortuguese = Portuguese;
+                        Banner = L($"GANG WAR · {zones[warZone].Name} · Wave {warWave}/{totalWaves} · Enemies: {alive}",
+                                   $"GUERRA DE BAIRRO · {zones[warZone].Name} · Onda {warWave}/{totalWaves} · Rivais: {alive}");
+                    }
                 }
             }
             else
             {
-                Banner = defenseZone >= 0
-                    ? L($"DEFEND {zones[defenseZone].Name} ({Mathf.CeilToInt(Mathf.Max(0, defenseDeadline - now))}s)",
-                        $"DEFENDA {zones[defenseZone].Name} ({Mathf.CeilToInt(Mathf.Max(0, defenseDeadline - now))}s)")
-                    : "";
+                if (defenseZone >= 0)
+                {
+                    int defenseSec = Mathf.CeilToInt(Mathf.Max(0, defenseDeadline - now));
+                    if (bannerDefZone != defenseZone || bannerDefSec != defenseSec || bannerWarZone != -1
+                        || bannerWarWave != -1 || bannerWarAlive != -1 || bannerWarDefense
+                        || bannerPortuguese != Portuguese)
+                    {
+                        bannerDefZone = defenseZone;
+                        bannerDefSec = defenseSec;
+                        bannerWarZone = -1;
+                        bannerWarWave = -1;
+                        bannerWarAlive = -1;
+                        bannerWarDefense = false;
+                        bannerOutsideSec = int.MinValue;
+                        bannerPortuguese = Portuguese;
+                        Banner = L($"DEFEND {zones[defenseZone].Name} ({defenseSec}s)",
+                                   $"DEFENDA {zones[defenseZone].Name} ({defenseSec}s)");
+                    }
+                }
+                else if (Banner != "")
+                {
+                    Banner = "";
+                    InvalidateBannerCache();
+                }
 
                 // Spawn light patrol in rival zone
                 if (now >= nextPatrolCheck)
@@ -409,8 +469,9 @@ namespace CostaLivre
             {
                 Member m = pool[i];
                 if (!m.Active) continue;
+                if (m.Reactions.IsLaunched) continue;
                 if (!m.Reactions.Alive) { Deactivate(m); continue; }
-                if (m.Reactions.IsLaunched || m.Reactions.IsRecovering) continue;
+                if (m.Reactions.IsRecovering) continue;
                 Vector3 pos = m.Body.Root.position;
                 Vector3 toPlayer = playerPos - pos;
                 float distSq = toPlayer.sqrMagnitude;
@@ -418,6 +479,26 @@ namespace CostaLivre
                 {
                     Deactivate(m);
                     continue;
+                }
+
+                // Lançado para fora da malha: só recupera fora de vista (como a polícia).
+                // ResetState com a vida atual dessuspende o agente sem curar; sem isso o
+                // próximo lançamento não suspenderia o agente. Nunca em lançamento/recuperação (acima).
+                if (m.Agent != null && now >= m.NextRecoveryAt &&
+                    !(m.Agent.isActiveAndEnabled && m.Agent.isOnNavMesh))
+                {
+                    m.NextRecoveryAt = now + 1f;
+                    if (distSq >= 15f * 15f && ForaDaVista(pos, m.Body.Root) &&
+                        NavMesh.SamplePosition(pos, out NavMeshHit recoveryHit, 2f, NavMesh.AllAreas))
+                    {
+                        m.Reactions.ResetState(m.Health);
+                        m.Agent.enabled = true;
+                        if (m.Agent.Warp(recoveryHit.position))
+                        {
+                            m.Agent.ResetPath();
+                            m.Agent.isStopped = false;
+                        }
+                    }
                 }
 
                 bool hostile = warZone >= 0 || m.Health < (m.IsBoss ? 140 : 65);
@@ -566,6 +647,7 @@ namespace CostaLivre
             slot.Reactions.ResetForSpawn(boss ? 140 : 65);
             slot.FireCooldown = UnityEngine.Random.Range(0.7f, 1.4f);
             slot.ThinkAt = 0f;
+            slot.NextRecoveryAt = 0f;
             slot.Body.Root.position = spawn;
             slot.Body.Root.localScale = boss ? Vector3.one * 1.10f : Vector3.one;
             slot.Body.Root.gameObject.SetActive(true);
@@ -597,6 +679,20 @@ namespace CostaLivre
             for (int i = 0; i < pool.Length; i++)
                 if (pool[i].Active) count++;
             return count;
+        }
+
+        // Espelha CostaPoliceSystem.ForaDaVista: longe do jogador (limite aplicado pelo
+        // chamador) e fora do frustum da câmera principal ou atrás de cobertura,
+        // sem contar o próprio corpo como cobertura.
+        private bool ForaDaVista(Vector3 pos, Transform propria)
+        {
+            Camera camera = Camera.main;
+            if (camera == null) return true;
+            GeometryUtility.CalculateFrustumPlanes(camera, enquadramento);
+            return !GeometryUtility.TestPlanesAABB(enquadramento, new Bounds(pos + Vector3.up, new Vector3(3f, 2.8f, 4.7f))) ||
+                (Physics.Linecast(camera.transform.position, pos + Vector3.up, out RaycastHit cobertura,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                !cobertura.collider.transform.IsChildOf(propria));
         }
 
         private static void Deactivate(Member m)

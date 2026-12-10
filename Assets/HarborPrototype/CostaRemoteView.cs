@@ -446,8 +446,10 @@ namespace CostaLivre
                 float maxSpeed = HarborArsenal.SprintSpeed(avatar.equipped) + 3f;
                 vel = Vector3.ClampMagnitude(vel, maxSpeed);
                 model.SnapshotVelocity = Vector3.Lerp(model.SnapshotVelocity, vel, 0.55f);
-                model.SnapshotYawVelocity = Mathf.Lerp(model.SnapshotYawVelocity,
-                    Mathf.DeltaAngle(model.LastSnapshotYaw, avatar.yaw) / dt, 0.55f);
+                float yawVelocity = Mathf.Clamp(
+                    Mathf.DeltaAngle(model.LastSnapshotYaw, avatar.yaw) / dt, -720f, 720f);
+                model.SnapshotYawVelocity = Mathf.Clamp(Mathf.Lerp(model.SnapshotYawVelocity,
+                    yawVelocity, 0.55f), -720f, 720f);
             }
 
             if (model.BufferCount == model.Buffer.Length)
@@ -519,7 +521,16 @@ namespace CostaLivre
                     extrapolated = model.State.pos + error.normalized * maxError;
             }
             position = extrapolated;
-            yaw = Mathf.Repeat(last.Yaw + model.SnapshotYawVelocity * extra, 360f);
+            float extrapolatedYaw = Mathf.Repeat(last.Yaw + model.SnapshotYawVelocity * extra, 360f);
+            if (model.State != null)
+            {
+                float maxYawError = 45f + extra * 270f;
+                float yawError = Mathf.DeltaAngle(model.State.yaw, extrapolatedYaw);
+                if (Mathf.Abs(yawError) > maxYawError)
+                    extrapolatedYaw = Mathf.Repeat(
+                        model.State.yaw + Mathf.Sign(yawError) * maxYawError, 360f);
+            }
+            yaw = extrapolatedYaw;
         }
 
         private static void SyncVehicleMotion(Rendered model, CostaSession.Avatar avatar, CostaVehicle[] cars, bool force)

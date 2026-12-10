@@ -233,6 +233,15 @@ namespace CostaLivre
             SetNotice(peer, ok ? VehiclePurchasedNotice : 37);
         }
 
+        // Chamado na aposentadoria do peer em CostaSession.cs; a poda em ReceiveGarageSummon já limita a tabela.
+        internal void ForgetGarageSummon(Peer peer)
+        {
+            if (peer?.Pose != null)
+                nextGarageSummon.Remove(peer.Pose.id);
+        }
+
+        internal void LimparConvocacoesDaGaragem() => nextGarageSummon.Clear();
+
         private void ReceiveGarageSummon(Peer peer, Frame msg)
         {
             if (peer?.Account == null || peer.Pose == null) return;
@@ -260,6 +269,15 @@ namespace CostaLivre
                 }
             float now = Time.time;
             int summonKey = peer.Pose?.id ?? 0;
+            // Limpa convocações vencidas, inclusive de quem já saiu, para a tabela não crescer sem limite.
+            if (nextGarageSummon.Count > 0)
+            {
+                System.Collections.Generic.List<int> vencidas = null;
+                foreach (var entrada in nextGarageSummon)
+                    if (now >= entrada.Value) (vencidas ??= new System.Collections.Generic.List<int>()).Add(entrada.Key);
+                if (vencidas != null)
+                    foreach (int chave in vencidas) nextGarageSummon.Remove(chave);
+            }
             if (summonKey != 0 && nextGarageSummon.TryGetValue(summonKey, out float next) && now < next)
             {
                 SetNotice(peer, 37);

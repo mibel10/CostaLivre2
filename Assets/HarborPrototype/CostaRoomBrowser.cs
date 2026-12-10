@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -17,6 +18,8 @@ namespace CostaLivre
     internal sealed class CostaRoomBrowser : IDisposable
     {
         internal const int DiscoveryPort = 47777;
+        private const int MaxRoomsBodyBytes = 1024 * 1024;
+        private const int MaxInternetRooms = 256;
         private const string Magic = "CL2ROOM";
         private const long MpsMaxAgeMs = 30000;
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(CostaInternetRoom.DiscoveryTimeout) };
@@ -281,11 +284,14 @@ namespace CostaLivre
 
         private async Task ReceiveLanLoop(CancellationToken token)
         {
-            while (!token.IsCancellationRequested && listener != null)
+            var socket = listener;
+            if (socket == null)
+                return;
+            while (!token.IsCancellationRequested)
             {
                 try
                 {
-                    UdpReceiveResult result = await listener.ReceiveAsync().ConfigureAwait(false);
+                    UdpReceiveResult result = await socket.ReceiveAsync().ConfigureAwait(false);
                     if (result.Buffer == null || result.Buffer.Length == 0 || result.Buffer.Length > 512)
                         continue;
                     string text = Encoding.UTF8.GetString(result.Buffer);
@@ -341,14 +347,34 @@ namespace CostaLivre
             {
                 using var response = await Http.GetAsync(CostaInternetRoom.HttpEndpoint(wsUri, "/rooms"), request.Token).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
-                string json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                string json;
+                using (var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                using (var body = new MemoryStream())
+                {
+                    byte[] chunk = new byte[8192];
+                    int total = 0;
+                    int read;
+                    while ((read = await stream.ReadAsync(chunk, 0, chunk.Length, request.Token).ConfigureAwait(false)) > 0)
+                    {
+                        total += read;
+                        if (total > MaxRoomsBodyBytes)
+                            throw new InvalidDataException("Corpo de /rooms excede o limite.");
+                        body.Write(chunk, 0, read);
+                    }
+                    json = Encoding.UTF8.GetString(body.ToArray());
+                }
                 RelayRoomList parsed = JsonUtility.FromJson<RelayRoomList>(json);
                 var fresh = new List<RoomEntry>();
                 if (parsed?.rooms != null)
                 {
+                    var seenCodes = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var dto in parsed.rooms)
                     {
-                        if (dto == null || string.IsNullOrEmpty(dto.code))
+                        if (fresh.Count >= MaxInternetRooms)
+                            break;
+                        string code = dto?.code?.Trim().ToUpperInvariant();
+                        if (!CostaInternetRoom.ValidCode(code, 10, CostaInternetRoom.UpperHex)
+                            || !seenCodes.Add(code))
                             continue;
                         string name = dto.name;
                         string prefix = CostaInternetRoom.LockedListingPrefix;
@@ -357,14 +383,14 @@ namespace CostaLivre
                             name = name.Substring(prefix.Length);
                         fresh.Add(new RoomEntry
                         {
-                            Key = "net:" + dto.code,
+                            Key = "net:" + code,
                             Name = string.IsNullOrWhiteSpace(name) ? "Santa Luz" : name,
                             HostName = string.IsNullOrWhiteSpace(dto.host) ? null : dto.host,
                             Players = Ocupacao(dto.players, dto.maxPlayers),
                             MaxPlayers = dto.maxPlayers,
                             IsLan = false,
                             Locked = dto.locked || markedLocked,
-                            Address = dto.code,
+                            Address = code,
                             Port = 0,
                             RelayEndpoint = wsUri.AbsoluteUri,
                             LastSeenMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()

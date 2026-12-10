@@ -137,8 +137,24 @@ namespace CostaLivre
 
         private static async Task<string> ReadCommand(StreamReader reader)
         {
-            string line = await reader.ReadLineAsync().ConfigureAwait(false);
-            if (line == null || line.Length > 256 || line.StartsWith("error ", StringComparison.Ordinal))
+            // Leitura limitada: antes do '\n' só até o buffer; tolera '\r' final e barra >256.
+            char[] buffer = new char[258];
+            char[] single = new char[1];
+            int length = 0;
+            while (true)
+            {
+                if (await reader.ReadAsync(single, 0, 1).ConfigureAwait(false) == 0)
+                    throw new IOException("Noray could not complete the connection.");
+                if (single[0] == '\n')
+                    break;
+                if (length >= buffer.Length)
+                    throw new IOException("Noray could not complete the connection.");
+                buffer[length++] = single[0];
+            }
+            if (length > 0 && buffer[length - 1] == '\r')
+                length--;
+            string line = new string(buffer, 0, length);
+            if (line.Length > 256 || line.StartsWith("error ", StringComparison.Ordinal))
                 throw new IOException("Noray could not complete the connection.");
             return line;
         }

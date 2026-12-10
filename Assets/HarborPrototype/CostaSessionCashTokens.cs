@@ -22,12 +22,41 @@ namespace CostaLivre
         internal Func<int, int, Vector3, bool> FonteDeSaqueNoHost { private get; set; }
         internal SaqueAutorizado[] SaquesRecebidos { get; private set; } = Array.Empty<SaqueAutorizado>();
 
+        private void LimparSaquesExpirados(float agora)
+        {
+            if (saquesAutorizados.Count == 0) return;
+            List<string> expirados = null;
+            foreach (var entrada in saquesAutorizados)
+                if (agora >= entrada.Value.expira) (expirados ??= new List<string>()).Add(entrada.Key);
+            if (expirados == null) return;
+            foreach (string token in expirados)
+            {
+                var saque = saquesAutorizados[token];
+                saquesAutorizados.Remove(token);
+                fontesDeSaque.Remove(saque.origem + ":" + saque.geracao);
+            }
+        }
+
+        private void RemoverSaqueMaisAntigo()
+        {
+            string tokenMaisAntigo = null;
+            float menorExpiracao = float.MaxValue;
+            foreach (var entrada in saquesAutorizados)
+                if (entrada.Value.expira < menorExpiracao) { menorExpiracao = entrada.Value.expira; tokenMaisAntigo = entrada.Key; }
+            if (tokenMaisAntigo == null) { fontesDeSaque.Clear(); return; }
+            var saque = saquesAutorizados[tokenMaisAntigo];
+            saquesAutorizados.Remove(tokenMaisAntigo);
+            fontesDeSaque.Remove(saque.origem + ":" + saque.geracao);
+        }
+
         // Chamado somente pela ponte autoritativa da fonte, nunca por uma mensagem de cliente.
         internal bool RegistrarSaqueAutorizado(int origem, int geracao, string beneficiario, Vector3 ponto, int valor)
         {
             if (!Hosting || ledger == null || origem < 0 || geracao <= 0 || valor is < 1 or > 200 ||
-                string.IsNullOrEmpty(beneficiario) || !ValidPoint(ponto) || fontesDeSaque.Count >= 4096 ||
+                string.IsNullOrEmpty(beneficiario) || !ValidPoint(ponto) ||
                 FonteDeSaqueNoHost?.Invoke(origem, geracao, ponto) != true || EncontrarMembroDoGolpe(beneficiario) == null) return false;
+            LimparSaquesExpirados(Time.realtimeSinceStartup);
+            while (fontesDeSaque.Count >= 4096) RemoverSaqueMaisAntigo();
             string fonte = origem + ":" + geracao;
             if (!fontesDeSaque.Add(fonte)) return false;
             epocaDosSaques ??= Guid.NewGuid().ToString("N");
@@ -52,6 +81,7 @@ namespace CostaLivre
 
         private SaqueAutorizado[] SaquesPara(Peer peer)
         {
+            LimparSaquesExpirados(Time.realtimeSinceStartup);
             var ativos = new List<SaqueAutorizado>(4);
             foreach (var saque in saquesAutorizados.Values)
                 if (saque.dono == peer.ResumeKey && Time.realtimeSinceStartup < saque.expira) ativos.Add(saque);
@@ -60,6 +90,7 @@ namespace CostaLivre
 
         private void ReceberTokenDeDinheiro(Peer peer, Frame msg, float now)
         {
+            LimparSaquesExpirados(now);
             if (msg.name == null || !saquesAutorizados.TryGetValue(msg.name, out var saque) ||
                 saque.dono != peer.ResumeKey || saque.origem != msg.index || saque.geracao != msg.amount ||
                 now >= saque.expira || !CanCarryCargo(peer, now) || peer.Pose.vehicle >= 0 ||
@@ -68,6 +99,7 @@ namespace CostaLivre
             if (!ledger.RegistrarRecebiveis(new[] { new CostaHeistReceipt { run = "saque-" + saque.token,
                 beneficiario = peer.ResumeKey, valor = saque.valor } })) return;
             saquesAutorizados.Remove(msg.name);
+            fontesDeSaque.Remove(saque.origem + ":" + saque.geracao);
             ledger.PagarRecebiveis();
         }
 

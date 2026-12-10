@@ -395,11 +395,12 @@ namespace kcp2k
         // removes all unacknowledged segments with sequence numbers < una from send buffer
         internal void ParseUna(uint una)
         {
+            if (Utils.TimeDiff(una, snd_una) < 0 || Utils.TimeDiff(una, snd_nxt) > 0)
+                return;
             int removed = 0;
             foreach (Segment seg in snd_buf)
             {
-                // if (Utils.TimeDiff(una, seg.sn) > 0)
-                if (seg.sn < una)
+                if (Utils.TimeDiff(seg.sn, una) < 0)
                 {
                     // can't remove while iterating. remember how many to remove
                     // and do it after the loop.
@@ -420,18 +421,15 @@ namespace kcp2k
             // sn needs to be between snd_una and snd_nxt
             // if !(snd_una <= sn && sn < snd_nxt) return;
 
-            // if (Utils.TimeDiff(sn, snd_una) < 0)
-            if (sn < snd_una)
+            if (Utils.TimeDiff(sn, snd_una) < 0)
                 return;
 
-            // if (Utils.TimeDiff(sn, snd_nxt) >= 0)
-            if (sn >= snd_nxt)
+            if (Utils.TimeDiff(sn, snd_nxt) >= 0)
                 return;
 
             foreach (Segment seg in snd_buf)
             {
-                // if (Utils.TimeDiff(sn, seg.sn) < 0)
-                if (sn < seg.sn)
+                if (Utils.TimeDiff(sn, seg.sn) < 0)
                 {
                     break;
                 }

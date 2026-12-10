@@ -218,6 +218,8 @@ namespace CostaLivre
             public Vector3 direction;
             public int[] scenery;
             public CostaTraffic.Car[] traffic;
+            public int[] territoryOwners;
+            public int territoryContested;
             public CostaTraffic.CityEvent cityEvent;
             public CostaCitizenFrame citizens;
             public CostaCampaignExecution.State campaignAuthority;
@@ -280,6 +282,8 @@ namespace CostaLivre
             public bool atividadesDisponiveis;
             public int[] scenery;
             public CostaTraffic.Car[] traffic;
+            public int[] territoryOwners;
+            public int territoryContested;
             public CostaTraffic.CityEvent cityEvent;
             public CostaCitizenFrame citizens;
             public ChaosView chaos;
@@ -440,6 +444,12 @@ namespace CostaLivre
         private const int ResumeLimit = MaxPlayers * 4;
         private readonly Dictionary<string, (Peer State, float Expires)> disconnected = new();
         private readonly List<string> expiredResumes = new();
+        private const float JanelaLimitesSessao = 60f;
+        private const int MaxFalhasSenhaSala = 10;
+        private const int MaxNovasContasSala = 30;
+        private readonly List<double> falhasSenhaSala = new();
+        private readonly List<double> criacoesContaSala = new();
+        private readonly HashSet<string> contasVistasNaSessao = new();
         private RSA clientIdentity;
         private bool identitySent;
         private readonly CostaVehicle[] sceneVehicles;
@@ -639,6 +649,10 @@ namespace CostaLivre
                     : HarborDaylight.Advance(HarborDaylight.StartHour, now - worldStart);
             }
         }
+        internal Func<int[]> TerritoryOwnersSource;
+        internal Func<int> TerritoryContestedSource;
+        internal int[] TerritoryOwners { get; private set; }
+        internal int TerritoryContested { get; private set; } = -1;
         private CostaTraffic.Car[] trafficTarget;
         private CostaTraffic.CityEvent cityEventTarget;
         internal string Status => status;
@@ -1212,6 +1226,14 @@ namespace CostaLivre
                     receivedWorldHour = frame.worldHour;
                     worldHourReceivedAt = Time.realtimeSinceStartupAsDouble;
                 }
+                if (frame.territoryOwners != null
+                    && frame.territoryOwners.Length == CostaTerritorySystem.TerritoryCount
+                    && frame.territoryContested >= -1
+                    && frame.territoryContested < CostaTerritorySystem.TerritoryCount)
+                {
+                    TerritoryOwners = (int[])frame.territoryOwners.Clone();
+                    TerritoryContested = frame.territoryContested;
+                }
                 Cash = frame.credits;
                 FashionOwned = frame.fashionOwned & CostaFashion.InventoryMask;
                 FashionHomes = frame.fashionHomes;
@@ -1373,6 +1395,13 @@ namespace CostaLivre
                 || internetRoom != null && internetRoom.TryAccept(out wire);
         }
 
+        private void LimparLimitesDaSessao(float now)
+        {
+            double limite = now - JanelaLimitesSessao;
+            falhasSenhaSala.RemoveAll(momento => momento < limite);
+            criacoesContaSala.RemoveAll(momento => momento < limite);
+        }
+
         private void TickHost(float now, float delta, float elapsed)
         {
             for (int i = 0; i < 3 && TryAcceptPeer(out var wire); i++)
@@ -1425,6 +1454,7 @@ namespace CostaLivre
                     }
                     LargarEntregaOrla(peer);
                     ReleaseVehicle(peer);
+                    ForgetGarageSummon(peer);
                     if (interiors != null && peer.Ready && peer.Pose.lift >= 0)
                         peer.Pose.pos = interiors.Landing(peer.Pose.lift,peer.Pose.pos);
                     if (peer.Ready)
@@ -1467,14 +1497,35 @@ namespace CostaLivre
                             peer.Wire.Dispose();
                             break;
                         }
+                        LimparLimitesDaSessao(now);
+                        // Orçamento global de falhas: após 10 erros/min, novos hellos são
+                        // recusados sem testar a senha, até a janela esvaziar. Sucessos não contam.
+                        if (hostedPassword.Length > 0 && falhasSenhaSala.Count >= MaxFalhasSenhaSala)
+                        {
+                            _ = peer.Wire.Reject(JsonUtility.ToJson(new Frame { type = "wrong_password", protocol = Protocol }));
+                            break;
+                        }
                         if (hostedPassword.Length > 0
                             && !string.Equals(message.password ?? "", hostedPassword, StringComparison.Ordinal))
                         {
+                            falhasSenhaSala.Add(now);
                             _ = peer.Wire.Reject(JsonUtility.ToJson(new Frame { type = "wrong_password", protocol = Protocol }));
                             break;
                         }
                         peer.ResumeKey = resumeKey;
                         peer.AtividadesDaSala = message.atividadesDaSala;
+                        // Contas já existentes no ledger não contam como criação; teto generoso
+                        // (30/min) só barra rajadas de identidades novas.
+                        if (!contasVistasNaSessao.Contains(resumeKey) && !ledger.ContaExiste(resumeKey))
+                        {
+                            if (criacoesContaSala.Count >= MaxNovasContasSala)
+                            {
+                                _ = peer.Wire.Reject(JsonUtility.ToJson(new Frame { type = "full", protocol = Protocol }));
+                                break;
+                            }
+                            contasVistasNaSessao.Add(resumeKey);
+                            criacoesContaSala.Add(now);
+                        }
                         peer.Account = ledger.Get(resumeKey);
                         peer.Bag.Replace(peer.Account.networkBag);
                         peer.Weapons = peer.Account.weapons;
@@ -1732,6 +1783,11 @@ namespace CostaLivre
             world.atividadesDisponiveis = !HostUsesChaosRounds;
             world.scenery = scenery?.Capture();
             world.traffic = traffic?.Cars;
+            if (TerritoryOwnersSource != null)
+            {
+                world.territoryOwners = TerritoryOwnersSource();
+                world.territoryContested = TerritoryContestedSource?.Invoke() ?? -1;
+            }
             world.cityEvent = traffic?.Incident;
             world.citizens = CaptureCitizens(now);
             world.chaos = hostChaos;
@@ -2339,7 +2395,10 @@ namespace CostaLivre
             float previousAt = peer.LastPose;
             Vector3 previous = avatar.pos;
             float acceptedYaw = pose.yaw;
-            float elapsed = Mathf.Clamp(Mathf.Max(0.05f, now - previousAt), 0.05f, 0.65f);
+            float elapsed = Mathf.Clamp(now - previousAt, 0f, 0.65f);
+            // O piso de 0,05 fica só no divisor de velocidade; folgas de
+            // distância/velocidade usam o tempo real entre as poses.
+            float elapsedClamped = Mathf.Clamp(Mathf.Max(0.05f, now - previousAt), 0.05f, 0.65f);
             Vector3 movement = pose.pos - previous;
             float distance = movement.magnitude;
             bool moving = distance > 0.002f;
@@ -2403,7 +2462,7 @@ namespace CostaLivre
 
                 peer.TravelSlack = slack;
                 peer.ReportedRoll = reportsRoll;
-                peer.SprintVelocity = allowedSprint && supported ? new Vector3(movement.x, 0f, movement.z) / elapsed : Vector3.zero;
+                peer.SprintVelocity = allowedSprint && supported ? new Vector3(movement.x, 0f, movement.z) / elapsedClamped : Vector3.zero;
                 if (startsSlide)
                 {
                     peer.SlideStarted = now;
@@ -2888,6 +2947,7 @@ namespace CostaLivre
                 if (victim.Bag.Count > 0 && ledger.SalvarMochilas(victim.Account, new int[CostaBag.Catalog.Length]))
                     victim.Bag.Clear();
                 victim.Pose.carryingLoot = false;
+                ReleaseVehicle(victim);
                 victim.Pose.health = 100;
                 victim.Pose.seat = victim.Pose.lift = -1;
                 victim.Pose.armor = victim.Pose.police ? PoliceArmor : 0;
@@ -3465,6 +3525,7 @@ namespace CostaLivre
             MigracaoDeGolpeInterrompida = false;
             LimparPlanosDeGolpe();
             LimparTokensDeDinheiro();
+            LimparConvocacoesDaGaragem();
             ClearCampaignAuthority();
             ResetCitizensBridge();
             UltimoSinal = default;
@@ -3543,6 +3604,9 @@ namespace CostaLivre
             active.Clear();
             disconnected.Clear();
             expiredResumes.Clear();
+            falhasSenhaSala.Clear();
+            criacoesContaSala.Clear();
+            contasVistasNaSessao.Clear();
             Array.Clear(restock, 0, restock.Length);
             Array.Clear(robbers, 0, robbers.Length);
             Alarms = null;
@@ -3553,6 +3617,8 @@ namespace CostaLivre
             cityEventTarget = null;
             world.traffic = null;
             world.cityEvent = null;
+            world.territoryOwners = null;
+            world.territoryContested = -1;
             surfaceEvents.Clear();
             lastHarm = lastPressure = 0;
             HitMarkerOutcome = ResultadoDisparo.Legado;
@@ -3593,6 +3659,8 @@ namespace CostaLivre
             nextPose = 0;
             nextSnapshot = 0;
             hasWorldHour = false;
+            TerritoryOwners = null;
+            TerritoryContested = -1;
             noticeEvents.Clear();
             noticeUntil = 0;
             status = "";

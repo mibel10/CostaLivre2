@@ -94,6 +94,7 @@ namespace CostaLivre
                     if (!ledger.SalvarAssalto(run, antigo.revisao)) { pendente = true; continue; }
                 }
                 if (!ledger.ResolverAssalto(run.id)) { pendente = true; continue; }
+                falhasDeGolpe.Remove(run.id);
                 foreach (var membro in run.membros) ultimoGolpePorMembro[membro.chave] = ledger.Assalto(run.id);
             }
             assaltosRecuperados = !pendente;
@@ -214,6 +215,7 @@ namespace CostaLivre
                 if (!ledger.ResolverAssalto(atual.id)) continue;
                 var final = ledger.Assalto(atual.id);
                 foreach (var membro in final.membros) ultimoGolpePorMembro[membro.chave] = final;
+                falhasDeGolpe.Remove(atual.id);
                 NotificarGolpe(final, final.fase == Fase.Concluido ? GolpePago : GolpeEncerrado);
                 golpesEncerrados.Add(entrada.Key);
             }

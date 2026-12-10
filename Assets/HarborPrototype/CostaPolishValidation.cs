@@ -214,7 +214,7 @@ namespace CostaLivre
 
             WithWorld(null);
             double began = Time.realtimeSinceStartupAsDouble;
-            double expires = began + 1200;
+            double expires = began + 300;
             double progressReport = began + 20;
             while (!worldReady && !worldLoadFailed && Time.realtimeSinceStartupAsDouble < expires)
             {
@@ -284,128 +284,150 @@ namespace CostaLivre
                 var mirrorRoot = new GameObject("Validation mirror");
                 mirrorRoot.transform.position = new Vector3(0, 15, -210);
                 var mirrors = new CostaMirrors(followCamera);
-                mirrors.Install(mirrorRoot.transform, Vector3.zero, Vector3.back, new Vector2(2, 1.4f));
-                yield return null;
-                float mirrorBegin = Time.unscaledTime;
-                double time = 0;
-                while (Time.unscaledTime < mirrorBegin + 1.25f)
+                try
                 {
-                    followCamera.transform.SetPositionAndRotation(mirrorRoot.transform.position + Vector3.back * 3, Quaternion.identity);
-                    var capture = Stopwatch.StartNew();
-                    mirrors.Tick(2, 3, true, null);
-                    time += capture.Elapsed.TotalMilliseconds;
+                    mirrors.Install(mirrorRoot.transform, Vector3.zero, Vector3.back, new Vector2(2, 1.4f));
                     yield return null;
+                    float mirrorBegin = Time.unscaledTime;
+                    double time = 0;
+                    while (Time.unscaledTime < mirrorBegin + 1.25f)
+                    {
+                        followCamera.transform.SetPositionAndRotation(mirrorRoot.transform.position + Vector3.back * 3, Quaternion.identity);
+                        var capture = Stopwatch.StartNew();
+                        mirrors.Tick(2, 3, true, null);
+                        time += capture.Elapsed.TotalMilliseconds;
+                        yield return null;
+                    }
+                    Require(mirrors.Captures >= 2 && mirrors.Captures <= 16, "URP mirror capture budget");
+                    Debug.Log($"COSTA CHECK mirrors {mirrors.Captures} captures at 256 px. CPU including scans {time / mirrors.Captures:F2} ms per capture.");
                 }
-                Require(mirrors.Captures >= 2 && mirrors.Captures <= 16, "URP mirror capture budget");
-                Debug.Log($"COSTA CHECK mirrors {mirrors.Captures} captures at 256 px. CPU including scans {time / mirrors.Captures:F2} ms per capture.");
-                mirrors.Release();
-                Destroy(mirrorRoot);
+                finally
+                {
+                    mirrors.Release();
+                    Destroy(mirrorRoot);
+                }
             }
 
             using var guest = new CostaSession(cars) { Campaign = campaign };
-            int port;
-            var reserve = new TcpListener(IPAddress.Loopback, 0);
-            reserve.Start();
-            port = ((IPEndPoint)reserve.LocalEndpoint).Port;
-            reserve.Stop();
-            const string identityKey = "CostaResumeIdentity";
-            bool hadIdentity = PlayerPrefs.HasKey(identityKey);
-            string identity = PlayerPrefs.GetString(identityKey, "");
-            session.Start("PolishHost", "127.0.0.1", port, true);
-            using (var guestIdentity = new RSACryptoServiceProvider(2048))
-                PlayerPrefs.SetString(identityKey, guestIdentity.ToXmlString(true));
             try
             {
-                guest.Start("PolishGuest", "127.0.0.1", port, false);
+                const string identityKey = "CostaResumeIdentity";
+                bool hadIdentity = PlayerPrefs.HasKey(identityKey);
+                string identity = PlayerPrefs.GetString(identityKey, "");
+                int port = 0;
+                for (int tentativa = 0; tentativa < 3; tentativa++)
+                {
+                    // A porta reservada é liberada antes do Start: tenta de novo se for tomada no intervalo.
+                    var reserve = new TcpListener(IPAddress.Loopback, 0);
+                    reserve.Start();
+                    port = ((IPEndPoint)reserve.LocalEndpoint).Port;
+                    reserve.Stop();
+                    session.Start("PolishHost", "127.0.0.1", port, true);
+                    if (session.Hosting)
+                        break;
+                }
+                Require(session.Hosting, "host listener opened on a reserved loopback port");
+                using (var guestIdentity = new RSACryptoServiceProvider(2048))
+                    PlayerPrefs.SetString(identityKey, guestIdentity.ToXmlString(true));
+                try
+                {
+                    guest.Start("PolishGuest", "127.0.0.1", port, false);
+                }
+                finally
+                {
+                    if (hadIdentity)
+                        PlayerPrefs.SetString(identityKey, identity);
+                    else
+                        PlayerPrefs.DeleteKey(identityKey);
+                }
+                expires = Time.realtimeSinceStartupAsDouble + 20;
+                while ((!session.Online || !guest.Online) && Time.realtimeSinceStartupAsDouble < expires)
+                {
+                    guest.Tick(null);
+                    yield return null;
+                }
+                Require(session.Online && guest.Online && guest.Local.id != session.Local.id, "host and client both online");
+                Require(session.Players.Any(player => player.id == guest.Local.id), "guest present on host");
+                var pose = new CostaSession.Avatar { playing = true, revision = guest.Local.revision, pos = guest.Local.pos, yaw = guest.Local.yaw };
+                expires = Time.realtimeSinceStartupAsDouble + 5;
+                while (!guest.Local.playing && Time.realtimeSinceStartupAsDouble < expires)
+                {
+                    guest.Tick(pose);
+                    yield return null;
+                }
+                Require(guest.Local.playing, "host accepted guest deployment");
+                guest.CampaignRequest("m1_mare_baixa", 0);
+                expires = Time.realtimeSinceStartupAsDouble + 5;
+                while (guest.CurrentNotice.Length == 0 && Time.realtimeSinceStartupAsDouble < expires)
+                {
+                    guest.Tick(pose);
+                    yield return null;
+                }
+                Require(guest.CurrentNotice.Length > 0 && guest.Narrative?.node == null, "host rejects campaign from outside checkpoint");
+                int squad = session.Local.id;
+                session.RequestSquad(squad);
+                expires = Time.realtimeSinceStartupAsDouble + 5;
+                while (session.Local.squad != squad && Time.realtimeSinceStartupAsDouble < expires)
+                {
+                    guest.Tick(pose);
+                    yield return null;
+                }
+                Require(session.Local.squad == squad, "host creates squad from lobby");
+                guest.RequestSquad(squad);
+                expires = Time.realtimeSinceStartupAsDouble + 5;
+                while (guest.Local.squad != squad && Time.realtimeSinceStartupAsDouble < expires)
+                {
+                    guest.Tick(pose);
+                    yield return null;
+                }
+                Require(guest.Local.squad == squad, "guest joins squad through host");
+
+                Require(session.AtividadesDisponiveis && guest.AtividadesDisponiveis, "room activities advertised to current clients");
+                int beforeHeist = guest.Cash;
+                session.PedirGolpe(0);
+                expires = Time.realtimeSinceStartupAsDouble + 5;
+                while (guest.GolpeAtual == null && Time.realtimeSinceStartupAsDouble < expires)
+                {
+                    guest.Tick(pose);
+                    yield return null;
+                }
+                Require(guest.GolpeAtual is { participante: true, equipe: 2, fase: 0 } && guest.Cash == beforeHeist,
+                    "heist lobby start is replicated without paying before the escape");
+
+                var nextProject = typeof(CostaSession).GetField("proximoProjeto",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                Require(nextProject != null, "host session exposes proximoProjeto for validation");
+                nextProject.SetValue(session, Time.realtimeSinceStartup);
+                expires = Time.realtimeSinceStartupAsDouble + 5;
+                while (guest.ProjetoAtual == null && Time.realtimeSinceStartupAsDouble < expires)
+                {
+                    guest.Tick(pose);
+                    yield return null;
+                }
+                Require(guest.ProjetoAtual is { festa: false, entregas: 0 }, "the host opens and replicates the waterfront project");
+
+                var nextCargo = typeof(CostaSession).GetField("nextCargo",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                Require(nextCargo != null, "host session exposes nextCargo for validation");
+                nextCargo.SetValue(session, Time.realtimeSinceStartup);
+                expires = Time.realtimeSinceStartupAsDouble + 5;
+                while (guest.CargoEvent == null && Time.realtimeSinceStartupAsDouble < expires)
+                {
+                    guest.Tick(pose);
+                    yield return null;
+                }
+                Require(guest.CargoEvent?.seconds > 0 && guest.CargoEvent.point == CostaRobberies.PickupTarget(0),
+                    "host starts and replicates cargo event");
+                session.Dispose();
+                yield return null;
+                yield return null;
+                Require(!session.Online && !wasOnline, "return to solo after hosting");
+                Debug.Log("COSTA CHECK finished.");
             }
             finally
             {
-                if (hadIdentity)
-                    PlayerPrefs.SetString(identityKey, identity);
-                else
-                    PlayerPrefs.DeleteKey(identityKey);
+                session?.Dispose();
             }
-            expires = Time.realtimeSinceStartupAsDouble + 20;
-            while ((!session.Online || !guest.Online) && Time.realtimeSinceStartupAsDouble < expires)
-            {
-                guest.Tick(null);
-                yield return null;
-            }
-            Require(session.Online && guest.Online && guest.Local.id != session.Local.id, "host and client both online");
-            Require(session.Players.Any(player => player.id == guest.Local.id), "guest present on host");
-            var pose = new CostaSession.Avatar { playing = true, revision = guest.Local.revision, pos = guest.Local.pos, yaw = guest.Local.yaw };
-            expires = Time.realtimeSinceStartupAsDouble + 5;
-            while (!guest.Local.playing && Time.realtimeSinceStartupAsDouble < expires)
-            {
-                guest.Tick(pose);
-                yield return null;
-            }
-            Require(guest.Local.playing, "host accepted guest deployment");
-            guest.CampaignRequest("m1_mare_baixa", 0);
-            expires = Time.realtimeSinceStartupAsDouble + 5;
-            while (guest.CurrentNotice.Length == 0 && Time.realtimeSinceStartupAsDouble < expires)
-            {
-                guest.Tick(pose);
-                yield return null;
-            }
-            Require(guest.CurrentNotice.Length > 0 && guest.Narrative?.node == null, "host rejects campaign from outside checkpoint");
-            int squad = session.Local.id;
-            session.RequestSquad(squad);
-            expires = Time.realtimeSinceStartupAsDouble + 5;
-            while (session.Local.squad != squad && Time.realtimeSinceStartupAsDouble < expires)
-            {
-                guest.Tick(pose);
-                yield return null;
-            }
-            Require(session.Local.squad == squad, "host creates squad from lobby");
-            guest.RequestSquad(squad);
-            expires = Time.realtimeSinceStartupAsDouble + 5;
-            while (guest.Local.squad != squad && Time.realtimeSinceStartupAsDouble < expires)
-            {
-                guest.Tick(pose);
-                yield return null;
-            }
-            Require(guest.Local.squad == squad, "guest joins squad through host");
-
-            Require(session.AtividadesDisponiveis && guest.AtividadesDisponiveis, "room activities advertised to current clients");
-            int beforeHeist = guest.Cash;
-            session.PedirGolpe(0);
-            expires = Time.realtimeSinceStartupAsDouble + 5;
-            while (guest.GolpeAtual == null && Time.realtimeSinceStartupAsDouble < expires)
-            {
-                guest.Tick(pose);
-                yield return null;
-            }
-            Require(guest.GolpeAtual is { participante: true, equipe: 2, fase: 0 } && guest.Cash == beforeHeist,
-                "heist lobby start is replicated without paying before the escape");
-
-            var nextProject = typeof(CostaSession).GetField("proximoProjeto",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            nextProject.SetValue(session, Time.realtimeSinceStartup);
-            expires = Time.realtimeSinceStartupAsDouble + 5;
-            while (guest.ProjetoAtual == null && Time.realtimeSinceStartupAsDouble < expires)
-            {
-                guest.Tick(pose);
-                yield return null;
-            }
-            Require(guest.ProjetoAtual is { festa: false, entregas: 0 }, "the host opens and replicates the waterfront project");
-
-            var nextCargo = typeof(CostaSession).GetField("nextCargo",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            nextCargo.SetValue(session, Time.realtimeSinceStartup);
-            expires = Time.realtimeSinceStartupAsDouble + 5;
-            while (guest.CargoEvent == null && Time.realtimeSinceStartupAsDouble < expires)
-            {
-                guest.Tick(pose);
-                yield return null;
-            }
-            Require(guest.CargoEvent?.seconds > 0 && guest.CargoEvent.point == CostaRobberies.PickupTarget(0),
-                "host starts and replicates cargo event");
-            session.Dispose();
-            yield return null;
-            yield return null;
-            Require(!session.Online && !wasOnline, "return to solo after hosting");
-            Debug.Log("COSTA CHECK finished.");
         }
 
         private static void TestarSaidasDaSala()

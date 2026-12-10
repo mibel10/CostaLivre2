@@ -40,6 +40,7 @@ namespace CostaLivre
         private Mesh cubeMesh;
         private Mesh bancoRegua, toldoPerfil, fonteBacia, fonteFriso, fontePedestal, fonteCoroa, luminariaLitoranea;
         private bool collectingCity;
+        private bool decorationFinished;
         private readonly List<NavMeshBuildSource> walkableGeometry = new();
         private HarborCharacter.Art characterArt;
         private Font signFont;
@@ -64,6 +65,12 @@ namespace CostaLivre
         private Mesh distantPalm, frondeCosteira, vegetacaoDeRestinga, malhaJanelaDistante;
         private Material materialJanelaDistante;
         private bool carregouJanelaDistante;
+        private Material modeloLampadaRua;
+        private bool carregouModeloLampadaRua;
+        private Shader vidroCosteiro;
+        private bool carregouVidroCosteiro;
+        private bool carregouMaterialUltra;
+        private bool carregouWearDecal;
         private readonly Mesh[] wearMeshes = new Mesh[4];
         private HarborStreetLights streetLights;
         private bool ultra;
@@ -81,6 +88,7 @@ namespace CostaLivre
         internal void Build()
         {
             collectingCity = true;
+            decorationFinished = false;
             Color road = new(0.32f, 0.33f, 0.35f);
             Color concrete = new(0.84f, 0.80f, 0.72f);
             Color waterColor = new(0.06f, 0.48f, 0.56f);
@@ -517,7 +525,7 @@ namespace CostaLivre
             if (!runningLightMaterials.TryGetValue(source, out Material material))
             {
                 // Use the existing emissive asset so the variant is present in player builds.
-                var template = Resources.Load<Material>("Harbor/StreetLamp");
+                var template = ModeloLampadaRua();
                 material = new Material(template != null ? template : source);
                 material.color = source.color;
                 material.EnableKeyword("_EMISSION");
@@ -747,9 +755,16 @@ namespace CostaLivre
         internal void MarkFootFloor(GameObject part, CostaAcousticScene.Floor floor) =>
             Acoustics.AddFloor(part.GetComponent<Renderer>().bounds, floor);
 
-        internal void BatchDecoration(Vector3 position, Vector3 size, Color color, Finish finish = Finish.Standard, bool fine = false) =>
-            cubeDetails.Add((position, size, SolidMaterial(color, finish),
-                finish == Finish.Standard ? ReflectionProbeUsage.BlendProbes : ReflectionProbeUsage.BlendProbesAndSkybox, fine));
+        internal void BatchDecoration(Vector3 position, Vector3 size, Color color, Finish finish = Finish.Standard, bool fine = false)
+        {
+            var reflections = finish == Finish.Standard ? ReflectionProbeUsage.BlendProbes : ReflectionProbeUsage.BlendProbesAndSkybox;
+            Material material = SolidMaterial(color, finish);
+            // Após FinishDecoration a fila nunca é descarregada de novo: cria o cubo na hora.
+            if (decorationFinished)
+                CriarDetalheTardio(position, size, material, reflections);
+            else
+                cubeDetails.Add((position, size, material, reflections, fine));
+        }
 
         private void RegistrarVento(Transform part, float strength)
         {
@@ -808,6 +823,28 @@ namespace CostaLivre
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             if (collectingCity && staticDetail) decoration.Add(obj);
+        }
+
+        private void CriarDetalheTardio(Vector3 position, Vector3 size, Material material, ReflectionProbeUsage reflections)
+        {
+            if (cubeMesh == null)
+            {
+                GameObject modelo = Part(root, PrimitiveType.Cube, "Detalhe tardio", position, size, Color.white);
+                cubeMesh = modelo.GetComponent<MeshFilter>().sharedMesh;
+                Renderer rendererModelo = modelo.GetComponent<Renderer>();
+                rendererModelo.sharedMaterial = material;
+                rendererModelo.reflectionProbeUsage = reflections;
+                return;
+            }
+            var detalhe = new GameObject("Detalhe tardio");
+            detalhe.transform.SetParent(root, false);
+            detalhe.transform.localPosition = position;
+            detalhe.transform.localScale = size;
+            detalhe.AddComponent<MeshFilter>().sharedMesh = cubeMesh;
+            var renderer = detalhe.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.reflectionProbeUsage = reflections;
         }
 
         internal void BancoDaPraca(Vector3 position, Color trim)
@@ -922,13 +959,20 @@ namespace CostaLivre
         }
 
         internal void NeonTrim(Vector3 position, Vector3 size, Color glow)
-            => cubeDetails.Add((position, size, MaterialNeon(glow), ReflectionProbeUsage.Off, false));
+        {
+            Material material = MaterialNeon(glow);
+            // Após FinishDecoration a fila nunca é descarregada de novo: cria o cubo na hora.
+            if (decorationFinished)
+                CriarDetalheTardio(position, size, material, ReflectionProbeUsage.Off);
+            else
+                cubeDetails.Add((position, size, material, ReflectionProbeUsage.Off, false));
+        }
 
         internal Material MaterialNeon(Color glow)
         {
             if (!neonMaterials.TryGetValue(glow, out Material material))
             {
-                var template = Resources.Load<Material>("Harbor/StreetLamp");
+                var template = ModeloLampadaRua();
                 material = new Material(template != null ? template : surfaceTemplate);
                 material.name = "Tropical neon trim";
                 material.color = glow;
@@ -937,6 +981,36 @@ namespace CostaLivre
                 neonMaterials.Add(glow, material);
             }
             return material;
+        }
+
+        private Material ModeloLampadaRua()
+        {
+            if (!carregouModeloLampadaRua)
+            {
+                carregouModeloLampadaRua = true;
+                modeloLampadaRua = Resources.Load<Material>("Harbor/StreetLamp");
+            }
+            return modeloLampadaRua;
+        }
+
+        private Material ModeloUltra()
+        {
+            if (!carregouMaterialUltra)
+            {
+                carregouMaterialUltra = true;
+                detailTemplate = Resources.Load<Material>("Harbor/HarborSurfaceResponseUltra");
+            }
+            return detailTemplate;
+        }
+
+        private Shader ModeloVidroCosteiro()
+        {
+            if (!carregouVidroCosteiro)
+            {
+                carregouVidroCosteiro = true;
+                vidroCosteiro = Resources.Load<Shader>("Harbor/CoastalAutoGlass");
+            }
+            return vidroCosteiro;
         }
 
         internal void Mural(int design, Vector3 position, Vector2 size, float yaw = 0f)
@@ -1101,10 +1175,15 @@ namespace CostaLivre
                 return;
             if (wearMaterial == null)
             {
-                Material decal = Resources.Load<Material>("Harbor/WearDecal");
-                if (decal == null)
+                if (!carregouWearDecal)
+                {
+                    carregouWearDecal = true;
+                    Material decal = Resources.Load<Material>("Harbor/WearDecal");
+                    if (decal != null)
+                        wearMaterial = new Material(decal);
+                }
+                if (wearMaterial == null)
                     return;
-                wearMaterial = new Material(decal);
             }
 
             if (wearMeshes[design] == null)
@@ -1137,6 +1216,7 @@ namespace CostaLivre
         internal IEnumerable<float> FinishDecoration()
         {
             collectingCity = false;
+            decorationFinished = true;
             var groups = new Dictionary<(Vector2Int Cell, Material Material, ShadowCastingMode Shadow, bool ReceiveShadows,
                 ReflectionProbeUsage Reflections, LightProbeUsage LightProbes, bool Fine), List<(CombineInstance Source, MeshRenderer Original)>>();
             int total = decoration.Count + cubeDetails.Count;
@@ -1196,6 +1276,12 @@ namespace CostaLivre
                 var sources = new CombineInstance[pieces.Count];
                 for (int i = 0; i < pieces.Count; i++)
                 {
+                    // Fatia o preparo do grupo; a combinação abaixo também é fatiada.
+                    if (Time.realtimeSinceStartupAsDouble >= deadline)
+                    {
+                        yield return .36f + .64f * processed / groups.Count;
+                        deadline = Time.realtimeSinceStartupAsDouble + .004;
+                    }
                     sources[i] = pieces[i].Source;
                     sources[i].transform = toCell * sources[i].transform;
                     // Só as janelas virtuais e o desgaste foram criados
@@ -1207,8 +1293,32 @@ namespace CostaLivre
                     : desgaste ? .075f : 0f;
                 if (regional)
                 {
-                    exterior.Registrar(root, cellCenter, entry.Key.Material, entry.Key.ReceiveShadows,
-                        entry.Key.Reflections, entry.Key.LightProbes, sources, threshold);
+                    if (sources.Length <= 96)
+                    {
+                        exterior.Registrar(root, cellCenter, entry.Key.Material, entry.Key.ReceiveShadows,
+                            entry.Key.Reflections, entry.Key.LightProbes, sources, threshold);
+                    }
+                    else
+                    {
+                        // Registrar já fatia em grupos de 96 fontes (MaxFontesPorParte);
+                        // fatiar na mesma fronteira preserva as partes e só cede entre chamadas.
+                        for (int inicio = 0; inicio < sources.Length; inicio += 96)
+                        {
+                            if (Time.realtimeSinceStartupAsDouble >= deadline)
+                            {
+                                yield return .36f + .64f * processed / groups.Count;
+                                deadline = Time.realtimeSinceStartupAsDouble + .004;
+                            }
+                            int tamanho = sources.Length - inicio;
+                            if (tamanho > 96)
+                                tamanho = 96;
+                            var grupo = new CombineInstance[tamanho];
+                            for (int i = 0; i < tamanho; i++)
+                                grupo[i] = sources[inicio + i];
+                            exterior.Registrar(root, cellCenter, entry.Key.Material, entry.Key.ReceiveShadows,
+                                entry.Key.Reflections, entry.Key.LightProbes, grupo, threshold);
+                        }
+                    }
                     foreach (var (_, original) in pieces)
                         if (original != null)
                         {
@@ -1227,7 +1337,50 @@ namespace CostaLivre
                     vertices += source.mesh.vertexCount;
                 if (vertices > ushort.MaxValue)
                     mesh.indexFormat = IndexFormat.UInt32;
-                mesh.CombineMeshes(sources);
+                if (sources.Length <= 24)
+                {
+                    mesh.CombineMeshes(sources);
+                }
+                else
+                {
+                    // Fatia a combinação do grupo: a ordem das fontes é a mesma
+                    // nos intermediários e na malha final, com as transformações fatiadas iguais.
+                    // O finally destrói intermediários se a enumeração for abandonada no meio.
+                    var intermediates = new List<CombineInstance>();
+                    try
+                    {
+                        for (int inicio = 0; inicio < sources.Length; inicio += 24)
+                        {
+                            if (Time.realtimeSinceStartupAsDouble >= deadline)
+                            {
+                                yield return .36f + .64f * processed / groups.Count;
+                                deadline = Time.realtimeSinceStartupAsDouble + .004;
+                            }
+                            int tamanho = sources.Length - inicio;
+                            if (tamanho > 24)
+                                tamanho = 24;
+                            var chunk = new CombineInstance[tamanho];
+                            long chunkVertices = 0;
+                            for (int i = 0; i < tamanho; i++)
+                            {
+                                chunk[i] = sources[inicio + i];
+                                chunkVertices += chunk[i].mesh.vertexCount;
+                            }
+                            var intermediate = new Mesh();
+                            if (chunkVertices > ushort.MaxValue)
+                                intermediate.indexFormat = IndexFormat.UInt32;
+                            intermediate.CombineMeshes(chunk);
+                            intermediates.Add(new CombineInstance { mesh = intermediate, transform = Matrix4x4.identity });
+                        }
+                        mesh.CombineMeshes(intermediates.ToArray());
+                    }
+                    finally
+                    {
+                        foreach (var combined in intermediates)
+                            Object.Destroy(combined.mesh);
+                        intermediates.Clear();
+                    }
+                }
                 mesh.UploadMeshData(true);
                 models.Add(mesh);
                 batch.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -1431,8 +1584,8 @@ namespace CostaLivre
             if (surface == "Walker")
                 return;
 
-            if (detailedSurfaces && detailTemplate == null)
-                detailTemplate = Resources.Load<Material>("Harbor/HarborSurfaceResponseUltra");
+            if (detailedSurfaces)
+                detailTemplate = ModeloUltra();
             bool useDetail = detailedSurfaces && detailTemplate != null;
             const string albedo = "_DetailAlbedoMap";
             const string normal = "_DetailNormalMap";
@@ -1489,7 +1642,7 @@ namespace CostaLivre
             var key = (color, finish);
             if (!palette.TryGetValue(key, out Material material))
             {
-                Shader acabamento = VidroTransparente(finish) ? Resources.Load<Shader>("Harbor/CoastalAutoGlass") : null;
+                Shader acabamento = VidroTransparente(finish) ? ModeloVidroCosteiro() : null;
                 material = new Material(acabamento != null ? acabamento : finish == Finish.Standard ? shader : surfaceTemplate.shader);
                 if (acabamento != null)
                 {
@@ -1509,8 +1662,7 @@ namespace CostaLivre
                 material.SetFloat("_Metallic", finish == Finish.Metal ? .93f : finish == Finish.Paint ? .10f : 0f);
                 if (finish is Finish.Paint or Finish.Metal or Finish.Tecido or Finish.Rubber or Finish.Jeans or Finish.Couro)
                 {
-                    if (detailTemplate == null)
-                        detailTemplate = Resources.Load<Material>("Harbor/HarborSurfaceResponseUltra");
+                    detailTemplate = ModeloUltra();
                     if (detailTemplate != null)
                     {
                         material.SetTexture("_BumpMap", detailTemplate.GetTexture("_DetailNormalMap"));

@@ -63,13 +63,19 @@ namespace CostaLivre
                         DestruirDecoracao(quentes[i]);
                         quentes.RemoveAt(i);
                     }
-                for (int i = 0; i < andaresCarregados.Count; i++)
+                // Vários por tick (limitado): após teleporte o restante sai nas próximas revisões.
+                int limiteDespejo = pressaoMemoria ? 8 : 4;
+                int despejados = 0;
+                for (int i = 0; i < andaresCarregados.Count && despejados < limiteDespejo;)
                 {
                     RoomSet room = andaresCarregados[i];
                     if (now - room.LastNeeded <= (pressaoMemoria ? 2.5f : low ? 5f : 12f))
+                    {
+                        i++;
                         continue;
+                    }
                     Evict(room, now, limiteQuente);
-                    break;
+                    despejados++;
                 }
             }
 

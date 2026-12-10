@@ -100,6 +100,7 @@ namespace CostaLivre
         {
             foreach (Piece piece in pieces)
                 Set(piece, 0);
+            CostaKnockdownProp.RestoreAll();
         }
 
         internal void Animate()
@@ -169,6 +170,7 @@ namespace CostaLivre
         private float settleAt;
         private float respawnAt;
         private Camera cachedCamera;
+        private static readonly List<CostaKnockdownProp> registrados = new();
 
         internal bool IsKnocked { get; private set; }
 
@@ -181,20 +183,59 @@ namespace CostaLivre
             prop.restLocalPos = propRoot.transform.localPosition;
             prop.restLocalRot = propRoot.transform.localRotation;
             prop.originalLayer = collider.gameObject.layer;
-            prop.renderers = propRoot.GetComponentsInChildren<Renderer>();
-            prop.originalColors = new Color[prop.renderers.Length];
             prop.mpb = new MaterialPropertyBlock();
-            for (int i = 0; i < prop.renderers.Length; i++)
+            prop.AnexarDifusorDoPoste();
+            prop.CapturarRenderizadores();
+            registrados.Add(prop);
+        }
+
+        // Copas e frondes são criados depois do Attach: recapturar antes da queda inclui-os no fade.
+        private void CapturarRenderizadores()
+        {
+            renderers = GetComponentsInChildren<Renderer>();
+            originalColors = new Color[renderers.Length];
+            for (int i = 0; i < renderers.Length; i++)
             {
-                Renderer r = prop.renderers[i];
-                prop.originalColors[i] = r != null && r.sharedMaterial != null ? r.sharedMaterial.color : Color.white;
+                Renderer r = renderers[i];
+                originalColors[i] = r != null && r.sharedMaterial != null ? r.sharedMaterial.color : Color.white;
             }
+        }
+
+        // O difusor do poste nasce na raiz do mundo, fora da subárvore: sem o vínculo ele
+        // ficaria flutuando após a queda (e seria combinado no streaming externo).
+        private void AnexarDifusorDoPoste()
+        {
+            Transform carenagem = null;
+            for (int i = 0; i < transform.childCount && carenagem == null; i++)
+                if (transform.GetChild(i).name == "Luminária • liga pintada")
+                    carenagem = transform.GetChild(i);
+            Transform pai = transform.parent;
+            if (carenagem == null || pai == null)
+                return;
+            Vector3 ponta = carenagem.position + carenagem.forward * .67f;
+            Transform difusor = null;
+            float melhor = 2.25f;
+            for (int i = pai.childCount - 1; i >= 0 && melhor > .09f; i--)
+            {
+                Transform irmao = pai.GetChild(i);
+                if (irmao.name != "Street lamp diffuser")
+                    continue;
+                float distancia = (irmao.position - ponta).sqrMagnitude;
+                if (distancia < melhor)
+                {
+                    difusor = irmao;
+                    melhor = distancia;
+                }
+            }
+            if (difusor != null)
+                difusor.SetParent(transform, true);
         }
 
         internal void KnockDown(Vector3 carVelocity, Vector3 hitPoint)
         {
             if (IsKnocked || propCollider == null)
                 return;
+            CapturarRenderizadores();
             IsKnocked = true;
             respawnAt = Time.time + 45f;
             settleAt = Time.time + 3.5f;
@@ -264,7 +305,7 @@ namespace CostaLivre
             }
             transform.localPosition = restLocalPos;
             transform.localRotation = restLocalRot;
-            for (int i = 0; i < renderers.Length; i++)
+            for (int i = 0; renderers != null && i < renderers.Length; i++)
             {
                 Renderer r = renderers[i];
                 if (r == null) continue;
@@ -280,5 +321,14 @@ namespace CostaLivre
             }
             IsKnocked = false;
         }
+
+        internal static void RestoreAll()
+        {
+            for (int i = registrados.Count - 1; i >= 0; i--)
+                if (registrados[i].IsKnocked)
+                    registrados[i].Restore();
+        }
+
+        private void OnDestroy() => registrados.Remove(this);
     }
 }

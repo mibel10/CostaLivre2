@@ -21,6 +21,8 @@ namespace CostaLivre
         private float revisarEm, anteriorEm;
         private readonly List<Parte> pendentes = new();
         private static readonly Comparison<Parte> PorDistancia = (a, b) => a.Prioridade.CompareTo(b.Prioridade);
+        private static readonly Comparison<Parte> PorAntiguidade = (a, b) => a.UltimoUso.CompareTo(b.UltimoUso);
+        private readonly List<Parte> candidatosDespejo = new();
         private int proxima;
         private long bytesResidentes;
         private readonly Stack<Visual> reserva = new();
@@ -125,8 +127,13 @@ namespace CostaLivre
             long orcamento = CostaOrcamentoExterior.Limite(PlataformaLeve, pressao, memoria);
             bool excedeuOrcamento = bytesResidentes > orcamento;
             int limiteReserva = memoria ? 0 : PlataformaLeve ? 4 : 12;
-            if (reserva.Count > limiteReserva)
+            // Sob pressão de memória esvazia a reserva de uma vez; senão, uma por chamada.
+            while (reserva.Count > limiteReserva)
+            {
                 Object.Destroy(reserva.Pop().Objeto);
+                if (!memoria)
+                    break;
+            }
             if (agora >= revisarEm || (pos - anterior).sqrMagnitude > 32f * 32f ||
                 dupla != mediu2 || dupla && (pos2 - anterior2).sqrMagnitude > 32f * 32f)
             {
@@ -139,11 +146,11 @@ namespace CostaLivre
                 anterior2 = pos2;
                 revisarEm = agora + Intervalo;
 
-                // Uma remoção por pesquisa. Não desaloque uma região inteira num único frame.
+                // Fora de pressão, uma remoção por pesquisa. Sob pressão, várias até voltar
+                // ao orçamento (limitado), para não reter o excesso por muitos segundos.
                 pendentes.Clear();
+                candidatosDespejo.Clear();
                 proxima = 0;
-                int despejo = -1;
-                float maisAntigo = float.PositiveInfinity;
                 for (int i = 0; i < partes.Count; i++)
                 {
                     Parte p = partes[i];
@@ -162,14 +169,22 @@ namespace CostaLivre
                             pendentes.Add(p);
                     }
                     else if ((!quer || excedeuOrcamento) && !p.PertoDaCamera && p.Visual != null &&
-                        agora - p.UltimoUso >= Retencao && p.UltimoUso < maisAntigo)
+                        agora - p.UltimoUso >= Retencao)
+                        candidatosDespejo.Add(p);
+                }
+                if (candidatosDespejo.Count > 0)
+                {
+                    candidatosDespejo.Sort(PorAntiguidade);
+                    int limiteDespejo = excedeuOrcamento ? 16 : 1;
+                    int despejados = 0;
+                    foreach (Parte candidato in candidatosDespejo)
                     {
-                        despejo = i;
-                        maisAntigo = p.UltimoUso;
+                        if (despejados >= limiteDespejo || despejados > 0 && bytesResidentes <= orcamento)
+                            break;
+                        Soltar(candidato, limiteReserva);
+                        despejados++;
                     }
                 }
-                if (despejo >= 0)
-                    Soltar(partes[despejo], limiteReserva);
                 pendentes.Sort(PorDistancia);
             }
 
@@ -297,6 +312,7 @@ namespace CostaLivre
             partes.Clear();
             bytesResidentes = 0;
             pendentes.Clear();
+            candidatosDespejo.Clear();
             proxima = 0;
             revisarEm = 0;
             mediu = mediu2 = false;

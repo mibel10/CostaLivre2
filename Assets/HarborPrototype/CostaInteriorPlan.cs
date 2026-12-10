@@ -64,7 +64,7 @@ namespace CostaLivre
         }
 
         internal static readonly Vector3 Cafe = new(-113, 0, 67);
-        internal static readonly CostaInteriorPlan Hospital = new(new Vector3(31, 0, 52), 23, 17, 3,
+        internal static readonly CostaInteriorPlan Hospital = new(new Vector3(37, 0, 52), 23, 17, 3,
             Use.Hospital, EntranceDoor.Slide, new Color(.20f,.47f,.50f));
         internal static readonly CostaInteriorPlan Office = new(new Vector3(-73, 0, CostaCity.Districts[1].Center + 9), 28, 17, 5,
             Use.Office, EntranceDoor.Slide, new Color(.32f,.44f,.59f), 7, 21);

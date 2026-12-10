@@ -161,6 +161,7 @@ namespace CostaLivre
         private readonly bool[] visitado = new bool[Points.Length];
         private static readonly string[] Rumos = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" };
         private static readonly string[] Bearings = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+        private static readonly string[] TeclasDeToque = { "←", "→", "↑", "↓" };
         private string tituloDoMarcador;
         private int selected = -1;
         private GUIStyle title;
@@ -169,6 +170,12 @@ namespace CostaLivre
         private GUIStyle button;
         private int miniDistance = -1, miniAltitude;
         private string miniDistanceText;
+        private Vector3? destinoDaFaixa;
+        private string tituloDaFaixa, rumoDaFaixa, faixaDestinoCache;
+        private int distanciaDaFaixa = -1;
+        private bool idiomaDaFaixa;
+        private int alarmesAgrupadosCache = -1;
+        private string alarmesAgrupadosTexto;
         private readonly GUIContent medidaDistancia = new();
 
         internal Vector3? Waypoint { get; private set; }
@@ -479,8 +486,13 @@ namespace CostaLivre
             {
                 cabecalhoDireita -= 28f;
                 DrawAlarm(new Vector2(cabecalhoDireita + 7f, rect.y - 10f));
+                if (alarmesAgrupados != alarmesAgrupadosCache)
+                {
+                    alarmesAgrupadosCache = alarmesAgrupados;
+                    alarmesAgrupadosTexto = alarmesAgrupados.ToString();
+                }
                 Label(new Rect(cabecalhoDireita + 13f, rect.y - 18f, 15f, 17f),
-                    alarmesAgrupados.ToString(), markerText, AlarmColor);
+                    alarmesAgrupadosTexto, markerText, AlarmColor);
             }
             if (refugioAgrupado)
             {
@@ -603,7 +615,12 @@ namespace CostaLivre
 
         private void PanTouch(Rect bounds, float pixelsPerMeter)
         {
-            foreach (var finger in Touchscreen.current.touches)
+            if (Touchscreen.current is not { } tela)
+            {
+                ResetPan();
+                return;
+            }
+            foreach (var finger in tela.touches)
             {
                 int id = finger.touchId.ReadValue();
                 Vector2 point = GUIUtility.ScreenToGUIPoint(CostaTouch.ScreenPoint(finger.position.ReadValue()));
@@ -672,9 +689,25 @@ namespace CostaLivre
                 Fill(legend, Frame);
             Vector3? destino = Waypoint ?? objective;
             string tituloDestino = Waypoint.HasValue ? WaypointTitle : L("Current objective", "Objetivo atual");
-            string faixaDestino = destino is Vector3 alvo
-                ? $"{tituloDestino}  ·  {CostaHudTexto.Distancia(Mathf.RoundToInt(Vector3.Distance(player, alvo)))}  ·  {Rumo(alvo - player)}"
-                : L("No destination marked", "Sem destino marcado");
+            string faixaDestino;
+            if (destino is Vector3 alvo)
+            {
+                int distancia = Mathf.RoundToInt(Vector3.Distance(player, alvo));
+                string rumo = Rumo(alvo - player);
+                if (faixaDestinoCache == null || destinoDaFaixa != destino || tituloDaFaixa != tituloDestino ||
+                    distanciaDaFaixa != distancia || rumoDaFaixa != rumo || idiomaDaFaixa != Portuguese)
+                {
+                    destinoDaFaixa = destino;
+                    tituloDaFaixa = tituloDestino;
+                    distanciaDaFaixa = distancia;
+                    rumoDaFaixa = rumo;
+                    idiomaDaFaixa = Portuguese;
+                    faixaDestinoCache = $"{tituloDestino}  ·  {CostaHudTexto.Distancia(distancia)}  ·  {rumo}";
+                }
+                faixaDestino = faixaDestinoCache;
+            }
+            else
+                faixaDestino = L("No destination marked", "Sem destino marcado");
             Label(new Rect(27, 91, width - 230, 33), faixaDestino, small, Text);
             if (Button(new Rect(width - 183, 90, 156, 34), legendaAberta ?
                 L("Hide legend", "Recolher legenda") : L("Show legend", "Abrir legenda"), false))
@@ -839,10 +872,9 @@ namespace CostaLivre
             float x = 27f;
             if (toque)
             {
-                string[] teclas = { "←", "→", "↑", "↓" };
-                for (int i = 0; i < teclas.Length; i++)
+                for (int i = 0; i < TeclasDeToque.Length; i++)
                 {
-                    if (Button(new Rect(x + i * 49, y, 45, 43), teclas[i], false))
+                    if (Button(new Rect(x + i * 49, y, 45, 43), TeclasDeToque[i], false))
                     {
                         float passo = 62f / pixelsPorMetro;
                         mapCenter += i switch { 0 => Vector2.left * passo, 1 => Vector2.right * passo,
@@ -909,8 +941,9 @@ namespace CostaLivre
             paint(CostaArquipelago.PierDaMarina, Street);
             paint(CostaArquipelago.Passarela, Street);
             paint(new Rect(26, 97, 40, 47), new Color(0.21f, 0.28f, 0.24f));
+            // 1,4 m ≈ 2 texels: 0,46 m arredondava para zero e a linha sumia.
             for (int x = -150; x <= 70; x += 20)
-                paint(new Rect(x, 22, 0.46f, 146), Grid);
+                paint(new Rect(x, 22, 1.4f, 146), Grid);
             for (int z = -60; z < 168; z += 20)
                 paint(new Rect(-151, z, z < 22 ? 176 : 228, 0.55f), Grid);
 
@@ -1100,7 +1133,8 @@ namespace CostaLivre
 
             if (pinIndex >= 0)
             {
-                Marcar(Points[pinIndex].Position, Points[pinIndex].Title);
+                // Sem título: WaypointTitle relê Points[selected].Title, sempre no idioma atual.
+                Marcar(Points[pinIndex].Position);
                 selected = pinIndex;
                 return;
             }

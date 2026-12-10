@@ -38,13 +38,34 @@ namespace CostaLivre.Editor
             if (controller.layers == null || controller.layers.Length == 0)
                 controller.AddLayer("Base Layer");
             var machine = controller.layers[0].stateMachine;
+            // Only sub-assets owned by layer 0 are replaced below; motions
+            // referenced by hand-added layers are preserved.
+            var ownedByLayer0 = new HashSet<UnityEngine.Object>();
+            foreach (ChildAnimatorState previous in machine.states)
+            {
+                UnityEngine.Object motion = previous.state.motion;
+                if (motion == null)
+                    continue;
+                ownedByLayer0.Add(motion);
+                if (motion is BlendTree tree)
+                    foreach (var child in tree.children)
+                        if (child.motion != null)
+                            ownedByLayer0.Add(child.motion);
+            }
+            bool hasExistingContent = machine.states.Length > 0 ||
+                (controller.parameters != null && controller.parameters.Length > 0);
+            if (hasExistingContent &&
+                !EditorUtility.DisplayDialog("Costa Livre - Reconstruir locomoção",
+                    $"Reconstruir {Output} substituirá os estados, parâmetros e {ownedByLayer0.Count} motion(s) da camada 0. Outras camadas serão preservadas. Continuar?",
+                    "Reconstruir", "Cancelar"))
+                return;
             foreach (ChildAnimatorState previous in machine.states)
             {
                 machine.RemoveState(previous.state);
                 UnityEngine.Object.DestroyImmediate(previous.state, true);
             }
             foreach (var obsolete in AssetDatabase.LoadAllAssetsAtPath(Output))
-                if (obsolete is BlendTree or AnimationClip)
+                if ((obsolete is BlendTree or AnimationClip) && ownedByLayer0.Contains(obsolete))
                     UnityEngine.Object.DestroyImmediate(obsolete, true);
             controller.parameters = Array.Empty<AnimatorControllerParameter>();
             controller.AddParameter("Lateral", AnimatorControllerParameterType.Float);

@@ -21,8 +21,13 @@ namespace CostaLivre.Editor
         public static void Run()
         {
             string profile = Environment.GetEnvironmentVariable("COSTA_VALIDATION_PROFILE");
-            if (string.IsNullOrEmpty(profile) || !Path.GetFullPath(Application.persistentDataPath)
-                .StartsWith(Path.GetFullPath(profile) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            var comparison = Application.platform == RuntimePlatform.WindowsEditor
+                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            string profileFull = string.IsNullOrEmpty(profile) ? null :
+                Path.GetFullPath(profile).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string persistentFull = Path.GetFullPath(Application.persistentDataPath)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (profileFull == null || !persistentFull.StartsWith(profileFull + Path.DirectorySeparatorChar, comparison))
                 throw new InvalidOperationException("Use um perfil XDG_CONFIG_HOME isolado e indique-o em COSTA_VALIDATION_PROFILE.");
 
             const string controller = "Assets/HarborPrototype/Resources/Harbor/DirectionalGait.controller";

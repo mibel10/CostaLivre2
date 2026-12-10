@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
@@ -15,6 +17,33 @@ namespace CostaLivre.Editor
         public static void Apply()
         {
             string[] assets = AssetDatabase.FindAssets(string.Empty, new[] { HarborAssets });
+            var candidates = new List<string>();
+            foreach (string guid in assets)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                AssetImporter importer = AssetImporter.GetAtPath(path);
+                bool wouldChange = importer switch
+                {
+                    TextureImporter texture => WouldChangeTexture(texture),
+                    ModelImporter model => WouldChangeModel(model),
+                    AudioImporter audio => WouldChangeAudio(audio),
+                    _ => false
+                };
+                if (wouldChange)
+                    candidates.Add(path);
+            }
+            if (candidates.Count == 0)
+            {
+                Debug.Log("Costa Livre: nenhum asset precisa de otimização mobile.");
+                return;
+            }
+            string preview = string.Join("\n", candidates.Take(20));
+            if (candidates.Count > 20)
+                preview += $"\n... e mais {candidates.Count - 20} asset(s).";
+            if (!EditorUtility.DisplayDialog("Costa Livre - Otimização mobile",
+                    $"{candidates.Count} asset(s) serão alterados (readable/streaming/formato mobile):\n{preview}\n\nAplicar?",
+                    "Aplicar", "Cancelar"))
+                return;
             int changed = 0;
             AssetDatabase.StartAssetEditing();
             try
@@ -42,6 +71,64 @@ namespace CostaLivre.Editor
                 AssetDatabase.StopAssetEditing();
             }
             Debug.Log($"Costa Livre: {changed} assets atualizados para Android/iOS.");
+        }
+
+        private static bool WouldChangeTexture(TextureImporter importer)
+        {
+            TextureImporterFormat format;
+            switch (importer.textureType)
+            {
+                case TextureImporterType.Sprite: format = TextureImporterFormat.ASTC_4x4; break;
+                case TextureImporterType.NormalMap: format = TextureImporterFormat.ASTC_5x5; break;
+                case TextureImporterType.Default:
+                    if (importer.textureShape != TextureImporterShape.Texture2D ||
+                        importer.assetPath.EndsWith(".hdr", StringComparison.OrdinalIgnoreCase) ||
+                        importer.assetPath.EndsWith(".exr", StringComparison.OrdinalIgnoreCase))
+                        return false;
+                    format = TextureImporterFormat.ASTC_6x6;
+                    break;
+                default: return false;
+            }
+
+            if (WouldChangeTextureStreaming(importer))
+                return true;
+            foreach (string platform in new[] { "Android", "iPhone" })
+            {
+                TextureImporterPlatformSettings settings = importer.GetPlatformTextureSettings(platform);
+                if (!settings.overridden || settings.format != format)
+                    return true;
+            }
+            return importer.isReadable &&
+                !HasLabel(AssetDatabase.LoadMainAssetAtPath(importer.assetPath), KeepReadable);
+        }
+
+        private static bool WouldChangeTextureStreaming(TextureImporter importer)
+        {
+            const string pasta = "Assets/HarborPrototype/Resources/Harbor/";
+            if (importer.assetPath is not (pasta + "AsphaltColor.jpg" or pasta + "AsphaltNormal.jpg" or
+                pasta + "ConcreteColor.jpg" or pasta + "ConcreteNormal.jpg") ||
+                !importer.mipmapEnabled || importer.textureShape != TextureImporterShape.Texture2D)
+                return false;
+            int prioridade = importer.textureType == TextureImporterType.NormalMap ? -1 : 0;
+            return !(importer.streamingMipmaps && importer.streamingMipmapsPriority == prioridade);
+        }
+
+        private static bool WouldChangeModel(ModelImporter importer) =>
+            importer.assetPath == AuditedModel && importer.isReadable && !importer.addCollider &&
+            !HasLabel(AssetDatabase.LoadMainAssetAtPath(importer.assetPath), KeepReadable);
+
+        private static bool WouldChangeAudio(AudioImporter importer)
+        {
+            AudioClip clip = AssetDatabase.LoadAssetAtPath<AudioClip>(importer.assetPath);
+            if (clip == null || clip.length < 18f || HasLabel(clip, KeepAudioResident))
+                return false;
+            foreach (BuildTargetGroup platform in new[] { BuildTargetGroup.Android, BuildTargetGroup.iOS })
+            {
+                if (!importer.ContainsSampleSettingsOverride(platform) ||
+                    importer.GetOverrideSampleSettings(platform).loadType != AudioClipLoadType.Streaming)
+                    return true;
+            }
+            return false;
         }
 
         private static bool OptimizeTexture(TextureImporter importer)

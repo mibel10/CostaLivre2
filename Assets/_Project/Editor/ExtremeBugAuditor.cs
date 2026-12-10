@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -15,18 +16,17 @@ namespace CostaLivre.Scenarios.Editor
         [MenuItem("Costa Livre/QA/Run Extreme Audit (3 passes)")]
         public static void RunThreePasses()
         {
+            // Single deterministic pass: the audit does not mutate anything,
+            // so repeated passes would only reproduce the same result.
             string[] scenes = GetSceneFiles();
             string[] prefabs = GetPrefabFiles();
-            for (int pass = 1; pass <= 3; pass++)
-            {
-                issues.Clear();
-                Debug.Log("===== QA AUDIT PASS " + pass + " =====");
-                AuditScenes(scenes);
-                AuditPrefabs(prefabs);
-                WriteReport(pass);
-                Debug.Log("Pass " + pass + " issues: " + issues.Count);
-                if (issues.Count == 0) { Debug.Log("ZERO DEFECTS reached on pass " + pass); break; }
-            }
+            issues.Clear();
+            Debug.Log("===== QA AUDIT (single pass) =====");
+            AuditScenes(scenes);
+            AuditPrefabs(prefabs);
+            WriteReport(1);
+            Debug.Log("Audit issues: " + issues.Count);
+            if (issues.Count == 0) Debug.Log("ZERO DEFECTS reached");
         }
 
         [MenuItem("Costa Livre/QA/Run Extreme Audit (single)")]
@@ -71,23 +71,30 @@ namespace CostaLivre.Scenarios.Editor
             return false;
         }
 
+        static string NormalizePath(string path) => path == null ? null : path.Replace('\\', '/');
+
         static bool IsSceneOpen(string path)
         {
+            string normalized = NormalizePath(path);
             for (int i = 0; i < EditorSceneManager.sceneCount; i++)
-                if (string.Equals(EditorSceneManager.GetSceneAt(i).path, path, StringComparison.OrdinalIgnoreCase)) return true;
+                if (string.Equals(NormalizePath(EditorSceneManager.GetSceneAt(i).path), normalized, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
 
         static string[] GetSceneFiles()
         {
-            if (!Directory.Exists("Assets/_Project")) return Array.Empty<string>();
-            return Directory.GetFiles("Assets/_Project", "*.unity", SearchOption.AllDirectories);
+            return AssetDatabase.FindAssets("t:Scene")
+                .Select(guid => NormalizePath(AssetDatabase.GUIDToAssetPath(guid)))
+                .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
         }
 
         static string[] GetPrefabFiles()
         {
-            if (!Directory.Exists("Assets/_Project")) return Array.Empty<string>();
-            return Directory.GetFiles("Assets/_Project", "*.prefab", SearchOption.AllDirectories);
+            return AssetDatabase.FindAssets("t:Prefab")
+                .Select(guid => NormalizePath(AssetDatabase.GUIDToAssetPath(guid)))
+                .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
         }
 
         static void AuditScenes(string[] scenes)
@@ -95,18 +102,29 @@ namespace CostaLivre.Scenarios.Editor
             foreach (var s in scenes)
             {
                 if (string.IsNullOrEmpty(s)) continue;
+                UnityEngine.SceneManagement.Scene scene = default;
+                bool wasOpen = false;
+                bool opened = false;
                 try
                 {
-                    bool wasOpen = IsSceneOpen(s);
-                    var scene = EditorSceneManager.OpenScene(s, OpenSceneMode.Additive);
-                    if (!scene.IsValid()) continue;
+                    wasOpen = IsSceneOpen(s);
+                    scene = EditorSceneManager.OpenScene(s, OpenSceneMode.Additive);
+                    opened = scene.IsValid();
+                    if (!opened) continue;
                     foreach (var root in scene.GetRootGameObjects())
                         AuditGO(root, s);
-                    if (!wasOpen) EditorSceneManager.CloseScene(scene, true);
                 }
                 catch (Exception ex)
                 {
                     issues.Add(new Issue { scene = s, go = "<scene>", msg = "Failed to open scene: " + ex.Message });
+                }
+                finally
+                {
+                    if (opened && !wasOpen && scene.IsValid())
+                    {
+                        try { EditorSceneManager.CloseScene(scene, true); }
+                        catch (Exception ex) { Debug.LogWarning("[ExtremeBugAuditor] CloseScene failed: " + ex.Message); }
+                    }
                 }
             }
         }
@@ -120,6 +138,7 @@ namespace CostaLivre.Scenarios.Editor
                 {
                     var go = AssetDatabase.LoadAssetAtPath<GameObject>(p);
                     if (go != null) AuditGO(go, p);
+                    else issues.Add(new Issue { scene = p, go = "<prefab>", msg = "Failed to load prefab: returned null" });
                 }
                 catch (Exception ex)
                 {
@@ -171,25 +190,36 @@ namespace CostaLivre.Scenarios.Editor
 
         static void AutoFix(string[] scenes, string[] prefabs)
         {
-            // Safe fixes: negative scale and non-convex trigger MeshCollider.
-            // Missing script components are reported but not auto-removed.
+            // Safe fix: non-convex trigger MeshCollider (make convex, keep trigger).
+            // Negative scale and missing scripts are reported but not auto-fixed.
             foreach (var s in scenes)
             {
                 if (string.IsNullOrEmpty(s)) continue;
+                UnityEngine.SceneManagement.Scene scene = default;
+                bool wasOpen = false;
+                bool opened = false;
                 try
                 {
-                    bool wasOpen = IsSceneOpen(s);
-                    var scene = EditorSceneManager.OpenScene(s, OpenSceneMode.Additive);
-                    if (!scene.IsValid()) continue;
+                    wasOpen = IsSceneOpen(s);
+                    scene = EditorSceneManager.OpenScene(s, OpenSceneMode.Additive);
+                    opened = scene.IsValid();
+                    if (!opened) continue;
                     bool changed = false;
                     foreach (var root in scene.GetRootGameObjects())
                         changed |= FixGO(root);
                     if (changed) EditorSceneManager.SaveScene(scene);
-                    if (!wasOpen) EditorSceneManager.CloseScene(scene, true);
                 }
                 catch (Exception ex)
                 {
                     Debug.LogWarning("[ExtremeBugAuditor] AutoFix scene failed: " + s + " :: " + ex.Message);
+                }
+                finally
+                {
+                    if (opened && !wasOpen && scene.IsValid())
+                    {
+                        try { EditorSceneManager.CloseScene(scene, true); }
+                        catch (Exception ex) { Debug.LogWarning("[ExtremeBugAuditor] CloseScene failed: " + ex.Message); }
+                    }
                 }
             }
 
@@ -219,16 +249,16 @@ namespace CostaLivre.Scenarios.Editor
         {
             if (go == null) return false;
             bool changed = false;
+            // Negative scale is report-only: Abs()-flipping would mirror the
+            // geometry and un-mirror intentional mirrored objects. AuditGO
+            // already records it; never rewrite scale here.
             var ls = go.transform.localScale;
             if (ls.x < 0 || ls.y < 0 || ls.z < 0)
-            {
-                go.transform.localScale = new Vector3(Mathf.Abs(ls.x), Mathf.Abs(ls.y), Mathf.Abs(ls.z));
-                changed = true;
-            }
+                Debug.LogWarning("[ExtremeBugAuditor] Negative scale not auto-fixed (report-only): " + PathOf(go));
             var mc = go.GetComponent<MeshCollider>();
             if (mc != null && !mc.convex && mc.isTrigger)
             {
-                mc.isTrigger = false;
+                mc.convex = true;
                 changed = true;
             }
             Transform t = go.transform;
@@ -242,13 +272,17 @@ namespace CostaLivre.Scenarios.Editor
             var lines = new List<string>(issues.Count + 4);
             lines.Add("# QA EXTREME AUDIT REPORT - Pass " + pass);
             lines.Add("Generated: " + DateTime.Now);
+            lines.Add("Scope: project-wide (Assets via AssetDatabase t:Scene/t:Prefab)");
+            lines.Add("Scenes audited: " + GetSceneFiles().Length);
+            lines.Add("Prefabs audited: " + GetPrefabFiles().Length);
             lines.Add("Total issues: " + issues.Count);
             lines.Add("");
             foreach (var i in issues)
                 lines.Add("- [" + i.scene + "] " + i.go + " :: " + i.msg);
             try
             {
-                File.WriteAllText("QA_EXTREME_AUDIT_REPORT.md", string.Join("\n", lines));
+                string reportPath = Path.Combine(Path.GetDirectoryName(Application.dataPath), "QA_EXTREME_AUDIT_REPORT.md");
+                File.WriteAllText(reportPath, string.Join("\n", lines));
             }
             catch (Exception ex)
             {

@@ -57,8 +57,12 @@ if ($found.Count -ne 1) { throw 'Não foi possível determinar a versão exata d
 $version = $found[0].Matches[0].Groups[1].Value
 $unity = Join-Path "$UnityRoot" "$version"
 if (-not (Test-Path -LiteralPath "$unity" -PathType Container)) {
-    Write-Host "Unity $version não está no host. A etapa anterior usa a imagem GameCI; nenhuma outra instalação será modificada."
-    exit 0
+    $hubUnity = Join-Path 'C:/Program Files/Unity/Hub/Editor' "$version"
+    if (Test-Path -LiteralPath "$hubUnity" -PathType Container) {
+        $unity = $hubUnity
+    } else {
+        throw "Instalação Unity $version não encontrada em $unity nem em $hubUnity. A verificação/reparo do baselib UWP x64/Master não foi executado."
+    }
 }
 
 $il2cpp = Join-Path "$unity" 'Editor/Data/PlaybackEngines/MetroSupport/Players/UAP/il2cpp'

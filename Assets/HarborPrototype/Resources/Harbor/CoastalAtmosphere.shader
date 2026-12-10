@@ -153,10 +153,14 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                 float2 step = rcp(_ScaledScreenParams.xy);
                 float2 left = uv - float2(step.x, 0), right = uv + float2(step.x, 0);
                 float2 down = uv - float2(0, step.y), up = uv + float2(0, step.y);
-                float3 dx = abs(EyeDepth(left) - eyeDepth) < abs(EyeDepth(right) - eyeDepth) ?
-                    center - WorldPoint(left) : WorldPoint(right) - center;
-                float3 dy = abs(EyeDepth(down) - eyeDepth) < abs(EyeDepth(up) - eyeDepth) ?
-                    center - WorldPoint(down) : WorldPoint(up) - center;
+                float rawLeft = SampleSceneDepth(left), rawRight = SampleSceneDepth(right);
+                float rawDown = SampleSceneDepth(down), rawUp = SampleSceneDepth(up);
+                float3 dx = abs(LinearEyeDepth(rawLeft, _ZBufferParams) - eyeDepth) <
+                        abs(LinearEyeDepth(rawRight, _ZBufferParams) - eyeDepth) ?
+                    center - WorldPoint(left, rawLeft) : WorldPoint(right, rawRight) - center;
+                float3 dy = abs(LinearEyeDepth(rawDown, _ZBufferParams) - eyeDepth) <
+                        abs(LinearEyeDepth(rawUp, _ZBufferParams) - eyeDepth) ?
+                    center - WorldPoint(down, rawDown) : WorldPoint(up, rawUp) - center;
                 float3 normal = SafeNormalize(cross(dx, dy));
                 return dot(normal, _WorldSpaceCameraPos - center) < 0 ? -normal : normal;
             }

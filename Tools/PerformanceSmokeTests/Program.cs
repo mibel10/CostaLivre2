@@ -55,13 +55,17 @@ envio.SendState(compartilhado, tamanho, pessoal);
 Array.Fill(compartilhado, (byte)0); // O frame enfileirado não depende do buffer do tick.
 Check(envio.TakeOutgoing(out var frame) && leitura.ReceiveDatagram(frame, frame.Length));
 Check(leitura.Receive(out string texto, out int bytes) && texto == esperado && bytes == Encoding.UTF8.GetByteCount(esperado) + 4);
-Console.WriteLine($"{total} verificações de desempenho, térmica e enquadramento passaram.");
 
 const int iteracoes = 50000;
 for (int i = 0; i < 2; i++) { Medir(false, 2000); Medir(true, 2000); }
 Medir(false, iteracoes);
-Medir(true, iteracoes);
-void Medir(bool reusar, int repeticoes)
+long alocacaoReuso = Medir(true, iteracoes);
+// O caminho com buffer reusado não pode voltar a alocar por chamada: após o aquecimento,
+// 50 mil iterações ficam em ~0 B (tolerância cobre só o objeto Stopwatch criado na medição).
+// Alocar a matriz nova por chamada, como no ramo sem reuso, somaria centenas de MB aqui.
+Check(alocacaoReuso <= 1024);
+Console.WriteLine($"{total} verificações de desempenho, térmica e enquadramento passaram.");
+long Medir(bool reusar, int repeticoes)
 {
     byte[] area = reusar ? new byte[Encoding.UTF8.GetMaxByteCount(mundo.Length)] : null;
     long inicio = GC.GetAllocatedBytesForCurrentThread();
@@ -76,6 +80,7 @@ void Medir(bool reusar, int repeticoes)
     long delta = GC.GetAllocatedBytesForCurrentThread() - inicio;
     if (repeticoes == iteracoes)
         Console.WriteLine($"UTF-8 isolado {(reusar ? "reuso" : "nova matriz")}: {repeticoes} iterações; {delta} B; {t.Elapsed.TotalMilliseconds:F2} ms; {acumulado} bytes codificados.");
+    return delta;
 }
 namespace UnityEngine
 {

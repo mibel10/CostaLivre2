@@ -35,25 +35,8 @@ namespace CostaLivre.Editor
             if (!BuildPipeline.IsBuildTargetSupported(group, target))
                 throw new InvalidOperationException("Unity UWP (WSAPlayer) build support is unavailable.");
 
-            if (EditorUserBuildSettings.activeBuildTarget != target)
-            {
-                bool switched = EditorUserBuildSettings.SwitchActiveBuildTarget(NamedBuildTarget.WindowsStoreApps, target);
-                if (!switched)
-                    throw new InvalidOperationException("Failed to switch active build target to WSAPlayer.");
-            }
-
-            PlayerSettings.SetScriptingBackend(NamedBuildTarget.WindowsStoreApps, ScriptingImplementation.IL2CPP);
-            PlayerSettings.WSA.packageName = "CostaLivre2";
-            PlayerSettings.WSA.SetCapability(PlayerSettings.WSACapability.InternetClient, true);
-            PlayerSettings.WSA.SetCapability(PlayerSettings.WSACapability.InternetClientServer, true);
-            PlayerSettings.WSA.SetCapability(PlayerSettings.WSACapability.PrivateNetworkClientServer, true);
-
-            EditorUserBuildSettings.wsaUWPBuildType = WSAUWPBuildType.D3D;
-            EditorUserBuildSettings.wsaArchitecture = "x64";
-
             string output = Environment.GetEnvironmentVariable("COSTA_UWP_OUTPUT");
             output = Path.GetFullPath(string.IsNullOrWhiteSpace(output) ? "Builds/UWP" : output);
-            Directory.CreateDirectory(output);
 
             string[] scenes = EditorBuildSettings.scenes
                 .Where(scene => scene.enabled && !string.IsNullOrWhiteSpace(scene.path))
@@ -62,9 +45,37 @@ namespace CostaLivre.Editor
             if (scenes.Length == 0)
                 throw new InvalidOperationException("No enabled scenes found in EditorBuildSettings for UWP build.");
 
+            Directory.CreateDirectory(output);
+
+            BuildTarget previousTarget = EditorUserBuildSettings.activeBuildTarget;
+            BuildTargetGroup previousGroup = EditorUserBuildSettings.activeBuildTargetGroup;
+            ScriptingImplementation previousBackend = PlayerSettings.GetScriptingBackend(NamedBuildTarget.WindowsStoreApps);
+            string previousPackageName = PlayerSettings.WSA.packageName;
+            bool previousInternetClient = PlayerSettings.WSA.GetCapability(PlayerSettings.WSACapability.InternetClient);
+            bool previousInternetClientServer = PlayerSettings.WSA.GetCapability(PlayerSettings.WSACapability.InternetClientServer);
+            bool previousPrivateNetworkClientServer = PlayerSettings.WSA.GetCapability(PlayerSettings.WSACapability.PrivateNetworkClientServer);
+            WSAUWPBuildType previousUwpBuildType = EditorUserBuildSettings.wsaUWPBuildType;
+            string previousWsaArchitecture = EditorUserBuildSettings.wsaArchitecture;
+
             var savedProps = new List<(SerializedObject Obj, string PropName, int IntValue, bool BoolValue, bool IsBool)>();
             try
             {
+                if (EditorUserBuildSettings.activeBuildTarget != target)
+                {
+                    bool switched = EditorUserBuildSettings.SwitchActiveBuildTarget(NamedBuildTarget.WindowsStoreApps, target);
+                    if (!switched)
+                        throw new InvalidOperationException("Failed to switch active build target to WSAPlayer.");
+                }
+
+                PlayerSettings.SetScriptingBackend(NamedBuildTarget.WindowsStoreApps, ScriptingImplementation.IL2CPP);
+                PlayerSettings.WSA.packageName = "CostaLivre2";
+                PlayerSettings.WSA.SetCapability(PlayerSettings.WSACapability.InternetClient, true);
+                PlayerSettings.WSA.SetCapability(PlayerSettings.WSACapability.InternetClientServer, true);
+                PlayerSettings.WSA.SetCapability(PlayerSettings.WSACapability.PrivateNetworkClientServer, true);
+
+                EditorUserBuildSettings.wsaUWPBuildType = WSAUWPBuildType.D3D;
+                EditorUserBuildSettings.wsaArchitecture = "x64";
+
                 void SetIntProp(SerializedObject so, string propName, int newValue)
                 {
                     var prop = so.FindProperty(propName);
@@ -146,27 +157,60 @@ namespace CostaLivre.Editor
             }
             finally
             {
-                if (savedProps.Count > 0)
+                try
                 {
-                    var restoredObjects = new HashSet<SerializedObject>();
-                    foreach (var entry in savedProps)
+                    if (savedProps.Count > 0)
                     {
-                        var prop = entry.Obj.FindProperty(entry.PropName);
-                        if (prop != null)
+                        var restoredObjects = new HashSet<SerializedObject>();
+                        foreach (var entry in savedProps)
                         {
-                            if (entry.IsBool)
-                                prop.boolValue = entry.BoolValue;
-                            else
-                                prop.intValue = entry.IntValue;
-                            restoredObjects.Add(entry.Obj);
+                            var prop = entry.Obj.FindProperty(entry.PropName);
+                            if (prop != null)
+                            {
+                                if (entry.IsBool)
+                                    prop.boolValue = entry.BoolValue;
+                                else
+                                    prop.intValue = entry.IntValue;
+                                restoredObjects.Add(entry.Obj);
+                            }
                         }
+                        foreach (var so in restoredObjects)
+                        {
+                            so.ApplyModifiedPropertiesWithoutUndo();
+                            EditorUtility.SetDirty(so.targetObject);
+                        }
+                        AssetDatabase.SaveAssets();
                     }
-                    foreach (var so in restoredObjects)
-                    {
-                        so.ApplyModifiedPropertiesWithoutUndo();
-                        EditorUtility.SetDirty(so.targetObject);
-                    }
-                    AssetDatabase.SaveAssets();
+                }
+                catch (Exception restoreEx)
+                {
+                    Debug.LogWarning("[Costa UWP] Falha ao restaurar propriedades URP: " + restoreEx.Message);
+                }
+
+                try
+                {
+                    PlayerSettings.SetScriptingBackend(NamedBuildTarget.WindowsStoreApps, previousBackend);
+                    PlayerSettings.WSA.packageName = previousPackageName;
+                    PlayerSettings.WSA.SetCapability(PlayerSettings.WSACapability.InternetClient, previousInternetClient);
+                    PlayerSettings.WSA.SetCapability(PlayerSettings.WSACapability.InternetClientServer, previousInternetClientServer);
+                    PlayerSettings.WSA.SetCapability(PlayerSettings.WSACapability.PrivateNetworkClientServer, previousPrivateNetworkClientServer);
+                    EditorUserBuildSettings.wsaUWPBuildType = previousUwpBuildType;
+                    EditorUserBuildSettings.wsaArchitecture = previousWsaArchitecture;
+                }
+                catch (Exception restoreEx)
+                {
+                    Debug.LogWarning("[Costa UWP] Falha ao restaurar PlayerSettings/UWP: " + restoreEx.Message);
+                }
+
+                try
+                {
+                    if (previousTarget != target &&
+                        !EditorUserBuildSettings.SwitchActiveBuildTarget(NamedBuildTarget.FromBuildTargetGroup(previousGroup), previousTarget))
+                        Debug.LogWarning("[Costa UWP] Falha ao restaurar o build target ativo anterior.");
+                }
+                catch (Exception restoreEx)
+                {
+                    Debug.LogWarning("[Costa UWP] Falha ao restaurar o build target ativo: " + restoreEx.Message);
                 }
             }
 

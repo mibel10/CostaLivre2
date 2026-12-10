@@ -188,9 +188,12 @@ jobs:
             Windows)
               test -s "Builds/Windows/CostaLivre2.exe"
               test -d "Builds/Windows/CostaLivre2_Data"
+              test -s "Builds/Windows/CostaLivre2_Data/globalgamemanagers"
               echo "path=Builds/Windows" >> "$GITHUB_OUTPUT"
               ;;
             Xbox)
+              test -d "Builds/UWP/AppPackagesAppx"
+              find "Builds/UWP/AppPackagesAppx" -name '*.appx' -type f | grep -q .
               echo "path=Builds/UWP/AppPackagesAppx" >> "$GITHUB_OUTPUT"
               ;;
             Linux)

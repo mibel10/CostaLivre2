@@ -49,16 +49,19 @@ namespace CostaLivre
     internal static class CostaText { internal static string L(string en, string pt) => pt; }
     internal static class HarborBlockout
     {
-        internal static Vector3 Cargo = new(5, 0, 10), Safehouse = new(-30, 0, 100);
+        // Espelha HarborBlockout.cs:14-15 do jogo.
+        internal static Vector3 Cargo = new(17, 0, 12), Safehouse = new(-20, 0, -11);
     }
-    internal static class CostaBuildTuning { internal static Vector3 CityWorkshop = new(-60, 0, 50); }
+    // Espelha CostaBuildTuning.cs:77 do jogo.
+    internal static class CostaBuildTuning { internal static Vector3 CityWorkshop = new(-40, 0, 51); }
     internal static class CostaCity
     {
         internal sealed class District { internal float Center; }
-        internal static District[] Districts = { new() { Center = 60 }, new() { Center = 350 }, new() { Center = 650 } };
-        internal static float HighwayX = -140;
-        internal static Vector3 Museum = new(-70, 0, 85), Hotel = new(-50, 0, 100), Station = new(-61, 0, 93);
-        internal static Vector3[] Vendors = { new(1, 0, 1), new(2, 0, 2) };
+        // Espelha CostaCity.cs:9-16,26,50-55 do jogo.
+        internal static District[] Districts = { new() { Center = 265 }, new() { Center = 495 }, new() { Center = 721 } };
+        internal static float HighwayX = -30;
+        internal static Vector3 Museum = new(-99, 0, 98), Hotel = new(-55, 0, 56), Station = new(-54, 0, 99);
+        internal static Vector3[] Vendors = { new(-23, 0, 45), new(-83, 0, 132) };
     }
     internal sealed class CostaBag
     {
@@ -67,8 +70,12 @@ namespace CostaLivre
     }
     internal static class CostaJobs
     {
-        internal static bool Near(Vector3 a, Vector3 b, float radius) => System.MathF.Abs(a.y - b.y) <= 1.2f &&
-            (a - b).sqrMagnitude <= radius * radius;
+        // Espelha CostaJobs.cs:444-447 do jogo: distância apenas em XZ, Y ignorado.
+        internal static bool Near(Vector3 position, Vector3 target, float radius)
+        {
+            float dx = position.x - target.x, dz = position.z - target.z;
+            return dx * dx + dz * dz <= radius * radius;
+        }
     }
     internal sealed class CostaCheckpoint
     {

@@ -41,7 +41,7 @@ namespace CostaLivre.Scenarios
             if (reg == null)
             {
                 reg = CreateInstance<WorldScenarioMasterRegistry>();
-                System.IO.Directory.CreateDirectory("Assets/_Project/Data");
+                ScenarioBuilder.EnsureFolder("Assets/_Project/Data");
                 UnityEditor.AssetDatabase.CreateAsset(reg, path);
                 UnityEditor.AssetDatabase.SaveAssets();
             }

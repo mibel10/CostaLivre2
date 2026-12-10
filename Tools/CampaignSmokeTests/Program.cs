@@ -97,6 +97,15 @@ static class Program
         var account = new CostaLedger.Account { campaign = old };
         var ledger = new CostaLedger();
         Campaign.TryPoint("cais", out var quay);
+        Campaign.TryPoint("safehouse", out var safehouse);
+        // Destinos distintos precisam ficar fora um do alcance do outro (Near em XZ, raio 4.5 de Execution):
+        // se dois âncoras se aproximarem, completar um estágio satisfaria o outro sem sair do lugar.
+        foreach (var (de, ate) in new[] { (quay, workshop), (quay, port), (quay, safehouse), (workshop, port), (workshop, safehouse), (port, safehouse) })
+            Check((de - ate).sqrMagnitude > 81f, "Destinos distintos separados além do alcance (81 = (4.5+4.5)^2)");
+        // Near real (CostaJobs.cs:444-447) ignora Y: ator 50 acima do cais ainda completa ReachLocation.
+        var reachY = new Execution(new Campaign.Node { id = "reach_y", anchor = "cais", stages = new[] { Stage(Campaign.StageType.ReachLocation) } });
+        Tick(reachY, new Campaign.Progress { node = "reach_y" }, Actor(new Vector3(quay.x, quay.y + 50f, quay.z)));
+        Check(reachY.Data.stage == 1, "Reach ignora Y: ponto 50 acima do cais satisfaz Near XZ-only");
         Check(!campaign.TryAdvance(ledger, account, 0, node.id, 1, quay, false, new CostaBag()), "C01: decisão sem etapas é rejeitada");
         Check(ledger.Writes == 0 && account.cash == 4500, "C01: rejeição não grava nem paga");
         Check(!campaign.TryAdvance(ledger, account, 0, node.id, 1, quay, false, new CostaBag(),

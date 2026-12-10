@@ -907,6 +907,7 @@ PlayerSettings:
   scriptingDefineSymbols:
     Android: SENTIS_ANALYTICS_ENABLED;COSTA_VIVOX
     Standalone: SENTIS_ANALYTICS_ENABLED;APP_UI_EDITOR_ONLY;COSTA_VIVOX
+    WSA: SENTIS_ANALYTICS_ENABLED;COSTA_VIVOX
   additionalCompilerArguments: {}
   platformArchitecture: {}
   scriptingBackend:

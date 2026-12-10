@@ -30,7 +30,7 @@ foreach (var tipo in Enum.GetValues<Tipo>())
         if (tipo == Tipo.Resgate) Check(job.Passar(.25f, 1, true, 3, true) == Resposta.Nenhuma);
         for (int i = 0; i < job.TotalDePontos; i++) job.Passar(.1f, 1, true, 0, tipo != Tipo.Corrida);
     }
-    Check(job.Pagar && job.Premio(36) is >= 180 and <= 800);
+    Check(job.Pagar);
     Check(job.Passar(.2f, 1, true, 0, true) == Resposta.Pagamento);
     job.Cancelar();
     Check(job.Passar(.2f, 1, true, 0, true) == Resposta.Nenhuma && !job.Pagar);
@@ -38,6 +38,23 @@ foreach (var tipo in Enum.GetValues<Tipo>())
     for (int i = 0; i < 600; i++) job.Passar(.25f, 100, false, 0, false);
     Check(!job.Ativo && !job.Pagar);
 }
-for(int anterior=0;anterior<6;anterior++)
-    for(uint s=0;s<100;s++) Check(CostaChamados.Proximo(anterior,s,0)!=anterior);
+// Prêmio exato no estado fresco de Iniciar(tipo, 36): Segundos iniciais 72 (40 em Perseguicao,
+// 33 em Corrida) e Premio = clamp(160 + 36*2 + tipo*18 + (int)Segundos, 180, 800).
+foreach (var (tipo, premioEsperado) in new (Tipo, int)[] {
+    (Tipo.Entrega, 304), (Tipo.Resgate, 322), (Tipo.Perseguicao, 308),
+    (Tipo.Investigacao, 358), (Tipo.Corrida, 337), (Tipo.Protecao, 394) })
+{
+    job.Iniciar(tipo, 36);
+    Check(job.Premio(36) == premioEsperado);
+}
+job.Iniciar(Tipo.Protecao, 36);
+Check(job.Premio(10000) == 800); // teto do clamp
+job.Iniciar(Tipo.Entrega, 36);
+for (int i = 0; i < 288; i++) job.Passar(.25f, 100, false, 0, false); // zera os 72 s sem avançar etapa
+Check(job.Premio(0) == 180); // piso do clamp: 160 < 180
+foreach (var (anterior, semente, deslocamento, esperado) in new (int, uint, int, int)[] {
+    (0, 0, 0, 1), (0, 1, 0, 2), (0, 4, 0, 5), (0, 5, 0, 1), (0, 9, 0, 5),
+    (4, 0, 0, 5), (5, 0, 0, 0), (5, 1, 0, 1), (2, 3, 1, 1),
+    (-1, 0, 0, 0), (-5, 2, 0, 2), (3, 0, -1, 3), (0, uint.MaxValue, 0, 1) })
+    Check(CostaChamados.Proximo(anterior, semente, deslocamento) == esperado);
 Console.WriteLine($"{n} verificações de chamados urbanos concluídas.");

@@ -19,12 +19,22 @@ namespace CostaLivre.Scenarios.Editor
         {
             ScenarioBuilder.EnsureFolder(folder + "/Scenes");
             ScenarioBuilder.EnsureFolder(folder + "/Prefabs");
-            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            EditorSceneManager.MoveGameObjectToScene(root, scene);
-            EditorSceneManager.SaveScene(scene, folder + "/Scenes/" + sceneName + ".unity");
-            ScenarioBuilder.SavePrefab(root, folder + "/Prefabs/" + sceneName + ".prefab");
             var surf = root.GetComponent<NavMeshSurface>();
             if (surf == null) { surf = root.AddComponent<NavMeshSurface>(); surf.collectObjects = CollectObjects.All; surf.useGeometry = NavMeshCollectGeometry.PhysicsColliders; }
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            EditorSceneManager.MoveGameObjectToScene(root, scene);
+            if (!EditorSceneManager.SaveScene(scene, folder + "/Scenes/" + sceneName + ".unity"))
+            {
+                Debug.LogError("[Scenario] Falha ao salvar a cena: " + sceneName);
+                return;
+            }
+            string prefabPath = folder + "/Prefabs/" + sceneName + ".prefab";
+            ScenarioBuilder.SavePrefab(root, prefabPath);
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath) == null)
+            {
+                Debug.LogError("[Scenario] Falha ao salvar o prefab: " + sceneName);
+                return;
+            }
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             Debug.Log("[Scenario] " + sceneName + " gerado.");
@@ -166,13 +176,14 @@ namespace CostaLivre.Scenarios.Editor
             var asphalt = M("M_Asphalt", new Color(0.12f,0.12f,0.13f));
             var metal = M("M_Metal", new Color(0.5f,0.5f,0.52f),0.9f,0.8f);
             var neon = M("M_Neon", new Color(0.1f,0.1f,0.12f),0f,0.2f,new Color(1f,0.9f,0.7f)*2f);
-            SaveMat(concrete,folder); SaveMat(grass,folder); SaveMat(asphalt,folder); SaveMat(metal,folder); SaveMat(neon,folder);
+            var line = M("M_Line",Color.white);
+            SaveMat(concrete,folder); SaveMat(grass,folder); SaveMat(asphalt,folder); SaveMat(metal,folder); SaveMat(neon,folder); SaveMat(line,folder);
 
             // field
             ScenarioBuilder.Plane("Field", Vector3.zero, new Vector3(105,1,68), grass, root.transform);
             // pitch lines
-            ScenarioBuilder.Box("CenterCircle", new Vector3(0,0.02f,0), new Vector3(18.3f,0.05f,18.3f), M("M_Line",Color.white), root.transform, false);
-            ScenarioBuilder.Box("MidLine", new Vector3(0,0.02f,0), new Vector3(0.2f,0.05f,68f), M("M_Line",Color.white), root.transform, false);
+            ScenarioBuilder.Box("CenterCircle", new Vector3(0,0.02f,0), new Vector3(18.3f,0.05f,18.3f), line, root.transform, false);
+            ScenarioBuilder.Box("MidLine", new Vector3(0,0.02f,0), new Vector3(0.2f,0.05f,68f), line, root.transform, false);
             // stands (4 sides, tiered)
             BuildStands(root.transform, concrete, 1, new Vector3(0,0,40)); // north
             BuildStands(root.transform, concrete, 1, new Vector3(0,0,-40)); // south
@@ -201,7 +212,7 @@ namespace CostaLivre.Scenarios.Editor
             // parking lines
             for (int r=0;r<6;r++)
                 for (int c=0;c<12;c++)
-                    ScenarioBuilder.Box("Slot_"+r+"_"+c, new Vector3(-60+c*11f,0.02f,-120+r*12f), new Vector3(2.2f,0.02f,4.5f), M("M_Line",Color.white), root.transform, false);
+                    ScenarioBuilder.Box("Slot_"+r+"_"+c, new Vector3(-60+c*11f,0.02f,-120+r*12f), new Vector3(2.2f,0.02f,4.5f), line, root.transform, false);
             var rv = root.AddComponent<AudioReverbZone>(); rv.reverbPreset = AudioReverbPreset.Arena; rv.minDistance=10; rv.maxDistance=80;
             Finish(folder, root, "ID37_EstadioFutebol");
         }
@@ -229,7 +240,8 @@ namespace CostaLivre.Scenarios.Editor
             var concrete = M("M_Concrete", new Color(0.6f,0.6f,0.62f));
             var metal = M("M_Metal", new Color(0.5f,0.5f,0.52f),0.9f,0.8f);
             var neon = M("M_Neon", new Color(0.1f,0.1f,0.12f),0f,0.2f,new Color(0.2f,0.8f,1f)*2f);
-            SaveMat(tile,folder); SaveMat(glass,folder); SaveMat(concrete,folder); SaveMat(metal,folder); SaveMat(neon,folder);
+            var screen = M("M_Screen", Color.black,0f,0.1f,new Color(0.2f,0.4f,0.8f));
+            SaveMat(tile,folder); SaveMat(glass,folder); SaveMat(concrete,folder); SaveMat(metal,folder); SaveMat(neon,folder); SaveMat(screen,folder);
 
             // 3 floors
             for (int f=0;f<3;f++)
@@ -255,7 +267,7 @@ namespace CostaLivre.Scenarios.Editor
                 ScenarioBuilder.Cylinder("Table_"+t, new Vector3(-8f+t*3f,0.4f,0), 0.6f, 0.8f, concrete, root.transform, false);
             // cinema
             ScenarioBuilder.Box("Cinema", new Vector3(-22,1.5f,-15), new Vector3(12,3,8), concrete, root.transform);
-            ScenarioBuilder.Box("Screen", new Vector3(-22,2f,-11), new Vector3(10,4,0.2f), M("M_Screen", Color.black,0f,0.1f,new Color(0.2f,0.4f,0.8f)), root.transform, false);
+            ScenarioBuilder.Box("Screen", new Vector3(-22,2f,-11), new Vector3(10,4,0.2f), screen, root.transform, false);
             // skylight
             ScenarioBuilder.Box("Skylight", new Vector3(0,12,0), new Vector3(20,0.2f,10), glass, root.transform, false);
             var rv = root.AddComponent<AudioReverbZone>(); rv.reverbPreset = AudioReverbPreset.Hallway; rv.minDistance=5; rv.maxDistance=40;
@@ -275,7 +287,8 @@ namespace CostaLivre.Scenarios.Editor
             var wood = M("M_Wood", new Color(0.4f,0.25f,0.12f));
             var fabric = M("M_Fabric", new Color(0.9f,0.3f,0.2f),0f,0.3f);
             var metal = M("M_Metal", new Color(0.6f,0.6f,0.62f));
-            SaveMat(sand,folder); SaveMat(water,folder); SaveMat(concrete,folder); SaveMat(wood,folder); SaveMat(fabric,folder); SaveMat(metal,folder);
+            var wetSand = M("M_WetSand", new Color(0.6f,0.55f,0.4f));
+            SaveMat(sand,folder); SaveMat(water,folder); SaveMat(concrete,folder); SaveMat(wood,folder); SaveMat(fabric,folder); SaveMat(metal,folder); SaveMat(wetSand,folder);
 
             // sand plane
             ScenarioBuilder.Plane("Sand", new Vector3(0,0,0), new Vector3(120,1,60), sand, root.transform);
@@ -311,7 +324,7 @@ namespace CostaLivre.Scenarios.Editor
             ScenarioBuilder.Box("Post", Vector3.zero, new Vector3(3,3,3), wood, lg.transform);
             ScenarioBuilder.Box("Platform", new Vector3(0,1.8f,0), new Vector3(4,0.3f,4), wood, lg.transform);
             // wet transition (darker sand strip)
-            ScenarioBuilder.Box("WetSand", new Vector3(0,0.01f,5), new Vector3(120,0.02f,10), M("M_WetSand", new Color(0.6f,0.55f,0.4f)), root.transform, false);
+            ScenarioBuilder.Box("WetSand", new Vector3(0,0.01f,5), new Vector3(120,0.02f,10), wetSand, root.transform, false);
             // sun
             var sun = new GameObject("Sun"); sun.transform.SetParent(root.transform,false); sun.transform.rotation = Quaternion.Euler(60f,-30f,0f);
             var l = sun.AddComponent<Light>(); l.type=LightType.Directional; l.color=new Color(1f,0.95f,0.8f); l.intensity=1.4f; l.shadows=LightShadows.Soft;
@@ -332,12 +345,14 @@ namespace CostaLivre.Scenarios.Editor
             var glass = M("M_Glass", new Color(0.2f,0.3f,0.4f),0.2f,0.9f,null,true);
             var metal = M("M_Metal", new Color(0.3f,0.3f,0.32f),0.9f,0.85f);
             var wood = M("M_Wood", new Color(0.2f,0.12f,0.08f));
-            SaveMat(concrete,folder); SaveMat(neon,folder); SaveMat(neon2,folder); SaveMat(glass,folder); SaveMat(metal,folder); SaveMat(wood,folder);
+            var danceFloor = M("M_Floor", new Color(0.05f,0.05f,0.08f),0.3f,0.9f,new Color(0.8f,0.2f,0.6f));
+            var bouncer = M("M_Bouncer", new Color(0.1f,0.1f,0.12f));
+            SaveMat(concrete,folder); SaveMat(neon,folder); SaveMat(neon2,folder); SaveMat(glass,folder); SaveMat(metal,folder); SaveMat(wood,folder); SaveMat(danceFloor,folder); SaveMat(bouncer,folder);
 
             // building shell
             ScenarioBuilder.Box("Shell", new Vector3(0,2.5f,0), new Vector3(30,5,24), concrete, root.transform);
             // dance floor
-            ScenarioBuilder.Plane("DanceFloor", new Vector3(0,0.05f,0), new Vector3(18,1,14), M("M_Floor", new Color(0.05f,0.05f,0.08f),0.3f,0.9f,new Color(0.8f,0.2f,0.6f)), root.transform);
+            ScenarioBuilder.Plane("DanceFloor", new Vector3(0,0.05f,0), new Vector3(18,1,14), danceFloor, root.transform);
             // bar
             ScenarioBuilder.Box("Bar", new Vector3(-12,0.6f,8), new Vector3(8,1.2f,2), wood, root.transform);
             ScenarioBuilder.Box("BarTop", new Vector3(-12,1.25f,8), new Vector3(8.2f,0.1f,2.2f), metal, root.transform);
@@ -354,7 +369,7 @@ namespace CostaLivre.Scenarios.Editor
             }
             // bouncers
             for (int b=0;b<2;b++)
-                ScenarioBuilder.Capsule("Bouncer_"+b, new Vector3(-3+b*6f,1f,-12f), 0.4f, 1.8f, M("M_Bouncer", new Color(0.1f,0.1f,0.12f)), root.transform, false);
+                ScenarioBuilder.Capsule("Bouncer_"+b, new Vector3(-3+b*6f,1f,-12f), 0.4f, 1.8f, bouncer, root.transform, false);
             // volumetric lights / strobe
             for (int l=0;l<6;l++)
             {
@@ -431,7 +446,11 @@ namespace CostaLivre.Scenarios.Editor
             var gold = M("M_Gold", new Color(0.85f,0.7f,0.2f),0.9f,0.9f);
             var metal = M("M_Metal", new Color(0.4f,0.4f,0.42f),0.9f,0.8f);
             var glass = M("M_Glass", new Color(0.5f,0.5f,0.5f),0.2f,0.9f,null,true);
-            SaveMat(concrete,folder); SaveMat(wood,folder); SaveMat(red,folder); SaveMat(gold,folder); SaveMat(metal,folder); SaveMat(glass,folder);
+            var carpet = M("M_Carpet", new Color(0.3f,0.1f,0.1f));
+            var felt = M("M_Felt", new Color(0.1f,0.35f,0.15f));
+            var guard = M("M_Guard", new Color(0.1f,0.1f,0.12f));
+            var neonGold = M("M_NeonGold", new Color(0.1f,0.1f,0.12f),0f,0.1f,new Color(1f,0.85f,0.3f)*2f);
+            SaveMat(concrete,folder); SaveMat(wood,folder); SaveMat(red,folder); SaveMat(gold,folder); SaveMat(metal,folder); SaveMat(glass,folder); SaveMat(carpet,folder); SaveMat(felt,folder); SaveMat(guard,folder); SaveMat(neonGold,folder);
 
             // restaurant facade
             ScenarioBuilder.Box("RestaurantFacade", new Vector3(0,1.5f,8), new Vector3(12,3,0.3f), concrete, root.transform);
@@ -443,12 +462,12 @@ namespace CostaLivre.Scenarios.Editor
             ScenarioBuilder.Box("HiddenDoor", new Vector3(0,1.5f,-1), new Vector3(1.2f,3,0.2f), wood, root.transform, false);
             // secret room
             ScenarioBuilder.Box("SecretRoom", new Vector3(0,1.5f,-8), new Vector3(14,3,12), concrete, root.transform);
-            ScenarioBuilder.Box("SecretFloor", new Vector3(0,0.05f,-8), new Vector3(14,0.1f,12), M("M_Carpet", new Color(0.3f,0.1f,0.1f)), root.transform, false);
+            ScenarioBuilder.Box("SecretFloor", new Vector3(0,0.05f,-8), new Vector3(14,0.1f,12), carpet, root.transform, false);
             // poker tables
             for (int p=0;p<3;p++)
             {
                 ScenarioBuilder.Cylinder("PokerTable_"+p, new Vector3(-4f+p*4f,0.4f,-6), 1.2f, 0.8f, wood, root.transform, false);
-                ScenarioBuilder.Cylinder("PokerFelt_"+p, new Vector3(-4f+p*4f,0.82f,-6), 1.1f, 0.05f, M("M_Felt", new Color(0.1f,0.35f,0.15f)), root.transform, false);
+                ScenarioBuilder.Cylinder("PokerFelt_"+p, new Vector3(-4f+p*4f,0.82f,-6), 1.1f, 0.05f, felt, root.transform, false);
             }
             // roulette
             ScenarioBuilder.Cylinder("Roulette", new Vector3(4,0.4f,-10), 1f, 0.8f, wood, root.transform, false);
@@ -456,9 +475,9 @@ namespace CostaLivre.Scenarios.Editor
             ScenarioBuilder.Box("Safe", new Vector3(6,0.6f,-12), new Vector3(1.2f,1.2f,1.2f), metal, root.transform);
             // guards
             for (int g=0;g<3;g++)
-                ScenarioBuilder.Capsule("Guard_"+g, new Vector3(-6+g*6f,1f,-10f), 0.35f, 1.8f, M("M_Guard", new Color(0.1f,0.1f,0.12f)), root.transform, false);
+                ScenarioBuilder.Capsule("Guard_"+g, new Vector3(-6+g*6f,1f,-10f), 0.35f, 1.8f, guard, root.transform, false);
             // neon (subtle)
-            ScenarioBuilder.Box("NeonBar", new Vector3(0,3.5f,-8), new Vector3(8,0.3f,0.2f), M("M_NeonGold", new Color(0.1f,0.1f,0.12f),0f,0.1f,new Color(1f,0.85f,0.3f)*2f), root.transform, false);
+            ScenarioBuilder.Box("NeonBar", new Vector3(0,3.5f,-8), new Vector3(8,0.3f,0.2f), neonGold, root.transform, false);
             ScenarioBuilder.AddLight("Ambient", root.transform, new Vector3(0,2.5f,-8), LightType.Point, new Color(1f,0.85f,0.6f), 2f, 15f, false);
             var rv = root.AddComponent<AudioReverbZone>(); rv.reverbPreset = AudioReverbPreset.Room; rv.minDistance=3; rv.maxDistance=15;
             Finish(folder, root, "ID153_CassinoClandestino");
@@ -476,7 +495,8 @@ namespace CostaLivre.Scenarios.Editor
             var metal = M("M_Metal", new Color(0.4f,0.4f,0.42f),0.9f,0.8f);
             var wood = M("M_Wood", new Color(0.3f,0.2f,0.12f));
             var fabric = M("M_Fabric", new Color(0.2f,0.2f,0.25f));
-            SaveMat(concrete,folder); SaveMat(glass,folder); SaveMat(metal,folder); SaveMat(wood,folder); SaveMat(fabric,folder);
+            var stage = M("M_Stage", new Color(0.15f,0.15f,0.18f));
+            SaveMat(concrete,folder); SaveMat(glass,folder); SaveMat(metal,folder); SaveMat(wood,folder); SaveMat(fabric,folder); SaveMat(stage,folder);
 
             // reception
             ScenarioBuilder.Box("Reception", new Vector3(0,1.5f,12), new Vector3(16,3,8), concrete, root.transform);
@@ -485,7 +505,7 @@ namespace CostaLivre.Scenarios.Editor
             ScenarioBuilder.Box("Corridor", new Vector3(0,1.5f,0), new Vector3(6,3,20), concrete, root.transform);
             // main studio
             ScenarioBuilder.Box("Studio", new Vector3(0,1.5f,-12), new Vector3(24,3,16), concrete, root.transform);
-            ScenarioBuilder.Box("Stage", new Vector3(0,0.3f,-12), new Vector3(20,0.6f,12), M("M_Stage", new Color(0.15f,0.15f,0.18f)), root.transform);
+            ScenarioBuilder.Box("Stage", new Vector3(0,0.3f,-12), new Vector3(20,0.6f,12), stage, root.transform);
             // anchor desk
             ScenarioBuilder.Box("AnchorDesk", new Vector3(0,0.6f,-8), new Vector3(6,1.2f,2), wood, root.transform);
             // cameras
@@ -563,7 +583,8 @@ namespace CostaLivre.Scenarios.Editor
             var metal = M("M_Metal", new Color(0.4f,0.4f,0.42f),0.9f,0.8f);
             var glass = M("M_Glass", new Color(0.3f,0.3f,0.35f),0.2f,0.9f,null,true);
             var fire = M("M_Fire", new Color(0.1f,0.1f,0.1f),0f,0.1f,new Color(1f,0.5f,0.1f)*3f);
-            SaveMat(asphalt,folder); SaveMat(metal,folder); SaveMat(glass,folder); SaveMat(fire,folder);
+            var cone = M("M_Cone", new Color(1f,0.5f,0f));
+            SaveMat(asphalt,folder); SaveMat(metal,folder); SaveMat(glass,folder); SaveMat(fire,folder); SaveMat(cone,folder);
 
             // road
             ScenarioBuilder.Plane("Road", Vector3.zero, new Vector3(10,1,40), asphalt, root.transform);
@@ -584,7 +605,7 @@ namespace CostaLivre.Scenarios.Editor
                 ScenarioBuilder.Box("Debris_"+d, new Vector3((d-3)*0.6f,0.05f,3f+(d%2)), new Vector3(0.4f,0.1f,0.4f), metal, root.transform, false);
             // traffic cones
             for (int c=0;c<4;c++)
-                ScenarioBuilder.Cylinder("Cone_"+c, new Vector3(-3+c*2f,0.3f,6f), 0.2f, 0.6f, M("M_Cone", new Color(1f,0.5f,0f)), root.transform, false);
+                ScenarioBuilder.Cylinder("Cone_"+c, new Vector3(-3+c*2f,0.3f,6f), 0.2f, 0.6f, cone, root.transform, false);
             // event marker (empty GO with tag placeholder)
             var marker = new GameObject("EventMarker_CarOnFire"); marker.transform.SetParent(root.transform,false); marker.transform.position = new Vector3(0,0,0);
             marker.tag = "Untagged";
@@ -602,7 +623,8 @@ namespace CostaLivre.Scenarios.Editor
             var concrete = M("M_Concrete", new Color(0.85f,0.85f,0.88f));
             var metal = M("M_Metal", new Color(0.7f,0.72f,0.75f),0.9f,0.85f);
             var wood = M("M_Wood", new Color(0.35f,0.22f,0.12f));
-            SaveMat(glass,folder); SaveMat(concrete,folder); SaveMat(metal,folder); SaveMat(wood,folder);
+            var mark = M("M_Mark", new Color(1f,1f,1f));
+            SaveMat(glass,folder); SaveMat(concrete,folder); SaveMat(metal,folder); SaveMat(wood,folder); SaveMat(mark,folder);
 
             // elevator shaft
             ScenarioBuilder.Cylinder("ElevatorShaft", new Vector3(0,0,0), 2f, 30f, concrete, root.transform);
@@ -617,7 +639,7 @@ namespace CostaLivre.Scenarios.Editor
             ScenarioBuilder.Box("Roof", new Vector3(0,34.2f,0), new Vector3(21,0.4f,17), concrete, root.transform);
             // helipad terrace
             ScenarioBuilder.Cylinder("Helipad", new Vector3(0,34.6f,0), 6f, 0.4f, concrete, root.transform);
-            ScenarioBuilder.Box("HelipadMark", new Vector3(0,34.85f,0), new Vector3(8,0.05f,1), M("M_Mark", new Color(1f,1f,1f)), root.transform, false);
+            ScenarioBuilder.Box("HelipadMark", new Vector3(0,34.85f,0), new Vector3(8,0.05f,1), mark, root.transform, false);
             // car elevator (platform)
             ScenarioBuilder.Box("CarElevator", new Vector3(6,0.5f,0), new Vector3(6,1,8), metal, root.transform, false);
             // living room

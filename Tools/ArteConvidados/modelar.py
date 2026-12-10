@@ -4,7 +4,8 @@ import math
 import bpy
 from mathutils import Quaternion, Vector
 
-DESTINO = Path("Assets/HarborPrototype/ArteConvidados")
+# Ancorado no script (Tools/ArteConvidados -> raiz do projeto), não no cwd do processo.
+DESTINO = Path(__file__).resolve().parents[2] / "Assets" / "HarborPrototype" / "ArteConvidados"
 PALETAS = {
     "DioBrando": {
         "Pele": (.86,.61,.42), "Cabelo": (.96,.67,.17), "Principal": (.69,.33,.08),
@@ -154,6 +155,7 @@ def montar(nome):
         faixa(torso,(-.159,-.105,.248),(.129,-.116,.328),.040,.022,m["Acento"],"caixa")
     raiz.scale = (1.073,)*3 if dio else (1.02,)*3 if manon else (1.,)*3
     compactar(raiz)
+    DESTINO.mkdir(parents=True, exist_ok=True)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.fbx(filepath=str((DESTINO/(nome+".fbx")).resolve()),
         use_selection=True, object_types={"EMPTY","MESH"}, bake_anim=False,

@@ -43,9 +43,16 @@ namespace CostaLivre.Scenarios
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
-            go.transform.position = pos;
+            if (parent != null)
+            {
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = pos;
+            }
+            else
+            {
+                go.transform.position = pos;
+            }
             go.transform.localScale = size;
-            if (parent != null) go.transform.SetParent(parent, true);
             var r = go.GetComponent<Renderer>();
             if (mat != null) r.sharedMaterial = mat;
             if (!collider) UnityEngine.Object.DestroyImmediate(go.GetComponent<Collider>());
@@ -57,9 +64,16 @@ namespace CostaLivre.Scenarios
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Plane);
             go.name = name;
-            go.transform.position = pos;
+            if (parent != null)
+            {
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = pos;
+            }
+            else
+            {
+                go.transform.position = pos;
+            }
             go.transform.localScale = new Vector3(size.x / 10f, 1f, size.z / 10f);
-            if (parent != null) go.transform.SetParent(parent, true);
             var r = go.GetComponent<Renderer>();
             if (mat != null) r.sharedMaterial = mat;
             if (!collider) UnityEngine.Object.DestroyImmediate(go.GetComponent<Collider>());
@@ -71,9 +85,16 @@ namespace CostaLivre.Scenarios
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             go.name = name;
-            go.transform.position = pos;
+            if (parent != null)
+            {
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = pos;
+            }
+            else
+            {
+                go.transform.position = pos;
+            }
             go.transform.localScale = Vector3.one * radius * 2f;
-            if (parent != null) go.transform.SetParent(parent, true);
             var r = go.GetComponent<Renderer>();
             if (mat != null) r.sharedMaterial = mat;
             if (!collider) UnityEngine.Object.DestroyImmediate(go.GetComponent<Collider>());
@@ -85,9 +106,16 @@ namespace CostaLivre.Scenarios
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             go.name = name;
-            go.transform.position = pos;
+            if (parent != null)
+            {
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = pos;
+            }
+            else
+            {
+                go.transform.position = pos;
+            }
             go.transform.localScale = new Vector3(radius * 2f, height / 2f, radius * 2f);
-            if (parent != null) go.transform.SetParent(parent, true);
             var r = go.GetComponent<Renderer>();
             if (mat != null) r.sharedMaterial = mat;
             if (!collider) UnityEngine.Object.DestroyImmediate(go.GetComponent<Collider>());
@@ -99,9 +127,16 @@ namespace CostaLivre.Scenarios
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             go.name = name;
-            go.transform.position = pos;
+            if (parent != null)
+            {
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = pos;
+            }
+            else
+            {
+                go.transform.position = pos;
+            }
             go.transform.localScale = new Vector3(radius * 2f, height / 2f, radius * 2f);
-            if (parent != null) go.transform.SetParent(parent, true);
             var r = go.GetComponent<Renderer>();
             if (mat != null) r.sharedMaterial = mat;
             if (!collider) UnityEngine.Object.DestroyImmediate(go.GetComponent<Collider>());
@@ -190,7 +225,9 @@ namespace CostaLivre.Scenarios
                 System.IO.Directory.CreateDirectory(dir);
                 EnsureFolder(dir);
             }
-            PrefabUtility.SaveAsPrefabAsset(go, normalized);
+            var savedPrefab = PrefabUtility.SaveAsPrefabAsset(go, normalized);
+            if (savedPrefab == null)
+                Debug.LogError("[ScenarioBuilder] Falhou ao salvar prefab: " + normalized);
         }
 
         public static void EnsureFolder(string path)

@@ -154,7 +154,7 @@ function Build-XboxUwp {
         /p:AppxBundle=Never `
         /p:AppxPackageExtension=.appx `
         /p:GenerateAppxPackageOnBuild=true `
-        "/p:AppxPackageDir=$pkgDir\" `
+        "/p:AppxPackageDir=$pkgDir" `
         "/p:AppxPackageSigningEnabled=$signWithProject" `
         /v:minimal
     if ($LASTEXITCODE -ne 0) {

@@ -8,32 +8,54 @@ names = ["CostaDailyRoutines", "CostaLivingWorld", "CostaVenueLife", "CostaNpcRe
          "CostaTerritorySystem", "CostaTraffic", "CostaCitizenRules", "CostaCitizenNavigation"]
 text = {name: (source / (name + ".cs")).read_text(encoding="utf-8-sig") for name in names}
 checks = 0
+delimiter_checks = 0
 
 def check(condition, message):
     global checks
     assert condition, message
     checks += 1
 
+lexical_text = {}
 for name, content in text.items():
     # Remove comentários e literais; chaves de interpolação ficam dentro de literais removidos.
+    # Todas as buscas semânticas usam este texto: texto presente só em comentário/literal não passa.
     lexical = re.sub(r'//[^\n]*|/\*.*?\*/|@?"(?:""|\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'',
                      "", content, flags=re.S)
+    lexical_text[name] = lexical
     stack = []
     pairs = {"}": "{", ")": "(", "]": "["}
     for character in lexical:
         if character in "{([": stack.append(character)
         elif character in pairs:
-            check(bool(stack) and stack.pop() == pairs[character], name + ": delimitador inválido")
-    check(not stack, name + ": delimitador sem fechamento")
+            # Contado à parte: balancear delimitadores não infla as verificações semânticas.
+            assert bool(stack) and stack.pop() == pairs[character], name + ": delimitador inválido"
+            delimiter_checks += 1
+    assert not stack, name + ": delimitador sem fechamento"
     check("<<<<<<<" not in content and ">>>>>>>" not in content, name + ": conflito de merge")
 
-daily = text["CostaDailyRoutines"].split("internal static void Tick", 1)[1]
+daily_source = lexical_text["CostaDailyRoutines"]
+tick_at = daily_source.find("internal static void Tick")
+check(tick_at >= 0, "assinatura de CostaDailyRoutines.Tick ausente")
+tick_brace = daily_source.find("{", tick_at)
+check(tick_brace >= 0, "corpo de CostaDailyRoutines.Tick ausente")
+depth = 0
+tick_end = -1
+for index in range(tick_brace, len(daily_source)):
+    if daily_source[index] == "{":
+        depth += 1
+    elif daily_source[index] == "}":
+        depth -= 1
+        if depth == 0:
+            tick_end = index
+            break
+check(tick_end >= 0, "corpo de CostaDailyRoutines.Tick sem fechamento")
+daily = daily_source[tick_brace:tick_end + 1]
 check(".position" not in daily and ".rotation" not in daily, "rotina legada não move Active")
-territory = text["CostaTerritorySystem"]
+territory = lexical_text["CostaTerritorySystem"]
 check("internal int Health;" not in territory and "m.Health -=" not in territory, "gangue sem segundo HP")
 check("slot.Reactions.ResetForSpawn(boss ? 140 : 65)" in territory, "pool reinicia vida por tipo")
 check("reactions.Died +=" in territory, "morte atualiza membro/onda")
-living = text["CostaLivingWorld"]
+living = lexical_text["CostaLivingWorld"]
 for signature in ["public struct CitizenSnapshot", "public CitizenSnapshot[] CaptureState()",
                   "public bool ApplyState(CitizenSnapshot[] states)", "public void SetReplicated(bool replica)",
                   "internal void TickAuthority(", "internal CostaCitizenFrame CaptureSnapshot(",
@@ -41,21 +63,21 @@ for signature in ["public struct CitizenSnapshot", "public CitizenSnapshot[] Cap
     check(signature in living, "API ausente: " + signature)
 check("mode != CostaCitizenSimulationMode.Replica || !ValidateStates(states)" in living, "aplicação só em réplica")
 check("frame.sequence <= lastSequence" in living and "frame.epoch != epoch" in living, "ordem/epoch explícitos")
-reaction = text["CostaNpcReactions"]
+reaction = lexical_text["CostaNpcReactions"]
 for signature in ["public bool Execute(", "public bool Kill(", "public bool TriggerDeath(", "public void ResetForSpawn(",
                   "public void ResetState(", "public event Action Died"]:
     check(signature in reaction, "API vital ausente: " + signature)
 check("if (replica || !life.Kill()) return false" in reaction, "morte idempotente e sem autoridade em réplica")
 check("if (!replica && !externalTick)" in reaction, "sem update local duplicado")
 check("if (Hitbox != null) Hitbox.enabled = false" in reaction, "réplica sem hitbox")
-navigation = text["CostaCitizenNavigation"]
+navigation = lexical_text["CostaCitizenNavigation"]
 for required in ["NavMeshPathStatus.PathComplete", "GetCornersNonAlloc", "CapsuleCastNonAlloc",
                  "OverlapCapsuleNonAlloc", "GeometryUtility.TestPlanesAABB", "Count == 0) return false"]:
     check(required in navigation, "garantia de navegação/visibilidade ausente: " + required)
-traffic = text["CostaTraffic"]
+traffic = lexical_text["CostaTraffic"]
 check("!red && !waitingPerson" in traffic, "watchdog de trânsito respeita espera")
 check("internal bool SetObservers(" in traffic and "observers.Blocks(" in traffic, "cápsulas autoritativas fora de layer")
 for name in ["CostaCitizenRules", "CostaCitizenNavigation"]:
     meta = (source / (name + ".cs.meta")).read_text(encoding="utf-8")
     check(bool(re.search(r"^guid: [0-9a-f]{32}$", meta, re.M)), name + ": meta inválido")
-print(f"Regressões estruturais: {checks} verificações. Sem compilação/Unity/runtime.")
+print(f"Regressões estruturais: {checks} verificações semânticas, {delimiter_checks} delimitadores balanceados. Sem compilação/Unity/runtime.")

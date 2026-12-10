@@ -36,6 +36,7 @@ namespace CostaLivre.Scenarios.Editor
             var matMetal = ScenarioBuilder.Mat("M_Metal", new Color(0.7f, 0.72f, 0.75f), 0.9f, 0.85f);
             var matNeon = ScenarioBuilder.Mat("M_Neon", new Color(0.1f, 0.1f, 0.12f), 0f, 0.2f, new Color(0.2f, 0.6f, 1f) * 2f);
             var matFence = ScenarioBuilder.Mat("M_Fence", new Color(0.08f, 0.08f, 0.09f), 0.6f, 0.7f);
+            var matLeaf = ScenarioBuilder.Mat("M_Leaf", new Color(0.15f, 0.4f, 0.18f), 0f, 0.3f);
 
             // Save materials
             SaveMat(matGrass, Folder + "/Materials/M_Grass.mat");
@@ -48,6 +49,7 @@ namespace CostaLivre.Scenarios.Editor
             SaveMat(matMetal, Folder + "/Materials/M_Metal.mat");
             SaveMat(matNeon, Folder + "/Materials/M_Neon.mat");
             SaveMat(matFence, Folder + "/Materials/M_Fence.mat");
+            SaveMat(matLeaf, Folder + "/Materials/M_Leaf.mat");
 
             // Terrain hill (slope)
             var hill = ScenarioBuilder.Box("Hill", new Vector3(0f, -2f, 0f), new Vector3(120f, 4f, 120f), matGrass, root.transform);
@@ -64,7 +66,7 @@ namespace CostaLivre.Scenarios.Editor
             float[] zs = { 20f, 22f, 24f, 26f, -10f, -8f };
             for (int i = 0; i < xs.Length; i++)
             {
-                BuildMansion(root.transform, i, new Vector3(xs[i], 0f, zs[i]), matWhite, matGlass, matConcrete, matWood, matPool, matMetal, matNeon, matAsphalt);
+                BuildMansion(root.transform, i, new Vector3(xs[i], 0f, zs[i]), matWhite, matGlass, matConcrete, matWood, matPool, matMetal, matNeon, matAsphalt, matLeaf);
             }
 
             // Roads / driveways
@@ -89,10 +91,19 @@ namespace CostaLivre.Scenarios.Editor
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             // move root into scene
             EditorSceneManager.MoveGameObjectToScene(root, scene);
-            EditorSceneManager.SaveScene(scene, scenePath);
+            if (!EditorSceneManager.SaveScene(scene, scenePath))
+            {
+                Debug.LogError("[ID32] Falha ao salvar a cena ID32_CondominioMansoes.");
+                return;
+            }
 
             // Save prefab of root
             ScenarioBuilder.SavePrefab(root, Folder + "/Prefabs/ID32_CondominioMansoes.prefab");
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "/Prefabs/ID32_CondominioMansoes.prefab") == null)
+            {
+                Debug.LogError("[ID32] Falha ao salvar o prefab ID32_CondominioMansoes.");
+                return;
+            }
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -107,8 +118,8 @@ namespace CostaLivre.Scenarios.Editor
             ScenarioBuilder.Box("Wall_S", new Vector3(0f, 1.5f, -s), new Vector3(120f, 3f, 0.4f), mat, parent);
             ScenarioBuilder.Box("Wall_E", new Vector3(s, 1.5f, 0f), new Vector3(0.4f, 3f, 120f), mat, parent);
             // west wall with gate gap
-            ScenarioBuilder.Box("Wall_Wa", new Vector3(-s, 1.5f, 20f), new Vector3(0.4f, 3f, 40f), mat, parent);
-            ScenarioBuilder.Box("Wall_Wb", new Vector3(-s, 1.5f, -20f), new Vector3(0.4f, 3f, 40f), mat, parent);
+            ScenarioBuilder.Box("Wall_Wa", new Vector3(-s, 1.5f, 23f), new Vector3(0.4f, 3f, 34f), mat, parent);
+            ScenarioBuilder.Box("Wall_Wb", new Vector3(-s, 1.5f, -23f), new Vector3(0.4f, 3f, 34f), mat, parent);
         }
 
         static void BuildGatehouse(Transform parent, Material concrete, Material white, Material glass, Material metal, Material neon)
@@ -130,7 +141,7 @@ namespace CostaLivre.Scenarios.Editor
             ScenarioBuilder.Box("NeonSign", new Vector3(0f, 3.6f, 2.1f), new Vector3(3f, 0.4f, 0.1f), neon, g.transform, false);
         }
 
-        static void BuildMansion(Transform parent, int idx, Vector3 pos, Material white, Material glass, Material concrete, Material wood, Material pool, Material metal, Material neon, Material asphalt)
+        static void BuildMansion(Transform parent, int idx, Vector3 pos, Material white, Material glass, Material concrete, Material wood, Material pool, Material metal, Material neon, Material asphalt, Material leaf)
         {
             var m = new GameObject("Mansion_" + idx);
             m.transform.SetParent(parent, false);
@@ -170,7 +181,7 @@ namespace CostaLivre.Scenarios.Editor
             for (int v = 0; v < 3; v++)
             {
                 ScenarioBuilder.Cylinder("Palm_" + v, new Vector3(-9f + v * 2f, 2f, 8f), 0.15f, 4f, wood, m.transform, false);
-                ScenarioBuilder.Sphere("PalmCrown_" + v, new Vector3(-9f + v * 2f, 4.5f, 8f), 1.2f, ScenarioBuilder.Mat("M_Leaf", new Color(0.15f, 0.4f, 0.18f), 0f, 0.3f), m.transform, false);
+                ScenarioBuilder.Sphere("PalmCrown_" + v, new Vector3(-9f + v * 2f, 4.5f, 8f), 1.2f, leaf, m.transform, false);
             }
         }
 

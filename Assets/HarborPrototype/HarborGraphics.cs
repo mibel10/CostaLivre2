@@ -140,7 +140,16 @@ namespace CostaLivre
         internal int PressaoGrafica => GpuTierAtivo;
         internal int MobileParticleTier => Application.isMobilePlatform && AdaptiveResolution && !WorldLocked
             ? Mathf.Min(4, WorldTier + (GpuTierAtivo + 1) / 2) : 0;
-        internal int PracticalTarget => Application.targetFrameRate is 30 or 45 or 60 or 90 or 120 ? Application.targetFrameRate : 60;
+        internal int PracticalTarget
+        {
+            get
+            {
+                int pedido = Application.targetFrameRate;
+                if (Application.platform == RuntimePlatform.Android)
+                    return CostaCadenciaMobile.Efetiva(pedido, Screen.currentResolution.refreshRateRatio.value);
+                return pedido is 30 or 45 or 60 or 90 or 120 ? pedido : 60;
+            }
+        }
         internal float Frame95 { get; private set; }
         internal float Frame99Fps { get; private set; }
         internal float Frame99 { get; private set; }

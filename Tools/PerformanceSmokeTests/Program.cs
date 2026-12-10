@@ -18,6 +18,12 @@ Check(Math.Abs(m.Pior1 - 10000d / 248) < .000001);
 Check(CostaAmostraDesempenho.Resumir(new[] { 16f }, 1).Pior1 == 0);
 Check(CostaAmostraDesempenho.Resumir(new[] { float.NaN }, 1).Media == 0);
 Check(CostaAmostraDesempenho.Resumir(quadros, quadros.Length + 1).Media == 0);
+foreach (var (pedido, hz, cadenciaEsperada) in new (int, double, int)[] {
+    (60, 90, 45), (90, 120, 60), (45, 90, 45), (45, 60, 30), (45, 120, 40),
+    (60, 120, 60), (60, 60000d / 1001d, 60), (60, 144, 48),
+    (120, 60, 60), (60, 0, 60), (45, double.NaN, 45), (-1, 120, 30)
+})
+    Check(CostaCadenciaMobile.Efetiva(pedido, hz) == cadenciaEsperada);
 var termico = new CostaControleTermico();
 Check(!termico.Amostrar(-1) && !termico.Amostrar(7) && !termico.Amostrar(1));
 Check(termico.Amostrar(4) && termico.Nivel == 3);

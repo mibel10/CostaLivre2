@@ -1322,26 +1322,31 @@ namespace CostaLivre
             if (!MenuXbox)
             {
                 Text(new Rect(x, frame, 108, 34), L("Frame limit", "Limite de FPS"), label, Paper);
-                if (MenuButton(new Rect(x + 113, frame, 56, 34), "30", frameCap == 30, true))
+                double displayHz = Screen.currentResolution.refreshRateRatio.value;
+                string LegendaDoLimite(int pedido)
+                {
+                    int efetivo = MenuAndroid ? CostaCadenciaMobile.Efetiva(pedido, displayHz) : pedido;
+                    return efetivo == pedido ? pedido.ToString() : $"{pedido} → {efetivo}";
+                }
+                if (MenuButton(new Rect(x + 113, frame, 56, 34), LegendaDoLimite(30), frameCap == 30, true))
                 {
                     frameCap = 30;
                     ApplyFrameSettings();
                 }
-                if (MenuButton(new Rect(x + 175, frame, 56, 34), "60", frameCap == 60, true))
+                if (MenuButton(new Rect(x + 175, frame, 56, 34), LegendaDoLimite(60), frameCap == 60, true))
                 {
                     frameCap = 60;
                     ApplyFrameSettings();
                 }
-                double displayHz = Screen.currentResolution.refreshRateRatio.value;
-                if (MenuAndroid && displayHz >= 89.5 &&
-                    System.Math.Abs(displayHz / 45 - System.Math.Round(displayHz / 45)) < .04 &&
-                    MenuButton(new Rect(x + 361, frame, 56, 34), "45", frameCap == 45, true))
+                if (MenuAndroid && (frameCap == 45 || displayHz >= 89.5 &&
+                    CostaCadenciaMobile.Efetiva(45, displayHz) == 45) &&
+                    MenuButton(new Rect(x + 361, frame, 56, 34), LegendaDoLimite(45), frameCap == 45, true))
                 { frameCap = 45; ApplyFrameSettings(); }
-                if ((!MenuAndroid || displayHz >= 89.5) &&
-                    MenuButton(new Rect(x + 237, frame, 56, 34), "90", frameCap == 90, true))
+                if ((!MenuAndroid || frameCap == 90 || displayHz >= 89.5) &&
+                    MenuButton(new Rect(x + 237, frame, 56, 34), LegendaDoLimite(90), frameCap == 90, true))
                 { frameCap = 90; ApplyFrameSettings(); }
-                if ((!MenuAndroid || displayHz >= 119.5) &&
-                    MenuButton(new Rect(x + 299, frame, 56, 34), "120", frameCap == 120, true))
+                if ((!MenuAndroid || frameCap == 120 || displayHz >= 119.5) &&
+                    MenuButton(new Rect(x + 299, frame, 56, 34), LegendaDoLimite(120), frameCap == 120, true))
                 { frameCap = 120; ApplyFrameSettings(); }
                 if (!MenuSimplificado && !Application.isMobilePlatform &&
                     MenuButton(new Rect(x + 361, frame, 86, 34), "VSync", vsync))

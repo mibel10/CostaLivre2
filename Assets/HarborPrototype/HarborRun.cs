@@ -958,6 +958,7 @@ namespace CostaLivre
 
         private void ShowMenu(bool pause = false)
         {
+            FinalizarRolamentoParaMenuOnline();
             if (!pause)
                 pauseViewStored = false;
             else if (!inMenu && followCamera != null)
@@ -2361,13 +2362,14 @@ namespace CostaLivre
                 OpenOverlay(FieldOverlay.Bag);
                 return;
             }
-            if (car == null && Keyboard.current?.gKey.wasPressedThisFrame == true)
+            bool travaDeAcaoAPe = CostaRoll.BlocksFootActions(rollClock, Sliding);
+            if (car == null && !travaDeAcaoAPe && Keyboard.current?.gKey.wasPressedThisFrame == true)
             {
                 SummonOwnedVehicle(FindFirstOwnedVehicle());
             }
             if (session.Online && session.Local.held > 0)
                 return;
-            bool interagirLancha = Pressed(interact, TouchControl.Use) || vehicleKey.WasPressedThisFrame();
+            bool interagirLancha = !travaDeAcaoAPe && (Pressed(interact, TouchControl.Use) || vehicleKey.WasPressedThisFrame());
             if (Mergulhando)
             {
                 if (interagirLancha)
@@ -2407,7 +2409,7 @@ namespace CostaLivre
             AtualizarPorto();
             city.Animate(followCamera.transform.position, followCamera.farClipPlane);
             city.UpdateHouseDoors(jobs, session.Online);
-            bool interaction = !Sliding && Pressed(interact, TouchControl.Use);
+            bool interaction = !travaDeAcaoAPe && Pressed(interact, TouchControl.Use);
             if (AtualizarAberturaDaOrla(interaction)) interaction = false;
             if (AtualizarChamado(interaction, player.transform.position)) interaction = false;
             if (interaction || Pressed(shoulderSwap, TouchControl.Shoulder) || Pressed(jump, TouchControl.Jump))
@@ -2423,7 +2425,7 @@ namespace CostaLivre
             if (interaction && car == null && campaignRunner?.ContatoAtivoPerto(player.transform.position) == true &&
                 StepCampaign(true))
                 return;
-            if ((interaction || vehicleKey.WasPressedThisFrame()) && UsarUltimoFrete())
+            if (!travaDeAcaoAPe && (interaction || vehicleKey.WasPressedThisFrame()) && UsarUltimoFrete())
                 return;
             if (interaction && UsarEntregaOrla())
                 interaction = false;
@@ -2608,7 +2610,7 @@ namespace CostaLivre
             }
             if (interaction && car != null && !session.Online && TryWorldInteraction())
                 interaction = false;
-            bool vehiclePressed = vehicleKey.WasPressedThisFrame();
+            bool vehiclePressed = !travaDeAcaoAPe && vehicleKey.WasPressedThisFrame();
             if ((vehiclePressed || (CostaTouch.Available && interaction)) && TryUseVehicle())
                 interaction = false;
             if (interaction && car == null && grounded && !UsingContractObjective()
@@ -2789,23 +2791,26 @@ namespace CostaLivre
             bool aiming = !ParkourActive && !Sliding && arsenal.Armed && !arsenal.Reloading && rollClock <= 0 && EntradaDeMira()
                 && (CostaTvSettings.AlternarMira || touch.Down(TouchControl.Aim) || Cursor.lockState == CursorLockMode.Locked || aim.activeControl?.device is Gamepad);
             aimingPose = aiming;
-            UpdateThreaten(aiming);
             MovePlayer(aiming);
-            PositionCamera(aiming && rollClock <= 0);
+            travaDeAcaoAPe = CostaRoll.BlocksFootActions(rollClock, Sliding);
+            aiming &= !travaDeAcaoAPe;
+            aimingPose = aiming;
+            if (!travaDeAcaoAPe)
+                UpdateThreaten(aiming);
+            PositionCamera(aiming);
             if (!deathScreen.BlocksGameplay)
                 UpdateSoloParkour();
             if (ParkourActive || deathScreen.BlocksGameplay)
                 return;
 
-            bool slideLocked = Sliding;
-            interaction &= !slideLocked;
-            bool fireEnabled = !slideLocked && rollClock <= 0 && (!arsenal.KnifeEquipped || !crouching) && !recapturing
+            interaction &= !travaDeAcaoAPe;
+            bool fireEnabled = !travaDeAcaoAPe && (!arsenal.KnifeEquipped || !crouching) && !recapturing
                 && (normalCobertura == Vector3.zero || espiada != Vector3.zero);
             bool firePressed = fireEnabled && Time.unscaledTime < attackBufferedUntil;
             bool fireHeld = fireEnabled && attackInput && Held(shoot, TouchControl.Fire);
             if (fireHeld)
                 lastInputTime = Time.unscaledTime;
-            if (!slideLocked && (Pressed(reload, TouchControl.Reload) || arsenal.Loaded == 0 && (firePressed || fireHeld)))
+            if (!travaDeAcaoAPe && (Pressed(reload, TouchControl.Reload) || arsenal.Loaded == 0 && (firePressed || fireHeld)))
             {
                 if (!session.Online)
                     arsenal.Reload();
@@ -2820,7 +2825,7 @@ namespace CostaLivre
             bool shotFiredThisFrame = false;
             if (arsenal.Update(followCamera, playerBody, pitch, firePressed,
                 fireHeld || firePressed, aiming, crouching, ResolveSoloHit, effects, ProgressoDeRecargaOnline(),
-                !slideLocked && rollClock <= 0, espiada, moving: walking, running: runningPose))
+                !travaDeAcaoAPe, espiada, moving: walking, running: runningPose))
             {
                 attackBufferedUntil = 0f;
                 shotFiredThisFrame = true;
@@ -2848,7 +2853,7 @@ namespace CostaLivre
 
             if (!session.Online && soloLootSite >= 0)
             {
-                if (car != null || slideLocked || robberies.Nearby(player.transform.position) != soloLootSite ||
+                if (car != null || travaDeAcaoAPe || robberies.Nearby(player.transform.position) != soloLootSite ||
                     !robberies.Ready(soloLootSite))
                 {
                     soloLootSite = -1;
@@ -2878,7 +2883,7 @@ namespace CostaLivre
 
             if (!session.Online && stealthHeist != null)
             {
-                bool kickPressed = !slideLocked && Pressed(reload, TouchControl.Reload);
+                bool kickPressed = !travaDeAcaoAPe && Pressed(reload, TouchControl.Reload);
                 bool stealthUsed = stealthHeist.Update(
                     player.transform.position,
                     new Vector2(groundVelocity.x, groundVelocity.z).magnitude,
@@ -2974,6 +2979,7 @@ namespace CostaLivre
 
         private void OpenOverlay(FieldOverlay screen)
         {
+            FinalizarRolamentoParaMenuOnline();
             effects.Play(Cue.PanelOpen, 0.32f);
             if (overlay != FieldOverlay.None && overlay != screen)
                 paineisAnteriores.Push(overlay);
@@ -4418,9 +4424,31 @@ namespace CostaLivre
             gestureEnds = Time.unscaledTime + HarborCharacter.GestureDuration(kind);
         }
 
+        private void FinalizarRolamentoParaMenuOnline()
+        {
+            // No solo o menu congela a jogada; online o relógio do host não para.
+            if (session?.Online != true || rollClock <= 0f)
+                return;
+            ResetFootMotion();
+            playerBody?.Animate(grounded ? HarborCharacter.Motion.Idle : HarborCharacter.Motion.Jump,
+                progress: grounded ? -1f : 0f, snap: true);
+            if (crouching && grounded)
+                playerBody?.CrouchPose();
+        }
+
         private void ResetFootMotion()
         {
+            bool posturaBaixaTemporaria = CostaRoll.BlocksFootActions(rollClock, Sliding);
+            rollClock = 0f;
+            rollDirection = Vector3.zero;
             sprintToggled = crouchToggled = false;
+            if (posturaBaixaTemporaria)
+            {
+                // Teleportar, abandonar um veículo ou retomar uma missão não
+                // deve levar uma cambalhota pendente para o ponto de chegada.
+                crouching = car == null && !EstouNaLancha && !Mergulhando && !CanStand();
+                ResizeController(crouching ? CostaSlide.Height : 1.8f);
+            }
             playerBody?.ClearFootContacts();
             groundVelocity = Vector3.zero;
             airbornePeak = player.transform.position.y;

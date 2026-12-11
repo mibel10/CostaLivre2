@@ -52,4 +52,37 @@ for (int i = 0; i < 100; i++)
     Check(CostaRoll.Speed(a) >= CostaRoll.Speed(b) && CostaRoll.Speed(a, true) >= CostaRoll.Speed(b, true), "progressive braking");
     Check(Math.Abs(CostaRoll.VisualLift(a) - CostaRoll.VisualLift(b)) < .051f, "visual lift is continuous");
 }
+Check(CostaRoll.BlocksFootActions(.12f, false) && CostaRoll.BlocksFootActions(0f, true) &&
+    !CostaRoll.BlocksFootActions(0f, false), "roll and slide both lock foot actions");
+Check(CostaRoll.AuthorizedWindow(40f, 40.1f) && !CostaRoll.AuthorizedWindow(40.1f, 40.1f) &&
+    !CostaRoll.AuthorizedWindow(0f, 0f), "host stops stale roll at its deadline");
+
+var clock = new CostaRemoteRollClock();
+clock.Observe(.15f, 10f, true);
+for (int f = 1; f <= 28; f++)
+{
+    float now = 10f + f * .02f;
+    clock.Observe(.15f, now, false);
+    if (f < 17) Check(clock.Sample(now) > .15f, "unchanged broadcasts do not restart extrapolation");
+    if (f > 19) Check(clock.Sample(now) < 0f, "duplicate snapshots cannot hold a finished roll");
+}
+clock.Observe(.29f, 10.59f, false);
+Check(clock.Sample(10.60f) < 0f, "late progress cannot replay a finished roll");
+clock.Observe(-1f, 10.71f, false);
+clock.Observe(.04f, 11.32f, false);
+float before = clock.Sample(11.44f);
+clock.Observe(.22f, 11.44f, false);
+Check(clock.Sample(11.44f) >= before, "slower progress packet cannot rewind visual pose");
+clock.Observe(.11f, 11.46f, false);
+Check(clock.Sample(11.46f) >= before, "out-of-order progress cannot rewind visual pose");
+clock.Observe(.12f, 11.5f, true);
+Check(Math.Abs(clock.Sample(11.5f) - .12f) < 1e-6f, "teleport or reuse anchors a new position");
+
+var door = new CostaDoorRevision();
+Check(!door.TryBegin(40, 0f) && door.TryBegin(40, .51f), "first valid door transition");
+for (int i = 0; i < 150; i++)
+    Check(!door.TryBegin(40, .51f), "same door revision cannot replay when snapshots stall");
+Check(door.TryBegin(41, .6f), "new revision starts the next boarding");
+door = default;
+Check(door.TryBegin(41, .6f), "pooled player can start on the same numeric revision");
 Console.WriteLine($"Roll: {checks} checks passed; {total:F2} m in {CostaRoll.Duration:F2} s.");

@@ -1466,6 +1466,8 @@ namespace CostaLivre
                         RememberDisconnected(peer, now);
                     continue;
                 }
+                if (peer.Ready && peer.Pose.rollPose >= 0f && !CostaRoll.AuthorizedWindow(now, peer.RollUntil))
+                    peer.Pose.rollPose = -1f;
                 Frame pendingPose = null;
                 for (int n = 0; n < 12 && peer.Wire.Receive(out string text); n++)
                 {
@@ -2122,7 +2124,8 @@ namespace CostaLivre
                         Fire(peer, msg.index, msg.direction, now, msg.option);
                     break;
                 case "reload":
-                    if (!avatar.sliding && PodeRecarregar(msg.index) && CanEquip(peer, msg.index) && avatar.equipped == msg.index)
+                    if (!avatar.sliding && avatar.rollPose < 0f && PodeRecarregar(msg.index) &&
+                        CanEquip(peer, msg.index) && avatar.equipped == msg.index)
                     {
                         ConcluirRecarga(peer, msg.index, now);
                         if (peer.UsedRounds[msg.index] > 0)
@@ -2420,7 +2423,7 @@ namespace CostaLivre
                     && pose.parkour == CostaParkour.Move.None && now >= peer.NextRoll
                     && !avatar.sliding && peer.Stamina >= CostaRoll.Cost - .05f &&
                     (Supported(avatar.pos) || supported && peer.AirborneSince >= 0);
-                bool rolling = reportsRoll && (startsRoll || now < peer.RollUntil);
+                bool rolling = reportsRoll && (startsRoll || CostaRoll.AuthorizedWindow(now, peer.RollUntil));
                 if (!rolling)
                     pose.rollPose = -1;
                 float sprintSpeed = HarborArsenal.SprintSpeed(avatar.equipped);

@@ -64,9 +64,72 @@ namespace CostaLivre
             return Lift[i] + (Lift[i + 1] - Lift[i]) * (key - i);
         }
 
+        internal static bool BlocksFootActions(float remaining, bool sliding) => remaining > 0f || sliding;
+
+        internal static bool AuthorizedWindow(float now, float deadline) => deadline > 0f && now < deadline;
+
         internal static bool Blocked(bool hitSide, float intended, float along) =>
             hitSide && intended > .003f && along < intended * .51f;
 
         private static float Clamp01(float t) => Math.Min(1f, Math.Max(0f, t));
     }
+
+    internal struct CostaRemoteRollClock
+    {
+        private bool active;
+        private float progress;
+        private float sampledAt;
+        private float lastProgressAt;
+        private float lastReportedProgress;
+
+        // Room broadcasts also carry unchanged avatars. They are not new motion samples.
+        // Retain the leading visual phase across asynchronous delivery of real samples.
+        internal void Observe(float reported, float now, bool discontinuity)
+        {
+            if (!(reported >= 0f && reported < 1f))
+            {
+                this = default;
+                return;
+            }
+            if (discontinuity || !active)
+            {
+                active = true;
+                progress = lastReportedProgress = reported;
+                sampledAt = lastProgressAt = now;
+                return;
+            }
+            if (reported == lastReportedProgress)
+                return;
+            if (reported < lastReportedProgress && now - lastProgressAt < CostaRoll.Cooldown)
+                return;
+            float displayed = now - lastProgressAt >= CostaRoll.Cooldown ? -1f : Sample(now);
+            // An expired roll stays finished even if one final packet arrives late.
+            bool finished = displayed < 0f && now - lastProgressAt < CostaRoll.Cooldown;
+            lastReportedProgress = reported;
+            lastProgressAt = now;
+            if (finished)
+                return;
+            progress = Math.Max(displayed, reported);
+            sampledAt = now;
+        }
+
+        internal float Sample(float now) =>
+            active ? CostaRoll.RemoteProgress(progress, now - sampledAt) : -1f;
+    }
+
+    internal struct CostaDoorRevision
+    {
+        private bool consumed;
+        private int revision;
+
+        internal bool TryBegin(int snapshotRevision, float timeLeft)
+        {
+            if (!(timeLeft > 0f) || (consumed && revision == snapshotRevision))
+                return false;
+            consumed = true;
+            revision = snapshotRevision;
+            return true;
+        }
+    }
+
 }

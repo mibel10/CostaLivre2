@@ -34,6 +34,8 @@ namespace CostaLivre
             internal float KnifeSwingUntil;
             internal CostaSession.Avatar State;
             internal float SnapshotTime;
+            internal CostaRemoteRollClock RollClock;
+            internal CostaDoorRevision DoorRevision;
             internal Vector3 BlendPosition;
             internal Quaternion BlendRotation;
             internal float BlendStart;
@@ -145,6 +147,7 @@ namespace CostaLivre
                         model.BlendDuration = 0;
                     }
                 }
+                model.RollClock.Observe(avatar.rollPose, now, !continuous);
                 model.State = avatar;
                 if (model.ReloadConfirmed.Receber(avatar.reloadNumber))
                 {
@@ -237,7 +240,7 @@ namespace CostaLivre
                     if (continuous && (position - camera.transform.position).sqrMagnitude < 17f * 17f)
                     {
                         Vector3 moved = position - before;
-                        bool onGround = avatar.jumpPose < 0 && avatar.rollPose < 0 && !avatar.sliding;
+                        bool onGround = avatar.jumpPose < 0 && model.RollClock.Sample(now) < 0f && !avatar.sliding;
                         model.Footfalls.Update(effects, body, new Vector2(moved.x, moved.z).magnitude,
                             onGround && avatar.moving, avatar.running, avatar.crouched);
                         if (previous.jumpPose is >= 0 and < 0.78f && avatar.jumpPose >= 0.78f)
@@ -282,7 +285,7 @@ namespace CostaLivre
                         continue;
                     }
                     float jumpPose = avatar.jumpPose >= 0 ? Mathf.Clamp01(avatar.jumpPose + poseAdvance / 0.92f) : -1f;
-                    float rollPose = CostaRoll.RemoteProgress(avatar.rollPose, poseAdvance);
+                    float rollPose = model.RollClock.Sample(now);
                     if (rollPose >= 0f)
                         model.Body.Animate(HarborCharacter.Motion.Roll, progress: rollPose, snap: snap);
                     else if (avatar.jumpPose >= 0)
@@ -398,7 +401,7 @@ namespace CostaLivre
             bool knife = model.Weapon == HarborArsenal.Knife;
             model.AimPitch = Mathf.Lerp(model.AimPitch, avatar.aimPitch, 1 - Mathf.Exp(-Time.deltaTime * 17f));
             float poseAdvance = Mathf.Max(0f, Time.time - model.SnapshotTime);
-            float rollPose = CostaRoll.RemoteProgress(avatar.rollPose, poseAdvance);
+            float rollPose = model.RollClock.Sample(Time.time);
             float jumpPose = avatar.jumpPose >= 0 ? Mathf.Clamp01(avatar.jumpPose + poseAdvance / 0.92f) : -1f;
             if (model.ActiveWeapon != null && model.ActiveWeapon.activeSelf != (rollPose < 0f))
                 model.ActiveWeapon.SetActive(rollPose < 0f);
@@ -541,11 +544,11 @@ namespace CostaLivre
                     model.VehicleMotion.Clear();
                 return;
             }
-            if (!force && model.VehicleMotion.Active
-                && model.VehicleMotion.Vehicle == cars[avatar.doorCar]
-                && model.VehicleMotion.Entering == (avatar.vehicle >= 0))
-                return;
-            model.VehicleMotion.Begin(avatar, cars);
+            // O mesmo snapshot pode ficar visível depois de o cronômetro visual
+            // zerar. Uma revisão de porta já consumida não reinicia a animação.
+            if ((avatar.doorSide == -1 || avatar.doorSide == 1) && cars[avatar.doorCar] != null &&
+                model.DoorRevision.TryBegin(avatar.revision, avatar.doorTime))
+                model.VehicleMotion.Begin(avatar, cars);
         }
 
         private static void ResetVisualState(Rendered model, CostaSession.Avatar avatar, float now)
@@ -553,6 +556,8 @@ namespace CostaLivre
             model.Velocity = Vector3.zero;
             model.AimPitch = avatar.aimPitch;
             model.SnapshotTime = now;
+            model.RollClock = default;
+            model.DoorRevision = default;
             model.BlendStart = now;
             model.BlendDuration = 0;
             model.BlendPosition = avatar.pos;
@@ -699,6 +704,8 @@ namespace CostaLivre
             model.Velocity = Vector3.zero;
             model.AimPitch = 0;
             model.SnapshotTime = 0;
+            model.RollClock = default;
+            model.DoorRevision = default;
             model.BlendStart = 0;
             model.BlendDuration = 0;
             model.BlendPosition = Vector3.zero;

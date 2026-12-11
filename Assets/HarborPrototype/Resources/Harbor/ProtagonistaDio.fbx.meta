@@ -1,0 +1,19 @@
+fileFormatVersion: 2
+guid: 7205302c47234610a47ada6d5318da4c
+ModelImporter:
+  serializedVersion: 22200
+  materialImportMode: 0
+  globalScale: 1
+  importAnimation: 0
+  animationType: 0
+  meshes:
+    globalScale: 1
+    meshCompression: 0
+    importCameras: 0
+    importLights: 0
+    preserveHierarchy: 1
+    optimizeBones: 0
+    maxBonesPerVertex: 4
+  userData:
+  assetBundleName:
+  assetBundleVariant:

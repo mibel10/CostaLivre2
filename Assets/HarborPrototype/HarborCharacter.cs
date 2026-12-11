@@ -23,6 +23,22 @@ namespace CostaLivre
             internal readonly GameObject Model = Resources.Load<GameObject>("Harbor/Walker");
             private GameObject protagonista;
             private bool consultouProtagonista;
+            private GameObject dio;
+            private Material materialDio;
+            private bool consultouDio;
+
+            internal GameObject CarregarDio(out Material material)
+            {
+                if (!consultouDio)
+                {
+                    consultouDio = true;
+                    materialDio = Resources.Load<Material>(CostaProtagonista.RecursoMaterialDio);
+                    if (materialDio != null && materialDio.shader != null && materialDio.shader.isSupported)
+                        dio = Resources.Load<GameObject>(CostaProtagonista.RecursoDio);
+                }
+                material = materialDio;
+                return dio;
+            }
             internal GameObject Protagonista
             {
                 get
@@ -200,7 +216,11 @@ namespace CostaLivre
             leftCalf = Find(bones, "calf_L");
             leftFoot = foot;
             if (usarProtagonista)
-                protagonista = CostaProtagonista.Montar(art.Protagonista, mesh.transform, bones);
+            {
+                var visualDio = art.CarregarDio(out Material materialDio);
+                protagonista = CostaProtagonista.Montar(visualDio, mesh.transform, bones, materialDio)
+                    ?? CostaProtagonista.Montar(art.Protagonista, mesh.transform, bones);
+            }
         }
 
         internal void AnimateDistance(Motion motion, float distanceSqr, float cycleSpeed = 1f, float progress = -1f)

@@ -438,14 +438,15 @@ namespace CostaLivre
         {
             float fall = Mathf.Max(0, airbornePeak - player.transform.position.y);
             bool rolled = fall > 1.35f && now < rollBufferedUntil && !crouching &&
-                rollClock <= 0 && rollCooldown <= 0 && stamina >= .75f;
+                !Sliding && knockbackTimer <= 0f && rollClock <= 0f && rollCooldown <= 0f &&
+                stamina >= CostaRoll.Cost;
             if (rolled)
                 BeginFootRoll(direction.sqrMagnitude > .01f ? direction.normalized : playerModel.forward);
             landingSeverity = HarborCharacter.FallSeverity(fall);
             if (rolled)
                 landingSeverity *= .40f;
             landingDuration = Mathf.Lerp(.14f, .43f, landingSeverity);
-            landing = landingDuration;
+            landing = rolled ? 0f : landingDuration;
             effects.PlayAt(Cue.Land, player.transform.position + Vector3.up * .2f, Mathf.Lerp(.28f, .68f, landingSeverity));
             haptics.Play(CostaHaptics.Cue.Land, Mathf.Lerp(.22f, .84f, landingSeverity));
             CameraKick(Mathf.Lerp(.075f, .56f, landingSeverity));
@@ -468,12 +469,19 @@ namespace CostaLivre
         private void BeginFootRoll(Vector3 direction)
         {
             rollBufferedUntil = 0f;
-            rollDirection = direction;
-            rollClock = RollDuration;
-            rollCooldown = RollDuration + .56f;
-            stamina -= .75f;
+            rollDirection = CostaParkour.Planar(direction);
+            if (rollDirection == Vector3.zero)
+                rollDirection = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            rollClock = CostaRoll.Duration;
+            rollCooldown = CostaRoll.Cooldown;
+            rollGroundLost = 0f;
+            jumpBufferedUntil = attackBufferedUntil = 0f;
+            landing = 0f;
+            stamina -= CostaRoll.Cost;
             sprintRecoveryDelay = .75f;
-            ResizeController(1.0f);
+            aimingPose = false;
+            playerBody.ClearFootContacts();
+            ResizeController(CostaRoll.Height);
             effects.PlayAt(Cue.Roll, player.transform.position + Vector3.up * .25f, .45f);
             haptics.Play(CostaHaptics.Cue.Roll, .55f);
         }

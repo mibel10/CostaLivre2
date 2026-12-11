@@ -282,8 +282,8 @@ namespace CostaLivre
                         continue;
                     }
                     float jumpPose = avatar.jumpPose >= 0 ? Mathf.Clamp01(avatar.jumpPose + poseAdvance / 0.92f) : -1f;
-                    float rollPose = avatar.rollPose >= 0 ? Mathf.Clamp01(avatar.rollPose + poseAdvance / 0.62f) : -1f;
-                    if (avatar.rollPose >= 0)
+                    float rollPose = CostaRoll.RemoteProgress(avatar.rollPose, poseAdvance);
+                    if (rollPose >= 0f)
                         model.Body.Animate(HarborCharacter.Motion.Roll, progress: rollPose, snap: snap);
                     else if (avatar.jumpPose >= 0)
                         model.Body.Animate(HarborCharacter.Motion.Jump, progress: jumpPose, snap: snap);
@@ -395,13 +395,13 @@ namespace CostaLivre
                 }
             }
 
-            if (model.ActiveWeapon != null && !model.ActiveWeapon.activeSelf)
-                model.ActiveWeapon.SetActive(true);
             bool knife = model.Weapon == HarborArsenal.Knife;
             model.AimPitch = Mathf.Lerp(model.AimPitch, avatar.aimPitch, 1 - Mathf.Exp(-Time.deltaTime * 17f));
             float poseAdvance = Mathf.Max(0f, Time.time - model.SnapshotTime);
-            float rollPose = avatar.rollPose >= 0 ? Mathf.Clamp01(avatar.rollPose + poseAdvance / 0.62f) : -1f;
+            float rollPose = CostaRoll.RemoteProgress(avatar.rollPose, poseAdvance);
             float jumpPose = avatar.jumpPose >= 0 ? Mathf.Clamp01(avatar.jumpPose + poseAdvance / 0.92f) : -1f;
+            if (model.ActiveWeapon != null && model.ActiveWeapon.activeSelf != (rollPose < 0f))
+                model.ActiveWeapon.SetActive(rollPose < 0f);
             if (model.Weapon >= 0 && rollPose < 0)
             {
                 if (knife)

@@ -29,7 +29,6 @@ namespace CostaLivre
         internal const float FullStamina = 3.8f;
         private const float DefaultFov = 66f;
         private const float CameraWallCushion = .45f;
-        private const float RollDuration = 0.69f;
         [Header("Aceleração a pé")]
         [SerializeField] private AnimationCurve footAcceleration = new(
             new Keyframe(0f, 32f, 0f, 0f),
@@ -291,6 +290,7 @@ namespace CostaLivre
         private float displayedReload = -1;
         private int armaDaRecargaExibida = -1;
         private float rollClock;
+        private float rollGroundLost;
         private float rollCooldown;
         private bool grounded;
         private Vector3 rollDirection;
@@ -1546,10 +1546,10 @@ namespace CostaLivre
             pose.aimPitch = pitch;
             pose.standing = grounded && !crouching && rollClock <= 0 && car == null;
             pose.crouched = crouching;
-            pose.jumpPose = car == null && (!grounded || landing > 0)
+            pose.jumpPose = car == null && rollClock <= 0f && (!grounded || landing > 0)
                     ? grounded ? Mathf.Lerp(0.78f, 1f, 1 - landing / landingDuration) : Mathf.Min(jumpClock / 0.8f, 0.77f)
                     : -1;
-            pose.rollPose = rollClock > 0 ? 1 - rollClock / RollDuration : -1;
+            pose.rollPose = car == null && rollClock > 0f ? CostaRoll.Progress(rollClock) : -1f;
             pose.sliding = car == null && Sliding;
             pose.moving = !inMenu && overlay == FieldOverlay.None && walking;
             pose.running = !inMenu && overlay == FieldOverlay.None && runningPose;
@@ -4113,7 +4113,8 @@ namespace CostaLivre
             }
 
             direction = LinhaDaCobertura(direction, heading * Vector3.forward, aiming);
-            if (grounded && !crouching && rollClock <= 0 && rollCooldown <= 0 && stamina >= 0.75f && now < rollBufferedUntil)
+            if (grounded && !crouching && !sliding && knockbackTimer <= 0f && rollClock <= 0f &&
+                rollCooldown <= 0f && stamina >= CostaRoll.Cost && now < rollBufferedUntil)
                 BeginFootRoll(direction.sqrMagnitude > 0.01f ? direction.normalized : heading * Vector3.forward);
 
             bool rolling = rollClock > 0;
@@ -4176,8 +4177,8 @@ namespace CostaLivre
             }
             else if (rolling)
             {
-                float progress = 1 - rollClock / RollDuration;
-                velocity = rollDirection * Mathf.Lerp(7.3f, 2.0f, Mathf.SmoothStep(0f, 1f, progress));
+                float distance = CostaRoll.Distance(rollClock, step, session.Online);
+                velocity = rollDirection * (step > 0f ? distance / step : 0f);
                 playerModel.rotation = Quaternion.LookRotation(rollDirection);
             }
             else
@@ -4220,7 +4221,8 @@ namespace CostaLivre
             bool wasGrounded = grounded;
             Vector3 from = player.transform.position;
             Vector3 footStep = (velocity + Vector3.up * verticalSpeed) * step;
-            if (knockbackTimer > 0f)
+            bool knockbackWasActive = knockbackTimer > 0f;
+            if (knockbackWasActive)
             {
                 knockbackTimer = Mathf.Max(0f, knockbackTimer - step);
                 footStep = (knockbackVelocity + Vector3.up * verticalSpeed) * step;
@@ -4249,8 +4251,18 @@ namespace CostaLivre
                     jumpClock = 0;
                 airbornePeak = Mathf.Max(airbornePeak, player.transform.position.y);
             }
-            if (!wasGrounded && grounded)
+            if (!wasGrounded && grounded && !rolling)
+            {
                 ResolveParkourLanding(direction, now);
+                if (rollClock > 0f)
+                {
+                    walking = true;
+                    runningPose = false;
+                    playerModel.rotation = Quaternion.LookRotation(rollDirection);
+                    playerBody.Animate(HarborCharacter.Motion.Roll, progress: 0f);
+                    return;
+                }
+            }
             else if (grounded && !rolling && !sliding && !crouching && now >= nextMovementDust)
             {
                 float previousSpeed = previousVelocity.magnitude, currentSpeed = groundVelocity.magnitude;
@@ -4293,12 +4305,34 @@ namespace CostaLivre
 
             if (rolling)
             {
-                playerBody.Animate(HarborCharacter.Motion.Roll, progress: 1 - rollClock / RollDuration);
-                rollClock = Mathf.Max(0, rollClock - step);
-                if (rollClock <= 0)
+                rollGroundLost = grounded ? 0f : rollGroundLost + step;
+                bool blocked = CostaRoll.Blocked((hit & CollisionFlags.Sides) != 0,
+                    velocity.magnitude * step, Vector3.Dot(planarMoved, rollDirection));
+                bool interrupted = blocked || rollGroundLost >= CostaRoll.GroundGrace || knockbackWasActive;
+                rollClock = interrupted ? 0f : Mathf.Max(0f, rollClock - step);
+                if (interrupted)
+                {
+                    // Leave an obstructed roll now; do not keep tumbling into a wall or off a ledge.
+                    playerBody.Animate(grounded ? HarborCharacter.Motion.Idle : HarborCharacter.Motion.Jump,
+                        progress: grounded ? -1f : Mathf.Min(jumpClock / .80f, .77f));
+                }
+                else
+                {
+                    playerBody.Animate(HarborCharacter.Motion.Roll, progress: CostaRoll.Progress(rollClock));
+                }
+
+                if (rollClock <= 0f)
                 {
                     crouching = crouchToggled || !CanStand();
-                    ResizeController(crouching ? 1.16f : 1.8f);
+                    ResizeController(crouching ? CostaSlide.Height : 1.8f);
+                    if (crouching && interrupted && grounded)
+                        playerBody.CrouchPose();
+                    if (!interrupted && grounded && !crouching && Vector3.Dot(direction, rollDirection) > .25f)
+                    {
+                        // Preserve the end of the stride only if the player is still steering that way.
+                        float carry = Mathf.Clamp(Vector3.Dot(actualVelocity, rollDirection), 0f, CostaRoll.ExitSpeed);
+                        groundVelocity = rollDirection * carry;
+                    }
                 }
                 return;
             }
@@ -4391,6 +4425,7 @@ namespace CostaLivre
             groundVelocity = Vector3.zero;
             airbornePeak = player.transform.position.y;
             jumpClock = 0f;
+            rollGroundLost = 0f;
             ClearFootInput();
             parkourMove = CostaParkour.Move.None;
             wallKickUntil = nextParkour = 0;

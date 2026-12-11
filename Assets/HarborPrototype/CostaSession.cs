@@ -2415,9 +2415,10 @@ namespace CostaLivre
                     return false;
                 }
                 supported = Supported(pose.pos);
-                bool reportsRoll = Finite(pose.rollPose) && pose.rollPose >= 0;
-                bool startsRoll = reportsRoll && !peer.ReportedRoll && !pose.crouched && now >= peer.NextRoll
-                    && !avatar.sliding && peer.Stamina >= 0.70f &&
+                bool reportsRoll = Finite(pose.rollPose) && pose.rollPose >= 0f && pose.rollPose <= 1f;
+                bool startsRoll = reportsRoll && !peer.ReportedRoll && !pose.crouched && !pose.sliding
+                    && pose.parkour == CostaParkour.Move.None && now >= peer.NextRoll
+                    && !avatar.sliding && peer.Stamina >= CostaRoll.Cost - .05f &&
                     (Supported(avatar.pos) || supported && peer.AirborneSince >= 0);
                 bool rolling = reportsRoll && (startsRoll || now < peer.RollUntil);
                 if (!rolling)
@@ -2438,6 +2439,14 @@ namespace CostaLivre
                     && !peer.SprintExhausted && peer.Stamina > 0;
                 float speed = Mathf.Max(FootSpeed(avatar, avatar.running && !peer.SprintExhausted, avatar.equipped),
                     FootSpeed(pose, allowedSprint, avatar.equipped));
+                if (rolling || avatar.rollPose >= 0f && now - elapsed < peer.RollUntil)
+                {
+                    // Only approved rolls use the faster speed. Account for the part of a packet
+                    // that covers earlier frames, using the authoritative window as the clock.
+                    float age = now - (peer.RollUntil - CostaRoll.Duration - CostaRoll.PacketGrace);
+                    float phase = startsRoll ? 0f : (age - elapsed - CostaRoll.PacketGrace) / CostaRoll.Duration;
+                    speed = Mathf.Max(speed, CostaRoll.Speed(phase, online: true));
+                }
                 if (startsSlide || slideWindow && followsSlide)
                 {
                     // The displacement can include frames from before this packet arrived.
@@ -2473,9 +2482,9 @@ namespace CostaLivre
                 }
                 if (startsRoll)
                 {
-                    peer.RollUntil = now + 0.75f;
-                    peer.NextRoll = now + 1.20f;
-                    peer.Stamina = Mathf.Max(0, peer.Stamina - 0.75f);
+                    peer.RollUntil = now + CostaRoll.Duration + CostaRoll.PacketGrace;
+                    peer.NextRoll = now + CostaRoll.Cooldown;
+                    peer.Stamina = Mathf.Max(0f, peer.Stamina - CostaRoll.Cost);
                     peer.RecoverAfter = now + 0.75f;
                 }
                 if (!pose.running)
@@ -2575,7 +2584,7 @@ namespace CostaLivre
             avatar.moving = pose.moving;
             avatar.aiming = pose.aiming;
             avatar.aimPitch = Finite(pose.aimPitch) ? Mathf.Clamp(pose.aimPitch, -25f, 55f) : 0;
-            avatar.jumpPose = Finite(pose.jumpPose) ? Mathf.Clamp(pose.jumpPose, -1, 1) : -1;
+            avatar.jumpPose = pose.rollPose < 0f && Finite(pose.jumpPose) ? Mathf.Clamp(pose.jumpPose, -1f, 1f) : -1f;
             avatar.rollPose = Finite(pose.rollPose) ? Mathf.Clamp(pose.rollPose, -1, 1) : -1;
             avatar.sliding = avatar.vehicle < 0 && pose.sliding;
             if (!avatar.sliding)
@@ -2635,7 +2644,7 @@ namespace CostaLivre
                 Avatar body = peer.Pose;
                 if (!body.playing || body.vehicle >= 0 || body.seat >= 0 || body.lift >= 0 || now < peer.DoorUntil || now < peer.HeldUntil)
                     continue;
-                float height = body.rollPose >= 0f ? 1f : body.crouched ? 1.16f : 1.8f;
+                float height = body.rollPose >= 0f ? CostaRoll.Height : body.crouched ? 1.16f : 1.8f;
                 if (!sceneVehicle.SweepsPedestrian(previous, car.pos, heading, body.pos, height, .30f))
                     continue;
 
@@ -2683,6 +2692,7 @@ namespace CostaLivre
             peer.Pose.gesture = 0;
             peer.RollUntil = 0;
             peer.ReportedRoll = false;
+            peer.Pose.rollPose = -1f;
             peer.Pose.sliding = false;
             peer.Pose.slideProgress = 0f;
             peer.SprintVelocity = Vector3.zero;
@@ -2693,6 +2703,9 @@ namespace CostaLivre
 
         private void CorrectPose(Peer peer, float now)
         {
+            peer.RollUntil = 0f;
+            peer.ReportedRoll = false;
+            peer.Pose.rollPose = -1f;
             peer.ParkourLast = peer.Pose.parkour = CostaParkour.Move.None;
             peer.Pose.sliding = false;
             peer.Pose.slideProgress = 0f;
@@ -2725,7 +2738,7 @@ namespace CostaLivre
         }
 
         private static float FootSpeed(Avatar pose, bool running, int equipped) =>
-            pose.rollPose >= 0 ? 7.3f : pose.crouched ? 2f : running
+            pose.crouched ? 2f : running
                 ? HarborArsenal.SprintSpeed(equipped)
                 : HarborArsenal.WalkSpeed(equipped, false);
 
@@ -3028,10 +3041,13 @@ namespace CostaLivre
 
         private bool MovementBlocked(Avatar avatar, Avatar pose, Vector3 direction, float distance)
         {
-            float height = pose.rollPose >= 0 ? 1.0f : pose.crouched ? 1.16f : 1.8f;
+            float height = pose.rollPose >= 0f ? CostaRoll.Height : pose.crouched ? 1.16f : 1.8f;
             const float radius = 0.25f;
             Vector3 lower = avatar.pos + Vector3.up * 0.58f;
-            Vector3 upper = avatar.pos + Vector3.up * (height - radius - 0.08f);
+            // Exit packets can include the last short-capsule frames. The destination
+            // still has to fit the new stance, including standing clearance.
+            float sweepHeight = avatar.rollPose >= 0f ? CostaRoll.Height : height;
+            Vector3 upper = avatar.pos + Vector3.up * (sweepHeight - radius - 0.08f);
             return (Physics.CapsuleCast(lower, upper, radius, direction, out RaycastHit hit, distance,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && hit.distance + 0.22f < distance)
                 || Physics.CheckCapsule(pose.pos + Vector3.up * 0.58f,

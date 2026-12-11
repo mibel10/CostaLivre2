@@ -85,6 +85,8 @@ namespace CostaLivre
         private readonly AnimationClipPlayable[] tracks;
         private readonly PlayableGraph graph;
         private readonly AnimationMixerPlayable mixer;
+        private AnimationMixerPlayable rollMixer;
+        private AnimationClipPlayable rollAfterBadKey;
         private AnimationMixerPlayable locomotionOutput;
         private AnimatorControllerPlayable locomotion;
         private static readonly int Lateral = Animator.StringToHash("Lateral");
@@ -252,6 +254,9 @@ namespace CostaLivre
             if (!tracks[requested].IsValid())
                 return;
 
+            if (motion == Motion.Roll && !rollMixer.IsValid())
+                PrepareRollTrack();
+
             if (motion != activeMotion || snap)
             {
                 bool sameGait = IsGait(activeMotion) && IsGait(motion);
@@ -296,7 +301,19 @@ namespace CostaLivre
                 else if (i <= (int)Motion.Run)
                     phases[i] = Mathf.Repeat(phases[i] + dt * (i == (int)Motion.Idle ? 1 : gaitSpeed) / duration, 1);
 
-                tracks[i].SetTime(phases[i] * duration);
+                float phase = phases[i];
+                if (i == (int)Motion.Roll && rollMixer.IsValid())
+                {
+                    bool bridge = phase > CostaRoll.BadPoseBegin && phase < CostaRoll.BadPoseEnd;
+                    float afterWeight = bridge ? Mathf.InverseLerp(CostaRoll.BadPoseBegin, CostaRoll.BadPoseEnd, phase) : 0f;
+                    tracks[i].SetTime((bridge ? CostaRoll.BadPoseBegin : phase) * duration);
+                    if (bridge)
+                        rollAfterBadKey.SetTime(CostaRoll.BadPoseEnd * duration);
+                    rollMixer.SetInputWeight(0, 1f - afterWeight);
+                    rollMixer.SetInputWeight(1, afterWeight);
+                }
+                else
+                    tracks[i].SetTime(phase * duration);
             }
 
             if (locomotion.IsValid())
@@ -314,7 +331,8 @@ namespace CostaLivre
                 }
             }
             graph.Evaluate(0);
-            mesh.transform.localPosition = Vector3.zero;
+            float rollWeight = mixer.GetInputWeight((int)Motion.Roll);
+            mesh.transform.localPosition = Vector3.up * (CostaRoll.VisualLift(phases[(int)Motion.Roll]) * rollWeight);
             caladoBob = 0;
             UpdateTurnLean(snap, dt);
             AplicarPassadaCalado(snap, dt);
@@ -329,6 +347,24 @@ namespace CostaLivre
                     Head.rotation = Quaternion.AngleAxis(glance * 4f * (1 - aimBlend), Root.up) * Head.rotation;
                 }
             }
+        }
+
+        private void PrepareRollTrack()
+        {
+            // A pose de 45% endireita o tronco no meio da cambalhota.
+            // Interpola as duas poses válidas em volta dela, apenas para quem rolar.
+            int slot = (int)Motion.Roll;
+            float weight = mixer.GetInputWeight(slot);
+            rollMixer = AnimationMixerPlayable.Create(graph, 2);
+            rollAfterBadKey = AnimationClipPlayable.Create(graph, clips[slot]);
+            rollAfterBadKey.SetSpeed(0);
+            rollAfterBadKey.SetApplyFootIK(false);
+            graph.Disconnect(mixer, slot);
+            graph.Connect(tracks[slot], 0, rollMixer, 0);
+            graph.Connect(rollAfterBadKey, 0, rollMixer, 1);
+            rollMixer.SetInputWeight(0, 1f);
+            graph.Connect(rollMixer, 0, mixer, slot);
+            mixer.SetInputWeight(slot, weight);
         }
 
         internal bool VisualCalado(bool usar)

@@ -1,0 +1,72 @@
+using System;
+
+namespace CostaLivre
+{
+    // One clock for traversal, the Walker clip and multiplayer.
+    internal static class CostaRoll
+    {
+        internal const float Duration = .44f;
+        internal const float Cooldown = 1.25f;
+        internal const float PacketGrace = .13f;
+        internal const float Cost = .75f;
+        internal const float Height = 1f;
+        internal const float PeakSpeed = 10.4f;
+        internal const float NetworkPeakSpeed = 7.3f; // Teto da rede no protocolo atual.
+        internal const float ExitSpeed = 4.1f;
+        internal const float BadPoseBegin = .40f;
+        internal const float BadPoseEnd = .50f;
+        internal const float GroundGrace = .065f;
+
+        // From the Walker and DIO skins sampled at each authored roll key.
+        // Cosmetic vertical offset only: never move the capsule or network position.
+        private static readonly float[] Lift =
+        {
+            0f, .09f, .13f, .07f, 0f, .06f, .15f, .33f, .42f, .39f, .20f,
+            0f, -.15f, -.22f, -.24f, -.15f, -.05f, 0f, .034f, .025f, 0f
+        };
+
+        internal static float Progress(float remaining) => Clamp01(1f - remaining / Duration);
+        private const float OnlineBrakeAt = .82f;
+
+        internal static float Speed(float progress, bool online = false)
+        {
+            float t = Clamp01(online ? (progress - OnlineBrakeAt) / (1f - OnlineBrakeAt) : progress);
+            float peak = online ? NetworkPeakSpeed : PeakSpeed;
+            return peak - (peak - ExitSpeed) * t * t * (3f - 2f * t);
+        }
+
+        private static float DistanceAt(float remaining, bool online)
+        {
+            float phase = Progress(remaining);
+            float peak = online ? NetworkPeakSpeed : PeakSpeed;
+            float brakeStart = online ? OnlineBrakeAt : 0f;
+            float brakeLength = 1f - brakeStart;
+            float t = Clamp01((phase - brakeStart) / brakeLength);
+            return Duration * (peak * phase -
+                (peak - ExitSpeed) * brakeLength * t * t * t * (1f - .5f * t));
+        }
+
+        internal static float Distance(float remaining, float step, bool online = false) =>
+            step > 0f && remaining > 0f ? DistanceAt(remaining - step, online) - DistanceAt(remaining, online) : 0f;
+
+        internal static float RemoteProgress(float progress, float age)
+        {
+            if (!(progress >= 0f && progress < 1f))
+                return -1f;
+            float advanced = progress + Math.Max(0f, age) / Duration;
+            return advanced < 1f ? advanced : -1f;
+        }
+
+        internal static float VisualLift(float progress)
+        {
+            float key = Clamp01(progress) * (Lift.Length - 1);
+            int i = Math.Min((int)key, Lift.Length - 2);
+            return Lift[i] + (Lift[i + 1] - Lift[i]) * (key - i);
+        }
+
+        internal static bool Blocked(bool hitSide, float intended, float along) =>
+            hitSide && intended > .003f && along < intended * .51f;
+
+        private static float Clamp01(float t) => Math.Min(1f, Math.Max(0f, t));
+    }
+}

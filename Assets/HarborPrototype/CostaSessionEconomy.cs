@@ -234,7 +234,7 @@ namespace CostaLivre
         }
 
         // Chamado na aposentadoria do peer em CostaSession.cs; a poda em ReceiveGarageSummon já limita a tabela.
-        internal void ForgetGarageSummon(Peer peer)
+        private void ForgetGarageSummon(Peer peer)
         {
             if (peer?.Pose != null)
                 nextGarageSummon.Remove(peer.Pose.id);

@@ -421,7 +421,10 @@ namespace CostaLivre
                     new(0.64f, 0.12f, 0.23f), new Color(0.13f, 0.28f, 0.56f));
             }
             if (detailed)
+            {
                 MontarVolante(art, trim);
+                MontarPainel(art);
+            }
             if (entregaOrla)
                 MontarAcabamentoDaEntrega(art);
             else if (detailed)
@@ -440,6 +443,55 @@ namespace CostaLivre
             GameObject renderer = Part(art, steeringPivot, PrimitiveType.Cube, "Volante · aro, cubo e raios",
                 Vector3.zero, Vector3.one, finish);
             renderer.GetComponent<MeshFilter>().sharedMesh = MalhaCompartilhadaDoVolante();
+        }
+
+        private Transform limpador, indicador;
+        private Renderer luzPainel;
+        private float faseLimpador;
+        private Vector3 EspelhoInterno => style == Style.Kombi ? new(0, 1.71f, 1.77f) :
+            IsSportsBody ? new(0, 1.01f, .24f) : new(0, 1.31f, .38f);
+
+        private void MontarPainel(HarborBlockout art)
+        {
+            Vector3 painel = steeringPivot.localPosition + new Vector3(.11f, .012f, .09f);
+            Color preto = new(.042f, .052f, .065f);
+            Part(art, shell, PrimitiveType.Cube, "Painel", painel, new(.62f, .125f, .08f), preto);
+            luzPainel = Part(art, shell, PrimitiveType.Cube, "Instrumentos", painel + Vector3.back * .044f,
+                new(.46f, .058f, .008f), preto).GetComponent<Renderer>();
+            luzPainel.sharedMaterial = art.RunningLightMaterial(luzPainel.sharedMaterial);
+            indicador = Part(art, shell, PrimitiveType.Cube, "Velocímetro", painel + Vector3.back * .052f,
+                new(.02f, .033f, .006f), Color.white).transform;
+            Part(art, shell, PrimitiveType.Cube, "Retrovisor interno", EspelhoInterno,
+                new(.215f, .065f, .028f), preto);
+            bool kombi = style == Style.Kombi;
+            float recuo = style == Style.Compact ? 1.75f : style == Style.Executive ? 1.4f : IsSportsBody ? 1.65f : 1.08f;
+            var vidro = new GameObject("Base do limpador").transform;
+            vidro.SetParent(shell, false);
+            vidro.localPosition = kombi ? new(.12f, 1.26f, 1.905f) :
+                new(.12f, IsSportsBody ? .74f : .945f, style == Style.Executive ? .81f : IsSportsBody ? .82f : 1.02f);
+            vidro.localRotation = Quaternion.Euler(kombi ? 0 : -Mathf.Atan(recuo) * Mathf.Rad2Deg, 0, 0);
+            limpador = Part(art, vidro, PrimitiveType.Cube, "Palheta", Vector3.zero,
+                new(.54f, .017f, .014f), preto).transform;
+            AtualizarPainel(0f);
+        }
+
+        internal void AtualizarPainel(float chuva)
+        {
+            if (limpador == null)
+                return;
+            bool ativo = chuva > .06f && (GlassMask & 1) == 0 && !Wrecked;
+            faseLimpador = ativo ? Mathf.Repeat(faseLimpador + Time.deltaTime * (3f + chuva * 6f), 2f * Mathf.PI) : 0f;
+            limpador.localRotation = Quaternion.Euler(0, 0, -4f - 51f * (1f - Mathf.Cos(faseLimpador)));
+            limpador.localPosition = limpador.localRotation * Vector3.left * .29f;
+            float velocidade = Mathf.Clamp01(Speed / Mathf.Max(1f, TopSpeed));
+            indicador.localPosition = luzPainel.transform.localPosition + new Vector3(.42f * velocidade - .21f, 0, -.008f);
+        }
+
+        internal void PosicionarNaCabine(Camera camera)
+        {
+            Vector3 olho = steeringPivot.localPosition + new Vector3(.10f, IsSportsBody ? .115f : .23f, -.48f);
+            camera.transform.SetPositionAndRotation(shell.TransformPoint(olho), shell.rotation * Quaternion.Euler(6, 0, 0));
+            camera.fieldOfView = 81f;
         }
 
         internal bool TryGetSteeringHands(out Vector3 left, out Vector3 right)
@@ -1299,6 +1351,7 @@ namespace CostaLivre
             if (level == lampsLevel)
                 return;
             lampsLevel = level;
+            AtualizarLuzPainel();
             foreach (Renderer renderer in runningLights)
             {
                 Color color = renderer.name.StartsWith("Tail", System.StringComparison.Ordinal)
@@ -1306,6 +1359,20 @@ namespace CostaLivre
                 lampProperties.SetColor("_EmissionColor", color * (level / 16f * 1.8f));
                 renderer.SetPropertyBlock(lampProperties);
             }
+        }
+
+        private void AtualizarLuzPainel()
+        {
+            if (luzPainel == null) return;
+            Color cor = CostaBuildTuning.Option(appliedBuild, CostaBuildTuning.Part.CabinLight) switch
+            {
+                1 => new(1f, .36f, .08f),
+                2 => new(.08f, .54f, 1f),
+                3 => new(.76f, .19f, .95f),
+                _ => new(.14f, .83f, .64f)
+            };
+            lampProperties.SetColor("_EmissionColor", cor * (.42f + Mathf.Max(0, lampsLevel) * .065f));
+            luzPainel.SetPropertyBlock(lampProperties);
         }
 
         private void SpinWheels(float distance)

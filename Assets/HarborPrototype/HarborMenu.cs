@@ -18,6 +18,7 @@ namespace CostaLivre
         private const string ChaveGraficosAvancados = "CostaGraficosAvancados";
         internal int NavigationPage => (int)page * 8 +
             (page == ScreenPage.Options ? (ConflitoDeAtalho ? 6 : testMode ? 7 : (int)settings) : 0);
+        internal bool CameraInterna { get; private set; } = PlayerPrefs.GetInt("CostaCameraInterna", 0) == 1;
         internal bool OnlinePage => page == ScreenPage.Online;
 
         private static readonly Color Paper = new(0.99f, 0.96f, 0.91f);
@@ -629,6 +630,12 @@ namespace CostaLivre
             {
                 DesenharConflitoDeAtalho(x, top + 80);
                 return;
+            }
+            if (MenuButton(new Rect(x + 326, top, 261, 38), CameraInterna ?
+                L("Car view · Cockpit", "Câmera do carro · Interna") : L("Car view · Chase", "Câmera do carro · Externa"), CameraInterna))
+            {
+                CameraInterna = !CameraInterna;
+                PlayerPrefs.SetInt("CostaCameraInterna", CameraInterna ? 1 : 0);
             }
             float tab = top + 63;
             if (MenuButton(new Rect(x, tab, 101, 39), L("Controls", "Controles"), settings == SettingsPage.Controls))

@@ -14,6 +14,7 @@ Shader "CostaLivre/CoastalAutoGlass"
         {
             Blend SrcAlpha OneMinusSrcAlpha
             ZWrite Off
+            Cull Off
             HLSLPROGRAM
             #pragma target 3.0
             #pragma vertex Vertex
@@ -47,9 +48,11 @@ Shader "CostaLivre/CoastalAutoGlass"
                 output.fog = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
-            half4 Fragment(Varyings input) : SV_Target
+            half4 Fragment(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_Target
             {
-                half3 normal = normalize(input.normalWS);
+                bool interno = IS_FRONT_VFACE(face, false, true);
+                if (interno && _VidroFachada > .5h) discard;
+                half3 normal = normalize(input.normalWS) * (interno ? -1.0h : 1.0h);
                 half3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 half edge = 1.0h - saturate(dot(normal, view));
                 half square = edge * edge;
@@ -81,6 +84,8 @@ Shader "CostaLivre/CoastalAutoGlass"
                 half absorcao = 1.0h - lerp(translucidez, translucidez * translucidez, percurso - 1.0h);
                 half3 tint = lerp(_BaseColor.rgb, _BaseColor.rgb * _BaseColor.rgb, (percurso - 1.0h) * .40h);
                 half opacidade = min(lerp(.80h, .94h, fachada), absorcao + fresnel * lerp(.47h, .62h, fachada));
+                if (interno)
+                    return half4(MixFog(reflexo, input.fog), .045h + .12h * fresnel);
                 return half4(MixFog(lerp(tint, reflexo, reflectivity), input.fog), opacidade);
             }
             ENDHLSL

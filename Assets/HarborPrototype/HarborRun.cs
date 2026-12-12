@@ -1990,6 +1990,10 @@ namespace CostaLivre
             cityNight = night;
             AtualizarReflexoDaLanterna(night, weather.Wet);
             Vector3 viewerPos = followCamera.transform.position;
+            if (cars != null)
+                foreach (var veiculo in cars)
+                    if (veiculo != null && (veiculo.Root.position - viewerPos).sqrMagnitude < 35f * 35f)
+                        veiculo.AtualizarPainel(weather.Rain);
             int lightBudget = menu.StreetLightBudget;
             if (Time.unscaledTime >= nextStreetLightUpdate || lightBudget != lastStreetLightBudget
                 || (viewerPos - lastStreetLightViewer).sqrMagnitude > 6.25f)
@@ -3986,6 +3990,12 @@ namespace CostaLivre
             float dt = Mathf.Min(Time.deltaTime, 0.10f);
             float quick = 1f - Mathf.Exp(-dt * 16f);
             bool driving = car != null && !vehicleMotion.Active;
+            if (driving && menu.CameraInterna && !car.IsBike && !aiming && CanUseDrivingControls &&
+                Time.unscaledTime >= vehicleLookUntil && car.SignedSpeed >= -.6f)
+            {
+                car.PosicionarNaCabine(followCamera);
+                return;
+            }
             bool cameraLivre = driving && (aiming || Time.unscaledTime < vehicleLookUntil ||
                 session.Online && session.Local.seatIndex > 0);
             float velocidade = driving && !cameraLivre && car.SignedSpeed > 0f ? car.Speed : 0f;

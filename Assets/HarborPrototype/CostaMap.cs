@@ -947,7 +947,10 @@ namespace CostaLivre
             for (int i = 0; i <= CostaCity.Districts.Length; i++)
             {
                 Vector2 p = projecao.Point(PontoInicial(i));
-                if (GUI.Button(new Rect(p.x - 17, p.y - 17, 34, 34), GUIContent.none, GUIStyle.none))
+                Rect alvo = new(p.x - 17, p.y - 17, 34, 34);
+                bool selecionado = CostaUi.TouchPointer ? CostaUi.Pick(alvo) :
+                    GUI.Button(alvo, GUIContent.none, GUIStyle.none);
+                if (selecionado)
                     escolhido = i;
                 if (pintar)
                 {

@@ -445,10 +445,37 @@ namespace CostaLivre
             return true;
         }
 
-        internal static float Slider(Rect area, float value, float min, float max)
+        private static GUIStyle thumbOrla;
+
+        internal static float Slider(Rect area, float value, float min, float max, bool orla = false)
         {
-            float result = GUI.HorizontalSlider(area, value, min, max);
-            if (Xbox)
+            float result;
+            if (orla)
+            {
+                // Mantém os IDs e o arraste nativo do IMGUI, com alvo alto mesmo para uma trilha fina.
+                thumbOrla ??= new GUIStyle { fixedWidth = 14 };
+                result = GUI.HorizontalSlider(area, value, min, max, GUIStyle.none, thumbOrla);
+                if (Event.current.type == EventType.Repaint)
+                {
+                    float x = area.x + 7, y = area.center.y;
+                    float width = Mathf.Max(0, area.width - 14);
+                    float fill = width * Mathf.InverseLerp(min, max, result);
+                    Color antes = GUI.color;
+                    GUI.color = CostaTvSettings.ContrasteNaTv ? Color.gray : new Color(.18f, .31f, .38f);
+                    GUI.DrawTexture(new Rect(x, y - 2, width, 4), Texture2D.whiteTexture);
+                    GUI.color = CostaTvSettings.ContrasteNaTv ? Color.white : new Color(.38f, .94f, .8f);
+                    if (fill > 0)
+                        GUI.DrawTexture(new Rect(x, y - 2, fill, 4), Texture2D.whiteTexture);
+                    GUI.color = Color.white;
+                    GUI.DrawTexture(new Rect(x + fill - 7, y - 7, 14, 14), Texture2D.whiteTexture,
+                        ScaleMode.StretchToFill, true, 0, Color.white, 0, 7);
+                    GUI.color = antes;
+                }
+            }
+            else
+                result = GUI.HorizontalSlider(area, value, min, max);
+            if (!GUI.enabled) return value;
+            if (Xbox || orla && MenuPad != null)
             {
                 int id = unchecked(int.MinValue ^ (int)area.x * 31 ^ Mathf.RoundToInt(area.y - FocusOffsetY) * 17);
                 if (ControlFocused(area, id))

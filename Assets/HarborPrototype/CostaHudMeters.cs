@@ -21,6 +21,7 @@ namespace CostaLivre
             internal readonly RectTransform Layout;
             internal readonly Text Label, Unit;
             internal readonly Image Bar;
+            private readonly Image back;
             internal readonly Image Trail;
             private readonly float barWidth;
             private float fill = -1f, trail = -1f;
@@ -32,7 +33,7 @@ namespace CostaLivre
                 Group.alpha = 0;
                 Group.interactable = false;
                 Group.blocksRaycasts = false;
-                ColorPanel(Layout, "Background", 0, 0, Width, height, HarborHud.Panel);
+                back = ColorPanel(Layout, "Background", 0, 0, Width, height, HarborHud.Panel);
                 float inset = speed ? 10 : 7;
                 barWidth = Width - inset * 2;
                 float y = speed ? 38 : height - 5;
@@ -41,13 +42,19 @@ namespace CostaLivre
                 if (ghost)
                     Trail = ColorPanel(Layout, "Delayed damage", inset, y, 0, trackHeight, DamageTrail);
                 Bar = ColorPanel(Layout, "Fill", inset, y, 0, trackHeight, HarborBlockout.Mint);
-                Label = MakeLabel(Layout, font, "Label", inset, speed ? 3 : 0, speed ? 86 : barWidth,
-                    speed ? 32 : height - 4, speed ? (tv ? 29 : 25) : (tv ? 15 : 12), HarborHud.Paper);
+                Label = MakeLabel(Layout, font, "Label", inset, speed ? 3 : 0, speed ? 86 : barWidth - 42,
+                    speed ? 32 : height - 4, speed ? (tv ? 30 : 28) : (tv ? 15 : 13), HarborHud.Paper);
                 if (speed)
                 {
                     Unit = MakeLabel(Layout, font, "Unit", 96, 11, 48, 22, 12, HarborHud.Muted);
                     Unit.text = "km/h";
+                    for (int i = 1; i < 8; i++)
+                        ColorPanel(Layout, "Division", inset + barWidth * i / 8f, y, 1, trackHeight, HarborHud.Panel);
                 }
+                else
+                    Unit = MakeLabel(Layout, font, "Value", Width - inset - 43, 0, 43, height - 4,
+                        tv ? 15 : 13, HarborHud.Paper);
+                Unit.alignment = TextAnchor.MiddleRight;
             }
 
             internal void Show(bool show, float damping)
@@ -59,8 +66,14 @@ namespace CostaLivre
                     Layout.gameObject.SetActive(alpha > 0);
             }
 
-            internal void SetValue(string label, float value, Color color, float ghost = 0f)
+            internal void SetValue(string label, float value, Color color, string number = null, float ghost = 0f)
             {
+                bool contrast = CostaTvSettings.ContrasteNaTv;
+                Color background = contrast ? Color.black : HarborHud.Panel;
+                if (back.color != background) back.color = background;
+                if (number != null && Unit.text != number) Unit.text = number;
+                Color accent = contrast ? Color.white : number == null ? HarborHud.Muted : color;
+                if (Unit.color != accent) Unit.color = accent;
                 if (Label.text != label)
                     Label.text = label;
                 if (Bar.color != color)
@@ -85,10 +98,6 @@ namespace CostaLivre
         private readonly string[] speeds = new string[MaximumSpeedLabel + 1];
         private int speedDigit, speedUnits = -1;
         private bool displayedDriving;
-        private readonly string[] healthEn = Labels("Health", 100);
-        private readonly string[] healthPt = Labels("Vida", 100);
-        private readonly string[] armorEn = Labels("Armor", CostaSession.PoliceArmor);
-        private readonly string[] armorPt = Labels("Colete", CostaSession.PoliceArmor);
         private int sampledHealth = -1, sampledArmor = -1;
         private float ghostHealth, ghostRelease, damageVisibleUntil, armorVisibleUntil, displayedSpeed;
 
@@ -157,17 +166,17 @@ namespace CostaLivre
                     speedDigit = Mathf.Clamp(Mathf.RoundToInt(valor), 0, MaximumSpeedLabel);
                     speedUnits = velocimetro;
                 }
-                speed.SetValue(speeds[speedDigit], kmh / 160f,
-                    kmh > 110f ? HarborHud.Danger : HarborBlockout.Amber);
+                speed.SetValue(speeds[speedDigit], kmh / 240f,
+                    kmh > 180f ? HarborHud.Danger : kmh > 110f ? HarborBlockout.Amber : HarborHud.Foam);
             }
             if (stamina.Group.alpha > 0f)
-                stamina.SetValue(L("Stamina", "Fôlego"), staminaRatio, HarborBlockout.Mint);
+                stamina.SetValue(L("Stamina", "Fôlego"), staminaRatio, HarborHud.Foam, speeds[Mathf.RoundToInt(100 * Mathf.Clamp01(staminaRatio))]);
             if (healthValue >= 0 && health.Group.alpha > 0f)
-                health.SetValue((Portuguese ? healthPt : healthEn)[Mathf.Clamp(healthValue, 0, 100)], healthValue / 100f,
-                    healthValue > 55 ? Healthy : healthValue > 25 ? HarborBlockout.Amber : HarborHud.Danger, ghostHealth);
+                health.SetValue(L("Health", "Vida"), healthValue / 100f,
+                    healthValue > 55 ? Healthy : healthValue > 25 ? HarborBlockout.Amber : HarborHud.Danger, speeds[Mathf.Clamp(healthValue, 0, 100)], ghostHealth);
             if (armorValue >= 0 && armor.Group.alpha > 0f)
-                armor.SetValue((Portuguese ? armorPt : armorEn)[Mathf.Clamp(armorValue, 0, Mathf.Max(0, CostaSession.PoliceArmor))],
-                    CostaSession.PoliceArmor > 0 ? armorValue / (float)CostaSession.PoliceArmor : 0f, HarborBlockout.Mint);
+                armor.SetValue(L("Armor", "Colete"),
+                    CostaSession.PoliceArmor > 0 ? armorValue / (float)CostaSession.PoliceArmor : 0f, new Color(.43f, .78f, 1f), speeds[Mathf.Clamp(armorValue, 0, CostaSession.PoliceArmor)]);
 
             var layout = CostaHudLayout.Current;
             SafeAreaFitter safe = layout.Safe;
@@ -232,14 +241,6 @@ namespace CostaLivre
             if (meter.Layout.anchoredPosition != position)
                 meter.Layout.anchoredPosition = position;
             y += row * meter.Group.alpha;
-        }
-
-        private static string[] Labels(string prefix, int maximum)
-        {
-            var values = new string[maximum + 1];
-            for (int i = 0; i < values.Length; i++)
-                values[i] = $"{prefix} {i}";
-            return values;
         }
 
         private static RectTransform Element(Transform parent, string name, float x, float y, float width, float height)

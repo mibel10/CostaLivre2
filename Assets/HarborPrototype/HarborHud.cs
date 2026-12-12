@@ -15,11 +15,11 @@ namespace CostaLivre
         private float atalhosAte;
         private (int slot, int loaded) lastEquipment;
 
-        internal static readonly Color Panel = new(0.059f, 0.078f, 0.079f, 0.87f);
-        internal static readonly Color Edge = new(0.37f, 0.42f, 0.40f, 0.72f);
-        internal static readonly Color Muted = new(0.63f, 0.67f, 0.63f);
-        internal static readonly Color Paper = new(0.91f, 0.90f, 0.83f);
-        internal static readonly Color Danger = new(0.91f, 0.45f, 0.35f);
+        internal static readonly Color Panel = new(0.023f, 0.072f, 0.116f, 0.91f);
+        internal static readonly Color Edge = new(0.26f, 0.43f, 0.51f, 0.78f);
+        internal static readonly Color Muted = new(0.69f, 0.82f, 0.87f);
+        internal static readonly Color Paper = new(0.96f, 0.98f, 1f);
+        internal static readonly Color Danger = new(1f, .49f, .39f);
         private static readonly Color MissionOverlay = new(0.03f, 0.045f, 0.046f, 0.58f);
         private static readonly Color ResultOverlay = new(0.03f, 0.045f, 0.046f, 0.71f);
         private static float FadeDamping => 1f - Mathf.Exp(-Mathf.Min(Time.unscaledDeltaTime, .08f) * 15f);
@@ -45,9 +45,7 @@ namespace CostaLivre
         private string cashDeltaText;
         private float cashAnimUntil;
         private int bannerTimer = int.MinValue;
-        private string bannerCache;
-        private string bannerObjective;
-        private int timerChipValue = int.MinValue;
+        internal static readonly Color Foam = new(.38f, .94f, .8f);
         private string timerChipText;
         private int lastWantedLevel;
         private float wantedFlashAt;
@@ -154,7 +152,7 @@ namespace CostaLivre
             bool danger = wantedLevel > 0 || arrest > 0 || aiming;
             bool adaptativo = CostaHudContexto.Adaptativo(mode);
             navegacaoAdaptada = destination.HasValue || driving;
-            if (CostaHudContexto.Mostrar(adaptativo, mode != Mode.Minimal, contextual && (navegacaoAdaptada || danger), HudFixo.Bussola))
+            if (view != null && CostaHudContexto.Mostrar(adaptativo, mode != Mode.Minimal, contextual && (navegacaoAdaptada || danger), HudFixo.Bussola))
             {
                 float compassWidth = layout.Android ? Mathf.Min(layout.LarguraCentral, 255f)
                     : Mathf.Min(width * (layout.Xbox ? .38f : .32f), layout.Xbox ? 330f : 280f);
@@ -186,7 +184,7 @@ namespace CostaLivre
                 GUI.color = color;
             }
 
-            float statusMaxW = layout.Android ? CostaHudLayout.LarguraMedidor : Mathf.Min(290f, width * .34f);
+            float statusMaxW = layout.Android ? CostaHudLayout.LarguraMedidor : layout.Xbox ? 208f : 178f;
             float statusX = layout.Android ? layout.ColunaDireita : width - statusMaxW - 18;
             float statusY = layout.Xbox ? 39f : 22f;
             if (!string.IsNullOrEmpty(fps))
@@ -202,15 +200,18 @@ namespace CostaLivre
                 if (wantedState != state)
                 {
                     wantedState = state;
-                    wantedText = new string('★', Mathf.Clamp(wantedLevel, 0, CostaSession.MaxWanted)) + new string('☆', Mathf.Max(0, CostaSession.MaxWanted - Mathf.Clamp(wantedLevel, 0, CostaSession.MaxWanted)))
-                        + L("   WANTED", "   PROCURADO");
+                    wantedText = L("WANTED  ", "PROCURADO  ") + wantedLevel;
                 }
-                float flash = Mathf.Clamp01(1f - (Time.unscaledTime - wantedFlashAt) / .72f);
-                Color corProcurado = Color.Lerp(Danger, Color.white, flash * .82f);
-                var caixa = MedirTexto(wantedText, statusMaxW, 24f, safe.Scale);
-                float x = layout.Android ? statusX : width - caixa.Largura - 18f;
-                MostrarTexto(x, statusY, caixa, wantedText, corProcurado);
-                statusY += caixa.Altura + 5f;
+                float flash = CostaTvSettings.ReduzirClaroes ? 0 : Mathf.Clamp01(1f - (Time.unscaledTime - wantedFlashAt) / .72f);
+                Color corProcurado = Color.Lerp(Danger, Color.white, flash * .65f);
+                float h = layout.Xbox ? 33f : 26f;
+                Box(new Rect(statusX, statusY, statusMaxW, h), Panel);
+                Label(new Rect(statusX + 4, statusY, statusMaxW - 8, h - 5), wantedText, centered, corProcurado);
+                float passo = (statusMaxW - 12f) / CostaSession.MaxWanted;
+                for (int i = 0; i < CostaSession.MaxWanted; i++)
+                    Box(new Rect(statusX + 7 + passo * i, statusY + h - 6, passo - 2, 3),
+                        i < wantedLevel ? corProcurado : Edge);
+                statusY += h + 5f;
             }
             else
                 lastWantedLevel = 0;
@@ -244,39 +245,46 @@ namespace CostaLivre
                     fimObjetivo = yRota + 29f;
                 }
             }
-            if (objective.Length > 0)
+            int segundos = timer >= 0 ? Mathf.CeilToInt(timer) : -1;
+            if (segundos != bannerTimer)
             {
-                float bannerWidth = layout.Android ? layout.LarguraCentral : Mathf.Clamp(width - 354f, 130f, 560f);
-                float bannerY = Mathf.Max(fimObjetivo + (fimObjetivo > 0f ? 4f : 0f),
-                    layout.Android ? 26f : wantedLevel > 0 ? Mathf.Max(58f, statusY + 7f) : 28f);
-                float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 2.6f);
-                int timerCeil = timer >= 0 ? Mathf.CeilToInt(timer) : -1;
-                if (bannerTimer != timerCeil || bannerObjective != objective)
-                {
-                    bannerTimer = timerCeil;
-                    bannerObjective = objective;
-                    bannerCache = timerCeil >= 0 ? timerCeil.ToString() + "s   " + objective : objective;
-                }
-                float center = layout.Android ? layout.CentroAndroid : width * .5f;
-                var caixa = MedirTexto(bannerCache, bannerWidth, layout.Android ? 40f : 26f, safe.Scale);
-                if (layout.Android && bannerY + caixa.Altura > faixaToque - (prompt.Length > 0 ? 35f : 0f))
-                    caixa = MedirTexto(bannerCache, bannerWidth, 28f, safe.Scale, quebrar: false);
-                MostrarTexto(center - caixa.Largura / 2f, bannerY, caixa, bannerCache, Paper);
-                fimObjetivo = bannerY + caixa.Altura;
-                Box(new Rect(center - caixa.Largura * .25f, fimObjetivo,
-                    caixa.Largura * .5f, 2f),
-                    new Color(0.92f, 0.66f, 0.39f, .75f * pulse));
+                bannerTimer = segundos;
+                timerChipText = segundos < 0 ? null : Relogio(segundos);
             }
-            else if (timer >= 0)
+            if (!string.IsNullOrEmpty(objective) || segundos >= 0)
             {
-                int t = Mathf.CeilToInt(timer);
-                if (t != timerChipValue)
+                float limite = layout.Android ? layout.LarguraCentral :
+                    Mathf.Clamp(width - (layout.Xbox ? 444f : 358f), 130f, 560f);
+                float topo = Mathf.Max(fimObjetivo + 4f,
+                    layout.Android ? 26f : wantedLevel > 0 ? Mathf.Max(58f, statusY + 7f) : 28f);
+                float centro = layout.Android ? layout.CentroAndroid : width * .5f;
+                Color cor = segundos >= 0 && segundos <= 10 ? Danger : Foam;
+                if (string.IsNullOrEmpty(objective))
                 {
-                    timerChipValue = t;
-                    timerChipText = t.ToString() + "s";
+                    // O cronômetro avulso não disputa a coluna de vida e velocidade no toque.
+                    float w = TextWidth(timerChipText, limite);
+                    DrawChip(centro - w * .5f, topo, w, timerChipText, cor, 28f);
+                    fimObjetivo = topo + 28;
                 }
-                Chip(statusX, statusY, timerChipText, Paper, statusMaxW);
-                statusY += 29;
+                else
+                {
+                    float relogio = segundos < 0 ? 0 : Mathf.Min(TextWidth(timerChipText, 108f) + 6f, limite * .44f);
+                    var caixa = MedirTexto(objective, limite - relogio - 9, 32f, safe.Scale);
+                    if (layout.Android && topo + caixa.Altura > faixaToque - (prompt.Length > 0 ? 35f : 0f))
+                        caixa = MedirTexto(objective, limite - relogio - 9, 28f, safe.Scale, quebrar: false);
+                    float largura = caixa.Largura + relogio + 9;
+                    float inicio = centro - largura * .5f;
+                    Box(new Rect(inicio, topo, largura, caixa.Altura), Panel);
+                    Box(new Rect(inicio + 3, topo + 5, 3, caixa.Altura - 10), cor);
+                    Label(caixa.Interior(inicio + 8, topo), objective, caixa.Quebrar ? textoComQuebra : centered, Paper);
+                    if (relogio > 0)
+                    {
+                        float borda = inicio + largura - relogio;
+                        Box(new Rect(borda, topo + 5, 1, caixa.Altura - 10), Edge);
+                        Label(new Rect(borda, topo, relogio, caixa.Altura), timerChipText, centered, cor);
+                    }
+                    fimObjetivo = topo + caixa.Altura;
+                }
             }
 
             if (cash >= 0)
@@ -299,7 +307,8 @@ namespace CostaLivre
                     Rect cashRect = new(cashX, cashY, layout.Android ? layout.MiniMapa(1f).width : 152, 24);
                     Box(cashRect, Panel);
                     var cashColor = layout.Android && cashAnim && cashAnimAmount < 0 ? Danger : new Color(.46f, .88f, .56f);
-                    Label(new Rect(cashX + 8, cashY, layout.Android ? 126 : 136, 24), cashText, small, cashColor);
+                    Box(new Rect(cashX + 4, cashY + 5, 3, 14), cashColor);
+                    Label(new Rect(cashX + 10, cashY, cashRect.width - 14, 24), cashText, centered, cashColor);
                     if (!layout.Android && cashAnim)
                     {
                         float age = 1f - (cashAnimUntil - Time.unscaledTime) / 1.55f;
@@ -311,7 +320,7 @@ namespace CostaLivre
                         string delta = cashDeltaText;
                         Color deltaColor = cashAnimAmount > 0
                             ? new Color(0.46f, 0.88f, 0.56f, 1f - age * .75f)
-                            : new Color(0.91f, 0.45f, 0.35f, 1f - age * .75f);
+                            : new Color(1f, .49f, .39f, 1f - age * .75f);
                         Label(new Rect(cashX + 8, touch ? cashY + 24 + age * 10f : cashY - 18 - age * 10f, 150, 19), delta, small, deltaColor);
                     }
                 }
@@ -356,9 +365,14 @@ namespace CostaLivre
                     DrawNotice(width * .5f, yAviso, Mathf.Min(width - 28f, 430f), notice, safe.Scale);
                 }
                 if (prompt.Length > 0)
-                    DrawInputPrompt(width * .5f, layout.Xbox ? height - 107f : touch ? height * .60f : height - 38f,
-                        layout.Xbox ? width * .52f : width - 36f, prompt, safe.Scale,
-                        height - (layout.Xbox ? 35f : 8f));
+                {
+                    // Acima dos slots, entre a pilha de estado e o cartão de equipamento.
+                    float rodape = layout.Xbox ? 35f : 8f;
+                    if (!touch && kitVisibility > 0f) rodape = 65f;
+                    float limite = touch ? width - 36 : Mathf.Clamp(width - 362, 150, 520);
+                    DrawInputPrompt(width * .5f, touch ? height * .60f : height - rodape - 31,
+                        limite, prompt, safe.Scale, height - rodape);
+                }
                 if (layout.Xbox && atalhosAte <= 0)
                     atalhosAte = Time.unscaledTime + 5f;
                 if (layout.Xbox && atalhosTv.mapa != null &&
@@ -412,6 +426,9 @@ namespace CostaLivre
             }
             GUI.matrix = old;
         }
+
+        internal static string Relogio(int segundos) =>
+            (segundos / 60).ToString("00") + ":" + (segundos % 60).ToString("00");
 
         private void UpdateMarkerVisibility(Camera view, Vector3 player, Vector3 target, bool offscreen)
         {
@@ -562,7 +579,7 @@ namespace CostaLivre
                 promptAction = prompt;
                 promptButton = null;
                 promptTouch = false;
-                if (state.Item2 == CostaUi.Origem.Controle && prompt[0] == '[' &&
+                if (state.Item2 != CostaUi.Origem.Toque && prompt[0] == '[' &&
                     prompt.IndexOf(']') is > 1 and < 25)
                 {
                     int end = prompt.IndexOf(']');
@@ -585,10 +602,11 @@ namespace CostaLivre
                     }
                 }
             }
-            float glyphWidth = promptTouch ? 26f : promptButton != null ?
-                Mathf.Min(52f, CostaPadBindings.LarguraIcone(promptButton)) : 0f;
+            bool teclado = state.Item2 != CostaUi.Origem.Controle && !promptTouch && promptButton != null;
+            float glyphWidth = promptTouch ? 26f : teclado ? Mathf.Max(25f, TextWidth(promptButton, maxWidth * .42f))
+                : promptButton != null ? Mathf.Min(52f, CostaPadBindings.LarguraIcone(promptButton)) : 0f;
             float gap = glyphWidth > 0f ? glyphWidth + 11f : 0f;
-            var card = MedirTexto(promptAction, maxWidth - gap, 26f, scale);
+            var card = MedirTexto(promptAction, maxWidth - gap, 30f, scale);
             float width = card.Largura + gap;
             float x = middle - width * .5f;
             if (manterTopo && y + card.Altura > bottom)
@@ -604,6 +622,11 @@ namespace CostaLivre
                 GUI.DrawTexture(badge, promptTouchIcons.Rim);
                 GUI.DrawTexture(badge, promptTouchIcons.Icon((int)CostaTouch.Control.Use));
                 GUI.color = old;
+            }
+            else if (teclado)
+            {
+                Box(badge, Foam);
+                Label(badge, promptButton, centered, Color.black);
             }
             else if (promptButton != null)
                 CostaPadBindings.DesenharIcone(badge, promptButton, centered);
@@ -624,9 +647,9 @@ namespace CostaLivre
                 int weapon = i == 0 ? 0 : i == 1 ? arsenal.Heavy : HarborArsenal.Knife;
                 bool selected = weapon >= 0 && weapon == arsenal.Slot;
                 Rect slot = new(start + i * slotWidth, slotsY, slotWidth - 3, 25);
-                Box(slot, selected ? new Color(0.28f, 0.32f, 0.27f, 0.96f) : Panel);
+                Box(slot, selected ? new Color(.055f, .24f, .255f, .97f) : Panel);
                 bool owned = arsenal.Owned(weapon);
-                Color edge = selected ? HarborBlockout.Amber : owned ? Edge : Color.clear;
+                Color edge = selected ? Foam : owned ? Edge : Color.clear;
                 if (edge.a > 0)
                     Box(new Rect(slot.x, slot.y + slot.height - 2, slot.width, 2), edge);
                 if (changed)
@@ -640,6 +663,13 @@ namespace CostaLivre
             Rect card = android ? new(CostaHudLayout.MargemAndroid, 166, 134, 42)
                 : new(touch ? start : width - 173, slotsY - 50, 146, 47);
             Box(card, Panel);
+            if (arsenal.Armed && !arsenal.KnifeEquipped && arsenal.Capacity > 0)
+            {
+                float ammo = Mathf.Clamp01(arsenal.Loaded / (float)arsenal.Capacity);
+                Box(new Rect(card.x + 6, card.yMax - 3, card.width - 12, 2), Edge);
+                if (ammo > 0)
+                    Box(new Rect(card.x + 6, card.yMax - 3, (card.width - 12) * ammo, 2), ammo < .25f ? Danger : Foam);
+            }
             float larguraTexto = card.width - 16;
             float linha = android ? 16 : 18;
             if (!arsenal.Armed)
@@ -783,9 +813,14 @@ namespace CostaLivre
 
         private static void Box(Rect rect, Color color)
         {
+            if (Event.current.type != EventType.Repaint || rect.width <= 0 || rect.height <= 0) return;
             Color originalColor = GUI.color;
-            if (CostaTvSettings.ContrasteNaTv && color == Panel)
-                color = Color.black;
+            if (color == Panel && rect.height >= 18f)
+            {
+                GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f,
+                    CostaTvSettings.ContrasteNaTv ? Color.black : color, 0, 5);
+                return;
+            }
             GUI.color = originalColor * color;
             GUI.DrawTexture(rect, Texture2D.whiteTexture);
             GUI.color = originalColor;

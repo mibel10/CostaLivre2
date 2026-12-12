@@ -322,7 +322,7 @@ namespace CostaLivre
             float offset = capa ? 0f : PageOffset();
             top += offset;
             CostaUi.FocusOffsetY = offset;
-            if (!capa)
+            if (!capa && page != ScreenPage.Options)
                 DecorarTransicao(new Rect(x, top - offset - 5f, Mathf.Min(width - x - 24, 586), 2),
                     pageChanged, direcaoDaPagina);
             if (capa && page == ScreenPage.MapaInicial)
@@ -331,6 +331,8 @@ namespace CostaLivre
             {
                 DesenharInicio(frame, frame.Height, jobs, football, quit, online);
             }
+            else if (page == ScreenPage.Options)
+                DrawOptions(frame, false);
             else if (DeployPage)
                 DrawDeploy(x, Mathf.Min(stacked ? top : top + (height - top) * .21f, height - 257f),
                     resume, sessionActive, deploy, continueRun, football);
@@ -367,25 +369,23 @@ namespace CostaLivre
             GUI.matrix = original * Matrix4x4.TRS(new Vector3(frame.Safe.x, Screen.height - frame.Safe.yMax, 0),
                 Quaternion.identity, new Vector3(frame.Scale, frame.Scale, 1));
 
+            if (page == ScreenPage.Options)
+            {
+                DrawOptions(frame, true);
+                if (MenuXbox)
+                    DesenharVoltarXbox(frame);
+                GUI.matrix = original;
+                return;
+            }
+
+            folhaAtiva = DeployPage;
             float cardWidth = DeployPage ? 440 : 624;
             float cardHeight = DeployPage ? (splitScreen != null ? 451 : 410) : MenuSimplificado ? 498 : 459;
-            if (!DeployPage && page == ScreenPage.Options)
-            {
-                // Gráficos avançados e Acessibilidade passam do cartão fixo; cresce só nesses casos.
-                float alturaNecessaria = cardHeight;
-                if (settings == SettingsPage.Graphics && graficosAvancados)
-                    alturaNecessaria = 548;
-                else if (settings == SettingsPage.Accessibility)
-                    alturaNecessaria = 521;
-                else if (settings == SettingsPage.Display && !MenuSimplificado && !Application.isMobilePlatform)
-                    alturaNecessaria = 492;
-                cardHeight = Mathf.Min(Mathf.Max(cardHeight, alturaNecessaria), Mathf.Max(410f, frame.Height - 16f));
-            }
             float left = (frame.Width - cardWidth) * 0.5f;
             CostaUi.FocusOffsetY = PageOffset();
             float top = (frame.Height - cardHeight) * 0.5f + CostaUi.FocusOffsetY;
             float x = left + 16;
-            Fill(new Rect(left, top, cardWidth, cardHeight), new Color(0.042f, 0.068f, 0.115f, 0.95f));
+            Cartao(new Rect(left, top, cardWidth, cardHeight), Enseada, 14);
             Fill(new Rect(left, top, cardWidth, 1), Line);
             Fill(new Rect(left + 17f, top, 48f, 2), VerdeDaCapa);
             DecorarTransicao(new Rect(left, top, cardWidth, 2), pageChanged, direcaoDaPagina);
@@ -428,6 +428,7 @@ namespace CostaLivre
                     DrawPage(x, top + 50, frame.Height, jobs, selectJob, online, ownsWeapon, sessionActive, continueRun);
             }
 
+            folhaAtiva = false;
             CostaUi.FocusOffsetY = 0;
             if (MenuXbox)
                 DesenharVoltarXbox(frame);
@@ -465,9 +466,6 @@ namespace CostaLivre
                     }
                     if (owned == 0)
                         Text(new Rect(x, top + 75, 372, 32), L("Buy equipment at the gun shop.", "Compre equipamento na armaria."), label, Grey);
-                    break;
-                case ScreenPage.Options:
-                    DrawOptions(x, top);
                     break;
                 case ScreenPage.Jobs:
                     if (!sessionActive)
@@ -621,40 +619,98 @@ namespace CostaLivre
                 jobPage++;
         }
 
-        private void DrawOptions(float x, float top)
-        {
-            Text(new Rect(x, top - 5, 380, 62), L("Options", "Opções"), headline, Paper);
-            if (CostaPreferencias.SomenteNestaSessao)
-                Text(new Rect(x, top + 43, 588, 19),
-                    L("Changes apply this session only. Settings backup preserved.",
-                      "Mudanças valem só nesta sessão. Arquivos de preferências preservados."), label, Grey);
-            if (ConflitoDeAtalho)
-            {
-                DesenharConflitoDeAtalho(x, top + 80);
-                return;
-            }
-            if (MenuButton(new Rect(x + 326, top, 261, 38), CameraInterna ?
-                L("Car view · Cockpit", "Câmera do carro · Interna") : L("Car view · Chase", "Câmera do carro · Externa"), CameraInterna))
-            {
-                CameraInterna = !CameraInterna;
-                PlayerPrefs.SetInt("CostaCameraInterna", CameraInterna ? 1 : 0);
-            }
-            float tab = top + 63;
-            if (MenuButton(new Rect(x, tab, 101, 39), L("Controls", "Controles"), settings == SettingsPage.Controls))
-                MudarConfiguracao(SettingsPage.Controls);
-            if (MenuButton(new Rect(x + 106, tab, 91, 39), L("Graphics", "Gráficos"), settings == SettingsPage.Graphics))
-                MudarConfiguracao(SettingsPage.Graphics);
-            if (MenuButton(new Rect(x + 202, tab, 75, 39), L("Display", "Tela"), settings == SettingsPage.Display))
-                MudarConfiguracao(SettingsPage.Display);
-            if (MenuButton(new Rect(x + 282, tab, 73, 39), L("Audio", "Áudio"), settings == SettingsPage.Audio))
-                MudarConfiguracao(SettingsPage.Audio);
-            if (MenuButton(new Rect(x + 360, tab, 77, 39), L("Language", "Idioma"), settings == SettingsPage.Language))
-                MudarConfiguracao(SettingsPage.Language);
-            if (MenuButton(new Rect(x + 442, tab, 145, 39), L("Accessibility", "Acessibilidade"), settings == SettingsPage.Accessibility))
-                MudarConfiguracao(SettingsPage.Accessibility);
+        // Mesma folha nas opções da capa e da pausa. A matriz engloba texto, foco e toque;
+        // a navegação externa já está na área segura e não deve receber a segunda escala.
+        private static readonly SettingsPage[] Guias = { SettingsPage.Controls, SettingsPage.Graphics,
+            SettingsPage.Display, SettingsPage.Audio, SettingsPage.Language, SettingsPage.Accessibility };
 
-            DecorarTransicao(new Rect(x, tab + 44, 587f, 2f), configuracaoMudouEm, direcaoConfiguracao);
-            float y = tab + 51;
+        private static string NomeGuia(SettingsPage guia) => guia switch
+        {
+            SettingsPage.Controls => L("Controls", "Controles"),
+            SettingsPage.Graphics => L("Graphics", "Gráficos"),
+            SettingsPage.Display => L("Display", "Tela"),
+            SettingsPage.Audio => L("Audio", "Áudio"),
+            SettingsPage.Language => L("Language", "Idioma"),
+            _ => L("Accessibility", "Acessibilidade")
+        };
+
+        private static readonly Color Espuma = new(.38f, .94f, .80f);
+        private static readonly Color Enseada = new(.023f, .072f, .116f, .98f);
+        private static readonly Color Marinho = new(.070f, .145f, .205f, .99f);
+        private bool folhaAtiva;
+
+        private static void Cartao(Rect r, Color cor, float raio = 6f)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            if (CostaTvSettings.ContrasteNaTv) { Fill(r, Color.black); return; }
+            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, cor, 0f, raio);
+        }
+
+        private void DrawOptions(MenuFrame frame, bool pause)
+        {
+            var area = new FolhaDaOrla(frame.Width, frame.Height, frame.Compact, MenuAndroid, MenuXbox, pause);
+            var matriz = GUI.matrix;
+            bool enabled = GUI.enabled;
+            CostaUi.FocusOffsetY = 0;
+            GUI.matrix = matriz * Matrix4x4.TRS(new Vector3(area.X, area.Y, 0), Quaternion.identity,
+                new Vector3(area.Scale, area.Scale, 1));
+            folhaAtiva = true;
+            try
+            {
+                float x = area.BodyX, y = area.BodyY;
+                Cartao(new Rect(0, 0, area.Width, area.Height), Enseada, 14f);
+                Fill(new Rect(18, 0, 54, 3), Espuma);
+                Fill(new Rect(16, 59, area.Width - 32, 1), Line);
+                GUI.enabled = enabled && !CapturingKey && !ConflitoDeAtalho;
+                if (pause)
+                {
+                    if (MenuButton(new Rect(16, 11, 148, 38), L("Back to pause", "Voltar à pausa"), false, true))
+                    {
+                        ShowDeploy();
+                        return;
+                    }
+                }
+                else
+                    Text(new Rect(18, 12, 143, 34), L("SETTINGS", "OPÇÕES"), subhead, Paper);
+                Text(new Rect(178, 12, area.Width - 465, 34), NomeGuia(settings), subhead,
+                    CostaTvSettings.ContrasteNaTv ? Color.white : Espuma);
+                if (MenuButton(new Rect(area.Width - 277, 11, 261, 38), CameraInterna ?
+                    L("Car view · Cockpit", "Câmera do carro · Interna") : L("Car view · Chase", "Câmera do carro · Externa"),
+                    CameraInterna, true, 7810))
+                {
+                    CameraInterna = !CameraInterna;
+                    PlayerPrefs.SetInt("CostaCameraInterna", CameraInterna ? 1 : 0);
+                }
+                if (area.Sidebar)
+                    Fill(new Rect(x - 13, 74, 1, area.Height - 92), Line);
+                for (int i = 0; i < Guias.Length; i++)
+                {
+                    var guia = Guias[i];
+                    var r = area.Sidebar ? new Rect(15, 74 + i * 51, 145, 44)
+                        : new Rect(16 + i * 91, 68, i == 5 ? 133 : 87, 39);
+                    if (MenuButton(r, NomeGuia(guia), settings == guia, !area.Sidebar, 7800 + i))
+                        MudarConfiguracao(guia);
+                }
+                GUI.enabled = enabled;
+                DecorarTransicao(new Rect(x, y - 6, 588, 2), configuracaoMudouEm, direcaoConfiguracao);
+                if (ConflitoDeAtalho)
+                    DesenharConflitoDeAtalho(x, y);
+                else
+                    DrawOptionsBody(x, y);
+                if (CostaPreferencias.SomenteNestaSessao)
+                    Text(new Rect(x, area.Height - 24, 588, 22),
+                        L("Session only · Your backup is safe.", "Só nesta sessão · Cópia das preferências preservada."), label, Copper);
+            }
+            finally
+            {
+                GUI.enabled = enabled;
+                GUI.matrix = matriz;
+                folhaAtiva = false;
+            }
+        }
+
+        private void DrawOptionsBody(float x, float y)
+        {
             if (settings != SettingsPage.Controls && testMode)
             {
                 testMode = false;
@@ -733,9 +789,9 @@ namespace CostaLivre
                     DrawAccessibility(x, y);
                     break;
                 case SettingsPage.Language:
-                    if (MenuButton(new Rect(x, y, 155, 38), "English", !Portuguese))
+                    if (MenuButton(new Rect(x, y, 286, 58), "English", !Portuguese))
                         Language(false);
-                    if (MenuButton(new Rect(x + 161, y, 172, 38), "Português (Brasil)", Portuguese))
+                    if (MenuButton(new Rect(x + 302, y, 286, 58), "Português (Brasil)", Portuguese))
                         Language(true);
                     break;
             }
@@ -909,13 +965,13 @@ namespace CostaLivre
             GUI.enabled = old;
             if (bindings.Waiting)
             {
-                Text(new Rect(x, y + 232, 405, 22), bindings.Error.Length > 0 ? bindings.Error : L("Press a key/mouse button or Esc.", "Pressione tecla/mouse ou Esc."), label, Copper);
+                Text(new Rect(x, y + 296, 585, 30), bindings.Error.Length > 0 ? bindings.Error : L("Press a key/mouse button or Esc.", "Pressione tecla/mouse ou Esc."), label, Copper);
                 if (MenuButton(new Rect(x + 213, y + 256, 127, 24), L("Cancel", "Cancelar"), false))
                     bindings.Cancel();
             }
             else if (MenuButton(new Rect(x + 213, y + 256, 127, 24), L("Reset keys", "Restaurar"), false))
                 bindings.Reset();
-            float sensitivity = CostaUi.Slider(new Rect(x, y + 266, 188, 18), Sensitivity, 0.35f, 2.1f);
+            float sensitivity = GraphicsSlider(new Rect(x, y + 266, 188, 18), Sensitivity, 0.35f, 2.1f);
             Text(new Rect(x, y + 244, 206, 22), L($"Mouse   {sensitivity:0.00}", $"Sensibilidade   {sensitivity:0.00}"), label, Paper);
             if (!Mathf.Approximately(Sensitivity, sensitivity))
             {
@@ -972,10 +1028,11 @@ namespace CostaLivre
 
         private void DrawPadBindings(float x, float y, bool somenteBotoes = false)
         {
-            if (MenuXbox && padBindings.Waiting)
+            if (padBindings.Waiting)
             {
                 Text(new Rect(x, y + 36, 570, 33), padBindings.Error.Length > 0 ? padBindings.Error :
-                    L("Press the new button. Menu cancels.", "Pressione o novo botão. Menu cancela."), label, Copper);
+                    MenuXbox ? L("Press the new button. Menu cancels.", "Pressione o novo botão. Menu cancela.") :
+                    L("Press a gamepad button.", "Pressione um botão do controle."), label, Copper);
                 if (MenuButton(new Rect(x, y + 78, 184, 42), L("Cancel", "Cancelar"), false))
                     padBindings.Cancel();
                 return;
@@ -1013,26 +1070,17 @@ namespace CostaLivre
             if (!somenteBotoes)
             {
                 float coluna = x + 353;
-                AjusteControle(coluna, y + 65, L("Steering deadzone", "Zona morta da direção"), "CostaDirecaoZona", ref direcaoZona, .03f, .35f);
-                AjusteControle(coluna, y + 99, L("Steering sensitivity", "Sensibilidade da direção"), "CostaDirecaoGanho", ref direcaoGanho, .45f, 1.8f);
-                AjusteControle(coluna, y + 133, L("Camera deadzone", "Zona morta da câmera"), "CostaCameraZona", ref cameraZona, .03f, .35f);
-                AjusteControle(coluna, y + 167, L("Horizontal look", "Câmera horizontal"), "CostaCameraHorizontal", ref cameraHorizontal, .35f, 2.1f);
-                AjusteControle(coluna, y + 201, L("Vertical look", "Câmera vertical"), "CostaCameraVertical", ref cameraVertical, .35f, 2.1f);
+                AjusteControle(coluna, y + 60, L("Steering deadzone", "Zona morta da direção"), "CostaDirecaoZona", ref direcaoZona, .03f, .35f);
+                AjusteControle(coluna, y + 101, L("Steering sensitivity", "Sensibilidade da direção"), "CostaDirecaoGanho", ref direcaoGanho, .45f, 1.8f);
+                AjusteControle(coluna, y + 142, L("Camera deadzone", "Zona morta da câmera"), "CostaCameraZona", ref cameraZona, .03f, .35f);
+                AjusteControle(coluna, y + 183, L("Horizontal look", "Câmera horizontal"), "CostaCameraHorizontal", ref cameraHorizontal, .35f, 2.1f);
+                AjusteControle(coluna, y + 224, L("Vertical look", "Câmera vertical"), "CostaCameraVertical", ref cameraVertical, .35f, 2.1f);
                 AjusteControle(x, y + 231, L("Aim assist · 0 = off", "Assistência de mira · 0 = desligada"),
                     "CostaAssistenciaMira", ref assistenciaMira, 0f, 1f);
-                AjusteControle(coluna, y + 235, L("Camera sway", "Balanço da câmera"), "CostaBalancoCamera", ref balancoCamera, 0f, 1f);
+                AjusteControle(coluna, y + 265, L("Camera sway", "Balanço da câmera"), "CostaBalancoCamera", ref balancoCamera, 0f, 1f);
                 DesenharVibracao(x, y + 273);
             }
             GUI.enabled = old;
-            if (padBindings.Waiting)
-            {
-                Text(new Rect(x, y + 175, 425, 24), padBindings.Error.Length > 0 ? padBindings.Error : MenuAndroid
-                    ? L("Press a gamepad button.", "Pressione um botão do controle.")
-                    : MenuXbox ? L("Press a button. Menu cancels.", "Pressione um botão. Menu cancela.")
-                    : L("Press a button. Menu / Esc cancels.", "Pressione um botão. Menu / Esc cancela."), label, Copper);
-                if (MenuButton(new Rect(x + 213, y + 204, 127, 26), L("Cancel", "Cancelar"), false))
-                    padBindings.Cancel();
-            }
         }
 
         private void DesenharTesteControle(float x, float y)
@@ -1339,8 +1387,8 @@ namespace CostaLivre
         private static float GraphicsSlider(Rect bounds, float value, float min, float max)
         {
             Color old = GUI.color;
-            GUI.color = Copper;
-            float result = CostaUi.Slider(bounds, value, min, max);
+            GUI.color = Color.white;
+            float result = CostaUi.Slider(bounds, value, min, max, orla: true);
             GUI.color = old;
             return result;
         }
@@ -1529,23 +1577,25 @@ namespace CostaLivre
         private void DrawAudio(float x, float y)
         {
             DrawAudioLevel(x, y, CostaAudioMix.Canal.Geral, L("Master", "Geral"));
-            DrawAudioLevel(x + 260, y, CostaAudioMix.Canal.Musica, L("Music", "Música"));
-            DrawAudioLevel(x, y + 58, CostaAudioMix.Canal.Veiculos, L("Vehicles", "Veículos"));
-            DrawAudioLevel(x + 260, y + 58, CostaAudioMix.Canal.Personagem, L("Character", "Personagem"));
-            DrawAudioLevel(x, y + 116, CostaAudioMix.Canal.Efeitos, L("Effects", "Efeitos"));
-            DrawAudioLevel(x + 260, y + 116, CostaAudioMix.Canal.Ambiente, L("Ambience", "Ambiente"));
-            DrawAudioLevel(x, y + 174, CostaAudioMix.Canal.Interface, L("Interface", "Interface"));
-            DrawAudioLevel(x + 260, y + 174, CostaAudioMix.Canal.Dialogo, L("Dialogue", "Diálogo"));
+            DrawAudioLevel(x + 300, y, CostaAudioMix.Canal.Musica, L("Music", "Música"));
+            DrawAudioLevel(x, y + 87, CostaAudioMix.Canal.Veiculos, L("Vehicles", "Veículos"));
+            DrawAudioLevel(x + 300, y + 87, CostaAudioMix.Canal.Personagem, L("Character", "Personagem"));
+            DrawAudioLevel(x, y + 174, CostaAudioMix.Canal.Efeitos, L("Effects", "Efeitos"));
+            DrawAudioLevel(x + 300, y + 174, CostaAudioMix.Canal.Ambiente, L("Ambience", "Ambiente"));
+            DrawAudioLevel(x, y + 261, CostaAudioMix.Canal.Interface, L("Interface", "Interface"));
+            DrawAudioLevel(x + 300, y + 261, CostaAudioMix.Canal.Dialogo, L("Dialogue", "Diálogo"));
         }
 
         private void DrawAudioLevel(float x, float y, CostaAudioMix.Canal canal, string nome)
         {
             float nivel = CostaAudioMix.Nivel(canal);
-            Text(new Rect(x, y, 230, 24), $"{nome}   {nivel:P0}", label, Paper);
-            nivel = GraphicsSlider(new Rect(x + 36, y + 24, 156, 25), nivel, 0, 1);
-            if (MenuButton(new Rect(x, y + 24, 30, 25), "−", false, centered: true))
+            Cartao(new Rect(x, y, 288, 79), new Color(.04f, .105f, .153f));
+            Text(new Rect(x + 12, y + 4, 190, 26), nome, label, Paper);
+            Text(new Rect(x + 218, y + 4, 67, 26), $"{nivel:P0}", label, Espuma);
+            nivel = GraphicsSlider(new Rect(x + 56, y + 32, 176, 38), nivel, 0, 1);
+            if (MenuButton(new Rect(x + 8, y + 32, 40, 38), "−", false, centered: true))
                 nivel -= .10f;
-            if (MenuButton(new Rect(x + 198, y + 24, 30, 25), "+", false, centered: true))
+            if (MenuButton(new Rect(x + 240, y + 32, 40, 38), "+", false, centered: true))
                 nivel += .10f;
             CostaAudioMix.Ajustar(canal, nivel);
         }
@@ -1672,6 +1722,14 @@ namespace CostaLivre
                 if (hover)
                     Fill(new Rect(bounds.x, bounds.y, bounds.width, 3), selected ? Color.black : Color.white);
             }
+            else if (folhaAtiva)
+            {
+                Color tint = selected ? (hover ? new Color(.60f, 1f, .88f) : Espuma)
+                    : hover ? new Color(.11f, .25f, .32f) : Marinho;
+                Cartao(bounds, pressionado ? Color.Lerp(tint, Color.black, .17f) : tint);
+                if (hover && !selected)
+                    Fill(new Rect(bounds.x + 2, bounds.y + 6, 2, bounds.height - 12), Espuma);
+            }
             else if (selected)
             {
                 GUI.DrawTexture(bounds, accentBar);
@@ -1780,6 +1838,28 @@ namespace CostaLivre
             GUI.color = color;
             GUI.DrawTexture(bounds, Texture2D.whiteTexture);
             GUI.color = before;
+        }
+    }
+
+    internal readonly struct FolhaDaOrla
+    {
+        internal readonly bool Sidebar;
+        internal readonly float X, Y, Scale, Width, Height, BodyX, BodyY;
+        internal FolhaDaOrla(float width, float height, bool compact, bool android, bool xbox, bool pause)
+        {
+            float left = pause || compact ? 10 : 230;
+            float top = pause || !compact ? 10 : android ? 39 : 85;
+            float right = width - 10;
+            float bottom = height - (xbox ? 39 : !pause && compact && android ? 66 : 10);
+            float w = right - left, h = bottom - top;
+            Sidebar = w / h >= 1.46f && w >= 736;
+            BodyX = Sidebar ? 185 : 16;
+            BodyY = Sidebar ? 74 : 118;
+            Width = BodyX + 604;
+            Height = BodyY + 404;
+            Scale = System.Math.Min(1.28f, System.Math.Min(w / Width, h / Height));
+            X = left + (w - Width * Scale) * .5f;
+            Y = top + (h - Height * Scale) * .5f;
         }
     }
 }

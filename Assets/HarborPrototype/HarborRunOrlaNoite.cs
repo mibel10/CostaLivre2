@@ -6,7 +6,7 @@ namespace CostaLivre
     {
         private readonly Light[] luzesDaOrla = new Light[2];
         private readonly Renderer[] fachadasDaOrla = new Renderer[12];
-        private readonly MaterialPropertyBlock brilhoDaOrla = new();
+        private MaterialPropertyBlock brilhoDaOrla;
         private static readonly Color[] CoresDaOrla =
         {
             new(.08f, .76f, .65f), new(.24f, .56f, 1f),
@@ -15,6 +15,7 @@ namespace CostaLivre
 
         private void MontarOrlaNoturna()
         {
+            brilhoDaOrla = new MaterialPropertyBlock();
             for (int i = 0; i < HarborBlockout.WarehouseCenters.Length; i++)
             {
                 Vector2 centro = HarborBlockout.WarehouseCenters[i];

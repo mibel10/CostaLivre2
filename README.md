@@ -10,6 +10,7 @@ Jogo de mundo aberto em terceira pessoa ambientado no litoral brasileiro, para j
 - **Economia e atividades**: contratos, assaltos, loja de armas, banco e caixas eletrônicos, compra de imóveis, academia, pesca, corrida de rua, desafio de drift, basquete e fliperama.
 - **Perseguição policial**: viaturas com perseguição ativa e manobra PIT, blindado da SWAT com equipe de elite nos níveis 5 e 6, sirenes espaciais e suporte tanto solo quanto no multiplayer (IA autoritativa no host e PIT entre jogadores).
 - **Eventos dinâmicos da cidade**: ciclos automáticos de *Blitz Policial*, *Temporal na Orla* e *Carnaval da Orla* com impacto no clima, trânsito, risco policial e recompensas, sincronizados pelo host no multiplayer.
+- **Assalto cooperativo**: papéis reais (*Motorista* com resistência a PIT, *Operador* com janela estendida, *Vigia* com alerta de viaturas/SWAT e *Apoio* com bônus de +15% por equipe intacta) e fuga com escalonamento policial/SWAT no host.
 - **Multiplayer**: lista de partidas ativas (LAN e Internet) com entrada em um clique, salas públicas ou privadas com senha opcional, migração automática de anfitrião, papéis de criminoso ou policial e chat de texto (`T`).
 
 ## Multiplayer

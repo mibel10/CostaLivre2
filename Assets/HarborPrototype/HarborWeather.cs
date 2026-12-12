@@ -220,7 +220,11 @@ namespace CostaLivre
                     if ((center - priorCenter).sqrMagnitude > rainRange * rainRange)
                         rain.Clear();
                     priorCenter = center;
-                    rain.transform.position = center + Vector3.up * 12;
+                    float rajada = CostaChuvaOrla.Rajada(weather.Rain);
+                    var vento = rain.velocityOverLifetime;
+                    vento.x = 2.4f + rajada * 5f;
+                    vento.z = .8f + rajada * 1.6f;
+                    rain.transform.position = center + Vector3.up * 12 - Vector3.right * (1.44f + rajada * 3f);
                     if (!rain.isPlaying)
                         rain.Play();
                 }

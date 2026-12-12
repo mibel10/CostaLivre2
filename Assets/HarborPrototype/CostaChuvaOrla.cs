@@ -69,9 +69,12 @@ namespace CostaLivre
             }
         }
 
+        internal static float Rajada(float chuva) =>
+            chuva * Mathf.SmoothStep(0f, 1f, .5f + .5f * Mathf.Sin(Time.time * 1.7f + Mathf.Sin(Time.time * .6f)));
+
         private static Mesh MontarPocas()
         {
-            const int quantidade = 20;
+            const int quantidade = 32;
             var vertices = new Vector3[quantidade * 4];
             var uv = new Vector2[vertices.Length];
             var indices = new int[quantidade * 6];
@@ -81,6 +84,12 @@ namespace CostaLivre
                 bool baia = i >= 15;
                 float x = baia ? 59.8f + (i & 1) * 1.2f : 64.9f + i % 3 * 1.24f;
                 float z = 44f + (baia ? (i - 15) * 6.8f : i * 2.14f) + (float)acaso.NextDouble();
+                if (i >= 20)
+                {
+                    // Faixa do calçadão alinhada com as luminárias da avenida.
+                    x = 62f + (float)acaso.NextDouble() * 1.4f;
+                    z = 34f + (i - 20) * 6.4f;
+                }
                 float largura = .36f + (float)acaso.NextDouble() * .62f;
                 float comprimento = .47f + (float)acaso.NextDouble() * 1.05f;
                 int vertice = i * 4, indice = i * 6;
@@ -138,6 +147,27 @@ namespace CostaLivre
                         startSize = Valor(.024f, .052f),
                         startColor = new Color(.78f, .87f, .93f, .70f)
                     }, 1);
+                }
+            }
+            float rajada = Rajada(chuva);
+            if (rajada > .24f && observador.y < 5f)
+            {
+                Vector3 origem = observador + new Vector3(-4f, 0, Valor(-5f, 5f));
+                bool ilha = CostaArquipelago.Ilha.Contains(new Vector2(origem.x, origem.z));
+                bool orla = observador.x > 54f && observador.x < 85f && origem.z > 30f && origem.z < 120f;
+                if (ilha || orla)
+                {
+                    if (!ilha)
+                        origem.x = 70f;
+                    for (int i = 0; i < (economico ? 2 : 5); i++)
+                        gotas.Emit(new ParticleSystem.EmitParams
+                        {
+                            position = origem + new Vector3(Valor(-1f, 1f), .07f, Valor(-.65f, .65f)),
+                            velocity = new Vector3(4f + 5f * rajada, Valor(1.1f, 2.1f), 1.2f),
+                            startLifetime = .48f,
+                            startSize = Valor(.12f, .33f),
+                            startColor = new Color(.88f, .73f, .48f, .42f * rajada)
+                        }, 1);
                 }
             }
             int disponiveis = economico ? 2 : 4;

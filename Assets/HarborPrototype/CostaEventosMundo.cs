@@ -22,6 +22,9 @@ namespace CostaLivre
         private int ultimaSeqObjetivo;
         private Texture2D fundoHud;
         private GUIStyle estiloHud;
+        private int ultimoTipoHud = -1;
+        private int ultimoSegundosHud = -1;
+        private string textoHudCache = string.Empty;
 
         internal float IntensidadeTemporal { get; private set; }
 
@@ -211,8 +214,15 @@ namespace CostaLivre
                 estiloHud.normal.textColor = new Color(0.98f, 0.94f, 0.84f);
             }
 
-            string titulo = TituloDoEvento((TipoEventoCidade)estado.tipo);
-            string texto = $"{titulo}  {Mathf.CeilToInt(estado.restante)}s";
+            int seg = Mathf.CeilToInt(estado.restante);
+            if (estado.tipo != ultimoTipoHud || seg != ultimoSegundosHud)
+            {
+                ultimoTipoHud = estado.tipo;
+                ultimoSegundosHud = seg;
+                textoHudCache = $"{TituloDoEvento((TipoEventoCidade)estado.tipo)}  {seg}s";
+            }
+
+            string texto = textoHudCache;
 
             float largura = Mathf.Clamp(texto.Length * 9.5f + 36f, 210f, 360f);
             float altura = 30f;

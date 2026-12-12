@@ -107,8 +107,11 @@ namespace CostaLivre
                     break;
                 }
                 case TipoEventoCidade.TemporalOrla:
-                case TipoEventoCidade.BlitzPolicial:
                     valido = diretorEventosHost.Restante <= 6f;
+                    break;
+                case TipoEventoCidade.BlitzPolicial:
+                    valido = diretorEventosHost.Restante <= 6f ||
+                        (peer.UltimaBlitzDisparada == diretorEventosHost.Sequencia && peer.Pose.wantedLevel == 0);
                     break;
                 default:
                     valido = false;

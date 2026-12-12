@@ -114,6 +114,8 @@ namespace CostaLivre
             Reset(seed);
         }
 
+        private readonly CostaEventoCidadeFrame quadroCache = new CostaEventoCidadeFrame();
+
         internal void Atualizar(float dt, bool pausado, int seed)
         {
             IniciouAgora = false;
@@ -200,16 +202,14 @@ namespace CostaLivre
                 return null;
             }
 
-            return new CostaEventoCidadeFrame
-            {
-                sequence = Sequencia,
-                tipo = (int)Tipo,
-                restante = Restante,
-                x = X,
-                y = Y,
-                z = Z,
-                recompensa = CostaEventosCidadeRegras.BonusPorEvento(Tipo)
-            };
+            quadroCache.sequence = Sequencia;
+            quadroCache.tipo = (int)Tipo;
+            quadroCache.restante = Restante;
+            quadroCache.x = X;
+            quadroCache.y = Y;
+            quadroCache.z = Z;
+            quadroCache.recompensa = CostaEventosCidadeRegras.BonusPorEvento(Tipo);
+            return quadroCache;
         }
 
         private void AtivarEvento(TipoEventoCidade tipo, float duracao)

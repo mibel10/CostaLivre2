@@ -20,8 +20,7 @@ namespace CostaLivre
         private const string ShadowKey = "CostaShadowQuality";
         private const string TextureKey = "CostaTextureQuality";
         private const string ScaleKey = "CostaRenderPercent";
-        private const string StpKey = "CostaStpEnabled";
-        private const string LegacyFsrKey = "CostaFsrEnabled";
+        private const string FsrKey = "CostaFsr1Enabled";
         private const string AdaptiveKey = "CostaAdaptiveResolution";
         private const string DistanceKey = "CostaViewDistance";
         private const string MotionBlurKey = "CostaMotionBlur";
@@ -182,17 +181,12 @@ namespace CostaLivre
         internal int MotionBlurPercent { get; private set; }
         internal bool MotionBlurSupported => !Extreme && cameraData.renderPostProcessing && volume != null &&
             (cameraData.volumeLayerMask.value & (1 << volume.gameObject.layer)) != 0;
-        internal bool StpEnabled { get; private set; }
-        internal bool StpSupported => pipeline != null && STP.IsSupported() &&
-#if COSTA_STP_NO_DIRECT3D
-            SystemInfo.graphicsDeviceType is not (GraphicsDeviceType.Direct3D11 or GraphicsDeviceType.Direct3D12) &&
-#endif
-            GraphicsSettings.TryGetRenderPipelineSettings<RenderGraphSettings>(out var renderGraph) &&
-            !renderGraph.enableRenderCompatibilityMode;
+        internal bool FsrEnabled { get; private set; }
+        internal bool FsrSupported => pipeline != null && !Extreme && SystemInfo.graphicsShaderLevel >= 45;
         internal bool AdaptiveResolution { get; private set; }
         internal bool AdaptiveSupported => pipeline != null;
         internal bool IsCustom => ShadowQuality != Preset || TextureQuality != Textures[Preset] ||
-            ResolutionPercent != Scales[Preset] || Distance != Distances[Preset] || StpEnabled;
+            ResolutionPercent != Scales[Preset] || Distance != Distances[Preset];
         internal int VisualTier => Extreme ? 0 :
             Distance >= Distances[4] ? 4 : Distance >= Distances[3] ? 3 :
             Distance >= Distances[2] ? 2 : Distance >= Distances[1] ? 1 : 0;
@@ -240,7 +234,7 @@ namespace CostaLivre
             ResolutionPercent = RoundScale(PlayerPrefs.GetInt(ScaleKey, Scales[Preset]));
             Distance = Mathf.Clamp(PlayerPrefs.GetInt(DistanceKey, Distances[Preset]), MinDistance, MaxDistance);
             MotionBlurPercent = Mathf.Clamp(PlayerPrefs.GetInt(MotionBlurKey), 0, 100);
-            StpEnabled = PlayerPrefs.GetInt(StpKey, PlayerPrefs.GetInt(LegacyFsrKey, 0)) != 0;
+            FsrEnabled = PlayerPrefs.GetInt(FsrKey, 0) != 0;
             int adaptiveDefault = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox && Preset == MaxPreset ? 0 : 1;
             AdaptiveResolution = PlayerPrefs.GetInt(AdaptiveKey, adaptiveDefault) != 0;
             Extreme = PlayerPrefs.GetInt("CostaExtremePotato",0)!=0;
@@ -261,7 +255,7 @@ namespace CostaLivre
             ResolutionPercent = lockedRenderPercent = Scales[preset];
             Distance = Distances[preset];
             MotionBlurPercent = 0;
-            StpEnabled = Extreme = ScaleLocked = WorldLocked = false;
+            FsrEnabled = Extreme = ScaleLocked = WorldLocked = false;
             AdaptiveResolution = !captura && preset < MaxPreset;
         }
 
@@ -270,11 +264,11 @@ namespace CostaLivre
         internal System.Action PerfilDeCaptura(int preset)
         {
             var anterior = (Preset, ShadowQuality, TextureQuality, ResolutionPercent, Distance,
-                MotionBlurPercent, StpEnabled, AdaptiveResolution, Extreme, ScaleLocked, WorldLocked, lockedRenderPercent);
+                MotionBlurPercent, FsrEnabled, AdaptiveResolution, Extreme, ScaleLocked, WorldLocked, lockedRenderPercent);
             void Restaurar()
             {
                 (Preset, ShadowQuality, TextureQuality, ResolutionPercent, Distance,
-                    MotionBlurPercent, StpEnabled, AdaptiveResolution, Extreme, ScaleLocked, WorldLocked, lockedRenderPercent) = anterior;
+                    MotionBlurPercent, FsrEnabled, AdaptiveResolution, Extreme, ScaleLocked, WorldLocked, lockedRenderPercent) = anterior;
                 budget.Reset();
                 ApplySettings();
             }
@@ -324,7 +318,6 @@ namespace CostaLivre
             ResolutionPercent = Scales[preset];
             lockedRenderPercent = ResolutionPercent;
             Distance = Distances[preset];
-            StpEnabled = false;
             if (consoleQuality.HasValue)
             {
                 AdaptiveResolution = !consoleQuality.Value;
@@ -385,11 +378,11 @@ namespace CostaLivre
             QueueSave();
         }
 
-        internal void ToggleStp()
+        internal void ToggleFsr()
         {
-            if (!StpSupported)
+            if (!FsrSupported)
                 return;
-            StpEnabled = !StpEnabled;
+            FsrEnabled = !FsrEnabled;
             ApplyUpscaling(renderPercent);
             QueueSave();
         }
@@ -868,8 +861,6 @@ namespace CostaLivre
         private void ApplyUpscaling(int percent)
         {
             renderPercent = percent;
-            bool useStp = StpEnabled && StpSupported;
-            camera.allowMSAA = !useStp && originalMsaa;
             if (pipeline == null)
                 return;
             // Render targets are resized in discrete 5% bands. Avoid redundant URP writes
@@ -877,10 +868,13 @@ namespace CostaLivre
             float scale = ActualPercent / 100f;
             if (!Mathf.Approximately(pipeline.renderScale, scale))
                 pipeline.renderScale = scale;
-            var filter = useStp ? UpscalingFilterSelection.STP : UpscalingFilterSelection.Linear;
+            var filter = SelectUpscaling(FsrEnabled, FsrSupported, ActualPercent);
             if (pipeline.upscalingFilter != filter)
                 pipeline.upscalingFilter = filter;
         }
+
+        internal static UpscalingFilterSelection SelectUpscaling(bool enabled, bool supported, int percent) =>
+            enabled && supported && percent < 100 ? UpscalingFilterSelection.FSR : UpscalingFilterSelection.Linear;
 
         private static int RoundScale(float value) =>
             Mathf.RoundToInt(Mathf.Clamp(value, 0, 100) / ScaleStep) * ScaleStep;
@@ -898,7 +892,7 @@ namespace CostaLivre
             PlayerPrefs.SetInt(ShadowKey, ShadowQuality);
             PlayerPrefs.SetInt(TextureKey, TextureQuality);
             PlayerPrefs.SetInt(ScaleKey, ResolutionPercent);
-            PlayerPrefs.SetInt(StpKey, StpEnabled ? 1 : 0);
+            PlayerPrefs.SetInt(FsrKey, FsrEnabled ? 1 : 0);
             PlayerPrefs.SetInt(AdaptiveKey, AdaptiveResolution ? 1 : 0);
             PlayerPrefs.SetInt(DistanceKey, Distance);
             saveAt = Time.realtimeSinceStartupAsDouble + 0.5;

@@ -1255,14 +1255,14 @@ namespace CostaLivre
                     graphics.SetTextures(i);
             }
 
-            bool compatible = graphics.StpSupported;
-            string stp = !compatible ? L("Unavailable", "Indisponível") :
-                graphics.StpEnabled ? L("On", "Ligado") : L("Off", "Desligado");
-            Text(new Rect(options, y + 211, 59, 32), "STP", label, Paper);
+            bool compatible = graphics.FsrSupported;
+            string fsr = !compatible ? L("FSR 1.0 · Unavailable", "FSR 1.0 · Indisponível") :
+                graphics.FsrEnabled ? L("FSR 1.0 · On", "FSR 1.0 · Ligado") : L("FSR 1.0 · Off", "FSR 1.0 · Desligado");
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && compatible;
-            if (MenuButton(new Rect(options + 57, y + 211, 89, 32), stp, graphics.StpEnabled && compatible, true))
-                graphics.ToggleStp();
+            if (MenuButton(new Rect(options, y + 211, MenuSimplificado ? 200 : 146, 32),
+                fsr, graphics.FsrEnabled && compatible, true))
+                graphics.ToggleFsr();
             GUI.enabled = enabled;
             if (!MenuSimplificado && MenuButton(new Rect(options + 152, y + 211, 110, 32), L("Extreme potato", "Batata extremo"), graphics.Extreme, true))
             {

@@ -55,7 +55,7 @@ namespace CostaLivre
             }
         }
 
-        private void AplicarAcabamentoFabrica(MaterialPropertyBlock block)
+        private void AplicarAcabamentoFabrica(MaterialPropertyBlock block, bool pinturaOriginal = true)
         {
             // Compacto lavado pelo sol, executivo brilhante e verniz profundo nos esportivos.
             var acabamento = style switch
@@ -66,9 +66,14 @@ namespace CostaLivre
                 Style.Voluta or Style.Vertice or Style.Super or Style.Track => (.42f, .89f, .47f),
                 _ => (.25f, .73f, .20f)
             };
-            block.SetFloat(Metallic, acabamento.Item1);
-            block.SetFloat(Smoothness, acabamento.Item2);
-            block.SetFloat(Coat, acabamento.Item3);
+            // Sol e maresia: só no verniz original de carros comuns. A cor de
+            // fábrica também é a semente da prévia, sem depender do índice na sessão.
+            float desgaste = pinturaOriginal && (style == Style.Sedan || style == Style.Compact)
+                ? Mathf.Repeat(originalPaint.r * 13f + originalPaint.g * 7f + originalPaint.b * 3f, 1f)
+                : 0f;
+            block.SetFloat(Metallic, acabamento.Item1 * (1f - .16f * desgaste));
+            block.SetFloat(Smoothness, acabamento.Item2 - .21f * desgaste);
+            block.SetFloat(Coat, acabamento.Item3 * (1f - .78f * desgaste));
         }
 
         internal void ApplyBuild(long build)
@@ -90,7 +95,7 @@ namespace CostaLivre
                 {
                     case BuildPart.Paint:
                         paintBlock.SetColor(BaseColor,bodyColor);
-                        if (paint == 0) AplicarAcabamentoFabrica(paintBlock);
+                        if (paint == 0) AplicarAcabamentoFabrica(paintBlock, rgb == 0);
                         else
                         {
                             paintBlock.SetFloat(Metallic,paint == 2 ? .16f : .78f);

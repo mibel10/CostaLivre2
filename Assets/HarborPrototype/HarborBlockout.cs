@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 
 namespace CostaLivre
 {
-    internal sealed class HarborBlockout
+    internal sealed partial class HarborBlockout
     {
         internal readonly CostaOrlaModels Orla = new();
         internal CostaMirrors Mirrors { get; set; }
@@ -62,8 +62,11 @@ namespace CostaLivre
         private Material muralMaterial;
         private readonly Mesh[] muralMeshes = new Mesh[4];
         private readonly Dictionary<Color, Material> neonMaterials = new();
+        // Three shared UV variants survive the regional mesh combine. Never pick a
+        // room light from fragment world position (it would split the same window).
+        private readonly Mesh[] vidrosDoBairro = new Mesh[3];
         private Mesh distantCanopy;
-        private Mesh distantPalm, frondeCosteira, vegetacaoDeRestinga, malhaJanelaDistante;
+        private Mesh distantPalm, frondeCosteira, vegetacaoDeRestinga;
         private Material materialJanelaDistante;
         private bool carregouJanelaDistante;
         private Material modeloLampadaRua;
@@ -546,6 +549,7 @@ namespace CostaLivre
             Object.Destroy(water);
             exposedPaving.Clear();
             Object.Destroy(materialJanelaDistante);
+            Object.Destroy(impressaoRua);
             Object.Destroy(wearMaterial);
             Object.Destroy(muralMaterial);
             Object.Destroy(muralTexture);
@@ -858,6 +862,7 @@ namespace CostaLivre
                     new(1.40f,.066f,-.036f,.036f), new(1.48f,.053f,-.027f,.025f));
                 models.Add(bancoRegua);
             }
+            ImprimirRua(Marca.Contato, position + Vector3.up * .08f, 3.95f, 1.39f);
             var obstacle = new GameObject("Plaza bench");
             obstacle.transform.SetParent(root, false);
             obstacle.transform.localPosition = position + Vector3.up * .36f;
@@ -923,7 +928,20 @@ namespace CostaLivre
                 SolidMaterial(canvas, Finish.Tecido));
         }
 
-        internal void JanelaDistante(Vector3 position, Vector2 size, Color fallback)
+        internal static int PerfilVidro(int x, int y, int z, bool vitrine)
+        {
+            if (vitrine) return 2;
+            unchecked
+            {
+                uint seed = (uint)x * 73856093u ^ (uint)y * 19349663u ^ (uint)z * 83492791u;
+                seed ^= seed >> 16;
+                seed *= 0x7feb352du;
+                seed ^= seed >> 15;
+                return seed % 10u < 4u ? 1 : 0;
+            }
+        }
+
+        internal void JanelaDistante(Vector3 position, Vector2 size, Color fallback, bool vitrine = false)
         {
             if (!carregouJanelaDistante)
             {
@@ -937,6 +955,8 @@ namespace CostaLivre
                 BatchDecoration(position, new Vector3(size.x, size.y, .029f), fallback, finish: Finish.Glass);
                 return;
             }
+            int variante = PerfilVidro(Mathf.RoundToInt(position.x * 4f), Mathf.RoundToInt(position.y * 4f), Mathf.RoundToInt(position.z * 4f), vitrine);
+            Mesh malhaJanelaDistante = vidrosDoBairro[variante];
             if (malhaJanelaDistante == null)
             {
                 malhaJanelaDistante = new Mesh
@@ -946,6 +966,9 @@ namespace CostaLivre
                     uv = new Vector2[] { new(0,0), new(0,1), new(1,1), new(1,0) },
                     triangles = new[] { 0, 1, 2, 0, 2, 3 }
                 };
+                Vector2 controle = new(variante == 1 ? 1f : 0f, variante == 2 ? 1f : 0f);
+                malhaJanelaDistante.uv2 = new[] { controle, controle, controle, controle };
+                vidrosDoBairro[variante] = malhaJanelaDistante;
                 malhaJanelaDistante.RecalculateNormals();
                 models.Add(malhaJanelaDistante);
             }
@@ -1167,8 +1190,11 @@ namespace CostaLivre
             decoration.Add(part);
         }
 
-        internal void UpdateStreetLights(float night, Vector3 view, int budget) =>
+        internal void UpdateStreetLights(float night, Vector3 view, int budget)
+        {
             streetLights?.Update(night, view, budget);
+            AjustarPadaria(night);
+        }
 
         internal void Wear(int design, Vector3 position, Vector2 size, Quaternion rotation)
         {
@@ -1236,7 +1262,7 @@ namespace CostaLivre
                     || !part.TryGetComponent(out MeshRenderer renderer) || renderer.HasPropertyBlock())
                     continue;
                 Material material = renderer.sharedMaterial;
-                if (material == null || material != wearMaterial && material.renderQueue >= (int)RenderQueue.Transparent)
+                if (material == null || material != wearMaterial && material != impressaoRua && material.renderQueue >= (int)RenderQueue.Transparent)
                     continue;
                 Add(part.transform.localPosition, material, renderer.shadowCastingMode, renderer.receiveShadows,
                     renderer.reflectionProbeUsage, renderer.lightProbeUsage, part.GetComponent<MeshFilter>().sharedMesh,
@@ -1273,7 +1299,7 @@ namespace CostaLivre
                     (entry.Key.Cell.y + .5f) * RenderCellSize);
                 Matrix4x4 toCell = Matrix4x4.Translate(-cellCenter);
                 bool regional = entry.Key.Shadow == ShadowCastingMode.Off;
-                bool desgaste = entry.Key.Material == wearMaterial;
+                bool desgaste = entry.Key.Material == wearMaterial || entry.Key.Material == impressaoRua;
                 bool superficieLocal = desgaste || entry.Key.Material == materialJanelaDistante;
                 var sources = new CombineInstance[pieces.Count];
                 for (int i = 0; i < pieces.Count; i++)
@@ -1498,6 +1524,7 @@ namespace CostaLivre
         internal void SetSurfaceWetness(float value)
         {
             wetness = value;
+            if (impressaoRua != null) impressaoRua.SetFloat(ChuvaNaRua, value);
             foreach (var road in asphalt)
                 ApplyAsphalt(road.Color, road.Material);
             foreach (var paving in exposedPaving)
@@ -1519,7 +1546,7 @@ namespace CostaLivre
         {
             bool android = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
             material.color = Color.Lerp(tint, tint * (android ? new Color(.72f, .75f, .77f, 1) : new Color(.54f, .60f, .66f, 1)), wetness);
-            material.SetFloat("_Smoothness", Mathf.Lerp(.28f, android ? .55f : .86f, wetness));
+            material.SetFloat("_Smoothness", Mathf.Lerp(.28f, android ? .55f : .86f, Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.24f,.92f,wetness))));
             material.SetFloat("_BumpScale", Mathf.Lerp(detailedSurfaces ? 0.82f : android ? .46f : .65f, 0.36f, wetness));
         }
 

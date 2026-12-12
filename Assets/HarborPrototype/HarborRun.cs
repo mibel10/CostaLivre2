@@ -765,8 +765,8 @@ namespace CostaLivre
             yield return .75f;
             cars = new CostaVehicle[CostaVehicle.GarageSize];
             cars[0] = new(harbor, transform, new Vector3(-30, 0, 27.5f), 0, new Color(0.34f, 0.36f, 0.39f));
-            cars[1] = new(harbor, transform, new Vector3(-77, 0, 43), 0, new Color(0.30f, 0.36f, 0.31f));
-            cars[2] = new(harbor, transform, new Vector3(18, 0, 44), 180, new Color(0.38f, 0.18f, 0.16f));
+            cars[1] = new(harbor, transform, new Vector3(-77, 0, 43), 3.5f, new Color(.20f, .44f, .35f));
+            cars[2] = new(harbor, transform, new Vector3(18, 0, 44), 177f, new Color(.67f, .24f, .15f));
             cars[3] = new(harbor, transform, new Vector3(-61, 0, 93), 90, new Color(0.24f, 0.31f, 0.39f), true);
             yield return .76f;
             cars[4] = new(harbor, transform, new Vector3(-13, 0, -18), 90, new Color(0.34f, 0.41f, 0.47f));
@@ -776,22 +776,24 @@ namespace CostaLivre
             cars[7] = new(harbor, transform, new Vector3(59, 0, 87), 90, new Color(0.68f, 0.48f, 0.11f), style: CostaVehicle.Style.Vertice);
             yield return .77f;
             cars[8] = new(harbor, transform, new Vector3(-39, 0, 34), 90, new Color(0.64f, 0.64f, 0.58f), style: CostaVehicle.Style.Compact);
-            cars[9] = new(harbor, transform, new Vector3(-88, 0, 85), 90, new Color(0.18f, 0.23f, 0.25f), style: CostaVehicle.Style.Executive);
-            cars[10] = new(harbor, transform, new Vector3(-9, 0, 71), 90, new Color(0.31f, 0.45f, 0.39f));
+            cars[9] = new(harbor, transform, new Vector3(-88, 0, 85), 85f, new Color(0.18f, 0.23f, 0.25f), style: CostaVehicle.Style.Executive);
+            cars[10] = new(harbor, transform, new Vector3(-9, 0, 71), 92f, new Color(.82f, .72f, .50f));
             cars[11] = new(harbor, transform, new Vector3(-35, 0, 25.5f), 0, new Color(0.61f, 0.32f, 0.11f), style: CostaVehicle.Style.StreetBike);
             yield return .78f;
             cars[12] = new(harbor, transform, new Vector3(-78, 0, 115), 180, new Color(0.25f, 0.27f, 0.28f), style: CostaVehicle.Style.Cruiser);
-            cars[13] = new(harbor, transform, new Vector3(-45, 0, CostaCity.Districts[0].Center - 3), 90, new Color(0.36f, 0.52f, 0.57f));
+            cars[13] = new(harbor, transform, new Vector3(-45, 0, CostaCity.Districts[0].Center - 3.25f), 94f, new Color(0.36f, 0.52f, 0.57f));
             cars[14] = new(harbor, transform, new Vector3(-45, 0, CostaCity.Districts[1].Center - 3), 90, new Color(0.34f, 0.39f, 0.53f), style: CostaVehicle.Style.Executive);
             cars[15] = new(harbor, transform, new Vector3(-45, 0, CostaCity.Districts[2].Center - 3), 90, new Color(0.65f, 0.22f, 0.35f), style: CostaVehicle.Style.Super);
             cars[CostaVehicle.ArraiaIndex] = new(harbor, transform, new Vector3(-47.0f, 0, CostaCity.Districts[0].Center - 9),
                 90, new Color(.70f, .77f, .12f), style: CostaVehicle.Style.Arraia);
-            cars[CostaVehicle.VentoIndex] = new(harbor, transform, new Vector3(-52, 0, CostaCity.Districts[2].Center - 3),
-                90, new Color(.65f, .94f, .12f), style: CostaVehicle.Style.Vento);
+            cars[CostaVehicle.VentoIndex] = new(harbor, transform, new Vector3(-52, 0, CostaCity.Districts[2].Center - 2.72f),
+                86f, new Color(.65f, .94f, .12f), style: CostaVehicle.Style.Vento);
             cars[CostaVehicle.DunaIndex] = new(harbor, transform, new Vector3(-52, 0, CostaCity.Districts[0].Center - 3),
                 90, new Color(.94f, .49f, .20f), style: CostaVehicle.Style.Duna);
             cars[CostaVehicle.SambaIndex] = new(harbor, transform, new Vector3(-52, 0, CostaCity.Districts[1].Center - 3),
                 90, new Color(.50f, .19f, .40f), style: CostaVehicle.Style.Samba);
+            foreach (CostaVehicle carro in cars)
+                harbor.ContatoNoCarro(carro);
             soloFleet = cars;
             networkFleet = new CostaVehicle[CostaVehicle.NetworkGarageSize];
             System.Array.Copy(soloFleet, networkFleet, networkFleet.Length);

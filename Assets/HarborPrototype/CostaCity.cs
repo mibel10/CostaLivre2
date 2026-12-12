@@ -4,7 +4,7 @@ using Floor = CostaLivre.CostaAcousticScene.Floor;
 
 namespace CostaLivre
 {
-    internal sealed class CostaCity
+    internal sealed partial class CostaCity
     {
         internal static readonly Vector3 Hotel = new(-55, 0, 56);
         internal static readonly Vector3 Jeweler = new(-8, 0, 56);
@@ -393,6 +393,8 @@ namespace CostaLivre
 
             MontarEncostaDeCalado();
             IdentidadeDaCalcada();
+            foreach (float detalhe in DecorarSantaLuz())
+                yield return Mathf.Lerp(.835f,.859f,detalhe);
             foreach (float part in Interiors.BuildStructure())
                 yield return Mathf.Lerp(.86f,.93f,part);
             foreach (float part in art.FinishDecoration())
@@ -1174,7 +1176,7 @@ namespace CostaLivre
             float awningWidth = Mathf.Min(width - 1.2f, 6.4f);
             art.ToldoDaFachada(new Vector3(center.x, 3.02f, frontZ - .045f), awningWidth, trimColor);
             art.JanelaDistante(new Vector3(center.x, 1.55f, frontZ - 0.047f),
-                new Vector2(awningWidth * 0.86f, 2.35f), Glass);
+                new Vector2(awningWidth * 0.86f, 2.35f), Glass, vitrine: true);
 
             // A face voltada para a avenida mantém a assinatura do bairro nos dois lados.
             if (district >= 0)
@@ -1266,6 +1268,7 @@ namespace CostaLivre
                     rightWall ? -90f : 90f);
             }
 
+            DetalharQuadra(center, width, depth, height, district, hash, walkableRoof);
             Windows(center, width, depth, height);
         }
 

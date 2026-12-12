@@ -12,13 +12,14 @@ Shader "CostaLivre/JanelaDistante"
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-            struct Attributes { float3 positionOS : POSITION; float2 uv : TEXCOORD0; };
+            struct Attributes { float3 positionOS : POSITION; float2 uv : TEXCOORD0; float2 room : TEXCOORD1; };
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
                 float2 uv : TEXCOORD1;
                 half fog : TEXCOORD2;
+                half2 roomLight : TEXCOORD3;
             };
             float _CostaJanelaNoite, _CostaJanelaEconomica;
 
@@ -29,12 +30,20 @@ Shader "CostaLivre/JanelaDistante"
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
                 o.uv = i.uv;
+                o.roomLight = i.room;
                 o.fog = ComputeFogFactor(p.positionCS.z);
                 return o;
             }
 
             half4 Frag(Varyings i) : SV_Target
             {
+                // x = apartamento ocupado; y = vitrine com lâmpadas brancas.
+                // Sombreamento opaco: a transmissão é na sala virtual, não na parede atrás dela.
+                half night = saturate(_CostaJanelaNoite);
+                half shop = i.roomLight.y;
+                half lights = saturate(i.roomLight.x + shop);
+                half3 lamp = lerp(half3(1,1,1),half3(1.07,1.57,2.35),shop);
+                half darkness = lerp(.095h, 1.0h, lights);
                 // Uniforme no draw: mantém esquadria e luz da fachada sem
                 // calcular um cômodo virtual inteiro nos perfis leves.
                 UNITY_BRANCH if (_CostaJanelaEconomica > 0.5)
@@ -46,7 +55,11 @@ Shader "CostaLivre/JanelaDistante"
                     half divisao = 1 - smoothstep(0, .024 + largura.x, abs(i.uv.x - .5));
                     half3 fundoDia = lerp(half3(.11, .17, .20), half3(.22, .31, .35), i.uv.y);
                     half3 fundoNoite = lerp(half3(.25, .145, .095), half3(.43, .30, .18), i.uv.y);
-                    half3 vidro = lerp(fundoDia, fundoNoite, saturate(_CostaJanelaNoite));
+                    half3 vidro = lerp(fundoDia, fundoNoite * lamp * darkness, night);
+                    float3 vista = SafeNormalize(_WorldSpaceCameraPos - i.positionWS);
+                    half bordasVidro = 1 - saturate(abs(vista.z));
+                    vidro = lerp(vidro, lerp(half3(.33,.46,.52),half3(.038,.064,.112),night),
+                        .065h + .36h * bordasVidro * bordasVidro);
                     return half4(MixFog(lerp(vidro, half3(.085, .122, .144), max(moldura, divisao)), i.fog), 1);
                 }
                 // A fachada olha para -Z. O raio entra por uma abertura e bate no fundo,
@@ -77,7 +90,7 @@ Shader "CostaLivre/JanelaDistante"
                 half3 warm = half3(.56, .38, .215) * back + half3(.305, .223, .149) * wall +
                     half3(.229, .157, .092) * under + half3(.58, .43, .264) * ceiling;
                 half downlight = smoothstep(0.24, .61, at.y);
-                half3 room = lerp(day, warm * lerp(.56, 1, downlight), saturate(_CostaJanelaNoite) * .81);
+                half3 room = lerp(day, warm * lamp * darkness * lerp(.56, 1, downlight), night);
                 room *= (1 - furniture * .65 - hanging * .28);
                 float2 tecido = lerp(i.uv, at, .57);
                 float tecidoAA = max(.008, fwidth(tecido.x));
@@ -85,7 +98,7 @@ Shader "CostaLivre/JanelaDistante"
                     min(tecido.x, 1.0 - tecido.x))) * back;
                 half dobra = .84h + .16h * cos(tecido.x * 73.0) * (1.0h - smoothstep(.013h, .075h, tecidoAA));
                 half3 linho = lerp(half3(.245h, .263h, .250h), half3(.49h, .37h, .25h), saturate(_CostaJanelaNoite));
-                room = lerp(room, linho * dobra, cortina * .82h);
+                room = lerp(room, linho * dobra * lerp(1.0h, darkness, night), cortina * .82h * (1 - shop));
                 float2 pixelUV = max(fwidth(i.uv), .001);
                 float edge = min(min(i.uv.x, i.uv.y), min(1 - i.uv.x, 1 - i.uv.y));
                 float edgeWidth = min(.20, max(pixelUV.x, pixelUV.y) * .64);
@@ -96,7 +109,8 @@ Shader "CostaLivre/JanelaDistante"
                     saturate(.028 / max(.028, barWidth));
                 half facing = saturate(abs(ray.z));
                 half3 reflection = lerp(half3(.205, .33, .39), half3(.052, .081, .144), _CostaJanelaNoite);
-                half3 glass = lerp(room, reflection, lerp(.63, .12, facing));
+                half grazing = 1.0h - facing;
+                half3 glass = lerp(room, reflection, .065h + .47h * grazing * grazing);
                 half3 color = lerp(glass, half3(.085, .122, .144), max(frame, middleBar));
                 return half4(MixFog(color, i.fog), 1);
             }

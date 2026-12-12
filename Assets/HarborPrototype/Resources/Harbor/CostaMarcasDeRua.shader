@@ -1,0 +1,86 @@
+Shader "CostaLivre/MarcasDeRua"
+{
+    Properties { _ChuvaNaRua("Saturação da rua", Range(0,1)) = 0 }
+    SubShader
+    {
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent-30" }
+        Pass
+        {
+            ZWrite Off Cull Back
+            Blend SrcAlpha OneMinusSrcAlpha
+            Offset -1, -1
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma target 3.0
+            #pragma multi_compile_fog
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+                float _ChuvaNaRua;
+            CBUFFER_END
+            float _CostaJanelaNoite;
+            struct Entrada { float3 pos : POSITION; float2 uv : TEXCOORD0; float2 tipo : TEXCOORD1; };
+            struct Saida
+            {
+                float4 pos : SV_POSITION;
+                float3 uvTipo : TEXCOORD0;
+                half3 fatores : TEXCOORD1;
+            };
+            Saida Vert(Entrada v)
+            {
+                Saida o;
+                VertexPositionInputs p = GetVertexPositionInputs(v.pos);
+                o.pos = p.positionCS;
+                o.uvTipo = float3(v.uv * 2 - 1, v.tipo.x);
+                float3 olho = _WorldSpaceCameraPos - p.positionWS;
+                half distancia = length(olho);
+                o.fatores = half3(ComputeFogFactor(p.positionCS.z),
+                    saturate(1 - abs(olho.y) / max(.02, distancia)), 1 - smoothstep(29,60,distancia));
+                return o;
+            }
+            half4 Frag(Saida i) : SV_Target
+            {
+                float2 p = i.uvTipo.xy;
+                float tipo = i.uvTipo.z;
+                float2 a = abs(p);
+                half n = saturate(_CostaJanelaNoite);
+                half4 marca;
+                if (tipo < .5)
+                {
+                    float2 q = p * p;
+                    marca = half4(.012,.012,.018, .57 * (1 - smoothstep(.06,.95,dot(q,q))));
+                }
+                else if (tipo < 1.5)
+                {
+                    // Uma máscara por depressão: a frente de água cresce das bordas baixas.
+                    half chuva = smoothstep(.24,.95,_ChuvaNaRua);
+                    float r = dot(p,p) + .106 * sin(p.y * 11 + p.x * 6) + .074 * sin(p.x * 17 - p.y * 4);
+                    half area = 1 - smoothstep(.63 * chuva, .08 + .73 * chuva, r);
+                    half reflexo = i.fatores.y * i.fatores.y;
+                    half3 agua = lerp(half3(.045,.064,.071),half3(.42,.54,.65),reflexo);
+                    marca = half4(lerp(agua,half3(.047,.069,.10),n),area * chuva * .74);
+                }
+                else if (tipo < 2.5)
+                {
+                    float borda = max(a.x,a.y) + .039 * sin(p.x * 31 + p.y * 22) + .03 * sin(p.y * 17);
+                    marca = half4(.018,.019,.025, (.32 + .17 * smoothstep(.74,.86,borda)) *
+                        (1 - smoothstep(.86,.99,borda)));
+                }
+                else if (tipo < 3.5)
+                {
+                    // Duas trilhas de pneu na curva; sem malha por segmento.
+                    float linha = abs(abs(p.x - .56 * (p.y * p.y - .5)) - .39);
+                    marca = half4(.011,.014,.018,.42 * (1 - smoothstep(.025,.072,linha)) * (1 - smoothstep(.5,.97,a.y)));
+                }
+                else
+                {
+                    float gasto = .42 + .17 * sin(22*p.y + sin(13*p.x)) + .09 * sin(32*p.x - 8*p.y);
+                    marca = half4(lerp(half3(.75,.71,.58),half3(.2,.19,.16),n),
+                        gasto * (1 - smoothstep(.86,1,max(a.x,a.y))));
+                }
+                return half4(MixFog(marca.rgb, i.fatores.x),marca.a * i.fatores.z);
+            }
+            ENDHLSL
+        }
+    }
+}

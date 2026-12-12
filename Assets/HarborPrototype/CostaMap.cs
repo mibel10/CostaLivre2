@@ -229,7 +229,7 @@ namespace CostaLivre
             const int width = 512, height = 1536;
             var pixels = new Color32[width * height];
             System.Array.Fill(pixels, (Color32)Water);
-            DrawMapGeometry((area, color) =>
+            DrawMapGeometry(buildings, (area, color) =>
             {
                 int x0 = Mathf.Clamp(Mathf.RoundToInt((area.xMin - MapBounds.xMin) / MapBounds.width * width), 0, width);
                 int x1 = Mathf.Clamp(Mathf.RoundToInt((area.xMax - MapBounds.xMin) / MapBounds.width * width), 0, width);
@@ -933,7 +933,26 @@ namespace CostaLivre
             GUI.DrawTexture(p.Area(MapBounds), mapBase);
         }
 
-        private void DrawMapGeometry(System.Action<Rect, Color> paint)
+        internal static void DesenharCostaInicial(Rect area)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            GUI.BeginGroup(area);
+            Fill(new Rect(Vector2.zero, area.size), Water);
+            var projecao = new Projection(new Vector2(-20f, 361f), area.size, area.height / 875f);
+            DrawMapGeometry(System.Array.Empty<Rect>(), (retangulo, cor) => Fill(projecao.Area(retangulo), cor));
+            for (int i = 0; i <= CostaCity.Districts.Length; i++)
+            {
+                Vector2 p = projecao.Point(PontoInicial(i));
+                Fill(new Rect(p.x - 5, p.y - 5, 10, 10), i == 0 ? Accent : CostaCity.Districts[i - 1].Accent);
+                Fill(new Rect(p.x - 2, p.y - 2, 4, 4), Color.white);
+            }
+            GUI.EndGroup();
+        }
+
+        internal static Vector3 PontoInicial(int bairro) => bairro == 0 ? new Vector3(-36, 0, 35) :
+            new Vector3(-49f, 0, CostaCity.Districts[bairro - 1].Center - 7.4f);
+
+        private static void DrawMapGeometry(IReadOnlyList<Rect> buildings, System.Action<Rect, Color> paint)
         {
             paint(new Rect(-152, 22, 230, 146), Land);
             paint(new Rect(-152, -64, 177, 86), Land);

@@ -130,8 +130,7 @@ namespace CostaLivre
                 ResetRun();
                 if (bairro >= 0)
                 {
-                    Vector3 destino = bairro == 0 ? new Vector3(-36, 0, 35) :
-                        new Vector3(-49f, 0, CostaCity.Districts[bairro - 1].Center - 7.4f);
+                    Vector3 destino = CostaMap.PontoInicial(bairro);
                     bool chegou = false;
                     for (int i = 0; i < 6; i++)
                     {

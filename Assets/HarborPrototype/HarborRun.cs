@@ -1587,9 +1587,10 @@ namespace CostaLivre
                 CheckpointDaProva.HasValue || CheckpointDaTemporada.HasValue ? L("Racing", "Em prova") :
                 EstouNaLancha ? L("Boating", "De lancha") :
                 car != null ? L("Driving", "Dirigindo") : L("Exploring", "Explorando");
-            string vagas = session.HumanCount >= CostaSession.MaxPlayers ? L("Full", "Lotada") :
-                $"{session.HumanCount}/{CostaSession.MaxPlayers}";
-            string atual = $"{atividade} · {vagas} · {session.RoomName}";
+            int livres = CostaSession.MaxPlayers - session.HumanCount;
+            string vagas = livres <= 0 ? L("Full", "Lotada") : livres == 1 ? L("1 slot", "1 vaga") :
+                L($"{livres} slots", $"{livres} vagas");
+            string atual = $"{atividade} · {vagas}";
             if (presencaDaSala == atual) return;
             presencaDaSala = atual;
             CostaFriends.SetPresence(Unity.Services.Friends.Models.Availability.Busy, atual);
@@ -1789,6 +1790,8 @@ namespace CostaLivre
                 onlineJoinedAt = Time.unscaledTime;
                 proximaPresenca = 0;
                 presencaDaSala = null;
+                if (CostaMpsRooms.TryCode(session.RoomInvite, out _))
+                    CostaFriends.BeginInitialize();
                 AtualizarPresencaDaSala();
                 if (vivoxVoice != null)
                 {

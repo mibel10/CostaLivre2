@@ -200,10 +200,33 @@ namespace CostaLivre
                     OpenPage(ScreenPage.Options);
             }
 
+            string dica = CostaUi.Entrada switch
+            {
+                CostaUi.Origem.Toque => L("Tap to select", "Toque para escolher"),
+                CostaUi.Origem.Controle => L("Select", "Escolher"),
+                _ => campanha ? L("Click to select     [Esc]  Back", "Clique para escolher     [Esc]  Voltar")
+                    : L("Click to select     [Enter]  Play", "Clique para escolher     [Enter]  Jogar")
+            };
+            Color corDica = contraste ? Color.white : Grey;
+            if (CostaUi.DicasDeControle)
+            {
+                CostaPadBindings.DesenharIcone(new Rect(18, altura - 30, 24, 24), "A", centeredButton);
+                Text(new Rect(48, altura - 34, 110, 32), dica, label, corDica);
+                CostaPadBindings.DesenharIcone(new Rect(164, altura - 30, 24, 24), "B", centeredButton);
+                Text(new Rect(194, altura - 34, 110, 32), L("Back", "Voltar"), label, corDica);
+            }
+            else
+            {
+                // Silhueta do mouse ou círculo de toque.
+                Fill(new Rect(18, altura - 29, 15, 21), corDica);
+                Fill(new Rect(20, altura - 27, 11, 17), Carbon);
+                Fill(CostaUi.DicasDeToque ? new Rect(23, altura - 21, 5, 5) : new Rect(20, altura - 27, 5, 7), corDica);
+                Text(new Rect(42, altura - 34f, frame.Width - 164f, 32f), dica, label, corDica);
+            }
             string aviso = avisoDosSlots.Length > 0 ? avisoDosSlots : !jobs.Ledger.Disponivel
                 ? L("Choose another save in Campaign", "Escolha outro save em Campanha") : "";
             if (aviso.Length > 0)
-                Text(new Rect(36f, altura * .90f, frame.Width - 72f, 26f),
+                Text(new Rect(36f, altura - 62f, frame.Width - 72f, 26f),
                     AjustarLinha(aviso, linhaDaCapa, frame.Width - 76f), linhaDaCapa, contraste ? Color.white : Coral);
             if (!campanha && LinhaDeMenu(new Rect(frame.Width - 112f, altura - 34f, 98f, 32f),
                     L("Quit", "Sair"), 2429, 4, discreta: true))

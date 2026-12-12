@@ -54,6 +54,16 @@ namespace CostaLivre
         private bool localPopulation;
         private readonly RaycastHit[] obstacles = new RaycastHit[12];
         private readonly int[] segment;
+        private static readonly Vector3[] CruzamentosComSinal =
+        {
+            new(-30, 0, 76), new(18, 0, 123), new(-79, 0, 123)
+        };
+        private readonly Renderer[,] sinalPedestre = new Renderer[3, 2];
+        private int carroDaParada = -1;
+        private double proximaParada, sairDaParada;
+        // Independent of the campaign's time of day, which may be held nearly still.
+        private float HoraDosSinais => HarborDaylight.Advance(6f, simulationTime);
+        private const float EntradaParada = -68f, PontoParada = -58f, SaidaParada = -48f;
         private readonly Renderer[,,] lamps = new Renderer[3, 2, 3];
         private readonly HarborCharacter[] streetCrew = new HarborCharacter[3];
         private readonly GameObject[,] eventProps = new GameObject[3, 3];
@@ -284,6 +294,10 @@ namespace CostaLivre
         {
             art.Box("Signal pole", foot + Vector3.up * 1.48f, new(.14f, 2.96f, .14f), new Color(.18f,.21f,.21f));
             art.Box("Signal housing", foot + Vector3.up * 2.89f, new(.35f,.91f,.35f), new Color(.10f,.12f,.12f));
+            var pedestrian = art.Box("Sinal de pedestres", foot + Vector3.up * 1.95f,
+                new(.24f,.24f,.28f), Color.gray).GetComponent<Renderer>();
+            pedestrian.sharedMaterial = art.RunningLightMaterial(pedestrian.sharedMaterial);
+            sinalPedestre[site, axis] = pedestrian;
             for (int i = 0; i < 3; i++)
             {
                 GameObject lamp = art.Box("Traffic signal lens", foot + Vector3.up * (3.17f - i * .26f),
@@ -297,6 +311,8 @@ namespace CostaLivre
         internal void Reset()
         {
             accumulator = 0;
+            carroDaParada = -1;
+            proximaParada = sairDaParada = 0d;
             running = false;
             localPopulation = false;
             nextLocalSpawn = 0;
@@ -465,6 +481,7 @@ namespace CostaLivre
                     observers.CanChange(localState[i].position, cars[i].Root, 25, new Vector3(3, 2.5f, 5)))
                 {
                     activeLocal[i] = false;
+                    if (carroDaParada == i) LiberarParada();
                     LimparViagem(i);
                     ocupacaoDeRota[localRoute[i]]--;
                     cars[i].Root.gameObject.SetActive(false);
@@ -587,7 +604,7 @@ namespace CostaLivre
 
             bool eastWest = Mathf.Abs(direction.x) > .5f;
             int signal = SignalAt(route[b]);
-            bool red = signal >= 0 && !Green(signal, eastWest, motorHour);
+            bool red = signal >= 0 && !Green(signal, eastWest, localPopulation ? HoraDosSinais : motorHour, localPopulation);
             float stopLine = red ? 7.1f : 0;
             if (red && distance > 2.4f)
                 targetSpeed = Mathf.Min(targetSpeed, Mathf.Sqrt(7f * Mathf.Max(0, distance - stopLine)));
@@ -596,7 +613,40 @@ namespace CostaLivre
 
             // Stay in the lane. A staggered offset permits passing small debris,
             // while full-width obstacles and crossing traffic force a stop.
-            float lane = Mathf.Clamp(Vector3.Dot(route[b] - car.position, right), -1.4f, 1.4f);
+            float lane = Vector3.Dot(route[b] - car.position, right);
+            bool corredorDaParada = localPopulation && localRoute[index] == 0 && a == 1;
+            if (corredorDaParada && carroDaParada == -1 && simulationTime >= proximaParada &&
+                !flee && !resgatePerto && index % 3 == 0 &&
+                car.position.x >= EntradaParada - 2f && car.position.x <= EntradaParada)
+            {
+                carroDaParada = index;
+                sairDaParada = 0d;
+            }
+            bool naParada = localPopulation && carroDaParada == index;
+            if (naParada && (!corredorDaParada || flee || resgatePerto || car.position.x >= SaidaParada))
+            {
+                LiberarParada();
+                naParada = false;
+            }
+            if (naParada)
+            {
+                float x = car.position.x;
+                bool saindo = sairDaParada > 0d && simulationTime >= sairDaParada;
+                float desvio = saindo ? Mathf.InverseLerp(SaidaParada, PontoParada, x) :
+                    Mathf.InverseLerp(EntradaParada, PontoParada - 2f, x);
+                // Move gently toward the curb before the stop, then merge forward.
+                lane += 2.0f * desvio;
+                if (!saindo)
+                {
+                    targetSpeed = Mathf.Min(targetSpeed, Mathf.Sqrt(5f * Mathf.Max(0f, PontoParada - x)));
+                    if (x >= PontoParada - .30f && sairDaParada == 0d)
+                        sairDaParada = simulationTime + 7d + index % 4;
+                    if (sairDaParada > 0d)
+                        targetSpeed = 0f;
+                }
+                targetSpeed = Mathf.Min(2.7f, targetSpeed);
+            }
+            lane = Mathf.Clamp(lane, -1.4f, 1.4f);
             float steer = Mathf.Clamp(lane * .48f, -.55f, .55f);
             Vector3 heading = (direction + right * steer).normalized;
             float probe = Mathf.Max(3.3f, car.speed * 1.05f + 1.3f);
@@ -608,7 +658,7 @@ namespace CostaLivre
             {
                 // Mantém zona de frenagem junto ao cruzamento e nunca usa
                 // a contramão para desviar do veículo parado à frente.
-                bool bypass = !red && distance > 14f && Mathf.Abs(lane) < .8f && sondagemCompleta &&
+                bool bypass = !red && !naParada && distance > 14f && Mathf.Abs(lane) < .8f && sondagemCompleta &&
                     primeiroBloqueio > 1.2f && car.speed < 4.5f;
                 Vector3 detour = (direction + right * .46f).normalized;
                 if (bypass && !Blocked(vehicle, car.position, detour, probe + 1f))
@@ -633,6 +683,8 @@ namespace CostaLivre
             float idealYaw = Yaw(heading);
             float angleError = Mathf.Abs(Mathf.DeltaAngle(car.yaw, idealYaw));
             float advance = car.speed * dt * (angleError > 45 ? .18f : 1f);
+            if (naParada && (sairDaParada == 0d || simulationTime < sairDaParada))
+                advance = Mathf.Min(advance, Mathf.Max(0, PontoParada - car.position.x));
             if (red && distance > 2.4f)
                 advance = Mathf.Min(advance, Mathf.Max(0, distance - stopLine));
             // Same origin, extent and bearing: a clear long cast covers a shorter move.
@@ -659,11 +711,15 @@ namespace CostaLivre
             bool waitingPerson = observers.Blocks(car.position, car.position + heading * (probe + 2.4f), 1.05f, 1.8f) ||
                 citizens?.BlocksTraffic(car.position, heading, probe + 2.4f, 1.05f) == true;
             int stalled = progress[index].Tick(simulationTime, car.position.x, car.position.z,
-                !red && !waitingPerson && simulationTime >= colisaoAte[index] && distance > .5f);
+                !red && !waitingPerson && (!naParada || sairDaParada == 0d) &&
+                simulationTime >= colisaoAte[index] && distance > .5f);
             if (stalled > 0) detourSide[index]++;
             if (stalled >= 3 && (!localPopulation || viagens[index].N == 0) &&
                 (localPopulation && Descongestionar(index, car, route) || TryRecover(index, car, route)))
+            {
+                if (naParada) LiberarParada();
                 progress[index] = default;
+            }
 
             bool activated = !vehicle.Root.gameObject.activeSelf;
             if (activated) vehicle.Root.gameObject.SetActive(true);
@@ -729,9 +785,19 @@ namespace CostaLivre
             return maisProximo;
         }
 
+        private void LiberarParada()
+        {
+            carroDaParada = -1;
+            proximaParada = simulationTime + 22d;
+        }
+
         internal bool ShouldWaitForTraffic(Vector3 from, Vector3 to, float radius)
         {
             if (!running) return false;
+            if (localPopulation)
+                for (int sinal = 0; sinal < CruzamentosComSinal.Length; sinal++)
+                    if (EntrandoNaTravessia(from, to, CruzamentosComSinal[sinal]) && !PodeIniciarTravessia(sinal, HoraDosSinais))
+                        return true;
             int count = localPopulation ? cars.Length : SharedCars;
             for (int i = 0; i < count; i++)
             {
@@ -832,10 +898,14 @@ namespace CostaLivre
         private int previousSignalMask = -1;
         internal void UpdateSignals(float hour)
         {
+            if (localPopulation) hour = HoraDosSinais;
             int mask = 0;
             for (int i = 0; i < EventSites.Length; i++)
             for (int a = 0; a < 2; a++)
-                mask |= SignalColor(i, a == 1, hour) << (2 * (i * 2 + a));
+                mask |= SignalColor(i, a == 1, hour, localPopulation) << (2 * (i * 2 + a));
+            for (int i = 0; i < EventSites.Length; i++)
+                if (localPopulation && PodeIniciarTravessia(i, hour))
+                    mask |= 1 << (12 + i);
             if (incident.site >= 0)
             {
                 float pulse = .16f + Mathf.Pow(.5f + .5f * Mathf.Sin(Time.unscaledTime * 9f), 4) * 1.15f;
@@ -850,10 +920,19 @@ namespace CostaLivre
             for (int c = 0; c < 3; c++)
             {
                 Color tint = c == 0 ? new Color(1,.12f,.06f) : c == 1 ? new Color(1,.57f,.07f) : new Color(.12f,1,.30f);
-                bool lit = c == SignalColor(i, a == 1, hour);
+                bool lit = c == SignalColor(i, a == 1, hour, localPopulation);
                 light.SetColor(BaseColorId, tint * (lit ? .78f : .13f));
                 light.SetColor(EmissionColorId, lit ? tint * 1.65f : Color.black);
                 lamps[i,a,c].SetPropertyBlock(light);
+            }
+            for (int i = 0; i < EventSites.Length; i++)
+            {
+                bool aberto = (mask & (1 << (12 + i))) != 0;
+                Color tinta = aberto ? new(.15f, .90f, .50f) : new(.85f, .16f, .09f);
+                light.SetColor(BaseColorId, tinta * (localPopulation ? .82f : .16f));
+                light.SetColor(EmissionColorId, localPopulation ? tinta * 1.05f : Color.black);
+                for (int a = 0; a < 2; a++)
+                    sinalPedestre[i, a].SetPropertyBlock(light);
             }
         }
 
@@ -917,18 +996,44 @@ namespace CostaLivre
 
         private static int SignalAt(Vector3 corner)
         {
-            if ((corner - new Vector3(-30,0,76)).sqrMagnitude < 13) return 0;
-            if ((corner - new Vector3(18,0,123)).sqrMagnitude < 13) return 1;
-            if ((corner - new Vector3(-79,0,123)).sqrMagnitude < 13) return 2;
+            for (int i = 0; i < CruzamentosComSinal.Length; i++)
+                if ((corner - CruzamentosComSinal[i]).sqrMagnitude < 13)
+                    return i;
             return -1;
         }
 
-        private static bool Green(int index, bool eastWest, float hour) => SignalColor(index, eastWest, hour) == 2;
+        private static bool Green(int index, bool eastWest, float hour, bool solo) => SignalColor(index, eastWest, hour, solo) == 2;
 
-        private static int SignalColor(int index, bool eastWest, float hour)
+        internal static int SignalColor(int index, bool eastWest, float hour, bool solo)
         {
-            float phase = Mathf.Repeat(hour * 30 + index * 6 + (eastWest ? 18 : 0), 36);
-            return phase < 14 ? 2 : phase < 17 ? 1 : 0;
+            if (!solo)
+            {
+                float legado = Mathf.Repeat(hour * 30 + index * 6 + (eastWest ? 18 : 0), 36);
+                return legado < 14 ? 2 : legado < 17 ? 1 : 0;
+            }
+            float fase = FasePedestre(index, hour) - (eastWest ? 20f : 0f);
+            return fase < 0f || fase >= 17f ? 0 : fase < 14f ? 2 : 1;
+        }
+
+        private static float FasePedestre(int index, float hour) =>
+            (float)((HarborDaylight.CycleSecondsFromHour(hour) + index * 15d) % 60d);
+
+        internal static bool PodeIniciarTravessia(int index, float hour)
+        {
+            float fase = FasePedestre(index, hour);
+            // All directions red from 37 to 60; pedestrians already in the road can finish.
+            return fase >= 39f && fase < 50f;
+        }
+
+        internal static bool EntrandoNaTravessia(Vector3 from, Vector3 to, Vector3 cruzamento)
+        {
+            if (Mathf.Abs(from.y - cruzamento.y) > .45f)
+                return false;
+            Vector3 a = from - cruzamento, b = to - cruzamento;
+            static bool IndoParaFaixa(float antes, float depois, float lado) =>
+                Mathf.Abs(lado) >= 4.8f && Mathf.Abs(lado) <= 8.9f &&
+                Mathf.Abs(antes) >= 5.15f && Mathf.Abs(depois) < 5.15f;
+            return IndoParaFaixa(a.x, b.x, a.z) || IndoParaFaixa(a.z, b.z, a.x);
         }
 
     }

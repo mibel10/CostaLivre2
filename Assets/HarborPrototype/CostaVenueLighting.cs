@@ -105,7 +105,15 @@ namespace CostaLivre
                 lit.Fill.enabled = open > .05f && preset >= 2 && !Application.isMobilePlatform;
                 lit.Fill.color = Color.Lerp(lit.FillDay, lit.FillEvening, night);
                 lit.Fill.intensity = intensity * Mathf.Lerp(.32f, .56f, night) * open;
-                exposure = inside ? Mathf.Lerp(.13f, .22f, night) : 0f;
+                if (inside && lit.Area.Contains(camera))
+                {
+                    // Grade the doorway using the camera, not just the player.
+                    // In third person the player can be inside while the view is still outdoors.
+                    Vector3 margem = lit.Area.extents - new Vector3(
+                        Mathf.Abs(camera.x - lit.Area.center.x), 0f, Mathf.Abs(camera.z - lit.Area.center.z));
+                    float fundo = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.10f, 1.8f, Mathf.Min(margem.x, margem.z)));
+                    exposure = Mathf.Lerp(.09f, .19f, night) * fundo;
+                }
             }
             return exposure;
         }

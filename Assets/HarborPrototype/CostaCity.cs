@@ -222,7 +222,7 @@ namespace CostaLivre
                         {
                             float sx = x + side * 5.8f;
                             GameObject walk = art.Box("Avenue sidewalk", new Vector3(sx, 0.05f, bz),
-                                new Vector3(2.4f, 0.10f, 34f), new Color(0.76f, 0.74f, 0.69f), false, "ExposedPaving", new Vector2(2f, 14f));
+                                new Vector3(2.4f, 0.10f, 34f), PavimentoLocal(sx, bz), false, "ExposedPaving", new Vector2(2f, 14f));
                             art.MarkFootFloor(walk, Floor.Stone);
                             art.Box("Road curb", new Vector3(sx - side * 1.24f, 0.054f, bz),
                                 new Vector3(0.10f, 0.108f, 34f), new Color(0.47f, 0.48f, 0.44f));
@@ -248,7 +248,7 @@ namespace CostaLivre
                     {
                         float sz = z + side * 5.6f;
                         GameObject walk = art.Box("Street sidewalk", new Vector3(cx, 0.05f, sz),
-                            new Vector3(len, 0.10f, 2.2f), new Color(0.76f, 0.74f, 0.69f), false, "ExposedPaving", new Vector2(len / 2.2f, 1.5f));
+                            new Vector3(len, 0.10f, 2.2f), PavimentoLocal(cx, sz), false, "ExposedPaving", new Vector2(len / 2.2f, 1.5f));
                         art.MarkFootFloor(walk, Floor.Stone);
                         art.Box("Road curb", new Vector3(cx, 0.054f, sz - side * 1.14f),
                             new Vector3(len, 0.108f, 0.10f), new Color(0.47f, 0.48f, 0.44f));
@@ -391,11 +391,97 @@ namespace CostaLivre
                 yield return districtStart + .074f;
             }
 
+            MontarEncostaDeCalado();
+            IdentidadeDaCalcada();
             foreach (float part in Interiors.BuildStructure())
                 yield return Mathf.Lerp(.86f,.93f,part);
             foreach (float part in art.FinishDecoration())
                 yield return Mathf.Lerp(.93f, .99f, part);
             yield return 1f;
+        }
+
+        private void MontarEncostaDeCalado()
+        {
+            // Faixa de praça ao sul dos prédios de Calado, fora das rotas
+            // de veículos e dos endereços de missões. Duas entradas ao nível do chão.
+            const float z = 212f;
+            Color pedra = new(.53f, .49f, .41f);
+            Trecho(-98f, -87f, -.02f, 1.20f);
+            Trecho(-87f, -73f, 1.20f, 1.20f);
+            Trecho(-73f, -62f, 1.20f, -.02f);
+
+            for (int i = 0; i < 7; i++)
+            {
+                float x = -86.5f + 2f * i;
+                for (int lado = -1; lado <= 1; lado += 2)
+                {
+                    var pos = new Vector3(x, 1.37f, z + lado * 2.65f);
+                    art.BatchDecoration(pos, new(.24f,.32f,.26f), pedra, fine: true);
+                    art.BatchDecoration(pos + Vector3.up * .22f, new(1.98f,.11f,.13f), CaladoPalette[2]);
+                }
+            }
+            art.Sign("MIRANTE DO CAIS", new(-80f, 2.15f, z + 2.65f), .19f, LinenSign);
+
+            void Trecho(float inicio, float fim, float alturaInicio, float alturaFim)
+            {
+                float dx = fim - inicio, dy = alturaFim - alturaInicio;
+                float angulo = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg;
+                Quaternion giro = Quaternion.Euler(0, 0, angulo);
+                var topo = new Vector3((inicio + fim) * .5f, (alturaInicio + alturaFim) * .5f, z);
+                var tamanho = new Vector3(Mathf.Sqrt(dx * dx + dy * dy) + .045f, .30f, 5.6f);
+                Vector3 centro = topo - giro * Vector3.up * (tamanho.y * .5f);
+                var piso = art.Box("Caminho em declive do mirante", centro, tamanho, pedra, true,
+                    "ExposedPaving", new(dx * .50f, 3f), bake: false);
+                piso.transform.rotation = giro;
+                art.AddNavigationBox(centro, giro, tamanho);
+                art.MarkFootFloor(piso, Floor.Stone);
+                if (Mathf.Abs(dy) < .01f)
+                    art.Box("Base de contenção do mirante", topo - Vector3.up * .73f,
+                        new(dx - .12f, .88f, 5.54f), pedra, true, bake: false);
+            }
+        }
+
+        private static Color PavimentoLocal(float x, float z)
+        {
+            if (x >= 18f && z >= 27f) return new(.84f,.80f,.69f); // Orla: agregado claro
+            if (z < 34f) return new(.53f,.56f,.56f); // Acesso sul: concreto industrial
+            return x < -52f ? new(.71f,.60f,.49f) : new(.76f,.74f,.69f);
+        }
+
+        private void IdentidadeDaCalcada()
+        {
+            Vector2[] sinais = { new(-30,76), new(18,123), new(-79,123) };
+            Color faixa = new(.82f,.81f,.73f);
+            foreach (Vector2 cruz in sinais)
+                for (int lado = -1; lado <= 1; lado += 2)
+                    for (int i = -4; i <= 4; i++)
+                    {
+                        art.BatchDecoration(new(cruz.x + i * .98f, .026f, cruz.y + lado * 7.15f),
+                            new(.47f,.012f,1.7f), faixa);
+                        art.BatchDecoration(new(cruz.x + lado * 7.15f, .026f, cruz.y + i * .98f),
+                            new(1.7f,.012f,.47f), faixa);
+                    }
+
+            // Accents use the existing fine-detail batch/streaming budget:
+            // no colliders, extra textures or per-frame updates.
+            Color ondulacao = new(.22f,.29f,.31f), junta = new(.39f,.36f,.31f);
+            for (int i = 0; i < 18; i++)
+            {
+                int quadra = i / 6, trecho = i % 6;
+                float z = 52.5f + quadra * 47f + (trecho - 2.5f) * 5.1f;
+                for (int placa = 0; placa < 5; placa++)
+                {
+                    float dz = (placa - 2) * .30f;
+                    float onda = Mathf.Sin((i % 2) * Mathf.PI + placa * .88f) * .34f;
+                    art.BatchDecoration(new(23.8f + onda, .102f, z + dz), new(.32f,.006f,.29f), ondulacao, fine: true);
+                }
+                float x = -106f + (i % 6) * 3.5f + (i / 6) * .22f;
+                art.BatchDecoration(new(x, .1015f, 70.4f + .18f * (i / 6)),
+                    new(.31f,.004f,.12f), junta, fine: true);
+            }
+            for (int i = 0; i < 5; i++)
+                art.BatchDecoration(new(-58f - i * 1.34f, .029f, 71.16f), new(.63f,.010f,.12f),
+                    new(.79f,.63f,.28f));
         }
 
         private void Edge(float xMin, float xMax, float z)
@@ -1046,6 +1132,15 @@ namespace CostaLivre
             };
             int surfaceVariant = (hash >> 8) & 3;
             Color facadeColor = palette[hash % palette.Length];
+            if (district < 0)
+            {
+                if (center.z < 23f)
+                    facadeColor = Color.Lerp(facadeColor, new Color(.48f, .55f, .53f), .54f);
+                else if (center.x > 18f)
+                    facadeColor = Color.Lerp(facadeColor, new Color(.92f, .85f, .70f), .35f);
+                else if (center.x < -65f)
+                    facadeColor = Color.Lerp(facadeColor, new Color(.69f, .48f, .35f), .32f);
+            }
             if (surfaceVariant == 1)
                 facadeColor = Color.Lerp(facadeColor, new Color(.57f, .52f, .45f), .15f);
             else if (surfaceVariant == 2)

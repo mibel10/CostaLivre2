@@ -178,7 +178,7 @@ namespace CostaLivre
             Vector3 rumo = delta / restante;
             float guinada = Mathf.Abs(Mathf.DeltaAngle(carro.yaw, Yaw(rumo)));
             int sinal = SignalAt(destino);
-            bool vermelho = sinal >= 0 && !Green(sinal, Mathf.Abs(rumo.x) > .5f, motorHour);
+            bool vermelho = sinal >= 0 && !Green(sinal, Mathf.Abs(rumo.x) > .5f, HoraDosSinais, solo: true);
             float velocidade = vermelho ? Mathf.Sqrt(5f * Mathf.Max(0, restante - 5f)) :
                 Mathf.Lerp(4f, 8.5f, Mathf.Clamp01(restante / 21f));
             velocidade = Mathf.Min(velocidade, guinada > 35f ? 2.5f : 8.5f);

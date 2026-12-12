@@ -629,9 +629,9 @@ namespace CostaLivre
             if (!float.IsFinite(current)) current = 0f;
             if (!float.IsFinite(target)) target = 0f;
             float delta = float.IsFinite(unscaledDelta) ? Mathf.Clamp(unscaledDelta, 0f, .1f) : 0f;
-            target = Mathf.Clamp(target, -.24f, .32f);
+            target = Mathf.Clamp(target, -.24f, .26f);
             // Eyes adapt faster leaving a dark room than entering it; limit abrupt highlight gain.
-            float rate = target < current ? 3.4f : 1.35f;
+            float rate = target < current ? 7.5f : 1.30f;
             return Mathf.Lerp(current, target, 1f - Mathf.Exp(-rate * delta));
         }
 

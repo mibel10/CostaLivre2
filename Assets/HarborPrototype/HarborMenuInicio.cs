@@ -291,9 +291,11 @@ namespace CostaLivre
             Fill(new Rect(x, y, 600, 398), Carbon);
             Text(new Rect(x + 22, y + 12, 550, 45), L("Free roam", "Modo livre"), headline, Paper);
             Text(new Rect(x + 22, y + 62, 555, 27), L("Choose a starting point", "Escolha onde começar"), label, Grey);
-            CostaMap.DesenharCostaInicial(new Rect(x + 16, y + 90, 112, 239));
             bool habilitado = GUI.enabled;
             GUI.enabled = habilitado && podeTrocarSlot?.Invoke() == true && jobs.Ledger.Disponivel;
+            int escolhido = CostaMap.DesenharCostaInicial(new Rect(x + 16, y + 90, 112, 239));
+            if (escolhido >= 0)
+                EntrarPeloMapa(escolhido);
             for (int linha = 0; linha < 4; linha++)
             {
                 int bairro = 3 - linha;
@@ -309,21 +311,29 @@ namespace CostaLivre
                     _ => L("Workshop · Market", "Oficina · Empório")
                 };
                 if (MenuButton(new Rect(x + 139, topo, 147, 44), nome, false))
-                {
-                    BairroInicial = bairro;
-                    abrirLivre?.Invoke();
-                }
+                    EntrarPeloMapa(bairro);
                 Text(new Rect(x + 296, topo, 292, 44), AjustarLinha(perto, label, 288), label, cor);
             }
             if (MenuButton(new Rect(x + 60, y + 337, 280, 42), jobs.Account.retomadaLivre == null ?
                     L("Default start", "Início padrão") : L("Resume free roam", "Retomar modo livre"), false))
-            {
-                BairroInicial = -1;
-                abrirLivre?.Invoke();
-            }
+                EntrarPeloMapa(-1);
             GUI.enabled = habilitado;
             if (MenuButton(new Rect(x + 396, y + 337, 178, 42), L("Back", "Voltar"), false))
-                OpenPage(ScreenPage.Campaign);
+                VoltarDoMapaInicial();
+        }
+
+        private void EntrarPeloMapa(int bairro)
+        {
+            BairroInicial = bairro;
+            abrirLivre?.Invoke();
+        }
+
+        internal bool VoltarDoMapaInicial()
+        {
+            if (page != ScreenPage.MapaInicial)
+                return false;
+            OpenPage(ScreenPage.Campaign);
+            return true;
         }
 
         private bool LinhaDeMenu(Rect area, string texto, int id, int ordem, bool principal = false, bool discreta = false)

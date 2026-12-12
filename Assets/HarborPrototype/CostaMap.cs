@@ -933,20 +933,30 @@ namespace CostaLivre
             GUI.DrawTexture(p.Area(MapBounds), mapBase);
         }
 
-        internal static void DesenharCostaInicial(Rect area)
+        internal static int DesenharCostaInicial(Rect area)
         {
-            if (Event.current.type != EventType.Repaint) return;
             GUI.BeginGroup(area);
-            Fill(new Rect(Vector2.zero, area.size), Water);
+            int escolhido = -1;
+            bool pintar = Event.current.type == EventType.Repaint;
             var projecao = new Projection(new Vector2(-20f, 361f), area.size, area.height / 875f);
-            DrawMapGeometry(System.Array.Empty<Rect>(), (retangulo, cor) => Fill(projecao.Area(retangulo), cor));
+            if (pintar)
+            {
+                Fill(new Rect(Vector2.zero, area.size), Water);
+                DrawMapGeometry(System.Array.Empty<Rect>(), (retangulo, cor) => Fill(projecao.Area(retangulo), cor));
+            }
             for (int i = 0; i <= CostaCity.Districts.Length; i++)
             {
                 Vector2 p = projecao.Point(PontoInicial(i));
-                Fill(new Rect(p.x - 5, p.y - 5, 10, 10), i == 0 ? Accent : CostaCity.Districts[i - 1].Accent);
-                Fill(new Rect(p.x - 2, p.y - 2, 4, 4), Color.white);
+                if (GUI.Button(new Rect(p.x - 17, p.y - 17, 34, 34), GUIContent.none, GUIStyle.none))
+                    escolhido = i;
+                if (pintar)
+                {
+                    Fill(new Rect(p.x - 7, p.y - 7, 14, 14), i == 0 ? Accent : CostaCity.Districts[i - 1].Accent);
+                    Fill(new Rect(p.x - 2, p.y - 2, 4, 4), Color.white);
+                }
             }
             GUI.EndGroup();
+            return escolhido;
         }
 
         internal static Vector3 PontoInicial(int bairro) => bairro == 0 ? new Vector3(-36, 0, 35) :

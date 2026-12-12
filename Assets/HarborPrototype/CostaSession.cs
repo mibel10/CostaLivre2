@@ -216,12 +216,14 @@ namespace CostaLivre
             public ProjetoVista projeto;
             public bool atividadesDisponiveis;
             public Vector3 direction;
+            public Vector3 point;
             public int[] scenery;
             public CostaTraffic.Car[] traffic;
             public int[] territoryOwners;
             public int territoryContested;
             public CostaTraffic.CityEvent cityEvent;
             public CostaCitizenFrame citizens;
+            public CostaPoliceFrame police;
             public CostaCampaignExecution.State campaignAuthority;
             public int harmSequence;
             public int harmAmount;
@@ -286,6 +288,7 @@ namespace CostaLivre
             public int territoryContested;
             public CostaTraffic.CityEvent cityEvent;
             public CostaCitizenFrame citizens;
+            public CostaPoliceFrame police;
             public ChaosView chaos;
         }
 
@@ -391,6 +394,7 @@ namespace CostaLivre
             internal float SlideStarted;
             internal bool SprintExhausted;
             internal float TravelSlack = 1.6f;
+            internal float PitRestante, PitGiro;
             internal int ViolationStreak;
             internal float NextVehicleImpact;
             internal float NextSquadPing;
@@ -1130,6 +1134,8 @@ namespace CostaLivre
                         surfaceEvents.Enqueue(surface);
                     continue;
                 }
+                if (frame != null && frame.protocol == Protocol && ReceberComandoPitCliente(frame))
+                    continue;
                 if (InvalidStateFrame(frame))
                 {
                     Dispose();
@@ -1309,6 +1315,7 @@ namespace CostaLivre
             if (presentation != null)
             {
                 ApplyCitizens(presentation.citizens);
+                ApplyPolice(presentation.police);
                 interiors?.Read(presentation.interiors);
                 scenery?.Apply(presentation.scenery);
                 trafficTarget = presentation.traffic;
@@ -1328,6 +1335,7 @@ namespace CostaLivre
         private bool InvalidStateFrame(Frame frame)
         {
             if (frame?.citizens != null && !CostaCitizenRules.Valid(frame.citizens)) return true;
+            if (frame?.police != null && !CostaPerseguicaoRegras.ValidarQuadroPolicial(frame.police)) return true;
             if (frame?.golpe?.plano != null && !frame.golpe.plano.Valido()) return true;
             if (frame?.cashTokens?.Length > 32) return true;
             if (frame == null || frame.type != "state" || frame.protocol != Protocol || frame.players == null
@@ -1702,6 +1710,7 @@ namespace CostaLivre
                     chase = peer.Rastro.Ponto;
                 }
             TickCitizensHost(now, delta);
+            TickPoliceHost(now, delta);
             if (traffic != null)
             {
                 float hour = WorldHour;
@@ -1792,6 +1801,7 @@ namespace CostaLivre
             }
             world.cityEvent = traffic?.Incident;
             world.citizens = CaptureCitizens(now);
+            world.police = CapturePolice(now);
             world.chaos = hostChaos;
             for (int i = 0; i < world.sites.Length; i++)
                 {
@@ -1888,6 +1898,7 @@ namespace CostaLivre
             if (msg == null || string.IsNullOrEmpty(msg.type)) return;
             Avatar avatar = peer.Pose;
             if (HandleCitizenCommand(peer, msg, now)) return;
+            if (ComandoDePit(peer, msg, now)) return;
             if (msg.type == "ping")
             {
                 peer.Snapshot.pong = msg.index;
@@ -2559,15 +2570,19 @@ namespace CostaLivre
                     acceptedYaw = car.yaw;
                 float slack = Mathf.Min(2.2f, peer.TravelSlack + travel - distance);
                 int encodedLimit = CostaVehicle.EncodeSpeed(speedLimit);
+                float folgaPit = CostaPerseguicaoRegras.FolgaDeGiroRede(peer.PitRestante, peer.PitGiro, elapsed);
+                bool yawValido = rules.ValidTravelYaw(Mathf.Max(0f, turn - folgaPit), displacement, elapsed);
                 if (!bouncing && Mathf.Abs(pose.pos.y) > 0.45f || pose.held < -CostaVehicle.EncodeSpeed(rules.ReverseSpeed)
-                    || pose.held < -encodedLimit || pose.held > encodedLimit || !rules.ValidTravelYaw(turn, displacement, elapsed)
+                    || pose.held < -encodedLimit || pose.held > encodedLimit || !yawValido
                     || slack < 0 || (moving || turn > 0.02f) &&
-                    !rules.ValidNetworkTravel(car.pos, car.yaw, acceptedPoint, acceptedYaw, car.speed, speed))
+                    !rules.ValidNetworkTravel(car.pos, car.yaw, acceptedPoint, acceptedYaw, car.speed, speed, allowLateralSlide: peer.PitRestante > 0f))
                 {
                     if (distance > 12f || ++peer.ViolationStreak >= 3)
                         CorrectPose(peer, now);
                     return false;
                 }
+                if (peer.PitRestante > 0f)
+                    peer.PitRestante = Mathf.Max(0f, peer.PitRestante - elapsed);
                 peer.ViolationStreak = 0;
                 peer.TravelSlack = slack;
                 acceptedSpeed = Mathf.Clamp(speed, -rules.ReverseSpeed, speedLimit);
@@ -3547,6 +3562,7 @@ namespace CostaLivre
             LimparConvocacoesDaGaragem();
             ClearCampaignAuthority();
             ResetCitizensBridge();
+            ResetPoliceBridge();
             UltimoSinal = default;
             ResetCargoEvent();
             LimparAtividadesDaSala();

@@ -792,6 +792,7 @@ namespace CostaLivre
                 Campaign = CostaCampaign.Load()
             };
             session.AttachLivingWorld(livingWorld);
+            session.AttachPoliceSystem(policeSystem);
             campaignRunner = new CostaCampaignRunner(harbor, transform, effects, session.Campaign,
                 () => session.Online ? session.Narrative : jobs.Account.campaign,
                 stars =>
@@ -1836,6 +1837,32 @@ namespace CostaLivre
             if (syncCars)
                 Physics.SyncTransforms();
 
+            if (!session.Hosting && session.PoliciaRecebida != null)
+                policeSystem?.ApplyOnlineSnapshot(session.PoliciaRecebida, Time.deltaTime, player.transform.position);
+
+            if (session.TryConsumirPitRecebido(out Vector3 dirPit, out PitImpulso impPit, out Vector3 ptPit))
+            {
+                car?.ReceberPit(dirPit, impPit);
+                bool pausadoOnline = inMenu || overlay != FieldOverlay.None || Time.timeScale == 0f;
+                juicePerseguicao.AoPit(
+                    new PitEvento(ptPit, Mathf.Clamp01(Mathf.Abs(impPit.Giro) / 320f), false, false),
+                    true, pausadoOnline, menu.ReduzirMovimento,
+                    menu.VibracaoColisao ? menu.GanhoVibracaoChoque : 0f, CameraKick, haptics);
+            }
+
+            if (session.TryConsumirPitFxRecebido(out Vector3 fxPt, out float fxInt))
+            {
+                float distSq = (fxPt - player.transform.position).sqrMagnitude;
+                if (distSq < 62f * 62f)
+                {
+                    float ganho = Mathf.Clamp01(fxInt) * Mathf.InverseLerp(62f, 8f, Mathf.Sqrt(distSq));
+                    if (!menu.ReduzirMovimento && ganho > 0.05f)
+                        CameraKick(0.32f * ganho);
+                    if (menu.VibracaoColisao && ganho > 0.1f)
+                        haptics.Colisao(10f, 5f * ganho, menu.GanhoVibracaoChoque * ganho);
+                }
+            }
+
             if (netRevision != avatar.revision)
             {
                 bool keepSlideCrouch = Sliding && avatar.crouched && avatar.vehicle < 0;
@@ -2702,6 +2729,20 @@ namespace CostaLivre
                     {
                         effects.VehicleContact(car, speedLoss);
                         CameraKick(Mathf.Clamp01(speedLoss / 16f) * .62f * assinatura.Impacto);
+                    }
+                    if (session.Online && session.Local.police && car.DriveObstacle != null && session.Players != null)
+                    {
+                        foreach (CostaSession.Avatar outro in session.Players)
+                        {
+                            if (outro.id == session.Local.id || !outro.playing || outro.wantedLevel < 1
+                                || outro.vehicle < 0 || outro.vehicle >= cars.Length)
+                                continue;
+                            if (car.DriveObstacle.transform.IsChildOf(cars[outro.vehicle].Root))
+                            {
+                                session.PedirPit(outro.id);
+                                break;
+                            }
+                        }
                     }
                     bool brakeStarted = braking && Pressed(jump, TouchControl.Jump) && previousSpeed > 5f;
                     if (brakeStarted)

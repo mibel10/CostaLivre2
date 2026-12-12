@@ -332,11 +332,10 @@ namespace CostaLivre
 
         internal void SetActiveForOnline(bool online)
         {
-            if (!online)
-                root.gameObject.SetActive(true);
+            root.gameObject.SetActive(true);
             ResetAll();
-            if (online)
-                root.gameObject.SetActive(false);
+            modoRede = online ? ModoPoliciaRede.Replica : ModoPoliciaRede.Solo;
+            swatAtivaReplica = false;
         }
 
         internal void Release()
@@ -453,6 +452,13 @@ namespace CostaLivre
         internal bool Update(Vector3 posicao, CostaVehicle veiculo, bool protegido, bool agachado,
             Camera camera, ref int nivel, out bool preso)
         {
+            if (modoRede != ModoPoliciaRede.Solo)
+            {
+                DamageThisFrame = 0;
+                DamageSource = null;
+                preso = false;
+                return false;
+            }
             DamageThisFrame = 0;
             DamageSource = null;
             preso = false;
@@ -892,7 +898,7 @@ namespace CostaLivre
                     carro.Beacons[0].SetActive(flash == 1);
                     carro.Beacons[1].SetActive(flash == 0);
                 }
-                if (carro.Blindado && !SwatAtiva)
+                if (carro.Blindado && !SwatAtivaNaRede)
                     continue;
                 if (AtualizarPerseguicao(carro, i, veiculo, nivel, fase, dt, tick, agora))
                     continue;
@@ -936,7 +942,7 @@ namespace CostaLivre
             for (int i = 0; i < patrolCars.Length; i++)
             {
                 PatrolCar carro = patrolCars[i];
-                if (!carro.Active || (carro.Blindado && !SwatAtiva))
+                if (!carro.Active || (carro.Blindado && !SwatAtivaNaRede))
                     continue;
                 float dSq = (carro.Root.position - ponto).sqrMagnitude;
                 if (dSq < menorSq)
@@ -973,7 +979,7 @@ namespace CostaLivre
             for (int i = 0; i < patrolCars.Length; i++)
             {
                 PatrolCar carro = patrolCars[i];
-                if (!carro.Active || (carro.Blindado && !SwatAtiva))
+                if (!carro.Active || (carro.Blindado && !SwatAtivaNaRede))
                     continue;
                 float dSq = (carro.Root.position - ouvinte).sqrMagnitude;
                 int pos = encontrados;

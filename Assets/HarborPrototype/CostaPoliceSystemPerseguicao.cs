@@ -31,6 +31,8 @@ namespace CostaLivre
         private bool primeiroPitUsado;
         private bool temPitPendente;
         private PitEvento pitPendente;
+        private Vector3 ultimoPitDir;
+        private PitImpulso ultimoPitImpulso;
 
         internal bool TryConsumirPit(out PitEvento evento)
         {
@@ -51,6 +53,8 @@ namespace CostaLivre
             primeiroPitUsado = false;
             temPitPendente = false;
             pitPendente = default;
+            ultimoPitDir = default;
+            ultimoPitImpulso = default;
             for (int i = 0; i < patrolCars.Length; i++)
             {
                 patrolCars[i].Estado = EstadoViatura.Apoio;
@@ -113,6 +117,8 @@ namespace CostaLivre
                     primeiroPitUsado = true;
                     pitPendente = new PitEvento(alvo.Root.position, Mathf.Clamp01(Mathf.Abs(imp.Giro) / 320f),
                         carro.Blindado, primeiro);
+                    ultimoPitDir = dirLateral;
+                    ultimoPitImpulso = imp;
                     temPitPendente = true;
                     carro.Estado = EstadoViatura.Recuperar;
                     carro.RecuperarAte = agora + 1.2f;

@@ -55,6 +55,7 @@ namespace CostaLivre
             if (!visivel)
             {
                 menu.ModeloDaCapa = null;
+                menu.VeiculoExibido = -1;
                 vitrineDaCapa?.Root.gameObject.SetActive(false);
                 return;
             }
@@ -80,6 +81,7 @@ namespace CostaLivre
             vitrineDaCapa.Root.gameObject.SetActive(true);
             vitrineDaCapa.ApplyBuild(jobs.Account.mods[indice]);
             vitrineDaCapa.SetRunningLights(HarborDaylight.CityNight(menu.HoraDaGaragem));
+            menu.VeiculoExibido = indice;
             if (CostaDealership.FindListing(indice, out var ficha))
                 menu.ModeloDaCapa = ficha.Name;
             Vector3 foco = vitrineDaCapa.Root.position + Vector3.up * .85f;

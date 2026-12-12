@@ -30,11 +30,12 @@ namespace CostaLivre
         internal bool GaragemNaCapa => DeployPage && LiveTitle && !CostaTvSettings.ContrasteNaTv &&
             PlayerPrefs.GetInt("CostaGaragemCapa", 1) == 1;
         internal string ModeloDaCapa { get; set; }
+        internal int VeiculoExibido { get; set; } = -1;
         internal int FavoritoDaCapa { get; private set; } = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaFavoritoCapa"), -1);
 
         private void ProximoFavorito(CostaLedger.Account conta)
         {
-            int atual = FavoritoDaCapa >= 0 ? FavoritoDaCapa : conta.activeGarageVehicle;
+            int atual = VeiculoExibido;
             int inicio = Array.FindIndex(CostaDealership.Catalog, item => item.VehicleIndex == atual);
             for (int i = 1; i <= CostaDealership.Catalog.Length; i++)
             {
@@ -237,7 +238,8 @@ namespace CostaLivre
                     PlayerPrefs.SetInt("CostaGaragemCapa", GaragemNaCapa ? 0 : 1);
                 if (garagem)
                 {
-                    if (jobs.Account.ownedVehicles != 0 && MenuButton(new Rect(direita, altura - 147, 218, 33),
+                    int adquiridos = jobs.Account.ownedVehicles;
+                    if ((adquiridos & (adquiridos - 1)) != 0 && MenuButton(new Rect(direita, altura - 147, 218, 33),
                             L("Change favorite", "Trocar favorito"), false))
                         ProximoFavorito(jobs.Account);
                     string hora = horarioDaCapa switch { 0 => "08:00", 1 => "18:36", _ => "22:00" };

@@ -180,18 +180,23 @@ namespace CostaLivre
         {
             for (int i = 0; i < patrolCars.Length; i++)
             {
-                GameObject car = new GameObject($"Police cruiser {i + 1}");
+                bool isArmored = i == patrolCars.Length - 1;
+                GameObject car = new GameObject(isArmored ? "SWAT armored van" : $"Police cruiser {i + 1}");
                 car.transform.SetParent(root, false);
+                Color bodyColor = isArmored ? new Color(0.16f, 0.18f, 0.22f) : new Color(0.14f, 0.19f, 0.26f);
+                Color cabinColor = isArmored ? new Color(0.16f, 0.18f, 0.22f) : new Color(0.88f, 0.90f, 0.92f);
                 art.Part(car.transform, PrimitiveType.Cube, "Cruiser body", new Vector3(0f, 0.55f, 0f),
-                    new Vector3(1.92f, 0.72f, 4.35f), new Color(0.14f, 0.19f, 0.26f), true);
+                    new Vector3(1.92f, 0.72f, 4.35f), bodyColor, true);
                 art.Part(car.transform, PrimitiveType.Cube, "Cruiser cabin", new Vector3(0f, 1.12f, -0.15f),
-                    new Vector3(1.62f, 0.54f, 2.15f), new Color(0.88f, 0.90f, 0.92f), true);
+                    new Vector3(1.62f, 0.54f, 2.15f), cabinColor, true);
                 GameObject red = art.Part(car.transform, PrimitiveType.Cube, "Lightbar red",
                     new Vector3(-0.34f, 1.44f, -0.1f), new Vector3(0.42f, 0.12f, 0.25f), new Color(0.95f, 0.18f, 0.18f));
                 GameObject blue = art.Part(car.transform, PrimitiveType.Cube, "Lightbar blue",
                     new Vector3(0.34f, 1.44f, -0.1f), new Vector3(0.42f, 0.12f, 0.25f), new Color(0.18f, 0.52f, 0.98f));
+                if (isArmored)
+                    car.transform.localScale = new Vector3(1.22f, 1.32f, 1.18f);
                 car.SetActive(false);
-                patrolCars[i] = new PatrolCar { Root = car.transform, Beacons = new[] { red, blue } };
+                patrolCars[i] = new PatrolCar { Root = car.transform, Beacons = new[] { red, blue }, Blindado = isArmored };
             }
         }
 
@@ -300,6 +305,7 @@ namespace CostaLivre
                 patrolCars[i].Root.gameObject.SetActive(false);
             }
             ResetPerseguicao();
+            ResetSwat();
             for (int i = 0; i < roadblocks.Length; i++)
                 roadblocks[i].SetActive(false);
             helicopter.gameObject.SetActive(false);
@@ -495,6 +501,7 @@ namespace CostaLivre
                 }
             }
 
+            AtualizarSwat(nivel, rastro.Fase(agora), posicao, veiculo, camera, dt, agora);
             UpdatePatrolCars(veiculo, nivel, fase, dt, tick, agora);
             UpdateHelicopter(dt);
             ArrestProgress = nivel == 0 ? 0f : Mathf.Clamp01(ArrestProgress + dt *
@@ -865,6 +872,8 @@ namespace CostaLivre
                     carro.Beacons[0].SetActive(flash == 1);
                     carro.Beacons[1].SetActive(flash == 0);
                 }
+                if (carro.Blindado && !SwatAtiva)
+                    continue;
                 if (AtualizarPerseguicao(carro, i, veiculo, nivel, fase, dt, tick, agora))
                     continue;
                 Vector3 posicao = carro.Root.position;

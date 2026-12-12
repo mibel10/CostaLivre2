@@ -20,9 +20,61 @@ namespace CostaLivre
         private GUIStyle chaosHeading;
         private CostaSession.ChaosView vistaDeRecorde;
         private int recordeCorridaMs;
+        private int pilotoAssistido;
+        private bool cameraDoPortao = true;
+        private string nomeAssistido;
+
+        private bool AssistirRodada(CostaSession.ChaosView rodada, bool focado)
+        {
+            int primeiro = int.MaxValue, seguinte = int.MaxValue;
+            bool manter = false;
+            foreach (var piloto in rodada.scores)
+            {
+                if (piloto.id == session.Local.id || piloto.eliminated || piloto.place > 0) continue;
+                primeiro = Mathf.Min(primeiro, piloto.id);
+                if (piloto.id == pilotoAssistido) manter = true;
+                if (piloto.id > pilotoAssistido) seguinte = Mathf.Min(seguinte, piloto.id);
+            }
+            if (primeiro == int.MaxValue) return false;
+            if (!manter || focado && Pressed(mapKey, TouchControl.Map))
+                pilotoAssistido = seguinte == int.MaxValue ? primeiro : seguinte;
+            if (focado && Pressed(jump, TouchControl.Jump))
+                cameraDoPortao = !cameraDoPortao;
+
+            foreach (var piloto in rodada.scores)
+            {
+                if (piloto.id != pilotoAssistido) continue;
+                foreach (var avatar in session.Players)
+                {
+                    if (avatar.id != piloto.id || (uint)avatar.vehicle >= (uint)cars.Length ||
+                        !session.CarRelevant(avatar.vehicle)) continue;
+                    Transform alvo = cars[avatar.vehicle].Root;
+                    Vector3 foco = alvo.position + Vector3.up * .8f;
+                    Vector3 olho = alvo.TransformPoint(0, 3.4f, -7.5f);
+                    if (cameraDoPortao)
+                    {
+                        Vector3 baseDaCamera = rodada.challenge == CostaChaosChallenge.Race ?
+                            CostaChaosCourse.Checkpoints[piloto.progress % CostaChaosCourse.Checkpoints.Length] :
+                            CostaChaosCourse.Origin;
+                        olho = baseDaCamera + new Vector3(8f, 9f, -7f);
+                    }
+                    followCamera.transform.SetPositionAndRotation(olho, Quaternion.LookRotation(foco - olho));
+                    followCamera.fieldOfView = cameraDoPortao ?
+                        Mathf.Clamp(750f / Vector3.Distance(foco, olho), 22f, 62f) : 62f;
+                    nomeAssistido = piloto.name;
+                    return true;
+                }
+            }
+            return false;
+        }
 
         private void SetChaosCourse(bool visible)
         {
+            if (!visible)
+            {
+                nomeAssistido = null;
+                pilotoAssistido = 0;
+            }
             if (visible && chaosCourse == null)
                 chaosCourse = CostaChaosCourse.Build(harbor, transform, out chaosGates, out chaosRing, out chaosFlagField, out chaosFlag);
             if (chaosCourse != null && chaosCourse.activeSelf != visible)
@@ -136,6 +188,12 @@ namespace CostaLivre
                     for (int i = 0; i < chaosGates.Length; i++)
                         chaosGates[i].SetActive(i == next);
             }
+            nomeAssistido = null;
+            if (!competing && state.phase == CostaChaosPhase.Playing && AssistirRodada(state, focused))
+            {
+                engineThrottle = lastChaosSpeed = 0;
+                return;
+            }
             if (car == null)
             {
                 engineThrottle = lastChaosSpeed = 0;
@@ -234,6 +292,16 @@ namespace CostaLivre
                 ? L($" · PB {recordeCorridaMs / 1000f:0.00}s", $" · Recorde {recordeCorridaMs / 1000f:0.00}s") : "";
             GUI.Label(new Rect(x, y + 50, width, 24), rule + speed + recorde, chaosHeading);
 
+            if (nomeAssistido != null && state.phase == CostaChaosPhase.Playing)
+            {
+                string proximo = CostaUi.DicasDeToque ? L("Map", "Mapa") :
+                    CostaUi.DicasDeControle ? padBindings.Name(10) : bindings.NameByKey("Map");
+                string camera = CostaUi.DicasDeToque ? (car == null ? L("Jump", "Pular") : L("Brake", "Frear")) :
+                    CostaUi.DicasDeControle ? padBindings.Name(1) : bindings.NameByKey("Jump");
+                GUI.Box(new Rect(x, y + 84, width, 48), L($"Watching {nomeAssistido} · Join next round automatically\n{proximo}  Driver     {camera}  Camera",
+                    $"Assistindo {nomeAssistido} · Entrada automática na próxima rodada\n{proximo}  Piloto     {camera}  Câmera"));
+                return;
+            }
             if (flag && state.phase == CostaChaosPhase.Results)
                 GUI.Box(new Rect(x, y + 85f, width, 24f), $"{CostaChaosCourse.TeamName(0)} {state.teamScores[0]} · " +
                     $"{state.teamScores[1]} {CostaChaosCourse.TeamName(1)}");

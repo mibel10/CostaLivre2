@@ -2344,7 +2344,7 @@ namespace CostaLivre
                 }
                 else if (menuBack || jobsBoard.WasPressedThisFrame())
                 {
-                    if (menu.VoltarEditorTouch(touch) || menu.VoltarDoMapaInicial() ||
+                    if (menu.VoltarEditorTouch(touch) || menu.VoltarDoMapaInicial() || menu.VoltarDosGraficos() ||
                         menu.OnlinePage && onlinePanel.VoltarVitrine())
                         return;
                     if (!menu.DeployPage)

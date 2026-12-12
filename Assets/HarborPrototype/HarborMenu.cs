@@ -15,7 +15,6 @@ namespace CostaLivre
         private static bool MenuAndroid => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
         private static bool MenuXbox => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
         private static bool MenuSimplificado => MenuAndroid || MenuXbox;
-        private const string ChaveGraficosAvancados = "CostaGraficosAvancados";
         internal int NavigationPage => (int)page * 8 +
             (page == ScreenPage.Options ? (ConflitoDeAtalho ? 6 : testMode ? 7 : (int)settings) : 0);
         internal bool CameraInterna { get; private set; } = PlayerPrefs.GetInt("CostaCameraInterna", 0) == 1;
@@ -84,7 +83,8 @@ namespace CostaLivre
         private float direcaoConfiguracao = 1f;
         private SettingsPage settings;
         private bool editTouch;
-        private bool graficosAvancados = PlayerPrefs.GetInt(ChaveGraficosAvancados, MenuSimplificado ? 0 : 1) != 0;
+        private enum GraphicsPage { Presets, Advanced, Diagnostics }
+        private GraphicsPage graphicsPage;
 
         internal bool VoltarEditorTouch(CostaTouch touch)
         {
@@ -826,11 +826,6 @@ namespace CostaLivre
             DrawActionMode(x, y + 136, L("Aim", "Mira"), CostaTvSettings.AlternarMira, 1);
             DrawActionMode(x, y + 178, L("Sprint", "Corrida"), CostaTvSettings.AlternarCorrida, 2);
             DrawActionMode(x, y + 220, L("Crouch", "Agachar"), CostaTvSettings.AlternarAgachar, 4);
-            string textoGraficos = graficosAvancados
-                ? L("Hide advanced graphics", "Ocultar Gráficos Avançados")
-                : L("Enable Advanced Graphics", "Ativar Gráficos Avançados");
-            if (MenuButton(new Rect(x, y + 269, MenuXbox ? 302 : 382, 40), textoGraficos, graficosAvancados))
-                MostrarGraficosAvancados(!graficosAvancados);
             DesenharEfeitosAcessiveis(x, y + 311f);
             ControleDePulso(x + 478f, y, L("Shot", "Tiro"), "Disparo", ref vibracaoDisparo);
             ControleDePulso(x + 478f, y + 42f, L("Engine", "Motor"), "Motor", ref vibracaoMotor);
@@ -882,16 +877,6 @@ namespace CostaLivre
                     CostaTvSettings.ReduzirClaroes ? L("Flashes: reduced", "Clarões: reduzidos") : L("Flashes: default", "Clarões: padrão"),
                     CostaTvSettings.ReduzirClaroes, true))
                 CostaTvSettings.AlternarClaroes();
-        }
-
-        private void MostrarGraficosAvancados(bool exibir)
-        {
-            if (graficosAvancados == exibir)
-                return;
-            // This is display state only: never apply or reset a preset here.
-            graficosAvancados = exibir;
-            PlayerPrefs.SetInt(ChaveGraficosAvancados, exibir ? 1 : 0);
-            PlayerPrefs.Save();
         }
 
         private void DrawTvStep(float x, float y, string name, string value, int index, int max, Action<int> change)
@@ -1174,42 +1159,61 @@ namespace CostaLivre
             }
         }
 
+        internal bool VoltarDosGraficos()
+        {
+            if (page != ScreenPage.Options || settings != SettingsPage.Graphics || graphicsPage == GraphicsPage.Presets)
+                return false;
+            graphicsPage = GraphicsPage.Presets;
+            return true;
+        }
+
         private void DrawGraphics(float x, float y)
         {
-            if (MenuXbox)
-                DesenharPerfisXbox(x, y);
-            else
+            if (graphicsPage != GraphicsPage.Presets)
             {
-                float altura = MenuAndroid ? 41f : 34f;
-                int preview = -1;
-                for (int i = 0; i <= HarborGraphics.MaxPreset; i++)
-                {
-                    string preset = i == 0 ? L("Super Low", "Super baixa") : i == 4 ? "Ultra" : QualityLabel(i);
-                    Rect area = i == 0 ? new Rect(x, y + 25, 150, altura) :
-                        new Rect(x + 156 + (i - 1) * 81, y + 25, 76, altura);
-                    if (CostaUi.Hovering(area) || !MenuAndroid && !CostaUi.NavigatingWithPad && area.Contains(Event.current.mousePosition))
-                        preview = i;
-                    if (MenuButton(area, preset, graphics.Preset == i && !graphics.IsCustom && !graphics.Extreme))
-                        SetGraphicsPreset(i);
-                }
-                string detalhes = preview >= 0 ? DescricaoPredefinicao(preview) :
-                    graphics.IsCustom || graphics.Extreme
-                        ? L($"Custom · {graphics.ResolutionPercent}% 3D · {graphics.Distance} m view",
-                            $"Personalizada · {graphics.ResolutionPercent}% 3D · visão a {graphics.Distance} m")
-                        : DescricaoPredefinicao(graphics.Preset);
-                Text(new Rect(x, y, 588, 23), detalhes, label, Grey);
-            }
-
-            DesenharBenchmark(x, y + (graficosAvancados ? 344 : MenuXbox ? 208 : 117));
-
-            if (!graficosAvancados)
-            {
-                Text(new Rect(x, y + (MenuXbox ? 181 : 86), 588, 28),
-                    L("Individual settings are available in Accessibility > Advanced Graphics.",
-                        "Ajustes individuais: Acessibilidade > Gráficos Avançados."), label, Grey);
+                if (MenuButton(new Rect(x, y, 150, 40), L("‹ Presets", "‹ Predefinições"), false, true, 7821))
+                    graphicsPage = GraphicsPage.Presets;
+                else if (graphicsPage == GraphicsPage.Advanced)
+                    DrawAdvancedGraphics(x, y);
+                else
+                    DrawGraphicsDiagnostics(x, y);
                 return;
             }
 
+            if (MenuXbox)
+            {
+                bool quality = graphics.Preset == HarborGraphics.MaxPreset;
+                if (MenuButton(new Rect(x, y + 25, 285, 44), L("Performance", "Desempenho"), !quality))
+                    SetConsoleGraphicsMode(quality: false);
+                if (MenuButton(new Rect(x + 302, y + 25, 285, 44), L("Quality", "Qualidade"), quality))
+                    SetConsoleGraphicsMode(quality: true);
+                Text(new Rect(x, y + 72, 285, 24), L("60 FPS target", "Meta de 60 FPS"), label, Grey);
+                Text(new Rect(x + 302, y + 72, 285, 24), L("30 FPS target", "Meta de 30 FPS"), label, Grey);
+                if (!graphics.MatchesConsoleProfile(quality) || frameCap != HarborGraphics.MetaConsole(quality))
+                    Text(new Rect(x, y + 100, 588, 25), L("Custom settings active", "Ajustes personalizados ativos"), label, Copper);
+            }
+            else
+            {
+                Text(new Rect(x, y, 588, 23), graphics.IsCustom || graphics.Extreme
+                    ? L("Custom settings active", "Ajustes personalizados ativos")
+                    : L("Graphics quality", "Qualidade gráfica"), label, Grey);
+                for (int i = 0; i <= HarborGraphics.MaxPreset; i++)
+                {
+                    string preset = i == 0 ? L("Super Low", "Super baixa") : i == 4 ? "Ultra" : QualityLabel(i);
+                    var area = new Rect(x + i * 119, y + 28, 112, 44);
+                    if (MenuButton(area, preset, graphics.Preset == i && !graphics.IsCustom && !graphics.Extreme, true))
+                        SetGraphicsPreset(i);
+                }
+            }
+            if (MenuButton(new Rect(x, y + 144, 285, 44), L("Advanced settings", "Ajustes avançados"), false, true, 7822))
+                graphicsPage = GraphicsPage.Advanced;
+            if (MenuButton(new Rect(x + 302, y + 144, 285, 44), L("Diagnostics", "Diagnóstico"), false, true, 7823))
+                graphicsPage = GraphicsPage.Diagnostics;
+        }
+
+        private void DrawAdvancedGraphics(float x, float y)
+        {
+            Text(new Rect(x + 165, y, 420, 40), L("Advanced settings", "Ajustes avançados"), subhead, Paper);
             float right = x + 302;
             Fill(new Rect(x, y + 68, 286, 183), Rail);
             Fill(new Rect(right, y + 68, 286, 183), Rail);
@@ -1225,12 +1229,10 @@ namespace CostaLivre
                 scaleNote = L($"Rendering at {percent}%", $"Renderizando a {percent}%");
             else if (percent != graphics.ResolutionPercent)
                 scaleNote = L($"Engine minimum   {percent}%", $"Mínimo da Unity   {percent}%");
-            else if (percent == 100)
-                scaleNote = graphics.StpEnabled && graphics.StpSupported ?
-                    L("Native resolution + STP", "Resolução nativa + STP") : L("Native resolution", "Resolução nativa");
             else
-                scaleNote = $"{Screen.width * percent / 100} × {Screen.height * percent / 100}";
-            Text(new Rect(inset, y + 136, 262, 22), scaleNote, label, Grey);
+                scaleNote = null;
+            if (scaleNote != null)
+                Text(new Rect(inset, y + 136, 262, 22), scaleNote, label, Grey);
             Fill(new Rect(inset, y + 164, 262, 1), Line);
             Text(new Rect(inset, y + 174, 262, 23), L($"View distance   {graphics.Distance} m",
                 $"Distância de visão   {graphics.Distance} m"), label, Paper);
@@ -1291,20 +1293,28 @@ namespace CostaLivre
             if (MenuButton(new Rect(inset+135,y+289,135,29),L("Lock world","Travar mundo"),graphics.WorldLocked,true))
                 graphics.ToggleWorldLock();
             if (MenuSimplificado)
-            {
                 DesenharEspelhos(new Rect(options, y + 289, 240, 33));
+        }
+
+        private void DrawGraphicsDiagnostics(float x, float y)
+        {
+            Text(new Rect(x + 165, y, 420, 40), L("Diagnostics", "Diagnóstico"), subhead, Paper);
+            DesenharBenchmark(x, y + 64);
+            if (MenuSimplificado)
                 return;
-            }
+
+            Fill(new Rect(x, y + 112, 588, 159), Rail);
             string desempenho = graphics.DiagnosticoDisponivel
                 ? $"{1000f / graphics.MeanFrame:0} FPS · P95 {graphics.Frame95:0.#} / P99 {graphics.Frame99:0.#} ms"
                 : L("Play to sample performance", "Jogue para medir o desempenho");
-            Text(new Rect(options,y+291,271,26),desempenho,label,Grey);
             string memoria = graphics.ReservedMiB > 0
                 ? $"Unity {graphics.AllocatedMiB:0}/{graphics.ReservedMiB:0} MiB" : L("Memory N/A", "Memória N/D");
-            Text(new Rect(options,y+312,275,21),$"{graphics.AdaptiveStatus} · {memoria} · GC {graphics.ManagedCollections}",label,Grey);
             string cpu = graphics.CpuMs > 0 ? $"{graphics.CpuMs:0.0} ms" : "—";
             string gpu = graphics.GpuMs > 0 ? $"{graphics.GpuMs:0.0} ms" : "—";
-            Text(new Rect(inset,y+319,260,22),$"CPU {cpu}  ·  GPU {gpu}",label,Grey);
+            Text(new Rect(x + 12, y + 120, 560, 32), desempenho, label, Paper);
+            Text(new Rect(x + 12, y + 155, 560, 29), $"CPU {cpu}  ·  GPU {gpu}", label, Grey);
+            Text(new Rect(x + 12, y + 186, 560, 29), $"{memoria} · GC {graphics.ManagedCollections}", label, Grey);
+            Text(new Rect(x + 12, y + 217, 560, 29), graphics.AdaptiveStatus, label, Grey);
         }
 
         private void DesenharBenchmark(float x, float y)
@@ -1343,37 +1353,6 @@ namespace CostaLivre
             vsync = false;
             ApplyFrameSettings();
             graphics.Flush();
-        }
-
-        private void DesenharPerfisXbox(float x, float y)
-        {
-            bool qualidade = graphics.Preset == HarborGraphics.MaxPreset;
-            Text(new Rect(x, y, 588, 23), L("Graphics mode", "Modo gráfico"), label, Grey);
-            if (MenuButton(new Rect(x, y + 25, 266, 41), L("Performance", "Desempenho"), !qualidade))
-                SetConsoleGraphicsMode(quality: false);
-            if (MenuButton(new Rect(x + 277, y + 25, 266, 41), L("Quality", "Qualidade"), qualidade))
-                SetConsoleGraphicsMode(quality: true);
-            if (graficosAvancados)
-                return;
-            Text(new Rect(x, y + 75, 266, 25), L("60 FPS target", "Meta de 60 FPS"), label, Grey);
-            Text(new Rect(x, y + 103, 266, 25), graphics.AdaptiveSupported
-                ? L("Adaptive rendering", "Resolução adaptativa")
-                : L("Fixed render scale", "Resolução 3D fixa"), label, Grey);
-            Text(new Rect(x + 277, y + 75, 310, 25), L("30 FPS target · native resolution", "Meta de 30 FPS · resolução nativa"), label, Grey);
-            var (_, view, shadows) = HarborGraphics.PresetDetails(HarborGraphics.MaxPreset);
-            Text(new Rect(x + 277, y + 103, 310, 25),
-                L($"{view} m view · {shadows} m shadows", $"Visão a {view} m · sombras a {shadows} m"), label, Grey);
-            if (!graphics.MatchesConsoleProfile(qualidade) || frameCap != HarborGraphics.MetaConsole(qualidade))
-                Text(new Rect(x, y + 142, 588, 25), L("Custom settings active", "Ajustes personalizados ativos"), label, Copper);
-        }
-
-        private static string DescricaoPredefinicao(int preset)
-        {
-            var (scale, view, shadows) = HarborGraphics.PresetDetails(preset);
-            string distancia = L($"{scale}% 3D · {view} m view", $"{scale}% 3D · visão a {view} m");
-            return distancia + (shadows == 0
-                ? L(" · shadows off", " · sem sombras")
-                : L($" · shadows to {shadows} m", $" · sombras a {shadows} m"));
         }
 
         private static string QualityLabel(int quality) => quality switch
@@ -1679,6 +1658,7 @@ namespace CostaLivre
             padBindings.Cancel();
             // Voltar recolhe para a origem; só o acabamento se move na horizontal, não a área de toque.
             editarHudFixo = false;
+            graphicsPage = GraphicsPage.Presets;
             direcaoDaPagina = target == ScreenPage.Deploy ? -1f : 1f;
             page = target;
             pageChanged = Time.unscaledTime;
@@ -1692,6 +1672,7 @@ namespace CostaLivre
             if (settings == destino)
                 return;
             editarHudFixo = false;
+            graphicsPage = GraphicsPage.Presets;
             direcaoConfiguracao = (int)destino >= (int)settings ? 1 : -1;
             settings = destino;
             configuracaoMudouEm = Time.unscaledTime;

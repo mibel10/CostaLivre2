@@ -4,9 +4,19 @@ namespace CostaLivre
 {
     internal sealed partial class CostaVehicle
     {
-        internal enum Style { Sedan, Compact, Executive, Super, Track, StreetBike, Cruiser, Kombi, Voluta, Vertice, Arraia }
+        internal enum Style { Sedan, Compact, Executive, Super, Track, StreetBike, Cruiser, Kombi, Voluta, Vertice, Arraia, Vento, Duna, Samba }
 
-        internal const int ArraiaIndex = 16, LegacyGarageSize = 16, GarageSize = 17;
+        internal const int ArraiaIndex = 16, LegacyGarageSize = 16, NetworkGarageSize = 17,
+            VentoIndex = 17, DunaIndex = 18, SambaIndex = 19, GarageSize = 20;
+
+        internal static bool ValidGarageSize(int count) =>
+            count is LegacyGarageSize or NetworkGarageSize or GarageSize;
+
+        internal static void ExpandGarage(ref long[] mods)
+        {
+            if (mods != null && mods.Length != GarageSize && ValidGarageSize(mods.Length))
+                System.Array.Resize(ref mods, GarageSize);
+        }
 
         internal const float BrakeAcceleration = 20f;
         internal const float NitroSpeedMultiplier = 1.32f;
@@ -16,7 +26,7 @@ namespace CostaLivre
         private readonly Transform shell;
         private readonly Style style;
         private bool BespokeSuper => style is Style.Voluta or Style.Vertice or Style.Arraia;
-        private bool IsSportsBody => style is Style.Super or Style.Track || BespokeSuper;
+        private bool IsSportsBody => style is Style.Super or Style.Track or Style.Vento || BespokeSuper;
         private bool HasTrackHardware => style is Style.Track or Style.Vertice or Style.Arraia;
         private readonly float topSpeed;
         private readonly float engine;
@@ -57,6 +67,9 @@ namespace CostaLivre
         private static Handling CategoryHandling(Style vehicleStyle) => vehicleStyle switch
         {
             Style.Voluta => new(25f, 86f, 1.14f, 1.20f, 4.3f, 1.16f, .91f, 1.18f, .90f, 1.17f, 1.10f, .79f, 29f),
+            Style.Vento => new(23f, 52f, 1.48f, 1.38f, 5.1f, 1.88f, 1.18f, 1.28f, 1.14f, 1.39f, 1.29f, .49f, 26f),
+            Style.Duna => new(15f, 71f, .92f, .98f, 4.0f, .95f, 1.18f, 1.02f, .82f, .86f, 1.08f, 1.18f, 31f),
+            Style.Samba => new(18f, 80f, .97f, .91f, 4.3f, 1.01f, 1.08f, 1.05f, .93f, .97f, .96f, 1.07f, 29f),
             Style.Arraia => new(20f, 67f, 1.28f, 1.01f, 4.7f, 1.31f, 1.04f, 1.24f, 1.06f, 1.37f, 1.23f, .57f, 27f),
             Style.Vertice => new(17f, 72f, 1.24f, .88f, 4.9f, 1.27f, 1.14f, 1.07f, .96f, 1.34f, 1.20f, .62f, 25f),
             Style.Compact => new(23f, 78f, 1f, 1.15f, 4.7f, 1.02f, 1.14f, 1f, .77f, .96f, 1.01f, 1.10f, 33f),
@@ -69,6 +82,10 @@ namespace CostaLivre
             _ => new(18f, 88f, 1f, 1f, 4.4f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 28f),
         };
         private readonly Vector3 collisionSize;
+        internal Vector3 TrafficSpawnBounds => new(
+            Mathf.Max(1.04f, collisionSize.x * .5f + .07f),
+            Mathf.Max(.65f, collisionSize.y * .5f),
+            Mathf.Max(2.4f, collisionSize.z * .5f + .12f));
         internal readonly Vector3 Home;
         private readonly float homeYaw;
         private readonly BoxCollider body;
@@ -208,6 +225,9 @@ namespace CostaLivre
             switch (style)
             {
                 case Style.Voluta: topSpeed = 36; engine = 14.1f; steeringStrength = 1.16f; break;
+                case Style.Vento: topSpeed = 60; engine = 22.5f; steeringStrength = 1.03f; break;
+                case Style.Duna: topSpeed = 23; engine = 9.9f; steeringStrength = 1.02f; break;
+                case Style.Samba: topSpeed = 29; engine = 11.4f; steeringStrength = 1.08f; break;
                 case Style.Arraia: topSpeed = 43; engine = 15.8f; steeringStrength = .99f; break;
                 case Style.Vertice: topSpeed = 40; engine = 15.4f; steeringStrength = 1.01f; break;
                 case Style.Kombi: topSpeed = 13.5f; engine = 5.2f; steeringStrength = .95f; break;
@@ -232,7 +252,7 @@ namespace CostaLivre
                 Vector3 scale = style == Style.Compact ? new Vector3(0.88f, 1.04f, 0.84f)
                     : style == Style.Executive ? new Vector3(1.03f, 1.04f, 1.12f) : Vector3.one;
                 shell.localScale = scale;
-                collisionSize = Vector3.Scale(new Vector3(2.06f, style == Style.Kombi ? 1.98f : 1.40f, 4.44f), scale);
+                collisionSize = Vector3.Scale(new Vector3(2.06f, style == Style.Kombi ? 1.98f : style == Style.Duna ? 1.73f : style == Style.Vento ? 1.18f : 1.40f, 4.44f), scale);
             }
 
             wheelRest = new Vector3[wheels.Length];
@@ -247,10 +267,10 @@ namespace CostaLivre
             float frontHeight = IsBike ? .54f : BespokeSuper ? .33f : .38f;
             float trimDepth = BespokeSuper ? .055f : .13f;
             float trimHeight = BespokeSuper ? .065f : .14f;
-            frontPanel = art.Part(shell, PrimitiveType.Cube, "Deformable front trim",
+            frontPanel = orlaFront != null ? orlaFront : art.Part(shell, PrimitiveType.Cube, "Deformable front trim",
                 new(0, frontHeight, nose), new(width,trimHeight,trimDepth), paint,
                 finish: HarborBlockout.Finish.Paint).transform;
-            rearPanel = art.Part(shell, PrimitiveType.Cube, "Deformable rear trim",
+            rearPanel = orlaRear != null ? orlaRear : art.Part(shell, PrimitiveType.Cube, "Deformable rear trim",
                 new(0, IsBike ? .55f : BespokeSuper ? .35f : .39f, -nose), new(width,trimHeight,trimDepth), paint,
                 finish: HarborBlockout.Finish.Paint).transform;
             frontRest = frontPanel.localPosition;
@@ -289,6 +309,11 @@ namespace CostaLivre
             Color window = new(0.13f, 0.22f, 0.25f);
             var vidro = detailed ? HarborBlockout.Finish.VidroTransparente : HarborBlockout.Finish.Glass;
             bool super = IsSportsBody;
+            if (BuildOrla(art, paint, entregaOrla ? new Color(.19f,.35f,.40f,.19f) : window, vidro, mirrors, detailed))
+            {
+                FinishCabin(art, service, detailed, entregaOrla, trim, super);
+                return;
+            }
             if (style == Style.Kombi)
             {
                 art.FinishedModel(shell, "Carroceria da Kombi", paint, HarborBlockout.Finish.Paint,
@@ -413,6 +438,12 @@ namespace CostaLivre
                         AddExhaust(art, side * .76f, .34f, -2.23f, .12f);
                 }
             }
+            FinishCabin(art, service, detailed, entregaOrla, trim, super);
+        }
+
+        private void FinishCabin(HarborBlockout art, bool service, bool detailed, bool entregaOrla,
+            Color trim, bool super)
+        {
             if (service)
             {
                 Part(art, shell, PrimitiveType.Cube, "Lightbar", new(-0.34f, 1.52f, 0),
@@ -438,7 +469,7 @@ namespace CostaLivre
             steeringPivot = new GameObject("Volante").transform;
             steeringPivot.SetParent(shell, false);
             steeringPivot.localPosition = new Vector3(-.48f,
-                style == Style.Kombi ? 1.41f : IsSportsBody ? .88f : 1.01f,
+                style == Style.Kombi ? 1.41f : style == Style.Duna ? 1.16f : IsSportsBody ? .88f : 1.01f,
                 style == Style.Kombi ? 1.65f : .67f);
             GameObject renderer = Part(art, steeringPivot, PrimitiveType.Cube, "Volante · aro, cubo e raios",
                 Vector3.zero, Vector3.one, finish);
@@ -449,7 +480,7 @@ namespace CostaLivre
         private Renderer luzPainel;
         private float faseLimpador;
         private Vector3 EspelhoInterno => style == Style.Kombi ? new(0, 1.71f, 1.77f) :
-            IsSportsBody ? new(0, 1.01f, .24f) : new(0, 1.31f, .38f);
+            style == Style.Duna ? new(0, 1.55f, .55f) : IsSportsBody ? new(0, 1.01f, .24f) : new(0, 1.31f, .38f);
 
         private void MontarPainel(HarborBlockout art)
         {
@@ -465,9 +496,14 @@ namespace CostaLivre
                 new(.215f, .065f, .028f), preto);
             bool kombi = style == Style.Kombi;
             float recuo = style == Style.Compact ? 1.75f : style == Style.Executive ? 1.4f : IsSportsBody ? 1.65f : 1.08f;
+            if (style == Style.Duna) recuo = .93f;
+            else if (style == Style.Vento) recuo = 2.45f;
+            else if (style == Style.Samba) recuo = 1.55f;
             var vidro = new GameObject("Base do limpador").transform;
             vidro.SetParent(shell, false);
-            vidro.localPosition = kombi ? new(.12f, 1.26f, 1.905f) :
+            vidro.localPosition = style == Style.Duna ? new(.12f, 1.086f, 1.07f) :
+                style == Style.Vento ? new(.12f, .73f, 1.30f) :
+                style == Style.Samba ? new(.12f, .907f, .886f) : kombi ? new(.12f, 1.26f, 1.905f) :
                 new(.12f, IsSportsBody ? .74f : .945f, style == Style.Executive ? .81f : IsSportsBody ? .82f : 1.02f);
             vidro.localRotation = Quaternion.Euler(kombi ? 0 : -Mathf.Atan(recuo) * Mathf.Rad2Deg, 0, 0);
             limpador = Part(art, vidro, PrimitiveType.Cube, "Palheta", Vector3.zero,
@@ -1089,6 +1125,14 @@ namespace CostaLivre
             float steer = steeringInput * Mathf.Sign(speed)
                 * Mathf.Lerp(145f, handling.FastSteer, Speed / Mathf.Max(1f, effectiveTop)) * steeringStrength
                 + CombatSteerDrift * Mathf.Clamp01(Speed / 6f);
+            // Progressively soften full-lock steering only on the solo flagship;
+            // keep parking response and intentional handbrake drifts intact.
+            if (style == Style.Vento && !handbrakeDrift)
+            {
+                float highSpeed = Mathf.InverseLerp(16f, 60f, Speed);
+                float limit = Mathf.Lerp(155f, 22f, Mathf.Sqrt(highSpeed));
+                steer = Mathf.Clamp(steer, -limit, limit);
+            }
             steer = RollingYaw(steer, Speed, MaximumCurvature);
             float cornerLoad = Mathf.Abs(steer) * Speed * Mathf.Deg2Rad;
             float available = CorneringForGrip(effectiveGrip) * (braking ? .78f : 1f);
@@ -1356,8 +1400,10 @@ namespace CostaLivre
             {
                 Color color = renderer.name.StartsWith("Tail", System.StringComparison.Ordinal)
                     ? new Color(.90f,.06f,.025f) : new Color(.91f,.79f,.58f);
+                renderer.GetPropertyBlock(lampProperties);
                 lampProperties.SetColor("_EmissionColor", color * (level / 16f * 1.8f));
                 renderer.SetPropertyBlock(lampProperties);
+                lampProperties.Clear();
             }
         }
 

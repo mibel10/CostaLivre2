@@ -133,7 +133,7 @@ namespace CostaLivre
                 {
                     if (a == null || string.IsNullOrEmpty(a.key) || a.cash is < 0 or > Limit
                         || a.personal is < 0 or > Limit || a.business is < 0 or > Limit
-                        || (a.mods?.Length != CostaVehicle.LegacyGarageSize && a.mods?.Length != CostaVehicle.GarageSize) || a.history == null || a.history.Length > 12 || a.serial < 0 || !keys.Add(a.key)
+                        || !CostaVehicle.ValidGarageSize(a.mods?.Length ?? 0) || a.history == null || a.history.Length > 12 || a.serial < 0 || !keys.Add(a.key)
                         || (a.fashionOwned & ~CostaFashion.InventoryMask) != 0
                         || !CostaFashion.OwnsLook(a.fashionOwned, a.fashionEquipped)
                         || Array.Exists(a.history, entry => entry == null || string.IsNullOrEmpty(entry.id)
@@ -142,8 +142,7 @@ namespace CostaLivre
                         return null;
                     if (a.territoryVault is < 0 or > Limit || (a.ownedVehicles & ~((1 << CostaVehicle.GarageSize) - 1)) != 0)
                         return null;
-                    if (a.mods.Length == CostaVehicle.LegacyGarageSize)
-                        Array.Resize(ref a.mods, CostaVehicle.GarageSize);
+                    CostaVehicle.ExpandGarage(ref a.mods);
                     if (a.activeGarageVehicle is < -1 or >= CostaVehicle.GarageSize ||
                         a.activeGarageVehicle >= 0 && (a.ownedVehicles & (1 << a.activeGarageVehicle)) == 0)
                         a.activeGarageVehicle = -1;

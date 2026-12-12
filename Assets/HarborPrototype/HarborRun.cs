@@ -161,7 +161,7 @@ namespace CostaLivre
         private int CurrentCash => session.Online ? session.Cash : jobs.Credits;
         private bool IsPolice => session?.Online == true && session.Local.police;
         private System.Action closeOverlay;
-        private CostaVehicle[] cars;
+        private CostaVehicle[] cars, soloFleet, networkFleet;
         private CostaVehicle car;
         private readonly CostaVehicleMotion vehicleMotion = new();
         private CostaBindings bindings;
@@ -786,13 +786,22 @@ namespace CostaLivre
             cars[15] = new(harbor, transform, new Vector3(-45, 0, CostaCity.Districts[2].Center - 3), 90, new Color(0.65f, 0.22f, 0.35f), style: CostaVehicle.Style.Super);
             cars[CostaVehicle.ArraiaIndex] = new(harbor, transform, new Vector3(-47.0f, 0, CostaCity.Districts[0].Center - 9),
                 90, new Color(.70f, .77f, .12f), style: CostaVehicle.Style.Arraia);
+            cars[CostaVehicle.VentoIndex] = new(harbor, transform, new Vector3(-52, 0, CostaCity.Districts[2].Center - 3),
+                90, new Color(.65f, .94f, .12f), style: CostaVehicle.Style.Vento);
+            cars[CostaVehicle.DunaIndex] = new(harbor, transform, new Vector3(-52, 0, CostaCity.Districts[0].Center - 3),
+                90, new Color(.94f, .49f, .20f), style: CostaVehicle.Style.Duna);
+            cars[CostaVehicle.SambaIndex] = new(harbor, transform, new Vector3(-52, 0, CostaCity.Districts[1].Center - 3),
+                90, new Color(.50f, .19f, .40f), style: CostaVehicle.Style.Samba);
+            soloFleet = cars;
+            networkFleet = new CostaVehicle[CostaVehicle.NetworkGarageSize];
+            System.Array.Copy(soloFleet, networkFleet, networkFleet.Length);
             MontarUltimoFrete();
             yield return .79f;
 
             for (int i=0;i<cars.Length;i++)
                 cars[i].ApplyBuild(jobs.Account.mods[i]);
             encounter = new CostaEncounter(harbor, transform, jobs, cars, effects);
-            session = new CostaSession(cars, harbor.Damage, traffic, city.Interiors)
+            session = new CostaSession(networkFleet, harbor.Damage, traffic, city.Interiors)
             {
                 InteriorEffects = effects,
                 Campaign = CostaCampaign.Load()
@@ -1695,6 +1704,7 @@ namespace CostaLivre
                     deathScreen.Cancel();
                     CancelarConfirmacaoCompra();
             sideJobs?.Cancel();
+                    cars = soloFleet;
                     wasOnline = false;
                     if (vivoxVoice != null) vivoxVoice.Leave();
                     touchPttHeld = false;
@@ -1803,6 +1813,10 @@ namespace CostaLivre
                 hostages?.SetOnline(true);
                 arsenal.SetLoanerPistol(false);
 
+                // Switch only after successful join. Existing disconnect path reactivates the solo roster.
+                for (int i = networkFleet.Length; i < soloFleet.Length; ++i)
+                    soloFleet[i].Root.gameObject.SetActive(false);
+                cars = networkFleet;
                 wasOnline = true;
                 // A ponte da sessão alterna Host/Replica e aplica snapshots, sem população local paralela.
                 onlineJoinedAt = Time.unscaledTime;

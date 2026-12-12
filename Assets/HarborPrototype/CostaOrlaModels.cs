@@ -1,0 +1,197 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using UnityEngine;
+using Finish = CostaLivre.HarborBlockout.Finish;
+
+namespace CostaLivre
+{
+    // A catalogue belongs to one HarborBlockout. Workshop previews must not destroy
+    // pooled meshes still being used by the fleet.
+    internal sealed class CostaOrlaModels
+    {
+        internal readonly struct Piece
+        {
+            internal readonly int Kind, Parent;
+            internal readonly Vector3 Pivot;
+            internal readonly Mesh Mesh;
+            internal Piece(int kind, int parent, Vector3 pivot, Mesh mesh)
+            {
+                Kind = kind; Parent = parent; Pivot = pivot; Mesh = mesh;
+            }
+        }
+
+        private static readonly string[] Labels = {
+            "Sculpted body", "Glazing", "Graphite", "Satin", "Headlight", "Tail light",
+            "Roof ivory", "Mirror", "Door skin", "Door seal", "Tire", "Alloy rim", "Brake disc",
+            "Deformable front trim", "Deformable rear trim", "Interior", "Body stripe"
+        };
+        private readonly Dictionary<(CostaVehicle.Style, bool), Piece[]> fleet = new();
+
+        internal Piece[] Get(CostaVehicle.Style style, bool lite)
+        {
+            if (fleet.TryGetValue((style, lite), out Piece[] result))
+                return result;
+            string path = "Harbor/Orla" + style + (lite ? "Lite" : "");
+            var data = Resources.Load<TextAsset>(path);
+            if (data != null)
+            {
+                try { result = Decode(data.bytes); }
+                catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException)
+                {
+                    Debug.LogWarning($"Modelo {path} inválido: {error.Message}. Usando modelo anterior.");
+                    result = null;
+                }
+                finally { Resources.UnloadAsset(data); }
+            }
+            else Debug.LogWarning($"Modelo {path} ausente. Usando modelo anterior.");
+            fleet.Add((style, lite), result);
+            return result;
+        }
+
+        private static Piece[] Decode(byte[] bytes)
+        {
+            using var stream = new MemoryStream(bytes, false);
+            using var reader = new BinaryReader(stream);
+            if (reader.ReadUInt32() != 0x31564C43) throw new InvalidDataException("CLV1");
+            int count = reader.ReadUInt16();
+            if (count is < 1 or > 32) throw new InvalidDataException("peças");
+            var pieces = new Piece[count];
+            int mask = 0;
+            try
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    int k = reader.ReadByte(), p = reader.ReadByte();
+                    Vector3 pivot = new(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+                    int n = reader.ReadUInt16(), m = reader.ReadInt32();
+                    if (k >= Labels.Length || !(pivot.sqrMagnitude < 16f) || n is < 3 or > 18000 ||
+                        m is < 3 or > 90000 || m % 3 != 0 || n * 12 + m * 2 > stream.Length - stream.Position)
+                        throw new InvalidDataException("limites");
+                    if (k is 8 or 9 ? p is not (1 or 2) :
+                        k is 10 or 11 or 12 ? p is not (3 or 4) : p != 0)
+                        throw new InvalidDataException("pivô");
+                    if (k is 8 or 9 or 10 or 11 or 12)
+                        mask |= 1 << (2 * (k - 8) + ((p - 1) & 1));
+                    else if (k is 0 or 1 or 4 or 5 or 13 or 14)
+                        mask |= 1 << (10 + k);
+                    var vertices = new Vector3[n];
+                    var normals = new Vector3[n];
+                    var uv = new Vector2[n];
+                    var triangles = new int[m];
+                    for (int j = 0; j < n; j++)
+                    {
+                        var v = new Vector3(reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16()) * .001f;
+                        var normal = new Vector3(reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16()) / 32767f;
+                        if (v.sqrMagnitude > 16f || Mathf.Abs(normal.sqrMagnitude - 1f) > .002f)
+                            throw new InvalidDataException("geometria");
+                        vertices[j] = v;
+                        normals[j] = normal;
+                        uv[j] = new Vector2(v.x + .61f * v.z, v.y + .37f * v.z);
+                    }
+                    for (int j = 0; j < m; j++)
+                    {
+                        triangles[j] = reader.ReadUInt16();
+                        if (triangles[j] >= n) throw new InvalidDataException("índice");
+                    }
+                    var mesh = new Mesh { name = Labels[k] };
+                    pieces[i] = new Piece(k, p, pivot, mesh);
+                    mesh.vertices = vertices;
+                    mesh.normals = normals;
+                    mesh.uv = uv;
+                    mesh.triangles = triangles;
+                    mesh.RecalculateTangents();
+                    mesh.UploadMeshData(true);
+                }
+                const int required = 1023 | (1 << 10) | (1 << 11) | (1 << 14) | (1 << 15) | (1 << 23) | (1 << 24);
+                if (mask != required || stream.Position != stream.Length)
+                    throw new InvalidDataException("catálogo incompleto");
+                return pieces;
+            }
+            catch
+            {
+                DestroyPieces(pieces);
+                throw;
+            }
+        }
+
+        private static void DestroyPieces(Piece[] pieces)
+        {
+            if (pieces == null) return;
+            foreach (var piece in pieces)
+                if (piece.Mesh != null) UnityEngine.Object.Destroy(piece.Mesh);
+        }
+
+        internal void Release()
+        {
+            foreach (var pieces in fleet.Values) DestroyPieces(pieces);
+            fleet.Clear();
+        }
+    }
+
+    internal sealed partial class CostaVehicle
+    {
+        private Transform orlaFront, orlaRear;
+        private Mesh orlaStripe;
+
+        private bool BuildOrla(HarborBlockout art, Color paint, Color glass, Finish glazing,
+            bool mirrors, bool detailed)
+        {
+            // Fleet traffic and Android use authored lighter geometry, preserving all pivots.
+            var pieces = art.Orla.Get(style, !detailed || Application.isMobilePlatform);
+            if (pieces == null) return false;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                int i = DoorIndex(side);
+                if (detailed)
+                {
+                    Transform hinge = new GameObject("Door hinge").transform;
+                    hinge.SetParent(shell, false);
+                    hinge.localPosition = new Vector3(side * (style == Style.Voluta ? .88f : IsSportsBody ? 1.01f : .98f), .63f, .65f);
+                    doors[i] = hinge;
+                }
+                for (int j = 0; j < 2; j++)
+                {
+                    Transform wheel = new GameObject("Wheel").transform;
+                    wheel.SetParent(shell, false);
+                    wheel.localPosition = new Vector3(side * .93f, .35f, (j * 2 - 1) * (style == Style.Executive ? 1.5f : 1.4f));
+                    wheels[i * 2 + j] = wheel;
+                }
+            }
+
+            foreach (var piece in pieces)
+            {
+                if (piece.Kind == 16) { orlaStripe = piece.Mesh; continue; }
+                (Color color, Finish finish) = piece.Kind switch
+                {
+                    0 or 8 or 13 or 14 => (paint, Finish.Paint),
+                    1 => (glass, glazing),
+                    3 or 11 => (new Color(.70f,.74f,.78f), Finish.Metal),
+                    4 => (new Color(.81f,.91f,1f), Finish.Standard),
+                    5 => (new Color(.82f,.05f,.04f), Finish.Standard),
+                    6 => (new Color(.87f,.81f,.69f), Finish.Paint),
+                    10 => (new Color(.075f,.078f,.081f), Finish.Rubber),
+                    12 => (new Color(.23f,.25f,.27f), Finish.Metal),
+                    15 => (new Color(.12f,.14f,.16f), Finish.Rubber),
+                    _ => (new Color(.055f,.069f,.084f), Finish.Standard)
+                };
+                if (piece.Parent >= 3)
+                {
+                    int start = (piece.Parent - 3) * 2;
+                    for (int j = start; j < start + 2; j++)
+                        art.FinishedModel(wheels[j], piece.Mesh, color, finish, true).localPosition = piece.Pivot;
+                    continue;
+                }
+                var parent = piece.Parent == 0 || !detailed ? shell : doors[piece.Parent - 1];
+                Transform part = art.FinishedModel(parent, piece.Mesh, color, finish, true);
+                part.localPosition = parent == shell ? piece.Pivot : piece.Pivot - parent.localPosition;
+                if (piece.Kind == 13) orlaFront = part;
+                if (piece.Kind == 14) orlaRear = part;
+                if (piece.Kind == 7 && mirrors)
+                    art.Mirrors?.Install(shell, piece.Pivot + Vector3.back * .077f,
+                        new Vector3(Mathf.Sign(piece.Pivot.x) * .16f, .03f, -1), new Vector2(.173f, .067f), this);
+            }
+            return true;
+        }
+    }
+}

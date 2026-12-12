@@ -21,13 +21,22 @@ namespace CostaLivre
 
         private int CurrentOwnedVehicles => session.Online ? session.OwnedVehicles : jobs.Account.ownedVehicles;
 
+        private int AvailableListings => session.Online ? CostaDealership.NetworkListings : CostaDealership.Catalog.Length;
+
+        private Rect ModelButton(int index)
+        {
+            int rows = (AvailableListings + 1) / 2;
+            int pitch = Mathf.Min(38, 328 / rows);
+            return new Rect(12 + (index / rows) * 100, 52 + (index % rows) * pitch, 96, pitch - 2);
+        }
+
         private bool CanOpenDealership() => car == null && CostaDealership.AtDealership(player.transform.position);
         private bool CanOpenGarage() => car == null && CostaDealership.AtGarage(player.transform.position, jobs, session.Online);
 
         private void OpenDealership()
         {
             dealerMessage = "";
-            dealerSelection = Mathf.Clamp(dealerSelection, 0, CostaDealership.Catalog.Length - 1);
+            dealerSelection = Mathf.Clamp(dealerSelection, 0, AvailableListings - 1);
             SetupVehiclePreview(CostaDealership.Catalog[dealerSelection].VehicleIndex);
             OpenOverlay(FieldOverlay.Dealership);
         }
@@ -50,7 +59,7 @@ namespace CostaLivre
             if (!session.Online && jobs.Account.activeGarageVehicle >= 0
                 && (mask & (1 << jobs.Account.activeGarageVehicle)) != 0)
                 return jobs.Account.activeGarageVehicle;
-            for (int i = 0; i < CostaDealership.Catalog.Length; i++)
+            for (int i = 0; i < AvailableListings; i++)
             {
                 int idx = CostaDealership.Catalog[i].VehicleIndex;
                 if ((mask & (1 << idx)) != 0)
@@ -117,11 +126,11 @@ namespace CostaLivre
             if (workshopImage != null)
                 GUI.DrawTexture(new Rect(218, 52, 384, 218), workshopImage, ScaleMode.ScaleToFit);
 
-            for (int i = 0; i < CostaDealership.Catalog.Length; i++)
+            for (int i = 0; i < AvailableListings; i++)
             {
                 var item = CostaDealership.Catalog[i];
                 bool has = (ownedMask & (1 << item.VehicleIndex)) != 0;
-                Rect row = new(12 + (i / 8) * 100, 52 + (i % 8) * 38, 96, 33);
+                Rect row = ModelButton(i);
                 string tag = has ? "✓ " + item.Name : item.Name;
                 if (CostaUi.Button(row, tag, serviceButton))
                 {
@@ -193,12 +202,12 @@ namespace CostaLivre
 
             int ownedMask = CurrentOwnedVehicles;
             int count = 0;
-            for (int i = 0; i < CostaDealership.Catalog.Length; i++)
+            for (int i = 0; i < AvailableListings; i++)
             {
                 var item = CostaDealership.Catalog[i];
                 if ((ownedMask & (1 << item.VehicleIndex)) == 0)
                     continue;
-                Rect row = new(12 + (count / 8) * 100, 52 + (count % 8) * 38, 96, 33);
+                Rect row = ModelButton(count);
                 if (CostaUi.Button(row, item.Name, serviceButton))
                 {
                     garageSelection = item.VehicleIndex;

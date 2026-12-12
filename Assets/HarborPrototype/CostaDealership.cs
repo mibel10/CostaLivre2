@@ -42,8 +42,15 @@ namespace CostaLivre
             new(6,  "Solstice Voluta",     "Solstice Voluta",      12500),
             new(15, "Vice Flamingo Super", "Vice Flamingo Super", 14000),
             new(7,  "Mirante Vértice GT",  "Mirante Vértice GT",    18500),
-            new(CostaVehicle.ArraiaIndex, "Arraia Strada V12", "Arraia Strada V12", 22400)
+            new(CostaVehicle.ArraiaIndex, "Arraia Strada V12", "Arraia Strada V12", 22400),
+            new(CostaVehicle.VentoIndex, "Vento Corsa", "Vento Corsa", 20900),
+            new(CostaVehicle.DunaIndex, "Duna Trail", "Duna Trilha", 8600),
+            new(CostaVehicle.SambaIndex, "Samba 78", "Samba 78", 9650)
         };
+
+        // IDs 17–19 are local until a future network handshake negotiates the larger roster.
+        internal static readonly int NetworkListings = System.Array.FindIndex(Catalog,
+            item => item.VehicleIndex >= CostaVehicle.NetworkGarageSize);
 
         internal static bool FindListing(int vehicleIndex, out Listing result)
         {

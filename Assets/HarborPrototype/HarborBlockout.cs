@@ -7,6 +7,7 @@ namespace CostaLivre
 {
     internal sealed class HarborBlockout
     {
+        internal readonly CostaOrlaModels Orla = new();
         internal CostaMirrors Mirrors { get; set; }
         internal GameObject PortaoDoPier { get; private set; }
         internal enum Finish { Standard, Glass, Paint, Metal, Rubber, Tecido, VidroTransparente, VidroPredio, Jeans, Couro }
@@ -541,6 +542,7 @@ namespace CostaLivre
         internal void ReleaseMaterials()
         {
             exterior.Liberar();
+            Orla.Release();
             Object.Destroy(water);
             exposedPaving.Clear();
             Object.Destroy(materialJanelaDistante);
@@ -1610,11 +1612,11 @@ namespace CostaLivre
         internal Transform FinishedModel(Transform parent, string name, Color color, Finish finish, params CostaMesh.Section[] section) =>
             FinishedModel(parent, CostaMesh.Loft(name, section), color, finish);
 
-        internal Transform FinishedModel(Transform parent, Mesh mesh, Color color, Finish finish)
+        internal Transform FinishedModel(Transform parent, Mesh mesh, Color color, Finish finish, bool sharedFleetMesh = false)
         {
             GameObject part = new GameObject(mesh.name);
             part.transform.SetParent(parent, false);
-            models.Add(mesh);
+            if (!sharedFleetMesh) models.Add(mesh);
             part.AddComponent<MeshFilter>().sharedMesh = mesh;
             Renderer renderer = part.AddComponent<MeshRenderer>();
             AplicarAcabamento(renderer, color, finish);

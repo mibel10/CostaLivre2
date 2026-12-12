@@ -62,7 +62,7 @@ namespace CostaLivre
             {
                 Style.Compact => (.17f, .57f, .10f),
                 Style.Executive => (.39f, .88f, .36f),
-                Style.Arraia => (.52f, .92f, .68f),
+                Style.Arraia or Style.Vento => (.52f, .92f, .68f),
                 Style.Voluta or Style.Vertice or Style.Super or Style.Track => (.42f, .89f, .47f),
                 _ => (.25f, .73f, .20f)
             };
@@ -138,7 +138,7 @@ namespace CostaLivre
             int wing = Option(build,BuildPart.Wing);
             if (!IsBike && wing > 0)
             {
-                float y = .91f+wing*.11f;
+                float y = (style == Style.Duna ? 1.11f : style == Style.Samba ? 1.04f : style == Style.Vento ? .99f : .91f)+wing*.11f;
                 for (int side=-1;side<=1;side+=2)
                     Module("Wing support",new(side*.44f,y*.5f+.38f,-1.83f),new(.09f,y-.76f,.12f),dark);
                 Module("Wing blade",new(0,y,-1.82f),new(1.22f+wing*.13f,.08f,.19f+wing*.06f),bodyColor);
@@ -146,7 +146,7 @@ namespace CostaLivre
             int hood = Option(build,BuildPart.Hood);
             if (!IsBike && hood > 0)
                 for (int i=0;i<hood*2;i++)
-                    Module("Hood intake",new((i%2==0?-1:1)*.23f,.795f,1.32f+i/2*.13f),
+                    Module("Hood intake",new((i%2==0?-1:1)*.23f,style == Style.Duna ? 1.06f : style == Style.Vento ? .718f : style == Style.Samba ? .914f : .795f,(style == Style.Vento ? 1.42f : 1.32f)+i/2*.13f),
                         new(.21f,.105f,.094f),dark);
             int exhaust = Option(build,BuildPart.Exhaust);
             for (int i=0;i<exhaust;i++)
@@ -158,7 +158,12 @@ namespace CostaLivre
             if (stripe > 0)
             {
                 Color secondary = stripe == 1 ? new(.86f,.81f,.67f) : stripe == 2 ? new(.85f,.24f,.13f) : new(.16f,.54f,.50f);
-                Module("Body stripe",new(0,IsBike?.86f:.817f,IsBike?.17f:1.39f),
+                if (orlaStripe != null)
+                {
+                    var ribbon = workshopArt.FinishedModel(addOns, orlaStripe, secondary, HarborBlockout.Finish.Paint, true);
+                    ribbon.localScale = new Vector3(stripe == 3 ? 1f : .48f, 1f, 1f);
+                }
+                else Module("Body stripe",new(0,IsBike?.86f:.817f,IsBike?.17f:1.39f),
                     new(stripe == 3 ? .36f : .17f,.012f,IsBike?.26f:1.26f),secondary);
             }
             if (!IsBike && Option(build, BuildPart.Pingente) != 0)

@@ -97,6 +97,66 @@ namespace CostaLivre
         internal bool SetObservers(CostaCitizenObserver[] views, int count) => observers.Set(views, count);
         internal void SetCitizenObstacles(ICostaCitizenObstacles provider) => citizens = provider;
 
+        // Protocol 35 derives the first ten styles by index. Only local slots can
+        // introduce different collision profiles. No per-spawn mesh construction.
+        private static CostaVehicle.Style FleetStyle(int i)
+        {
+            if (i < LegacySharedCars)
+                return i % 2 == 0 ? CostaVehicle.Style.Compact : CostaVehicle.Style.Sedan;
+            return i switch
+            {
+                6 or 20 => CostaVehicle.Style.Kombi,
+                7 or 19 => CostaVehicle.Style.Executive,
+                8 or 15 or 22 => CostaVehicle.Style.Compact,
+                10 => CostaVehicle.Style.Duna,
+                11 => CostaVehicle.Style.Samba,
+                12 => CostaVehicle.Style.Vento,
+                13 => CostaVehicle.Style.Voluta,
+                14 => CostaVehicle.Style.Vertice,
+                16 => CostaVehicle.Style.Super,
+                17 => CostaVehicle.Style.Track,
+                18 => CostaVehicle.Style.Arraia,
+                _ => CostaVehicle.Style.Sedan
+            };
+        }
+
+        private static Color FleetPaint(int i) => i switch
+        {
+            0 or 19 => new(.12f, .42f, .49f),
+            1 or 13 => new(.65f, .095f, .14f),
+            2 or 17 => new(.86f, .80f, .67f),
+            3 or 15 => new(.32f, .39f, .46f),
+            4 or 14 => new(.77f, .55f, .11f),
+            5 or 20 => new(.18f, .47f, .32f),
+            6 or 22 => new(.29f, .65f, .68f),
+            7 => new(.14f, .18f, .24f),
+            8 or 16 => new(.84f, .25f, .18f),
+            10 or 18 => new(.94f, .49f, .20f),
+            11 => new(.50f, .19f, .40f),
+            12 => new(.65f, .94f, .12f),
+            _ => new(.67f, .66f, .61f)
+        };
+
+        // Interleave local models even on small phones; rotate after each
+        // successful spawn so despawning a car does not always recycle its twin.
+        private static readonly int[] SoloOrder =
+            { 0, 10, 1, 11, 7, 6, 2, 9, 13, 4, 12, 5, 14, 8, 16, 3, 18, 15, 17, 19, 20, 21, 22 };
+        private int nextModel;
+        private int FreeModel()
+        {
+            for (int n = 0; n < SoloOrder.Length; n++)
+            {
+                int index = (nextModel + n) % SoloOrder.Length;
+                int slot = SoloOrder[index];
+                if (slot < activeLocal.Length && !activeLocal[slot])
+                {
+                    nextModel = index;
+                    return slot;
+                }
+            }
+            return Array.IndexOf(activeLocal, false);
+        }
+
         internal CostaTraffic(HarborBlockout art, Transform root)
         {
             Current = this;
@@ -117,10 +177,7 @@ namespace CostaLivre
             {
                 localState[i] = new Car();
                 cars[i] = new CostaVehicle(art, root, Vector3.zero, 0,
-                    Color.Lerp(new Color(.21f, .31f, .34f), new Color(.53f, .38f, .28f), i < LegacySharedCars ? i / 5f : (i - LegacySharedCars + 1f) / (capacity - LegacySharedCars)),
-                    style: i < LegacySharedCars ? (i % 2 == 0 ? CostaVehicle.Style.Compact : CostaVehicle.Style.Sedan) :
-                        (i % 6) switch { 0 => CostaVehicle.Style.Kombi, 1 => CostaVehicle.Style.Executive,
-                            2 or 4 => CostaVehicle.Style.Compact, _ => CostaVehicle.Style.Sedan }, traffic: true);
+                    FleetPaint(i), style: FleetStyle(i), traffic: true);
             }
 
             for (int i = 0; i < EventSites.Length; i++)
@@ -243,6 +300,7 @@ namespace CostaLivre
             running = false;
             localPopulation = false;
             nextLocalSpawn = 0;
+            nextModel = 0;
             framePressure = 0f;
             Array.Clear(activeLocal, 0, activeLocal.Length);
             Array.Clear(progress, 0, progress.Length);
@@ -436,9 +494,12 @@ namespace CostaLivre
                 return changed;
             bool leve = constrained || framePressure > .22f;
             nextLocalSpawn = Time.unscaledTime + (leve ? .48f : .32f);
-            int free = Array.IndexOf(activeLocal, false);
-            if (free >= 0)
-                changed |= TrySpawnLocal(free, observer, leve ? 12 : 28);
+            int free = FreeModel();
+            if (free >= 0 && TrySpawnLocal(free, observer, leve ? 12 : 28))
+            {
+                nextModel = (nextModel + 1) % SoloOrder.Length;
+                changed = true;
+            }
             return changed;
         }
 
@@ -447,6 +508,8 @@ namespace CostaLivre
             // Test a bounded rotating batch of lane positions. Do not place a car in viewer's path,
             // on occupied geometry, or next to another newly placed car awaiting transform sync.
             const int pointsPerRoute = 12;
+            Vector3 half = cars[slot].TrafficSpawnBounds;
+            Vector3 lift = Vector3.up * (half.y + .08f);
             for (int attempt = 0; attempt < tentativas; attempt++)
             {
                 int location = spawnCursor++ % (LocalRoutes.Length * pointsPerRoute);
@@ -476,7 +539,7 @@ namespace CostaLivre
                 Quaternion rotation = Quaternion.LookRotation(bearing);
                 if (!Physics.Raycast(at + Vector3.up, Vector3.down, 1.25f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    || Physics.CheckBox(at + Vector3.up * .8f, new Vector3(1f, .64f, 2.4f), rotation,
+                    || Physics.CheckBox(at + lift, half, rotation,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                     || Blocked(cars[slot], at, bearing, 3.0f))
                     continue;

@@ -133,6 +133,7 @@ namespace CostaLivre
             PitImpulso imp, Vector3 ponto, float intensidade, float agora)
         {
             pitCooldownOnline.Registrar(agressorId, alvo.Pose.id, agora);
+            imp = CostaHeistCoopRegras.AjustarPitParaPapel(imp, EhMotoristaEmFuga(alvo));
             alvo.PitRestante = imp.Duracao;
             alvo.PitGiro = imp.Giro;
 

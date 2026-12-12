@@ -15,6 +15,11 @@ namespace CostaLivre
         private Vector2 rolagemDoPlano;
         private GUIStyle prosaDoPlano;
         private float proximoTickDoPlano;
+        private Fase? ultimaFaseGolpeHud;
+        private Papel? hudPapelCache;
+        private bool hudExecucaoOuFugaCache;
+        private bool hudAlertaVigiaCache;
+        private string hudPapelTextoCache = "";
         private bool UsandoPlanoSolo => session?.Online == false && planoSolo?.EmJogo == true;
         private CostaSession.GolpeVista PlanoVisivel => session?.Online == true ? session.GolpeAtual :
             CostaSession.VistaDoPlano(planoSolo, "solo", jobs?.Ledger.Recebivel("solo") ?? 0, jobs.Account.heists);
@@ -86,8 +91,15 @@ namespace CostaLivre
                     CostaSession.AgoraDoGolpe, veiculo) || !jobs.Ledger.SalvarAssalto(proximo, planoSolo.revisao))
             { avisoDoPlano = L("Action rejected or not saved. Check the objective and retry.", "Ação recusada ou não salva. Confira o objetivo e tente novamente."); return; }
             bool alerta = planoSolo.fase != proximo.fase && proximo.fase == Fase.Execucao && proximo.abordagem == Abordagem.Forcada;
+            bool entrouEmFuga = planoSolo.fase != proximo.fase && proximo.fase == Fase.Fuga;
             planoSolo = proximo;
             if (alerta) StartPursuit(.45f, nivelDaMissao: 2);
+            if (entrouEmFuga)
+            {
+                int nivelFuga = CostaHeistCoopRegras.NivelDeFuga(1, proximo.abordagem == CostaHeistPlan.Abordagem.Forcada);
+                wantedLevel = Mathf.Max(wantedLevel, nivelFuga);
+                policeSystem?.RegistrarOcorrencia(player.transform.position, wantedLevel, PerfilProcurado.Para(wantedLevel).Resposta, car);
+            }
             avisoDoPlano = "";
         }
 
@@ -140,9 +152,71 @@ namespace CostaLivre
         private void DesenharEntradaDoPlanejador()
         {
             if (!worldReady || inMenu || overlay != FieldOverlay.None || deathScreen.BlocksGameplay || session.UsesChaosRounds) return;
+            AtualizarHudPapelGolpe(out bool alertaVigia, out string textoPapel);
             Rect safe = Screen.safeArea;
+            if (textoPapel.Length > 0)
+            {
+                Color corAnterior = GUI.color;
+                if (alertaVigia)
+                    GUI.color = HarborBlockout.Amber;
+                GUI.Label(new Rect(safe.xMax - 336, Screen.height - safe.yMin - 74, 324, 24), textoPapel);
+                GUI.color = corAnterior;
+            }
             if (CostaUi.Button(new Rect(safe.xMax - 206, Screen.height - safe.yMin - 48, 194, 34),
                 L("Plan heist · F6", "Planejar golpe · F6"), GUI.skin.button)) AbrirPlanejadorDeGolpe();
+        }
+
+        private void AtualizarHudPapelGolpe(out bool alertaVigia, out string texto)
+        {
+            alertaVigia = false;
+            texto = "";
+
+            CostaHeistRun runAtivo = session?.Online == true ? session.GolpeAtual?.plano : planoSolo;
+            if (runAtivo == null || !runAtivo.EmJogo)
+            {
+                ultimaFaseGolpeHud = null;
+                return;
+            }
+
+            if (ultimaFaseGolpeHud.HasValue && ultimaFaseGolpeHud.Value != runAtivo.fase)
+                effects?.Play(CostaEffects.Cue.Lock);
+            ultimaFaseGolpeHud = runAtivo.fase;
+
+            int idx = session?.Online == true ? (session.GolpeAtual?.membro ?? -1) : 0;
+            if (idx < 0 || idx >= runAtivo.membros.Length)
+                return;
+
+            Papel papel = runAtivo.membros[idx].papel;
+            bool emExecucaoOuFuga = runAtivo.fase == Fase.Execucao || runAtivo.fase == Fase.Fuga;
+            float distViatura = policeSystem != null && player != null
+                ? policeSystem.DistanciaViaturaMaisProxima(player.transform.position)
+                : float.MaxValue;
+            bool swatAtiva = policeSystem != null && policeSystem.SwatAtiva;
+            alertaVigia = CostaHeistCoopRegras.AlertaVigiaAtivo(
+                papel == Papel.Vigia,
+                emExecucaoOuFuga,
+                distViatura,
+                swatAtiva);
+
+            if (hudPapelCache != papel || hudExecucaoOuFugaCache != emExecucaoOuFuga || hudAlertaVigiaCache != alertaVigia)
+            {
+                hudPapelCache = papel;
+                hudExecucaoOuFugaCache = emExecucaoOuFuga;
+                hudAlertaVigiaCache = alertaVigia;
+
+                string baseTexto = papel switch
+                {
+                    Papel.Motorista => L("Driver · -35% PIT in getaway", "Motorista · -35% PIT na fuga"),
+                    Papel.Operador => L("Operator · 25s sync window", "Operador · janela 25s"),
+                    Papel.Vigia => L("Lookout · patrol radar", "Vigia · alerta de patrulha"),
+                    _ => L("Support · +15% intact bonus", "Apoio · +15% bônus intacto")
+                };
+                hudPapelTextoCache = alertaVigia
+                    ? baseTexto + " · " + L("POLICE NEARBY!", "POLÍCIA PRÓXIMA!")
+                    : baseTexto;
+            }
+
+            texto = hudPapelTextoCache;
         }
 
         private void DesenharPlanejadorDeGolpe()

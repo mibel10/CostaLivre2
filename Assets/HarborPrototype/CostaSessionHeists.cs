@@ -14,6 +14,7 @@ namespace CostaLivre
         private readonly List<KeyValuePair<int, CostaHeistRun>> golpesParaObservar = new();
         private readonly Dictionary<string, CostaHeistRun> ultimoGolpePorMembro = new();
         private readonly Dictionary<string, string> falhasDeGolpe = new();
+        private readonly HashSet<string> bonusEquipePagos = new HashSet<string>();
         internal bool MigracaoDeGolpeInterrompida { get; private set; }
 
         internal void ComandarGolpe(Acao acao, int valor = 0)
@@ -26,6 +27,57 @@ namespace CostaLivre
         }
 
         private Peer EncontrarMembroDoGolpe(string chave) => peers.Find(p => p.Ready && p.ResumeKey == chave && p.Wire != null && !p.Wire.Closed);
+
+        private bool EhMotoristaEmFuga(Peer peer)
+        {
+            if (peer == null || string.IsNullOrEmpty(peer.ResumeKey))
+                return false;
+
+            foreach (var run in golpes.Values)
+            {
+                if (run.fase != Fase.Fuga)
+                    continue;
+
+                int idx = run.Indice(peer.ResumeKey);
+                if (idx >= 0 && run.membros[idx].papel == Papel.Motorista)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private void PagarBonusEquipeIntacta(CostaHeistRun run)
+        {
+            if (run == null || run.membros.Length < 2 || !bonusEquipePagos.Add(run.id))
+                return;
+
+            bool temApoio = false;
+            bool semBaixas = true;
+            foreach (var membro in run.membros)
+            {
+                if (membro.papel == Papel.Apoio)
+                    temApoio = true;
+
+                Peer membroPeer = EncontrarMembroDoGolpe(membro.chave);
+                if (membroPeer?.Pose == null || membroPeer.Pose.health <= 0)
+                    semBaixas = false;
+            }
+
+            int bonus = CostaHeistCoopRegras.BonusEquipeIntacta(
+                CostaHeistPlan.Premio(run),
+                run.membros.Length,
+                temApoio,
+                semBaixas);
+            if (bonus <= 0)
+                return;
+
+            foreach (var membro in run.membros)
+            {
+                Peer membroPeer = EncontrarMembroDoGolpe(membro.chave);
+                if (membroPeer != null)
+                    Reward(membroPeer, bonus);
+            }
+        }
 
         private bool TemGolpeAtivo(string chave)
         {
@@ -178,6 +230,25 @@ namespace CostaLivre
                     var presente = EncontrarMembroDoGolpe(participante.chave);
                     if (presente != null) RaiseHeat(presente, now, false);
                 }
+            if (atual.fase != proximo.fase && proximo.fase == Fase.Fuga)
+            {
+                int nivelFuga = CostaHeistCoopRegras.NivelDeFuga(proximo.membros.Length, proximo.abordagem == Abordagem.Forcada);
+                foreach (var membroFuga in proximo.membros)
+                {
+                    Peer membroPeer = EncontrarMembroDoGolpe(membroFuga.chave);
+                    if (membroPeer?.Pose != null && membroPeer.Pose.playing && !membroPeer.Pose.police)
+                    {
+                        membroPeer.Pose.wantedLevel = Mathf.Max(membroPeer.Pose.wantedLevel, nivelFuga);
+                        membroPeer.Rastro.Registrar(
+                            membroPeer.Pose.pos,
+                            membroPeer.Pose.wantedLevel,
+                            now,
+                            PerfilProcurado.Para(membroPeer.Pose.wantedLevel).Resposta);
+                    }
+                }
+            }
+            if (atual.fase != proximo.fase && (proximo.fase == Fase.PagamentoPendente || proximo.fase == Fase.Concluido))
+                PagarBonusEquipeIntacta(proximo);
         }
 
         internal static long AgoraDoGolpe => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -216,6 +287,9 @@ namespace CostaLivre
                 var final = ledger.Assalto(atual.id);
                 foreach (var membro in final.membros) ultimoGolpePorMembro[membro.chave] = final;
                 falhasDeGolpe.Remove(atual.id);
+                if (final.fase == Fase.Concluido)
+                    PagarBonusEquipeIntacta(final);
+                bonusEquipePagos.Remove(final.id);
                 NotificarGolpe(final, final.fase == Fase.Concluido ? GolpePago : GolpeEncerrado);
                 golpesEncerrados.Add(entrada.Key);
             }
@@ -253,7 +327,7 @@ namespace CostaLivre
         private void LimparPlanosDeGolpe()
         {
             autoridadeDosGolpes = null; assaltosRecuperados = false; ultimoGolpePorMembro.Clear(); proximoCreditoDoGolpe = 0;
-            falhasDeGolpe.Clear();
+            falhasDeGolpe.Clear(); bonusEquipePagos.Clear();
         }
     }
 }

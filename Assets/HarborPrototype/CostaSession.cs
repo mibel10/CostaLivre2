@@ -240,6 +240,7 @@ namespace CostaLivre
             public ParkourRaceView parkourRace;
             public ChaosView chaos;
             public CostaSideJobs.View sideJob;
+            public bool temGolpe;
             public GolpeVista golpe;
             public SaqueAutorizado[] cashTokens;
             public EntregaOrlaVista entregaOrla;
@@ -327,6 +328,7 @@ namespace CostaLivre
             public int footballSide, footballInviteFrom, footballInvited;
             public ParkourRaceView parkourRace;
             public CostaSideJobs.View sideJob;
+            public bool temGolpe;
             public GolpeVista golpe;
             public SaqueAutorizado[] cashTokens;
             public CostaCampaignExecution.State campaignAuthority;
@@ -1161,7 +1163,8 @@ namespace CostaLivre
                 CargoEvent = frame.cargoEvent;
                 AtividadesDisponiveis = frame.atividadesDisponiveis;
                 ProjetoAtual = frame.projeto;
-                GolpeAtual = frame.golpe;
+                // JsonUtility pode preencher referências nulas com um objeto vazio.
+                GolpeAtual = frame.temGolpe ? frame.golpe : null;
                 ApplyCampaignAuthoritySnapshot(frame.campaignAuthority);
                 SaquesRecebidos = frame.cashTokens ?? Array.Empty<SaqueAutorizado>();
                 if (Hosting) CitizensReceived = frame.citizens;
@@ -1342,7 +1345,7 @@ namespace CostaLivre
             if (frame?.citizens != null && !CostaCitizenRules.Valid(frame.citizens)) return true;
             if (frame?.police != null && !CostaPerseguicaoRegras.ValidarQuadroPolicial(frame.police)) return true;
             if (frame?.eventoCidade != null && !CostaEventosCidadeRegras.ValidarQuadro(frame.eventoCidade)) return true;
-            if (frame?.golpe?.plano != null && !frame.golpe.plano.Valido()) return true;
+            if (frame?.temGolpe == true && frame.golpe?.plano?.Valido() != true) return true;
             if (frame?.cashTokens?.Length > 32) return true;
             if (frame == null || frame.type != "state" || frame.protocol != Protocol || frame.players == null
                 || frame.players.Length > MaxPlayers + 1 || !ValidVehicleSlice(frame) || frame.roster?.Length != frame.humans ||
@@ -1861,6 +1864,7 @@ namespace CostaLivre
                 WriteParkourRace(peer, snapshot, now);
                 snapshot.sideJob = peer.SideJob?.Current;
                 snapshot.golpe = VistaGolpe(peer, now);
+                snapshot.temGolpe = snapshot.golpe != null;
                 snapshot.campaignAuthority = CampaignAuthoritySnapshot(peer);
                 snapshot.cashTokens = SaquesPara(peer);
                 snapshot.entregaOrla = VistaEntregaOrla(peer, now);

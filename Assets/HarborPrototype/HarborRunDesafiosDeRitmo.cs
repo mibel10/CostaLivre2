@@ -238,6 +238,9 @@ namespace CostaLivre
                 {
                     feedbackDoRefrao = desafioDeRitmo.MarcarBatida();
                     fimFeedbackDoRefrao = desafioDeRitmo.Decorrido + .38;
+                    if (feedbackDoRefrao is CostaPulsoMusical.Acerto.Bom or CostaPulsoMusical.Acerto.Perfeito)
+                        effects.PlayWithPitch(CostaEffects.Cue.LiftChime, CostaFeelConfig.VolumeFrequente,
+                            CostaFeelConfig.PitchCombo(desafioDeRitmo.Combo));
                 }
             }
             else

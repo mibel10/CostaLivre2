@@ -88,6 +88,11 @@ namespace CostaLivre
         private float launchTimer;
         private readonly RaycastHit[] pontosDeImpacto = new RaycastHit[12];
         private float recoverTimer;
+        private float hitFlashUntil;
+        private bool hitFlashAtivo;
+        private Renderer[] hitFlashRenderers;
+        private MaterialPropertyBlock hitFlashBlock;
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         private bool cashLooted;
         private int cashDrop;
         private float nextCashDropAt;
@@ -209,6 +214,8 @@ namespace CostaLivre
             life.SetHealth(newHealth ?? maximum);
             deadTimer = 0f;
             staggerTimer = 0f;
+            hitFlashUntil = 0f;
+            AtualizarHitFlash(false);
             fallProgress = 0f;
             launching = false;
             launchVelocity = Vector3.zero;
@@ -322,6 +329,8 @@ namespace CostaLivre
 
             life.Damage(damage);
             SpawnBlood(hitPoint, hitNormal);
+            if (!CostaTvSettings.ReduzirClaroes)
+                hitFlashUntil = Time.unscaledTime + CostaFeelConfig.HitFlashSegundos;
 
             Vector3 flatDir = new Vector3(impulse.x, 0f, impulse.z);
             if (flatDir.sqrMagnitude < 0.01f)
@@ -479,6 +488,7 @@ namespace CostaLivre
 
             if (dead)
             {
+                AtualizarHitFlash(Time.unscaledTime < hitFlashUntil && !CostaTvSettings.ReduzirClaroes);
                 deadTimer += dt;
                 if (fallProgress < 1f)
                 {
@@ -505,6 +515,7 @@ namespace CostaLivre
                 float tilt = Mathf.Sin(t * Mathf.PI) * 18f;
                 transform.rotation = Quaternion.AngleAxis(tilt, staggerAxis) * Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
             }
+            AtualizarHitFlash(Time.unscaledTime < hitFlashUntil && !CostaTvSettings.ReduzirClaroes);
 
             // Distant, passive actors can resume an idle agent on a later frame.
             // Death, launch, recovery, active intimidation and police calls retain full rate.
@@ -519,6 +530,24 @@ namespace CostaLivre
             }
             using (BehaviorStepMarker.Auto())
                 UpdateIntimidationState(dt);
+        }
+
+        private void AtualizarHitFlash(bool ligar)
+        {
+            if (ligar == hitFlashAtivo)
+                return;
+            hitFlashAtivo = ligar;
+            if (hitFlashRenderers == null)
+                hitFlashRenderers = GetComponentsInChildren<Renderer>(true);
+            if (hitFlashBlock == null)
+                hitFlashBlock = new MaterialPropertyBlock();
+            hitFlashBlock.SetColor(EmissionColorId, ligar ? Color.white * CostaFeelConfig.HitFlashIntensidade : Color.black);
+            for (int i = 0; i < hitFlashRenderers.Length; i++)
+            {
+                Renderer r = hitFlashRenderers[i];
+                if (r != null)
+                    r.SetPropertyBlock(hitFlashBlock);
+            }
         }
 
         private void SuspendAgent()

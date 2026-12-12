@@ -281,6 +281,8 @@ namespace CostaLivre
         private float gestureEnds;
         private float impactStrength;
         private float hitstopUntil;
+        private float lastHitStopAt = -10f;
+        private float lastGroundedAt = -1f;
         private float lastInputTime;
         private bool afkActive;
         private bool wasHitVisible;
@@ -3976,7 +3978,7 @@ namespace CostaLivre
         private void PositionCamera(bool aiming, bool snap = false)
         {
             if (Time.unscaledTime < hitstopUntil)
-                Time.timeScale = 0.05f;
+                Time.timeScale = CostaFeelConfig.HitStopEscala;
             else if (Time.timeScale != 1f && !inMenu && !juicePerseguicao.CamaraLentaAtiva)
                 Time.timeScale = 1f;
             afkActive = !session.Online && !inMenu && overlay == FieldOverlay.None && !deathScreen.BlocksGameplay
@@ -4159,7 +4161,7 @@ namespace CostaLivre
             float now = Time.unscaledTime;
             if (Pressed(jump, TouchControl.Jump))
             {
-                jumpBufferedUntil = now + FootInputBuffer;
+                jumpBufferedUntil = now + Mathf.Max(FootInputBuffer, CostaFeelConfig.JumpBufferSegundos);
                 lastInputTime = Time.unscaledTime;
             }
             if (Pressed(roll, TouchControl.Roll))
@@ -4225,17 +4227,20 @@ namespace CostaLivre
             {
                 verticalSpeed = -2.3f;
                 airbornePeak = player.transform.position.y;
-                if (!rolling && !crouching && now < jumpBufferedUntil)
-                {
-                    jumpBufferedUntil = 0;
-                    effects.PlayAt(Cue.Jump, player.transform.position + Vector3.up * .3f, .24f);
-                    verticalSpeed = 5.8f;
-                    grounded = false;
-                    jumpClock = 0;
-                    landing = 0;
-                }
+                lastGroundedAt = now;
             }
-            else
+            if ((grounded || now - lastGroundedAt <= CostaFeelConfig.CoyoteTimeSegundos) &&
+                !rolling && !crouching && now < jumpBufferedUntil)
+            {
+                jumpBufferedUntil = 0;
+                lastGroundedAt = -1f;
+                effects.PlayAt(Cue.Jump, player.transform.position + Vector3.up * .3f, .24f);
+                verticalSpeed = 5.8f;
+                grounded = false;
+                jumpClock = 0;
+                landing = 0;
+            }
+            if (!grounded)
             {
                 float gravity = session.ChaosRule == CostaChaosRule.LowGravity ? CostaSession.LowGravity : 19f;
                 verticalSpeed -= gravity * step;
@@ -4724,6 +4729,15 @@ namespace CostaLivre
                 arsenal.ShowBlock();
             else
                 arsenal.ShowHit(visual == CostaSession.ResultadoDisparo.Legado ? kill : visual == CostaSession.ResultadoDisparo.Baixa);
+            if (!session.Online && CostaFeelConfig.HitStopAtivo && !menu.ReduzirMovimento &&
+                visual != CostaSession.ResultadoDisparo.Bloqueio &&
+                (kill || arsenal.Slot == HarborArsenal.Knife) &&
+                Time.unscaledTime - lastHitStopAt >= CostaFeelConfig.HitStopIntervaloMin)
+            {
+                lastHitStopAt = Time.unscaledTime;
+                hitstopUntil = Mathf.Max(hitstopUntil, Time.unscaledTime +
+                    (kill ? CostaFeelConfig.HitStopKillSegundos : CostaFeelConfig.HitStopLeveSegundos));
+            }
             if (replayRecord != null && arsenal.HasFirearm && visual != CostaSession.ResultadoDisparo.Bloqueio)
                 replayHitThisShot = true;
             if (kill && suspendedCampaign == null)

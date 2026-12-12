@@ -186,7 +186,7 @@ namespace CostaLivre
                 particles.Footfall(floor, contact, normal, Application.isMobilePlatform);
         }
 
-        internal void Play(Cue cue, float volume = 0.45f)
+        internal void Play(Cue cue, float volume = CostaFeelConfig.VolumeAssinatura)
         {
             if (volume <= 0f)
                 return;
@@ -209,9 +209,32 @@ namespace CostaLivre
             CostaAudioMix.Roteiar(disponivel, CanalDoCue(cue));
             disponivel.clip = Get(cue);
             disponivel.priority = prioridade;
+            disponivel.pitch = cue is Cue.Lock or Cue.Wasted or Cue.Discovery or Cue.LiftChime
+                ? 1f
+                : UnityEngine.Random.Range(CostaFeelConfig.PitchVariacaoMin, CostaFeelConfig.PitchVariacaoMax);
+            float teto = cue is Cue.PanelOpen or Cue.PanelClose or Cue.Loot or Cue.ReloadOut or Cue.ReloadIn
+                ? CostaFeelConfig.VolumeFrequente
+                : cue is Cue.Concrete or Cue.MetalHit or Cue.Wood or Cue.Glass or Cue.Earth or Cue.Hurt
+                    ? CostaFeelConfig.VolumeArma
+                    : CostaFeelConfig.VolumeAssinatura;
             float ganho = cue is Cue.PanelOpen or Cue.PanelClose ? .75f : 1f;
-            disponivel.volume = Mathf.Clamp01(volume * ganho);
+            disponivel.volume = Mathf.Clamp01(Mathf.Min(volume, teto) * ganho);
             disponivel.Play();
+        }
+
+        internal void PlayWithPitch(Cue cue, float volume, float pitch)
+        {
+            if (volume <= 0f)
+                return;
+            Play(cue, volume);
+            foreach (AudioSource fonte in feedback)
+            {
+                if (fonte.isPlaying && fonte.clip == Get(cue))
+                {
+                    fonte.pitch = Mathf.Clamp(pitch, 0.5f, 2f);
+                    break;
+                }
+            }
         }
 
         private static CostaAudioMix.Canal CanalDoCue(Cue cue) => cue switch

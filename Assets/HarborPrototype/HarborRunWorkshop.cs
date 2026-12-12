@@ -97,9 +97,24 @@ namespace CostaLivre
             workshopCamera.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(focus-eye,Vector3.up));
             if (styleChanged)
             {
-                if (workshopModel != null) workshopModel.ApplyBuild(build);
+                if (workshopModel != null)
+                {
+                    workshopModel.ApplyBuild(build);
+                    workshopModel.SetRunningLights(.65f);
+                }
                 if (workshopModel != null) SetWorkshopLayer(workshopModel.Root);
             }
+            if (!workshopModel.IsBike && selectedPart is Part.Volante or Part.CabinLight or Part.Mirrors or Part.Seats)
+            {
+                workshopModel.PosicionarNaCabine(workshopCamera);
+                if (selectedPart == Part.Seats)
+                {
+                    workshopCamera.transform.position = PreviewSite + new Vector3(0, 1.12f, .57f);
+                    workshopCamera.transform.rotation = Quaternion.Euler(18f, 180f, 0);
+                }
+            }
+            else
+                workshopCamera.fieldOfView = 42;
         }
 
         private static void SetWorkshopLayer(Transform node)
@@ -239,6 +254,16 @@ namespace CostaLivre
 
         private string VariantName() => selectedPart switch
         {
+            Part.Volante => selectedValue == 1 ? L("Sport · coral", "Esportivo · coral") : L("Stock", "Original"),
+            Part.Mirrors when !cars[workshopCar].IsBike => selectedValue switch
+            {
+                1 => L("Sun charm", "Pingente de sol"), 2 => L("Turquoise cube", "Cubo turquesa"),
+                3 => L("Coral diamond", "Losango coral"), _ => L("No charm", "Sem pingente")
+            },
+            Part.Seats => selectedValue switch { 1 => L("Caramel", "Caramelo"), 2 => L("Sand", "Areia"),
+                3 => L("Graphite", "Grafite"), _ => L("Stock", "Original") },
+            Part.CabinLight => selectedValue switch { 1 => L("Amber", "Âmbar"), 2 => L("Blue", "Azul"),
+                3 => L("Violet", "Violeta"), _ => L("Stock", "Original") },
             Part.Color => selectedValue == 0 ? L("Original","Original") : $"#{selectedValue:X6}",
             Part.Paint => selectedValue switch { 1 => L("Metallic","Metálica"),2 => L("Matte","Fosca"),
                 3 => L("Pearl","Perolada"),_ => L("Original","Original") },
@@ -251,6 +276,7 @@ namespace CostaLivre
 
         private static string WorkshopLabel(Part p) => p switch
         {
+            Part.Volante => L("Wheel rim", "Volante"),
             Part.Wheels => L("Wheels","Rodas"),Part.Tires => L("Tires","Pneus"),Part.Bumper => L("Bumpers","Para-choque"),
             Part.Wing => L("Wing","Aerofólio"),Part.Hood => L("Hood","Capô"),Part.Exhaust => L("Exhaust","Escape"),
             Part.Lights => L("Lights","Faróis"),Part.Mirrors => L("Mirrors","Retrovisores"),Part.Paint => L("Paint","Pintura"),

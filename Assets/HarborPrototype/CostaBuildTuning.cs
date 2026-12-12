@@ -6,12 +6,13 @@ namespace CostaLivre
     {
         internal enum Part { Wheels, Tires, Bumper, Wing, Hood, Exhaust, Lights, Mirrors,
             Paint, Stripe, Seats, CabinLight, Engine, Gearbox, Brakes, Suspension, Grip, Color,
-            Underglow, WindowTint, Nitro }
-        internal const int Count = 21;
+            Underglow, WindowTint, Nitro, Volante }
+        internal const int Count = 22;
         private const int ColorShift = 34;
         private const int UnderglowShift = 58;
         private const int WindowTintShift = 60;
         private const int NitroShift = 61;
+        private const int VolanteShift = 62;
 
         internal static int Option(long build, Part p) => p switch
         {
@@ -19,14 +20,15 @@ namespace CostaLivre
             Part.Underglow => (int)(build >> UnderglowShift) & 3,
             Part.WindowTint => (int)(build >> WindowTintShift) & 1,
             Part.Nitro => (int)(build >> NitroShift) & 1,
+            Part.Volante => (int)(build >> VolanteShift) & 1,
             _ => (int)(build >> ((int)p * 2)) & 3
         };
-        internal static bool Valid(long build) => build >= 0 && (build >> 62) == 0;
+        internal static bool Valid(long build) => build >= 0;
 
         internal static int MaxOption(Part part) => part switch
         {
             Part.Color => 0xffffff,
-            Part.WindowTint or Part.Nitro => 1,
+            Part.WindowTint or Part.Nitro or Part.Volante => 1,
             _ => 3
         };
 
@@ -38,6 +40,7 @@ namespace CostaLivre
                 Part.Underglow => UnderglowShift,
                 Part.WindowTint => WindowTintShift,
                 Part.Nitro => NitroShift,
+                Part.Volante => VolanteShift,
                 _ => (int)part * 2
             };
             long mask = (long)MaxOption(part) << shift;
@@ -58,7 +61,7 @@ namespace CostaLivre
         {
             if ((int)part < 0 || (int)part >= Count || option < 0 || option > MaxOption(part))
                 return false;
-            return !bike || part is not (Part.Bumper or Part.Wing or Part.Hood or Part.Seats or Part.CabinLight or Part.WindowTint);
+            return !bike || part is not (Part.Bumper or Part.Wing or Part.Hood or Part.Seats or Part.CabinLight or Part.WindowTint or Part.Volante);
         }
 
         internal static bool HasNitro(long build) => Option(build, Part.Nitro) > 0;

@@ -39,6 +39,7 @@ namespace CostaLivre
                     "Deformable front trim" or "Deformable rear trim" => BuildPart.Bumper,
                     "Headlight" or "Headlamp" => BuildPart.Lights,
                     "Mirror" => BuildPart.Mirrors,
+                    "Volante · aro, cubo e raios" => BuildPart.Volante,
                     "Glazing" or "Swept glazing" or "Windshield" => BuildPart.WindowTint,
                     _ => null
                 };
@@ -111,6 +112,10 @@ namespace CostaLivre
                         paintBlock.SetColor(BaseColor,level == 2 ? new(.58f,.84f,1f) : level == 3 ? new(1f,.75f,.36f) : Color.white);
                         break;
                     case BuildPart.Mirrors: mesh.localScale = target.Scale * (1 + level*.11f); break;
+                    case BuildPart.Volante:
+                        mesh.localScale = target.Scale * (level == 1 ? .91f : 1f);
+                        paintBlock.SetColor(BaseColor, level == 1 ? new Color(.78f, .19f, .08f) : target.Mesh.sharedMaterial.color);
+                        break;
                     case BuildPart.WindowTint:
                         paintBlock.SetColor(BaseColor, level > 0 ? new Color(.03f, .045f, .06f, .64f) : target.Mesh.sharedMaterial.color);
                         paintBlock.SetFloat(Smoothness, level > 0 ? 0.96f : 0.90f);
@@ -156,6 +161,15 @@ namespace CostaLivre
                 Module("Body stripe",new(0,IsBike?.86f:.817f,IsBike?.17f:1.39f),
                     new(stripe == 3 ? .36f : .17f,.012f,IsBike?.26f:1.26f),secondary);
             }
+            int pingente = Option(build, BuildPart.Mirrors);
+            if (!IsBike && pingente != 0)
+            {
+                Module("Cordão do retrovisor", EspelhoInterno + Vector3.down * .065f, new(.005f, .10f, .005f), dark);
+                Color cor = pingente == 1 ? new(.96f, .65f, .14f) : pingente == 2 ? new(.06f, .88f, .81f) : new(.97f, .21f, .42f);
+                workshopArt.Part(addOns, pingente == 1 ? PrimitiveType.Sphere : PrimitiveType.Cube,
+                    "Pingente", EspelhoInterno + Vector3.down * .122f, new(.059f, .059f, .025f), cor)
+                    .transform.localRotation = Quaternion.Euler(0, 0, pingente == 3 ? 45f : 0f);
+            }
             int seats = Option(build,BuildPart.Seats);
             int cabin = Option(build,BuildPart.CabinLight);
             if (bancosOriginais != null)
@@ -164,8 +178,9 @@ namespace CostaLivre
                 for (int side=-1;side<=1;side+=2)
                 {
                     Color fabric = seats == 1 ? new(.65f,.37f,.19f) : seats == 2 ? new(.64f,.55f,.44f) : new(.20f,.24f,.26f);
-                    Module("Cabin seat",new(side*.43f,.81f,-.12f),new(.39f,.15f,.47f),fabric);
-                    Module("Seat back",new(side*.43f,1.00f,-.31f),new(.36f,.39f,.12f),fabric);
+                    float altura = IsSportsBody ? .64f : .81f;
+                    Module("Cabin seat",new(side*.43f,altura,-.12f),new(.39f,.15f,.47f),fabric);
+                    Module("Seat back",new(side*.43f,altura + .19f,-.31f),new(.36f,.39f,.12f),fabric);
                 }
             if (!IsBike && cabin > 0)
             {

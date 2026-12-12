@@ -327,7 +327,7 @@ namespace CostaLivre
                     pageChanged, direcaoDaPagina);
             if (capa)
             {
-                DesenharInicio(frame, frame.Height, jobs, football, quit);
+                DesenharInicio(frame, frame.Height, jobs, football, quit, online);
             }
             else if (DeployPage)
                 DrawDeploy(x, Mathf.Min(stacked ? top : top + (height - top) * .21f, height - 257f),

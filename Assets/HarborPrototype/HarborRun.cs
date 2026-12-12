@@ -1571,6 +1571,26 @@ namespace CostaLivre
             return pose;
         }
 
+        private float proximaPresenca;
+        private string presencaDaSala;
+
+        private void AtualizarPresencaDaSala()
+        {
+            if (Time.unscaledTime < proximaPresenca) return;
+            proximaPresenca = Time.unscaledTime + 6f;
+            string atividade = session.UsesChaosRounds ? L("Chaos", "Caos") :
+                football != null ? L("Football", "Futebol") :
+                CheckpointDaProva.HasValue || CheckpointDaTemporada.HasValue ? L("Racing", "Em prova") :
+                EstouNaLancha ? L("Boating", "De lancha") :
+                car != null ? L("Driving", "Dirigindo") : L("Exploring", "Explorando");
+            string vagas = session.HumanCount >= CostaSession.MaxPlayers ? L("Full", "Lotada") :
+                $"{session.HumanCount}/{CostaSession.MaxPlayers}";
+            string atual = $"{atividade} · {vagas} · {session.RoomName}";
+            if (presencaDaSala == atual) return;
+            presencaDaSala = atual;
+            CostaFriends.SetPresence(Unity.Services.Friends.Models.Availability.Busy, atual);
+        }
+
         private void TickNetwork()
         {
             if (!session.Online && !session.Connecting && !session.Hosting && !session.Migrating && !wasOnline)
@@ -1579,6 +1599,8 @@ namespace CostaLivre
             int priorHeat = session.Local?.wantedLevel ?? 0;
             session.InteriorListener = followCamera.transform.position;
             session.Tick(CaptureNetworkPose());
+            if (session.Online && wasOnline)
+                AtualizarPresencaDaSala();
             SetChaosCourse(session.NeedsChaosCourse);
             int impactBudget = 16;
             while (impactBudget-- > 0 && session.ReadImpact(out var impact))
@@ -1761,8 +1783,9 @@ namespace CostaLivre
                 wasOnline = true;
                 // A ponte da sessão alterna Host/Replica e aplica snapshots, sem população local paralela.
                 onlineJoinedAt = Time.unscaledTime;
-                string presenceRoom = string.IsNullOrWhiteSpace(session.RoomName) ? L("In match", "Em partida") : session.RoomName;
-                CostaFriends.SetPresence(Unity.Services.Friends.Models.Availability.Busy, presenceRoom);
+                proximaPresenca = 0;
+                presencaDaSala = null;
+                AtualizarPresencaDaSala();
                 if (vivoxVoice != null)
                 {
                     vivoxVoice.Begin(session.Local?.name ?? PlayerPrefs.GetString("CostaMultiplayerName", "Player"), followCamera != null ? followCamera.transform : null);

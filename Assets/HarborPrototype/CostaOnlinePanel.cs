@@ -9,6 +9,18 @@ namespace CostaLivre
 {
     internal sealed partial class CostaOnlinePanel
     {
+        internal void AbrirAmigosOnline()
+        {
+            tab = LobbyTab.Friends;
+            friendsTab = FriendsTab.Friends;
+            soAmigosOnline = true;
+            friendsListPage = 0;
+            proximaLeituraAmigos = 0;
+            joiningListedRoom = null;
+            inputError = "";
+            CostaFriends.BeginInitialize();
+        }
+
         internal void LimparErroAnterior() => inputError = "";
         private enum LobbyTab { Matches, Create, Manual, Friends }
         private enum FriendsTab { Friends, Requests, Invites }
@@ -870,7 +882,9 @@ namespace CostaLivre
                     CostaFriends.Person person = lista[i];
                     float yy = listY + (i - start) * 37;
                     Fill(new Rect(x + 8, yy, 390, 34), RowBg);
-                    Label(new Rect(x + 16, yy + 2, 205, 29), person.Name + "  ·  " + person.Availability, labels, Text);
+                    float largura = canInvite ? 205 : 292;
+                    Label(new Rect(x + 16, yy, largura, 17), person.Name, labels, Text);
+                    Label(new Rect(x + 16, yy + 16, largura, 17), person.Availability, labels, person.Online ? Turquoise : Muted);
                     if (canInvite && Button(new Rect(x + 226, yy + 3, 82, 28), L("Invite", "Convidar"),
                         !CostaFriends.Busy, HashCode.Combine(person.Id, "invite")))
                         CostaFriends.SendRoomInvite(person.Id, session.RoomInvite, session.RoomName);

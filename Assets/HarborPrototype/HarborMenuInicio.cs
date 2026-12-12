@@ -17,7 +17,7 @@ namespace CostaLivre
         private readonly Texture2D[] previasDosSlots = new Texture2D[CostaSlots.Quantidade];
         private readonly string[] resumosDosSlots = new string[CostaSlots.Quantidade];
         private readonly CostaCheckpoint[] pontosDosSlots = new CostaCheckpoint[CostaSlots.Quantidade];
-        private readonly float[] brilhosDaCapa = new float[5];
+        private readonly float[] brilhosDaCapa = new float[6];
         private readonly bool[] slotsDisponiveis = new bool[CostaSlots.Quantidade];
         private Func<int, bool> trocarSlot;
         private Func<bool> podeTrocarSlot;
@@ -118,7 +118,7 @@ namespace CostaLivre
             }
         }
 
-        private void DesenharInicio(MenuFrame frame, float altura, CostaJobs jobs, Action futebol, Action sair)
+        private void DesenharInicio(MenuFrame frame, float altura, CostaJobs jobs, Action futebol, Action sair, CostaOnlinePanel online)
         {
             int slotAtivo = CostaSlots.Atual;
             if (slotAtivo != slotNaCapa)
@@ -157,8 +157,8 @@ namespace CostaLivre
             GUI.color = antes;
 
             bool campanha = page == ScreenPage.Campaign;
-            float passo = campanha ? Mathf.Min(49f, altura * .095f) : Mathf.Min(56f, altura * .091f);
-            float y = campanha ? altura * .36f : altura * .51f;
+            float passo = campanha ? Mathf.Min(49f, altura * .095f) : Mathf.Min(49f, altura * .082f);
+            float y = campanha ? altura * .36f : altura * .445f;
             float w = Mathf.Min(326f, frame.Width - 56f);
             float x = centro - w * .5f;
             var retomada = CostaSlots.Continuacao(jobs.Account);
@@ -196,7 +196,12 @@ namespace CostaLivre
                     OpenPage(ScreenPage.Campaign);
                 if (LinhaDeMenu(new Rect(x, y + passo, w, passo), L("Online", "Online"), 2434, 2))
                     ShowOnline();
-                if (LinhaDeMenu(new Rect(x, y + passo * 2, w, passo), L("Options", "Opções"), 2453, 3))
+                if (LinhaDeMenu(new Rect(x, y + passo * 2, w, passo), L("Friends playing now", "Amigos jogando agora"), 2454, 3))
+                {
+                    online.AbrirAmigosOnline();
+                    ShowOnline();
+                }
+                if (LinhaDeMenu(new Rect(x, y + passo * 3, w, passo), L("Options", "Opções"), 2453, 4))
                     OpenPage(ScreenPage.Options);
             }
 
@@ -229,7 +234,7 @@ namespace CostaLivre
                 Text(new Rect(36f, altura - 62f, frame.Width - 72f, 26f),
                     AjustarLinha(aviso, linhaDaCapa, frame.Width - 76f), linhaDaCapa, contraste ? Color.white : Coral);
             if (!campanha && LinhaDeMenu(new Rect(frame.Width - 112f, altura - 34f, 98f, 32f),
-                    L("Quit", "Sair"), 2429, 4, discreta: true))
+                    L("Quit", "Sair"), 2429, 5, discreta: true))
                 sair?.Invoke();
         }
 

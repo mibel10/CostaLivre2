@@ -106,7 +106,26 @@ namespace CostaLivre
         private Vector3 pontoDePneu;
         private float atualizaAtritoDePiso;
         private float atritoDePiso = 1f, atritoAlvo = 1f;
+        private float pitRestante, pitDuracao;
+        private Vector3 pitDirecao;
+        private PitImpulso pitImpulso;
         internal float TremorDoPiso => Mathf.InverseLerp(1f, .62f, atritoDePiso);
+        internal bool EmPit => pitRestante > 0f;
+        internal float PitIntensidade => CostaPerseguicaoRegras.IntensidadePit(pitRestante, pitDuracao);
+
+        internal void ReceberPit(Vector3 direcaoLateralMundo, PitImpulso impulso)
+        {
+            if (Wrecked || impulso.Duracao <= 0f)
+                return;
+            Vector3 dir = new(direcaoLateralMundo.x, 0f, direcaoLateralMundo.z);
+            if (dir.sqrMagnitude < 1e-6f)
+                dir = new Vector3(Root.right.x, 0f, Root.right.z);
+            pitDirecao = dir.sqrMagnitude >= 1e-6f ? dir.normalized : Vector3.right;
+            pitImpulso = impulso;
+            pitDuracao = impulso.Duracao;
+            pitRestante = impulso.Duracao;
+            RegisterDamage(false, impulso.Dano);
+        }
 
         internal void AjustarAtritoDePiso(CostaEffects efeitos, float agora, float dt)
         {
@@ -798,7 +817,7 @@ namespace CostaLivre
                 .34f, outwards, out RaycastHit hit, stepAside, layers, triggers) ? hit.distance : stepAside;
         }
 
-        internal bool ValidNetworkTravel(Vector3 from, float fromYaw, Vector3 to, float toYaw, float currentSpeed, float proposedSpeed)
+        internal bool ValidNetworkTravel(Vector3 from, float fromYaw, Vector3 to, float toYaw, float currentSpeed, float proposedSpeed, bool allowLateralSlide = false)
         {
             Quaternion rotation = Quaternion.Euler(0, toYaw, 0);
             Vector3 movement = to - from;
@@ -808,7 +827,7 @@ namespace CostaLivre
                 Vector3 direction = movement / distance;
                 Vector3 heading = Quaternion.Euler(0, Mathf.LerpAngle(fromYaw, toYaw, 0.5f), 0) * Vector3.forward;
                 float speed = Mathf.Abs(currentSpeed) > Mathf.Abs(proposedSpeed) ? currentSpeed : proposedSpeed;
-                if (Mathf.Abs(Vector3.Dot(direction, heading * Mathf.Sign(speed)) - 1f) * distance > 0.55f
+                if ((!allowLateralSlide && Mathf.Abs(Vector3.Dot(direction, heading * Mathf.Sign(speed)) - 1f) * distance > 0.55f)
                     || SimulatedTravel(from, rotation, direction, distance) + 0.25f < distance)
                     return false;
             }
@@ -829,6 +848,10 @@ namespace CostaLivre
         internal void Reset()
         {
             speed = slip = steeringInput = chassisPitch = chassisRoll = wheelVisualAngle = 0;
+            pitRestante = 0f;
+            pitDuracao = 0f;
+            pitDirecao = Vector3.zero;
+            pitImpulso = default;
             PoseSteering();
             NitroCharge = 1;
             NitroActive = false;
@@ -979,9 +1002,17 @@ namespace CostaLivre
                 return false;
             }
             float effectiveGrip = TireGrip * CombatGripFactor * atritoDePiso;
+            float pitK = 0f;
+            if (pitRestante > 0f)
+            {
+                pitK = PitIntensidade;
+                effectiveGrip *= Mathf.Lerp(1f, .35f, pitK);
+            }
             float effectiveTop = TopSpeed * CombatTopSpeedFactor;
             float top = boosting ? effectiveTop * NitroSpeedMultiplier : effectiveTop;
             float request = Mathf.Clamp(input.x, -1, 1);
+            if (pitRestante > 0f)
+                request *= 1f - .8f * pitK;
             float throttle = Mathf.Abs(input.y) > .03f ? Mathf.Clamp(input.y, -1f, 1f) : 0f;
             bool handbrakeDrift = braking && Speed > 7f && Mathf.Abs(request) > .12f && input.y >= -0.2f;
             Drifting = handbrakeDrift && Mathf.Abs(slip) > 6f;
@@ -1032,6 +1063,8 @@ namespace CostaLivre
                 Quaternion initial = Root.rotation;
                 float requestedDistance = Speed * dt;
                 float requestedYaw = RollingYaw(steer * dt, requestedDistance, MaximumCurvature);
+                if (pitRestante > 0f)
+                    requestedYaw += pitImpulso.Giro * pitK * dt;
                 Quaternion steering = initial * Quaternion.Euler(0, requestedYaw, 0);
                 Vector3 center = origin + Vector3.up * body.center.y;
                 Vector3 halves = body.size * 0.5f - Vector3.one * 0.075f;
@@ -1126,6 +1159,13 @@ namespace CostaLivre
                 }
 
                 Root.position += direction * distance;
+                if (pitRestante > 0f)
+                {
+                    float lateralDist = Mathf.Abs(pitImpulso.Lateral) * pitK * dt;
+                    float safeLateral = SimulatedTravel(Root.position, Root.rotation, pitDirecao, lateralDist);
+                    Root.position += pitDirecao * safeLateral;
+                    pitRestante = Mathf.Max(0f, pitRestante - dt);
+                }
                 Vector3 movement = Root.position - origin;
                 float actualDistance = PlanarVehicleDistance(movement);
                 // Rodas esterçam mesmo paradas, mas só aplicar a rotação do

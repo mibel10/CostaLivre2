@@ -152,6 +152,9 @@ namespace CostaLivre
                         a.checkpoint = null;
                     if (a.retomadaLivre != null && !a.retomadaLivre.Valid(CostaCheckpoint.Livre))
                         a.retomadaLivre = null;
+                    // JsonUtility grava a mochila de rede ainda não inicializada como [].
+                    if (a.networkBag is { Length: 0 })
+                        a.networkBag = null;
                     a.investigacao = CostaInvestigacao.Validar(a.investigacao);
                     a.bancoDasMares = CostaBancoCampanha.Validar(a.bancoDasMares);
                     if (a.ultimoFrete is < 0 or > 2)

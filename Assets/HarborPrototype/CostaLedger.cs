@@ -140,8 +140,7 @@ namespace CostaLivre
                             || entry.utc < 0 || entry.utc > 253402300799L || !Enum.IsDefined(typeof(Operation), entry.operation))
                         || a.soloMigrated && (a.soloBag == null || (a.soloBag.Length != CostaBag.Catalog.Length && a.soloBag.Length != CostaBag.LegacyCatalogSize)))
                         return null;
-                    if (Array.Exists(a.mods, mod => !CostaBuildTuning.Valid(mod)) ||
-                        a.territoryVault is < 0 or > Limit || (a.ownedVehicles & ~((1 << CostaVehicle.GarageSize) - 1)) != 0)
+                    if (a.territoryVault is < 0 or > Limit || (a.ownedVehicles & ~((1 << CostaVehicle.GarageSize) - 1)) != 0)
                         return null;
                     if (a.mods.Length == CostaVehicle.LegacyGarageSize)
                         Array.Resize(ref a.mods, CostaVehicle.GarageSize);
@@ -497,7 +496,7 @@ namespace CostaLivre
                     case Operation.Reward: cash += amount; break;
                     case Operation.Payroll: personal += amount; break;
                     case Operation.Workshop:
-                        if (vehicle < 0 || vehicle >= account.mods.Length || !CostaBuildTuning.Valid(build))
+                        if (vehicle < 0 || vehicle >= account.mods.Length)
                             return false;
                         if (fromBank) personal -= amount; else cash -= amount;
                         break;

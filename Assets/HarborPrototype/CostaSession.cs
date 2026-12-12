@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 34; // A oficina usa o bit 62 para o volante.
+        internal const int Protocol = 35; // A oficina usa o bit de sinal para o pingente.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
@@ -1378,7 +1378,6 @@ namespace CostaLivre
                 {
                     Vehicle vehicle = frame.vehicles[i];
                     if (vehicle == null || !PosicaoFinita(vehicle.pos) || !Finite(vehicle.yaw) || !Finite(vehicle.speed)
-                        || !CostaBuildTuning.Valid(vehicle.tune)
                         || !Finite(vehicle.nitroCharge) || vehicle.nitroCharge is < 0 or > 1)
                         return true;
                 }

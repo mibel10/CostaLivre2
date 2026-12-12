@@ -177,11 +177,11 @@ namespace CostaLivre
                 var progresso = new CostaLedger(progressoPath);
                 var jogador = progresso.Get("test");
                 const int veiculo = 4;
-                long preparacao = CostaBuildTuning.Change(0, CostaBuildTuning.Part.Nitro, 1);
+                const long preparacao = -1L; // Todas as opções de oficina no máximo, inclusive o pingente.
                 var inicio = new CostaCheckpoint { node = "m1_mare_baixa", health = 81, position = cais, stamina = 3, atObjective = true };
                 Require(progresso.BuyVehicle(jogador, veiculo, 900) &&
                     progresso.Apply(jogador, CostaLedger.Operation.Workshop, 200, vehicle: veiculo, build: preparacao) &&
-                    !progresso.Apply(jogador, CostaLedger.Operation.Workshop, 200, vehicle: veiculo, build: long.MaxValue) &&
+                    !progresso.Apply(jogador, CostaLedger.Operation.Workshop, 200, vehicle: CostaVehicle.GarageSize, build: preparacao) &&
                     jogador.cash == 3400 &&
                     progresso.SalvarUltimoFrete(jogador, 1) &&
                     campaign.TryAdvance(progresso, jogador, 0, "m1_mare_baixa", 1, cais, false, null, snapshot: inicio),

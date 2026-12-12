@@ -6,13 +6,15 @@ namespace CostaLivre
     {
         internal enum Part { Wheels, Tires, Bumper, Wing, Hood, Exhaust, Lights, Mirrors,
             Paint, Stripe, Seats, CabinLight, Engine, Gearbox, Brakes, Suspension, Grip, Color,
-            Underglow, WindowTint, Nitro, Volante }
-        internal const int Count = 22;
+            Underglow, WindowTint, Nitro, Volante, Pingente }
+        internal const int Count = (int)Part.Pingente + 1;
         private const int ColorShift = 34;
         private const int UnderglowShift = 58;
         private const int WindowTintShift = 60;
         private const int NitroShift = 61;
         private const int VolanteShift = 62;
+        // Os 64 bits são usados, inclusive o sinal. Saves anteriores não têm este bit.
+        private const int PingenteShift = 63;
 
         internal static int Option(long build, Part p) => p switch
         {
@@ -21,15 +23,13 @@ namespace CostaLivre
             Part.WindowTint => (int)(build >> WindowTintShift) & 1,
             Part.Nitro => (int)(build >> NitroShift) & 1,
             Part.Volante => (int)(build >> VolanteShift) & 1,
+            Part.Pingente => (int)(build >> PingenteShift) & 1,
             _ => (int)(build >> ((int)p * 2)) & 3
         };
-        // O livro de compras reserva long.MaxValue como preparação inválida.
-        internal static bool Valid(long build) => build >= 0 && build != long.MaxValue;
-
         internal static int MaxOption(Part part) => part switch
         {
             Part.Color => 0xffffff,
-            Part.WindowTint or Part.Nitro or Part.Volante => 1,
+            Part.WindowTint or Part.Nitro or Part.Volante or Part.Pingente => 1,
             _ => 3
         };
 
@@ -42,6 +42,7 @@ namespace CostaLivre
                 Part.WindowTint => WindowTintShift,
                 Part.Nitro => NitroShift,
                 Part.Volante => VolanteShift,
+                Part.Pingente => PingenteShift,
                 _ => (int)part * 2
             };
             long mask = (long)MaxOption(part) << shift;
@@ -62,7 +63,7 @@ namespace CostaLivre
         {
             if ((int)part < 0 || (int)part >= Count || option < 0 || option > MaxOption(part))
                 return false;
-            return !bike || part is not (Part.Bumper or Part.Wing or Part.Hood or Part.Seats or Part.CabinLight or Part.WindowTint or Part.Volante);
+            return !bike || part is not (Part.Bumper or Part.Wing or Part.Hood or Part.Seats or Part.CabinLight or Part.WindowTint or Part.Volante or Part.Pingente);
         }
 
         internal static bool HasNitro(long build) => Option(build, Part.Nitro) > 0;

@@ -164,7 +164,7 @@ namespace CostaLivre
             var ficha = exibidos[foco];
             int id = ficha.veiculoEmUsoMaisUm - 1;
             var source = sessao.ModeloDaGaragem(id);
-            if (source == null || !CostaBuildTuning.Valid(ficha.ajusteEmUso))
+            if (source == null)
             {
                 LiberarCarro();
                 return;

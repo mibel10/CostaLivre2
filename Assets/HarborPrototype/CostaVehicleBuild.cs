@@ -73,7 +73,7 @@ namespace CostaLivre
 
         internal void ApplyBuild(long build)
         {
-            if (!customizable || build == appliedBuild || !Valid(build))
+            if (!customizable || build == appliedBuild)
                 return;
             int paint = Option(build,BuildPart.Paint);
             int rgb = Option(build,BuildPart.Color);
@@ -161,14 +161,11 @@ namespace CostaLivre
                 Module("Body stripe",new(0,IsBike?.86f:.817f,IsBike?.17f:1.39f),
                     new(stripe == 3 ? .36f : .17f,.012f,IsBike?.26f:1.26f),secondary);
             }
-            int pingente = Option(build, BuildPart.Mirrors);
-            if (!IsBike && pingente != 0)
+            if (!IsBike && Option(build, BuildPart.Pingente) != 0)
             {
                 Module("Cordão do retrovisor", EspelhoInterno + Vector3.down * .065f, new(.005f, .10f, .005f), dark);
-                Color cor = pingente == 1 ? new(.96f, .65f, .14f) : pingente == 2 ? new(.06f, .88f, .81f) : new(.97f, .21f, .42f);
-                workshopArt.Part(addOns, pingente == 1 ? PrimitiveType.Sphere : PrimitiveType.Cube,
-                    "Pingente", EspelhoInterno + Vector3.down * .122f, new(.059f, .059f, .025f), cor)
-                    .transform.localRotation = Quaternion.Euler(0, 0, pingente == 3 ? 45f : 0f);
+                workshopArt.Part(addOns, PrimitiveType.Sphere, "Pingente", EspelhoInterno + Vector3.down * .122f,
+                    new(.059f, .059f, .025f), new Color(.96f, .65f, .14f));
             }
             int seats = Option(build,BuildPart.Seats);
             int cabin = Option(build,BuildPart.CabinLight);

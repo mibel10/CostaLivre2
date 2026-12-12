@@ -10,7 +10,7 @@ namespace CostaLivre
 {
     internal sealed partial class HarborMenu
     {
-        private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements, Saves, Campaign }
+        private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements, Saves, Campaign, MapaInicial }
         private enum SettingsPage { Controls, Graphics, Display, Language, Accessibility, Audio }
         private static bool MenuAndroid => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
         private static bool MenuXbox => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
@@ -293,7 +293,7 @@ namespace CostaLivre
             float left = frame.Safe.x;
             float topInset = Screen.height - frame.Safe.yMax;
             bool stacked = frame.Portrait && page == ScreenPage.Deploy;
-            bool capa = !sessionActive && abrirCampanha != null && (DeployPage || page == ScreenPage.Campaign);
+            bool capa = !sessionActive && abrirCampanha != null && (DeployPage || page is ScreenPage.Campaign or ScreenPage.MapaInicial);
             float x = frame.Compact ? 24 : 242;
             float top = MenuAndroid ? 31 : frame.Compact ? 88 : Mathf.Max(105, height * 0.18f);
             if (stacked)
@@ -325,7 +325,9 @@ namespace CostaLivre
             if (!capa)
                 DecorarTransicao(new Rect(x, top - offset - 5f, Mathf.Min(width - x - 24, 586), 2),
                     pageChanged, direcaoDaPagina);
-            if (capa)
+            if (capa && page == ScreenPage.MapaInicial)
+                DesenharMapaInicial(frame, jobs);
+            else if (capa)
             {
                 DesenharInicio(frame, frame.Height, jobs, football, quit, online);
             }

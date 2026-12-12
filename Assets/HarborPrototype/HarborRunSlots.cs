@@ -122,9 +122,35 @@ namespace CostaLivre
                 animacaoFrete = 0;
                 AtualizarCenarioFrete();
             }
-            bool restaurado = RestoreCheckpoint(notify: false, livre: true);
+            int bairro = menu.BairroInicial;
+            bool restaurado = bairro < 0 && RestoreCheckpoint(notify: false, livre: true);
             if (!restaurado)
+            {
+                harborJob = false;
                 ResetRun();
+                if (bairro >= 0)
+                {
+                    Vector3 destino = bairro == 0 ? new Vector3(-36, 0, 35) :
+                        new Vector3(-49f, 0, CostaCity.Districts[bairro - 1].Center - 7.4f);
+                    bool chegou = false;
+                    for (int i = 0; i < 6; i++)
+                    {
+                        Vector3 ponto = destino + Vector3.left * i + Vector3.up * .25f;
+                        if (!TemPisoDeRetomada(ponto, out RaycastHit piso) || !TemEspacoDeRetomada(piso.point))
+                            continue;
+                        player.enabled = false;
+                        player.transform.position = piso.point;
+                        airbornePeak = piso.point.y;
+                        player.enabled = true;
+                        Physics.SyncTransforms();
+                        chegou = true;
+                        break;
+                    }
+                    transitions.Begin(chegou ? CostaCity.RegionName(player.transform.position) :
+                        L("Start occupied · Santa Luz", "Ponto ocupado · Santa Luz"), 1.5f, .98f);
+                    restaurado = true;
+                }
+            }
             enteredRun = true;
             skipCheckpointOnStart = false;
             ResumeRun(restaurado);

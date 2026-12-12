@@ -172,7 +172,7 @@ namespace CostaLivre
                 if (LinhaDeMenu(new Rect(x, y, w, passo), temRetomada ? L("Continue", "Continuar") : L("Start campaign", "Iniciar campanha"), 2450, 0, true))
                     RetomarSlotExibido(jobs, slotAtivo, retomada.Modo);
                 if (LinhaDeMenu(new Rect(x, y + passo, w, passo), L("Free roam", "Modo livre"), 2431, 1))
-                    abrirLivre?.Invoke();
+                    OpenPage(ScreenPage.MapaInicial);
                 GUI.enabled = entrada && podeJogar;
                 if (LinhaDeMenu(new Rect(x, y + passo * 2, w, passo), L("Saved games", "Partidas salvas"), 2433, 2))
                     AbrirSlots(jobs);
@@ -236,6 +236,50 @@ namespace CostaLivre
             if (!campanha && LinhaDeMenu(new Rect(frame.Width - 112f, altura - 34f, 98f, 32f),
                     L("Quit", "Sair"), 2429, 5, discreta: true))
                 sair?.Invoke();
+        }
+
+        internal int BairroInicial { get; private set; } = -1;
+
+        private void DesenharMapaInicial(MenuFrame frame, CostaJobs jobs)
+        {
+            float x = frame.Width * .5f - 300f, y = frame.Height * .5f - 199f;
+            Fill(new Rect(x, y, 600, 398), Carbon);
+            Text(new Rect(x + 22, y + 12, 550, 45), L("Free roam", "Modo livre"), headline, Paper);
+            Text(new Rect(x + 22, y + 62, 555, 27), L("Choose a starting point", "Escolha onde começar"), label, Grey);
+            // Esquema da rodovia costeira, de norte a sul.
+            Fill(new Rect(x + 38, y + 114, 4, 179), Grey);
+            bool habilitado = GUI.enabled;
+            GUI.enabled = habilitado && podeTrocarSlot?.Invoke() == true && jobs.Ledger.Disponivel;
+            for (int linha = 0; linha < 4; linha++)
+            {
+                int bairro = 3 - linha;
+                float topo = y + 93 + linha * 59;
+                Color cor = bairro == 0 ? Copper : CostaCity.Districts[bairro - 1].Accent;
+                Fill(new Rect(x + 32, topo + 14, 16, 16), cor);
+                string nome = bairro == 0 ? "Santa Luz" : CostaCity.Districts[bairro - 1].Name;
+                string perto = bairro switch
+                {
+                    3 => L("Lookout club · Apartments", "Clube do Mirante · Apartamentos"),
+                    2 => L("Tech center · Dealership", "Centro tecnológico · Concessionária"),
+                    1 => L("Quay market · Garage", "Mercado do Cais · Garagem"),
+                    _ => L("Workshop · Market", "Oficina · Empório")
+                };
+                if (MenuButton(new Rect(x + 60, topo, 188, 44), nome, false))
+                {
+                    BairroInicial = bairro;
+                    abrirLivre?.Invoke();
+                }
+                Text(new Rect(x + 265, topo, 324, 44), perto, label, cor);
+            }
+            if (MenuButton(new Rect(x + 60, y + 337, 280, 42), jobs.Account.retomadaLivre == null ?
+                    L("Default start", "Início padrão") : L("Resume free roam", "Retomar modo livre"), false))
+            {
+                BairroInicial = -1;
+                abrirLivre?.Invoke();
+            }
+            GUI.enabled = habilitado;
+            if (MenuButton(new Rect(x + 396, y + 337, 178, 42), L("Back", "Voltar"), false))
+                OpenPage(ScreenPage.Campaign);
         }
 
         private bool LinhaDeMenu(Rect area, string texto, int id, int ordem, bool principal = false, bool discreta = false)

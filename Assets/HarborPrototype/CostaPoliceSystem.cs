@@ -81,6 +81,15 @@ namespace CostaLivre
         private float heliSpotRangeSq;
         private static readonly Vector3 PatrolBoxHalfExtents = new(.92f, .45f, .08f);
 
+        private const int MaxSirenesDesktop = 3;
+        private const int MaxSirenesMobile = 2;
+        private const float GanhoSirene = .22f;
+        private readonly CostaSpatialAudio.Voice[] sirenes = new CostaSpatialAudio.Voice[MaxSirenesDesktop];
+        private readonly int[] indicesSirene = new int[MaxSirenesDesktop];
+        private readonly float[] distSirene = new float[MaxSirenesDesktop];
+        private ResourceRequest sirenRequest;
+        private AudioClip sirenClip;
+
         internal Vector3 LastKnownPosition => rastro.Ponto;
         internal FaseProcura Fase => rastro.Fase(Time.time);
         internal CostaRastroPolicial Rastro => rastro;
@@ -120,6 +129,15 @@ namespace CostaLivre
             BuildRoadblocks();
             BuildHelicopter();
             shotClip = HarborArsenal.MakeShot("Patrulha de Santa Luz", 0);
+            if (effects?.WorldAudio != null)
+            {
+                for (int i = 0; i < sirenes.Length; i++)
+                {
+                    sirenes[i] = effects.WorldAudio.LoopVoice("Police siren " + (i + 1));
+                    sirenes[i].UsarCurvaDaSirene();
+                }
+            }
+            sirenRequest = Resources.LoadAsync<AudioClip>("Harbor/CityAudio/Siren");
         }
 
         private Officer CreateOfficer(int index, Vector3 post, bool elite)
@@ -309,6 +327,7 @@ namespace CostaLivre
             for (int i = 0; i < roadblocks.Length; i++)
                 roadblocks[i].SetActive(false);
             helicopter.gameObject.SetActive(false);
+            PararSirenes();
         }
 
         internal void SetActiveForOnline(bool online)
@@ -322,6 +341,7 @@ namespace CostaLivre
 
         internal void Release()
         {
+            PararSirenes();
             foreach (Officer officer in officers)
                 officer.Character.Release();
             if (shotClip != null)
@@ -906,6 +926,98 @@ namespace CostaLivre
                 if (colidiu)
                     carro.Speed = 0f;
                 carro.Root.position += direcao * percurso;
+            }
+            AtualizarSirenes(nivel, fase, dt);
+        }
+
+        internal float DistanciaViaturaMaisProxima(Vector3 ponto)
+        {
+            float menorSq = float.MaxValue;
+            for (int i = 0; i < patrolCars.Length; i++)
+            {
+                PatrolCar carro = patrolCars[i];
+                if (!carro.Active || (carro.Blindado && !SwatAtiva))
+                    continue;
+                float dSq = (carro.Root.position - ponto).sqrMagnitude;
+                if (dSq < menorSq)
+                    menorSq = dSq;
+            }
+            return menorSq < float.MaxValue ? Mathf.Sqrt(menorSq) : float.MaxValue;
+        }
+
+        private void PararSirenes()
+        {
+            for (int i = 0; i < sirenes.Length; i++)
+                sirenes[i]?.Stop();
+        }
+
+        private void AtualizarSirenes(int nivel, FaseProcura fase, float dt)
+        {
+            if (nivel <= 0 || fase == FaseProcura.Nenhuma || effects?.WorldAudio == null
+                || !effects.WorldAudio.TryGetListener(out Vector3 ouvinte))
+            {
+                PararSirenes();
+                return;
+            }
+
+            if (sirenClip == null && sirenRequest != null && sirenRequest.isDone)
+                sirenClip = sirenRequest.asset as AudioClip;
+            if (sirenClip == null || sirenClip.loadState != AudioDataLoadState.Loaded)
+            {
+                PararSirenes();
+                return;
+            }
+
+            int limite = Application.isMobilePlatform ? MaxSirenesMobile : MaxSirenesDesktop;
+            int encontrados = 0;
+            for (int i = 0; i < patrolCars.Length; i++)
+            {
+                PatrolCar carro = patrolCars[i];
+                if (!carro.Active || (carro.Blindado && !SwatAtiva))
+                    continue;
+                float dSq = (carro.Root.position - ouvinte).sqrMagnitude;
+                int pos = encontrados;
+                while (pos > 0 && dSq < distSirene[pos - 1])
+                {
+                    if (pos < limite)
+                    {
+                        distSirene[pos] = distSirene[pos - 1];
+                        indicesSirene[pos] = indicesSirene[pos - 1];
+                    }
+                    pos--;
+                }
+                if (pos < limite)
+                {
+                    distSirene[pos] = dSq;
+                    indicesSirene[pos] = i;
+                    if (encontrados < limite)
+                        encontrados++;
+                }
+            }
+
+            float ganho = GanhoSirene * Mathf.Lerp(0.75f, 1f, Mathf.InverseLerp(1f, 5f, nivel));
+            float blend = 1f - Mathf.Exp(-6f * Mathf.Min(.1f, dt));
+            for (int v = 0; v < sirenes.Length; v++)
+            {
+                CostaSpatialAudio.Voice voz = sirenes[v];
+                if (voz == null)
+                    continue;
+                if (v >= encontrados)
+                {
+                    voz.Stop();
+                    continue;
+                }
+
+                PatrolCar carro = patrolCars[indicesSirene[v]];
+                Vector3 ponto = carro.Root.position + Vector3.up * 1.3f;
+                float pitch = 1f + v * 0.018f;
+                if (!voz.Playing)
+                    voz.Play(sirenClip, ponto, ganho, 9f, 165f, 92, pitch, true,
+                        effects.WorldAudio, CostaAudioMix.Canal.Veiculos);
+                else
+                    voz.Move(ponto, ganho, pitch);
+                voz.AtenuarPeloAr(Mathf.SmoothStep(0f, .85f, Mathf.InverseLerp(12f, 160f, Mathf.Sqrt(distSirene[v]))));
+                voz.Update(effects.WorldAudio, blend, .18f);
             }
         }
 

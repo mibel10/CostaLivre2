@@ -192,6 +192,7 @@ namespace CostaLivre
         internal float Sensitivity { get; private set; } = Mathf.Clamp(PlayerPrefs.GetFloat("HarborSensitivity", 1f), .35f, 2.1f);
         private int chaseLens = Mathf.Clamp(PlayerPrefs.GetInt("CostaChaseLens", 0), 0, 4);
         internal float LenteDePerseguicao => reduzirMovimentoMenu ? 0f : chaseLens * .25f;
+        internal bool ReduzirMovimento => reduzirMovimentoMenu;
         internal float CameraShake { get; private set; } = Mathf.Clamp01(PlayerPrefs.GetFloat("CostaCameraShake", 0.65f));
         private int vibracaoDisparo = LerVibracao("Disparo");
         private int vibracaoMotor = LerVibracao("Motor");

@@ -287,6 +287,7 @@ namespace CostaLivre
         private float lastUnloadAt;
         private CostaCampaignRunner campaignRunner;
         private CostaWorldBeacon worldBeacon;
+        private readonly CostaJuicePerseguicao juicePerseguicao = new CostaJuicePerseguicao();
         private float displayedReload = -1;
         private int armaDaRecargaExibida = -1;
         private float rollClock;
@@ -3899,7 +3900,7 @@ namespace CostaLivre
         {
             if (Time.unscaledTime < hitstopUntil)
                 Time.timeScale = 0.05f;
-            else if (Time.timeScale != 1f && !inMenu)
+            else if (Time.timeScale != 1f && !inMenu && !juicePerseguicao.CamaraLentaAtiva)
                 Time.timeScale = 1f;
             afkActive = !session.Online && !inMenu && overlay == FieldOverlay.None && !deathScreen.BlocksGameplay
                 && Time.unscaledTime - lastInputTime > 45f;
@@ -4713,6 +4714,13 @@ namespace CostaLivre
             bool active = policeSystem.Update(player.transform.position, car,
                 rollClock > 0 || vehicleMotion.Active || EstouNaLancha || Mergulhando, car == null && crouching,
                 followCamera, ref wantedLevel, out bool arrested);
+            bool pausado = inMenu || overlay != FieldOverlay.None || Time.timeScale == 0f;
+            if (policeSystem.TryConsumirPit(out PitEvento pit))
+                juicePerseguicao.AoPit(pit, session.Online, pausado, menu.ReduzirMovimento,
+                    menu.VibracaoColisao ? menu.GanhoVibracaoChoque : 0f, CameraKick, haptics);
+            juicePerseguicao.Atualizar(wantedLevel, active,
+                policeSystem.DistanciaViaturaMaisProxima(player.transform.position),
+                session.Online, pausado, effects);
             arrestProgress = policeSystem.ArrestProgress;
             cityMap.PoliceSearchCenter = active && (policeSystem.Fase is FaseProcura.Busca or FaseProcura.Refugio)
                 ? policeSystem.LastKnownPosition : null;
@@ -4881,6 +4889,7 @@ namespace CostaLivre
             if (!session.Online)
                 harbor.Damage.Reset();
             effects.ResetCombat();
+            juicePerseguicao.Reset();
             score.Reset();
             vehicleMotion.Clear();
             soloSeat = soloLift = -1;
@@ -5225,6 +5234,9 @@ namespace CostaLivre
             {
                 atmosphere?.DrawLens(worldWeather.Rain * (1f - atmosphere.AbrigoDaChuva), menu.GraphicsPreset);
                 DrawHurtVignette();
+                if (policeSystem != null)
+                    juicePerseguicao.DesenharOverlay(wantedLevel,
+                        policeSystem.DistanciaViaturaMaisProxima(player.transform.position));
                 DrawOnlineChat();
                 DrawFootballInvitation();
                 transitions.DrawDiscovery();

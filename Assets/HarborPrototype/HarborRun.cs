@@ -2327,12 +2327,8 @@ namespace CostaLivre
                 CostaDailyRoutines.Tick(CostaNpcReactions.Active, InteriorHour);
                 minigames?.UpdateWorldActivity(player.transform.position, car);
                 diretorEventos.Atualizar(Time.deltaTime, inMenu || Time.timeScale <= 0f, Mathf.RoundToInt(Time.realtimeSinceStartup * 100f));
-                eventoCidadeAtual = diretorEventos.CapturarQuadro();
             }
-            else
-            {
-                eventoCidadeAtual = null;
-            }
+            eventoCidadeAtual = session.Online ? session.EventoCidadeRecebido : diretorEventos.CapturarQuadro();
             if (eventosMundo != null && player != null)
             {
                 eventosMundo.Atualizar(eventoCidadeAtual, player.transform.position, car, wantedLevel, Time.deltaTime,
@@ -2355,6 +2351,10 @@ namespace CostaLivre
                             effects?.Play(Cue.Lock, 0.5f);
                         }
                     }
+                }
+                else if (concluiuObjetivo && eventoCidadeAtual != null)
+                {
+                    session.PedirRecompensaEvento(eventoCidadeAtual.sequence);
                 }
             }
             UpdateTerritories();

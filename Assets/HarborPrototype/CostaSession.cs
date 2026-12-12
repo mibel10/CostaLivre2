@@ -224,6 +224,7 @@ namespace CostaLivre
             public CostaTraffic.CityEvent cityEvent;
             public CostaCitizenFrame citizens;
             public CostaPoliceFrame police;
+            public CostaEventoCidadeFrame eventoCidade;
             public CostaCampaignExecution.State campaignAuthority;
             public int harmSequence;
             public int harmAmount;
@@ -289,6 +290,7 @@ namespace CostaLivre
             public CostaTraffic.CityEvent cityEvent;
             public CostaCitizenFrame citizens;
             public CostaPoliceFrame police;
+            public CostaEventoCidadeFrame eventoCidade;
             public ChaosView chaos;
         }
 
@@ -347,6 +349,7 @@ namespace CostaLivre
             internal float InicioContrarrelogio;
             internal Vector3 LargadaContrarrelogio;
             internal CostaWire Wire;
+            internal int UltimoEventoRecompensado, UltimaBlitzDisparada;
             internal Peer ConviteEquipeDe;
             internal int EquipeConvidada;
             internal float ConviteEquipeAte, ProximoConviteEquipe;
@@ -1162,6 +1165,7 @@ namespace CostaLivre
                 ApplyCampaignAuthoritySnapshot(frame.campaignAuthority);
                 SaquesRecebidos = frame.cashTokens ?? Array.Empty<SaqueAutorizado>();
                 if (Hosting) CitizensReceived = frame.citizens;
+                if (Hosting) EventoCidadeRecebido = frame.eventoCidade;
                 EntregaNaOrla = frame.entregaOrla is { id: > 0 } ? frame.entregaOrla : null;
                 TemporalDaOrla = Mathf.Clamp(frame.temporalDaOrla, 0, 32) / 32f;
                 BarcoDaSessao = frame.barco;
@@ -1316,6 +1320,7 @@ namespace CostaLivre
             {
                 ApplyCitizens(presentation.citizens);
                 ApplyPolice(presentation.police);
+                ApplyEventoCidade(presentation.eventoCidade);
                 interiors?.Read(presentation.interiors);
                 scenery?.Apply(presentation.scenery);
                 trafficTarget = presentation.traffic;
@@ -1336,6 +1341,7 @@ namespace CostaLivre
         {
             if (frame?.citizens != null && !CostaCitizenRules.Valid(frame.citizens)) return true;
             if (frame?.police != null && !CostaPerseguicaoRegras.ValidarQuadroPolicial(frame.police)) return true;
+            if (frame?.eventoCidade != null && !CostaEventosCidadeRegras.ValidarQuadro(frame.eventoCidade)) return true;
             if (frame?.golpe?.plano != null && !frame.golpe.plano.Valido()) return true;
             if (frame?.cashTokens?.Length > 32) return true;
             if (frame == null || frame.type != "state" || frame.protocol != Protocol || frame.players == null
@@ -1711,6 +1717,7 @@ namespace CostaLivre
                 }
             TickCitizensHost(now, delta);
             TickPoliceHost(now, delta);
+            TickEventosHost(now, delta);
             if (traffic != null)
             {
                 float hour = WorldHour;
@@ -1724,8 +1731,9 @@ namespace CostaLivre
                 AtualizarProjeto(now);
                 AtualizarEntregaOrla(now);
             }
-            float intensidadeDaOrla = !HostUsesChaosRounds &&
+            float entregaOrlaVal = !HostUsesChaosRounds &&
                 entregaOrlaHost?.Fase is CostaEntregaOrla.Fase.Coleta or CostaEntregaOrla.Fase.Transporte ? 1f : 0f;
+            float intensidadeDaOrla = Mathf.Max(entregaOrlaVal, intensidadeTemporalEventoHost);
             temporalDaOrlaHost = Mathf.MoveTowards(temporalDaOrlaHost, intensidadeDaOrla,
                 delta * (intensidadeDaOrla > 0 ? .24f : .075f));
             if (now < nextSnapshot)
@@ -1802,6 +1810,7 @@ namespace CostaLivre
             world.cityEvent = traffic?.Incident;
             world.citizens = CaptureCitizens(now);
             world.police = CapturePolice(now);
+            world.eventoCidade = CaptureEventoCidade();
             world.chaos = hostChaos;
             for (int i = 0; i < world.sites.Length; i++)
                 {
@@ -1899,6 +1908,7 @@ namespace CostaLivre
             Avatar avatar = peer.Pose;
             if (HandleCitizenCommand(peer, msg, now)) return;
             if (ComandoDePit(peer, msg, now)) return;
+            if (ComandoDeEvento(peer, msg, now)) return;
             if (msg.type == "ping")
             {
                 peer.Snapshot.pong = msg.index;
@@ -3563,6 +3573,7 @@ namespace CostaLivre
             ClearCampaignAuthority();
             ResetCitizensBridge();
             ResetPoliceBridge();
+            ResetEventosBridge();
             UltimoSinal = default;
             ResetCargoEvent();
             LimparAtividadesDaSala();

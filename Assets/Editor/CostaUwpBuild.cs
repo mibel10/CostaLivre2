@@ -48,7 +48,7 @@ namespace CostaLivre.Editor
             Directory.CreateDirectory(output);
 
             BuildTarget previousTarget = EditorUserBuildSettings.activeBuildTarget;
-            BuildTargetGroup previousGroup = EditorUserBuildSettings.activeBuildTargetGroup;
+            BuildTargetGroup previousGroup = BuildPipeline.GetBuildTargetGroup(previousTarget);
             ScriptingImplementation previousBackend = PlayerSettings.GetScriptingBackend(NamedBuildTarget.WindowsStoreApps);
             string previousPackageName = PlayerSettings.WSA.packageName;
             bool previousInternetClient = PlayerSettings.WSA.GetCapability(PlayerSettings.WSACapability.InternetClient);

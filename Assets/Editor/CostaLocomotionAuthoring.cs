@@ -47,8 +47,8 @@ namespace CostaLivre.Editor
                 if (motion == null)
                     continue;
                 ownedByLayer0.Add(motion);
-                if (motion is BlendTree tree)
-                    foreach (var child in tree.children)
+                if (motion is BlendTree blendTree)
+                    foreach (var child in blendTree.children)
                         if (child.motion != null)
                             ownedByLayer0.Add(child.motion);
             }

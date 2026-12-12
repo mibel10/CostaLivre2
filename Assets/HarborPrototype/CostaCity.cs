@@ -1081,6 +1081,45 @@ namespace CostaLivre
             art.JanelaDistante(new Vector3(center.x, 1.55f, frontZ - 0.047f),
                 new Vector2(awningWidth * 0.86f, 2.35f), Glass);
 
+            // A face voltada para a avenida mantém a assinatura do bairro nos dois lados.
+            if (district >= 0)
+            {
+                float lado = center.z < Districts[district].Center ? 1f : -1f;
+                Vector3 fachada = center + Vector3.forward * (lado * (depth * .5f + .15f));
+                if (district == RegiaoCalado)
+                {
+                    // Pórticos de madeira e cordão âmbar sobre as fachadas do cais.
+                    for (int i = -1; i <= 1; i++)
+                        art.BatchDecoration(fachada + new Vector3(i * width * .42f, 1.95f, 0),
+                            new(.18f, 3.9f, .24f), new Color(.40f, .24f, .14f));
+                    art.BatchDecoration(fachada + Vector3.up * 3.94f, new(width, .26f, .56f), AzulCalado);
+                    art.NeonTrim(fachada + new Vector3(0, 3.8f, lado * .28f), new(width * .89f, .045f, .04f), NeonGold);
+                }
+                else if (district == 1)
+                {
+                    // Brises metálicos verticais do centro tecnológico.
+                    for (int i = -2; i <= 2; i++)
+                    {
+                        Vector3 eixo = fachada + new Vector3(i * width * .2f, height * .5f + 2f, 0);
+                        art.BatchDecoration(eixo, new(.23f, height - 4f, .44f), capColor);
+                        if (i % 2 == 0)
+                            art.NeonTrim(eixo + Vector3.forward * (.24f * lado), new(.07f, height - 4f, .04f), NeonCyan);
+                    }
+                }
+                else
+                {
+                    // Marquises escalonadas do Mirante.
+                    for (int i = 0; i < 3; i++)
+                    {
+                        Vector3 faixa = fachada + Vector3.up * (4.3f + i * .35f);
+                        float largura = width * (.94f - i * .12f);
+                        art.BatchDecoration(faixa, new(largura, .19f, .7f), LinenSign);
+                        art.NeonTrim(faixa + Vector3.forward * (lado * .37f), new(largura, .08f, .05f),
+                            i == 1 ? NeonCyan : NeonPink);
+                    }
+                }
+            }
+
             // Vice City & commercial neon roof/facade accents (zero realtime lights)
             if (district == 2)
             {

@@ -4,7 +4,7 @@ using static CostaLivre.CostaText;
 
 namespace CostaLivre
 {
-    internal sealed class CostaPoliceSystem
+    internal sealed partial class CostaPoliceSystem
     {
         internal sealed class Officer
         {
@@ -42,13 +42,18 @@ namespace CostaLivre
             internal Vector3 Destino;
             internal Vector3 Direcao;
             internal CostaVigiaDeslocamento Vigia;
+            internal EstadoViatura Estado;
+            internal int Lado;
+            internal float RecuperarAte;
+            internal bool Blindado;
         }
 
         private readonly HarborBlockout art;
         private readonly CostaEffects effects;
         private readonly Transform root;
         private readonly Officer[] officers;
-        private readonly PatrolCar[] patrolCars = new PatrolCar[2];
+        private readonly PatrolCar[] patrolCars = new PatrolCar[CostaPerseguicaoRegras.MaxViaturas + 1];
+        private readonly RaycastHit[] patrolObstacleHits = new RaycastHit[4];
         private readonly GameObject[] roadblocks = new GameObject[2];
         private Transform helicopter;
         private Transform heliRotor;
@@ -294,6 +299,7 @@ namespace CostaLivre
                 patrolCars[i].Entrada = 0;
                 patrolCars[i].Root.gameObject.SetActive(false);
             }
+            ResetPerseguicao();
             for (int i = 0; i < roadblocks.Length; i++)
                 roadblocks[i].SetActive(false);
             helicopter.gameObject.SetActive(false);
@@ -489,7 +495,7 @@ namespace CostaLivre
                 }
             }
 
-            UpdatePatrolCars(dt, tick, agora);
+            UpdatePatrolCars(veiculo, nivel, fase, dt, tick, agora);
             UpdateHelicopter(dt);
             ArrestProgress = nivel == 0 ? 0f : Mathf.Clamp01(ArrestProgress + dt *
                 (aoAlcance ? 1f / ArrestSeconds : -.95f));
@@ -670,12 +676,8 @@ namespace CostaLivre
                 }
             }
 
-            int carros = nivelDoApoio == 0 ? 0 : perfil.Viaturas;
-            if (nivelDoApoio == 2 && veiculo != null)
-                carros = 1;
-            if (Application.isMobilePlatform)
-                carros = Mathf.Min(1, carros);
-            for (int i = 0; i < patrolCars.Length; i++)
+            int carros = nivelDoApoio == 0 ? 0 : CostaPerseguicaoRegras.Viaturas(nivelDoApoio, Application.isMobilePlatform);
+            for (int i = 0; i < CostaPerseguicaoRegras.MaxViaturas; i++)
             {
                 PatrolCar carro = patrolCars[i];
                 if (i < carros && !carro.Active && agora >= carro.TentarEm && agora >= proximoReforco)
@@ -848,7 +850,7 @@ namespace CostaLivre
             }
         }
 
-        private void UpdatePatrolCars(float dt, bool tick, float agora)
+        private void UpdatePatrolCars(CostaVehicle veiculo, int nivel, FaseProcura fase, float dt, bool tick, float agora)
         {
             int flash = Mathf.Repeat(agora * 3f, 1f) < .5f ? 1 : 0;
             bool trocar = flash != lastPatrolFlash;
@@ -863,6 +865,8 @@ namespace CostaLivre
                     carro.Beacons[0].SetActive(flash == 1);
                     carro.Beacons[1].SetActive(flash == 0);
                 }
+                if (AtualizarPerseguicao(carro, i, veiculo, nivel, fase, dt, tick, agora))
+                    continue;
                 Vector3 posicao = carro.Root.position;
                 if (tick)
                 {
@@ -889,15 +893,41 @@ namespace CostaLivre
                 float percurso = carro.Speed * dt;
                 if (percurso <= .0001f)
                     continue;
-                if (Physics.BoxCast(posicao + Vector3.up * .66f + direcao * 2.28f, PatrolBoxHalfExtents, direcao,
-                    out RaycastHit obstaculo, carro.Root.rotation, percurso + .14f,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                {
-                    percurso = Mathf.Max(0, obstaculo.distance - .14f);
+                percurso = CalcularPercursoSemObstaculo(posicao, direcao, carro.Root.rotation, percurso, null, out bool colidiu);
+                if (colidiu)
                     carro.Speed = 0f;
-                }
                 carro.Root.position += direcao * percurso;
             }
+        }
+
+        private float CalcularPercursoSemObstaculo(Vector3 posicao, Vector3 direcao, Quaternion rotacao,
+            float percurso, CostaVehicle alvoIgnorar, out bool colidiu)
+        {
+            int hits = Physics.BoxCastNonAlloc(
+                posicao + Vector3.up * .66f + direcao * 2.28f,
+                PatrolBoxHalfExtents,
+                direcao,
+                patrolObstacleHits,
+                rotacao,
+                percurso + .14f,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+            float menorDistancia = float.MaxValue;
+            for (int h = 0; h < hits; h++)
+            {
+                RaycastHit hit = patrolObstacleHits[h];
+                if (alvoIgnorar != null && alvoIgnorar.OwnsCollider(hit.collider))
+                    continue;
+                if (hit.distance < menorDistancia)
+                    menorDistancia = hit.distance;
+            }
+            if (menorDistancia < float.MaxValue)
+            {
+                colidiu = true;
+                return Mathf.Max(0f, menorDistancia - .14f);
+            }
+            colidiu = false;
+            return percurso;
         }
 
         private void AtualizarAviso(FaseProcura fase, int segundos)

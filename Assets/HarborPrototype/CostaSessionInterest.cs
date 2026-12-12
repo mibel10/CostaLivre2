@@ -149,6 +149,14 @@ namespace CostaLivre
                 else
                     IncluirVeiculo(index - active.Count);
             }
+            int piloto = peer.Snapshot.provaCriada?.pilotoEmProva ?? 0;
+            if (piloto > 0)
+                foreach (Avatar avatar in active)
+                    if (avatar.id == piloto && !relevantPlayers.Contains(avatar))
+                    {
+                        relevantPlayers.Add(avatar);
+                        break;
+                    }
             IncluirVeiculo(peer.Pose.vehicle);
             IncluirVeiculo(peer.Pose.doorCar);
             foreach (Avatar avatar in relevantPlayers)

@@ -2310,7 +2310,8 @@ namespace CostaLivre
 
             if (overlay != FieldOverlay.None)
             {
-                if (overlay == FieldOverlay.Workshop) UpdateWorkshopCamera();
+                if (overlay == FieldOverlay.Provas) AtualizarCameraDaProva();
+                else if (overlay == FieldOverlay.Workshop) UpdateWorkshopCamera();
                 else if (overlay is FieldOverlay.Dealership or FieldOverlay.Garage) UpdateShowroomCamera();
                 else if (overlay == FieldOverlay.Fashion) UpdateFashionPreview();
                 // O direcional navega pelo painel. O controle fecha com B.
@@ -3119,6 +3120,7 @@ namespace CostaLivre
             CancelarConfirmacaoCompra();
             if (overlay == FieldOverlay.JogosBairro && session?.Online == true)
                 session.Request("bairro_sair");
+            if (overlay == FieldOverlay.Provas) SairDaTransmissao();
             if (overlay is FieldOverlay.Workshop or FieldOverlay.Dealership or FieldOverlay.Garage) ReleaseWorkshop();
             if (overlay == FieldOverlay.Fashion) ReleaseFashion();
             if (overlay != FieldOverlay.None)

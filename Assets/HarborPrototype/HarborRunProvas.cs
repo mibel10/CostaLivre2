@@ -8,6 +8,41 @@ namespace CostaLivre
     {
         private readonly CostaProvas.Criador criadorSolo = new();
         private int colegaDaProva;
+        private bool assistindoProva;
+        private string nomeNaPista;
+
+        private void AtualizarCameraDaProva()
+        {
+            if (!assistindoProva) return;
+            var vista = session.ProvaRecebida;
+            if (session.Online && vista is { publicado: true, pilotoEmProva: > 0 })
+                foreach (var atleta in session.Players)
+                {
+                    if (atleta.id != vista.pilotoEmProva || !atleta.playing) continue;
+                    nomeNaPista = atleta.name;
+                    Vector3 foco = atleta.pos + Vector3.up;
+                    Vector3 direcao = Quaternion.Euler(0, atleta.yaw, 0) * Vector3.back;
+                    Vector3 baseCamera = cameraDoPortao ? vista.portaoAssistido + new Vector3(5, 6, -4) :
+                        foco + Vector3.up * 2.8f + direcao * 6f;
+                    Vector3 deslocamento = baseCamera - foco;
+                    float distancia = deslocamento.magnitude;
+                    if (distancia < .1f) break;
+                    var veiculo = (uint)atleta.vehicle < (uint)cars.Length ? cars[atleta.vehicle] : null;
+                    float livre = CameraClearance(foco, deslocamento.normalized, distancia, veiculo);
+                    Vector3 olho = foco + deslocamento.normalized * Mathf.Max(.3f, livre);
+                    followCamera.transform.SetPositionAndRotation(olho, Quaternion.LookRotation(foco - olho));
+                    followCamera.fieldOfView = Mathf.Clamp(600f / Mathf.Max(1f, livre), 24f, 66f);
+                    return;
+                }
+            SairDaTransmissao();
+        }
+
+        private void SairDaTransmissao()
+        {
+            if (!assistindoProva) return;
+            assistindoProva = false;
+            PositionCamera(false, true);
+        }
         private CostaProvas.Vista vistaProvaSolo;
         private CostaWorldBeacon farolDaProva;
         private int quadroDaVista = -1;
@@ -77,6 +112,17 @@ namespace CostaLivre
         {
             var vista = VistaProva;
             int eu = session.Online ? session.Local.id : 1;
+            if (assistindoProva)
+            {
+                DrawServiceFrame(L("WATCHING · ", "ASSISTINDO · ") + nomeNaPista, 102, SairDaTransmissao, rodape: true);
+                if (CostaUi.Button(new Rect(18, 49, 280, 39), cameraDoPortao ?
+                        L("Follow racer", "Seguir participante") : L("Track camera", "Câmera de pista"), serviceButton))
+                    cameraDoPortao = !cameraDoPortao;
+                if (CostaUi.Button(new Rect(314, 49, 282, 39), L("Return to courses", "Voltar às provas"), serviceButton))
+                    SairDaTransmissao();
+                EndServiceFrame();
+                return;
+            }
             DrawServiceFrame(L("COURSE CREATOR", "CRIADOR DE PROVAS"), 343);
             if (vista == null || session.UsesChaosRounds)
             {
@@ -124,6 +170,12 @@ namespace CostaLivre
                 {
                     cityMap.ClearWaypoint();
                     CloseOverlay();
+                }
+                if (session.Online && vista.pilotoEmProva > 0 && (!vista.inscrito || vista.acabou || vista.expirou) &&
+                    CostaUi.Button(new Rect(298, 154, 285, 39), L("Watch live", "Assistir ao vivo"), serviceButton))
+                {
+                    assistindoProva = true;
+                    AtualizarCameraDaProva();
                 }
                 if (vista.acabou || vista.outroTempo > 0)
                     GUI.Label(new Rect(22, 208, 570, 28), L($"Your time {vista.tempo:F2}s · Partner {vista.outroTempo:F2}s",

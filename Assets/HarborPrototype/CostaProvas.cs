@@ -35,7 +35,8 @@ namespace CostaLivre
             public float tempo, outroTempo;
             public bool publicado, inscrito, convite, acabou, expirou;
             public Modo modo;
-            public Vector3 alvo;
+            public Vector3 alvo, portaoAssistido;
+            public int pilotoEmProva;
         }
 
         internal sealed class Volta
@@ -147,8 +148,13 @@ namespace CostaLivre
             {
                 Volta volta = ObterVolta(id);
                 int proximo = volta?.Proximo ?? 0;
+                bool Correndo(Volta v) => v is { Largada: >= 0f, Completa: false, Expirou: false } && agora <= v.Largada + 240f;
+                int piloto = id != Dono && Correndo(voltaDoDono) ? Dono :
+                    id != Convidado && Correndo(voltaDoConvidado) ? Convidado : 0;
                 return new Vista
                 {
+                    pilotoEmProva = piloto,
+                    portaoAssistido = piloto == 0 ? default : Publicado.portoes[ObterVolta(piloto).Proximo],
                     criador = Dono, convidado = Convidado, publicado = Publicado != null, modo = Tipo,
                     gravados = pontos.Count, quantidade = Publicado?.portoes.Length ?? 0, proximo = proximo,
                     convite = id == Convidado && volta == null && agora < conviteAte, inscrito = volta != null,

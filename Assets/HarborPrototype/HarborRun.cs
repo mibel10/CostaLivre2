@@ -57,6 +57,9 @@ namespace CostaLivre
         private System.Action<int, int, string> territorioMudou;
         private System.Action<int, string> rendaTerritorio;
         private CostaLivingWorld livingWorld;
+        private readonly CostaDiretorEventos diretorEventos = new CostaDiretorEventos();
+        private CostaEventosMundo eventosMundo;
+        private CostaEventoCidadeFrame eventoCidadeAtual;
         private CostaSideJobs sideJobs;
         private CostaMinigames minigames;
         private CostaBeachFootball football;
@@ -723,6 +726,7 @@ namespace CostaLivre
             foreach (float part in CostaWorldShaderWarmup.Prepare(blockoutShader))
                 yield return Mathf.Lerp(.95f, .99f, part);
             policeSystem = new CostaPoliceSystem(harbor, transform, effects, GuardPosts);
+            eventosMundo = new CostaEventosMundo(transform);
             territories = new CostaTerritorySystem(harbor, transform, jobs.Account.territoryMask);
             session.TerritoryOwnersSource = () => territories.OwnersSnapshot();
             session.TerritoryContestedSource = () => territories.ContestedZone;
@@ -1405,6 +1409,7 @@ namespace CostaLivre
             venues?.Release();
             livingWorld?.Release();
             policeSystem?.Release();
+            eventosMundo?.Release();
             territories?.Release();
             ReleaseWorkshop();
             city?.Interiors.Release();
@@ -1966,8 +1971,9 @@ namespace CostaLivre
             var weather = hour.HasValue ? HarborWeather.Conditions.At(hour.Value) : default;
             float naturalWet = weather.Wet;
             Vector3 observador = player != null ? player.transform.position : followCamera.transform.position;
-            if (online && session.TemporalDaOrla > 0f)
-                weather = weather.ComTemporalDaOrla(session.TemporalDaOrla, observador);
+            float temporal = Mathf.Max(online ? session.TemporalDaOrla : 0f, eventosMundo != null ? eventosMundo.IntensidadeTemporal : 0f);
+            if (temporal > 0f)
+                weather = weather.ComTemporalDaOrla(temporal, observador);
             worldWeather = weather;
             atmosphere.TickThunder(hour, weather, effects, haptics);
             menu.SetWorldHour(hour, CostaTvSettings.ReduzirClaroes ? weather.SemClarao() : weather);
@@ -2010,7 +2016,7 @@ namespace CostaLivre
                 traffic.PresentCrew(followCamera.transform.position);
                 if (!online && session?.Hosting != true)
                 {
-                    traffic.ClimaDoTrafego(weather.Rain);
+                    traffic.ClimaDoTrafego(Mathf.Max(weather.Rain, temporal));
                     if (!inMenu && overlay == FieldOverlay.None && !pausedForFocus)
                         traffic.Simulate(Time.deltaTime, hour.Value,
                             policeSystem?.Fase == FaseProcura.Contato ? policeSystem.LastKnownPosition : null,
@@ -2320,6 +2326,36 @@ namespace CostaLivre
                 livingWorld?.Update(player.transform.position, InteriorHour, pursuit, menu.AdaptiveWorldTier);
                 CostaDailyRoutines.Tick(CostaNpcReactions.Active, InteriorHour);
                 minigames?.UpdateWorldActivity(player.transform.position, car);
+                diretorEventos.Atualizar(Time.deltaTime, inMenu || Time.timeScale <= 0f, Mathf.RoundToInt(Time.realtimeSinceStartup * 100f));
+                eventoCidadeAtual = diretorEventos.CapturarQuadro();
+            }
+            else
+            {
+                eventoCidadeAtual = null;
+            }
+            if (eventosMundo != null && player != null)
+            {
+                eventosMundo.Atualizar(eventoCidadeAtual, player.transform.position, car, wantedLevel, Time.deltaTime,
+                    out bool disparouBlitz, out bool concluiuObjetivo);
+                if (!session.Online)
+                {
+                    if (disparouBlitz)
+                    {
+                        if (wantedLevel == 0)
+                            wantedLevel = 1;
+                        policeSystem?.RegistrarOcorrencia(player.transform.position, wantedLevel,
+                            PerfilProcurado.Para(wantedLevel).Resposta, car);
+                    }
+                    if (concluiuObjetivo && eventoCidadeAtual != null)
+                    {
+                        int bonus = CostaEventosCidadeRegras.BonusPorEvento((TipoEventoCidade)eventoCidadeAtual.tipo);
+                        if (bonus > 0)
+                        {
+                            TryRewardWorldActivity(bonus, L($"City event bonus: +{bonus}", $"Bônus de evento na cidade: +{bonus}"));
+                            effects?.Play(Cue.Lock, 0.5f);
+                        }
+                    }
+                }
             }
             UpdateTerritories();
             if (vehicleMotion.Active)
@@ -4835,6 +4871,9 @@ namespace CostaLivre
             RegistrarFalhaBanco();
             soloParkourCity = -1;
             territories?.ResetActiveWar();
+            diretorEventos.Reset();
+            eventosMundo?.Reset();
+            eventoCidadeAtual = null;
             aimingPose = false;
             vehicleMotion.Clear();
             arsenal.HideEffects();
@@ -4927,6 +4966,9 @@ namespace CostaLivre
             knockbackTimer = 0f;
             lastInputTime = Time.unscaledTime;
             territories?.ResetActiveWar();
+            diretorEventos.Reset();
+            eventosMundo?.Reset();
+            eventoCidadeAtual = null;
             if (!session.Online)
                 harbor.Damage.Reset();
             effects.ResetCombat();
@@ -5278,6 +5320,7 @@ namespace CostaLivre
                 if (policeSystem != null)
                     juicePerseguicao.DesenharOverlay(wantedLevel,
                         policeSystem.DistanciaViaturaMaisProxima(player.transform.position));
+                eventosMundo?.DesenharHud(eventoCidadeAtual);
                 DrawOnlineChat();
                 DrawFootballInvitation();
                 transitions.DrawDiscovery();

@@ -45,7 +45,7 @@ namespace CostaLivre
             internal string Id;
             internal string Name;
             internal string Availability;
-            internal bool Online;
+            internal bool Online, EmPartida;
         }
 
         internal sealed class RoomInvite
@@ -184,7 +184,8 @@ namespace CostaLivre
                 output.Add(new Person
                 {
                     Id = member.Id, Name = displayName, Availability = availability,
-                    Online = member.Presence?.Availability is Availability.Online or Availability.Busy
+                    Online = member.Presence?.Availability is Availability.Online or Availability.Busy,
+                    EmPartida = member.Presence?.Availability == Availability.Busy
                 });
             }
         }

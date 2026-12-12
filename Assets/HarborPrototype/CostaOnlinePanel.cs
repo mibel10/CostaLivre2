@@ -13,7 +13,7 @@ namespace CostaLivre
         {
             tab = LobbyTab.Friends;
             friendsTab = FriendsTab.Friends;
-            soAmigosOnline = true;
+            filtroDeAmigos = FiltroDeAmigos.EmPartida;
             friendsListPage = 0;
             proximaLeituraAmigos = 0;
             joiningListedRoom = null;
@@ -24,6 +24,7 @@ namespace CostaLivre
         internal void LimparErroAnterior() => inputError = "";
         private enum LobbyTab { Matches, Create, Manual, Friends }
         private enum FriendsTab { Friends, Requests, Invites }
+        private enum FiltroDeAmigos { Todos, Online, EmPartida }
 
         internal delegate void ConnectHandler(string playerName, string address, int port, bool host,
             string relay, string roomName, bool publicRoom, string password, CostaChaosMode chaosMode);
@@ -47,7 +48,9 @@ namespace CostaLivre
         private int friendsListPage;
         private readonly List<CostaFriends.Person> socialFriends = new();
         private readonly List<CostaFriends.Person> amigosOnline = new();
-        private bool soAmigosOnline, amigosEmPortugues;
+        private readonly List<CostaFriends.Person> amigosEmPartida = new();
+        private FiltroDeAmigos filtroDeAmigos;
+        private bool amigosEmPortugues;
         private float proximaLeituraAmigos;
         private readonly List<CostaFriends.Person> incomingFriendRequests = new();
         private readonly List<CostaFriends.Person> outgoingFriendRequests = new();
@@ -761,11 +764,21 @@ namespace CostaLivre
             }
             else
                 Label(new Rect(x + 8, top, 140, 22), L("FRIENDS & INVITES", "AMIGOS E CONVITES"), labels, Turquoise);
-            if (friendsTab == FriendsTab.Friends && CostaFriends.Ready &&
-                TabButton(new Rect(x + 153, top - 2, 115, 26),
-                    soAmigosOnline ? L("Online only", "Só online") : L("All friends", "Todos os amigos"), soAmigosOnline, true))
+            string filtro = filtroDeAmigos switch
             {
-                soAmigosOnline = !soAmigosOnline;
+                FiltroDeAmigos.EmPartida => L("In match", "Em partida"),
+                FiltroDeAmigos.Online => L("Online only", "Só online"),
+                _ => L("All friends", "Todos os amigos")
+            };
+            if (friendsTab == FriendsTab.Friends && CostaFriends.Ready &&
+                TabButton(new Rect(x + 153, top - 2, 115, 26), filtro, filtroDeAmigos != FiltroDeAmigos.Todos, true))
+            {
+                filtroDeAmigos = filtroDeAmigos switch
+                {
+                    FiltroDeAmigos.Todos => FiltroDeAmigos.Online,
+                    FiltroDeAmigos.Online => FiltroDeAmigos.EmPartida,
+                    _ => FiltroDeAmigos.Todos
+                };
                 friendsListPage = 0;
             }
             if (Button(new Rect(x + 278, top - 2, 120, 26), L("Refresh", "Atualizar"), !connecting && CostaFriends.Ready && !CostaFriends.Busy))
@@ -864,13 +877,21 @@ namespace CostaLivre
                 CostaFriends.CopyFriends(socialFriends, incomingFriendRequests, outgoingFriendRequests);
                 CostaFriends.CopyRoomInvites(receivedRoomInvites);
                 amigosOnline.Clear();
+                amigosEmPartida.Clear();
                 foreach (var amigo in socialFriends)
-                    if (amigo.Online)
-                        amigosOnline.Add(amigo);
+                {
+                    if (amigo.Online) amigosOnline.Add(amigo);
+                    if (amigo.EmPartida) amigosEmPartida.Add(amigo);
+                }
             }
             if (friendsTab == FriendsTab.Friends)
             {
-                var lista = soAmigosOnline ? amigosOnline : socialFriends;
+                var lista = filtroDeAmigos switch
+                {
+                    FiltroDeAmigos.EmPartida => amigosEmPartida,
+                    FiltroDeAmigos.Online => amigosOnline,
+                    _ => socialFriends
+                };
                 int pages = Mathf.Max(1, (lista.Count + rowsPerPage - 1) / rowsPerPage);
                 friendsListPage = Mathf.Clamp(friendsListPage, 0, pages - 1);
                 int start = friendsListPage * rowsPerPage;
@@ -894,8 +915,12 @@ namespace CostaLivre
                 }
                 if (lista.Count == 0)
                     Label(new Rect(x + 8, listY + 10, 390, 27),
-                        soAmigosOnline ? L("No friends online", "Nenhum amigo online")
-                            : L("No friends yet. Add a player using their ID.", "Ainda sem amigos. Adicione alguém pelo ID."),
+                        filtroDeAmigos switch
+                        {
+                            FiltroDeAmigos.EmPartida => L("No friends in a match", "Nenhum amigo em partida"),
+                            FiltroDeAmigos.Online => L("No friends online", "Nenhum amigo online"),
+                            _ => L("No friends yet. Add a player using their ID.", "Ainda sem amigos. Adicione alguém pelo ID.")
+                        },
                         labels, Muted);
                 DrawFriendsPageNav(x, listY + rowsPerPage * 37, lista.Count, rowsPerPage);
                 if (connected && !canInvite)

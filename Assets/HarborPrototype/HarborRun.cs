@@ -891,9 +891,12 @@ namespace CostaLivre
             bool savedLocation = menu.DeployPage && menu.SavedLocationTitle && CanContinueTitle && worldReady;
             bool live = worldReady && (menu.LiveTitle || savedLocation) && !pauseMenu && !menu.OnlinePage && !menu.LoadoutPage
                 && session?.Online != true;
-            bool becameLive = live && !cityTitleVisible;
+            bool garagem = live && menu.GaragemNaCapa;
+            bool saiuDaGaragem = menu.ModeloDaCapa != null && !garagem;
+            MostrarGaragemDaCapa(garagem);
+            bool becameLive = live && (!cityTitleVisible || saiuDaGaragem);
             bool wasSavedLocation = titleCheckpointVisible;
-            titleCheckpointVisible = live && savedLocation;
+            titleCheckpointVisible = live && savedLocation && !garagem;
             if (live != cityTitleVisible)
             {
                 cityTitleVisible = live;
@@ -905,7 +908,7 @@ namespace CostaLivre
             {
                 if (titleCheckpointVisible)
                     PositionSavedTitleCamera();
-                else
+                else if (!garagem)
                     titleBackdrop.Position(followCamera);
                 city.Animate(followCamera.transform.position, followCamera.farClipPlane, title: true);
                 return;
@@ -1092,6 +1095,7 @@ namespace CostaLivre
                 appliedSelection = menu.SelectionVersion;
                 EquipWeapon(menu.SelectedWeapon);
             }
+            MostrarGaragemDaCapa(false);
             inMenu = false;
             lastInputTime = Time.unscaledTime;
             cityTitleVisible = false;
@@ -1992,7 +1996,7 @@ namespace CostaLivre
                 hour = online ? session.WorldHour : FreteAtivo ? HoraDoFrete :
                     HarborDaylight.Advance(HarborDaylight.StartHour, soloDaySeconds);
             else if (cityTitleVisible)
-                hour = titleBackdrop.Hour;
+                hour = menu.ModeloDaCapa != null ? menu.HoraDaGaragem : titleBackdrop.Hour;
             var weather = hour.HasValue ? HarborWeather.Conditions.At(hour.Value) : default;
             float naturalWet = weather.Wet;
             Vector3 observador = player != null ? player.transform.position : followCamera.transform.position;
@@ -2259,7 +2263,7 @@ namespace CostaLivre
                 return;
             if (inMenu)
             {
-                if (!worldReady && !worldLoading && (HasTitleCheckpoint || !Application.isMobilePlatform && menu.LiveTitle) &&
+                if (!worldReady && !worldLoading && (HasTitleCheckpoint || menu.LiveTitle) &&
                     Time.unscaledTime > titleShownAt + 1.2f)
                     WithWorld(null);
                 if (menu.CapturingKey)

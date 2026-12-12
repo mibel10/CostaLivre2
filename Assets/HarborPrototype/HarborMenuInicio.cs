@@ -25,6 +25,11 @@ namespace CostaLivre
         private CostaCampaign campanhaDosSlots;
         private string avisoDosSlots = "";
         private int slotNaCapa = -1;
+        private int horarioDaCapa = Mathf.Clamp(PlayerPrefs.GetInt("CostaHorarioCapa", 1), 0, 2);
+        internal float HoraDaGaragem => horarioDaCapa switch { 0 => 8f, 1 => 18.6f, _ => 22f };
+        internal bool GaragemNaCapa => DeployPage && LiveTitle && !CostaTvSettings.ContrasteNaTv &&
+            PlayerPrefs.GetInt("CostaGaragemCapa", 1) == 1;
+        internal string ModeloDaCapa { get; set; }
 
         internal void ConfigurarInicio(Func<int, bool> selecionar, Action campanha, Action livre, Action continuar, Func<bool> disponivel)
         {
@@ -104,7 +109,7 @@ namespace CostaLivre
             }
 
             Color antes = GUI.color;
-            GUI.color = new Color(antes.r, antes.g, antes.b, antes.a * (mostrarCena ? .87f : 1f));
+            GUI.color = new Color(antes.r, antes.g, antes.b, antes.a * (mostrarCena ? GaragemNaCapa && ModeloDaCapa != null ? .24f : .87f : 1f));
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), horizonteDaCapa);
             GUI.color = antes;
             // Um reflexo de chegada, sem loop nem efeitos sobre a cena.
@@ -133,7 +138,8 @@ namespace CostaLivre
             bool contraste = CostaTvSettings.ContrasteNaTv;
             float centro = frame.Width * .5f;
             float larguraTitulo = Mathf.Min(frame.Width - 36f, 720f);
-            float yTitulo = altura * .21f - 38f;
+            bool garagem = GaragemNaCapa && ModeloDaCapa != null;
+            float yTitulo = altura * (garagem ? .115f : .21f) - 38f;
             float revelacao = ProgressoDaCapa(0f, .72f);
             Color antes = GUI.color;
             GUI.color = new Color(antes.r, antes.g, antes.b, antes.a * revelacao);
@@ -160,7 +166,9 @@ namespace CostaLivre
             float passo = campanha ? Mathf.Min(49f, altura * .095f) : Mathf.Min(49f, altura * .082f);
             float y = campanha ? altura * .36f : altura * .445f;
             float w = Mathf.Min(326f, frame.Width - 56f);
-            float x = centro - w * .5f;
+            float x = garagem ? 24f : centro - w * .5f;
+            if (garagem)
+                Fill(new Rect(x, y - 6, w, 5 * passo + 12), new Color(.015f, .04f, .07f, .76f));
             var retomada = CostaSlots.Continuacao(jobs.Account);
             bool temRetomada = retomada.Modo != CostaSlots.Retomada.Nenhuma;
             bool podeJogar = podeTrocarSlot?.Invoke() == true;
@@ -205,6 +213,22 @@ namespace CostaLivre
                     OpenPage(ScreenPage.Options);
             }
 
+            if (!campanha && LiveTitle && !contraste)
+            {
+                float direita = frame.Width - 242;
+                if (MenuButton(new Rect(direita, altura - 110, 218, 33),
+                        GaragemNaCapa ? L("View city", "Ver cidade") : L("View garage", "Ver garagem"), false))
+                    PlayerPrefs.SetInt("CostaGaragemCapa", GaragemNaCapa ? 0 : 1);
+                if (garagem)
+                {
+                    string hora = horarioDaCapa switch { 0 => "08:00", 1 => "18:36", _ => "22:00" };
+                    if (MenuButton(new Rect(direita, altura - 73, 218, 33), ModeloDaCapa + " · " + hora, false))
+                    {
+                        horarioDaCapa = (horarioDaCapa + 1) % 3;
+                        PlayerPrefs.SetInt("CostaHorarioCapa", horarioDaCapa);
+                    }
+                }
+            }
             string dica = CostaUi.Entrada switch
             {
                 CostaUi.Origem.Toque => L("Tap to select", "Toque para escolher"),
@@ -231,7 +255,7 @@ namespace CostaLivre
             string aviso = avisoDosSlots.Length > 0 ? avisoDosSlots : !jobs.Ledger.Disponivel
                 ? L("Choose another save in Campaign", "Escolha outro save em Campanha") : "";
             if (aviso.Length > 0)
-                Text(new Rect(36f, altura - 62f, frame.Width - 72f, 26f),
+                Text(new Rect(36f, altura - 62f, garagem ? frame.Width - 290f : frame.Width - 72f, 26f),
                     AjustarLinha(aviso, linhaDaCapa, frame.Width - 76f), linhaDaCapa, contraste ? Color.white : Coral);
             if (!campanha && LinhaDeMenu(new Rect(frame.Width - 112f, altura - 34f, 98f, 32f),
                     L("Quit", "Sair"), 2429, 5, discreta: true))

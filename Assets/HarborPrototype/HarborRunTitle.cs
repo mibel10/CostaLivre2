@@ -47,6 +47,47 @@ namespace CostaLivre
             }
         }
 
+        private CostaVehicle vitrineDaCapa;
+        private int modeloEmExibicao = -1;
+
+        private void MostrarGaragemDaCapa(bool visivel)
+        {
+            if (!visivel)
+            {
+                menu.ModeloDaCapa = null;
+                vitrineDaCapa?.Root.gameObject.SetActive(false);
+                return;
+            }
+
+            int indice = FindFirstOwnedVehicle();
+            if (indice < 0) indice = 8;
+            if (modeloEmExibicao != indice)
+            {
+                if (vitrineDaCapa != null)
+                {
+                    vitrineDaCapa.Root.gameObject.SetActive(false);
+                    foreach (var filtro in vitrineDaCapa.Root.GetComponentsInChildren<MeshFilter>(true))
+                        harbor.ReleaseModel(filtro.sharedMesh);
+                    Destroy(vitrineDaCapa.Root.gameObject);
+                }
+                var modelo = cars[indice];
+                vitrineDaCapa = new CostaVehicle(harbor, transform, new Vector3(65.5f, 0, 59f), 162,
+                    modelo.OriginalPaint, style: modelo.VisualStyle, preview: true);
+                modeloEmExibicao = indice;
+            }
+            vitrineDaCapa.Root.gameObject.SetActive(true);
+            vitrineDaCapa.ApplyBuild(jobs.Account.mods[indice]);
+            vitrineDaCapa.SetRunningLights(HarborDaylight.CityNight(menu.HoraDaGaragem));
+            if (CostaDealership.FindListing(indice, out var ficha))
+                menu.ModeloDaCapa = ficha.Name;
+            Vector3 foco = vitrineDaCapa.Root.position + Vector3.up * .85f;
+            Vector3 olho = foco + new Vector3(-5.35f, 1.12f, -4.6f);
+            Quaternion rotacao = Quaternion.LookRotation(foco - olho);
+            float deslocamento = Mathf.Clamp(followCamera.aspect * 8f, 9, 18);
+            followCamera.transform.SetPositionAndRotation(olho, rotacao * Quaternion.Euler(-2, -deslocamento, 0));
+            followCamera.fieldOfView = 41f;
+        }
+
         private void PositionSavedTitleCamera()
         {
             if (car == null)
@@ -134,6 +175,7 @@ namespace CostaLivre
                 titleExitCamera = titleGameplayCamera;
                 titleExitFov = titleGameplayFov;
             }
+            MostrarGaragemDaCapa(false);
             titleContinueAt = Time.unscaledTime;
             ApplyWorldHour();
             TickTitleContinue();

@@ -30,6 +30,21 @@ namespace CostaLivre
         internal bool GaragemNaCapa => DeployPage && LiveTitle && !CostaTvSettings.ContrasteNaTv &&
             PlayerPrefs.GetInt("CostaGaragemCapa", 1) == 1;
         internal string ModeloDaCapa { get; set; }
+        internal int FavoritoDaCapa { get; private set; } = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaFavoritoCapa"), -1);
+
+        private void ProximoFavorito(CostaLedger.Account conta)
+        {
+            int atual = FavoritoDaCapa >= 0 ? FavoritoDaCapa : conta.activeGarageVehicle;
+            int inicio = Array.FindIndex(CostaDealership.Catalog, item => item.VehicleIndex == atual);
+            for (int i = 1; i <= CostaDealership.Catalog.Length; i++)
+            {
+                int indice = CostaDealership.Catalog[(inicio + i) % CostaDealership.Catalog.Length].VehicleIndex;
+                if ((conta.ownedVehicles & (1 << indice)) == 0) continue;
+                FavoritoDaCapa = indice;
+                PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaFavoritoCapa"), indice);
+                return;
+            }
+        }
 
         internal void ConfigurarInicio(Func<int, bool> selecionar, Action campanha, Action livre, Action continuar, Func<bool> disponivel)
         {
@@ -128,6 +143,7 @@ namespace CostaLivre
             int slotAtivo = CostaSlots.Atual;
             if (slotAtivo != slotNaCapa)
             {
+                FavoritoDaCapa = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaFavoritoCapa"), -1);
                 if (slotNaCapa >= 0)
                     avisoDosSlots = "";
                 slotNaCapa = slotAtivo;
@@ -221,6 +237,9 @@ namespace CostaLivre
                     PlayerPrefs.SetInt("CostaGaragemCapa", GaragemNaCapa ? 0 : 1);
                 if (garagem)
                 {
+                    if (jobs.Account.ownedVehicles != 0 && MenuButton(new Rect(direita, altura - 147, 218, 33),
+                            L("Change favorite", "Trocar favorito"), false))
+                        ProximoFavorito(jobs.Account);
                     string hora = horarioDaCapa switch { 0 => "08:00", 1 => "18:36", _ => "22:00" };
                     if (MenuButton(new Rect(direita, altura - 73, 218, 33), ModeloDaCapa + " · " + hora, false))
                     {

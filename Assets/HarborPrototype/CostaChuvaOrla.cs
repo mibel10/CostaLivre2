@@ -81,22 +81,25 @@ namespace CostaLivre
             var acaso = new System.Random(718);
             for (int i = 0; i < quantidade; i++)
             {
+                float altura = .011f;
                 bool baia = i >= 15;
                 float x = baia ? 59.8f + (i & 1) * 1.2f : 64.9f + i % 3 * 1.24f;
                 float z = 44f + (baia ? (i - 15) * 6.8f : i * 2.14f) + (float)acaso.NextDouble();
                 if (i >= 20)
                 {
-                    // Faixa do calçadão alinhada com as luminárias da avenida.
-                    x = 62f + (float)acaso.NextDouble() * 1.4f;
-                    z = 34f + (i - 20) * 6.4f;
+                    // Dois trechos da calçada oeste da avenida, entre as travessias.
+                    int ponto = i - 20;
+                    x = 61.2f + ((float)acaso.NextDouble() - .5f) * .36f;
+                    z = 38.5f + ponto % 6 * 5.5f + ponto / 6 * 47f;
+                    altura = .106f;
                 }
                 float largura = .36f + (float)acaso.NextDouble() * .62f;
                 float comprimento = .47f + (float)acaso.NextDouble() * 1.05f;
                 int vertice = i * 4, indice = i * 6;
-                vertices[vertice] = new(x - largura, .011f, z - comprimento);
-                vertices[vertice + 1] = new(x - largura, .011f, z + comprimento);
-                vertices[vertice + 2] = new(x + largura, .011f, z + comprimento);
-                vertices[vertice + 3] = new(x + largura, .011f, z - comprimento);
+                vertices[vertice] = new(x - largura, altura, z - comprimento);
+                vertices[vertice + 1] = new(x - largura, altura, z + comprimento);
+                vertices[vertice + 2] = new(x + largura, altura, z + comprimento);
+                vertices[vertice + 3] = new(x + largura, altura, z - comprimento);
                 uv[vertice] = Vector2.zero;
                 uv[vertice + 1] = Vector2.up;
                 uv[vertice + 2] = Vector2.one;

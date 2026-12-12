@@ -8,6 +8,7 @@ namespace CostaLivre
         private const int TemporadaReiniciada = 190, TemporadaReinicioRecusado = 191;
 
         private CostaProvas.Criador criadorHost = new();
+        private bool donoNaPista, convidadoNaPista;
         private CostaTemporada temporadaHost = new();
         internal CostaProvas.Vista ProvaRecebida { get; private set; }
         internal CostaTemporada.Vista TemporadaRecebida { get; private set; }
@@ -89,6 +90,7 @@ namespace CostaLivre
 
         private void AtualizarProvas(float agora)
         {
+            donoNaPista = convidadoNaPista = false;
             if (criadorHost.Dono != 0 && !peers.Exists(p => p.Ready && p.Pose.id == criadorHost.Dono))
                 criadorHost = new CostaProvas.Criador();
             foreach (Peer peer in peers)
@@ -103,7 +105,12 @@ namespace CostaLivre
                         RegistrarNoticia(4, peer.Pose.name);
                 }
                 else if (criadorHost.Publicado != null && EmModoDeProva(peer, criadorHost.Tipo))
-                    criadorHost.Atualizar(peer.Pose.id, PosicaoDeProva(peer, criadorHost.Tipo), agora);
+                {
+                    int id = peer.Pose.id;
+                    donoNaPista |= id == criadorHost.Dono;
+                    convidadoNaPista |= id == criadorHost.Convidado;
+                    criadorHost.Atualizar(id, PosicaoDeProva(peer, criadorHost.Tipo), agora);
+                }
             }
         }
     }

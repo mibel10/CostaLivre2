@@ -144,13 +144,13 @@ namespace CostaLivre
 
             private Volta ObterVolta(int id) => id == Dono ? voltaDoDono : id == Convidado ? voltaDoConvidado : null;
 
-            internal Vista Para(int id, float agora)
+            internal Vista Para(int id, float agora, bool donoNaPista = true, bool convidadoNaPista = true)
             {
                 Volta volta = ObterVolta(id);
                 int proximo = volta?.Proximo ?? 0;
                 bool Correndo(Volta v) => v is { Largada: >= 0f, Completa: false, Expirou: false } && agora <= v.Largada + 240f;
-                int piloto = id != Dono && Correndo(voltaDoDono) ? Dono :
-                    id != Convidado && Correndo(voltaDoConvidado) ? Convidado : 0;
+                int piloto = id != Dono && donoNaPista && Correndo(voltaDoDono) ? Dono :
+                    id != Convidado && convidadoNaPista && Correndo(voltaDoConvidado) ? Convidado : 0;
                 return new Vista
                 {
                     pilotoEmProva = piloto,

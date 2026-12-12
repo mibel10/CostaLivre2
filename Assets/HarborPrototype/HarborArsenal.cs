@@ -99,6 +99,7 @@ namespace CostaLivre
         private float reacaoDeBaixaAte;
         private float knifeSwingUntil;
         private CostaRecuoVisual recuoVisual;
+        private CostaRecuoDeCamera recuoCamera;
         private CostaPulsoDisparo pulsoDisparo;
         internal Func<Vector3, Vector3, int, bool> AcertoInicialDaCampanha;
         private bool recuoParaEsquerda;
@@ -180,7 +181,8 @@ namespace CostaLivre
         internal int Loaded => Armed ? Current.Loaded : 0;
         internal int Capacity => Armed ? Current.Capacity : 0;
         internal float AimFov => Armed ? Current.AimFov : 66f;
-        internal Vector3 RecuoVisual => recuoVisual.Amostrar(Time.unscaledTime);
+        internal float RecuoDeCamera => HasFirearm ? recuoCamera.Amostrar(Time.unscaledTime) : 0f;
+        internal RaycastHit? AcertoCentral { get; private set; }
         internal Vector3 ShotDirection { get; private set; }
         internal float ReloadSpeed { get; set; } = 1f;
         internal float ReloadProgress => HasFirearm && !onlineWeapons.HasValue
@@ -269,6 +271,8 @@ namespace CostaLivre
             hitUntil = killUntil = blockUntil = reacaoDeBaixaAte = 0f;
             knifeSwingUntil = 0;
             recuoVisual = default;
+            recuoCamera = default;
+            AcertoCentral = null;
             HideEffects();
             SelectDefault();
         }
@@ -285,6 +289,8 @@ namespace CostaLivre
             reloadMotion.Attach(index >= 0 && index < Knife ? weapons[index].Model : null, index);
             knifeSwingUntil = 0;
             recuoVisual = default;
+            recuoCamera = default;
+            AcertoCentral = null;
             for (int i = 0; i < weapons.Length; i++)
                 weapons[i].Model.gameObject.SetActive(i == slot);
             HideEffects();
@@ -394,6 +400,7 @@ namespace CostaLivre
             if (!(weapon.Automatic ? triggerHeld : triggerPressed) || Reloading || Time.time < nextShot)
                 return false;
             var resposta = CostaRespostaArma.Para(slot);
+            AcertoCentral = null;
             if (KnifeEquipped)
             {
                 nextShot = Time.time + weapon.Interval;
@@ -402,9 +409,13 @@ namespace CostaLivre
                 RegistrarRecuo(resposta, aiming);
                 ShotDirection = mount.parent.forward;
                 Vector3 knifeOrigin = mount.parent.position + Vector3.up * KnifeHitHeight;
-                if (!onlineWeapons.HasValue && Physics.SphereCast(knifeOrigin, 0.42f, ShotDirection, out RaycastHit strike, weapon.Range,
+                if (Physics.SphereCast(knifeOrigin, 0.42f, ShotDirection, out RaycastHit strike, weapon.Range,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
-                    applyHit(strike, weapon.Damage, true);
+                {
+                    AcertoCentral = strike;
+                    if (!onlineWeapons.HasValue)
+                        applyHit(strike, weapon.Damage, true);
+                }
                 return true;
             }
             if (weapon.Loaded == 0)
@@ -421,6 +432,7 @@ namespace CostaLivre
             Vector3 muzzle = weapon.Muzzle.position;
             effects.PlayShot(weapon.Shot, muzzle, resposta.Volume);
             RegistrarRecuo(resposta, aiming);
+            recuoCamera.Disparar(resposta.RecuoDeMira, resposta.Recuperacao, aiming, Time.unscaledTime);
             // Start collision checks at the shoulder so the visual barrel cannot bypass cover.
             Vector3 origin = mount.parent.position + Vector3.up * (crouching ? 0.90f : 1.22f);
             if (peek != Vector3.zero && !Physics.Linecast(origin, origin + peek,
@@ -457,7 +469,10 @@ namespace CostaLivre
                         applyHit(hit, weapon.Damage, firstHit);
                     firstHit = false;
                     if (i == 0)
+                    {
+                        AcertoCentral = hit;
                         tracerEnd = hit.point;
+                    }
                 }
             }
 

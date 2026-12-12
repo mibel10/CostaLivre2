@@ -2186,8 +2186,6 @@ namespace CostaLivre
             AtualizarOrigemDosAtalhos();
             CostaAudioMix.Aplicar();
             AtualizarNoiteDoMirante();
-            RestaurarCameraDeDisparo(followCamera, ref rotacaoAntesDoDisparo);
-            RestaurarCameraDeDisparo(secondCamera, ref rotacaoAntesDoDisparoP2);
             if (aplicativoSuspenso || trocandoSlot)
                 return;
             jobs?.Ledger.FinishBank();
@@ -2923,11 +2921,10 @@ namespace CostaLivre
                     {
                         score.Combat();
                         livingWorld?.PerceberDisparo(player.transform.position, 36f);
-                        AplicarRecuoDeMira();
                         PulsarDisparo();
                         if (session.Online)
                         {
-                            ResolveOnlineCampaignShot(playerBody.Root.position + Vector3.up * 1.22f);
+                            ResolveOnlineCampaignShot();
                             session.Fire(arsenal.Slot, arsenal.ShotDirection, CaptureNetworkPose());
                         }
                         else
@@ -2995,12 +2992,11 @@ namespace CostaLivre
             {
                 attackBufferedUntil = 0f;
                 shotFiredThisFrame = true;
-                AplicarRecuoDeMira();
                 PulsarDisparo();
                 if (!session.Online && arsenal.ReacaoDeBaixaAtiva)
                     hitstopUntil = Time.unscaledTime + 0.07f;
                 if (session.Online)
-                    ResolveOnlineCampaignShot(playerBody.Root.position + Vector3.up * (crouching ? 0.90f : 1.22f));
+                    ResolveOnlineCampaignShot();
                 if (arsenal.HasFirearm)
                 {
                     score.Combat();
@@ -3822,11 +3818,6 @@ namespace CostaLivre
             harbor.Damage.Animate();
             harbor.Mirrors.Tick(menu.GraphicsPreset, menu.MirrorQuality, !quiet && cinematics?.Active != true, car,
                 sobPressao: menu.AdiarPreviaDoSave);
-            if (!quiet && !closeShot && football == null && minigames?.BlocksWorld != true && Application.isFocused)
-            {
-                ApresentarRecuo(followCamera, arsenal, ref rotacaoAntesDoDisparo);
-                ApresentarRecuo(secondCamera, secondArsenal, ref rotacaoAntesDoDisparoP2);
-            }
         }
 
         private bool AudioDePrimeiroPlano => cinematics?.Active == true || effects?.AlertaSonoroAtivo == true ||
@@ -3837,30 +3828,6 @@ namespace CostaLivre
             urbanAudio?.Silenciar();
             city?.Interiors?.SilenciarAmbiencia();
             effects?.UpdateWorldAudio(false, Vector3.zero);
-        }
-
-        private Quaternion? rotacaoAntesDoDisparo, rotacaoAntesDoDisparoP2;
-
-        private void AplicarRecuoDeMira() =>
-            pitch = Mathf.Clamp(pitch - CostaRespostaArma.Para(arsenal.Slot).RecuoDeMira, -25f, 55f);
-
-        private void ApresentarRecuo(Camera camera, HarborArsenal arma, ref Quaternion? rotacao)
-        {
-            if (camera == null || arma == null || menu.CameraShake <= 0f)
-                return;
-            Vector3 giro = arma.RecuoVisual * menu.CameraShake;
-            if (giro == Vector3.zero)
-                return;
-            // A pose de apresentação só entra depois dos raycasts e da captura de estado.
-            rotacao = camera.transform.rotation;
-            camera.transform.rotation = rotacao.Value * Quaternion.Euler(giro);
-        }
-
-        private static void RestaurarCameraDeDisparo(Camera camera, ref Quaternion? rotacao)
-        {
-            if (rotacao.HasValue && camera != null)
-                camera.transform.rotation = rotacao.Value;
-            rotacao = null;
         }
 
         private Vector3? NearbyPoliceVehicle(Vector3 observer)
@@ -4095,7 +4062,9 @@ namespace CostaLivre
             float giro = driving && !cameraLivre
                 ? Mathf.Clamp(-car.DirecaoAtual * car.Slip * assinatura.Inclinacao, -.76f, .76f) * menu.BalancoCamera : 0f;
             vehicleCameraRoll = snap || !driving ? 0f : Mathf.Lerp(vehicleCameraRoll, giro, 1f - Mathf.Exp(-dt * 5f));
-            Quaternion rotation = Quaternion.Euler(pitch, yaw, vehicleCameraRoll);
+            float recuo = snap || driving && !aiming ? 0f : arsenal.RecuoDeCamera;
+            float pitchDaMira = Mathf.Clamp(pitch - recuo, -25f, 55f);
+            Quaternion rotation = Quaternion.Euler(pitchDaMira, yaw, vehicleCameraRoll);
             Vector3 focus = vehicleMotion.Active ? playerModel.position : player.transform.position;
             float drivingBlend = driving ? 1f : !vehicleMotion.Active ? 0f : vehicleMotion.Entering
                 ? Mathf.SmoothStep(0f, 1f, vehicleMotion.Progress)
@@ -4745,23 +4714,11 @@ namespace CostaLivre
             }
         }
 
-        private void ResolveOnlineCampaignShot(Vector3 origin)
+        private void ResolveOnlineCampaignShot()
         {
-            if (campaignRunner == null || arsenal.Slot < 0)
+            if (campaignRunner == null || arsenal.Slot < 0 || arsenal.AcertoCentral is not RaycastHit hit)
                 return;
-            var rules = HarborArsenal.ShotRules(arsenal.Slot);
-            float range = rules.range;
-            int damage = rules.damage;
-            Ray view = followCamera.ViewportPointToRay(new Vector3(.5f, .5f, 0));
-            Vector3 aimPoint = Physics.Raycast(view, out RaycastHit aimHit, range,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide)
-                ? aimHit.point : view.GetPoint(range);
-            Vector3 direction = (aimPoint - origin).normalized;
-            if (direction.sqrMagnitude < .001f)
-                direction = view.direction;
-            if (Physics.Raycast(origin, direction, out RaycastHit hit, range,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide)
-                && campaignRunner.TryHit(hit.collider, damage, out bool kill))
+            if (campaignRunner.TryHit(hit.collider, HarborArsenal.ShotRules(arsenal.Slot).damage, out bool kill))
                 RegisterCombatHit(kill);
         }
 

@@ -47,6 +47,29 @@ namespace CostaLivre
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
     }
 
+    // The same pitch is used by the rendered camera, crosshair and next shot.
+    // Base look angle is never overwritten by firing.
+    internal struct CostaRecuoDeCamera
+    {
+        private float inicio, duracao, graus;
+
+        internal void Disparar(float intensidade, float recuperacao, bool mirando, float agora)
+        {
+            float restante = Amostrar(agora);
+            graus = Mathf.Clamp(restante * .60f + intensidade * (mirando ? .55f : .78f), 0f, 4.8f);
+            inicio = agora;
+            duracao = Mathf.Clamp(recuperacao * 1.5f, .12f, .46f);
+        }
+
+        internal float Amostrar(float agora)
+        {
+            if (duracao <= 0f || agora >= inicio + duracao)
+                return 0f;
+            float restante = 1f - Mathf.Clamp01((agora - inicio) / duracao);
+            return graus * restante * restante;
+        }
+    }
+
     internal struct CostaRecuoVisual
     {
         private float inicio, duracao;

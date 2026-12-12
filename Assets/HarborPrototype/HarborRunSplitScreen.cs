@@ -275,7 +275,7 @@ namespace CostaLivre
 
         private void PositionSecondCamera()
         {
-            Quaternion aimRotation = Quaternion.Euler(-secondPitch, secondYaw, 0f);
+            Quaternion aimRotation = Quaternion.Euler(Mathf.Clamp(-secondPitch - (secondArsenal?.RecuoDeCamera ?? 0f), -55f, 25f), secondYaw, 0f);
             Vector3 pivot = secondPlayer.transform.position + Vector3.up * 1.49f;
             Vector3 offset = aimRotation * new Vector3(.41f, .22f, -3.2f);
             if (Physics.SphereCast(pivot, .15f, offset.normalized, out RaycastHit wall, offset.magnitude,

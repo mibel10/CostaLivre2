@@ -23,7 +23,8 @@ namespace CostaLivre
             Part.Volante => (int)(build >> VolanteShift) & 1,
             _ => (int)(build >> ((int)p * 2)) & 3
         };
-        internal static bool Valid(long build) => build >= 0;
+        // O livro de compras reserva long.MaxValue como preparação inválida.
+        internal static bool Valid(long build) => build >= 0 && build != long.MaxValue;
 
         internal static int MaxOption(Part part) => part switch
         {

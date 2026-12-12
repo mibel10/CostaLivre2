@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaCampaign.cs" Link="CostaCampaign.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaMareDeVirada.cs" Link="CostaMareDeVirada.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCampaignDefinition.cs" Link="CostaCampaignDefinition.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCampaignExecution.cs" Link="CostaCampaignExecution.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCampaignConsequences.cs" Link="CostaCampaignConsequences.cs" />
+    <Compile Include="../CampaignSmokeTests/Stubs.cs" Link="Stubs.cs" />
+  </ItemGroup>
+</Project>

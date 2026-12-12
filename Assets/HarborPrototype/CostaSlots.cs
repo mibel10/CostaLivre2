@@ -48,7 +48,7 @@ namespace CostaLivre
             if (conta == null)
                 return default;
             var campanha = conta.checkpoint;
-            if (campanha?.Valid(conta.campaign?.node ?? CostaCampaignDefinition.MareBaixa) != true)
+            if (campanha?.Valid(conta.campaign?.node ?? campanha.node) != true)
                 campanha = null;
             var livre = conta.retomadaLivre;
             if (livre?.Valid(CostaCheckpoint.Livre) != true)

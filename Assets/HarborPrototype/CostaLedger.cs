@@ -44,6 +44,8 @@ namespace CostaLivre
             public Entry[] history = Array.Empty<Entry>();
             public CostaCampaign.Progress campaign;
             public CostaCheckpoint checkpoint, retomadaLivre;
+            public CostaCampaign.Progress campanhaArquivada;
+            public CostaCheckpoint checkpointCampanhaArquivada;
             public long[] mods = new long[CostaVehicle.GarageSize];
             public int ownedVehicles;
             public int activeGarageVehicle = -1;
@@ -640,6 +642,36 @@ namespace CostaLivre
                 if (reward > 0) Append(account,Operation.Reward,reward,Guid.NewGuid().ToString("N"));
                 if (Write(mostrarProgresso: account.key == "solo")) return true;
                 (account.campaign, account.cash, account.serial, account.history, account.checkpoint, account.retomadaLivre) = previous;
+                return false;
+            }
+        }
+
+        internal bool TrocarCampanhaSolo(Account conta, bool paraMare)
+        {
+            lock (gate)
+            {
+                if (!available || bankWrite != null || conta?.key != "solo" || !ContainsAccount(conta) ||
+                    conta.campaign?.node == null || CostaMareDeVirada.Pertence(conta.campaign.node) == paraMare)
+                    return false;
+                var arquivo = conta.campanhaArquivada;
+                var pontoArquivo = conta.checkpointCampanhaArquivada;
+                if (arquivo == null && !paraMare ||
+                    arquivo != null && CostaMareDeVirada.Pertence(arquivo.node) != paraMare)
+                    return false;
+
+                var ativo = conta.campaign;
+                var pontoAtivo = conta.checkpoint;
+                conta.campaign = arquivo ?? new CostaCampaign.Progress { node = CostaMareDeVirada.Primeiro };
+                conta.checkpoint = pontoArquivo?.Valid(conta.campaign.node) == true ? pontoArquivo : null;
+                conta.campanhaArquivada = ativo;
+                conta.checkpointCampanhaArquivada = pontoAtivo;
+                if (Write(mostrarProgresso: true))
+                    return true;
+
+                conta.campaign = ativo;
+                conta.checkpoint = pontoAtivo;
+                conta.campanhaArquivada = arquivo;
+                conta.checkpointCampanhaArquivada = pontoArquivo;
                 return false;
             }
         }

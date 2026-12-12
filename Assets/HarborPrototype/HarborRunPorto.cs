@@ -147,7 +147,7 @@ namespace CostaLivre
         }
 
         private bool PodeAbrirInicioDoPorto() => !session.Online && car == null &&
-            session.Campaign?.PodeIniciarPorto(CampaignProgress) == true &&
+            CampanhaAtual?.PodeIniciarPorto(CampaignProgress) == true &&
             CostaJobs.Near(player.transform.position, CostaCampaign.EntradaPorto, 4.2f);
 
         private bool TentarIniciarArcoPorto()
@@ -162,7 +162,7 @@ namespace CostaLivre
                 return false;
             }
             CostaCheckpoint snapshot = CaptureCheckpoint(old);
-            if (!session.Campaign.IniciarPorto(jobs.Ledger, jobs.Account, snapshot))
+            if (!CampanhaAtual.IniciarPorto(jobs.Ledger, jobs.Account, snapshot))
             {
                 ShowWorldNotice(L("Stop safely at the dock marker to begin", "Pare em segurança no marcador do cais para começar"));
                 return false;
@@ -201,7 +201,7 @@ namespace CostaLivre
         private void AtualizarPorto()
         {
             AtualizarApoioDaOficina();
-            var node = session.Campaign?.Current(CampaignProgress);
+            var node = CampanhaAtual?.Current(CampaignProgress);
             int rota = session.Online || node == null ? 0 : node.id == "porto_final_coop" ? 1 :
                 node.id == "porto_final_oficina" ? 2 : 0;
             if (rota != rotaServicoPorto)

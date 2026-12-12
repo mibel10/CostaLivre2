@@ -127,14 +127,14 @@ namespace CostaLivre
 
         private void TrySaveStage()
         {
-            if (session.Online || session.Hosting || session.Connecting || session.Campaign == null ||
+            if (session.Online || session.Hosting || session.Connecting || CampanhaAtual == null ||
                 suspendedCampaign != null || segundaFrentePorto || FalhaDaCampanhaAtiva || deathScreen.BlocksGameplay ||
                 harborJob || FreteAtivo || jobs.InProgress || cinematics?.Active == true || CampaignShowcaseActive ||
                 jobs.Ledger.GravacaoOcupada || Time.unscaledTime < checkpointRetry)
                 return;
 
             checkpointRetry = Time.unscaledTime + 1.25f;
-            CostaCampaign.Node node = session.Campaign.Current(jobs.Account.campaign);
+            CostaCampaign.Node node = CampanhaAtual.Current(jobs.Account.campaign);
             CostaCheckpoint saved = jobs.Account.checkpoint;
             if (saved?.node == node.id && (saved.atObjective || saved.operacaoSalva))
                 return;
@@ -200,7 +200,7 @@ namespace CostaLivre
             if (session.Online || session.Hosting || jobs.InProgress)
                 return false;
             CostaCheckpoint saved = livre ? jobs.Account.retomadaLivre : jobs.Account.checkpoint;
-            string esperado = livre ? CostaCheckpoint.Livre : session.Campaign?.Current(jobs.Account.campaign).id;
+            string esperado = livre ? CostaCheckpoint.Livre : CampanhaAtual?.Current(jobs.Account.campaign).id;
             if (saved == null || !saved.Valid(esperado) || saved.vehicle >= cars.Length)
                 return false;
 

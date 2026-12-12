@@ -1,0 +1,51 @@
+using CostaLivre;
+using UnityEngine;
+using Campaign = CostaLivre.CostaCampaign;
+
+static class Program
+{
+    static int checks;
+    static void Check(bool condition, string label)
+    {
+        if (!condition) throw new Exception(label);
+        checks++;
+    }
+
+    static void TestarMare()
+    {
+        var graph = Campaign.Load(mareDeVirada: true);
+        Check(graph.Current(null).id == "mare_01", "Campanha nova no solo");
+        Check(Campaign.Load().Current(null).id == CostaCampaignDefinition.MareBaixa, "Campanha de rede intacta");
+        Check(graph.Current(new Campaign.Progress { node = "m2_divida_sangue" }).id == "m2_divida_sangue", "Save antigo continua");
+        var audit = graph.AuditarEscolhas();
+        Check(audit.bloqueio == null && audit.finais == 16, $"Escolhas novas alcançam final: {audit}");
+        var conta = new CostaLedger.Account();
+        var banco = new CostaLedger();
+        int total = 0;
+        for (int i = 1; i <= 16; i++)
+        {
+            var no = graph.Current(conta.campaign);
+            Check(no.id == $"mare_{i:00}" && no.stages.Length > 0, "Ordem dos capítulos");
+            foreach (var stage in no.stages)
+            {
+                Check(Campaign.TryPoint(stage.anchor, out _), "Marco " + stage.anchor);
+                Check(!string.IsNullOrEmpty(stage.pt) && !string.IsNullOrEmpty(stage.en), "Texto localizado");
+                if (stage.transfer != null && stage.type is Campaign.StageType.DriveGate or Campaign.StageType.Photograph)
+                    Check(Campaign.TryPoint(stage.transfer, out _), "Destino adicional");
+                total++;
+            }
+            Check(Campaign.ChoicePoint(no, out var pos), "Validar destino de conclusão");
+            var snap = new CostaCheckpoint { position = pos, node = no.id };
+            var proof = new Campaign.CompletionProof(conta.campaign, no.id);
+            Check(!graph.TryAdvance(banco, conta, 0, no.id, 0, pos, false, null, snapshot: snap), "Sem prova não avança");
+            Check(graph.TryAdvance(banco, conta, 0, no.id, 0, pos, false, null, snapshot: snap, proof: proof), "Avança o capítulo " + i);
+            Check(!graph.TryAdvance(banco, conta, 0, no.id, 0, pos, false, null, snapshot: snap, proof: proof), "Não duplica prêmio");
+        }
+        Check(graph.Current(conta.campaign).id == "mare_final" && graph.PorcentagemPrincipal(conta.campaign) == 100, "Final alcançado");
+        Check(graph.CompletedMissions(conta.campaign).Count() == 16 && banco.Writes == 16, "Diário e histórico");
+        Check(total >= 48, "Encadeamento completo");
+        Console.WriteLine($"Maré de Virada: {total} etapas e {audit.finais} desfechos do grafo.");
+    }
+
+    static void Main() { TestarMare(); Console.WriteLine($"Maré de Virada: {checks} verificações puras."); }
+}

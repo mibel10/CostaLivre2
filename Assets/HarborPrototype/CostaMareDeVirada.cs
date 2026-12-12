@@ -1,0 +1,228 @@
+using System;
+using UnityEngine;
+using static CostaLivre.CostaCampaign;
+using static CostaLivre.CostaCampaign.StageType;
+
+namespace CostaLivre
+{
+    internal static class CostaMareDeVirada
+    {
+        internal const string Primeiro = "mare_01";
+        internal const string Frete = "ultimo_frete", Show = "gnarly", Duelo = "dio";
+        private const int Amigo = 1 << 11, Manifesto = 1 << 12, Abrigo = 1 << 13, Depoimento = 1 << 14, Caminho = 1 << 15;
+        internal static bool Pertence(string id) => id?.StartsWith("mare_", StringComparison.Ordinal) == true;
+        private static string Id(int n) => n < 17 ? $"mare_{n:00}" : "mare_final";
+        private static Stage At(StageType type, string anchor, string en, string pt) => new() { type = type, anchor = anchor, en = en, pt = pt };
+        private static Stage Falar(string anchor, string nome, string en, string pt, string msgEn, string msgPt)
+        {
+            var s = At(WorldContact, anchor, en, pt);
+            s.speaker = nome; s.responseEn = msgEn; s.responsePt = msgPt;
+            return s;
+        }
+        private static Stage Evento(string anchor, string token, string en, string pt)
+        {
+            var s = At(CampaignActivity, anchor, en, pt);
+            s.transfer = token; return s;
+        }
+        private static Stage Rota(string anchor, string alternative, string en, string pt, int vehicle = -1, int flag = 0)
+        {
+            var s = At(DriveGate, anchor, en, pt);
+            s.transfer = alternative; s.vehicleId = vehicle; s.alternateFlag = flag; return s;
+        }
+        private static Stage Foto(string anchor, string subject, string en, string pt)
+        {
+            var s = At(Photograph, anchor, en, pt);
+            s.transfer = subject; return s;
+        }
+        private static Stage Escolta(string anchor, string en, string pt, int vehicle = -1, float tempo = 0)
+        {
+            var s = At(DriveGate, anchor, en, pt); s.vehicleId = vehicle; s.timeLimit = tempo; return s;
+        }
+        private static Choice Escolha(int n, string sufixo, string en, string pt, int earns = 0, int contact = 0, int trust = 0)
+        {
+            return new Choice { id = Id(n) + "_" + sufixo, en = en, pt = pt, next = Id(n + 1), earns = earns, contact = contact,
+                pay = n is 1 or 2 or 7 or 16 ? 0 : 400 + 125 * n,
+                journalist = contact == 0 ? trust : 0, mechanic = contact == 1 ? trust : 0, inspector = contact == 2 ? trust : 0 };
+        }
+        private static Node Cap(int n, string anchor, string en, string pt, string speaker, Stage[] stages, Choice[] choices = null) =>
+            new() { id = Id(n), anchor = anchor, en = en, pt = pt, speaker = speaker, act = 1 + (n - 1) / 4,
+                stages = stages, etapasPorMarco = true,
+                choices = choices ?? new[] { Escolha(n, "seguir", "Continue", "Continuar") } };
+
+        internal static Node[] Build() => new[]
+        {
+            Cap(1, "mare_lanchonete", "Last Delivery of the Night", "O Último Frete da Noite", "Rui · Orla", new[]
+            {
+                Evento("mare_lanchonete", Frete, "Take Rui's van and deliver the mixing desk", "Leve a mesa de som na Kombi do Rui"),
+                Falar("mare_orla", "Lia", "Meet Lia when the pier lights return", "Encontre Lia quando o píer acender",
+                    "Lia: That blackout didn't just hit our show. Keep your radio on.", "Lia: O apagão não pegou só o show. Deixa teu rádio ligado.")
+            }),
+            Cap(2, "mare_show", "Gnarly: Emergency Lights", "Gnarly: Luz de Emergência", "Manon e Daniela · Palco", new[]
+            {
+                At(LootCollect, "mare_quadro", "Reconnect the emergency lighting", "Religue o quadro de iluminação"),
+                Evento("mare_show", Show, "Play Gnarly with Manon and Daniela", "Jogue Gnarly com Manon e Daniela"),
+                Falar("mare_show", "Lia", "Talk to Lia backstage", "Fale com Lia nos bastidores",
+                    "Lia: They told me the ferry stopped running. I just saw its lights.", "Lia: Disseram que a barca não saía mais. Acabei de ver as luzes dela.")
+            }),
+            Cap(3, "marina", "The 00:17 Ferry", "A Barca das 00:17", "Lia · Marina", new[]
+            {
+                At(ReachLocation, "marina", "Reach the shoreline lookout", "Chegue ao ponto de observação da marina"),
+                Foto("mare_foto_pier", "mare_alvo_pier", "Frame the equipment across the water and use the camera", "Enquadre a carga do outro lado do cais e use a câmera"),
+                Falar("estaleiro", "Lia", "Show Lia the port equipment", "Mostre as fotos do equipamento a Lia",
+                    "Lia: Those inventory tags belong to the city. Why move the generators now?", "Lia: Esses lacres são da prefeitura. Por que tirar os geradores justo agora?")
+            }),
+            Cap(4, "oficina", "Workshop Key", "Chave da Oficina", "Rui · Oficina", new[]
+            {
+                Falar("oficina", "Rui", "Get the practice route", "Pegue o trajeto do circuito",
+                    "Rui: Follow the gates in a car. The truck route cuts through the market.", "Rui: Passa pelos pontos de carro. Os caminhões cruzam o mercado."),
+                Escolta("mare_circuito_a", "Drive through the market gate", "Passe de carro pelo ponto do mercado"),
+                Escolta("mare_circuito_b", "Reach the waterfront gate within 40 seconds", "Cruze o ponto da beira-mar em até 40 segundos", tempo: 40f),
+                Escolta("mare_circuito_c", "Cross the final gate within 40 seconds", "Cruze o último ponto em até 40 segundos", tempo: 40f),
+                Falar("oficina", "Duda", "Return to the workshop", "Volte à oficina",
+                    "Duda: Let me know if I should call that driver, or keep following the trucks.", "Duda: Quer que eu procure o piloto ou que continue seguindo os caminhões?")
+            }, new[] { Escolha(4, "piloto", "Call the stranded driver", "Pedir que Duda ajude o piloto", Amigo, 1, 1),
+                Escolha(4, "pista", "Keep the trucks in sight", "Priorizar a pista dos caminhões") }),
+            Cap(5, "favela", "The Street That Vanished", "A Rua que Não Existe", "Moradores · Morro", new[]
+            {
+                Falar("favela", "Moradora", "Hear the relocation notice", "Leia o aviso de remoção com a moradora",
+                    "Resident: I still get a water bill. On their map, my house is gone.", "Moradora: A conta d'água ainda chega. No mapa deles minha casa sumiu."),
+                Falar("mare_drenagem", "Técnico", "Check the old drainage access", "Encontre o acesso antigo da drenagem",
+                    "Technician: Flood alarms go to a blocked channel. The water is still rising.", "Técnico: Desviaram os alertas pra um canal bloqueado. A água continua subindo."),
+                At(LootCollect, "mare_drenagem", "Collect the drainage report", "Recolha o relatório de drenagem")
+            }),
+            Cap(6, "galpao", "Night Shift", "Turno da Madrugada", "Trabalhadores · Galpão", new[]
+            {
+                Falar("beco", "Estivador", "Ask the dockworker about the side access", "Fale com o estivador sobre a entrada lateral",
+                    "Dockworker: Two workers are still inside. Open the yard exit first.", "Estivador: Tem dois colegas lá dentro. Abre a saída do pátio primeiro."),
+                At(LootCollect, "mare_saida", "Release the yard exit", "Libere a saída do pátio"),
+                Falar("galpao", "Funcionária", "Meet the crew and collect their statement", "Encontre a equipe e ouça o relato",
+                    "Worker: The full manifest is here. We can also hand you a copy with our names removed.", "Funcionária: O manifesto completo tá aqui. Dá pra levar uma cópia sem nossos nomes.")
+            }, new[] { Escolha(6, "completo", "Keep the full manifest", "Levar o manifesto completo", Manifesto),
+                Escolha(6, "proteger", "Protect the crew's names", "Levar a cópia sem os nomes") }),
+            Cap(7, "mare_dio", "DIO: The Stolen Minute", "DIO: O Minuto Roubado", "DIO · Desafio convidado", new[]
+            {
+                Evento("mare_dio", Duelo, "Read DIO's tells and win the three-phase duel", "Leia os sinais do DIO e vença o duelo de três fases")
+            }),
+            Cap(8, "estaleiro", "Low Tide Flood", "Enchente em Maré Baixa", "Duda · Defesa Civil", new[]
+            {
+                Falar("estaleiro", "Duda", "Get the shelter coordinates", "Pegue as coordenadas do abrigo",
+                    "Duda: The waterfront road is failing. Check the marina, then take the hill road.", "Duda: A pista da orla tá cedendo. Confere a marina e depois sobe pelo morro."),
+                At(ReachLocation, "marina", "Survey the low marina access", "Confira o acesso baixo da marina"),
+                Rota("mare_abrigo", null, "Drive supplies up to the shelter", "Leve suprimentos de carro até o abrigo"),
+                Falar("mare_abrigo", "Morador", "Check in with the shelter crew", "Apresente-se à equipe do abrigo",
+                    "Resident: We're dry up here. Decide where the next trip should go.", "Morador: Aqui estamos secos. Decide pra onde vai a próxima viagem.")
+            }, new[] { Escolha(8, "orla", "Prioritize the waterfront residents", "Priorizar moradores da orla", Abrigo),
+                Escolha(8, "morro", "Prioritize the hill community", "Priorizar a comunidade do morro") }),
+            Cap(9, "oficina", "The Name on the Last Page", "O Nome na Última Página", "Rui · Oficina", new[]
+            {
+                At(LootCollect, "mare_documento", "Read the signed inspection", "Leia a vistoria assinada"),
+                Falar("oficina", "Rui", "Confront Rui about the inspection", "Confronte Rui sobre a vistoria",
+                    "Rui: That's my name. I signed it. I can tell Lia why, if she'll hear it.", "Rui: É meu nome. Eu assinei. Posso contar pra Lia por quê, se ela quiser ouvir.")
+            }, new[] { Escolha(9, "depor", "Give Rui a chance to testify", "Dar ao Rui a chance de depor", Depoimento, 1, 1),
+                Escolha(9, "entregar", "Give Lia the document now", "Entregar logo o documento à Lia", 0, 0, 1) }),
+            Cap(10, "mare_vento", "Headwind", "Vento Contra", "Lia · Vice City", new[]
+            {
+                Falar("mare_vento", "Lia", "Meet Lia by the green Vento", "Encontre Lia perto do Vento verde",
+                    "Lia: Take the Vento. Go by the highway or cut through the market. Don't stop until you've crossed the two districts.", "Lia: Vai de Vento. Pega a via expressa ou corta pelo mercado. Só para depois de cruzar os dois bairros."),
+                Rota("vice", "mare_desvio_vice", "Cross Vice City in the marked Vento", "Cruze Vice City no Vento marcado", CostaVehicle.VentoIndex),
+                Rota("antutu", "mare_desvio_antutu", "Cross Antutu in the marked Vento", "Cruze Antutu no Vento marcado", CostaVehicle.VentoIndex),
+                Falar("press", "Lia", "Hand over the records at the press office", "Entregue os registros na imprensa",
+                    "Lia: The copies are off the road. Give me time to set up a broadcast.", "Lia: As cópias saíram da estrada. Me dá um tempo pra preparar a transmissão.")
+            }),
+            Cap(11, "mare_bloqueio", "Block Closed", "Quarteirão Fechado", "Célia · Acessos", new[]
+            {
+                Falar("mare_bloqueio", "Célia", "Get the two barrier release points", "Descubra onde reabrir as duas passagens",
+                    "Célia: Rescue vehicles need a corridor. This job is about opening it, not clearing a body count.", "Célia: O resgate precisa de passagem. É pra liberar caminho, não pra contar corpo."),
+                At(LootCollect, "mare_saida", "Release access at the warehouse", "Libere o acesso do galpão"),
+                At(LootCollect, "mare_outro_acesso", "Release the second access", "Libere o segundo acesso"),
+                Falar("station", "Célia", "Report the open corridor", "Avise que o corredor está liberado",
+                    "Célia: I'll route the rescue crew through.", "Célia: Vou orientar a equipe de resgate por ali.")
+            }, new[] { Escolha(11, "corredor", "Confirm the corridor", "Confirmar corredor", Caminho) }),
+            Cap(12, "mare_show", "Live From the Shore", "Ao Vivo da Orla", "Lia · Palco", new[]
+            {
+                At(LootCollect, "mare_quadro", "Collect the backup cable", "Pegue o cabo reserva"),
+                Testemunha("mare_show", "Lia", Depoimento, "Rui", "Meet the witness at the stage", "Encontre a testemunha no palco",
+                    "Lia: We'll read the document on air.", "Lia: A gente lê o documento ao vivo.",
+                    "Rui: Turn it on. This time they'll hear it from me.", "Rui: Liga. Dessa vez vão ouvir de mim."),
+                At(LootCollect, "mare_show", "Start the live broadcast", "Coloque a transmissão no ar")
+            }),
+            Cap(13, "porto_radio", "Gate Four", "Portão 4", "Estivadores · Porto", new[]
+            {
+                Testemunha("porto_radio", "Estivador", Amigo, "Piloto", "Talk to the crew at the port entrance", "Fale com a equipe na entrada do porto",
+                    "Dockworker: Open the access and secure the generators.", "Estivador: Abre o acesso e garante os geradores.",
+                    "Driver: Duda sent me. I can keep the access open while you're inside.", "Piloto: A Duda me mandou. Seguro a passagem enquanto você entra."),
+                At(LootCollect, "porto_grade", "Open the pier access", "Abra o acesso ao píer"),
+                At(LootCollect, "porto_gerador", "Secure the generators", "Garanta os geradores"),
+                Falar("porto", "Estivador", "Return to the crew", "Volte à equipe do cais",
+                    "Dockworker: The equipment stays. The pier will have power tomorrow.", "Estivador: O equipamento fica. Amanhã vai ter energia no cais.")
+            }),
+            Cap(14, "ponte", "Bridge of Three Lights", "A Ponte das Três Luzes", "Célia · Ponte", new[]
+            {
+                At(ReachLocation, "ponte", "Reach the bridge entrance", "Chegue à entrada da ponte"),
+                At(LootCollect, "mare_quadro_ponte", "Unlock the bridge's service access", "Destrave o acesso técnico da ponte"),
+                Rota("calado", null, "Drive out through the lower approach", "Saia de carro pelo acesso baixo"),
+                Falar("mare_bloqueio", "Célia", "Meet the evacuation crew", "Encontre a equipe de evacuação",
+                    "Célia: The bridge stays closed. Use the road by the market.", "Célia: A ponte continua interditada. Usa a estrada que passa no mercado.")
+            }),
+            Cap(15, "rodovia", "Turning Tide", "Maré de Virada", "Lia · Litoral", new[]
+            {
+                Rota("mare_circuito_a", "ponte", "Drive to the interception point", "Dirija até o ponto de interceptação", flag: Caminho),
+                Escolta("mare_circuito_b", "Reach the waterfront within 55 seconds", "Passe pela beira-mar em até 55 segundos", tempo: 55f),
+                At(LootCollect, "marina", "Secure the records before meeting the witnesses", "Proteja os registros antes de encontrar as testemunhas"),
+                Testemunha("estaleiro", "Célia", Manifesto, "Lia", "Deliver the evidence", "Entregue as provas",
+                    "Célia: The witnesses fill the gap in the manifest. We can proceed.", "Célia: As testemunhas completam o que faltou no manifesto. Dá pra seguir.",
+                    "Lia: Names, routes and signatures. It's all here. I'll stay with the witnesses.", "Lia: Nomes, rotas e assinaturas. Tá tudo aqui. Fico com as testemunhas.")
+            }),
+            Cap(16, "mare_lanchonete", "When the Shore Lights Up", "Quando a Orla Acende", "Rui e Lia · Orla", new[]
+            {
+                Testemunha("mare_lanchonete", "Duda", Depoimento, "Rui", "Pick up the last load at the snack bar", "Recolha a última carga na lanchonete",
+                    "Duda: Rui left the keys. Let's do the last run.", "Duda: O Rui deixou as chaves. Bora fazer a última viagem.",
+                    "Rui: This time the paperwork is right. See you at the dock.", "Rui: Dessa vez o papel tá certo. Te vejo no cais."),
+                Escolta("mare_estacionar", "Drive the final route to the pier", "Dirija o trajeto final até o píer"),
+                Testemunha("mare_orla", "Duda", Abrigo, "Lia", "Watch the pier come back to life", "Veja o píer voltar à vida",
+                    "Duda: The hill folks are here. Leave the workshop keys with me.", "Duda: O pessoal do morro chegou. Deixa as chaves da oficina comigo.",
+                    "Lia: The marina families are here. The lights are theirs again.", "Lia: As famílias da marina chegaram. As luzes são delas de novo.")
+            }),
+            new Node { id = Id(17), anchor = "mare_orla", en = "Turning Tide · Complete", pt = "Maré de Virada · Concluída",
+                speaker = "Santa Luz", act = 4, ending = 5, choices = Array.Empty<Choice>() }
+        };
+
+        private static Stage Testemunha(string anchor, string nome, int flag, string outro, string en, string pt,
+            string msgEn, string msgPt, string altEn, string altPt)
+        {
+            var s = Falar(anchor, nome, en, pt, msgEn, msgPt);
+            s.alternateFlag = flag; s.alternateSpeaker = outro; s.alternateEn = altEn; s.alternatePt = altPt;
+            return s;
+        }
+
+        internal static bool TryPoint(string anchor, out Vector3 point)
+        {
+            point = anchor switch
+            {
+                "mare_lanchonete" => CostaComercio.Pontos[0],
+                "mare_orla" => new(32f, .06f, 10f),
+                "mare_show" => HarborRun.PalcoDoDesafio,
+                "mare_dio" => HarborRun.PracaDoDesafio,
+                "mare_quadro" => HarborRun.PalcoDoDesafio + new Vector3(-4f, 0f, -3f),
+                "mare_foto_pier" => new(34f, 0f, 34f),
+                "mare_alvo_pier" => new(35f, 1.15f, 12f),
+                "mare_circuito_a" => new(-30f, 0f, 76f),
+                "mare_circuito_b" => new(18f, 0f, 76f),
+                "mare_circuito_c" => new(18f, 0f, 29f),
+                "mare_drenagem" => new(CostaCity.HighwayX - 18f, 0f, CostaCity.Districts[1].Center + 18f),
+                "mare_saida" => new(-25f, 0f, 151f),
+                "mare_abrigo" => new(CostaCity.HighwayX - 12f, 0f, CostaCity.Districts[1].Center + 24f),
+                "mare_documento" => CostaBuildTuning.CityWorkshop + new Vector3(-2f, 0f, -5f),
+                "mare_vento" => new(-53.5f, 0f, CostaCity.Districts[2].Center - 6.5f),
+                "mare_desvio_vice" => new(-45f, 0f, CostaCity.Districts[2].Center - 3f),
+                "mare_desvio_antutu" => new(-45f, 0f, CostaCity.Districts[1].Center - 3f),
+                "mare_bloqueio" => new(CostaCity.HighwayX - 6f, 0f, CostaCity.Districts[0].Center + 46f),
+                "mare_outro_acesso" => new(-30f, 0f, 148f),
+                "mare_quadro_ponte" => new(CostaCity.HighwayX - 8f, 0f, CostaCity.Districts[0].Center + 54f),
+                "mare_estacionar" => new(18f, .04f, 12f),
+                _ => default
+            };
+            return point.sqrMagnitude > 0f;
+        }
+    }
+}

@@ -96,7 +96,8 @@ namespace CostaLivre
         internal static int RequiredVehicle(CostaCampaign.Node node)
         {
             foreach (var stage in node?.stages ?? Array.Empty<CostaCampaign.Stage>())
-                if (stage?.type == CostaCampaign.StageType.VehicleDelivery)
+                if (stage?.type == CostaCampaign.StageType.VehicleDelivery ||
+                    stage?.type == CostaCampaign.StageType.DriveGate && stage.vehicleId >= 0)
                     return stage.vehicleId;
             return -1;
         }

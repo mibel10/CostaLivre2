@@ -391,7 +391,7 @@ namespace CostaLivre
         {
             if (podeTrocarSlot?.Invoke() != true)
                 return;
-            campanhaDosSlots ??= CostaCampaign.Load();
+            campanhaDosSlots ??= CostaCampaign.Load(mareDeVirada: true);
             for (int i = 0; i < CostaSlots.Quantidade; i++)
             {
                 var banco = i == CostaSlots.Atual ? jobs.Ledger : new CostaLedger(CostaSlots.ArquivoDoSaldo(i));

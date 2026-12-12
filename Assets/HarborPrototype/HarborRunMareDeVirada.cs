@@ -1,0 +1,148 @@
+using UnityEngine;
+using static CostaLivre.CostaText;
+
+namespace CostaLivre
+{
+    public sealed partial class HarborRun
+    {
+        private CostaCampaign campanhaMare;
+        private CostaCampaign CampanhaAtual => session?.Online == true ? session.Campaign : campanhaMare;
+        private string mareTokenRitmo, mareRitmoConcluido;
+        private float temporalCampanhaMare;
+        private GameObject cargaMare, quadroMare, bloqueioMareA, bloqueioMareB;
+        private string cenarioMareAnterior;
+        private int cenarioMareEtapa = -1;
+
+        private void AtualizarCenarioMare(bool online)
+        {
+            string no = !online && enteredRun && !inMenu && campanhaMare != null ? campaignRunner?.NoEmExecucao : null;
+            int etapa = no == null ? -1 : campaignRunner.EtapaEmExecucao;
+            float chuva = no == "mare_08" ? .69f : no == "mare_14" ? .87f : no == "mare_15" ? .53f : 0f;
+            temporalCampanhaMare = online ? 0f : Mathf.MoveTowards(temporalCampanhaMare, chuva, Time.unscaledDeltaTime * .25f);
+            if (no == cenarioMareAnterior && etapa == cenarioMareEtapa)
+                return;
+            cenarioMareAnterior = no;
+            cenarioMareEtapa = etapa;
+            if (no == "mare_03" && cargaMare == null && CostaCampaign.TryPoint("mare_alvo_pier", out Vector3 caixa))
+                cargaMare = harbor.Box("Maré de Virada · equipamento municipal", caixa - Vector3.up * .37f,
+                    new Vector3(1.75f, 1.38f, 1.36f), new Color(.72f,.40f,.13f), bake: false);
+            if ((no == "mare_02" || no == "mare_12") && quadroMare == null && CostaCampaign.TryPoint("mare_quadro", out Vector3 quadro))
+                quadroMare = harbor.Box("Maré de Virada · quadro elétrico", quadro + Vector3.up * .54f,
+                    new Vector3(.48f, 1.02f, .34f), new Color(.14f,.34f,.39f), bake: false);
+            if (no == "mare_11" && bloqueioMareA == null && CostaCampaign.TryPoint("mare_saida", out Vector3 localA) &&
+                CostaCampaign.TryPoint("mare_outro_acesso", out Vector3 localB))
+            {
+                // Barreiras temporárias da missão não bloqueiam a saída de outros sistemas.
+                bloqueioMareA = harbor.Box("Maré de Virada · barreira 1", localA + new Vector3(1.5f,.45f,-.7f),
+                    new Vector3(2.7f,.9f,.28f), new Color(.9f,.57f,.1f), bake: false);
+                bloqueioMareB = harbor.Box("Maré de Virada · barreira 2", localB + new Vector3(1.5f,.45f,-.7f),
+                    new Vector3(2.7f,.9f,.28f), new Color(.9f,.57f,.1f), bake: false);
+            }
+            cargaMare?.SetActive(no == "mare_03");
+            quadroMare?.SetActive((no == "mare_02" || no == "mare_12") && etapa == 0);
+            bloqueioMareA?.SetActive(no == "mare_11" && etapa < 2);
+            bloqueioMareB?.SetActive(no == "mare_11" && etapa < 3);
+        }
+
+        private void LigarAtividadesMare(CostaCampaignRunner runner)
+        {
+            runner.AtividadeMare = AtualizarAtividadeMare;
+            runner.FotografarMare = FotografarEvidenciaMare;
+        }
+
+        private bool PodeAlternarMare(bool mare) => jobs.Account.campaign?.node != null &&
+            (!mare || jobs.Account.campanhaArquivada != null) && IsSinglePlayer && !session.Hosting &&
+            !session.Connecting && !FreteAtivo && !harborJob && !jobs.InProgress && !encounter.Active &&
+            !pursuit && wantedLevel == 0 && car == null && !EstouNaLancha && !Mergulhando && grounded &&
+            !jobs.Ledger.GravacaoOcupada && suspendedCampaign == null && !UsandoPlanoSolo && !segundaFrentePorto &&
+            !chamado.Ativo && sideJobs?.Active != true && minigames?.BlocksWorld != true &&
+            football == null && CurrentSeat < 0 && CurrentLift < 0 && cinematics?.Active != true;
+
+        private bool AlternarCampanhaMare(bool paraMare)
+        {
+            if (!PodeAlternarMare(!paraMare) || !jobs.Ledger.TrocarCampanhaSolo(jobs.Account, paraMare))
+            {
+                ShowWorldNotice(L("Could not switch campaigns. Your save was kept.",
+                    "Não foi possível trocar a campanha. Seu save foi preservado."));
+                return false;
+            }
+            mareRitmoConcluido = null;
+            mareTokenRitmo = null;
+            CloseOverlay();
+            if (!RestoreCheckpoint(notify: false))
+                ResetRun();
+            if (paraMare && CampanhaAtual.Current(CampaignProgress).id == CostaMareDeVirada.Primeiro)
+                MostrarAberturaDaCosta();
+            else
+                ShowWorldNotice(L("Campaign switched. The other story remains saved.",
+                    "Campanha trocada. A outra história continua salva."));
+            return true;
+        }
+
+        private bool AtualizarAtividadeMare(string token, bool usar)
+        {
+            if (!IsSinglePlayer || session.Connecting || !enteredRun)
+                return false;
+            if (token == CostaMareDeVirada.Frete)
+                return jobs.Account.ultimoFrete == 2 && !FreteAtivo;
+            if (token != CostaMareDeVirada.Duelo && token != CostaMareDeVirada.Show)
+                return false;
+            if (mareRitmoConcluido == token)
+            {
+                mareRitmoConcluido = null;
+                return true;
+            }
+            if (!usar || desafioDeRitmo.Ativo)
+                return false;
+            var tipo = token == CostaMareDeVirada.Duelo
+                ? CostaDesafioDeRitmo.Missao.Pose : CostaDesafioDeRitmo.Missao.Refrao;
+            if (!PodeComecarDesafio(true))
+            {
+                ShowWorldNotice(RequisitoDoDesafio());
+                return false;
+            }
+            IniciarDesafio(tipo, etapaDaCampanha: true);
+            if (desafioDeRitmo.Ativo)
+            {
+                mareTokenRitmo = token;
+                return false;
+            }
+
+            // Distribuições sem os convidados não podem fechar o caminho da campanha.
+            // Não inventa vitória, pontuação nem recompensa do desafio ausente.
+            ShowWorldNotice(L("Guest scene is unavailable in this build. The story will continue.",
+                "Cena de convidados indisponível nesta build. A história vai continuar."));
+            return true;
+        }
+
+        private void RegistrarSaidaDoDesafioMare()
+        {
+            string token = mareTokenRitmo;
+            mareTokenRitmo = null;
+            if (token == null || !IsSinglePlayer || campaignRunner?.AtividadeAtualMare != token)
+                return;
+            if (desafioDeRitmo.Etapa != CostaDesafioDeRitmo.Fase.Resultado)
+                return;
+            if (token == CostaMareDeVirada.Show || desafioDeRitmo.Venceu)
+                mareRitmoConcluido = token;
+        }
+
+        private bool FotografarEvidenciaMare(Vector3 alvo)
+        {
+            if (!IsSinglePlayer || followCamera == null)
+                return false;
+            var vista = followCamera.transform;
+            Vector3 direcao = alvo - vista.position;
+            float distancia = direcao.magnitude;
+            if (distancia < .1f || distancia > 55f ||
+                Vector3.Dot(vista.forward, direcao / distancia) < .85f)
+            {
+                ShowWorldNotice(L("Aim the camera at the cargo across the pier.", "Aponte a câmera pra carga do outro lado do píer."));
+                return false;
+            }
+            effects.Play(CostaEffects.Cue.PanelOpen, .3f);
+            ShowWorldNotice(L("Photo evidence added to the case.", "Foto da carga preparada como evidência."));
+            return true;
+        }
+    }
+}

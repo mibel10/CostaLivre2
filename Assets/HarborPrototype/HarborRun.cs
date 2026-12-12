@@ -808,7 +808,8 @@ namespace CostaLivre
             };
             session.AttachLivingWorld(livingWorld);
             session.AttachPoliceSystem(policeSystem);
-            campaignRunner = new CostaCampaignRunner(harbor, transform, effects, session.Campaign,
+            campanhaMare = CostaCampaign.Load(mareDeVirada: true);
+            campaignRunner = new CostaCampaignRunner(harbor, transform, effects, campanhaMare,
                 () => session.Online ? session.Narrative : jobs.Account.campaign,
                 stars =>
                 {
@@ -817,6 +818,7 @@ namespace CostaLivre
                     StartPursuit(.45f, nivelDaMissao: stars);
                 },
                 message => ShowWorldNotice(message));
+            LigarAtividadesMare(campaignRunner);
             campaignRunner.Showcase += StartCampaignShowcase;
             campaignRunner.ChegouNaMareBaixa += SalvarChegadaDaMareBaixa;
             PrepararCampanhaPorto();
@@ -1132,7 +1134,7 @@ namespace CostaLivre
             pauseViewStored = false;
             ApplyWorldHour();
             SetCursor(true);
-            if (apresentarCampanha && !restored && IniciarAberturaDaOrla())
+            if (apresentarCampanha && !restored && CampanhaAtual?.Current(CampaignProgress).id != CostaMareDeVirada.Primeiro && IniciarAberturaDaOrla())
                 return;
             System.Action apresentar = apresentarCampanha ? MostrarAberturaDaCosta : null;
             bool chegada = (apresentarCampanha || deployFromMenu && !restored && car == null && !OferecerFrete && !FreteAtivo)
@@ -1141,9 +1143,17 @@ namespace CostaLivre
                 apresentar?.Invoke();
         }
 
-        private void MostrarAberturaDaCosta() => transitions.Begin(L("Low Tide", "Maré Baixa"), 3.4f, .12f,
-            L("Santa Luz · Follow the quay marker to recover Duda's manifest. The coastal highway leads north to Calado.",
-                "Santa Luz · Siga o marcador do cais para recuperar o manifesto de Duda. A Rodovia Costeira leva ao norte, até Calado."));
+        private void MostrarAberturaDaCosta()
+        {
+            if (CampanhaAtual?.Current(CampaignProgress).id == CostaMareDeVirada.Primeiro)
+                transitions.Begin(L("TURNING TIDE", "MARÉ DE VIRADA"), 3.4f, .12f,
+                    L("Santa Luz · Rui saved you a van. The shore show starts tonight.",
+                        "Santa Luz · Rui separou uma Kombi. O show da orla é hoje à noite."));
+            else
+                transitions.Begin(L("Low Tide", "Maré Baixa"), 3.4f, .12f,
+                    L("Santa Luz · Follow the quay marker to recover Duda's manifest.",
+                        "Santa Luz · Siga o marcador do cais para recuperar o manifesto de Duda."));
+        }
 
         private bool TryCinematic(string id, System.Action completed = null, bool cartaoInicial = false)
         {
@@ -2036,6 +2046,9 @@ namespace CostaLivre
             float naturalWet = weather.Wet;
             Vector3 observador = player != null ? player.transform.position : followCamera.transform.position;
             float temporal = Mathf.Max(online ? session.TemporalDaOrla : 0f, eventosMundo != null ? eventosMundo.IntensidadeTemporal : 0f);
+            AtualizarCenarioMare(online);
+            if (temporalCampanhaMare > .01f)
+                weather = weather.ComTemporalDaCampanha(temporalCampanhaMare);
             if (temporal > 0f)
                 weather = weather.ComTemporalDaOrla(temporal, observador);
             worldWeather = weather;
@@ -2106,7 +2119,7 @@ namespace CostaLivre
                 session.Online ? session.Local.procuraFase : policeSystem?.Fase ?? FaseProcura.Nenhuma);
             achievements.OnCash(CurrentCash);
             achievements.OnWanted(heat, session.Online ? CostaSession.MaxWanted : PerfilProcurado.MaxSolo);
-            if (session.Campaign?.Current(CampaignProgress)?.ending > 0)
+            if (CampanhaAtual?.Current(CampaignProgress)?.ending > 0)
                 achievements.OnCampaignEnd();
             if (car?.NitroActive == true && CanUseDrivingControls)
                 achievements.OnNitro();
@@ -2559,6 +2572,11 @@ namespace CostaLivre
             if (interaction && car == null && campaignRunner?.ContatoAtivoPerto(player.transform.position) == true &&
                 StepCampaign(true))
                 return;
+            if (interaction && !session.Online && CostaMareDeVirada.Pertence(campaignRunner?.NoEmExecucao) && CanOpenCampaign())
+            {
+                OpenOverlay(FieldOverlay.Campaign);
+                return;
+            }
             if (!travaDeAcaoAPe && (interaction || vehicleKey.WasPressedThisFrame()) && UsarUltimoFrete())
                 return;
             if (interaction && UsarEntregaOrla())
@@ -5709,7 +5727,7 @@ namespace CostaLivre
             if (overlay == FieldOverlay.Map)
             {
                 cityMap.DrawFull(player.transform.position, MapHeading, MissionLocation(), closeOverlay,
-                    session.Campaign != null ? () => OpenOverlay(FieldOverlay.Campaign) : null,
+                    CampanhaAtual != null ? () => OpenOverlay(FieldOverlay.Campaign) : null,
                     session.UsesChaosRounds ? null : () => OpenOverlay(FieldOverlay.Provas));
                 return;
             }

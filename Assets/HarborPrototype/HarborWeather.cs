@@ -48,6 +48,10 @@ namespace CostaLivre
                     Mathf.Max(Clouds, temporal * .89f), Mathf.Max(Wet, temporal), Flash);
             }
 
+            internal Conditions ComTemporalDaCampanha(float i) =>
+                new(Mathf.Max(Rain, i), Mathf.Max(Mist, i * .30f), Mathf.Max(Clouds, i * .91f),
+                    Mathf.Max(Wet, i * .92f), Flash);
+
             private static float Window(float hour, float start, float peak, float hold, float end) =>
                 Mathf.SmoothStep(0, 1, Mathf.InverseLerp(start, peak, hour)) *
                 (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(hold, end, hour)));

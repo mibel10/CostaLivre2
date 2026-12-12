@@ -44,13 +44,14 @@ namespace CostaLivre
         private Quaternion rotacaoAntesDoDesafio;
         private float fovAntesDoDesafio;
 
-        private bool PodeIniciarDesafio => worldReady && enteredRun && !inMenu && !pausedForFocus &&
+        private bool PodeIniciarDesafio => PodeComecarDesafio(false);
+        private bool PodeComecarDesafio(bool etapaDaCampanha) => worldReady && enteredRun && !inMenu && !pausedForFocus &&
             Application.isFocused && IsSinglePlayer && secondPlayer == null &&
             car == null && !EstouNaLancha && !Mergulhando &&
             !vehicleMotion.Active && !ParkourActive && !Sliding && grounded && rollClock <= 0f && !FreteAtivo &&
             CurrentSeat < 0 && CurrentLift < 0 && !deathScreen.BlocksGameplay &&
             !pursuit && wantedLevel == 0 && !encounter.Active && !jobs.InProgress &&
-            campaignRunner?.BloqueiaDesafioDeRitmo(player.transform.position) != true &&
+            (etapaDaCampanha || campaignRunner?.BloqueiaDesafioDeRitmo(player.transform.position) != true) &&
             sideJobs?.Active != true && !chamado.Ativo && cinematics?.Active != true &&
             !CampaignShowcaseActive && minigames?.BlocksWorld != true && football == null &&
             state is not (RunState.Delivered or RunState.Caught);
@@ -85,9 +86,9 @@ namespace CostaLivre
             cenaDeRitmo = new CostaCenaConvidados(harbor, transform, PracaDoDesafio, PalcoDoDesafio);
         }
 
-        private void IniciarDesafio(MissaoDeRitmo missao)
+        private void IniciarDesafio(MissaoDeRitmo missao, bool etapaDaCampanha = false)
         {
-            if (desafioDeRitmo.Ativo || !PodeIniciarDesafio)
+            if (desafioDeRitmo.Ativo || !PodeComecarDesafio(etapaDaCampanha))
                 return;
             if (cenaDeRitmo == null || !cenaDeRitmo.Ativar(missao, player.transform, playerModel, modeloDio, modeloManon, modeloDaniela))
             {
@@ -131,6 +132,7 @@ namespace CostaLivre
         {
             if (!desafioDeRitmo.Ativo)
                 return;
+            RegistrarSaidaDoDesafioMare();
             desafioDeRitmo.Cancelar();
             RestaurarTempoDoDesafio();
             somDoDesafio?.Stop();
@@ -283,8 +285,11 @@ namespace CostaLivre
         private void RepetirDesafio()
         {
             var missao = desafioDeRitmo.Tipo;
+            var etapa = mareTokenRitmo;
+            mareTokenRitmo = null; // Repetir não é aceitar o resultado.
             EncerrarDesafio();
-            IniciarDesafio(missao);
+            IniciarDesafio(missao, etapaDaCampanha: etapa != null);
+            if (desafioDeRitmo.Ativo) mareTokenRitmo = etapa;
         }
 
         private void MoverNoDesafio(float dt, bool posando)

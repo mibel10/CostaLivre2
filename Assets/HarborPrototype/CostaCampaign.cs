@@ -7,7 +7,7 @@ namespace CostaLivre
 {
     public sealed class CostaCampaign
     {
-        public enum StageType { ReachLocation, CombatEliminate, VehicleDelivery, LootCollect, EscapePolice, KeyChoice, PortSwitch, WorldContact }
+        public enum StageType { ReachLocation, CombatEliminate, VehicleDelivery, LootCollect, EscapePolice, KeyChoice, PortSwitch, WorldContact, CampaignActivity, DriveGate, Photograph }
 
         [Serializable] public sealed class Stage
         {
@@ -443,7 +443,8 @@ namespace CostaLivre
         internal bool PodeIniciarPorto(Progress progress)
         {
             Node node = Current(progress);
-            return nodes.ContainsKey(InicioPorto) && node.ending != 0 && !node.soloOnly;
+            return nodes.ContainsKey(InicioPorto) && node.ending != 0 && !node.soloOnly &&
+                !CostaMareDeVirada.Pertence(node.id);
         }
 
         internal bool IniciarPorto(CostaLedger ledger, CostaLedger.Account account, CostaCheckpoint snapshot)
@@ -498,23 +499,34 @@ namespace CostaLivre
             nextSupportUtc = old?.nextSupportUtc ?? 0
         };
 
-        internal static CostaCampaign Load()
+        internal static CostaCampaign Load(bool mareDeVirada = false)
         {
             CostaCampaignDefinition definition = Resources.Load<CostaCampaignDefinition>("Harbor/CampaignDefinition");
             if (definition != null)
             {
                 try
                 {
-                    return definition.Compile();
+                    var original = definition.Compile();
+                    return mareDeVirada ? original.ComMareDeVirada() : original;
                 }
                 catch (ArgumentException error)
                 {
                     Debug.LogWarning("Campaign asset invalid; using the built-in action campaign. " + error.Message);
                 }
             }
-            return CostaCampaignDefinition.CreateDefaultCampaign();
+            var baseLegada = CostaCampaignDefinition.CreateDefaultCampaign();
+            return mareDeVirada ? baseLegada.ComMareDeVirada() : baseLegada;
         }
 
+
+        private CostaCampaign ComMareDeVirada()
+        {
+            var verso = CostaMareDeVirada.Build();
+            var combinadas = new Node[nodes.Count + verso.Length];
+            nodes.Values.CopyTo(combinadas, 0);
+            Array.Copy(verso, 0, combinadas, nodes.Count, verso.Length);
+            return new CostaCampaign(CostaMareDeVirada.Primeiro, combinadas);
+        }
 
         internal string Caption(string id) => id != null && captions.TryGetValue(id,out string caption) ? caption : id;
 
@@ -635,12 +647,15 @@ namespace CostaLivre
             if (totalReward > int.MaxValue) return false;
             int reward = (int)totalReward;
             CostaCampaignConsequences.Record(progress, node.id, choice, reward);
-            return ledger.SaveCampaign(account, old.node, serial, progress, reward, snapshot);
+            return ledger.SaveCampaign(account, account.campaign?.node, serial, progress, reward, snapshot);
         }
 
 
         internal static bool TryPoint(string anchor,out Vector3 point)
         {
+            if (anchor != null && anchor.StartsWith("mare_", StringComparison.Ordinal))
+                return CostaMareDeVirada.TryPoint(anchor, out point);
+
             point = anchor switch
             {
                 "press" => new(-48,0,43),

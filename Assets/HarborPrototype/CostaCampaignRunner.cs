@@ -79,6 +79,20 @@ namespace CostaLivre
         internal Action<CostaCampaignExecution.State> RequestUse;
         internal Func<CostaVehicle[]> Vehicles;
         internal Func<int> CurrentVehicle;
+        internal Func<string, bool, bool> AtividadeMare;
+        internal Func<Vector3, bool> FotografarMare;
+        internal string AtividadeAtualMare
+        {
+            get
+            {
+                var no = Current;
+                var etapas = no?.stages;
+                if (!Active || no?.id != nodeId || etapas == null || (uint)stageIndex >= (uint)etapas.Length)
+                    return null;
+                var etapa = etapas[stageIndex];
+                return etapa?.type == CostaCampaign.StageType.CampaignActivity ? etapa.transfer : null;
+            }
+        }
         private string replicaRun;
         private bool wasReplica;
         private string soloRun = Guid.NewGuid().ToString("N");
@@ -220,6 +234,8 @@ namespace CostaLivre
         }
 
         internal string NoAtual => Current?.id;
+        internal string NoEmExecucao => nodeId;
+        internal int EtapaEmExecucao => stageIndex;
         private CostaCampaign.Node Current => campaign?.Current(progress?.Invoke());
 
         internal Vector3? Objective
@@ -316,7 +332,9 @@ namespace CostaLivre
             if (!Active || no?.id != nodeId || etapas == null || stageIndex < 0 || stageIndex >= etapas.Length)
                 return false;
             CostaCampaign.Stage etapa = etapas[stageIndex];
-            return etapa?.type == CostaCampaign.StageType.WorldContact &&
+            return etapa != null && (etapa.type is CostaCampaign.StageType.WorldContact or
+                CostaCampaign.StageType.CampaignActivity or CostaCampaign.StageType.Photograph ||
+                CostaMareDeVirada.Pertence(no.id) && etapa.type == CostaCampaign.StageType.LootCollect) &&
                 (etapa.requiresAnyFlag == 0 || ((progress?.Invoke()?.flags ?? 0) & etapa.requiresAnyFlag) != 0) &&
                 CostaCampaign.TryPoint(etapa.anchor, out Vector3 marco) && CostaJobs.Near(jogador, marco, 4.5f);
         }
@@ -345,6 +363,11 @@ namespace CostaLivre
                     ? L($"{use} Control Rafa", $"{use} Controlar Rafa")
                     : CostaCampaignDefinition.FrenteDaCooperativa(node.id) ? L($"{use} Control Lia", $"{use} Controlar Lia")
                         : L($"{use} Control Rui", $"{use} Controlar Rui"),
+                CostaCampaign.StageType.CampaignActivity when stage.transfer != CostaMareDeVirada.Frete =>
+                    L($"{use} Start the challenge", $"{use} Iniciar desafio"),
+                CostaCampaign.StageType.Photograph => L($"{use} Photograph evidence", $"{use} Fotografar evidência"),
+                CostaCampaign.StageType.DriveGate => stage.vehicleId == CostaVehicle.VentoIndex
+                    ? L("Cross in the Vento Corsa", "Cruze no Vento Corsa") : L("Cross by car", "Cruze de carro"),
                 CostaCampaign.StageType.LootCollect => L($"{use} Collect", $"{use} Recolher"),
                 CostaCampaign.StageType.KeyChoice => L($"{use} Decide", $"{use} Decidir"),
                 CostaCampaign.StageType.VehicleDelivery => L($"Park marked vehicle #{stage.vehicleId} here (stopped)", $"Estacione o veículo marcado #{stage.vehicleId} aqui (parado)"),
@@ -584,6 +607,35 @@ namespace CostaLivre
                     if (near && !driving && use)
                     {
                         if (TrocarFrente?.Invoke(node.id, stage, stageIndex + 1) == true)
+                            CompleteStage();
+                        return true;
+                    }
+                    break;
+                case CostaCampaign.StageType.CampaignActivity:
+                    if (AtividadeMare?.Invoke(stage.transfer, use && near && !driving) == true)
+                        CompleteStage();
+                    else if (use && near && !driving && stage.transfer != CostaMareDeVirada.Frete)
+                        return true;
+                    break;
+                case CostaCampaign.StageType.DriveGate:
+                    var frota = stage.vehicleId >= 0 ? Vehicles?.Invoke() : null;
+                    if (stage.vehicleId >= 0 && (frota == null || stage.vehicleId >= frota.Length ||
+                        frota[stage.vehicleId] == null || frota[stage.vehicleId].Wrecked))
+                    {
+                        Fail(L("The marked car is out of service. Retry to recover it.",
+                            "O carro marcado saiu de serviço. Reinicie a etapa para recuperá-lo."));
+                        break;
+                    }
+                    bool alternativa = (stage.alternateFlag == 0 || ((prog?.flags ?? 0) & stage.alternateFlag) != 0) &&
+                        CostaCampaign.TryPoint(stage.transfer, out Vector3 desvio) && CostaJobs.Near(player, desvio, 8f);
+                    if (driving && (stage.vehicleId < 0 || CurrentVehicle?.Invoke() == stage.vehicleId) &&
+                        (CostaJobs.Near(player, anchor, 8f) || alternativa))
+                        CompleteStage();
+                    break;
+                case CostaCampaign.StageType.Photograph:
+                    if (near && use && !driving && CostaCampaign.TryPoint(stage.transfer, out Vector3 alvo))
+                    {
+                        if (FotografarMare?.Invoke(alvo) == true)
                             CompleteStage();
                         return true;
                     }

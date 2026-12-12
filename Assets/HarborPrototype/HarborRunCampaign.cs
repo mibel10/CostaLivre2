@@ -31,7 +31,7 @@ namespace CostaLivre
         {
             if (replayRecord == null || suspendedCampaign == null || campaignRunner?.Complete != true)
                 return;
-            var node = session.Campaign.Current(new CostaCampaign.Progress { node = replayRecord });
+            var node = CampanhaAtual.Current(new CostaCampaign.Progress { node = replayRecord });
             double segundos = System.Math.Max(0d, Time.realtimeSinceStartupAsDouble - replayStart);
             int tempo = (int)System.Math.Min(segundos, 25_000d);
             int precisao = replayShots > 0 ? Mathf.Clamp(Mathf.RoundToInt(replayHits * 100f / replayShots), 0, 100) : -1;
@@ -75,7 +75,7 @@ namespace CostaLivre
             switch (categoriaDoDiario)
             {
                 case 0:
-                    GUI.Label(new Rect(18, 164, 561, 25), session.Campaign.Current(CampaignProgress).Title);
+                    GUI.Label(new Rect(18, 164, 561, 25), CampanhaAtual.Current(CampaignProgress).Title);
                     GUI.Label(new Rect(18, 194, 561, 25), campaignRunner?.Status ?? "");
                     if (campaignRunner?.Objective is Vector3 ponto)
                         MarcarPeloDiario(234, ponto, L("Track active objective", "Rastrear objetivo ativo"));
@@ -266,6 +266,10 @@ namespace CostaLivre
                     "Sem checkpoint seguro por perto. Volte ao menu.");
                 return;
             }
+
+            if (campaignRunner.NoEmExecucao == "mare_10" && cars.Length > CostaVehicle.VentoIndex &&
+                cars[CostaVehicle.VentoIndex] is { Wrecked: true } vento)
+                vento.Reset();
 
             // Keep the current stage and loadout. ResetRun restores the whole city and
             // refills every weapon, losing the player's position, selection and ammo.
@@ -464,12 +468,13 @@ namespace CostaLivre
             var replay = new CostaCampaign.Progress { node = node.id };
             suspendedCampaign = campaignRunner;
             suspendedCampaign.MostrarDuranteReplay(false);
-            campaignRunner = new CostaCampaignRunner(harbor, transform, effects, session.Campaign, () => replay,
+            campaignRunner = new CostaCampaignRunner(harbor, transform, effects, CampanhaAtual, () => replay,
                 stars =>
                 {
                     wantedLevel = Mathf.Max(wantedLevel, stars);
                     StartPursuit(.45f);
                 }, ShowWorldNotice);
+            LigarAtividadesMare(campaignRunner);
             campaignRunner.Showcase += StartCampaignShowcase;
             PrepararCampanhaPorto();
             replayList = false;
@@ -535,19 +540,21 @@ namespace CostaLivre
         }
         private CostaCampaign.Progress CampaignProgress => session.Online ? session.Narrative : jobs.Account.campaign;
 
-        private bool CanOpenCampaign() => suspendedCampaign == null && session.Campaign != null
+        private bool CanOpenCampaign() => suspendedCampaign == null && CampanhaAtual != null
             && campaignRunner?.ReadyForChoice == true
             && (!session.Online || session.CampaignAuthorityView?.savePending == false)
-            && session.Campaign.Checkpoint(CampaignProgress, player.transform.position, car != null, CurrentBag,
+            && CampanhaAtual.Checkpoint(CampaignProgress, player.transform.position, car != null, CurrentBag,
                 car?.Speed ?? 0);
 
         private void DrawCampaign()
         {
-            var campaign = session.Campaign;
+            var campaign = CampanhaAtual;
             if (campaign == null) return;
             var progress = CampaignProgress;
             var node = campaign.Current(progress);
-            DrawServiceFrame(L("PERSONAL CAMPAIGN · SANTA LUZ", "CAMPANHA PESSOAL · SANTA LUZ"), 440);
+            bool mare = CostaMareDeVirada.Pertence(node.id);
+            DrawServiceFrame(mare ? L("TURNING TIDE · CAMPAIGN", "MARÉ DE VIRADA · CAMPANHA") :
+                L("PERSONAL CAMPAIGN · SANTA LUZ", "CAMPANHA PESSOAL · SANTA LUZ"), 440);
             if (overlay != FieldOverlay.Campaign)
             {
                 EndServiceFrame();
@@ -578,6 +585,14 @@ namespace CostaLivre
                     cityMap.Marcar(destino, node.Title);
                     recapList = false;
                     CloseOverlay();
+                    EndServiceFrame();
+                    return;
+                }
+                if (PodeAlternarMare(mare) && CostaUi.Button(new Rect(366, 195, 225, 36),
+                    mare ? L("Resume legacy story", "Retomar campanha antiga") : L("Play Turning Tide", "Jogar Maré de Virada"), serviceButton))
+                {
+                    if (AlternarCampanhaMare(!mare))
+                        recapList = false;
                     EndServiceFrame();
                     return;
                 }

@@ -1087,7 +1087,15 @@ namespace CostaLivre
         {
             bool deployFromMenu = !pauseMenu;
             if (session.Online)
+            {
+                bool entrouNaPartida = !enteredOnlineWorld;
                 enteredRun = enteredOnlineWorld = true;
+                if (entrouNaPartida)
+                {
+                    proximaPresenca = 0f;
+                    AtualizarPresencaDaSala();
+                }
+            }
             if (deployFromMenu && !restored)
                 transitions.Begin(session.Online ? L("Entering session", "Entrando na partida") : "Santa Luz", 1.5f, .98f);
             if (menu.SelectionVersion != appliedSelection)
@@ -1582,6 +1590,16 @@ namespace CostaLivre
         {
             if (Time.unscaledTime < proximaPresenca) return;
             proximaPresenca = Time.unscaledTime + 6f;
+            if (!enteredOnlineWorld)
+            {
+                const string menuDaSala = "Menu";
+                if (presencaDaSala != menuDaSala)
+                {
+                    presencaDaSala = menuDaSala;
+                    CostaFriends.SetPresence(Unity.Services.Friends.Models.Availability.Online, menuDaSala);
+                }
+                return;
+            }
             string atividade = session.UsesChaosRounds ? L("Chaos", "Caos") :
                 football != null ? L("Football", "Futebol") :
                 CheckpointDaProva.HasValue || CheckpointDaTemporada.HasValue ? L("Racing", "Em prova") :

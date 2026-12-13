@@ -160,7 +160,8 @@ namespace CostaLivre
                         effects.PlayAt(CostaEffects.Cue.ReloadDone, fonte, .46f);
                 }
                 model.Look.Apply(avatar.outfit, avatar.police, avatar.fashion);
-                model.Pack.SetActive(avatar.carryingLoot && !avatar.police);
+                model.Pack.SetActive(avatar.carryingLoot && !avatar.police && (avatar.vehicle < 0 ||
+                    avatar.vehicle < cars.Length && cars[avatar.vehicle].IsBike));
                 const float doorAudioRange = 31f;
                 bool nearbyDoor = (avatar.doorCenter - camera.transform.position).sqrMagnitude < doorAudioRange * doorAudioRange;
                 bool transitioning = model.VehicleMotion.Sample(model.Body, nearbyDoor ? effects : null);
@@ -178,11 +179,17 @@ namespace CostaLivre
                     model.WasVisible = InView(model.Body.Root.position);
                     continue;
                 }
-                bool bike = avatar.vehicle >= 0 && avatar.vehicle < cars.Length && cars[avatar.vehicle].IsBike;
-                bool openPassenger = avatar.vehicle >= 0 && avatar.vehicle < cars.Length && !bike && avatar.seatIndex >= 2;
-                bool visibleDriver = avatar.vehicle >= 0 && avatar.vehicle < cars.Length && !bike
-                    && avatar.seatIndex == 0 && (cars[avatar.vehicle].Root.position - camera.transform.position).sqrMagnitude < 16f * 16f;
-                model.Body.Root.gameObject.SetActive(avatar.vehicle < 0 || bike || openPassenger || visibleDriver);
+                bool veiculoAtivo = avatar.vehicle >= 0 && avatar.vehicle < cars.Length &&
+                    cars[avatar.vehicle].Root.gameObject.activeInHierarchy;
+                bool bike = veiculoAtivo && cars[avatar.vehicle].IsBike;
+                bool openPassenger = veiculoAtivo && !bike && avatar.seatIndex >= 2;
+                float alcance = Application.isMobilePlatform ? 18f : 29f;
+                if (model.Body.Root.gameObject.activeSelf) alcance += 4f;
+                bool cabine = veiculoAtivo && !bike &&
+                    avatar.seatIndex is 0 or 1 &&
+                    (cars[avatar.vehicle].Root.position - camera.transform.position).sqrMagnitude < alcance * alcance;
+                bool mostrar = avatar.vehicle < 0 || bike || openPassenger || cabine;
+                if (model.Body.Root.gameObject.activeSelf != mostrar) model.Body.Root.gameObject.SetActive(mostrar);
 
                 if (avatar.vehicle >= 0 && avatar.vehicle < cars.Length)
                 {
@@ -219,13 +226,16 @@ namespace CostaLivre
                             DrawWeapon(model, avatar);
                         }
                     }
-                    else if (visibleDriver)
+                    else if (cabine)
                     {
-                        Vector3 seat = car.Root.TransformPoint(car.GetSeatLocalOffset(0));
-                        model.Body.Root.SetPositionAndRotation(seat - car.Root.up * .91f, car.Root.rotation);
+                        Vector3 seat = car.RaizOcupante(avatar.seatIndex);
+                        model.Body.Root.SetPositionAndRotation(seat, car.RotacaoCabine);
                         model.WasVisible = InView(seat);
                         if (model.WasVisible)
-                            model.Body.PosaAoVolante(car);
+                        {
+                            if (avatar.seatIndex == 0) model.Body.PosaAoVolante(car);
+                            else model.Body.Passageiro(car);
+                        }
                     }
                     else
                         model.WasVisible = false;

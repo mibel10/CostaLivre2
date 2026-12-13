@@ -119,5 +119,17 @@ namespace CostaLivre
             vidroProximo = art.VidroProximoDoTrafego();
         }
 
+        internal void VerCabineDoTrafego(bool perto)
+        {
+            if (trafegoVisivel == perto || vidroProximo == null) return;
+            trafegoVisivel = perto;
+            foreach (var vidro in glassRenderers)
+            {
+                if (vidro == null) continue;
+                vidro.sharedMaterial = perto ? vidroProximo : vidroDistante;
+                vidro.shadowCastingMode = perto ? ShadowCastingMode.Off : sombraOriginal;
+                vidro.receiveShadows = !perto && recebeSombra;
+            }
+        }
     }
 }

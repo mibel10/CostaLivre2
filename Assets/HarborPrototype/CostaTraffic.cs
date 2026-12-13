@@ -188,6 +188,7 @@ namespace CostaLivre
                 localState[i] = new Car();
                 cars[i] = new CostaVehicle(art, root, Vector3.zero, 0,
                     FleetPaint(i), style: FleetStyle(i), traffic: true);
+                cars[i].PrepararCondutor(art, i);
             }
 
             for (int i = 0; i < EventSites.Length; i++)
@@ -941,8 +942,9 @@ namespace CostaLivre
             }
         }
 
-        internal void PresentCrew(Vector3 observer)
+        internal void PresentCrew(Vector3 observer, Camera segunda = null)
         {
+            ApresentarCondutores(observer, segunda);
             if (incident.site < 0)
                 return;
             HarborCharacter worker = streetCrew[incident.site];

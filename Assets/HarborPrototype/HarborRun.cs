@@ -2104,7 +2104,7 @@ namespace CostaLivre
             if (hour.HasValue && venues != null)
             {
                 venues.Update(hour.Value, followCamera.transform.position);
-                traffic.PresentCrew(followCamera.transform.position);
+                traffic.PresentCrew(followCamera.transform.position, secondCamera);
                 if (!online && session?.Hosting != true)
                 {
                     traffic.ClimaDoTrafego(Mathf.Max(weather.Rain, temporal));
@@ -2717,8 +2717,9 @@ namespace CostaLivre
                     }
                 }
             }
-            cargoPack.SetActive(CurrentBag.Count > 0 || state == RunState.Escape
+            bool mochila = (car == null || car.IsBike) && (CurrentBag.Count > 0 || state == RunState.Escape
                 || !session.Online && encounter.CarryingLoot || session.Online && session.LevandoCaixa);
+            if (cargoPack.activeSelf != mochila) cargoPack.SetActive(mochila);
             cityMap.CheckWaypoint(player.transform.position);
             bool taxiDriver = CanUseDrivingControls && !car.IsBike;
             Vector3 jobPosition = player.transform.position;
@@ -2898,7 +2899,7 @@ namespace CostaLivre
                 Vector3 seatWorld = car.Root.TransformPoint(car.GetSeatLocalOffset(localSeat));
                 player.transform.position = car.Root.position;
                 if (car.IsBike)
-                    PositionBikeRider(seatWorld);
+                    PositionBikeRider(seatWorld, localSeat > 0);
 
                 // Drive-by free aim & shooting (Pistol = 0, SMG = 2)
                 bool canDriveBy = (arsenal.Slot == 0 || arsenal.Slot == 2) && arsenal.Owned(arsenal.Slot);
@@ -2914,6 +2915,8 @@ namespace CostaLivre
 
                 AcompanharVeiculo(driveByAiming || isPassenger);
                 PositionCamera(driveByAiming);
+                if (!car.IsBike && !vehicleMotion.Active)
+                    MostrarOcupante(localSeat);
 
                 if (canDriveBy && (driveByAiming || arsenal.Reloading))
                 {
@@ -3697,8 +3700,9 @@ namespace CostaLivre
         {
             player.enabled = car == null && !vehicleMotion.Active && !EstouNaLancha && !Mergulhando;
             playerModel.localPosition = Vector3.zero;
-            playerModel.gameObject.SetActive(vehicleMotion.Active || car == null || car.IsBike);
+            playerModel.gameObject.SetActive(vehicleMotion.Active ? !OcultarOcupante : car == null || car.IsBike);
             arsenal.SetVisible(car == null && !vehicleMotion.Active && !EstouNaLancha && !Mergulhando && session?.UsesChaosRounds != true);
+            if (vehicleMotion.Active) vehicleMotion.Sample(playerBody, exibirCorpo: false);
         }
 
         private void LateUpdate()
@@ -3882,11 +3886,24 @@ namespace CostaLivre
             arsenal.SetVisible(false);
         }
 
-        private void PositionBikeRider(Vector3 seatWorld)
+        private void MostrarOcupante(int lugar)
+        {
+            bool dentro = OcultarOcupante;
+            if (playerModel.gameObject.activeSelf == dentro)
+                playerModel.gameObject.SetActive(!dentro);
+            if (dentro) return;
+            // Apenas a raiz visual, nunca o controller nem o estado enviado à rede.
+            playerModel.SetPositionAndRotation(car.RaizOcupante(lugar), lugar >= 2 ? car.Root.rotation : car.RotacaoCabine);
+            if (lugar == 0) playerBody.PosaAoVolante(car);
+            else if (lugar == 1) playerBody.Passageiro(car);
+            else playerBody.Animate(HarborCharacter.Motion.Idle);
+        }
+
+        private void PositionBikeRider(Vector3 seatWorld, bool passageiro = false)
         {
             Quaternion attitude = car.Root.rotation * Quaternion.Euler(11, 0, car.RiderLean);
             playerModel.SetPositionAndRotation(seatWorld - attitude * Vector3.up * .94f, attitude);
-            playerBody.PosaAoVolante(car);
+            if (passageiro) playerBody.Ride(); else playerBody.PosaAoVolante(car);
         }
 
         private CostaVehicle NearbyVehicle()

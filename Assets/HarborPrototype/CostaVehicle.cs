@@ -988,7 +988,9 @@ namespace CostaLivre
             AjustarAtritoDePiso(null, 0f, 0f);
             Root.SetPositionAndRotation(Home, Quaternion.Euler(0, homeYaw, 0));
             FollowPresentation();
-            shell.localRotation = Quaternion.identity;
+            VerCabineDoTrafego(false);
+            RecolherJanela(0, 0);
+            RecolherJanela(1, 0);
             foreach (Transform door in doors)
                 if (door != null)
                     door.localRotation = Quaternion.identity;

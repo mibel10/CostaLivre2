@@ -258,6 +258,12 @@ namespace CostaLivre
 
         internal void Animate(Motion motion, float cycleSpeed = 1f, float progress = -1f, bool snap = false)
         {
+            if (escalaNoCarro)
+            {
+                mesh.transform.localScale = escalaOriginal;
+                escalaNoCarro = false;
+            }
+            if (palmasFechadas != 0) AbrirPalmas();
             int requested = (int)motion;
             if (!tracks[requested].IsValid())
                 return;

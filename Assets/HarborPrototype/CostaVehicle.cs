@@ -546,10 +546,16 @@ namespace CostaLivre
             indicador.localPosition = luzPainel.transform.localPosition + new Vector3(.42f * velocidade - .21f, 0, -.008f);
         }
 
+        internal Pose OlhoDaCabine()
+        {
+            Vector3 olho = steeringPivot.localPosition + new Vector3(.10f, IsSportsBody ? .22f : .23f, IsSportsBody ? -.37f : -.48f);
+            return new Pose(shell.TransformPoint(olho), shell.rotation * Quaternion.Euler(6, 0, 0));
+        }
+
         internal void PosicionarNaCabine(Camera camera)
         {
-            Vector3 olho = steeringPivot.localPosition + new Vector3(.10f, IsSportsBody ? .115f : .23f, -.48f);
-            camera.transform.SetPositionAndRotation(shell.TransformPoint(olho), shell.rotation * Quaternion.Euler(6, 0, 0));
+            Pose pose = OlhoDaCabine();
+            camera.transform.SetPositionAndRotation(pose.position, pose.rotation);
             camera.fieldOfView = 81f;
         }
 

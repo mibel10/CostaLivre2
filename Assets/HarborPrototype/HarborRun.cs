@@ -2066,9 +2066,11 @@ namespace CostaLivre
                 observador, car, cars, traffic?.VehiclesForAudio, !inMenu || pauseMenu, menu.PressaoGrafica);
             harbor.SetWaterDaylight(hour ?? HarborDaylight.StartHour, weather.Rain, menu.GraphicsPreset);
             float exposure = city?.VenueLighting.Update(followCamera.transform.position, observador, menu.GraphicsPreset, hour) ?? 0f;
-            // Reduce the abrupt change from a bright view into a dark cabin/shoulder
-            // view without a black fade. Existing venue adaptation still owns the level.
-            menu.AdaptarExposicao(inMenu ? 0f : exposure * (1f - perspectiveExposure));
+            // Suavize a referência durante a passagem. A adaptação dos olhos e o
+            // limite final continuam em HarborGraphics, inclusive no perfil leve.
+            exposicaoDeReferencia = inMenu ? 0f : CostaCameraViaria.Adaptar(exposicaoDeReferencia,
+                exposure, perspectiveExposure, Time.unscaledDeltaTime);
+            menu.AdaptarExposicao(exposicaoDeReferencia);
             float night = hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0;
             cityNight = night;
             AtualizarReflexoDaLanterna(night, weather.Wet);
@@ -2469,7 +2471,7 @@ namespace CostaLivre
                         ApplyVehiclePresentation();
                     }
                 }
-                if (vehicleMotion.Sample(playerBody, effects))
+                if (vehicleMotion.Sample(playerBody, effects, exibirCorpo: false))
                 {
                     PositionCamera(false);
                     if (!session.Online)
@@ -4055,14 +4057,15 @@ namespace CostaLivre
             float dt = Mathf.Min(Time.deltaTime, 0.10f);
             float quick = 1f - Mathf.Exp(-dt * 16f);
             bool driving = car != null && !vehicleMotion.Active;
-            if (driving && menu.CameraInterna && !car.IsBike && !aiming && CanUseDrivingControls &&
-                Time.unscaledTime >= vehicleLookUntil && car.SignedSpeed >= -.6f)
+            if (snap || !driving)
             {
-                car.PosicionarNaCabine(followCamera);
-                return;
+                ultimoQuadroViario = -1;
+                viaria = default;
             }
+            bool cabine = car != null && menu.CameraInterna && !car.IsBike && !aiming && CanUseDrivingControls &&
+                Time.unscaledTime >= vehicleLookUntil && car.SignedSpeed >= -.6f;
             bool cameraLivre = driving && (aiming || Time.unscaledTime < vehicleLookUntil ||
-                session.Online && session.Local.seatIndex > 0);
+                session.Online && session.Local?.seatIndex > 0);
             float velocidade = driving && !cameraLivre && car.SignedSpeed > 0f ? car.Speed : 0f;
             vehicleFrameSpeed = snap || !driving ? velocidade : Mathf.Lerp(vehicleFrameSpeed, velocidade, 1f - Mathf.Exp(-dt * 3.8f));
             float abertura = driving ? AberturaDoVeiculo(vehicleFrameSpeed, car.TopSpeed) : 0f;
@@ -4080,15 +4083,15 @@ namespace CostaLivre
             float recuo = snap || driving && !aiming ? 0f : arsenal.RecuoDeCamera;
             float pitchDaMira = Mathf.Clamp(pitch - recuo, -25f, 55f);
             Quaternion rotation = Quaternion.Euler(pitchDaMira, yaw, vehicleCameraRoll);
-            Vector3 focus = vehicleMotion.Active ? playerModel.position : player.transform.position;
-            float drivingBlend = driving ? 1f : !vehicleMotion.Active ? 0f : vehicleMotion.Entering
-                ? Mathf.SmoothStep(0f, 1f, vehicleMotion.Progress)
-                : 1f - Mathf.SmoothStep(0f, 1f, vehicleMotion.Progress);
-            vehicleCameraBlend = snap ? drivingBlend : Mathf.Lerp(vehicleCameraBlend, drivingBlend,
-                1f - Mathf.Exp(-dt * 8f));
+            float drivingBlend = vehicleMotion.Active
+                ? CostaCameraViaria.Travessia(vehicleMotion.Entering, vehicleMotion.Progress)
+                : driving ? 1f : 0f;
+            Vector3 focus = FocoDaPassagem(snap, cabine, aiming, dt, drivingBlend, ref rotation);
+            vehicleCameraBlend = snap || vehicleMotion.Active ? drivingBlend : Mathf.Lerp(vehicleCameraBlend,
+                drivingBlend, 1f - Mathf.Exp(-dt * 8f));
             bool rolling = !driving && rollClock > 0;
             bool sliding = !driving && Sliding;
-            float height = sliding ? .72f : rolling ? 1.03f : crouching ? 0.97f : 1.42f;
+            float height = sliding ? .72f : rolling ? 1.03f : crouching ? 0.97f : AlturaEmPe;
             height = Mathf.Lerp(height, assinatura.Altura, vehicleCameraBlend);
             float air = driving && (session?.ChaosRule == CostaChaosRule.BouncyCars || session?.UsesChaosRounds == true)
                 ? Mathf.Clamp01(car.Root.position.y / 1.5f) : 0f;
@@ -4101,8 +4104,7 @@ namespace CostaLivre
             cameraAim = snap ? (aiming ? 1f : 0f) : Mathf.Lerp(cameraAim, aiming ? 1f : 0f, perspectiveBlend);
             float transition = Mathf.Max(4f * cameraAim * (1f - cameraAim),
                 4f * vehicleCameraBlend * (1f - vehicleCameraBlend));
-            perspectiveExposure = snap ? 0f : Mathf.Lerp(perspectiveExposure, Mathf.Clamp01(transition) * .12f,
-                1f - Mathf.Exp(-dt * 15f));
+            perspectiveExposure = snap ? 0f : Mathf.Max(transition, 4f * imersaoCabine * (1f - imersaoCabine));
             shoulder = snap ? shoulderSide : Mathf.Lerp(shoulder, shoulderSide, 1f - Mathf.Exp(-dt * 19f));
             Vector3 pivot = focus + Vector3.up * cameraHeight;
             if (!driving && normalCobertura != Vector3.zero && aiming)
@@ -4126,7 +4128,7 @@ namespace CostaLivre
                 cameraLead = cameraLeadVelocity = Vector3.zero;
             if (dt > 0)
                 cameraLead = Vector3.SmoothDamp(cameraLead, lead, ref cameraLeadVelocity, 0.115f, 14f, dt);
-            Vector3 footOffset = Vector3.Lerp(new Vector3(0.80f * shoulder, 0.32f, rolling ? -3.95f : -3.65f),
+            Vector3 footOffset = Vector3.Lerp(rolling ? new Vector3(.80f * shoulder, .32f, -3.95f) : OmbroEmPe,
                 new Vector3(0.54f * shoulder, 0.10f, -2.05f), cameraAim);
             float vehicleDistance = assinatura.Distancia;
             float distanciaPorVelocidade = driving ? Mathf.Lerp(-.9f, 1.5f, abertura) * menu.BalancoCamera : 0f;
@@ -4145,19 +4147,27 @@ namespace CostaLivre
             Vector3 offset = rotation * cameraOffset + cameraLead;
             float distance = offset.magnitude;
             Vector3 direction = offset / Mathf.Max(distance, 0.001f);
-            float surveyedDistance = CameraClearance(pivot, direction, distance + CameraWallCushion, cameraVehicle,
-                Mathf.Max(.17f, followCamera.nearClipPlane * .9f));
+            float surveyedDistance = imersaoCabine >= 1f ? distance + CameraWallCushion :
+                CameraClearance(pivot, direction, distance + CameraWallCushion, cameraVehicle, RaioDaCamera);
+            if (vehicleMotion.Active && !vehicleMotion.Entering && limiteNaCalcada < surveyedDistance)
+                surveyedDistance = Mathf.Lerp(limiteNaCalcada, surveyedDistance, drivingBlend);
             boomDistance = SmoothCameraBoom(boomDistance, distance, surveyedDistance, dt, aiming, snap);
             if (afkActive)
                 yaw = Mathf.Repeat(yaw + 4f * dt, 360f);
             if (state == RunState.Caught)
                 yaw = Mathf.Repeat(yaw + 6f * dt, 360f);
-            followCamera.transform.SetPositionAndRotation(pivot + direction * boomDistance, rotation);
+            Vector3 posicao = pivot + direction * boomDistance;
             float walkingFov = FootSpeedFov(groundVelocity.magnitude, verticalSpeed, grounded);
             float speedFov = Mathf.Lerp(walkingFov, abertura * 8f * menu.BalancoCamera + aberturaDePerseguicao * 6f,
                 vehicleCameraBlend);
             float fov = Mathf.Lerp(DefaultFov + speedFov, arsenal.AimFov, Mathf.SmoothStep(0f, 1f, cameraAim));
-            followCamera.fieldOfView = snap ? fov : Mathf.Lerp(followCamera.fieldOfView, fov, quick);
+            // Não realimente o filtro da câmera externa com a lente já misturada da cabine.
+            if (!snap) fov = Mathf.Lerp(fovDaRua > 0f ? fovDaRua : followCamera.fieldOfView, fov, quick);
+            fovDaRua = CabineEmUso ? fov : 0f;
+            if (CabineEmUso && cameraVehicle != null)
+                EnquadrarCabine(cameraVehicle, cameraLivre, ref posicao, ref rotation, ref fov);
+            followCamera.transform.SetPositionAndRotation(posicao, rotation);
+            followCamera.fieldOfView = fov;
         }
 
         private static (float Altura, float Distancia, float Inclinacao, float Freio, float Impacto)

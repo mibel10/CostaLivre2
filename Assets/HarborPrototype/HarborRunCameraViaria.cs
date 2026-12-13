@@ -1,0 +1,167 @@
+using UnityEngine;
+
+namespace CostaLivre
+{
+    public sealed partial class HarborRun
+    {
+        private CostaCameraViaria viaria;
+        private int ultimoQuadroViario = -1;
+        private float rumoViario, exposicaoDeReferencia;
+        private Vector3 posicaoViaria;
+        private float imersaoCabine, inicioDaCabine, limiteNaCalcada, fovDaRua;
+        private bool reverSaida;
+        private bool CabineEmUso => imersaoCabine > .001f;
+        private bool OcultarOcupante => imersaoCabine >= .72f;
+        private CostaVehicle carroDaPassagem;
+        private Quaternion origemDaPassagem;
+        private Pose olhoDaSaida, olhoDaEntrada;
+        private Vector3 direitaDaSaida;
+        private Vector3 ultimoFoco, retomarFoco;
+        private int quadroDoFoco = -10;
+        private bool embarcando;
+
+        private float ConfortoViario => menu.ReduzirMovimento ? 0f : menu.BalancoCamera;
+
+        private float MedirSaida(Quaternion rotacao)
+        {
+            Vector3 posicao = player.transform.position;
+            Vector3 braco = rotacao * OmbroEmPe;
+            if (Vector3.Dot(braco, vehicleMotion.CentroDaPorta - posicao) <= 0f)
+                return float.PositiveInfinity;
+            float alcance = braco.magnitude;
+            float limite = CameraClearance(posicao + Vector3.up * AlturaEmPe, braco / alcance,
+                alcance + CameraWallCushion, null, RaioDaCamera);
+            return limite < alcance ? limite : float.PositiveInfinity;
+        }
+
+        private const float AlturaEmPe = 1.42f;
+        private Vector3 OmbroEmPe => new(.80f * shoulder, .32f, -3.65f);
+        private float RaioDaCamera => Mathf.Max(.17f, followCamera.nearClipPlane * .9f);
+
+        // A posição lógica muda logo que o embarque é autorizado. A câmera
+        // acompanha o corpo renderizado e entrega o foco ao chassi antes de sumir.
+        private Vector3 FocoDaPassagem(bool snap, bool cabine, bool aiming, float dt, float pesoDoCarro,
+            ref Quaternion rotacao)
+        {
+            int quadro = Time.frameCount;
+            bool continuo = !snap && quadro >= quadroDoFoco && quadro - quadroDoFoco <= 2;
+            quadroDoFoco = quadro;
+            if (!continuo) fovDaRua = 0f;
+            Vector3 foco = player.transform.position;
+            if (vehicleMotion.Active)
+            {
+                var veiculo = vehicleMotion.Vehicle;
+                float t = vehicleMotion.Progress;
+                Vector3 centro = vehicleMotion.Entering ? veiculo.Root.position : vehicleMotion.CentroDaPorta;
+                foco = Vector3.Lerp(playerModel.position, centro, pesoDoCarro);
+                if (carroDaPassagem != veiculo || embarcando != vehicleMotion.Entering || !continuo)
+                {
+                    carroDaPassagem = veiculo;
+                    embarcando = vehicleMotion.Entering;
+                    inicioDaCabine = continuo && !veiculo.IsBike ? imersaoCabine : 0f;
+                    origemDaPassagem = continuo ? followCamera.transform.rotation : rotacao;
+                    limiteNaCalcada = embarcando ? float.PositiveInfinity : MedirSaida(rotacao);
+                    reverSaida = float.IsFinite(limiteNaCalcada);
+                    // O condutor pode partir com o passageiro ainda desembarcando.
+                    // Não arraste a câmera de saída atrás de um veículo já liberado.
+                    if (!embarcando && inicioDaCabine > 0f)
+                    {
+                        olhoDaSaida = veiculo.OlhoDaCabine();
+                        olhoDaSaida.position += centro - veiculo.Root.position;
+                        direitaDaSaida = veiculo.Root.right;
+                    }
+                    retomarFoco = Vector3.zero;
+                }
+                // Se o carro foi embora, libere o braço ainda antes do último
+                // quadro; nunca consulte a rua continuamente por um veículo parado.
+                if (reverSaida && t >= .45f && (veiculo.Root.position - centro).sqrMagnitude > .36f)
+                {
+                    limiteNaCalcada = MedirSaida(rotacao);
+                    reverSaida = false;
+                }
+
+                // Uma mudança de yaw recebida do host não rouba um quadro da entrada.
+                if (embarcando && cabine)
+                {
+                    olhoDaEntrada = veiculo.OlhoDaCabine();
+                    rotacao = olhoDaEntrada.rotation;
+                }
+                rotacao = Quaternion.Slerp(origemDaPassagem, rotacao, Mathf.SmoothStep(0f, 1f, t));
+                float percurso = CostaCameraViaria.Cabine(embarcando, t);
+                imersaoCabine = embarcando ? (cabine ? percurso : 0f) : inicioDaCabine * percurso;
+                // Somente a apresentação local: a câmera não deve atravessar
+                // a cabeça do motorista. O estado de rede e a pose continuam.
+                if (playerModel.gameObject.activeSelf == OcultarOcupante)
+                    playerModel.gameObject.SetActive(!OcultarOcupante);
+            }
+            else
+            {
+                if (carroDaPassagem != null && continuo && embarcando && car == null &&
+                    (ultimoFoco - foco).sqrMagnitude < 10.6f)
+                    retomarFoco = ultimoFoco - foco;
+                carroDaPassagem = null;
+                if (!continuo || aiming || menu.ReduzirMovimento || car == null || car.IsBike || !CanUseDrivingControls)
+                    imersaoCabine = cabine ? 1f : 0f;
+                else
+                    imersaoCabine = Mathf.MoveTowards(imersaoCabine, cabine ? 1f : 0f, dt * 3.4f);
+                // Cancelamento voluntário na soleira: só o resíduo visual se dissipa.
+                if (!continuo || aiming) retomarFoco = Vector3.zero;
+                else if (retomarFoco.sqrMagnitude > .000001f)
+                {
+                    retomarFoco *= Mathf.Exp(-dt * 17f);
+                    foco += retomarFoco;
+                }
+            }
+            ultimoFoco = foco;
+            return foco;
+        }
+
+        // Caminho pela janela, não pelo centro do teto. O segundo teste de
+        // obstrução do arco só existe durante o cruzamento da porta.
+        private void EnquadrarCabine(CostaVehicle veiculo, bool livre, ref Vector3 posicao,
+            ref Quaternion rotacao, ref float fov)
+        {
+            bool saida = vehicleMotion.Active && !vehicleMotion.Entering;
+            Pose olho = saida ? olhoDaSaida : vehicleMotion.Active ? olhoDaEntrada : veiculo.OlhoDaCabine();
+            float t = vehicleMotion.Active ? imersaoCabine : Mathf.SmoothStep(0f, 1f, imersaoCabine);
+            if (t >= 1f)
+            {
+                posicao = olho.position;
+                rotacao = olho.rotation;
+                fov = 81f;
+                // A primeira entrada de toque/analógico deve partir da imagem
+                // que o condutor vê, não do ângulo da câmera externa invisível.
+                if (!vehicleMotion.Active && !livre)
+                {
+                    Vector3 angulos = olho.rotation.eulerAngles;
+                    yaw = angulos.y;
+                    pitch = Mathf.Clamp(Mathf.DeltaAngle(0f, angulos.x), -25f, 55f);
+                }
+                return;
+            }
+            Transform raiz = veiculo.Root;
+            Vector3 centro = saida ? vehicleMotion.CentroDaPorta : raiz.position;
+            Vector3 lado = (saida ? direitaDaSaida : raiz.right) * (vehicleMotion.Active ? vehicleMotion.LadoDaPorta : -1);
+            Vector3 janela = olho.position + lado * (1.28f - Vector3.Dot(olho.position - centro, lado))
+                + Vector3.up * .09f;
+            // A câmera pode vir do lado oposto do carro. Mantenha altura até
+            // contornar a coluna, inclusive na Kombi, em vez de cortar a fileira de bancos.
+            var (u, banco) = CostaCameraViaria.Arco(t);
+            Vector3 proxima = Vector3.Lerp(posicao, janela, u);
+            float arco = Mathf.InverseLerp(.45f, -1f, Vector3.Dot(posicao - centro, lado));
+            proxima += Vector3.up * ((.14f + .85f * arco) * 4f * u * (1f - u));
+            proxima = Vector3.Lerp(proxima, olho.position, banco);
+            Vector3 segmento = proxima - olho.position;
+            float distancia = segmento.magnitude;
+            if (distancia > .001f)
+            {
+                Vector3 direcao = segmento / distancia;
+                float limite = CameraClearance(olho.position, direcao, distancia, veiculo, RaioDaCamera);
+                proxima = olho.position + direcao * Mathf.Min(distancia, limite);
+            }
+            posicao = proxima;
+            if (!livre && !vehicleMotion.Active) rotacao = Quaternion.Slerp(rotacao, olho.rotation, t);
+            fov = Mathf.Lerp(fov, 81f, t);
+        }
+    }
+}

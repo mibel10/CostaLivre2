@@ -150,12 +150,23 @@ namespace CostaLivre
             {
                 atritoAlvo = atritoDePiso = 1f;
                 atualizaAtritoDePiso = 0f;
+                cargaDePo = .5f;
+                AplicarPo(1);
                 return;
             }
+            if (pinturaDaRua != null && apoioDePneu != null)
+                metrosDePo += Speed * Mathf.Clamp(dt, 0f, .25f);
             if (agora >= atualizaAtritoDePiso)
             {
                 atualizaAtritoDePiso = agora + .19f;
-                float baseDePiso = efeitos.SuperficieDaRoda(apoioDePneu, pontoDePneu) switch
+                var piso = efeitos.SuperficieDaRoda(apoioDePneu, pontoDePneu);
+                if (pinturaDaRua != null && metrosDePo > 0f)
+                {
+                    if (apoioDePneu != null)
+                        cargaDePo = AcumuloDePo(cargaDePo, piso, metrosDePo, pinturaDaRua.FilmeDaRua);
+                    AplicarPo(GraduarPo(cargaDePo, camadaDePo));
+                }
+                float baseDePiso = piso switch
                 {
                     CostaAcousticScene.Floor.Sand => .68f,
                     CostaAcousticScene.Floor.Earth => .80f,
@@ -283,6 +294,7 @@ namespace CostaLivre
             Renderer[] renderers = shell.GetComponentsInChildren<Renderer>();
             SetupCustomization(art,!service && !traffic && style != Style.Kombi,paint,renderers);
             InitCombat(renderers);
+            if (portasDaOrla && !traffic && !preview) pinturaDaRua = art;
             runningLights = System.Array.FindAll(renderers, renderer => renderer.name is "Headlight" or "Headlamp" or "Tail light" or "Tail lamp");
             foreach (Renderer renderer in runningLights)
                 renderer.sharedMaterial = art.RunningLightMaterial(renderer.sharedMaterial);

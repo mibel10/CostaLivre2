@@ -36,7 +36,7 @@ namespace CostaLivre
             var data = Resources.Load<TextAsset>(path);
             if (data != null)
             {
-                try { result = Decode(data.bytes); }
+                try { result = Decode(data.bytes, style == CostaVehicle.Style.Executive); }
                 catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException)
                 {
                     Debug.LogWarning($"Modelo {path} inválido: {error.Message}. Usando modelo anterior.");
@@ -49,7 +49,7 @@ namespace CostaLivre
             return result;
         }
 
-        private static Piece[] Decode(byte[] bytes)
+        private static Piece[] Decode(byte[] bytes, bool executivo)
         {
             using var stream = new MemoryStream(bytes, false);
             using var reader = new BinaryReader(stream);
@@ -87,7 +87,8 @@ namespace CostaLivre
                             throw new InvalidDataException("geometria");
                         vertices[j] = v;
                         normals[j] = normal;
-                        uv[j] = new Vector2(v.x + .61f * v.z, v.y + .37f * v.z);
+                        uv[j] = k is 0 or 2 or 8 or 13 or 14 ? UvTerra(v + pivot, k, executivo)
+                            : new Vector2(v.x + .61f * v.z, v.y + .37f * v.z);
                     }
                     for (int j = 0; j < m; j++)
                     {
@@ -197,6 +198,7 @@ namespace CostaLivre
                 var parent = piece.Parent == 0 || !detailed ? shell : doors[piece.Parent - 1];
                 Transform part = art.FinishedModel(parent, piece.Mesh, color, finish, true);
                 part.localPosition = parent == shell ? piece.Pivot : piece.Pivot - parent.localPosition;
+                if (piece.Kind is 0 or 2 or 8 or 13 or 14) art.Orla.Revestir(part, false);
                 if (piece.Kind == 13) orlaFront = part;
                 if (piece.Kind == 14) orlaRear = part;
                 if (piece.Kind == 7 && mirrors)

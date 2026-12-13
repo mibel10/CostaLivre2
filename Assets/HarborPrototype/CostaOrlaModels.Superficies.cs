@@ -10,6 +10,33 @@ namespace CostaLivre
         // Uma textura com mipmaps por acabamento, e não por carro/roda. As cópias
         // de material são da frota e nunca alteram a paleta de prédios ou roupas.
         private Texture2D estrada, piso, barro;
+        // Só o carro que está sendo dirigido alterna o mapa, sem material por instância.
+        private readonly List<Renderer> faixas = new(64);
+
+        internal void Depositar(Transform carro, MaterialPropertyBlock bloco, int camada)
+        {
+            if (estrada == null) return;
+            Texture textura = camada == 0 ? Texture2D.whiteTexture : camada == 1 ? estrada : barro;
+            carro.GetComponentsInChildren<Renderer>(true, faixas);
+            try
+            {
+                foreach (var r in faixas)
+                {
+                    // Só componentes CLV1 mapeados em UvTerra. Nada no teto,
+                    // adesivos, interior, luzes, vidro ou pinturas do modelo anterior.
+                    Material m = r.sharedMaterial;
+                    if (m == null || !m.HasProperty("_BaseMap") || m.GetTexture("_BaseMap") != estrada) continue;
+                    r.GetPropertyBlock(bloco);
+                    bloco.SetTexture("_BaseMap", textura);
+                    r.SetPropertyBlock(bloco);
+                }
+            }
+            finally
+            {
+                faixas.Clear();
+                bloco.Clear();
+            }
+        }
         private readonly Dictionary<(Material, bool), Material> revestimentos = new();
 
         internal void Revestir(Transform peca, bool borracha)
@@ -116,6 +143,15 @@ namespace CostaLivre
             return Color.Lerp(Color.white, new Color(.82f, .71f, .55f), po);
         }
 
+        internal static Vector2 UvTerra(Vector3 p, int parte, bool executivo)
+        {
+            // Os para-choques têm pivô próprio e são projetados pela frente.
+            float z = parte is 13 or 14 ? p.x * .84f :
+                (executivo ? p.z * (1.4f / 1.5f) : p.z) + .033f * p.x;
+            // Uma inclinação quase imperceptível conserva a base da tangente em
+            // tampas horizontais, sem esticar o detalhe normal em uma única linha.
+            return new Vector2(.5f + z / 4.8f, (p.y + .0051f * p.x + .0032f * p.z) / 2.1f);
+        }
 
         internal static void UvPneu(ref Vector3[] pontos, ref Vector3[] normais, ref Vector2[] uv,
             int[] indices, bool moto)
@@ -218,6 +254,48 @@ namespace CostaLivre
                 v += 4;
             }
             return espessura;
+        }
+    }
+
+    internal sealed partial class HarborBlockout
+    {
+        internal float FilmeDaRua => wetness;
+    }
+
+    internal sealed partial class CostaVehicle
+    {
+        private readonly HarborBlockout pinturaDaRua;
+        private float metrosDePo, cargaDePo = .5f;
+        private int camadaDePo = 1;
+
+        // Estado estritamente visual e local. O cálculo só ocorre na mesma
+        // amostragem de piso do carro dirigido, sem sondagens ou mensagens extras.
+        private static float AcumuloDePo(float carga, CostaAcousticScene.Floor piso, float metros, float agua)
+        {
+            float deposito = piso switch
+            {
+                CostaAcousticScene.Floor.Sand => .011f,
+                CostaAcousticScene.Floor.Earth => .008f,
+                CostaAcousticScene.Floor.Grass => .004f,
+                CostaAcousticScene.Floor.Water => -.028f,
+                _ => 0f
+            };
+            float lavar = .007f * Mathf.InverseLerp(.46f, .91f, agua);
+            if (deposito == 0f && lavar == 0f)
+                return Mathf.MoveTowards(carga, .5f, metros * .0008f);
+            return Mathf.Clamp01(carga + (deposito - lavar) * metros);
+        }
+
+        private static int GraduarPo(float carga, int anterior) =>
+            carga >= .78f || (anterior == 2 && carga > .61f) ? 2 :
+            carga <= .22f || (anterior == 0 && carga < .36f) ? 0 : 1;
+
+        private void AplicarPo(int camada)
+        {
+            metrosDePo = 0;
+            if (camada == camadaDePo) return;
+            camadaDePo = camada;
+            pinturaDaRua?.Orla.Depositar(shell, paintBlock, camada);
         }
     }
 }

@@ -4100,7 +4100,7 @@ namespace CostaLivre
             CostaVehicle cameraVehicle = car ?? vehicleMotion.Vehicle;
             var assinatura = AssinaturaDaCamera(cameraVehicle);
             float giro = driving && !cameraLivre
-                ? Mathf.Clamp(-car.DirecaoAtual * car.Slip * assinatura.Inclinacao, -.76f, .76f) * menu.BalancoCamera : 0f;
+                ? Mathf.Clamp(-car.DirecaoAtual * car.Slip * assinatura.Inclinacao, -.76f, .76f) * ConfortoViario : 0f;
             vehicleCameraRoll = snap || !driving ? 0f : Mathf.Lerp(vehicleCameraRoll, giro, 1f - Mathf.Exp(-dt * 5f));
             float recuo = snap || driving && !aiming ? 0f : arsenal.RecuoDeCamera;
             float pitchDaMira = Mathf.Clamp(pitch - recuo, -25f, 55f);
@@ -4153,10 +4153,10 @@ namespace CostaLivre
             Vector3 footOffset = Vector3.Lerp(rolling ? new Vector3(.80f * shoulder, .32f, -3.95f) : OmbroEmPe,
                 new Vector3(0.54f * shoulder, 0.10f, -2.05f), cameraAim);
             float vehicleDistance = assinatura.Distancia;
-            float distanciaPorVelocidade = driving ? Mathf.Lerp(-.9f, 1.5f, abertura) * menu.BalancoCamera : 0f;
-            float margemDeCurva = driving ? Mathf.Clamp(car.DirecaoAtual, -1f, 1f) * .46f *
-                aberturaDePerseguicao : 0f;
-            Vector3 chaseOffset = new(margemDeCurva, .68f + abertura * .26f * menu.BalancoCamera +
+            float distanciaPorVelocidade = cameraVehicle != null ? Mathf.Lerp(-.9f, 1.5f, abertura) * ConfortoViario : 0f;
+            float margemDeCurva = driving ? Mathf.Clamp(viaria.Lado + car.DirecaoAtual * .35f *
+                aberturaDePerseguicao, -.64f, .64f) : 0f;
+            Vector3 chaseOffset = new(margemDeCurva, .68f + viaria.Elevacao + abertura * .26f * ConfortoViario +
                 aberturaDePerseguicao * .24f, -vehicleDistance - distanciaPorVelocidade - air * .55f -
                 aberturaDePerseguicao * .80f);
             Vector3 cameraOffset = Vector3.Lerp(footOffset, chaseOffset, vehicleCameraBlend);
@@ -4180,8 +4180,8 @@ namespace CostaLivre
                 yaw = Mathf.Repeat(yaw + 6f * dt, 360f);
             Vector3 posicao = pivot + direction * boomDistance;
             float walkingFov = FootSpeedFov(groundVelocity.magnitude, verticalSpeed, grounded);
-            float speedFov = Mathf.Lerp(walkingFov, abertura * 8f * menu.BalancoCamera + aberturaDePerseguicao * 6f,
-                vehicleCameraBlend);
+            float speedFov = Mathf.Lerp(walkingFov, abertura * 8f * ConfortoViario + viaria.Lente +
+                aberturaDePerseguicao * 6f, vehicleCameraBlend);
             float fov = Mathf.Lerp(DefaultFov + speedFov, arsenal.AimFov, Mathf.SmoothStep(0f, 1f, cameraAim));
             // Não realimente o filtro da câmera externa com a lente já misturada da cabine.
             if (!snap) fov = Mathf.Lerp(fovDaRua > 0f ? fovDaRua : followCamera.fieldOfView, fov, quick);

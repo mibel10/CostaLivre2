@@ -10,6 +10,7 @@ namespace CostaLivre
         internal float Horizonte { get; private set; }
         internal float Lado { get; private set; }
         internal float Elevacao { get; private set; }
+        internal float Lente { get; private set; }
 
         private static float Suave(float a, float b, float valor)
         {
@@ -43,6 +44,7 @@ namespace CostaLivre
             Lado += (.46f * carga - Lado) * fator;
             Elevacao += (.22f * Math.Abs(carga) + .16f * rapido - Elevacao) * fator;
             Horizonte += (2.25f * rapido + 1.30f * reta - 1.14f * Math.Abs(carga) - Horizonte) * fator;
+            Lente += (2.4f * rapido + .6f * reta - Lente) * fator;
         }
 
         internal static float Travessia(bool entrando, float t)
@@ -78,5 +80,7 @@ namespace CostaLivre
             return destino + (anterior - destino) * retencao;
         }
 
+        internal static float Vento(float velocidade, bool moto) =>
+            float.IsFinite(velocidade) ? Suave(4.5f, moto ? 28f : 43f, velocidade) * (moto ? 1f : .70f) : 0f;
     }
 }

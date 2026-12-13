@@ -163,26 +163,41 @@ namespace CostaLivre
                 new Vector3(0.07f, 0.25f, 2.3f), Mint);
         }
 
-        internal System.Collections.IEnumerator PreloadWorldTextures()
+        internal IEnumerator<object> PreloadWorldTextures()
         {
-            var names = new[] { "Asphalt", "Concrete", "Steel" };
-            var requests = new ResourceRequest[names.Length, 3];
-            for (int i = 0; i < names.Length; i++)
+            var names = new[] { "Asphalt", "Concrete", "Steel", "CaisCalcada", "CaisMadeira" };
+            bool leve = Application.isMobilePlatform || HarborGraphics.PerfilLeveDoLauncher ||
+                SystemInfo.systemMemorySize is > 0 and <= 4096;
+            // Em vez de nove solicitações concorrentes no perfil leve, processe
+            // um conjunto de cada vez. Calçada e madeira não têm mapa de resposta.
+            int lote = leve ? 1 : 3;
+            var requests = new ResourceRequest[lote, 3];
+            for (int inicio = 0; inicio < names.Length; inicio += lote)
             {
-                if (maps.ContainsKey(names[i]))
-                    continue;
-                requests[i, 0] = Resources.LoadAsync<Texture2D>($"Harbor/{names[i]}Color");
-                requests[i, 1] = Resources.LoadAsync<Texture2D>($"Harbor/{names[i]}Normal");
-                requests[i, 2] = Resources.LoadAsync<Texture2D>($"Harbor/{names[i]}Response");
-            }
-            for (int i = 0; i < names.Length; i++)
-            {
-                if (requests[i, 0] == null)
-                    continue;
-                for (int j = 0; j < 3; j++)
-                    yield return requests[i, j];
-                maps[names[i]] = (requests[i, 0].asset as Texture2D, requests[i, 1].asset as Texture2D,
-                    requests[i, 2].asset as Texture2D);
+                int quantidade = Mathf.Min(lote, names.Length - inicio);
+                for (int i = 0; i < quantidade; i++)
+                {
+                    string nome = names[inicio + i];
+                    if (maps.ContainsKey(nome))
+                        continue;
+                    requests[i, 0] = Resources.LoadAsync<Texture2D>($"Harbor/{nome}Color");
+                    requests[i, 1] = Resources.LoadAsync<Texture2D>($"Harbor/{nome}Normal");
+                    requests[i, 2] = inicio + i < 3 ? Resources.LoadAsync<Texture2D>($"Harbor/{nome}Response") : null;
+                }
+                for (int i = 0; i < quantidade; i++)
+                {
+                    string nome = names[inicio + i];
+                    if (maps.ContainsKey(nome))
+                        continue;
+                    for (int j = 0; j < 3; j++)
+                        if (requests[i, j] is { isDone: false })
+                            yield return requests[i, j];
+                    maps[nome] = (requests[i, 0]?.asset as Texture2D, requests[i, 1]?.asset as Texture2D,
+                        requests[i, 2]?.asset as Texture2D);
+                }
+                // Mesmo com cache quente, distribuir a primeira montagem do porto.
+                if (leve && inicio + lote < names.Length)
+                    yield return null;
             }
         }
 

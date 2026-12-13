@@ -39,7 +39,7 @@ namespace CostaLivre
             imageRequest ??= Resources.LoadAsync<Texture2D>("Harbor/SantaLuzLoading");
         }
 
-        internal void Draw(string phase, bool failed, Action retry)
+        internal void Draw(string phase, bool failed, Action retry, float progresso, bool reduzirMovimento)
         {
             if (title == null)
                 CreateStyles();
@@ -62,10 +62,11 @@ namespace CostaLivre
             Texture2D artwork = previa ?? (imageRequest is { isDone: true } ? imageRequest.asset as Texture2D : null);
             if (artwork != null)
             {
-                float travel = Mathf.SmoothStep(0, 1, (Time.unscaledTime - started) / 24f);
+                float travel = reduzirMovimento ? 0f : Mathf.SmoothStep(0, 1, (Time.unscaledTime - started) / 24f);
                 float overscan = .035f * travel * Screen.width;
                 Color previous = GUI.color;
-                GUI.color = new Color(1, 1, 1, Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - started) / .55f));
+                GUI.color = new Color(1, 1, 1, reduzirMovimento ? 1f :
+                    Mathf.SmoothStep(0f, 1f, (Time.unscaledTime - started) / .55f));
                 GUI.DrawTexture(new Rect(-overscan, -overscan*.5f, screen.width + overscan*2, screen.height + overscan), artwork,
                     ScaleMode.ScaleAndCrop);
                 GUI.color = previous;
@@ -73,7 +74,7 @@ namespace CostaLivre
             Paint(screen, new Color(0.012f, 0.033f, 0.047f, 0.24f));
             GUI.DrawTexture(new Rect(0, Screen.height * 0.31f, Screen.width, Screen.height * 0.69f), fade);
 
-            Rect safe = Screen.safeArea;
+            Rect safe = SafeAreaFitter.AreaDaTela;
             if (safe.width <= 0 || safe.height <= 0)
                 safe = screen;
             float scale = Mathf.Max(0.35f, Mathf.Min(safe.width / 500f, safe.height / 340f, 1.35f));
@@ -84,7 +85,7 @@ namespace CostaLivre
             float height = safe.height / scale;
             const float margin = 27;
             float panelWidth = Mathf.Min(550, width - margin * 2);
-            float top = height - 163;
+            float top = height - 181;
             Paint(new Rect(margin, top, 39, 3), Amber);
             string nome = artwork == null ? L("Brazilian coast", "Litoral brasileiro")
                 : L("POSTCARD  /  ", "CARTÃO-POSTAL  /  ") + localDaFoto;
@@ -96,18 +97,29 @@ namespace CostaLivre
                 failed ? L("Could not load the city.", "Não foi possível carregar a cidade.") : phase, label);
             if (failed)
             {
-                Rect bounds = new(margin, top + 123, 168, 31);
+                Rect bounds = new(margin, top + 123, 206, 46);
                 Paint(bounds, Amber);
-                if (CostaUi.Button(bounds, L("Back to menu", "Voltar ao menu"), button))
+                if (CostaUi.Button(bounds, L("Back to menu", "Voltar ao menu"), button, focusId: 7730))
                     retry();
             }
             else
             {
-                // A Unity não fornece percentual global para assets, geração e restauração do save.
-                Paint(new Rect(margin, top + 127, panelWidth, 4), new Color(0.61f, 0.72f, 0.72f, 0.31f));
-                float trecho = panelWidth * .24f;
-                float pulse = Mathf.SmoothStep(0, 1, Mathf.PingPong((Time.unscaledTime - started) * .8f, 1f));
-                Paint(new Rect(margin + (panelWidth - trecho) * pulse, top + 127, trecho, 4), Amber);
+                // A trilha avança pelas etapas concluídas. Antes da primeira,
+                // texturas e troca de slot têm estado indeterminado, sem percentual.
+                const int trechos = 8;
+                float largura = (panelWidth - (trechos - 1) * 4f) / trechos;
+                float pulso = reduzirMovimento ? 1f :
+                    Mathf.Lerp(.36f, .88f, Mathf.PingPong((Time.unscaledTime - started) * .8f, 1f));
+                for (int i = 0; i < trechos; i++)
+                {
+                    float fracao = Mathf.Clamp01(progresso * trechos - i);
+                    var faixa = new Rect(margin + i * (largura + 4f), top + 130f, largura, 5f);
+                    Paint(faixa, new Color(.61f, .72f, .72f, .31f));
+                    if (fracao > 0f)
+                        Paint(new Rect(faixa.x, faixa.y, faixa.width * fracao, faixa.height), Amber);
+                    else if (progresso <= 0f)
+                        Paint(faixa, new Color(Amber.r, Amber.g, Amber.b, pulso * .44f));
+                }
             }
 
             GUI.matrix = matrix;

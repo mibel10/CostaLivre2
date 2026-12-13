@@ -26,6 +26,45 @@ foreach (float r in new[] { -.1f, .1f, .7f, 1f, float.NaN })
     Check(CostaClimaVisual.HaloUrbano(n,c,r,0f) is >= 0f and <= .521f);
     Check(CostaClimaVisual.HaloUrbano(n,c,r,1f) == 0f);
 }
+int terminou = 0;
+System.Collections.Generic.IEnumerator<object> Texturas(bool falhar)
+{
+    try
+    {
+        yield return "recurso";
+        if (falhar) throw new InvalidOperationException("textura");
+    }
+    finally { terminou++; }
+}
+System.Collections.Generic.IEnumerator<float> Mundo(bool falhar)
+{
+    try
+    {
+        yield return .4f;
+        if (falhar) throw new InvalidOperationException("montagem");
+        yield return float.NaN;
+        yield return .3f;
+        yield return 1f;
+    }
+    finally { terminou++; }
+}
+for (int falha = 0; falha < 4; falha++)
+{
+    terminou = 0;
+    using var carga = new CostaPreparacaoDaCidade(Texturas(falha == 1), Mundo(falha == 2));
+    Check(carga.Avancar(out var recurso) && (string)recurso == "recurso" && carga.Fracao == 0f);
+    if (falha == 3) carga.Dispose();
+    float anterior = 0f;
+    while (carga.Avancar(out var espera))
+    {
+        Check(espera == null && carga.Fracao >= anterior && carga.Fracao <= 1f);
+        anterior = carga.Fracao;
+    }
+    Check(carga.Falha?.Message == (falha == 1 ? "textura" : falha == 2 ? "montagem" : null));
+    Check(!carga.Avancar(out _) && (falha != 0 || carga.Fracao == 1f));
+    carga.Dispose();
+    Check(terminou == (falha is 1 or 3 ? 1 : 2));
+}
 float[] quadros = Enumerable.Repeat(16f, 998).Concat(new[] { 80f, 40f }).ToArray();
 var m = CostaAmostraDesempenho.Resumir(quadros, quadros.Length);
 Check(Math.Abs(m.Media - 16.088) < .000001);

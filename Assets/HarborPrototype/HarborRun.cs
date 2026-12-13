@@ -225,6 +225,8 @@ namespace CostaLivre
         private bool cityTitleVisible;
         private bool soloConnectionPending;
         private string loadingPhase;
+        private float progressoDoMundo;
+        private bool recarregandoAposFalha;
         private HarborMenu menu;
         private Transform menuWeaponMount;
         private Transform[] menuWeapons;
@@ -472,7 +474,7 @@ namespace CostaLivre
         private void WithWorld(System.Action play, bool showLoading = true)
         {
             if (worldReady)
-                play();
+                play?.Invoke();
             else if (!worldLoadFailed)
             {
                 afterWorldLoad = play;
@@ -486,6 +488,7 @@ namespace CostaLivre
                 if (!worldLoading)
                 {
                     worldLoading = true;
+                    progressoDoMundo = 0f;
                     loadingPhase = L("Loading city textures", "Carregando as texturas da cidade");
                     StartCoroutine(LoadWorld());
                 }
@@ -495,32 +498,26 @@ namespace CostaLivre
         private IEnumerator LoadWorld()
         {
             yield return null;
-            yield return harbor.PreloadWorldTextures();
-            using (var stages = BuildWorld().GetEnumerator())
+            using (var etapas = new CostaPreparacaoDaCidade(harbor.PreloadWorldTextures(), BuildWorld().GetEnumerator()))
             {
-                while (true)
+                while (etapas.Avancar(out object espera))
                 {
-                    bool more;
-                    try
-                    {
-                        more = stages.MoveNext();
-                    }
-                    catch (System.Exception error)
-                    {
-                        Debug.LogException(error);
-                        worldLoadFailed = true;
-                        break;
-                    }
-
-                    if (!more)
-                        break;
-                    yield return null;
+                    progressoDoMundo = etapas.Fracao;
+                    yield return espera;
+                }
+                if (etapas.Falha != null)
+                {
+                    Debug.LogException(etapas.Falha);
+                    worldLoadFailed = true;
                 }
             }
 
             worldLoading = false;
             if (worldLoadFailed)
             {
+                afterWorldLoad = null;
+                SetCursor(false);
+                touch?.ResetInput();
                 if (!blockingWorldLoad)
                     loadingScreen.Begin(PodeVerPreviaDeCarregamento ? CostaSlots.Atual : -1, CostaSlots.Continuacao(jobs.Account).Ponto);
                 yield break;
@@ -2225,7 +2222,7 @@ namespace CostaLivre
             menu.SaveGraphicsIfDue();
             harbor.SetUltraVisuals(menu.Ultra, menu.FullTextures);
             if (worldLoadFailed)
-                CostaUi.Update(false);
+                CostaUi.Update(false, confirmTouchOnRelease: true, scope: 730, permitirTeclado: true);
             if (blockingWorldLoad || worldLoadFailed)
                 return;
             if (inMenu && menu.OnlinePage && !pausedForFocus)
@@ -5405,7 +5402,8 @@ namespace CostaLivre
             }
             if (trocandoSlot || blockingWorldLoad || worldLoadFailed)
             {
-                loadingScreen.Draw(loadingPhase, worldLoadFailed, ReloadScene);
+                loadingScreen.Draw(loadingPhase, worldLoadFailed, ReloadScene, trocandoSlot ? 0f : progressoDoMundo,
+                    menu.ReduzirMovimento || CostaTvSettings.ReduzirClaroes || HarborGraphics.PerfilLeveDoLauncher);
                 if (worldLoadFailed)
                     CostaUi.DrawPointer();
                 return;
@@ -5594,7 +5592,13 @@ namespace CostaLivre
             GUI.color = old;
         }
 
-        private void ReloadScene() => SceneManager.LoadSceneAsync(gameObject.scene.buildIndex);
+        private void ReloadScene()
+        {
+            if (recarregandoAposFalha) return;
+            int cena = gameObject.scene.buildIndex;
+            if (cena >= 0 && Application.CanStreamedLevelBeLoaded(cena))
+                recarregandoAposFalha = SceneManager.LoadSceneAsync(cena) != null;
+        }
 
         private float ultimoRumoDoMapa;
         private Transform corpoDoMarcador;

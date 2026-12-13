@@ -989,7 +989,8 @@ namespace CostaLivre
                     new Vector3(wallX, 1.67f, front - 0.12f),
                     new Vector3(wing * 0.76f + .03f, 1.47f, 0.055f), Glass, true, bake: false, finish: HarborBlockout.Finish.VidroPredio);
                 art.Damage.Mark(pane, CostaWorldDamage.Surface.Glass, 10);
-                art.Box("Metal entry column", new Vector3(entry.x + side * 1.53f, 1.58f, front - 0.22f),
+                MontarVitrine(plan, wallX, wing, side);
+                art.Box("Metal entry column", new Vector3(entry.x + side * (opening*.5f+.13f), 1.58f, front - 0.22f),
                     new Vector3(0.18f, 3.16f, 0.18f), trim, finish: HarborBlockout.Finish.Metal);
                 float bay = wallX;
                 Color frame = Color.Lerp(Glass, trim, 0.33f);

@@ -19,6 +19,17 @@ namespace CostaLivre
         }
 
         private readonly List<Venue> venues = new(10);
+        // O mesmo plano que abre a porta governa a persiana. Sem Update por vitrine.
+        private readonly List<(CostaInteriorPlan Plano, GameObject Cortina)> vitrines = new(12);
+        private int horaExibida = -1;
+
+        internal void RegistrarVitrine(CostaInteriorPlan plano, GameObject cortina)
+        {
+            vitrines.Add((plano, cortina));
+            cortina.SetActive(!plano.IsOpen(HarborDaylight.StartHour));
+            horaExibida = -1;
+        }
+
         private Venue lit;
         private float exposure;
         private float nextUpdate;

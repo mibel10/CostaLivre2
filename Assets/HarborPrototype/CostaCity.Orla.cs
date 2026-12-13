@@ -269,6 +269,70 @@ namespace CostaLivre
         // Vidro quebrável (-.1475..-.0925), cortina de tecido, expositor e
         // fundo de loja, todos dentro do vão sobre o peitoril de 44 cm.
         // A entrada, o claro da folha deslizante e o volume interno ficam livres.
+        private void MontarVitrine(CostaInteriorPlan plano, float x, float vao, int lado)
+        {
+            if (plano == null || plano.Opens == plano.Closes) return;
+            float z = plano.Front;
+            float largura = vao*.76f;
+            float folga = plano.Door == CostaInteriorPlan.EntranceDoor.Slide ?
+                Mathf.Max(0, plano.DoorSpan*.5f + .12f - vao*.12f) : 0;
+            largura -= folga+.025f;
+            x += lado*folga*.5f;
+            if (largura < 1) return;
+
+            var persiana = art.Box("Persiana de horário • " + plano.Purpose,
+                new(x,1.644f,z-.061f),new(largura,1.325f,.032f),
+                Marinho, bake:false,finish:HarborBlockout.Finish.Tecido);
+            VenueLighting.RegistrarVitrine(plano,persiana);
+            art.BatchDecoration(new(x,2.347f,z-.046f),new(largura,.112f,.078f),Zinco);
+            art.BatchDecoration(new(x,.975f,z+.061f),new(largura,.076f,.212f),Marinho);
+            bool cafe = plano.Purpose == CostaInteriorPlan.Use.Restaurant;
+            bool tela = plano.Entry == Electronics || plano.Purpose == CostaInteriorPlan.Use.Office;
+            bool joias = plano.Entry == Jeweler;
+            bool leve = RuaLeve;
+            int quantidade = leve ? 2 : Mathf.Clamp((int)(largura / 1.04f), 2, 5);
+            float modulo = largura / quantidade;
+            // Os objetos ficam fora da linha das colunas. Peças altas ficam
+            // nos extremos, mantendo a vista do interior através do vidro.
+            for(int i=0;i<quantidade;i++)
+            {
+                float px = x + modulo*(i+.5f)-largura*.5f;
+                float baseH = (i+(lado<0?1:0))%2==0 ? .135f : .225f;
+                float topo = 1.013f + baseH;
+                float pedestal = Mathf.Min(.76f,modulo*.74f);
+                art.BatchDecoration(new(px,1.013f+baseH*.5f,z+.092f),new(pedestal,baseH,.19f),
+                    cafe ? Argila : Stone);
+                if (tela)
+                {
+                    art.BatchDecoration(new(px,topo+.06f,z+.104f),new(.091f,.134f,.059f),Marinho);
+                    art.BatchDecoration(new(px,topo+.318f,z+.104f),new(.663f,.41f,.069f),Marinho);
+                    art.BatchDecoration(new(px,topo+.32f,z+.062f),new(.61f,.351f,.019f),
+                        (i&1) == 0 ? Glass : Brisa);
+                }
+                else if (joias)
+                {
+                    art.BatchDecoration(new(px,topo+.06f,z+.087f),new(.35f,.122f,.158f),Marinho);
+                    art.BatchDecoration(new(px,topo+.171f,z+.087f),new(.25f,.106f,.149f),Brass);
+                    art.BatchDecoration(new(px,topo+.33f,z+.14f),new(.35f,.28f,.073f),Marinho);
+                }
+                else
+                {
+                    int volumes = cafe ? 3 : 2;
+                    for (int j=0;j<volumes;j++)
+                    {
+                        float h = .196f + .107f*((i+j)%3);
+                        float centro = px + .18f*(j-(volumes-1)*.5f);
+                        art.BatchDecoration(new(centro,topo+h*.5f,z+.093f),new(.15f,h,.13f),
+                            j==0 ? Terracotta : j==1 ? Brisa : Brass);
+                        if (!leve)
+                            art.BatchDecoration(new(centro,topo+h*.635f,z+.024f),new(.136f,.072f,.017f),LinenSign,fine:true);
+                    }
+                }
+            }
+        }
+
+        // Composição por quadra, não por quadro. As fachadas comerciais
+        // ganham quatro ritmos de construção, independentemente da sua tinta.
         internal static int PartidoDaQuadra(Vector3 centro, int bairro)
         {
             int corredor = Mathf.FloorToInt((centro.x + 152f) / (bairro < 0 ? 43f : 32f));

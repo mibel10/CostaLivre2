@@ -18,17 +18,17 @@ namespace CostaLivre
 
         // O pé, a árvore direcional e o som compartilham o mesmo ciclo, inclusive
         // ao passar de caminhada para corrida. Não reprocesse o delta de tempo.
-        private void Marchar(Motion motion, float ritmo, float ciclo, bool snap)
+        private void Marchar(Motion motion, float ritmo, float ciclo, bool snap, float tempoAmostrado = -1f)
         {
             cicloDeApoio = ciclo;
             marchando = IsGait(motion);
             Animate(motion, motion == Motion.Idle ? 1f : ritmo,
-                marchando ? CostaPassada.NoClipe(ciclo, motion == Motion.Run) : -1f, snap);
+                marchando ? CostaPassada.NoClipe(ciclo, motion == Motion.Run) : -1f, snap, tempoAmostrado);
             marchando = false;
         }
 
         internal void PassoRemoto(bool andando, bool correndo, bool agachado,
-            float metros, float velocidade, float ritmo, bool snap, float cicloDoSom = -1f)
+            float metros, float velocidade, float ritmo, bool snap, float cicloDoSom = -1f, float tempoAmostrado = -1f)
         {
             if (cicloDoSom < 0f)
             {
@@ -36,7 +36,7 @@ namespace CostaLivre
                 else passadaDoAtor.Avancar(metros, velocidade, correndo, agachado);
                 cicloDoSom = passadaDoAtor.Ciclo;
             }
-            Marchar(!andando ? Motion.Idle : correndo ? Motion.Run : Motion.Walk, ritmo, cicloDoSom, snap);
+            Marchar(!andando ? Motion.Idle : correndo ? Motion.Run : Motion.Walk, ritmo, cicloDoSom, snap, tempoAmostrado);
         }
 
         // O deslocamento já inclui os passos de simulação sem amostra visual.
@@ -51,16 +51,15 @@ namespace CostaLivre
                 return false;
             }
             Motion motion = velocidade > 2.5f ? Motion.Run : velocidade > .08f ? Motion.Walk : Motion.Idle;
-            int fase = Time.frameCount + Root.GetInstanceID();
-            if (temOrigem && motion == activeMotion && blend >= 1f &&
-                ((distancia2 > 45f * 45f && (fase & 3) != 0) ||
-                 (distancia2 > 22f * 22f && (fase & 1) != 0))) return false;
+            if (!DeveAmostrar(motion, distancia2, out float tempo, !temOrigem))
+                return false;
             Vector3 posicao = Root.position;
             Vector3 delta = posicao - ultimaAmostra;
             delta.y = 0f;
             float metros = delta.magnitude;
             PassoRemoto(motion != Motion.Idle, motion == Motion.Run, false, metros,
-                velocidade, motion == Motion.Run ? 1.1f : .72f, !temOrigem || metros > 1.5f);
+                velocidade, motion == Motion.Run ? 1.1f : .72f, !temOrigem || metros > 1.5f,
+                tempoAmostrado: tempo);
             ultimaAmostra = posicao;
             temOrigem = true;
             return true;

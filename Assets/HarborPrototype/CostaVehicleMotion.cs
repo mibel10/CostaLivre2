@@ -142,7 +142,8 @@ namespace CostaLivre
             float door = DoorOpening(entering, progress);
             vehicle.PoseDoor(side, door);
             if (!encaixado)
-                body.VehiclePose(entering, progress, slip, side, vehicle.IsBike, vehicle.DoorHandle(side), vehicle.CabineBaixa);
+                body.VehiclePose(entering, progress, slip, side, vehicle.IsBike, vehicle.DoorHandle(side),
+                    vehicle.CabineBaixa, entering ? Vector3.Distance(start, step) : 0f);
             else if (seat == 0) body.PosaAoVolante(vehicle);
             else if (vehicle.IsBike) body.Ride();
             else if (seat == 1) body.Passageiro(vehicle);

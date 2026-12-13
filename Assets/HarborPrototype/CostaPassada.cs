@@ -42,6 +42,42 @@ namespace CostaLivre
             return fase - (int)fase;
         }
 
+        // Os cinco filhos do Blend Tree recebem um único Stride. Não troque
+        // abruptamente o ponto de contato em 21,1% do ciclo ao mudar a marcha.
+        // O filho reverso inverte o trecho apoiado [0,065; 0,555] da caminhada.
+        internal static float FaseDirecional(float ciclo, float lateral, float frente)
+        {
+            float reto = 1f - Suave((Math.Abs(lateral) - .08f) / .61f);
+            float corrida = Suave((frente - .48f) / .52f);
+            float retorno = Suave(-frente / .74f);
+            float fase = ciclo + .065f + reto * (.211f * corrida + .38f * retorno);
+            return fase - (float)Math.Floor(fase);
+        }
+
+        internal static float ApoioDeTravessia(float progresso, bool escalada)
+        {
+            // Não mantenha a mão suspensa no fim da escalada nem incline
+            // o tronco instantaneamente em 14 graus ao entrar na parede.
+            float subir = Suave(progresso / (escalada ? .16f : .13f));
+            float soltar = Suave((1f - progresso) / (escalada ? .36f : .17f));
+            return subir * soltar;
+        }
+
+        internal static float AproximacaoDaPorta(float metros, float fracao)
+        {
+            float t = Math.Min(1f, Math.Max(0f, metros)) * Suave(fracao);
+            return NoClipe(t / 1.242f, false);
+        }
+
+        internal static float AjusteDaPorta(bool entrando, float progresso) =>
+            entrando ? Suave((progresso - .29f) / .12f) : Suave((1f - progresso) / .18f);
+
+        private static float Suave(float t)
+        {
+            t = Math.Min(1f, Math.Max(0f, t));
+            return t * t * (3f - 2f * t);
+        }
+
         internal static float Apoio(float ciclo, bool correr, int lado)
         {
             float t = ciclo - lado * .5f;
@@ -51,6 +87,36 @@ namespace CostaLivre
             float soltar = correr ? .133f : .49f;
             float f = Math.Min(1f, Math.Max(0f, Math.Min(t / .026f, (soltar - t) / .073f)));
             return f * f * (3f - 2f * f);
+        }
+    }
+
+    // O gerenciador de IA pode já escalonar os atores. Usar exclusivamente
+    // (frame + id) % N congelava indefinidamente quem nunca recebia esse quadro.
+    internal struct CostaRitmoDaPose
+    {
+        private int quadro;
+        private double hora;
+        private bool amostrado;
+
+        internal bool Avancar(int agora, int ator, double segundos, float dt, float distancia2,
+            bool transicao, bool leve, out float decorrido)
+        {
+            int intervalo = distancia2 > (leve ? 34f * 34f : 45f * 45f) ? 4
+                : distancia2 > (leve ? 18f * 18f : 22f * 22f) ? 2 : 1;
+            uint salto = unchecked((uint)(agora - quadro));
+            decorrido = 0f;
+            if (amostrado && !transicao && salto < intervalo &&
+                (salto == 0 || ((agora + ator) & (intervalo - 1)) != 0))
+                return false;
+            double delta = segundos - hora;
+            // Uma nova sessão, um ator retornando do pool ou uma pausa longa
+            // não devem avançar o grafo como se todo o intervalo fosse visível.
+            decorrido = amostrado && salto <= 12 && delta >= 0 && delta <= .45
+                ? (float)delta : Math.Min(.1f, Math.Max(0f, dt));
+            amostrado = true;
+            quadro = agora;
+            hora = segundos;
+            return true;
         }
     }
 }

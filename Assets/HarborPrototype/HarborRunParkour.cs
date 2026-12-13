@@ -415,6 +415,7 @@ namespace CostaLivre
         private void BeginParkour(CostaParkour.Move motion)
         {
             parkourMove = motion;
+            playerBody.ClearFootContacts();
             parkourProgress = 0;
             grounded = walking = runningPose = false;
             landing = jumpBufferedUntil = 0;

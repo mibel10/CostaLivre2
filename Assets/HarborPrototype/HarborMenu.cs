@@ -360,7 +360,7 @@ namespace CostaLivre
 
         internal void DrawPause(bool resume, bool sessionActive, Action deploy, Action continueRun,
             Action home, Action football, CostaJobs jobs, Action<int> selectJob, CostaOnlinePanel online,
-            Func<int, bool> ownsWeapon, CostaTouch touch, Action splitScreen, bool splitActive, bool servicoAtivo = false)
+            Func<int, bool> ownsWeapon, CostaTouch touch, Action splitScreen, bool splitActive, bool servicoAtivo, string regiao)
         {
             if (editTouch)
             {
@@ -410,12 +410,14 @@ namespace CostaLivre
             }
 
             folhaAtiva = DeployPage;
-            float cardWidth = DeployPage ? 440 : 624;
-            float cardHeight = DeployPage ? (splitScreen != null ? 451 : 410) : MenuSimplificado ? 498 : 459;
-            float left = (frame.Width - cardWidth) * 0.5f;
-            CostaUi.FocusOffsetY = PageOffset();
-            float top = (frame.Height - cardHeight) * 0.5f + CostaUi.FocusOffsetY;
-            float x = left + 16;
+            var folha = new CostaControlesHud.FolhaDePausa(frame.Width, frame.Height, MenuAndroid, MenuXbox,
+                DeployPage, splitScreen != null);
+            var matrizDaTela = GUI.matrix;
+            GUI.matrix = matrizDaTela * Matrix4x4.TRS(new Vector3(folha.X, folha.Y + PageOffset(), 0),
+                Quaternion.identity, new Vector3(folha.Escala, folha.Escala, 1));
+            float cardWidth = folha.Largura, cardHeight = folha.Altura;
+            const float left = 0, top = 0, x = 16;
+            CostaUi.FocusOffsetY = 0;
             Cartao(new Rect(left, top, cardWidth, cardHeight), Enseada, 14);
             Fill(new Rect(left, top, cardWidth, 1), Line);
             Fill(new Rect(left + 17f, top, 48f, 2), VerdeDaCapa);
@@ -423,31 +425,38 @@ namespace CostaLivre
 
             if (DeployPage)
             {
-                Text(new Rect(x + 3, top + 18, cardWidth - 35, 64),
+                float largura = cardWidth - 32;
+                float coluna = (largura - 10) * .5f;
+                float direita = x + coluna + 10;
+                float linha = folha.Linha, passo = folha.Passo, alturaBotao = passo - 7;
+                Text(new Rect(x + 3, folha.Primario - 100, largura - 3, 59),
                     sessionActive ? L("Match menu", "Menu da partida") : L("Paused", "Pausa"), pauseHeadline, Paper);
-                Text(new Rect(x + 4, top + 83, cardWidth - 35, 27),
-                    sessionActive ? L("Online session is still running", "Sessão multiplayer em andamento") : "Santa Luz", label, Grey);
-                Rect primary = new(x, top + 123, cardWidth - 32, 51);
+                Text(new Rect(x + 4, folha.Primario - 39, largura - 4, 27),
+                    sessionActive ? L("Online session is still running", "Sessão multiplayer em andamento") : regiao,
+                    label, sessionActive ? Copper : Grey);
+                Rect primary = new(x, folha.Primario, largura, MenuAndroid ? 57 : 51);
                 if (MenuButton(primary, resume ? L("Resume", "Continuar") : L("Try again", "Tentar de novo"), true))
                     (resume ? continueRun : deploy)();
 
-                if (MenuButton(new Rect(x, top + 188, 199, 42), L("Options", "Opções"), false))
+                if (MenuButton(new Rect(x, linha, coluna, alturaBotao), L("Options", "Opções"), false))
                     OpenPage(ScreenPage.Options);
-                if (MenuButton(new Rect(x + 209, top + 188, 199, 42), L("Loadout", "Equipamento"), false))
+                if (MenuButton(new Rect(direita, linha, coluna, alturaBotao), L("Loadout", "Equipamento"), false))
                     OpenPage(ScreenPage.Loadout);
-                Rect activity = new(x, top + 237, 199, 42);
+                Rect activity = new(x, linha + passo, coluna, alturaBotao);
+                bool duasAcoes = !sessionActive || football != null;
                 if (sessionActive && football != null && MenuButton(activity, L("Beach football", "Futebol de areia"), false))
                     football();
                 else if (!sessionActive && MenuButton(activity, L("Jobs", "Missões"), false))
                     ShowJobs();
-                if (MenuButton(new Rect(x + 209, top + 237, 199, 42), "Multiplayer", false))
+                if (MenuButton(new Rect(duasAcoes ? direita : x, linha + passo,
+                        duasAcoes ? coluna : largura, alturaBotao), "Multiplayer", false))
                     ShowOnline();
-                if (MenuButton(new Rect(x, top + 286, cardWidth - 32, 42), L("Achievements", "Conquistas"), false))
+                if (MenuButton(new Rect(x, linha + 2 * passo, largura, alturaBotao), L("Achievements", "Conquistas"), false))
                     OpenPage(ScreenPage.Achievements);
-                if (splitScreen != null && MenuButton(new Rect(x, top + 334, cardWidth - 32, 38),
+                if (splitScreen != null && MenuButton(new Rect(x, linha + 3 * passo, largura, alturaBotao),
                         L("Split screen (2 players)", "Tela dividida (2 jogadores)"), splitActive))
                     splitScreen();
-                if (MenuButton(new Rect(x, top + (splitScreen != null ? 384 : 344), cardWidth - 32, 42), L("Main menu", "Menu principal"), false))
+                if (MenuButton(new Rect(x, linha + (splitScreen != null ? 4 : 3) * passo, largura, alturaBotao), L("Main menu", "Menu principal"), false))
                 {
                     if (servicoAtivo)
                         OpenPage(ScreenPage.ConfirmExit);
@@ -461,11 +470,12 @@ namespace CostaLivre
                     MenuButton(new Rect(x, top + 12, 150, 35), L("Back to pause", "Voltar à pausa"), false))
                     ShowDeploy();
                 else
-                    DrawPage(x, top + 50, frame.Height, jobs, selectJob, online, ownsWeapon, sessionActive, continueRun);
+                    DrawPage(x, top + 50, cardHeight, jobs, selectJob, online, ownsWeapon, sessionActive, continueRun);
             }
 
             folhaAtiva = false;
             CostaUi.FocusOffsetY = 0;
+            GUI.matrix = matrizDaTela;
             if (MenuXbox)
                 DesenharVoltarXbox(frame);
             GUI.matrix = original;

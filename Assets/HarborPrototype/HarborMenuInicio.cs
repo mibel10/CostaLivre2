@@ -139,13 +139,6 @@ namespace CostaLivre
             }
         }
 
-        internal static float InicioDaLista(float largura, float lista, bool garagem, bool seletor)
-        {
-            if (garagem) return 24f;
-            float centro = (largura - lista) * .5f;
-            return seletor ? Mathf.Min(centro, largura - 254f - lista) : centro;
-        }
-
         private void DesenharInicio(MenuFrame frame, float altura, CostaJobs jobs, Action futebol, Action sair, CostaOnlinePanel online)
         {
             int slotAtivo = CostaSlots.Atual;

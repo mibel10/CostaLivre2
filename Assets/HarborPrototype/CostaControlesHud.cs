@@ -56,6 +56,26 @@ namespace CostaLivre
             return (x, Math.Max(minimo, Math.Min(inicio, fim - linhas * passo)), w, passo);
         }
 
+        internal readonly struct FolhaDePausa
+        {
+            internal readonly float X, Y, Escala, Largura, Altura, Primario, Linha, Passo;
+
+            internal FolhaDePausa(float largura, float altura, bool android, bool xbox, bool principal, bool dividido)
+            {
+                // Conservar o espaço do rodapé em 4:3. O grupo inteiro, incluindo o
+                // teclado da sala, recebe uma única transformação para pintura e toque.
+                float livre = altura - (xbox ? 39f : 0f);
+                Largura = !principal ? 624 : android ? 496 : xbox ? 516 : 440;
+                Primario = android ? 104 : xbox ? 108 : 123;
+                Linha = Primario + (android ? 68 : 65);
+                Passo = android ? 60 : xbox ? 54 : 49;
+                Altura = principal ? Linha + (dividido ? 5 : 4) * Passo + 14 : 498;
+                Escala = Math.Min(1f, Math.Min((largura - 20) / Largura, (livre - 18) / Altura));
+                X = (largura - Largura * Escala) * .5f;
+                Y = (livre - Altura * Escala) * .5f;
+            }
+        }
+
         internal static int MudarGuia(int atual, int total, bool anterior, bool proxima)
         {
             if (total < 2 || atual < 0 || atual >= total || anterior == proxima)

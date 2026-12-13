@@ -62,4 +62,19 @@ for (int height = plataforma == 1 ? 558 : 482; height <= 1470; height += 54)
         a.Y + linhas * a.Passo <= height - 71.99f, "capa sem sobreposição");
     Verificar(a.Passo >= (plataforma == 1 ? 54f : 47f), "alvo mínimo da capa");
 }
-Console.WriteLine($"{total} verificações de analógico, destino, resposta tátil e capa passaram.");
+foreach (bool dividido in new[] { true, false })
+foreach (bool principal in new[] { true, false })
+foreach (int plataforma in new[] { 0, 1, 2 })
+for (int width = 650; width <= 1980; width += 57)
+for (int height = plataforma == 1 ? 558 : 482; height <= 1650; height += 31)
+{
+    var f = new CostaControlesHud.FolhaDePausa(width, height, plataforma == 1,
+        plataforma == 2, principal, dividido);
+    Verificar(f.X >= 9.99f && f.Y >= 8.99f && f.X + f.Largura * f.Escala <= width - 9.99f &&
+        f.Y + f.Altura * f.Escala + 4 <= height - (plataforma == 2 ? 39f : 0f),
+        "pausa fora da área segura ou sobreposta ao B");
+    if (principal)
+        Verificar((f.Passo - 7) * f.Escala >= (plataforma == 1 ? 48f : 40f) &&
+            f.Linha + (dividido ? 5 : 4) * f.Passo < f.Altura, "alvos de pausa");
+}
+Console.WriteLine($"{total} verificações de analógico, destino, resposta tátil, capa e pausa passaram.");

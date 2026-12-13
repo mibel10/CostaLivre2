@@ -5704,7 +5704,8 @@ namespace CostaLivre
                 if (pauseMenu)
                     menu.DrawPause(CanResume(), online, deploy, resume, returnHome, session?.UsesChaosRounds == true ? null : OpenFootballLobby,
                         jobs, selectJob, onlinePanel, OwnsWeapon, touch, CanSplitScreen || secondPlayer != null ? ToggleSplitScreen : null, secondPlayer != null,
-                        online ? session.SideJob != null && session.SideJob.job != CostaSideJobs.JobType.None : sideJobs?.Active == true);
+                        online ? session.SideJob != null && session.SideJob.job != CostaSideJobs.JobType.None : sideJobs?.Active == true,
+                        !online && player != null ? CostaCity.RegionName(player.transform.position) : "");
                 else
                 {
                     if (TitleContinuing && Event.current.type != EventType.Repaint)

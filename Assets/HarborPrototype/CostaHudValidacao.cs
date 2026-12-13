@@ -10,10 +10,10 @@ namespace CostaLivre
         {
             foreach (float area in new[] { 650f, 744f, 810f, 833f, 834f, 1010f, 1400f })
             {
-                float inicio = HarborMenu.InicioDaLista(area, 326f, false, true);
+                float inicio = CostaControlesHud.Capa(area, 482, false, false, false, false, true, 5).X;
                 verificar(inicio >= 24f && inicio + 326f + 12f <= area - 242f,
                     "Opções não intercepta o seletor de garagem, mesmo em 4:3");
-                verificar(HarborMenu.InicioDaLista(area, 326f, false, false) == (area - 326f) / 2f,
+                verificar(CostaControlesHud.Capa(area, 482, false, false, false, false, false, 5).X == (area - 326f) / 2f,
                     "a lista sem seletor permanece centralizada");
             }
             verificar(CostaUi.ProximoTab(-1, 0, 1, true) == -1 &&

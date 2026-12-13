@@ -10,6 +10,50 @@ void Check(bool valor)
     if (!valor) throw new InvalidOperationException($"Falha no teste {total + 1}");
     total++;
 }
+// Compare com busca exaustiva, inclusive nas bordas dos bairros e em empates.
+{
+    var rede = new CostaIndiceDePostes();
+    var todos = new System.Collections.Generic.List<(int Id, float X, float Y, float Z, int G)>();
+    var brilho = new[] { 1f, .7f, .25f, 0f };
+    var amostras = new CostaIndiceDePostes.Amostra[11];
+    for (int x = -24; x <= 24; ++x)
+    for (int z = -24; z <= 24; ++z)
+    {
+        int grupo = (x + z) & 3;
+        int id = rede.Inserir(x*11, 4, z*11, grupo);
+        todos.Add((id, x*11, 4, z*11, grupo));
+    }
+    int central = todos.Count / 2;
+    for (int passo = 0; passo <= 96; passo++)
+    {
+        bool desligado = (passo & 1) == 0;
+        Check(rede.Alimentar(central, !desligado));
+        Check(!rede.Alimentar(central, !desligado));
+        float x = (passo-48)*5.5f, z = passo%3 == 0 ? 0 : (passo-48)*1.375f;
+        int limite = 1+passo%11;
+        int n = rede.Selecionar(x,4,z,brilho,limite,amostras);
+        var referencia = todos.Where(p => brilho[p.G] > 0 && !(desligado && p.Id == central))
+            .Select(p => (p.Id, Distancia:(x-p.X)*(x-p.X)+(z-p.Z)*(z-p.Z)))
+            .Where(p => p.Distancia <= 66*66).OrderBy(p => p.Distancia).ThenBy(p => p.Id).Take(limite).ToArray();
+        Check(n == referencia.Length && rede.Consultados <= 18*18);
+        for (int i = 0; i < n; i++)
+            Check(referencia[i].Id == amostras[i].Id && referencia[i].Distancia == amostras[i].Distancia2);
+    }
+    Check(rede.Selecionar(float.NaN,0,0,brilho,10,amostras) == 0);
+    Check(rede.Selecionar(0,4,0,brilho,11,amostras) == 11 && amostras[0].Id != central);
+    Check(rede.Alimentar(central, true));
+    Check(rede.Selecionar(0,4,0,brilho,11,amostras) == 11 && amostras[0].Id == central);
+    long MedirPostes()
+    {
+        long antes = GC.GetAllocatedBytesForCurrentThread();
+        for (int i=0; i<10000; i++) rede.Selecionar(i%66, 4, 0, brilho, 6, amostras);
+        return GC.GetAllocatedBytesForCurrentThread() - antes;
+    }
+    long frio = MedirPostes();
+    long quente1 = MedirPostes(), quente2 = MedirPostes();
+    Console.WriteLine($"Postes: 3 x 10000 buscas / {todos.Count} pontos, alocação inicial {frio} B, estável {quente1} e {quente2} B.");
+    Check(quente1 == 0 && quente2 == 0);
+}
 for (int velocidade = 1; velocidade <= 64; velocidade++)
 {
     float frente = CostaOrcamentoExterior.Prioridade(96f, 0f, velocidade, 0f);

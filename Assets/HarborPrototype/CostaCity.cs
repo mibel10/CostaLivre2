@@ -1427,9 +1427,9 @@ namespace CostaLivre
                 new Vector3(0.13f, 2.35f, 0.13f), Glass, true);
             bool alongX = arm.x != 0;
             art.CarenagemDoPoste(lampRoot, arm, Color.Lerp(Glass, new Color(.28f, .36f, .38f), .65f));
+            var poste = CostaKnockdownProp.Attach(lampRoot.gameObject, pole.GetComponent<Collider>());
             art.StreetLampDiffuser(point + Vector3.up * 4.574f + arm * 0.67f,
-                alongX ? new Vector3(0.68f, 0.034f, 0.26f) : new Vector3(0.26f, 0.034f, 0.68f));
-            CostaKnockdownProp.Attach(lampRoot.gameObject, pole.GetComponent<Collider>());
+                alongX ? new Vector3(0.68f, 0.034f, 0.26f) : new Vector3(0.26f, 0.034f, 0.68f), poste);
         }
 
         private void Tree(Vector3 point)

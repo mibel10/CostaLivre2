@@ -176,19 +176,23 @@ namespace CostaLivre
 
         internal bool IsKnocked { get; private set; }
 
-        internal static void Attach(GameObject propRoot, Collider collider)
+        private HarborStreetLights rede;
+        private Renderer difusor;
+        private int indiceDoPoste;
+
+        internal static CostaKnockdownProp Attach(GameObject propRoot, Collider collider)
         {
             if (propRoot == null || collider == null)
-                return;
+                return null;
             CostaKnockdownProp prop = propRoot.AddComponent<CostaKnockdownProp>();
             prop.propCollider = collider;
             prop.restLocalPos = propRoot.transform.localPosition;
             prop.restLocalRot = propRoot.transform.localRotation;
             prop.originalLayer = collider.gameObject.layer;
-            prop.AnexarDifusorDoPoste();
             // O collider continua elegível ao BoxCast. Não há Update, Rigidbody,
             // registro estático ou blocos de material para a cidade inteira em pé.
             prop.enabled = false;
+            return prop;
         }
 
         // Capture uma única vez, só no início do fade. Copas, folhas e difusores
@@ -206,34 +210,14 @@ namespace CostaLivre
             }
         }
 
-        // O difusor do poste nasce na raiz do mundo, fora da subárvore: sem o vínculo ele
-        // ficaria flutuando após a queda (e seria combinado no streaming externo).
-        private void AnexarDifusorDoPoste()
+        // Vínculo explícito: não procurar pela primeira luminária com nome
+        // semelhante entre todos os irmãos da cidade durante a construção.
+        internal void LigarPoste(HarborStreetLights luzes, int id, Renderer emissor)
         {
-            Transform carenagem = null;
-            for (int i = 0; i < transform.childCount && carenagem == null; i++)
-                if (transform.GetChild(i).name == "Luminária • liga pintada")
-                    carenagem = transform.GetChild(i);
-            Transform pai = transform.parent;
-            if (carenagem == null || pai == null)
-                return;
-            Vector3 ponta = carenagem.position + carenagem.forward * .67f;
-            Transform difusor = null;
-            float melhor = 2.25f;
-            for (int i = pai.childCount - 1; i >= 0 && melhor > .09f; i--)
-            {
-                Transform irmao = pai.GetChild(i);
-                if (irmao.name != "Street lamp diffuser")
-                    continue;
-                float distancia = (irmao.position - ponta).sqrMagnitude;
-                if (distancia < melhor)
-                {
-                    difusor = irmao;
-                    melhor = distancia;
-                }
-            }
-            if (difusor != null)
-                difusor.SetParent(transform, true);
+            rede = luzes;
+            indiceDoPoste = id;
+            difusor = emissor;
+            difusor.transform.SetParent(transform, true);
         }
 
         internal void KnockDown(Vector3 carVelocity, Vector3 hitPoint)
@@ -241,6 +225,8 @@ namespace CostaLivre
             if (IsKnocked || propCollider == null)
                 return;
             IsKnocked = true;
+            rede?.Alimentar(indiceDoPoste, false);
+            if (difusor != null) difusor.enabled = false;
             registrados.Add(this);
             enabled = true;
             respawnAt = Time.time + 45f;
@@ -335,6 +321,8 @@ namespace CostaLivre
                 propCollider.enabled = true;
             }
             IsKnocked = aguardandoRetorno = false;
+            rede?.Alimentar(indiceDoPoste, true);
+            if (difusor != null) difusor.enabled = true;
             proximaConsulta = 0f;
             renderers = null;
             antesDaQueda = null;
@@ -356,6 +344,7 @@ namespace CostaLivre
 
         private void OnDestroy()
         {
+            rede?.Alimentar(indiceDoPoste, false);
             if (IsKnocked) registrados.Remove(this);
         }
     }

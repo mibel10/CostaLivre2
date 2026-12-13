@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Unity.Profiling;
 using UnityEngine;
 
@@ -17,23 +16,21 @@ namespace CostaLivre
         private static readonly int FogLights = Shader.PropertyToID("_CostaFogLights");
         private static readonly int FogLightColor = Shader.PropertyToID("_CostaFogLightColor");
         private static readonly int FogWeights = Shader.PropertyToID("_CostaFogWeights");
-        private const float ScanRange = 66f;
-        private const float ScanRangeSquared = ScanRange * ScanRange;
+        private const float ScanRange = CostaIndiceDePostes.Alcance;
         private static readonly int Emission = Shader.PropertyToID("_EmissionColor");
         private static readonly Color Warm = new(1f, 0.72f, 0.36f);
 
         private readonly Transform root;
-        private readonly List<(Vector3 Position, int Group)> lamps = new();
+        private readonly CostaIndiceDePostes lamps = new();
         private readonly Material[] caladoDiffusers = new Material[3];
         private readonly float[] groupGlows = new float[4];
-        private readonly int[] nearestGroup = new int[MaxLights + 1];
+        private readonly CostaIndiceDePostes.Amostra[] proximas = new CostaIndiceDePostes.Amostra[MaxLights + 1];
         private readonly Light[] lights = new Light[MaxLights];
-        private readonly Vector3[] nearest = new Vector3[MaxLights + 1];
-        private readonly float[] distances = new float[MaxLights + 1];
+        private Vector3 ultimaVista;
+        private bool alterada = true;
         private readonly Vector4[] fogLights = new Vector4[ScatteringLights];
         private int activeLights;
         private int previousBudget;
-        private double nextScan;
         private int brightness = -1;
 
         internal Material Diffuser { get; }
@@ -49,14 +46,20 @@ namespace CostaLivre
             Diffuser.SetColor(Emission, Color.black);
         }
 
-        internal Material Add(Vector3 position)
+        internal void Alimentar(int id, bool ligado)
+        {
+            alterada |= lamps.Alimentar(id, ligado);
+        }
+
+        internal Material Add(Vector3 position, out int indice)
         {
             // Três fileiras a partir da margem para o interior; o restante da cidade não muda.
             Rect limite = CostaCity.Districts[CostaCity.RegiaoCalado].Area;
             bool calado = position.z >= limite.yMin && position.z <= limite.yMax &&
                 position.x >= limite.xMin && position.x <= limite.xMax + 1f;
             int group = calado ? (position.x >= 20f ? 1 : position.x >= -35f ? 2 : 3) : 0;
-            lamps.Add((position, group));
+            indice = lamps.Inserir(position.x, position.y, position.z, group);
+            alterada = true;
             if (group == 0)
                 return Diffuser;
             return caladoDiffusers[group - 1] ??= new Material(Diffuser)
@@ -86,7 +89,7 @@ namespace CostaLivre
                     if (diffuser != null)
                         diffuser.SetColor(Emission, Warm * (2.65f * glow));
                 }
-                nextScan = 0;
+                alterada = true;
             }
 
             if (level == 0 || budget <= 0)
@@ -97,27 +100,33 @@ namespace CostaLivre
             }
 
             budget = Mathf.Min(budget, MaxLights);
-            double now = Time.realtimeSinceStartupAsDouble;
-            if (now < nextScan && budget == previousBudget)
+            // HarborRun já limita a chamada por tempo e por deslocamento.
+            // Um segundo cronômetro aqui deixava os faróis quase 18 m para trás.
+            if (!alterada && budget == previousBudget && (view - ultimaVista).sqrMagnitude < .0625f)
                 return;
+            alterada = false;
+            ultimaVista = view;
             previousBudget = budget;
-            nextScan = now + 0.23;
-            int candidatos = SelectNearest(view, budget + 1);
+            int candidatos;
+            using (SelectMarker.Auto())
+                candidatos = lamps.Selecionar(view.x, view.y, view.z, groupGlows, budget + 1, proximas);
             int count = Mathf.Min(budget, candidatos);
-            float limite = candidatos > count ? Mathf.Sqrt(distances[count]) : ScanRange;
+            float limite = candidatos > count ? Mathf.Sqrt(proximas[count].Distancia2) : ScanRange;
             for (int i = 0; i < count; i++)
             {
                 if (lights[i] == null) lights[i] = CreateLight();
                 Light light = lights[i];
-                light.transform.position = nearest[i];
-                light.intensity = Intensity * groupGlows[nearestGroup[i]] * AtenuacaoDaTroca(Mathf.Sqrt(distances[i]), limite);
+                var p = proximas[i];
+                Vector3 ponto = new(p.X, p.Y, p.Z);
+                if (!light.transform.position.Equals(ponto)) light.transform.position = ponto;
+                light.intensity = Intensity * groupGlows[p.Grupo] * AtenuacaoDaTroca(Mathf.Sqrt(p.Distancia2), limite);
                 if (!light.enabled)
                     light.enabled = true;
             }
             TurnOffFrom(count);
             int fogCount = Mathf.Min(count, ScatteringLights);
             for (int i = 0; i < fogCount; i++)
-                fogLights[i] = new Vector4(nearest[i].x, nearest[i].y, nearest[i].z, Range);
+                fogLights[i] = new Vector4(proximas[i].X, proximas[i].Y, proximas[i].Z, Range);
             if (fogCount > 0)
             {
                 // Cada halo segue a emissão real, inclusive ao sair do orçamento.
@@ -134,35 +143,6 @@ namespace CostaLivre
 
         internal static float AtenuacaoDaTroca(float distancia, float limite) =>
             Mathf.SmoothStep(0f, 1f, Mathf.Min((ScanRange - distancia) / 9f, (limite - distancia) / 4f));
-
-        private int SelectNearest(Vector3 view, int budget)
-        {
-            using var profiling = SelectMarker.Auto();
-            int count = 0;
-            foreach (var lamp in lamps)
-            {
-                if (groupGlows[lamp.Group] <= .001f)
-                    continue;
-                Vector3 position = lamp.Position;
-                float distance = (position - view).sqrMagnitude;
-                if (distance > ScanRangeSquared || (count == budget && distance >= distances[count - 1]))
-                    continue;
-
-                int insert = Mathf.Min(count, budget - 1);
-                while (insert > 0 && distance < distances[insert - 1])
-                {
-                    nearest[insert] = nearest[insert - 1];
-                    nearestGroup[insert] = nearestGroup[insert - 1];
-                    distances[insert] = distances[insert - 1];
-                    insert--;
-                }
-                nearest[insert] = position;
-                nearestGroup[insert] = lamp.Group;
-                distances[insert] = distance;
-                count = Mathf.Min(count + 1, budget);
-            }
-            return count;
-        }
 
         private Light CreateLight()
         {

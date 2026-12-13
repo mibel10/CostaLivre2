@@ -1295,12 +1295,13 @@ namespace CostaLivre
             renderer.shadowCastingMode = ShadowCastingMode.Off;
         }
 
-        internal void StreetLampDiffuser(Vector3 position, Vector3 size)
+        internal void StreetLampDiffuser(Vector3 position, Vector3 size, CostaKnockdownProp poste = null)
         {
             streetLights ??= new HarborStreetLights(root, shader);
-            GameObject part = Box("Street lamp diffuser", position, size, Color.gray);
-            part.GetComponent<MeshRenderer>().sharedMaterial = streetLights.Add(part.transform.position - Vector3.up * 0.08f);
-            // Box já incluiu a única instância no lote de decoração.
+            GameObject part = Box("Street lamp diffuser", position, size, Color.gray, bake: poste == null);
+            var lente = part.GetComponent<MeshRenderer>();
+            lente.sharedMaterial = streetLights.Add(part.transform.position - Vector3.up * .08f, out int id);
+            if (poste != null) poste.LigarPoste(streetLights, id, lente);
         }
 
         internal void UpdateStreetLights(float night, Vector3 view, int budget)

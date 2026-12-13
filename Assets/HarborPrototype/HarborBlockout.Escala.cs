@@ -1,0 +1,145 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace CostaLivre
+{
+    internal sealed partial class HarborBlockout
+    {
+        // Criadas durante a montagem do mapa. A vida útil de cada malha é da lista models.
+        private readonly Dictionary<(Vector3, Vector3, float), Mesh> modulosMetricos = new();
+
+        private Material AssentarRevestimento(GameObject caixa, string nome, Vector3 centro, Vector3 tamanho,
+            Color cor, string superficie, Vector2 escala)
+        {
+            var filtro = caixa.GetComponent<MeshFilter>();
+            // O ateliê pode fornecer peças com quinas e UVs próprias para a mesma fachada.
+            if (filtro.sharedMesh != cubeMesh || tamanho.x <= .001f || tamanho.y <= .001f || tamanho.z <= .001f)
+                return superficie == null ? null : Surface(superficie, cor, escala);
+            if (nome is "Entrance paving" or "Lobby floor" && superficie == "Concrete")
+                superficie = nome == "Entrance paving" ? "ExposedPaving" : "LadrilhoInterno";
+            if (nome is "Workshop back wall" or "Workshop side wall" or "OFICINA NAVAL" or "ARMAZÉM 04" ||
+                nome == "Lobby back" && CostaCity.RegionAt(centro) == CostaCity.RegiaoCalado)
+            {
+                superficie = "TijoloDaOrla";
+                cor = Color.Lerp(cor, new Color(.79f, .48f, .34f), .46f);
+            }
+            bool beiral = nome is "Beiral da rua" or "Walkable roof cap";
+            var modulo = CostaReguaVisual.Modulo(superficie);
+            if (beiral || modulo.x > 0)
+            {
+                float chanfro = CostaReguaVisual.Chanfro(nome, tamanho);
+                var fase = beiral ? Vector3.zero : CostaReguaVisual.Fase(centro, modulo);
+                var chave = (tamanho, fase, chanfro);
+                if (!modulosMetricos.TryGetValue(chave, out var malha))
+                {
+                    var dados = CostaReguaVisual.Caixa(tamanho, fase, chanfro);
+                    malha = new Mesh { name = "Costa · Régua de fachada", vertices = dados.Pontos,
+                        uv = dados.Uvs, triangles = dados.Indices };
+                    malha.RecalculateNormals();
+                    malha.RecalculateTangents();
+                    malha.RecalculateBounds();
+                    modulosMetricos.Add(chave, malha);
+                    models.Add(malha);
+                }
+                filtro.sharedMesh = malha;
+                if (!beiral) escala = new Vector2(1f / modulo.x, 1f / modulo.y);
+            }
+            return superficie == null ? null : Surface(superficie, cor, escala);
+        }
+    }
+
+    // Uma unidade Unity = um metro. Geometria independente da API gráfica e
+    // das texturas de personagem/carro (não reescrever as UVs desses modelos).
+    internal static class CostaReguaVisual
+    {
+        // CaisCalcada tem quatro fiadas desencontradas de quatro peças. As juntas
+        // dão tanto o padrão de placa de 40 cm quanto o tijolo de 24 x 8 cm.
+        // O CaisMadeira tem quatro réguas de 18 cm de largura.
+        internal static Vector2 Modulo(string superficie) => superficie switch
+        {
+            "ExposedPaving" or "LadrilhoInterno" => new Vector2(1.60f, 1.60f),
+            "TijoloDaOrla" => new Vector2(.96f, .32f),
+            "CaisMadeira" => new Vector2(2.4f, .72f),
+            "Concrete" => new Vector2(2.4f, 2.4f),
+            _ => Vector2.zero
+        };
+
+        internal static Vector3 Fase(Vector3 centro, Vector2 modulo)
+        {
+            // A mesma coordenada sobre lajes vizinhas deve cair na mesma ripa.
+            // 7,20 m é múltiplo dos dois eixos da madeira; nos demais módulos
+            // o comprimento horizontal é múltiplo da altura.
+            float periodoZ = modulo.y == .72f ? 7.2f : modulo.x;
+            return new Vector3(Mathf.Repeat(centro.x, modulo.x), Mathf.Repeat(centro.y, modulo.y),
+                Mathf.Repeat(centro.z, periodoZ));
+        }
+
+        internal static float Chanfro(string nome, Vector3 tamanho)
+        {
+            // O detalhe de contorno cresce com a peça, mas não com a altura do prédio.
+            // Lajes continuam retangulares para não abrir frestas.
+            float largura = Mathf.Min(tamanho.x, tamanho.z);
+            return nome switch
+            {
+                "Commercial block" => Mathf.Min(.078f, largura * .018f),
+                "Beiral da rua" or "Walkable roof cap" => Mathf.Min(.115f, largura * .025f),
+                "Workshop back wall" or "Workshop side wall" or "Lobby side" or "Lobby back" =>
+                    Mathf.Min(.024f, largura * .07f),
+                _ => 0f
+            };
+        }
+
+        internal static (Vector3[] Pontos, Vector2[] Uvs, int[] Indices) Caixa(
+            Vector3 escala, Vector3 fase, float recorte)
+        {
+            float x = escala.x * .5f, z = escala.z * .5f;
+            float raio = Mathf.Clamp(recorte, 0f, .45f * Mathf.Min(escala.x, escala.z));
+            Vector2[] borda = raio > 0f ? new Vector2[] {
+                new(-x, -z + raio), new(-x, z - raio), new(-x + raio, z), new(x - raio, z),
+                new(x, z - raio), new(x, -z + raio), new(x - raio, -z), new(-x + raio, -z)
+            } : new Vector2[] { new(-x,-z), new(-x,z), new(x,z), new(x,-z) };
+            int n = borda.Length;
+            var pontos = new Vector3[n * 6];
+            var uv = new Vector2[pontos.Length];
+            var indices = new int[(n * 4 - 4) * 3];
+            int indice = 0;
+
+            for (int i = 0; i < n; i++)
+            {
+                var a = borda[i];
+                var b = borda[(i + 1) % n];
+                int v = i * 4;
+                bool lado = Mathf.Abs(a.y - b.y) > Mathf.Abs(a.x - b.x);
+                Vector2 eixo = (b - a).normalized;
+                if (lado ? eixo.y < 0f : eixo.x < 0f) eixo = -eixo;
+                for (int j = 0; j < 4; j++)
+                {
+                    Vector2 q = j == 0 || j == 3 ? a : b;
+                    float h = j < 2 ? -.5f : .5f;
+                    pontos[v + j] = new Vector3(q.x / escala.x, h, q.y / escala.z);
+                    uv[v + j] = new Vector2(Vector2.Dot(eixo, q + new Vector2(fase.x, fase.z)), fase.y + h * escala.y);
+                }
+                Tri(v, v + 1, v + 2);
+                Tri(v, v + 2, v + 3);
+                int cima = n * 4 + i, baixo = cima + n;
+                pontos[cima] = new Vector3(a.x / escala.x, .5f, a.y / escala.z);
+                pontos[baixo] = new Vector3(a.x / escala.x, -.5f, a.y / escala.z);
+                uv[cima] = uv[baixo] = a + new Vector2(fase.x, fase.z);
+                if (i > 1)
+                {
+                    Tri(n * 4, cima - 1, cima);
+                    Tri(n * 5, baixo, baixo - 1);
+                }
+            }
+            return (pontos, uv, indices);
+
+            void Tri(int a, int b, int c)
+            {
+                indices[indice++] = a;
+                indices[indice++] = b;
+                indices[indice++] = c;
+            }
+        }
+    }
+}

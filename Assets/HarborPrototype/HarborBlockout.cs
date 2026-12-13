@@ -557,6 +557,7 @@ namespace CostaLivre
             exterior.Liberar();
             Orla.Release();
             atelie.Clear();
+            modulosMetricos.Clear();
             Object.Destroy(water);
             exposedPaving.Clear();
             Object.Destroy(materialJanelaDistante);
@@ -743,10 +744,11 @@ namespace CostaLivre
             GameObject box = Part(root, PrimitiveType.Cube, name, position, size, color, solid, finish);
             if (cubeMesh == null)
                 cubeMesh = box.GetComponent<MeshFilter>().sharedMesh;
-            if (surface != null)
+            if (surface != null || name is "Beiral da rua" or "Walkable roof cap")
             {
+                var acabamento = AssentarRevestimento(box, name, position, size, color, surface, tiling);
                 Renderer renderer = box.GetComponent<Renderer>();
-                renderer.sharedMaterial = Surface(surface, color, tiling);
+                if (acabamento != null) renderer.sharedMaterial = acabamento;
                 if (surface == "Asphalt" || surface == "Steel")
                     renderer.reflectionProbeUsage = ReflectionProbeUsage.BlendProbesAndSkybox;
             }
@@ -1511,12 +1513,14 @@ namespace CostaLivre
 
         private Material Surface(string surface, Color color, Vector2 tiling)
         {
+            if (tiling == Vector2.zero) tiling = Vector2.one;
             var key = (surface, color, tiling);
             if (surfaces.TryGetValue(key, out Material material))
                 return material;
 
             bool pedraDePerto = surface == "BordaDeConcreto";
-            string textureSet = pedraDePerto ? "Concrete" : surface == "ExposedPaving" ? "CaisCalcada" : surface;
+            string textureSet = pedraDePerto ? "Concrete" :
+                surface is "ExposedPaving" or "LadrilhoInterno" or "TijoloDaOrla" ? "CaisCalcada" : surface;
             if (!maps.TryGetValue(textureSet, out var textures))
             {
                 textures = (Resources.Load<Texture2D>($"Harbor/{textureSet}Color"),

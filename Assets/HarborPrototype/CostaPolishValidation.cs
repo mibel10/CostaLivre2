@@ -135,6 +135,24 @@ namespace CostaLivre
             try
             {
                 File.WriteAllText(ledgerFile, "{\"version\":1,\"accounts\":[{\"key\":\"test\",\"cash\":4500,\"mods\":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],\"history\":[]}]}");
+                // O clique de saída não pode apagar nem multiplicar um crédito já adquirido.
+                bool aceitaServico = false;
+                var testeServico = new CostaLedger(Path.Combine(diretorio, "servico.json"), _ => aceitaServico);
+                var contaServico = testeServico.Get("teste-servico", 100);
+                var entregas = new CostaSideJobs();
+                Require(entregas.TryStart(CostaSideJobs.DeliveryHub, false) == CostaSideJobs.Notice.DeliveryStarted,
+                    "inicia entrega isolada");
+                var retornoServico = entregas.Update(0f, entregas.Current.target, false, false, 0f, testeServico, contaServico);
+                Require(retornoServico.notice == CostaSideJobs.Notice.SaveFailed && contaServico.cash == 100 &&
+                    testeServico.TemPagamentoServico(contaServico), "reverte saldo quando não grava o prêmio");
+                entregas.Cancel();
+                aceitaServico = true;
+                testeServico.ProcessarServicos(Time.unscaledTime + 3f);
+                int creditado = contaServico.cash;
+                testeServico.ProcessarServicos(Time.unscaledTime + 6f);
+                Require(creditado > 100 && contaServico.cash == creditado && !entregas.Active &&
+                    !testeServico.TemPagamentoServico(contaServico), "saída preserva o pagamento uma única vez");
+
                 var ledger = new CostaLedger(ledgerFile);
                 var account = ledger.Get("test");
                 Require(account.cash == 4500 && account.checkpoint == null, "version 1 save without checkpoint");

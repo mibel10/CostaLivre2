@@ -8,6 +8,20 @@ namespace CostaLivre
     {
         internal static void Executar(Action<bool, string> verificar)
         {
+            foreach (float area in new[] { 650f, 744f, 810f, 833f, 834f, 1010f, 1400f })
+            {
+                float inicio = HarborMenu.InicioDaLista(area, 326f, false, true);
+                verificar(inicio >= 24f && inicio + 326f + 12f <= area - 242f,
+                    "Opções não intercepta o seletor de garagem, mesmo em 4:3");
+                verificar(HarborMenu.InicioDaLista(area, 326f, false, false) == (area - 326f) / 2f,
+                    "a lista sem seletor permanece centralizada");
+            }
+            verificar(CostaUi.ProximoTab(-1, 0, 1, true) == -1 &&
+                CostaUi.ProximoTab(1, 4, -1, true) == 3 && CostaUi.ProximoTab(3, 4, 1, false) == 0 &&
+                CostaUi.ProximoTab(0, 4, -1, false) == 3, "Tab e Shift+Tab percorrem todos os alvos");
+            verificar(CostaHudTexto.ClassificarAviso("Couldn't save payment. Retrying…") == CostaHudTexto.TipoAviso.Erro &&
+                CostaHudTexto.ClassificarAviso("Não foi possível salvar o pagamento. Tentando de novo…") == CostaHudTexto.TipoAviso.Erro,
+                "falha de pagamento tem a mesma prioridade em inglês e português");
             Font fonte = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var linha = new GUIStyle
             {

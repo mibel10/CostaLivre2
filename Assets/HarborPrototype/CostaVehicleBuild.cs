@@ -226,6 +226,8 @@ namespace CostaLivre
                 bottle.transform.localRotation = Quaternion.Euler(0, 0, 90);
             }
             appliedBuild = build;
+            multiplicadorPneu = 1f + Option(build, BuildPart.Tires) * .028f;
+            ApoiarPneus(0f);
             AtualizarLuzPainel();
             AtualizarEscalaDosParaChoques();
         }

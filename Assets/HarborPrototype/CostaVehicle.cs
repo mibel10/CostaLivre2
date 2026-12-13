@@ -259,7 +259,10 @@ namespace CostaLivre
             springTravel = new float[wheels.Length];
             springSpeed = new float[wheels.Length];
             groundHeights = new float[wheels.Length];
-        wheelSpin = new float[wheels.Length];
+            wheelSpin = new float[wheels.Length];
+            apoioVisual = new float[wheels.Length];
+            pontoDoPiso = new Vector3[wheels.Length];
+            decliveDoPiso = new Vector3[wheels.Length];
             for (int i = 0; i < wheels.Length; i++)
                 wheelRest[i] = wheels[i].localPosition;
             float width = IsBike ? .26f : style is Style.Vertice or Style.Arraia ? 1.60f : style == Style.Voluta ? 1.28f : 1.48f;
@@ -958,17 +961,11 @@ namespace CostaLivre
             ResetCombat();
             SetDamage(Vector2.zero);
             npcReactionsCache.Clear();
-            System.Array.Clear(springTravel, 0, springTravel.Length);
-            System.Array.Clear(springSpeed, 0, springSpeed.Length);
-            System.Array.Clear(groundHeights, 0, groundHeights.Length);
+            RestaurarSuspensao();
             System.Array.Clear(wheelSpin, 0, wheelSpin.Length);
             for (int i = 0; i < wheels.Length; i++)
                 wheels[i].localRotation = Quaternion.identity;
-            nextGroundSample = 0;
-            apoioDePneu = null;
             AjustarAtritoDePiso(null, 0f, 0f);
-            for (int i = 0; i < wheels.Length; i++)
-                wheels[i].localPosition = wheelRest[i];
             Root.SetPositionAndRotation(Home, Quaternion.Euler(0, homeYaw, 0));
             FollowPresentation();
             shell.localRotation = Quaternion.identity;
@@ -987,8 +984,7 @@ namespace CostaLivre
             pitRestante = pitDuracao = 0f;
             Root.SetPositionAndRotation(Home, rotacao);
             FollowPresentation();
-            nextGroundSample = 0;
-            apoioDePneu = null;
+            RestaurarSuspensao();
             return true;
         }
 
@@ -1051,6 +1047,7 @@ namespace CostaLivre
             if (changed)
             {
                 Root.SetPositionAndRotation(next, rotation);
+                if ((next - previous).sqrMagnitude > 16f) RestaurarSuspensao();
                 if ((next - previous).sqrMagnitude < 4 && !previous.Equals(next))
                     SpinWheels(Vector3.Dot(next - previous, Root.forward));
             }
@@ -1332,12 +1329,19 @@ namespace CostaLivre
                     int n = Physics.RaycastNonAlloc(wheel + Vector3.up * .38f, Vector3.down, contacts, 1.02f,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                     float offset = -.095f;
+                    decliveDoPiso[i] = Vector3.zero;
                     for (int j = 0; j < Mathf.Min(n, contacts.Length); j++)
                     {
                         RaycastHit hit = contacts[j];
                         if (OwnsCollider(hit.collider) || hit.normal.y < .65f)
                             continue;
-                        offset = Mathf.Max(offset, hit.point.y - Root.position.y);
+                        float h = hit.point.y - Root.position.y;
+                        if (h >= offset)
+                        {
+                            offset = h;
+                            pontoDoPiso[i] = hit.point;
+                            decliveDoPiso[i] = hit.normal / hit.normal.y;
+                        }
                         if (hit.point.y > pisoMaisAlto)
                         {
                             apoioDePneu = hit.collider;
@@ -1365,7 +1369,6 @@ namespace CostaLivre
                     * (1f - .22f * (rest.z > 0f ? frontDamage : rearDamage));
                 CostaMolaNumerica.Avancar(ref springTravel[i], ref springSpeed[i], target, dt,
                     springRate * suporteDoEixo, damping * (1f + .16f * Mathf.InverseLerp(16f, 38f, Speed)));
-                wheels[i].localPosition = rest + Vector3.up * springTravel[i] * .72f;
                 mean += springTravel[i];
                 if (rest.z > 0) front += springTravel[i]; else rear += springTravel[i];
                 if (rest.x > 0) right += springTravel[i]; else left += springTravel[i];
@@ -1377,6 +1380,7 @@ namespace CostaLivre
             chassisRoll = Mathf.Lerp(chassisRoll, roll, alpha);
             shell.localPosition = Vector3.up * (mean / wheels.Length * .25f);
             shell.localRotation = Quaternion.Euler(chassisPitch, 0, chassisRoll);
+            ApoiarPneus(dt);
         }
 
         internal void RegisterDamage(bool front, float impact)
@@ -1450,8 +1454,9 @@ namespace CostaLivre
 
         private void SpinWheels(float distance)
         {
+            float giro = distance * Mathf.Rad2Deg / shell.localScale.z;
             for (int i = 0; i < wheels.Length; i++)
-                wheelSpin[i] = Mathf.Repeat(wheelSpin[i] + distance * 163.7f, 360f);
+                wheelSpin[i] = Mathf.Repeat(wheelSpin[i] + giro / RaioDaRoda(i), 360f);
             PoseSteering();
         }
 

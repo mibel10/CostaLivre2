@@ -333,9 +333,10 @@ namespace CostaLivre
             Decor(room, "Upholstered back", chair + new Vector3(0,.56f,.27f), new(.64f,.64f,.12f), p.Accent);
             Decor(room, "Chair frame", chair + Vector3.up * .09f, new(.56f,.18f,.53f), Metal);
             Vector3 screen = p.Computer(level) + new Vector3(.54f,1.28f,.61f);
+            Decor(room, "Base do monitor", screen + new Vector3(0,-.25f,0), new(.254f,.185f,.169f), Metal);
             Decor(room, "Computer panel", screen, new(.48f,.33f,.09f), Metal);
             room.Screen = Decor(room, "Powered display", screen + Vector3.back * .055f, new(.42f,.26f,.022f), Glass);
-            Decor(room, "Keyboard", screen + new Vector3(0,-.31f,-.20f), new(.30f,.025f,.10f), Metal);
+            Decor(room, "Keyboard", screen + new Vector3(0,-.3275f,-.20f), new(.30f,.025f,.10f), Metal);
             if (p.Purpose is CostaInteriorPlan.Use.Hotel or CostaInteriorPlan.Use.Apartment or CostaInteriorPlan.Use.Hospital)
             {
                 Vector3 mirror = new(p.Right - .188f, p.Y(level) + 1.53f, p.Front + p.Depth * .30f);
@@ -394,6 +395,7 @@ namespace CostaLivre
             switch (p.Purpose)
             {
                 case CostaInteriorPlan.Use.Hospital:
+                    Decor(room,"Rodízios da cama hospitalar",at+new Vector3(0,.174f,0),new(.86f,.354f,1.74f),Metal);
                     Decor(room,"Bed base",at+new Vector3(0,.43f,0),new(.93f,.18f,1.92f),Metal);
                     Decor(room,"Medical mattress",at+new Vector3(0,.60f,0),new(.92f,.17f,1.87f),Linen);
                     Decor(room,"Pillow",at+new Vector3(0,.73f,.63f),new(.67f,.11f,.39f),Linen);

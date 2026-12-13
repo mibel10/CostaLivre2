@@ -220,6 +220,187 @@ namespace CostaLivre
                     return MalhaDoAtelie("CidadeDoca", "Telhado");
                 case "Casa da vila" when forma == PrimitiveType.Cube:
                     return MalhaDoAtelie("CidadeDoca", "Casa");
+                case "Seat upholstered base" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "Poltrona");
+                case "Upholstered back" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "Concha");
+                case "Chair frame" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "Estribo");
+                case "Low sofa" when forma == PrimitiveType.Cube:
+                case "Upholstered bench" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "Sofa");
+                case "Bench back" when forma == PrimitiveType.Cube:
+                case "Sofa back" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "Duplo");
+                case "Pillow" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "Travesseiro");
+                case "Medical mattress" when forma == PrimitiveType.Cube && tamanho.z > 1f:
+                case "Fabric cushion" when forma == PrimitiveType.Cube && tamanho.z > 1f:
+                    return MalhaDoAtelie("CidadeMobiliario", "Colchao");
+                case "Fabric cushion" when forma == PrimitiveType.Cube && tamanho.z <= 1f:
+                    return MalhaDoAtelie("CidadeMobiliario", "Almofada");
+                case "Platform bed" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "Cama");
+                case "Headboard" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "Cabeceira");
+                case "Bed base" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "MacaClinica");
+                case "Rodízios da cama hospitalar" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "Rodizio");
+                case "Cafe chair" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "SemEncosto");
+                case "Cafe table" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "MesaCafe");
+                case "Cafe table pedestal" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "PeCentral");
+                case "Cup" when forma == PrimitiveType.Cylinder:
+                    return MalhaDoAtelie("CidadeMobiliario", "Xicara");
+                case "Low visitor table" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "Mesinha");
+                case "Work surface" when forma == PrimitiveType.Cube:
+                case "Service desk" when forma == PrimitiveType.Cube:
+                case "Computer display table" when forma == PrimitiveType.Cube:
+                case "Mesa do mosaico" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "Escrivaninha");
+                case "Visitor brochures" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "Folheto");
+                case "Reception rug" when forma == PrimitiveType.Cube:
+                case "Tapete personalizável" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMobiliario", "Tapete");
+                case "Bedside cabinet" when forma == PrimitiveType.Cube:
+                case "Oak side cabinet" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Criado");
+                case "Tool drawers" when forma == PrimitiveType.Cube:
+                case "Work bench" when forma == PrimitiveType.Cube:
+                case "Bancada personalizável da garagem" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Ferramentas");
+                case "Records and stock shelving" when forma == PrimitiveType.Cube:
+                case "Upper cabinet" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Estante");
+                case "Exhibition cabinet" when forma == PrimitiveType.Cube:
+                case "Display cabinet" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Vitrine");
+                case "Storage trays" when forma == PrimitiveType.Cube:
+                case "Spare parts bins" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Gaveta");
+                case "Display shelf" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Prateleira");
+                case "Counter stone top" when forma == PrimitiveType.Cube:
+                case "Countertop" when forma == PrimitiveType.Cube:
+                case "Shelf rail" when forma == PrimitiveType.Cube:
+                case "Workbench steel top" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Tampo");
+                case "Morning stock" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Estoque");
+                case "Service counter" when forma == PrimitiveType.Cube:
+                case "Visitor counter" when forma == PrimitiveType.Cube:
+                case "Loot exchange counter" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Balcao");
+                case "Street opening sign" when forma == PrimitiveType.Cube:
+                case "Exhibition divider panel" when forma == PrimitiveType.Cube:
+                case "Facade sign panel" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Painel");
+                case "Loot exchange awning" when forma == PrimitiveType.Cube:
+                case "Entry canopy" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Sanefa");
+                case "Caixa eletrônico" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Caixa");
+                case "Reading lamp" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Abajur");
+                case "Pendant housing" when forma == PrimitiveType.Cube && tamanho.x < .75f:
+                case "Ceiling luminaire" when forma == PrimitiveType.Cube && tamanho.x < .75f:
+                    return MalhaDoAtelie("CidadeLoja", "Arandela");
+                case "Ceiling luminaire" when forma == PrimitiveType.Cube && tamanho.x >= .75f:
+                    return MalhaDoAtelie("CidadeLoja", "Calha");
+                case "Keyboard" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Teclado");
+                case "Monitor" when forma == PrimitiveType.Cube:
+                case "Patient monitor" when forma == PrimitiveType.Cube:
+                case "Computer display" when forma == PrimitiveType.Cube:
+                case "Public information terminal" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Expositor");
+                case "Computer panel" when forma == PrimitiveType.Cube:
+                case "Visor do caixa" when forma == PrimitiveType.Cube:
+                case "Painel do mosaico" when forma == PrimitiveType.Cube:
+                case "Exhibit frame" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "PainelPC");
+                case "Powered display" when forma == PrimitiveType.Cube:
+                case "Exhibit panel" when forma == PrimitiveType.Cube:
+                case "Mounted canvas" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Tela");
+                case "Light switch" when forma == PrimitiveType.Cube:
+                case "Elevator call button" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Liga");
+                case "Device stand" when forma == PrimitiveType.Cube:
+                case "Artifact mount" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "Suporte");
+                case "Sculpture" when forma == PrimitiveType.Sphere:
+                    return MalhaDoAtelie("CidadeMuseu", "FlorDaMare");
+                case "Ceramic vessel" when forma == PrimitiveType.Capsule:
+                    return MalhaDoAtelie("CidadeMuseu", "Anfora");
+                case "Pedestal do núcleo" when forma == PrimitiveType.Cube:
+                case "Exhibit plinth" when forma == PrimitiveType.Cube:
+                case "Museum plinth" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMuseu", "Pedestal");
+                case "Núcleo Cintilante" when forma == PrimitiveType.Sphere:
+                case "Núcleo entregue" when forma == PrimitiveType.Sphere:
+                    return MalhaDoAtelie("CidadeMuseu", "Nucleo");
+                case "Aro da exposição" when forma == PrimitiveType.Cube:
+                case "Faixa de luz do núcleo" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMuseu", "AroExpositor");
+                case "Peça prismática" when forma == PrimitiveType.Sphere:
+                case "Jewellery display" when forma == PrimitiveType.Sphere:
+                    return MalhaDoAtelie("CidadeMuseu", "Joia");
+                case "Peça prismática" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMuseu", "Prisma");
+                case "Mirror frame" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeMuseu", "Espelho");
+                case "Room door" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeFerragens", "PortaInterna");
+                case "Hinged entrance leaf" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeFerragens", "PortaDoEdificio");
+                case "Property entrance" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeFerragens", "Portao");
+                case "Room lever" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeFerragens", "Macaneta");
+                case "Stair rail" when forma == PrimitiveType.Cube:
+                case "Stairwell guard" when forma == PrimitiveType.Cube:
+                case "Cab rail" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeFerragens", "Corrimao");
+                case "Revolving spindle" when forma == PrimitiveType.Cylinder:
+                    return MalhaDoAtelie("CidadeFerragens", "Mastro");
+                case "Revolving glass wings" when forma == PrimitiveType.Cube:
+                case "Left sliding glass" when forma == PrimitiveType.Cube:
+                case "Right sliding glass" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeFerragens", "VidroCortado");
+                case "Garage shutter" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeFerragens", "PersianaOficina");
+                case "Lift landing gate" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeFerragens", "PortaElevador");
+                case "Cab controls" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeFerragens", "PainelCabine");
+                case "Cab rear wall" when forma == PrimitiveType.Cube && tamanho.x >= tamanho.z:
+                case "Cab side wall" when forma == PrimitiveType.Cube && tamanho.x >= tamanho.z:
+                    return MalhaDoAtelie("CidadeFerragens", "Cabine");
+                case "Cab rear wall" when forma == PrimitiveType.Cube && tamanho.x < tamanho.z:
+                case "Cab side wall" when forma == PrimitiveType.Cube && tamanho.x < tamanho.z:
+                    return MalhaDoAtelie("CidadeFerragens", "CabineLado");
+                case "Cab ceiling" when forma == PrimitiveType.Cube:
+                case "Cab platform" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeFerragens", "CabineTeto");
+                case "Base do monitor" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeFerragens", "SuporteTela");
+                case "Metal entry column" when forma == PrimitiveType.Cube:
+                case "Upper facade mullion" when forma == PrimitiveType.Cube:
+                case "Lift jamb" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeFerragens", "Pilar");
+                case "Stone window base" when forma == PrimitiveType.Cube:
+                case "Stone window lintel" when forma == PrimitiveType.Cube:
+                case "Lift header" when forma == PrimitiveType.Cube:
+                case "Workshop fascia" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeFerragens", "Friso");
+                case "Stone window jamb" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeFerragens", "Moldura");
                 default: return null;
             }
         }

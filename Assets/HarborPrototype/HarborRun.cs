@@ -4164,8 +4164,11 @@ namespace CostaLivre
             float distanciaPorVelocidade = cameraVehicle != null ? Mathf.Lerp(-.9f, 1.5f, abertura) * ConfortoViario : 0f;
             float margemDeCurva = driving ? Mathf.Clamp(viaria.Lado + car.DirecaoAtual * .35f *
                 aberturaDePerseguicao, -.64f, .64f) : 0f;
-            Vector3 chaseOffset = new(margemDeCurva, .68f + viaria.Elevacao + abertura * .26f * ConfortoViario +
-                aberturaDePerseguicao * .24f, -vehicleDistance - distanciaPorVelocidade - air * .55f -
+            // Revele o piso à frente ao frear. O limite de colisão do braço é aplicado depois.
+            float freio = driving ? viaria.Frenagem : 0f;
+            Vector3 chaseOffset = new(margemDeCurva, .68f + viaria.Elevacao + freio * .16f +
+                abertura * .26f * ConfortoViario + aberturaDePerseguicao * .24f,
+                -vehicleDistance - distanciaPorVelocidade - freio * .24f - air * .55f -
                 aberturaDePerseguicao * .80f);
             Vector3 cameraOffset = Vector3.Lerp(footOffset, chaseOffset, vehicleCameraBlend);
 

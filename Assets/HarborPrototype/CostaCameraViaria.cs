@@ -11,6 +11,9 @@ namespace CostaLivre
         internal float Lado { get; private set; }
         internal float Elevacao { get; private set; }
         internal float Lente { get; private set; }
+        internal float Frenagem { get; private set; }
+        private float ultimaVelocidade;
+        private bool comAmostra;
 
         private static float Suave(float a, float b, float valor)
         {
@@ -27,11 +30,19 @@ namespace CostaLivre
                 return;
             }
             if (!(dt > 0f)) return;
+            // Leia a queda real de velocidade durante o intervalo, não a força do botão.
+            // A câmera não deve mergulhar no capô após um corte ou correção de rede.
+            float desaceleracao = comAmostra && dt <= .1f ? (ultimaVelocidade - velocidade) / dt : 0f;
+            ultimaVelocidade = velocidade;
+            comAmostra = velocidade > 0f;
             dt = Math.Min(dt, .10f);
             conforto = Math.Min(1f, conforto);
             // Em curvas fechadas enquadrar a saída, em derrapagem favorecer o curso real.
             // Uma correção brusca da rede não deve ser interpretada como uma curva.
             float leitura = Suave(3f, 13f, velocidade) * conforto;
+            float alvoFreio = desaceleracao > 48f ? 0f : Suave(4f, 16f, desaceleracao) * leitura;
+            float resposta = alvoFreio > Frenagem ? 10f : 5f;
+            Frenagem += (alvoFreio - Frenagem) * (1f - (float)Math.Exp(-resposta * dt));
             float giro = Math.Abs(rumoPorSegundo) > 170f ? 0f : Math.Clamp(rumoPorSegundo * .22f, -13f, 13f);
             float curso = Math.Clamp(deriva, -16f, 16f);
             float curva = Math.Clamp(antecipacao * .66f + giro * .51f + curso * .65f, -15f, 15f) * leitura;

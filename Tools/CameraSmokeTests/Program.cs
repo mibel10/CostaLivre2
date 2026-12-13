@@ -46,6 +46,18 @@ foreach (int hz in new[] { 24, 30, 45, 60, 90, 120, 144 })
     left.Avancar(1f / hz, 40f, -45f, -8f, -12f, 0f, 0f);
     Check(left.Curva == 0f && left.Lado == 0f && left.Lente == 0f && left.Horizonte == 0f &&
         left.Elevacao == 0f, "reduced motion");
+    var brake = Drive(hz, 39f, 0f, 0f, 0f, 1f, 1f);
+    Check(brake.Frenagem == 0f, "no false brake on cruise");
+    for (int i = 1; i <= hz; ++i)
+        brake.Avancar(1f / hz, 39f - 10f * i / hz, 0f, 0f, 0f, 1f, 1f);
+    Check(Near(brake.Frenagem, .5f * (1f - (float)Math.Exp(-10))), "brake damping per second");
+    brake.Avancar(1f / hz, 28f, 0f, 0f, 0f, 1f, 0f);
+    Check(brake.Frenagem == 0f, "comfort override");
+    brake.Avancar(1f / hz, 44f, 0f, 0f, 0f, 1f, 1f);
+    brake.Avancar(1f / hz, 15f, 0f, 0f, 0f, 1f, 1f);
+    Check(brake.Frenagem == 0f, "correction is not braking");
+    brake.Avancar(.6f, 8f, 0f, 0f, 0f, 1f, 1f);
+    Check(brake.Frenagem == 0f, "hitch is not braking");
     float exposure = -.73f;
     for (int i = 0; i < hz; ++i)
     {

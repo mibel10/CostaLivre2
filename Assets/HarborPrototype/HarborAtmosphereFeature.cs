@@ -17,6 +17,8 @@ namespace CostaLivre
 
         internal static bool Supported => SystemInfo.graphicsShaderLevel >= 35 &&
             SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_SFloat, GraphicsFormatUsage.Render) &&
+            SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_SFloat, GraphicsFormatUsage.Sample) &&
+            SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_SFloat, GraphicsFormatUsage.Linear) &&
             GraphicsSettings.GetRenderPipelineSettings<RenderGraphSettings>()?.enableRenderCompatibilityMode != true;
 
         public override void Create()
@@ -34,7 +36,7 @@ namespace CostaLivre
             if (!Enabled)
                 return;
             Camera camera = renderingData.cameraData.camera;
-            if (pass != null && camera.cameraType == CameraType.Game && !camera.stereoEnabled &&
+            if (pass != null && material != null && camera != null && camera.cameraType == CameraType.Game && !camera.stereoEnabled &&
                 camera.CompareTag("MainCamera") && renderingData.cameraData.renderType == CameraRenderType.Base &&
                 renderingData.cameraData.postProcessEnabled)
             {
@@ -96,7 +98,13 @@ namespace CostaLivre
 
                 var camera = frameData.Get<UniversalCameraData>().camera;
                 TextureHandle color = resources.activeColorTexture;
+                if (camera == null || !color.IsValid() || material == null)
+                    return;
                 var desc = graph.GetTextureDesc(color);
+                // O blit lê Texture2D, não Texture2DMS. Quando a URP não oferece
+                // uma textura resolvida para amostragem, não substitua a cor da câmera.
+                if (desc.bindTextureMS || desc.width < 1 || desc.height < 1)
+                    return;
                 desc.msaaSamples = MSAASamples.None;
                 desc.bindTextureMS = false;
                 desc.depthBufferBits = DepthBits.None;
@@ -107,8 +115,8 @@ namespace CostaLivre
                 TextureHandle previous = graph.ImportTexture(history[1 - writeIndex]);
                 TextureHandle current = graph.ImportTexture(history[writeIndex]);
                 writeIndex = 1 - writeIndex;
-                bool continuing = lastCamera == camera.GetInstanceID() && lastWorld == world &&
-                    lastFrame == Time.frameCount - 1;
+                bool continuing = CostaClimaVisual.PodeAdaptar(camera.GetInstanceID(), lastCamera,
+                    world, lastWorld, Time.frameCount, lastFrame, Time.unscaledDeltaTime);
                 lastFrame = Time.frameCount;
                 lastWorld = world;
                 lastCamera = camera.GetInstanceID();
@@ -132,7 +140,7 @@ namespace CostaLivre
                     Draw(graph, "Costa light transport", 1, color, scattering, depth: resources.cameraDepthTexture,
                         shadows: resources.mainShadowsTexture,
                         parameters: new Vector4(refinado ? 1 : 0, economico ? 3 : 6, economico ? 1 : 0, 0));
-                    composite = new Vector4(1, 1f / desc.width, 1f / desc.height, 0);
+                    composite = new Vector4(1, 1f / desc.width, 1f / desc.height, economico ? 1f : 0f);
                 }
 
                 Draw(graph, "Costa atmosphere composite", 2, color, output, scattering, Scattering, current,

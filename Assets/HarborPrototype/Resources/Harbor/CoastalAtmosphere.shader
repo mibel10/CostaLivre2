@@ -86,26 +86,38 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                             _CostaOcasoPorAltitude.x * separation);
                     }
                 }
-                float4 sum = 0;
-                float weights = 0;
-                [unroll] for (int i = 0; i < 4; i++)
+                float4 volume;
+                // No perfil econômico, uma leitura linear em planos contínuos.
+                // Preserve as quatro amostras com guia de profundidade nas bordas.
+                float salto = fwidth(depth);
+                UNITY_BRANCH if (_CostaMeterParams.w > .5 && salto < max(.005, depth * .002))
+                    volume = SAMPLE_TEXTURE2D_LOD(_CostaScattering, sampler_LinearClamp, uv, 0);
+                else
                 {
-                    float2 offset = float2(i & 1, i >> 1);
-                    float2 tap = saturate((lower + offset + 0.5) * texel);
-                    float2 bilinear = lerp(1 - mixWeight, mixWeight, offset);
-                    float difference = abs(EyeDepth(tap) - depth) / max(0.35, depth * 0.04);
-                    float weight = max(0.001, bilinear.x * bilinear.y) * exp2(-difference);
-                    sum += SAMPLE_TEXTURE2D_LOD(_CostaScattering, sampler_PointClamp, tap, 0) * weight;
-                    weights += weight;
+                    float4 sum = 0;
+                    float weights = 0;
+                    [unroll] for (int i = 0; i < 4; i++)
+                    {
+                        float2 offset = float2(i & 1, i >> 1);
+                        float2 tap = saturate((lower + offset + 0.5) * texel);
+                        float2 bilinear = lerp(1 - mixWeight, mixWeight, offset);
+                        float difference = abs(EyeDepth(tap) - depth) / max(0.35, depth * 0.04);
+                        float weight = max(0.001, bilinear.x * bilinear.y) * exp2(-difference);
+                        sum += SAMPLE_TEXTURE2D_LOD(_CostaScattering, sampler_PointClamp, tap, 0) * weight;
+                        weights += weight;
+                    }
+                    volume = weights > 0.0001 ? sum / weights :
+                        SAMPLE_TEXTURE2D_LOD(_CostaScattering, sampler_PointClamp, uv, 0);
                 }
-                float4 volume = weights > 0.0001 ? sum / weights :
-                    SAMPLE_TEXTURE2D_LOD(_CostaScattering, sampler_PointClamp, uv, 0);
                 if (all(isfinite(volume)))
                     scene = scene * volume.a + volume.rgb;
             }
             float ev = LOAD_TEXTURE2D(_CostaExposure, int2(0, 0)).r;
             float exposure = isfinite(ev) ? exp2(clamp(ev, -0.72, 0.68)) : 1;
-            return float4(scene * exposure, 1);
+            // Um pixel inválido não pode contaminar o bloom da tela inteira.
+            // 65504 é o maior valor representável pelo intermediário em FP16.
+            float3 exposto = scene * exposure;
+            return float4(all(isfinite(exposto)) ? clamp(exposto, 0.0, 65504.0) : float3(0, 0, 0), 1);
         }
         ENDHLSL
 
@@ -130,20 +142,21 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
             float _CostaFogLightCount;
             float4 _CostaFogLights[2];
             float4 _CostaFogLightColor;
+            float4 _CostaFogWeights;
 
             float3 LampScattering(float3 positionWS)
             {
                 float radiance = 0;
-                [loop] for (int i = 0; i < (int)_CostaFogLightCount; i++)
+                [loop] for (int i = 0; i < min(2, (int)_CostaFogLightCount); i++)
                 {
                     float3 offset = positionWS - _CostaFogLights[i].xyz;
                     float squared = dot(offset, offset);
                     float range = _CostaFogLights[i].w;
-                    float range2 = range * range;
+                    float range2 = max(.001, range * range);
                     float rangeFade = saturate(1 - squared / range2);
                     float direction = -offset.y * rsqrt(max(0.001, squared));
                     float cone = smoothstep(_CostaFogLightColor.w, 0.866, direction);
-                    radiance += cone * rangeFade * rangeFade / max(1, squared);
+                    radiance += saturate(_CostaFogWeights[i]) * cone * rangeFade * rangeFade / max(1, squared);
                 }
                 return _CostaFogLightColor.rgb * (radiance * 0.42);
             }

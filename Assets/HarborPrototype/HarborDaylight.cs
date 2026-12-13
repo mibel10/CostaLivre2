@@ -212,6 +212,13 @@ namespace CostaLivre
             RenderSettings.ambientEquatorColor = Color.Lerp(RenderSettings.ambientEquatorColor,
                 new Color(.17f, .30f, .36f) * nightBoost, azul * .43f);
             haze = Color.Lerp(haze, new Color(.14f, .29f, .35f), azul * .54f);
+            // O solo molhado devolve o âmbar da rua à faixa baixa das nuvens,
+            // sem colorir o zênite azul ou alterar a exposição de todos os objetos.
+            float halo = CostaClimaVisual.HaloUrbano(CityNight(time), weather.Clouds, weather.Wet, weather.Flash);
+            Color faixaDaCidade = new Color(.41f, .24f, .19f) * regionSun;
+            haze = Color.Lerp(haze, faixaDaCidade, halo * .48f);
+            RenderSettings.ambientEquatorColor = Color.Lerp(RenderSettings.ambientEquatorColor,
+                faixaDaCidade, halo * .36f);
             RenderSettings.fogColor = haze;
             // The fast forward fog leaves the geometry readable even at the camera's far edge.
             float humidity = Mathf.Clamp01(weather.Mist * .83f + weather.Rain * .46f);
@@ -229,7 +236,8 @@ namespace CostaLivre
             Shader.SetGlobalColor(MistColor, haze);
             Shader.SetGlobalVector(Mist, new Vector4(volumetric ? 1 : 0, Mathf.Lerp(.00075f, .0045f, humidity),
                 .034f, 6f));
-            RenderSettings.reflectionIntensity = originalReflections * Mathf.Lerp(0.75f, 1.05f, skyLight);
+            RenderSettings.reflectionIntensity = originalReflections *
+                CostaClimaVisual.Reflexo(skyLight, weather.Wet, weather.Clouds);
 
             if (skybox != null)
             {
@@ -242,6 +250,7 @@ namespace CostaLivre
                 Color sunsetHorizon = new Color(0.98f, 0.58f, 0.38f);
                 Color ceuNoHorizonte = Color.Lerp(new Color(0.08f, 0.12f, 0.22f),
                     Color.Lerp(tropicalHorizon, sunsetHorizon, sunset * (1 - weather.Clouds)), skyLight) * Color.Lerp(Color.white, regionSky, .7f);
+                ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, faixaDaCidade, halo * .74f);
                 SetColor(SkyGround, Color.Lerp(ceuNoHorizonte, new Color(.31f, .55f, .59f), azul * .59f));
                 SetColor(SunRadiance, sun != null ? sun.color * sun.intensity : Color.black);
                 SetFloat(CloudCover, Mathf.Max(weather.Clouds, 0.20f * skyLight));

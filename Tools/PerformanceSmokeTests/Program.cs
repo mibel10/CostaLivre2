@@ -10,6 +10,22 @@ void Check(bool valor)
     if (!valor) throw new InvalidOperationException($"Falha no teste {total + 1}");
     total++;
 }
+Check(CostaClimaVisual.Hora(float.NaN, 21f) == 21f &&
+    CostaClimaVisual.Hora(float.PositiveInfinity, float.NaN) == 12f &&
+    CostaClimaVisual.Hora(-.25f, 0f) == 23.75f && CostaClimaVisual.Hora(48f, 18f) == 0f);
+Check(CostaClimaVisual.PodeAdaptar(4, 4, true, true, 5, 4, .017f));
+Check(!CostaClimaVisual.PodeAdaptar(4, 4, true, true, 5, 4, .8f));
+Check(!CostaClimaVisual.PodeAdaptar(4, 4, true, false, 5, 4, .01f));
+Check(!CostaClimaVisual.PodeAdaptar(4, 3, true, true, 5, 4, .01f));
+Check(!CostaClimaVisual.PodeAdaptar(4, 4, true, true, 7, 4, .01f));
+foreach (float n in new[] { float.NaN, float.NegativeInfinity, -.1f, 0f, .5f, .8f, 1f, 2f })
+foreach (float c in new[] { 0f, .25f, .75f, 1f, float.PositiveInfinity })
+foreach (float r in new[] { -.1f, .1f, .7f, 1f, float.NaN })
+{
+    Check(CostaClimaVisual.Reflexo(n,r,c) is >= .75f and <= 1.051f);
+    Check(CostaClimaVisual.HaloUrbano(n,c,r,0f) is >= 0f and <= .521f);
+    Check(CostaClimaVisual.HaloUrbano(n,c,r,1f) == 0f);
+}
 float[] quadros = Enumerable.Repeat(16f, 998).Concat(new[] { 80f, 40f }).ToArray();
 var m = CostaAmostraDesempenho.Resumir(quadros, quadros.Length);
 Check(Math.Abs(m.Media - 16.088) < .000001);

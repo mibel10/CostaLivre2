@@ -16,6 +16,7 @@ namespace CostaLivre
         private static readonly int FogLightCount = Shader.PropertyToID("_CostaFogLightCount");
         private static readonly int FogLights = Shader.PropertyToID("_CostaFogLights");
         private static readonly int FogLightColor = Shader.PropertyToID("_CostaFogLightColor");
+        private static readonly int FogWeights = Shader.PropertyToID("_CostaFogWeights");
         private const float ScanRange = 66f;
         private const float ScanRangeSquared = ScanRange * ScanRange;
         private static readonly int Emission = Shader.PropertyToID("_EmissionColor");
@@ -73,7 +74,7 @@ namespace CostaLivre
 
         internal void Update(float night, Vector3 view, int budget)
         {
-            int level = Mathf.RoundToInt(night * 32);
+            int level = Mathf.RoundToInt(CostaClimaVisual.Unidade(night) * 32);
             if (brightness != level)
             {
                 brightness = level;
@@ -106,7 +107,8 @@ namespace CostaLivre
             float limite = candidatos > count ? Mathf.Sqrt(distances[count]) : ScanRange;
             for (int i = 0; i < count; i++)
             {
-                Light light = lights[i] ??= CreateLight();
+                if (lights[i] == null) lights[i] = CreateLight();
+                Light light = lights[i];
                 light.transform.position = nearest[i];
                 light.intensity = Intensity * groupGlows[nearestGroup[i]] * AtenuacaoDaTroca(Mathf.Sqrt(distances[i]), limite);
                 if (!light.enabled)
@@ -118,10 +120,11 @@ namespace CostaLivre
                 fogLights[i] = new Vector4(nearest[i].x, nearest[i].y, nearest[i].z, Range);
             if (fogCount > 0)
             {
-                float brilhoDaNévoa = 0f;
-                for (int i = 0; i < fogCount; i++)
-                    brilhoDaNévoa += groupGlows[nearestGroup[i]];
-                Color color = Warm.linear * (Intensity * brilhoDaNévoa / fogCount);
+                // Cada halo segue a emissão real, inclusive ao sair do orçamento.
+                // Não transferir o brilho do poste aceso ao que ainda está apagado.
+                Shader.SetGlobalVector(FogWeights, new Vector4(lights[0].intensity / Intensity,
+                    fogCount > 1 ? lights[1].intensity / Intensity : 0f, 0f, 0f));
+                Color color = Warm.linear * Intensity;
                 Shader.SetGlobalVector(FogLightColor, new Vector4(color.r, color.g, color.b,
                     Mathf.Cos(OuterCone * Mathf.Deg2Rad * 0.5f)));
                 Shader.SetGlobalVectorArray(FogLights, fogLights);
@@ -180,7 +183,7 @@ namespace CostaLivre
         private void TurnOffFrom(int count)
         {
             for (int i = count; i < activeLights; i++)
-                lights[i].enabled = false;
+                if (lights[i] != null) lights[i].enabled = false;
             if (count == 0 && activeLights != 0)
                 Shader.SetGlobalFloat(FogLightCount, 0);
             activeLights = count;

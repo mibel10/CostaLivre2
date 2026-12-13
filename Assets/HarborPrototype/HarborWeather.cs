@@ -11,11 +11,11 @@ namespace CostaLivre
 
             internal Conditions(float rain, float mist, float clouds, float wet, float flash)
             {
-                Rain = rain;
-                Mist = mist;
-                Clouds = clouds;
-                Wet = wet;
-                Flash = flash;
+                Rain = CostaClimaVisual.Unidade(rain);
+                Mist = CostaClimaVisual.Unidade(mist);
+                Clouds = CostaClimaVisual.Unidade(clouds);
+                Wet = CostaClimaVisual.Unidade(wet);
+                Flash = CostaClimaVisual.Unidade(flash);
             }
 
             // Use the same continuous clock as the sun on the host and every guest.

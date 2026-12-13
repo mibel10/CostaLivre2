@@ -586,6 +586,8 @@ namespace CostaLivre
 
         internal void SetWorldHour(float? hour, HarborWeather.Conditions conditions)
         {
+            if (hour.HasValue)
+                hour = CostaClimaVisual.Hora(hour.Value, worldHour ?? 12f);
             bool movingPalette = daylight.UpdateRegion(camera.transform.position, Time.unscaledDeltaTime, hour.HasValue);
             float agora = Time.unscaledTime;
             // Não arraste o clima anterior para o menu, um save carregado ou um salto de relógio.

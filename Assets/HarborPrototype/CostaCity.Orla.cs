@@ -137,6 +137,26 @@ namespace CostaLivre
             P(0,3.106f,3.79f,8.37f,.155f,5.25f,Stone);
             P(0,3.051f,1.158f,8.38f,.254f,.118f,Marinho);
             P(0,3.112f,1.087f,8.24f,.036f,.028f,Brass);
+            // Pátio central em madeira e pergolado assimétrico, visíveis dos andares do hospital.
+            P(0,3.199f,4.2f,7.74f,.035f,3.63f,Argila);
+            for (int s=-1;s<=1;s+=2)
+            {
+                P(s*3.97f,3.372f,4.18f,.14f,.41f,4.15f,LinenSign);
+                P(0,3.372f,4.18f+2.01f*s,7.9f,.41f,.14f,LinenSign);
+                for (int j=-1;j<=1;j+=2)
+                    P(-2.08f+s*1.37f,4.183f,4.2f+j*1.28f,.113f,1.95f,.113f,Marinho);
+                P(-2.08f,5.128f,4.2f+s*1.28f,3.1f,.14f,.144f,Marinho);
+            }
+            int ripas = leve ? 5 : 9;
+            for(int i=0;i<ripas;i++)
+                P(-3.46f + 2.76f*i/(ripas-1),5.236f,4.2f,.205f,.095f,3.21f,Stone);
+            P(2.66f,3.474f,4.7f,1.78f,.518f,.75f,Stone);
+            P(2.66f,3.833f,4.7f,1.65f,.26f,.61f,Musgo);
+            if (!leve)
+            {
+                art.Restinga(clube + new Vector3(2.08f,3.921f,4.7f),2);
+                art.Restinga(clube + new Vector3(3.01f,3.921f,4.7f),1);
+            }
         }
 
         private void CoberturaDoBoteco(bool leve)
@@ -306,6 +326,36 @@ namespace CostaLivre
                     art.BatchDecoration(new(centro.x+s*(largura*.5f-.187f),baseAlta+h*.5f,frente-.049f),
                         new(.217f,h,.143f),tinta);
                 art.BatchDecoration(new(centro.x,altura-.136f,frente-.102f),new(largura,.16f,.271f),tinta);
+            }
+            // Recinto de serviço ou pátio ventilado no terço de trás. Reserva
+            // o centro para os itens de Santa Luz (incluindo a torre d'água).
+            if (centro.x == -140 && centro.z == 65) return;
+            float piso = altura+.28f;
+            float borda = centro.z+fundo*.5f-.22f;
+            float centroX = centro.x+largura*.19f;
+            float comprimento = Mathf.Min(4.14f,largura*.46f);
+            art.BatchDecoration(new(centro.x,piso+.176f,borda),new(largura,.371f,.204f),Stone);
+            if (partido is 0 or 2)
+            {
+                float alturaDoPoco = partido==0 ? 1.42f : 1.96f;
+                art.BatchDecoration(new(centroX,piso+alturaDoPoco*.5f,borda-1.204f),
+                    new(comprimento,alturaDoPoco,1.809f),tinta);
+                art.BatchDecoration(new(centroX,piso+alturaDoPoco,borda-1.204f),new(comprimento+.28f,.135f,2.1f),Stone);
+                if (!leve)
+                    for (int j=0;j<3;j++)
+                        art.BatchDecoration(new(centroX,piso+alturaDoPoco*.42f+j*.148f,borda-2.141f),
+                            new(comprimento*.67f,.069f,.109f),Marinho);
+            }
+            else
+            {
+                art.BatchDecoration(new(centroX,piso+.022f,borda-1.42f),new(comprimento,.058f,2.37f),Argila);
+                for (int s=-1; s<=1; s+=2)
+                {
+                    art.BatchDecoration(new(centroX+(comprimento*.5f-.11f)*s,piso+.23f,borda-1.42f),
+                        new(.226f,.41f,2.366f),Stone);
+                    art.BatchDecoration(new(centroX+(comprimento*.5f-.11f)*s,piso+.495f,borda-1.42f),
+                        new(.19f,.15f,2.31f),Musgo);
+                }
             }
         }
 

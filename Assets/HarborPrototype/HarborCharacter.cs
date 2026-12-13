@@ -636,6 +636,9 @@ namespace CostaLivre
             Chest.rotation = Root.rotation * Quaternion.Euler(pitchLean + corpoImpulso + landing * 19f - impact * 15f, 0, lateralLean) *
                 Quaternion.Inverse(Root.rotation) * Chest.rotation;
 
+            if (pesoLocal)
+                TransferirPeso(localAccel, dt, grounded && activeMotion < Motion.Jump);
+
             // Small secondary motion on rigid attachments, with a soft stop as the body settles.
             accessoryPitch = Mathf.SmoothDamp(accessoryPitch, Mathf.Clamp(-localAccel.z * 0.27f + landing * 10f, -12, 13),
                 ref accessPitchVelocity, 0.115f, 150, dt);

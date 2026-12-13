@@ -66,6 +66,21 @@ namespace CostaLivre
             return true;
         }
 
+        private void TransferirPeso(Vector3 aceleracao, float dt, bool apoiado)
+        {
+            Vector2 forca = apoiado ? Vector2.ClampMagnitude(new Vector2(aceleracao.x, aceleracao.z) / 26f, 1f) : Vector2.zero;
+            float lado = Mathf.Cos(cicloDeApoio * 2f * Mathf.PI);
+            Vector2 alvo = new(forca.x - Mathf.Abs(forca.y) * lado * .48f, forca.y);
+            balancoDeApoio = Vector2.Lerp(balancoDeApoio, alvo, 1f - Mathf.Exp(-dt * 18f));
+            if (balancoDeApoio.sqrMagnitude < .0001f) return;
+            // O centro de massa cede alguns centímetros antes de a perna de
+            // apoio estender. Root, colisão e a direção do input não se movem.
+            mesh.transform.localPosition -= new Vector3(balancoDeApoio.x * .029f, 0f, balancoDeApoio.y * .032f);
+            Quaternion retorno = Quaternion.AngleAxis(-balancoDeApoio.y * 3.9f, Root.right) *
+                Quaternion.AngleAxis(balancoDeApoio.x * 3.2f, Root.forward);
+            Head.rotation = retorno * Head.rotation;
+        }
+
         private readonly struct Palma
         {
             private readonly Transform pulso;

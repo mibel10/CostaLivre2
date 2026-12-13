@@ -32,7 +32,13 @@ namespace CostaLivre
             return copia;
         }
 
-        internal int Indice(string chave) => Array.FindIndex(membros, m => m.chave == chave);
+        internal int Indice(string chave)
+        {
+            if (membros == null || string.IsNullOrEmpty(chave)) return -1;
+            for (int i = 0; i < membros.Length; ++i)
+                if (membros[i]?.chave == chave) return i;
+            return -1;
+        }
         internal bool Encerrado => Terminal(fase);
         internal bool EmJogo => fase is Fase.Preparacao or Fase.Execucao or Fase.Fuga;
 
@@ -103,7 +109,9 @@ namespace CostaLivre
                     !solo && membros[ator].papel != PapelDoObjetivo(this, valor)) return false;
                 if (!solo)
                     for (int i = 0; i < total; i++) if (atores[i] == ator) return false;
-                if (fase == Fase.Preparacao && valor == 1 && transporte == 1 && veiculoValidado < 0) return false;
+                if (fase == Fase.Preparacao && valor == 1 && transporte == 1 &&
+                    (veiculoValidado < 0 || veiculoValidado >= (solo ? CostaVehicle.GarageSize : CostaVehicle.NetworkGarageSize)))
+                    return false;
                 if (fase == Fase.Execucao && objetivos != 0 && agora > coordenacaoAte) return false;
                 if (fase == Fase.Execucao && objetivos == 0) coordenacaoAte = agora + (solo ? Duracao : JanelaCoordenada);
                 if (fase == Fase.Preparacao && valor == 1) veiculo = transporte == 1 ? veiculoValidado : -1;
@@ -136,8 +144,8 @@ namespace CostaLivre
             if (pausa)
                 return agora >= pausaAte ? MudancaObservada.Expirou :
                     todosPresentes ? MudancaObservada.Retomou : MudancaObservada.Nada;
-            if (!todosPresentes) return MudancaObservada.Pausou;
             if (fase != Fase.Planejamento && agora >= prazo) return MudancaObservada.TempoEsgotado;
+            if (!todosPresentes) return MudancaObservada.Pausou;
             if (fase == Fase.Execucao && objetivos != 0 && agora > coordenacaoAte) return MudancaObservada.JanelaEsgotada;
             return MudancaObservada.Nada;
         }
@@ -165,7 +173,11 @@ namespace CostaLivre
                 case MudancaObservada.Expirou:
                     Encerrar(Fase.Interrompido, "Reconexão expirou; operação interrompida"); return true;
                 case MudancaObservada.Retomou:
-                    if (prazo > 0) prazo += Math.Max(0, agora - pausadoEm);
+                    // Congelar também a janela entre as duas ações da equipe. Uma
+                    // desconexão não deve consumir os segundos restantes nem renovar a janela.
+                    long pausaReal = Math.Max(0, agora - pausadoEm);
+                    if (prazo > 0) prazo += pausaReal;
+                    if (coordenacaoAte > 0) coordenacaoAte += pausaReal;
                     pausa = false; pausaAte = pausadoEm = 0; revisao++; return true;
                 case MudancaObservada.Pausou:
                     pausa = true; pausadoEm = agora; pausaAte = agora + Reconexao; revisao++; return true;

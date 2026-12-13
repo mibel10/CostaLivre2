@@ -7,6 +7,7 @@
   <ItemGroup>
     <Compile Include="../../Assets/HarborPrototype/CostaHeistPlan.cs" Link="CostaHeistPlan.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaHeistRun.cs" Link="CostaHeistRun.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaVehicle.Garagem.cs" Link="CostaVehicle.Garagem.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaHeistConsequences.cs" Link="CostaHeistConsequences.cs" />
   </ItemGroup>
 </Project>

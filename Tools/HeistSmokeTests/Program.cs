@@ -15,6 +15,21 @@ static void Launch(CostaHeistRun run)
 
 Check(CostaHeistRun.Criar("h", false, 0, new[] { "a", "a" }, new[] { "A", "A" }) == null, "duplicate identity");
 Check(CostaHeistRun.Criar("h", false, 2, new[] { "a", "b" }, new[] { "A", "B" }) == null, "target bounds");
+var invalido = Team();
+invalido.membros[0] = null;
+Check(!invalido.Agir("a", 0, Acao.Pronto, 0, 1), "membro nulo não causa exceção");
+invalido.membros = null;
+Check(!invalido.Agir("a", 0, Acao.Pronto, 0, 1), "lista nula não causa exceção");
+foreach (int tamanho in new[] { CostaVehicle.LegacyGarageSize, CostaVehicle.NetworkGarageSize, CostaVehicle.GarageSize })
+{
+    var mods = new long[tamanho];
+    mods[tamanho - 1] = 42;
+    CostaVehicle.ExpandGarage(ref mods);
+    Check(mods.Length == CostaVehicle.GarageSize && mods[tamanho - 1] == 42, "preserva garagem anterior");
+    var mesma = mods;
+    CostaVehicle.ExpandGarage(ref mods);
+    Check(ReferenceEquals(mesma, mods), "não realoca garagem já expandida");
+}
 var run = Team();
 Check(!run.Agir("a", 0, Acao.Iniciar, 0, 1), "launch without readiness");
 Act(run, "a", Acao.Pronto);
@@ -24,11 +39,21 @@ Check(!run.Agir("b", run.revisao, Acao.Alvo, 1, 1000), "nonleader chooses target
 Check(!run.Agir("a", run.revisao - 1, Acao.Pronto, 0, 1000), "stale revision");
 Launch(run);
 Act(run, "a", Acao.Objetivo, 0);
+Check(run.fase == Fase.Preparacao && run.objetivos == 1, "coordenação da preparação");
 Check(!run.Agir("a", run.revisao, Acao.Objetivo, 1, 1000), "one actor cannot coordinate twice");
 Check(!run.Agir("b", run.revisao, Acao.Objetivo, 0, 1000), "duplicate objective");
 Act(run, "b", Acao.Objetivo, 1);
 Check(run.fase == Fase.Execucao, "preparation transition");
 Act(run, "a", Acao.Objetivo, 0);
+var retomado = run.Copiar();
+Check(retomado.Observar(18000, false, false) && retomado.pausa, "interrupção entre as ações");
+Check(retomado.Observar(62000, true, false) && retomado.coordenacaoAte == 65000, "restam os mesmos 3s");
+var expirado = retomado.Copiar();
+Check(expirado.Observar(65001, true, false) && expirado.objetivos == 0, "sem janela extra");
+Act(retomado, "b", Acao.Objetivo, 1, 65000);
+Check(retomado.fase == Fase.Fuga, "último instante após reconexão");
+var limite = Team(); Launch(limite);
+Check(limite.Observar(limite.prazo, false, false) && limite.fase == Fase.Falhou, "desconexão não renova prazo vencido");
 Check(run.Observar(22000, true, false) && run.objetivos == 0, "coordination window resets");
 Act(run, "a", Acao.Objetivo, 0, 23000);
 Act(run, "b", Acao.Objetivo, 1, 24000);
@@ -58,6 +83,11 @@ var copy = Team(); var cloned = copy.Copiar(); cloned.membros[0].nome = "changed
 Check(copy.membros[0].nome == "A", "snapshot is independent");
 var vehicle = Team(); Act(vehicle, "a", Acao.Transporte, 1); Launch(vehicle); Act(vehicle, "a", Acao.Objetivo, 0);
 Check(!vehicle.Agir("b", vehicle.revisao, Acao.Objetivo, 1, 1000), "vehicle preparation requires authoritative reservation");
+int revisao = vehicle.revisao;
+Check(!vehicle.Agir("b", revisao, Acao.Objetivo, 1, 1000, CostaVehicle.NetworkGarageSize)
+    && vehicle.revisao == revisao && vehicle.veiculo == -1 && vehicle.Valido(), "carro solo não entra na rede");
+var local = Team(true); Act(local, "a", Acao.Transporte, 1); Launch(local); Act(local, "a", Acao.Objetivo, 0);
+Check(local.Agir("a", local.revisao, Acao.Objetivo, 1, 1000, CostaVehicle.SambaIndex), "mantém frota completa no solo");
 Check(vehicle.Agir("b", vehicle.revisao, Acao.Objetivo, 1, 1000, 3) && vehicle.veiculo == 3, "reserved vehicle identity");
 
 var claim = new CostaHeistReceipt { run = run.id, beneficiario = "a", valor = 2500, efeito = 1 };

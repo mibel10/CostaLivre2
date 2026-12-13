@@ -237,12 +237,16 @@ namespace CostaLivre
                     SampleBuffered(model, now, out Vector3 position, out float yaw);
                     body.SetPositionAndRotation(position, Quaternion.Euler(0, yaw, 0));
                     PlayShot(model, avatar, camera.transform.position);
-                    if (continuous && (position - camera.transform.position).sqrMagnitude < 17f * 17f)
+                    float metros = new Vector2(position.x - before.x, position.z - before.z).magnitude;
+                    float velocidade = metros / Mathf.Max(.001f, Time.deltaTime);
+                    bool audivel = continuous && (position - camera.transform.position).sqrMagnitude < 17f * 17f;
+                    bool onGround = continuous && avatar.jumpPose < 0 && model.RollClock.Sample(now) < 0f &&
+                        !avatar.sliding && avatar.seat < 0 && avatar.parkour == CostaParkour.Move.None;
+                    model.Footfalls.Update(audivel ? effects : null, body, metros,
+                        onGround && avatar.moving, avatar.running, avatar.crouched, velocidade);
+                    if (audivel)
                     {
                         Vector3 moved = position - before;
-                        bool onGround = avatar.jumpPose < 0 && model.RollClock.Sample(now) < 0f && !avatar.sliding;
-                        model.Footfalls.Update(effects, body, new Vector2(moved.x, moved.z).magnitude,
-                            onGround && avatar.moving, avatar.running, avatar.crouched);
                         if (previous.jumpPose is >= 0 and < 0.78f && avatar.jumpPose >= 0.78f)
                             effects.PlayAt(CostaEffects.Cue.Land, position + Vector3.up * .20f, .26f);
                         if (previous.rollPose < 0 && avatar.rollPose >= 0)
@@ -297,8 +301,8 @@ namespace CostaLivre
                             ? HarborArsenal.SprintSpeed(avatar.equipped)
                             : HarborArsenal.WalkSpeed(avatar.equipped, avatar.aiming);
                         float pace = Mathf.Clamp(new Vector2(model.Velocity.x, model.Velocity.z).magnitude / Mathf.Max(0.1f, maxSpeed), 0.28f, 1f);
-                        model.Body.Animate(avatar.moving ? (avatar.running ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Walk)
-                            : HarborCharacter.Motion.Idle, gait * pace, snap: snap);
+                        model.Body.PassoRemoto(avatar.moving, avatar.running, avatar.crouched,
+                            metros, velocidade, gait * pace, snap, model.Footfalls.Ciclo);
                     }
                     bool grounded = jumpPose < 0 || jumpPose >= 0.78f;
                     grounded = grounded && rollPose < 0;

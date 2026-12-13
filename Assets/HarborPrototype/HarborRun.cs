@@ -4452,7 +4452,10 @@ namespace CostaLivre
             }
             walking = actualVelocity.sqrMagnitude > 0.10f || rolling;
             runningPose = running && walking;
-            if (footfalls.Update(effects, playerModel, planarMoved.magnitude, grounded && wasGrounded && !rolling && !sliding, runningPose, crouching)
+            float velocidadeDaPassada = actualVelocity.magnitude;
+            bool passadaRapida = playerBody.PassoDeCorrida(velocidadeDaPassada, runningPose);
+            if (footfalls.Update(effects, playerModel, planarMoved.magnitude,
+                grounded && wasGrounded && !rolling && !sliding && landing <= 0f, passadaRapida, crouching, velocidadeDaPassada)
                 && runningPose)
                 haptics.Play(effects.SuperficieDePasso(player.transform.position) switch
                 {
@@ -4515,7 +4518,7 @@ namespace CostaLivre
             else
             {
                 float gait = HarborArsenal.GaitSpeed(arsenal.Slot, running, aiming, crouching);
-                playerBody.AnimarPassadaLocal(actualVelocity.magnitude, speed, gait, running);
+                playerBody.AnimarPassadaLocal(velocidadeDaPassada, speed, gait, passadaRapida, footfalls.Ciclo);
             }
 
             wallReaction = Mathf.MoveTowards(wallReaction, 0, step * 3.4f);
@@ -4610,6 +4613,7 @@ namespace CostaLivre
                 ResizeController(crouching ? CostaSlide.Height : 1.8f);
             }
             playerBody?.ClearFootContacts();
+            footfalls = default;
             groundVelocity = Vector3.zero;
             airbornePeak = player.transform.position.y;
             jumpClock = 0f;

@@ -1,0 +1,154 @@
+using UnityEngine;
+
+namespace CostaLivre
+{
+    internal sealed partial class HarborCharacter
+    {
+        private CostaPassada passadaDoAtor;
+        private float cicloDeApoio;
+        private bool temOrigem, escalaNoCarro;
+        private int palmasFechadas;
+        private readonly Quaternion baseDoPeEsquerdo, baseDoPeDireito;
+        private bool marchando;
+        private Vector3 ultimaAmostra;
+        private Vector2 balancoDeApoio, anguloDoOlhar;
+        private readonly Transform coluna;
+        private readonly Vector3 escalaOriginal;
+        private readonly Palma maoEsquerda, maoDireita;
+
+        // O pé, a árvore direcional e o som compartilham o mesmo ciclo, inclusive
+        // ao passar de caminhada para corrida. Não reprocesse o delta de tempo.
+        private void Marchar(Motion motion, float ritmo, float ciclo, bool snap)
+        {
+            cicloDeApoio = ciclo;
+            marchando = IsGait(motion);
+            Animate(motion, motion == Motion.Idle ? 1f : ritmo,
+                marchando ? CostaPassada.NoClipe(ciclo, motion == Motion.Run) : -1f, snap);
+            marchando = false;
+        }
+
+        internal void PassoRemoto(bool andando, bool correndo, bool agachado,
+            float metros, float velocidade, float ritmo, bool snap, float cicloDoSom = -1f)
+        {
+            if (cicloDoSom < 0f)
+            {
+                if (snap || !andando) passadaDoAtor = default;
+                else passadaDoAtor.Avancar(metros, velocidade, correndo, agachado);
+                cicloDoSom = passadaDoAtor.Ciclo;
+            }
+            Marchar(!andando ? Motion.Idle : correndo ? Motion.Run : Motion.Walk, ritmo, cicloDoSom, snap);
+        }
+
+        // O deslocamento já inclui os passos de simulação sem amostra visual.
+        // Só sobreponha gestos quando o grafo realmente fornecer uma nova pose.
+        internal bool AmostrarMorador(float velocidade, float distancia2)
+        {
+            // CullUpdateTransforms não reaplica o clipe fora da câmera.
+            // Não acumule rotações procedurais numa pose que ficou congelada.
+            if (skinRenderers.Length == 1 && !skinRenderers[0].isVisible)
+            {
+                if (temOrigem) LimparMorador();
+                return false;
+            }
+            Motion motion = velocidade > 2.5f ? Motion.Run : velocidade > .08f ? Motion.Walk : Motion.Idle;
+            int fase = Time.frameCount + Root.GetInstanceID();
+            if (temOrigem && motion == activeMotion && blend >= 1f &&
+                ((distancia2 > 45f * 45f && (fase & 3) != 0) ||
+                 (distancia2 > 22f * 22f && (fase & 1) != 0))) return false;
+            Vector3 posicao = Root.position;
+            Vector3 delta = posicao - ultimaAmostra;
+            delta.y = 0f;
+            float metros = delta.magnitude;
+            PassoRemoto(motion != Motion.Idle, motion == Motion.Run, false, metros,
+                velocidade, motion == Motion.Run ? 1.1f : .72f, !temOrigem || metros > 1.5f);
+            ultimaAmostra = posicao;
+            temOrigem = true;
+            return true;
+        }
+
+        private readonly struct Palma
+        {
+            private readonly Transform pulso;
+            private readonly Quaternion referencia;
+            private readonly Transform[] falanges;
+            private readonly Quaternion[] repouso;
+            private readonly bool esquerda;
+            private static readonly string[] nomesE =
+                { "index_01_L", "middle_01_L", "ring_01_L", "pinky_01_L",
+                  "index_02_L", "middle_02_L", "ring_02_L", "pinky_02_L" };
+            private static readonly string[] nomesD =
+                { "index_01_R", "middle_01_R", "ring_01_R", "pinky_01_R",
+                  "index_02_R", "middle_02_R", "ring_02_R", "pinky_02_R" };
+
+            internal Palma(Transform[] bones, Transform mao, bool ladoEsquerdo)
+            {
+                pulso = mao;
+                esquerda = ladoEsquerdo;
+                string[] nomes = esquerda ? nomesE : nomesD;
+                falanges = new Transform[nomes.Length];
+                repouso = new Quaternion[nomes.Length];
+                foreach (var bone in bones)
+                {
+                    string nome = bone.name;
+                    for (int i = 0; i < nomes.Length; i++)
+                    {
+                        if (nome != nomes[i]) continue;
+                        falanges[i] = bone;
+                        repouso[i] = bone.localRotation;
+                        break;
+                    }
+                }
+                referencia = Quaternion.identity;
+                if (falanges[0] == null || falanges[1] == null || falanges[3] == null) return;
+                Vector3 dedos = falanges[1].position - pulso.position;
+                Vector3 polegar = falanges[0].position - falanges[3].position;
+                if (Vector3.Cross(dedos, polegar).sqrMagnitude > 1e-9f)
+                    referencia = Quaternion.Inverse(Quaternion.LookRotation(dedos, polegar)) * pulso.rotation;
+            }
+
+            internal void Fechar(Vector3 direcao, Vector3 polegar, float pressao)
+            {
+                if (falanges[1] == null || Vector3.Cross(direcao, polegar).sqrMagnitude < .0001f) return;
+                Quaternion baseMao = Quaternion.LookRotation(direcao, polegar);
+                pulso.rotation = baseMao * referencia;
+                Vector3 eixo = baseMao * Vector3.up;
+                float angulo = pressao * (esquerda ? 1f : -1f);
+                Quaternion curva = Quaternion.AngleAxis(angulo * 42f, eixo);
+                for (int i = 0; i < falanges.Length; i++)
+                {
+                    if (i == 4) curva = Quaternion.AngleAxis(angulo * 57f, eixo);
+                    Transform falange = falanges[i];
+                    if (falange != null) falange.rotation = curva * falange.rotation;
+                }
+            }
+
+            internal void Soltar()
+            {
+                for (int i = 0; i < falanges.Length; i++)
+                    if (falanges[i] != null) falanges[i].localRotation = repouso[i];
+            }
+        }
+
+        // O alvo é o contato da palma, não a origem do osso do pulso.
+        private Vector3 Agarrar(bool direita, Vector3 contato, Vector3 direcao, Vector3 polegar, float pressao)
+        {
+            const float comprimento = .078f;
+            Vector3 dedos = direcao.normalized;
+            Vector3 alvo = contato - dedos * comprimento;
+            Transform mao = direita ? rightHand : leftHand;
+            AlignArm(direita ? rightShoulder : leftShoulder, direita ? rightElbow : leftElbow,
+                mao, alvo, direita ? Root.right : -Root.right);
+            (direita ? maoDireita : maoEsquerda).Fechar(dedos, polegar, pressao);
+            palmasFechadas |= direita ? 2 : 1;
+            return mao.position + dedos * comprimento;
+        }
+
+        private void AbrirPalmas()
+        {
+            if ((palmasFechadas & 1) != 0) maoEsquerda.Soltar();
+            if ((palmasFechadas & 2) != 0) maoDireita.Soltar();
+            palmasFechadas = 0;
+        }
+
+    }
+}

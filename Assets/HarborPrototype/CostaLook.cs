@@ -170,6 +170,9 @@ namespace CostaLivre
                         city == 2 ? HarborBlockout.Finish.Couro : HarborBlockout.Finish.Tecido);
                     for (int side = -1; side <= 1; side += 2)
                     {
+                        if (city != 0)
+                            Punho(model, side > 0, true, city == 2 ? .102f : .086f,
+                                city == 2 ? HarborBlockout.Finish.Couro : HarborBlockout.Finish.Tecido);
                         Transform line = FashionPart(torso, PrimitiveType.Cube, "Contrasting lapel",
                             new(side * .068f, .083f, .139f), new(city == 3 ? .052f : .028f, .16f, .016f), trim);
                         line.localRotation = Quaternion.Euler(0, side * 12f, side * -25f);
@@ -186,6 +189,8 @@ namespace CostaLivre
                             "Trouser leg", new(side * .10f, .77f, .008f));
                         FashionPart(leg, PrimitiveType.Capsule, "Trouser fabric", default,
                             new(city >= 2 ? .222f : .197f, .218f, .205f), Color.white,
+                            city == 1 ? HarborBlockout.Finish.Tecido : HarborBlockout.Finish.Jeans);
+                        Punho(model, side > 0, false, city >= 2 ? .094f : .086f,
                             city == 1 ? HarborBlockout.Finish.Tecido : HarborBlockout.Finish.Jeans);
                         FashionPart(leg, PrimitiveType.Cube, city == 1 ? "Track stripe" : "Side pocket",
                             new(side * .075f, -.028f, .043f), new(.033f, city == 1 ? .25f : .102f, .079f), trim);
@@ -249,6 +254,19 @@ namespace CostaLivre
                 }
             }
             return model;
+        }
+
+        private Vector3 Origem(Transform osso) => fashionBindPose[osso].inverse.MultiplyPoint3x4(Vector3.zero);
+
+        private void Punho(List<GameObject> model, bool direita, bool manga, float raio, HarborBlockout.Finish material)
+        {
+            Transform acima = manga ? body.Braco(direita) : direita ? body.RightThigh : body.LeftThigh;
+            Vector3 junta = Origem(manga ? body.Antebraco(direita) : body.Joelho(direita));
+            Vector3 eixo = Origem(acima) - junta;
+            Transform costura = FashionAnchor(model, acima, manga ? "Manga" : "Joelho", junta - eixo.normalized * .009f);
+            costura.localRotation *= Quaternion.FromToRotation(Vector3.up, eixo);
+            body.VestirDobra(art.CosturaFlexivel(costura, material), manga, direita, raio,
+                manga ? eixo.magnitude + .029f : .122f);
         }
 
         private Transform FashionAnchor(List<GameObject> model, Transform bone, string name, Vector3 point)

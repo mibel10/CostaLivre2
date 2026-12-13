@@ -342,6 +342,7 @@ namespace CostaLivre
                 }
             }
             graph.Evaluate(0);
+            if (dobras != null) AtualizarDobras();
             float rollWeight = mixer.GetInputWeight((int)Motion.Roll);
             mesh.transform.localPosition = Vector3.up * (CostaRoll.VisualLift(phases[(int)Motion.Roll]) * rollWeight);
             caladoBob = 0;

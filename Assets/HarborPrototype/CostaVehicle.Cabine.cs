@@ -93,5 +93,21 @@ namespace CostaLivre
             style == Style.Kombi ? .55f : style == Style.Duna ? .30f : CabineBaixa ? .01f : .08f,
             style == Style.Kombi ? 1.19f : IsSportsBody ? .10f : .055f);
 
+        private void PrepararReflexos(HarborBlockout art, Renderer[] renderers, bool trafego)
+        {
+            // Use a mesma amostra para a pintura, portas e para-choques atravessando
+            // a fronteira entre duas sondas. Não promova reflexos antes desativados.
+            foreach (var r in renderers)
+                if (r != null && r.reflectionProbeUsage != ReflectionProbeUsage.Off &&
+                    r.name is "Sculpted body" or "Door skin" or "Deformable front trim" or
+                              "Deformable rear trim" or "Roof" or "Roof ivory" or "Body stripe")
+                    r.probeAnchor = shell;
+            if (!trafego || glassRenderers.Length == 0 || IsBike) return;
+            vidroDistante = glassRenderers[0].sharedMaterial;
+            sombraOriginal = glassRenderers[0].shadowCastingMode;
+            recebeSombra = glassRenderers[0].receiveShadows;
+            vidroProximo = art.VidroProximoDoTrafego();
+        }
+
     }
 }

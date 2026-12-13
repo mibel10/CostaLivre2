@@ -294,6 +294,7 @@ namespace CostaLivre
             Renderer[] renderers = shell.GetComponentsInChildren<Renderer>();
             SetupCustomization(art,!service && !traffic && style != Style.Kombi,paint,renderers);
             InitCombat(renderers);
+            PrepararReflexos(art, renderers, traffic);
             if (portasDaOrla && !traffic && !preview) pinturaDaRua = art;
             runningLights = System.Array.FindAll(renderers, renderer => renderer.name is "Headlight" or "Headlamp" or "Tail light" or "Tail lamp");
             foreach (Renderer renderer in runningLights)

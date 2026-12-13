@@ -27,6 +27,7 @@ Shader "CostaLivre/CoastalAutoGlass"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             half _CostaReflexoVidro;
+            float _CostaJanelaNoite;
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
                 half _Smoothness;
@@ -50,6 +51,13 @@ Shader "CostaLivre/CoastalAutoGlass"
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.fog = ComputeFogFactor(output.positionCS.z);
+                float2 p = output.positionWS.xz;
+                // Santa Luz: entre duas esquinas o bloco de sacadas encobre o
+                // horizonte. Na avenida da Orla predomina o reflexo aberto do mar.
+                half praia = smoothstep(33, 63, p.x);
+                float ateCruzamento = abs(frac((p.y - 29) / 47 + .5) - .5) * 47;
+                half fachadas = smoothstep(4, 13, ateCruzamento) * (1 - praia)
+                    * (1 - smoothstep(134, 166, p.y)) * smoothstep(12, 29, p.y);
                 half curso = input.laminado.z < 0 ? _CostaJanelas.x : _CostaJanelas.y;
                 output.vao = half2(input.positionOS.z, curso * abs(input.laminado.z) * 1.04h - (1.02h - input.laminado.w));
                 output.vidro = half4(input.laminado.xy, praia, fachadas) * (1 - saturate(_VidroFachada));
@@ -69,6 +77,17 @@ Shader "CostaLivre/CoastalAutoGlass"
                 half3 reflected = reflect(-view, normal);
                 half skyWeight = smoothstep(-0.24h, 0.38h, reflected.y);
                 half3 reflexo = lerp(half3(0.12h, 0.13h, 0.14h), half3(0.29h, 0.36h, 0.42h), skyWeight);
+                if (_VidroFachada < .5h)
+                {
+                    // Apenas o fallback de céu: os perfis com sondas usam a fachada
+                    // pré-filtrada e a projeção local na pintura e nos vidros.
+                    half night = saturate(_CostaJanelaNoite);
+                    half3 horizonte = lerp(half3(.19h,.23h,.27h), half3(.08h,.34h,.40h), input.vidro.z);
+                    half fachadaBaixa = input.vidro.w * (1 - smoothstep(.08h, .52h, reflected.y));
+                    horizonte = lerp(horizonte, half3(.37h,.26h,.19h), fachadaBaixa);
+                    reflexo = lerp(reflexo, horizonte, .78h * (1 - abs(reflected.y)));
+                    reflexo *= lerp(1.0h, .26h, night);
+                }
                 UNITY_BRANCH
                 if (_CostaReflexoVidro > 0.0h)
                 {

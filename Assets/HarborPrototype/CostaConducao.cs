@@ -51,6 +51,18 @@ namespace CostaLivre
             return giro - Math.Sign(giro) * excesso * ajuda * .84f;
         }
 
+        // A componente paralela sobrevive à colisão com atrito. Ao raspar
+        // de frente, descarte o resíduo numérico em vez de inverter a direção.
+        internal static float RetencaoNaParede(float alinhamento)
+        {
+            float normal = Math.Clamp(Math.Abs(alinhamento), 0f, 1f);
+            if (normal > .985f) return 0f;
+            return (float)Math.Sqrt(1f - normal * normal) * (1f - .36f * normal);
+        }
+
+        internal static float DesvioRestante(float pretendido, float ateContato, float retencao) =>
+            Math.Max(0f, pretendido - ateContato) * Math.Clamp(retencao, 0f, 1f);
+
         internal static float IntervaloDoPiso(float velocidade, bool mobile) =>
             mobile ? Math.Clamp(2.7f / Math.Max(1f, velocidade), .0667f, .14f)
                    : Math.Clamp(1.8f / Math.Max(1f, velocidade), .045f, .095f);

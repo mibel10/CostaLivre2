@@ -1115,7 +1115,7 @@ namespace CostaLivre
         {
             DriveObstacle = null;
             float dt = elapsed < 0 ? Time.deltaTime : elapsed;
-            if (!(dt > 0) || !float.IsFinite(dt))
+            if (!(dt > 0) || !float.IsFinite(dt) || !float.IsFinite(input.x) || !float.IsFinite(input.y))
                 return false;
             // O relógio do empurrão avança mesmo se uma barreira parar o carro.
             // Use só o trecho que ainda resta do impulso neste quadro.
@@ -1220,13 +1220,16 @@ namespace CostaLivre
                 Quaternion bearing = Quaternion.Euler(0, slip, 0) * steering;
                 Vector3 direction = bearing * Vector3.forward * Mathf.Sign(speed);
                 float distance = requestedDistance;
+                Vector3 desvio = Vector3.zero;
                 if (Physics.BoxCast(center, halves, direction, out RaycastHit hit, steering,
                     distance + 0.07f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 {
-                    CostaNpcReactions hitNpc = hit.collider.GetComponentInParent<CostaNpcReactions>();
+                    CostaNpcReactions hitNpc = ResolveNpcReactions(hit.collider);
                     CostaKnockdownProp knockdown = hitNpc == null ? hit.collider.GetComponentInParent<CostaKnockdownProp>() : null;
+                    bool atravessavel = false;
                     if (hitNpc != null && Speed >= 3.2f)
                     {
+                        atravessavel = true;
                         Vector3 launch = direction * Speed * 1.2f + Vector3.up * Mathf.Clamp(Speed * 0.45f, 3.8f, 9.5f);
                         hitNpc.LaunchFromVehicle(launch, Speed * 5f);
                         speed *= 0.92f;
@@ -1234,10 +1237,14 @@ namespace CostaLivre
                     else if (knockdown != null && !knockdown.IsKnocked && Speed >= 4.2f)
                     {
                         knockdown.KnockDown(direction * Speed, hit.point);
+                        atravessavel = knockdown.IsKnocked;
                         RegisterDamage(speed > 0, Speed * 0.35f);
                         speed *= 0.84f;
                     }
-                    else
+                    // O primeiro contato pode cair, mas uma parede logo atrás
+                    // dele continua sólida. A segunda sondagem só é necessária
+                    // quando houve esse tipo de contato.
+                    if (!atravessavel || HaObstaculoAtras(center, halves, direction, steering, distance, ref hit))
                     {
                         DriveObstacle = hit.collider;
                         ImpactDirection = direction;
@@ -1251,26 +1258,30 @@ namespace CostaLivre
                             float localZ = Root.InverseTransformPoint(hit.point).z;
                             RegisterDamage(Mathf.Abs(localZ) > .23f ? localZ > 0f : speed > 0f, impactoNormal);
                         }
-                        Vector3 tangent = Vector3.ProjectOnPlane(direction, hit.normal).normalized;
-                        float slideFriction = Mathf.Clamp01(1f - Mathf.Abs(Vector3.Dot(direction, hit.normal)) * .7f);
-                        if (tangent.sqrMagnitude > .001f && speed > 0)
+                        // Em vez de substituir todo o movimento por uma diagonal
+                        // desde a origem, chegue ao contato e só então gaste a
+                        // distância restante, em XZ. A rampa não levanta a raiz.
+                        Vector3 normal = hit.normal;
+                        normal.y = 0f;
+                        float alinhamento = normal.sqrMagnitude < .0001f ? -1f :
+                            Vector3.Dot(direction, normal.normalized);
+                        float retencao = CostaConducao.RetencaoNaParede(alinhamento);
+                        Vector3 tangent = Vector3.ProjectOnPlane(direction, normal);
+                        if (retencao > .001f && tangent.sqrMagnitude > .001f)
                         {
-                            float slideDistance = Mathf.Clamp(hit.distance - .12f, 0f, requestedDistance) * slideFriction;
-                            float antesDaVarredura = slideDistance;
-                            // Uma quina ou outro carro pode bloquear o desvio lateral mesmo se o
-                            // movimento inicial bateu só no primeiro obstáculo.
-                            if (slideDistance > .015f &&
-                                Physics.BoxCast(center, halves, tangent, out RaycastHit segundoContato, steering,
-                                    slideDistance + .07f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                                slideDistance = Mathf.Clamp(segundoContato.distance - .07f, 0f, slideDistance);
-                            Root.position += tangent * slideDistance;
-                            speed *= slideFriction * (antesDaVarredura > .015f
-                                ? Mathf.Clamp01(slideDistance / antesDaVarredura) : 0f);
+                            tangent.Normalize();
+                            float restante = CostaConducao.DesvioRestante(requestedDistance, distance, retencao);
+                            float livre = restante;
+                            if (restante > .0001f &&
+                                Physics.BoxCast(center + direction * distance, halves, tangent, out RaycastHit segundo, steering,
+                                    restante + .07f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                                livre = Mathf.Clamp(segundo.distance - .07f, 0f, restante);
+                            desvio = tangent * livre;
+                            speed *= retencao * (restante > .0001f ? livre / restante : 1f);
                             slip *= .45f;
-                            distance = 0;
                         }
-                        else
-                            speed = slip = 0;
+                        else speed = slip = 0;
+                        if (Speed < 3.5f) Drifting = false;
                     }
                 }
 
@@ -1280,12 +1291,17 @@ namespace CostaLivre
                     // pedestres ao lado do meio do caminho; Collide porque há NPCs
                     // com hitbox trigger (ex.: policiais), resolvidos pelo cache.
                     float meiaExtensao = halves.z + .15f;
-                    int passos = distance > meiaExtensao * 2f
-                        ? Mathf.Min(8, Mathf.CeilToInt(distance / meiaExtensao)) : 0;
+                    float trecho = distance + desvio.magnitude;
+                    int passos = trecho > meiaExtensao * 2f
+                        ? Mathf.Min(8, Mathf.CeilToInt(trecho / meiaExtensao)) : 0;
                     for (int passo = 0; passo <= passos; passo++)
                     {
                         float fracao = passos > 0 ? passo / (float)passos : 1f;
-                        Vector3 sweepCenter = center + direction * (.35f + distance * fracao);
+                        float percorrido = trecho * fracao;
+                        Vector3 sweepCenter = center + direction * Mathf.Min(percorrido, distance);
+                        if (DriveObstacle == null) sweepCenter += direction * .35f;
+                        else if (percorrido > distance)
+                            sweepCenter += desvio * ((percorrido - distance) / (trecho - distance));
                         int hitCount = Physics.OverlapBoxNonAlloc(sweepCenter, halves + Vector3.one * 0.15f, npcHitBuffer, steering,
                             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
                         for (int h = 0; h < Mathf.Min(hitCount, npcHitBuffer.Length); h++)
@@ -1300,7 +1316,7 @@ namespace CostaLivre
                     }
                 }
 
-                Root.position += direction * distance;
+                Root.position += direction * distance + desvio;
                 if (pitK > 0f)
                 {
                     float lateralDist = Mathf.Abs(pitImpulso.Lateral) * pitK * dt;
@@ -1334,6 +1350,26 @@ namespace CostaLivre
             {
                 body.enabled = bodyWasEnabled;
             }
+        }
+
+        private bool HaObstaculoAtras(Vector3 centro, Vector3 metades, Vector3 rumo, Quaternion rotacao,
+            float alcance, ref RaycastHit hit)
+        {
+            var primeiro = hit.collider;
+            int n = Physics.BoxCastNonAlloc(centro, metades, rumo, contacts, rotacao, alcance + .07f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            // NonAlloc não garante ordem nem o contato mais próximo se o buffer lotar.
+            if (n == contacts.Length) return true;
+            float maisPerto = float.PositiveInfinity;
+            for (int i = 0; i < n; ++i)
+            {
+                var contato = contacts[i];
+                if (contato.collider == null || contato.collider == primeiro || contato.distance >= maisPerto)
+                    continue;
+                hit = contato;
+                maisPerto = contato.distance;
+            }
+            return float.IsFinite(maisPerto);
         }
 
         private void AnimateChassis(float dt, float turn, float acceleration, float? bikeLean, bool sample)

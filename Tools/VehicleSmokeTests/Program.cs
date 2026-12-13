@@ -55,4 +55,19 @@ foreach (float forca in new[] { -34f, -15f, 12f, 29f })
 }
 Check(C.Tracao(0f, .5f, .9f) == 1f && C.Tracao(19f, .5f, 1f) < C.Tracao(19f, 1f, 1f), "reserva de aceleração e piso");
 Check(C.PerdaEmDeriva(22f, 1f, 1f) > C.PerdaEmDeriva(8f, 1f, 1f), "freio de mão dissipa energia");
+foreach (float percurso in new[] { .001f, .05f, .45f, 4f, 28f })
+foreach (float fracao in new[] { 0f, .03f, .5f, .9f, 1f })
+{
+    float contato = percurso * fracao, anterior = 1f;
+    for (int n = 0; n <= 100; n++)
+    {
+        float incidencia = n / 100f, k = C.RetencaoNaParede(-incidencia);
+        float restante = C.DesvioRestante(percurso, contato, k);
+        Check(k >= 0 && k <= anterior && k == C.RetencaoNaParede(incidencia), "energia e simetria na parede");
+        Check(contato + restante <= percurso + .00001f && restante >= 0f, "percurso não aumenta");
+        if (n == 100 || fracao == 1) Check(restante == 0, "pare ou consuma o curso");
+        if (n == 0 && fracao == 0) Check(restante == percurso, "deslize desde a parede");
+        anterior = k;
+    }
+}
 Console.WriteLine($"{checks} verificações de condução em C# puro, sem PhysX.");

@@ -51,15 +51,71 @@ function Assert-BaselibX64([string]$Path) {
     }
 }
 
+# GameCI usa um container Windows; o MSBuild roda no host e espera o mesmo caminho.
+function Copy-BaselibFromGameCiImage([string]$Version, [string]$Destination) {
+    $image = 'unityci/editor:windows-{0}-universal-windows-platform-4' -f $Version
+    if (-not (Get-Command docker -CommandType Application -ErrorAction SilentlyContinue)) {
+        throw 'Docker indisponível para extrair o baselib do GameCI.'
+    }
+
+    $PSNativeCommandUseErrorActionPreference = $false
+    $images = @(& docker image inspect --format '{{.Id}}' $image)
+    if ($LASTEXITCODE -ne 0 -or $images.Count -ne 1 -or $images[0] -notmatch '^sha256:[0-9a-f]{64}$') {
+        throw "Imagem UWP local do GameCI não encontrada: $image"
+    }
+    $containers = @(& docker create --pull=never $images[0])
+    if ($LASTEXITCODE -ne 0 -or $containers.Count -ne 1 -or $containers[0] -notmatch '^[0-9a-f]{64}$') {
+        throw "Não foi possível criar o container temporário da imagem $image."
+    }
+
+    $container = $containers[0]
+    $temp = $null
+    try {
+        $directory = Split-Path -Parent "$Destination"
+        New-Item -ItemType Directory -Path "$directory" -Force | Out-Null
+        $temp = Join-Path "$directory" ("baselib-{0}.tmp" -f [guid]::NewGuid())
+        $base = "C:/UnityEditor/$Version/Editor/Data/PlaybackEngines/MetroSupport/Players/UAP/il2cpp"
+        foreach ($layout in @('x64/Master', 'Master/x64')) {
+            $path = '{0}:{1}/{2}/baselib.dll.lib' -f $container, $base, $layout
+            & docker cp $path "$temp" | Out-Host
+            if ($LASTEXITCODE -ne 0) {
+                if (Test-Path -LiteralPath "$temp") { Remove-Item -LiteralPath "$temp" }
+                continue
+            }
+            Assert-BaselibX64 "$temp"
+            Move-Item -LiteralPath "$temp" -Destination "$Destination"
+            Write-Host "Baselib UWP x64/Master da imagem GameCI $Version validada e copiada para $Destination."
+            return
+        }
+        throw "Baselib UWP x64/Master ausente nos dois layouts da imagem $image."
+    }
+    finally {
+        if ($temp -and (Test-Path -LiteralPath "$temp")) { Remove-Item -LiteralPath "$temp" }
+        & docker rm $container | Out-Null
+        if ($LASTEXITCODE -ne 0) { Write-Warning "Não foi possível remover o container temporário $container." }
+    }
+}
+
 $pattern = '^m_EditorVersion:\s*([0-9]+\.[0-9]+\.[0-9]+[a-z][0-9]+)\s*$'
 $found = @(Select-String -LiteralPath "$ProjectVersionPath" -Pattern "$pattern")
 if ($found.Count -ne 1) { throw 'Não foi possível determinar a versão exata do editor Unity da build.' }
 $version = $found[0].Matches[0].Groups[1].Value
 $unity = Join-Path "$UnityRoot" "$version"
-if (-not (Test-Path -LiteralPath "$unity" -PathType Container)) {
+$installedExe = Join-Path "$unity" 'Editor/Unity.exe'
+if (-not (Test-Path -LiteralPath "$installedExe" -PathType Leaf)) {
     $hubUnity = Join-Path 'C:/Program Files/Unity/Hub/Editor' "$version"
-    if (Test-Path -LiteralPath "$hubUnity" -PathType Container) {
+    $hubExe = Join-Path "$hubUnity" 'Editor/Unity.exe'
+    if (Test-Path -LiteralPath "$hubExe" -PathType Leaf) {
         $unity = $hubUnity
+    } elseif ($env:GITHUB_ACTIONS -eq 'true') {
+        $containerDest = Join-Path "$unity" 'Editor/Data/PlaybackEngines/MetroSupport/Players/UAP/il2cpp/x64/Master/baselib.dll.lib'
+        if (Test-Path -LiteralPath "$containerDest" -PathType Leaf) {
+            Assert-BaselibX64 "$containerDest"
+            Write-Host "Baselib UWP x64/Master já disponível no host."
+        } else {
+            Copy-BaselibFromGameCiImage "$version" "$containerDest"
+        }
+        exit 0
     } else {
         throw "Instalação Unity $version não encontrada em $unity nem em $hubUnity. A verificação/reparo do baselib UWP x64/Master não foi executado."
     }

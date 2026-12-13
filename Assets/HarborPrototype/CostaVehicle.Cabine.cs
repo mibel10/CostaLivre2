@@ -93,6 +93,16 @@ namespace CostaLivre
             style == Style.Kombi ? .55f : style == Style.Duna ? .30f : CabineBaixa ? .01f : .08f,
             style == Style.Kombi ? 1.19f : IsSportsBody ? .10f : .055f);
 
+        internal Vector3 RaizOcupante(int lugar)
+        {
+            if (IsBike)
+                return Root.TransformPoint(GetSeatLocalOffset(lugar)) -
+                    Root.rotation * Quaternion.Euler(11f, 0, RiderLean) * Vector3.up * .94f;
+            if (lugar >= 2)
+                return Root.TransformPoint(GetSeatLocalOffset(lugar)) - Vector3.up * .94f;
+            return shell.TransformPoint(RaizNoBanco(lugar));
+        }
+
         private void PrepararReflexos(HarborBlockout art, Renderer[] renderers, bool trafego)
         {
             // Use a mesma amostra para a pintura, portas e para-choques atravessando

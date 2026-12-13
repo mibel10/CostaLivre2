@@ -958,7 +958,7 @@ namespace CostaLivre
             if (dobras != null) AtualizarDobras();
         }
 
-        internal void VehiclePose(bool entering, float progress, float seated, int side, bool bike, Vector3? handle)
+        internal void VehiclePose(bool entering, float progress, float seated, int side, bool bike, Vector3? handle, bool cabineBaixa = false)
         {
             if (entering && progress < 0.29f)
             {
@@ -974,7 +974,8 @@ namespace CostaLivre
             float knock = entering && !bike ? Pulse(progress, 0.29f, 0.43f) : 0;
             float brace = entering ? Pulse(progress, 0.48f, 0.87f) : Pulse(progress, 0.14f, 0.84f);
             float lift = Mathf.Sin(seated * Mathf.PI);
-            mesh.transform.localPosition = Vector3.down * (seated * 0.38f + brace * 0.10f);
+            mesh.transform.localPosition = Vector3.down * (seated * (bike ? 0f : .53f) + brace * .10f * (1f - seated));
+            if (!bike && seated > 0f) AjustarEncosto(cabineBaixa, seated);
 
             Quaternion shoulderTurn = Quaternion.AngleAxis(-side * (reach * 13f + brace * 5f), Root.up);
             Chest.rotation = Quaternion.AngleAxis(brace * 13f, Root.right) * shoulderTurn * Chest.rotation;
@@ -1000,10 +1001,14 @@ namespace CostaLivre
 
             float rightStep = lift * (side > 0 ? 0.24f : 0.09f);
             float leftStep = lift * (side > 0 ? 0.09f : 0.24f);
+            Vector3 pedais = bike ? new Vector3(.26f,.41f,.04f) : new Vector3(.16f,.13f,.48f);
+            Vector3 peDireito = Vector3.Lerp(new Vector3(.15f + rightStep * .15f, .065f, .05f), pedais, seated);
+            pedais.x = -pedais.x;
+            Vector3 peEsquerdo = Vector3.Lerp(new Vector3(-.15f - leftStep * .15f, .065f, -.07f), pedais, seated);
             AlignLimb(rightThigh, rightCalf, rightFoot,
-                Root.TransformPoint(new Vector3(0.15f + rightStep * 0.15f, 0.065f + rightStep, 0.05f + seated * 0.30f)), Root.forward);
+                Root.TransformPoint(peDireito + Vector3.up * rightStep), Root.forward);
             AlignLimb(leftThigh, leftCalf, leftFoot,
-                Root.TransformPoint(new Vector3(-0.15f - leftStep * 0.15f, 0.065f + leftStep, -0.07f + seated * 0.32f)), Root.forward);
+                Root.TransformPoint(peEsquerdo + Vector3.up * leftStep), Root.forward);
         }
 
         private static float Ease(float value) => Mathf.SmoothStep(0, 1, Mathf.Clamp01(value));

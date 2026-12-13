@@ -542,6 +542,7 @@ namespace CostaLivre
 
         private static void SyncVehicleMotion(Rendered model, CostaSession.Avatar avatar, CostaVehicle[] cars, bool force)
         {
+            model.VehicleMotion.RegistrarBanco(avatar);
             if (avatar.doorTime <= 0 || avatar.doorCar < 0 || avatar.doorCar >= cars.Length)
             {
                 if (force)

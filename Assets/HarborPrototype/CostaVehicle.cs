@@ -743,7 +743,8 @@ namespace CostaLivre
         internal Vector3? DoorHandle(int side)
         {
             Transform hinge = doors[DoorIndex(side)];
-            return hinge == null ? null : hinge.TransformPoint(new Vector3(side * 0.028f, 0.13f, -0.91f));
+            return hinge == null ? null : hinge.TransformPoint(portasDaOrla
+                ? MacanetaLocal(side) : new Vector3(side * .028f, .13f, -.91f));
         }
 
         internal void CloseIdleDoors()

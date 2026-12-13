@@ -264,7 +264,7 @@ namespace CostaLivre
                 chuvaDaOrla = new CostaChuvaOrla(root);
             chuvaDaOrla?.Atualizar(emJogo ? wet : 0f, emJogo ? weather.Rain : 0f, observador,
                 hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f,
-                preset, mobileTier, art.Acoustics, carro, frota, trafego);
+                preset, mobileTier, art.PocasDaRua, carro, frota, trafego);
             UpdateReflections(hour, camera.transform.position, preset, mobileTier, pressaoGrafica, weather.Clouds);
         }
 

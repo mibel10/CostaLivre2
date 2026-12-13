@@ -26,6 +26,7 @@ namespace CostaLivre
             System.Array.Clear(decliveDoPiso, 0, decliveDoPiso.Length);
             nextGroundSample = 0;
             apoioDePneu = null;
+            UltimoRastro = -1f;
             ApoiarPneus(0f);
         }
 

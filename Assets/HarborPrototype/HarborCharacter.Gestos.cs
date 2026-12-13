@@ -81,6 +81,29 @@ namespace CostaLivre
             Head.rotation = retorno * Head.rotation;
         }
 
+        private void OlharPara(Vector3 alvo, float peso)
+        {
+            Vector3 local = Root.InverseTransformDirection(alvo - Head.position);
+            float plano = Mathf.Sqrt(local.x * local.x + local.z * local.z);
+            // Se o alvo passar atrás do ombro, deixe o corpo fazer a curva.
+            // Sem esta atenuação a cabeça trocava de lado em um único quadro.
+            float alcance = peso * Mathf.InverseLerp(-.52f, .16f, local.z / Mathf.Max(.001f, plano));
+            Vector2 angulo = local.sqrMagnitude < .004f || alcance <= 0f ? Vector2.zero :
+                new Vector2(Mathf.Clamp(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, -54f, 54f),
+                    Mathf.Clamp(-Mathf.Atan2(local.y, plano) * Mathf.Rad2Deg, -22f, 37f)) * alcance;
+            float dt = Mathf.Min(Time.unscaledDeltaTime, .1f);
+            anguloDoOlhar = Vector2.Lerp(anguloDoOlhar, angulo, 1f - Mathf.Exp(-12f * dt));
+            Head.rotation = Quaternion.AngleAxis(anguloDoOlhar.x * .78f, Root.up) *
+                Quaternion.AngleAxis(anguloDoOlhar.y * .76f, Root.right) * Head.rotation;
+            float yaw = Mathf.Clamp(angulo.x - anguloDoOlhar.x * .78f, -13f, 13f);
+            float pitch = Mathf.Clamp(angulo.y - anguloDoOlhar.y * .76f, -9f, 9f);
+            Quaternion olhos = Quaternion.AngleAxis(yaw, Root.up) * Quaternion.AngleAxis(pitch, Root.right);
+            if (leftEye != null && leftEye.parent != null) leftEye.rotation = olhos * leftEye.parent.rotation * leftEyeRest;
+            if (rightEye != null && rightEye.parent != null) rightEye.rotation = olhos * rightEye.parent.rotation * rightEyeRest;
+        }
+
+        // Não presuma a orientação dos eixos locais do FBX: medimos o eixo da
+        // palma e o lado do indicador na bind pose, para as duas mãos.
         private readonly struct Palma
         {
             private readonly Transform pulso;

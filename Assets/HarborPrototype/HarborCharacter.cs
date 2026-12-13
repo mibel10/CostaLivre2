@@ -446,7 +446,7 @@ namespace CostaLivre
             AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(direita), Root.right);
         }
 
-        internal void Speak(float mouth, float expression, float progress, Vector3 target)
+        internal void Speak(float mouth, float expression, float progress, Vector3 target, bool gesticular = true)
         {
             mouth = Mathf.Clamp01(mouth);
             expression = Mathf.Clamp(expression, -1f, 1f);
@@ -455,13 +455,8 @@ namespace CostaLivre
                 jaw.rotation = Quaternion.AngleAxis(mouth * 20, Root.right) * jaw.parent.rotation * jawRest;
             float emphasis = Mathf.Sin(progress * Mathf.PI);
             Head.rotation = Quaternion.AngleAxis(expression * emphasis * 7 + mouth * 1.75f, Root.right) * Head.rotation;
-            if (leftEye != null && rightEye != null && leftEye.parent != null && rightEye.parent != null)
-            {
-                Quaternion look = Quaternion.AngleAxis(emphasis * expression * 9, Root.up);
-                leftEye.rotation = look * leftEye.parent.rotation * leftEyeRest;
-                rightEye.rotation = look * rightEye.parent.rotation * rightEyeRest;
-            }
-            if (progress is > .08f and < .88f && target != Root.position)
+            OlharPara(target, target == Root.position ? 0f : .88f);
+            if (gesticular && progress is > .08f and < .88f && target != Root.position)
                 PlayGesture(Gesture.Reach, (progress - .08f) / .8f, target, .4f + .2f * Mathf.Max(0f, expression));
         }
 
@@ -484,6 +479,7 @@ namespace CostaLivre
 
         internal void ClearExpression()
         {
+            anguloDoOlhar = Vector2.zero;
             if (jaw != null) jaw.localRotation = jawRest;
             if (leftEye != null) leftEye.localRotation = leftEyeRest;
             if (rightEye != null) rightEye.localRotation = rightEyeRest;

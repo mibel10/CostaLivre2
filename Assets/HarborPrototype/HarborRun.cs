@@ -745,9 +745,9 @@ namespace CostaLivre
             runner.transform.SetParent(transform, false);
             runner.transform.position = HarborBlockout.Spawn;
             player = runner.AddComponent<CharacterController>();
-            player.height = 1.8f;
+            player.height = CostaEscalaHumana.Altura;
             player.radius = 0.36f;
-            player.center = Vector3.up * 0.9f;
+            player.center = Vector3.up * (player.height * .5f);
             player.stepOffset = 0.2f;
             playerBody = harbor.Person("Runner model", runner.transform, HarborBlockout.Spawn, new Color(0.89f, 0.90f, 0.86f), usarProtagonista: true);
             playerBody.EnableDirectionalBlendTree();

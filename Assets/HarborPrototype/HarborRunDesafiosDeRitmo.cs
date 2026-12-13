@@ -439,10 +439,16 @@ namespace CostaLivre
                 CostaDesafioDeRitmo.Fase.Revelacao => L("Time moves again. The pose is revealed.", "O tempo voltou. Hora de ver sua pose."),
                 CostaDesafioDeRitmo.Fase.Bis when jogo.Venceu => L("Lookout Stage · Thanks, Calado!", "Palco do Mirante · Valeu, Calado!"),
                 CostaDesafioDeRitmo.Fase.Bis => L("Final bow · check your score next", "Agradecimento final · confira seu resultado a seguir"),
+                _ when jogo.ReporLuz => L(
+                    $"Blackout · hit the beat to relight the stage: {jogo.LampadasRecuperadas}/4 · formations {jogo.Formacoes}/3",
+                    $"Apagão · recupere a luz no ritmo: {jogo.LampadasRecuperadas}/4 · formações {jogo.Formacoes}/3"),
                 _ when jogo.Venceu => L("All three formations are complete. Enjoy the chorus!", "As três formações estão completas. Aproveite o refrão!"),
                 _ when jogo.MarcaDisponivel => L(
                     $"Formation {jogo.Formacoes + 1}/{CostaDesafioDeRitmo.TotalFormacoes} · {jogo.Segundos}s. Stand inside the lit mark briefly.",
                     $"Formação {jogo.Formacoes + 1}/{CostaDesafioDeRitmo.TotalFormacoes} · {jogo.Segundos}s. Fique um instante na marca iluminada."),
+                _ when jogo.Formacoes == 3 => L(
+                    $"Keep the beat · {jogo.Acertos} hits · stay ready for the blackout.",
+                    $"Segure o ritmo · {jogo.Acertos} acertos · prepare-se para o apagão."),
                 _ => L("Manon and Daniela are making room for you.", "Manon e Daniela estão abrindo espaço para você.")
             };
             if (fase == CostaDesafioDeRitmo.Fase.TempoParado && jogo.Decorrido < fimDicaDio)
@@ -452,6 +458,8 @@ namespace CostaLivre
                     1 => L("DIO · REVERSE SWEEP", "DIO · VARRIDA REVERSA"),
                     _ => L("DIO · DOUBLE STRIKE", "DIO · GOLPE DUPLO")
                 }) + "  ·  " + dica;
+            if (fase == CostaDesafioDeRitmo.Fase.TempoParado && jogo.Duelo.SegundoGolpe)
+                dica = L("Second pulse! Hold the center.", "Segundo pulso! Fique no centro.");
             if (fase == CostaDesafioDeRitmo.Fase.TempoParado && !jogo.NaAreaDaPose)
                 dica += L(" Step inside the floor lines.", " Entre nas linhas do chão.");
             if (!pose && fase == CostaDesafioDeRitmo.Fase.Formacao)
@@ -459,7 +467,7 @@ namespace CostaLivre
                 double ate = jogo.ProximaBatida - jogo.Decorrido;
                 string tecla = toque ? L("Use button", "Botão de ação") : controle ? padBindings.Badge(3) : bindings.Name(3);
                 string tempo = double.IsPositiveInfinity(ate) ? L("End of chart", "Fim da sequência") :
-                    ate <= .09 ? L("NOW", "AGORA") : $"{ate:0.00}s";
+                    System.Math.Abs(ate) <= jogo.JanelaDeAcerto ? L("NOW", "AGORA") : $"{ate:0.00}s";
                 string feedback = jogo.Decorrido < fimFeedbackDoRefrao ? feedbackDoRefrao switch
                 {
                     CostaPulsoMusical.Acerto.Perfeito => L(" · PERFECT", " · PERFEITO"),
@@ -492,6 +500,18 @@ namespace CostaLivre
             GUI.color = cor;
             GUI.Label(new Rect(painel.x + 12f, painel.y + 4f, largura - 24f, 30f), titulo, tituloDoDesafio);
             GUI.Label(new Rect(painel.x + 12f, painel.y + 32f, largura - 24f, altura), dica, dicaDoDesafio);
+            var jogo = desafioDeRitmo;
+            bool duelo = jogo.Etapa == CostaDesafioDeRitmo.Fase.TempoParado;
+            double ate = jogo.ProximaBatida - jogo.Decorrido;
+            if (duelo && (jogo.Duelo.Aviso || jogo.Duelo.Janela) ||
+                jogo.Etapa == CostaDesafioDeRitmo.Fase.Formacao && double.IsFinite(ate))
+            {
+                bool agora = duelo ? jogo.Duelo.Janela : System.Math.Abs(ate) <= jogo.JanelaDeAcerto;
+                float progresso = agora ? 1f : duelo ? jogo.Duelo.Antecipacao : Mathf.Clamp01(1f - (float)ate);
+                GUI.color = agora ? new Color(.30f, .91f, .69f) : new Color(1f, .72f, .32f);
+                GUI.DrawTexture(new Rect(painel.x, painel.yMax - 4f, painel.width * progresso, 4f), Texture2D.whiteTexture);
+                GUI.color = cor;
+            }
             GUI.matrix = anterior;
         }
     }

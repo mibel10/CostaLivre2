@@ -42,8 +42,10 @@ namespace CostaLivre
         internal int TotalBatidas => pulsoMusical.Total;
         // A dica usa o mesmo deslocamento de latência da pontuação.
         internal double ProximaBatida => pulsoMusical.ProximoTempo + ajuste;
-        internal float EnergiaDoPalco => LuzesCaidas ?
-            Mathf.Clamp01((Acertos - acertosAntesDoApagao) / 4f) : 1f;
+        internal int LampadasRecuperadas => LuzesCaidas ? Mathf.Clamp(Acertos - acertosAntesDoApagao, 0, 4) : 0;
+        internal bool ReporLuz => LuzesCaidas && LampadasRecuperadas < 4;
+        internal float EnergiaDoPalco => LuzesCaidas ? LampadasRecuperadas * .25f : 1f;
+        internal double JanelaDeAcerto => pulsoMusical.Janela;
         private int acertosAntesDoApagao;
         private bool LuzesCaidas => Tipo == Missao.Refrao && Decorrido >= EntradaDaFaixa + 43 * intervalo;
         internal CostaPulsoMusical.Acerto MarcarBatida() =>
@@ -65,7 +67,8 @@ namespace CostaLivre
         internal int Formacoes { get; private set; }
         internal int Segundos => Mathf.CeilToInt((float)Math.Max(0, (Tipo == Missao.Pose ? FimDaParada : FimDaFaixa) - Decorrido));
         internal bool Encerrado => Decorrido >= FimDaFaixa + TempoResultado;
-        internal bool Venceu => Tipo == Missao.Pose ? Duelo.Venceu : Formacoes == TotalFormacoes && Acertos >= 8;
+        internal bool Venceu => Tipo == Missao.Pose ? Duelo.Venceu :
+            CostaPulsoMusical.ShowCompleto(Formacoes, Acertos, LampadasRecuperadas);
         internal float Pulso => Mathf.Repeat((float)Math.Max(0, Decorrido - EntradaDaFaixa) / intervalo, 1f);
         internal float ProgressoDaRevelacao => Mathf.Clamp01((float)(Decorrido - FimDaParada) / DuracaoDaRevelacao);
         internal float ProgressoDaMarca => Mathf.Clamp01(segurou / ManterFormacao);
@@ -128,7 +131,8 @@ namespace CostaLivre
                 return;
             }
 
-            segurou += dt;
+            segurou = CostaPulsoMusical.Segurar(segurou, dt,
+                Decorrido - (EntradaDaFaixa + Formacoes * 12f + 2f));
             if (segurou < ManterFormacao)
                 return;
             Formacoes++;

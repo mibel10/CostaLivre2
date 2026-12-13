@@ -9,7 +9,18 @@ namespace CostaLivre
         internal enum Nivel { Assistido, Padrao, Expert }
         private readonly int[] batidas;
         private int proxima;
-        private double inicio, intervalo, ajuste, janela;
+        private double inicio, intervalo, ajuste, janela, ultimoAcerto;
+        internal double Janela => janela;
+        internal static bool ShowCompleto(int formacoes, int acertos, int depoisDoApagao) =>
+            formacoes == 3 && acertos >= 8 && depoisDoApagao >= 4;
+
+        // Sem crédito retroativo por todo o intervalo de suspensão ao voltar ao aplicativo.
+        internal static float Segurar(float anterior, float intervalo, double desdeAbertura)
+        {
+            if (!double.IsFinite(desdeAbertura) || !float.IsFinite(intervalo) || intervalo <= 0f) return anterior;
+            if (intervalo > .25f) return 0f;
+            return anterior + (float)Math.Clamp(desdeAbertura, 0d, intervalo);
+        }
         internal int Pontos { get; private set; }
         internal int Combo { get; private set; }
         internal int MelhorCombo { get; private set; }
@@ -35,6 +46,7 @@ namespace CostaLivre
             janela = Math.Min(intervalo * .43, nivel switch { Nivel.Assistido => .24, Nivel.Expert => .115, _ => .175 });
             ajuste = double.IsFinite(latencia) ? Math.Clamp(latencia, -.20, .20) : 0;
             proxima = Pontos = Combo = MelhorCombo = Acertos = 0;
+            ultimoAcerto = double.NegativeInfinity;
         }
 
         // O mesmo deslocamento serve para acertar e para vencer uma janela.
@@ -52,12 +64,15 @@ namespace CostaLivre
         {
             Avancar(agora);
             if (Terminou || !double.IsFinite(agora)) return Acerto.Nenhum;
+            // O mesmo toque também pode chegar pelo controle lógico no quadro seguinte.
+            if (agora - ultimoAcerto < Math.Min(.08d, intervalo * .25d)) return Acerto.Nenhum;
             double erro = Math.Abs(agora - ajuste - ProximoTempo);
             if (erro > janela)
             {
                 Combo = 0;
                 return Acerto.Fora;
             }
+            ultimoAcerto = agora;
             proxima++;
             Acertos++;
             Combo++;

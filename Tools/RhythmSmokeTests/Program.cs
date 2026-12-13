@@ -25,6 +25,23 @@ ritmo.Avancar(7.25);
 Check(ritmo.Combo == 0 && ritmo.MelhorCombo == 1);
 Check(ritmo.Tocar(double.NaN) == CostaPulsoMusical.Acerto.Nenhum);
 Check(CostaPulsoMusical.Milissegundos(400) == 200);
+ritmo.Iniciar(0, .6, CostaPulsoMusical.Nivel.Padrao, 0);
+Check(ritmo.Tocar(.6) == CostaPulsoMusical.Acerto.Perfeito && ritmo.Combo == 1);
+Check(ritmo.Tocar(.635) == CostaPulsoMusical.Acerto.Nenhum && ritmo.Combo == 1);
+Check(ritmo.Tocar(.84) == CostaPulsoMusical.Acerto.Fora && ritmo.Combo == 0);
+Check(!CostaPulsoMusical.ShowCompleto(3, 8, 0));
+Check(!CostaPulsoMusical.ShowCompleto(2, 16, 8));
+Check(!CostaPulsoMusical.ShowCompleto(3, 7, 4));
+Check(CostaPulsoMusical.ShowCompleto(3, 8, 4));
+Check(CostaPulsoMusical.Segurar(.64f, 2f, 20d) == 0f);
+Check(CostaPulsoMusical.Segurar(.15f, .05f, 0d) == .15f);
+foreach (int hz in new[] { 15, 30, 45, 60, 90, 120 })
+{
+    float acumulado = 0;
+    for (int i = 0; i <= hz; i++)
+        acumulado = CostaPulsoMusical.Segurar(acumulado, 1f / hz, (double)i / hz);
+    Check(Math.Abs(acumulado - 1f) < .0001f);
+}
 Console.WriteLine(n + " verificações de ritmo aprovadas.");
 var dio = new CostaDueloDio();
 dio.Reiniciar();
@@ -34,7 +51,18 @@ for (int i = 0; i < 3; i++)
     dio.Observar(i * CostaDueloDio.Intervalo + 2.6, x, true);
     Check(dio.Janela && dio.Revidar() && !dio.Revidar());
 }
-Check(dio.Venceu && dio.Vitais == 3);
+Check(dio.Venceu && dio.Vitais == 3 && dio.Impactos == 4);
+dio.Observar(2.6, 1f, true);
+Check(dio.Fase == 2 && !dio.Janela && !dio.Revidar());
+dio.Reiniciar();
+dio.Observar(2.26, 1, true);
+dio.Observar(7.46, -1, true);
+dio.Observar(11.8, .8f, true);
+Check(dio.SegundoGolpe && dio.Impactos == 3 && dio.Vitais == 2 && !dio.Janela);
+dio.Observar(12.1, 0, true);
+Check(dio.Antecipacao > 0 && dio.Antecipacao < 1 && !dio.Janela);
+dio.Observar(13, 0, true);
+Check(!dio.SegundoGolpe && dio.Vitais == 2 && dio.Janela && dio.Revidar());
 dio.Reiniciar();
 dio.Observar(CostaDueloDio.Duracao, 0, false);
 Check(!dio.Venceu && dio.Vitais == 0 && dio.Encerrado);

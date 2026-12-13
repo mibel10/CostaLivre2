@@ -530,7 +530,7 @@ namespace CostaLivre
                     if (z < HighwayEnd - 14f)
                         Palm(new Vector3(HighwayX + side * 11.4f, 0, z + 14f));
                 }
-            art.Sign("RODOVIA COSTEIRA", new Vector3(HighwayX, 4.1f, HighwayStart + 5), 0.28f, LinenSign);
+            PortalDaRodovia("RODOVIA COSTEIRA", HighwayStart + 5, Brass);
         }
 
         private IEnumerable<float> BuildDistrict(District district, int index)
@@ -552,10 +552,8 @@ namespace CostaLivre
                 Edge(area.xMin, HighwayArea.xMin, area.yMax);
                 Edge(HighwayArea.xMax, area.xMax, area.yMax);
             }
-            art.Sign(district.Name.ToUpperInvariant(),
-                new Vector3(HighwayX, 4.2f, area.yMin + 6), 0.31f, district.Accent);
-            art.Sign(district.Name.ToUpperInvariant(),
-                new Vector3(HighwayX, 4.2f, area.yMax - 6), 0.31f, district.Accent, 180);
+            PortalDaRodovia(district.Name.ToUpperInvariant(),area.yMin + 6,district.Accent);
+            PortalDaRodovia(district.Name.ToUpperInvariant(),area.yMax - 6,district.Accent,volta:true);
 
             // Local principal de cada distrito (mesmos retângulos do case abaixo): árvore/poste não entram nele.
             Rect localPrincipal = index switch

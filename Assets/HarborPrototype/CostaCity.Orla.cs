@@ -16,6 +16,7 @@ namespace CostaLivre
 
     internal sealed partial class CostaCity
     {
+        private static readonly Color Brisa = new(.158f,.445f,.446f);
         private static readonly Color PedraDaSerra = new(.234f,.359f,.313f);
         private static readonly Color SerraDistante = new(.349f,.465f,.501f);
         // Percurso: pórtico do porto → clube e boteco → arquivo no hospital →
@@ -24,6 +25,7 @@ namespace CostaLivre
         private IEnumerable<float> CenografiaDaOrla()
         {
             bool leve = RuaLeve;
+            EntradaDoPorto();
             LimitesDeSantaLuz(leve);
             yield return .71f;
             float anterior = HighwayStart;
@@ -65,6 +67,53 @@ namespace CostaLivre
             // Pés submersos antes da borda da lâmina d’água (x=218), além da ilha (x≤179).
             art.Serra(new(211,0,184), 90, 154, 47, 14, 2.3f, SerraDistante, leve, cabo:true);
             art.Serra(new(212,0,373), 90, 96, 72, 21, 9.6f, SerraDistante, leve, cabo:true);
+        }
+        private void EntradaDoPorto()
+        {
+            // A pintura industrial se transforma na faixa de Santa Luz entre
+            // a última marca do cais (z=18) e a transversal Rua do Mercado.
+            for (int i=0;i<3;i++)
+            {
+                float z = 20.6f + 1.92f*i;
+                art.BatchDecoration(new(0,.013f,z), new(.115f,.025f,1.05f), i == 0 ? Brass : LinenSign);
+            }
+            for (int s=-1;s<=1;s+=2)
+            {
+                art.BatchDecoration(new(s*4.36f,.013f,20.7f),new(.105f,.025f,6.82f),Brass);
+                for (int j=0;j<5;j++)
+                    art.BatchDecoration(new(s*4.97f,.013f,18.38f+j*1.18f), new(.77f,.024f,.31f), Brass);
+                float x=s*5.92f;
+                art.BatchDecoration(new(x,2.66f,21.64f),new(.29f,5.32f,.31f),Marinho);
+                art.BatchDecoration(new(x,.39f,21.64f),new(.56f,.78f,.56f),Zinco);
+                art.BatchDecoration(new(x,.81f,21.64f),new(.48f,.13f,.48f),Brass);
+                art.BatchDecoration(new(x,4.81f,21.64f),new(.61f,.23f,.53f),Brisa);
+            }
+            art.BatchDecoration(new(0,5.36f,21.64f),new(12.43f,1.01f,.29f),Marinho);
+            art.BatchDecoration(new(0,5.87f,21.64f),new(12.67f,.09f,.52f),Brass);
+            art.LetrasDoCais("SANTA LUZ",new(0,5.36f,21.47f),.652f,LinenSign);
+            art.LetrasDoCais("PORTO",new(0,5.36f,21.81f),.652f,LinenSign,180);
+            for (int s=-1;s<=1;s+=2)
+                for (int i=0;i<3;i++)
+                    art.BatchDecoration(new(s*4.42f,5.16f+i*.19f,21.64f), new(2.2f-.41f*i,.084f,.332f),
+                        i==0 ? Brisa : Brass);
+            // Réguas de carga e vias de pedestre; nada atravessa o portão móvel do píer.
+            for (int i=0; i<9; i++)
+                art.BatchDecoration(new(-3.2f+.8f*i,.013f,25.28f),new(.44f,.024f,1.12f),LinenSign);
+        }
+        private void PortalDaRodovia(string nome, float z, Color tinta, bool volta=false)
+        {
+            const float altura = 5.52f;
+            for (int s=-1; s<=1; s+=2)
+            {
+                float x = HighwayX + 9.53f*s;
+                art.BatchDecoration(new(x,altura*.5f,z),new(.214f,altura,.235f),Zinco);
+                art.BatchDecoration(new(x,.33f,z),new(.462f,.66f,.461f),Pavement);
+                art.BatchDecoration(new(x,altura-.24f,z),new(.519f,.255f,.413f),Marinho);
+            }
+            art.BatchDecoration(new(HighwayX,altura,z),new(19.4f,.269f,.244f),Zinco);
+            art.BatchDecoration(new(HighwayX,altura,z),new(8.4f,1.086f,.311f),Marinho);
+            art.BatchDecoration(new(HighwayX,altura-.509f,z),new(8.4f,.077f,.352f),tinta);
+            art.Sign(nome,new(HighwayX,altura,z+(volta ? .182f : -.182f)),.28f,LinenSign,volta?180:0);
         }
     }
 }

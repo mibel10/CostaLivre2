@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Assets/HarborPrototype/CostaCampaign.cs" Link="CostaCampaign.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaMareDeVirada.cs" Link="CostaMareDeVirada.cs" />
+    <Compile Include="../MareDeViradaSmokeTests/MareStubs.cs" Link="MareStubs.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignDefinition.cs" Link="CostaCampaignDefinition.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignExecution.cs" Link="CostaCampaignExecution.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignConsequences.cs" Link="CostaCampaignConsequences.cs" />

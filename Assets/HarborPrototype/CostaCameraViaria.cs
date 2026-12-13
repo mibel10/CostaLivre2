@@ -6,11 +6,45 @@ namespace CostaLivre
     // da suspensão nem o FPS. Distâncias em metros, velocidades em m/s, ângulos em graus.
     internal struct CostaCameraViaria
     {
+        internal float Curva { get; private set; }
+        internal float Horizonte { get; private set; }
+        internal float Lado { get; private set; }
+        internal float Elevacao { get; private set; }
+
         private static float Suave(float a, float b, float valor)
         {
             float t = Math.Clamp((valor - a) / (b - a), 0f, 1f);
             return t * t * (3f - 2f * t);
         }
+
+        internal void Avancar(float dt, float velocidade, float rumoPorSegundo, float deriva,
+            float antecipacao, float rodovia, float conforto)
+        {
+            if (conforto <= 0f || !float.IsFinite(velocidade + rumoPorSegundo + deriva + antecipacao + rodovia + conforto))
+            {
+                this = default;
+                return;
+            }
+            if (!(dt > 0f)) return;
+            dt = Math.Min(dt, .10f);
+            conforto = Math.Min(1f, conforto);
+            // Em curvas fechadas enquadrar a saída, em derrapagem favorecer o curso real.
+            // Uma correção brusca da rede não deve ser interpretada como uma curva.
+            float leitura = Suave(3f, 13f, velocidade) * conforto;
+            float giro = Math.Abs(rumoPorSegundo) > 170f ? 0f : Math.Clamp(rumoPorSegundo * .22f, -13f, 13f);
+            float curso = Math.Clamp(deriva, -16f, 16f);
+            float curva = Math.Clamp(antecipacao * .66f + giro * .51f + curso * .65f, -15f, 15f) * leitura;
+            float fator = 1f - (float)Math.Exp(-dt * 6.3f);
+            Curva += (curva - Curva) * fator;
+            float carga = Math.Clamp((giro + antecipacao * .5f) * .055f, -1f, 1f) * leitura;
+            float rapido = Suave(5f, 37f, velocidade) * conforto;
+            float reta = Math.Clamp(rodovia, 0f, 1f) * rapido * (1f - Math.Abs(carga));
+            // A lente vê mais longe no trecho livre. Na esquina o braço sobe para ler a pista.
+            Lado += (.46f * carga - Lado) * fator;
+            Elevacao += (.22f * Math.Abs(carga) + .16f * rapido - Elevacao) * fator;
+            Horizonte += (2.25f * rapido + 1.30f * reta - 1.14f * Math.Abs(carga) - Horizonte) * fator;
+        }
+
         internal static float Travessia(bool entrando, float t)
         {
             float p = Suave(0f, 1f, t);
@@ -43,5 +77,6 @@ namespace CostaLivre
             float retencao = (float)Math.Exp(-taxa * Math.Min(dt, .1f));
             return destino + (anterior - destino) * retencao;
         }
+
     }
 }

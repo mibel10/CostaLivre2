@@ -22,6 +22,46 @@ namespace CostaLivre
 
         private float ConfortoViario => menu.ReduzirMovimento ? 0f : menu.BalancoCamera;
 
+        private void LerTrajetoria(float dt, bool livre, float antecipacao)
+        {
+            var raiz = car.Root;
+            Vector3 atual = raiz.position;
+            float rumo = raiz.eulerAngles.y;
+            Vector3 delta = atual - posicaoViaria;
+            int quadro = Time.frameCount;
+            bool continua = quadro == ultimoQuadroViario + 1 && dt > .0001f &&
+                delta.sqrMagnitude <= (1.5f + car.Speed * dt * 1.6f) * (1.5f + car.Speed * dt * 1.6f);
+            ultimoQuadroViario = quadro;
+            float giro = continua ? Mathf.DeltaAngle(rumoViario, rumo) / dt : 0f;
+            rumoViario = rumo;
+            posicaoViaria = atual;
+            if (!continua || secondPlayer != null || menu.ReduzirMovimento)
+            {
+                viaria = default;
+                return;
+            }
+
+            if (livre || car.SignedSpeed <= 0f)
+            {
+                viaria.Avancar(dt, 0f, 0f, 0f, 0f, 0f, ConfortoViario);
+                return;
+            }
+
+            // Meça a tangente do movimento, não apenas o volante: em piso solto
+            // o nariz aponta para um lado e a trajetória efetiva para outro.
+            Vector3 frente = raiz.forward;
+            float avanco = Vector3.Dot(delta, frente);
+            float deriva = avanco > .008f ? Mathf.Atan2(Vector3.Dot(delta, raiz.right), avanco) * Mathf.Rad2Deg : 0f;
+            float rodovia = Mathf.InverseLerp(CostaCity.HighwayWidth * .5f, 6f, Mathf.Abs(atual.x - CostaCity.HighwayX)) *
+                Mathf.InverseLerp(CostaCity.HighwayStart, CostaCity.HighwayStart + 22f, atual.z) *
+                Mathf.InverseLerp(CostaCity.HighwayEnd, CostaCity.HighwayEnd - 22f, atual.z) *
+                Mathf.InverseLerp(.75f, .98f, Mathf.Abs(frente.z));
+            viaria.Avancar(dt, car.SignedSpeed, giro, deriva, antecipacao, rodovia, ConfortoViario);
+        }
+
+        // Na saída o carro deixa de ser ignorado pela colisão da câmera.
+        // Consulte uma vez a partir da posição final já validada pelo jogo:
+        // o braço recolhe ainda durante a animação, não no quadro seguinte.
         private float MedirSaida(Quaternion rotacao)
         {
             Vector3 posicao = player.transform.position;

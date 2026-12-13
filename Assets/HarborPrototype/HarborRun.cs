@@ -4010,6 +4010,8 @@ namespace CostaLivre
             if (ultimoVeiculoDaCamera == car)
                 return;
             ultimoVeiculoDaCamera = car;
+            ultimoQuadroViario = -1;
+            viaria = default;
             vehicleLookUntil = 0f;
         }
 
@@ -4021,14 +4023,17 @@ namespace CostaLivre
             reverseCameraBlend = Mathf.Lerp(reverseCameraBlend, re ? 1f : 0f, 1f - Mathf.Exp(-dt * 4.5f));
             bool olharLivre = controleManual || Time.unscaledTime < vehicleLookUntil;
             float curva = olharLivre ? 0f : AnteciparCurva(car.DirecaoAtual, car.SignedSpeed, reverseCameraBlend,
-                menu.BalancoCamera, car.Slip);
-            float damping = Mathf.Sign(curva) == Mathf.Sign(vehicleCurveLook) ? 4.2f : 3.5f;
-            vehicleCurveLook = Mathf.Lerp(vehicleCurveLook, curva, 1f - Mathf.Exp(-dt * damping));
+                1f, car.Slip);
+            LerTrajetoria(dt, olharLivre, curva);
+            if (secondPlayer == null)
+                vehicleCurveLook = viaria.Curva;
+            else
+                vehicleCurveLook = Mathf.Lerp(vehicleCurveLook, curva * ConfortoViario, 1f - Mathf.Exp(-dt * 4.2f));
             if (olharLivre)
                 return;
 
             float rumo = car.Root.eulerAngles.y + reverseCameraBlend * 180f + vehicleCurveLook;
-            float inclinacao = Mathf.Lerp(car.IsBike ? 13f : 16f, 23f, reverseCameraBlend);
+            float inclinacao = Mathf.Lerp((car.IsBike ? 13f : 16f) - viaria.Horizonte, 23f, reverseCameraBlend);
             float erro = Mathf.DeltaAngle(yaw, rumo);
             float inercia = Mathf.InverseLerp(.6f, 6.5f, Mathf.Abs(erro));
             float passo = 1f - Mathf.Exp(-dt * 4.8f);

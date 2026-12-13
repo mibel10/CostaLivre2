@@ -1553,11 +1553,13 @@ namespace CostaLivre
                 material.SetFloat("_OcclusionStrength", .92f);
                 material.SetFloat("_Smoothness", textures.Response != null ? .79f : .16f);
             }
-            if (surface == "Walker")
+            if (surface is "Walker" or "Convidados")
             {
+                // Roupa e pele não recebem o grão de concreto do Ultra. Reflexos
+                // largos em vez de microbrilho nos planos estilizados do rosto.
                 material.SetFloat("_Metallic", 0f);
-                material.SetFloat("_Smoothness", .52f);
-                material.SetFloat("_BumpScale", .55f);
+                material.SetFloat("_Smoothness", .40f);
+                material.SetFloat("_BumpScale", .42f);
             }
             surfaces.Add(key, material);
             if (detailedSurfaces)
@@ -1664,7 +1666,7 @@ namespace CostaLivre
 
         private void ApplySurfaceDetail(string surface, Material material)
         {
-            if (surface == "Walker")
+            if (surface is "Walker" or "Convidados")
                 return;
 
             if (detailedSurfaces)
@@ -1736,7 +1738,7 @@ namespace CostaLivre
                 material.color = color;
                 float smoothness = finish switch
                 {
-                    Finish.Glass => .92f, Finish.Paint => .78f, Finish.Metal => .48f,
+                    Finish.Glass => .92f, Finish.Paint => .74f, Finish.Metal => .46f,
                     Finish.Rubber => .095f, Finish.Tecido => .16f, Finish.Jeans => .10f, Finish.Couro => .36f,
                     Finish.VidroTransparente => .84f, Finish.VidroPredio => .91f, _ => .25f
                 };
@@ -1753,8 +1755,8 @@ namespace CostaLivre
                             Finish.Jeans => new Vector2(8f, 13f), Finish.Couro => new Vector2(4f, 4f),
                             Finish.Paint or Finish.Tecido => Vector2.one * 6f, _ => Vector2.one * 2f });
                         material.SetFloat("_BumpScale", finish switch {
-                            Finish.Paint => .12f, Finish.Metal => .24f, Finish.Tecido => .42f,
-                            Finish.Jeans => .58f, Finish.Couro => .22f, _ => .32f });
+                            Finish.Paint => .085f, Finish.Metal => .17f, Finish.Tecido => .29f,
+                            Finish.Jeans => .36f, Finish.Couro => .16f, _ => .23f });
                         material.EnableKeyword("_NORMALMAP");
                     }
                 }

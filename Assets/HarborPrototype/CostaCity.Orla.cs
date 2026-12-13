@@ -359,6 +359,25 @@ namespace CostaLivre
             }
         }
 
+        // Uma vista em degraus: tecido baixo de Maré Baixa, dois marcos
+        // enquadrando a chegada da rodovia, declive até o parque. Só a fileira
+        // sem acesso na z=158 muda, nunca os telhados de missões e parkour.
+        internal static float PerfilDaAvenida(int lote)
+        {
+            int andares = lote switch
+            {
+                0 => 2,
+                2 => 3,
+                3 => 4,
+                5 => 5,
+                8 => 6,
+                9 => 4,
+                10 => 3,
+                _ => 2
+            };
+            return andares*CostaInteriorPlan.Rise + .75f;
+        }
+
         private void PortalDaRodovia(string nome, float z, Color tinta, bool volta=false)
         {
             const float altura = 5.52f;

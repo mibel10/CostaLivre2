@@ -350,11 +350,11 @@ namespace CostaLivre
             foreach (float etapa in DressBoulevard(fatia))
                 yield return .485f + etapa * .015f;
             // Parceiro em x=-125 cairia sobre a pista da Av. -123: fica só o bloco de -140.
-            Block(new Vector3(-140, 0, 158), 9, 9, 8);
+            Block(new Vector3(-140, 0, 158), 9, 9, PerfilDaAvenida(0));
             for (int i = 2; i < 11; i++)
             {
                 float x = -140 + i * 15;
-                float height = 8f + i % 4 * 4.5f;
+                float height = PerfilDaAvenida(i);
                 // i=7 (x=-35) cairia sobre o boulevard (x=-30); i=4/6 já pulavam avenidas.
                 if (i == 4 || i == 6 || i == 7)
                     continue;

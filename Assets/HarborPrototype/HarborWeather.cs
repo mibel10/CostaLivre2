@@ -74,6 +74,7 @@ namespace CostaLivre
         private ParticleSystem rain;
         private Material rainMaterial;
         private ReflectionProbe[] probes;
+        private readonly CostaReflexosLocais ambientesLeves = new();
         private static readonly int ReflexoVidro = Shader.PropertyToID("_CostaReflexoVidro");
         private int presetDoVidro = -1;
         private ReflectionProbe capturing;
@@ -97,10 +98,13 @@ namespace CostaLivre
         private Vector3 ultimaSondagemAbrigo;
         private float coberturaDoSolo;
         private CostaChuvaOrla chuvaDaOrla;
+        private static readonly int SegundoAbrigo = Shader.PropertyToID("_CostaAbrigoB");
+        private static readonly int TerceiroAbrigo = Shader.PropertyToID("_CostaAbrigoC");
+        private static readonly int TetoShader = Shader.PropertyToID("_CostaAlturas");
         private static readonly int AbrigoShader = Shader.PropertyToID("_CostaAbrigoChuva");
         internal float AbrigoDaChuva { get; private set; }
 
-        private void AtualizarAbrigo(Vector3 observador, CostaVehicle carro, bool ativo)
+        private void AtualizarAbrigo(HarborBlockout art, Vector3 observador, Vector3 olho, CostaVehicle carro, bool ativo)
         {
             if (!ativo && AbrigoDaChuva <= 0f)
                 return;
@@ -110,13 +114,25 @@ namespace CostaLivre
                 ultimaSondagemAbrigo = observador;
                 proximaSondagemAbrigo = Time.unscaledTime + .14f;
                 Vector3 cabeca = observador + Vector3.up * 1.37f;
-                coberturaDoSolo = CostaEntregaOrla.AbrigoDaColeta.Contains(cabeca) ||
-                    Physics.Raycast(cabeca, Vector3.up, 7f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? .85f : 0f;
+                bool abriga = art.AbrigosDaRua(cabeca, olho, out Bounds rua, out Bounds outro);
+                Bounds teto = default;
+                if (Physics.Raycast(cabeca, Vector3.up, out RaycastHit hit, 7f, Physics.DefaultRaycastLayers,
+                        QueryTriggerInteraction.Ignore) && (carro == null || !carro.OwnsCollider(hit.collider)))
+                    teto = hit.collider.bounds;
+                coberturaDoSolo = abriga || CostaEntregaOrla.AbrigoDaColeta.Contains(cabeca) ||
+                    teto.size.x > 0f ? .85f : 0f;
+                if (rainMaterial != null)
+                {
+                    rainMaterial.SetVector(AbrigoShader, HarborBlockout.Planta(teto));
+                    rainMaterial.SetVector(SegundoAbrigo, HarborBlockout.Planta(rua));
+                    rainMaterial.SetVector(TerceiroAbrigo, HarborBlockout.Planta(outro));
+                    rainMaterial.SetVector(TetoShader, new Vector4(teto.max.y, rua.max.y, outro.max.y, 0));
+                }
             }
             float cabine = carro != null && !carro.IsBike ? (carro.GlassMask == 0 ? 1f : .55f) : 0f;
             float alvo = ativo ? Mathf.Max(cabine, coberturaDoSolo) : 0f;
             AbrigoDaChuva = Mathf.MoveTowards(AbrigoDaChuva, alvo, Time.unscaledDeltaTime * 4.8f);
-            Shader.SetGlobalVector(AbrigoShader, new Vector4(observador.x, observador.y, observador.z, AbrigoDaChuva));
+            if (rainMaterial != null) CostaVehicle.AbrigarCabine(rainMaterial, carro);
         }
 
         internal void TickThunder(float? hour, Conditions conditions, CostaEffects effects, CostaHaptics haptics)
@@ -184,7 +200,6 @@ namespace CostaLivre
         internal void Apply(float? hour, Conditions weather, Camera camera, int preset, HarborBlockout art, int mobileTier,
             Vector3 observador, CostaVehicle carro, CostaVehicle[] frota, CostaVehicle[] trafego, bool emJogo, int pressaoGrafica)
         {
-            AtualizarAbrigo(observador, carro, emJogo && weather.Rain > .015f);
             float wet = Mathf.Round(FilmeDaRua(weather.Rain, weather.Wet) * 32f) / 32f;
             if (wet != lastWet)
             {
@@ -193,6 +208,7 @@ namespace CostaLivre
             }
             if (hour.HasValue && weather.Rain > 0.015f && rain == null)
                 CreateRain();
+            AtualizarAbrigo(art, observador, camera.transform.position, carro, emJogo && weather.Rain > .015f);
             if (rain != null)
             {
                 bool mobile = Application.isMobilePlatform;
@@ -228,7 +244,14 @@ namespace CostaLivre
                     var vento = rain.velocityOverLifetime;
                     vento.x = 2.4f + rajada * 5f;
                     vento.z = .8f + rajada * 1.6f;
-                    rain.transform.position = center + Vector3.up * 12 - Vector3.right * (1.44f + rajada * 3f);
+                    // Com 12 m de queda a 20 m/s a cortina antiga ficava atrás
+                    // do carro em alta velocidade. Antecipe sem aumentar a emissão.
+                    Vector3 frente = camera.transform.forward;
+                    frente.y = 0;
+                    Vector3 antecipa = carro == null ? Vector3.zero :
+                        carro.Root.forward * Mathf.Clamp(carro.SignedSpeed * .56f, -6f, 40f);
+                    rain.transform.position = center + Vector3.up * 12 + frente * 4.4f + antecipa -
+                        new Vector3(1.44f + rajada * 3f, 0f, .48f + rajada * .96f);
                     if (!rain.isPlaying)
                         rain.Play();
                 }
@@ -241,8 +264,8 @@ namespace CostaLivre
                 chuvaDaOrla = new CostaChuvaOrla(root);
             chuvaDaOrla?.Atualizar(emJogo ? wet : 0f, emJogo ? weather.Rain : 0f, observador,
                 hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f,
-                preset, mobileTier, art.Acoustics, carro, frota, trafego);
-            UpdateReflections(hour.HasValue, camera.transform.position, preset, mobileTier, pressaoGrafica);
+                preset, mobileTier, art.PocasDaRua, carro, frota, trafego);
+            UpdateReflections(hour, camera.transform.position, preset, mobileTier, pressaoGrafica, weather.Clouds);
         }
 
         private void CreateRain()
@@ -288,20 +311,17 @@ namespace CostaLivre
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             rainMaterial = new Material(shader);
+            Vector3 teto = CostaEntregaOrla.Marquise, tamanho = CostaEntregaOrla.TamanhoMarquise;
+            rainMaterial.SetVector("_CostaMarquise", new Vector4(teto.x, teto.z, tamanho.x * .5f, tamanho.z * .5f));
+            rainMaterial.SetFloat("_CostaAlturaMarquise", teto.y);
             renderer.sharedMaterial = rainMaterial;
             emitter.SetActive(true);
         }
 
-        private void UpdateReflections(bool worldVisible, Vector3 view, int preset, int mobileTier, int pressaoGrafica)
+        private void UpdateReflections(float? hour, Vector3 view, int preset, int mobileTier, int pressaoGrafica, float nuvens)
         {
             bool mobile = Application.isMobilePlatform;
-            int vidro = !worldVisible || pressaoGrafica >= 5 ? 0 : mobile
-                ? (preset >= 3 && mobileTier == 0 ? 1 : 0) : (preset >= 2 ? 2 : 0);
-            if (presetDoVidro != vidro)
-            {
-                presetDoVidro = vidro;
-                Shader.SetGlobalFloat(ReflexoVidro, vidro == 2 ? .85f : vidro == 1 ? .55f : 0f);
-            }
+            bool worldVisible = hour.HasValue;
             bool suporte = !mobile && CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox &&
                 SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null &&
                 SystemInfo.maxCubemapSize >= 64 && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf);
@@ -309,6 +329,15 @@ namespace CostaLivre
                 ? Mathf.Min(preset - (pressaoGrafica >= 2 && preset == 4 ? 1 : 0),
                     SystemInfo.maxCubemapSize >= 128 ? 4 : 3)
                 : 0;
+            bool local = ambientesLeves.Atualizar(root, worldVisible && budget == 0 && pressaoGrafica < 5,
+                hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f, nuvens);
+            int vidro = !worldVisible || pressaoGrafica >= 5 ? 0 : local ? 1 : mobile
+                ? (preset >= 3 && mobileTier == 0 ? 1 : 0) : (preset >= 2 ? 2 : 0);
+            if (presetDoVidro != vidro)
+            {
+                presetDoVidro = vidro;
+                Shader.SetGlobalFloat(ReflexoVidro, vidro == 2 ? .85f : vidro == 1 ? .55f : 0f);
+            }
             if (previousBudget != budget)
             {
                 previousBudget = budget;
@@ -422,6 +451,7 @@ namespace CostaLivre
             Shader.SetGlobalVector(AbrigoShader, Vector4.zero);
             Shader.SetGlobalFloat(ReflexoVidro, 0f);
             Object.Destroy(lensDrop);
+            ambientesLeves.Liberar();
             if (probes != null)
                 foreach (ReflectionProbe probe in probes)
                     Object.Destroy(probe.gameObject);

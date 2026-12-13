@@ -134,6 +134,10 @@ namespace CostaLivre
         internal int GraphicsPreset => graphics.VisualTier;
 #if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX)
         internal Action PerfilDaCaptura(int preset) => graphics.PerfilDeCaptura(preset);
+        internal int EscalaDoParFsr => graphics.FsrSupported
+            ? HarborGraphics.EscalaDoPar(graphics.ActualPercent, HarborGraphics.MinActualPercent) : 0;
+        internal Action PerfilDoParFsr(int escala, bool ligado) => graphics.PrepararParFsr(escala, ligado);
+        internal bool ParFsrConfigurado(int escala, bool ligado) => graphics.ParFsrConfigurado(escala, ligado);
 #endif
         private bool editarHudFixo;
         internal HarborHud.Mode HudMode { get; private set; } =

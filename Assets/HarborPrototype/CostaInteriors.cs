@@ -206,11 +206,13 @@ namespace CostaLivre
             {
                 if (x1 - x0 <= .04f || z1 - z0 <= .04f)
                     return;
-                GameObject floor = Solid("Interior floor slab", new((x0+x1)/2,y-.114f,(z0+z1)/2),
-                    new(x1-x0,.22f,z1-z0), level == p.Levels ? Metal : Linen);
-                if (level < p.Levels)
-                    art.MarkFootFloor(floor, p.Purpose is CostaInteriorPlan.Use.Apartment or CostaInteriorPlan.Use.Hotel
-                        ? CostaAcousticScene.Floor.Wood : CostaAcousticScene.Floor.Stone);
+                bool madeira = p.Purpose is CostaInteriorPlan.Use.Apartment or CostaInteriorPlan.Use.Hotel;
+                bool cobertura = level == p.Levels;
+                GameObject floor = art.Box("Interior floor slab", new((x0+x1)/2,y-.114f,(z0+z1)/2),
+                    new(x1-x0,.22f,z1-z0), cobertura ? Metal : Linen, true,
+                    cobertura ? null : madeira ? "CaisMadeira" : "LadrilhoInterno");
+                if (!cobertura)
+                    art.MarkFootFloor(floor, madeira ? CostaAcousticScene.Floor.Wood : CostaAcousticScene.Floor.Stone);
             }
 
             Slab(p.Left, stairLeft, p.Front, p.Back);

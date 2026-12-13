@@ -8,16 +8,16 @@ namespace CostaLivre
 {
     // A catalogue belongs to one HarborBlockout. Workshop previews must not destroy
     // pooled meshes still being used by the fleet.
-    internal sealed class CostaOrlaModels
+    internal sealed partial class CostaOrlaModels
     {
         internal readonly struct Piece
         {
             internal readonly int Kind, Parent;
             internal readonly Vector3 Pivot;
-            internal readonly Mesh Mesh;
-            internal Piece(int kind, int parent, Vector3 pivot, Mesh mesh)
+            internal readonly Mesh Mesh, Contorno;
+            internal Piece(int kind, int parent, Vector3 pivot, Mesh mesh, Mesh contorno)
             {
-                Kind = kind; Parent = parent; Pivot = pivot; Mesh = mesh;
+                Kind = kind; Parent = parent; Pivot = pivot; Mesh = mesh; Contorno = contorno;
             }
         }
 
@@ -36,7 +36,7 @@ namespace CostaLivre
             var data = Resources.Load<TextAsset>(path);
             if (data != null)
             {
-                try { result = Decode(data.bytes); }
+                try { result = Decode(data.bytes, style == CostaVehicle.Style.Executive); }
                 catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException)
                 {
                     Debug.LogWarning($"Modelo {path} inválido: {error.Message}. Usando modelo anterior.");
@@ -49,7 +49,7 @@ namespace CostaLivre
             return result;
         }
 
-        private static Piece[] Decode(byte[] bytes)
+        private static Piece[] Decode(byte[] bytes, bool executivo)
         {
             using var stream = new MemoryStream(bytes, false);
             using var reader = new BinaryReader(stream);
@@ -87,18 +87,22 @@ namespace CostaLivre
                             throw new InvalidDataException("geometria");
                         vertices[j] = v;
                         normals[j] = normal;
-                        uv[j] = new Vector2(v.x + .61f * v.z, v.y + .37f * v.z);
+                        uv[j] = k is 0 or 2 or 8 or 13 or 14 ? UvTerra(v + pivot, k, executivo)
+                            : new Vector2(v.x + .61f * v.z, v.y + .37f * v.z);
                     }
                     for (int j = 0; j < m; j++)
                     {
                         triangles[j] = reader.ReadUInt16();
                         if (triangles[j] >= n) throw new InvalidDataException("índice");
                     }
+                    if (k == 10) UvPneu(ref vertices, ref normals, ref uv, triangles, false);
+                    Vector4[] borda = k == 1 ? Laminar(ref vertices, ref normals, ref uv, ref triangles) : null;
                     var mesh = new Mesh { name = Labels[k] };
-                    pieces[i] = new Piece(k, p, pivot, mesh);
+                    pieces[i] = new Piece(k, p, pivot, mesh, k == 10 ? CostaContornoDePneu.Criar(vertices) : null);
                     mesh.vertices = vertices;
                     mesh.normals = normals;
                     mesh.uv = uv;
+                    if (borda != null) mesh.SetUVs(1, borda);
                     mesh.triangles = triangles;
                     mesh.RecalculateTangents();
                     mesh.UploadMeshData(true);
@@ -119,13 +123,17 @@ namespace CostaLivre
         {
             if (pieces == null) return;
             foreach (var piece in pieces)
+            {
                 if (piece.Mesh != null) UnityEngine.Object.Destroy(piece.Mesh);
+                if (piece.Contorno != null) UnityEngine.Object.Destroy(piece.Contorno);
+            }
         }
 
         internal void Release()
         {
             foreach (var pieces in fleet.Values) DestroyPieces(pieces);
             fleet.Clear();
+            LiberarRevestimentos();
         }
     }
 
@@ -140,6 +148,7 @@ namespace CostaLivre
             // Fleet traffic and Android use authored lighter geometry, preserving all pivots.
             var pieces = art.Orla.Get(style, !detailed || Application.isMobilePlatform);
             if (pieces == null) return false;
+            portasDaOrla = true;
             for (int side = -1; side <= 1; side += 2)
             {
                 int i = DoorIndex(side);
@@ -149,6 +158,9 @@ namespace CostaLivre
                     hinge.SetParent(shell, false);
                     hinge.localPosition = new Vector3(side * (style == Style.Voluta ? .88f : IsSportsBody ? 1.01f : .98f), .63f, .65f);
                     doors[i] = hinge;
+                    if (Application.isMobilePlatform && art.MalhaDoAtelie("CabinesDaRua", "Macaneta") is Mesh puxador)
+                        art.FinishedModel(hinge, puxador, new Color(.16f,.18f,.20f), Finish.Rubber, true)
+                            .localPosition = MacanetaLocal(side);
                 }
                 for (int j = 0; j < 2; j++)
                 {
@@ -179,18 +191,24 @@ namespace CostaLivre
                 {
                     int start = (piece.Parent - 3) * 2;
                     for (int j = start; j < start + 2; j++)
-                        art.FinishedModel(wheels[j], piece.Mesh, color, finish, true).localPosition = piece.Pivot;
+                    {
+                        var peca = art.FinishedModel(wheels[j], piece.Mesh, color, finish, true);
+                        peca.localPosition = piece.Pivot;
+                        if (piece.Kind == 10) art.Orla.Revestir(peca, true);
+                    }
                     continue;
                 }
                 var parent = piece.Parent == 0 || !detailed ? shell : doors[piece.Parent - 1];
                 Transform part = art.FinishedModel(parent, piece.Mesh, color, finish, true);
                 part.localPosition = parent == shell ? piece.Pivot : piece.Pivot - parent.localPosition;
+                if (piece.Kind is 0 or 2 or 8 or 13 or 14) art.Orla.Revestir(part, false);
                 if (piece.Kind == 13) orlaFront = part;
                 if (piece.Kind == 14) orlaRear = part;
                 if (piece.Kind == 7 && mirrors)
                     art.Mirrors?.Install(shell, piece.Pivot + Vector3.back * .077f,
                         new Vector3(Mathf.Sign(piece.Pivot.x) * .16f, .03f, -1), new Vector2(.173f, .067f), this);
             }
+            InstalarLodDosPneus(pieces);
             return true;
         }
     }

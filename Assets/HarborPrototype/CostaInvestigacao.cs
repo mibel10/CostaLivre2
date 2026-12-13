@@ -73,7 +73,7 @@ namespace CostaLivre
         internal static HarborCharacter[] Montar(HarborBlockout arte, Transform pai)
         {
             var testemunhas = new HarborCharacter[Testemunhas.Length];
-            arte.Sign("ARQUIVO DA ORLA", Arquivo + new Vector3(0, 1.65f, .9f), .45f, HarborBlockout.Mint);
+            arte.Sign("ARQUIVO DA ORLA", Arquivo + new Vector3(0, 2.77f, -.389f), .148f, HarborBlockout.Mint);
             for (int i = 0; i < Pistas.Length; i++)
             {
                 arte.Box("Maleta de evidências", Pistas[i] + Vector3.up * .19f, new(.53f,.38f,.36f), HarborBlockout.Amber, bake: false);

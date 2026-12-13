@@ -805,11 +805,60 @@ namespace CostaLivre
             };
         }
 
-        private static void Label(Rect rect, string content, GUIStyle style, Color color)
+        private readonly System.Collections.Generic.Dictionary<GUIStyle, GUIStyle> fontesDaTela = new(5);
+
+        internal static Rect PixelsDoHud(Rect r, float escala, float x, float y)
         {
-            style.normal.textColor = CostaTvSettings.ContrasteNaTv && (color == Muted || color == Paper) ? Color.white : color;
-            GUI.Label(rect, content, style);
+            float esquerda = Mathf.Round(r.xMin * escala + x);
+            float topo = Mathf.Round(r.yMin * escala + y);
+            return Rect.MinMaxRect(esquerda, topo,
+                Mathf.Max(esquerda + 1, Mathf.Round(r.xMax * escala + x)),
+                Mathf.Max(topo + 1, Mathf.Round(r.yMax * escala + y)));
         }
+
+        private void Label(Rect rect, string content, GUIStyle style, Color color)
+        {
+            Color tinta = CostaTvSettings.ContrasteNaTv && (color == Muted || color == Paper) ? Color.white : color;
+            Matrix4x4 matriz = GUI.matrix;
+            float escala = matriz.m00;
+            // Texto corrido mantém a mesma quebra usada por MedirTexto. Não desfazer
+            // uma rotação ou uma escala não uniforme de uma interface que nos chamou.
+            bool alinhado = escala > 0f && escala == matriz.m11 && matriz.m01 == 0f && matriz.m10 == 0f;
+            if (!alinhado || style.wordWrap || style.fontSize * escala < 8f)
+            {
+                style.normal.textColor = tinta;
+                GUI.Label(rect, content, style);
+                return;
+            }
+
+            // Rasteriza a fonte no tamanho final, depois da reconstrução da cena.
+            // Usar a resolução da tela, nunca screen * renderScale. Reutilizar estilos.
+            if (!fontesDaTela.TryGetValue(style, out GUIStyle fonte))
+                fontesDaTela.Add(style, fonte = new GUIStyle(style));
+            int pixels = Mathf.FloorToInt(style.fontSize * escala + .001f);
+            if (fonte.fontSize != pixels) fonte.fontSize = pixels;
+            Rect destino = PixelsDoHud(rect, escala, matriz.m03, matriz.m13);
+            fonte.normal.textColor = tinta;
+            GUI.matrix = Matrix4x4.identity;
+            try { GUI.Label(destino, content, fonte); }
+            finally { GUI.matrix = matriz; }
+        }
+
+#if UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX
+        internal void ReferenciaDeNitidez(string texto)
+        {
+            Matrix4x4 anterior = GUI.matrix;
+            try
+            {
+                var safe = Begin(CostaHudLayout.Current.Safe);
+                float largura = Mathf.Min(safe.Width - 16f, TextWidth(texto, 310f) + 12f);
+                Rect cartao = new(8f, safe.Height - 34f, largura, 26f);
+                Box(cartao, Panel);
+                Label(cartao, texto, centered, Paper);
+            }
+            finally { GUI.matrix = anterior; }
+        }
+#endif
 
         private static void Box(Rect rect, Color color)
         {

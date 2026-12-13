@@ -5,7 +5,7 @@ using UnityEngine.Playables;
 
 namespace CostaLivre
 {
-    internal sealed class HarborCharacter
+    internal sealed partial class HarborCharacter
     {
         internal enum Motion { Idle, Walk, Run, Jump, Roll }
         internal enum Gesture { None, Reach, PickUp, OpenDoor, Impact }
@@ -217,6 +217,12 @@ namespace CostaLivre
             leftThigh = Find(bones, "thigh_L");
             leftCalf = Find(bones, "calf_L");
             leftFoot = foot;
+            baseDoPeEsquerdo = Quaternion.Inverse(Root.rotation) * leftFoot.rotation;
+            baseDoPeDireito = Quaternion.Inverse(Root.rotation) * rightFoot.rotation;
+            maoEsquerda = new Palma(bones, leftHand, true);
+            maoDireita = new Palma(bones, rightHand, false);
+            coluna = Array.Find(bones, b => b.name == "spine");
+            escalaOriginal = mesh.transform.localScale;
             if (usarProtagonista)
             {
                 var visualDio = art.CarregarDio(out Material materialDio);
@@ -237,19 +243,27 @@ namespace CostaLivre
             Animate(motion, cycleSpeed, progress);
         }
 
-        internal void AnimarPassadaLocal(float velocidadeReal, float velocidadeDaPostura, float cadencia, bool correndo)
+        internal bool PassoDeCorrida(float velocidade, bool correndo) =>
+            correndo && velocidade > (activeMotion == Motion.Run ? 3.15f : 3.65f);
+
+        internal void AnimarPassadaLocal(float velocidadeReal, float velocidadeDaPostura,
+            float cadencia, bool runStride, float ciclo)
         {
             float idleThreshold = IsGait(activeMotion) ? .18f : .37f;
-            // Do not play a running stride when the body has only moved one walking step.
-            bool runStride = correndo && velocidadeReal > (activeMotion == Motion.Run ? 3.15f : 3.65f);
             Motion motion = velocidadeReal < idleThreshold ? Motion.Idle : runStride ? Motion.Run : Motion.Walk;
-            float reference = runStride || !correndo ? velocidadeDaPostura : Mathf.Min(3.8f, velocidadeDaPostura);
+            float reference = runStride ? velocidadeDaPostura : Mathf.Min(4.15f, velocidadeDaPostura);
             float speedFraction = Mathf.Clamp01(velocidadeReal / Mathf.Max(.01f, reference));
-            Animate(motion, motion == Motion.Idle ? 1f : cadencia * speedFraction);
+            Marchar(motion, cadencia * speedFraction, ciclo, false);
         }
 
         internal void Animate(Motion motion, float cycleSpeed = 1f, float progress = -1f, bool snap = false)
         {
+            if (escalaNoCarro)
+            {
+                mesh.transform.localScale = escalaOriginal;
+                escalaNoCarro = false;
+            }
+            if (palmasFechadas != 0) AbrirPalmas();
             int requested = (int)motion;
             if (!tracks[requested].IsValid())
                 return;
@@ -298,6 +312,8 @@ namespace CostaLivre
                 float duration = Mathf.Max(clips[i].length, 0.02f);
                 if (selected && progress >= 0)
                     phases[i] = Mathf.Clamp01(progress);
+                else if (marchando && IsGait((Motion)i))
+                    phases[i] = CostaPassada.NoClipe(cicloDeApoio, i == (int)Motion.Run);
                 else if (i <= (int)Motion.Run)
                     phases[i] = Mathf.Repeat(phases[i] + dt * (i == (int)Motion.Idle ? 1 : gaitSpeed) / duration, 1);
 
@@ -326,11 +342,13 @@ namespace CostaLivre
                 {
                     locomotion.SetFloat(Lateral, travelBlend.x);
                     locomotion.SetFloat(Forward, travelBlend.y);
-                    gaitStride = Mathf.Repeat(gaitStride + dt * gaitSpeed / Mathf.Max(clips[requested].length, .12f), 1);
+                    gaitStride = gait && progress >= 0f ? phases[requested] :
+                        Mathf.Repeat(gaitStride + dt * gaitSpeed / Mathf.Max(clips[requested].length, .12f), 1);
                     locomotion.SetFloat(Stride, gaitStride);
                 }
             }
             graph.Evaluate(0);
+            if (dobras != null) AtualizarDobras();
             float rollWeight = mixer.GetInputWeight((int)Motion.Roll);
             mesh.transform.localPosition = Vector3.up * (CostaRoll.VisualLift(phases[(int)Motion.Roll]) * rollWeight);
             caladoBob = 0;
@@ -434,7 +452,7 @@ namespace CostaLivre
             AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(direita), Root.right);
         }
 
-        internal void Speak(float mouth, float expression, float progress, Vector3 target)
+        internal void Speak(float mouth, float expression, float progress, Vector3 target, bool gesticular = true)
         {
             mouth = Mathf.Clamp01(mouth);
             expression = Mathf.Clamp(expression, -1f, 1f);
@@ -443,13 +461,8 @@ namespace CostaLivre
                 jaw.rotation = Quaternion.AngleAxis(mouth * 20, Root.right) * jaw.parent.rotation * jawRest;
             float emphasis = Mathf.Sin(progress * Mathf.PI);
             Head.rotation = Quaternion.AngleAxis(expression * emphasis * 7 + mouth * 1.75f, Root.right) * Head.rotation;
-            if (leftEye != null && rightEye != null && leftEye.parent != null && rightEye.parent != null)
-            {
-                Quaternion look = Quaternion.AngleAxis(emphasis * expression * 9, Root.up);
-                leftEye.rotation = look * leftEye.parent.rotation * leftEyeRest;
-                rightEye.rotation = look * rightEye.parent.rotation * rightEyeRest;
-            }
-            if (progress is > .08f and < .88f && target != Root.position)
+            OlharPara(target, target == Root.position ? 0f : .88f);
+            if (gesticular && progress is > .08f and < .88f && target != Root.position)
                 PlayGesture(Gesture.Reach, (progress - .08f) / .8f, target, .4f + .2f * Mathf.Max(0f, expression));
         }
 
@@ -472,6 +485,7 @@ namespace CostaLivre
 
         internal void ClearExpression()
         {
+            anguloDoOlhar = Vector2.zero;
             if (jaw != null) jaw.localRotation = jawRest;
             if (leftEye != null) leftEye.localRotation = leftEyeRest;
             if (rightEye != null) rightEye.localRotation = rightEyeRest;
@@ -548,6 +562,9 @@ namespace CostaLivre
             pivotTime = brakingPose = 0;
             travelBlend = Vector2.zero;
             aceleracaoDaPose = Vector3.zero;
+            passadaDoAtor = default;
+            temOrigem = false;
+            balancoDeApoio = Vector2.zero;
         }
 
         private static bool IsGait(Motion motion) => motion is Motion.Walk or Motion.Run;
@@ -611,11 +628,19 @@ namespace CostaLivre
             crouchDrop = Mathf.MoveTowards(crouchDrop, crouched ? 0.38f : 0, dt * 2.8f);
             float apoio = pesoLocal && grounded ? Mathf.InverseLerp(4f, 29f, localAccel.magnitude) * .048f : 0f;
             float compressaoDeMovimento = pesoLocal ? pesoDaPostura.y : 0f;
+            if (grounded && activeMotion == Motion.Run)
+            {
+                float impulso = CostaPassada.Apoio(cicloDeApoio, true, 0) + CostaPassada.Apoio(cicloDeApoio, true, 1);
+                compressaoDeMovimento += .033f * impulso * mixer.GetInputWeight((int)Motion.Run);
+            }
             mesh.transform.localPosition = Vector3.down * (crouchDrop + landing * 0.24f + apoio + compressaoDeMovimento) +
                 Vector3.up * caladoBob;
             float corpoImpulso = pesoLocal ? pesoDaPostura.x : 0f;
             Chest.rotation = Root.rotation * Quaternion.Euler(pitchLean + corpoImpulso + landing * 19f - impact * 15f, 0, lateralLean) *
                 Quaternion.Inverse(Root.rotation) * Chest.rotation;
+
+            if (pesoLocal)
+                TransferirPeso(localAccel, dt, grounded && activeMotion < Motion.Jump);
 
             // Small secondary motion on rigid attachments, with a soft stop as the body settles.
             accessoryPitch = Mathf.SmoothDamp(accessoryPitch, Mathf.Clamp(-localAccel.z * 0.27f + landing * 10f, -12, 13),
@@ -677,6 +702,7 @@ namespace CostaLivre
                 best = hit.distance;
             }
             float influence = 0;
+            float pressao = 0f;
             Vector3 planarCorrection = Vector3.zero;
             float alpha = 1 - Mathf.Exp(-Time.deltaTime * 24f);
             if (best < float.PositiveInfinity)
@@ -688,11 +714,16 @@ namespace CostaLivre
                 float gap = Vector3.Dot(animated - target, Vector3.up);
                 // Only planted or penetrating feet are corrected. Preserve the swing of the other foot.
                 influence = gap < 0 ? 1 : 1 - Mathf.InverseLerp(0.025f, 0.17f, gap);
-                if (ownCollider != null && activeMotion < Motion.Jump)
+                if (activeMotion < Motion.Jump)
                 {
-                    if (gap >= .14f)
+                    float apoioDaFase = IsGait(activeMotion)
+                        ? CostaPassada.Apoio(cicloDeApoio, activeMotion == Motion.Run, index) : 1f;
+                    bool corrida = activeMotion == Motion.Run;
+                    float capturar = corrida ? .126f : .055f;
+                    float soltar = corrida ? .204f : .14f;
+                    if (gap >= soltar || apoioDaFase <= 0f)
                         heldContact[index] = false;
-                    else if (!heldContact[index] && gap <= .055f)
+                    else if (!heldContact[index] && gap <= capturar)
                     {
                         contactPosition[index] = target;
                         heldContact[index] = true;
@@ -710,21 +741,31 @@ namespace CostaLivre
                         }
                         Vector3 apoio = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(separation, normal), .21f);
                         contactPosition[index] = target + apoio;
-                        planarCorrection = apoio * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.055f, .14f, gap)));
+                        pressao = apoioDaFase * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(capturar, soltar, gap)));
+                        planarCorrection = pressao * apoio;
+                        influence = Mathf.Max(influence, pressao);
                     }
                 }
                 float correction = Mathf.Clamp(target.y - animated.y, -0.18f, 0.27f);
+                // No instante do contato não atrase a correção por um frame
+                // inteiro: a corrida de Walker tem cerca de 2 chaves de apoio.
                 footHeightCorrection[index] = footBlend[index] < 0.03f ? correction
-                    : Mathf.Lerp(footHeightCorrection[index], correction, alpha);
+                    : Mathf.Lerp(footHeightCorrection[index], correction, Mathf.Max(alpha, pressao));
                 footNormal[index] = Vector3.Slerp(footNormal[index], normal, alpha);
             }
             else
                 heldContact[index] = false;
-            footBlend[index] = Mathf.Lerp(footBlend[index], influence, alpha);
+            if (activeMotion >= Motion.Jump) heldContact[index] = false;
+            footBlend[index] = Mathf.Max(pressao, Mathf.Lerp(footBlend[index], influence, alpha));
             if (footBlend[index] > 0.025f)
             {
-                Vector3 target = animated + (planarCorrection + Vector3.up * footHeightCorrection[index]) * footBlend[index];
+                Vector3 target = animated + planarCorrection + Vector3.up * (footHeightCorrection[index] * footBlend[index]);
                 AlignLimb(thigh, calf, foot, target, Root.forward);
+                if (pressao > .001f)
+                {
+                    Quaternion sola = Root.rotation * (index == 0 ? baseDoPeEsquerdo : baseDoPeDireito);
+                    foot.rotation = Quaternion.Slerp(foot.rotation, sola, pressao);
+                }
                 foot.rotation = Quaternion.Slerp(Quaternion.identity,
                     Quaternion.FromToRotation(Vector3.up, footNormal[index]), footBlend[index]) * foot.rotation;
             }
@@ -875,13 +916,18 @@ namespace CostaLivre
             AlignArm(leftShoulder, leftElbow, leftHand, Root.TransformPoint(new Vector3(-.34f, .38f, -.15f)), -Root.right);
         }
 
-        internal void Sit()
+        private void Sentar()
         {
             if (activeMotion != Motion.Idle || blend < 1f)
                 Animate(Motion.Idle, progress: 0, snap: true);
             else
                 Animate(Motion.Idle);
             mesh.transform.localPosition = Vector3.down * .53f;
+        }
+
+        internal void Sit()
+        {
+            Sentar();
             AlignLimb(rightThigh, rightCalf, rightFoot, Root.TransformPoint(new(.19f,.06f,.43f)), Root.forward);
             AlignLimb(leftThigh, leftCalf, leftFoot, Root.TransformPoint(new(-.19f,.06f,.43f)), Root.forward);
             AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(new(.21f,.59f,.24f)), Root.right);
@@ -902,16 +948,23 @@ namespace CostaLivre
 
         internal void PosaAoVolante(CostaVehicle veiculo)
         {
-            if (veiculo.IsBike) Ride(); else Sit();
             if (!veiculo.TryGetSteeringHands(out Vector3 left, out Vector3 right))
+            {
+                if (veiculo.IsBike) Ride(); else Passageiro(veiculo);
                 return;
+            }
+            if (veiculo.IsBike) Ride(); else BancoDianteiro(veiculo);
             if (!veiculo.IsBike)
                 Chest.rotation = Quaternion.AngleAxis(-veiculo.DirecaoAtual * 8f, Root.forward) * Chest.rotation;
-            AlignArm(leftShoulder, leftElbow, leftHand, left, -Root.right);
-            AlignArm(rightShoulder, rightElbow, rightHand, right, Root.right);
+            Vector3 eixo = (right - left).normalized;
+            Vector3 dedos = veiculo.IsBike ? (Root.forward - Root.up * .34f).normalized : Root.forward;
+            Vector3 polegar = veiculo.IsBike ? eixo : Vector3.Cross(Root.forward, eixo).normalized;
+            Agarrar(false, left, dedos, polegar, .92f);
+            Agarrar(true, right, dedos, veiculo.IsBike ? -polegar : polegar, .92f);
+            if (dobras != null) AtualizarDobras();
         }
 
-        internal void VehiclePose(bool entering, float progress, float seated, int side, bool bike, Vector3? handle)
+        internal void VehiclePose(bool entering, float progress, float seated, int side, bool bike, Vector3? handle, bool cabineBaixa = false)
         {
             if (entering && progress < 0.29f)
             {
@@ -927,7 +980,8 @@ namespace CostaLivre
             float knock = entering && !bike ? Pulse(progress, 0.29f, 0.43f) : 0;
             float brace = entering ? Pulse(progress, 0.48f, 0.87f) : Pulse(progress, 0.14f, 0.84f);
             float lift = Mathf.Sin(seated * Mathf.PI);
-            mesh.transform.localPosition = Vector3.down * (seated * 0.38f + brace * 0.10f);
+            mesh.transform.localPosition = Vector3.down * (seated * (bike ? 0f : .53f) + brace * .10f * (1f - seated));
+            if (!bike && seated > 0f) AjustarEncosto(cabineBaixa, seated);
 
             Quaternion shoulderTurn = Quaternion.AngleAxis(-side * (reach * 13f + brace * 5f), Root.up);
             Chest.rotation = Quaternion.AngleAxis(brace * 13f, Root.right) * shoulderTurn * Chest.rotation;
@@ -953,10 +1007,14 @@ namespace CostaLivre
 
             float rightStep = lift * (side > 0 ? 0.24f : 0.09f);
             float leftStep = lift * (side > 0 ? 0.09f : 0.24f);
+            Vector3 pedais = bike ? new Vector3(.26f,.41f,.04f) : new Vector3(.16f,.13f,.48f);
+            Vector3 peDireito = Vector3.Lerp(new Vector3(.15f + rightStep * .15f, .065f, .05f), pedais, seated);
+            pedais.x = -pedais.x;
+            Vector3 peEsquerdo = Vector3.Lerp(new Vector3(-.15f - leftStep * .15f, .065f, -.07f), pedais, seated);
             AlignLimb(rightThigh, rightCalf, rightFoot,
-                Root.TransformPoint(new Vector3(0.15f + rightStep * 0.15f, 0.065f + rightStep, 0.05f + seated * 0.30f)), Root.forward);
+                Root.TransformPoint(peDireito + Vector3.up * rightStep), Root.forward);
             AlignLimb(leftThigh, leftCalf, leftFoot,
-                Root.TransformPoint(new Vector3(-0.15f - leftStep * 0.15f, 0.065f + leftStep, -0.07f + seated * 0.32f)), Root.forward);
+                Root.TransformPoint(peEsquerdo + Vector3.up * leftStep), Root.forward);
         }
 
         private static float Ease(float value) => Mathf.SmoothStep(0, 1, Mathf.Clamp01(value));

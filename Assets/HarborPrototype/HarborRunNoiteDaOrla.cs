@@ -115,7 +115,7 @@ namespace CostaLivre
             // Não simula fala gravada quando uma cena só tem texto.
             bool leve = Application.isMobilePlatform;
             interlocutorDaOrla.Speak(0f, orlaPesoDaFala * (leve ? .5f : 1f), 1f - restante / 1.9f,
-                leve ? interlocutorDaOrla.Root.position : olhar);
+                olhar, gesticular: !leve);
         }
 
         private static readonly Vector3 OrlaDaAbertura = new(46f, .13f, 277f);

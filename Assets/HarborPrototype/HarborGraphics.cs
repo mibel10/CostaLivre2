@@ -290,6 +290,42 @@ namespace CostaLivre
             }
         }
 
+#if UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX
+        // The scene size, camera, preset, MSAA, HUD and shadow budget stay identical
+        // in the two passes. No preset re-application and no preference writes.
+        internal static int EscalaDoPar(int atual, int minimo) =>
+            Mathf.Clamp(atual > 0 && atual < 100 ? atual : 70, minimo, 99);
+
+        internal System.Action PrepararParFsr(int escala, bool ligado)
+        {
+            if (!FsrSupported || escala < MinActualPercent || escala >= 100)
+                throw new System.InvalidOperationException("FSR 1.0 indisponível nesta escala.");
+            var antes = (FsrEnabled, ScaleLocked, lockedRenderPercent, renderPercent);
+            void Restaurar()
+            {
+                (FsrEnabled, ScaleLocked, lockedRenderPercent, renderPercent) = antes;
+                ApplyUpscaling(renderPercent);
+            }
+            try
+            {
+                ScaleLocked = true;
+                lockedRenderPercent = escala;
+                FsrEnabled = ligado;
+                ApplyUpscaling(escala);
+                return Restaurar;
+            }
+            catch
+            {
+                Restaurar();
+                throw;
+            }
+        }
+
+        internal bool ParFsrConfigurado(int escala, bool ligado) =>
+            FsrSupported && ScaleLocked && ActualPercent == escala && FsrAplicado == ligado &&
+            Mathf.Approximately(pipeline.renderScale, escala * .01f);
+#endif
+
         private void AoReceberAvisoDeMemoria() => avisoDeMemoriaAte = Time.unscaledTime + 10f;
 
         internal static (int Scale, int Distance, int Shadows) PresetDetails(int preset)
@@ -560,7 +596,10 @@ namespace CostaLivre
                 Mathf.Abs(weather.Clouds - conditions.Clouds) < .015f && Mathf.Abs(weather.Mist - conditions.Mist) < .015f &&
                 Mathf.Abs(weather.Wet - conditions.Wet) < .015f &&
                 Mathf.Abs(weather.Flash - conditions.Flash) < .015f)
+            {
+                if (hour.HasValue) daylight.MoverSol(hour.Value);
                 return;
+            }
             worldHour = hour;
             weather = conditions;
             ultimoClimaEm = agora;
@@ -608,15 +647,17 @@ namespace CostaLivre
             const float strength = .65f;
             weatherVolume.weight = 1f;
             bool perfilLeve = Application.isMobilePlatform || Preset <= 1;
-            weatherTonemap.mode.Override(!perfilLeve && Preset >= 3 ? TonemappingMode.ACES : TonemappingMode.Neutral);
+            // A transição de preset não deve trocar a curva usada em rosto e pretos.
+            weatherTonemap.mode.Override(TonemappingMode.Neutral);
             // Intensidade zero como override ainda suprime o bloom do perfil de base.
             weatherBloom.active = true;
             weatherBloom.intensity.Override(perfilLeve || PressaoGrafica >= 3 ? 0f :
                 Mathf.Lerp(.15f, .28f, night) * strength);
             weatherBloom.threshold.Override(Mathf.Lerp(1.18f, 1.04f, night));
-            weatherColor.contrast.Override(Mathf.Lerp(6f, 13f, night) * strength - weather.Clouds * 2f);
-            weatherColor.saturation.Override(Mathf.Lerp(9f, -8f, night) * strength - weather.Rain * 4f);
-            weatherColor.colorFilter.Override(Color.Lerp(Color.white, new Color(.85f, .92f, 1f), night * strength));
+            var cor = CostaLuzDaRua.Cor(night, weather.Clouds, weather.Rain);
+            weatherColor.contrast.Override(cor.Contraste);
+            weatherColor.saturation.Override(cor.Saturacao);
+            weatherColor.colorFilter.Override(Color.white);
             weatherVignette.intensity.Override(.15f * strength);
         }
 
@@ -826,8 +867,15 @@ namespace CostaLivre
             pipeline.shadowDistance = mobile ? Mathf.Min(58, shadow.Distance) : shadow.Distance;
             pipeline.mainLightShadowmapResolution = mobile ? Mathf.Min(1024, shadow.Resolution) : shadow.Resolution;
             pipeline.shadowCascadeCount = mobile ? Mathf.Min(2, shadow.Cascades) : shadow.Cascades;
-            // Dilui o término das sombras antes do limite de alcance.
-            pipeline.cascadeBorder = mobile ? .18f : .13f;
+            // O sol da cena herda o viés da URP. Não basta alterar o componente Light.
+            // Viés em texels: evitar acne nos planos rasantes sem soltar o pneu do solo.
+            pipeline.shadowDepthBias = mobile ? .53f : .27f;
+            pipeline.shadowNormalBias = mobile ? .64f : .46f;
+            if (pipeline.shadowCascadeCount == 2)
+                pipeline.cascade2Split = CostaLuzDaRua.PrimeiraCascata(pipeline.shadowDistance);
+            if (pipeline.shadowCascadeCount == 4)
+                pipeline.cascade4Split = new Vector3(.108f, .269f, .53f);
+            pipeline.cascadeBorder = mobile ? .22f : .17f;
         }
 
         private void ApplyTextures()

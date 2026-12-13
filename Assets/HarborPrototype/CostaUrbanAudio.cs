@@ -43,7 +43,7 @@ namespace CostaLivre
         private float incidentUntil;
         private float sirenGain;
         private Vector3 incident;
-        private float presence;
+        private float presence, ventoDeRodagem;
         private float falaDaRua, ganhoDaConversa, mixDePrioridade = 1f;
         private Transform pessoaDaConversa;
         private Vector3 pontoDaConversa;
@@ -162,7 +162,12 @@ namespace CostaLivre
             float rua = (.23f - .07f * rain) * density * (1f + .47f * bairros.y - .59f * bairros.z);
             // Preserve a quiet coastal-distance bed instead of disappearing between districts.
             rua = Mathf.Max(.027f + .019f * (1f - night), rua);
-            MixBed(wind, bedPresence * vento * passagem * gust, blend);
+            // Use a camada costeira já carregada e seu próprio mixer, sem
+            // empilhar fontes. Dentro da carroceria o ruído do ar é mais abafado.
+            float arrasto = localCar != null && activity > .55f && !palcoOcupado
+                ? CostaCameraViaria.Vento(localCar.Speed, localCar.IsBike) : 0f;
+            AfinarVento(arrasto, blend);
+            MixBed(wind, bedPresence * (vento * gust + arrasto * .21f) * passagem, blend);
             MixBed(streets, bedPresence * rua * dayTraffic * passagem, blend);
             AtualizarChuva(rain, Mathf.Max(abrigoDaChuva, 1f - passagem), cabine, bedPresence, blend);
 
@@ -490,6 +495,15 @@ namespace CostaLivre
             return new Vector3(x - 2, 1.27f, z);
         }
 
+        private void AfinarVento(float alvo, float blend)
+        {
+            if (alvo == ventoDeRodagem) return;
+            ventoDeRodagem = Mathf.Lerp(ventoDeRodagem, alvo, blend);
+            if (Mathf.Abs(ventoDeRodagem - alvo) < .0005f)
+                ventoDeRodagem = alvo;
+            wind.pitch = 1f + ventoDeRodagem * .225f;
+        }
+
         private static void MixBed(AudioSource source, float level, float blend)
         {
             source.volume = Mathf.Lerp(source.volume, level, blend);
@@ -505,6 +519,7 @@ namespace CostaLivre
         {
             float blend = imediato ? 1f : 1f - Mathf.Exp(-12f * Mathf.Min(.10f, Time.unscaledDeltaTime));
             presence = Mathf.Lerp(presence, 0f, blend);
+            AfinarVento(0f, blend);
             MixBed(wind, 0f, blend);
             MixBed(streets, 0f, blend);
             MixBed(chuvaNaRua, 0f, blend);

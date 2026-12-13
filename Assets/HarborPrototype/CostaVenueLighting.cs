@@ -19,6 +19,32 @@ namespace CostaLivre
         }
 
         private readonly List<Venue> venues = new(10);
+        // O mesmo plano que abre a porta governa a persiana. Sem Update por vitrine.
+        private readonly List<(CostaInteriorPlan Plano, GameObject Cortina)> vitrines = new(12);
+        private int horaExibida = -1;
+
+        internal void RegistrarVitrine(CostaInteriorPlan plano, GameObject cortina)
+        {
+            vitrines.Add((plano, cortina));
+            cortina.SetActive(!plano.IsOpen(HarborDaylight.StartHour));
+            horaExibida = -1;
+        }
+
+        internal void AtualizarVitrines(float hora)
+        {
+            // As regras de CostaInteriorPlan têm resolução de uma hora, inclusive
+            // no salto de tempo de uma missão ou depois de entrar numa sessão.
+            int faixa = Mathf.FloorToInt(hora);
+            if (faixa == horaExibida) return;
+            horaExibida = faixa;
+            foreach (var (plano, cortina) in vitrines)
+            {
+                bool fechada = !plano.IsOpen(hora);
+                if (cortina != null && cortina.activeSelf != fechada)
+                    cortina.SetActive(fechada);
+            }
+        }
+
         private Venue lit;
         private float exposure;
         private float nextUpdate;
@@ -66,6 +92,7 @@ namespace CostaLivre
             bool inside = false;
             if (hour.HasValue)
             {
+                AtualizarVitrines(hour.Value);
                 float best = 24f * 24f;
                 foreach (Venue venue in venues)
                 {

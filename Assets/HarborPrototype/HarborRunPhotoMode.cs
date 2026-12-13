@@ -14,6 +14,8 @@ namespace CostaLivre
         private bool photoCapturePending, photoFramePending, splitScreenSuspendedForPhoto;
 #if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX)
         private bool capturandoComparacao;
+        private string referenciaDoHud, comparacaoAtiva;
+        private Action reverterCaptura;
 #endif
         private string photoCaptureMessage;
         private float photoCaptureNoticeUntil;
@@ -49,8 +51,11 @@ namespace CostaLivre
                 if (Screen.width > 1280 || Screen.height > 720)
                     AvisarCaptura(L("For comparison, choose a resolution up to 1280 × 720.",
                         "Para comparar, use uma resolução de até 1280 × 720."));
+                else if (keys.shiftKey.isPressed && menu.EscalaDoParFsr == 0)
+                    AvisarCaptura(L("FSR 1.0 unavailable on this preset or device.",
+                        "FSR 1.0 indisponível neste perfil ou dispositivo."));
                 else
-                    StartCoroutine(CapturarComparacao());
+                    StartCoroutine(CapturarComparacao(keys.shiftKey.isPressed));
                 return true;
             }
 #endif
@@ -230,6 +235,18 @@ namespace CostaLivre
             if (!photoActive)
                 return;
             photoActive = false;
+#if UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX
+            // Desativar o GameObject também encerra uma corrotina à espera do
+            // fim do quadro. Não depender de ela voltar para devolver os controles.
+            if (capturandoComparacao)
+            {
+                string cancelar = comparacaoAtiva;
+                comparacaoAtiva = null;
+                capturandoComparacao = photoCapturePending = photoFramePending = false;
+                ExecutarCaptura(RestaurarComparacao);
+                DescartarQuadros(cancelar);
+            }
+#endif
             if (splitScreenSuspendedForPhoto)
             {
                 splitScreenSuspendedForPhoto = false;
@@ -246,13 +263,34 @@ namespace CostaLivre
         }
 
 #if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX)
-        private IEnumerator CapturarComparacao()
+        private void RestaurarComparacao()
         {
-            capturandoComparacao = photoCapturePending = photoFramePending = true;
+            Action restaurar = reverterCaptura;
+            reverterCaptura = null;
+            referenciaDoHud = null;
+            restaurar?.Invoke();
+        }
+
+        internal static float PanDoParFsr(int indice) => (Mathf.Clamp(indice, 0, 4) - 2) * .36f;
+
+        private IEnumerator CapturarComparacao(bool fsr)
+        {
+            int largura = Screen.width, altura = Screen.height;
+            int escala = fsr ? menu.EscalaDoParFsr : 0;
+            Quaternion original = followCamera.transform.rotation;
+            Vector3 posicao = followCamera.transform.position;
+            float fov = followCamera.fieldOfView;
+            int qualidade = menu.GraphicsPreset;
+            var tabela = fsr ? new System.Text.StringBuilder("quadro,filtro,largura,altura,escala,preset,pan_miligraus\n", 512) : null;
             string destino = Path.Combine(Application.persistentDataPath, "Fotos",
-                "Comparacao-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..8]);
+                (fsr ? $"Par-FSR-{escala}-" : "Comparacao-") + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..8]);
             string temporaria = destino + ".tmp";
-            Action restaurar = null;
+            bool Valida() => comparacaoAtiva == temporaria && photoActive && IsSinglePlayer && Application.isFocused &&
+                largura == Screen.width && altura == Screen.height && largura <= 1280 && altura <= 720 &&
+                (!fsr || (followCamera != null && posicao == followCamera.transform.position &&
+                    Mathf.Approximately(fov, followCamera.fieldOfView) && menu.GraphicsPreset == qualidade));
+            comparacaoAtiva = temporaria;
+            capturandoComparacao = photoCapturePending = photoFramePending = true;
             bool salvou = false;
             bool dof = photoDepthOfField;
             photoDepthOfField = false;
@@ -260,40 +298,72 @@ namespace CostaLivre
             {
                 if (!ExecutarCaptura(() => Directory.CreateDirectory(temporaria)))
                     yield break;
-                var perfis = new[] { (1, "leve"), (2, "equilibrado"), (HarborGraphics.MaxPreset, "qualidade") };
+                var perfis = fsr
+                    ? new[] { (0, "linear"), (1, "fsr1") }
+                    : new[] { (1, "leve"), (2, "equilibrado"), (HarborGraphics.MaxPreset, "qualidade") };
+                var apresentado = new WaitForEndOfFrame();
                 foreach (var (preset, nome) in perfis)
                 {
-                    if (!photoActive || !IsSinglePlayer || !Application.isFocused)
-                        yield break;
-                    if (!ExecutarCaptura(() => restaurar = menu.PerfilDaCaptura(preset)))
-                        yield break;
-                    // Let the change be presented before reading the framebuffer.
-                    yield return null;
-                    yield return new WaitForEndOfFrame();
-                    if (!photoActive || !IsSinglePlayer || !Application.isFocused ||
-                        Screen.width > 1280 || Screen.height > 720)
-                        yield break;
-                    if (!ExecutarCaptura(() => GravarComparacao(temporaria, nome)))
-                        yield break;
-                    restaurar();
-                    restaurar = null;
+                    if (!Valida()) yield break;
+                    bool ligado = preset == 1;
+                    if (!ExecutarCaptura(() => reverterCaptura = fsr
+                        ? menu.PerfilDoParFsr(escala, ligado)
+                        : menu.PerfilDaCaptura(preset))) yield break;
+                    if (fsr)
+                    {
+                        // Mesmo cartão real de HUD nos dois lados da comparação; a
+                        // diferença entre os filtros deve estar na cena e não no texto.
+                        referenciaDoHud = $"HUD   {largura} × {altura}   ·   3D {escala}%";
+                        followCamera.transform.rotation = original * Quaternion.Euler(0, PanDoParFsr(0), 0);
+                        yield return null;
+                        if (!Valida()) yield break;
+                    }
+                    for (int i = 0; i < (fsr ? 5 : 1); i++)
+                    {
+                        // Um giro local mantém o ponto de observação e não atravessa paredes.
+                        if (fsr)
+                            followCamera.transform.rotation = original * Quaternion.Euler(0, PanDoParFsr(i), 0);
+                        yield return null;
+                        yield return apresentado;
+                        if (!Valida() || (fsr && !menu.ParFsrConfigurado(escala, ligado))) yield break;
+                        string quadro = fsr ? $"{i:D2}-{nome}" : nome;
+                        if (fsr && Quaternion.Angle(followCamera.transform.rotation,
+                            original * Quaternion.Euler(0, PanDoParFsr(i), 0)) > .08f) yield break;
+                        if (!ExecutarCaptura(() => GravarComparacao(temporaria, quadro))) yield break;
+                        if (fsr)
+                            tabela.Append(i).Append(',').Append(nome).Append(',').Append(largura).Append(',')
+                                .Append(altura).Append(',').Append(escala).Append(',').Append(qualidade).Append(',')
+                                .Append(Mathf.RoundToInt(PanDoParFsr(i) * 1000f)).Append('\n');
+                    }
+                    RestaurarComparacao();
                 }
+                if (fsr && !ExecutarCaptura(() =>
+                    File.WriteAllText(Path.Combine(temporaria, "serie.csv"), tabela.ToString()))) yield break;
                 salvou = ExecutarCaptura(() => Directory.Move(temporaria, destino));
             }
             finally
             {
-                try { restaurar?.Invoke(); }
-                finally
+                // Um cancelamento pode ter devolvido o controle e iniciado outra captura.
+                // A corrotina antiga nunca restaura os ajustes da nova.
+                if (comparacaoAtiva == temporaria)
                 {
+                    comparacaoAtiva = null;
+                    ExecutarCaptura(RestaurarComparacao);
+                    if (fsr && photoActive && followCamera != null) followCamera.transform.rotation = original;
                     photoDepthOfField = dof;
                     capturandoComparacao = photoCapturePending = photoFramePending = false;
-                    if (!salvou)
-                        ExecutarCaptura(() => { if (Directory.Exists(temporaria)) Directory.Delete(temporaria, true); });
+                    if (!salvou) DescartarQuadros(temporaria);
                     if (photoActive)
                         AvisarCaptura(salvou ? L("Comparison saved in Fotos.", "Comparação salva em Fotos.")
                             : L("Comparison canceled or failed.", "Comparação cancelada ou não concluída."));
                 }
             }
+        }
+
+        private static void DescartarQuadros(string pasta)
+        {
+            if (!string.IsNullOrEmpty(pasta))
+                ExecutarCaptura(() => { if (Directory.Exists(pasta)) Directory.Delete(pasta, true); });
         }
 
         private static bool ExecutarCaptura(Action etapa)
@@ -455,8 +525,12 @@ namespace CostaLivre
 
         private void DrawPhotoMode()
         {
-            if (photoFramePending || Event.current.type != EventType.Repaint)
+            if (Event.current.type != EventType.Repaint)
                 return;
+#if UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX
+            if (referenciaDoHud != null) hud?.ReferenciaDeNitidez(referenciaDoHud);
+#endif
+            if (photoFramePending) return;
 
             Rect area = Screen.safeArea;
             if (photoGrid)
@@ -480,7 +554,7 @@ namespace CostaLivre
                     "WASD / mouse: voo / mira   Q / E: altura   O: órbita   Roda: velocidade\n[ / ]: FOV   F: profundidade de campo   , / .: abertura   P: salvar foto   F6 / Esc: sair\nR: escolher alvo   G: grade de composição   H: ajuda\nSegure Z / C para inclinar; Z + C para nivelar");
 #if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX)
             if (!pad)
-                instructions += L("\nF8: export same-scene profile comparison", "\nF8: exportar comparação gráfica da mesma cena");
+                instructions += L("\nF8: compare presets   Shift+F8: compare FSR in motion", "\nF8: comparar perfis   Shift+F8: comparar FSR em movimento");
 #endif
             GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 122),
                 L("Photo mode", "Modo foto") + "\n" + instructions);

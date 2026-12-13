@@ -97,6 +97,7 @@ namespace CostaLivre
                 {
                     TireMask |= 1 << i;
                     ApplyWheelVisual(i, true);
+                    ApoiarPneus(0f);
                     effects?.PlayAt(CostaEffects.Cue.MetalHit, worldHitPoint, 0.55f);
                     effects?.SurfaceHit(CostaWorldDamage.Surface.Metal, worldHitPoint, (worldHitPoint - Root.position).normalized, true, worldHitPoint);
                     partHit = L("Tire burst!", "Pneu furado!");
@@ -178,6 +179,7 @@ namespace CostaLivre
                 TireMask = tireMask;
                 for (int i = 0; i < wheels.Length; i++)
                     ApplyWheelVisual(i, (TireMask & (1 << i)) != 0);
+                ApoiarPneus(0f);
             }
             if (glassMask != GlassMask)
             {
@@ -218,6 +220,7 @@ namespace CostaLivre
             EnsureFuelFlame(false);
             for (int i = 0; i < wheels.Length; i++)
                 ApplyWheelVisual(i, false);
+            ApoiarPneus(0f);
             ApplyGlassVisual();
         }
 
@@ -225,7 +228,7 @@ namespace CostaLivre
         {
             if (index < 0 || index >= wheels.Length || wheels[index] == null)
                 return;
-            wheels[index].localScale = burst ? new Vector3(0.86f, 0.76f, 0.86f) : Vector3.one;
+            wheels[index].localScale = burst ? new Vector3(.86f, RaioFurado, RaioFurado) : Vector3.one;
         }
 
         private void AtualizarRetrovisoresDanificados()

@@ -66,7 +66,7 @@ namespace CostaLivre
         // room light from fragment world position (it would split the same window).
         private readonly Mesh[] vidrosDoBairro = new Mesh[3];
         private Mesh distantCanopy;
-        private Mesh distantPalm, frondeCosteira, vegetacaoDeRestinga;
+        private Mesh distantPalm, sombraDaPalma, frondeCosteira, vegetacaoDeRestinga;
         private Material materialJanelaDistante;
         private bool carregouJanelaDistante;
         private Material modeloLampadaRua;
@@ -81,7 +81,7 @@ namespace CostaLivre
         private bool detailedSurfaces;
         private float ventoDaOrla, proximoVentoDaCidade;
         private int trechoDoVento;
-        private readonly List<(Transform Part, Vector3 Ponto, Quaternion Base, float Strength, float Phase)> cityWind = new(180);
+        private readonly List<(Transform Part, Vector3 Ponto, Quaternion Base, float Strength, float Phase, bool EmMovimento)> cityWind = new(180);
 
         internal HarborBlockout(Transform root, Shader shader)
         {
@@ -324,7 +324,7 @@ namespace CostaLivre
             {
                 // Reúne as folhas pelos dois materiais e mantém a silhueta das palmeiras.
                 var partes = new[] { new CombineInstance[3], new CombineInstance[2] };
-                var economica = MalhaDoAtelie("CidadeFlora", "PalmaLonge");
+                var economica = MalhaDoAtelie("CidadeFlora", Application.isMobilePlatform ? "PalmaLongeMovel" : "PalmaLonge");
                 Matrix4x4 local = Matrix4x4.Translate(-center) * tree.worldToLocalMatrix;
                 for (int i = 0; i < fronds.Length; i++)
                     partes[i % 2][i / 2] = new CombineInstance
@@ -336,8 +336,12 @@ namespace CostaLivre
                 escura.CombineMeshes(partes[0]);
                 clara.CombineMeshes(partes[1]);
                 distantPalm = new Mesh { name = "Shared palm canopy LOD" };
-                distantPalm.CombineMeshes(new[] { new CombineInstance { mesh = escura }, new CombineInstance { mesh = clara } },
-                    mergeSubMeshes: false, useMatrices: false);
+                var copas = new[] { new CombineInstance { mesh = escura }, new CombineInstance { mesh = clara } };
+                distantPalm.CombineMeshes(copas, mergeSubMeshes: false, useMatrices: false);
+                sombraDaPalma = new Mesh { name = "Contorno estável da palmeira" };
+                sombraDaPalma.CombineMeshes(copas, mergeSubMeshes: true, useMatrices: false);
+                sombraDaPalma.UploadMeshData(true);
+                models.Add(sombraDaPalma);
                 Object.Destroy(escura);
                 Object.Destroy(clara);
                 distantPalm.UploadMeshData(true);
@@ -350,9 +354,28 @@ namespace CostaLivre
             proxy.AddComponent<MeshFilter>().sharedMesh = distantPalm;
             Renderer simple = proxy.AddComponent<MeshRenderer>();
             simple.sharedMaterials = new[] { fronds[0].sharedMaterial, fronds[1].sharedMaterial };
+            // Uma silhueta fixa no atlas de sombras. Não misturar os recortes
+            // estreitos que balançam ao vento nem duplicar sombra na transição.
+            if (fronds[0].shadowCastingMode != ShadowCastingMode.Off)
+            {
+                var contorno = new GameObject("Sombra · copa");
+                contorno.transform.SetParent(tree, false);
+                contorno.transform.localPosition = center;
+                contorno.AddComponent<MeshFilter>().sharedMesh = sombraDaPalma;
+                var r = contorno.AddComponent<MeshRenderer>();
+                r.sharedMaterial = fronds[0].sharedMaterial;
+                r.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+                r.receiveShadows = false;
+                r.lightProbeUsage = LightProbeUsage.Off;
+                r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            }
+            simple.shadowCastingMode = ShadowCastingMode.Off;
             ConfigurarLodArvore(tree, fronds, new[] { simple });
             for (int i = 0; i < fronds.Length; i++)
+            {
+                fronds[i].shadowCastingMode = ShadowCastingMode.Off;
                 RegistrarVento(fronds[i].transform, 3.3f + (i & 1) * .45f);
+            }
         }
 
         private static void ConfigurarLodArvore(Transform tree, Renderer[] close, Renderer[] simple)
@@ -362,9 +385,13 @@ namespace CostaLivre
             var group = tree.gameObject.AddComponent<LODGroup>();
             group.fadeMode = LODFadeMode.CrossFade;
             group.animateCrossFading = false;
+            // Fade é fração do intervalo do LOD0, não da altura da copa.
+            // O LOD final vai até o corte da câmera: não deixar o tronco sem folhas.
+            float inicio = android ? .111f : mobile ? .073f : .056f;
+            float mistura = inicio * (mobile ? .28f : .39f) / (1f - inicio);
             group.SetLODs(new[] {
-                new LOD(android ? .111f : mobile ? .073f : .056f, close) { fadeTransitionWidth = android ? .11f : .21f },
-                new LOD(mobile ? .011f : .008f, simple) { fadeTransitionWidth = android ? .14f : .24f }
+                new LOD(inicio, close) { fadeTransitionWidth = mistura },
+                new LOD(0f, simple)
             });
             group.RecalculateBounds();
         }
@@ -557,6 +584,7 @@ namespace CostaLivre
             exterior.Liberar();
             Orla.Release();
             atelie.Clear();
+            modulosMetricos.Clear();
             Object.Destroy(water);
             exposedPaving.Clear();
             Object.Destroy(materialJanelaDistante);
@@ -743,10 +771,11 @@ namespace CostaLivre
             GameObject box = Part(root, PrimitiveType.Cube, name, position, size, color, solid, finish);
             if (cubeMesh == null)
                 cubeMesh = box.GetComponent<MeshFilter>().sharedMesh;
-            if (surface != null)
+            if (surface != null || name is "Beiral da rua" or "Walkable roof cap")
             {
+                var acabamento = AssentarRevestimento(box, name, position, size, color, surface, tiling);
                 Renderer renderer = box.GetComponent<Renderer>();
-                renderer.sharedMaterial = Surface(surface, color, tiling);
+                if (acabamento != null) renderer.sharedMaterial = acabamento;
                 if (surface == "Asphalt" || surface == "Steel")
                     renderer.reflectionProbeUsage = ReflectionProbeUsage.BlendProbesAndSkybox;
             }
@@ -815,7 +844,7 @@ namespace CostaLivre
             Vector3 position = part.position;
             float phase = Mathf.Repeat(position.x * 1.27f + position.z * 2.03f, 6.283185f);
             // As folhas, bandeiras e placas são montadas em estruturas fixas.
-            cityWind.Add((part, position, part.localRotation, strength, phase));
+            cityWind.Add((part, position, part.localRotation, strength, phase, false));
         }
 
         internal void AtualizarVentoDaCidade(Vector3 observer, bool title)
@@ -830,11 +859,25 @@ namespace CostaLivre
             if (count == 0) return;
             for (int i = 0; i < batch && i < count; ++i)
             {
-                var item = cityWind[trechoDoVento];
+                int indice = trechoDoVento;
+                var item = cityWind[indice];
                 trechoDoVento = trechoDoVento + 1 == count ? 0 : trechoDoVento + 1;
                 Vector3 p = item.Ponto;
                 float dist2 = (p - observer).sqrMagnitude;
-                if (dist2 >= 48f * 48f || item.Part == null) continue;
+                if (dist2 >= 48f * 48f)
+                {
+                    // Ao sair do raio de vento em um carro rápido, retornar ao
+                    // pivô exato da malha leve uma vez; não tocar nos distantes.
+                    if (item.EmMovimento)
+                    {
+                        if (item.Part != null) item.Part.localRotation = item.Base;
+                        item.EmMovimento = false;
+                        cityWind[indice] = item;
+                    }
+                    continue;
+                }
+                if (item.Part == null) continue;
+                if (!item.EmMovimento) { item.EmMovimento = true; cityWind[indice] = item; }
                 float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(28f * 28f, 48f * 48f, dist2));
                 float wind = gust * fade * item.Strength * (.76f * CostaAderecosVivos.CampoDeVento(p, now) +
                     .24f * Mathf.Sin(now * 3.23f + item.Phase));
@@ -962,6 +1005,7 @@ namespace CostaLivre
                     new(-.65f,.5f,-.015f,.04f), new(-.29f,.5f,.123f,.177f), new(.035f,.5f,.234f,.29f));
                 models.Add(toldoPerfil);
             }
+            MarcarAbrigo(front + new Vector3(0, -.014f, -.5f), width, 1.03f);
             MeshDaCidade("Toldo inclinado • lona com aba", toldoPerfil, front, new(width,1,1), Quaternion.identity,
                 SolidMaterial(canvas, Finish.Tecido));
         }
@@ -1511,12 +1555,14 @@ namespace CostaLivre
 
         private Material Surface(string surface, Color color, Vector2 tiling)
         {
+            if (tiling == Vector2.zero) tiling = Vector2.one;
             var key = (surface, color, tiling);
             if (surfaces.TryGetValue(key, out Material material))
                 return material;
 
             bool pedraDePerto = surface == "BordaDeConcreto";
-            string textureSet = pedraDePerto ? "Concrete" : surface == "ExposedPaving" ? "CaisCalcada" : surface;
+            string textureSet = pedraDePerto ? "Concrete" :
+                surface is "ExposedPaving" or "LadrilhoInterno" or "TijoloDaOrla" ? "CaisCalcada" : surface;
             if (!maps.TryGetValue(textureSet, out var textures))
             {
                 textures = (Resources.Load<Texture2D>($"Harbor/{textureSet}Color"),
@@ -1549,11 +1595,13 @@ namespace CostaLivre
                 material.SetFloat("_OcclusionStrength", .92f);
                 material.SetFloat("_Smoothness", textures.Response != null ? .79f : .16f);
             }
-            if (surface == "Walker")
+            if (surface is "Walker" or "Convidados")
             {
+                // Roupa e pele não recebem o grão de concreto do Ultra. Reflexos
+                // largos em vez de microbrilho nos planos estilizados do rosto.
                 material.SetFloat("_Metallic", 0f);
-                material.SetFloat("_Smoothness", .52f);
-                material.SetFloat("_BumpScale", .55f);
+                material.SetFloat("_Smoothness", .40f);
+                material.SetFloat("_BumpScale", .42f);
             }
             surfaces.Add(key, material);
             if (detailedSurfaces)
@@ -1660,7 +1708,7 @@ namespace CostaLivre
 
         private void ApplySurfaceDetail(string surface, Material material)
         {
-            if (surface == "Walker")
+            if (surface is "Walker" or "Convidados")
                 return;
 
             if (detailedSurfaces)
@@ -1732,7 +1780,7 @@ namespace CostaLivre
                 material.color = color;
                 float smoothness = finish switch
                 {
-                    Finish.Glass => .92f, Finish.Paint => .78f, Finish.Metal => .48f,
+                    Finish.Glass => .92f, Finish.Paint => .74f, Finish.Metal => .46f,
                     Finish.Rubber => .095f, Finish.Tecido => .16f, Finish.Jeans => .10f, Finish.Couro => .36f,
                     Finish.VidroTransparente => .84f, Finish.VidroPredio => .91f, _ => .25f
                 };
@@ -1749,8 +1797,8 @@ namespace CostaLivre
                             Finish.Jeans => new Vector2(8f, 13f), Finish.Couro => new Vector2(4f, 4f),
                             Finish.Paint or Finish.Tecido => Vector2.one * 6f, _ => Vector2.one * 2f });
                         material.SetFloat("_BumpScale", finish switch {
-                            Finish.Paint => .12f, Finish.Metal => .24f, Finish.Tecido => .42f,
-                            Finish.Jeans => .58f, Finish.Couro => .22f, _ => .32f });
+                            Finish.Paint => .085f, Finish.Metal => .17f, Finish.Tecido => .29f,
+                            Finish.Jeans => .36f, Finish.Couro => .16f, _ => .23f });
                         material.EnableKeyword("_NORMALMAP");
                     }
                 }

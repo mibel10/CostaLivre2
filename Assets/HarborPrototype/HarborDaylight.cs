@@ -46,6 +46,7 @@ namespace CostaLivre
         private readonly float originalNormalBias;
         private Material skybox;
         private bool worldActive;
+        private float horaDaDirecao = float.NaN;
         private Color regionSky = Color.white, regionSun = Color.white;
         private float caladoBlend, lastCaladoBlend;
         private Color lastRegionSky = Color.white, lastRegionSun = Color.white;
@@ -131,6 +132,27 @@ namespace CostaLivre
         private static float ColorDelta(Color a, Color b) =>
             Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Max(Mathf.Abs(a.g - b.g), Mathf.Abs(a.b - b.b)));
 
+        internal void MoverSol(float hora)
+        {
+            if (!worldActive || hora == horaDaDirecao) return;
+            float angulo = (hora - 6f) * (Mathf.PI / 12f);
+            float altura = Mathf.Sin(angulo);
+            MoverSol(hora, CostaLuzDaRua.Direcao(angulo, altura), altura);
+        }
+
+        private void MoverSol(float hora, Vector3 direcao, float altura)
+        {
+            if (hora == horaDaDirecao) return;
+            horaDaDirecao = hora;
+            if (sun != null)
+            {
+                var eixo = CostaLuzDaRua.Orientacao(direcao, altura);
+                sun.transform.rotation = Quaternion.Euler(eixo.Pitch, eixo.Yaw, 0);
+            }
+            if (skybox != null && skybox.HasProperty(SunDirection))
+                skybox.SetVector(SunDirection, (Vector4)direcao);
+        }
+
         internal void Apply(float? hour, HarborWeather.Conditions weather, bool volumetric, float viewDistance)
         {
             if (!hour.HasValue)
@@ -153,26 +175,20 @@ namespace CostaLivre
             float skyLight = SmoothRange(-0.27f, 0.34f, height);
             float sunset = SmoothRange(-0.28f, 0.05f, height) * (1f - SmoothRange(0.07f, 0.62f, height));
             float moonlight = SmoothRange(0.01f, 0.36f, -height);
-            Vector3 sunDirection = new Vector3(-Mathf.Cos(angle), height * 0.92f, 0.36f).normalized;
+            MoverSol(time, CostaLuzDaRua.Direcao(angle, height), height);
+            Color solDaRua = Color.Lerp(new Color(1f, .946f, .856f), new Color(1f, .62f, .38f), sunset) * regionSun;
             if (sun != null)
             {
                 float twilight = SmoothRange(-.13f, .15f, height);
-                // A single directional light crosses the horizon while its intensity is low.
-                // Rotate via scalar yaw rather than Slerping two opposite vectors.
-                float yaw = Mathf.Atan2(-sunDirection.x, -sunDirection.z) * Mathf.Rad2Deg;
-                float pitch = Mathf.Asin(Mathf.Clamp01(Mathf.Abs(sunDirection.y))) * Mathf.Rad2Deg;
-                sun.transform.rotation = Quaternion.Euler(Mathf.Max(.1f, pitch), yaw + (1f - twilight) * 180f, 0);
-                Color daylight = Color.Lerp(new Color(1f, .94f, .82f), new Color(1f, .56f, .30f), sunset);
-                sun.color = Color.Lerp(new Color(.45f, .64f, 1f), daylight, twilight);
+                sun.color = Color.Lerp(new Color(.52f, .69f, .96f), solDaRua, twilight);
                 sun.color = Color.Lerp(Color.Lerp(sun.color, new Color(0.80f, 0.87f, 0.94f),
                     weather.Clouds * 0.55f), new Color(0.82f, 0.90f, 1f), weather.Flash);
-                sun.color *= Color.Lerp(regionSun, Color.white, weather.Flash);
                 float nightFactor = 1f - skyLight;
                 bool needsExposureLift = !volumetric;
                 float mobileLift = needsExposureLift ? Mathf.Lerp(1f, 1.65f, nightFactor) : 1f;
-                float direct = 1.62f * SmoothRange(0f, 0.50f, height) + 0.26f * moonlight * mobileLift;
+                float direct = 1.54f * SmoothRange(0f, 0.50f, height) + 0.26f * moonlight * mobileLift;
                 sun.intensity = direct * Mathf.Lerp(1, 0.58f, weather.Clouds) + 3.0f * weather.Flash;
-                sun.shadowStrength = SmoothRange(.025f, .32f, height) * Mathf.Lerp(.94f, .58f, weather.Clouds);
+                sun.shadowStrength = CostaLuzDaRua.Sombra(height, weather.Clouds);
                 LightShadows shadows = sun.shadowStrength > .005f ? LightShadows.Soft : LightShadows.None;
                 if (sun.shadows != shadows)
                     sun.shadows = shadows;
@@ -180,14 +196,13 @@ namespace CostaLivre
 
             float nightBoost = (!volumetric)
                 ? Mathf.Lerp(1f, 1.65f, 1f - skyLight) : 1f;
-            Color blueSky = Color.Lerp(new Color(0.40f, 0.66f, 0.88f), new Color(0.36f, 0.48f, 0.58f), weather.Clouds);
-            Color horizon = Color.Lerp(new Color(0.46f, 0.54f, 0.56f), new Color(0.30f, 0.36f, 0.40f), weather.Clouds);
+            Color blueSky = Color.Lerp(new Color(.45f, .66f, .845f), new Color(.415f, .50f, .56f), weather.Clouds);
+            Color horizon = Color.Lerp(new Color(.475f, .535f, .56f), new Color(.355f, .39f, .41f), weather.Clouds);
             Color warmHorizon = Color.Lerp(horizon, new Color(0.68f, 0.44f, 0.34f), sunset * (1 - weather.Clouds));
-            Color ground = new Color(0.24f, 0.20f, 0.15f);
             RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.18f, 0.24f, 0.38f) * nightBoost,
                 Color.Lerp(blueSky, new Color(0.74f, 0.44f, 0.48f), sunset * (1 - weather.Clouds)), skyLight) * regionSky;
-            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.13f, 0.17f, 0.26f) * nightBoost, warmHorizon, skyLight) * Color.Lerp(Color.white, regionSky, .65f);
-            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.075f, 0.095f, 0.145f) * nightBoost, ground, skyLight);
+            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(.171f, .198f, .25f) * nightBoost, warmHorizon, skyLight) * Color.Lerp(Color.white, regionSky, .65f);
+            RenderSettings.ambientGroundColor = CostaLuzDaRua.Rebote(solDaRua, skyLight, weather.Clouds, weather.Rain, nightBoost);
             Color haze = Color.Lerp(new Color(0.55f, 0.77f, 0.86f), new Color(0.43f, 0.54f, 0.62f), weather.Clouds);
             haze = Color.Lerp(new Color(0.11f, 0.16f, 0.27f),
                 Color.Lerp(haze, new Color(0.92f, 0.56f, 0.42f), sunset * (1 - weather.Clouds) * 0.82f), skyLight);
@@ -229,8 +244,6 @@ namespace CostaLivre
                     Color.Lerp(tropicalHorizon, sunsetHorizon, sunset * (1 - weather.Clouds)), skyLight) * Color.Lerp(Color.white, regionSky, .7f);
                 SetColor(SkyGround, Color.Lerp(ceuNoHorizonte, new Color(.31f, .55f, .59f), azul * .59f));
                 SetColor(SunRadiance, sun != null ? sun.color * sun.intensity : Color.black);
-                if (skybox.HasProperty(SunDirection))
-                    skybox.SetVector(SunDirection, (Vector4)sunDirection);
                 SetFloat(CloudCover, Mathf.Max(weather.Clouds, 0.20f * skyLight));
                 SetFloat(CloudDrift, Mathf.Cos(angle) * 1.7f);
                 SetFloat(CloudDriftY, Mathf.Sin(angle) * .69f);
@@ -264,6 +277,7 @@ namespace CostaLivre
         private void Restore()
         {
             worldActive = false;
+            horaDaDirecao = float.NaN;
             RenderSettings.sun = originalSun;
             RenderSettings.skybox = originalSkybox;
             Shader.SetGlobalVector(Mist, Vector4.zero);

@@ -150,12 +150,23 @@ namespace CostaLivre
             {
                 atritoAlvo = atritoDePiso = 1f;
                 atualizaAtritoDePiso = 0f;
+                cargaDePo = .5f;
+                AplicarPo(1);
                 return;
             }
+            if (pinturaDaRua != null && apoioDePneu != null)
+                metrosDePo += Speed * Mathf.Clamp(dt, 0f, .25f);
             if (agora >= atualizaAtritoDePiso)
             {
                 atualizaAtritoDePiso = agora + .19f;
-                float baseDePiso = efeitos.SuperficieDaRoda(apoioDePneu, pontoDePneu) switch
+                var piso = efeitos.SuperficieDaRoda(apoioDePneu, pontoDePneu);
+                if (pinturaDaRua != null && metrosDePo > 0f)
+                {
+                    if (apoioDePneu != null)
+                        cargaDePo = AcumuloDePo(cargaDePo, piso, metrosDePo, pinturaDaRua.FilmeDaRua);
+                    AplicarPo(GraduarPo(cargaDePo, camadaDePo));
+                }
+                float baseDePiso = piso switch
                 {
                     CostaAcousticScene.Floor.Sand => .68f,
                     CostaAcousticScene.Floor.Earth => .80f,
@@ -259,7 +270,10 @@ namespace CostaLivre
             springTravel = new float[wheels.Length];
             springSpeed = new float[wheels.Length];
             groundHeights = new float[wheels.Length];
-        wheelSpin = new float[wheels.Length];
+            wheelSpin = new float[wheels.Length];
+            apoioVisual = new float[wheels.Length];
+            pontoDoPiso = new Vector3[wheels.Length];
+            decliveDoPiso = new Vector3[wheels.Length];
             for (int i = 0; i < wheels.Length; i++)
                 wheelRest[i] = wheels[i].localPosition;
             float width = IsBike ? .26f : style is Style.Vertice or Style.Arraia ? 1.60f : style == Style.Voluta ? 1.28f : 1.48f;
@@ -280,6 +294,8 @@ namespace CostaLivre
             Renderer[] renderers = shell.GetComponentsInChildren<Renderer>();
             SetupCustomization(art,!service && !traffic && style != Style.Kombi,paint,renderers);
             InitCombat(renderers);
+            PrepararReflexos(art, renderers, traffic);
+            if (portasDaOrla && !traffic && !preview) pinturaDaRua = art;
             runningLights = System.Array.FindAll(renderers, renderer => renderer.name is "Headlight" or "Headlamp" or "Tail light" or "Tail lamp");
             foreach (Renderer renderer in runningLights)
                 renderer.sharedMaterial = art.RunningLightMaterial(renderer.sharedMaterial);
@@ -455,13 +471,17 @@ namespace CostaLivre
             {
                 MontarVolante(art, trim);
                 MontarPainel(art);
+                if (!entregaOrla) MontarConsole(art);
             }
             if (entregaOrla)
                 MontarAcabamentoDaEntrega(art);
             else if (detailed)
-                MontarBancos(art, style == Style.Kombi ? new Color(.37f, .31f, .25f) : new Color(.17f, .20f, .22f),
-                    style == Style.Kombi ? 1.21f : -.11f, style == Style.Kombi ? 1.03f : super ? .64f : .81f,
-                    super ? .72f : 1f);
+                MontarBancos(art, style switch {
+                    Style.Kombi => new Color(.47f, .34f, .23f),
+                    Style.Vento => new Color(.11f, .14f, .145f),
+                    Style.Compact => new Color(.26f, .28f, .29f),
+                    _ => new Color(.17f, .20f, .22f)
+                }, super ? .92f : 1f);
         }
 
         private void MontarVolante(HarborBlockout art, Color finish)
@@ -469,11 +489,13 @@ namespace CostaLivre
             steeringPivot = new GameObject("Volante").transform;
             steeringPivot.SetParent(shell, false);
             steeringPivot.localPosition = new Vector3(-.48f,
-                style == Style.Kombi ? 1.41f : style == Style.Duna ? 1.16f : IsSportsBody ? .88f : 1.01f,
-                style == Style.Kombi ? 1.65f : .67f);
+                style == Style.Kombi ? 1.41f : style == Style.Duna ? 1.16f : style == Style.Samba ? .845f : IsSportsBody ? .775f : 1.01f,
+                style == Style.Kombi ? 1.65f : style is Style.Samba or Style.Executive ? .595f : IsSportsBody ? .56f : .67f);
             GameObject renderer = Part(art, steeringPivot, PrimitiveType.Cube, "Volante · aro, cubo e raios",
                 Vector3.zero, Vector3.one, finish);
-            Mesh aro = art.MalhaDoAtelie("CidadeCabine", "VolanteDaCosta");
+            string variante = ModeloDoPainel;
+            Mesh aro = variante == null ? null : art.MalhaDoAtelie("CabinesDaRua", "Volante" + variante);
+            if (aro == null) aro = art.MalhaDoAtelie("CidadeCabine", "VolanteDaCosta");
             renderer.GetComponent<MeshFilter>().sharedMesh = aro != null ? aro : MalhaCompartilhadaDoVolante();
         }
 
@@ -524,10 +546,16 @@ namespace CostaLivre
             indicador.localPosition = luzPainel.transform.localPosition + new Vector3(.42f * velocidade - .21f, 0, -.008f);
         }
 
+        internal Pose OlhoDaCabine()
+        {
+            Vector3 olho = steeringPivot.localPosition + new Vector3(.10f, IsSportsBody ? .22f : .23f, IsSportsBody ? -.37f : -.48f);
+            return new Pose(shell.TransformPoint(olho), shell.rotation * Quaternion.Euler(6, 0, 0));
+        }
+
         internal void PosicionarNaCabine(Camera camera)
         {
-            Vector3 olho = steeringPivot.localPosition + new Vector3(.10f, IsSportsBody ? .115f : .23f, -.48f);
-            camera.transform.SetPositionAndRotation(shell.TransformPoint(olho), shell.rotation * Quaternion.Euler(6, 0, 0));
+            Pose pose = OlhoDaCabine();
+            camera.transform.SetPositionAndRotation(pose.position, pose.rotation);
             camera.fieldOfView = 81f;
         }
 
@@ -715,12 +743,14 @@ namespace CostaLivre
             door.localRotation = style == Style.Arraia
                 ? Quaternion.Euler(64f * open, -side * 18f * Mathf.SmoothStep(0f,1f,open), 0f)
                 : Quaternion.Euler(0f, -side * 62f * open, 0f);
+            RecolherJanela(DoorIndex(side), open);
         }
 
         internal Vector3? DoorHandle(int side)
         {
             Transform hinge = doors[DoorIndex(side)];
-            return hinge == null ? null : hinge.TransformPoint(new Vector3(side * 0.028f, 0.13f, -0.91f));
+            return hinge == null ? null : hinge.TransformPoint(portasDaOrla
+                ? MacanetaLocal(side) : new Vector3(side * .028f, .13f, -.91f));
         }
 
         internal void CloseIdleDoors()
@@ -728,8 +758,11 @@ namespace CostaLivre
             for (int i = 0; i < doors.Length; i++)
                 if (doors[i] != null && Time.unscaledTime - doorUpdated[i] > 0.08f
                     && doors[i].localRotation != Quaternion.identity)
+                {
                     doors[i].localRotation = Quaternion.RotateTowards(doors[i].localRotation, Quaternion.identity,
                         300f * Time.unscaledDeltaTime);
+                    RecolherJanela(i, Quaternion.Angle(doors[i].localRotation, Quaternion.identity) / 62f);
+                }
         }
 
         internal bool TryBoard(Vector3 from, Vector3 position, Quaternion rotation, out int side, out Vector3 step)
@@ -948,20 +981,16 @@ namespace CostaLivre
             ResetCombat();
             SetDamage(Vector2.zero);
             npcReactionsCache.Clear();
-            System.Array.Clear(springTravel, 0, springTravel.Length);
-            System.Array.Clear(springSpeed, 0, springSpeed.Length);
-            System.Array.Clear(groundHeights, 0, groundHeights.Length);
+            RestaurarSuspensao();
             System.Array.Clear(wheelSpin, 0, wheelSpin.Length);
             for (int i = 0; i < wheels.Length; i++)
                 wheels[i].localRotation = Quaternion.identity;
-            nextGroundSample = 0;
-            apoioDePneu = null;
             AjustarAtritoDePiso(null, 0f, 0f);
-            for (int i = 0; i < wheels.Length; i++)
-                wheels[i].localPosition = wheelRest[i];
             Root.SetPositionAndRotation(Home, Quaternion.Euler(0, homeYaw, 0));
             FollowPresentation();
-            shell.localRotation = Quaternion.identity;
+            VerCabineDoTrafego(false);
+            RecolherJanela(0, 0);
+            RecolherJanela(1, 0);
             foreach (Transform door in doors)
                 if (door != null)
                     door.localRotation = Quaternion.identity;
@@ -977,8 +1006,7 @@ namespace CostaLivre
             pitRestante = pitDuracao = 0f;
             Root.SetPositionAndRotation(Home, rotacao);
             FollowPresentation();
-            nextGroundSample = 0;
-            apoioDePneu = null;
+            RestaurarSuspensao();
             return true;
         }
 
@@ -1041,6 +1069,7 @@ namespace CostaLivre
             if (changed)
             {
                 Root.SetPositionAndRotation(next, rotation);
+                if ((next - previous).sqrMagnitude > 16f) RestaurarSuspensao();
                 if ((next - previous).sqrMagnitude < 4 && !previous.Equals(next))
                     SpinWheels(Vector3.Dot(next - previous, Root.forward));
             }
@@ -1322,12 +1351,19 @@ namespace CostaLivre
                     int n = Physics.RaycastNonAlloc(wheel + Vector3.up * .38f, Vector3.down, contacts, 1.02f,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                     float offset = -.095f;
+                    decliveDoPiso[i] = Vector3.zero;
                     for (int j = 0; j < Mathf.Min(n, contacts.Length); j++)
                     {
                         RaycastHit hit = contacts[j];
                         if (OwnsCollider(hit.collider) || hit.normal.y < .65f)
                             continue;
-                        offset = Mathf.Max(offset, hit.point.y - Root.position.y);
+                        float h = hit.point.y - Root.position.y;
+                        if (h >= offset)
+                        {
+                            offset = h;
+                            pontoDoPiso[i] = hit.point;
+                            decliveDoPiso[i] = hit.normal / hit.normal.y;
+                        }
                         if (hit.point.y > pisoMaisAlto)
                         {
                             apoioDePneu = hit.collider;
@@ -1355,7 +1391,6 @@ namespace CostaLivre
                     * (1f - .22f * (rest.z > 0f ? frontDamage : rearDamage));
                 CostaMolaNumerica.Avancar(ref springTravel[i], ref springSpeed[i], target, dt,
                     springRate * suporteDoEixo, damping * (1f + .16f * Mathf.InverseLerp(16f, 38f, Speed)));
-                wheels[i].localPosition = rest + Vector3.up * springTravel[i] * .72f;
                 mean += springTravel[i];
                 if (rest.z > 0) front += springTravel[i]; else rear += springTravel[i];
                 if (rest.x > 0) right += springTravel[i]; else left += springTravel[i];
@@ -1367,6 +1402,7 @@ namespace CostaLivre
             chassisRoll = Mathf.Lerp(chassisRoll, roll, alpha);
             shell.localPosition = Vector3.up * (mean / wheels.Length * .25f);
             shell.localRotation = Quaternion.Euler(chassisPitch, 0, chassisRoll);
+            ApoiarPneus(dt);
         }
 
         internal void RegisterDamage(bool front, float impact)
@@ -1440,8 +1476,9 @@ namespace CostaLivre
 
         private void SpinWheels(float distance)
         {
+            float giro = distance * Mathf.Rad2Deg / shell.localScale.z;
             for (int i = 0; i < wheels.Length; i++)
-                wheelSpin[i] = Mathf.Repeat(wheelSpin[i] + distance * 163.7f, 360f);
+                wheelSpin[i] = Mathf.Repeat(wheelSpin[i] + giro / RaioDaRoda(i), 360f);
             PoseSteering();
         }
 

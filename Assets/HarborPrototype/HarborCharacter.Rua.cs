@@ -1,0 +1,216 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace CostaLivre
+{
+    internal sealed partial class HarborBlockout
+    {
+        private Mesh capaDoTelefone, telaDoTelefone;
+        internal Transform TelefoneDeRua(Transform pai)
+        {
+            if (capaDoTelefone == null)
+            {
+                capaDoTelefone = CostaMesh.Loft("Celular · perfil",
+                    new(-.007f,.035f,-.072f,.072f), new(-.004f,.038f,-.075f,.075f),
+                    new(.004f,.038f,-.075f,.075f), new(.007f,.035f,-.072f,.072f));
+                telaDoTelefone = CostaMesh.Loft("Celular · tela",
+                    new(-.008f,.032f,-.066f,.063f), new(-.006f,.033f,-.067f,.064f));
+                models.Add(capaDoTelefone);
+                models.Add(telaDoTelefone);
+            }
+            var aparelho = FinishedModel(pai, capaDoTelefone, new(.052f,.065f,.085f), Finish.Rubber, true);
+            var tela = FinishedModel(aparelho, telaDoTelefone, new(.12f,.51f,.57f), Finish.Glass, true);
+            aparelho.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            tela.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            return aparelho;
+        }
+
+        internal Transform PastaDeRua(Transform pai)
+        {
+            // Reuso da maleta do cenário, sem a entidade interativa da investigação.
+            var pasta = new GameObject("Pasta de trabalho").transform;
+            pasta.SetParent(pai, false);
+            Transform caixa = Part(pasta, PrimitiveType.Cube, "Maleta de evidências",
+                new(0f,-.142f,0f), new(.397f,.30f,.13f), new(.20f,.115f,.075f), finish: Finish.Couro).transform;
+            caixa.name = "Pasta de couro";
+            caixa.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            caixa.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            return pasta;
+        }
+    }
+
+    internal sealed partial class HarborCharacter
+    {
+        private Transform telefoneDaRua, pastaDaRua;
+        private bool detalheProximo;
+        private enum Interacao { Rotina, Conversa, Alerta }
+
+        internal void LimparMorador()
+        {
+            GuardarObjetos();
+            ClearExpression();
+            ClearFootContacts();
+            detalheProximo = false;
+            if (palmasFechadas != 0) AbrirPalmas();
+        }
+
+        internal void GuardarObjetos()
+        {
+            if (telefoneDaRua != null && telefoneDaRua.gameObject.activeSelf) telefoneDaRua.gameObject.SetActive(false);
+            if (pastaDaRua != null && pastaDaRua.gameObject.activeSelf) pastaDaRua.gameObject.SetActive(false);
+        }
+
+        internal void Morador(HarborBlockout art, int id, CostaCitizenActivity tarefa,
+            float velocidade, float distancia2, float relogio, bool leve,
+            Vector3? ponto = null, bool conversando = false)
+        {
+            if (!AmostrarMorador(velocidade, distancia2)) return;
+            if (tarefa is CostaCitizenActivity.Dead or CostaCitizenActivity.Injured or CostaCitizenActivity.Surrendered)
+            {
+                GuardarObjetos();
+                if (tarefa == CostaCitizenActivity.Surrendered) CrouchPose();
+                return;
+            }
+
+            float limite = (leve ? 16f : 27f) + (detalheProximo ? 3f : 0f);
+            if (distancia2 > limite * limite)
+            {
+                if (detalheProximo)
+                {
+                    GuardarObjetos();
+                    ClearExpression();
+                }
+                detalheProximo = false;
+                return;
+            }
+            detalheProximo = true;
+
+            var contexto = ponto.HasValue ? conversando ? Interacao.Conversa : Interacao.Alerta : Interacao.Rotina;
+            float t = relogio * (.94f + id % 7 * .037f) + (id * 1.71f);
+            float fase = Mathf.Repeat(t, 6.8f);
+            int perfil = HarborBlockout.SilhuetaPorPerfil(id);
+            bool doca = id > 16 && (id - 1) % 16 < 8;
+            bool noturno = CostaDailyRoutines.Profiles[id - 1].NightShift;
+            bool andando = velocidade > .08f;
+            bool chamada = tarefa == CostaCitizenActivity.CallingPolice;
+            bool leitura = !andando && (tarefa is CostaCitizenActivity.Leisure or CostaCitizenActivity.Home) &&
+                (perfil % 3 == 1 || id % 5 == 4);
+            bool telefone = contexto == Interacao.Rotina && (chamada || leitura);
+            bool emEspera = tarefa is CostaCitizenActivity.WaitingTraffic or CostaCitizenActivity.Yielding or CostaCitizenActivity.WaitingPath;
+            bool bolsa = contexto == Interacao.Rotina && !telefone && !doca && id % 3 != 0 &&
+                ((tarefa is CostaCitizenActivity.GoingToWork or CostaCitizenActivity.ReturningHome) ||
+                (emEspera && pastaDaRua != null && pastaDaRua.gameObject.activeSelf));
+            if (telefone && telefoneDaRua == null) telefoneDaRua = art.TelefoneDeRua(Root);
+            if (bolsa && pastaDaRua == null) pastaDaRua = art.PastaDeRua(Root);
+            if (telefoneDaRua != null && telefoneDaRua.gameObject.activeSelf != telefone)
+                telefoneDaRua.gameObject.SetActive(telefone);
+            if (pastaDaRua != null && pastaDaRua.gameObject.activeSelf != bolsa)
+                pastaDaRua.gameObject.SetActive(bolsa);
+
+            // Invariantes do perfil, não do objeto reutilizado: os turnos noturnos
+            // têm ombros baixos, os estivadores base mais aberta, os atendentes
+            // uma postura alinhada. Nenhuma parte deste gesto controla a navegação.
+            float balanco = Mathf.Sin(t * 1.34f);
+            float inclinar = noturno ? 5f : doca ? 3.2f : perfil < 4 ? -2.2f : .5f;
+            float folga = doca ? 7f : noturno ? 3f : 1.5f;
+            Chest.rotation = Quaternion.AngleAxis(inclinar, Root.right) *
+                Quaternion.AngleAxis((andando ? .9f : 2.8f) * balanco, Root.forward) * Chest.rotation;
+            rightShoulder.rotation = Quaternion.AngleAxis(folga, Root.forward) * rightShoulder.rotation;
+            leftShoulder.rotation = Quaternion.AngleAxis(-folga, Root.forward) * leftShoulder.rotation;
+
+            if (contexto != Interacao.Rotina)
+            {
+                OlharPara(ponto.Value, 1f);
+                if (conversando)
+                {
+                    float vez = Mathf.Repeat(relogio + (id % 2) * 1.55f, 3.1f);
+                    float resposta = Mathf.Sin(Mathf.Min(1f, vez / 1.28f) * Mathf.PI);
+                    Head.rotation = Quaternion.AngleAxis(resposta * 5f, Root.right) * Head.rotation;
+                    if (vez < 1.28f)
+                        PlayGesture(Gesture.Reach, vez / 1.28f, ponto.Value, .19f + .06f * (perfil % 3));
+                }
+                else Chest.rotation = Quaternion.AngleAxis(-5f, Root.right) * Chest.rotation;
+                return;
+            }
+
+            if (telefone)
+            {
+                Vector3 alvo = chamada ? Head.position + Root.right * .124f + Root.forward * .033f :
+                    Root.TransformPoint(new Vector3(.14f, 1.282f + balanco * .024f, .374f));
+                Vector3 dedos = chamada ? Root.up : Root.up * .76f + Root.forward * .64f;
+                Vector3 palma = Agarrar(true, alvo, dedos, chamada ? Root.forward : -Root.right, .42f);
+                Quaternion giro = Root.rotation * (chamada ? Quaternion.Euler(-7f, 90f, 12f) :
+                    Quaternion.Euler(40f, 13f, -6f + balanco * 3f));
+                telefoneDaRua.SetPositionAndRotation(palma - giro * Vector3.forward * .013f, giro);
+                if (!chamada && !leve)
+                {
+                    float toque = Mathf.Repeat(t, 1.85f);
+                    if (toque < .78f)
+                    {
+                        Vector3 dedo = palma + giro * new Vector3(-.019f,.008f,-.042f);
+                        float toquePeso = Mathf.Sin(toque * Mathf.PI / .78f);
+                        Vector3 origem = leftHand.position;
+                        AlignArm(leftShoulder, leftElbow, leftHand,
+                            Vector3.Lerp(origem, dedo - Root.right * .11f, toquePeso), -Root.right);
+                    }
+                }
+                OlharPara(chamada ? Head.position + Root.forward + Root.up * (-.16f + balanco * .09f) : palma, 1f);
+                return;
+            }
+
+            if (bolsa)
+            {
+                float pendulo = Mathf.Sin(cicloDeApoio * 2f * Mathf.PI);
+                Chest.rotation = Quaternion.AngleAxis(-2.4f, Root.forward) * Chest.rotation;
+                Vector3 pega = Root.TransformPoint(new Vector3(-.333f, .844f + .014f * Mathf.Abs(pendulo), .052f + pendulo * .091f));
+                Vector3 contato = Agarrar(false, pega, -Root.up, Root.forward, .93f);
+                pastaDaRua.SetPositionAndRotation(contato, Root.rotation * Quaternion.Euler(pendulo * 7f, 0f, -3f));
+            }
+
+            if (tarefa is CostaCitizenActivity.WaitingTraffic or CostaCitizenActivity.Yielding)
+            {
+                // Olha os dois sentidos da rua e recua o ombro.
+                float sentido = Mathf.Sin(t * 2.14f);
+                OlharPara(Head.position + Root.forward * .72f + Root.right * sentido, .96f);
+                Chest.rotation = Quaternion.AngleAxis(-3f, Root.right) * Chest.rotation;
+            }
+            else if (tarefa is CostaCitizenActivity.SeekingShelter or CostaCitizenActivity.Sheltered)
+            {
+                Chest.rotation = Quaternion.AngleAxis(8f, Root.right) * Chest.rotation;
+                AlignArm(rightShoulder, rightElbow, rightHand, Head.position + Root.up * .105f +
+                    Root.right * .102f + Root.forward * .172f, Root.right);
+                OlharPara(Head.position + Root.forward + Root.up * .21f, .76f);
+            }
+            else if (andando)
+            {
+                OlharPara(Head.position + Root.forward + Root.right * (balanco * .46f), tarefa == CostaCitizenActivity.Fleeing ? .12f : .53f);
+            }
+            else if (tarefa == CostaCitizenActivity.Working)
+            {
+                Vector3 alvo = Root.TransformPoint(new Vector3(doca ? .22f : -.08f, doca ? .92f : 1.15f, .57f));
+                OlharPara(alvo, .51f);
+                if (fase < 2f)
+                    PlayGesture(doca ? Gesture.PickUp : Gesture.Reach, fase * .5f, alvo, doca ? .68f : .4f);
+            }
+            else
+            {
+                float peso = fase < 2.1f ? Mathf.Sin(fase * Mathf.PI / 2.1f) : 0f;
+                int gesto = (perfil + Mathf.FloorToInt(t / 6.8f)) % 4;
+                // Arrumar o cabelo, descansar a mão na cintura, tirar o sol dos
+                // olhos ou conferir a hora. Entradas e saídas com curva contínua.
+                Vector3 local = gesto switch
+                {
+                    0 => new(.14f, 1.73f, .05f),
+                    1 => new(.208f, 1.01f, .055f),
+                    2 => new(.084f, 1.684f, .182f),
+                    _ => new(.035f, 1.24f, .31f)
+                };
+                Vector3 pontoMao = Root.TransformPoint(local);
+                if (peso > .001f) AlignArm(rightShoulder, rightElbow, rightHand,
+                    Vector3.Lerp(rightHand.position, pontoMao, peso), Root.right);
+                OlharPara(gesto == 3 ? pontoMao : Head.position + Root.forward + Root.right * balanco,
+                    gesto == 3 ? peso : .57f);
+            }
+        }
+    }
+}

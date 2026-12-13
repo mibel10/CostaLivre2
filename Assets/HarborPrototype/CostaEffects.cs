@@ -14,31 +14,20 @@ namespace CostaLivre
 
         internal struct Footfalls
         {
-            private float distance;
+            private CostaPassada passada;
             private int variant;
-            private bool left;
+            internal float Ciclo => passada.Ciclo;
 
-            internal bool Update(CostaEffects effects, Transform character, float meters, bool grounded, bool running, bool crouched)
+            internal bool Update(CostaEffects effects, Transform character, float meters, bool grounded,
+                bool running, bool crouched, float speed)
             {
-                if (!grounded || meters > 1.5f)
+                if (!grounded)
                 {
-                    distance = 0;
+                    passada = default;
                     return false;
                 }
-                if (meters <= 0.001f)
-                {
-                    distance = Mathf.Min(distance, 0.28f);
-                    return false;
-                }
-
-                float stride = crouched ? 0.80f : running ? 1.92f : 1.04f;
-                distance += meters;
-                if (distance < stride)
-                    return false;
-
-                distance %= stride;
-                left = !left;
-                Vector3 foot = character.position + character.right * (left ? -.13f : .13f);
+                if (!passada.Avancar(meters, speed, running, crouched) || effects == null) return false;
+                Vector3 foot = character.position + character.right * (passada.Esquerdo ? -.13f : .13f);
                 effects.Step(foot, crouched ? .24f : running ? .54f : .39f, ref variant);
                 return true;
             }

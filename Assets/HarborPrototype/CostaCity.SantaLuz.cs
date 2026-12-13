@@ -19,6 +19,7 @@ namespace CostaLivre
             // Não decorar o caminho do parkour nem esconder a escada de acesso.
             if (coberturaJogavel) return;
             bool leve = RuaLeve;
+            ComporEdificio(centro, largura, fundo, altura, bairro, leve);
             bool local = bairro < 0 && centro.z < 157f;
             bool padaria = local && centro.x == -12 && centro.z == 139;
             Vector3 frente = centro + Vector3.back * (fundo * .5f);

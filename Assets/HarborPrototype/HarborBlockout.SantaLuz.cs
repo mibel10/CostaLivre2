@@ -5,6 +5,7 @@ namespace CostaLivre
 {
     internal sealed partial class HarborBlockout
     {
+        internal readonly CostaPocas PocasDaRua = new();
         private Material impressaoRua;
         private readonly Mesh[] recortes = new Mesh[5];
         private bool buscouImpressao;
@@ -51,7 +52,9 @@ namespace CostaLivre
         internal void ImprimirRua(Marca marca, Vector3 ponto, float largura, float fundo, float giro = 0)
         {
             if (!TemMarcas()) return;
-            MeshDaCidade("Rua • detalhe", Recorte(marca), ponto + Vector3.up * .009f,
+            Vector3 plano = ponto + Vector3.up * .009f;
+            if (marca == Marca.Poca) PocasDaRua.Adicionar(plano, largura * .5f, fundo * .5f, giro, false);
+            MeshDaCidade("Rua • detalhe", Recorte(marca), plano,
                 new(largura, 1, fundo),Quaternion.Euler(0, giro, 0), impressaoRua);
         }
 

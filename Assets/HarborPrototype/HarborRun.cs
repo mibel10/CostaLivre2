@@ -745,9 +745,9 @@ namespace CostaLivre
             runner.transform.SetParent(transform, false);
             runner.transform.position = HarborBlockout.Spawn;
             player = runner.AddComponent<CharacterController>();
-            player.height = 1.8f;
+            player.height = CostaEscalaHumana.Altura;
             player.radius = 0.36f;
-            player.center = Vector3.up * 0.9f;
+            player.center = Vector3.up * (player.height * .5f);
             player.stepOffset = 0.2f;
             playerBody = harbor.Person("Runner model", runner.transform, HarborBlockout.Spawn, new Color(0.89f, 0.90f, 0.86f), usarProtagonista: true);
             playerBody.EnableDirectionalBlendTree();
@@ -2066,9 +2066,11 @@ namespace CostaLivre
                 observador, car, cars, traffic?.VehiclesForAudio, !inMenu || pauseMenu, menu.PressaoGrafica);
             harbor.SetWaterDaylight(hour ?? HarborDaylight.StartHour, weather.Rain, menu.GraphicsPreset);
             float exposure = city?.VenueLighting.Update(followCamera.transform.position, observador, menu.GraphicsPreset, hour) ?? 0f;
-            // Reduce the abrupt change from a bright view into a dark cabin/shoulder
-            // view without a black fade. Existing venue adaptation still owns the level.
-            menu.AdaptarExposicao(inMenu ? 0f : exposure * (1f - perspectiveExposure));
+            // Suavize a referência durante a passagem. A adaptação dos olhos e o
+            // limite final continuam em HarborGraphics, inclusive no perfil leve.
+            exposicaoDeReferencia = inMenu ? 0f : CostaCameraViaria.Adaptar(exposicaoDeReferencia,
+                exposure, perspectiveExposure, Time.unscaledDeltaTime);
+            menu.AdaptarExposicao(exposicaoDeReferencia);
             float night = hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0;
             cityNight = night;
             AtualizarReflexoDaLanterna(night, weather.Wet);
@@ -2102,7 +2104,7 @@ namespace CostaLivre
             if (hour.HasValue && venues != null)
             {
                 venues.Update(hour.Value, followCamera.transform.position);
-                traffic.PresentCrew(followCamera.transform.position);
+                traffic.PresentCrew(followCamera.transform.position, secondCamera);
                 if (!online && session?.Hosting != true)
                 {
                     traffic.ClimaDoTrafego(Mathf.Max(weather.Rain, temporal));
@@ -2469,7 +2471,7 @@ namespace CostaLivre
                         ApplyVehiclePresentation();
                     }
                 }
-                if (vehicleMotion.Sample(playerBody, effects))
+                if (vehicleMotion.Sample(playerBody, effects, exibirCorpo: false))
                 {
                     PositionCamera(false);
                     if (!session.Online)
@@ -2715,8 +2717,9 @@ namespace CostaLivre
                     }
                 }
             }
-            cargoPack.SetActive(CurrentBag.Count > 0 || state == RunState.Escape
+            bool mochila = (car == null || car.IsBike) && (CurrentBag.Count > 0 || state == RunState.Escape
                 || !session.Online && encounter.CarryingLoot || session.Online && session.LevandoCaixa);
+            if (cargoPack.activeSelf != mochila) cargoPack.SetActive(mochila);
             cityMap.CheckWaypoint(player.transform.position);
             bool taxiDriver = CanUseDrivingControls && !car.IsBike;
             Vector3 jobPosition = player.transform.position;
@@ -2896,7 +2899,7 @@ namespace CostaLivre
                 Vector3 seatWorld = car.Root.TransformPoint(car.GetSeatLocalOffset(localSeat));
                 player.transform.position = car.Root.position;
                 if (car.IsBike)
-                    PositionBikeRider(seatWorld);
+                    PositionBikeRider(seatWorld, localSeat > 0);
 
                 // Drive-by free aim & shooting (Pistol = 0, SMG = 2)
                 bool canDriveBy = (arsenal.Slot == 0 || arsenal.Slot == 2) && arsenal.Owned(arsenal.Slot);
@@ -2912,6 +2915,8 @@ namespace CostaLivre
 
                 AcompanharVeiculo(driveByAiming || isPassenger);
                 PositionCamera(driveByAiming);
+                if (!car.IsBike && !vehicleMotion.Active)
+                    MostrarOcupante(localSeat);
 
                 if (canDriveBy && (driveByAiming || arsenal.Reloading))
                 {
@@ -3695,8 +3700,9 @@ namespace CostaLivre
         {
             player.enabled = car == null && !vehicleMotion.Active && !EstouNaLancha && !Mergulhando;
             playerModel.localPosition = Vector3.zero;
-            playerModel.gameObject.SetActive(vehicleMotion.Active || car == null || car.IsBike);
+            playerModel.gameObject.SetActive(vehicleMotion.Active ? !OcultarOcupante : car == null || car.IsBike);
             arsenal.SetVisible(car == null && !vehicleMotion.Active && !EstouNaLancha && !Mergulhando && session?.UsesChaosRounds != true);
+            if (vehicleMotion.Active) vehicleMotion.Sample(playerBody, exibirCorpo: false);
         }
 
         private void LateUpdate()
@@ -3880,11 +3886,24 @@ namespace CostaLivre
             arsenal.SetVisible(false);
         }
 
-        private void PositionBikeRider(Vector3 seatWorld)
+        private void MostrarOcupante(int lugar)
+        {
+            bool dentro = OcultarOcupante;
+            if (playerModel.gameObject.activeSelf == dentro)
+                playerModel.gameObject.SetActive(!dentro);
+            if (dentro) return;
+            // Apenas a raiz visual, nunca o controller nem o estado enviado à rede.
+            playerModel.SetPositionAndRotation(car.RaizOcupante(lugar), lugar >= 2 ? car.Root.rotation : car.RotacaoCabine);
+            if (lugar == 0) playerBody.PosaAoVolante(car);
+            else if (lugar == 1) playerBody.Passageiro(car);
+            else playerBody.Animate(HarborCharacter.Motion.Idle);
+        }
+
+        private void PositionBikeRider(Vector3 seatWorld, bool passageiro = false)
         {
             Quaternion attitude = car.Root.rotation * Quaternion.Euler(11, 0, car.RiderLean);
             playerModel.SetPositionAndRotation(seatWorld - attitude * Vector3.up * .94f, attitude);
-            playerBody.PosaAoVolante(car);
+            if (passageiro) playerBody.Ride(); else playerBody.PosaAoVolante(car);
         }
 
         private CostaVehicle NearbyVehicle()
@@ -3991,6 +4010,8 @@ namespace CostaLivre
             if (ultimoVeiculoDaCamera == car)
                 return;
             ultimoVeiculoDaCamera = car;
+            ultimoQuadroViario = -1;
+            viaria = default;
             vehicleLookUntil = 0f;
         }
 
@@ -4002,14 +4023,17 @@ namespace CostaLivre
             reverseCameraBlend = Mathf.Lerp(reverseCameraBlend, re ? 1f : 0f, 1f - Mathf.Exp(-dt * 4.5f));
             bool olharLivre = controleManual || Time.unscaledTime < vehicleLookUntil;
             float curva = olharLivre ? 0f : AnteciparCurva(car.DirecaoAtual, car.SignedSpeed, reverseCameraBlend,
-                menu.BalancoCamera, car.Slip);
-            float damping = Mathf.Sign(curva) == Mathf.Sign(vehicleCurveLook) ? 4.2f : 3.5f;
-            vehicleCurveLook = Mathf.Lerp(vehicleCurveLook, curva, 1f - Mathf.Exp(-dt * damping));
+                1f, car.Slip);
+            LerTrajetoria(dt, olharLivre, curva);
+            if (secondPlayer == null)
+                vehicleCurveLook = viaria.Curva;
+            else
+                vehicleCurveLook = Mathf.Lerp(vehicleCurveLook, curva * ConfortoViario, 1f - Mathf.Exp(-dt * 4.2f));
             if (olharLivre)
                 return;
 
             float rumo = car.Root.eulerAngles.y + reverseCameraBlend * 180f + vehicleCurveLook;
-            float inclinacao = Mathf.Lerp(car.IsBike ? 13f : 16f, 23f, reverseCameraBlend);
+            float inclinacao = Mathf.Lerp((car.IsBike ? 13f : 16f) - viaria.Horizonte, 23f, reverseCameraBlend);
             float erro = Mathf.DeltaAngle(yaw, rumo);
             float inercia = Mathf.InverseLerp(.6f, 6.5f, Mathf.Abs(erro));
             float passo = 1f - Mathf.Exp(-dt * 4.8f);
@@ -4055,14 +4079,15 @@ namespace CostaLivre
             float dt = Mathf.Min(Time.deltaTime, 0.10f);
             float quick = 1f - Mathf.Exp(-dt * 16f);
             bool driving = car != null && !vehicleMotion.Active;
-            if (driving && menu.CameraInterna && !car.IsBike && !aiming && CanUseDrivingControls &&
-                Time.unscaledTime >= vehicleLookUntil && car.SignedSpeed >= -.6f)
+            if (snap || !driving)
             {
-                car.PosicionarNaCabine(followCamera);
-                return;
+                ultimoQuadroViario = -1;
+                viaria = default;
             }
+            bool cabine = car != null && menu.CameraInterna && !car.IsBike && !aiming && CanUseDrivingControls &&
+                Time.unscaledTime >= vehicleLookUntil && car.SignedSpeed >= -.6f;
             bool cameraLivre = driving && (aiming || Time.unscaledTime < vehicleLookUntil ||
-                session.Online && session.Local.seatIndex > 0);
+                session.Online && session.Local?.seatIndex > 0);
             float velocidade = driving && !cameraLivre && car.SignedSpeed > 0f ? car.Speed : 0f;
             vehicleFrameSpeed = snap || !driving ? velocidade : Mathf.Lerp(vehicleFrameSpeed, velocidade, 1f - Mathf.Exp(-dt * 3.8f));
             float abertura = driving ? AberturaDoVeiculo(vehicleFrameSpeed, car.TopSpeed) : 0f;
@@ -4075,20 +4100,20 @@ namespace CostaLivre
             CostaVehicle cameraVehicle = car ?? vehicleMotion.Vehicle;
             var assinatura = AssinaturaDaCamera(cameraVehicle);
             float giro = driving && !cameraLivre
-                ? Mathf.Clamp(-car.DirecaoAtual * car.Slip * assinatura.Inclinacao, -.76f, .76f) * menu.BalancoCamera : 0f;
+                ? Mathf.Clamp(-car.DirecaoAtual * car.Slip * assinatura.Inclinacao, -.76f, .76f) * ConfortoViario : 0f;
             vehicleCameraRoll = snap || !driving ? 0f : Mathf.Lerp(vehicleCameraRoll, giro, 1f - Mathf.Exp(-dt * 5f));
             float recuo = snap || driving && !aiming ? 0f : arsenal.RecuoDeCamera;
             float pitchDaMira = Mathf.Clamp(pitch - recuo, -25f, 55f);
             Quaternion rotation = Quaternion.Euler(pitchDaMira, yaw, vehicleCameraRoll);
-            Vector3 focus = vehicleMotion.Active ? playerModel.position : player.transform.position;
-            float drivingBlend = driving ? 1f : !vehicleMotion.Active ? 0f : vehicleMotion.Entering
-                ? Mathf.SmoothStep(0f, 1f, vehicleMotion.Progress)
-                : 1f - Mathf.SmoothStep(0f, 1f, vehicleMotion.Progress);
-            vehicleCameraBlend = snap ? drivingBlend : Mathf.Lerp(vehicleCameraBlend, drivingBlend,
-                1f - Mathf.Exp(-dt * 8f));
+            float drivingBlend = vehicleMotion.Active
+                ? CostaCameraViaria.Travessia(vehicleMotion.Entering, vehicleMotion.Progress)
+                : driving ? 1f : 0f;
+            Vector3 focus = FocoDaPassagem(snap, cabine, aiming, dt, drivingBlend, ref rotation);
+            vehicleCameraBlend = snap || vehicleMotion.Active ? drivingBlend : Mathf.Lerp(vehicleCameraBlend,
+                drivingBlend, 1f - Mathf.Exp(-dt * 8f));
             bool rolling = !driving && rollClock > 0;
             bool sliding = !driving && Sliding;
-            float height = sliding ? .72f : rolling ? 1.03f : crouching ? 0.97f : 1.42f;
+            float height = sliding ? .72f : rolling ? 1.03f : crouching ? 0.97f : AlturaEmPe;
             height = Mathf.Lerp(height, assinatura.Altura, vehicleCameraBlend);
             float air = driving && (session?.ChaosRule == CostaChaosRule.BouncyCars || session?.UsesChaosRounds == true)
                 ? Mathf.Clamp01(car.Root.position.y / 1.5f) : 0f;
@@ -4101,8 +4126,7 @@ namespace CostaLivre
             cameraAim = snap ? (aiming ? 1f : 0f) : Mathf.Lerp(cameraAim, aiming ? 1f : 0f, perspectiveBlend);
             float transition = Mathf.Max(4f * cameraAim * (1f - cameraAim),
                 4f * vehicleCameraBlend * (1f - vehicleCameraBlend));
-            perspectiveExposure = snap ? 0f : Mathf.Lerp(perspectiveExposure, Mathf.Clamp01(transition) * .12f,
-                1f - Mathf.Exp(-dt * 15f));
+            perspectiveExposure = snap ? 0f : Mathf.Max(transition, 4f * imersaoCabine * (1f - imersaoCabine));
             shoulder = snap ? shoulderSide : Mathf.Lerp(shoulder, shoulderSide, 1f - Mathf.Exp(-dt * 19f));
             Vector3 pivot = focus + Vector3.up * cameraHeight;
             if (!driving && normalCobertura != Vector3.zero && aiming)
@@ -4126,13 +4150,13 @@ namespace CostaLivre
                 cameraLead = cameraLeadVelocity = Vector3.zero;
             if (dt > 0)
                 cameraLead = Vector3.SmoothDamp(cameraLead, lead, ref cameraLeadVelocity, 0.115f, 14f, dt);
-            Vector3 footOffset = Vector3.Lerp(new Vector3(0.80f * shoulder, 0.32f, rolling ? -3.95f : -3.65f),
+            Vector3 footOffset = Vector3.Lerp(rolling ? new Vector3(.80f * shoulder, .32f, -3.95f) : OmbroEmPe,
                 new Vector3(0.54f * shoulder, 0.10f, -2.05f), cameraAim);
             float vehicleDistance = assinatura.Distancia;
-            float distanciaPorVelocidade = driving ? Mathf.Lerp(-.9f, 1.5f, abertura) * menu.BalancoCamera : 0f;
-            float margemDeCurva = driving ? Mathf.Clamp(car.DirecaoAtual, -1f, 1f) * .46f *
-                aberturaDePerseguicao : 0f;
-            Vector3 chaseOffset = new(margemDeCurva, .68f + abertura * .26f * menu.BalancoCamera +
+            float distanciaPorVelocidade = cameraVehicle != null ? Mathf.Lerp(-.9f, 1.5f, abertura) * ConfortoViario : 0f;
+            float margemDeCurva = driving ? Mathf.Clamp(viaria.Lado + car.DirecaoAtual * .35f *
+                aberturaDePerseguicao, -.64f, .64f) : 0f;
+            Vector3 chaseOffset = new(margemDeCurva, .68f + viaria.Elevacao + abertura * .26f * ConfortoViario +
                 aberturaDePerseguicao * .24f, -vehicleDistance - distanciaPorVelocidade - air * .55f -
                 aberturaDePerseguicao * .80f);
             Vector3 cameraOffset = Vector3.Lerp(footOffset, chaseOffset, vehicleCameraBlend);
@@ -4145,19 +4169,27 @@ namespace CostaLivre
             Vector3 offset = rotation * cameraOffset + cameraLead;
             float distance = offset.magnitude;
             Vector3 direction = offset / Mathf.Max(distance, 0.001f);
-            float surveyedDistance = CameraClearance(pivot, direction, distance + CameraWallCushion, cameraVehicle,
-                Mathf.Max(.17f, followCamera.nearClipPlane * .9f));
+            float surveyedDistance = imersaoCabine >= 1f ? distance + CameraWallCushion :
+                CameraClearance(pivot, direction, distance + CameraWallCushion, cameraVehicle, RaioDaCamera);
+            if (vehicleMotion.Active && !vehicleMotion.Entering && limiteNaCalcada < surveyedDistance)
+                surveyedDistance = Mathf.Lerp(limiteNaCalcada, surveyedDistance, drivingBlend);
             boomDistance = SmoothCameraBoom(boomDistance, distance, surveyedDistance, dt, aiming, snap);
             if (afkActive)
                 yaw = Mathf.Repeat(yaw + 4f * dt, 360f);
             if (state == RunState.Caught)
                 yaw = Mathf.Repeat(yaw + 6f * dt, 360f);
-            followCamera.transform.SetPositionAndRotation(pivot + direction * boomDistance, rotation);
+            Vector3 posicao = pivot + direction * boomDistance;
             float walkingFov = FootSpeedFov(groundVelocity.magnitude, verticalSpeed, grounded);
-            float speedFov = Mathf.Lerp(walkingFov, abertura * 8f * menu.BalancoCamera + aberturaDePerseguicao * 6f,
-                vehicleCameraBlend);
+            float speedFov = Mathf.Lerp(walkingFov, abertura * 8f * ConfortoViario + viaria.Lente +
+                aberturaDePerseguicao * 6f, vehicleCameraBlend);
             float fov = Mathf.Lerp(DefaultFov + speedFov, arsenal.AimFov, Mathf.SmoothStep(0f, 1f, cameraAim));
-            followCamera.fieldOfView = snap ? fov : Mathf.Lerp(followCamera.fieldOfView, fov, quick);
+            // Não realimente o filtro da câmera externa com a lente já misturada da cabine.
+            if (!snap) fov = Mathf.Lerp(fovDaRua > 0f ? fovDaRua : followCamera.fieldOfView, fov, quick);
+            fovDaRua = CabineEmUso ? fov : 0f;
+            if (CabineEmUso && cameraVehicle != null)
+                EnquadrarCabine(cameraVehicle, cameraLivre, ref posicao, ref rotation, ref fov);
+            followCamera.transform.SetPositionAndRotation(posicao, rotation);
+            followCamera.fieldOfView = fov;
         }
 
         private static (float Altura, float Distancia, float Inclinacao, float Freio, float Impacto)
@@ -4452,7 +4484,10 @@ namespace CostaLivre
             }
             walking = actualVelocity.sqrMagnitude > 0.10f || rolling;
             runningPose = running && walking;
-            if (footfalls.Update(effects, playerModel, planarMoved.magnitude, grounded && wasGrounded && !rolling && !sliding, runningPose, crouching)
+            float velocidadeDaPassada = actualVelocity.magnitude;
+            bool passadaRapida = playerBody.PassoDeCorrida(velocidadeDaPassada, runningPose);
+            if (footfalls.Update(effects, playerModel, planarMoved.magnitude,
+                grounded && wasGrounded && !rolling && !sliding && landing <= 0f, passadaRapida, crouching, velocidadeDaPassada)
                 && runningPose)
                 haptics.Play(effects.SuperficieDePasso(player.transform.position) switch
                 {
@@ -4515,7 +4550,7 @@ namespace CostaLivre
             else
             {
                 float gait = HarborArsenal.GaitSpeed(arsenal.Slot, running, aiming, crouching);
-                playerBody.AnimarPassadaLocal(actualVelocity.magnitude, speed, gait, running);
+                playerBody.AnimarPassadaLocal(velocidadeDaPassada, speed, gait, passadaRapida, footfalls.Ciclo);
             }
 
             wallReaction = Mathf.MoveTowards(wallReaction, 0, step * 3.4f);
@@ -4610,6 +4645,7 @@ namespace CostaLivre
                 ResizeController(crouching ? CostaSlide.Height : 1.8f);
             }
             playerBody?.ClearFootContacts();
+            footfalls = default;
             groundVelocity = Vector3.zero;
             airbornePeak = player.transform.position.y;
             jumpClock = 0f;

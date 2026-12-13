@@ -12,6 +12,7 @@ namespace CostaLivre
         private readonly GameObject raiz;
         private readonly Material materialPocas, materialGotas;
         private readonly Mesh malhaPocas;
+        private readonly CostaPocas avenida = new();
         private readonly MeshRenderer pocas;
         private readonly ParticleSystem gotas;
         private readonly System.Random acasoDasGotas = new();
@@ -22,7 +23,7 @@ namespace CostaLivre
         {
             raiz = new GameObject("Poças e respingos da orla");
             raiz.transform.SetParent(pai, false);
-            if (Resources.Load<Shader>("Harbor/CoastalPuddle") is Shader shaderPocas)
+            if (Resources.Load<Shader>("Harbor/CoastalPuddle") is Shader shaderPocas && shaderPocas.isSupported)
             {
                 materialPocas = new Material(shaderPocas);
                 malhaPocas = MontarPocas();
@@ -34,7 +35,7 @@ namespace CostaLivre
                 pocas.reflectionProbeUsage = ReflectionProbeUsage.BlendProbesAndSkybox;
                 pocas.enabled = false;
             }
-            if (Resources.Load<Shader>("Harbor/CoastalSpray") is Shader shaderGotas)
+            if (Resources.Load<Shader>("Harbor/CoastalSpray") is Shader shaderGotas && shaderGotas.isSupported)
             {
                 materialGotas = new Material(shaderGotas);
                 var emissor = new GameObject("Respingos dos pneus e goteiras");
@@ -72,7 +73,7 @@ namespace CostaLivre
         internal static float Rajada(float chuva) =>
             chuva * Mathf.SmoothStep(0f, 1f, .5f + .5f * Mathf.Sin(Time.time * 1.7f + Mathf.Sin(Time.time * .6f)));
 
-        private static Mesh MontarPocas()
+        private Mesh MontarPocas()
         {
             const int quantidade = 32;
             var vertices = new Vector3[quantidade * 4];
@@ -95,6 +96,7 @@ namespace CostaLivre
                 }
                 float largura = .36f + (float)acaso.NextDouble() * .62f;
                 float comprimento = .47f + (float)acaso.NextDouble() * 1.05f;
+                avenida.Adicionar(new Vector3(x, altura, z), largura, comprimento, 0, true);
                 int vertice = i * 4, indice = i * 6;
                 vertices[vertice] = new(x - largura, altura, z - comprimento);
                 vertices[vertice + 1] = new(x - largura, altura, z + comprimento);
@@ -113,7 +115,7 @@ namespace CostaLivre
         }
 
         internal void Atualizar(float molhado, float chuva, Vector3 observador, float noite, int preset, int mobileTier,
-            CostaAcousticScene acustica, CostaVehicle local, CostaVehicle[] frota, CostaVehicle[] trafego)
+            CostaPocas ruas, CostaVehicle local, CostaVehicle[] frota, CostaVehicle[] trafego)
         {
             if (pocas != null)
             {
@@ -197,8 +199,7 @@ namespace CostaLivre
                 if (carro == null || !carro.Root.gameObject.activeInHierarchy || carro.Speed < 3f ||
                     (carro.Root.position - observador).sqrMagnitude > 32f * 32f)
                     return false;
-                carro.EmitirSpray(gotas, acustica, molhado, economico, acasoDasGotas);
-                return true;
+                return carro.EmitirSpray(gotas, avenida, ruas, molhado, economico, acasoDasGotas);
             }
         }
 

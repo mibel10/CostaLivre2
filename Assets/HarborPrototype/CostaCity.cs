@@ -235,7 +235,7 @@ namespace CostaLivre
             {
                 if (fatia.Exhausted) { yield return .12f; fatia.BeginFrame(); }
                 for (int x = -147; x < 76; x += 6)
-                    if (!NearRoad(x, Avenues))
+                    if (!NearRoad(x, Avenues) && PintarTravessa(x,z))
                         Mark(new(x, 0.018f, z), new(2.5f, 0.03f, 0.11f));
                 float[] segStarts = { -147f, -118f, -74f, -25f, 23f };
                 float[] segEnds = { -128f, -84f, -35f, 13f, 71f };
@@ -283,6 +283,7 @@ namespace CostaLivre
             {
                 Vector3 display = Electronics + new Vector3(-5.4f, 0, 5 + i * 2.1f);
                 art.Box("Computer display table", display + Vector3.up * 0.48f, new Vector3(1.5f, 0.96f, 0.8f), Stone, true);
+                art.BatchDecoration(display + Vector3.up * .992f, new(.108f,.083f,.104f),Marinho);
                 art.Box("Monitor", display + Vector3.up * 1.19f, new Vector3(0.53f, 0.36f, 0.07f), Glass);
             }
             Desk(Hotel + new Vector3(4, 0, 2), Brass);
@@ -337,6 +338,8 @@ namespace CostaLivre
                 Vector3 point = Vendors[i];
                 art.Box("Loot exchange counter", point + new Vector3(0, 0.48f, 0.9f),
                     new Vector3(2.12f, 0.96f, 0.75f), Glass, true);
+                for(int lado=-1;lado<=1;lado+=2)
+                    art.BatchDecoration(point+new Vector3(lado*.978f,1.611f,.936f),new(.11f,1.33f,.11f),Marinho);
                 art.Box("Loot exchange awning", point + new Vector3(0, 2.35f, 0.53f),
                     new Vector3(2.75f, 0.22f, 1.48f), Brass);
                 art.Sign($"POSTO DE VENDA {i + 1}", point + new Vector3(0, 2.28f, -0.27f), 0.12f, Stone);
@@ -350,11 +353,11 @@ namespace CostaLivre
             foreach (float etapa in DressBoulevard(fatia))
                 yield return .485f + etapa * .015f;
             // Parceiro em x=-125 cairia sobre a pista da Av. -123: fica só o bloco de -140.
-            Block(new Vector3(-140, 0, 158), 9, 9, 8);
+            Block(new Vector3(-140, 0, 158), 9, 9, PerfilDaAvenida(0));
             for (int i = 2; i < 11; i++)
             {
                 float x = -140 + i * 15;
-                float height = 8f + i % 4 * 4.5f;
+                float height = PerfilDaAvenida(i);
                 // i=7 (x=-35) cairia sobre o boulevard (x=-30); i=4/6 já pulavam avenidas.
                 if (i == 4 || i == 6 || i == 7)
                     continue;
@@ -368,15 +371,11 @@ namespace CostaLivre
             Block(new Vector3(-55, 0, 118), 17, 7, 10);
             Venue("CAFÉ DA PRAÇA", CostaInteriorPlan.Cafe, 12, 7, 5.3f, new Color(0.91f, 0.74f, 0.56f), Terracotta);
             for (int i = 0; i < 4; i++)
-                Tree(new Vector3(-18 + i * 8, 0, 38));
+                Tree(new Vector3(-18 + i * 8, 0, 41.8f));
             Block(new Vector3(-140, 0, 65), 14, 19, 12);
             Block(new Vector3(-12, 0, 139), 22, 18, 17);
             Block(new Vector3(5, 0, -43), 16, 14, 8);
-            for (int i = 0; i < 9; i++)
-                Tree(new Vector3(-142 + 7.5f * i, 0, 32));
-            // Coastal waterfront palms along the harbor edge
-            for (int i = 0; i < 5; i++)
-                Palm(new Vector3(17f, 0, 26f + i * 11f), litoral: true);
+            PlantarJuntoAoMercado();
             Fountain(new Vector3(-56, 0, 39), Brass);
             yield return 0.58f;
             fatia.BeginFrame();
@@ -393,8 +392,10 @@ namespace CostaLivre
 
             MontarEncostaDeCalado();
             IdentidadeDaCalcada();
+            foreach (float detalhe in CenografiaDaOrla())
+                yield return Mathf.Lerp(.835f,.845f,detalhe);
             foreach (float detalhe in DecorarSantaLuz())
-                yield return Mathf.Lerp(.835f,.859f,detalhe);
+                yield return Mathf.Lerp(.845f,.859f,detalhe);
             foreach (float part in Interiors.BuildStructure())
                 yield return Mathf.Lerp(.86f,.93f,part);
             foreach (float part in art.FinishDecoration())
@@ -422,7 +423,10 @@ namespace CostaLivre
                     art.BatchDecoration(pos + Vector3.up * .22f, new(1.98f,.11f,.13f), CaladoPalette[2]);
                 }
             }
-            art.Sign("MIRANTE DO CAIS", new(-80f, 2.15f, z + 2.65f), .19f, LinenSign);
+            art.BatchDecoration(new(-80f, 2.15f, z + 2.65f),new(4.04f,.48f,.107f),Marinho);
+            for(int lado=-1; lado<=1; lado+=2)
+                art.BatchDecoration(new(-80f+lado*1.54f,1.76f,z+2.65f),new(.089f,1.14f,.102f),Marinho);
+            art.Sign("MIRANTE DO CAIS", new(-80f, 2.15f, z + 2.57f), .19f, LinenSign);
 
             void Trecho(float inicio, float fim, float alturaInicio, float alturaFim)
             {
@@ -530,7 +534,7 @@ namespace CostaLivre
                     if (z < HighwayEnd - 14f)
                         Palm(new Vector3(HighwayX + side * 11.4f, 0, z + 14f));
                 }
-            art.Sign("RODOVIA COSTEIRA", new Vector3(HighwayX, 4.1f, HighwayStart + 5), 0.28f, LinenSign);
+            PortalDaRodovia("RODOVIA COSTEIRA", HighwayStart + 5, Brass);
         }
 
         private IEnumerable<float> BuildDistrict(District district, int index)
@@ -552,10 +556,8 @@ namespace CostaLivre
                 Edge(area.xMin, HighwayArea.xMin, area.yMax);
                 Edge(HighwayArea.xMax, area.xMax, area.yMax);
             }
-            art.Sign(district.Name.ToUpperInvariant(),
-                new Vector3(HighwayX, 4.2f, area.yMin + 6), 0.31f, district.Accent);
-            art.Sign(district.Name.ToUpperInvariant(),
-                new Vector3(HighwayX, 4.2f, area.yMax - 6), 0.31f, district.Accent, 180);
+            PortalDaRodovia(district.Name.ToUpperInvariant(),area.yMin + 6,district.Accent);
+            PortalDaRodovia(district.Name.ToUpperInvariant(),area.yMax - 6,district.Accent,volta:true);
 
             // Local principal de cada distrito (mesmos retângulos do case abaixo): árvore/poste não entram nele.
             Rect localPrincipal = index switch
@@ -635,6 +637,7 @@ namespace CostaLivre
                         Color stallTint = AwningPalette[i % AwningPalette.Length];
                         art.Box("Market stall", new Vector3(9 + i * 9, 0.55f, z - 13), new Vector3(3.8f, 1.1f, 2),
                             stallTint, true);
+                        art.MarcarAbrigo(new Vector3(9 + i * 9, 2.35f, z - 13), 4.1f, 2.3f);
                         if (!art.MontarNaRua("CidadeFeira", "ToldoFeira", new Vector3(9 + i * 9, 0, z - 13), stallTint))
                         {
                             art.BatchDecoration(new Vector3(9 + i * 9, 2.35f, z - 13), new Vector3(4.1f, 0.14f, 2.3f),
@@ -686,8 +689,7 @@ namespace CostaLivre
                 art.BatchDecoration(new Vector3(59.37f,.69f,z), new(.107f,1.13f,.109f), verde);
             }
             art.BatchDecoration(new Vector3(59.37f,1.19f,278.2f), new(.14f,.085f,5.12f), madeira);
-            art.BatchDecoration(new Vector3(56.3f,.48f,276.48f), new(1.86f,.107f,.46f), madeira);
-            art.BatchDecoration(new Vector3(56.3f,.48f,279.95f), new(1.86f,.107f,.46f), madeira);
+            ApoiosDoDeck(madeira);
             PlacaDeCalado("MIRANTE DA MARÉ", new Vector3(53.32f,2.28f,280.71f), 3.4f, 0f);
 
             art.Box("Tablado do antigo cais de Calado", new(59f, .13f, 289f), new(17.8f, .35f, 4.2f),
@@ -843,7 +845,10 @@ namespace CostaLivre
                         new Color(0.47f, 0.48f, 0.44f));
                     for (int planter = -1; planter <= 1; planter += 2)
                     {
-                        Vector3 location = new(x + side * 0.31f, 0, z + planter * 10);
+                        // O antigo canteiro nordeste (-23.69,156.5) nascia
+                        // dentro da fileira residencial de z=158.
+                        float recuo = side>0 && block==2 && planter>0 ? 5.1f : 0f;
+                        Vector3 location = new(x + side * 0.31f, 0, z + planter*10 - recuo);
                         art.Box("Boulevard planter", location + Vector3.up * 0.17f, new Vector3(1.2f, 0.34f, 1.2f), Pavement);
                         GameObject soil = art.Box("Planter soil", location + Vector3.up * 0.345f,
                             new Vector3(1.03f, 0.025f, 1.03f), new Color(.20f, .19f, .15f), true, bake: false);
@@ -987,7 +992,8 @@ namespace CostaLivre
                     new Vector3(wallX, 1.67f, front - 0.12f),
                     new Vector3(wing * 0.76f + .03f, 1.47f, 0.055f), Glass, true, bake: false, finish: HarborBlockout.Finish.VidroPredio);
                 art.Damage.Mark(pane, CostaWorldDamage.Surface.Glass, 10);
-                art.Box("Metal entry column", new Vector3(entry.x + side * 1.53f, 1.58f, front - 0.22f),
+                MontarVitrine(plan, wallX, wing, side);
+                art.Box("Metal entry column", new Vector3(entry.x + side * (opening*.5f+.13f), 1.58f, front - 0.22f),
                     new Vector3(0.18f, 3.16f, 0.18f), trim, finish: HarborBlockout.Finish.Metal);
                 float bay = wallX;
                 Color frame = Color.Lerp(Glass, trim, 0.33f);
@@ -1054,8 +1060,12 @@ namespace CostaLivre
                 address + Vector3.back * .037f, .061f, LinenSign);
 
             if (plan != null && plan.Opens != plan.Closes)
+            {
+                Vector3 horario = new(entry.x+opening*.5f+.846f,1.57f,front-.291f);
+                art.BatchDecoration(horario, new(1.25f,.262f,.154f),Marinho);
                 art.Sign($"{plan.Opens:00}:00 – {plan.Closes:00}:00",
-                    new(entry.x + opening/2 + .4f,1.57f,front-.29f),.085f,LinenSign);
+                    horario + Vector3.back*.093f,.085f,LinenSign);
+            }
 
             if (plan == null && luzDoLobby)
             {
@@ -1120,7 +1130,10 @@ namespace CostaLivre
                     new Vector3(length + .01f, top, depthOfTread), i == 0 ? Turquoise : Stone,
                     solid: true, bake: false);
             }
-            art.Sign("ACESSO AO TELHADO", new Vector3(start + run * .5f, 1.1f, z + side * 1.01f),
+            // Apoiar na primeira face, não no ar sobre a quina do salto.
+            Vector3 marca = new(start+run, firstRise*.56f, z+side*(depthOfTread*.5f+.044f));
+            art.BatchDecoration(marca,new(2.21f,.351f,.107f),Marinho);
+            art.Sign("ACESSO AO TELHADO", marca+Vector3.forward*(side*.073f),
                 .105f, LinenSign, side > 0 ? 180f : 0f);
         }
 
@@ -1173,7 +1186,7 @@ namespace CostaLivre
             if (walkableRoof)
                 art.Box("Walkable roof cap", capCenter, capSize, capColor, solid: true, bake: false);
             else
-                art.BatchDecoration(capCenter, capSize, capColor);
+                art.BeiralDaRua(capCenter, capSize, capColor);
 
             // Ground-floor coastal awning (toldo) + storefront glazing
             float awningWidth = Mathf.Min(width - 1.2f, 6.4f);
@@ -1213,6 +1226,7 @@ namespace CostaLivre
                     {
                         Vector3 faixa = fachada + Vector3.up * (4.3f + i * .35f);
                         float largura = width * (.94f - i * .12f);
+                        if (i == 0) art.MarcarAbrigo(faixa, largura, .7f);
                         art.BatchDecoration(faixa, new(largura, .19f, .7f), LinenSign);
                         art.NeonTrim(faixa + Vector3.forward * (lado * .37f), new(largura, .08f, .05f),
                             i == 1 ? NeonCyan : NeonPink);
@@ -1272,7 +1286,7 @@ namespace CostaLivre
             }
 
             DetalharQuadra(center, width, depth, height, district, hash, walkableRoof);
-            Windows(center, width, depth, height);
+            Windows(center, width, depth, height, walkableRoof ? -1 : PartidoDaQuadra(center,district));
         }
 
         private static readonly string[] LetreirosComerciaisAntutu =
@@ -1311,17 +1325,32 @@ namespace CostaLivre
                 .048f, EsmalteCalado, yaw);
         }
 
-        private void Windows(Vector3 center, float width, float depth, float height)
+        private void Windows(Vector3 center, float width, float depth, float height, int partido = -1)
         {
+            float facade = center.z - depth * .5f;
+            // Salas mais largas, vãos verticais ou janelas agrupadas acima
+            // da sacada. O primeiro nível preserva o encaixe das venezianas.
             for (float y = 5.35f; y < height - 0.75f; y += 2.65f)
             {
-                for (float x = -width / 2 + 2; x < width / 2 - 0.7f; x += 2.75f)
+                int desenho = y < 5.4f ? -1 : partido;
+                float passo = desenho switch { 0 => 2.31f, 1 => 3.32f, 2 => 2.62f, 3 => 3.05f, _ => 2.75f };
+                float h = desenho switch { 0 => 1.44f, 1 => 1.08f, 3 => 1.21f, _ => 1.32f };
+                int coluna = 0;
+                for (float x = -width * .5f + 2; x < width * .5f - .7f; x += passo, coluna++)
                 {
-                    float facade = center.z - depth / 2;
-                    art.JanelaDistante(new Vector3(center.x + x, y, facade - 0.046f),
-                        new Vector2(1.54f, 1.32f), Glass);
-                    art.BatchDecoration(new Vector3(center.x + x, y - 0.65f, facade - 0.09f),
-                        new Vector3(1.68f, 0.11f, 0.23f), Pavement);
+                    float l = desenho switch
+                    {
+                        0 => 1.075f,
+                        1 => 2.36f,
+                        2 => (coluna & 1)==0 ? 1.76f : .93f,
+                        3 => 2.04f,
+                        _ => 1.54f
+                    };
+                    if (partido >= 0)
+                        l = Mathf.Min(l, width - 2*Mathf.Abs(x) - .24f);
+                    art.JanelaDistante(new(center.x + x, y, facade - .046f), new(l,h), Glass);
+                    art.BatchDecoration(new(center.x + x, y - h*.5f + .01f, facade - .09f),
+                        new(l+.14f, .11f, .23f), desenho==3 ? Brisa : Pavement);
                 }
             }
         }
@@ -1339,19 +1368,13 @@ namespace CostaLivre
             art.Box("Entry canopy", ParkGate + new Vector3(0, 3.4f, 0), new Vector3(11, 0.30f, 1.9f), Turquoise);
             art.NeonTrim(ParkGate + new Vector3(0, 3.58f, -0.96f), new Vector3(10.8f, 0.10f, 0.08f), NeonGold);
             art.Sign("PARQUE MIRANTE", ParkGate + new Vector3(0, 3.29f, -1f), 0.18f, LinenSign);
-            // Bilheteria (35,133) 8x8, frente 131: a árvore da fila oeste não fica na parede dela.
-            Rect bilheteria = new(31, 131, 8, 8);
+            // Manter os troncos fora da academia, quadra, bilheteria e pistas.
             for (int side = -1; side <= 1; side += 2)
             {
                 if (fatia.Exhausted) { yield return side < 0 ? .3f : .55f; fatia.BeginFrame(); }
                 art.Box("Park entry post", ParkGate + new Vector3(side * 5.2f, 1.7f, 0),
                     new Vector3(0.4f, 3.4f, 0.5f), Brass, true);
-                for (int i = 0; i < 5; i++)
-                {
-                    Vector3 arvore = new(47 + side * 16, 0, 98 + i * 8.6f);
-                    if (!PontoNoRetangulo(arvore.x, arvore.z, bilheteria))
-                        Tree(arvore);
-                }
+                PlantarNoParque(side);
                 for (int i = 0; i < 3; i++)
                     Lamp(new Vector3(47 + side * 13, 0.04f, 97 + i * 19), Vector3.left * side);
             }
@@ -1446,6 +1469,7 @@ namespace CostaLivre
             float leanYaw = litoral ? 162f + (hash % 5) * 7f : (hash % 8) * 45f;
             float lean = litoral ? 14f : 4.5f;
             float topOffset = height * Mathf.Sin(lean * Mathf.Deg2Rad);
+            float vertical = height * Mathf.Cos(lean * Mathf.Deg2Rad);
             var palm = new GameObject("Tropical palm").transform;
             palm.SetParent(root, false);
             palm.localPosition = point;
@@ -1454,13 +1478,13 @@ namespace CostaLivre
             Color bark = new(0.45f, 0.35f, 0.24f);
             Color frondDark = new(0.16f, 0.48f, 0.24f);
             Color frondLight = new(0.24f, 0.58f, 0.29f);
-            GameObject trunk = art.Part(palm, PrimitiveType.Cylinder, "Tree trunk", new Vector3(topOffset * .5f, height * 0.5f, 0f),
+            GameObject trunk = art.Part(palm, PrimitiveType.Cylinder, "Tree trunk", new Vector3(topOffset * .5f, vertical * .5f, 0f),
                 new Vector3(0.22f, height * 0.5f, 0.22f), bark, true);
             trunk.transform.localRotation = Quaternion.Euler(0, 0, -lean);
             art.Damage.Mark(trunk, CostaWorldDamage.Surface.Wood, 0);
             CostaKnockdownProp.Attach(palm.gameObject, trunk.GetComponent<Collider>());
 
-            Vector3 top = new(topOffset, height - .10f, 0f);
+            Vector3 top = new(topOffset, vertical - .10f, 0f);
             var fronds = new Renderer[5];
             for (int i = 0; i < 5; i++)
             {

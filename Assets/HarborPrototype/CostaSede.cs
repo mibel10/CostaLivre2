@@ -47,7 +47,7 @@ namespace CostaLivre
             arte.Box("Terraço do clube", Clube + new Vector3(0, .018f, .4f), new Vector3(8.8f, .036f, 4.25f), new Color(.52f,.44f,.34f));
             var faixa = arte.Box("Faixa do clube", Clube + new Vector3(0, 2.46f, 2.40f), new Vector3(7.8f, .55f, .11f),
                 Color.white, finish: HarborBlockout.Finish.Paint).GetComponent<Renderer>();
-            letreiro = arte.Sign(Nome(0), Clube + new Vector3(0, 2.46f, 2.31f), .72f, new Color(.07f,.09f,.10f));
+            letreiro = arte.Sign(Nome(0), Clube + new Vector3(0, 2.46f, 2.31f), .19f, new Color(.07f,.09f,.10f));
             var tapete = arte.Box("Tapete personalizável", Casa + Vector3.up * .023f, new Vector3(2.2f,.032f,1.1f),
                 Color.white, finish: HarborBlockout.Finish.Tecido).GetComponent<Renderer>();
             var bancada = arte.Box("Bancada personalizável da garagem", Garagem + new Vector3(0,.47f,1.35f),

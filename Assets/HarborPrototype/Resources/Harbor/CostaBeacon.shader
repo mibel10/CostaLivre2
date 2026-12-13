@@ -18,25 +18,27 @@ Shader "CostaLivre/ObjectiveBeacon"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #include "UnityCG.cginc"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
-            float4 _Color;
-            float _Fade;
+            CBUFFER_START(UnityPerMaterial)
+                float4 _Color;
+                float _Fade;
+            CBUFFER_END
 
             v2f vert(appdata v)
             {
                 v2f o;
-                o.pos = UnityObjectToClipPos(v.vertex);
+                o.pos = TransformObjectToHClip(v.vertex.xyz);
                 o.uv = v.uv;
                 return o;
             }
 
             float4 frag(v2f i) : SV_Target
             {
-                float vertical = smoothstep(0.0, 0.22, i.uv.y) * smoothstep(1.0, 0.45, i.uv.y);
-                float edge = smoothstep(0.0, 0.16, i.uv.x) * smoothstep(1.0, 0.84, i.uv.x);
+                float vertical = smoothstep(0.0, 0.22, i.uv.y) * (1.0 - smoothstep(0.45, 1.0, i.uv.y));
+                float edge = smoothstep(0.0, 0.16, i.uv.x) * (1.0 - smoothstep(0.84, 1.0, i.uv.x));
                 return float4(_Color.rgb, _Color.a * _Fade * vertical * edge);
             }
             ENDHLSL

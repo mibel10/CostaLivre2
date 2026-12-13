@@ -24,7 +24,7 @@ Shader "CostaLivre/Minimap"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #include "UnityCG.cginc"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             struct appdata
             {
@@ -38,19 +38,22 @@ Shader "CostaLivre/Minimap"
                 float2 uv : TEXCOORD0;
             };
 
-            sampler2D _MainTex;
-            float4 _MainTex_ST;
-            float4 _PlayerUV;
-            float4 _CosSin;
-            float _Zoom;
-            float _Aspect;
-            float _Radius;
-            float4 _WaterColor;
+            TEXTURE2D(_MainTex);
+            SAMPLER(sampler_MainTex);
+            CBUFFER_START(UnityPerMaterial)
+                float4 _MainTex_ST;
+                float4 _PlayerUV;
+                float4 _CosSin;
+                float _Zoom;
+                float _Aspect;
+                float _Radius;
+                float4 _WaterColor;
+            CBUFFER_END
 
             v2f vert(appdata v)
             {
                 v2f o;
-                o.pos = UnityObjectToClipPos(v.vertex);
+                o.pos = TransformObjectToHClip(v.vertex.xyz);
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
                 return o;
             }
@@ -67,7 +70,7 @@ Shader "CostaLivre/Minimap"
 
                 float4 color = _WaterColor;
                 if (mapUV.x >= 0.0 && mapUV.x <= 1.0 && mapUV.y >= 0.0 && mapUV.y <= 1.0)
-                    color = tex2D(_MainTex, mapUV);
+                    color = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, mapUV);
 
                 // Arredonda os cantos sem depender de stencil ou de clip externo.
                 float radius = max(_Radius, 0.0001);

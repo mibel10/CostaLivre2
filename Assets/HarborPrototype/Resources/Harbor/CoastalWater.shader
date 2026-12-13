@@ -96,8 +96,8 @@ Shader "CostaLivre/CoastalWater"
                 if (_Coast.z > 0.0)
                 {
                     float rise = frac(time * (0.25 + _Coast.y * 0.17) + z * 0.042 + 0.08 * pulse);
-                    float line = 2.65 - rise * 1.90 + pulse * 0.47;
-                    float wake = 1.0 - smoothstep(0.09, 0.44 + rise * 0.25, abs(d - line));
+                    float linhaDaOnda = 2.65 - rise * 1.90 + pulse * 0.47;
+                    float wake = 1.0 - smoothstep(0.09, 0.44 + rise * 0.25, abs(d - linhaDaOnda));
                     espuma += wake * smoothstep(0.04, 0.37, rise) * (1.0 - smoothstep(0.73, 1.0, rise))
                         * smoothstep(-0.1, 0.7, trace) * (0.33h + _Coast.y * 0.29h);
                 }

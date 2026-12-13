@@ -74,6 +74,7 @@ namespace CostaLivre
         private ParticleSystem rain;
         private Material rainMaterial;
         private ReflectionProbe[] probes;
+        private readonly CostaReflexosLocais ambientesLeves = new();
         private static readonly int ReflexoVidro = Shader.PropertyToID("_CostaReflexoVidro");
         private int presetDoVidro = -1;
         private ReflectionProbe capturing;
@@ -242,7 +243,7 @@ namespace CostaLivre
             chuvaDaOrla?.Atualizar(emJogo ? wet : 0f, emJogo ? weather.Rain : 0f, observador,
                 hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f,
                 preset, mobileTier, art.Acoustics, carro, frota, trafego);
-            UpdateReflections(hour.HasValue, camera.transform.position, preset, mobileTier, pressaoGrafica);
+            UpdateReflections(hour, camera.transform.position, preset, mobileTier, pressaoGrafica, weather.Clouds);
         }
 
         private void CreateRain()
@@ -292,16 +293,10 @@ namespace CostaLivre
             emitter.SetActive(true);
         }
 
-        private void UpdateReflections(bool worldVisible, Vector3 view, int preset, int mobileTier, int pressaoGrafica)
+        private void UpdateReflections(float? hour, Vector3 view, int preset, int mobileTier, int pressaoGrafica, float nuvens)
         {
             bool mobile = Application.isMobilePlatform;
-            int vidro = !worldVisible || pressaoGrafica >= 5 ? 0 : mobile
-                ? (preset >= 3 && mobileTier == 0 ? 1 : 0) : (preset >= 2 ? 2 : 0);
-            if (presetDoVidro != vidro)
-            {
-                presetDoVidro = vidro;
-                Shader.SetGlobalFloat(ReflexoVidro, vidro == 2 ? .85f : vidro == 1 ? .55f : 0f);
-            }
+            bool worldVisible = hour.HasValue;
             bool suporte = !mobile && CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox &&
                 SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null &&
                 SystemInfo.maxCubemapSize >= 64 && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf);
@@ -309,6 +304,15 @@ namespace CostaLivre
                 ? Mathf.Min(preset - (pressaoGrafica >= 2 && preset == 4 ? 1 : 0),
                     SystemInfo.maxCubemapSize >= 128 ? 4 : 3)
                 : 0;
+            bool local = ambientesLeves.Atualizar(root, worldVisible && budget == 0 && pressaoGrafica < 5,
+                hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f, nuvens);
+            int vidro = !worldVisible || pressaoGrafica >= 5 ? 0 : local ? 1 : mobile
+                ? (preset >= 3 && mobileTier == 0 ? 1 : 0) : (preset >= 2 ? 2 : 0);
+            if (presetDoVidro != vidro)
+            {
+                presetDoVidro = vidro;
+                Shader.SetGlobalFloat(ReflexoVidro, vidro == 2 ? .85f : vidro == 1 ? .55f : 0f);
+            }
             if (previousBudget != budget)
             {
                 previousBudget = budget;
@@ -422,6 +426,7 @@ namespace CostaLivre
             Shader.SetGlobalVector(AbrigoShader, Vector4.zero);
             Shader.SetGlobalFloat(ReflexoVidro, 0f);
             Object.Destroy(lensDrop);
+            ambientesLeves.Liberar();
             if (probes != null)
                 foreach (ReflectionProbe probe in probes)
                     Object.Destroy(probe.gameObject);

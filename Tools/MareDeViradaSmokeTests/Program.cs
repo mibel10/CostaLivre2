@@ -21,6 +21,22 @@ static class Program
         for (int i = 0; i < 4; ++i)
             Check(CostaCampaignExecution.VeiculoDaEtapa(etapasComCarro, i) == (i == 0 ? CostaVehicle.VentoIndex : -1),
                 "Só a travessia obrigatória restaura o Vento");
+        foreach (var token in new[] { CostaMareDeVirada.Duelo, CostaMareDeVirada.Show, CostaMareDeVirada.Frete, null })
+        foreach (var venceu in new[] { false, true })
+        foreach (var resultado in new[] { false, true })
+        for (int troca = 0; troca <= 6; troca++)
+        {
+            CostaEntradaDePalco ingresso = default;
+            ingresso.Abrir("solo", 3, token);
+            Check(!ingresso.Consumir("solo", 3, token), "Não antecipa resultado");
+            ingresso.Fechar(troca == 1 ? "retry" : "solo", troca == 2 ? 4 : 3,
+                troca == 3 ? "outro" : token, resultado, venceu);
+            bool aceita = troca == 0 && resultado && (token == CostaMareDeVirada.Show ||
+                token == CostaMareDeVirada.Duelo && venceu);
+            Check(ingresso.Consumir(troca == 4 ? "replay" : "solo", troca == 5 ? 4 : 3, troca == 6 ? "outro" : token)
+                == aceita, "Execução, etapa e desafio devem coincidir");
+            Check(!ingresso.Consumir("solo", 3, token), "Resultado nunca reaproveitado");
+        }
         Check(CostaPlanoDoCais.Cruzou(-8.1f, 0, 8.1f, 0, 0, 0), "Marco cruzado entre quadros");
         Check(!CostaPlanoDoCais.Cruzou(-12, 0, 12, 0, 0, 0), "Salto de posição não credita trajeto");
         Check(!CostaPlanoDoCais.Cruzou(-8, 9, 8, 9, 0, 0), "Fora da avenida");

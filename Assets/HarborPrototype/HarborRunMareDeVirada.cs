@@ -7,7 +7,8 @@ namespace CostaLivre
     {
         private CostaCampaign campanhaMare;
         private CostaCampaign CampanhaAtual => session?.Online == true ? session.Campaign : campanhaMare;
-        private string mareTokenRitmo, mareRitmoConcluido;
+        private string mareTokenRitmo;
+        private CostaEntradaDePalco ingressoDaPraca;
         private float temporalCampanhaMare;
         private GameObject cargaMare, quadroMare, bloqueioMareA, bloqueioMareB;
         private string cenarioMareAnterior;
@@ -66,7 +67,7 @@ namespace CostaLivre
                     "Não foi possível trocar a campanha. Seu save foi preservado."));
                 return false;
             }
-            mareRitmoConcluido = null;
+            ingressoDaPraca = default;
             mareTokenRitmo = null;
             CloseOverlay();
             if (!RestoreCheckpoint(notify: false))
@@ -87,11 +88,8 @@ namespace CostaLivre
                 return ProgressoFrete == 2 && !FreteAtivo;
             if (token != CostaMareDeVirada.Duelo && token != CostaMareDeVirada.Show)
                 return false;
-            if (mareRitmoConcluido == token)
-            {
-                mareRitmoConcluido = null;
+            if (ingressoDaPraca.Consumir(campaignRunner.ExecucaoSolo, campaignRunner.EtapaEmExecucao, token))
                 return true;
-            }
             if (!usar || desafioDeRitmo.Ativo)
                 return false;
             var tipo = token == CostaMareDeVirada.Duelo
@@ -109,6 +107,7 @@ namespace CostaLivre
             if (desafioDeRitmo.Ativo)
             {
                 mareTokenRitmo = token;
+                ingressoDaPraca.Abrir(campaignRunner.ExecucaoSolo, campaignRunner.EtapaEmExecucao, token);
                 return false;
             }
 
@@ -123,12 +122,14 @@ namespace CostaLivre
         {
             string token = mareTokenRitmo;
             mareTokenRitmo = null;
-            if (token == null || !IsSinglePlayer || campaignRunner?.AtividadeAtualMare != token)
+            if (token == null) return;
+            if (!IsSinglePlayer || campaignRunner?.AtividadeAtualMare != token)
+            {
+                ingressoDaPraca = default;
                 return;
-            if (desafioDeRitmo.Etapa != CostaDesafioDeRitmo.Fase.Resultado)
-                return;
-            if (token == CostaMareDeVirada.Show || desafioDeRitmo.Venceu)
-                mareRitmoConcluido = token;
+            }
+            ingressoDaPraca.Fechar(campaignRunner.ExecucaoSolo, campaignRunner.EtapaEmExecucao, token,
+                desafioDeRitmo.Etapa == CostaDesafioDeRitmo.Fase.Resultado, desafioDeRitmo.Venceu);
         }
 
         private bool FotografarEvidenciaMare(Vector3 alvo)

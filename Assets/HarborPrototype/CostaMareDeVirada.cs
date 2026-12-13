@@ -29,6 +29,46 @@ namespace CostaLivre
         internal static int Fala(float t) => t < 2.9f ? 0 : t < 5.6f ? 1 : 2;
     }
 
+    // Um resultado vale somente para a execução e a etapa que abriram
+    // o palco. Repetir, sair ou carregar outro save não transfere a vitória.
+    internal struct CostaEntradaDePalco
+    {
+        private string execucao, atividade;
+        private int etapa;
+        private bool completa;
+
+        internal void Abrir(string id, int indice, string token)
+        {
+            this = default;
+            if (string.IsNullOrEmpty(id) || indice < 0 ||
+                token != CostaMareDeVirada.Duelo && token != CostaMareDeVirada.Show) return;
+            execucao = id;
+            etapa = indice;
+            atividade = token;
+        }
+
+        private bool Coincide(string id, int indice, string token) =>
+            execucao != null && execucao == id && indice == etapa && atividade == token;
+
+        internal void Fechar(string id, int indice, string token, bool resultado, bool venceu)
+        {
+            // O refrão permite continuar a história com qualquer nota; o duelo
+            // exige vitória. Nenhum caminho aqui concede prêmio ou pontuação.
+            if (resultado && Coincide(id, indice, token) && (token == CostaMareDeVirada.Show || venceu))
+                completa = true;
+            else
+                this = default;
+        }
+
+        internal bool Consumir(string id, int indice, string token)
+        {
+            if (!completa) return false;
+            bool valida = Coincide(id, indice, token);
+            this = default;
+            return valida;
+        }
+    }
+
     internal static class CostaMareDeVirada
     {
         internal const string Primeiro = "mare_01";

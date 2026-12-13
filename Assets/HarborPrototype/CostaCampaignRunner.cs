@@ -239,6 +239,7 @@ namespace CostaLivre
         internal string NoAtual => Current?.id;
         internal string NoEmExecucao => nodeId;
         internal int EtapaEmExecucao => stageIndex;
+        internal string ExecucaoSolo => IsReplica || !Active ? null : soloRun;
         private CostaCampaign.Node Current => campaign?.Current(progress?.Invoke());
 
         internal Vector3? Objective

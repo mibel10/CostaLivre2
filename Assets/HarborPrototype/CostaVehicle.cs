@@ -640,6 +640,7 @@ namespace CostaLivre
 
         private void BuildBike(HarborBlockout art, Color paint, bool detailed)
         {
+            if (MotoDoAtelie(art, paint, detailed)) return;
             bool cruiser = style == Style.Cruiser;
             Color rubber = new(0.067f, 0.073f, 0.076f);
             Color engineColor = new(0.27f, 0.29f, 0.30f);

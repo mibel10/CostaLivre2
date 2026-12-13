@@ -203,10 +203,16 @@ namespace CostaLivre
                 car.transform.SetParent(root, false);
                 Color bodyColor = isArmored ? new Color(0.16f, 0.18f, 0.22f) : new Color(0.14f, 0.19f, 0.26f);
                 Color cabinColor = isArmored ? new Color(0.16f, 0.18f, 0.22f) : new Color(0.88f, 0.90f, 0.92f);
-                art.Part(car.transform, PrimitiveType.Cube, "Cruiser body", new Vector3(0f, 0.55f, 0f),
+                var chassi = art.Part(car.transform, PrimitiveType.Cube, "Cruiser body", new Vector3(0f, 0.55f, 0f),
                     new Vector3(1.92f, 0.72f, 4.35f), bodyColor, true);
-                art.Part(car.transform, PrimitiveType.Cube, "Cruiser cabin", new Vector3(0f, 1.12f, -0.15f),
+                var cabine = art.Part(car.transform, PrimitiveType.Cube, "Cruiser cabin", new Vector3(0f, 1.12f, -0.15f),
                     new Vector3(1.62f, 0.54f, 2.15f), cabinColor, true);
+                if (art.ExporAtelie(car.transform, "Socorro", isArmored ? "Forte" : "Patrulha", bodyColor))
+                {
+                    // A colisão original continua ativa e não depende da qualidade visual.
+                    chassi.GetComponent<Renderer>().forceRenderingOff = true;
+                    cabine.GetComponent<Renderer>().forceRenderingOff = true;
+                }
                 GameObject red = art.Part(car.transform, PrimitiveType.Cube, "Lightbar red",
                     new Vector3(-0.34f, 1.44f, -0.1f), new Vector3(0.42f, 0.12f, 0.25f), new Color(0.95f, 0.18f, 0.18f));
                 GameObject blue = art.Part(car.transform, PrimitiveType.Cube, "Lightbar blue",
@@ -249,12 +255,24 @@ namespace CostaLivre
         {
             GameObject heli = new GameObject("Police helicopter");
             heli.transform.SetParent(root, false);
-            art.Part(heli.transform, PrimitiveType.Cube, "Fuselage", Vector3.zero,
-                new Vector3(1.8f, 1.4f, 4.8f), new Color(0.16f, 0.21f, 0.27f));
-            art.Part(heli.transform, PrimitiveType.Cube, "Tail", new Vector3(0f, 0.2f, -3.6f),
-                new Vector3(0.35f, 0.45f, 3.2f), new Color(0.16f, 0.21f, 0.27f));
-            heliRotor = art.Part(heli.transform, PrimitiveType.Cube, "Main rotor", new Vector3(0f, 0.95f, 0f),
-                new Vector3(7.4f, 0.08f, 0.35f), new Color(0.32f, 0.36f, 0.40f)).transform;
+            var partes = art.ConsultarAtelie(HarborBlockout.AlbumBaia, "Gaivota");
+            if (partes != null && System.Array.Exists(partes, p => p.Eixo == 4))
+            {
+                foreach (var peca in partes)
+                {
+                    var detalhe = art.InstalarPeca(heli.transform, peca, new Color(.16f, .21f, .27f));
+                    if (peca.Eixo == 4) heliRotor = detalhe;
+                }
+            }
+            else
+            {
+                art.Part(heli.transform, PrimitiveType.Cube, "Fuselage", Vector3.zero,
+                    new Vector3(1.8f, 1.4f, 4.8f), new Color(0.16f, 0.21f, 0.27f));
+                art.Part(heli.transform, PrimitiveType.Cube, "Tail", new Vector3(0f, 0.2f, -3.6f),
+                    new Vector3(0.35f, 0.45f, 3.2f), new Color(0.16f, 0.21f, 0.27f));
+                heliRotor = art.Part(heli.transform, PrimitiveType.Cube, "Main rotor", new Vector3(0f, 0.95f, 0f),
+                    new Vector3(7.4f, 0.08f, 0.35f), new Color(0.32f, 0.36f, 0.40f)).transform;
+            }
             heliSpotlight = new GameObject("Heli searchlight").AddComponent<Light>();
             heliSpotlight.transform.SetParent(heli.transform, false);
             heliSpotlight.transform.localPosition = new Vector3(0f, -0.75f, 1.2f);

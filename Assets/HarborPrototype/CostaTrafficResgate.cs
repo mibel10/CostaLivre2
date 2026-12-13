@@ -36,8 +36,9 @@ namespace CostaLivre
             ambulancia = new CostaVehicle(art, parent, Vector3.zero, 0, new Color(.89f,.91f,.86f),
                 style: CostaVehicle.Style.Kombi, traffic: true);
             ambulancia.Root.name = "Ambulância de Santa Luz";
-            art.Part(ambulancia.Root, PrimitiveType.Cube, "Faixa do resgate",
-                new Vector3(0, 1.17f, -1.94f), new Vector3(1.32f, .15f, .05f), new Color(.82f,.12f,.16f));
+            if (!art.ExporAtelie(ambulancia.Root, "Socorro", "Resgate", Color.white))
+                art.Part(ambulancia.Root, PrimitiveType.Cube, "Faixa do resgate",
+                    new Vector3(0, 1.17f, -1.94f), new Vector3(1.32f, .15f, .05f), new Color(.82f,.12f,.16f));
             sinalDeResgate = art.Part(ambulancia.Root, PrimitiveType.Cube, "Luz da ambulância",
                 new Vector3(0, 2.03f, .38f), new Vector3(.65f, .12f, .28f), Color.white).GetComponent<Renderer>();
             sinalDeResgate.shadowCastingMode = ShadowCastingMode.Off;
@@ -46,10 +47,13 @@ namespace CostaLivre
             paciente = art.Person("Ocupante em atendimento", parent, Vector3.zero, new Color(.38f,.49f,.61f));
             maca = new GameObject("Maca de resgate").transform;
             maca.SetParent(parent, false);
-            art.Part(maca, PrimitiveType.Cube, "Maca: plataforma", new Vector3(0f, .05f, 0f),
-                new Vector3(.63f,.08f,1.95f), new Color(.83f,.80f,.65f));
-            art.Part(maca, PrimitiveType.Cube, "Maca: apoio", new Vector3(0f, -.19f, 0f),
-                new Vector3(.47f,.36f,1.08f), new Color(.29f,.32f,.35f), finish: HarborBlockout.Finish.Metal);
+            if (!art.ExporAtelie(maca, "Socorro", "Maca", Color.white))
+            {
+                art.Part(maca, PrimitiveType.Cube, "Maca: plataforma", new Vector3(0f, .05f, 0f),
+                    new Vector3(.63f,.08f,1.95f), new Color(.83f,.80f,.65f));
+                art.Part(maca, PrimitiveType.Cube, "Maca: apoio", new Vector3(0f, -.19f, 0f),
+                    new Vector3(.47f,.36f,1.08f), new Color(.29f,.32f,.35f), finish: HarborBlockout.Finish.Metal);
+            }
             paciente.Root.SetParent(maca, false);
             paciente.Root.SetLocalPositionAndRotation(new Vector3(0f,.1f,-.83f), Quaternion.Euler(90f,0f,0f));
             trajetoResgate = new int[rede.Total];

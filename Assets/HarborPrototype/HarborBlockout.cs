@@ -546,6 +546,7 @@ namespace CostaLivre
         {
             exterior.Liberar();
             Orla.Release();
+            atelie.Clear();
             Object.Destroy(water);
             exposedPaving.Clear();
             Object.Destroy(materialJanelaDistante);

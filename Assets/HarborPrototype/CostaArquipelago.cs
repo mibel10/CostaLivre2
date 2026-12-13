@@ -160,6 +160,7 @@ namespace CostaLivre
             }
             var lancha = new GameObject("Lancha da travessia").transform;
             lancha.SetParent(pai, false);
+            if (arte.ExporAtelie(lancha, HarborBlockout.AlbumBaia, "Travessia", Azul)) return lancha;
             arte.FinishedModel(lancha, "Casco da lancha", Azul, HarborBlockout.Finish.Paint,
                 new(-2.14f, .94f, -.16f, .45f), new(-1.69f, 1.02f, -.26f, .48f),
                 new(.88f, .99f, -.22f, .50f), new(1.80f, .68f, -.12f, .59f), new(2.40f, .14f, .18f, .67f));

@@ -51,6 +51,59 @@ function Assert-BaselibX64([string]$Path) {
     }
 }
 
+$script:BaselibFiles = @('baselib.dll.lib', 'baselib.dll')
+
+function Assert-BaselibDllX64([string]$Path) {
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $reader = [IO.BinaryReader]::new($stream)
+        if ($stream.Length -lt 64 -or $reader.ReadUInt16() -ne 0x5A4D) {
+            throw "Baselib DLL não possui cabeçalho MZ válido: $Path"
+        }
+        $stream.Position = 0x3C
+        $peOffset = $reader.ReadUInt32()
+        if ($peOffset -lt 64 -or $peOffset -gt $stream.Length - 26) {
+            throw "Baselib DLL possui cabeçalho PE truncado ou inválido: $Path"
+        }
+        $stream.Position = $peOffset
+        if ($reader.ReadUInt32() -ne 0x00004550 -or $reader.ReadUInt16() -ne 0x8664) {
+            throw "Baselib DLL não é um PE x64/AMD64: $Path"
+        }
+        $stream.Position = $peOffset + 20
+        $optionalSize = $reader.ReadUInt16()
+        $characteristics = $reader.ReadUInt16()
+        if ($optionalSize -lt 112 -or ($peOffset + 24L + $optionalSize) -gt $stream.Length -or
+            ($characteristics -band 0x2000) -eq 0 -or $reader.ReadUInt16() -ne 0x20B) {
+            throw "Baselib DLL não é uma DLL PE32+ válida: $Path"
+        }
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
+function Test-BaselibPair([string]$Directory) {
+    foreach ($name in $script:BaselibFiles) {
+        if (-not (Test-Path -LiteralPath (Join-Path "$Directory" "$name") -PathType Leaf)) {
+            return $false
+        }
+    }
+    return $true
+}
+
+function Assert-BaselibPair([string]$Directory) {
+    Assert-BaselibX64 (Join-Path "$Directory" 'baselib.dll.lib')
+    Assert-BaselibDllX64 (Join-Path "$Directory" 'baselib.dll')
+}
+
+function Install-BaselibPair([string]$Source, [string]$Destination) {
+    Assert-BaselibPair "$Source"
+    New-Item -ItemType Directory -Path "$Destination" -Force | Out-Null
+    foreach ($name in $script:BaselibFiles) {
+        Move-Item -LiteralPath (Join-Path "$Source" "$name") -Destination (Join-Path "$Destination" "$name") -Force
+    }
+}
+
 # GameCI usa um container Windows; o MSBuild roda no host e espera o mesmo caminho.
 function Copy-BaselibFromGameCiImage([string]$Version, [string]$Destination) {
     $image = 'unityci/editor:windows-{0}-universal-windows-platform-4' -f $Version
@@ -69,30 +122,40 @@ function Copy-BaselibFromGameCiImage([string]$Version, [string]$Destination) {
     }
 
     $container = $containers[0]
-    $temp = $null
+    $stage = $null
     try {
-        $directory = Split-Path -Parent "$Destination"
-        New-Item -ItemType Directory -Path "$directory" -Force | Out-Null
-        $temp = Join-Path "$directory" ("baselib-{0}.tmp" -f [guid]::NewGuid())
+        $parent = Split-Path -Parent "$Destination"
+        $stage = Join-Path "$parent" ("baselib-{0}.tmp" -f [guid]::NewGuid())
+        New-Item -ItemType Directory -Path "$stage" -Force | Out-Null
         $base = "C:/UnityEditor/$Version/Editor/Data/PlaybackEngines/MetroSupport/Players/UAP/il2cpp"
         foreach ($layout in @('x64/Master', 'Master/x64')) {
-            $path = '{0}:{1}/{2}/baselib.dll.lib' -f $container, $base, $layout
-            & docker cp $path "$temp" | Out-Host
-            if ($LASTEXITCODE -ne 0) {
-                if (Test-Path -LiteralPath "$temp") { Remove-Item -LiteralPath "$temp" }
-                continue
+            $pair = Join-Path "$stage" ($layout -replace '/', '-')
+            New-Item -ItemType Directory -Path "$pair" -Force | Out-Null
+            $complete = $true
+            foreach ($name in $script:BaselibFiles) {
+                $path = '{0}:{1}/{2}/{3}' -f $container, $base, $layout, $name
+                $file = Join-Path "$pair" "$name"
+                & docker cp $path "$file" | Out-Host
+                if ($LASTEXITCODE -ne 0) {
+                    $complete = $false
+                    break
+                }
             }
-            Assert-BaselibX64 "$temp"
-            Move-Item -LiteralPath "$temp" -Destination "$Destination"
-            Write-Host "Baselib UWP x64/Master da imagem GameCI $Version validada e copiada para $Destination."
+            if (-not $complete) { continue }
+            Install-BaselibPair "$pair" "$Destination"
+            Write-Host "Baselib DLL e biblioteca UWP x64/Master da imagem GameCI $Version instaladas no host."
             return
         }
-        throw "Baselib UWP x64/Master ausente nos dois layouts da imagem $image."
+        throw "Par baselib.dll e baselib.dll.lib UWP x64/Master ausente nos dois layouts da imagem $image."
     }
     finally {
-        if ($temp -and (Test-Path -LiteralPath "$temp")) { Remove-Item -LiteralPath "$temp" }
-        & docker rm $container | Out-Null
-        if ($LASTEXITCODE -ne 0) { Write-Warning "Não foi possível remover o container temporário $container." }
+        try {
+            if ($stage -and (Test-Path -LiteralPath "$stage")) { Remove-Item -LiteralPath "$stage" -Recurse }
+        }
+        finally {
+            & docker rm $container | Out-Null
+            if ($LASTEXITCODE -ne 0) { Write-Warning "Não foi possível remover o container temporário $container." }
+        }
     }
 }
 
@@ -108,13 +171,12 @@ if (-not (Test-Path -LiteralPath "$installedExe" -PathType Leaf)) {
     if (Test-Path -LiteralPath "$hubExe" -PathType Leaf) {
         $unity = $hubUnity
     } elseif ($env:GITHUB_ACTIONS -eq 'true') {
-        $containerDest = Join-Path "$unity" 'Editor/Data/PlaybackEngines/MetroSupport/Players/UAP/il2cpp/x64/Master/baselib.dll.lib'
-        if (Test-Path -LiteralPath "$containerDest" -PathType Leaf) {
-            Assert-BaselibX64 "$containerDest"
-            Write-Host "Baselib UWP x64/Master já disponível no host."
-        } else {
+        $containerDest = Join-Path "$unity" 'Editor/Data/PlaybackEngines/MetroSupport/Players/UAP/il2cpp/x64/Master'
+        if (-not (Test-BaselibPair "$containerDest")) {
             Copy-BaselibFromGameCiImage "$version" "$containerDest"
         }
+        Assert-BaselibPair "$containerDest"
+        Write-Host "Baselib DLL e biblioteca UWP x64/Master validadas no host."
         exit 0
     } else {
         throw "Instalação Unity $version não encontrada em $unity nem em $hubUnity. A verificação/reparo do baselib UWP x64/Master não foi executado."
@@ -122,28 +184,24 @@ if (-not (Test-Path -LiteralPath "$installedExe" -PathType Leaf)) {
 }
 
 $il2cpp = Join-Path "$unity" 'Editor/Data/PlaybackEngines/MetroSupport/Players/UAP/il2cpp'
-$dest = Join-Path "$il2cpp" 'x64/Master/baselib.dll.lib'
-if (Test-Path -LiteralPath "$dest" -PathType Leaf) {
-    Assert-BaselibX64 "$dest"
-    Write-Host "Baselib UWP x64/Master válida na instalação Unity $version."
-    exit 0
+$dest = Join-Path "$il2cpp" 'x64/Master'
+if (-not (Test-BaselibPair "$dest")) {
+    # Nunca misture arquivos de dois layouts, configurações, arquiteturas ou editores.
+    $source = Join-Path "$il2cpp" 'Master/x64'
+    if (-not (Test-BaselibPair "$source")) {
+        throw "Par baselib.dll e baselib.dll.lib UWP x64/Master ausente na instalação Unity $version."
+    }
+    $stage = Join-Path "$il2cpp" ("baselib-{0}.tmp" -f [guid]::NewGuid())
+    try {
+        New-Item -ItemType Directory -Path "$stage" | Out-Null
+        foreach ($name in $script:BaselibFiles) {
+            Copy-Item -LiteralPath (Join-Path "$source" "$name") -Destination (Join-Path "$stage" "$name")
+        }
+        Install-BaselibPair "$stage" "$dest"
+    }
+    finally {
+        if (Test-Path -LiteralPath "$stage") { Remove-Item -LiteralPath "$stage" -Recurse }
+    }
 }
-
-# Só aceita a ordem invertida das duas pastas, nunca Debug, ARM, Release ou outra versão.
-$source = Join-Path "$il2cpp" 'Master/x64/baselib.dll.lib'
-if (-not (Test-Path -LiteralPath "$source" -PathType Leaf)) {
-    throw "Baselib UWP x64/Master ausente na instalação Unity $version. Nenhum arquivo foi copiado de outra versão, arquitetura ou configuração."
-}
-Assert-BaselibX64 "$source"
-$directory = Split-Path -Parent "$dest"
-New-Item -ItemType Directory -Path "$directory" -Force | Out-Null
-$temp = Join-Path "$directory" ("baselib-{0}.tmp" -f [guid]::NewGuid())
-try {
-    Copy-Item -LiteralPath "$source" -Destination "$temp"
-    Assert-BaselibX64 "$temp"
-    Move-Item -LiteralPath "$temp" -Destination "$dest"
-}
-finally {
-    if (Test-Path -LiteralPath "$temp" -PathType Leaf) { Remove-Item -LiteralPath "$temp" }
-}
-Write-Host "Baselib UWP x64/Master validada e copiada dentro da instalação Unity $version."
+Assert-BaselibPair "$dest"
+Write-Host "Baselib DLL e biblioteca UWP x64/Master validadas na instalação Unity $version."

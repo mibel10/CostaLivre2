@@ -715,6 +715,7 @@ namespace CostaLivre
             door.localRotation = style == Style.Arraia
                 ? Quaternion.Euler(64f * open, -side * 18f * Mathf.SmoothStep(0f,1f,open), 0f)
                 : Quaternion.Euler(0f, -side * 62f * open, 0f);
+            RecolherJanela(DoorIndex(side), open);
         }
 
         internal Vector3? DoorHandle(int side)
@@ -728,8 +729,11 @@ namespace CostaLivre
             for (int i = 0; i < doors.Length; i++)
                 if (doors[i] != null && Time.unscaledTime - doorUpdated[i] > 0.08f
                     && doors[i].localRotation != Quaternion.identity)
+                {
                     doors[i].localRotation = Quaternion.RotateTowards(doors[i].localRotation, Quaternion.identity,
                         300f * Time.unscaledDeltaTime);
+                    RecolherJanela(i, Quaternion.Angle(doors[i].localRotation, Quaternion.identity) / 62f);
+                }
         }
 
         internal bool TryBoard(Vector3 from, Vector3 position, Quaternion rotation, out int side, out Vector3 step)

@@ -161,5 +161,63 @@ namespace CostaLivre
 
         // A segunda UV marca o filete e o curso das janelas. Não duplicar a superfície
         // transparente inteira: custo só nas arestas livres, mesmo draw/mesma avaria.
+        internal static Vector4[] Laminar(ref Vector3[] pontos, ref Vector3[] normais,
+            ref Vector2[] uv, ref int[] indices)
+        {
+            var lados = new Dictionary<(int, int), (int, int)>();
+            for (int i = 0; i < indices.Length; i += 3)
+            {
+                int a = indices[i], b = indices[i + 1], c = indices[i + 2];
+                Aresta(a, b); Aresta(b, c); Aresta(c, a);
+            }
+            void Aresta(int a, int b)
+            {
+                var chave = a < b ? (a, b) : (b, a);
+                if (!lados.Remove(chave)) lados.Add(chave, (a, b));
+            }
+            if (lados.Count == 0 || lados.Count > 1024) return null;
+            int v = pontos.Length, t = indices.Length;
+            Array.Resize(ref pontos, v + 4 * lados.Count);
+            Array.Resize(ref normais, pontos.Length);
+            Array.Resize(ref uv, pontos.Length);
+            Array.Resize(ref indices, t + 6 * lados.Count);
+            var espessura = new Vector4[pontos.Length];
+            // Os quatro panos CLV1 compartilham um único renderer. Guardar em ZW
+            // o lado e a altura da janela permite recolhê-la sem fatiar o draw,
+            // afetar para-brisa/tampa traseira ou deixar vidro no caminho do corpo.
+            float peitoril = float.PositiveInfinity, topo = float.NegativeInfinity;
+            for (int i = 0; i < v; i++)
+            {
+                if (Mathf.Abs(normais[i].x) < .18f || Mathf.Abs(pontos[i].x) < .45f) continue;
+                espessura[i].z = Mathf.Sign(pontos[i].x);
+                if (Mathf.Abs(pontos[i].z) <= .77f)
+                {
+                    peitoril = Mathf.Min(peitoril, pontos[i].y);
+                    topo = Mathf.Max(topo, pontos[i].y);
+                }
+            }
+            if (topo > peitoril)
+                for (int i = 0; i < v; i++)
+                    espessura[i].w = Mathf.InverseLerp(peitoril, topo, pontos[i].y);
+            foreach (var lado in lados.Values)
+            {
+                int a = lado.Item1, b = lado.Item2;
+                pontos[v] = pontos[a]; pontos[v + 1] = pontos[b];
+                pontos[v + 2] = pontos[b] - normais[b] * .009f;
+                pontos[v + 3] = pontos[a] - normais[a] * .009f;
+                Vector3 normal = Vector3.Cross(pontos[b] - pontos[a], normais[a]).normalized;
+                for (int i = 0; i < 4; i++)
+                {
+                    normais[v+i] = normal;
+                    uv[v+i] = new Vector2(i is 1 or 2 ? 1f : 0f, i < 2 ? 0f : 1f);
+                    var janela = espessura[i is 1 or 2 ? b : a];
+                    espessura[v+i] = new Vector4(1f, uv[v+i].y, janela.z, janela.w);
+                }
+                indices[t++] = v; indices[t++] = v + 2; indices[t++] = v + 1;
+                indices[t++] = v; indices[t++] = v + 3; indices[t++] = v + 2;
+                v += 4;
+            }
+            return espessura;
+        }
     }
 }

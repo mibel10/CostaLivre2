@@ -95,11 +95,13 @@ namespace CostaLivre
                         if (triangles[j] >= n) throw new InvalidDataException("índice");
                     }
                     if (k == 10) UvPneu(ref vertices, ref normals, ref uv, triangles, false);
+                    Vector4[] borda = k == 1 ? Laminar(ref vertices, ref normals, ref uv, ref triangles) : null;
                     var mesh = new Mesh { name = Labels[k] };
                     pieces[i] = new Piece(k, p, pivot, mesh);
                     mesh.vertices = vertices;
                     mesh.normals = normals;
                     mesh.uv = uv;
+                    if (borda != null) mesh.SetUVs(1, borda);
                     mesh.triangles = triangles;
                     mesh.RecalculateTangents();
                     mesh.UploadMeshData(true);

@@ -5,6 +5,7 @@ Shader "CostaLivre/CoastalAutoGlass"
         [MainColor] _BaseColor ("Cor do vidro", Color) = (0.19, 0.35, 0.40, 0.19)
         _Smoothness ("Polimento", Range(0, 1)) = 0.82
         [HideInInspector] _VidroFachada ("Vidro de fachada", Float) = 0
+        [HideInInspector] _CostaJanelas ("Curso das janelas", Vector) = (0,0,0,0)
         [HideInInspector] _Metallic ("Metallic", Float) = 0
     }
     SubShader
@@ -30,14 +31,17 @@ Shader "CostaLivre/CoastalAutoGlass"
                 half4 _BaseColor;
                 half _Smoothness;
                 half _VidroFachada;
+                half4 _CostaJanelas;
             CBUFFER_END
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 laminado : TEXCOORD1; };
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
                 half3 normalWS : TEXCOORD1;
                 half fog : TEXCOORD2;
+                half2 vao : TEXCOORD4;
+                half4 vidro : TEXCOORD3; // filete e perfis de ambiente para a opção leve
             };
             Varyings Vertex(Attributes input)
             {
@@ -46,10 +50,14 @@ Shader "CostaLivre/CoastalAutoGlass"
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.fog = ComputeFogFactor(output.positionCS.z);
+                half curso = input.laminado.z < 0 ? _CostaJanelas.x : _CostaJanelas.y;
+                output.vao = half2(input.positionOS.z, curso * abs(input.laminado.z) * 1.04h - (1.02h - input.laminado.w));
+                output.vidro = half4(input.laminado.xy, praia, fachadas) * (1 - saturate(_VidroFachada));
                 return output;
             }
             half4 Fragment(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_Target
             {
+                if (input.vao.y > 0 && input.vao.x > -.545h && input.vao.x < .651h) return 0;
                 bool interno = IS_FRONT_VFACE(face, false, true);
                 if (interno && _VidroFachada > .5h) discard;
                 half3 normal = normalize(input.normalWS) * (interno ? -1.0h : 1.0h);
@@ -84,6 +92,12 @@ Shader "CostaLivre/CoastalAutoGlass"
                 half absorcao = 1.0h - lerp(translucidez, translucidez * translucidez, percurso - 1.0h);
                 half3 tint = lerp(_BaseColor.rgb, _BaseColor.rgb * _BaseColor.rgb, (percurso - 1.0h) * .40h);
                 half opacidade = min(lerp(.80h, .94h, fachada), absorcao + fresnel * lerp(.47h, .62h, fachada));
+                if (input.vidro.x > .5h)
+                {
+                    half vinco = 1.0h - smoothstep(.03h, .20h, abs(input.vidro.y - .27h));
+                    half3 laminado = lerp(half3(.014h,.052h,.055h), reflexo, .09h + .25h * vinco);
+                    return half4(MixFog(laminado, input.fog), .82h);
+                }
                 if (interno)
                     return half4(MixFog(reflexo, input.fog), .045h + .12h * fresnel);
                 return half4(MixFog(lerp(tint, reflexo, reflectivity), input.fog), opacidade);

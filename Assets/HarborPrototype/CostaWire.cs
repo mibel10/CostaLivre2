@@ -42,10 +42,13 @@ namespace CostaLivre
             _ = WriteLoop();
         }
 
-        internal CostaWire(ClientWebSocket websocket, byte[] initialFrame = null)
+        internal CostaPosseDaSala Posse { get; }
+
+        internal CostaWire(ClientWebSocket websocket, byte[] initialFrame = null, CostaPosseDaSala posse = null)
         {
             this.websocket = websocket;
             this.initialFrame = initialFrame;
+            Posse = posse;
             _ = ReadLoop();
             _ = WriteLoop();
         }

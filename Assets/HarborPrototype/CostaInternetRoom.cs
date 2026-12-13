@@ -38,8 +38,6 @@ namespace CostaLivre
         }
 
         internal string Code { get; private set; } = "";
-        // Token de migração emitido pelo relay no Join (jogo de sessão única); consumido uma vez no Claim.
-        internal static string MigrationToken { get; private set; }
         internal bool Ended => Volatile.Read(ref ended) != 0;
         internal const string LockedListingPrefix = "\u2063🔒 ";
 
@@ -97,16 +95,17 @@ namespace CostaLivre
             OpenHost(new Uri(relay, "host"), port, Listing(name, host, listed, 1, CostaSession.MaxPlayers, locked),
                 true, token);
 
-        internal async Task<CostaWire> Claim(int port, string code, CancellationToken token)
+        internal Task<CostaWire> Claim(int port, string code, CostaPosseDaSala posse, CancellationToken token)
         {
-            string migrationToken = MigrationToken;
+            string migrationToken = posse?.Tomar(relay, code);
+            // Só um ingresso legado, sem prova, aceita o formato antigo.
+            if (posse != null && migrationToken == null)
+                throw new InvalidOperationException("A autorização de migração não corresponde à sala.");
             var target = new Uri(relay, !string.IsNullOrEmpty(migrationToken)
                 ? "claim/" + code + "/" + migrationToken
                 : "claim/" + code);
-            // Só consome o token após o relay aceitar: falha de rede/429 permite nova tentativa na janela de migração.
-            CostaWire wire = await OpenHost(target, port, null, false, token).ConfigureAwait(false);
-            MigrationToken = null;
-            return wire;
+            // Após uma tentativa de assumir a sala a sessão só volta como participante.
+            return OpenHost(target, port, null, false, token);
         }
 
         private async Task WaitForRelay(CancellationToken token)
@@ -192,7 +191,6 @@ namespace CostaLivre
 
                 if (messageType == WebSocketMessageType.Binary)
                 {
-                    MigrationToken = null;
                     byte[] initialFrame = new byte[offset];
                     Buffer.BlockCopy(buffer, 0, initialFrame, 0, offset);
                     return new CostaWire(socket, initialFrame);
@@ -202,8 +200,7 @@ namespace CostaLivre
                 if (!message.StartsWith("mig ", StringComparison.Ordinal) ||
                     !ValidCode(message.Substring(4), 32, LowerHex))
                     throw new WebSocketException("Invalid relay join response.");
-                MigrationToken = message.Substring(4);
-                return new CostaWire(socket);
+                return new CostaWire(socket, posse: new CostaPosseDaSala(relay, code, message.Substring(4)));
             }
             catch
             {

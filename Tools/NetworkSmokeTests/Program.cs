@@ -13,6 +13,33 @@ void Check(bool condicao)
     if (!condicao) throw new InvalidOperationException($"Falhou na checagem {testes + 1}");
     testes++;
 }
+// Salas sobrepostas e cancelamentos não trocam autoridade nem deixam listagem órfã.
+{
+    var primeiro = new Uri("wss://sala-a.example/");
+    var segundo = new Uri("wss://sala-b.example/");
+    var atual = new CostaPosseDaSala(primeiro, "atual", "atual-prova");
+    var antiga = new CostaPosseDaSala(segundo, "antiga", "antiga-prova");
+    Check(atual.Tomar(segundo, "atual") == null && atual.Tomar(primeiro, "antiga") == null);
+    Check(antiga.Tomar(primeiro, "atual") == null && antiga.Tomar(segundo, "antiga") == "antiga-prova");
+    int vencedores = 0;
+    Parallel.For(0, 32, _ =>
+    {
+        if (atual.Tomar(primeiro, "atual") == "atual-prova") Interlocked.Increment(ref vencedores);
+    });
+    Check(vencedores == 1 && atual.Tomar(primeiro, "atual") == null);
+    int saidas = 0;
+    Task Sair(object recurso) { Interlocked.Increment(ref saidas); return Task.CompletedTask; }
+    await CostaPosseDaSala.LiberarPendente(Task.FromResult(new object()), Sair);
+    var acelerada = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var desistiu = CostaPosseDaSala.LiberarPendente(acelerada.Task, Sair);
+    Check(saidas == 1);
+    acelerada.SetResult(new object());
+    await desistiu;
+    await CostaPosseDaSala.LiberarPendente(Task.FromCanceled<object>(new CancellationToken(true)), Sair);
+    await CostaPosseDaSala.LiberarPendente(Task.FromException<object>(new TimeoutException()), Sair);
+    await CostaPosseDaSala.LiberarPendente(Task.FromResult<object>(null), Sair);
+    Check(saidas == 2);
+}
 // Mesmo vetor HMAC do launcher Rust. Não há conta, jogo nem serviço remoto no teste.
 {
     var canal = new CostaSocialChannel(string.Concat(System.Linq.Enumerable.Repeat("09", 32)));

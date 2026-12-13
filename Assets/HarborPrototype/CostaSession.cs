@@ -558,6 +558,7 @@ namespace CostaLivre
         private bool explicitLeave;
         private float migrationAt = -1f;
         private bool migrationWillHost;
+        private CostaPosseDaSala possePendente;
         private float migrationRetryUntil;
         internal bool Migrating => migrationAt >= 0f || migrationRetryUntil > 0f;
         private (string Name, string Address, int Port, string Relay, string Password, string Room, bool Listed)? destinoRetomada;
@@ -750,7 +751,8 @@ namespace CostaLivre
 
         private void StartInternal(string name, string address, int port, bool host, string relayAddress,
             string roomName, bool publicRoom, string password, string claimCode,
-            CostaChaosMode chaosMode = CostaChaosMode.Normal, CostaChaosRule chaosRule = CostaChaosRule.None)
+            CostaChaosMode chaosMode = CostaChaosMode.Normal, CostaChaosRule chaosRule = CostaChaosRule.None,
+            CostaPosseDaSala posse = null)
         {
             Dispose();
             explicitLeave = false;
@@ -875,7 +877,7 @@ namespace CostaLivre
                     else if (string.IsNullOrEmpty(claimCode))
                         connecting = internetRoom.Host(port, hostedRoomName, playerName, hostedPublicRoom, locked, token);
                     else
-                        connecting = internetRoom.Claim(port, claimCode, token);
+                        connecting = internetRoom.Claim(port, claimCode, posse, token);
                 }
                 float connectTimeout = host && relay != null && string.IsNullOrEmpty(claimCode)
                     ? CostaInternetRoom.HostConnectTimeout : useMps ? 60f : useNoray || relay != null ? 18f : 8f;
@@ -925,7 +927,7 @@ namespace CostaLivre
                     migrationAt = -1f;
                     if (claim)
                         StartInternal(playerName, "", 7777, true, joinedRelayAddress, hostedRoomName, hostedPublicRoom,
-                            clientPassword, joinedRoomCode, migrationChaosMode, migrationChaosRule);
+                            clientPassword, joinedRoomCode, migrationChaosMode, migrationChaosRule, possePendente);
                     else
                         StartInternal(playerName, joinedRoomCode, 0, false, joinedRelayAddress, hostedRoomName, hostedPublicRoom, clientPassword, null);
 
@@ -1340,6 +1342,7 @@ namespace CostaLivre
                     rank = Mathf.Min(rank, MaxPlayers - 1);
                     string savedRelay = joinedRelayAddress;
                     string savedCode = joinedRoomCode;
+                    var posse = connection?.Posse;
                     var savedChaos = receivedChaos;
                     string nomeDoAnfitriao = null;
                     foreach (var entry in SquadRoster)
@@ -1353,6 +1356,7 @@ namespace CostaLivre
                     migrationChaosRule = savedChaos?.rule ?? CostaChaosRule.None;
                     joinedRelayAddress = savedRelay;
                     joinedRoomCode = savedCode;
+                    possePendente = posse;
                     migrationWillHost = true;
                     migrationAt = now + .25f + rank * .55f;
                     status = nomeDoAnfitriao == null
@@ -3608,16 +3612,12 @@ namespace CostaLivre
 
         internal void ExitVehicle(int side) => Request("exit", side);
 
-        private static async Task DiscardConnection(Task<CostaWire> task)
-        {
-            try
+        private static Task DiscardConnection(Task<CostaWire> task) =>
+            CostaPosseDaSala.LiberarPendente(task, wire =>
             {
-                (await task.ConfigureAwait(false)).Dispose();
-            }
-            catch (Exception exception) when (CostaWire.NetworkException(exception) || exception is NotSupportedException)
-            {
-            }
-        }
+                wire.Dispose();
+                return Task.CompletedTask;
+            });
 
         public void Dispose() => DisposeInternal(terminando: false);
 
@@ -3627,6 +3627,7 @@ namespace CostaLivre
         {
             migrationAt = -1f;
             migrationRetryUntil = 0f;
+            possePendente = null;
             MigracaoDeGolpeInterrompida = false;
             LimparPlanosDeGolpe();
             LimparTokensDeDinheiro();
@@ -3670,10 +3671,13 @@ namespace CostaLivre
             janelaRetomada = proximaRetomada = 0f;
             tentativasRetomada = 0;
             PasswordRejected = false;
+            var anunciando = creatingMpsSession;
+            creatingMpsSession = null;
             mpsCancellation?.Cancel();
             mpsCancellation?.Dispose();
             mpsCancellation = null;
-            creatingMpsSession = null;
+            if (anunciando != null)
+                _ = CostaPosseDaSala.LiberarPendente(anunciando, CostaMpsRooms.Leave);
             mpsHostAttempted = false;
             if (mpsSession != null)
             {

@@ -25,6 +25,16 @@ namespace CostaLivre
             return t*t*(3f-2f*t);
         }
 
+        // A câmera já pode estar voltando ao jogador durante a última fala.
+        // Preserve a faixa de leitura até o fim da legenda, sem estender a cena.
+        internal static float FaixaInferior(float tempo, double inicioSaida, double fim, float fimLegenda)
+        {
+            if (Terminou(tempo, fim)) return 0f;
+            double inicio = Math.Max(inicioSaida, fimLegenda);
+            if (tempo <= inicio) return 1f;
+            return 1f - Entrada((float)((tempo - inicio) / (fim - inicio)));
+        }
+
         internal static float Atencao(float segundos, float duracao)
         {
             if (!float.IsFinite(segundos) || !float.IsFinite(duracao) || duracao <= 0f) return 0f;

@@ -39,6 +39,8 @@ namespace CostaLivre
         private int activeLine = -1;
         private string subtitle;
         private GUIStyle caption, skip;
+        private readonly GUIContent medirLegenda = new();
+        private float fimLegenda, larguraMedida, alturaMedida;
         private bool usarCartaoInicial;
         private const float DuracaoDoCartaoInicial = .9f;
         // O Unity trata um ScriptableObject descarregado como null antes do
@@ -100,9 +102,15 @@ namespace CostaLivre
             skipElapsed = -1f;
             activeLine = -1;
             nextDialogueSample = 0;
+            larguraMedida = -1f;
+            fimLegenda = 0f;
             if (asset.lines != null)
                 foreach (CostaCinematic.Line line in asset.lines)
+                {
                     dialogueLevels.Prepare(line.voice);
+                    if (!string.IsNullOrEmpty(L(line.english, line.portuguese)))
+                        fimLegenda = Mathf.Max(fimLegenda, line.start + line.seconds);
+                }
             subtitle = "";
             previousBrain = brain.enabled;
             previousBrainUpdate = brain.UpdateMethod;
@@ -304,6 +312,26 @@ namespace CostaLivre
                 voice.Pause();
         }
 
+        // Uma medição por largura/tamanho de fonte, sem encolher a caixa
+        // entre falas nem recortar as segundas/terceiras linhas no celular.
+        private float AlturaLegenda(float largura, int fonte)
+        {
+            if (fimLegenda <= 0f) return 0f;
+            caption ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = true, fontStyle = FontStyle.Bold };
+            if (larguraMedida == largura && caption.fontSize == fonte) return alturaMedida;
+            larguraMedida = largura;
+            caption.fontSize = fonte;
+            alturaMedida = 0f;
+            foreach (var fala in sequence.lines)
+            {
+                medirLegenda.text = L(fala.english, fala.portuguese);
+                if (!string.IsNullOrEmpty(medirLegenda.text))
+                    alturaMedida = Mathf.Max(alturaMedida, caption.CalcHeight(medirLegenda, largura));
+            }
+            medirLegenda.text = null;
+            return alturaMedida;
+        }
+
         internal void Draw()
         {
             if (!Active || !VinculosValidos)
@@ -314,19 +342,24 @@ namespace CostaLivre
             Rect safe = SafeAreaFitter.AreaDaTela;
             float scale = Mathf.Min(safe.width / 780f, safe.height / 520f);
             float top = Screen.height - safe.yMax;
-            float band = 47 * scale * visibility * CostaTvSettings.EscalaLegendas;
+            float escalaLegenda = scale * CostaTvSettings.EscalaLegendas;
+            float band = 47 * escalaLegenda * visibility;
+            float leitura = skipElapsed >= 0f ? visibility :
+                CostaPlanos.FaixaInferior(elapsed, clips[^1].start, clips[^1].end, fimLegenda);
+            float largura = safe.width * .80f;
+            float altura = AlturaLegenda(largura, Mathf.Max(14, Mathf.RoundToInt(escalaLegenda * 20)));
+            float inferior = Mathf.Min(safe.height * .46f, Mathf.Max(47 * escalaLegenda, altura / 1.14f)) * leitura;
             Color old = GUI.color;
             GUI.color = new Color(.025f, .038f, .044f, .86f * visibility);
             GUI.DrawTexture(new Rect(0, 0, Screen.width, top + band), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(0, Screen.height - safe.yMin - band * 1.4f, Screen.width, safe.yMin + band * 1.4f), Texture2D.whiteTexture);
+            GUI.color = new Color(.025f, .038f, .044f, .86f * leitura);
+            GUI.DrawTexture(new Rect(0, Screen.height - safe.yMin - inferior * 1.4f, Screen.width, safe.yMin + inferior * 1.4f), Texture2D.whiteTexture);
             GUI.color = old;
-            if (skipElapsed >= 0f || exitBlend > 0f)
-                return;
-            caption ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = true, fontStyle = FontStyle.Bold };
-            caption.fontSize = Mathf.Max(14, Mathf.RoundToInt(scale * 20 * CostaTvSettings.EscalaLegendas));
+            if (skipElapsed >= 0f) return;
             if (!string.IsNullOrEmpty(subtitle))
-                GUI.Label(new Rect(safe.x + safe.width * .10f, Screen.height - safe.yMin - band * 1.36f,
-                    safe.width * .80f, band * 1.14f), subtitle, caption);
+                GUI.Label(new Rect(safe.x + safe.width * .10f, Screen.height - safe.yMin - inferior * 1.36f,
+                    largura, inferior * 1.14f), subtitle, caption);
+            if (exitBlend > 0f) return;
             skip ??= new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleCenter };
             skip.fontSize = Mathf.Max(12, Mathf.RoundToInt(scale * 14));
             float larguraPular = Mathf.Min(safe.width * .4f, Mathf.Max(104f, 113f * scale));

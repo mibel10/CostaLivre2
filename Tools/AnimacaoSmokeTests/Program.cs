@@ -15,6 +15,37 @@ foreach (int hz in new[] { 15, 30, 45, 60, 90, 120 })
     while (quadros < 12 * hz && !CostaPlanos.Terminou((double)quadros / hz, fim)) quadros++;
     Exigir(quadros == (int)Math.Ceiling(hz * fim), "Fim no primeiro quadro após a saída");
 }
+// Tempos dos dois planos e da última fala dos três assets autorais.
+// Cada fala ultrapassa o começo da saída de câmera, não o fim da cena.
+foreach (var (a, b, fusao, inicio, duracao) in new[]
+{
+    (5.45f, 7.05f, .38f, 5.83f, 6.37f), // SantaLuzArrival
+    (3.38f, 3.64f, .42f, 1.03f, 5.97f), // PaperTrail
+    (3.26f, 3.08f, .38f, 1.06f, 5.08f)  // SignedRecord
+})
+{
+    double saida = .72f + a - CostaPlanos.Sobreposicao(.72f, a, .5) +
+        b - CostaPlanos.Sobreposicao(a, b, fusao) - CostaPlanos.Sobreposicao(b, 1.02, .65);
+    double fim = saida + 1.02;
+    float legenda = inicio + duracao;
+    Exigir(legenda > saida && legenda < fim && CostaPlanos.FaixaInferior(legenda, saida, fim, legenda) == 1f,
+        "Leitura preservada durante a transição final");
+    foreach (int hz in new[] { 15, 24, 30, 45, 60, 90, 120 })
+    {
+        float ultima = 1;
+        for (int i = (int)(saida * hz); i <= Math.Ceiling(fim * hz); i++)
+        {
+            float t = (float)i / hz;
+            float vis = CostaPlanos.FaixaInferior(t, saida, fim, legenda);
+            Exigir(vis >= 0 && vis <= ultima && (t > legenda || vis == 1) && (t < fim || vis == 0),
+                "Faixa permanece até a última fala e desaparece com a cena");
+            ultima = vis;
+        }
+    }
+}
+Exigir(CostaPlanos.FaixaInferior(4.5f, 4, 5, 0) == .5f &&
+    CostaPlanos.FaixaInferior(4.99f, 4, 5, 9) == 1f && CostaPlanos.FaixaInferior(5f, 4, 5, 9) == 0f,
+    "Sem fala usa a dissolução normal; fala longa não prende a câmera");
 foreach (double a in new[] { .1, .5, .72, 1.02, 3.6, 10 })
 foreach (double b in new[] { .1, .5, .72, 1.02, 3.6, 10 })
 foreach (double pedido in new[] { -.6, 0, .32, .65, .9, 15, double.NaN })
@@ -88,4 +119,4 @@ for (int i = 0; i < 1000; ++i)
 }
 Exigir(CostaPassada.AjusteDaPorta(true,.29f) == 0f && CostaPassada.AjusteDaPorta(false,1f) == 0f &&
     CostaPassada.AjusteDaPorta(true,.42f) == 1f, "transição da maçaneta");
-Console.WriteLine($"{total} verificações de cadência, passadas, porta e parkour passaram.");
+Console.WriteLine($"{total} verificações de legendas, cadência, passadas, porta e parkour passaram.");

@@ -139,6 +139,13 @@ namespace CostaLivre
             }
         }
 
+        internal static float InicioDaLista(float largura, float lista, bool garagem, bool seletor)
+        {
+            if (garagem) return 24f;
+            float centro = (largura - lista) * .5f;
+            return seletor ? Mathf.Min(centro, largura - 254f - lista) : centro;
+        }
+
         private void DesenharInicio(MenuFrame frame, float altura, CostaJobs jobs, Action futebol, Action sair, CostaOnlinePanel online)
         {
             int slotAtivo = CostaSlots.Atual;
@@ -183,7 +190,9 @@ namespace CostaLivre
             float passo = campanha ? Mathf.Min(49f, altura * .095f) : Mathf.Min(49f, altura * .082f);
             float y = campanha ? altura * .36f : altura * .445f;
             float w = Mathf.Min(326f, frame.Width - 56f);
-            float x = garagem ? 24f : centro - w * .5f;
+            // Com a cidade ao vivo o seletor ocupa 218 + 24 à direita. Em 4:3,
+            // preservar ao menos 12 unidades entre os alvos, mesmo com cinco opções.
+            float x = InicioDaLista(frame.Width, w, garagem, !campanha && LiveTitle && !contraste);
             if (garagem)
                 Fill(new Rect(x, y - 6, w, 5 * passo + 12), new Color(.015f, .04f, .07f, .76f));
             var retomada = CostaSlots.Continuacao(jobs.Account);
@@ -250,7 +259,7 @@ namespace CostaLivre
             {
                 float direita = frame.Width - 242;
                 if (MenuButton(new Rect(direita, altura - 110, 218, 33),
-                        GaragemNaCapa ? L("View city", "Ver cidade") : L("View garage", "Ver garagem"), false))
+                        GaragemNaCapa ? L("View city", "Ver cidade") : L("View garage", "Ver garagem"), false, foco: 7862))
                     PlayerPrefs.SetInt("CostaGaragemCapa", GaragemNaCapa ? 0 : 1);
                 if (garagem)
                 {
@@ -259,7 +268,7 @@ namespace CostaLivre
                             L("Change favorite", "Trocar favorito"), false))
                         ProximoFavorito(jobs.Account);
                     string hora = horarioDaCapa switch { 0 => "08:00", 1 => "18:36", _ => "22:00" };
-                    if (MenuButton(new Rect(direita, altura - 73, 218, 33), ModeloDaCapa + " · " + hora, false))
+                    if (MenuButton(new Rect(direita, altura - 73, 218, 33), ModeloDaCapa + " · " + hora, false, foco: 7863))
                     {
                         horarioDaCapa = (horarioDaCapa + 1) % 3;
                         PlayerPrefs.SetInt("CostaHorarioCapa", horarioDaCapa);
@@ -293,7 +302,7 @@ namespace CostaLivre
                 ? L("Choose another save in Campaign", "Escolha outro save em Campanha") : "";
             if (aviso.Length > 0)
                 Text(new Rect(36f, altura - 62f, garagem ? frame.Width - 290f : frame.Width - 72f, 26f),
-                    AjustarLinha(aviso, linhaDaCapa, frame.Width - 76f), linhaDaCapa, contraste ? Color.white : Coral);
+                    AjustarLinha(aviso, linhaDaCapa, garagem ? frame.Width - 290f : frame.Width - 76f), linhaDaCapa, contraste ? Color.white : Coral);
             if (!campanha && LinhaDeMenu(new Rect(frame.Width - 112f, altura - 34f, 98f, 32f),
                     L("Quit", "Sair"), 2429, 5, discreta: true))
                 sair?.Invoke();

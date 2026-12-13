@@ -1774,6 +1774,12 @@ namespace CostaLivre
                 if (hover)
                     Fill(new Rect(bounds.x, bounds.y, 3, bounds.height), Turquoise);
             }
+            // Uma marca independente da cor, inclusive em alto contraste. Não depende de fonte.
+            if (selected && folhaAtiva)
+            {
+                var marca = new Color(.04f, .06f, .09f);
+                Fill(new Rect(bounds.center.x - 8, bounds.yMax - 5, 16, 2), marca);
+            }
             Color before = GUI.contentColor;
             GUI.contentColor = selected ? new Color(0.04f, 0.06f, 0.09f) : Paper;
             GUIStyle style = centered ? centeredButton : button;

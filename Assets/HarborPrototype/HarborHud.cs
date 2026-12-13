@@ -308,15 +308,18 @@ namespace CostaLivre
                     Box(cashRect, Panel);
                     var cashColor = layout.Android && cashAnim && cashAnimAmount < 0 ? Danger : new Color(.46f, .88f, .56f);
                     Box(new Rect(cashX + 4, cashY + 5, 3, 14), cashColor);
-                    Label(new Rect(cashX + 10, cashY, cashRect.width - 14, 24), cashText, centered, cashColor);
+                    if (cashAnim && cashDeltaAmount != cashAnimAmount)
+                    {
+                        cashDeltaAmount = cashAnimAmount;
+                        cashDeltaText = $"{(cashAnimAmount > 0 ? "+" : "-")}${Mathf.Abs(cashAnimAmount):N0}";
+                    }
+                    // No toque, usar o mesmo espaço: primeiro a variação com sinal, depois o saldo.
+                    bool deltaNoToque = layout.Android && cashAnim && cashAnimUntil - Time.unscaledTime > .75f;
+                    Label(new Rect(cashX + 10, cashY, cashRect.width - 14, 24),
+                        deltaNoToque ? cashDeltaText : cashText, centered, cashColor);
                     if (!layout.Android && cashAnim)
                     {
                         float age = 1f - (cashAnimUntil - Time.unscaledTime) / 1.55f;
-                        if (cashDeltaAmount != cashAnimAmount)
-                        {
-                            cashDeltaAmount = cashAnimAmount;
-                            cashDeltaText = $"{(cashAnimAmount > 0 ? "+" : "-")}${Mathf.Abs(cashAnimAmount):N0}";
-                        }
                         string delta = cashDeltaText;
                         Color deltaColor = cashAnimAmount > 0
                             ? new Color(0.46f, 0.88f, 0.56f, 1f - age * .75f)

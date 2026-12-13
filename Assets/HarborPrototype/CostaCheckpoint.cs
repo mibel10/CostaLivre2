@@ -196,14 +196,88 @@ namespace CostaLivre
             Physics.Raycast(posicao + Vector3.up * .12f, Vector3.down, out piso, .9f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && piso.normal.y >= .65f;
 
+        private readonly Collider[] obstaculosDaRetomada = new Collider[24];
+        private readonly RaycastHit[] vizinhancaDaRetomada = new RaycastHit[16];
+
         private bool TemEspacoDeRetomada(Vector3 posicao)
         {
             float r = player.radius * .9f;
-            foreach (Collider obstaculo in Physics.OverlapCapsule(posicao + Vector3.up * (r + .08f),
-                posicao + Vector3.up * (1.8f - r), r, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            int n = Physics.OverlapCapsuleNonAlloc(posicao + Vector3.up * (r + .08f),
+                posicao + Vector3.up * (1.8f - r), r, obstaculosDaRetomada, Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+            bool livre = n < obstaculosDaRetomada.Length;
+            for (int i = 0; i < n; i++)
+            {
+                Collider obstaculo = obstaculosDaRetomada[i];
+                obstaculosDaRetomada[i] = null;
                 if (obstaculo != player && !obstaculo.transform.IsChildOf(player.transform))
+                    livre = false;
+            }
+            return livre;
+        }
+
+        private bool CabeDepoisDoReset(Vector3 ponto, CostaVehicle veiculo, float angulo)
+        {
+            float diametro = player.radius * 2f;
+            var vaga = veiculo != null ? veiculo.VagaEm(ponto, angulo) :
+                new CostaVagaDeRetomada(ponto.x, ponto.y, ponto.z, diametro, 1.8f, diametro, 0f);
+            foreach (CostaVehicle outro in cars)
+                if (outro != null && outro != veiculo && vaga.OcupadaPor(outro.VagaInicial))
                     return false;
             return true;
+        }
+
+        private bool VizinhoAcessivel(Vector3 origem, Vector3 ponto, CostaVehicle veiculo)
+        {
+            Vector3 delta = ponto - origem;
+            float alcance = delta.magnitude;
+            if (alcance <= .01f) return true;
+            int n = Physics.SphereCastNonAlloc(origem + Vector3.up * .94f, .23f, delta / alcance,
+                vizinhancaDaRetomada, alcance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (n == vizinhancaDaRetomada.Length) return false;
+            for (int i = 0; i < n; i++)
+            {
+                var c = vizinhancaDaRetomada[i].collider;
+                if (c != null && c != player && !c.transform.IsChildOf(player.transform) &&
+                    (veiculo == null || !c.transform.IsChildOf(veiculo.Root)))
+                    return false;
+            }
+            return true;
+        }
+
+        private bool EncontrarVagaSalva(CostaCheckpoint salvo, out Vector3 destino)
+        {
+            destino = default;
+            CostaVehicle veiculo = salvo.vehicle >= 0 ? cars[salvo.vehicle] : null;
+            if (salvo.vehicle >= 0 && (veiculo == null || veiculo.Root == null))
+                return false;
+            Vector3 origem = veiculo == null ? salvo.position : salvo.vehiclePosition;
+            Quaternion rotacao = Quaternion.Euler(0f, salvo.vehicleYaw, 0f);
+            // O ponto exato tem preferência. Se estiver obstruído, procure de
+            // forma limitada no mesmo piso sem atravessar paredes nem alterar o save.
+            for (int i = -1; i < 24; i++)
+            {
+                Vector3 candidato = origem;
+                if (i >= 0)
+                {
+                    float a = (i % 8) * Mathf.PI * .25f;
+                    float raio = (veiculo == null ? 1.2f : 2.8f) + 1.2f * (i / 8);
+                    candidato += new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * raio;
+                }
+                if (!TemPisoDeRetomada(candidato, out RaycastHit piso) ||
+                    Mathf.Abs(piso.point.y - origem.y) > .52f || piso.collider.attachedRigidbody != null ||
+                    AcertouVeiculoDaRetomada(piso.collider, cars) ||
+                    AcertouVeiculoDaRetomada(piso.collider, traffic?.VehiclesForAudio))
+                    continue;
+                Vector3 local = i == -1 ? candidato : piso.point;
+                if (!CabeDepoisDoReset(local, veiculo, salvo.vehicleYaw) ||
+                    (i >= 0 && !VizinhoAcessivel(origem, local, veiculo)) ||
+                    (veiculo == null ? !TemEspacoDeRetomada(local) : !veiculo.PodeRestaurarEm(local, rotacao, player)))
+                    continue;
+                destino = local;
+                return true;
+            }
+            return false;
         }
 
         private bool RestoreCheckpoint(bool notify = true, bool livre = false, bool capturarCursor = true)
@@ -216,30 +290,8 @@ namespace CostaLivre
                 return false;
 
             Physics.SyncTransforms();
-            Vector3 restaurada = saved.position;
-            if (saved.vehicle >= 0)
-            {
-                CostaVehicle veiculoSalvo = cars[saved.vehicle];
-                if (!TemPisoDeRetomada(saved.vehiclePosition, out _) ||
-                    !veiculoSalvo.PodeRestaurarEm(saved.vehiclePosition, Quaternion.Euler(0, saved.vehicleYaw, 0), player))
-                    return false;
-            }
-            else if (!TemPisoDeRetomada(restaurada, out _) || !TemEspacoDeRetomada(restaurada))
-            {
-                // Perturbações pequenas evitam ficar preso sem teleportar para outro setor.
-                bool encontrou = false;
-                for (int i = 0; i < 8; i++)
-                {
-                    float a = i * Mathf.PI / 4f;
-                    Vector3 tentativa = saved.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 1.2f;
-                    if (!TemPisoDeRetomada(tentativa, out RaycastHit piso) || !TemEspacoDeRetomada(piso.point))
-                        continue;
-                    restaurada = piso.point;
-                    encontrou = true;
-                    break;
-                }
-                if (!encontrou) return false;
-            }
+            if (!EncontrarVagaSalva(saved, out Vector3 restaurada))
+                return false;
 
             ResetRun(capturarCursor: capturarCursor);
             StopPursuit();
@@ -263,7 +315,7 @@ namespace CostaLivre
             if (saved.vehicle >= 0)
             {
                 CostaVehicle vehicle = cars[saved.vehicle];
-                vehicle.Root.SetPositionAndRotation(saved.vehiclePosition, Quaternion.Euler(0, saved.vehicleYaw, 0));
+                vehicle.Root.SetPositionAndRotation(restaurada, Quaternion.Euler(0, saved.vehicleYaw, 0));
                 vehicle.FollowPresentation();
                 vehicle.SetDamage(saved.damage);
                 EnterVehicle(vehicle);

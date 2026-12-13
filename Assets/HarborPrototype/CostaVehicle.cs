@@ -75,6 +75,10 @@ namespace CostaLivre
             Mathf.Max(.65f, collisionSize.y * .5f),
             Mathf.Max(2.4f, collisionSize.z * .5f + .12f));
         internal readonly Vector3 Home;
+        internal readonly CostaVagaDeRetomada VagaInicial;
+
+        internal CostaVagaDeRetomada VagaEm(Vector3 posicao, float rumo) =>
+            new(posicao.x, posicao.y, posicao.z, collisionSize.x, collisionSize.y, collisionSize.z, rumo);
         private readonly float homeYaw;
         private readonly BoxCollider body;
         private readonly Collider[] nearbyColliders = new Collider[16];
@@ -301,6 +305,7 @@ namespace CostaLivre
             if (!preview) art.Damage.Mark(collision.gameObject, CostaWorldDamage.Surface.Metal, 0);
             body.center = Vector3.up * (collisionSize.y / 2 + 0.01f);
             body.size = collisionSize;
+            VagaInicial = VagaEm(Home, homeYaw);
             if (!traffic && !preview)
             {
                 var obstacle = Root.gameObject.AddComponent<UnityEngine.AI.NavMeshObstacle>();
@@ -1013,11 +1018,17 @@ namespace CostaLivre
         {
             Vector3 centro = posicao + rotacao * body.center;
             Vector3 metade = body.size * .5f - Vector3.one * .075f;
-            foreach (Collider obstaculo in Physics.OverlapBox(centro, metade, rotacao,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            int n = Physics.OverlapBoxNonAlloc(centro, metade, nearbyColliders, rotacao,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            bool livre = n < nearbyColliders.Length;
+            for (int i = 0; i < n; i++)
+            {
+                var obstaculo = nearbyColliders[i];
+                nearbyColliders[i] = null;
                 if (obstaculo != body && obstaculo != jogador && !obstaculo.transform.IsChildOf(Root))
-                    return false;
-            return true;
+                    livre = false;
+            }
+            return livre;
         }
 
         internal float SimulatedTravel(Vector3 position, Quaternion rotation, Vector3 direction, float distance)

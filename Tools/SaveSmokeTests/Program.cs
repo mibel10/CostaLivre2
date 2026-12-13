@@ -2,6 +2,24 @@ using System;
 using System.IO;
 using CostaLivre;
 static void Check(bool actual, string why) { if (!actual) throw new InvalidOperationException(why); }
+for (int angulo = -180; angulo <= 180; angulo += 5)
+{
+    float a = angulo * (MathF.PI / 180f);
+    var carro = new CostaVagaDeRetomada(0f, 0f, 0f, 2f, 1.6f, 4f, angulo);
+    var outroAndar = new CostaVagaDeRetomada(0f, 3f, 0f, 2f, 1.6f, 4f, angulo);
+    Check(!carro.OcupadaPor(outroAndar), "garagem sobreposta em outro andar");
+    for (int i = 0; i <= 60; ++i)
+    {
+        float d = i * .1f;
+        var paralelo = new CostaVagaDeRetomada(MathF.Cos(a)*d, 0, -MathF.Sin(a)*d, 2, 1.6f, 4, angulo);
+        var cruzado = new CostaVagaDeRetomada(MathF.Cos(a)*d, 0, -MathF.Sin(a)*d, 2, 1.6f, 4, angulo+90);
+        var pe = new CostaVagaDeRetomada(MathF.Sin(a)*d, 0, MathF.Cos(a)*d, .8f, 1.8f, .8f, angulo);
+        Check(carro.OcupadaPor(paralelo) == (d <= 2.05f), "duas vagas paralelas");
+        Check(carro.OcupadaPor(cruzado) == (d <= 3.05f), "veículo atravessado");
+        Check(carro.OcupadaPor(pe) == (d <= 2.45f) && carro.OcupadaPor(pe) == pe.OcupadaPor(carro),
+            "pé na vaga após ResetRun");
+    }
+}
 var root = Directory.CreateTempSubdirectory("costa-save-test-");
 try {
     string path = Path.Combine(root.FullName, "save");

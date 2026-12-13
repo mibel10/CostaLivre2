@@ -1272,7 +1272,7 @@ namespace CostaLivre
             }
 
             DetalharQuadra(center, width, depth, height, district, hash, walkableRoof);
-            Windows(center, width, depth, height);
+            Windows(center, width, depth, height, walkableRoof ? -1 : PartidoDaQuadra(center,district));
         }
 
         private static readonly string[] LetreirosComerciaisAntutu =
@@ -1311,17 +1311,32 @@ namespace CostaLivre
                 .048f, EsmalteCalado, yaw);
         }
 
-        private void Windows(Vector3 center, float width, float depth, float height)
+        private void Windows(Vector3 center, float width, float depth, float height, int partido = -1)
         {
+            float facade = center.z - depth * .5f;
+            // Salas mais largas, vãos verticais ou janelas agrupadas acima
+            // da sacada. O primeiro nível preserva o encaixe das venezianas.
             for (float y = 5.35f; y < height - 0.75f; y += 2.65f)
             {
-                for (float x = -width / 2 + 2; x < width / 2 - 0.7f; x += 2.75f)
+                int desenho = y < 5.4f ? -1 : partido;
+                float passo = desenho switch { 0 => 2.31f, 1 => 3.32f, 2 => 2.62f, 3 => 3.05f, _ => 2.75f };
+                float h = desenho switch { 0 => 1.44f, 1 => 1.08f, 3 => 1.21f, _ => 1.32f };
+                int coluna = 0;
+                for (float x = -width * .5f + 2; x < width * .5f - .7f; x += passo, coluna++)
                 {
-                    float facade = center.z - depth / 2;
-                    art.JanelaDistante(new Vector3(center.x + x, y, facade - 0.046f),
-                        new Vector2(1.54f, 1.32f), Glass);
-                    art.BatchDecoration(new Vector3(center.x + x, y - 0.65f, facade - 0.09f),
-                        new Vector3(1.68f, 0.11f, 0.23f), Pavement);
+                    float l = desenho switch
+                    {
+                        0 => 1.075f,
+                        1 => 2.36f,
+                        2 => (coluna & 1)==0 ? 1.76f : .93f,
+                        3 => 2.04f,
+                        _ => 1.54f
+                    };
+                    if (partido >= 0)
+                        l = Mathf.Min(l, width - 2*Mathf.Abs(x) - .24f);
+                    art.JanelaDistante(new(center.x + x, y, facade - .046f), new(l,h), Glass);
+                    art.BatchDecoration(new(center.x + x, y - h*.5f + .01f, facade - .09f),
+                        new(l+.14f, .11f, .23f), desenho==3 ? Brisa : Pavement);
                 }
             }
         }

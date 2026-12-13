@@ -249,6 +249,65 @@ namespace CostaLivre
         // Vidro quebrável (-.1475..-.0925), cortina de tecido, expositor e
         // fundo de loja, todos dentro do vão sobre o peitoril de 44 cm.
         // A entrada, o claro da folha deslizante e o volume interno ficam livres.
+        internal static int PartidoDaQuadra(Vector3 centro, int bairro)
+        {
+            int corredor = Mathf.FloorToInt((centro.x + 152f) / (bairro < 0 ? 43f : 32f));
+            int face = Mathf.FloorToInt((centro.z + 17f) / (bairro < 0 ? 47f : 68f));
+            return (corredor + 3*face + bairro + 1) & 3;
+        }
+
+        private void ComporEdificio(Vector3 centro, float largura, float fundo, float altura, int bairro, bool leve)
+        {
+            int partido = PartidoDaQuadra(centro,bairro);
+            float frente = centro.z - fundo*.5f;
+            float baseAlta = Mathf.Min(altura - .65f, 4.04f);
+            float h = altura-baseAlta;
+            Color tinta = bairro switch { 0 => AzulCalado, 1 => Zinco, 2 => Brisa, _ => partido<2 ? Argila : Brisa };
+            // Onde o bairro já recebeu pórtico, toldo e neon, os novos relevos
+            // aparecem nas empenas cegas em vez de tapar o letreiro existente.
+            for(int s=-1; s<=1;s+=2)
+            {
+                float x = centro.x + s*(largura*.5f+.039f);
+                if (partido == 0)
+                {
+                    int nervuras = leve ? 2 : 4;
+                    for (int i=0;i<nervuras;i++)
+                        art.BatchDecoration(new(x,baseAlta+h*.5f,frente+fundo*(.17f+.66f*i/(nervuras-1))),
+                            new(.21f,h,.24f),tinta);
+                }
+                else if (partido == 1)
+                {
+                    for(int i=0;i<(leve?1:2);i++)
+                        art.BatchDecoration(new(x,altura-.43f-i*.34f,centro.z),new(.32f,.137f,fundo+.08f),Stone);
+                }
+                else if (partido == 2)
+                {
+                    art.BatchDecoration(new(x,baseAlta+h*.5f,frente+fundo*.7f),new(.134f,h,fundo*.31f),tinta);
+                    if (!leve)
+                        for(int j=0;j<4;j++)
+                            art.BatchDecoration(new(x+s*.089f,baseAlta+h*.5f,frente+fundo*(.6f+.066f*j)),
+                                new(.07f,h,.08f),LinenSign);
+                }
+                else
+                {
+                    int andares = Mathf.Max(1,Mathf.FloorToInt(h/CostaInteriorPlan.Rise));
+                    for(int j=0; j<andares; j+=leve?2:1)
+                    {
+                        float y=baseAlta+h*(j+.5f)/andares;
+                        art.BatchDecoration(new(x,y,centro.z),new(.116f,1.06f,fundo*.64f),Glass);
+                        art.BatchDecoration(new(x+s*.079f,y+.55f,centro.z),new(.276f,.116f,fundo*.7f),Stone);
+                    }
+                }
+            }
+            if (bairro == -1)
+            {
+                // As abas laterais emolduram, sem cruzar as venezianas da sacada.
+                for(int s=-1;s<=1;s+=2)
+                    art.BatchDecoration(new(centro.x+s*(largura*.5f-.187f),baseAlta+h*.5f,frente-.049f),
+                        new(.217f,h,.143f),tinta);
+                art.BatchDecoration(new(centro.x,altura-.136f,frente-.102f),new(largura,.16f,.271f),tinta);
+            }
+        }
 
         private void PortalDaRodovia(string nome, float z, Color tinta, bool volta=false)
         {

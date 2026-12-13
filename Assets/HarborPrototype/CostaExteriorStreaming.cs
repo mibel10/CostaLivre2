@@ -159,19 +159,32 @@ namespace CostaLivre
                 pendentes.Clear();
                 candidatosDespejo.Clear();
                 proxima = 0;
+                Vector3 avanco = olhar - pos, avanco2 = olhar2 - pos2;
+                float alcance = vista.farClipPlane, alcance2 = dupla ? segunda.farClipPlane : 0f;
                 for (int i = 0; i < partes.Count; i++)
                 {
                     Parte p = partes[i];
+                    if (p.Pai == null)
+                    {
+                        DescartarOrfa(p);
+                        partes[i] = partes[partes.Count - 1];
+                        partes.RemoveAt(partes.Count - 1);
+                        i--;
+                        continue;
+                    }
+                    if (p.Visual != null && !Disponivel(p.Visual))
+                        Soltar(p, 0);
                     Vector3 centro = p.Pai.TransformPoint(p.Centro);
                     p.PertoDaCamera = PertoImediato(centro - pos,p.Raio) || dupla && PertoImediato(centro - pos2,p.Raio);
-                    bool quer = Quer(p, centro, pos, olhar, vista.farClipPlane, dupla,
-                        pos2, olhar2, dupla ? segunda.farClipPlane : 0f);
+                    bool quer = Quer(p, centro, pos, olhar, alcance, dupla, pos2, olhar2, alcance2);
                     if (quer && (!excedeuOrcamento || p.PertoDaCamera))
                         p.UltimoUso = agora;
                     if (quer && p.Visual == null)
                     {
-                        p.Prioridade = (centro - pos).sqrMagnitude;
-                        if (dupla) p.Prioridade = Mathf.Min(p.Prioridade, (centro - pos2).sqrMagnitude);
+                        p.Prioridade = CostaOrcamentoExterior.Prioridade(
+                            centro.x - pos.x, centro.z - pos.z, avanco.x, avanco.z);
+                        if (dupla) p.Prioridade = Mathf.Min(p.Prioridade, CostaOrcamentoExterior.Prioridade(
+                            centro.x - pos2.x, centro.z - pos2.z, avanco2.x, avanco2.z));
                         if (p.PertoDaCamera) p.Prioridade -= 1_000_000f;
                         if (p.PertoDaCamera || bytesResidentes + p.BytesEstimados <= orcamento)
                             pendentes.Add(p);
@@ -199,6 +212,7 @@ namespace CostaLivre
             while (proxima < pendentes.Count)
             {
                 Parte p = pendentes[proxima++];
+                if (p.Pai == null) continue;
                 // Confere as posições atuais antes de montar uma peça enfileirada em
                 // revisão anterior (por exemplo, depois de descer de um carro rápido).
                 Vector3 centro = p.Pai.TransformPoint(p.Centro);
@@ -232,12 +246,34 @@ namespace CostaLivre
             bool Perto(Vector3 delta, float distancia) => Folga(delta.x, delta.z, p.Raio, distancia, residente) >= 0f;
         }
 
+        private void DescartarOrfa(Parte p)
+        {
+            if (p.Visual != null)
+            {
+                Soltar(p, 0);
+                return;
+            }
+            if (recentes.Remove(p))
+                bytesRetidos = Math.Max(0, bytesRetidos - p.BytesEstimados);
+            if (p.Malha != null) Object.Destroy(p.Malha);
+            p.Malha = null;
+        }
+
+        private static bool Disponivel(Visual v) =>
+            v.Objeto != null && v.Filtro != null && v.Renderer != null && v.Lod != null;
+
         private Visual ObterVisual()
         {
-            if (reserva.Count > 0)
+            while (reserva.Count > 0)
             {
+                Visual v = reserva.Pop();
+                if (!Disponivel(v))
+                {
+                    if (v.Objeto != null) Object.Destroy(v.Objeto);
+                    continue;
+                }
                 VisuaisReutilizados++;
-                return reserva.Pop();
+                return v;
             }
             var obj = new GameObject("Detalhe externo da região");
             obj.SetActive(false);
@@ -312,7 +348,13 @@ namespace CostaLivre
             {
                 Visual visual = p.Visual;
                 p.Visual = null;
-                if (visual != null && visual.Objeto != null)
+                if (visual != null)
+                    bytesResidentes = Math.Max(0, bytesResidentes - p.BytesEstimados);
+                if (visual != null && !Disponivel(visual))
+                {
+                    if (visual.Objeto != null) Object.Destroy(visual.Objeto);
+                }
+                else if (visual != null)
                 {
                     visual.Objeto.SetActive(false);
                     visual.Filtro.sharedMesh = null;
@@ -324,7 +366,6 @@ namespace CostaLivre
                 }
                 if (p.Malha != null)
                 {
-                    bytesResidentes = Math.Max(0, bytesResidentes - p.BytesEstimados);
                     if (vagas > 0 && p.BytesEstimados <= teto)
                     {
                         LimitarRetencao(vagas - 1, teto - p.BytesEstimados);

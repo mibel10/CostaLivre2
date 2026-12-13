@@ -10,6 +10,15 @@ void Check(bool valor)
     if (!valor) throw new InvalidOperationException($"Falha no teste {total + 1}");
     total++;
 }
+for (int velocidade = 1; velocidade <= 64; velocidade++)
+{
+    float frente = CostaOrcamentoExterior.Prioridade(96f, 0f, velocidade, 0f);
+    float atras = CostaOrcamentoExterior.Prioridade(-96f, 0f, velocidade, 0f);
+    float parada = CostaOrcamentoExterior.Prioridade(96f, 0f, 0f, 0f);
+    Check(frente < atras && atras == parada);
+    Check(CostaOrcamentoExterior.Prioridade(5f, 0f, velocidade, 0f) < frente);
+    Check(CostaOrcamentoExterior.Prioridade(0f, -96f, 0f, -velocidade) == frente);
+}
 Check(CostaClimaVisual.Hora(float.NaN, 21f) == 21f &&
     CostaClimaVisual.Hora(float.PositiveInfinity, float.NaN) == 12f &&
     CostaClimaVisual.Hora(-.25f, 0f) == 23.75f && CostaClimaVisual.Hora(48f, 18f) == 0f);

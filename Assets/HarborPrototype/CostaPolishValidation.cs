@@ -87,6 +87,15 @@ namespace CostaLivre
                     "pressão de memória esvazia reserva sem apagar visual perto das câmeras");
                 exterior.Liberar();
                 Require(Contar() == 0, "reset de cena desativa e libera as malhas");
+                var temporaria = new GameObject("Raiz temporária de validação");
+                temporaria.transform.SetParent(raiz.transform, false);
+                exterior.Registrar(temporaria.transform, longe, null, false,
+                    ReflectionProbeUsage.Off, LightProbeUsage.Off, fontes, 0f);
+                exterior.Atualizar(a, null, 8f);
+                Require(exterior.BytesResidentesEstimados > 0, "a malha de validação está residente");
+                UnityEngine.Object.DestroyImmediate(temporaria);
+                exterior.Atualizar(a, null, 8.4f);
+                Require(exterior.BytesResidentesEstimados == 0, "a região removida não conserva malha órfã");
             }
             finally
             {

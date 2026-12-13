@@ -25,6 +25,24 @@ namespace CostaLivre
         private const string Protocol = "cl2-friends-v1";
         private static string helperNonce;
         private static CostaSocialChannel channel;
+        private static CostaOnlinePanel panel;
+        private static Func<bool> canJoin;
+        private static bool pendingAction;
+        internal static void BindPanel(CostaOnlinePanel current, Func<bool> allow)
+        {
+            if (channel == null) return;
+            panel = current;
+            canJoin = allow;
+        }
+
+        internal static void UnbindPanel(CostaOnlinePanel current)
+        {
+            if (current != panel) return;
+            panel = null;
+            canJoin = null;
+        }
+
+        private static bool CanJoin => panel?.CanJoinFromLauncher == true && canJoin?.Invoke() == true;
         private static bool linkPending, linked;
         internal static string LinkStatus { get; private set; } = "";
         internal static bool LinkPending => linkPending;
@@ -198,6 +216,8 @@ namespace CostaLivre
         [Serializable] private sealed class Person
         {
             public string name, state;
+            public string target = "";
+            public bool withdraw;
             public bool online;
         }
         [Serializable] private sealed class Snapshot
@@ -207,19 +227,23 @@ namespace CostaLivre
             public long utc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             public bool live;
             public string caller = "", mode = "";
-            public bool changing;
+            public bool changing, joinable;
             public Person[] friends = Array.Empty<Person>();
             public Invite[] invites = Array.Empty<Invite>();
         }
         [Serializable] private sealed class Invite
         {
             public string id, sender, room;
+            public long expires;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Boot()
         {
             helperNonce = null;
+            panel = null;
+            canJoin = null;
+            pendingAction = false;
             channel = null;
             ProfileUnavailable = false;
             accountLinkConfigured = null;
@@ -314,7 +338,7 @@ namespace CostaLivre
 
         private static void ReadAction()
         {
-            if (channel == null || !CostaFriends.LauncherReady || !ValidFolder()) return;
+            if (pendingAction || channel == null || !CostaFriends.LauncherReady || !ValidFolder()) return;
             foreach (string path in Directory.EnumerateFiles(Folder, "*.act"))
             {
                 string nonce = Path.GetFileNameWithoutExtension(path);
@@ -331,15 +355,91 @@ namespace CostaLivre
                 }
                 if (!channel.Take(value, nonce, CostaFriends.PlayerId, DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                     out string verb, out string target)) continue;
-                string status = verb switch
-                {
-                    "presence" => CostaFriends.ChoosePresence(target),
-                    "limited" => "limited",
-                    _ => "invalid"
-                };
-                if (ActionExists(path)) PublishFile(result, channel.Acknowledge(nonce, status));
+                _ = Execute(path, nonce, result, verb, target);
                 return;
             }
+        }
+
+        private static async Task Execute(string path, string nonce, string result, string verb, string target)
+        {
+            pendingAction = true;
+            try
+            {
+                string owner = CostaFriends.PlayerId;
+                string status;
+                try
+                {
+                    status = verb switch
+                    {
+                        "presence" => CostaFriends.ChoosePresence(target),
+                        "limited" => "limited",
+                        "accept" or "decline" => Reply(verb, target),
+                        "send" or "cancel" => await Deliver(verb, target),
+                        _ => "invalid"
+                    };
+                }
+                catch (Exception) { status = "unconfirmed"; }
+                if (channel != null && ValidFolder() && ActionExists(path) && owner == CostaFriends.PlayerId)
+                    PublishFile(result, channel.Acknowledge(nonce, status));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException) { }
+            finally { pendingAction = false; }
+        }
+
+        private static string Target(string user, string code, string sentId) =>
+            sentId.Length != 0 ? channel.Mac("cancel\n" + user + "\n" + sentId) :
+            string.IsNullOrEmpty(code) ? "" : channel.Mac("send\n" + user + "\n" + code);
+
+        private static Person Describe(CostaFriends.Person friend, string code, long now)
+        {
+            string sentId = channel == null ? "" : CostaFriends.OutgoingId(friend.Id, now);
+            return new Person {
+                name = InviteLabel(friend.Name, 80, L("Friend", "Amigo")),
+                state = Limit(friend.Availability, 90), online = friend.Online,
+                target = channel == null ? "" : Target(friend.Id, code, sentId),
+                withdraw = sentId.Length != 0
+            };
+        }
+
+        private static Task<string> Deliver(string verb, string target)
+        {
+            if (!CostaSocialChannel.Hex(target, 64) || panel == null) return Task.FromResult("invalid");
+            // Recalcular contra a sessão ATUAL: um botão antigo não pode convidar para outra sala.
+            bool available = panel.LauncherRoom(out string code, out string title);
+            if (verb == "send" && !available) return Task.FromResult("unavailable");
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var people = new List<CostaFriends.Person>();
+            CostaFriends.CopyFriends(people, new List<CostaFriends.Person>(), new List<CostaFriends.Person>());
+            foreach (var friend in people)
+            {
+                string sentId = CostaFriends.OutgoingId(friend.Id, now);
+                if ((verb == "cancel") != (sentId.Length != 0)) continue;
+                if (Target(friend.Id, code, sentId) == target)
+                    return CostaFriends.SendFromLauncher(friend.Id, code, title, sentId);
+            }
+            return Task.FromResult("expired");
+        }
+
+        private static string Reply(string verb, string target)
+        {
+            if (inviteDigestKey == null || !CostaSocialChannel.Hex(target, 64)) return "invalid";
+            using var mac = new HMACSHA256(inviteDigestKey);
+            var current = new List<CostaFriends.RoomInvite>();
+            CostaFriends.CopyRoomInvites(current);
+            foreach (var pending in current)
+            {
+                if (InviteId(mac, pending) != target || !CostaFriends.CurrentInvite(pending)) continue;
+                if (verb == "decline")
+                {
+                    CostaFriends.RemoveRoomInvite(pending.SenderId, pending.EventId);
+                    return "dismissed";
+                }
+                if (!CanJoin) return "menu";
+                // O fluxo normal continua responsável por pedir senha e validar a sala.
+                // O convite permanece pendente até a conexão ser confirmada no painel.
+                return panel.JoinFriendRoom(pending) ? "joining" : "unavailable";
+            }
+            return "expired";
         }
 
         internal static void Pump()
@@ -356,7 +456,7 @@ namespace CostaLivre
                 {
                     string nonce = Path.GetFileNameWithoutExtension(path);
                     if (!ValidRequest(nonce)) continue;
-                    if (!CostaFriends.Ready)
+                    if (!CostaFriends.LauncherReady)
                     {
                         if (CostaFriends.Loading) return;
                         Write(nonce, "open_game", "", Array.Empty<Person>());
@@ -373,9 +473,11 @@ namespace CostaLivre
                         catch (UnauthorizedAccessException) { }
                         var people = new List<CostaFriends.Person>();
                         CostaFriends.CopyFriends(people, new List<CostaFriends.Person>(), new List<CostaFriends.Person>());
-                        Write(nonce, "ok", CostaFriends.PlayerId, people.Take(300).Select(p => new Person {
-                            name = Limit(p.Name, 80), state = Limit(p.Availability, 90), online = p.Online
-                        }).ToArray(), live: true, invites: CaptureInvites());
+                        string code = "";
+                        if (channel != null && panel != null) panel.LauncherRoom(out code, out _);
+                        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                        Write(nonce, "ok", CostaFriends.PlayerId, people.Take(300)
+                            .Select(p => Describe(p, code, now)).ToArray(), live: true, invites: CaptureInvites());
                     }
                     return;
                 }
@@ -449,6 +551,14 @@ namespace CostaLivre
             return label.Length == 0 ? fallback : label;
         }
 
+        private static string InviteId(HMACSHA256 mac, CostaFriends.RoomInvite pending)
+        {
+            byte[] digest = mac.ComputeHash(Encoding.UTF8.GetBytes(
+                pending.SenderId.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" +
+                pending.SenderId + pending.EventId));
+            return BitConverter.ToString(digest).Replace("-", "").ToLowerInvariant();
+        }
+
         private static Invite[] CaptureInvites()
         {
             CostaFriends.CopyRoomInvites(inviteBuffer);
@@ -469,13 +579,11 @@ namespace CostaLivre
                 {
                     if (invites.Count >= 32) break;
                     if (pending == null || string.IsNullOrEmpty(pending.SenderId) || !ValidNonce(pending.EventId)) continue;
-                    byte[] digest = mac.ComputeHash(Encoding.UTF8.GetBytes(
-                        pending.SenderId.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" +
-                        pending.SenderId + pending.EventId));
-                    string id = BitConverter.ToString(digest).Replace("-", "").ToLowerInvariant();
+                    string id = InviteId(mac, pending);
                     if (!seen.Add(id)) continue;
                     invites.Add(new Invite {
                         id = id,
+                        expires = pending.ExpiresUtcMs / 1000,
                         sender = InviteLabel(pending.SenderName, 80, L("Friend", "Amigo")),
                         room = InviteLabel(pending.RoomName, 100, "Costa Livre 2")
                     });
@@ -497,6 +605,7 @@ namespace CostaLivre
                 data.caller = channel.Owner(data.owner);
                 data.mode = CostaFriends.PresenceMode;
                 data.changing = CostaFriends.PresencePending;
+                data.joinable = CanJoin;
             }
             string json = JsonUtility.ToJson(data);
             if (data.caller.Length != 0)

@@ -31,6 +31,22 @@ void Check(bool condicao)
     Check(canal.Acknowledge(pedido, "queued") ==
         $"cl2-ack-v1\n{pedido}\nqueued\n933dc858b9f52b18e7c64c634f9d5556e4c0838954cd2bc430f55a58152827f4");
 }
+{
+    var fila = new CostaInviteLedger();
+    Check(fila.CanSend("a", 0));
+    fila.Record("a", "evento", 100);
+    Check(!fila.CanSend("a", 100));
+    Check(fila.Active("b", 200) == "");
+    fila.Cancel("a", "outro");
+    Check(fila.Active("a", 201) == "evento");
+    fila.Cancel("a", "evento");
+    Check(fila.Active("a", 202) == "" && !fila.CanSend("a", 203));
+    Check(fila.CanSend("a", 15_100));
+    fila.Record("a", "novo", 15_110);
+    fila.Cancel("a", "evento");
+    Check(fila.Active("a", 16_000) == "novo");
+    Check(fila.Active("a", 315_110) == "" && fila.CanSend("a", 315_110));
+}
 for (int modo = 0; modo < 3; modo++)
 {
     int portao = 0, volta = 0;

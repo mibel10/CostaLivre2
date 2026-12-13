@@ -371,6 +371,8 @@ namespace CostaLivre
             harbor.Mirrors = new CostaMirrors(followCamera);
             atmosphere = new HarborWeather(transform);
             onlinePanel = new CostaOnlinePanel(Connect);
+            CostaLauncherSocial.BindPanel(onlinePanel, () => isActiveAndEnabled && inMenu && menu.OnlinePage &&
+                !blockingWorldLoad && !worldLoadFailed && !pausedForFocus && !ControlesInterrompidos);
             vivoxVoice = gameObject.AddComponent<CostaVivoxVoice>();
             onlinePanel.AttachVivox(vivoxVoice);
             onlinePanel.PrepararVitrine(harbor, transform);
@@ -1416,6 +1418,7 @@ namespace CostaLivre
                 Destroy(cenaDoBanco);
             harbor?.Mirrors?.Release();
             session?.DisposeForShutdown();
+            CostaLauncherSocial.UnbindPanel(onlinePanel);
             onlinePanel?.Release();
             jobs?.Ledger.FinalizarGravacoesNaInterrupcao(80);
             remotes?.Dispose();

@@ -980,23 +980,7 @@ namespace CostaLivre
                     if (Button(new Rect(x + 240, yy + 3, 84, 28), L("Join", "Entrar"), canJoin,
                         HashCode.Combine(roomInvite.SenderId, roomInvite.EventId, "join")))
                     {
-                        var inviteEntry = new CostaRoomBrowser.RoomEntry
-                        {
-                            Key = "friend:" + roomInvite.SenderId,
-                            Name = roomInvite.RoomName,
-                            Players = -1,
-                            MaxPlayers = -1,
-                            IsLan = false,
-                            Locked = false,
-                            Address = CostaMpsRooms.InvitePrefix + roomInvite.Code,
-                            Port = 0,
-                            RelayEndpoint = CostaMpsRooms.Service
-                        };
-                        pendingLockedRoom = null;
-                        joinPassword = "";
-                        socialOpen = false;
-                        tab = LobbyTab.Matches;
-                        JoinDiscoveredRoom(inviteEntry, "", roomInvite);
+                        JoinFriendRoom(roomInvite);
                     }
                     if (Button(new Rect(x + 330, yy + 3, 56, 28), "×", true,
                         HashCode.Combine(roomInvite.SenderId, roomInvite.EventId, "dismiss")))
@@ -1277,6 +1261,43 @@ namespace CostaLivre
             }
         }
 
+        internal bool CanJoinFromLauncher => hasChosenName && !TextEntryOpen && session != null &&
+            !session.Online && !session.Connecting && !session.ReconectandoPorSuspensao &&
+            !entrarPeloLauncher && pendingLockedRoom == null && !verVitrine && !showSquad;
+
+        internal bool LauncherRoom(out string code, out string title)
+        {
+            code = title = "";
+            if (session == null || !session.Online || session.ReconectandoPorSuspensao ||
+                session.HumanCount >= CostaSession.MaxPlayers || !CodigoDeLauncherValido(session.RoomInvite))
+                return false;
+            title = session.RoomName;
+            code = session.RoomInvite;
+            return true;
+        }
+
+        internal bool JoinFriendRoom(CostaFriends.RoomInvite roomInvite)
+        {
+            var inviteEntry = new CostaRoomBrowser.RoomEntry
+            {
+                Key = "friend:" + roomInvite.SenderId,
+                Name = roomInvite.RoomName,
+                Players = -1,
+                MaxPlayers = -1,
+                IsLan = false,
+                Locked = false,
+                Address = CostaMpsRooms.InvitePrefix + roomInvite.Code,
+                Port = 0,
+                RelayEndpoint = CostaMpsRooms.Service
+            };
+            pendingLockedRoom = null;
+            joinPassword = "";
+            socialOpen = false;
+            tab = LobbyTab.Matches;
+            JoinDiscoveredRoom(inviteEntry, "", roomInvite);
+            return pendingRoomInvite == roomInvite;
+        }
+
         private void JoinDiscoveredRoom(CostaRoomBrowser.RoomEntry room, string pwd, CostaFriends.RoomInvite selectedInvite = null)
         {
             pendingRoomInvite = null;
@@ -1298,7 +1319,8 @@ namespace CostaLivre
                 browser.Poll(ConfiguredRelay, force: true);
                 return;
             }
-            if (selectedInvite != null && selectedInvite.ExpiresUtcMs <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            // A tentativa com senha não pode ressuscitar um convite recusado, substituído ou cancelado.
+            if (selectedInvite != null && !CostaFriends.CurrentInvite(selectedInvite))
             {
                 inputError = L("This room invite expired.", "Este convite expirou.");
                 return;

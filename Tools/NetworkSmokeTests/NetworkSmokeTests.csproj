@@ -8,5 +8,6 @@
     <Compile Include="../../Assets/HarborPrototype/CostaModosDeCorrida.cs" Link="CostaModosDeCorrida.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaWire.cs" Link="CostaWire.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaSocialChannel.cs" Link="CostaSocialChannel.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaInviteLedger.cs" Link="CostaInviteLedger.cs" />
   </ItemGroup>
 </Project>

@@ -18,7 +18,7 @@ namespace CostaLivre
     /// </summary>
     internal static class CostaFriends
     {
-        private const long InviteLifetimeMs = 5 * 60 * 1000;
+        private const long InviteLifetimeMs = CostaInviteLedger.LifetimeMs;
         private const long MaxInviteClockSkewMs = 30 * 1000;
         [Serializable]
         internal sealed class RoomInviteMessage
@@ -63,6 +63,7 @@ namespace CostaLivre
         private static readonly Dictionary<string, long> SeenInviteIds = new(StringComparer.Ordinal);
         private static readonly List<string> ExpiredInviteIds = new();
         private static readonly Queue<string> ToastQueue = new();
+        private static readonly CostaInviteLedger sent = new();
         private static IFriendsService service;
         private static Task initializeTask;
         private static bool busy;
@@ -143,18 +144,21 @@ namespace CostaLivre
             {
                 Status = L("Connecting to Friends…", "Conectando ao Friends…");
                 await CostaMpsRooms.EnsureReady(CancellationToken.None);
+                string initializingOwner = PlayerId;
                 IFriendsService candidate = FriendsService.Instance;
                 await candidate.InitializeAsync(new InitializeOptions()
                     .WithMemberProfile(true)
                     .WithMemberPresence(true)
                     .WithEvents(true));
+                if (string.IsNullOrEmpty(initializingOwner) || initializingOwner != PlayerId)
+                    throw new InvalidOperationException(L("Player changed.", "A conta mudou."));
                 candidate.MessageReceived -= OnMessageReceived;
                 candidate.MessageReceived += OnMessageReceived;
                 candidate.RelationshipAdded -= OnRelationshipAdded;
                 candidate.RelationshipAdded += OnRelationshipAdded;
                 candidate.RelationshipDeleted -= OnRelationshipDeleted;
                 candidate.RelationshipDeleted += OnRelationshipDeleted;
-                serviceOwner = PlayerId;
+                serviceOwner = initializingOwner;
                 service = candidate;
                 presencePending = true;
                 refreshPresenceAt = Time.unscaledTime + 75;
@@ -281,6 +285,24 @@ namespace CostaLivre
             for (int i = IncomingInvites.Count - 1; i >= 0; i--)
                 if (IncomingInvites[i].ExpiresUtcMs <= nowMs)
                     IncomingInvites.RemoveAt(i);
+        }
+
+        internal static bool CurrentInvite(RoomInvite invite)
+        {
+            if (invite == null || !CurrentFriend(invite.SenderId)) return false;
+            lock (InviteLock)
+            {
+                PruneRoomInvites(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                return IncomingInvites.Contains(invite);
+            }
+        }
+
+        private static bool CurrentFriend(string playerId)
+        {
+            if (!LauncherReady || string.IsNullOrEmpty(playerId) || service.Friends == null) return false;
+            foreach (var item in service.Friends)
+                if (item?.Member?.Id == playerId) return true;
+            return false;
         }
 
         internal static void RemoveRoomInvite(string senderId, string eventId)
@@ -417,17 +439,53 @@ namespace CostaLivre
                 return;
             }
 
-            Run(async current =>
+            Run(current => SendInvite(current, playerId, code, roomName),
+                L("Room invite sent.", "Convite de sala enviado."));
+        }
+
+        private static async Task SendInvite(IFriendsService current, string playerId, string code, string roomName)
+        {
+            var invite = new RoomInviteMessage {
+                type = "costa_room_invite",
+                eventId = Guid.NewGuid().ToString("N"),
+                sentUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                code = CostaMpsRooms.InvitePrefix + code,
+                roomName = string.IsNullOrWhiteSpace(roomName) ? "Costa Livre 2" : roomName.Trim()
+            };
+            string owner = PlayerId;
+            await current.MessageAsync(playerId, invite);
+            if (LauncherReady && owner == PlayerId)
+                sent.Record(playerId, invite.eventId, invite.sentUtcMs);
+        }
+
+        internal static string OutgoingId(string playerId, long nowMs) => sent.Active(playerId, nowMs);
+
+        internal static async Task<string> SendFromLauncher(string playerId, string inviteCode, string roomName, string cancelId)
+        {
+            if (!LauncherReady || busy || !CurrentFriend(playerId)) return "invalid";
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            busy = true;
+            try
             {
-                await current.MessageAsync(playerId, new RoomInviteMessage
+                if (!string.IsNullOrEmpty(cancelId))
                 {
-                    type = "costa_room_invite",
-                    eventId = Guid.NewGuid().ToString("N"),
-                    sentUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                    code = CostaMpsRooms.InvitePrefix + code,
-                    roomName = string.IsNullOrWhiteSpace(roomName) ? "Costa Livre 2" : roomName.Trim()
-                });
-            }, L("Room invite sent.", "Convite de sala enviado."));
+                    if (sent.Active(playerId, now) != cancelId) return "expired";
+                    // Mensagem cooperativa entre clientes. Não revoga o código no Relay,
+                    // não desconecta um membro e não garante que um cliente antigo a receba.
+                    await service.MessageAsync(playerId, new RoomInviteMessage
+                    {
+                        type = "costa_room_cancel", eventId = cancelId, sentUtcMs = now
+                    });
+                    sent.Cancel(playerId, cancelId);
+                    return "cancel_sent";
+                }
+                if (!TryInviteCode(inviteCode, out string code)) return "unavailable";
+                if (!sent.CanSend(playerId, now)) return "limited";
+                await SendInvite(service, playerId, code, roomName);
+                return "sent";
+            }
+            catch (Exception) { return "unconfirmed"; }
+            finally { busy = false; }
         }
 
         private static void Run(Func<IFriendsService, Task> action, string success)
@@ -512,9 +570,12 @@ namespace CostaLivre
             try
             {
                 RoomInviteMessage message = evt.GetAs<RoomInviteMessage>();
-                if (message == null || string.IsNullOrEmpty(evt.UserId) || message.type != "costa_room_invite"
-                    || !TryInviteCode(message.code, out string code))
+                if (message == null || !CurrentFriend(evt.UserId)) return;
+                bool cancel = message.type == "costa_room_cancel";
+                string code = "";
+                if (!cancel && (message.type != "costa_room_invite" || !TryInviteCode(message.code, out code)))
                     return;
+                if (cancel && string.IsNullOrEmpty(message.eventId)) return;
 
                 long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 bool legacy = string.IsNullOrEmpty(message.eventId);
@@ -549,6 +610,15 @@ namespace CostaLivre
                     foreach (string expired in ExpiredInviteIds)
                         SeenInviteIds.Remove(expired);
                     string receiptKey = evt.UserId + ":" + eventId;
+                    if (cancel)
+                    {
+                        // O autor vem do evento autenticado, não do conteúdo. Lembrar
+                        // cancelamentos recebidos antes do convite evita reaparecimento.
+                        IncomingInvites.RemoveAll(invite => invite.SenderId == evt.UserId && invite.EventId == eventId);
+                        if (SeenInviteIds.Count < 512 && !SeenInviteIds.ContainsKey(receiptKey))
+                            SeenInviteIds.Add(receiptKey, expiresMs);
+                        return;
+                    }
                     if (!legacy && (SeenInviteIds.ContainsKey(receiptKey) || SeenInviteIds.Count >= 512))
                         return;
                     if (!legacy)

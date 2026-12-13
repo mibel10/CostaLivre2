@@ -35,5 +35,63 @@ namespace CostaLivre
             paintBlock.Clear();
         }
 
+        private string ModeloDoPainel => style switch
+        {
+            Style.Vento => "Vento",
+            Style.Kombi => "Kombi",
+            Style.Sedan or Style.Compact or Style.Duna or Style.Samba => "Popular",
+            _ => null
+        };
+
+        private void MontarConsole(HarborBlockout art)
+        {
+            var modelo = ModeloDoPainel;
+            if (modelo == null) return;
+            var pecas = art.ConsultarAtelie("CabinesDaRua", modelo);
+            if (pecas == null) return;
+            // Duas malhas compartilhadas, sem colisores, luzes ou atualização por frame.
+            Vector3 centro = steeringPivot.localPosition;
+            centro.x = 0;
+            foreach (var peca in pecas)
+            {
+                Transform parte = art.InstalarPeca(shell, peca, Color.white);
+                parte.localPosition += centro;
+                var r = parte.GetComponent<Renderer>();
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            }
+        }
+
+        private Vector3 CentroDoBanco(int lado)
+        {
+            Vector3 p = RaizNoBanco(lado == 1 ? 1 : 0);
+            p.y += CabineBaixa ? .346f : .365f;
+            p.z += CabineBaixa ? .226f : .127f;
+            return p;
+        }
+
+        // Centro em metros das maçanetas CLV1, antes da rotação da porta.
+        private Vector3 MacanetaLocal(int lado)
+        {
+            (float x, float y) = style switch
+            {
+                Style.Arraia => (1.021f, .677f), Style.Compact => (.982f, .76f),
+                Style.Executive => (.992f, .76f), Style.Super => (1.005f, .719f),
+                Style.Track => (1.021f, .697f), Style.Kombi => (.986f, .76f),
+                Style.Voluta => (.990f, .725f), Style.Vertice => (1.025f, .703f),
+                Style.Vento => (1.024f, .724f), Style.Duna => (1.023f, .76f),
+                Style.Samba => (.986f, .76f), _ => (.993f, .76f)
+            };
+            return new Vector3(lado * x, y, -.2695f) - doors[DoorIndex(lado)].localPosition;
+        }
+        internal bool CabineBaixa => IsSportsBody || style == Style.Samba;
+        internal Quaternion RotacaoCabine => shell.rotation;
+
+        // Apenas a apresentação acompanha a suspensão. Não altere GetSeatLocalOffset:
+        // ele faz parte do posicionamento autoritativo da sessão.
+        private Vector3 RaizNoBanco(int lugar) => new(lugar == 1 ? .43f : -.43f,
+            style == Style.Kombi ? .55f : style == Style.Duna ? .30f : CabineBaixa ? .01f : .08f,
+            style == Style.Kombi ? 1.19f : IsSportsBody ? .10f : .055f);
+
     }
 }

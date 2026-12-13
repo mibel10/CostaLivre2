@@ -455,13 +455,17 @@ namespace CostaLivre
             {
                 MontarVolante(art, trim);
                 MontarPainel(art);
+                if (!entregaOrla) MontarConsole(art);
             }
             if (entregaOrla)
                 MontarAcabamentoDaEntrega(art);
             else if (detailed)
-                MontarBancos(art, style == Style.Kombi ? new Color(.37f, .31f, .25f) : new Color(.17f, .20f, .22f),
-                    style == Style.Kombi ? 1.21f : -.11f, style == Style.Kombi ? 1.03f : super ? .64f : .81f,
-                    super ? .72f : 1f);
+                MontarBancos(art, style switch {
+                    Style.Kombi => new Color(.47f, .34f, .23f),
+                    Style.Vento => new Color(.11f, .14f, .145f),
+                    Style.Compact => new Color(.26f, .28f, .29f),
+                    _ => new Color(.17f, .20f, .22f)
+                }, super ? .92f : 1f);
         }
 
         private void MontarVolante(HarborBlockout art, Color finish)
@@ -469,11 +473,13 @@ namespace CostaLivre
             steeringPivot = new GameObject("Volante").transform;
             steeringPivot.SetParent(shell, false);
             steeringPivot.localPosition = new Vector3(-.48f,
-                style == Style.Kombi ? 1.41f : style == Style.Duna ? 1.16f : IsSportsBody ? .88f : 1.01f,
-                style == Style.Kombi ? 1.65f : .67f);
+                style == Style.Kombi ? 1.41f : style == Style.Duna ? 1.16f : style == Style.Samba ? .845f : IsSportsBody ? .775f : 1.01f,
+                style == Style.Kombi ? 1.65f : style is Style.Samba or Style.Executive ? .595f : IsSportsBody ? .56f : .67f);
             GameObject renderer = Part(art, steeringPivot, PrimitiveType.Cube, "Volante · aro, cubo e raios",
                 Vector3.zero, Vector3.one, finish);
-            Mesh aro = art.MalhaDoAtelie("CidadeCabine", "VolanteDaCosta");
+            string variante = ModeloDoPainel;
+            Mesh aro = variante == null ? null : art.MalhaDoAtelie("CabinesDaRua", "Volante" + variante);
+            if (aro == null) aro = art.MalhaDoAtelie("CidadeCabine", "VolanteDaCosta");
             renderer.GetComponent<MeshFilter>().sharedMesh = aro != null ? aro : MalhaCompartilhadaDoVolante();
         }
 

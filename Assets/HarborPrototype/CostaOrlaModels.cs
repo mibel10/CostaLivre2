@@ -144,6 +144,7 @@ namespace CostaLivre
             // Fleet traffic and Android use authored lighter geometry, preserving all pivots.
             var pieces = art.Orla.Get(style, !detailed || Application.isMobilePlatform);
             if (pieces == null) return false;
+            portasDaOrla = true;
             for (int side = -1; side <= 1; side += 2)
             {
                 int i = DoorIndex(side);
@@ -153,6 +154,9 @@ namespace CostaLivre
                     hinge.SetParent(shell, false);
                     hinge.localPosition = new Vector3(side * (style == Style.Voluta ? .88f : IsSportsBody ? 1.01f : .98f), .63f, .65f);
                     doors[i] = hinge;
+                    if (Application.isMobilePlatform && art.MalhaDoAtelie("CabinesDaRua", "Macaneta") is Mesh puxador)
+                        art.FinishedModel(hinge, puxador, new Color(.16f,.18f,.20f), Finish.Rubber, true)
+                            .localPosition = MacanetaLocal(side);
                 }
                 for (int j = 0; j < 2; j++)
                 {

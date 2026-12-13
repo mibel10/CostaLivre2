@@ -185,9 +185,9 @@ namespace CostaLivre
                 for (int side=-1;side<=1;side+=2)
                 {
                     Color fabric = seats == 1 ? new(.65f,.37f,.19f) : seats == 2 ? new(.64f,.55f,.44f) : new(.20f,.24f,.26f);
-                    float altura = IsSportsBody ? .64f : .81f;
-                    Module("Cabin seat",new(side*.43f,altura,-.12f),new(.39f,.15f,.47f),fabric);
-                    Module("Seat back",new(side*.43f,altura + .19f,-.31f),new(.36f,.39f,.12f),fabric);
+                    Vector3 banco = CentroDoBanco(side);
+                    Module("Cabin seat",banco,new(.42f,.15f,.47f),fabric);
+                    Module("Seat back",banco + new Vector3(0,.20f,-.21f),new(.41f,.48f,.12f),fabric);
                 }
             if (!IsBike && cabin > 0)
             {

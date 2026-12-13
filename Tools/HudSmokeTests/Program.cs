@@ -7,6 +7,33 @@ void Verificar(bool ok, string cenario)
     if (!ok) throw new InvalidOperationException(cenario);
 }
 
+var gesto = new CostaControlesHud.ArrastoDoMapa();
+gesto.Iniciar(4, 43, 30);
+Verificar(gesto.Mover(44, 31, false, true, true).Marcar && !gesto.EmCurso, "toque breve");
+Verificar(!gesto.Mover(44, 31, false, true, true).Marcar, "toque não repetido");
+gesto.Iniciar(7, 40, 30);
+Verificar(gesto.Mover(42,30,true,false,true) == default, "zona morta");
+Verificar(gesto.Mover(56,30,false,true,true) == (16f,0f,false), "arrasto no quadro da soltura");
+gesto.Iniciar(8, 40, 30);
+Verificar(gesto.Mover(44,32,false,false,true) == default && !gesto.EmCurso, "cancelamento");
+gesto.Iniciar(10, 39, 30);
+Verificar(gesto.Mover(74,34,true,false,true) == (35f,4f,false), "arrasto horizontal");
+Verificar(gesto.Mover(39,30,false,true,true) == (-35f,-4f,false), "volta não confirma destino");
+foreach (float largura in new[] { 102f, 120f, 140f, 152f, 191f })
+foreach (float diametro in new[] { 19f, 24f, 32f, 48f })
+{
+    float altura = largura * .72f;
+    var emCima = CostaControlesHud.SeloDeAndar(largura*.5f,altura*.5f,largura,altura,diametro,true);
+    Verificar(emCima.X >= 7 && largura*.5f - emCima.X >= diametro*.5f+8f, "não cobrir o jogador no térreo");
+    for (int y=12; y<=altura-12; y+=3)
+    for (int x=12; x<=largura-12; x+=3)
+    {
+        var selo = CostaControlesHud.SeloDeAndar(x,y,largura,altura,diametro,false);
+        Verificar(selo.X >= 7 && selo.Y >= 7 && selo.X <= largura-7 && selo.Y <= altura-7 &&
+            Math.Max(Math.Abs(selo.X-x),Math.Abs(selo.Y-y)) == 12, "selo dentro do minimapa");
+    }
+}
+
 foreach (bool carro in new[] { false, true })
 foreach (float raio in new[] { 12f, 38.5f, 112f, 181f })
 {

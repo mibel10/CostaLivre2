@@ -38,6 +38,66 @@ namespace CostaLivre
             return Math.Max(px, raioLivre);
         }
 
+        // O celular pode encerrar o dedo entre duas amostras. Contabilize o
+        // trecho final antes de decidir se o gesto foi um toque ou um arrasto.
+        internal struct ArrastoDoMapa
+        {
+            internal bool EmCurso { get; private set; }
+            internal int Dedo { get; private set; }
+            private bool arrastou;
+            private float origemX, origemY, ultimaX, ultimaY;
+
+            internal void Iniciar(int dedo, float x, float y)
+            {
+                EmCurso = true;
+                Dedo = dedo;
+                origemX = ultimaX = x;
+                origemY = ultimaY = y;
+                arrastou = false;
+            }
+
+            internal (float X, float Y, bool Marcar) Mover(float x, float y, bool ativo, bool soltou, bool dentro)
+            {
+                if (!EmCurso) return default;
+                EmCurso = ativo;
+                if (!ativo && !soltou || !float.IsFinite(x) || !float.IsFinite(y)) return default;
+                float dx = x-origemX, dy = y-origemY;
+                arrastou |= dx*dx + dy*dy > 49f;
+                if (!arrastou) return (0, 0, !ativo && soltou && dentro);
+                var delta = (x-ultimaX, y-ultimaY, false);
+                ultimaX = x;
+                ultimaY = y;
+                return delta;
+            }
+        }
+
+        // Centro do selo de outro andar. A indicação continua dentro da moldura,
+        // sem cobrir o jogador, inclusive sob um destino na vertical exata.
+        internal static (float X, float Y) SeloDeAndar(float x, float y, float largura, float altura,
+            float diametroJogador, bool naVertical)
+        {
+            float cx = largura * .5f, cy = altura * .5f;
+            float livre = diametroJogador * .5f + 9f;
+            if (naVertical) return (Math.Max(7f, cx-livre), cy);
+            float maior = float.NegativeInfinity, melhorX = x, melhorY = y;
+            for (int i = 0; i < 8; ++i)
+            {
+                int lado = (i & 1) == 0 ? 1 : -1;
+                int eixo = (i & 2) == 0 ? -1 : 1;
+                float px = x + lado * (i < 4 ? 12f : 4f);
+                float py = y + eixo * (i < 4 ? 4f : 12f);
+                if (px < 7f || py < 7f || px > largura-7f || py > altura-7f) continue;
+                float dx = cx-px, dy = cy-py;
+                float valor = Math.Min(dx*dx+dy*dy, livre*livre);
+                if (py > altura-21f && px > largura-51f) valor -= 120f;
+                if (valor <= maior) continue;
+                maior = valor;
+                melhorX = px;
+                melhorY = py;
+            }
+            return (melhorX, melhorY);
+        }
+
         // Medidas em unidades da área segura (mínimo 650 x 482; Android 650 x 558).
         // A etiqueta de aviso e o rodapé continuam disponíveis até com cinco ações.
         internal static (float X, float Y, float Largura, float Passo) Capa(float largura, float altura,

@@ -150,11 +150,9 @@ namespace CostaLivre
         private Vector3 routeFrom, routeTo;
         private float routeCheckAt;
         private int routeCount;
-        private int panFinger = -1;
-        private Vector2 panStart, panLast;
-        private bool panning;
+        private CostaControlesHud.ArrastoDoMapa arrasto;
 
-        internal void ResetPan() => panFinger = -1;
+        internal void ResetPan() => arrasto = default;
         private const float RaioDeVisita = 14f;
         private bool legendaAberta = true;
         private readonly string chaveVisitas = CostaSlots.ChaveProgresso("CostaMapVisits-v1");
@@ -412,8 +410,18 @@ namespace CostaLivre
                 if (!compactGoal)
                     goalScreen = center + delta.normalized * distancia;
             }
+            int nivelDestino = goal is Vector3 escolhido ? CostaHudTexto.NivelRelativo(escolhido.y - player.y) : 0;
+            Vector2 selo = default;
+            if (nivelDestino != 0 && goalScreen.HasValue)
+            {
+                var pos = CostaControlesHud.SeloDeAndar(goalScreen.Value.x, goalScreen.Value.y,
+                    size.x, size.y, diametroJogador, compactGoal);
+                selo = new Vector2(pos.X, pos.Y);
+                slots[occupied++] = selo;
+            }
             Vector2 north = new(center.x, 9f);
-            if (goalScreen.HasValue && (goalScreen.Value - north).sqrMagnitude < 16f * 16f)
+            if (goalScreen.HasValue && ((goalScreen.Value - north).sqrMagnitude < 16f * 16f ||
+                nivelDestino != 0 && (selo - north).sqrMagnitude < 16f * 16f))
                 north.x = 13f;
             slots[occupied++] = center;
             slots[occupied++] = north;
@@ -466,15 +474,13 @@ namespace CostaLivre
                 Vector2 destination = goalScreen.Value;
                 Color color = Waypoint.HasValue ? Route : Accent;
                 // At the exact target, mark arrival with a ring; don't cover heading.
-                if (compactGoal)
-                    PinDot(center, color, diametroDeChegada, ring: true);
-                else
-                {
+                if (!compactGoal)
                     DrawObjective(destination, color, 11);
-                    DrawAltitude(destination, target.y - player.y, color);
-                }
+                else if (nivelDestino == 0)
+                    PinDot(center, color, diametroDeChegada, ring: true);
+                if (nivelDestino != 0) DrawAltitude(selo, nivelDestino, color);
                 int distance = Mathf.RoundToInt(Vector3.Distance(player, target));
-                int lvl = CostaHudTexto.NivelRelativo(target.y - player.y);
+                int lvl = nivelDestino;
                 if (distance != miniDistance || miniAltitude != lvl)
                 {
                     miniDistance = distance;
@@ -616,12 +622,9 @@ namespace CostaLivre
             Label(new Rect(position.x - 3, position.y - 8, 9, 16), "!", markerText, Frame);
         }
 
-        private void DrawAltitude(Vector2 p, float relative, Color color)
+        private void DrawAltitude(Vector2 p, int level, Color color)
         {
-            int level = CostaHudTexto.NivelRelativo(relative);
-            if (level == 0)
-                return;
-            Rect badge = new(p.x + 4f, p.y - 12f, 12f, 12f);
+            Rect badge = new(p.x - 6f, p.y - 6f, 12f, 12f);
             Fill(badge, Frame);
             Label(badge, CostaHudTexto.NivelIcone(level), markerText, color);
         }
@@ -636,30 +639,25 @@ namespace CostaLivre
             foreach (var finger in tela.touches)
             {
                 int id = finger.touchId.ReadValue();
-                Vector2 point = GUIUtility.ScreenToGUIPoint(CostaTouch.ScreenPoint(finger.position.ReadValue()));
-                if (panFinger < 0 && finger.press.wasPressedThisFrame && bounds.Contains(point))
+                if (!arrasto.EmCurso && finger.press.wasPressedThisFrame)
                 {
-                    panFinger = id;
-                    panStart = panLast = point;
-                    panning = false;
+                    Vector2 inicio = GUIUtility.ScreenToGUIPoint(CostaTouch.ScreenPoint(finger.startPosition.ReadValue()));
+                    if (bounds.Contains(inicio)) arrasto.Iniciar(id, inicio.x, inicio.y);
                 }
-                if (panFinger != id || !finger.press.isPressed)
-                    continue;
-                panning |= (panStart - point).sqrMagnitude > 49f;
-                if (panning)
+                if (!arrasto.EmCurso || arrasto.Dedo != id) continue;
+                Vector2 ponto = GUIUtility.ScreenToGUIPoint(CostaTouch.ScreenPoint(finger.position.ReadValue()));
+                var trecho = arrasto.Mover(ponto.x, ponto.y, finger.press.isPressed,
+                    finger.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended, bounds.Contains(ponto));
+                if (trecho.Marcar)
+                    PickDestination(new Projection(mapCenter, bounds.size, pixelsPerMeter), ponto, bounds.size);
+                else if (trecho.X != 0 || trecho.Y != 0)
                 {
-                    Vector2 delta = point - panLast;
-                    mapCenter += new Vector2(-delta.x, delta.y) / pixelsPerMeter;
+                    mapCenter += new Vector2(-trecho.X, trecho.Y) / pixelsPerMeter;
                     ClampCenter();
-                    panLast = point;
                 }
                 return;
             }
-            if (panFinger >= 0 && !panning && bounds.Contains(panStart))
-            {
-                var projection = new Projection(mapCenter, bounds.size, pixelsPerMeter);
-                PickDestination(projection, panStart, bounds.size);
-            }
+            // Sem amostra final (foco/tela perdida), cancele sem marcar no GPS.
             ResetPan();
         }
 

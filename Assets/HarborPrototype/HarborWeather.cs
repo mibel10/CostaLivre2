@@ -41,9 +41,7 @@ namespace CostaLivre
 
             internal Conditions ComTemporalDaOrla(float intensidade, Vector3 observador)
             {
-                float perto = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(38f, 130f,
-                    Vector2.Distance(new Vector2(observador.x, observador.z), new Vector2(58f, 56f))));
-                float temporal = intensidade * perto;
+                float temporal = CostaClimaVisual.TemporalNaOrla(intensidade, observador.x, observador.z);
                 return new Conditions(Mathf.Max(Rain, temporal), Mathf.Max(Mist, temporal * .35f),
                     Mathf.Max(Clouds, temporal * .89f), Mathf.Max(Wet, temporal), Flash);
             }

@@ -10,6 +10,21 @@ void Check(bool valor)
     if (!valor) throw new InvalidOperationException($"Falha no teste {total + 1}");
     total++;
 }
+// No temporal a pista do cais muda; uma via fora do evento mantém o clima global.
+foreach (float baseDaPista in new[] { 0f, .3f, .7f, 1f })
+{
+    float aderenciaAnterior = 0f;
+    for (int raio = 0; raio <= 160; ++raio)
+    {
+        float grip = CostaClimaVisual.Aderencia(baseDaPista, .88f, 58f + raio, 56f);
+        Check(grip >= aderenciaAnterior && grip >= .6399f && grip <= 1f);
+        Check(grip == CostaClimaVisual.Aderencia(baseDaPista, .88f, 58f, 56f - raio));
+        if (raio >= 130) Check(grip == CostaClimaVisual.Aderencia(baseDaPista, 0f, 0f, 0f));
+        if (raio <= 38) Check(grip == CostaClimaVisual.Aderencia(baseDaPista, .88f, 58f, 56f));
+        aderenciaAnterior = grip;
+    }
+}
+Check(CostaClimaVisual.Aderencia(.8f, float.NaN, 58,56) == CostaClimaVisual.Aderencia(.8f,0,0,0));
 // Compare com busca exaustiva, inclusive nas bordas dos bairros e em empates.
 {
     var rede = new CostaIndiceDePostes();

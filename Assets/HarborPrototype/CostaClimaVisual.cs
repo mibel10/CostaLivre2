@@ -17,6 +17,22 @@ namespace CostaLivre
             return hora < 0f ? hora + 24f : hora;
         }
 
+        // Chuva do porto: mesmo centro e mesma faixa para o asfalto e os
+        // pneus. O segundo jogador local pode estar do outro lado da cidade.
+        internal static float TemporalNaOrla(float intensidade, float x, float z)
+        {
+            float dx = x - 58f, dz = z - 56f;
+            float d2 = dx*dx + dz*dz;
+            if (!(d2 < 130f*130f)) return 0f;
+            float chuva = Unidade(intensidade);
+            if (d2 <= 38f*38f) return chuva;
+            float t = (MathF.Sqrt(d2) - 38f) / 92f;
+            return chuva * (1f - t*t*(3f-2f*t));
+        }
+
+        internal static float Aderencia(float umidade, float temporal, float x, float z) =>
+            1f - .36f * Math.Max(Unidade(umidade), temporal > 0f ? TemporalNaOrla(temporal, x, z) : 0f);
+
         internal static float HaloUrbano(float noite, float nuvens, float pisoMolhado, float relampago) =>
             Unidade(noite) * (.08f + .26f * Unidade(nuvens) + .18f * Unidade(pisoMolhado)) *
                 (1f - Unidade(relampago));

@@ -193,6 +193,8 @@ namespace CostaLivre
         private float cityNight;
         private float lastCarNight = -1f;
         private float lastCarGrip = -1f;
+        private bool pisoRegional;
+        private float proximaAderencia;
         private float nextStreetLightUpdate;
         private Vector3 lastStreetLightViewer;
         private int lastStreetLightBudget = -1;
@@ -2068,6 +2070,11 @@ namespace CostaLivre
             AtualizarCenarioMare(online);
             if (temporalCampanhaMare > .01f)
                 weather = weather.ComTemporalDaCampanha(temporalCampanhaMare);
+            // No multiplayer preservamos a aderência comum definida pelo relógio
+            // da sala; chuva local e de roteiro não alteram a simulação da rede.
+            bool rede = online || session?.Hosting == true || session?.Connecting == true;
+            float pista = rede ? naturalWet : weather.Wet;
+            float temporalLocal = rede ? 0f : temporal;
             if (temporal > 0f)
                 weather = weather.ComTemporalDaOrla(temporal, observador);
             worldWeather = weather;
@@ -2101,15 +2108,30 @@ namespace CostaLivre
                 harbor.UpdateStreetLights(noiteDasRuas, viewerPos, lightBudget);
                 IluminarOrla(noiteDasRuas, viewerPos, menu.GraphicsPreset);
             }
-            float grip = Mathf.Lerp(1, .64f, naturalWet);
-            if (cars != null && (Mathf.Abs(night - lastCarNight) > 0.005f || Mathf.Abs(grip - lastCarGrip) > 0.005f))
+            float grip = CostaClimaVisual.Aderencia(pista, 0f, 0f, 0f);
+            bool regional = temporalLocal > .001f;
+            bool luzMudou = Mathf.Abs(night - lastCarNight) > .005f;
+            bool pisoMudou = regional != pisoRegional || Mathf.Abs(grip - lastCarGrip) > .005f ||
+                regional && Time.unscaledTime >= proximaAderencia;
+            if (cars != null && (luzMudou || pisoMudou))
             {
-                lastCarNight = night;
-                lastCarGrip = grip;
+                if (luzMudou) lastCarNight = night;
+                if (pisoMudou)
+                {
+                    lastCarGrip = grip;
+                    pisoRegional = regional;
+                    proximaAderencia = Time.unscaledTime + .08f;
+                }
                 foreach (CostaVehicle vehicle in cars)
                 {
-                    vehicle.Grip = grip;
-                    vehicle.SetRunningLights(night);
+                    if (vehicle?.Root == null) continue;
+                    if (pisoMudou && regional)
+                    {
+                        Vector3 ponto = vehicle.Root.position;
+                        vehicle.Grip = CostaClimaVisual.Aderencia(pista, temporalLocal, ponto.x, ponto.z);
+                    }
+                    else if (pisoMudou) vehicle.Grip = grip;
+                    if (luzMudou) vehicle.SetRunningLights(night);
                 }
             }
             if (hour.HasValue && venues != null)

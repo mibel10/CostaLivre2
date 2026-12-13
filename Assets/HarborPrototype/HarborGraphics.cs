@@ -128,7 +128,7 @@ namespace CostaLivre
         private readonly float[] observedFrames = new float[128];
         private readonly float[] sortedFrames = new float[128];
         private int observed;
-        private int cursor;
+        private int cursor, quadrosNovos;
         private int lastCollection;
         internal bool Extreme { get; private set; }
         internal bool ScaleLocked { get; private set; }
@@ -466,15 +466,17 @@ namespace CostaLivre
         {
             if (!inGameplay)
             {
-                observed=cursor=0;
+                observed=cursor=quadrosNovos=0;
                 nextGpuCheck=0;
                 return; // Mantém a última amostra de jogo para a tela de pausa.
             }
             float ms=Time.unscaledDeltaTime*1000;
             if (float.IsFinite(ms) && ms > 0f)
             {
-                observedFrames[cursor++ & 127]=ms;
-                observed=Mathf.Min(observed+1,128);
+                observedFrames[cursor] = ms;
+                cursor = (cursor + 1) & 127;
+                observed = Mathf.Min(observed + 1, observedFrames.Length);
+                quadrosNovos = Mathf.Min(quadrosNovos + 1, observedFrames.Length);
             }
             // A captura é pedida por frame; a leitura e ordenação permanecem em janelas espaçadas.
             if (canMeasureGpu) FrameTimingManager.CaptureFrameTimings();
@@ -490,7 +492,10 @@ namespace CostaLivre
                 termicoMudou = controleTermico.Amostrar(leitura);
             }
             if (termicoMudou) ApplyDynamic();
-            if(now<nextGpuCheck || observed<12) return;
+            if(now<nextGpuCheck || quadrosNovos<12) return;
+            int alvo = PracticalTarget;
+            double custoRecente = CostaAdaptiveBudget.CustoDaJanela(observedFrames, cursor, quadrosNovos, alvo);
+            quadrosNovos = 0;
             nextGpuCheck=now+.55f;
             System.Array.Copy(observedFrames,sortedFrames,observed);
             System.Array.Sort(sortedFrames,0,observed);
@@ -518,13 +523,13 @@ namespace CostaLivre
                 if(double.IsFinite(busy) && busy > 0){cpu+=busy;cpuSamples++;}
             }
             bool pressaoAnterior = pressaoDeMemoria;
-            pressaoDeMemoria = now < avisoDeMemoriaAte ||
-                SystemInfo.systemMemorySize > 0 && AllocatedMiB > SystemInfo.systemMemorySize * .56;
+            pressaoDeMemoria = CostaAdaptiveBudget.PressaoDeMemoria(pressaoAnterior, AllocatedMiB,
+                SystemInfo.systemMemorySize, now < avisoDeMemoriaAte);
             if (pressaoAnterior != pressaoDeMemoria) AplicarOrcamentoDeTexturas();
             CpuMs=cpu/System.Math.Max(1,cpuSamples);
             GpuMs=gpu/System.Math.Max(1,gpuSamples);
             JanelaMedida++;
-            if (AdaptiveResolution && budget.Sample(now,PracticalTarget,MeanFrame,CpuMs,GpuMs,pressaoDeMemoria)) ApplyDynamic();
+            if (AdaptiveResolution && budget.Sample(now,alvo,custoRecente,CpuMs,GpuMs,pressaoDeMemoria)) ApplyDynamic();
         }
 
         private void ApplyDynamic()

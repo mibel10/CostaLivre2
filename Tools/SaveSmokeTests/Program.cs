@@ -70,3 +70,30 @@ Check(budget.CpuTier == 4 && budget.GpuTier == 0, "memory reduction is bounded")
 for (int i = 0; i < 120; ++i) MemorySample(49 + i * .55, false);
 Check(budget.CpuTier == 0, "budget recovers after verified memory and timing headroom");
 Console.WriteLine("Adaptive memory assertions passed: debounce, stable-FPS reduction, cooldown, bound and recovery");
+
+var janela = new float[128];
+Array.Fill(janela, 16f);
+janela[124] = 501f;
+Check(CostaAdaptiveBudget.CustoDaJanela(janela, 8, 16, 60) == 16, "pico isolado na virada do anel");
+janela[125] = 411f;
+Check(CostaAdaptiveBudget.CustoDaJanela(janela, 8, 16, 60) > 50, "travadas consecutivas contam");
+Check(CostaAdaptiveBudget.CustoDaJanela(janela, 30, 16, 60) == 16, "não reusa pico em outra janela");
+Array.Fill(janela, float.NaN);
+Check(CostaAdaptiveBudget.CustoDaJanela(janela, 0, 200, 60) == 0, "dados indisponíveis");
+Check(CostaAdaptiveBudget.PressaoDeMemoria(false, 2300, 4096, false), "entra em contenção");
+Check(CostaAdaptiveBudget.PressaoDeMemoria(true, 2150, 4096, false), "não oscila na fronteira");
+Check(!CostaAdaptiveBudget.PressaoDeMemoria(true, 1950, 4096, false), "recuperação");
+Check(CostaAdaptiveBudget.PressaoDeMemoria(false, 0, 0, true), "aviso do sistema é prioritário");
+foreach (var (cpu, gpu) in new[] { (31, 6), (5, 30), (29, 30), (0, 0) })
+{
+    budget.Reset();
+    for (int i = 0; i < 19; ++i)
+    {
+        budget.Sample(i * .6, 60, 33d, cpu, gpu, false);
+        Check(!budget.Sample(i * .6, 60, 100, 100, 100, false), "ignora repetição de janela");
+    }
+    Check(cpu != 31 || budget.GpuTier == 0 && budget.CpuTier > 0, "CPU não borra a imagem");
+    Check(gpu != 30 || cpu > 6 || budget.GpuTier > 0 && budget.CpuTier == 0, "GPU recebe redução");
+    Check(cpu != 0 || budget.GpuTier >= 2 && budget.CpuTier >= 1, "intercala mundo sem temporizador");
+}
+Console.WriteLine("Janelas de desempenho, gargalos e histerese de memória verificados.");

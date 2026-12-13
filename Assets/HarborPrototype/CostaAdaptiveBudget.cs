@@ -15,9 +15,41 @@ namespace CostaLivre
         internal int CpuTier { get; private set; }
         internal double FrameMs => frame;
 
+        // Diagnóstico conserva todos os frames; somente o controlador descarta
+        // um outlier isolado de carga de cena. As janelas não se sobrepõem.
+        internal static double CustoDaJanela(float[] anel, int cursor, int novos, int alvo)
+        {
+            if (anel == null || anel.Length == 0 || novos <= 0) return 0;
+            int n = Math.Min(novos, anel.Length);
+            double soma = 0, pico = 0, segundo = 0;
+            int validos = 0;
+            int i = (cursor % anel.Length + anel.Length) % anel.Length;
+            for (int j = 0; j < n; j++)
+            {
+                if (--i < 0) i = anel.Length - 1;
+                double custo = anel[i];
+                if (!double.IsFinite(custo) || custo <= 0) continue;
+                soma += custo;
+                validos++;
+                if (custo > pico) { segundo = pico; pico = custo; }
+                else if (custo > segundo) segundo = custo;
+            }
+            double orcamento = 1000d / Math.Max(1, alvo);
+            if (validos >= 12 && pico > orcamento * 4 && pico > segundo * 3)
+                return (soma - pico) / (validos - 1);
+            return validos == 0 ? 0 : soma / validos;
+        }
+
+        internal static bool PressaoDeMemoria(bool anterior, double alocados, int memoria, bool alerta)
+        {
+            if (alerta) return true;
+            if (memoria <= 0 || !double.IsFinite(alocados)) return false;
+            return alocados > memoria * (anterior ? .50d : .56d);
+        }
+
         internal bool Sample(double now,int target,double frameMs,double cpuMs,double gpuMs,bool memory)
         {
-            if (!double.IsFinite(now) || !double.IsFinite(frameMs) || frameMs <= 0 || now < lastSampleAt)
+            if (!double.IsFinite(now) || !double.IsFinite(frameMs) || frameMs <= 0 || target <= 0 || now <= lastSampleAt)
                 return false;
             if (now - lastSampleAt > 2)
             {
@@ -66,6 +98,14 @@ namespace CostaLivre
                 slow = fast = paced = 0;
                 cooldown = now + 3.25;
                 nextPacedProbe = Math.Max(nextPacedProbe, now + 15);
+                // Sem temporizador confiável, teste o orçamento de simulação a
+                // cada dois degraus de renderização em vez de esgotar todos os
+                // oito níveis de resolução antes de aliviar a CPU do celular.
+                if (carga == Pressure.Unknown && CpuTier < 4 && GpuTier >= (CpuTier + 1) * 2)
+                {
+                    CpuTier++;
+                    return true;
+                }
                 if (carga == Pressure.Mixed && CpuTier < 4 && (CpuTier <= GpuTier || GpuTier >= 8))
                 {
                     CpuTier++;

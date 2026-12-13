@@ -30,6 +30,21 @@ namespace CostaLivre
             horaExibida = -1;
         }
 
+        internal void AtualizarVitrines(float hora)
+        {
+            // As regras de CostaInteriorPlan têm resolução de uma hora, inclusive
+            // no salto de tempo de uma missão ou depois de entrar numa sessão.
+            int faixa = Mathf.FloorToInt(hora);
+            if (faixa == horaExibida) return;
+            horaExibida = faixa;
+            foreach (var (plano, cortina) in vitrines)
+            {
+                bool fechada = !plano.IsOpen(hora);
+                if (cortina != null && cortina.activeSelf != fechada)
+                    cortina.SetActive(fechada);
+            }
+        }
+
         private Venue lit;
         private float exposure;
         private float nextUpdate;
@@ -77,6 +92,7 @@ namespace CostaLivre
             bool inside = false;
             if (hour.HasValue)
             {
+                AtualizarVitrines(hour.Value);
                 float best = 24f * 24f;
                 foreach (Venue venue in venues)
                 {

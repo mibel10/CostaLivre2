@@ -1057,8 +1057,12 @@ namespace CostaLivre
                 address + Vector3.back * .037f, .061f, LinenSign);
 
             if (plan != null && plan.Opens != plan.Closes)
+            {
+                Vector3 horario = new(entry.x+opening*.5f+.846f,1.57f,front-.291f);
+                art.BatchDecoration(horario, new(1.25f,.262f,.154f),Marinho);
                 art.Sign($"{plan.Opens:00}:00 – {plan.Closes:00}:00",
-                    new(entry.x + opening/2 + .4f,1.57f,front-.29f),.085f,LinenSign);
+                    horario + Vector3.back*.093f,.085f,LinenSign);
+            }
 
             if (plan == null && luzDoLobby)
             {

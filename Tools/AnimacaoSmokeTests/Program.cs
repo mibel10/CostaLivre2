@@ -5,6 +5,16 @@ void Exigir(bool ok, string teste)
     total++;
     if (!ok) throw new InvalidOperationException(teste);
 }
+foreach (double invalido in new[] { -1d, double.NaN, double.NegativeInfinity, double.PositiveInfinity })
+    Exigir(CostaPlanos.Terminou(invalido, 5) && CostaPlanos.Terminou(0, invalido),
+        "Relógio inválido devolve o controle");
+foreach (int hz in new[] { 15, 30, 45, 60, 90, 120 })
+{
+    const double fim = 5.438;
+    int quadros = 0;
+    while (quadros < 12 * hz && !CostaPlanos.Terminou((double)quadros / hz, fim)) quadros++;
+    Exigir(quadros == (int)Math.Ceiling(hz * fim), "Fim no primeiro quadro após a saída");
+}
 foreach (double a in new[] { .1, .5, .72, 1.02, 3.6, 10 })
 foreach (double b in new[] { .1, .5, .72, 1.02, 3.6, 10 })
 foreach (double pedido in new[] { -.6, 0, .32, .65, .9, 15, double.NaN })

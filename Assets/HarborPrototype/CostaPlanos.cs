@@ -13,6 +13,9 @@ namespace CostaLivre
             return Math.Clamp(pedido, 0d, Math.Min(anterior, proximo) * .45d);
         }
 
+        internal static bool Terminou(double relogio, double fim) =>
+            !double.IsFinite(relogio) || !double.IsFinite(fim) || relogio < 0d || relogio >= fim;
+
         internal static bool FalaValida(float inicio, float duracao, float expressao) =>
             inicio is >= 0f and <= 86400f && duracao is > 0f and <= 86400f && float.IsFinite(expressao);
 

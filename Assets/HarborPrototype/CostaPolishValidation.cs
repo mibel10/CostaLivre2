@@ -329,6 +329,16 @@ namespace CostaLivre
             cinematics.Finish();
             Require(completed == 1 && !cinematics.Active && Vector3.Distance(followCamera.transform.position, cameraStart) < .001f,
                 "cinematic skip restores gameplay only once");
+            var cenaInterrompida = UnityEngine.Object.Instantiate(arrival);
+            Require(cinematics.Play(cenaInterrompida, playerBody, player, () => completed++),
+                "interrupted cinematic started");
+            UnityEngine.Object.Destroy(cenaInterrompida);
+            yield return null;
+            cinematics.Tick();
+            cinematics.Finish();
+            Require(completed == 2 && !cinematics.Active &&
+                Vector3.Distance(followCamera.transform.position, cameraStart) < .001f,
+                "lost cutscene asset still returns the camera and callback once");
 
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 Debug.Log("COSTA CHECK no graphics device for mirror capture.");

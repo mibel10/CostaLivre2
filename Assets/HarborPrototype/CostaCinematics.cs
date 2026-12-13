@@ -41,7 +41,11 @@ namespace CostaLivre
         private GUIStyle caption, skip;
         private bool usarCartaoInicial;
         private const float DuracaoDoCartaoInicial = .9f;
-        internal bool Active => sequence != null;
+        // O Unity trata um ScriptableObject descarregado como null antes do
+        // fim da cena. A posse da câmera acaba em Release, não nesse descarte.
+        internal bool Active => !ReferenceEquals(sequence, null);
+        private bool VinculosValidos => sequence != null && camera != null && actor?.Root != null &&
+            stage != null && director != null && timeline != null && brain != null && voice != null;
         internal bool CartaoInicialVisivel => Active && usarCartaoInicial && elapsed < DuracaoDoCartaoInicial;
         internal bool FocusActive => Active && !CartaoInicialVisivel && skipElapsed < 0f && elapsed < clips[^1].start;
 
@@ -76,6 +80,7 @@ namespace CostaLivre
         internal bool Play(CostaCinematic asset, HarborCharacter body, Collider collider, Action finish, bool cartaoInicial = false)
         {
             if (Active || asset == null || body?.Root == null || collider == null || camera == null ||
+                stage == null || director == null || brain == null || voice == null ||
                 asset.shots == null || asset.shots.Length == 0 ||
                 asset.lines != null && Array.Exists(asset.lines, fala =>
                     !CostaPlanos.FalaValida(fala.start, fala.seconds, fala.expression) || !PontoDaCena(fala.gestureTarget)) ||
@@ -150,7 +155,14 @@ namespace CostaLivre
 
         internal void Tick(bool pularPeloAtalho = false)
         {
-            if (!Active || !Application.isFocused)
+            if (!Active)
+                return;
+            if (!VinculosValidos)
+            {
+                Finish();
+                return;
+            }
+            if (!Application.isFocused)
                 return;
             if (skipElapsed >= 0f)
             {
@@ -171,7 +183,9 @@ namespace CostaLivre
             }
 
             elapsed += Time.unscaledDeltaTime;
-            if (elapsed >= director.duration)
+            // O último plano de saída fecha o tempo autoral. Uma duração
+            // infinita/indefinida do Playable não pode reter os comandos.
+            if (CostaPlanos.Terminou(elapsed, clips[^1].end))
             {
                 Finish();
                 return;
@@ -282,7 +296,7 @@ namespace CostaLivre
 
         internal void SetFocused(bool focused)
         {
-            if (!Active)
+            if (!Active || voice == null)
                 return;
             if (focused)
                 voice.UnPause();
@@ -292,7 +306,7 @@ namespace CostaLivre
 
         internal void Draw()
         {
-            if (!Active)
+            if (!Active || !VinculosValidos)
                 return;
             float exitBlend = skipElapsed >= 0f ? Mathf.Clamp01(skipElapsed / SkipBlendSeconds) :
                 Mathf.InverseLerp((float)clips[^1].start, (float)clips[^1].end, elapsed);
@@ -363,22 +377,34 @@ namespace CostaLivre
             actor?.ClearExpression();
             actor = null;
             ended = null;
-            voice.Stop();
-            voice.clip = null;
-            director.Stop();
-            director.ClearGenericBinding(track);
-            director.playableAsset = null;
+            if (voice != null)
+            {
+                voice.Stop();
+                voice.clip = null;
+            }
+            if (director != null)
+            {
+                director.Stop();
+                if (track != null) director.ClearGenericBinding(track);
+                director.playableAsset = null;
+            }
             for (int i = 0; i < clips.Length; i++)
             {
-                director.ClearReferenceValue(new PropertyName($"CostaShot{i}"));
-                cameras[i].gameObject.SetActive(false);
-                UnityEngine.Object.Destroy(cameras[i].gameObject);
+                if (director != null) director.ClearReferenceValue(new PropertyName($"CostaShot{i}"));
+                if (cameras[i] != null)
+                {
+                    cameras[i].gameObject.SetActive(false);
+                    UnityEngine.Object.Destroy(cameras[i].gameObject);
+                }
                 UnityEngine.Object.Destroy(clips[i].asset);
             }
             UnityEngine.Object.Destroy(track);
             UnityEngine.Object.Destroy(timeline);
-            brain.UpdateMethod = previousBrainUpdate;
-            brain.enabled = previousBrain;
+            if (brain != null)
+            {
+                brain.UpdateMethod = previousBrainUpdate;
+                brain.enabled = previousBrain;
+            }
             clips = null;
             cameras = null;
             track = null;

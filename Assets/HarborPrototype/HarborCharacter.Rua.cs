@@ -3,6 +3,42 @@ using UnityEngine.Rendering;
 
 namespace CostaLivre
 {
+    internal sealed partial class HarborBlockout
+    {
+        private Mesh capaDoTelefone, telaDoTelefone;
+        internal Transform TelefoneDeRua(Transform pai)
+        {
+            if (capaDoTelefone == null)
+            {
+                capaDoTelefone = CostaMesh.Loft("Celular · perfil",
+                    new(-.007f,.035f,-.072f,.072f), new(-.004f,.038f,-.075f,.075f),
+                    new(.004f,.038f,-.075f,.075f), new(.007f,.035f,-.072f,.072f));
+                telaDoTelefone = CostaMesh.Loft("Celular · tela",
+                    new(-.008f,.032f,-.066f,.063f), new(-.006f,.033f,-.067f,.064f));
+                models.Add(capaDoTelefone);
+                models.Add(telaDoTelefone);
+            }
+            var aparelho = FinishedModel(pai, capaDoTelefone, new(.052f,.065f,.085f), Finish.Rubber, true);
+            var tela = FinishedModel(aparelho, telaDoTelefone, new(.12f,.51f,.57f), Finish.Glass, true);
+            aparelho.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            tela.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            return aparelho;
+        }
+
+        internal Transform PastaDeRua(Transform pai)
+        {
+            // Reuso da maleta do cenário, sem a entidade interativa da investigação.
+            var pasta = new GameObject("Pasta de trabalho").transform;
+            pasta.SetParent(pai, false);
+            Transform caixa = Part(pasta, PrimitiveType.Cube, "Maleta de evidências",
+                new(0f,-.142f,0f), new(.397f,.30f,.13f), new(.20f,.115f,.075f), finish: Finish.Couro).transform;
+            caixa.name = "Pasta de couro";
+            caixa.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            caixa.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            return pasta;
+        }
+    }
+
     internal sealed partial class HarborCharacter
     {
         private Transform telefoneDaRua, pastaDaRua;
@@ -64,6 +100,12 @@ namespace CostaLivre
             bool bolsa = contexto == Interacao.Rotina && !telefone && !doca && id % 3 != 0 &&
                 ((tarefa is CostaCitizenActivity.GoingToWork or CostaCitizenActivity.ReturningHome) ||
                 (emEspera && pastaDaRua != null && pastaDaRua.gameObject.activeSelf));
+            if (telefone && telefoneDaRua == null) telefoneDaRua = art.TelefoneDeRua(Root);
+            if (bolsa && pastaDaRua == null) pastaDaRua = art.PastaDeRua(Root);
+            if (telefoneDaRua != null && telefoneDaRua.gameObject.activeSelf != telefone)
+                telefoneDaRua.gameObject.SetActive(telefone);
+            if (pastaDaRua != null && pastaDaRua.gameObject.activeSelf != bolsa)
+                pastaDaRua.gameObject.SetActive(bolsa);
 
             // Invariantes do perfil, não do objeto reutilizado: os turnos noturnos
             // têm ombros baixos, os estivadores base mais aberta, os atendentes
@@ -75,6 +117,39 @@ namespace CostaLivre
                 Quaternion.AngleAxis((andando ? .9f : 2.8f) * balanco, Root.forward) * Chest.rotation;
             rightShoulder.rotation = Quaternion.AngleAxis(folga, Root.forward) * rightShoulder.rotation;
             leftShoulder.rotation = Quaternion.AngleAxis(-folga, Root.forward) * leftShoulder.rotation;
+            if (telefone)
+            {
+                Vector3 alvo = chamada ? Head.position + Root.right * .124f + Root.forward * .033f :
+                    Root.TransformPoint(new Vector3(.14f, 1.282f + balanco * .024f, .374f));
+                Vector3 dedos = chamada ? Root.up : Root.up * .76f + Root.forward * .64f;
+                Vector3 palma = Agarrar(true, alvo, dedos, chamada ? Root.forward : -Root.right, .42f);
+                Quaternion giro = Root.rotation * (chamada ? Quaternion.Euler(-7f, 90f, 12f) :
+                    Quaternion.Euler(40f, 13f, -6f + balanco * 3f));
+                telefoneDaRua.SetPositionAndRotation(palma - giro * Vector3.forward * .013f, giro);
+                if (!chamada && !leve)
+                {
+                    float toque = Mathf.Repeat(t, 1.85f);
+                    if (toque < .78f)
+                    {
+                        Vector3 dedo = palma + giro * new Vector3(-.019f,.008f,-.042f);
+                        float toquePeso = Mathf.Sin(toque * Mathf.PI / .78f);
+                        Vector3 origem = leftHand.position;
+                        AlignArm(leftShoulder, leftElbow, leftHand,
+                            Vector3.Lerp(origem, dedo - Root.right * .11f, toquePeso), -Root.right);
+                    }
+                }
+                OlharPara(chamada ? Head.position + Root.forward + Root.up * (-.16f + balanco * .09f) : palma, 1f);
+                return;
+            }
+
+            if (bolsa)
+            {
+                float pendulo = Mathf.Sin(cicloDeApoio * 2f * Mathf.PI);
+                Chest.rotation = Quaternion.AngleAxis(-2.4f, Root.forward) * Chest.rotation;
+                Vector3 pega = Root.TransformPoint(new Vector3(-.333f, .844f + .014f * Mathf.Abs(pendulo), .052f + pendulo * .091f));
+                Vector3 contato = Agarrar(false, pega, -Root.up, Root.forward, .93f);
+                pastaDaRua.SetPositionAndRotation(contato, Root.rotation * Quaternion.Euler(pendulo * 7f, 0f, -3f));
+            }
         }
     }
 }

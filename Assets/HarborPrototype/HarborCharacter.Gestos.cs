@@ -188,5 +188,43 @@ namespace CostaLivre
             palmasFechadas = 0;
         }
 
+        private void BancoDianteiro(CostaVehicle veiculo)
+        {
+            Sentar();
+            AjustarEncosto(veiculo.CabineBaixa, 1f);
+            AlignLimb(rightThigh, rightCalf, rightFoot, Root.TransformPoint(new(.16f,.13f,.48f)), Root.forward);
+            AlignLimb(leftThigh, leftCalf, leftFoot, Root.TransformPoint(new(-.16f,.13f,.48f)), Root.forward);
+        }
+
+        internal void Passageiro(CostaVehicle veiculo)
+        {
+            BancoDianteiro(veiculo);
+            AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(new(.22f,.55f,.27f)), Root.right);
+            AlignArm(leftShoulder, leftElbow, leftHand, Root.TransformPoint(new(-.22f,.55f,.27f)), -Root.right);
+            if (dobras != null) AtualizarDobras();
+        }
+
+        private void AjustarEncosto(bool baixo, float peso)
+        {
+            // Um banco concha mais adiantado e inclinado acomoda o cabelo sem
+            // achatar o modelo num único eixo. O próximo Animate restaura a escala.
+            float fator = Mathf.Lerp(1f, baixo ? .895f : .968f, peso);
+            mesh.transform.localScale = escalaOriginal * fator;
+            escalaNoCarro = true;
+            mesh.transform.localPosition += peso * new Vector3(0f, baixo ? .024f : .005f, baixo ? .268f : .105f);
+            if (coluna != null)
+            {
+                // Ombros dentro do alcance das duas pegas mesmo com o aro
+                // esterçado. Não esticar os braços nem alterar a posição física.
+                float angulo = (baixo ? -17f : 6f) * peso;
+                coluna.rotation = Quaternion.AngleAxis(angulo, Root.right) * coluna.rotation;
+                Head.rotation = Quaternion.AngleAxis(-angulo * .80f, Root.right) * Head.rotation;
+            }
+            // Limite de altura do banco em relação à raiz visual. A tampa do
+            // crânio com o penteado mais alto fica até .27 m acima de head.
+            float topo = Vector3.Dot(Head.position - Root.position, Root.up) + .27f * fator;
+            float folga = Mathf.Max(0f, topo - (baixo ? 1.055f : 1.255f));
+            mesh.transform.localPosition -= Vector3.up * (folga * peso);
+        }
     }
 }

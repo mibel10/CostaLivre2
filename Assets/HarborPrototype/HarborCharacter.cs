@@ -910,13 +910,18 @@ namespace CostaLivre
             AlignArm(leftShoulder, leftElbow, leftHand, Root.TransformPoint(new Vector3(-.34f, .38f, -.15f)), -Root.right);
         }
 
-        internal void Sit()
+        private void Sentar()
         {
             if (activeMotion != Motion.Idle || blend < 1f)
                 Animate(Motion.Idle, progress: 0, snap: true);
             else
                 Animate(Motion.Idle);
             mesh.transform.localPosition = Vector3.down * .53f;
+        }
+
+        internal void Sit()
+        {
+            Sentar();
             AlignLimb(rightThigh, rightCalf, rightFoot, Root.TransformPoint(new(.19f,.06f,.43f)), Root.forward);
             AlignLimb(leftThigh, leftCalf, leftFoot, Root.TransformPoint(new(-.19f,.06f,.43f)), Root.forward);
             AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(new(.21f,.59f,.24f)), Root.right);
@@ -937,13 +942,20 @@ namespace CostaLivre
 
         internal void PosaAoVolante(CostaVehicle veiculo)
         {
-            if (veiculo.IsBike) Ride(); else Sit();
             if (!veiculo.TryGetSteeringHands(out Vector3 left, out Vector3 right))
+            {
+                if (veiculo.IsBike) Ride(); else Passageiro(veiculo);
                 return;
+            }
+            if (veiculo.IsBike) Ride(); else BancoDianteiro(veiculo);
             if (!veiculo.IsBike)
                 Chest.rotation = Quaternion.AngleAxis(-veiculo.DirecaoAtual * 8f, Root.forward) * Chest.rotation;
-            AlignArm(leftShoulder, leftElbow, leftHand, left, -Root.right);
-            AlignArm(rightShoulder, rightElbow, rightHand, right, Root.right);
+            Vector3 eixo = (right - left).normalized;
+            Vector3 dedos = veiculo.IsBike ? (Root.forward - Root.up * .34f).normalized : Root.forward;
+            Vector3 polegar = veiculo.IsBike ? eixo : Vector3.Cross(Root.forward, eixo).normalized;
+            Agarrar(false, left, dedos, polegar, .92f);
+            Agarrar(true, right, dedos, veiculo.IsBike ? -polegar : polegar, .92f);
+            if (dobras != null) AtualizarDobras();
         }
 
         internal void VehiclePose(bool entering, float progress, float seated, int side, bool bike, Vector3? handle)

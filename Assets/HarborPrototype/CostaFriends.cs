@@ -73,6 +73,13 @@ namespace CostaLivre
         private static bool publishingPresence;
         private static bool presencePending;
         private static int presenceRevision;
+        private static string serviceOwner;
+        private static float refreshPresenceAt;
+        private static string mode = "auto";
+        internal static bool PresencePending => presencePending;
+        internal static string PresenceMode => mode;
+        internal static bool LauncherReady => Ready && PlayerId == serviceOwner &&
+            AuthenticationService.Instance.IsAuthorized;
 
         internal static string Status { get; private set; } = "";
         internal static bool Ready => service != null && !string.IsNullOrEmpty(PlayerId);
@@ -147,7 +154,10 @@ namespace CostaLivre
                 candidate.RelationshipAdded += OnRelationshipAdded;
                 candidate.RelationshipDeleted -= OnRelationshipDeleted;
                 candidate.RelationshipDeleted += OnRelationshipDeleted;
+                serviceOwner = PlayerId;
                 service = candidate;
+                presencePending = true;
+                refreshPresenceAt = Time.unscaledTime + 75;
                 Status = "";
                 _ = PublishPresenceAsync();
             }
@@ -313,6 +323,30 @@ namespace CostaLivre
                 clean = clean.Substring(0, 48);
             desiredAvailability = availability;
             desiredActivity = clean;
+            // Não exponha atividade, vagas ou a sala se o jogador escolheu privacidade.
+            if (mode != "auto") return;
+            QueuePresence();
+        }
+
+        internal static string ChoosePresence(string chosen)
+        {
+            if (!LauncherReady || chosen is not ("auto" or "online" or "busy" or "away" or "invisible"))
+                return "invalid";
+            mode = chosen;
+            QueuePresence();
+            // Ainda pode haver tentativas pendentes; só o snapshot confirma a publicação.
+            return "queued";
+        }
+
+        internal static void RefreshPresence()
+        {
+            if (Time.unscaledTime < refreshPresenceAt || publishingPresence || !LauncherReady) return;
+            QueuePresence();
+        }
+
+        private static void QueuePresence()
+        {
+            refreshPresenceAt = Time.unscaledTime + 75;
             presenceRevision++;
             presencePending = true;
             _ = PublishPresenceAsync();
@@ -329,13 +363,28 @@ namespace CostaLivre
                 do
                 {
                     revision = presenceRevision;
-                    Availability availability = desiredAvailability;
-                    string activity = desiredActivity;
+                    if (!LauncherReady) return;
+                    Availability availability = mode switch
+                    {
+                        "online" => Availability.Online,
+                        "away" => Availability.Away,
+                        "busy" => Availability.Busy,
+                        "invisible" => Availability.Invisible,
+                        _ => desiredAvailability
+                    };
+                    string activity = mode switch
+                    {
+                        "auto" => desiredActivity,
+                        "busy" => "Busy",
+                        "online" => "Online",
+                        _ => ""
+                    };
                     // Tentativas limitadas: falha transitória não deixa a presença velha até a próxima transição.
                     for (int tentativa = 1; tentativa <= 3; tentativa++)
                     {
                         try
                         {
+                            if (!LauncherReady) return;
                             await service.SetPresenceAsync(availability, new PresenceActivity { status = activity });
                             if (revision == presenceRevision)
                                 presencePending = false;
@@ -353,7 +402,11 @@ namespace CostaLivre
                     }
                 } while (revision != presenceRevision && service != null);
             }
-            finally { publishingPresence = false; }
+            finally
+            {
+                publishingPresence = false;
+                refreshPresenceAt = Time.unscaledTime + (presencePending ? 25 : 75);
+            }
         }
 
         internal static void SendRoomInvite(string playerId, string inviteCode, string roomName)

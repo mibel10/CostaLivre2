@@ -17,13 +17,14 @@ using static CostaLivre.CostaText;
 
 namespace CostaLivre
 {
-    // Launcher IPC is local to the current desktop user. Only display data crosses this
-    // boundary. Unity is the only process that reads its session or contacts UGS.
+    // Unity é o único processo que lê sua sessão ou contata UGS. A leitura v1
+    // continua disponível; comandos exigem a chave efêmera do launcher que abriu o jogo.
     internal sealed class CostaLauncherSocial : MonoBehaviour
     {
         private const string Flag = "--cl2-friends";
         private const string Protocol = "cl2-friends-v1";
         private static string helperNonce;
+        private static CostaSocialChannel channel;
         private static bool linkPending, linked;
         internal static string LinkStatus { get; private set; } = "";
         internal static bool LinkPending => linkPending;
@@ -205,6 +206,8 @@ namespace CostaLivre
             public string nonce, owner, status;
             public long utc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             public bool live;
+            public string caller = "", mode = "";
+            public bool changing;
             public Person[] friends = Array.Empty<Person>();
             public Invite[] invites = Array.Empty<Invite>();
         }
@@ -217,6 +220,7 @@ namespace CostaLivre
         private static void Boot()
         {
             helperNonce = null;
+            channel = null;
             ProfileUnavailable = false;
             accountLinkConfigured = null;
             folder = null;
@@ -244,6 +248,19 @@ namespace CostaLivre
             int flag = Array.IndexOf(args, Flag);
             if (flag >= 0 && flag + 1 < args.Length && ValidNonce(args[flag + 1]) && Application.isBatchMode)
                 helperNonce = args[flag + 1];
+            if (!IsCompanion)
+            {
+                try
+                {
+                    string secret = Environment.GetEnvironmentVariable(CostaSocialChannel.EnvironmentName);
+                    if (CostaSocialChannel.Hex(secret, 64))
+                    {
+                        Environment.SetEnvironmentVariable(CostaSocialChannel.EnvironmentName, null);
+                        channel = new CostaSocialChannel(secret);
+                    }
+                }
+                catch (Exception) { channel = null; } // Leitura v1 não depende do canal.
+            }
             var runner = new GameObject("Costa Friends Bridge");
             UnityEngine.Object.DontDestroyOnLoad(runner);
             runner.AddComponent<CostaLauncherSocial>();
@@ -269,10 +286,71 @@ namespace CostaLivre
             return age >= -2 && age <= 45 && !File.Exists(Path.Combine(Folder, nonce + ".json"));
         }
 
+        private static bool ActionExists(string path)
+        {
+            var file = new FileInfo(path);
+            return file.Exists && file.Length is > 0 and <= 512 &&
+                (file.Attributes & FileAttributes.ReparsePoint) == 0 &&
+                (DateTime.UtcNow - file.LastWriteTimeUtc).TotalSeconds is >= -2 and <= 12;
+        }
+
+        private static void PublishFile(string target, string value)
+        {
+            string tmp = Path.Combine(Folder, Guid.NewGuid().ToString("N") + ".tmp");
+            bool own = false;
+            try
+            {
+                using (var file = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    own = true;
+                    byte[] bytes = Encoding.UTF8.GetBytes(value);
+                    file.Write(bytes, 0, bytes.Length);
+                }
+                File.Move(tmp, target);
+                own = false;
+            }
+            finally { if (own) File.Delete(tmp); }
+        }
+
+        private static void ReadAction()
+        {
+            if (channel == null || !CostaFriends.LauncherReady || !ValidFolder()) return;
+            foreach (string path in Directory.EnumerateFiles(Folder, "*.act"))
+            {
+                string nonce = Path.GetFileNameWithoutExtension(path);
+                if (!ValidNonce(nonce) || !ActionExists(path)) continue;
+                string result = Path.Combine(Folder, nonce + ".ack");
+                if (File.Exists(result)) continue;
+                string value;
+                using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    if (file.Length is <= 0 or > 512) continue;
+                    byte[] bytes = new byte[(int)file.Length];
+                    if (file.Read(bytes, 0, bytes.Length) != bytes.Length || file.ReadByte() != -1) continue;
+                    value = Encoding.ASCII.GetString(bytes);
+                }
+                if (!channel.Take(value, nonce, CostaFriends.PlayerId, DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                    out string verb, out string target)) continue;
+                string status = verb switch
+                {
+                    "presence" => CostaFriends.ChoosePresence(target),
+                    "limited" => "limited",
+                    _ => "invalid"
+                };
+                if (ActionExists(path)) PublishFile(result, channel.Acknowledge(nonce, status));
+                return;
+            }
+        }
+
         internal static void Pump()
         {
             try
             {
+                if (channel != null)
+                {
+                    CostaFriends.RefreshPresence();
+                    ReadAction();
+                }
                 if (!ValidFolder()) return;
                 foreach (string path in Directory.EnumerateFiles(Folder, "*.req"))
                 {
@@ -414,16 +492,16 @@ namespace CostaLivre
             if (!ValidFolder() || !ValidRequest(nonce)) return;
             var data = new Snapshot { nonce = nonce, owner = Limit(owner, 160), status = status, friends = people,
                 live = live, invites = live ? invites ?? Array.Empty<Invite>() : Array.Empty<Invite>() };
-            string temporary = Path.Combine(Folder, Guid.NewGuid().ToString("N") + ".tmp");
-            string target = Path.Combine(Folder, nonce + ".json");
-            try
+            if (live && channel != null && CostaFriends.LauncherReady && data.owner == CostaFriends.PlayerId)
             {
-                using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                using (var writer = new StreamWriter(file))
-                    writer.Write(JsonUtility.ToJson(data));
-                if (ValidRequest(nonce)) File.Move(temporary, target);
+                data.caller = channel.Owner(data.owner);
+                data.mode = CostaFriends.PresenceMode;
+                data.changing = CostaFriends.PresencePending;
             }
-            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+            string json = JsonUtility.ToJson(data);
+            if (data.caller.Length != 0)
+                PublishFile(Path.Combine(Folder, nonce + ".proof"), channel.Mac("cl2-snapshot-v1\n" + json));
+            if (ValidRequest(nonce)) PublishFile(Path.Combine(Folder, nonce + ".json"), json);
         }
 
         internal static async void LinkUnityAccount()

@@ -7,5 +7,6 @@
     <Compile Include="../../Assets/HarborPrototype/CostaQuadrosDaSessao.cs" Link="CostaQuadrosDaSessao.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaModosDeCorrida.cs" Link="CostaModosDeCorrida.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaWire.cs" Link="CostaWire.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaSocialChannel.cs" Link="CostaSocialChannel.cs" />
   </ItemGroup>
 </Project>

@@ -13,6 +13,24 @@ void Check(bool condicao)
     if (!condicao) throw new InvalidOperationException($"Falhou na checagem {testes + 1}");
     testes++;
 }
+// Mesmo vetor HMAC do launcher Rust. Não há conta, jogo nem serviço remoto no teste.
+{
+    var canal = new CostaSocialChannel(string.Concat(System.Linq.Enumerable.Repeat("09", 32)));
+    const string pedido = "0123456789abcdef0123456789abcdef";
+    const string titular = "2b6573e05187d7f9270d6b59613701c3782c1a0512c60e16a021c95f88fbe7ae";
+    const string assinatura = "8215cda1a4aef9aa30b709d0a48dfff65e23c7237fa533dffb3b9951a2d8aa54";
+    string pacote = $"cl2-action-v1\n{pedido}\n200\n{titular}\npresence\naway\n{assinatura}";
+    Check(canal.Owner("xyz") == titular);
+    Check(!canal.Take(pacote, pedido, "outra", 201, out _, out _));
+    Check(!canal.Take(pacote, pedido, "xyz", 211, out _, out _));
+    Check(!canal.Take(pacote, pedido, "xyz", 197, out _, out _));
+    Check(!canal.Take(pacote.Replace("away","busy"), pedido, "xyz", 201, out _, out _));
+    Check(canal.Take(pacote, pedido, "xyz", 201, out string acao, out string destino));
+    Check(acao == "presence" && destino == "away");
+    Check(!canal.Take(pacote, pedido, "xyz", 203, out _, out _));
+    Check(canal.Acknowledge(pedido, "queued") ==
+        $"cl2-ack-v1\n{pedido}\nqueued\n933dc858b9f52b18e7c64c634f9d5556e4c0838954cd2bc430f55a58152827f4");
+}
 for (int modo = 0; modo < 3; modo++)
 {
     int portao = 0, volta = 0;

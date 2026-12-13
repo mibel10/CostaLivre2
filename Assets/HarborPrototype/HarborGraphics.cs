@@ -560,7 +560,10 @@ namespace CostaLivre
                 Mathf.Abs(weather.Clouds - conditions.Clouds) < .015f && Mathf.Abs(weather.Mist - conditions.Mist) < .015f &&
                 Mathf.Abs(weather.Wet - conditions.Wet) < .015f &&
                 Mathf.Abs(weather.Flash - conditions.Flash) < .015f)
+            {
+                if (hour.HasValue) daylight.MoverSol(hour.Value);
                 return;
+            }
             worldHour = hour;
             weather = conditions;
             ultimoClimaEm = agora;

@@ -1,0 +1,31 @@
+using UnityEngine;
+
+namespace CostaLivre
+{
+    // A mesma direção para a luz, o disco no céu e as fachadas. Não arredondar
+    // o relógio desta parte com o da paleta: uma sombra de 20 m denuncia cada salto.
+    internal static class CostaLuzDaRua
+    {
+        internal static Vector3 Direcao(float angulo, float altura) =>
+            new Vector3(-Mathf.Cos(angulo), altura * .92f, .36f).normalized;
+
+        internal static (float Pitch, float Yaw) Orientacao(Vector3 direcao, float altura)
+        {
+            float yaw = Mathf.Atan2(-direcao.x, -direcao.z) * Mathf.Rad2Deg;
+            float pitch = Mathf.Asin(Mathf.Clamp01(Mathf.Abs(direcao.y))) * Mathf.Rad2Deg;
+            // A troca sol/lua ocorre com a sombra inteiramente extinta. Nunca girar a
+            // projeção 180 graus sobre uma fachada que ainda projeta sombra.
+            float dia = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.09f, .09f, altura));
+            return (Mathf.Max(.1f, pitch), yaw + (1f - dia) * 180f);
+        }
+
+        internal static Color Rebote(Color sol, float luz, float nuvens, float chuva, float ganhoNoite)
+        {
+            var piso = Color.Lerp(new Color(.31f, .275f, .23f), new Color(.23f, .25f, .27f), nuvens);
+            piso *= Color.Lerp(Color.white, sol, .32f * (1f - nuvens));
+            piso *= Mathf.Lerp(1f, .80f, chuva);
+            return Color.Lerp(new Color(.117f, .127f, .162f) * ganhoNoite, piso, luz);
+        }
+
+    }
+}

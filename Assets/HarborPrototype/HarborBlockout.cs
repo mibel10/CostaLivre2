@@ -582,7 +582,7 @@ namespace CostaLivre
             {
                 // Use the existing emissive asset so the variant is present in player builds.
                 var template = ModeloLampadaRua();
-                material = new Material(template != null ? template : source);
+                material = new Material(ModeloValido(template) ? template : source);
                 material.color = source.color;
                 material.EnableKeyword("_EMISSION");
                 material.SetColor("_EmissionColor", Color.black);
@@ -608,12 +608,11 @@ namespace CostaLivre
             Object.Destroy(muralMaterial);
             Object.Destroy(muralTexture);
             streetLights?.Release();
-            if (signMaterial != null)
-            {
-                Font.textureRebuilt -= RefreshSignAtlas;
-                Object.Destroy(signMaterial);
-                Object.Destroy(raisedSignMaterial);
-            }
+            // Unity já pode ter invalidado o material durante a troca de cena.
+            // A inscrição no evento estático, porém, continua viva até removê-la.
+            Font.textureRebuilt -= RefreshSignAtlas;
+            Object.Destroy(signMaterial);
+            Object.Destroy(raisedSignMaterial);
             foreach (Material material in neonMaterials.Values)
                 Object.Destroy(material);
             foreach (Material material in runningLightMaterials.Values)
@@ -722,15 +721,19 @@ namespace CostaLivre
 
         internal TextMesh Sign(string caption, Vector3 position, float size, Color color, float yaw = 0, bool raised = false)
         {
-            if (signFont == null)
+            if (signFont == null || signMaterial == null)
             {
                 signFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
                 Shader signShader = Resources.Load<Shader>("Harbor/CitySign");
-                if (signFont == null || signShader == null) return null;
-                signMaterial = new Material(signShader);
-                if (signFont.material != null) signMaterial.mainTexture = signFont.material.mainTexture;
+                if (signFont == null || signFont.material == null) return null;
+                signMaterial = signShader != null && signShader.isSupported
+                    ? new Material(signShader) : new Material(signFont.material);
+                signMaterial.mainTexture = signFont.material.mainTexture;
                 if (Application.isPlaying)
+                {
+                    Font.textureRebuilt -= RefreshSignAtlas;
                     Font.textureRebuilt += RefreshSignAtlas;
+                }
             }
             signFont.RequestCharactersInTexture(caption, 72, FontStyle.Bold);
             RefreshSignAtlas(signFont);
@@ -760,7 +763,7 @@ namespace CostaLivre
 
         private void RefreshSignAtlas(Font font)
         {
-            if (font != signFont || signMaterial == null)
+            if (font == null || font != signFont || signMaterial == null || font.material == null)
                 return;
             signMaterial.mainTexture = font.material.mainTexture;
             if (raisedSignMaterial != null)
@@ -1090,12 +1093,25 @@ namespace CostaLivre
                 cubeDetails.Add((position, size, material, ReflectionProbeUsage.Off, false));
         }
 
+        // O dono dos materiais é o catálogo da cena, inclusive nos eventos
+        // temporários. Nunca obter Renderer.material (instância privada) no carro.
+        internal Material MaterialDeCena(Color cor) => SolidMaterial(cor, Finish.Standard);
+
+        private static bool ModeloValido(Material modelo) =>
+            modelo != null && modelo.shader != null && modelo.shader.isSupported;
+
+        private Material NovaSuperficie(Material modelo)
+        {
+            if (ModeloValido(modelo)) return new Material(modelo);
+            return ModeloValido(surfaceTemplate) ? new Material(surfaceTemplate) : new Material(shader);
+        }
+
         internal Material MaterialNeon(Color glow)
         {
             if (!neonMaterials.TryGetValue(glow, out Material material))
             {
                 var template = ModeloLampadaRua();
-                material = new Material(template != null ? template : surfaceTemplate);
+                material = NovaSuperficie(template);
                 material.name = "Tropical neon trim";
                 material.color = glow;
                 material.EnableKeyword("_EMISSION");
@@ -1141,7 +1157,7 @@ namespace CostaLivre
             if (muralMaterial == null)
             {
                 muralTexture = CreateMuralAtlas();
-                muralMaterial = new Material(surfaceTemplate != null ? surfaceTemplate : new Material(shader));
+                muralMaterial = NovaSuperficie(surfaceTemplate);
                 muralMaterial.name = "Brazilian street mural atlas";
                 muralMaterial.color = Color.white;
                 muralMaterial.SetTexture("_BaseMap", muralTexture);
@@ -1585,7 +1601,7 @@ namespace CostaLivre
                     Resources.Load<Texture2D>($"Harbor/{textureSet}Response"));
                 maps.Add(textureSet, textures);
             }
-            material = new Material(textures.Response != null ? responseTemplate : surfaceTemplate);
+            material = NovaSuperficie(textures.Response != null ? responseTemplate : surfaceTemplate);
             material.color = color;
             material.SetTexture("_BaseMap", textures.Color);
             material.SetTextureScale("_BaseMap", tiling);
@@ -1785,7 +1801,9 @@ namespace CostaLivre
             if (!palette.TryGetValue(key, out Material material))
             {
                 Shader acabamento = VidroTransparente(finish) ? ModeloVidroCosteiro() : null;
-                material = new Material(acabamento != null ? acabamento : finish == Finish.Standard ? shader : surfaceTemplate.shader);
+                if (acabamento != null && !acabamento.isSupported) acabamento = null;
+                material = new Material(acabamento != null ? acabamento :
+                    finish == Finish.Standard || !ModeloValido(surfaceTemplate) ? shader : surfaceTemplate.shader);
                 if (acabamento != null)
                 {
                     if (color.a >= 1f)

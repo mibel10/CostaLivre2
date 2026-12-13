@@ -7,6 +7,7 @@ namespace CostaLivre
     {
         private Renderer[] glassRenderers;
         private Renderer retrovisorEsquerdo, retrovisorDireito;
+        private readonly Material luzDeAvaria;
         private Transform fuelFlame;
         private int fuelTankDamage;
         internal int TireMask { get; private set; }
@@ -264,11 +265,17 @@ namespace CostaLivre
             {
                 GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 go.name = "FuelLeakFlame";
-                Object.Destroy(go.GetComponent<Collider>());
+                if (go.TryGetComponent<Collider>(out var colisao))
+                {
+                    colisao.enabled = false;
+                    Object.Destroy(colisao);
+                }
                 go.transform.SetParent(shell, false);
                 go.transform.localPosition = IsBike ? new Vector3(0f, 0.65f, 0f) : new Vector3(-0.88f, 0.56f, -1.55f);
                 Renderer r = go.GetComponent<Renderer>();
-                r.material.color = new Color(1f, 0.42f, 0.08f);
+                r.sharedMaterial = luzDeAvaria;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
                 fuelFlame = go.transform;
             }
             fuelFlame.gameObject.SetActive(true);

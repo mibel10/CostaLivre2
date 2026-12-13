@@ -1,18 +1,14 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace CostaLivre
 {
     internal sealed class CostaEventosMundo
     {
-        private static readonly int ColorId = Shader.PropertyToID("_Color");
-
         private readonly GameObject raiz;
         private readonly GameObject grupoBlitz;
         private readonly GameObject grupoCarnaval;
         private readonly Light[] luzesBlitz;
         private readonly Light[] luzesCarnaval;
-        private readonly List<Material> materiais = new List<Material>();
         private readonly AudioSource audioTrovao;
         private readonly AudioClip clipTrovao;
 
@@ -30,19 +26,17 @@ namespace CostaLivre
 
         private readonly HarborBlockout arte;
 
-        internal CostaEventosMundo(Transform pai, HarborBlockout arte = null)
+        internal CostaEventosMundo(Transform pai, HarborBlockout arte)
         {
             this.arte = arte;
             raiz = new GameObject("Eventos da cidade");
             if (pai != null)
                 raiz.transform.SetParent(pai, false);
 
-            Shader shader = Shader.Find("Standard") ?? Shader.Find("Sprites/Default");
-
             grupoBlitz = new GameObject("Blitz policial");
             grupoBlitz.transform.SetParent(raiz.transform, false);
-            Material matCone = CriarMaterial(shader, new Color(0.95f, 0.38f, 0.08f), "Blitz cone");
-            Material matBarreira = CriarMaterial(shader, new Color(0.92f, 0.92f, 0.94f), "Blitz barreira");
+            Material matCone = arte.MaterialDeCena(new Color(0.95f, 0.38f, 0.08f));
+            Material matBarreira = arte.MaterialDeCena(new Color(0.92f, 0.92f, 0.94f));
             CriarPrimitiva(grupoBlitz.transform, "Cone 1", PrimitiveType.Cylinder, new Vector3(-3.2f, 0.45f, -2.4f), new Vector3(0.45f, 0.45f, 0.45f), matCone);
             CriarPrimitiva(grupoBlitz.transform, "Cone 2", PrimitiveType.Cylinder, new Vector3(3.2f, 0.45f, -2.4f), new Vector3(0.45f, 0.45f, 0.45f), matCone);
             CriarPrimitiva(grupoBlitz.transform, "Barreira 1", PrimitiveType.Cube, new Vector3(-2.4f, 0.5f, 2.4f), new Vector3(2.2f, 0.9f, 0.35f), matBarreira);
@@ -56,8 +50,8 @@ namespace CostaLivre
 
             grupoCarnaval = new GameObject("Carnaval na orla");
             grupoCarnaval.transform.SetParent(raiz.transform, false);
-            Material matPilar = CriarMaterial(shader, new Color(0.96f, 0.22f, 0.56f), "Carnaval pilar");
-            Material matTopo = CriarMaterial(shader, new Color(0.98f, 0.78f, 0.14f), "Carnaval topo");
+            Material matPilar = arte.MaterialDeCena(new Color(0.96f, 0.22f, 0.56f));
+            Material matTopo = arte.MaterialDeCena(new Color(0.98f, 0.78f, 0.14f));
             CriarPrimitiva(grupoCarnaval.transform, "Pilar esquerdo", PrimitiveType.Cube, new Vector3(-4.2f, 2.5f, 0f), new Vector3(0.55f, 5f, 0.55f), matPilar);
             CriarPrimitiva(grupoCarnaval.transform, "Pilar direito", PrimitiveType.Cube, new Vector3(4.2f, 2.5f, 0f), new Vector3(0.55f, 5f, 0.55f), matPilar);
             CriarPrimitiva(grupoCarnaval.transform, "Arco superior", PrimitiveType.Cube, new Vector3(0f, 5.15f, 0f), new Vector3(9.2f, 0.7f, 0.7f), matTopo);
@@ -259,12 +253,6 @@ namespace CostaLivre
                 Object.Destroy(fundoHud);
                 fundoHud = null;
             }
-            for (int i = 0; i < materiais.Count; i++)
-            {
-                if (materiais[i] != null)
-                    Object.Destroy(materiais[i]);
-            }
-            materiais.Clear();
             if (raiz != null)
                 Object.Destroy(raiz);
         }
@@ -284,17 +272,6 @@ namespace CostaLivre
             }
         }
 
-        private Material CriarMaterial(Shader shader, Color cor, string nome)
-        {
-            Material mat = new Material(shader) { name = nome };
-            if (mat.HasProperty(ColorId))
-                mat.SetColor(ColorId, cor);
-            else
-                mat.color = cor;
-            materiais.Add(mat);
-            return mat;
-        }
-
         private void CriarPrimitiva(Transform pai, string nome, PrimitiveType tipo, Vector3 pos, Vector3 escala, Material mat)
         {
             GameObject go = GameObject.CreatePrimitive(tipo);
@@ -307,7 +284,10 @@ namespace CostaLivre
             go.transform.localScale = escala;
             Collider col = go.GetComponent<Collider>();
             if (col != null)
+            {
+                col.enabled = false;
                 Object.Destroy(col);
+            }
             Renderer rend = go.GetComponent<Renderer>();
             if (rend != null)
                 rend.sharedMaterial = mat;

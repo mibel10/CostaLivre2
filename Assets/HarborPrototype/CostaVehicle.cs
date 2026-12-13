@@ -286,6 +286,7 @@ namespace CostaLivre
             rearRest = rearPanel.localPosition;
             Renderer[] renderers = shell.GetComponentsInChildren<Renderer>();
             SetupCustomization(art,!service && !traffic && style != Style.Kombi,paint,renderers);
+            luzDeAvaria = art.MaterialNeon(new Color(1f, .42f, .08f));
             InitCombat(renderers);
             PrepararReflexos(art, renderers, traffic);
             if (portasDaOrla && !traffic && !preview) pinturaDaRua = art;

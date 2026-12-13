@@ -635,8 +635,11 @@ namespace CostaLivre
                         Color stallTint = AwningPalette[i % AwningPalette.Length];
                         art.Box("Market stall", new Vector3(9 + i * 9, 0.55f, z - 13), new Vector3(3.8f, 1.1f, 2),
                             stallTint, true);
-                        art.BatchDecoration(new Vector3(9 + i * 9, 2.35f, z - 13), new Vector3(4.1f, 0.14f, 2.3f),
-                            i % 2 == 0 ? LinenSign : stallTint);
+                        if (!art.MontarNaRua("CidadeFeira", "ToldoFeira", new Vector3(9 + i * 9, 0, z - 13), stallTint))
+                        {
+                            art.BatchDecoration(new Vector3(9 + i * 9, 2.35f, z - 13), new Vector3(4.1f, 0.14f, 2.3f),
+                                i % 2 == 0 ? LinenSign : stallTint);
+                        }
                     }
                     break;
                 case 1:

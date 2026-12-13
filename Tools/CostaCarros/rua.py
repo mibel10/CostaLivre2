@@ -1,0 +1,195 @@
+"""Ferragens, entreposto e calçadão da antiga Santa Luz. Componentes visuais, não colisões."""
+from talha import *
+
+def engradado(p,baixote=False):
+    # Réguas encostadas numa estrutura saliente com recortes de pega.
+    bloco(p,(0,-.33 if baixote else 0,0),(.89,.21 if baixote else .84,.88),.045)
+    for s in(-1,1):
+        for t in(-1,1):bloco(p,(s*.432,0,t*.432),(.123,.98,.12),.27)
+        for y in(-.398,.396):
+            bloco(p,(0,y,s*.447),(.852,.143,.084),.13)
+            bloco(p,(s*.458,y,0),(.073,.15,.852),.11)
+        if baixote:
+            bloco(p,(0,.071,s*.447),(.84,.27,.072),.1)
+            bloco(p,(s*.455,-.085,0),(.077,.44,.832),.05)
+        else:
+            haste(p,(-.385,-.339,s*.443),(.394,.341,s*.443),.058,n=5)
+            haste(p,(s*.442,.352,-.372),(s*.442,-.351,.374),.056,n=5)
+
+def banca(p):
+    # Balcão robusto em madeira ripada com recuo para os pés.
+    bloco(p,(0,.425,0),(1,.146,1),.134)
+    bloco(p,(0,-.019,0),(.942,.829,.874),.046)
+    for s in (-1,1):
+        for r in (-1,1):bloco(p,(s*.455,-.066,r*.416),(.074,.835,.098),.11)
+        bloco(p,(0,.28,s*.427),(.92,.101,.071))
+        bloco(p,(0,-.364,s*.437),(.92,.078,.041))
+        for i in range(5):bloco(p,((i-2)*.157,-.044,s*.449),(.137,.476,.019),.19)
+    bloco(p,(0,-.46,0),(.841,.082,.712))
+
+def poste(p,n=8):
+    torno(p,ORIGEM,[(-1,.494),(-.944,.491),(-.91,.436),(-.793,.396),(-.734,.32),
+            (.704,.247),(.811,.25),(.834,.327),(.886,.321),(.903,.223),(1,.208)],n,1,'ferro',caps=True)
+
+def caixa(p):
+    # Rolos e varões embutidos, moldura extrudada, lacre.
+    bloco(p,(0,0,0),(.922,.962,.924),.11)
+    for s in (-1,1):
+        for i in range(11):
+            z=-.428+.085*i
+            perfil(p,[(-.442,s*.458,z,.035,.03),(.445,s*.458,z,.035,.03)],5,.36)
+        for x in(-.226,.226):
+            bloco(p,(x,-.013,s*.472),(.428,.897,.037),.07)
+            for y in(-.252,0,.252):
+                bloco(p,(x,y,s*.488),(.324,.163,.023),.138)
+
+def grua(p,h=6):
+    # Treliça prensada. Pilares 2+2 aberturas por face.
+    for s in (-1,1):
+        for t in (-1,1):
+            haste(p,(s*.391,-.5,t*.391),(s*.336,.5,t*.336),.108,.094,5)
+        for j in range(h):
+            l,r=.387-.05*j/h,.387-.05*(j+1)/h
+            a,b=-.5+j/h,-.5+(j+1)/h
+            x=1 if j%2 else -1
+            haste(p,(s*l,a,x*l),(s*r,b,-x*r),.036,.037,4)
+            haste(p,(x*l,a,s*l),(-x*r,b,s*r),.036,.037,4)
+    for s in (-1,1):bloco(p,(0,s*.483,0),(.994,.034,.994),.058)
+
+def veneziana(p):
+    bloco(p,(0,0,0),(.955,.948,.58),.08)
+    for s in(-1,1):
+        bloco(p,(s*.462,0,0),(.08,1,.97))
+        for i in range(7):
+            bloco(p,(0,(i-3)*.114,s*.351),(.812,.081,.211),.2)
+        for i in (-1,1):bloco(p,(0,i*.468,s*.414),(.992,.072,.18))
+
+def pilar(p):
+    perfil(p,[(-.5,0,0,.49,.49),(-.425,0,0,.48,.48),(-.394,0,0,.385,.402),(.302,0,0,.311,.31),
+            (.341,0,0,.377,.371),(.399,0,0,.38,.37),(.414,0,0,.321,.321),(.499,0,0,.291,.291)],8,.348)
+
+def gerar(c):
+    def rua(id,nome,forma='Cube',cond=''):return c.molde('CidadePasseio',id,nome,forma,cond)
+    poste(rua('Poste','Street lamp','Cylinder'),6)
+    poste(rua('PostePorto','Lamp column'))
+    p=rua('Difusor','Street lamp diffuser')
+    perfil(p,[(-.5,0,0,.248,.231),(-.111,0,0,.417,.41),(.01,0,0,.48,.447),(.48,0,0,.492,.49)],8,.64,'leitoso')
+    p=rua('Lampada','Lamp head')
+    perfil(p,[(-.5,0,0,.317,.375),(-.223,0,0,.443,.46),(-.12,0,0,.5,.5),(.25,0,0,.47,.422),(.5,0,0,.326,.362)],8,.54)
+    p=rua('Consolo','Lamp arm')
+    haste(p,(-.5,-.116,0),(.48,.14,0),.223,.345,6)
+    haste(p,(-.13,-.049,0),(.483,-.311,0),.167,.124,5)
+    p=rua('Gondola','Gondola')
+    perfil(p,[(-.48,0,0,.311,.373),(-.23,0,0,.454,.472),(-.09,0,0,.493,.498),
+              (.02,0,0,.468,.48),(.024,0,0,.416,.423),(-.186,0,0,.398,.398)],10,.455)
+    for s in (-1,1):
+        for t in (-1,1):haste(p,(.377*s,-.041,.36*t),(.305*s,.42,.31*t),.022,n=5)
+        bloco(p,(s*.272,-.14,0),(.17,.19,.686))
+    perfil(p,[(.383,0,0,.491,.486),(.409,0,0,.481,.476),(.486,0,0,.352,.32)],10,.47)
+    pilar(rua('BaseRoda','Wheel footing|Base da exposição das marés|Park entry post'))
+    p=rua('Escora','Steel brace','Cylinder')
+    torno(p,ORIGEM,[(-1,.5),(-.89,.493),(-.85,.394),(.852,.39),(.885,.49),(1,.5)],6,1,'s',caps=True)
+    p=rua('Bandeira','Bandeirola de lona')
+    for i in range(7):
+        def v(t,b):
+            return ((t-.5)*(.987 if b else (.327+.65*abs(2*t-1))),.49 if b else -.231-.265*sin(pi*t),
+               .21*sin(6.283*t+.5)+(.0 if b else .31*sin(t*3*pi)))
+        a,b=i/7,(i+1)/7
+        q=[v(a,1),v(b,1),v(b,0),v(a,0)]
+        p.face(q,(0,0,1));p.face(q,(0,0,-1))
+    p=rua('Brise','Brise de fim de tarde','Cube','tamanho.x >= tamanho.y')
+    for y in (-.278,.278):haste(p,(-.5,y,0),(.5,y,0),.201,n=6)
+    bloco(p,(0,0,0),(.999,.49,.201))
+    pilar(rua('Fuste','Brise de fim de tarde','Cube','tamanho.x < tamanho.y'))
+    p=rua('Grade','Quay maintenance plate')
+    for s in (-1,1):
+        bloco(p,(s*.472,0,0),(.057,1,.983));bloco(p,(0,0,s*.47),(.901,1,.075))
+    for j in range(12):bloco(p,(0,-.051,(j-5.5)*.074),(.912,.77,.045))
+    p=rua('Tampao','Utility cover')
+    torno(p,ORIGEM,[(-.5,.49),(.29,.493),(.474,.452)],16,caps=True)
+    aro(p,(0,.48,0),.017,.395,.021,16,1)
+    for j in range(-3,4):bloco(p,(0,.477,.08*j),(.638-.081*abs(j),.036,.029))
+    banca(rua('Banca','Market stall|Banca de Dona Luzia'))
+    p=rua('Levantador','Lift post')
+    perfil(p,[(-.5,0,0,.491,.5),(-.441,0,0,.475,.48),(-.41,0,0,.367,.37),(.491,0,0,.392,.392)],8,.304)
+    for s in (-1,1):
+        bloco(p,(s*.391,-.172,0),(.202,.165,.7));haste(p,(s*.4,-.341,0),(s*.4,.462,0),.089,n=6)
+    p=rua('Bancada','Workshop bench')
+    bloco(p,(0,.434,0),(.988,.126,1))
+    bloco(p,(0,.064,-.191),(.871,.671,.493))
+    bloco(p,(0,-.319,0),(.9,.088,.964))
+    for s in(-1,1):
+        for t in(-1,1):bloco(p,(s*.42,-.055,t*.45),(.12,.894,.072))
+        for j in range(3):
+            bloco(p,(.441*s,.295-.203*j,-.183),(.057,.164,.42))
+            bloco(p,(.483*s,.33-.203*j,-.19),(.035,.041,.14))
+    p=rua('Pneu','Tire stack')
+    torno(p,ORIGEM,[(-.36,.264),(-.461,.274),(-.491,.32),(-.453,.438),(-.348,.49),(-.152,.496),
+          (-.13,.466),(-.083,.499),(.086,.499),(.13,.471),(.161,.495),(.332,.491),(.442,.445),(.49,.342),
+          (.473,.289),(.394,.264),(-.36,.264)],16,1,'pneu')
+    def doc(id,nome,forma='Cube',cond=''):return c.molde('CidadeDoca',id,nome,forma,cond)
+    p=doc('Cabeco','Mooring bollard','Cylinder')
+    torno(p,ORIGEM,[(-1,.5),(-.778,.491),(-.77,.373),(-.6,.292),(.452,.281),
+          (.481,.468),(.657,.497),(.874,.46),(1,.29)],10,1,'t',caps=True)
+    p=doc('Estaca','Estaca do antigo cais de Calado')
+    torno(p,ORIGEM,[(-.5,.385),(.146,.423),(.177,.492),(.25,.49),(.273,.427),
+                     (.323,.443),(.332,.476),(.372,.477),(.382,.428),(.5,.39)],7,1,caps=True)
+    caixa(doc('Container','Shipping container'))
+    pilar(doc('Canto','Container corner'))
+    p=doc('Longarina','Container top rail|Container base rail|Crane crossbar')
+    for s in (-1,1):bloco(p,(0,s*.412,0),(.98,.17,.99),.17)
+    bloco(p,(0,0,0),(.129,.688,.99))
+    p=doc('Trava','Door locking bar')
+    torno(p,ORIGEM,[(-.5,.283),(-.361,.29),(-.346,.484),(-.282,.484),(-.262,.288),
+                     (.279,.293),(.292,.483),(.351,.487),(.367,.29),(.5,.288)],6,caps=True)
+    engradado(doc('Caixote','Loose dock crate|Loose delivery crate'))
+    p=doc('Baul','Caixa de lembranças')
+    bloco(p,(0,-.16,0),(.922,.58,.89))
+    casco(p,[(-.458,0,.24,.426,.169),(-.395,0,.24,.462,.227),(.394,0,.24,.462,.227),(.458,0,.24,.419,.17)],10,.47)
+    for s in (-1,1):
+        bloco(p,(s*.272,.012,0),(.075,.958,.958),.292)
+        bloco(p,(0,.098,s*.47),(.16,.213,.042),.234)
+    p=doc('Boiote','Boia vermelha|Boia verde')
+    torno(p,ORIGEM,[(-.497,.196),(-.331,.388),(-.232,.488),(-.158,.492),(-.089,.428),
+                     (-.034,.455),(.089,.421),(.215,.236),(.307,.181),(.351,.205),(.404,.151)],10,1,'boia',caps=True)
+    aro(p,(0,.426,0),.058,.121,.058,9,2)
+    p=doc('CascoPartido','Casco naufragado')
+    casco(p,[(-.499,0,.094,.354,.347,.061),(-.424,0,.018,.415,.414,.128),(-.227,0,0,.474,.469,.102),
+             (.123,0,0,.472,.474,.114),(.346,0,.01,.333,.448,.218),(.496,0,.09,.048,.331,.34)],10,.712)
+    for k in range(7):
+        x=(k-3)*.093
+        bloco(p,(x,.421-abs(x)*.153,-.041-abs(x)*.19),(.087,.062,.862-abs(x)*.37))
+    p=doc('Costado','Costado partido')
+    for k in range(11):
+        z=(k-5)*.089;x=.313-z*z*2.614;h=.69+.172*sin(k*16.56)+.119*cos(k*2.45)
+        haste(p,(x-.106,-.479,z),(x,-.49+h,z-.021),.048,.039,5)
+    for k in range(9):
+        z=(k-4.5)*.106
+        for y in (-.364,-.144):
+            haste(p,(.25-z*z*2.614,y,z),(.25-(z+.106)**2*2.614,y,z+.107),.043,n=5)
+    p=doc('Guincho','Crane block')
+    perfil(p,[(-.49,0,0,.193,.23),(-.34,0,0,.401,.423),(.259,0,0,.482,.474),(.5,0,0,.232,.261)],8,.462)
+    for s in(-1,1):torno(p,(s*.429,0,0),[(-.064,.23),(.062,.23)],10,0,caps=True)
+    p=doc('Trilho','Crane top beam|Crane boom brace|Tirante do cais')
+    for s in(-1,1):bloco(p,(0,s*.418,0),(1,.143,.989),.061)
+    bloco(p,(0,0,0),(.999,.736,.196))
+    grua(doc('Trelica','Crane leg'))
+    p=doc('Talha','Crane hoist')
+    perfil(p,[(-.5,0,0,.181,.482),(-.321,0,0,.443,.45),(.31,0,0,.484,.453),(.386,0,0,.421,.494),(.5,0,0,.387,.49)],8,.378)
+    for s in(-1,1):
+        for t in(-1,1):torno(p,(s*.403,-.161,t*.371),[(-.069,.139),(.061,.137)],9,0,caps=True)
+    haste(doc('Corda','Crane cable'),(0,-.5,0),(0,.5,0),.5,n=6)
+    veneziana(doc('Persiana','Roll-up shutter|Roof ventilation|Porta da vila'))
+    p=doc('Telhado','Telhado da vila')
+    for s in(-1,1):
+        painel(p,[(-.498,.404,0),(.498,.404,0),(.498,-.29,.491*s),(-.498,-.29,.491*s)],(0,.664,s*.747),.068)
+        for j in range(18):
+            x=(j-8.5)*.056
+            haste(p,(x,.42,0),(x,-.262,s*.486),.015,n=5)
+    haste(p,(-.5,.422,0),(.5,.422,0),.046,n=8)
+    p=doc('Casa','Casa da vila')
+    bloco(p,(0,-.016,0),(.967,.96,.966),.018)
+    for y in(-.446,.433):bloco(p,(0,y,0),(.989,.09,.979))
+    for s in (-1,1):
+        for t in(-1,1):bloco(p,(s*.462,-.022,t*.461),(.058,.886,.051))
+

@@ -143,6 +143,7 @@ namespace CostaLivre
                 Color parede = Color.Lerp(new Color(.88f, .72f, .47f), new Color(.42f, .72f, .66f), (i % 3) * .5f);
                 arte.Box("Casa da vila", new(x, 1.55f, z), new(5.1f, 3.10f, 4.5f), parede, true, "Concrete");
                 arte.Box("Telhado da vila", new(x, 3.24f, z), new(5.58f, .31f, 4.88f), telha);
+                arte.MontarNaRua("CidadeOrla", "Vila", new Vector3(x, 0, z), i % 2 == 0 ? telha : madeira, i >= 3);
                 arte.Box("Porta da vila", new(x, 1.01f, z + (i < 3 ? -2.27f : 2.27f)),
                     new(.84f, 2.02f, .10f), madeira);
             }

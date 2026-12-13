@@ -189,6 +189,8 @@ namespace CostaLivre
         internal void TreeDetail(Transform tree, Renderer first, Renderer second)
         {
             if (distantCanopy == null)
+                distantCanopy = MalhaDoAtelie("CidadeFlora", "CopaDistante");
+            if (distantCanopy == null)
             {
                 const int sides = 12;
                 var vertices = new Vector3[sides * 3 + 2];
@@ -241,6 +243,8 @@ namespace CostaLivre
         internal void CurvarFronde(GameObject folha)
         {
             if (frondeCosteira == null)
+                frondeCosteira = MalhaDoAtelie("CidadeFlora", Application.isMobilePlatform ? "PalmaMovel" : "Palma");
+            if (frondeCosteira == null)
             {
                 // A nervura curva para baixo e a lâmina afina nas duas pontas.
                 frondeCosteira = CriarFolha("Fronde costeira", .47f, .30f);
@@ -281,6 +285,8 @@ namespace CostaLivre
         internal void Restinga(Vector3 position, int variant)
         {
             if (vegetacaoDeRestinga == null)
+                vegetacaoDeRestinga = MalhaDoAtelie("CidadeFlora", "Bromelia");
+            if (vegetacaoDeRestinga == null)
             {
                 Mesh blade = CriarFolha("Folha de restinga", .42f, .28f);
                 var leaves = new CombineInstance[7];
@@ -318,11 +324,12 @@ namespace CostaLivre
             {
                 // Reúne as folhas pelos dois materiais e mantém a silhueta das palmeiras.
                 var partes = new[] { new CombineInstance[3], new CombineInstance[2] };
+                var economica = MalhaDoAtelie("CidadeFlora", "PalmaLonge");
                 Matrix4x4 local = Matrix4x4.Translate(-center) * tree.worldToLocalMatrix;
                 for (int i = 0; i < fronds.Length; i++)
                     partes[i % 2][i / 2] = new CombineInstance
                     {
-                        mesh = fronds[i].GetComponent<MeshFilter>().sharedMesh,
+                        mesh = economica ?? fronds[i].GetComponent<MeshFilter>().sharedMesh,
                         transform = local * fronds[i].localToWorldMatrix
                     };
                 Mesh escura = new(), clara = new();
@@ -765,6 +772,33 @@ namespace CostaLivre
         internal void MarkFootFloor(GameObject part, CostaAcousticScene.Floor floor) =>
             Acoustics.AddFloor(part.GetComponent<Renderer>().bounds, floor);
 
+        // Mesmas células e materiais da cidade, sem GameObject por tábua/fio/fatia.
+        // Apenas malhas opacas e legíveis. Todas as posições continuam no espaço de root.
+        private readonly List<(Vector3 Centro, Mesh Forma, Matrix4x4 Mundo, Material Cor)> modulosUrbanos = new();
+
+        internal bool MontarNaRua(string album, string nome, Vector3 centro, Color tinta,
+            bool inverter = false, Vector3 escala = default)
+        {
+            if (!album.StartsWith("Cidade", System.StringComparison.Ordinal)) return false;
+            var partes = ConsultarAtelie(album, nome);
+            if (partes == null || partes.Length == 0) return false;
+            foreach (var p in partes)
+                if (!p.Malha || !p.Malha.isReadable || VidroTransparente(p.Acabamento) || p.Eixo != 0 || p.Pivo != Vector3.zero)
+                    return false;
+            if (escala == default) escala = Vector3.one;
+            var giro = inverter ? Quaternion.Euler(0, 180, 0) : Quaternion.identity;
+            var matriz = Matrix4x4.TRS(centro, giro, escala);
+            foreach (var p in partes)
+            {
+                var material = SolidMaterial(p.Cor.a == 0 ? tinta : (Color)p.Cor, p.Acabamento);
+                if (decorationFinished)
+                    MeshDaCidade(nome, p.Malha, centro, escala, giro, material, false);
+                else
+                    modulosUrbanos.Add((centro, p.Malha, matriz, material));
+            }
+            return true;
+        }
+
         internal void BatchDecoration(Vector3 position, Vector3 size, Color color, Finish finish = Finish.Standard, bool fine = false)
         {
             var reflections = finish == Finish.Standard ? ReflectionProbeUsage.BlendProbes : ReflectionProbeUsage.BlendProbesAndSkybox;
@@ -1191,7 +1225,7 @@ namespace CostaLivre
             streetLights ??= new HarborStreetLights(root, shader);
             GameObject part = Box("Street lamp diffuser", position, size, Color.gray);
             part.GetComponent<MeshRenderer>().sharedMaterial = streetLights.Add(part.transform.position - Vector3.up * 0.08f);
-            decoration.Add(part);
+            // Box já incluiu a única instância no lote de decoração.
         }
 
         internal void UpdateStreetLights(float night, Vector3 view, int budget)
@@ -1251,7 +1285,7 @@ namespace CostaLivre
             decorationFinished = true;
             var groups = new Dictionary<(Vector2Int Cell, Material Material, ShadowCastingMode Shadow, bool ReceiveShadows,
                 ReflectionProbeUsage Reflections, LightProbeUsage LightProbes, bool Fine), List<(CombineInstance Source, MeshRenderer Original)>>();
-            int total = decoration.Count + cubeDetails.Count;
+            int total = decoration.Count + cubeDetails.Count + modulosUrbanos.Count;
             int processed = 0;
             double deadline = Time.realtimeSinceStartupAsDouble + .004;
             foreach (GameObject part in decoration)
@@ -1283,6 +1317,18 @@ namespace CostaLivre
                 Add(detail.Position, detail.Material, ShadowCastingMode.Off, true, detail.Reflections, LightProbeUsage.BlendProbes,
                     cubeMesh, Matrix4x4.TRS(detail.Position, Quaternion.identity, detail.Size), null, detail.Fine);
             }
+            foreach (var p in modulosUrbanos)
+            {
+                if (Time.realtimeSinceStartupAsDouble >= deadline)
+                {
+                    yield return .36f * processed / total;
+                    deadline = Time.realtimeSinceStartupAsDouble + .004;
+                }
+                processed++;
+                Add(p.Centro, p.Cor, ShadowCastingMode.Off, true, ReflectionProbeUsage.BlendProbes,
+                    LightProbeUsage.BlendProbes, p.Forma, p.Mundo, null);
+            }
+            modulosUrbanos.Clear();
             decoration.Clear();
             cubeDetails.Clear();
 

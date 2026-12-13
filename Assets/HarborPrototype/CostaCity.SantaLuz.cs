@@ -33,7 +33,10 @@ namespace CostaLivre
                 art.BatchDecoration(frente + new Vector3(0,.285f,-.153f),new(5.72f,.11f,.306f),Zinco);
                 if (padaria)
                 {
-                    art.BatchDecoration(frente + new Vector3(0,3.57f,-.097f),new(5.65f,.5f,.18f),Argila);
+                    if (!art.MontarNaRua("CidadeFeira", "Pao", frente, Argila))
+                    {
+                        art.BatchDecoration(frente + new Vector3(0,3.57f,-.097f),new(5.65f,.5f,.18f),Argila);
+                    }
                     art.Sign("PADARIA PÃO DA MARÉ",frente + new Vector3(0,3.57f,-.202f),.137f,LinenSign);
                     art.PortaDaPadaria(frente + new Vector3(0,0,-.13f));
                 }
@@ -41,13 +44,17 @@ namespace CostaLivre
                 {
                     var janela = frente + new Vector3(-largura * .5f + 2,5.35f,0);
                     var sacada = janela + new Vector3(2.75f,-.82f,-.62f);
-                    art.BatchDecoration(sacada,new(2.63f,.17f,1.25f),Stone);
-                    art.BatchDecoration(sacada + new Vector3(0,.94f,-.576f), new(2.58f,.079f,.073f),Marinho);
-                    for (int j=-2; j<=2; j += leve ? 2 : 1)
-                        art.BatchDecoration(sacada + new Vector3(j * .613f,.5f,-.575f),new(.061f,.88f,.063f),Marinho);
+                    if (!art.MontarNaRua("CidadeBairro", leve ? "SacadaLeve" : "Sacada", sacada, Stone))
+                    {
+                        art.BatchDecoration(sacada,new(2.63f,.17f,1.25f),Stone);
+                        art.BatchDecoration(sacada + new Vector3(0,.94f,-.576f), new(2.58f,.079f,.073f),Marinho);
+                        for (int j=-2; j<=2; j += leve ? 2 : 1)
+                            art.BatchDecoration(sacada + new Vector3(j * .613f,.5f,-.575f),new(.061f,.88f,.063f),Marinho);
+                        for (int s=-1; s<=1; s+=2)
+                            art.BatchDecoration(sacada + new Vector3(s * 1.221f,.936f,0), new(.063f,.071f,1.16f),Marinho);
+                    }
                     for (int s=-1; s<=1; s+=2)
                     {
-                        art.BatchDecoration(sacada + new Vector3(s * 1.221f,.936f,0), new(.063f,.071f,1.16f),Marinho);
                         art.BatchDecoration(janela + new Vector3(s * 1.024f,0,-.108f), new(.427f,1.32f,.085f),Musgo);
                         if (!leve)
                             for (int j=-2;j<=2;j++)
@@ -55,11 +62,14 @@ namespace CostaLivre
                                     new(.351f,.069f,.057f),Marinho, fine:true);
                     }
                     var caixa = frente + new Vector3(largura * .5f - 1.34f,4.23f,-.279f);
-                    art.BatchDecoration(caixa,new(1.03f,.56f,.537f),LinenSign);
-                    art.BatchDecoration(caixa + Vector3.back*.28f,new(.78f,.348f,.028f),Zinco);
-                    if (!leve)
-                        for(int f=-2;f<=2;f++)
-                            art.BatchDecoration(caixa + new Vector3(f*.135f,0,-.308f),new(.039f,.32f,.035f),Stone,fine:true);
+                    if (!art.MontarNaRua("CidadeBairro", leve ? "CondensadoraLeve" : "Condensadora", caixa, LinenSign))
+                    {
+                        art.BatchDecoration(caixa,new(1.03f,.56f,.537f),LinenSign);
+                        art.BatchDecoration(caixa + Vector3.back*.28f,new(.78f,.348f,.028f),Zinco);
+                        if (!leve)
+                            for(int f=-2;f<=2;f++)
+                                art.BatchDecoration(caixa + new Vector3(f*.135f,0,-.308f),new(.039f,.32f,.035f),Stone,fine:true);
+                    }
                 }
                 if (local)
                 {
@@ -74,9 +84,12 @@ namespace CostaLivre
                 case 0:
                     art.Cisterna(beiral + new Vector3(-largura * .25f,0,.8f),1.07f,Glass);
                     var antena = beiral + new Vector3(1.36f,0,-1.85f);
-                    art.BatchDecoration(antena + Vector3.up * 1.228f,new(.078f,2.49f,.078f),Zinco);
-                    for (int f=0;f<3;f++)
-                        art.BatchDecoration(antena + Vector3.up * (2.36f - f*.29f),new(.84f + .28f*f,.051f,.05f),Zinco);
+                    if (!art.MontarNaRua("CidadeBairro", "Antena", antena, Zinco))
+                    {
+                        art.BatchDecoration(antena + Vector3.up * 1.228f,new(.078f,2.49f,.078f),Zinco);
+                        for (int f=0;f<3;f++)
+                            art.BatchDecoration(antena + Vector3.up * (2.36f - f*.29f),new(.84f + .28f*f,.051f,.05f),Zinco);
+                    }
                     break;
                 case 1:
                     Vector3 linha = beiral + new Vector3(0,1.69f,-fundo*.36f);
@@ -88,10 +101,13 @@ namespace CostaLivre
                         float comp = .68f + .139f * ((f + chave%3)%3);
                         var pano = linha + new Vector3(f*.978f - 1.52f, -comp*.5f,.009f);
                         Color cor = f==1 ? Terracotta : f==3 ? Glass : LinenSign;
-                        art.BatchDecoration(pano,new(.66f,comp,.06f),cor,HarborBlockout.Finish.Tecido);
-                        if (!leve && (f & 1)==0)
-                            art.BatchDecoration(pano + new Vector3(0,comp*.31f,0),new(.91f,.25f,.056f),cor,
-                                HarborBlockout.Finish.Tecido);
+                        if (!art.MontarNaRua("CidadeBairro", (f & 1)==0 ? "Camisa" : "Toalha", pano, cor, escala: new(.66f,comp,.06f)))
+                        {
+                            art.BatchDecoration(pano,new(.66f,comp,.06f),cor,HarborBlockout.Finish.Tecido);
+                            if (!leve && (f & 1)==0)
+                                art.BatchDecoration(pano + new Vector3(0,comp*.31f,0),new(.91f,.25f,.056f),cor,
+                                    HarborBlockout.Finish.Tecido);
+                        }
                     }
                     break;
                 default:
@@ -160,9 +176,12 @@ namespace CostaLivre
         private void PontoDeOnibus(Vector3 p, string linha)
         {
             p.x += p.x < 0 ? -.72f : .72f;
-            art.BatchDecoration(p + Vector3.up*1.32f,new(.094f,2.64f,.094f),Marinho);
-            art.BatchDecoration(p + Vector3.up*2.30f,new(2.56f,.61f,.094f),Marinho);
-            art.BatchDecoration(p + Vector3.up*2.65f,new(2.56f,.092f,.093f),NeonGold);
+            if (!art.MontarNaRua("CidadeOrla", "Ponto", p, Marinho))
+            {
+                art.BatchDecoration(p + Vector3.up*1.32f,new(.094f,2.64f,.094f),Marinho);
+                art.BatchDecoration(p + Vector3.up*2.30f,new(2.56f,.61f,.094f),Marinho);
+                art.BatchDecoration(p + Vector3.up*2.65f,new(2.56f,.092f,.093f),NeonGold);
+            }
             art.Sign(linha,p + new Vector3(0,2.32f,-.061f),.101f,LinenSign);
             art.Sign("PONTO DE ÔNIBUS",p + new Vector3(0,2.32f,.061f),.089f,LinenSign,180f);
             art.ImprimirRua(Marca.Tinta,p + Vector3.forward*1.1f,.56f,1.82f);
@@ -188,8 +207,11 @@ namespace CostaLivre
                 art.BatchDecoration(saida + new Vector3(2.8f*j,.008f,2.1f*j),
                     new(.73f,.013f,.20f),NeonGold);
             var placa = new Vector3(-81.13f,2.66f,centro-26.9f);
-            art.BatchDecoration(placa + Vector3.down*1.33f,new(.083f,2.66f,.08f),Marinho);
-            art.BatchDecoration(placa,new(2.94f,.48f,.09f),Marinho);
+            if (!art.MontarNaRua("CidadeOrla", "SinalCais", placa, Marinho))
+            {
+                art.BatchDecoration(placa + Vector3.down*1.33f,new(.083f,2.66f,.08f),Marinho);
+                art.BatchDecoration(placa,new(2.94f,.48f,.09f),Marinho);
+            }
             art.Sign("MERCADO DO CAIS  >",placa+Vector3.back*.061f,.109f,LinenSign);
         }
 
@@ -208,12 +230,16 @@ namespace CostaLivre
                     art.BatchDecoration(pe + Vector3.down*.21f, new(3.3f,.17f,.14f),Turquoise);
             }
             Vector3 t = p + new Vector3(0,3.23f,-7.17f);
-            art.BatchDecoration(t,new(3.98f,.79f,.16f),Marinho);
+            if (!art.MontarNaRua("CidadeOrla", "Entrada", t, Marinho))
+            {
+                art.BatchDecoration(t,new(3.98f,.79f,.16f),Marinho);
+            }
             art.Sign(nome,t+Vector3.back*.093f,.149f,LinenSign);
         }
 
         private void Engradado(Vector3 p,Color produto)
         {
+            if (art.MontarNaRua("CidadeFeira", RuaLeve ? "FrutasLeve" : "Frutas", p, produto)) return;
             art.BatchDecoration(p+Vector3.up*.15f,new(.96f,.30f,.68f),Argila);
             art.BatchDecoration(p+Vector3.up*.298f,new(.852f,.041f,.57f),Musgo);
             art.BatchDecoration(p+new Vector3(0,.176f,-.35f),new(.41f,.079f,.021f),Marinho,fine:true);
@@ -239,15 +265,18 @@ namespace CostaLivre
             // Hotel: coroamento escalonado art déco sem fechar as janelas jogáveis.
             float topo = CostaInteriorPlan.Find(Hotel)?.Height ?? 23f;
             var eixo = new Vector3(Hotel.x,topo,Hotel.z-.6f);
-            for (int i=0;i<3;i++)
-                art.BatchDecoration(eixo + Vector3.up*(.44f + .86f*i),
-                    new(16f-4.2f*i,.9f,2.82f),Stone);
-            art.BatchDecoration(eixo+new Vector3(0,1.14f,-1.51f),new(10.67f,1.69f,.23f),Marinho);
+            if (!art.MontarNaRua("CidadeOrla", "Atlantico", eixo, Stone))
+            {
+                for (int i=0;i<3;i++)
+                    art.BatchDecoration(eixo + Vector3.up*(.44f + .86f*i),
+                        new(16f-4.2f*i,.9f,2.82f),Stone);
+                art.BatchDecoration(eixo+new Vector3(0,1.14f,-1.51f),new(10.67f,1.69f,.23f),Marinho);
+                for(int s=-1;s<=1;s+=2)
+                    for(int f=0;f<3;f++)
+                        art.BatchDecoration(eixo+new Vector3(s*(5.79f+f*.47f),.83f,-1.46f),
+                            new(.18f,4.2f-.58f*f,.26f),Terracotta);
+            }
             art.Sign("ATLÂNTICO",eixo+new Vector3(0,1.15f,-1.645f),.568f,LinenSign,raised:true);
-            for(int s=-1;s<=1;s+=2)
-                for(int f=0;f<3;f++)
-                    art.BatchDecoration(eixo+new Vector3(s*(5.79f+f*.47f),.83f,-1.46f),
-                        new(.18f,4.2f-.58f*f,.26f),Terracotta);
             for(int f=0;f<6;f++)
                 Brise(new(Hotel.x+12.9f,topo*.55f,Hotel.z+.45f+f*2.31f),
                     new(.97f,topo*.86f,.31f),Terracotta);

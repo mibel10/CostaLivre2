@@ -36,6 +36,7 @@ namespace CostaLivre
             internal readonly CostaCitizenLife DetachedLife = new(55);
             internal Citizen Citizen;
             internal GameObject RainCape;
+            internal HarborBlockout.SilhuetaDeRua Visual;
             internal int ReplicaId, Generation;
             internal CitizenSnapshot Target;
         }
@@ -799,6 +800,7 @@ namespace CostaLivre
                 if (spawn)
                 {
                     slot.Body.WearTexture(wardrobe[(state.id - 1) % wardrobe.Length]);
+                    art.VestirMorador(slot.Visual, state.id);
                     slot.Body.Root.SetPositionAndRotation(state.position, Quaternion.Euler(state.pitch, state.yaw, state.roll));
                 }
                 slot.Body.Root.gameObject.SetActive(true);
@@ -947,7 +949,11 @@ namespace CostaLivre
             reactions.SetExternalTick(true);
             reactions.OwnsDespawn = true;
             body.Root.gameObject.SetActive(false);
-            return bodies[index] = new BodySlot { Body = body, Reactions = reactions, RainCape = MakeRainCape(body) };
+            return bodies[index] = new BodySlot
+            {
+                Body = body, Reactions = reactions, RainCape = MakeRainCape(body),
+                Visual = body.Head != null ? new HarborBlockout.SilhuetaDeRua(body) : null
+            };
         }
 
         private void Materialize(Citizen c)
@@ -967,6 +973,7 @@ namespace CostaLivre
                 slot.Reactions.OnCashDropped = mode == CostaCitizenSimulationMode.Solo ? cashCallback : null;
                 slot.Reactions.OnPoliceCalled = policeCallback;
                 slot.Body.WearTexture(wardrobe[(c.Profile.Id - 1) % wardrobe.Length]);
+                art.VestirMorador(slot.Visual, c.Profile.Id);
                 ApplyRainCape(c, slot, mode == CostaCitizenSimulationMode.Solo ? currentWeather.RainAt(c.Position) : 0f);
                 slot.Citizen = c;
                 c.Slot = i;

@@ -407,10 +407,13 @@ namespace CostaLivre
             Transform vest = new GameObject("Uniform protective vest").transform;
             vest.SetParent(root, false);
             vest.localPosition = new Vector3(0, 1.27f, 0);
-            Model(vest, "Front vest", armor, new(0.045f, 0.17f, -0.19f, 0.17f),
-                new(0.14f, 0.169f, -0.174f, 0.155f), new(0.163f, 0.142f, -0.146f, 0.131f));
-            Model(vest, "Back vest", armor, new(-0.155f, 0.144f, -0.158f, 0.137f),
-                new(-0.132f, 0.172f, -0.176f, 0.160f), new(-0.040f, 0.155f, -0.178f, 0.163f));
+            if (!ExporAtelie(vest, "Oficina", "Uniforme", armor))
+            {
+                Model(vest, "Front vest", armor, new(0.045f, 0.17f, -0.19f, 0.17f),
+                    new(0.14f, 0.169f, -0.174f, 0.155f), new(0.163f, 0.142f, -0.146f, 0.131f));
+                Model(vest, "Back vest", armor, new(-0.155f, 0.144f, -0.158f, 0.137f),
+                    new(-0.132f, 0.172f, -0.176f, 0.160f), new(-0.040f, 0.155f, -0.178f, 0.163f));
+            }
             Part(vest, PrimitiveType.Cube, "Chest badge", new(0.09f, 0.083f, 0.166f), new(0.072f, 0.038f, 0.011f), badge);
             Part(vest, PrimitiveType.Cube, "Reflective back stripe", new(0, 0.058f, -0.158f),
                 new(0.249f, 0.043f, 0.009f), badge);
@@ -1715,6 +1718,13 @@ namespace CostaLivre
         {
             GameObject part = GameObject.CreatePrimitive(shape);
             part.name = name;
+            // Conservar o primitivo intacto para os lotes genéricos da cidade.
+            // Colisores e pontos de fixação não dependem do modelo escolhido.
+            if (shape == PrimitiveType.Cube && cubeMesh == null)
+                cubeMesh = part.GetComponent<MeshFilter>().sharedMesh;
+            Mesh talha = Talha(name, shape, scale);
+            if (talha != null)
+                part.GetComponent<MeshFilter>().sharedMesh = talha;
             part.transform.SetParent(parent, false);
             part.transform.localPosition = position;
             part.transform.localScale = scale;

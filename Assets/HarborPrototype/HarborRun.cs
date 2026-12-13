@@ -727,7 +727,7 @@ namespace CostaLivre
             foreach (float part in CostaWorldShaderWarmup.Prepare(blockoutShader))
                 yield return Mathf.Lerp(.95f, .99f, part);
             policeSystem = new CostaPoliceSystem(harbor, transform, effects, GuardPosts);
-            eventosMundo = new CostaEventosMundo(transform);
+            eventosMundo = new CostaEventosMundo(transform, harbor);
             territories = new CostaTerritorySystem(harbor, transform, jobs.Account.territoryMask);
             session.TerritoryOwnersSource = () => territories.OwnersSnapshot();
             session.TerritoryContestedSource = () => territories.ContestedZone;
@@ -853,6 +853,7 @@ namespace CostaLivre
             harbor.Part(menuStage, PrimitiveType.Cube, "Neon accent cyan", new(0, 4.28f, 4.72f),
                 new(12, 0.09f, 0.10f), new Color(0.20f, 0.86f, 0.86f), finish: HarborBlockout.Finish.Paint);
 
+            harbor.ExporAtelie(menuStage, "Arquivoltas", "Arquivoltas", cream);
             menuKey = MenuLight("Warm tropical key", new(-3, 3.2f, -2.2f), new Color(1f, 0.80f, 0.56f), 6.8f, true);
             menuFill = MenuLight("Turquoise sea rim", new(2.9f, 2.7f, 3.4f), new Color(0.26f, 0.82f, 0.92f), 4.0f, false);
 
@@ -861,13 +862,14 @@ namespace CostaLivre
             var palmTrunk = harbor.Part(menuStage, PrimitiveType.Cylinder, "Preview palm trunk", new(2.35f, 1.95f, 2.65f),
                 new(0.18f, 1.55f, 0.18f), new Color(0.45f, 0.34f, 0.23f)).transform;
             palmTrunk.localRotation = Quaternion.Euler(0, 0, -6f);
+            Vector3 copa = palmTrunk.localPosition + palmTrunk.localRotation * Vector3.up * 1.53f;
             for (int i = 0; i < 5; i++)
             {
                 float a = i * (Mathf.PI * 2f / 5f);
                 Vector3 dir = new(Mathf.Cos(a), 0f, Mathf.Sin(a));
                 var frond = harbor.Part(menuStage, PrimitiveType.Cube, "Preview palm frond",
-                    new Vector3(2.48f, 3.45f, 2.65f) + dir * 0.92f,
-                    new Vector3(0.42f, 0.06f, 1.85f), i % 2 == 0 ? new Color(0.16f, 0.52f, 0.26f) : new Color(0.24f, 0.62f, 0.31f)).transform;
+                    copa + Quaternion.LookRotation(dir) * Quaternion.Euler(22f, 0f, 0f) * Vector3.forward * .925f,
+                    new Vector3(.76f, .518f, 1.85f), i % 2 == 0 ? new Color(0.16f, 0.52f, 0.26f) : new Color(0.24f, 0.62f, 0.31f)).transform;
                 frond.localRotation = Quaternion.LookRotation(dir) * Quaternion.Euler(22f, 0f, 0f);
             }
 

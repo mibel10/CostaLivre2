@@ -473,7 +473,8 @@ namespace CostaLivre
                 style == Style.Kombi ? 1.65f : .67f);
             GameObject renderer = Part(art, steeringPivot, PrimitiveType.Cube, "Volante · aro, cubo e raios",
                 Vector3.zero, Vector3.one, finish);
-            renderer.GetComponent<MeshFilter>().sharedMesh = MalhaCompartilhadaDoVolante();
+            Mesh aro = art.MalhaDoAtelie("CidadeCabine", "VolanteDaCosta");
+            renderer.GetComponent<MeshFilter>().sharedMesh = aro != null ? aro : MalhaCompartilhadaDoVolante();
         }
 
         private Transform limpador, indicador;

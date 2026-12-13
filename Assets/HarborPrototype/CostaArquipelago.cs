@@ -182,8 +182,13 @@ namespace CostaLivre
                 var limite = arte.Box("Guarda-corpo costeiro", new Vector3(x, 1.24f, z),
                     new Vector3(largura, 2.48f, fundo), pedra, solid: true, bake: false);
                 limite.GetComponent<Renderer>().enabled = false;
-                arte.Box("Corrimão do cais", new Vector3(x, .89f, z),
-                    new Vector3(largura, .12f, fundo), madeira, bake: false);
+                // A barreira invisível acima mantém a física original, independente da travessa.
+                if (arte.Talha("Guarda de madeira", PrimitiveType.Cube, new Vector3(largura, .95f, fundo)) == null)
+                    arte.Box("Corrimão do cais", new Vector3(x, .89f, z),
+                        new Vector3(largura, .12f, fundo), madeira, bake: false);
+                else
+                    arte.Box("Guarda de madeira", new Vector3(x, .475f, z),
+                        new Vector3(largura, .95f, fundo), madeira, bake: false);
             }
         }
     }

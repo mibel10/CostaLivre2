@@ -28,7 +28,7 @@ class Colecao:
            '        internal Mesh MalhaDoAtelie(string album, string modelo)',
            '        {','            var partes = ConsultarAtelie(album, modelo);',
            '            return partes != null && partes.Length == 1 ? partes[0].Malha : null;',
-           '        }','', '        private Mesh Talha(string nome, PrimitiveType forma, Vector3 tamanho)',
+           '        }','', '        internal Mesh Talha(string nome, PrimitiveType forma, Vector3 tamanho)',
            '        {','            switch (nome)', '            {']
         casos=defaultdict(list)
         for (nome,forma,cond),(grupo,identidade) in self.padroes.items():

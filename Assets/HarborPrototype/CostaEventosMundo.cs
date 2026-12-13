@@ -28,8 +28,11 @@ namespace CostaLivre
 
         internal float IntensidadeTemporal { get; private set; }
 
-        internal CostaEventosMundo(Transform pai)
+        private readonly HarborBlockout arte;
+
+        internal CostaEventosMundo(Transform pai, HarborBlockout arte = null)
         {
+            this.arte = arte;
             raiz = new GameObject("Eventos da cidade");
             if (pai != null)
                 raiz.transform.SetParent(pai, false);
@@ -292,9 +295,12 @@ namespace CostaLivre
             return mat;
         }
 
-        private static void CriarPrimitiva(Transform pai, string nome, PrimitiveType tipo, Vector3 pos, Vector3 escala, Material mat)
+        private void CriarPrimitiva(Transform pai, string nome, PrimitiveType tipo, Vector3 pos, Vector3 escala, Material mat)
         {
             GameObject go = GameObject.CreatePrimitive(tipo);
+            Mesh talha = arte?.Talha(nome, tipo, escala);
+            if (talha != null)
+                go.GetComponent<MeshFilter>().sharedMesh = talha;
             go.name = nome;
             go.transform.SetParent(pai, false);
             go.transform.localPosition = pos;

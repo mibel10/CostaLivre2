@@ -269,6 +269,8 @@ namespace CostaLivre
                 new Color(0.65f, 0.24f, 0.20f), true);
             art.Box("Barbell", pos + new Vector3(-1.8f, 1.05f, -0.5f), new Vector3(2.1f, 0.08f, 0.08f),
                 new Color(0.75f, 0.77f, 0.79f), finish: HarborBlockout.Finish.Metal);
+            art.MontarNaRua("CidadePassarela", "CavaletesDeSupino", pos + new Vector3(-1.8f, 0f, 0f),
+                new Color(.26f, .32f, .38f));
             art.Sign("ACADEMIA FERRO & MAR", pos + new Vector3(0f, 3.1f, -3.85f), 0.15f, HarborBlockout.Amber);
             nodes.Add(new Node
             {

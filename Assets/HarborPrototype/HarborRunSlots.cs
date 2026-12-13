@@ -97,6 +97,7 @@ namespace CostaLivre
             if (!PodeAbrirSlot())
                 return;
             FinishCampaignReplay();
+            modoLivreEscolhido = false;
             bool restaurado = RestaurarUltimoFrete(retomarSalvo: true) || RestoreCheckpoint(notify: false);
             if (!restaurado)
             {
@@ -150,6 +151,7 @@ namespace CostaLivre
                     restaurado = true;
                 }
             }
+            modoLivreEscolhido = true;
             enteredRun = true;
             skipCheckpointOnStart = false;
             ResumeRun(restaurado);

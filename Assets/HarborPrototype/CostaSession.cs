@@ -1127,7 +1127,7 @@ namespace CostaLivre
                 if (frame != null && frame.protocol == Protocol && frame.type == "account")
                 {
                     BankHistory = frame.bankHistory;
-                    Narrative = frame.campaign;
+                    Narrative = Campaign?.PrepararProgresso(frame.campaign) ?? frame.campaign;
                     continue;
                 }
                 if (frame != null && frame.protocol == Protocol && frame.type == "surface")
@@ -1545,6 +1545,8 @@ namespace CostaLivre
                             criacoesContaSala.Add(now);
                         }
                         peer.Account = ledger.Get(resumeKey);
+                        if (Campaign != null)
+                            peer.Account.campaign = Campaign.PrepararProgresso(peer.Account.campaign);
                         peer.Bag.Replace(peer.Account.networkBag);
                         peer.Weapons = peer.Account.weapons;
                         peer.Challenge = null;

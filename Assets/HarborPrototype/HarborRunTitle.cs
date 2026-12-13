@@ -42,7 +42,7 @@ namespace CostaLivre
                 var progresso = jobs?.Account?.campaign;
                 if (string.IsNullOrEmpty(progresso?.node))
                     return 1;
-                var atual = session?.Campaign?.Current(progresso);
+                var atual = campanhaMare?.Current(progresso);
                 return atual != null && atual.id == progresso.node ? Mathf.Clamp(atual.act, 1, 4) : 1;
             }
         }

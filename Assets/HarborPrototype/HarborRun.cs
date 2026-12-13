@@ -811,6 +811,8 @@ namespace CostaLivre
             session.AttachLivingWorld(livingWorld);
             session.AttachPoliceSystem(policeSystem);
             campanhaMare = CostaCampaign.Load(mareDeVirada: true);
+            jobs.Account.campaign = campanhaMare.PrepararProgresso(jobs.Account.campaign);
+            jobs.Account.campanhaArquivada = campanhaMare.PrepararProgresso(jobs.Account.campanhaArquivada);
             campaignRunner = new CostaCampaignRunner(harbor, transform, effects, campanhaMare,
                 () => session.Online ? session.Narrative : jobs.Account.campaign,
                 stars =>
@@ -6024,7 +6026,7 @@ namespace CostaLivre
                 return sala;
             if (session.Online && session.CargoEvent is { } cargoEvent)
                 return cargoEvent.point;
-            if (!session.Online && session.Campaign?.PodeIniciarPorto(CampaignProgress) == true && !harborJob)
+            if (!session.Online && CampanhaAtual?.PodeIniciarPorto(CampaignProgress) == true && !harborJob)
                 return CostaCampaign.EntradaPorto;
             if (session.TryActivity(out Vector3 activity, out _))
                 return activity;

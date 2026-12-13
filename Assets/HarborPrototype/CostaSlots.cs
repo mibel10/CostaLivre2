@@ -43,6 +43,15 @@ namespace CostaLivre
 
         internal enum Retomada { Nenhuma, Campanha, Livre, Frete }
 
+        // Um autosave periódico grava só a posição. Não substitui uma execução em curso.
+        // O jogador pode, no entanto, ter escolhido explicitamente Modo livre no menu.
+        internal static bool GuardaEtapa(CostaCheckpoint ponto) =>
+            ponto != null && (ponto.operacaoSalva || ponto.atObjective ||
+                ponto.execution != null && ponto.execution.node == ponto.node &&
+                ponto.execution.stage > 0 && ponto.execution.version == CostaCampaignExecution.Version &&
+                ponto.execution.outcome is CostaCampaignExecution.Outcome.Active or CostaCampaignExecution.Outcome.Ready &&
+                System.Guid.TryParseExact(ponto.execution.runId, "N", out _));
+
         internal static (Retomada Modo, CostaCheckpoint Ponto, long Utc) Continuacao(CostaLedger.Account conta)
         {
             if (conta == null)
@@ -61,7 +70,8 @@ namespace CostaLivre
             (long Ordem, long Utc) chaveFrete = (System.Math.Max(conta.ultimoFreteOrdemGravacao, 0), conta.ultimoFreteGravadoEmUtc);
             if (conta.ultimoFrete == 1 && chaveFrete.CompareTo(chaveLivre) >= 0 && chaveFrete.CompareTo(chaveCampanha) >= 0)
                 return (Retomada.Frete, null, conta.ultimoFreteGravadoEmUtc);
-            if (livre != null && (campanha == null || chaveLivre.CompareTo(chaveCampanha) >= 0))
+            if (livre != null && (livre.modoLivreEscolhido || !GuardaEtapa(campanha)) &&
+                (campanha == null || chaveLivre.CompareTo(chaveCampanha) >= 0))
                 return (Retomada.Livre, livre, livre.gravadoEmUtc);
             if (campanha != null || !string.IsNullOrEmpty(conta.campaign?.node))
                 return (Retomada.Campanha, campanha, campanha?.gravadoEmUtc ?? 0);

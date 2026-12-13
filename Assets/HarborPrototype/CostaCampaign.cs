@@ -434,9 +434,23 @@ namespace CostaLivre
             progress.nextSupportUtc = 0;
         }
 
+        // Executar na entrada do slot ou do pacote, nunca durante desenho do HUD/GPS.
+        // A normalização só troca referências na cópia. Não reescrever capítulos de outra
+        // versão usando o primeiro nó ou um catálogo que não os conhece.
+        internal Progress PrepararProgresso(Progress original)
+        {
+            if (original == null || original.consequenceVersion > CostaCampaignConsequences.Version ||
+                !string.IsNullOrEmpty(original.node) && !nodes.ContainsKey(original.node))
+                return original;
+            var copia = original.Copy();
+            Validar(copia);
+            if (!string.IsNullOrEmpty(original.node) && copia.node != original.node)
+                return original;
+            return copia;
+        }
+
         internal Node Current(Progress progress)
         {
-            Validar(progress);
             return progress?.node != null && nodes.TryGetValue(progress.node, out Node node) ? node : nodes[first];
         }
 
@@ -596,8 +610,11 @@ namespace CostaLivre
         {
             if (ledger == null || account == null || string.IsNullOrEmpty(checkpoint) || serial < 0)
                 return false;
-            Progress old = account.campaign ?? new Progress();
-            Validar(old);
+            Progress source = account.campaign;
+            if (source != null && (source.consequenceVersion > CostaCampaignConsequences.Version ||
+                !string.IsNullOrEmpty(source.node) && !nodes.ContainsKey(source.node)))
+                return false;
+            Progress old = PrepararProgresso(source) ?? new Progress();
             Node node = Current(old);
             Choice[] choices = node?.choices;
             if (node == null || node.ending != 0 || choices == null || index < 0 || index >= choices.Length

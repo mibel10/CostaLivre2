@@ -188,14 +188,30 @@ namespace CostaLivre
                 Fill(new Rect(x, y - 6, w, 5 * passo + 12), new Color(.015f, .04f, .07f, .76f));
             var retomada = CostaSlots.Continuacao(jobs.Account);
             bool temRetomada = retomada.Modo != CostaSlots.Retomada.Nenhuma;
+            string continuar = L("Continue", "Continuar");
+            if (retomada.Modo == CostaSlots.Retomada.Campanha && retomada.Ponto?.execution is { } etapa)
+                continuar = etapa.outcome == CostaCampaignExecution.Outcome.Ready
+                    ? L("Continue · Decision", "Continuar · Decisão")
+                    : L($"Continue · Stage {etapa.stage + 1}", $"Continuar · Etapa {etapa.stage + 1}");
+            else if (retomada.Modo == CostaSlots.Retomada.Livre)
+                continuar = L("Continue · Free roam", "Continuar · Livre");
             bool podeJogar = podeTrocarSlot?.Invoke() == true;
             bool disponivel = podeJogar && jobs.Ledger.Disponivel;
             bool entrada = GUI.enabled;
             if (campanha)
             {
                 GUI.enabled = entrada && disponivel;
-                if (LinhaDeMenu(new Rect(x, y, w, passo), temRetomada ? L("Continue", "Continuar") : L("Start campaign", "Iniciar campanha"), 2450, 0, true))
-                    RetomarSlotExibido(jobs, slotAtivo, retomada.Modo);
+                // A capa retoma o último modo. Aqui o jogador pediu a campanha, mesmo
+                // quando a localização mais recente for uma partida livre.
+                bool emLivre = retomada.Modo == CostaSlots.Retomada.Livre;
+                string rotulo = emLivre ? (CostaSlots.TemCampanha(jobs.Account)
+                    ? L("Resume campaign", "Retomar campanha") : L("Start campaign", "Iniciar campanha"))
+                    : temRetomada ? continuar : L("Start campaign", "Iniciar campanha");
+                if (LinhaDeMenu(new Rect(x, y, w, passo), rotulo, 2450, 0, true))
+                {
+                    if (emLivre && CostaSlots.Atual == slotAtivo) abrirCampanha?.Invoke();
+                    else RetomarSlotExibido(jobs, slotAtivo, retomada.Modo);
+                }
                 if (LinhaDeMenu(new Rect(x, y + passo, w, passo), L("Free roam", "Modo livre"), 2431, 1))
                     OpenPage(ScreenPage.MapaInicial);
                 GUI.enabled = entrada && podeJogar;
@@ -212,7 +228,7 @@ namespace CostaLivre
                 if (temRetomada || !jobs.Ledger.Disponivel)
                 {
                     GUI.enabled = entrada && disponivel;
-                    if (LinhaDeMenu(new Rect(x, y, w, passo), L("Continue", "Continuar"), 2430, 0, true))
+                    if (LinhaDeMenu(new Rect(x, y, w, passo), continuar, 2430, 0, true))
                         RetomarSlotExibido(jobs, slotAtivo, retomada.Modo);
                     GUI.enabled = entrada;
                     y += passo;

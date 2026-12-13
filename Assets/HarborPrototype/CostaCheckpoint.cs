@@ -18,6 +18,7 @@ namespace CostaLivre
         public long gravadoEmUtc;
         public long ordemGravacao;
         public bool atObjective;
+        public bool modoLivreEscolhido;
         public bool operacaoSalva, segundaFrente;
         public bool chegadaMareBaixa;
         public int etapaOperacao;
@@ -36,6 +37,7 @@ namespace CostaLivre
         internal bool EquivalenteNoModoLivre(CostaCheckpoint anterior, bool mesmaInterrupcao = false)
         {
             if (anterior == null || node != Livre || anterior.node != Livre ||
+                modoLivreEscolhido != anterior.modoLivreEscolhido ||
                 vehicle != anterior.vehicle || health != anterior.health)
                 return false;
             float distancia = mesmaInterrupcao ? .05f : 3f;
@@ -71,7 +73,7 @@ namespace CostaLivre
     {
         private CostaCheckpoint CaptureCheckpoint(string node, Vector3? chegadaMareBaixa = null)
         {
-            if (session.Online || session.Hosting || wantedLevel != 0 || pursuit || vehicleMotion.Active || Sliding ||
+            if (!IsSinglePlayer || wantedLevel != 0 || pursuit || vehicleMotion.Active || Sliding ||
                 soloSeat >= 0 || soloLift >= 0 || encounter.Active || encounter.Health <= 0 ||
                 (!chegadaMareBaixa.HasValue && (car == null ? !grounded || groundVelocity.sqrMagnitude > .64f : car.Speed > .8f)))
                 return null;
@@ -127,7 +129,7 @@ namespace CostaLivre
 
         private void TrySaveStage()
         {
-            if (session.Online || session.Hosting || session.Connecting || CampanhaAtual == null ||
+            if (!IsSinglePlayer || CampanhaAtual == null ||
                 suspendedCampaign != null || segundaFrentePorto || FalhaDaCampanhaAtiva || deathScreen.BlocksGameplay ||
                 harborJob || FreteAtivo || jobs.InProgress || cinematics?.Active == true || CampaignShowcaseActive ||
                 jobs.Ledger.GravacaoOcupada || Time.unscaledTime < checkpointRetry)
@@ -149,16 +151,21 @@ namespace CostaLivre
             }
             CostaCheckpoint snapshot = CaptureCheckpoint(node.id);
             if (snapshot != null && jobs.Ledger.SaveCheckpoint(jobs.Account, snapshot))
+            {
+                modoLivreEscolhido = false;
                 ShowWorldNotice(L("Stage checkpoint saved", "Checkpoint da etapa salvo"));
+            }
         }
 
+        private bool modoLivreEscolhido;
         private float checkpointRetry;
 
         private float proximoAutosave;
 
         private void TentarAutosave(bool interrompendo = false)
         {
-            if (!worldReady || !enteredRun || session == null || session.Online || session.Hosting || session.Connecting ||
+            if (!worldReady || !enteredRun || !IsSinglePlayer ||
+                !modoLivreEscolhido && CostaSlots.GuardaEtapa(jobs.Account.checkpoint) ||
                 harborJob || FreteAtivo || jobs.InProgress || suspendedCampaign != null || segundaFrentePorto ||
                 jobs.Account.checkpoint?.operacaoSalva == true || state != RunState.FindCargo ||
                 photoActive || cinematics?.Active == true || CampaignShowcaseActive || deathScreen.BlocksGameplay || FalhaDaCampanhaAtiva ||
@@ -169,7 +176,9 @@ namespace CostaLivre
             if (!interrompendo && jobs.Ledger.BankWritePending)
                 return;
             CostaCheckpoint snapshot = CaptureCheckpoint(CostaCheckpoint.Livre);
-            if (snapshot == null || !interrompendo && snapshot.EquivalenteNoModoLivre(jobs.Account.retomadaLivre))
+            if (snapshot == null) return;
+            snapshot.modoLivreEscolhido = modoLivreEscolhido;
+            if (!interrompendo && snapshot.EquivalenteNoModoLivre(jobs.Account.retomadaLivre))
                 return;
             snapshot.atObjective = false;
             if (jobs.Ledger.IniciarAutosave(jobs.Account, snapshot, enfileirarSeOcupado: interrompendo))
@@ -179,7 +188,9 @@ namespace CostaLivre
         private bool HasFreeCheckpoint => jobs.Account.retomadaLivre?.Valid(CostaCheckpoint.Livre) == true;
 
         private bool RestoreAutoCheckpoint(bool notify = true) =>
-            RestoreCheckpoint(notify, livre: true) || RestoreCheckpoint(notify);
+            CostaSlots.Continuacao(jobs.Account).Modo == CostaSlots.Retomada.Livre
+                ? RestoreCheckpoint(notify, livre: true) || RestoreCheckpoint(notify)
+                : RestoreCheckpoint(notify);
 
         private static bool TemPisoDeRetomada(Vector3 posicao, out RaycastHit piso) =>
             Physics.Raycast(posicao + Vector3.up * .12f, Vector3.down, out piso, .9f,
@@ -259,6 +270,7 @@ namespace CostaLivre
                 player.transform.position = vehicle.Root.position;
             }
 
+            modoLivreEscolhido = livre && saved.modoLivreEscolhido;
             if (!livre) RestaurarFrentes(saved);
             PositionCamera(false, true);
             ApplyWorldHour();

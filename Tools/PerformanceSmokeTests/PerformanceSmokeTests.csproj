@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaQuadrasFixas.cs" Link="CostaQuadrasFixas.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaIndiceDePostes.cs" Link="CostaIndiceDePostes.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaAmostraDesempenho.cs" Link="CostaAmostraDesempenho.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCadenciaMobile.cs" Link="CostaCadenciaMobile.cs" />

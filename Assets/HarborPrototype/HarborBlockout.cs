@@ -80,7 +80,7 @@ namespace CostaLivre
         private bool ultra;
         private bool detailedSurfaces;
         private float ventoDaOrla, proximoVentoDaCidade;
-        private int trechoDoVento;
+        private readonly CostaRondaDoVento rondaDoVento = new();
         private readonly List<(Transform Part, Vector3 Ponto, Quaternion Base, float Strength, float Phase, bool EmMovimento)> cityWind = new(180);
 
         internal HarborBlockout(Transform root, Shader shader)
@@ -862,36 +862,41 @@ namespace CostaLivre
             Vector3 position = part.position;
             float phase = Mathf.Repeat(position.x * 1.27f + position.z * 2.03f, 6.283185f);
             // As folhas, bandeiras e placas são montadas em estruturas fixas.
+            rondaDoVento.Inserir(position.x, position.z);
             cityWind.Add((part, position, part.localRotation, strength, phase, false));
+        }
+
+        private void RecolherDoVento(int indice)
+        {
+            var item = cityWind[indice];
+            if (!item.EmMovimento) return;
+            if (item.Part != null) item.Part.localRotation = item.Base;
+            item.EmMovimento = false;
+            cityWind[indice] = item;
         }
 
         internal void AtualizarVentoDaCidade(Vector3 observer, bool title)
         {
             float tick = Time.unscaledTime;
-            if (tick < proximoVentoDaCidade) return;
+            if ((!title && Time.timeScale == 0f) || tick < proximoVentoDaCidade ||
+                !float.IsFinite(observer.x) || !float.IsFinite(observer.y) || !float.IsFinite(observer.z)) return;
             bool mobile = Application.isMobilePlatform;
             proximoVentoDaCidade = tick + (mobile ? .029f : .022f);
             float now = title ? tick : Time.time;
             float gust = 1f + 1.6f * ventoDaOrla;
-            int batch = mobile ? 144 : 240, count = cityWind.Count;
-            if (count == 0) return;
+            rondaDoVento.Atualizar(observer.x, observer.z);
+            for (int i = 0; i < rondaDoVento.Saidas; ++i)
+                RecolherDoVento(rondaDoVento.IndiceQueSaiu(i));
+            int batch = mobile ? 144 : 240, count = rondaDoVento.Candidatos;
             for (int i = 0; i < batch && i < count; ++i)
             {
-                int indice = trechoDoVento;
+                int indice = rondaDoVento.Proximo();
                 var item = cityWind[indice];
-                trechoDoVento = trechoDoVento + 1 == count ? 0 : trechoDoVento + 1;
                 Vector3 p = item.Ponto;
                 float dist2 = (p - observer).sqrMagnitude;
-                if (dist2 >= 48f * 48f)
+                if (dist2 >= CostaRondaDoVento.Raio * CostaRondaDoVento.Raio)
                 {
-                    // Ao sair do raio de vento em um carro rápido, retornar ao
-                    // pivô exato da malha leve uma vez; não tocar nos distantes.
-                    if (item.EmMovimento)
-                    {
-                        if (item.Part != null) item.Part.localRotation = item.Base;
-                        item.EmMovimento = false;
-                        cityWind[indice] = item;
-                    }
+                    RecolherDoVento(indice);
                     continue;
                 }
                 if (item.Part == null) continue;

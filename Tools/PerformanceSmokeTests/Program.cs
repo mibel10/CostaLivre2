@@ -25,6 +25,62 @@ foreach (float baseDaPista in new[] { 0f, .3f, .7f, 1f })
     }
 }
 Check(CostaClimaVisual.Aderencia(.8f, float.NaN, 58,56) == CostaClimaVisual.Aderencia(.8f,0,0,0));
+// O vento cruza o zero, corre entre bairros e teleporta. Nenhum pivô
+// próximo pode ficar fora da fila ou conservar o gesto após a saída.
+{
+    var vento = new CostaRondaDoVento();
+    var folhas = new System.Collections.Generic.List<(float X, float Z)>();
+    for (int x = -32; x <= 32; ++x)
+    for (int z = -32; z <= 32; ++z)
+    {
+        folhas.Add((x*5,z*5));
+        vento.Inserir(x*5,z*5);
+    }
+    var anterior = new System.Collections.Generic.HashSet<int>();
+    var atual = new System.Collections.Generic.HashSet<int>();
+    for (int k = 0; k < 97; ++k)
+    {
+        float x = (k-48)*3, z = (k%17-8)*.67f;
+        vento.Atualizar(x,z);
+        atual.Clear();
+        for (int i=0; i<vento.Candidatos; ++i)
+            Check(atual.Add(vento.Proximo()));
+        for (int i=0; i<vento.Saidas; ++i)
+        {
+            int saiu = vento.IndiceQueSaiu(i);
+            Check(!atual.Contains(saiu) && anterior.Remove(saiu));
+        }
+        Check(anterior.IsSubsetOf(atual) && vento.Candidatos < 420);
+        bool cobertura = true;
+        for (int i=0; i<folhas.Count; ++i)
+        {
+            var folha = folhas[i];
+            float dx = folha.X-x, dz = folha.Z-z;
+            if (dx*dx+dz*dz < 48*48 && !atual.Contains(i)) cobertura=false;
+        }
+        Check(cobertura);
+        (anterior, atual) = (atual, anterior);
+    }
+    vento.Atualizar(-1000,1000);
+    Check(vento.Saidas == anterior.Count && vento.Candidatos == 0);
+    vento.Inserir(-1000,1000);
+    vento.Atualizar(-1000,1000);
+    Check(vento.Candidatos == 1 && vento.Proximo() == folhas.Count);
+    long AlocacaoVento()
+    {
+        long antes = GC.GetAllocatedBytesForCurrentThread();
+        for (int i=0; i<1000; ++i)
+        {
+            vento.Atualizar((i % 35) * 8f - 136f, 0);
+            for (int n=0; n<Math.Min(144, vento.Candidatos); ++n) vento.Proximo();
+        }
+        return GC.GetAllocatedBytesForCurrentThread() - antes;
+    }
+    AlocacaoVento();
+    long quente = AlocacaoVento();
+    Console.WriteLine($"Vento: 1000 mudanças de setor / {folhas.Count} pivôs, alocação estável {quente} B.");
+    Check(quente == 0);
+}
 // Compare com busca exaustiva, inclusive nas bordas dos bairros e em empates.
 {
     var rede = new CostaIndiceDePostes();

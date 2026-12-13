@@ -8,7 +8,7 @@ namespace CostaLivre
     internal sealed class CostaIndiceDePostes
     {
         internal const float Alcance = 66f;
-        private readonly Dictionary<(int, int), int> cabeca = new();
+        private readonly CostaQuadrasFixas grade = new(Alcance);
         private readonly List<Poste> postes = new();
         internal int Consultados { get; private set; }
 
@@ -25,15 +25,11 @@ namespace CostaLivre
             internal float X, Y, Z, Distancia2;
         }
 
-        private static int Celula(float x) => (int)MathF.Floor(x / Alcance);
-
         internal int Inserir(float x, float y, float z, int grupo)
         {
-            var chave = (Celula(x), Celula(z));
             int id = postes.Count;
             postes.Add(new Poste { X=x, Y=y, Z=z, Grupo=grupo, Aceso=true,
-                Proximo=cabeca.TryGetValue(chave, out int anterior) ? anterior : -1 });
-            cabeca[chave] = id;
+                Proximo=grade.Inserir(x, z, id) });
             return id;
         }
 
@@ -53,11 +49,11 @@ namespace CostaLivre
             if (limite <= 0 || !float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z)) return 0;
             limite = Math.Min(limite, destino.Length);
             if (limite == 0) return 0;
-            int cx = Celula(x), cz = Celula(z), n = 0;
+            int cx = grade.Celula(x), cz = grade.Celula(z), n = 0;
             for (int i = -1; i <= 1; i++)
             for (int j = -1; j <= 1; j++)
             {
-                if (!cabeca.TryGetValue((cx+i, cz+j), out int id)) continue;
+                int id = grade.Primeiro(cx+i, cz+j);
                 while (id >= 0)
                 {
                     int atual = id;

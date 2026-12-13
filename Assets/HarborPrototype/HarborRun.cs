@@ -2320,7 +2320,9 @@ namespace CostaLivre
                 if (onlineText)
                     scope += 128;
                 CostaUi.Update(menu.CapturingKey || onlineText && onlinePanel.NativeKeyboardOpen,
-                    confirmTouchOnRelease: inMenu, scope: scope);
+                    confirmTouchOnRelease: inMenu, scope: scope,
+                    permitirTeclado: inMenu && !onlineText && !menu.CapturingKey,
+                    lembrarFoco: !menu.ConfirmandoSaida);
             }
             if (menuBack && !onlineText && CostaUi.VoltarDoSlider())
                 return;
@@ -2340,7 +2342,7 @@ namespace CostaLivre
                 }
                 if (onlineText)
                     return;
-                if (menu.DeployPage && (restart.WasPressedThisFrame() ||
+                if (!CostaUi.ConfirmacaoDeTeclado && menu.DeployPage && (restart.WasPressedThisFrame() ||
                     !Application.isMobilePlatform && Keyboard.current?.enterKey.wasPressedThisFrame == true))
                 {
                     if (!pauseMenu && PodeTrocarSlot)
@@ -2359,9 +2361,10 @@ namespace CostaLivre
                     else
                         deploy();
                 }
-                else if (menuBack || jobsBoard.WasPressedThisFrame())
+                else if (menuBack || jobsBoard.WasPressedThisFrame() && !CostaUi.TabDeMenu)
                 {
-                    if (menu.VoltarEditorTouch(touch) || menu.VoltarDoMapaInicial() || menu.VoltarDosGraficos() ||
+                    if (menu.VoltarEditorTouch(touch) || menu.VoltarDoMapaInicial() ||
+                        menu.VoltarDoHudFixo() || menu.VoltarDosGraficos() ||
                         menu.OnlinePage && onlinePanel.VoltarVitrine())
                         return;
                     if (!menu.DeployPage)

@@ -165,6 +165,14 @@ namespace CostaLivre
         internal void ShowJobs() => OpenPage(ScreenPage.Jobs);
         internal void ShowOnline() => OpenPage(ScreenPage.Online);
         internal bool DeployPage => page == ScreenPage.Deploy;
+        internal bool ConfirmandoSaida => page == ScreenPage.ConfirmExit;
+        internal bool VoltarDoHudFixo()
+        {
+            if (!editarHudFixo || page != ScreenPage.Options || settings != SettingsPage.Display)
+                return false;
+            editarHudFixo = false;
+            return true;
+        }
         private GUIStyle headline;
         private GUIStyle pauseHeadline;
         private GUIStyle hero;
@@ -870,7 +878,7 @@ namespace CostaLivre
 
         private void ControleDePulso(float x, float y, string rotulo, string grupo, ref int nivel)
         {
-            if (!MenuButton(new Rect(x, y, 109, 34), $"{rotulo}: {nivel * 25}%", nivel > 0, true))
+            if (!MenuButton(new Rect(x, y, 109, 34), $"{rotulo}: {nivel * 25}%", nivel > 0, true, unchecked(7900 + grupo.GetHashCode())))
                 return;
             nivel = (nivel + 1) % 5;
             PlayerPrefs.SetInt("CostaPulso" + grupo, nivel);
@@ -1291,7 +1299,7 @@ namespace CostaLivre
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && compatible;
             if (MenuButton(new Rect(options, y + 211, MenuSimplificado ? 200 : 146, 32),
-                fsr, graphics.FsrEnabled && compatible, true))
+                fsr, graphics.FsrEnabled && compatible, true, 7871))
                 graphics.ToggleFsr();
             GUI.enabled = enabled;
             if (!MenuSimplificado && MenuButton(new Rect(options + 152, y + 211, 110, 32), L("Extreme potato", "Batata extremo"), graphics.Extreme, true))
@@ -1305,14 +1313,14 @@ namespace CostaLivre
                 graphics.AdaptiveResolution ? L("On", "Ligada") : L("Off", "Desligada");
             Text(new Rect(inset, y + 252, 147, 32), L("Adaptive resolution", "Resolução adaptativa"), label, Paper);
             GUI.enabled = enabled && graphics.AdaptiveSupported;
-            if (MenuButton(new Rect(inset + 147, y + 252, 115, 32), adaptive, graphics.AdaptiveResolution, true))
+            if (MenuButton(new Rect(inset + 147, y + 252, 115, 32), adaptive, graphics.AdaptiveResolution, true, 7872))
                 graphics.ToggleAdaptiveResolution();
             GUI.enabled = enabled;
             int blur = graphics.MotionBlurPercent;
             string blurAmount = !graphics.MotionBlurSupported ? L("Unavailable", "Indisponível") :
                 blur == 0 ? L("Off", "Desligado") : $"{blur}%";
             GUI.enabled = enabled && graphics.MotionBlurSupported;
-            if (MenuButton(new Rect(options, y + 252, 200, 32), L("Motion blur", "Desfoque de movimento") + " · " + blurAmount, false, true))
+            if (MenuButton(new Rect(options, y + 252, 200, 32), L("Motion blur", "Desfoque de movimento") + " · " + blurAmount, false, true, 7873))
                 graphics.SetMotionBlur(blur >= 100 ? 0 : (blur / 25 + 1) * 25);
             GUI.enabled = enabled && blur > 0;
             if (MenuButton(new Rect(options + 206, y + 252, 56, 32), L("Off", "Desligar"), false, true))
@@ -1523,7 +1531,7 @@ namespace CostaLivre
             SetHud(new Rect(x + 223, hudY, 112, 32), L("Contextual", "Contextual"), HarborHud.Mode.Contextual);
             SetHud(new Rect(x + 342, hudY, 105, 32), L("Minimal", "Mínimo"), HarborHud.Mode.Minimal);
             if (CostaHudContexto.PlataformaAdaptada && MenuButton(new Rect(x + 453, hudY, 134, 32),
-                    L("Pin HUD items", "Fixar no HUD"), false))
+                    L("Pin HUD items", "Fixar no HUD"), false, foco: 7874))
                 editarHudFixo = true;
 
             if (!MenuSimplificado)
@@ -1570,7 +1578,7 @@ namespace CostaLivre
         private void DesenharItemFixo(float x, float y, HudFixo item, string nome)
         {
             bool fixado = CostaHudContexto.Fixado(item);
-            if (MenuButton(new Rect(x, y, 199, 36), fixado ? "✓  " + nome : nome, fixado))
+            if (MenuButton(new Rect(x, y, 199, 36), fixado ? "✓  " + nome : nome, fixado, foco: 8100 + (int)item))
                 CostaHudContexto.Alternar(item);
         }
 
@@ -1776,6 +1784,9 @@ namespace CostaLivre
             if (required > available)
                 style.fontSize = Mathf.Max(MenuXbox ? 13 : 11, Mathf.FloorToInt(fontSize * available / required));
             MeasureContent.text = name;
+            // A identidade da ação não muda quando seu rótulo passa de ligado a desligado.
+            if (folhaAtiva && !foco.HasValue)
+                foco = unchecked(0x30000000 ^ (int)bounds.x * 8192 ^ Mathf.RoundToInt(bounds.y - CostaUi.FocusOffsetY));
             if (style.CalcSize(MeasureContent).x > bounds.width)
             {
                 // Em vez de cortar o final do rótulo em telas pequenas, preserve uma linha útil.

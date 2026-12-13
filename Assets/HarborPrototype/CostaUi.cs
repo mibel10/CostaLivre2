@@ -51,6 +51,9 @@ namespace CostaLivre
         private static Vector2 previousDirection;
         private static float nextFocusMove;
         private static bool active;
+        private static bool focoTeclado, registrarTeclado;
+        internal static bool ConfirmacaoDeTeclado { get; private set; }
+        internal static bool TabDeMenu { get; private set; }
         private static bool click;
         private static bool held;
         private static int menuTouchId = -1;
@@ -80,8 +83,14 @@ namespace CostaLivre
             return true;
         }
 
-        internal static void Update(bool capturing, bool confirmTouchOnRelease = false, int scope = 0)
+        internal static void Update(bool capturing, bool confirmTouchOnRelease = false, int scope = 0,
+            bool permitirTeclado = false, bool lembrarFoco = true)
         {
+            Keyboard teclado = permitirTeclado && !capturing && !Xbox && !Application.isMobilePlatform
+                ? Keyboard.current : null;
+            registrarTeclado = teclado != null;
+            ConfirmacaoDeTeclado = TabDeMenu = false;
+            if (!registrarTeclado) focoTeclado = false;
             bool changedScreen = focusScope != scope;
             if (changedScreen)
             {
@@ -93,7 +102,7 @@ namespace CostaLivre
                 }
                 focusScope = scope;
                 focusTargets.Clear();
-                focusedId = focoPorTela.TryGetValue(scope, out int salvo) ? salvo : (int?)null;
+                focusedId = lembrarFoco && focoPorTela.TryGetValue(scope, out int salvo) ? salvo : (int?)null;
                 previousDirection = Vector2.zero;
                 menuTouchId = -1;
                 sliderEmEdicao = null;
@@ -153,6 +162,7 @@ namespace CostaLivre
                 }
                 if (hasCandidate)
                 {
+                    focoTeclado = false;
                     active = TouchPointer = true;
                     if (confirmTouchOnRelease && hasRelease)
                     {
@@ -191,22 +201,45 @@ namespace CostaLivre
             Mouse mouseInput = Mouse.current;
             bool usandoDesktop = Keyboard.current?.anyKey.wasPressedThisFrame == true ||
                 mouseInput?.delta.ReadValue().sqrMagnitude >= 9f || mouseInput?.leftButton.wasPressedThisFrame == true;
-            if (pad == null || usandoDesktop && !Xbox)
+            Vector2 move = pad != null ? pad.dpad.ReadValue() : Vector2.zero;
+            if (pad != null && move.sqrMagnitude < .16f)
+                move = pad.leftStick.ReadValue();
+            bool cliquePad = pad != null && pad.buttonSouth.wasPressedThisFrame;
+            bool mouseReal = mouseInput != null && (mouseInput.delta.ReadValue().sqrMagnitude >= 9f ||
+                mouseInput.leftButton.wasPressedThisFrame);
+            if (mouseReal || cliquePad || move.sqrMagnitude >= .20f)
+                focoTeclado = false;
+            bool iniciouTeclado = false;
+            int passoTab = 0;
+            if (teclado != null && !mouseReal && !cliquePad && move.sqrMagnitude < .20f)
+            {
+                int dx = (teclado.rightArrowKey.isPressed ? 1 : 0) - (teclado.leftArrowKey.isPressed ? 1 : 0);
+                int dy = (teclado.upArrowKey.isPressed ? 1 : 0) - (teclado.downArrowKey.isPressed ? 1 : 0);
+                TabDeMenu = teclado.tabKey.wasPressedThisFrame;
+                if (TabDeMenu) passoTab = teclado.shiftKey.isPressed ? -1 : 1;
+                bool antes = focoTeclado;
+                focoTeclado |= passoTab != 0 || dx != 0 || dy != 0;
+                iniciouTeclado = focoTeclado && !antes;
+                if (focoTeclado)
+                {
+                    move = new Vector2(dx, dy);
+                    ConfirmacaoDeTeclado = teclado.enterKey.wasPressedThisFrame ||
+                        teclado.numpadEnterKey.wasPressedThisFrame || teclado.spaceKey.wasPressedThisFrame;
+                }
+            }
+            if (!focoTeclado && (pad == null || usandoDesktop && !Xbox))
             {
                 active = false;
                 sliderEmEdicao = null;
             }
-            if (pad == null)
+            if (!focoTeclado && pad == null)
                 return;
-            Vector2 move = pad.dpad.ReadValue();
-            if (move.sqrMagnitude < .16f)
-                move = pad.leftStick.ReadValue();
             Vector2 direction = move.sqrMagnitude < .20f ? Vector2.zero :
                 Mathf.Abs(move.x) >= Mathf.Abs(move.y) ? new Vector2(Mathf.Sign(move.x), 0f) :
                 new Vector2(0f, -Mathf.Sign(move.y));
             bool validTargets = focusTargets.Count > 0 && focusFrame >= Time.frameCount - 1;
-            bool enteredWithPad = !active && (Xbox || direction != Vector2.zero || pad.buttonSouth.wasPressedThisFrame ||
-                !usandoDesktop && DicasDeControle);
+            bool enteredWithPad = !active && (focoTeclado || Xbox || direction != Vector2.zero ||
+                cliquePad || !usandoDesktop && DicasDeControle);
             if (enteredWithPad)
             {
                 active = true;
@@ -224,7 +257,14 @@ namespace CostaLivre
                         item = i;
                         break;
                     }
-                if (item < 0)
+                if (passoTab != 0)
+                {
+                    int n = focusTargets.Count;
+                    int escolhido = ProximoTab(item, n, passoTab, iniciouTeclado);
+                    (focusedId, pointer) = focusTargets[escolhido];
+                    sliderEmEdicao = null;
+                }
+                else if (item < 0)
                 {
                     (focusedId, pointer) = focusTargets[0];
                     sliderEmEdicao = null;
@@ -232,7 +272,7 @@ namespace CostaLivre
                 }
                 else
                     pointer = focusTargets[item].Point;
-                if (item >= 0 && direction != Vector2.zero && (direction != previousDirection || Time.unscaledTime >= nextFocusMove))
+                if (passoTab == 0 && item >= 0 && direction != Vector2.zero && (direction != previousDirection || Time.unscaledTime >= nextFocusMove))
                 {
                     if (sliderEmEdicao == focusedId && sliderEmEdicao.HasValue && direction.x != 0)
                         passoSlider = (int)direction.x;
@@ -252,8 +292,16 @@ namespace CostaLivre
             }
             previousDirection = direction;
             // Reconectar, trocar tela ou acordar o controle nunca confirma um botão no mesmo quadro.
-            click = !changedScreen && !enteredWithPad && pad.buttonSouth.wasPressedThisFrame;
-            held = pad.buttonSouth.isPressed;
+            click = !changedScreen && !enteredWithPad && !iniciouTeclado && passoTab == 0 &&
+                (focoTeclado ? validTargets && ConfirmacaoDeTeclado : cliquePad);
+            held = focoTeclado ? false : pad != null && pad.buttonSouth.isPressed;
+        }
+
+        internal static int ProximoTab(int atual, int quantidade, int passo, bool iniciou)
+        {
+            if (quantidade <= 0) return -1;
+            if (atual < 0 || iniciou) return passo < 0 ? quantidade - 1 : 0;
+            return (atual + passo + quantidade) % quantidade;
         }
 
         private static void SnapToButton(Vector2 direction)
@@ -304,7 +352,7 @@ namespace CostaLivre
 
         private static bool ControlFocused(Rect area, int id)
         {
-            if (Event.current.type != EventType.Repaint || !GUI.enabled || MenuPad == null)
+            if (Event.current.type != EventType.Repaint || !GUI.enabled || !registrarTeclado && MenuPad == null)
                 return false;
             if (focusFrame != Time.frameCount)
             {
@@ -475,7 +523,7 @@ namespace CostaLivre
             else
                 result = GUI.HorizontalSlider(area, value, min, max);
             if (!GUI.enabled) return value;
-            if (Xbox || orla && MenuPad != null)
+            if (Xbox || orla && (registrarTeclado || MenuPad != null))
             {
                 int id = unchecked(int.MinValue ^ (int)area.x * 31 ^ Mathf.RoundToInt(area.y - FocusOffsetY) * 17);
                 if (ControlFocused(area, id))
@@ -489,6 +537,14 @@ namespace CostaLivre
                     }
                     if (sliderEmEdicao == id)
                     {
+                        // O contorno externo indica o foco; o contorno interno e as setas indicam edição.
+                        var interior = new Rect(area.x + 4, area.y + 4, area.width - 8, area.height - 8);
+                        Color cor = GUI.color;
+                        GUI.color = Color.white;
+                        DrawBorder(interior, 1f);
+                        GUI.color = cor;
+                        GUI.Label(new Rect(area.x + 4, area.y, 18, area.height), "‹");
+                        GUI.Label(new Rect(area.xMax - 14, area.y, 14, area.height), "›");
                         float passo = passoSlider;
                         passoSlider = 0;
                         return Mathf.Clamp(value + passo * (max - min) / 20f, min, max);

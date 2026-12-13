@@ -98,7 +98,9 @@ namespace CostaLivre
                     if (k == 10) UvPneu(ref vertices, ref normals, ref uv, triangles, false);
                     Vector4[] borda = k == 1 ? Laminar(ref vertices, ref normals, ref uv, ref triangles) : null;
                     var mesh = new Mesh { name = Labels[k] };
-                    pieces[i] = new Piece(k, p, pivot, mesh, k == 10 ? CostaContornoDePneu.Criar(vertices) : null);
+                    Mesh contorno = k == 10 ? CostaContornoDePneu.Criar(vertices) :
+                        k == 11 ? CostaContornoDePneu.CriarLiga(vertices, p == 4) : null;
+                    pieces[i] = new Piece(k, p, pivot, mesh, contorno);
                     mesh.vertices = vertices;
                     mesh.normals = normals;
                     mesh.uv = uv;

@@ -92,4 +92,63 @@ foreach (float speed in new[] { 5f, 15f, 41f, 60f, 77f })
 }
 Check(!C.EmendarPneu(.2f, 1f, 50f) && !C.EmendarPneu(.05f, 0f, 10f) &&
     !C.EmendarPneu(.11f, float.NaN, 12f), "marca após interrupção ou sem distância");
+void VerificarAro(float raio, float face, bool direita)
+{
+    var (p, f) = CostaAroDistante.Perfil(raio, face, direita);
+    Check(p.Length == 50 && f.Length == 192, "limite de geometria do aro");
+    System.Numerics.Vector3 P(int i) => new(p[i].X, p[i].Y, p[i].Z);
+    for (int k = 0; k < f.Length; k += 3)
+    {
+        var a = P(f[k]); var b = P(f[k+1]); var c = P(f[k+2]);
+        var n = System.Numerics.Vector3.Cross(b-a, c-a);
+        Check((direita ? 1 : -1) * (k % 12 == 9 ? -1 : 1) * n.X > 1e-6f, "frente e verso, sem degenerados");
+    }
+    for (int i = 17; i <= 32; ++i)
+        Check(P(i) == P(i + 17) && MathF.Abs(p[i].Y*p[i].Y+p[i].Z*p[i].Z-raio*raio) < .000001f,
+            "contorno sem fresta no verso");
+}
+foreach (bool direita in new[] { true, false })
+    foreach (float raio in new[] { .121f, .197f, .222f, .235f, .247f, .33f })
+        VerificarAro(raio, direita ? .01f : -.01f, direita);
+Check(CostaAroDistante.Perfil(float.NaN, 0, true).Pontos == null &&
+    CostaAroDistante.Perfil(.3f, float.NegativeInfinity, true).Pontos == null, "aro inválido");
+if (args.Length != 0)
+{
+    // Aceita o caminho dos recursos originais, sem depender do editor.
+    var arquivos = Directory.GetFiles(args[0], "Orla*.bytes");
+    Check(arquivos.Length == 24, "12 carrocerias em duas resoluções");
+    int antes = 0, depois = 0;
+    foreach (string arquivo in arquivos)
+    {
+        using var r = new BinaryReader(File.OpenRead(arquivo));
+        Check(r.ReadUInt32() == 0x31564C43, "CLV1");
+        int pecas = r.ReadUInt16(), ligas = 0;
+        for (int i = 0; i < pecas; ++i)
+        {
+            int tipo = r.ReadByte(), pai = r.ReadByte();
+            r.BaseStream.Position += 12;
+            int v = r.ReadUInt16(), t = r.ReadInt32();
+            if (tipo is 11 or 12) antes += t/3;
+            if (tipo == 11)
+            {
+                bool direita = pai == 4;
+                float face = direita ? -1 : 1, r2 = 0;
+                for (int j = 0; j < v; j++)
+                {
+                    float x = r.ReadInt16()*.001f, y = r.ReadInt16()*.001f, z = r.ReadInt16()*.001f;
+                    r.BaseStream.Position += 6;
+                    face = direita ? Math.Max(face, x) : Math.Min(face, x);
+                    r2 = Math.Max(r2, y*y+z*z);
+                }
+                VerificarAro(MathF.Sqrt(r2), face, direita);
+                ligas++; depois += 64;
+            }
+            else r.BaseStream.Position += v * 12;
+            r.BaseStream.Position += t * 2;
+        }
+        Check(ligas == 2 && r.BaseStream.Position == r.BaseStream.Length, "duas faces do catálogo");
+    }
+    Check(depois < antes, "simplificação real dos aros e discos");
+    Console.WriteLine($"Catálogo: {arquivos.Length} arquivos; aros+discos, 2 lados/arquivo: {antes} para {depois} triângulos no LOD distante.");
+}
 Console.WriteLine($"{checks} verificações de condução em C# puro, sem PhysX.");

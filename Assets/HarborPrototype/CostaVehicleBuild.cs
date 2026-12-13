@@ -34,7 +34,7 @@ namespace CostaLivre
                 BuildPart? part = renderer.name switch
                 {
                     "Sculpted body" or "Wedge body" or "Roof" or "Swept roof" or "Door skin" or "Tank and fairing" => BuildPart.Paint,
-                    "Alloy rim" or "Alloy spoke" or "Brake rotor" => BuildPart.Wheels,
+                    "Alloy rim" or "Aro de liga distante" or "Alloy spoke" or "Brake rotor" => BuildPart.Wheels,
                     "Tire" => BuildPart.Tires,
                     "Deformable front trim" or "Deformable rear trim" => BuildPart.Bumper,
                     "Headlight" or "Headlamp" => BuildPart.Lights,

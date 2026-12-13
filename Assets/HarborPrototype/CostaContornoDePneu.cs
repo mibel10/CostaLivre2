@@ -6,7 +6,7 @@ namespace CostaLivre
     // da categoria, do tamanho da roda ou de uma leitura da GPU durante a corrida.
     internal static class CostaContornoDePneu
     {
-        private const int Setores = 16;
+        private const int Setores = CostaAroDistante.Setores;
         internal static (Vector3[] Pontos, Vector3[] Normais, int[] Indices) Perfil(Vector3[] original)
         {
             float esquerda = float.PositiveInfinity, direita = float.NegativeInfinity;
@@ -49,6 +49,33 @@ namespace CostaLivre
             return (pontos, normais, faces);
         }
 
+        internal static Mesh CriarLiga(Vector3[] original, bool direita)
+        {
+            float raio2 = 0, face = direita ? float.NegativeInfinity : float.PositiveInfinity;
+            foreach (var v in original)
+            {
+                raio2 = Mathf.Max(raio2, v.y*v.y + v.z*v.z);
+                face = direita ? Mathf.Max(face, v.x) : Mathf.Min(face, v.x);
+            }
+            var (perfil, indices) = CostaAroDistante.Perfil(Mathf.Sqrt(raio2), face, direita);
+            if (perfil == null) return null;
+            // O verso tem sua própria normal. Compartilhar essa borda com a
+            // frente faria as normais dos triângulos de trás anularem o brilho.
+            var pontos = new Vector3[perfil.Length];
+            var uv = new Vector2[pontos.Length];
+            for (int i = 0; i < pontos.Length; i++)
+            {
+                var p = perfil[i];
+                pontos[i] = new Vector3(p.X, p.Y, p.Z);
+                uv[i] = new Vector2(p.Y, p.Z);
+            }
+            var malha = new Mesh { name = "Aro · silhueta", vertices = pontos, uv = uv, triangles = indices };
+            malha.RecalculateNormals();
+            malha.RecalculateTangents();
+            malha.UploadMeshData(true);
+            return malha;
+        }
+
         internal static Mesh Criar(Vector3[] original)
         {
             var (pontos, normais, indices) = Perfil(original);
@@ -67,34 +94,60 @@ namespace CostaLivre
     {
         private void InstalarLodDosPneus(CostaOrlaModels.Piece[] pecas)
         {
-            Mesh lado0 = null, lado1 = null;
+            Mesh lado0 = null, lado1 = null, liga0 = null, liga1 = null;
             foreach (var peca in pecas)
             {
-                if (peca.Kind != 10) continue;
-                if (peca.Parent == 3) lado0 = peca.Contorno;
-                if (peca.Parent == 4) lado1 = peca.Contorno;
+                if (peca.Kind == 10)
+                {
+                    if (peca.Parent == 3) lado0 = peca.Contorno;
+                    if (peca.Parent == 4) lado1 = peca.Contorno;
+                }
+                if (peca.Kind == 11)
+                {
+                    if (peca.Parent == 3) liga0 = peca.Contorno;
+                    if (peca.Parent == 4) liga1 = peca.Contorno;
+                }
             }
             if (lado0 == null || lado1 == null) return;
-            var perto = new Renderer[4];
-            var longe = new Renderer[4];
+            bool liga = liga0 != null && liga1 != null;
+            var perto = new Renderer[liga ? 12 : 4];
+            var longe = new Renderer[liga ? 8 : 4];
             for (int i = 0; i < 4; i++)
             {
                 var pneu = wheels[i].Find("Tire");
                 if (pneu == null || !pneu.TryGetComponent(out perto[i])) return;
+                if (!liga) continue;
+                var aro = wheels[i].Find("Alloy rim");
+                var disco = wheels[i].Find("Brake disc");
+                if (aro == null || disco == null || !aro.TryGetComponent(out perto[i+4]) ||
+                    !disco.TryGetComponent(out perto[i+8])) return;
             }
             for (int i = 0; i < 4; i++)
             {
-                // A deformação, a suspensão e a direção continuam no pivô original.
-                var anel = new GameObject("Aro externo distante");
-                anel.transform.SetParent(perto[i].transform, false);
-                anel.AddComponent<MeshFilter>().sharedMesh = i < 2 ? lado0 : lado1;
+                longe[i] = Distante(perto[i], i < 2 ? lado0 : lado1, true);
+                if (liga) longe[i+4] = Distante(perto[i+4], i < 2 ? liga0 : liga1, false);
+            }
+
+            static Renderer Distante(Renderer modelo, Mesh malha, bool pneu)
+            {
+                var anel = new GameObject(pneu ? "Aro externo distante" : "Aro de liga distante");
+                // A borracha herda a escala do original. A liga recebe pintura e
+                // escala diretamente da oficina, por isso é irmã e não filha.
+                anel.transform.SetParent(pneu ? modelo.transform : modelo.transform.parent, false);
+                if (!pneu)
+                {
+                    anel.transform.localPosition = modelo.transform.localPosition;
+                    anel.transform.localRotation = modelo.transform.localRotation;
+                    anel.transform.localScale = modelo.transform.localScale;
+                }
+                anel.AddComponent<MeshFilter>().sharedMesh = malha;
                 var r = anel.AddComponent<MeshRenderer>();
-                r.sharedMaterial = perto[i].sharedMaterial;
-                r.shadowCastingMode = perto[i].shadowCastingMode;
-                r.receiveShadows = perto[i].receiveShadows;
-                r.reflectionProbeUsage = perto[i].reflectionProbeUsage;
-                r.lightProbeUsage = perto[i].lightProbeUsage;
-                longe[i] = r;
+                r.sharedMaterial = modelo.sharedMaterial;
+                r.shadowCastingMode = modelo.shadowCastingMode;
+                r.receiveShadows = modelo.receiveShadows;
+                r.reflectionProbeUsage = modelo.reflectionProbeUsage;
+                r.lightProbeUsage = modelo.lightProbeUsage;
+                return r;
             }
 
             // Uma transição para as quatro rodas, não quatro verificações por Update.

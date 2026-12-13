@@ -1435,7 +1435,7 @@ namespace CostaLivre
                 for (int i = 0; i < frame.vehicles.Length; i++)
                 {
                     Vehicle vehicle = frame.vehicles[i];
-                    if (vehicle == null || !PosicaoFinita(vehicle.pos) || !Finite(vehicle.yaw) || !Finite(vehicle.speed)
+                    if (vehicle == null || !PosicaoFinita(vehicle.pos) || !CostaQuadrosDaSessao.MovimentoRepresentavel(vehicle.yaw, vehicle.speed)
                         || !CostaQuadrosDaSessao.EstadoVisualValido(vehicle.lean, vehicle.frontDamage,
                             vehicle.rearDamage, vehicle.nitroCharge))
                         return true;
@@ -2483,7 +2483,7 @@ namespace CostaLivre
             Avatar avatar = peer.Pose;
             float previousAt = peer.LastPose;
             Vector3 previous = avatar.pos;
-            float acceptedYaw = pose.yaw;
+            float acceptedYaw = CostaQuadrosDaSessao.NormalizarRumo(pose.yaw);
             float elapsed = Mathf.Clamp(now - previousAt, 0f, 0.65f);
             // O piso de 0,05 fica só no divisor de velocidade; folgas de
             // distância/velocidade usam o tempo real entre as poses.
@@ -2616,7 +2616,7 @@ namespace CostaLivre
                 {
                     peer.LastPose = now;
                     avatar.pos = car.pos;
-                    avatar.yaw = Mathf.Repeat(pose.yaw, 360);
+                    avatar.yaw = acceptedYaw;
                     avatar.aiming = pose.aiming;
                     avatar.aimPitch = Finite(pose.aimPitch) ? Mathf.Clamp(pose.aimPitch, -25f, 55f) : 0;
                     avatar.running = avatar.standing = avatar.crouched = avatar.moving = false;
@@ -2636,7 +2636,7 @@ namespace CostaLivre
                 float speedLimit = !boosting && car.speed > maximum
                     ? Mathf.Max(maximum, car.speed - 3.5f * elapsed)
                     : Mathf.Min(maximum, Mathf.Abs(car.speed) + acceleration * elapsed + 0.45f);
-                float turn = Mathf.Abs(Mathf.DeltaAngle(car.yaw, pose.yaw));
+                float turn = Mathf.Abs(Mathf.DeltaAngle(car.yaw, acceptedYaw));
                 float travel = Mathf.Max(Mathf.Abs(car.speed), Mathf.Abs(speed)) * elapsed;
                 Vector3 displacement = acceptedPoint - car.pos;
                 distance = displacement.magnitude;
@@ -3417,7 +3417,7 @@ namespace CostaLivre
         }
 
         private static bool PosicaoFinita(Vector3 posicao) =>
-            Finite(posicao.x) && Finite(posicao.y) && Finite(posicao.z);
+            CostaQuadrosDaSessao.PontoRepresentavel(posicao.x, posicao.y, posicao.z);
 
         private static bool ListaDaSalaValida(Frame frame)
         {

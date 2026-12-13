@@ -1920,7 +1920,9 @@ namespace CostaLivre
                         amostra.Rumo, amostra.Velocidade, false, amostra.Inclinacao, interpolado: true);
                 else if (reapareceu || chaosRound || i != avatar.vehicle || netRevision != avatar.revision || isPassengerHere)
                     syncCars |= cars[i].ApplyNetwork(vehicle.pos, vehicle.yaw, vehicle.speed,
-                        joined || reapareceu || i == avatar.vehicle && !isPassengerHere && (!chaosRound || netRevision != avatar.revision),
+                        joined || reapareceu || i == avatar.vehicle && !isPassengerHere && (!chaosRound || netRevision != avatar.revision)
+                        || !session.Hosting && CostaCurvaDaFrota.CortarReposicao(
+                            (vehicle.pos - cars[i].Root.position).sqrMagnitude, vehicle.speed),
                         vehicle.lean);
                 else if (!session.Hosting && (session.ChaosRule == CostaChaosRule.BouncyCars || cars[i].Root.position.y > .001f))
                     syncCars |= cars[i].FollowChaosHeight(vehicle.pos.y);

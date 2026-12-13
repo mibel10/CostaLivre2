@@ -14,8 +14,23 @@ namespace CostaLivre
         internal static bool VeiculoNaFatia(bool[] presentes, int indice) =>
             indice == -1 || (presentes != null && (uint)indice < (uint)presentes.Length && presentes[indice]);
 
+        // Muito além do arquipélago e de todos os veículos, inclusive no Caos.
+        // Somente IsFinite não exclui estouro ao calcular direção e distância.
+        internal static bool PontoRepresentavel(float x, float y, float z) =>
+            x is >= -100000f and <= 100000f && y is >= -100000f and <= 100000f &&
+            z is >= -100000f and <= 100000f;
+
+        internal static bool MovimentoRepresentavel(float rumo, float velocidade) =>
+            rumo is >= -360000f and <= 360000f && velocidade is >= -1000f and <= 1000f;
+
+        internal static float NormalizarRumo(float valor)
+        {
+            float graus = valor % 360f;
+            return graus < 0f ? graus + 360f : graus;
+        }
+
         internal static bool EstadoVisualValido(float inclinacao, float dianteira, float traseira, float nitro) =>
-            float.IsFinite(inclinacao) && dianteira is >= 0f and <= 1f &&
+            inclinacao is >= -90f and <= 90f && dianteira is >= 0f and <= 1f &&
             traseira is >= 0f and <= 1f && nitro is >= 0f and <= 1f;
 
         internal bool Aceitar(long quadro, float agora)

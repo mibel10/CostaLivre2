@@ -54,6 +54,14 @@ namespace CostaLivre
             atual = entrada;
         }
 
+        // Após uma longa lacuna ou reset de prova, não atravesse paredes
+        // suavizando o carro da última posição conhecida até uma nova rua.
+        internal static bool CortarReposicao(float distanciaQuadrada, float velocidade)
+        {
+            float tolerancia = 10f + Math.Min(Math.Abs(velocidade), 100f) * .23f;
+            return distanciaQuadrada > tolerancia * tolerancia;
+        }
+
         internal bool Ler(double agora, float atrasoRemoto, out Amostra pose)
         {
             pose = atual;

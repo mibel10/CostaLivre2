@@ -141,6 +141,26 @@ bool[] fatia = new bool[70]; fatia[0] = fatia[69] = true;
 for (int i = -3; i <= 79; ++i)
     Check(CostaQuadrosDaSessao.VeiculoNaFatia(fatia, i) == (i is -1 or 0 or 69));
 Check(CostaQuadrosDaSessao.VeiculoNaFatia(null, -1) && !CostaQuadrosDaSessao.VeiculoNaFatia(null, 0));
+Check(CostaQuadrosDaSessao.PontoRepresentavel(-5000f, 130f, 1500f));
+Check(CostaQuadrosDaSessao.MovimentoRepresentavel(-355f, 95f));
+Check(CostaQuadrosDaSessao.NormalizarRumo(-451f) == 269f);
+Check(CostaQuadrosDaSessao.NormalizarRumo(720f) == 0f);
+foreach (float grande in new[] { float.MaxValue, float.MinValue, -99999999f, 99999999f })
+{
+    Check(!CostaQuadrosDaSessao.PontoRepresentavel(grande, 0f, 0f));
+    Check(!CostaQuadrosDaSessao.PontoRepresentavel(0f, grande, 0f));
+    Check(!CostaQuadrosDaSessao.PontoRepresentavel(0f, 0f, grande));
+    Check(!CostaQuadrosDaSessao.MovimentoRepresentavel(grande, 10f));
+    Check(!CostaQuadrosDaSessao.MovimentoRepresentavel(30f, grande));
+    Check(!CostaQuadrosDaSessao.EstadoVisualValido(grande, 0f, 1f, .5f));
+    Check(CostaQuadrosDaSessao.NormalizarRumo(grande) is >= 0f and < 360f);
+}
+for (int velocidade = -100; velocidade <= 100; ++velocidade)
+{
+    float viagem = Math.Abs(velocidade) * .2f;
+    Check(!CostaCurvaDaFrota.CortarReposicao(viagem*viagem, velocidade));
+    Check(CostaCurvaDaFrota.CortarReposicao(40f*40f, velocidade));
+}
 Check(CostaQuadrosDaSessao.EstadoVisualValido(32, 0f, 1f, .5f));
 foreach (float ruim in new[] { float.NaN, float.NegativeInfinity, 1.01f, -.01f })
 {

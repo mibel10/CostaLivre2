@@ -997,6 +997,7 @@ namespace CostaLivre
                     new(-.65f,.5f,-.015f,.04f), new(-.29f,.5f,.123f,.177f), new(.035f,.5f,.234f,.29f));
                 models.Add(toldoPerfil);
             }
+            MarcarAbrigo(front + new Vector3(0, -.014f, -.5f), width, 1.03f);
             MeshDaCidade("Toldo inclinado • lona com aba", toldoPerfil, front, new(width,1,1), Quaternion.identity,
                 SolidMaterial(canvas, Finish.Tecido));
         }

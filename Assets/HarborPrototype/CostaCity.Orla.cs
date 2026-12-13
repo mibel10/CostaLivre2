@@ -163,6 +163,8 @@ namespace CostaLivre
         {
             Vector3 bar = CostaSede.Boteco;
             float teto = CostaEscalaHumana.SobToldo + .10f;
+            art.MarcarAbrigo(bar + new Vector3(0,teto+.088f,1.959f),6.45f,1.88f);
+            art.MarcarAbrigo(CostaSede.Clube + new Vector3(0,3.106f,3.79f),8.37f,5.25f);
             // Estrutura pousada nas pontas do balcão publicado, não nas áreas de jogo.
             for (int s=-1; s<=1; s+=2)
             {

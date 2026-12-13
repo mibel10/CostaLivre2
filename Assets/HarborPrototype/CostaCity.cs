@@ -637,6 +637,7 @@ namespace CostaLivre
                         Color stallTint = AwningPalette[i % AwningPalette.Length];
                         art.Box("Market stall", new Vector3(9 + i * 9, 0.55f, z - 13), new Vector3(3.8f, 1.1f, 2),
                             stallTint, true);
+                        art.MarcarAbrigo(new Vector3(9 + i * 9, 2.35f, z - 13), 4.1f, 2.3f);
                         if (!art.MontarNaRua("CidadeFeira", "ToldoFeira", new Vector3(9 + i * 9, 0, z - 13), stallTint))
                         {
                             art.BatchDecoration(new Vector3(9 + i * 9, 2.35f, z - 13), new Vector3(4.1f, 0.14f, 2.3f),
@@ -1225,6 +1226,7 @@ namespace CostaLivre
                     {
                         Vector3 faixa = fachada + Vector3.up * (4.3f + i * .35f);
                         float largura = width * (.94f - i * .12f);
+                        if (i == 0) art.MarcarAbrigo(faixa, largura, .7f);
                         art.BatchDecoration(faixa, new(largura, .19f, .7f), LinenSign);
                         art.NeonTrim(faixa + Vector3.forward * (lado * .37f), new(largura, .08f, .05f),
                             i == 1 ? NeonCyan : NeonPink);

@@ -235,7 +235,7 @@ namespace CostaLivre
             {
                 if (fatia.Exhausted) { yield return .12f; fatia.BeginFrame(); }
                 for (int x = -147; x < 76; x += 6)
-                    if (!NearRoad(x, Avenues))
+                    if (!NearRoad(x, Avenues) && PintarTravessa(x,z))
                         Mark(new(x, 0.018f, z), new(2.5f, 0.03f, 0.11f));
                 float[] segStarts = { -147f, -118f, -74f, -25f, 23f };
                 float[] segEnds = { -128f, -84f, -35f, 13f, 71f };
@@ -423,7 +423,10 @@ namespace CostaLivre
                     art.BatchDecoration(pos + Vector3.up * .22f, new(1.98f,.11f,.13f), CaladoPalette[2]);
                 }
             }
-            art.Sign("MIRANTE DO CAIS", new(-80f, 2.15f, z + 2.65f), .19f, LinenSign);
+            art.BatchDecoration(new(-80f, 2.15f, z + 2.65f),new(4.04f,.48f,.107f),Marinho);
+            for(int lado=-1; lado<=1; lado+=2)
+                art.BatchDecoration(new(-80f+lado*1.54f,1.76f,z+2.65f),new(.089f,1.14f,.102f),Marinho);
+            art.Sign("MIRANTE DO CAIS", new(-80f, 2.15f, z + 2.57f), .19f, LinenSign);
 
             void Trecho(float inicio, float fim, float alturaInicio, float alturaFim)
             {
@@ -841,7 +844,10 @@ namespace CostaLivre
                         new Color(0.47f, 0.48f, 0.44f));
                     for (int planter = -1; planter <= 1; planter += 2)
                     {
-                        Vector3 location = new(x + side * 0.31f, 0, z + planter * 10);
+                        // O antigo canteiro nordeste (-23.69,156.5) nascia
+                        // dentro da fileira residencial de z=158.
+                        float recuo = side>0 && block==2 && planter>0 ? 5.1f : 0f;
+                        Vector3 location = new(x + side * 0.31f, 0, z + planter*10 - recuo);
                         art.Box("Boulevard planter", location + Vector3.up * 0.17f, new Vector3(1.2f, 0.34f, 1.2f), Pavement);
                         GameObject soil = art.Box("Planter soil", location + Vector3.up * 0.345f,
                             new Vector3(1.03f, 0.025f, 1.03f), new Color(.20f, .19f, .15f), true, bake: false);
@@ -1360,19 +1366,13 @@ namespace CostaLivre
             art.Box("Entry canopy", ParkGate + new Vector3(0, 3.4f, 0), new Vector3(11, 0.30f, 1.9f), Turquoise);
             art.NeonTrim(ParkGate + new Vector3(0, 3.58f, -0.96f), new Vector3(10.8f, 0.10f, 0.08f), NeonGold);
             art.Sign("PARQUE MIRANTE", ParkGate + new Vector3(0, 3.29f, -1f), 0.18f, LinenSign);
-            // Bilheteria (35,133) 8x8, frente 131: a árvore da fila oeste não fica na parede dela.
-            Rect bilheteria = new(31, 131, 8, 8);
+            // Manter os troncos fora da academia, quadra, bilheteria e pistas.
             for (int side = -1; side <= 1; side += 2)
             {
                 if (fatia.Exhausted) { yield return side < 0 ? .3f : .55f; fatia.BeginFrame(); }
                 art.Box("Park entry post", ParkGate + new Vector3(side * 5.2f, 1.7f, 0),
                     new Vector3(0.4f, 3.4f, 0.5f), Brass, true);
-                for (int i = 0; i < 5; i++)
-                {
-                    Vector3 arvore = new(47 + side * 16, 0, 98 + i * 8.6f);
-                    if (!PontoNoRetangulo(arvore.x, arvore.z, bilheteria))
-                        Tree(arvore);
-                }
+                PlantarNoParque(side);
                 for (int i = 0; i < 3; i++)
                     Lamp(new Vector3(47 + side * 13, 0.04f, 97 + i * 19), Vector3.left * side);
             }
@@ -1467,6 +1467,7 @@ namespace CostaLivre
             float leanYaw = litoral ? 162f + (hash % 5) * 7f : (hash % 8) * 45f;
             float lean = litoral ? 14f : 4.5f;
             float topOffset = height * Mathf.Sin(lean * Mathf.Deg2Rad);
+            float vertical = height * Mathf.Cos(lean * Mathf.Deg2Rad);
             var palm = new GameObject("Tropical palm").transform;
             palm.SetParent(root, false);
             palm.localPosition = point;
@@ -1475,13 +1476,13 @@ namespace CostaLivre
             Color bark = new(0.45f, 0.35f, 0.24f);
             Color frondDark = new(0.16f, 0.48f, 0.24f);
             Color frondLight = new(0.24f, 0.58f, 0.29f);
-            GameObject trunk = art.Part(palm, PrimitiveType.Cylinder, "Tree trunk", new Vector3(topOffset * .5f, height * 0.5f, 0f),
+            GameObject trunk = art.Part(palm, PrimitiveType.Cylinder, "Tree trunk", new Vector3(topOffset * .5f, vertical * .5f, 0f),
                 new Vector3(0.22f, height * 0.5f, 0.22f), bark, true);
             trunk.transform.localRotation = Quaternion.Euler(0, 0, -lean);
             art.Damage.Mark(trunk, CostaWorldDamage.Surface.Wood, 0);
             CostaKnockdownProp.Attach(palm.gameObject, trunk.GetComponent<Collider>());
 
-            Vector3 top = new(topOffset, height - .10f, 0f);
+            Vector3 top = new(topOffset, vertical - .10f, 0f);
             var fronds = new Renderer[5];
             for (int i = 0; i < 5; i++)
             {

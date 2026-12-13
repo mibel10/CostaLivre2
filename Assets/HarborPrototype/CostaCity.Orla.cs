@@ -469,6 +469,13 @@ namespace CostaLivre
         // Trechos sem pista contínua: o bloco oeste do reservatório,
         // a antiga transversa sob os lotes e a praça da roda-gigante.
         // Só corta a tinta. Nenhum obstáculo, destino ou caminho muda.
+        private static bool PintarTravessa(float x, float z)
+        {
+            if (z == 76f) return x >= -128f;
+            if (z != 123f) return true;
+            return x >= -128 && x <= -79 || x >= -30 && x <= 18;
+        }
+
         private void PlantarJuntoAoMercado()
         {
             for (int i=0; i<SombraDoMercado.Length; i++)

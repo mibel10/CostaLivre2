@@ -30,7 +30,13 @@ namespace CostaLivre
         {
             if (device?.added != true && !mobile)
                 return;
-            pulses[(int)cue] = new Pulse { Started = Time.unscaledTime, Strength = Mathf.Clamp01(strength) };
+            if (!(strength > 0f) || float.IsInfinity(strength))
+                return;
+            float agora = Time.unscaledTime;
+            ref Pulse atual = ref pulses[(int)cue];
+            if (CostaControlesHud.ManterPico(atual.Strength, strength, agora - atual.Started, Durations[(int)cue]))
+                return;
+            atual = new Pulse { Started = agora, Strength = Mathf.Clamp01(strength) };
         }
 
         internal void Colisao(float velocidade, float perda, float resposta = 1f)
@@ -55,7 +61,7 @@ namespace CostaLivre
             if (active?.added != true || !active.enabled)
                 active = null;
             bool useMobile = active == null && allowMobile && Application.platform == RuntimePlatform.Android;
-            if (intensidade <= 0f || (active == null && !useMobile))
+            if (!(intensidade > 0f) || float.IsInfinity(intensidade) || (active == null && !useMobile))
             {
                 Stop();
                 return;

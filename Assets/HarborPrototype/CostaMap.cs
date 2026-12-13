@@ -398,7 +398,20 @@ namespace CostaLivre
             // Optional markers are accepted in warning/squad/landmark order, only into free space.
             System.Span<Vector2> slots = stackalloc Vector2[24];
             int occupied = 0;
-            bool compactGoal = goalScreen.HasValue && (goalScreen.Value - center).sqrMagnitude < 20f * 20f;
+            bool compactGoal = false;
+            float diametroJogador = CostaMarcadorJogador.Tamanho(escalaHud);
+            float diametroDeChegada = Mathf.Max(30f, diametroJogador + 10f);
+            if (goalScreen.HasValue && goal is Vector3 destino)
+            {
+                Vector2 delta = goalScreen.Value - center;
+                float metrosXZ = new Vector2(destino.x - player.x, destino.z - player.z).magnitude;
+                float margem = Mathf.Min(Mathf.Min(size.x, size.y) * .5f - 11f,
+                    Mathf.Max(21f, diametroJogador * .5f + 8f));
+                float distancia = CostaControlesHud.SepararDestino(delta.magnitude, metrosXZ, margem);
+                compactGoal = distancia == 0f;
+                if (!compactGoal)
+                    goalScreen = center + delta.normalized * distancia;
+            }
             Vector2 north = new(center.x, 9f);
             if (goalScreen.HasValue && (goalScreen.Value - north).sqrMagnitude < 16f * 16f)
                 north.x = 13f;
@@ -454,7 +467,7 @@ namespace CostaLivre
                 Color color = Waypoint.HasValue ? Route : Accent;
                 // At the exact target, mark arrival with a ring; don't cover heading.
                 if (compactGoal)
-                    PinDot(center, color, 30f, ring: true);
+                    PinDot(center, color, diametroDeChegada, ring: true);
                 else
                 {
                     DrawObjective(destination, color, 11);
@@ -846,15 +859,19 @@ namespace CostaLivre
                         markerText, ColorFor(Kind.Safehouse));
                 }
             }
-            PlayerArrow(projection.Point(player), heading, scale);
+            Vector2 jogadorNaTela = projection.Point(player);
+            DrawSquad(projection, size);
             if (pad != null && input.type == EventType.Repaint && (CostaUi.NavigatingWithPad ||
                 pad.rightStick.ReadValue().sqrMagnitude > .05f || pad.buttonWest.wasPressedThisFrame))
             {
-                PinDot(size * .5f, new Color(.06f, .08f, .10f), 13, ring: true);
-                PinDot(size * .5f, Route, 9, ring: true);
+                float cursor = Vector2.Distance(jogadorNaTela, size * .5f) < 16f
+                    ? CostaMarcadorJogador.Tamanho(scale) + 11f : 9f;
+                PinDot(size * .5f, new Color(.06f, .08f, .10f), cursor + 4f, ring: true);
+                PinDot(size * .5f, Route, cursor, ring: true);
             }
+            // Passageiros compartilham posição; o marcador local tem precedência.
+            PlayerArrow(jogadorNaTela, heading, scale);
             Label(new Rect(11, 8, 54, 24), "N ↑", small, Text);
-            DrawSquad(projection, size);
             GUI.EndGroup();
 
             if (legendaAberta)
@@ -1286,7 +1303,7 @@ namespace CostaLivre
             if (arrowTexture == null)
                 return;
             float tamanho = CostaMarcadorJogador.Tamanho(escalaHud);
-            PinDot(position, new Color(.025f, .04f, .055f, .73f), tamanho + 2f);
+            PinDot(position, new Color(.025f, .04f, .055f, .91f), tamanho + 2f);
             GUI.DrawTextureWithTexCoords(new Rect(position.x - tamanho * .5f, position.y - tamanho * .5f,
                 tamanho, tamanho), arrowTexture, CostaMarcadorJogador.Recorte(angle));
         }

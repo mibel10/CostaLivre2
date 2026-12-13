@@ -217,7 +217,10 @@ namespace CostaLivre
             {
                 int id = finger.touchId.ReadValue();
                 int button = Array.IndexOf(fingers, id);
-                if (!finger.press.isPressed)
+                bool iniciou = finger.press.wasPressedThisFrame;
+                // Um toque muito curto pode chegar e terminar no mesmo quadro.
+                bool toqueBreve = iniciou && !finger.press.isPressed && finger.press.wasReleasedThisFrame;
+                if (!finger.press.isPressed && !toqueBreve)
                 {
                     if (button >= 0)
                         fingers[button] = -1;
@@ -227,12 +230,21 @@ namespace CostaLivre
                 }
 
                 Vector2 p = ScreenPoint(finger.position.ReadValue());
-                if (button < 0 && lookFinger != id && finger.press.wasPressedThisFrame)
+                if (iniciou)
                 {
+                    // O sistema pode reciclar o ID sem um quadro intermediário vazio.
+                    if (button >= 0)
+                        fingers[button] = -1;
+                    button = -1;
+                    if (lookFinger == id)
+                        lookFinger = -1;
+                    Vector2 origem = ScreenPoint(finger.startPosition.ReadValue());
                     for (int i = fingers.Length - 1; i >= 0; i--)
                     {
-                        if (fingers[i] < 0 && DisponivelNoContexto(i) && Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo, cena) && Bounds(i, driving && !navegando && !retry).Contains(p))
+                        if (fingers[i] < 0 && DisponivelNoContexto(i) && Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo, cena) && Bounds(i, driving && !navegando && !retry).Contains(origem))
                         {
+                            if (toqueBreve && (Control)i == Control.Move)
+                                break;
                             button = i;
                             fingers[i] = id;
                             pressed[i] = true;
@@ -241,9 +253,9 @@ namespace CostaLivre
                     }
                     bool moverNaDireita = Bounds((int)Control.Move, driving && !navegando).center.x > layoutArea.center.x;
                     float limiarDeCamera = layoutArea.xMin + layoutArea.width * (moverNaDireita ? .67f : .33f);
-                    if (cena == CenaConvidada.Nenhuma && button < 0 && lookFinger < 0 &&
-                        (moverNaDireita ? p.x < limiarDeCamera : p.x > limiarDeCamera) && !retry &&
-                        (!Android || p.y >= Screen.height - areaDosControles.yMax))
+                    if (!toqueBreve && cena == CenaConvidada.Nenhuma && button < 0 && lookFinger < 0 &&
+                        (moverNaDireita ? origem.x < limiarDeCamera : origem.x > limiarDeCamera) && !retry &&
+                        (!Android || origem.y >= Screen.height - areaDosControles.yMax))
                         lookFinger = id;
                 }
                 if (button >= 0 && (DisponivelNoContexto(button) || (Control)button == Control.Holster) && Visible(button, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo, cena))
@@ -253,12 +265,14 @@ namespace CostaLivre
                     {
                         Rect area = Bounds(button, driving && !navegando && !retry);
                         float travel = area.width * .32f;
-                        stickOffset = Vector2.ClampMagnitude(p - area.center, travel);
-                        Vector2 axes = new Vector2(stickOffset.x, -stickOffset.y) / travel;
-                        float magnitude = Mathf.InverseLerp(0.12f, 1f, axes.magnitude);
-                        Move = axes.normalized * magnitude;
+                        var eixo = CostaControlesHud.Analogo(p.x - area.center.x, area.center.y - p.y,
+                            travel, driving || navegando);
+                        Move = new Vector2(eixo.X, eixo.Y);
+                        stickOffset = new Vector2(eixo.X, -eixo.Y) * travel;
                     }
                 }
+                if (button >= 0 && toqueBreve)
+                    fingers[button] = -1;
                 if (lookFinger == id)
                 {
                     Look = finger.delta.ReadValue();

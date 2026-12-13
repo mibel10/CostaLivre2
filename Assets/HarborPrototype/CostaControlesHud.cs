@@ -5,6 +5,45 @@ namespace CostaLivre
     // Resposta espacial: a cadência do toque não altera o curso do analógico.
     internal static class CostaControlesHud
     {
+        // Só um novo pressionamento pode abrir a voz. Segurar um botão durante
+        // uma pausa/troca de canal, ou arrastar outro dedo, não transfere o gesto.
+        internal struct GestoPtt
+        {
+            internal bool Capturado { get; private set; }
+            internal int Id { get; private set; }
+            private double inicio;
+
+            internal bool Ler(int id, bool iniciou, bool ativo, double agora, bool controle = false)
+            {
+                if (!ativo || id < 0 || !double.IsFinite(agora))
+                {
+                    this = default;
+                    return false;
+                }
+                if (iniciou)
+                {
+                    Capturado = true;
+                    Id = id;
+                    inicio = agora;
+                }
+                if (!Capturado || id != Id || agora < inicio)
+                {
+                    this = default;
+                    return false;
+                }
+                return !controle || agora >= inicio + .35;
+            }
+        }
+
+        // Em 720p a antiga faixa horizontal passava pelo centro do analógico.
+        // Esta coluna fica entre o manche de fábrica e o início do arrasto da câmera.
+        internal static (float X, float Y, float Largura, float Altura) ColunaDeVoz(
+            float largura, float altura, bool direita)
+        {
+            float w = Math.Min(102f, largura * .08f), h = Math.Min(44f, altura * .10f);
+            return (largura * (direita ? .714f : .286f) - w * .5f, altura * .805f - h - 3f, w, h);
+        }
+
         internal static (float X, float Y) Analogo(float x, float y, float raio, bool dirigindo)
         {
             if (!(raio > .01f) || float.IsInfinity(raio))

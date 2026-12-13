@@ -681,6 +681,14 @@ namespace CostaLivre
                 return;
             }
             Label(new Rect(x + 113, y, 285, 28), L("Individual voice", "Voz por jogador"), labels, Gold);
+            if (vivox.PushToTalk && (CostaUi.DicasDeControle || CostaUi.MenuPad != null))
+            {
+                string acao = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? "Menu" : "Start";
+                string estado = vivox.PttNoControle ? L("On", "Ligado") : L("Off", "Desligado");
+                if (Button(new Rect(x + 8, y + 263, 389, 32),
+                    L($"Hold {acao} for voice chat · {estado}", $"Segurar {acao} para falar · {estado}"), true))
+                    vivox.AlternarPttNoControle();
+            }
             vivox.CopiarParticipantesDaVoz(pessoasNaVoz);
             const int porPagina = 4;
             int paginas = Mathf.Max(1, (pessoasNaVoz.Count + porPagina - 1) / porPagina);

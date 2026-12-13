@@ -174,6 +174,10 @@ namespace CostaLivre
             ? i == 0 ? .24f : i == (int)Control.Fire ? .125f : .105f
             : i == 0 ? .26f : i == (int)Control.Fire ? .145f : .10f;
 
+        internal bool AnalogoNaDireita(bool dirigindo) =>
+            Bounds((int)Control.Move, dirigindo).center.x > layoutArea.center.x;
+        internal bool DedoOcupado(int id) => id == lookFinger || Array.IndexOf(fingers, id) >= 0;
+
         internal bool Down(Control control) => down[(int)control];
         internal bool Pressed(Control control) => pressed[(int)control];
 
@@ -251,7 +255,7 @@ namespace CostaLivre
                             break;
                         }
                     }
-                    bool moverNaDireita = Bounds((int)Control.Move, driving && !navegando).center.x > layoutArea.center.x;
+                    bool moverNaDireita = AnalogoNaDireita(driving && !navegando);
                     float limiarDeCamera = layoutArea.xMin + layoutArea.width * (moverNaDireita ? .67f : .33f);
                     if (!toqueBreve && cena == CenaConvidada.Nenhuma && button < 0 && lookFinger < 0 &&
                         (moverNaDireita ? origem.x < limiarDeCamera : origem.x > limiarDeCamera) && !retry &&

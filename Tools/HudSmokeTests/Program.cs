@@ -104,4 +104,36 @@ for (int height = plataforma == 1 ? 558 : 482; height <= 1650; height += 31)
         Verificar((f.Passo - 7) * f.Escala >= (plataforma == 1 ? 48f : 40f) &&
             f.Linha + (dividido ? 5 : 4) * f.Passo < f.Altura, "alvos de pausa");
 }
-Console.WriteLine($"{total} verificações de analógico, destino, resposta tátil, capa e pausa passaram.");
+var voz = new CostaControlesHud.GestoPtt();
+foreach (int hz in new[] { 15, 30, 45, 60, 90, 120 })
+{
+    for (int quadro = 0; quadro <= hz; quadro++)
+    {
+        double segundos = (double)quadro / hz;
+        Verificar(voz.Ler(23, quadro == 0, true, segundos, true) == (segundos >= .35),
+            "controle: ninguém transmite antes do limiar");
+    }
+    Verificar(!voz.Ler(23,false,false,1.1,true) && !voz.Capturado, "soltar corta a voz");
+    Verificar(!voz.Ler(23,true,true,2,true) && !voz.Ler(23,false,false,2.1,true), "toque curto");
+    Verificar(!voz.Ler(23,true,true,3,true) && !voz.Ler(42,false,true,4,true), "outro controle não herda PTT");
+    Verificar(!voz.Ler(23,false,true,5,true), "retorno sem pressionar novamente");
+    Verificar(voz.Ler(3,true,true,6) && voz.Ler(3,false,true,7), "tecla/dedo explícito");
+    voz = default;
+    Verificar(!voz.Ler(3,false,true,8), "pausa cancela mesmo segurando o botão");
+    Verificar(!voz.Ler(4,false,true,9), "arrasto de fora não ativa o microfone");
+    Verificar(!voz.Ler(-1,true,true,10) && !voz.Ler(5,true,true,double.NaN), "entradas inválidas");
+}
+foreach (var (w, h) in new[] { (640,360), (1024,768), (1280,720), (1680,800), (1920,1080), (2520,1080) })
+foreach (int recorte in new[] { 0, 16, 32 })
+foreach (bool direita in new[] { true, false })
+{
+    float escala = Math.Clamp(Math.Min(w/1000f,h/580f),.9f,1.5f);
+    float largura = (w-recorte*2)/escala, altura = (h-recorte)/escala;
+    var coluna = CostaControlesHud.ColunaDeVoz(largura, altura, direita);
+    float borda = direita ? largura - coluna.X - coluna.Largura : coluna.X;
+    Verificar(borda > largura * .14f + altura * .12f &&
+        borda + coluna.Largura < largura * .33f, "voz fora do analógico e da câmera");
+    Verificar(coluna.Y > altura * .62f && coluna.Y + 2*coluna.Altura + 6 < altura &&
+        coluna.Largura >= 48 && coluna.Altura >= 36, "alvos na área segura e abaixo de correr");
+}
+Console.WriteLine($"{total} verificações de analógico, destino, resposta tátil, capa, pausa e PTT passaram.");

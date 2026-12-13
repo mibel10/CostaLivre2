@@ -176,7 +176,6 @@ namespace CostaLivre
         private CostaVivoxVoice vivoxVoice;
         private InputAction pushToTalkKey;
         private int pushToTalkBindingIndex = -1;
-        private bool touchPttHeld;
         private readonly CostaAchievements achievements = new();
         private readonly CostaProgression progression = new();
         private bool HasSoloPerk(CostaProgression.Perk perk) => session?.Online != true && progression.Has(perk);
@@ -989,6 +988,7 @@ namespace CostaLivre
 
         private void ShowMenu(bool pause = false)
         {
+            InterromperPtt();
             FinalizarRolamentoParaMenuOnline();
             if (!pause)
                 pauseViewStored = false;
@@ -1218,7 +1218,7 @@ namespace CostaLivre
             vehicleKey = AddButton(map, "Enter or exit vehicle", "<Keyboard>/f", "<Gamepad>/buttonNorth");
             threatenKey = AddButton(map, "Threaten NPC", "<Keyboard>/t");
             holsterKey = AddButton(map, "Holster weapon", "<Keyboard>/h");
-            pushToTalkKey = AddButton(map, "Push to talk", "<Keyboard>/b", "<Gamepad>/leftStickPress");
+            pushToTalkKey = AddButton(map, "Push to talk", "<Keyboard>/b");
             for (int i = 0; i < weaponSlots.Length; i++)
                 weaponSlots[i] = AddButton(map, $"Weapon slot {i + 1}", $"<Keyboard>/{i + 1}");
 
@@ -1383,6 +1383,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            InterromperPtt();
             if (CostaLauncherSocial.ProfileUnavailable) return;
             OcultarNoiteDoMirante();
             if (somDaAbertura != null) somDaAbertura.volume = 0f;
@@ -1469,7 +1470,11 @@ namespace CostaLivre
 
         private void OnApplicationFocus(bool focused)
         {
-            if (!focused) menu?.CancelarMedicaoInterrompida();
+            if (!focused)
+            {
+                InterromperPtt();
+                menu?.CancelarMedicaoInterrompida();
+            }
             if (!bootReady)
                 return;
             if (!focused)
@@ -1518,7 +1523,11 @@ namespace CostaLivre
 
         private void OnApplicationPause(bool paused)
         {
-            if (paused) menu?.CancelarMedicaoInterrompida();
+            if (paused)
+            {
+                InterromperPtt();
+                menu?.CancelarMedicaoInterrompida();
+            }
             if (!bootReady || aplicativoSuspenso == paused)
                 return;
             aplicativoSuspenso = paused;
@@ -1556,6 +1565,9 @@ namespace CostaLivre
 
         private void HandleHudDeviceChange(InputDevice device, InputDeviceChange change)
         {
+            if (change is InputDeviceChange.Disconnected or InputDeviceChange.Removed or InputDeviceChange.Disabled or
+                InputDeviceChange.SoftReset or InputDeviceChange.HardReset)
+                InterromperPtt();
             if (device != promptGamepad || change is not (InputDeviceChange.Disconnected or InputDeviceChange.Removed))
                 return;
 
@@ -1715,7 +1727,7 @@ namespace CostaLivre
                 {
                     if (vivoxVoice != null && !string.IsNullOrEmpty(vivoxVoice.DesiredRoom))
                         vivoxVoice.Leave();
-                    touchPttHeld = false;
+                    InterromperPtt();
                     return;
                 }
                 if (soloConnectionPending && !session.Connecting && !session.Hosting)
@@ -1737,7 +1749,7 @@ namespace CostaLivre
                     cars = soloFleet;
                     wasOnline = false;
                     if (vivoxVoice != null) vivoxVoice.Leave();
-                    touchPttHeld = false;
+                    InterromperPtt();
                     CostaFriends.SetPresence(Unity.Services.Friends.Models.Availability.Online, "Menu");
                     for (int i=0;i<cars.Length;i++)
                     {
@@ -1883,9 +1895,6 @@ namespace CostaLivre
                     session.PushExternalChat(sender, vivoxMsg.Text, vivoxMsg.SystemNotice);
                 }
 
-                bool pttHeld = touchPttHeld || (!chatOpen && !inMenu && overlay == FieldOverlay.None
-                    && !deathScreen.BlocksGameplay && pushToTalkKey != null && pushToTalkKey.IsPressed());
-                vivoxVoice.SetPushToTalkHeld(pttHeld);
             }
 
             CostaSession.Avatar avatar = session.Local;
@@ -3198,6 +3207,7 @@ namespace CostaLivre
 
         private void OpenOverlay(FieldOverlay screen)
         {
+            InterromperPtt();
             FinalizarRolamentoParaMenuOnline();
             effects.Play(Cue.PanelOpen, 0.32f);
             if (overlay != FieldOverlay.None && overlay != screen)
@@ -3745,6 +3755,7 @@ namespace CostaLivre
 
         private void LateUpdate()
         {
+            AtualizarPtt();
             if (TransicaoDaSala) return;
             if (worldReady && !blockingWorldLoad && !aplicativoSuspenso && !trocandoSlot)
                 harbor.AtualizarExterior(followCamera, secondCamera, menu.AdaptiveWorldTier, menu.MemoriaPressionada);

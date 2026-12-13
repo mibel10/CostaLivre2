@@ -45,8 +45,10 @@ namespace CostaLivre
         private const float RetryMaxSeconds = 30f;
         private const float JoinTimeoutSeconds = 12f;
         private const float TextSendCooldownSeconds = 0.35f;
-        private const float PttHangSeconds = 0.25f;
         private const string PttPrefKey = "CostaVoicePtt";
+        private const string PttPadKey = "CostaVoicePttMenu";
+        internal bool PttNoControle { get; private set; }
+        internal int GeracaoPtt { get; private set; }
 
         private readonly Dictionary<string, VivoxParticipant> participants = new();
         private readonly Queue<IncomingTextMessage> incomingMessages = new();
@@ -67,7 +69,6 @@ namespace CostaLivre
         private bool outputMuted;
         private bool pushToTalk = true;
         private bool pttHeld;
-        private float pttReleaseAt;
         private bool? appliedInputMuted;
         private bool? appliedOutputMuted;
         private bool proximityMode;
@@ -91,7 +92,7 @@ namespace CostaLivre
         internal bool InputMuted => inputMuted;
         internal bool OutputMuted => outputMuted;
         internal bool PushToTalk => pushToTalk;
-        internal bool PushToTalkActive => !pushToTalk || pttHeld || Time.unscaledTime < pttReleaseAt;
+        internal bool PushToTalkActive => !pushToTalk || pttHeld;
         internal bool IsTransmitting => IsInChannel && !inputMuted && PushToTalkActive;
         internal bool ProximityMode => proximityMode;
         internal int ParticipantCount => participants.Count;
@@ -101,6 +102,7 @@ namespace CostaLivre
         private void Awake()
         {
             pushToTalk = PlayerPrefs.GetInt(PttPrefKey, 1) != 0;
+            PttNoControle = PlayerPrefs.GetInt(PttPadKey, 0) == 1;
             if (State == VoiceState.Disabled)
                 Status = L("Voice off", "Voz desligada");
         }
@@ -332,6 +334,8 @@ namespace CostaLivre
             loggedIn = false;
             initialized = false;
             currentChannel = null;
+            GeracaoPtt++;
+            pttHeld = false;
             joinedRevision = -1;
             appliedInputMuted = null;
             appliedOutputMuted = null;
@@ -716,35 +720,46 @@ namespace CostaLivre
             if (pushToTalk == enabled)
                 return;
             pushToTalk = enabled;
+            GeracaoPtt++;
             pttHeld = false;
-            pttReleaseAt = 0f;
             PlayerPrefs.SetInt(PttPrefKey, enabled ? 1 : 0);
             PlayerPrefs.Save();
             ApplyMuteState();
         }
 
+        internal void AlternarPttNoControle()
+        {
+            PttNoControle = !PttNoControle;
+            GeracaoPtt++;
+            CancelarPtt();
+            PlayerPrefs.SetInt(PttPadKey, PttNoControle ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        internal void CancelarPtt()
+        {
+            if (destroyed || !pushToTalk) return;
+            bool interromper = pttHeld;
+            pttHeld = false;
+            if (interromper || appliedInputMuted == false) ApplyMuteState();
+        }
+
+        private void OnDisable() => CancelarPtt();
+
         internal void SetPushToTalkHeld(bool held)
         {
-            if (destroyed || !pushToTalk)
+            if (destroyed || !pushToTalk || !IsInChannel || inputMuted || !isActiveAndEnabled)
                 return;
-            if (held)
-            {
-                bool changed = !pttHeld;
-                pttHeld = true;
-                pttReleaseAt = Time.unscaledTime + PttHangSeconds;
-                if (changed)
-                    ApplyMuteState();
-            }
-            else if (pttHeld)
-            {
-                pttHeld = false;
-                pttReleaseAt = Time.unscaledTime + PttHangSeconds;
-            }
+            if (pttHeld == held && (held || appliedInputMuted == true)) return;
+            pttHeld = held;
+            ApplyMuteState();
         }
 
         internal void ToggleMicMute()
         {
             inputMuted = !inputMuted;
+            GeracaoPtt++;
+            if (inputMuted) CancelarPtt();
             ApplyMuteState();
         }
 
@@ -756,6 +771,11 @@ namespace CostaLivre
 
         private void ApplyMuteState()
         {
+            if (!IsInChannel)
+            {
+                GeracaoPtt++;
+                pttHeld = false;
+            }
             if (!Available) return;
             bool effectiveInputMute = !IsInChannel || inputMuted || (pushToTalk && !PushToTalkActive);
             bool effectiveOutputMute = !IsInChannel || outputMuted;
@@ -792,12 +812,6 @@ namespace CostaLivre
         private void Update()
         {
             if (destroyed) return;
-
-            if (pushToTalk && !pttHeld && pttReleaseAt > 0f && Time.unscaledTime >= pttReleaseAt)
-            {
-                pttReleaseAt = 0f;
-                ApplyMuteState();
-            }
 
             if (joining && !joinTimeoutReported && Time.unscaledTime - joinStartedAt > JoinTimeoutSeconds)
             {
@@ -836,6 +850,7 @@ namespace CostaLivre
         internal void Shutdown()
         {
             if (destroyed) return;
+            CancelarPtt();
             destroyed = true;
             pendingJoin = false;
             desiredChannel = null;
@@ -938,6 +953,9 @@ namespace CostaLivre
         internal bool InputMuted => false;
         internal bool OutputMuted => false;
         internal bool PushToTalk => true;
+        internal bool PttNoControle => false;
+        internal int GeracaoPtt => 0;
+        internal void CancelarPtt() { }
         internal bool PushToTalkActive => false;
         internal bool IsTransmitting => false;
         internal bool ProximityMode => false;

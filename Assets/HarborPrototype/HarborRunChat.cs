@@ -72,6 +72,7 @@ namespace CostaLivre
 
         private void OpenChat()
         {
+            InterromperPtt();
             chatOpen = true;
             chatDraft = "";
             SetCursor(false);
@@ -204,7 +205,11 @@ namespace CostaLivre
                 vivoxVoice.CopyActiveSpeakers(activeSpeakers);
                 if (activeSpeakers.Count > 0 || chatOpen || vivoxVoice.InputMuted || vivoxVoice.PushToTalk)
                 {
-                    string pttBind = pushToTalkBindingIndex >= 0 && bindings != null ? bindings.Name(pushToTalkBindingIndex) : "B";
+                    string pttBind = CostaUi.DicasDeToque ? L("Hold", "Segurar") :
+                        CostaUi.DicasDeControle ? !vivoxVoice.PttNoControle ? L("Enable in Voice", "Ative em Voz") :
+                            CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? L("Hold Menu", "Segure Menu") :
+                            L("Hold Start", "Segure Start") :
+                        pushToTalkBindingIndex >= 0 && bindings != null ? bindings.Name(pushToTalkBindingIndex) : "B";
                     string micTag = !vivoxVoice.IsInChannel
                         ? vivoxVoice.Status
                         : vivoxVoice.InputMuted
@@ -232,7 +237,6 @@ namespace CostaLivre
 
             if (chatOpen)
             {
-                touchPttHeld = false;
                 Rect inputRect = new(x, bottomY - 4f, boxW - 76f, 28f);
                 GUI.SetNextControlName("CostaChatInput");
                 chatDraft = GUI.TextField(inputRect, chatDraft, 160, chatInputStyle);
@@ -246,23 +250,29 @@ namespace CostaLivre
             }
             else if (CostaTouch.Available && session.Online)
             {
-                if (CostaUi.Button(new Rect(x, bottomY - 4f, 72f, 28f), "Chat", chatInputStyle))
+                var segura = CostaHudLayout.Current.Safe;
+                var coluna = CostaControlesHud.ColunaDeVoz(segura.Area.width / scale, segura.Area.height / scale,
+                    touch.AnalogoNaDireita(car != null && !EstouNaLancha));
+                Rect chatRect = new(segura.TopLeft.x / scale + coluna.X, segura.TopLeft.y / scale + coluna.Y,
+                    coluna.Largura, coluna.Altura);
+                if (CostaUi.Button(chatRect, "Chat", chatInputStyle))
                     OpenChat();
 
-                if (vivoxVoice != null && vivoxVoice.IsInChannel && vivoxVoice.PushToTalk)
+                if (!chatOpen && vivoxVoice != null && vivoxVoice.IsInChannel && vivoxVoice.PushToTalk && !vivoxVoice.InputMuted)
                 {
-                    Rect pttRect = new(x + 78f, bottomY - 4f, 108f, 28f);
-                    bool held = IsTouchHoldingGuiRect(pttRect, scale);
-                    touchPttHeld = held;
+                    Rect pttRect = new(chatRect.x, chatRect.yMax + 6f, chatRect.width, chatRect.height);
+                    if (Event.current.type == EventType.Repaint)
+                    {
+                        areaPtt = new Rect(pttRect.x * scale, Screen.height - pttRect.yMax * scale,
+                            pttRect.width * scale, pttRect.height * scale);
+                        quadroDoBotaoPtt = Time.frameCount;
+                    }
+                    bool held = gestoToquePtt.Capturado;
                     Color old = GUI.color;
                     GUI.color = held ? new Color(0.18f, 0.82f, 0.80f, 0.92f) : new Color(0.08f, 0.14f, 0.18f, 0.85f);
                     GUI.DrawTexture(pttRect, Texture2D.whiteTexture);
                     GUI.color = old;
-                    GUI.Label(pttRect, held ? L("Talking…", "Falando…") : L("Hold PTT", "Segurar PTT"), voicePillStyle);
-                }
-                else
-                {
-                    touchPttHeld = false;
+                    GUI.Label(pttRect, held ? L("On Air", "No ar") : "PTT", voicePillStyle);
                 }
             }
 
@@ -278,23 +288,71 @@ namespace CostaLivre
             return limpo.Length > limite ? limpo.Substring(0, limite) : limpo;
         }
 
-        private static bool IsTouchHoldingGuiRect(Rect guiRect, float scale)
+        private CostaControlesHud.GestoPtt gestoTeclaPtt, gestoControlePtt, gestoToquePtt;
+        private Rect areaPtt;
+        private int quadroDoBotaoPtt = -2, geracaoPtt;
+        private bool entradaPttLiberada;
+
+        private void InterromperPtt()
         {
-            Touchscreen ts = Touchscreen.current;
-            if (ts == null)
-                return false;
-            var touches = ts.touches;
-            for (int i = 0; i < touches.Count; i++)
+            entradaPttLiberada = false;
+            quadroDoBotaoPtt = -2;
+            gestoTeclaPtt = gestoControlePtt = gestoToquePtt = default;
+            if (vivoxVoice != null) vivoxVoice.CancelarPtt();
+        }
+
+        // LateUpdate: o mesmo quadro que abriu mapa, pausa ou chat já bloqueia a voz.
+        private void AtualizarPtt()
+        {
+            if (vivoxVoice == null) return;
+            if (!vivoxVoice.PushToTalk || !vivoxVoice.isActiveAndEnabled || !vivoxVoice.IsInChannel ||
+                vivoxVoice.InputMuted || !worldReady || session?.Online != true || TransicaoDaSala ||
+                !Application.isFocused || aplicativoSuspenso || pausedForFocus || inMenu || chatOpen ||
+                overlay != FieldOverlay.None || ControlesInterrompidos || deathScreen.BlocksGameplay ||
+                blockingWorldLoad || worldLoadFailed || trocandoSlot || cinematics?.Active == true || photoActive ||
+                desafioDeRitmo.Ativo || FalhaDaCampanhaAtiva || EmCenaDoCais || minigames?.BlocksWorld == true ||
+                Time.timeScale <= 0f || openMenu?.IsPressed() == true)
             {
-                var touchControl = touches[i];
-                if (!touchControl.press.isPressed)
-                    continue;
-                Vector2 pos = touchControl.position.ReadValue();
-                float gx = pos.x / scale;
-                float gy = (Screen.height - pos.y) / scale;
-                if (guiRect.Contains(new Vector2(gx, gy)))
-                    return true;
+                InterromperPtt();
+                return;
             }
+
+            // Start confirma a volta pela pausa; essa mesma pressão nunca inicia PTT.
+            if (!entradaPttLiberada || geracaoPtt != vivoxVoice.GeracaoPtt)
+            {
+                InterromperPtt();
+                geracaoPtt = vivoxVoice.GeracaoPtt;
+                entradaPttLiberada = true;
+                return;
+            }
+            double agora = Time.unscaledTimeAsDouble;
+            var dispositivo = pushToTalkKey?.activeControl?.device;
+            bool tecla = gestoTeclaPtt.Ler(dispositivo?.deviceId ?? -1, pushToTalkKey?.WasPressedThisFrame() == true,
+                (dispositivo is Keyboard or Mouse) && pushToTalkKey.IsPressed(), agora);
+            // Start é reservado no controle: reiniciar só existe no solo, pausa é View.
+            var pad = vivoxVoice.PttNoControle ? CostaUi.MenuPad : null;
+            bool controle = gestoControlePtt.Ler(pad?.deviceId ?? -1, pad?.startButton.wasPressedThisFrame == true,
+                pad?.startButton.isPressed == true, agora, controle: true);
+            bool dedo = LerToquePtt(agora);
+            vivoxVoice.SetPushToTalkHeld(tecla || controle || dedo);
+        }
+
+        private bool LerToquePtt(double agora)
+        {
+            var tela = Touchscreen.current;
+            if (CostaTouch.Available && tela != null && tela.enabled && quadroDoBotaoPtt == Time.frameCount - 1)
+            {
+                foreach (var dedo in tela.touches)
+                {
+                    if (!dedo.press.isPressed) continue;
+                    int id = dedo.touchId.ReadValue();
+                    if ((gestoToquePtt.Capturado && gestoToquePtt.Id != id) || touch.DedoOcupado(id) ||
+                        !areaPtt.Contains(dedo.position.ReadValue()) || !areaPtt.Contains(dedo.startPosition.ReadValue()))
+                        continue;
+                    if (gestoToquePtt.Ler(id, dedo.press.wasPressedThisFrame, true, agora)) return true;
+                }
+            }
+            gestoToquePtt = default;
             return false;
         }
     }

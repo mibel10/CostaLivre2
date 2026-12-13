@@ -216,11 +216,16 @@ namespace CostaLivre
             return livre;
         }
 
-        private bool CabeDepoisDoReset(Vector3 ponto, CostaVehicle veiculo, float angulo)
+        private CostaVagaDeRetomada VagaDoJogador(Vector3 ponto, CostaVehicle veiculo, float angulo)
         {
             float diametro = player.radius * 2f;
-            var vaga = veiculo != null ? veiculo.VagaEm(ponto, angulo) :
+            return veiculo != null ? veiculo.VagaEm(ponto, angulo) :
                 new CostaVagaDeRetomada(ponto.x, ponto.y, ponto.z, diametro, 1.8f, diametro, 0f);
+        }
+
+        private bool CabeDepoisDoReset(Vector3 ponto, CostaVehicle veiculo, float angulo)
+        {
+            var vaga = VagaDoJogador(ponto, veiculo, angulo);
             foreach (CostaVehicle outro in cars)
                 if (outro != null && outro != veiculo && vaga.OcupadaPor(outro.VagaInicial))
                     return false;

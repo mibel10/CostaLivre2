@@ -25,6 +25,23 @@ static class Program
     static void Main()
     {
         var production = CostaCampaignDefinition.CreateDefaultCampaign();
+        foreach (var (id, marcado) in new[] { ("m2_divida_sangue", 2), ("m4_comboio_fantasma", 13),
+            ("m9_porto_fantasma", 4), ("m14_ultima_travessia", 9) })
+        {
+            var missao = production.Current(new Campaign.Progress { node = id });
+            Check(missao.id == id && Execution.RequiredVehicle(missao) == marcado, "Contrato de entrega: " + id);
+            int encontradas = 0;
+            for (int etapa = -1; etapa <= missao.stages.Length; ++etapa)
+            {
+                bool entrega = etapa >= 0 && etapa < missao.stages.Length &&
+                    missao.stages[etapa].type == Campaign.StageType.VehicleDelivery;
+                if (entrega) ++encontradas;
+                Check(Execution.VeiculoDaEtapa(missao, etapa) == (entrega ? marcado : -1),
+                    "Recupera somente nas etapas de entrega: " + id);
+            }
+            Check(encontradas == 1, "Entrega obrigatória em " + id);
+        }
+        Check(Execution.VeiculoDaEtapa(null, 0) == -1, "Missão ausente");
         var auditoria = production.AuditarEscolhas();
         Check(auditoria.bloqueio == null && auditoria.finais >= 3, "Grafo vivo da campanha: " + auditoria.bloqueio);
         var impossivel = new Campaign.Node { id = "entrada", choices = new[] { new Campaign.Choice { id = "fechado", next = "fim", needs = 8 } } };

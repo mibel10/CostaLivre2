@@ -968,7 +968,11 @@ namespace CostaLivre
             }
         }
 
-        internal void Reset()
+        internal void Reset() => RestaurarNaVaga(Home);
+
+        internal float RumoDeOrigem => homeYaw;
+
+        internal void RestaurarNaVaga(Vector3 posicao)
         {
             speed = slip = steeringInput = chassisPitch = chassisRoll = wheelVisualAngle = 0;
             Drifting = false;
@@ -990,7 +994,7 @@ namespace CostaLivre
             for (int i = 0; i < wheels.Length; i++)
                 wheels[i].localRotation = Quaternion.identity;
             AjustarAtritoDePiso(null, 0f, 0f);
-            Root.SetPositionAndRotation(Home, Quaternion.Euler(0, homeYaw, 0));
+            Root.SetPositionAndRotation(posicao, Quaternion.Euler(0, homeYaw, 0));
             FollowPresentation();
             VerCabineDoTrafego(false);
             RecolherJanela(0, 0);

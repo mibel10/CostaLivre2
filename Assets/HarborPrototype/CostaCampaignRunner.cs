@@ -234,6 +234,8 @@ namespace CostaLivre
             }
         }
 
+        internal int VeiculoDaRetomada => !IsReplica && failed && Current?.id == nodeId
+            ? CostaCampaignExecution.VeiculoDaEtapa(Current, stageIndex) : -1;
         internal string NoAtual => Current?.id;
         internal string NoEmExecucao => nodeId;
         internal int EtapaEmExecucao => stageIndex;

@@ -13,6 +13,14 @@ static class Program
 
     static void TestarMare()
     {
+        var etapasComCarro = new Campaign.Node { stages = new[]{
+            new Campaign.Stage { type = Campaign.StageType.DriveGate, vehicleId = CostaVehicle.VentoIndex },
+            new Campaign.Stage { type = Campaign.StageType.DriveGate, vehicleId = -1 },
+            new Campaign.Stage { type = Campaign.StageType.LootCollect, vehicleId = CostaVehicle.VentoIndex },
+            null } };
+        for (int i = 0; i < 4; ++i)
+            Check(CostaCampaignExecution.VeiculoDaEtapa(etapasComCarro, i) == (i == 0 ? CostaVehicle.VentoIndex : -1),
+                "Só a travessia obrigatória restaura o Vento");
         Check(CostaPlanoDoCais.Cruzou(-8.1f, 0, 8.1f, 0, 0, 0), "Marco cruzado entre quadros");
         Check(!CostaPlanoDoCais.Cruzou(-12, 0, 12, 0, 0, 0), "Salto de posição não credita trajeto");
         Check(!CostaPlanoDoCais.Cruzou(-8, 9, 8, 9, 0, 0), "Fora da avenida");

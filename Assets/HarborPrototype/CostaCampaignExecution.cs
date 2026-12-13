@@ -93,6 +93,18 @@ namespace CostaLivre
             return copy;
         }
 
+        // O contrato salvo vale para o capítulo inteiro. Para recuperar um
+        // veículo destruído, consulte somente a etapa que realmente falhou.
+        internal static int VeiculoDaEtapa(CostaCampaign.Node node, int indice)
+        {
+            var etapas = node?.stages;
+            if (etapas == null || (uint)indice >= (uint)etapas.Length)
+                return -1;
+            var etapa = etapas[indice];
+            return etapa?.type is CostaCampaign.StageType.VehicleDelivery or CostaCampaign.StageType.DriveGate
+                && etapa.vehicleId >= 0 ? etapa.vehicleId : -1;
+        }
+
         internal static int RequiredVehicle(CostaCampaign.Node node)
         {
             foreach (var stage in node?.stages ?? Array.Empty<CostaCampaign.Stage>())

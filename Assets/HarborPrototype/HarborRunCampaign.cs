@@ -267,9 +267,29 @@ namespace CostaLivre
                 return;
             }
 
-            if (campaignRunner.NoEmExecucao == "mare_10" && cars.Length > CostaVehicle.VentoIndex &&
-                cars[CostaVehicle.VentoIndex] is { Wrecked: true } vento)
-                vento.Reset();
+            int idObrigatorio = campaignRunner.VeiculoDaRetomada;
+            if (idObrigatorio >= 0)
+            {
+                // Antes, só o Vento era recuperado. As entregas da campanha
+                // anterior falhavam de novo no primeiro quadro após "Repetir".
+                CostaVehicle marcado = idObrigatorio < cars.Length ? cars[idObrigatorio] : null;
+                if (marcado == null || marcado.Root == null)
+                {
+                    avisoDaRetomadaDaCampanha = L("The marked vehicle is missing. Return to the menu.",
+                        "O veículo marcado não está na cidade. Volte ao menu.");
+                    return;
+                }
+                if (marcado.Wrecked)
+                {
+                    if (!VagaLivreParaMissao(marcado, VagaDoJogador(destino, veiculo, rumo), out var vaga))
+                    {
+                        avisoDaRetomadaDaCampanha = L("The marked vehicle has no clear parking space. Return to the menu.",
+                            "Sem espaço para repor o carro marcado. Volte ao menu.");
+                        return;
+                    }
+                    marcado.RestaurarNaVaga(vaga);
+                }
+            }
 
             // Keep the current stage and loadout. ResetRun restores the whole city and
             // refills every weapon, losing the player's position, selection and ammo.
@@ -319,6 +339,30 @@ namespace CostaLivre
             Time.timeScale = 1f;
             SetCursor(true);
             ShowWorldNotice(L("Back at the stage checkpoint", "De volta ao checkpoint da etapa"));
+        }
+
+        private bool VagaLivreParaMissao(CostaVehicle alvo, CostaVagaDeRetomada jogador, out Vector3 livre)
+        {
+            livre = default;
+            var rotacao = Quaternion.Euler(0f, alvo.RumoDeOrigem, 0f);
+            // Primeiro a vaga original, depois oito vagas vizinhas. Não remova
+            // outro carro, nem leve o objetivo para o fim da etapa como atalho.
+            for (int i = 0; i < 9; i++)
+            {
+                int x = (i + 1) % 3 - 1, z = ((i + 4) % 9) / 3 - 1;
+                Vector3 ponto = alvo.Home + rotacao * new Vector3(x * 3.4f, 0f, z * 6.4f);
+                if (!TemPisoDeRetomada(ponto, out var piso) || piso.normal.y < .84f ||
+                    Mathf.Abs(piso.point.y - alvo.Home.y) > .35f || piso.collider.attachedRigidbody != null ||
+                    (modeloDaLancha != null && piso.collider.transform.IsChildOf(modeloDaLancha)) ||
+                    AcertouVeiculoDaRetomada(piso.collider, cars) ||
+                    AcertouVeiculoDaRetomada(piso.collider, traffic?.VehiclesForAudio) ||
+                    jogador.OcupadaPor(alvo.VagaEm(piso.point, alvo.RumoDeOrigem)) ||
+                    !alvo.PodeRestaurarEm(piso.point, rotacao, player) ||
+                    !VizinhoAcessivel(alvo.Home, piso.point, alvo)) continue;
+                livre = piso.point;
+                return true;
+            }
+            return false;
         }
 
         private bool TentarPontoDeRetomada(out Vector3 destino, out float rumo, out CostaVehicle veiculo)

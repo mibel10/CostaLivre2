@@ -290,6 +290,42 @@ namespace CostaLivre
             }
         }
 
+#if UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX
+        // The scene size, camera, preset, MSAA, HUD and shadow budget stay identical
+        // in the two passes. No preset re-application and no preference writes.
+        internal static int EscalaDoPar(int atual, int minimo) =>
+            Mathf.Clamp(atual > 0 && atual < 100 ? atual : 70, minimo, 99);
+
+        internal System.Action PrepararParFsr(int escala, bool ligado)
+        {
+            if (!FsrSupported || escala < MinActualPercent || escala >= 100)
+                throw new System.InvalidOperationException("FSR 1.0 indisponível nesta escala.");
+            var antes = (FsrEnabled, ScaleLocked, lockedRenderPercent, renderPercent);
+            void Restaurar()
+            {
+                (FsrEnabled, ScaleLocked, lockedRenderPercent, renderPercent) = antes;
+                ApplyUpscaling(renderPercent);
+            }
+            try
+            {
+                ScaleLocked = true;
+                lockedRenderPercent = escala;
+                FsrEnabled = ligado;
+                ApplyUpscaling(escala);
+                return Restaurar;
+            }
+            catch
+            {
+                Restaurar();
+                throw;
+            }
+        }
+
+        internal bool ParFsrConfigurado(int escala, bool ligado) =>
+            FsrSupported && ScaleLocked && ActualPercent == escala && FsrAplicado == ligado &&
+            Mathf.Approximately(pipeline.renderScale, escala * .01f);
+#endif
+
         private void AoReceberAvisoDeMemoria() => avisoDeMemoriaAte = Time.unscaledTime + 10f;
 
         internal static (int Scale, int Distance, int Shadows) PresetDetails(int preset)

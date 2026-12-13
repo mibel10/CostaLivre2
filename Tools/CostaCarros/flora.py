@@ -37,30 +37,54 @@ def fronde(nome,distante=False,leve=False):
         return .064*t*t, -.55+1.026*sin(pi*t)-.874*t*t, t-.5
     def folha(a,b,c,d):
         p.face([a,b,c,d],(0,1,0));p.face([a,b,c,d],(0,-1,0))
+    n=4 if leve else 9
+    def folha_lateral(j,s):
+        t=(j/n+(j+1)/n)/2
+        l=(.049+.576*sin(pi*t)**.759)*(.99+.08*sin(43*j+s))
+        arrasto=.088+.09*t
+        v=add(meio(t),(.95*l*s,-l*.293-.03,arrasto+.014))
+        r=add(meio(t),(l*s,-l*.29-.031,arrasto-.046))
+        return v,r
+    def broto(t,s):
+        curva=.174*t+.27*t*t
+        return .49*t+(.017+.236*sin(pi*t))*s,-.55+1.01*sin(1.87*t)-.121*t*t-.081*s*sin(pi*t),curva-.5
     if distante:
-        def q(t,s):return add(meio(t),(s*(.041+.522*abs(sin(pi*t))**.7),0,0))
-        for j in range(4):
-            a=j/4;b=a+.25
-            folha(q(a,1),q(a,-1),q(b,-1),q(b,1))
+        # A extremidade, os ombros e o tufo erguido vêm da MESMA curva da
+        # fronde próxima. A seção móvel tem outras pontas; não escalar a inteira.
+        def nervura(j,r):
+            return (add(meio(j/n),(-r,0,0)),add(meio(j/n),(r,0,0)))
+        def pontas(j,t):
+            return (folha_lateral(j,-1)[t],folha_lateral(j,1)[t])
+        def fita(secoes):
+            for (a,b),(c,d) in zip(secoes,secoes[1:]):
+                folha(a,b,d,c)
+        primeiro=1 if leve else 3
+        ombros=pontas(1,1) if leve else pontas(2,0)
+        faixa=[pontas(j,0) for j in range(primeiro+1,n)]+[nervura(n,.023)]
+        fita([nervura(0,.029),ombros])
+        fita(faixa)
+        # Um único teto dobrado, não duas faixas sobrepostas. Manter os
+        # vértices que desenham a nervura quando vista da calçada.
+        alto=[nervura(n//2,.029)] + ([] if leve else [nervura(5,.029)])
+        fita([ombros]+alto+[faixa[0]])
+        for lado in (0,1):
+            borda=[ombros[lado]]+[q[lado] for q in alto]+[faixa[0][lado]]
+            for sinal in (-1,1):
+                p.face(borda,(0,sinal,0))
+        curva=(0.,2/3,1.) if leve else (0.,.6,.8,1.)
     else:
-        n=4 if leve else 9
         for j in range(n):
-            a=j/n;b=(j+1)/n;t=(a+b)/2
+            a=j/n;b=(j+1)/n
             P=meio(a);Q=meio(b)
             folha(add(P,(-.029,0,0)),add(P,(.029,0,0)),add(Q,(.023,0,0)),add(Q,(-.023,0,0)))
             for s in (-1,1):
-                l=(.049+.576*sin(pi*t)**.759)*(.99+.08*sin(43*j+s))
-                arrasto=.088+.09*t
-                v=add(meio(t),(.95*l*s,-l*.293-.03,arrasto+.014))
-                r=add(meio(t),(l*s,-l*.29-.031,arrasto-.046))
+                v,r=folha_lateral(j,s)
                 folha(P,Q,v,r)
-        # Broto erguido: um segundo leque mais curto emerge no mesmo pecíolo.
-        def g(t,s):
-            curva=.174*t+.27*t*t
-            return .49*t+(.017+.236*sin(pi*t))*s,-.55+1.01*sin(1.87*t)-.121*t*t-.081*s*sin(pi*t),curva-.5
-        for j in range(3 if leve else 5):
-            a=j/(3 if leve else 5);b=(j+1)/(3 if leve else 5)
-            folha(g(a,1),g(a,-1),g(b,-1),g(b,1))
+        passos=3 if leve else 5
+        curva=[j/passos for j in range(passos+1)]
+    # Broto erguido: um segundo leque mais curto emerge no mesmo pecíolo.
+    for a,b in zip(curva,curva[1:]):
+        folha(broto(a,1),broto(a,-1),broto(b,-1),broto(b,1))
     return m
 
 def restinga(p,n=11):
@@ -93,7 +117,7 @@ def gerar(c):
     p=m('Terra','Planter soil')
     perfil(p,[(-.5,0,0,.434,.434),(.41,0,0,.49,.49),(.5,0,0,.441,.441)],8,.28)
     f=fronde('Palma');l=fronde('PalmaLonge',True)
-    c.catalogo['CidadeFlora']+=[f,l,fronde("PalmaMovel",leve=True)]
+    c.catalogo['CidadeFlora']+=[f,l,fronde("PalmaMovel",leve=True),fronde("PalmaLongeMovel",True,True)]
     p=m('PalmaMenu','Preview palm frond')
     p.faces=list(next(iter(f.faces.values())).faces)
     co=Modelo('CopaDistante');p=co.tinta('CopaDistante')

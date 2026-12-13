@@ -9,6 +9,14 @@ namespace CostaLivre
         // Criadas durante a montagem do mapa. A vida útil de cada malha é da lista models.
         private readonly Dictionary<(Vector3, Vector3, float), Mesh> modulosMetricos = new();
 
+        internal void BeiralDaRua(Vector3 centro, Vector3 tamanho, Color tinta)
+        {
+            // Antes entrava em cubeDetails: o streaming o retirava antes da fachada.
+            // Integrar como volume estrutural combinável, sem novo colisor ou navegação.
+            var volume = Box("Beiral da rua", centro, tamanho, tinta);
+            volume.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.On;
+        }
+
         private Material AssentarRevestimento(GameObject caixa, string nome, Vector3 centro, Vector3 tamanho,
             Color cor, string superficie, Vector2 escala)
         {

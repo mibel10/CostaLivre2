@@ -14,10 +14,10 @@ namespace CostaLivre
         {
             internal readonly int Kind, Parent;
             internal readonly Vector3 Pivot;
-            internal readonly Mesh Mesh;
-            internal Piece(int kind, int parent, Vector3 pivot, Mesh mesh)
+            internal readonly Mesh Mesh, Contorno;
+            internal Piece(int kind, int parent, Vector3 pivot, Mesh mesh, Mesh contorno)
             {
-                Kind = kind; Parent = parent; Pivot = pivot; Mesh = mesh;
+                Kind = kind; Parent = parent; Pivot = pivot; Mesh = mesh; Contorno = contorno;
             }
         }
 
@@ -98,7 +98,7 @@ namespace CostaLivre
                     if (k == 10) UvPneu(ref vertices, ref normals, ref uv, triangles, false);
                     Vector4[] borda = k == 1 ? Laminar(ref vertices, ref normals, ref uv, ref triangles) : null;
                     var mesh = new Mesh { name = Labels[k] };
-                    pieces[i] = new Piece(k, p, pivot, mesh);
+                    pieces[i] = new Piece(k, p, pivot, mesh, k == 10 ? CostaContornoDePneu.Criar(vertices) : null);
                     mesh.vertices = vertices;
                     mesh.normals = normals;
                     mesh.uv = uv;
@@ -123,7 +123,10 @@ namespace CostaLivre
         {
             if (pieces == null) return;
             foreach (var piece in pieces)
+            {
                 if (piece.Mesh != null) UnityEngine.Object.Destroy(piece.Mesh);
+                if (piece.Contorno != null) UnityEngine.Object.Destroy(piece.Contorno);
+            }
         }
 
         internal void Release()
@@ -205,6 +208,7 @@ namespace CostaLivre
                     art.Mirrors?.Install(shell, piece.Pivot + Vector3.back * .077f,
                         new Vector3(Mathf.Sign(piece.Pivot.x) * .16f, .03f, -1), new Vector2(.173f, .067f), this);
             }
+            InstalarLodDosPneus(pieces);
             return true;
         }
     }

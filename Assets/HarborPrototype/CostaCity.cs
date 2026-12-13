@@ -1186,7 +1186,7 @@ namespace CostaLivre
             if (walkableRoof)
                 art.Box("Walkable roof cap", capCenter, capSize, capColor, solid: true, bake: false);
             else
-                art.BatchDecoration(capCenter, capSize, capColor);
+                art.BeiralDaRua(capCenter, capSize, capColor);
 
             // Ground-floor coastal awning (toldo) + storefront glazing
             float awningWidth = Mathf.Min(width - 1.2f, 6.4f);

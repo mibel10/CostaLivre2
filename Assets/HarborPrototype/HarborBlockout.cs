@@ -324,7 +324,7 @@ namespace CostaLivre
             {
                 // Reúne as folhas pelos dois materiais e mantém a silhueta das palmeiras.
                 var partes = new[] { new CombineInstance[3], new CombineInstance[2] };
-                var economica = MalhaDoAtelie("CidadeFlora", "PalmaLonge");
+                var economica = MalhaDoAtelie("CidadeFlora", Application.isMobilePlatform ? "PalmaLongeMovel" : "PalmaLonge");
                 Matrix4x4 local = Matrix4x4.Translate(-center) * tree.worldToLocalMatrix;
                 for (int i = 0; i < fronds.Length; i++)
                     partes[i % 2][i / 2] = new CombineInstance
@@ -336,8 +336,12 @@ namespace CostaLivre
                 escura.CombineMeshes(partes[0]);
                 clara.CombineMeshes(partes[1]);
                 distantPalm = new Mesh { name = "Shared palm canopy LOD" };
-                distantPalm.CombineMeshes(new[] { new CombineInstance { mesh = escura }, new CombineInstance { mesh = clara } },
-                    mergeSubMeshes: false, useMatrices: false);
+                var copas = new[] { new CombineInstance { mesh = escura }, new CombineInstance { mesh = clara } };
+                distantPalm.CombineMeshes(copas, mergeSubMeshes: false, useMatrices: false);
+                sombraDaPalma = new Mesh { name = "Contorno estável da palmeira" };
+                sombraDaPalma.CombineMeshes(copas, mergeSubMeshes: true, useMatrices: false);
+                sombraDaPalma.UploadMeshData(true);
+                models.Add(sombraDaPalma);
                 Object.Destroy(escura);
                 Object.Destroy(clara);
                 distantPalm.UploadMeshData(true);
@@ -381,9 +385,13 @@ namespace CostaLivre
             var group = tree.gameObject.AddComponent<LODGroup>();
             group.fadeMode = LODFadeMode.CrossFade;
             group.animateCrossFading = false;
+            // Fade é fração do intervalo do LOD0, não da altura da copa.
+            // O LOD final vai até o corte da câmera: não deixar o tronco sem folhas.
+            float inicio = android ? .111f : mobile ? .073f : .056f;
+            float mistura = inicio * (mobile ? .28f : .39f) / (1f - inicio);
             group.SetLODs(new[] {
-                new LOD(android ? .111f : mobile ? .073f : .056f, close) { fadeTransitionWidth = android ? .11f : .21f },
-                new LOD(mobile ? .011f : .008f, simple) { fadeTransitionWidth = android ? .14f : .24f }
+                new LOD(inicio, close) { fadeTransitionWidth = mistura },
+                new LOD(0f, simple)
             });
             group.RecalculateBounds();
         }

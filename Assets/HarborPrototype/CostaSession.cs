@@ -1408,8 +1408,12 @@ namespace CostaLivre
             {
                 Avatar avatar = frame.players[i];
                 if (avatar == null || avatar.id == 0 || avatar.id < -1 || !PosicaoFinita(avatar.pos) || !Finite(avatar.yaw)
-                    || avatar.vehicle < -1 || avatar.vehicle >= sceneVehicles.Length
-                    || avatar.doorCar < -1 || avatar.doorCar >= sceneVehicles.Length
+                    || !CostaQuadrosDaSessao.VeiculoNaFatia(idsRecebidos, avatar.vehicle)
+                    || !CostaQuadrosDaSessao.VeiculoNaFatia(idsRecebidos, avatar.doorCar)
+                    || !Finite(avatar.aimPitch) || !Finite(avatar.jumpPose) || !Finite(avatar.rollPose)
+                    || !Finite(avatar.doorTime) || !Finite(avatar.doorYaw)
+                    || !PosicaoFinita(avatar.doorStart) || !PosicaoFinita(avatar.doorCenter)
+                    || !PosicaoFinita(avatar.doorStep)
                     || avatar.parkourRace < 0 || avatar.parkourRace > parkourRaces.Length
                     || !CostaFashion.Valid(avatar.fashion)
                     || avatar.procuraFase is < FaseProcura.Nenhuma or > FaseProcura.Refugio || avatar.procuraSegundos is < 0 or > 40
@@ -1428,7 +1432,8 @@ namespace CostaLivre
                 {
                     Vehicle vehicle = frame.vehicles[i];
                     if (vehicle == null || !PosicaoFinita(vehicle.pos) || !Finite(vehicle.yaw) || !Finite(vehicle.speed)
-                        || !Finite(vehicle.nitroCharge) || vehicle.nitroCharge is < 0 or > 1)
+                        || !CostaQuadrosDaSessao.EstadoVisualValido(vehicle.lean, vehicle.frontDamage,
+                            vehicle.rearDamage, vehicle.nitroCharge))
                         return true;
                 }
             }

@@ -69,10 +69,31 @@ Check(!quadros.Aceitar(2, .06f));
 Check(!quadros.Aceitar(3, .08f));
 Check(!quadros.Aceitar(0, .08f));
 Check(!quadros.TemDados);
+Check(quadros.AtrasoVisual > .12f && quadros.AtrasoVisual < .2f);
+Check(!quadros.Aceitar(4, float.NaN) && !quadros.Aceitar(4, .03f));
 Check(quadros.Aceitar(4, .23f));
 Check(quadros.TemDados && quadros.AtrasoVisual > .12f && quadros.AtrasoVisual <= .24f);
 quadros.Limpar();
-Check(!quadros.TemDados && quadros.Aceitar(1, .25f));
+Check(!quadros.TemDados && quadros.Aceitar(1, .25f) && quadros.AtrasoVisual == .12f);
+for (int i = 1; i <= 18; ++i)
+{
+    Check(quadros.Aceitar(i * 3 + 1, .25f + .249f * i));
+    Check(quadros.AtrasoVisual > .12f && quadros.AtrasoVisual <= .24f);
+}
+for (int i = 1; i <= 60; ++i) Check(quadros.Aceitar(55 + i, .25f + .249f * 18 + .083f * i));
+Check(quadros.AtrasoVisual < .121f);
+bool[] fatia = new bool[70]; fatia[0] = fatia[69] = true;
+for (int i = -3; i <= 79; ++i)
+    Check(CostaQuadrosDaSessao.VeiculoNaFatia(fatia, i) == (i is -1 or 0 or 69));
+Check(CostaQuadrosDaSessao.VeiculoNaFatia(null, -1) && !CostaQuadrosDaSessao.VeiculoNaFatia(null, 0));
+Check(CostaQuadrosDaSessao.EstadoVisualValido(32, 0f, 1f, .5f));
+foreach (float ruim in new[] { float.NaN, float.NegativeInfinity, 1.01f, -.01f })
+{
+    Check(!CostaQuadrosDaSessao.EstadoVisualValido(0f, ruim, .4f, 0f));
+    Check(!CostaQuadrosDaSessao.EstadoVisualValido(0f, .4f, ruim, 0f));
+    Check(!CostaQuadrosDaSessao.EstadoVisualValido(0f, .4f, .4f, ruim));
+}
+Check(!CostaQuadrosDaSessao.EstadoVisualValido(float.PositiveInfinity, .2f, .3f, .4f));
 for (int ping = 0; ping < 5; ping++)
 foreach (int perda in new[] { 1, 3, 5, 10 })
 {

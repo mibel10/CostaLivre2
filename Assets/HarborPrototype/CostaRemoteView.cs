@@ -134,7 +134,6 @@ namespace CostaLivre
                     SyncVehicleMotion(model, avatar, cars, force: false);
                 if (previous != avatar)
                 {
-                    float cadence = Mathf.Clamp(now - model.SnapshotTime, .035f, .18f);
                     model.SnapshotTime = now;
                     PushSnapshot(model, avatar, now, continuous);
                     if (previous == null || previous.name != avatar.name || previous.police != avatar.police)
@@ -449,10 +448,19 @@ namespace CostaLivre
 
         private void PushSnapshot(Rendered model, CostaSession.Avatar avatar, float now, bool continuous)
         {
-            if (!continuous || !model.HasSnapshot || (avatar.pos - model.LastSnapshotPos).sqrMagnitude > 100f)
+            if (!continuous || !model.HasSnapshot || now - model.LastSnapshotAt > MaxBufferedSeconds ||
+                now < model.LastSnapshotAt || (avatar.pos - model.LastSnapshotPos).sqrMagnitude > 100f)
             {
                 model.BufferCount = 0;
                 model.BufferStart = 0;
+                model.SnapshotVelocity = Vector3.zero;
+                model.SnapshotYawVelocity = 0;
+            }
+            else if (now == model.LastSnapshotAt && model.BufferCount > 0)
+            {
+                // Durante pausa ou entrega em lote não inferir velocidade por 1 ms
+                // nem conservar dois pontos com o mesmo carimbo.
+                model.BufferCount--;
                 model.SnapshotVelocity = Vector3.zero;
                 model.SnapshotYawVelocity = 0;
             }

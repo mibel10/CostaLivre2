@@ -220,7 +220,8 @@ namespace CostaLivre
             bankRoster=frame.roster;
         }
 
-        internal bool CarRelevant(int i) => carPresent != null && carPresent[i] && vehicleCache[i]!=null;
+        internal bool CarRelevant(int i) => i >= 0 && CostaQuadrosDaSessao.VeiculoNaFatia(carPresent, i) &&
+            vehicleCache != null && i < vehicleCache.Length && vehicleCache[i] != null;
         private int networkHumans, networkPolice;
 
         private void TrackNetwork(int bytes,float now)

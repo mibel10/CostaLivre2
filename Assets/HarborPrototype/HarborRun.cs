@@ -1902,6 +1902,7 @@ namespace CostaLivre
             for (int i = 0; !authorityDrives && i < cars.Length; i++)
             {
                 bool relevant = session.CarRelevant(i);
+                bool reapareceu = !session.Hosting && relevant && !cars[i].Root.gameObject.activeSelf;
                 if (!session.Hosting && cars[i].Root.gameObject.activeSelf != relevant)
                 {
                     cars[i].Root.gameObject.SetActive(relevant);
@@ -1914,9 +1915,11 @@ namespace CostaLivre
                 bool predictingNitro = !chaosRound && !joined && i == avatar.vehicle &&
                     avatar.seatIndex == 0 && netRevision == avatar.revision;
                 cars[i].ApplyNitro(vehicle.nitroCharge, vehicle.nitroActive, predictingNitro);
-                if (chaosRound || i != avatar.vehicle || netRevision != avatar.revision || isPassengerHere)
+                // Ao voltar à área de interesse, a última posição conhecida pode
+                // estar a quarteirões de distância. Não atravesse a rua interpolando.
+                if (reapareceu || chaosRound || i != avatar.vehicle || netRevision != avatar.revision || isPassengerHere)
                     syncCars |= cars[i].ApplyNetwork(vehicle.pos, vehicle.yaw, vehicle.speed,
-                        joined || i == avatar.vehicle && !isPassengerHere && (!chaosRound || netRevision != avatar.revision),
+                        joined || reapareceu || i == avatar.vehicle && !isPassengerHere && (!chaosRound || netRevision != avatar.revision),
                         vehicle.lean);
                 else if (!session.Hosting && (session.ChaosRule == CostaChaosRule.BouncyCars || cars[i].Root.position.y > .001f))
                     syncCars |= cars[i].FollowChaosHeight(vehicle.pos.y);

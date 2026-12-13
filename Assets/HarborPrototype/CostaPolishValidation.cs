@@ -312,6 +312,13 @@ namespace CostaLivre
                     && !string.IsNullOrEmpty(line.english)), "cinematic assets, voiced lines and subtitles");
             Vector3 cameraStart = followCamera.transform.position;
             int completed = 0;
+            var cenaInvalida = ScriptableObject.CreateInstance<CostaCinematic>();
+            cenaInvalida.shots = arrival.shots;
+            cenaInvalida.lines = new[] { new CostaCinematic.Line { seconds = 1f, expression = float.NaN } };
+            Require(!cinematics.Play(cenaInvalida, playerBody, player, () => completed++) &&
+                completed == 0 && !cinematics.Active && followCamera.transform.position == cameraStart,
+                "invalid cinematic rejected before camera ownership");
+            UnityEngine.Object.Destroy(cenaInvalida);
             Require(cinematics.Play(arrival, playerBody, player, () => completed++), "Cinemachine Timeline started");
             expires = Time.realtimeSinceStartupAsDouble + 6;
             while (Vector3.Distance(followCamera.transform.position, cameraStart) < .1f &&

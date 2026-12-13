@@ -5,6 +5,27 @@ void Exigir(bool ok, string teste)
     total++;
     if (!ok) throw new InvalidOperationException(teste);
 }
+foreach (double a in new[] { .1, .5, .72, 1.02, 3.6, 10 })
+foreach (double b in new[] { .1, .5, .72, 1.02, 3.6, 10 })
+foreach (double pedido in new[] { -.6, 0, .32, .65, .9, 15, double.NaN })
+{
+    double r = CostaPlanos.Sobreposicao(a, b, pedido);
+    Exigir(r >= 0 && r <= .45*a && r <= .45*b && a-r > 0 && b-r > 0, "Sem três planos simultâneos");
+}
+foreach (float duracao in new[] { .2f, .5f, 1.6f, 3.5f, 12f })
+{
+    Exigir(CostaPlanos.Atencao(0, duracao) == 0 && CostaPlanos.Atencao(duracao, duracao) == 0 &&
+        CostaPlanos.Atencao(duracao*.5f, duracao) == 1, "Rosto neutro na troca de fala");
+    for (int i = 0; i <= 100; i++)
+    {
+        float fase = i / 100f;
+        Exigir(CostaPlanos.Atencao(duracao * fase, duracao) is >= 0f and <= 1f, "Atenção contínua");
+        Exigir(Math.Abs(CostaPlanos.Enfase(fase, 4)) <= 1f &&
+            Math.Abs(CostaPlanos.Enfase(fase, .8f) + CostaPlanos.Enfase(fase, -.8f)) < .00001f, "Acento limitado");
+    }
+}
+Exigir(!CostaPlanos.FalaValida(-1, 1, 0) && !CostaPlanos.FalaValida(0, float.NaN, 0) &&
+    !CostaPlanos.FalaValida(0, 1, float.NaN) && CostaPlanos.FalaValida(1, 2, 0), "Intervalo e expressão");
 static float Ciclico(float a, float b) => Math.Abs(a - b - MathF.Round(a - b));
 foreach (int hz in new[] { 15, 24, 30, 45, 60, 90, 120, 144 })
 {

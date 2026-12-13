@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaPlanos.cs" Link="CostaPlanos.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaPassada.cs" Link="CostaPassada.cs" />
   </ItemGroup>
 </Project>

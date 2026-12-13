@@ -698,7 +698,9 @@ namespace CostaLivre
             gunShop = new CostaGunShop();
             BuildAtms();
             hud = new HarborHud(cityMap, gameObject.scene);
-            cinematics = new CostaCinematics(followCamera, transform);
+            cinematics = new CostaCinematics(followCamera, transform,
+                (origem, direcao, alcance) => CameraClearance(origem, direcao, alcance, null, RaioDaCamera),
+                () => menu != null && menu.ReduzirMovimento);
             bagPanel = new CostaBagPanel(harbor, transform);
             yield return 0.74f;
 

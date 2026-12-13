@@ -24,7 +24,8 @@ namespace CostaLivre
         private CinemachineTrack track;
         private CostaCinematic sequence;
         private HarborCharacter actor;
-        private Collider actorCollider;
+        private readonly Func<Vector3, Vector3, float, float> medirBraco;
+        private readonly Func<bool> reduzirMovimento;
         private Pose anchor, gameplay;
         private float gameplayFov;
         private Action ended;
@@ -44,9 +45,12 @@ namespace CostaLivre
         internal bool CartaoInicialVisivel => Active && usarCartaoInicial && elapsed < DuracaoDoCartaoInicial;
         internal bool FocusActive => Active && !CartaoInicialVisivel && skipElapsed < 0f && elapsed < clips[^1].start;
 
-        internal CostaCinematics(Camera camera, Transform parent)
+        internal CostaCinematics(Camera camera, Transform parent, Func<Vector3, Vector3, float, float> medirBraco,
+            Func<bool> reduzirMovimento)
         {
             this.camera = camera;
+            this.medirBraco = medirBraco;
+            this.reduzirMovimento = reduzirMovimento;
             stage = new GameObject("Cutscene Timeline");
             stage.transform.SetParent(parent, false);
             director = stage.AddComponent<PlayableDirector>();
@@ -66,13 +70,16 @@ namespace CostaLivre
         }
 
         private static bool PontoDaCena(Vector3 ponto) =>
-            float.IsFinite(ponto.x) && float.IsFinite(ponto.y) && float.IsFinite(ponto.z);
+            ponto.x is >= -100000f and <= 100000f && ponto.y is >= -100000f and <= 100000f &&
+            ponto.z is >= -100000f and <= 100000f;
 
         internal bool Play(CostaCinematic asset, HarborCharacter body, Collider collider, Action finish, bool cartaoInicial = false)
         {
             if (Active || asset == null || body?.Root == null || collider == null || camera == null ||
                 asset.shots == null || asset.shots.Length == 0 ||
-                Array.Exists(asset.shots, shot => !float.IsFinite(shot.seconds) || shot.seconds <= 0 ||
+                asset.lines != null && Array.Exists(asset.lines, fala =>
+                    !CostaPlanos.FalaValida(fala.start, fala.seconds, fala.expression) || !PontoDaCena(fala.gestureTarget)) ||
+                Array.Exists(asset.shots, shot => !float.IsFinite(shot.seconds) || shot.seconds <= 0 || shot.seconds > 86400f ||
                     !float.IsFinite(shot.dissolve) || !float.IsFinite(shot.fieldOfView) ||
                     shot.fieldOfView is < 15f or > 95f || !PontoDaCena(shot.start) ||
                     !PontoDaCena(shot.finish) || !PontoDaCena(shot.lookAt)))
@@ -80,7 +87,6 @@ namespace CostaLivre
             sequence = asset;
             usarCartaoInicial = cartaoInicial;
             actor = body;
-            actorCollider = collider;
             anchor = new Pose(body.Root.position, body.Root.rotation);
             gameplay = new Pose(camera.transform.position, camera.transform.rotation);
             gameplayFov = camera.fieldOfView;
@@ -108,13 +114,14 @@ namespace CostaLivre
             {
                 var shot = asset.shots[i];
                 double dissolve = Math.Min(i == 0 ? .52 : .9, Math.Max(0, shot.dissolve));
-                dissolve = Math.Min(dissolve, clips[i].duration * .45);
+                dissolve = CostaPlanos.Sobreposicao(clips[i].duration, shot.seconds, dissolve);
                 cursor -= dissolve;
                 MakeShot(i + 1, cursor, shot.seconds, dissolve);
                 cursor += shot.seconds;
             }
 
-            MakeShot(clips.Length - 1, cursor - .65, 1.02, .65);
+            double saida = CostaPlanos.Sobreposicao(clips[^2].duration, 1.02, .65);
+            MakeShot(clips.Length - 1, cursor - saida, 1.02, saida);
             Position(0, gameplay.position, gameplay.rotation, gameplayFov);
             Position(clips.Length - 1, gameplay.position, gameplay.rotation, gameplayFov);
             director.playableAsset = timeline;
@@ -179,6 +186,7 @@ namespace CostaLivre
                 dialogueLevels.Measure(sequence.lines[nextDialogueSample].voice))
                 nextDialogueSample++;
 
+            bool suave = reduzirMovimento();
             for (int i = 0; i < sequence.shots.Length; i++)
             {
                 if (i + 1 >= clips.Length || time < clips[i + 1].start || time > clips[i + 1].end)
@@ -186,18 +194,19 @@ namespace CostaLivre
                 var shot = sequence.shots[i];
                 float t = shot.seconds > 0 ? Mathf.SmoothStep(0, 1, (time - (float)clips[i + 1].start) / shot.seconds) : 0f;
                 Vector3 focus = World(shot.lookAt);
-                Vector3 eye = World(Vector3.Lerp(shot.start, shot.finish, t));
+                // Reuse a varredura volumétrica da câmera do jogador: um raio
+                // que atingisse o ator primeiro não via a parede atrás dele.
+                Vector3 eye = World(Vector3.Lerp(shot.start, shot.finish, suave ? .5f : t));
                 Vector3 direction = eye - focus;
-                if (direction.sqrMagnitude < .01f)
-                    direction = -actor.Root.forward;
-                if (Physics.Raycast(focus + direction.normalized * .23f, direction.normalized, out RaycastHit hit,
-                    Mathf.Max(0, direction.magnitude - .23f), Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    && hit.collider != actorCollider)
-                    eye = focus + direction.normalized * Mathf.Max(.36f, hit.distance + .04f);
-                Position(i + 1, eye, Quaternion.LookRotation(focus - eye), shot.fieldOfView);
+                if (direction.sqrMagnitude < .01f) direction = -actor.Root.forward;
+                float comprimento = direction.magnitude;
+                direction /= comprimento;
+                eye = focus + direction * medirBraco(focus, direction, comprimento);
+                Vector3 cima = Mathf.Abs(direction.y) > .999f ? actor.Root.forward : Vector3.up;
+                Position(i + 1, eye, Quaternion.LookRotation(-direction, cima), shot.fieldOfView);
             }
 
-            actor.Animate(HarborCharacter.Motion.Idle);
+            actor.Animate(HarborCharacter.Motion.Idle, tempoAmostrado: Mathf.Min(.1f, Time.unscaledDeltaTime));
             int line = -1;
             if (sequence.lines != null)
                 for (int i = 0; i < sequence.lines.Length; i++)
@@ -213,6 +222,7 @@ namespace CostaLivre
             {
                 voice.Stop();
                 activeLine = line;
+                mouth = 0f;
                 subtitle = "";
                 actor.ClearExpression();
                 if (line >= 0)
@@ -244,7 +254,10 @@ namespace CostaLivre
                 }
                 mouth = Mathf.Lerp(mouth, Mathf.Clamp01(Mathf.Sqrt(power / samples.Length) * 7.5f),
                     1 - Mathf.Exp(-Time.unscaledDeltaTime * 33));
-                actor.Speak(mouth, entry.expression, (time - entry.start) / entry.seconds, World(entry.gestureTarget));
+                float local = time - entry.start;
+                float foco = CostaPlanos.Atencao(local, entry.seconds);
+                actor.Speak(mouth, entry.expression, local / entry.seconds, World(entry.gestureTarget),
+                    gesticular: !suave, atencao: foco, emCena: !suave);
             }
 
             director.time = time;
@@ -313,7 +326,7 @@ namespace CostaLivre
         {
             if (skipElapsed >= 0f)
                 return;
-            if (CartaoInicialVisivel)
+            if (CartaoInicialVisivel || reduzirMovimento())
             {
                 Finish();
                 return;

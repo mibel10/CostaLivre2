@@ -456,7 +456,8 @@ namespace CostaLivre
             AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(direita), Root.right);
         }
 
-        internal void Speak(float mouth, float expression, float progress, Vector3 target, bool gesticular = true)
+        internal void Speak(float mouth, float expression, float progress, Vector3 target, bool gesticular = true,
+            float atencao = 1f, bool emCena = false)
         {
             mouth = Mathf.Clamp01(mouth);
             expression = Mathf.Clamp(expression, -1f, 1f);
@@ -465,7 +466,13 @@ namespace CostaLivre
                 jaw.rotation = Quaternion.AngleAxis(mouth * 20, Root.right) * jaw.parent.rotation * jawRest;
             float emphasis = Mathf.Sin(progress * Mathf.PI);
             Head.rotation = Quaternion.AngleAxis(expression * emphasis * 7 + mouth * 1.75f, Root.right) * Head.rotation;
-            OlharPara(target, target == Root.position ? 0f : .88f);
+            if (emCena)
+            {
+                float aceno = CostaPlanos.Enfase(progress, expression) * atencao;
+                Chest.rotation = Quaternion.AngleAxis(aceno * 2.2f, Root.right) * Chest.rotation;
+                Head.rotation = Quaternion.AngleAxis(aceno * 4.2f, Root.right) * Head.rotation;
+            }
+            OlharPara(target, target == Root.position ? 0f : .88f * atencao);
             if (gesticular && progress is > .08f and < .88f && target != Root.position)
                 PlayGesture(Gesture.Reach, (progress - .08f) / .8f, target, .4f + .2f * Mathf.Max(0f, expression));
         }

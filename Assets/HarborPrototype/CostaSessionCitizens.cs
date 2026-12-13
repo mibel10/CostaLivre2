@@ -65,11 +65,12 @@ namespace CostaLivre
 
         private void ApplyCitizens(CostaCitizenFrame frame)
         {
-            if (Hosting || frame == null || !CostaCitizenRules.Valid(frame) || cidadaosDaSessao == null) return;
+            // Única origem: apresentação aprovada em InvalidStateFrame.
+            if (Hosting || frame == null || cidadaosDaSessao == null) return;
             if (CitizensReceived != null && frame.epoch != epocaDosCidadaos &&
                 !CostaCitizenRules.GenerationIsNewer(frame.epoch, epocaDosCidadaos)) return;
             ModoCidadaos(CostaCitizenSimulationMode.Replica, frame.epoch);
-            if (cidadaosDaSessao.ApplySnapshot(frame)) CitizensReceived = frame;
+            if (cidadaosDaSessao.AplicarQuadroValidado(frame)) CitizensReceived = frame;
         }
 
         internal void PedirAmeacaCidadaos(bool grito, bool mirando, Vector3 direcao)

@@ -711,7 +711,7 @@ namespace CostaLivre
             bool waitingPerson = observers.Blocks(car.position, car.position + heading * (probe + 2.4f), 1.05f, 1.8f) ||
                 citizens?.BlocksTraffic(car.position, heading, probe + 2.4f, 1.05f) == true;
             int stalled = progress[index].Tick(simulationTime, car.position.x, car.position.z,
-                !red && !waitingPerson && (!naParada || sairDaParada == 0d) &&
+                !red && !waitingPerson && (!naParada || sairDaParada == 0d || simulationTime >= sairDaParada) &&
                 simulationTime >= colisaoAte[index] && distance > .5f);
             if (stalled > 0) detourSide[index]++;
             if (stalled >= 3 && (!localPopulation || viagens[index].N == 0) &&

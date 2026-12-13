@@ -184,7 +184,6 @@ namespace CostaLivre
         private float MaxStamina => FullStamina * StaminaMultiplier;
         private int ShopPrice(int price) => HasSoloPerk(CostaProgression.Perk.Influence)
             ? Mathf.RoundToInt(price * .85f) : price;
-        private float onlineJoinedAt;
         private string socialToastText = "";
         private float socialToastUntil;
         private bool saidaDaSalaNoToast;
@@ -806,7 +805,8 @@ namespace CostaLivre
             session = new CostaSession(networkFleet, harbor.Damage, traffic, city.Interiors)
             {
                 InteriorEffects = effects,
-                Campaign = CostaCampaign.Load()
+                Campaign = CostaCampaign.Load(),
+                ResultadoDaCorrida = RegistrarResultadoDaCorrida
             };
             session.AttachLivingWorld(livingWorld);
             session.AttachPoliceSystem(policeSystem);
@@ -1637,9 +1637,14 @@ namespace CostaLivre
             CostaFriends.SetPresence(Unity.Services.Friends.Models.Availability.Busy, atual);
         }
 
+        // Enquanto o transporte troca de anfitrião ou retoma uma suspensão, Online
+        // pode ficar falso sem que o estado local do solo tenha sido restaurado.
+        private bool TransicaoDaSala => session != null && !session.Online &&
+            (session.EmRetomada || wasOnline && (session.Connecting || session.Hosting));
+
         private void TickNetwork()
         {
-            if (!session.Online && !session.Connecting && !session.Hosting && !session.Migrating && !wasOnline)
+            if (!session.Online && !session.Connecting && !session.Hosting && !session.EmRetomada && !wasOnline)
                 return;
 
             int priorHeat = session.Local?.wantedLevel ?? 0;
@@ -1700,8 +1705,13 @@ namespace CostaLivre
 
             if (!session.Online)
             {
-                if (session.Migrating || session.ReconectandoPorSuspensao)
+                if (TransicaoDaSala)
+                {
+                    if (vivoxVoice != null && !string.IsNullOrEmpty(vivoxVoice.DesiredRoom))
+                        vivoxVoice.Leave();
+                    touchPttHeld = false;
                     return;
+                }
                 if (soloConnectionPending && !session.Connecting && !session.Hosting)
                 {
                     soloConnectionPending = false;
@@ -1833,7 +1843,6 @@ namespace CostaLivre
                 cars = networkFleet;
                 wasOnline = true;
                 // A ponte da sessão alterna Host/Replica e aplica snapshots, sem população local paralela.
-                onlineJoinedAt = Time.unscaledTime;
                 proximaPresenca = 0;
                 presencaDaSala = null;
                 if (CostaMpsRooms.TryCode(session.RoomInvite, out _))
@@ -1842,8 +1851,6 @@ namespace CostaLivre
                 if (vivoxVoice != null)
                 {
                     vivoxVoice.Begin(session.Local?.name ?? PlayerPrefs.GetString("CostaMultiplayerName", "Player"), followCamera != null ? followCamera.transform : null);
-                    if (session.RoomCode.Length > 0)
-                        vivoxVoice.JoinRoom(session.RoomCode);
                 }
                 soloSeat = soloLift = -1;
                 jobs.SetOnlineDoors(true);
@@ -1861,13 +1868,8 @@ namespace CostaLivre
 
             if (vivoxVoice != null)
             {
-                if (session.RoomCode.Length > 0)
-                    vivoxVoice.JoinRoom(session.RoomCode);
-                else if (Time.unscaledTime - onlineJoinedAt > 2.5f && string.IsNullOrEmpty(vivoxVoice.DesiredRoom))
-                {
-                    string fallbackRoom = string.IsNullOrWhiteSpace(session.RoomName) ? "santaluz" : session.RoomName;
-                    vivoxVoice.JoinRoom("lan-" + fallbackRoom);
-                }
+                if (session.VoiceSession.Length > 0 && vivoxVoice.DesiredRoom != session.VoiceSession)
+                    vivoxVoice.JoinRoom(session.VoiceSession);
 
                 while (vivoxVoice.TryDequeueTextMessage(out var vivoxMsg))
                 {
@@ -2249,6 +2251,11 @@ namespace CostaLivre
             {
                 deathScreen.Tick(pausedForFocus || inMenu);
                 TickNetwork();
+                if (TransicaoDaSala)
+                {
+                    touch?.ResetInput();
+                    return;
+                }
                 AtualizarPlanoSolo();
                 if (!deathScreen.BlocksGameplay)
                     arsenal.CompletarRecargaSolo(effects, !inMenu && !pausedForFocus);
@@ -2408,7 +2415,8 @@ namespace CostaLivre
             }
             if (!session.Online)
             {
-                livingWorld?.Update(player.transform.position, InteriorHour, pursuit, menu.AdaptiveWorldTier);
+                livingWorld?.Update(player.transform.position, InteriorHour, pursuit, menu.AdaptiveWorldTier,
+                    secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null, secondCamera);
                 CostaDailyRoutines.Tick(CostaNpcReactions.Active, InteriorHour);
                 minigames?.UpdateWorldActivity(player.transform.position, car);
                 diretorEventos.Atualizar(Time.deltaTime, inMenu || Time.timeScale <= 0f, Mathf.RoundToInt(Time.realtimeSinceStartup * 100f));
@@ -3228,7 +3236,7 @@ namespace CostaLivre
             interiors.Stream(player.transform.position,hour,running || pauseMenu || titleCheckpointVisible,
                 menu.GraphicsPreset <= 1 || menu.AdaptiveWorldTier >= 2,
                 running && overlay == FieldOverlay.None ? AudioDePrimeiroPlano ? .22f : 1f : 0f,
-                menu.MemoriaPressionada);
+                menu.MemoriaPressionada, secondPlayer != null ? secondPlayer.transform.position : (Vector3?)null);
         }
 
         private bool TryInteriorInteraction()
@@ -3691,6 +3699,7 @@ namespace CostaLivre
 
         private void LateUpdate()
         {
+            if (TransicaoDaSala) return;
             if (worldReady && !blockingWorldLoad && !aplicativoSuspenso && !trocandoSlot)
                 harbor.AtualizarExterior(followCamera, secondCamera, menu.AdaptiveWorldTier, menu.MemoriaPressionada);
             if (desafioDeRitmo.Ativo || quadroDeSaidaDoDesafio == Time.frameCount || FalhaDaCampanhaAtiva)
@@ -3760,7 +3769,7 @@ namespace CostaLivre
             bool gameplay = !quiet && !aplicativoSuspenso;
             bool medirGameplay = gameplay && !closeShot && !blockingWorldLoad && !worldLoadFailed && !trocandoSlot &&
                 Time.timeScale > 0f && football == null && minigames?.BlocksWorld != true;
-            menu.UpdateAdaptiveResolution(gameplay, online, medirGameplay);
+            menu.UpdateAdaptiveResolution(gameplay, online, medirGameplay, medirGameplay && player != null ? player.transform : null);
             if (!quiet && !closeShot && secondPlayer == null && football == null && minigames?.BlocksWorld != true &&
                 !session.UsesChaosRounds && (!online || session.Local.playing))
             {
@@ -5321,6 +5330,12 @@ namespace CostaLivre
 
         private void OnGUI()
         {
+            if (TransicaoDaSala)
+            {
+                if (Event.current.type == EventType.Repaint)
+                    DesenharCartaoDeEstado(session.Status, 1f);
+                return;
+            }
             if (FalhaDaCampanhaAtiva)
             {
                 DesenharFalhaDaCampanha();
@@ -5379,8 +5394,6 @@ namespace CostaLivre
                 DesenharInterfaceComDiagnostico();
             DrawSocialToast();
             DesenharEstadoDaGravacao();
-            if (Event.current.type == EventType.Repaint && (session?.Migrating == true || session?.ReconectandoPorSuspensao == true))
-                DesenharCartaoDeEstado(session.Status, 1f);
             if (!inMenu && overlay == FieldOverlay.None)
             {
                 atmosphere?.DrawLens(worldWeather.Rain * (1f - atmosphere.AbrigoDaChuva), menu.GraphicsPreset);

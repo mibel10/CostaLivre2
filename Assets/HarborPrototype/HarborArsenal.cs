@@ -393,7 +393,7 @@ namespace CostaLivre
                 mount.SetPositionAndRotation(body.WeaponHand + recuoModelo,
                     postura * Quaternion.Euler(impulso.x * 13f, impulso.z * 10f, -impulso.z * 6f));
             }
-            if (flash.gameObject.activeSelf && Time.time >= flashUntil)
+            if ((tracer.enabled || flash.gameObject.activeSelf) && Time.time >= flashUntil)
                 HideEffects();
 
             Weapon weapon = Current;

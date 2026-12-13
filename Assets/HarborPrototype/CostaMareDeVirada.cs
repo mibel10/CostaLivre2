@@ -166,7 +166,7 @@ namespace CostaLivre
             }),
             Cap(15, "rodovia", "Turning Tide", "Maré de Virada", "Lia · Litoral", new[]
             {
-                Rota("mare_circuito_a", "ponte", "Drive to the interception point", "Dirija até o ponto de interceptação", flag: Caminho),
+                Rota("mare_circuito_a", "ponte", "Drive to the interception point", "Dirija até o ponto de interceptação", flag: Amigo),
                 Escolta("mare_circuito_b", "Reach the waterfront within 55 seconds", "Passe pela beira-mar em até 55 segundos", tempo: 55f),
                 At(LootCollect, "marina", "Secure the records before meeting the witnesses", "Proteja os registros antes de encontrar as testemunhas"),
                 Testemunha("estaleiro", "Célia", Manifesto, "Lia", "Deliver the evidence", "Entregue as provas",
@@ -214,7 +214,7 @@ namespace CostaLivre
                 "mare_abrigo" => new(CostaCity.HighwayX - 12f, 0f, CostaCity.Districts[1].Center + 24f),
                 "mare_documento" => CostaBuildTuning.CityWorkshop + new Vector3(-2f, 0f, -5f),
                 "mare_vento" => new(-53.5f, 0f, CostaCity.Districts[2].Center - 6.5f),
-                "mare_desvio_vice" => new(-45f, 0f, CostaCity.Districts[2].Center - 3f),
+                "mare_desvio_vice" => new(-71f, 0f, CostaCity.Districts[2].Center - 3f),
                 "mare_desvio_antutu" => new(-45f, 0f, CostaCity.Districts[1].Center - 3f),
                 "mare_bloqueio" => new(CostaCity.HighwayX - 6f, 0f, CostaCity.Districts[0].Center + 46f),
                 "mare_outro_acesso" => new(-30f, 0f, 148f),

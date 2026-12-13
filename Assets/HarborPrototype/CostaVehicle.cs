@@ -965,6 +965,21 @@ namespace CostaLivre
                     door.localRotation = Quaternion.identity;
         }
 
+        // O resgate de missão não repara danos nem repõe combustível/nitro.
+        internal bool RecolocarNaOrigem()
+        {
+            Quaternion rotacao = Quaternion.Euler(0f, homeYaw, 0f);
+            if (Wrecked || !PodeRestaurarEm(Home, rotacao, null))
+                return false;
+            StopForBoarding();
+            pitRestante = pitDuracao = 0f;
+            Root.SetPositionAndRotation(Home, rotacao);
+            FollowPresentation();
+            nextGroundSample = 0;
+            apoioDePneu = null;
+            return true;
+        }
+
         internal bool PodeRestaurarEm(Vector3 posicao, Quaternion rotacao, Collider jogador)
         {
             Vector3 centro = posicao + rotacao * body.center;

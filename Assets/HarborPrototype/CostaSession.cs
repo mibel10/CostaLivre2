@@ -171,6 +171,8 @@ namespace CostaLivre
             public int fashionOwned, fashionHomes;
             public CostaLedger.Entry[] bankHistory;
             public CostaCampaign.Progress campaign;
+            public string roomLabel, voiceSession;
+            public bool roomPublic;
             public int evidence;
             public CrewOrder crew;
             public int weapons;
@@ -558,7 +560,13 @@ namespace CostaLivre
         private bool migrationWillHost;
         private float migrationRetryUntil;
         internal bool Migrating => migrationAt >= 0f || migrationRetryUntil > 0f;
-        private (string Name, string Address, int Port, string Relay, string Password)? destinoRetomada;
+        private (string Name, string Address, int Port, string Relay, string Password, string Room, bool Listed)? destinoRetomada;
+        internal bool EmRetomada => Migrating || retomandoConexao;
+        internal string VoiceSession { get; private set; } = "";
+        internal int GeracaoDaSala { get; private set; }
+        internal Action<ChaosView> ResultadoDaCorrida;
+        internal static float ProximaTentativa(float agora, float limite, int tentativa) =>
+            Math.Min(agora + (tentativa == 2 ? 3f : 8f), Math.Max(agora, limite - 1f));
         private bool suspendeuConectado, retomandoConexao;
         private float janelaRetomada, proximaRetomada;
         private int tentativasRetomada;
@@ -607,13 +615,13 @@ namespace CostaLivre
                 janelaRetomada = limite;
                 tentativasRetomada = tentativa - 1;
                 InicioDaAusencia = ausencia;
-                proximaRetomada = now + (tentativa == 2 ? 3f : 8f);
+                proximaRetomada = ProximaTentativa(now, limite, tentativa);
                 retomandoConexao = true;
                 status = L("Waiting to retry…", "Aguardando nova tentativa…");
                 return true;
             }
 
-            StartInternal(destino.Name, destino.Address, destino.Port, false, destino.Relay, "", true, destino.Password, null);
+            StartInternal(destino.Name, destino.Address, destino.Port, false, destino.Relay, destino.Room, destino.Listed, destino.Password, null);
             if (!Connecting)
                 return false;
             destinoRetomada = destino;
@@ -701,7 +709,7 @@ namespace CostaLivre
             StartInternal(name, address, port, host, relayAddress, roomName, publicRoom, password,
                 claimCode: null, chaosMode: chaosMode);
             if (!host && Connecting)
-                destinoRetomada = (name, address, port, relayAddress, password);
+                destinoRetomada = (name, address, port, relayAddress, password, roomName, publicRoom);
         }
 
         internal void Leave()
@@ -747,7 +755,11 @@ namespace CostaLivre
             explicitLeave = false;
             migrationAt = -1f;
             hostedRoomName = string.IsNullOrWhiteSpace(roomName) ? SafeName(name) + " · Santa Luz" : roomName.Trim();
-            hostedPublicRoom = publicRoom;
+            // Um convite não comprova que a sala pode ser anunciada publicamente.
+            // A confirmação chega só na mensagem de conta enviada pelo anfitrião.
+            hostedPublicRoom = host && publicRoom;
+            VoiceSession = host ? Guid.NewGuid().ToString("N") : "";
+            GeracaoDaSala++;
             hostedPassword = (password ?? "").Trim();
             if (hostedPassword.Length > 16) hostedPassword = hostedPassword.Substring(0, 16);
             clientPassword = hostedPassword;
@@ -887,6 +899,12 @@ namespace CostaLivre
             float delta = Mathf.Min(elapsed, .10f);
             lastClock = now;
 
+            if (retomandoConexao && now >= janelaRetomada)
+            {
+                Dispose();
+                status = L("Room reconnect timed out.", "Tempo de reconexão esgotado.");
+                return;
+            }
             if (retomandoConexao && proximaRetomada > 0f)
             {
                 if (now >= proximaRetomada && !TentarReconectarDaSuspensao(now))
@@ -1126,6 +1144,31 @@ namespace CostaLivre
                 }
                 if (frame != null && frame.protocol == Protocol && frame.type == "account")
                 {
+                    if (!Hosting)
+                    {
+                        if (Guid.TryParseExact(frame.voiceSession, "N", out var voz) && voz != Guid.Empty)
+                        {
+                            VoiceSession = frame.voiceSession;
+                            hostedPublicRoom = frame.roomPublic;
+                            if (!string.IsNullOrWhiteSpace(frame.roomLabel) && frame.roomLabel.Length <= 80)
+                                hostedRoomName = frame.roomLabel;
+                            if (destinoRetomada is { } destino)
+                            {
+                                destino.Room = hostedRoomName;
+                                destino.Listed = hostedPublicRoom;
+                                destinoRetomada = destino;
+                            }
+                        }
+                        else if (VoiceSession.Length == 0)
+                        {
+                            // Host antigo: não inventar canal a partir de nome ou IP.
+                            string codigo = RoomCode;
+                            if (codigo.Length == 0 && joinedRelayAddress.Length > 0 &&
+                                CostaInternetRoom.ValidCode(joinedRoomCode, 10, CostaInternetRoom.UpperHex))
+                                codigo = joinedRoomCode;
+                            VoiceSession = codigo;
+                        }
+                    }
                     BankHistory = frame.bankHistory;
                     Narrative = Campaign?.PrepararProgresso(frame.campaign) ?? frame.campaign;
                     continue;
@@ -1206,6 +1249,9 @@ namespace CostaLivre
                 TemporadaRecebida = frame.temporada;
                 ReadParkourRace(frame.parkourRace);
                 ReadChaos(frame.chaos);
+                if (receivedChaos?.phase == CostaChaosPhase.Results &&
+                    receivedChaos.challenge == CostaChaosChallenge.Race)
+                    ResultadoDaCorrida?.Invoke(receivedChaos);
                 SideJob = frame.sideJob;
 
                 if (!Hosting)
@@ -1852,7 +1898,8 @@ namespace CostaLivre
                     peer.SentCampaign = peer.Account.campaign;
                     peer.Wire.Send(JsonUtility.ToJson(new AccountUpdate
                     {
-                        bankHistory = peer.SentHistory, campaign = peer.SentCampaign
+                        bankHistory = peer.SentHistory, campaign = peer.SentCampaign,
+                        roomLabel = hostedRoomName, roomPublic = hostedPublicRoom, voiceSession = VoiceSession
                     }));
                 }
                 snapshot.staminaRefill = peer.StaminaRefill;
@@ -3609,6 +3656,7 @@ namespace CostaLivre
             ArDoMergulho = 0f;
             TemporalDaOrla = temporalDaOrlaHost = 0f;
             destinoRetomada = null;
+            VoiceSession = "";
             suspendeuConectado = retomandoConexao = false;
             janelaRetomada = proximaRetomada = 0f;
             tentativasRetomada = 0;

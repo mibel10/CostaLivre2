@@ -26,9 +26,58 @@ namespace CostaLivre
         private FreteEtapa etapaFrete;
         private int rotaFrete, paradaFrete, amostraFrete;
         private float animacaoFrete, revelacaoFrete;
-        private bool soloFrete => session != null && !session.Online && !session.Hosting && !session.Connecting;
+        private bool soloFrete => IsSinglePlayer;
+        private bool FreteEmReplay => suspendedCampaign != null && replayRecord == CostaMareDeVirada.Primeiro;
+        private int progressoFreteReplay;
+        private int ProgressoFrete => FreteEmReplay ? progressoFreteReplay : jobs.Account.ultimoFrete;
+        private FreteEtapa etapaAntesDoReplay;
+        private double diaAntesDoReplay;
+        private Vector3 caixaAntesDoReplay;
+        private Quaternion orientacaoAntesDoReplay;
+        private bool SalvarEtapaFrete(int etapa)
+        {
+            if (suspendedCampaign == null)
+                return jobs.Ledger.SalvarUltimoFrete(jobs.Account, etapa);
+            if (!FreteEmReplay)
+                return false;
+            progressoFreteReplay = etapa;
+            return true;
+        }
+
+        private void PrepararFreteReplay()
+        {
+            etapaAntesDoReplay = etapaFrete;
+            diaAntesDoReplay = soloDaySeconds;
+            caixaAntesDoReplay = caixaDoFrete.position;
+            orientacaoAntesDoReplay = caixaDoFrete.rotation;
+            etapaFrete = FreteEtapa.Disponivel;
+            proximoSaveFrete = 0f;
+            progressoFreteReplay = paradaFrete = amostraFrete = 0;
+            animacaoFrete = revelacaoFrete = 0f;
+            AtualizarCenarioFrete();
+        }
+
+        private void EncerrarFreteReplay(bool restaurar)
+        {
+            etapaFrete = etapaAntesDoReplay;
+            soloDaySeconds = diaAntesDoReplay;
+            progressoFreteReplay = paradaFrete = amostraFrete = 0;
+            animacaoFrete = revelacaoFrete = 0f;
+            if (!restaurar || !worldReady || caixaDoFrete == null)
+                return;
+            if (vehicleMotion.Active) vehicleMotion.Clear();
+            if (car == kombiDoFrete && car != null)
+            {
+                car.StopForBoarding();
+                car = null;
+                ApplyVehiclePresentation();
+            }
+            caixaDoFrete.SetPositionAndRotation(caixaAntesDoReplay, orientacaoAntesDoReplay);
+            if (palcoDoFrete != null) palcoDoFrete.Stop();
+            AtualizarCenarioFrete();
+        }
         private bool FreteAtivo => soloFrete && etapaFrete is > FreteEtapa.Disponivel and < FreteEtapa.Concluido;
-        private bool OferecerFrete => soloFrete && etapaFrete == FreteEtapa.Disponivel && jobs.Account.ultimoFrete == 0
+        private bool OferecerFrete => soloFrete && (suspendedCampaign == null || FreteEmReplay) && etapaFrete == FreteEtapa.Disponivel && ProgressoFrete == 0
             && !harborJob && !jobs.InProgress && secondPlayer == null;
         private float HoraDoFrete => 21.1f + Mathf.Min((float)(soloDaySeconds / 3600d), .8f);
         private bool MostrarReinicioFrete => FreteAtivo && etapaFrete != FreteEtapa.Revelar;
@@ -72,7 +121,7 @@ namespace CostaLivre
             radioDoFrete = CriarSomFrete("Rádio da Kombi", kombiDoFrete.Root, faixa, 5f);
             palcoDoFrete = CriarSomFrete("Som da barca", transform, faixa, 32f);
             palcoDoFrete.transform.position = MesaDoShow + Vector3.up;
-            if (jobs.Account.ultimoFrete == 2)
+            if (ProgressoFrete == 2)
             {
                 etapaFrete = FreteEtapa.Concluido;
                 caixaDoFrete.position = CaixaNoPalco;
@@ -119,7 +168,7 @@ namespace CostaLivre
             }
             if (etapaFrete != FreteEtapa.Show || !CostaSede.Perto(pos, MesaDoShow))
                 return false;
-            if (!jobs.Ledger.SalvarUltimoFrete(jobs.Account, 2))
+            if (!SalvarEtapaFrete(2))
             {
                 if (jobs.Ledger.GravacaoOcupada)
                     ShowWorldNotice(L("A save is in progress. Try again in a moment.", "Ainda estou salvando. Tente daqui a pouco."));
@@ -164,16 +213,16 @@ namespace CostaLivre
 
         private bool RestaurarUltimoFrete(bool retomarSalvo = false)
         {
-            if (!soloFrete || !(FreteAtivo || retomarSalvo && jobs.Account.ultimoFrete == 1))
+            if (!soloFrete || !(FreteAtivo || retomarSalvo && ProgressoFrete == 1))
                 return false;
-            if (jobs.Account.ultimoFrete == 2)
+            if (ProgressoFrete == 2)
             {
                 etapaFrete = FreteEtapa.Concluido;
                 return true;
             }
             ResetRun();
             animacaoFrete = 0;
-            if (jobs.Account.ultimoFrete == 1)
+            if (ProgressoFrete == 1)
             {
                 etapaFrete = FreteEtapa.Icar;
                 kombiDoFrete.Reset();
@@ -283,14 +332,16 @@ namespace CostaLivre
                         return false;
                     }
                     proximoSaveFrete = Time.unscaledTime + 3f;
-                    if (!jobs.Ledger.SalvarUltimoFrete(jobs.Account, 1))
+                    if (!SalvarEtapaFrete(1))
                     {
                         AvisarFalhaFrete();
                         return false;
                     }
                     etapaFrete = FreteEtapa.Icar;
                     caixaDoFrete.position = CaixaNoCais;
-                    ShowWorldNotice(L("Dock checkpoint saved. Get out and use the crane.",
+                    ShowWorldNotice(FreteEmReplay
+                        ? L("Replay · get out and use the crane.", "Replay · desça e opere o guindaste.") :
+                        L("Dock checkpoint saved. Get out and use the crane.",
                         "Checkpoint do cais salvo. Desça e opere o guindaste."));
                 }
             }

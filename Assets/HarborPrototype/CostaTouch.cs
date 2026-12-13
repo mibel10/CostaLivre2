@@ -303,7 +303,7 @@ namespace CostaLivre
             return CostaHudLayout.BotaoDeToque(safe, areaDosControles, disposicao.Centros[i], disposicao.Tamanhos[i], Screen.height);
         }
 
-        private bool VisivelNoEditor(int i) => Visible(i, editorDrivingPreview, false, passageiro: editorPassageiro);
+        private bool VisivelNoEditor(int i) => Visible(i, editorDrivingPreview, false, reinicioMissao: true, passageiro: editorPassageiro);
 
         internal void CancelarEdicao()
         {
@@ -423,6 +423,17 @@ namespace CostaLivre
             {
                 for (int i = 0; i < centers.Length; i++)
                     centers[i].x = 1f - centers[i].x;
+            }
+            else if (preset == 1 && Android)
+            {
+                // A faixa superior é do HUD. Reutilizar a grade de cada modo em vez de
+                // empilhar controles ao limitar Y pela área segura (inclui recortes).
+                centers[(int)Control.Fire] = new Vector2(.10f, .48f);
+                sizes[(int)Control.Fire] = .14f;
+                centers[(int)Control.Retry] = new Vector2(.40f, .48f);
+                centers[(int)Control.Bag] = centers[(int)Control.Aim];
+                centers[(int)Control.Aim] = new Vector2(.81f, .48f);
+                sizes[(int)Control.Aim] = .125f;
             }
             else if (preset == 1)
             {
@@ -639,8 +650,9 @@ namespace CostaLivre
             if (conflito is { } par)
             {
                 string a = Title(par.A, par.Dirigir), b = Title(par.B, par.Dirigir);
+                string modo = par.Dirigir ? L("Driving", "Dirigindo") : L("On foot", "A pé");
                 GUI.Label(new Rect(lx, ly + 132f, panelW - 22f, 22f),
-                    L($"Overlap: {a} / {b}. Move or resize a button.", $"Sobreposição: {a} / {b}. Mova ou redimensione."), editorTitleStyle);
+                    L($"{modo}: {a} / {b} overlap. Move or resize.", $"{modo}: {a} / {b} sobrepostos. Mova ou reduza."), editorTitleStyle);
             }
             bool habilitado = GUI.enabled;
             GUI.enabled &= conflito == null;

@@ -21,7 +21,7 @@ namespace CostaLivre
         {
             internal int Id, Inscritos, PontoSeguro;
             internal Fase Fase;
-            internal float Ate, ProximaTentativa;
+            internal float Ate, ProximaTentativa, AusentesAte;
             internal Peer Portador;
             internal string ChaveEscolta;
             internal int PontosEscolta;
@@ -55,8 +55,25 @@ namespace CostaLivre
                 return;
             }
             var entrega = entregaOrlaHost;
-            if (agora >= entrega.Ate || entrega.Fase == Fase.Convite && entrega.Inscritos > 0 &&
-                !peers.Exists(peer => peer.Ready && !peer.Wire.Closed && entrega.Participa(peer)))
+            if (entrega.Inscritos > 0 && entrega.Fase != Fase.Concluida)
+            {
+                bool presente = false;
+                foreach (Peer membro in peers)
+                    if (membro.Ready && !membro.Wire.Closed && entrega.Participa(membro))
+                    {
+                        presente = true;
+                        break;
+                    }
+                if (presente) entrega.AusentesAte = 0f;
+                else if (entrega.Fase == Fase.Convite || entrega.AusentesAte > 0f && agora >= entrega.AusentesAte)
+                {
+                    entregaOrlaHost = null;
+                    return;
+                }
+                else if (entrega.AusentesAte == 0f)
+                    entrega.AusentesAte = agora + 20f; // Janela de retomada do transporte (até 18 s) + margem.
+            }
+            if (agora >= entrega.Ate)
             {
                 entregaOrlaHost = null;
                 return;

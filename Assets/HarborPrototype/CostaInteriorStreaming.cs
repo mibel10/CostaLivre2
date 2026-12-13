@@ -27,7 +27,8 @@ namespace CostaLivre
             }
         }
 
-        internal void Stream(Vector3 viewer, float hour, bool running, bool low, float audioVolume, bool pressaoMemoria = false)
+        internal void Stream(Vector3 viewer, float hour, bool running, bool low, float audioVolume, bool pressaoMemoria = false,
+            Vector3? segundo = null)
         {
             float now = Time.unscaledTime;
             if (running || stream != null)
@@ -42,7 +43,7 @@ namespace CostaLivre
                     // Sem previsão após teleporte ou movimento lento: não preaqueça outro bairro.
                     Vector3 frente = movimento.sqrMagnitude is > 2.25f and < 256f
                         ? viewer + Vector3.ClampMagnitude(movimento * 4f, low ? 12f : 23f) : viewer;
-                    Survey(viewer, frente, low, now);
+                    Survey(viewer, frente, low, now, segundo);
                 }
                 if (stream != null && !stream.MoveNext())
                 {
@@ -91,14 +92,29 @@ namespace CostaLivre
                     continue;
                 int b = room.Predio, level = room.Andar;
                 Building building = buildings[b];
-                float distance = (viewer - building.Plan.Service(level, 0)).sqrMagnitude;
+                Vector3 centro = building.Plan.Service(level, 0);
+                Vector3 maisProximo = viewer;
+                float distance = (viewer - centro).sqrMagnitude;
+                if (segundo.HasValue)
+                {
+                    float d2 = (segundo.Value - centro).sqrMagnitude;
+                    bool mesmoAndar = Mathf.Abs(segundo.Value.y - building.Plan.Y(level)) < 2.2f;
+                    bool principalNoAndar = Mathf.Abs(viewer.y - building.Plan.Y(level)) < 2.2f;
+                    bool ativo2 = mesmoAndar && d2 < (low ? 14 * 14 : 22 * 22);
+                    bool ativo1 = principalNoAndar && distance < (low ? 14 * 14 : 22 * 22);
+                    if (ativo2 && !ativo1 || ativo1 == ativo2 && d2 < distance)
+                    {
+                        maisProximo = segundo.Value;
+                        distance = d2;
+                    }
+                }
                 bool active = running && distance < (low ? 14 * 14 : 22 * 22)
-                    && Mathf.Abs(viewer.y - building.Plan.Y(level)) < 2.2f;
+                    && Mathf.Abs(maisProximo.y - building.Plan.Y(level)) < 2.2f;
                 if (rethink)
                 {
                     State state = b < States.Length ? States[b] : null;
                     AtualizarLuzes(room, building.Plan, ((state?.lights ?? 3) >> (level * 2)) & 3,
-                        viewer, active, luzEconomica, hour, noite, level);
+                        maisProximo, active, luzEconomica, hour, noite, level);
                     if (room.Screen != null)
                         room.Screen.enabled = ((state?.computers ?? 0) & (1 << level)) != 0;
                     if (active && building.Plan.IsOpen(hour) && level == RoutineFloor(building.Plan, hour))
@@ -176,54 +192,60 @@ namespace CostaLivre
             }
         }
 
-        private void Survey(Vector3 viewer, Vector3 frente, bool low, float now)
+        private void Survey(Vector3 principal, Vector3 previsto, bool low, float now, Vector3? segundo)
         {
             float best = float.PositiveInfinity;
             Building candidate = null;
             int floor = 0;
-            for (int i = 0; i < buildings.Length; i++)
+            // As duas vistas aquecem os andares, mas compartilham uma fila e um orçamento.
+            for (int vista = 0; vista < (segundo.HasValue ? 2 : 1); vista++)
             {
-                Building building = buildings[i];
-                State state = i < States.Length ? States[i] : null;
-                CostaInteriorPlan p = building.Plan;
-                float dx = viewer.x - Mathf.Clamp(viewer.x, p.Left, p.Right);
-                float dz = viewer.z - Mathf.Clamp(viewer.z, p.Front, p.Back);
-                float horizontal = dx*dx + dz*dz;
-                bool inside = p.Contains(viewer, .5f);
-                float px = frente.x - Mathf.Clamp(frente.x, p.Left, p.Right);
-                float pz = frente.z - Mathf.Clamp(frente.z, p.Front, p.Back);
-                float adiantado = px * px + pz * pz;
-                int nearest = Mathf.Clamp(Mathf.FloorToInt((viewer.y - CostaInteriorPlan.Base + .16f) / CostaInteriorPlan.Rise), 0, Mathf.Max(0, p.Levels - 1));
-                int destination = inside && state?.moving == true && p.InCabin(viewer, state.height)
-                    ? state.target : -1;
-                for (int level = 0; level < building.Rooms.Length; level++)
+                Vector3 viewer = vista == 0 ? principal : segundo.Value;
+                Vector3 frente = vista == 0 ? previsto : viewer;
+                for (int i = 0; i < buildings.Length; i++)
                 {
-                    RoomSet room = building.Rooms[level];
-                    int above = Mathf.Abs(nearest - level);
-                    bool want = inside ? above <= 1 : level == 0 && horizontal < (low ? 26 * 26 : 39 * 39)
-                        && viewer.y < 5;
-                    // Give a real passenger's destination priority over speculative
-                    // adjacent floors without increasing the number of loads per frame.
-                    bool portaDeAgora = i == passagemPredio && level == passagemAndar;
-                    bool arriving = level == destination;
-                    // Prioriza o térreo da porta que o jogador está de fato se aproximando.
-                    // O cenário continua renderizado: nenhum overlay ou bloqueio extra na travessia.
-                    float doorDistance = (viewer - p.Entrance).sqrMagnitude;
-                    bool atDoor = !inside && level == 0 && doorDistance < 13f*13f &&
-                        (state?.open == true || p.Contains(viewer, 3.5f));
-                    bool preCarregar = !inside && level == 0 && viewer.y < 5f && adiantado < 18f * 18f &&
-                        adiantado + 64f < horizontal;
-                    if (!want && !arriving && !portaDeAgora && !preCarregar)
-                        continue;
-                    room.LastNeeded = now;
-                    float weight = portaDeAgora ? -300f : arriving ? -240f : inside && above == 0 ? -190f :
-                        atDoor ? -160f + doorDistance * .20f :
-                        Mathf.Min(horizontal, preCarregar ? adiantado + 64f : horizontal) + above * 90f;
-                    if (room.Ready || weight >= best)
-                        continue;
-                    candidate = building;
-                    floor = level;
-                    best = weight;
+                    Building building = buildings[i];
+                    State state = i < States.Length ? States[i] : null;
+                    CostaInteriorPlan p = building.Plan;
+                    float dx = viewer.x - Mathf.Clamp(viewer.x, p.Left, p.Right);
+                    float dz = viewer.z - Mathf.Clamp(viewer.z, p.Front, p.Back);
+                    float horizontal = dx*dx + dz*dz;
+                    bool inside = p.Contains(viewer, .5f);
+                    float px = frente.x - Mathf.Clamp(frente.x, p.Left, p.Right);
+                    float pz = frente.z - Mathf.Clamp(frente.z, p.Front, p.Back);
+                    float adiantado = px * px + pz * pz;
+                    int nearest = Mathf.Clamp(Mathf.FloorToInt((viewer.y - CostaInteriorPlan.Base + .16f) / CostaInteriorPlan.Rise), 0, Mathf.Max(0, p.Levels - 1));
+                    int destination = inside && state?.moving == true && p.InCabin(viewer, state.height)
+                        ? state.target : -1;
+                    for (int level = 0; level < building.Rooms.Length; level++)
+                    {
+                        RoomSet room = building.Rooms[level];
+                        int above = Mathf.Abs(nearest - level);
+                        bool want = inside ? above <= 1 : level == 0 && horizontal < (low ? 26 * 26 : 39 * 39)
+                            && viewer.y < 5;
+                        // Give a real passenger's destination priority over speculative
+                        // adjacent floors without increasing the number of loads per frame.
+                        bool portaDeAgora = i == passagemPredio && level == passagemAndar;
+                        bool arriving = level == destination;
+                        // Prioriza o térreo da porta que o jogador está de fato se aproximando.
+                        // O cenário continua renderizado: nenhum overlay ou bloqueio extra na travessia.
+                        float doorDistance = (viewer - p.Entrance).sqrMagnitude;
+                        bool atDoor = !inside && level == 0 && doorDistance < 13f*13f &&
+                            (state?.open == true || p.Contains(viewer, 3.5f));
+                        bool preCarregar = !inside && level == 0 && viewer.y < 5f && adiantado < 18f * 18f &&
+                            adiantado + 64f < horizontal;
+                        if (!want && !arriving && !portaDeAgora && !preCarregar)
+                            continue;
+                        room.LastNeeded = now;
+                        float weight = portaDeAgora ? -300f : arriving ? -240f : inside && above == 0 ? -190f :
+                            atDoor ? -160f + doorDistance * .20f :
+                            Mathf.Min(horizontal, preCarregar ? adiantado + 64f : horizontal) + above * 90f;
+                        if (room.Ready || weight >= best)
+                            continue;
+                        candidate = building;
+                        floor = level;
+                        best = weight;
+                    }
                 }
             }
             // Survey just refreshed LastNeeded for every relevant floor.

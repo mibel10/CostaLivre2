@@ -15,7 +15,9 @@ namespace CostaLivre
         private float[] quadros;
         private int n, gcInicial;
         private float tempo;
-        private double proximaTelemetria;
+        private double proximaTelemetria, totalCpu, totalGpu;
+        private int ultimaJanela;
+        private Vector3 posicaoAnterior;
         private Resultado resultado;
         private Task<string> exportacao;
         private string retorno;
@@ -38,7 +40,12 @@ namespace CostaLivre
         [Serializable]
         private sealed class Resultado
         {
-            public string versao, momentoUtc, plataforma, gpu, api, cpu, unity, sessao;
+            public string versao, momentoUtc, plataforma, gpu, api, cpu, unity, sessao, buildGuid;
+            public Vector3 inicio, fim;
+            public float distanciaAmostrada;
+            public int amostrasPosicao, janelasCpu, janelasGpu, quadrosFsr;
+            public bool fsrSolicitado, escalaTravada, mundoTravado;
+            public double cpuMsMediaDasJanelas = -1, gpuMsMediaDasJanelas = -1;
             public bool editor, adaptativo;
             public int ramSistemaMiB, largura, altura, alvoFps, preset, texturas, sombras, amostras, gcGeracao0;
             public int escalaInicial, escalaMin, escalaMax;
@@ -78,7 +85,7 @@ namespace CostaLivre
                 Cancelar();
         }
 
-        internal void Passo(bool gameplay, bool online, float ms, HarborGraphics graficos)
+        internal void Passo(bool gameplay, bool online, float ms, HarborGraphics graficos, Transform alvo = null)
         {
             if (Estado is not (Etapa.NaFila or Etapa.Aquecendo or Etapa.Gravando)) return;
             if (!gameplay)
@@ -107,10 +114,14 @@ namespace CostaLivre
                 totalDesenhos = totalGc = 0;
                 amostrasDesenhos = amostrasGc = 0;
                 proximaTelemetria = 0;
+                totalCpu = totalGpu = 0;
+                ultimaJanela = graficos.JanelaMedida;
                 double memoria = MemoriaAtual();
                 resultado = new Resultado
                 {
                     editor = Application.isEditor, versao = Application.version, unity = Application.unityVersion,
+                    buildGuid = Application.buildGUID, fsrSolicitado = graficos.FsrEnabled,
+                    escalaTravada = graficos.ScaleLocked, mundoTravado = graficos.WorldLocked,
                     plataforma = Application.platform.ToString(), gpu = SystemInfo.graphicsDeviceName,
                     api = SystemInfo.graphicsDeviceType.ToString(), cpu = SystemInfo.processorType,
                     sessao = online ? "multiplayer" : "solo", momentoUtc = DateTime.UtcNow.ToString("O"),
@@ -130,6 +141,24 @@ namespace CostaLivre
                 return;
             }
             quadros[n++] = ms;
+            if (graficos.FsrAplicado) resultado.quadrosFsr++;
+            resultado.escalaMin = Math.Min(resultado.escalaMin, graficos.ActualPercent);
+            resultado.escalaMax = Math.Max(resultado.escalaMax, graficos.ActualPercent);
+            // Uma janela é contabilizada só uma vez, mesmo com muitos frames.
+            if (ultimaJanela != graficos.JanelaMedida)
+            {
+                ultimaJanela = graficos.JanelaMedida;
+                if (graficos.CpuMs > 0 && double.IsFinite(graficos.CpuMs))
+                {
+                    resultado.janelasCpu++;
+                    totalCpu += graficos.CpuMs;
+                }
+                if (graficos.GpuMs > 0 && double.IsFinite(graficos.GpuMs))
+                {
+                    resultado.janelasGpu++;
+                    totalGpu += graficos.GpuMs;
+                }
+            }
             // LateUpdate lê o último quadro completo, correspondente ao unscaledDeltaTime.
             Acumular(drawCalls, ref totalDesenhos, ref amostrasDesenhos);
             Acumular(gcBytes, ref totalGc, ref amostrasGc);
@@ -137,8 +166,7 @@ namespace CostaLivre
             {
                 proximaTelemetria = Time.realtimeSinceStartupAsDouble + .5;
                 resultado.memoriaUnityPicoMiB = Math.Max(resultado.memoriaUnityPicoMiB, MemoriaAtual());
-                resultado.escalaMin = Math.Min(resultado.escalaMin, graficos.ActualPercent);
-                resultado.escalaMax = Math.Max(resultado.escalaMax, graficos.ActualPercent);
+                if (alvo != null) RegistrarPosicao(alvo.position);
             }
             if (tempo < DuracaoMs && n < Capacidade) return;
             var m = CostaAmostraDesempenho.Resumir(quadros, n);
@@ -152,6 +180,9 @@ namespace CostaLivre
             resultado.memoriaUnityFimMiB = MemoriaAtual();
             resultado.memoriaUnityPicoMiB = Math.Max(resultado.memoriaUnityPicoMiB, resultado.memoriaUnityFimMiB);
             resultado.gcGeracao0 = GC.CollectionCount(0) - gcInicial;
+            if (alvo != null) RegistrarPosicao(alvo.position);
+            if (resultado.janelasCpu > 0) resultado.cpuMsMediaDasJanelas = totalCpu / resultado.janelasCpu;
+            if (resultado.janelasGpu > 0) resultado.gpuMsMediaDasJanelas = totalGpu / resultado.janelasGpu;
             resultado.cpuMsUltimaJanela = graficos.CpuMs;
             resultado.gpuMsUltimaJanela = graficos.GpuMs;
             resultado.amostrasDrawCalls = amostrasDesenhos;
@@ -161,6 +192,39 @@ namespace CostaLivre
             SoltarContadores();
             quadros = null;
             Estado = Etapa.Resultado;
+        }
+
+        private void RegistrarPosicao(Vector3 posicao)
+        {
+            if (resultado.amostrasPosicao++ == 0) resultado.inicio = posicao;
+            else resultado.distanciaAmostrada += (posicao - posicaoAnterior).magnitude;
+            posicaoAnterior = resultado.fim = posicao;
+        }
+
+        internal bool Compartilhar()
+        {
+            if (!PodeExportar) return false;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            // Sem permissão de armazenamento e sem URI file://. Só abre o seletor
+            // por toque; o Android pede ao jogador que escolha um destino.
+            try
+            {
+                string json = JsonUtility.ToJson(resultado, true);
+                using var unity = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                using var atividade = unity.GetStatic<AndroidJavaObject>("currentActivity");
+                using var intent = new AndroidJavaObject("android.content.Intent", "android.intent.action.SEND");
+                using var tipo = intent.Call<AndroidJavaObject>("setType", "text/plain");
+                using var texto = intent.Call<AndroidJavaObject>("putExtra", "android.intent.extra.TEXT", json);
+                using var classe = new AndroidJavaClass("android.content.Intent");
+                using var seletor = classe.CallStatic<AndroidJavaObject>("createChooser", intent, "Costa Livre 2");
+                atividade.Call("startActivity", seletor);
+                return true;
+            }
+            catch (AndroidJavaException) { return false; }
+            catch (NullReferenceException) { return false; }
+#else
+            return false;
+#endif
         }
 
         private static ProfilerRecorder AbrirContador(ProfilerCategory categoria, string nome)

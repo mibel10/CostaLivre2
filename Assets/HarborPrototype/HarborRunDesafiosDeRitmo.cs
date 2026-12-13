@@ -20,6 +20,28 @@ namespace CostaLivre
         [SerializeField, HideInInspector] private GameObject modeloDaniela;
         [SerializeField, HideInInspector] private AudioClip faixaPose, faixaRefrao;
         private AudioSource somDoDesafio;
+        private AudioClip faixaAguardada;
+        private double limiteDaFaixa;
+        private bool AguardarFaixa(MissaoDeRitmo missao)
+        {
+            AudioClip faixa = missao == MissaoDeRitmo.Pose ? faixaPose : faixaRefrao;
+            if (faixa == null || faixa.loadState is AudioDataLoadState.Loaded or AudioDataLoadState.Failed)
+            {
+                faixaAguardada = null;
+                return false;
+            }
+            if (faixaAguardada != faixa)
+            {
+                faixaAguardada = faixa;
+                limiteDaFaixa = Time.realtimeSinceStartupAsDouble + 12d;
+                if (faixa.loadState == AudioDataLoadState.Unloaded && !faixa.LoadAudioData())
+                    limiteDaFaixa = 0d;
+            }
+            if (faixa.loadState != AudioDataLoadState.Loading || Time.realtimeSinceStartupAsDouble >= limiteDaFaixa)
+                return false;
+            ShowWorldNotice(L("Preparing audio · interact again shortly.", "Preparando o áudio · interaja novamente em instantes."));
+            return true;
+        }
         private bool desafioUsaRelogioDeAudio;
         private CostaPulsoMusical.Nivel dificuldadeDoRefrao =>
             (CostaPulsoMusical.Nivel)Mathf.Clamp(PlayerPrefs.GetInt("costa.refrao.nivel", 1), 0, 2);
@@ -88,7 +110,7 @@ namespace CostaLivre
 
         private void IniciarDesafio(MissaoDeRitmo missao, bool etapaDaCampanha = false)
         {
-            if (desafioDeRitmo.Ativo || !PodeComecarDesafio(etapaDaCampanha))
+            if (desafioDeRitmo.Ativo || !PodeComecarDesafio(etapaDaCampanha) || !etapaDaCampanha && AguardarFaixa(missao))
                 return;
             if (cenaDeRitmo == null || !cenaDeRitmo.Ativar(missao, player.transform, playerModel, modeloDio, modeloManon, modeloDaniela))
             {
@@ -120,7 +142,10 @@ namespace CostaLivre
             desafioDeRitmo.Iniciar(missao, marcacao, dsp, dificuldadeDoRefrao, atrasoDoRefrao);
             desafioUsaRelogioDeAudio = ProgramarFaixaDoDesafio(pose ? faixaPose : faixaRefrao, marcacao, dsp);
             if (!desafioUsaRelogioDeAudio)
+            {
+                ShowWorldNotice(L("Track unavailable · visual timing only.", "Faixa indisponível · siga os sinais visuais."));
                 desafioDeRitmo.Iniciar(missao, marcacao, Time.realtimeSinceStartupAsDouble, dificuldadeDoRefrao, atrasoDoRefrao);
+            }
             if (pose)
                 desafioDeRitmo.ObservarPose(player.transform.position - PracaDoDesafio);
             hud?.HideMeters();
@@ -379,6 +404,8 @@ namespace CostaLivre
                     L("All three counters landed. Dio is defeated!", "Três contra-ataques certeiros. Dio foi derrotado!") :
                     L($"Dio won · counters {jogo.Duelo.Respostas}/3.", $"Dio venceu · contra-ataques {jogo.Duelo.Respostas}/3.")) :
                     jogo.Venceu ? L("The trio brought the lights back!", "O trio trouxe as luzes de volta!") :
+                    mareTokenRitmo == CostaMareDeVirada.Show
+                        ? L("Assisted show · story continues without a win.", "Show assistido · a história segue sem vitória.") :
                     L($"Formations completed: {jogo.Formacoes}/{CostaDesafioDeRitmo.TotalFormacoes}.",
                       $"Formações completas: {jogo.Formacoes}/{CostaDesafioDeRitmo.TotalFormacoes}."));
                 if (!pose)

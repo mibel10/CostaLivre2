@@ -456,6 +456,12 @@ namespace CostaLivre
                     "Finalize a operação ativa antes de iniciar um replay."));
                 return;
             }
+            var replay = CampanhaAtual.ParaReplay(jobs.Account.campaign, node.id);
+            if (replay == null || (node.id == CostaMareDeVirada.Primeiro && secondPlayer != null))
+            {
+                ShowWorldNotice(L("Replay unavailable in this session.", "Replay indisponível nesta sessão."));
+                return;
+            }
             armaAntesDoReplay = arsenal.Slot;
             arsenal.GuardarPenteDoReplay(penteAntesDoReplay);
             vidaAntesDoReplay = encounter.Health;
@@ -465,8 +471,9 @@ namespace CostaLivre
             replayStart = Time.realtimeSinceStartupAsDouble;
             replayShots = replayHits = replayDamage = 0;
             replayHitThisShot = false;
-            var replay = new CostaCampaign.Progress { node = node.id };
             suspendedCampaign = campaignRunner;
+            if (FreteEmReplay)
+                PrepararFreteReplay();
             suspendedCampaign.MostrarDuranteReplay(false);
             campaignRunner = new CostaCampaignRunner(harbor, transform, effects, CampanhaAtual, () => replay,
                 stars =>
@@ -493,6 +500,8 @@ namespace CostaLivre
             campaignRunner.Dispose();
             campaignRunner = suspendedCampaign;
             campaignRunner.MostrarDuranteReplay(true);
+            if (FreteEmReplay)
+                EncerrarFreteReplay(restaurarJogador);
             suspendedCampaign = null;
             if (restaurarJogador && IsSinglePlayer && worldReady && encounter != null && player != null)
             {
@@ -546,6 +555,25 @@ namespace CostaLivre
             && CampanhaAtual.Checkpoint(CampaignProgress, player.transform.position, car != null, CurrentBag,
                 car?.Speed ?? 0);
 
+        private void DesenharResgateVento()
+        {
+            if (campaignRunner?.NoEmExecucao != "mare_10" || campaignRunner.EtapaEmExecucao is not (1 or 2) ||
+                !IsSinglePlayer || secondPlayer != null || car != null || EstouNaLancha || !grounded ||
+                vehicleMotion.Active || pursuit || encounter.Active || cars.Length <= CostaVehicle.VentoIndex ||
+                cars[CostaVehicle.VentoIndex] is not { Wrecked: false } vento)
+                return;
+            if (!CostaUi.Button(new Rect(18, 396, 560, 32), L("Return the Vento to Lia", "Levar o Vento de volta à Lia"), serviceButton))
+                return;
+            Physics.SyncTransforms();
+            if (CostaJobs.Near(player.transform.position, vento.Home, 4f) || !vento.RecolocarNaOrigem())
+                ShowWorldNotice(L("Clear the parking space by Lia first.", "Libere a vaga perto da Lia primeiro."));
+            else
+            {
+                cityMap.Marcar(vento.Home, "Vento Corsa");
+                ShowWorldNotice(L("Vento returned to Lia.", "Vento devolvido à Lia."));
+            }
+        }
+
         private void DrawCampaign()
         {
             var campaign = CampanhaAtual;
@@ -596,6 +624,7 @@ namespace CostaLivre
                     EndServiceFrame();
                     return;
                 }
+                DesenharResgateVento();
                 string[] decisoes = progress?.decisions ?? System.Array.Empty<string>();
                 GUI.Label(new Rect(18, 244, 566, 29), L("Recent decisions", "Decisões recentes"));
                 int exibidas = 0;
@@ -618,6 +647,7 @@ namespace CostaLivre
             }
             if (!session.Online && suspendedCampaign != null)
             {
+                DesenharResgateVento();
                 if (CostaUi.Button(new Rect(18, 74, 210, 36), L("End replay", "Encerrar replay"), serviceButton))
                 {
                     FinishCampaignReplay();

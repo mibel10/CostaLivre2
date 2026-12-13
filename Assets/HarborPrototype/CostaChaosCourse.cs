@@ -70,11 +70,18 @@ namespace CostaLivre
 
         internal static bool PassesCheckpoint(Vector3 previous, Vector3 position, int checkpoint)
         {
+            if ((uint)checkpoint >= (uint)Checkpoints.Length)
+                return false;
             Vector3 target = Checkpoints[checkpoint];
-            previous.y = position.y = target.y;
-            Vector3 travel = position - previous;
-            float t = Mathf.Clamp01(Vector3.Dot(target - previous, travel) / Mathf.Max(.0001f, travel.sqrMagnitude));
-            return (previous + travel * t - target).sqrMagnitude <= CheckpointRadius * CheckpointRadius;
+            Vector3 normal = target - (checkpoint == 0 ? Grid(1) : Checkpoints[checkpoint - 1]);
+            float a = Vector3.Dot(previous - target, normal);
+            float b = Vector3.Dot(position - target, normal);
+            if (!(a < 0f && b >= 0f))
+                return false;
+            // Interseção entre amostras com o mesmo plano usado pelos postes.
+            Vector3 ponto = previous + (position - previous) * (a / (a - b)) - target;
+            return ponto.y >= -.5f && ponto.y <= 3.5f &&
+                ponto.x * ponto.x + ponto.z * ponto.z <= CheckpointRadius * CheckpointRadius;
         }
 
         internal static GameObject Build(HarborBlockout art, Transform parent, out GameObject[] gates,

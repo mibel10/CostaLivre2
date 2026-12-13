@@ -232,6 +232,27 @@ namespace CostaLivre
                         yield return node;
         }
 
+        // O replay precisa das pré-condições do capítulo, não das decisões
+        // tomadas nele, dos recibos nem da execução atual do slot.
+        internal Progress ParaReplay(Progress origem, string id)
+        {
+            if (origem?.decisions == null || id == null || !nodes.ContainsKey(id))
+                return null;
+            int corte = 0;
+            foreach (string decisao in origem.decisions)
+            {
+                if (decisao != null && donos.TryGetValue(decisao, out var dono) && dono.id == id)
+                {
+                    string[] anteriores = new string[corte];
+                    Array.Copy(origem.decisions, anteriores, corte);
+                    Progress temporario = Validar(new Progress { node = id, decisions = anteriores });
+                    return temporario.node == id ? temporario : null;
+                }
+                corte++;
+            }
+            return null;
+        }
+
         internal string ResumoDoCapitulo(Progress progress)
         {
             Node atual = Current(progress);

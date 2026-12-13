@@ -63,6 +63,7 @@ namespace CostaLivre
         };
         private string nodeId;
         private int decisionCount, stageIndex, kills;
+        private bool portaoArmado, portaoAvisado;
         private float elapsed;
         private Vector3 ultimoAlvoDoGrupo;
         private float lembrarAlvoAte;
@@ -253,10 +254,20 @@ namespace CostaLivre
                         return null;
                     if (CostaCampaign.TryPoint(stages[idx].anchor, out Vector3 stagePoint))
                         anchor = stagePoint;
-                    if (stages[idx].type == CostaCampaign.StageType.VehicleDelivery &&
-                        CurrentVehicle?.Invoke() != stages[idx].vehicleId && Vehicles?.Invoke() is { } fleet &&
-                        stages[idx].vehicleId >= 0 && stages[idx].vehicleId < fleet.Length && fleet[stages[idx].vehicleId]?.Root != null)
-                        return fleet[stages[idx].vehicleId].Root.position;
+                    var etapa = stages[idx];
+                    if ((etapa.type == CostaCampaign.StageType.VehicleDelivery || etapa.type == CostaCampaign.StageType.DriveGate) &&
+                        etapa.vehicleId >= 0 && Vehicles?.Invoke() is { } fleet && etapa.vehicleId < fleet.Length &&
+                        fleet[etapa.vehicleId]?.Root != null)
+                    {
+                        Vector3 veiculo = fleet[etapa.vehicleId].Root.position;
+                        if (CurrentVehicle?.Invoke() != etapa.vehicleId)
+                            return veiculo;
+                        if (etapa.type == CostaCampaign.StageType.DriveGate &&
+                            (etapa.alternateFlag == 0 || ((progress?.Invoke()?.flags ?? 0) & etapa.alternateFlag) != 0) &&
+                            CostaCampaign.TryPoint(etapa.transfer, out Vector3 alternativo) &&
+                            (alternativo - veiculo).sqrMagnitude < (anchor - veiculo).sqrMagnitude)
+                            return alternativo;
+                    }
                 }
                 if (!complete && stages != null && idx >= 0 && idx < stages.Length && stages[idx] != null && stages[idx].type == CostaCampaign.StageType.CombatEliminate)
                 {
@@ -313,7 +324,10 @@ namespace CostaLivre
             {
                 result = currentStage.type == CostaCampaign.StageType.CombatEliminate
                     ? $"{currentStage.Title} · {Mathf.Min(Mathf.Max(0, kills), CostaCampaignConsequences.GuardCount(node, currentStage, progress?.Invoke()))}/{CostaCampaignConsequences.GuardCount(node, currentStage, progress?.Invoke())}"
-                    : currentStage.Title;
+                    : currentStage.type == CostaCampaign.StageType.DriveGate && currentStage.alternateFlag != 0 &&
+                        ((progress?.Invoke()?.flags ?? 0) & currentStage.alternateFlag) != 0
+                        ? L("Intercept them · driver's bridge shortcut available", "Intercepte · atalho do piloto pela ponte disponível")
+                        : currentStage.Title;
             }
                 cachedStatus = result;
                 cachedStatusNode = node.id?.GetHashCode() ?? 0;
@@ -628,9 +642,18 @@ namespace CostaLivre
                     }
                     bool alternativa = (stage.alternateFlag == 0 || ((prog?.flags ?? 0) & stage.alternateFlag) != 0) &&
                         CostaCampaign.TryPoint(stage.transfer, out Vector3 desvio) && CostaJobs.Near(player, desvio, 8f);
-                    if (driving && (stage.vehicleId < 0 || CurrentVehicle?.Invoke() == stage.vehicleId) &&
-                        (CostaJobs.Near(player, anchor, 8f) || alternativa))
+                    bool dentro = CostaJobs.Near(player, anchor, 8f) || alternativa;
+                    if (!driving || stage.vehicleId >= 0 && CurrentVehicle?.Invoke() != stage.vehicleId)
+                        portaoArmado = portaoAvisado = false;
+                    else if (!dentro)
+                        portaoArmado = true;
+                    else if (stage.vehicleId < 0 || portaoArmado)
                         CompleteStage();
+                    else if (!portaoAvisado)
+                    {
+                        portaoAvisado = true;
+                        notice?.Invoke(L("Exit the marker and drive through again.", "Saia da marca e cruze de novo de carro."));
+                    }
                     break;
                 case CostaCampaign.StageType.Photograph:
                     if (near && use && !driving && CostaCampaign.TryPoint(stage.transfer, out Vector3 alvo))
@@ -1122,6 +1145,7 @@ namespace CostaLivre
 
         private void ClearScene()
         {
+            portaoArmado = portaoAvisado = false;
             lembrarAlvoAte = 0f;
             proximaTentativaDeAparicao = 0f;
             tentativasDeAparicao = 0;

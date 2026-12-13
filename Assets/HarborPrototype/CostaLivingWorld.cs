@@ -55,8 +55,11 @@ namespace CostaLivre
         private readonly Citizen[] citizens;
         private readonly BodySlot[] bodies;
         private readonly CostaCitizenVisibility observers = new();
-        private readonly CostaCitizenObserver[] soloObserver = new CostaCitizenObserver[1];
+        private readonly CostaCitizenObserver[] soloObserver = new CostaCitizenObserver[2];
         private readonly Texture2D[] wardrobe = new Texture2D[20];
+        // Propriedade da réplica; o tamanho lógico é o do quadro, nunca
+        // reapresente a cauda de uma mensagem anterior.
+        private readonly CitizenSnapshot[] conversaoReplica = new CitizenSnapshot[CostaCitizenRules.MaxVisible];
         private readonly int[] generations = new int[CostaCitizenRules.MaxIdentities + 1];
         private readonly HarborBlockout art;
         private readonly int visualCapacity, baselineCapacity;
@@ -232,14 +235,16 @@ namespace CostaLivre
             }
         }
 
-        internal void Update(Vector3 viewer, float hour, bool dangerActive, int orcamentoDoMundo = 0)
+        internal void Update(Vector3 viewer, float hour, bool dangerActive, int orcamentoDoMundo = 0,
+            Vector3? segundo = null, Camera segundaCamera = null)
         {
             if (mode != CostaCitizenSimulationMode.Solo || Time.deltaTime <= 0f) return;
             if (soloCamera == null) soloCamera = Camera.main;
             soloObserver[0] = new CostaCitizenObserver(viewer, soloCamera);
+            soloObserver[1] = segundo.HasValue ? new CostaCitizenObserver(segundo.Value, segundaCamera) : default;
             var weather = HarborWeather.Conditions.At(hour);
             localClock += Mathf.Min(Time.deltaTime, .1f);
-            TickAuthority(Time.deltaTime, localClock, hour, soloObserver, 1,
+            TickAuthority(Time.deltaTime, localClock, hour, soloObserver, segundo.HasValue ? 2 : 1,
                 new CostaCitizenWeather(weather.Rain, weather.Mist), CostaTraffic.Current, dangerActive, orcamentoDoMundo);
             if (testemunha != null && simulationNow >= entregarRelato)
             {
@@ -760,15 +765,21 @@ namespace CostaLivre
         public bool ApplyState(CitizenSnapshot[] states)
         {
             if (mode != CostaCitizenSimulationMode.Replica || !ValidateStates(states) || states.Length > bodies.Length) return false;
+            return ApresentarLote(states, states.Length);
+        }
+
+        private bool ApresentarLote(CitizenSnapshot[] states, int quantidade)
+        {
             foreach (BodySlot slot in bodies)
             {
                 if (slot == null || slot.ReplicaId == 0) continue;
                 bool present = false;
-                for (int i = 0; i < states.Length; i++) if (states[i].id == slot.ReplicaId) { present = true; break; }
+                for (int i = 0; i < quantidade; i++) if (states[i].id == slot.ReplicaId) { present = true; break; }
                 if (!present) { slot.Body.Root.gameObject.SetActive(false); slot.ReplicaId = 0; }
             }
-            foreach (CitizenSnapshot state in states)
+            for (int k = 0; k < quantidade; k++)
             {
+                CitizenSnapshot state = states[k];
                 BodySlot slot = null;
                 for (int i = 0; i < bodies.Length; i++)
                     if (bodies[i]?.ReplicaId == state.id) { slot = bodies[i]; break; }
@@ -835,19 +846,29 @@ namespace CostaLivre
             return frame;
         }
 
-        internal bool ApplySnapshot(CostaCitizenFrame frame)
+        internal bool ApplySnapshot(CostaCitizenFrame frame) =>
+            CostaCitizenRules.Valid(frame) && AplicarQuadroValidado(frame);
+
+        // O leitor da sessão já validou esquema, finitude, limites e unicidade
+        // antes de selecionar o quadro. Ainda conferir estado próprio da réplica
+        // para o lote inteiro antes de ligar ou desligar qualquer corpo.
+        internal bool AplicarQuadroValidado(CostaCitizenFrame frame)
         {
-            if (mode != CostaCitizenSimulationMode.Replica || !CostaCitizenRules.Valid(frame) ||
-                frame.epoch != epoch || frame.sequence <= lastSequence) return false;
-            var states = new CitizenSnapshot[frame.citizens.Length];
-            for (int i = 0; i < states.Length; i++)
+            if (mode != CostaCitizenSimulationMode.Replica || frame?.citizens == null ||
+                frame.epoch != epoch || frame.sequence <= lastSequence ||
+                frame.citizens.Length > bodies.Length || frame.citizens.Length > conversaoReplica.Length) return false;
+            var states = conversaoReplica;
+            for (int i = 0; i < frame.citizens.Length; i++)
             {
                 CostaCitizenSnapshot c = frame.citizens[i];
+                if (c.id < 1 || c.id > citizens.Length || c.generation <= 0 ||
+                    (c.generation != generations[c.id] && !CostaCitizenRules.GenerationIsNewer(c.generation, generations[c.id])))
+                    return false;
                 states[i] = new CitizenSnapshot { id = c.id, generation = c.generation,
                     position = new Vector3(c.x, c.y, c.z), yaw = c.yaw, pitch = c.pitch, roll = c.roll,
                     speed = c.speed, health = c.health, vital = (int)c.vital, activity = (int)c.activity, reaction = c.surrender };
             }
-            if (!ApplyState(states)) return false;
+            if (!ApresentarLote(states, frame.citizens.Length)) return false;
             lastSequence = frame.sequence;
             return true;
         }

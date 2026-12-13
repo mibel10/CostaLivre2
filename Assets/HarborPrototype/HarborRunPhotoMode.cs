@@ -25,7 +25,7 @@ namespace CostaLivre
         private float photoYaw, photoPitch, photoRoll, photoRadius, photoSpeed, photoAperture;
 
         private bool IsSinglePlayer => session != null && !session.Online &&
-            !session.Hosting && !session.Connecting && !session.Migrating && !soloConnectionPending;
+            !session.Hosting && !session.Connecting && !session.EmRetomada && !wasOnline && !soloConnectionPending;
 
         private bool UpdatePhotoMode()
         {

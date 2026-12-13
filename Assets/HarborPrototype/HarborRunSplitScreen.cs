@@ -220,7 +220,7 @@ namespace CostaLivre
             if (aiming)
                 giro = AplicarAssistenciaMira(giro, secondCamera.transform);
             secondYaw += giro.x;
-            secondPitch = Mathf.Clamp(secondPitch + giro.y, -25f, 55f);
+            secondPitch = Mathf.Clamp(secondPitch - giro.y, -55f, 25f);
             Quaternion heading = Quaternion.Euler(0f, secondYaw, 0f);
             Vector2 moveInput = Vector2.ClampMagnitude(secondPad.leftStick.ReadValue(), 1f);
             Vector3 velocity = heading * new Vector3(moveInput.x, 0f, moveInput.y) * 5.2f;
@@ -246,7 +246,7 @@ namespace CostaLivre
             secondBody.Root.localPosition = Vector3.zero;
             secondBody.Root.rotation = heading;
             secondBody.Animate(moveInput.sqrMagnitude > .02f ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Idle);
-            secondBody.HoldWeapon(aiming, secondPitch, secondArsenal.HasFirearm);
+            secondBody.HoldWeapon(aiming, secondPitch, HarborArsenal.IsHeavy(secondArsenal.Slot));
             PositionSecondCamera();
             if (secondPad.buttonWest.wasPressedThisFrame)
                 secondArsenal.Reload();
@@ -275,7 +275,7 @@ namespace CostaLivre
 
         private void PositionSecondCamera()
         {
-            Quaternion aimRotation = Quaternion.Euler(Mathf.Clamp(-secondPitch - (secondArsenal?.RecuoDeCamera ?? 0f), -55f, 25f), secondYaw, 0f);
+            Quaternion aimRotation = Quaternion.Euler(Mathf.Clamp(secondPitch - (secondArsenal?.RecuoDeCamera ?? 0f), -55f, 25f), secondYaw, 0f);
             Vector3 pivot = secondPlayer.transform.position + Vector3.up * 1.49f;
             Vector3 offset = aimRotation * new Vector3(.41f, .22f, -3.2f);
             if (Physics.SphereCast(pivot, .15f, offset.normalized, out RaycastHit wall, offset.magnitude,

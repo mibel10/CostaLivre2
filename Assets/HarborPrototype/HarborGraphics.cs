@@ -135,7 +135,8 @@ namespace CostaLivre
         internal bool WorldLocked { get; private set; }
         internal bool MemoriaPressionada => pressaoDeMemoria || Time.unscaledTime < avisoDeMemoriaAte;
         internal int WorldTier => WorldLocked || !AdaptiveResolution ? 0 : Mathf.Max(budget.CpuTier, controleTermico.Nivel);
-        private int GpuTierAtivo => WorldLocked || !AdaptiveResolution ? 0 : Mathf.Max(budget.GpuTier, controleTermico.Nivel * 2);
+        private int GpuTierAtivo => WorldLocked ? 0 : GpuTierEscala;
+        private int GpuTierEscala => !AdaptiveResolution ? 0 : Mathf.Max(budget.GpuTier, controleTermico.Nivel * 2);
         internal int PressaoGrafica => GpuTierAtivo;
         internal int MobileParticleTier => Application.isMobilePlatform && AdaptiveResolution && !WorldLocked
             ? Mathf.Min(4, WorldTier + (GpuTierAtivo + 1) / 2) : 0;
@@ -160,8 +161,11 @@ namespace CostaLivre
         internal int ManagedCollections { get; private set; }
         internal double AllocatedMiB { get; private set; }
         internal double CpuMs { get; private set; }
+        internal int JanelaMedida { get; private set; }
+        internal bool FsrAplicado => pipeline != null && ActualPercent < 100 &&
+            pipeline.upscalingFilter == UpscalingFilterSelection.FSR;
         internal double GpuMs { get; private set; }
-        internal string AdaptiveStatus => AdaptiveResolution && !WorldLocked && controleTermico.Nivel > 0
+        internal string AdaptiveStatus => AdaptiveResolution && controleTermico.Nivel > 0
             ? $"Térmico {ultimoTermico}" : !AdaptiveResolution
             ? (pressaoDeMemoria ? "Memória" : "Fixo") : budget.Bottleneck switch
         {
@@ -440,7 +444,7 @@ namespace CostaLivre
             if (canMeasureGpu) FrameTimingManager.CaptureFrameTimings();
             float now=Time.unscaledTime;
             bool termicoMudou = false;
-            if (Application.isMobilePlatform && AdaptiveResolution && !WorldLocked && now >= termoAte)
+            if (Application.isMobilePlatform && AdaptiveResolution && now >= termoAte)
             {
                 termoAte = now + 3f;
                 int leitura = temperatura.Ler();
@@ -483,6 +487,7 @@ namespace CostaLivre
             if (pressaoAnterior != pressaoDeMemoria) AplicarOrcamentoDeTexturas();
             CpuMs=cpu/System.Math.Max(1,cpuSamples);
             GpuMs=gpu/System.Math.Max(1,gpuSamples);
+            JanelaMedida++;
             if (AdaptiveResolution && budget.Sample(now,PracticalTarget,MeanFrame,CpuMs,GpuMs,pressaoDeMemoria)) ApplyDynamic();
         }
 
@@ -855,7 +860,7 @@ namespace CostaLivre
         }
 
         private void ApplyUpscaling() => ApplyUpscaling(ScaleLocked ? lockedRenderPercent :
-            AdaptiveResolution ? AdaptiveScale(ResolutionPercent, GpuTierAtivo, MinActualPercent, Application.isMobilePlatform, Extreme)
+            AdaptiveResolution ? AdaptiveScale(ResolutionPercent, GpuTierEscala, MinActualPercent, Application.isMobilePlatform, Extreme)
             : Mathf.Max(ResolutionPercent, MinActualPercent));
 
         private void ApplyUpscaling(int percent)

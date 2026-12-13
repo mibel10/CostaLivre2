@@ -12,6 +12,7 @@ namespace CostaLivre
         private static readonly string[] SemPalavras = Array.Empty<string>();
         private static readonly string[] Normal = { "_NORMALMAP" };
         private static readonly string[] TexturaDaRua = { "_METALLICSPECGLOSSMAP", "_NORMALMAP", "_OCCLUSIONMAP" };
+        private static readonly string[] NevoaLinear = { "FOG_LINEAR" };
         private static readonly string[] Emissao = { "_EMISSION" };
         private static bool feito;
 
@@ -37,6 +38,12 @@ namespace CostaLivre
                     PassType.ScriptableRenderPipelineDefaultUnlit, SemPalavras);
                 Adicionar(variantes, Resources.Load<Shader>("Harbor/ImpactParticle"),
                     PassType.ScriptableRenderPipelineDefaultUnlit, SemPalavras);
+
+                // Dois passes URP sem LightMode, com neblina linear do ciclo costeiro.
+                Adicionar(variantes, Resources.Load<Shader>("Harbor/CostaJanelaDistante"),
+                    PassType.ScriptableRenderPipelineDefaultUnlit, NevoaLinear);
+                Adicionar(variantes, Resources.Load<Shader>("Harbor/CostaMarcasDeRua"),
+                    PassType.ScriptableRenderPipelineDefaultUnlit, NevoaLinear);
 
                 // Do not compile all project shaders. One selected variant per frame
                 // during initial loading, no material or render-pipeline changes.

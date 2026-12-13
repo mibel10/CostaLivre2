@@ -24,7 +24,10 @@ namespace CostaLivre
         private static readonly Comparison<Parte> PorAntiguidade = (a, b) => a.UltimoUso.CompareTo(b.UltimoUso);
         private readonly List<Parte> candidatosDespejo = new();
         private int proxima;
-        private long bytesResidentes;
+        private long bytesResidentes, bytesRetidos;
+        private readonly List<Parte> recentes = new(4);
+        internal int MalhasReutilizadas { get; private set; }
+        internal int MalhasRetidas => recentes.Count;
         private readonly Stack<Visual> reserva = new();
         internal int VisuaisCriados { get; private set; }
         internal int VisuaisReutilizados { get; private set; }
@@ -41,7 +44,7 @@ namespace CostaLivre
         private static readonly bool PlataformaLeve = Application.isMobilePlatform ||
             CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
 
-        internal long BytesResidentesEstimados => bytesResidentes;
+        internal long BytesResidentesEstimados => bytesResidentes + bytesRetidos;
 
         private sealed class Parte
         {
@@ -119,6 +122,7 @@ namespace CostaLivre
 
         internal void Atualizar(Camera vista, Camera segunda, float agora, int pressao = 0, bool memoria = false)
         {
+            if (memoria || pressao > 0) LimitarRetencao(0, 0);
             if (partes.Count == 0 || vista == null || !vista.isActiveAndEnabled)
                 return;
             Vector3 pos = vista.transform.position;
@@ -126,6 +130,10 @@ namespace CostaLivre
             Vector3 pos2 = dupla ? segunda.transform.position : pos;
             long orcamento = CostaOrcamentoExterior.Limite(PlataformaLeve, pressao, memoria);
             bool excedeuOrcamento = bytesResidentes > orcamento;
+            bool reter = !memoria && pressao <= 0 && !excedeuOrcamento;
+            long teto = reter ? Math.Min(orcamento - bytesResidentes, PlataformaLeve ? 1048576L : 4194304L) : 0L;
+            int vagas = reter ? (PlataformaLeve ? 2 : 4) : 0;
+            LimitarRetencao(vagas, teto);
             int limiteReserva = memoria ? 0 : PlataformaLeve ? 4 : 12;
             // Sob pressão de memória esvazia a reserva de uma vez; senão, uma por chamada.
             while (reserva.Count > limiteReserva)
@@ -181,7 +189,7 @@ namespace CostaLivre
                     {
                         if (despejados >= limiteDespejo || despejados > 0 && bytesResidentes <= orcamento)
                             break;
-                        Soltar(candidato, limiteReserva);
+                        Soltar(candidato, limiteReserva, vagas, teto);
                         despejados++;
                     }
                 }
@@ -199,6 +207,12 @@ namespace CostaLivre
                     pos2, olhar2, dupla ? segunda.farClipPlane : 0f) ||
                     !perto && bytesResidentes + p.BytesEstimados > orcamento)
                     continue;
+                if (recentes.Remove(p))
+                {
+                    bytesRetidos -= p.BytesEstimados;
+                    if (p.Malha != null) MalhasReutilizadas++;
+                }
+                LimitarRetencao(vagas, Math.Min(teto, orcamento - bytesResidentes - p.BytesEstimados));
                 Montar(p);
                 bytesResidentes += p.BytesEstimados;
                 break;
@@ -242,18 +256,22 @@ namespace CostaLivre
         {
             using (CriarMarcador.Auto())
             {
-                var mesh = new Mesh { name = "Detalhe externo da região" };
-                try
+                Mesh mesh = p.Malha;
+                if (mesh == null)
                 {
-                    if (p.IndiceLongo)
-                        mesh.indexFormat = IndexFormat.UInt32;
-                    mesh.CombineMeshes(p.Fontes);
-                    mesh.UploadMeshData(true);
-                }
-                catch
-                {
-                    Object.Destroy(mesh);
-                    throw;
+                    mesh = new Mesh { name = "Detalhe externo da região" };
+                    try
+                    {
+                        if (p.IndiceLongo)
+                            mesh.indexFormat = IndexFormat.UInt32;
+                        mesh.CombineMeshes(p.Fontes);
+                        mesh.UploadMeshData(true);
+                    }
+                    catch
+                    {
+                        Object.Destroy(mesh);
+                        throw;
+                    }
                 }
                 Visual visual = ObterVisual();
                 p.Malha = mesh;
@@ -276,7 +294,19 @@ namespace CostaLivre
             }
         }
 
-        private void Soltar(Parte p, int limiteReserva)
+        private void LimitarRetencao(int vagas, long teto)
+        {
+            while (recentes.Count > 0 && (recentes.Count > vagas || bytesRetidos > teto))
+            {
+                Parte antiga = recentes[0];
+                recentes.RemoveAt(0);
+                bytesRetidos -= antiga.BytesEstimados;
+                if (antiga.Malha != null) Object.Destroy(antiga.Malha);
+                antiga.Malha = null;
+            }
+        }
+
+        private void Soltar(Parte p, int limiteReserva, int vagas = 0, long teto = 0)
         {
             using (SoltarMarcador.Auto())
             {
@@ -294,15 +324,26 @@ namespace CostaLivre
                 }
                 if (p.Malha != null)
                 {
-                    Object.Destroy(p.Malha);
                     bytesResidentes = Math.Max(0, bytesResidentes - p.BytesEstimados);
-                    p.Malha = null;
+                    if (vagas > 0 && p.BytesEstimados <= teto)
+                    {
+                        LimitarRetencao(vagas - 1, teto - p.BytesEstimados);
+                        recentes.Add(p);
+                        bytesRetidos += p.BytesEstimados;
+                    }
+                    else
+                    {
+                        Object.Destroy(p.Malha);
+                        p.Malha = null;
+                    }
                 }
             }
         }
 
         internal void Liberar()
         {
+            LimitarRetencao(0, 0);
+            MalhasReutilizadas = 0;
             foreach (Parte p in partes)
                 if (p.Visual != null || p.Malha != null)
                     Soltar(p, 0);

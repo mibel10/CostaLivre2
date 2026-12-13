@@ -32,6 +32,8 @@ namespace CostaLivre
             public int protocol = Protocol;
             public CostaLedger.Entry[] bankHistory;
             public CostaCampaign.Progress campaign;
+            public string roomLabel, voiceSession;
+            public bool roomPublic;
         }
 
         internal int StaminaRefill { get; private set; }

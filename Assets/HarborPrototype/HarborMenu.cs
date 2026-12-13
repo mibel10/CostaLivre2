@@ -117,10 +117,11 @@ namespace CostaLivre
         internal bool AdiarPreviaDoSave => graphics.AdiarPreviaDoSave;
         internal int MobileParticleTier => graphics.MobileParticleTier;
         private readonly CostaBenchmark benchmark = new();
-        internal void UpdateAdaptiveResolution(bool inGameplay, bool online, bool medirGameplay)
+        private bool falhouCompartilhar;
+        internal void UpdateAdaptiveResolution(bool inGameplay, bool online, bool medirGameplay, Transform alvo = null)
         {
             graphics.UpdateAdaptiveResolution(inGameplay);
-            benchmark.Passo(medirGameplay, online, Time.unscaledDeltaTime * 1000f, graphics);
+            benchmark.Passo(medirGameplay, online, Time.unscaledDeltaTime * 1000f, graphics, alvo);
         }
         internal void CancelarMedicaoInterrompida() => benchmark.Cancelar();
         internal void InterromperMedicaoEmAndamento() => benchmark.InterromperEmAndamento();
@@ -1257,7 +1258,9 @@ namespace CostaLivre
 
             bool compatible = graphics.FsrSupported;
             string fsr = !compatible ? L("FSR 1.0 · Unavailable", "FSR 1.0 · Indisponível") :
-                graphics.FsrEnabled ? L("FSR 1.0 · On", "FSR 1.0 · Ligado") : L("FSR 1.0 · Off", "FSR 1.0 · Desligado");
+                !graphics.FsrEnabled ? L("FSR 1.0 · Off", "FSR 1.0 · Desligado") :
+                graphics.ActualPercent >= 100 ? L("FSR · Native", "FSR · Nativo") :
+                graphics.FsrAplicado ? $"FSR 1.0 · {graphics.ActualPercent}%" : L("FSR · Idle", "FSR · Inativo");
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && compatible;
             if (MenuButton(new Rect(options, y + 211, MenuSimplificado ? 200 : 146, 32),
@@ -1314,7 +1317,10 @@ namespace CostaLivre
             Text(new Rect(x + 12, y + 120, 560, 32), desempenho, label, Paper);
             Text(new Rect(x + 12, y + 155, 560, 29), $"CPU {cpu}  ·  GPU {gpu}", label, Grey);
             Text(new Rect(x + 12, y + 186, 560, 29), $"{memoria} · GC {graphics.ManagedCollections}", label, Grey);
-            Text(new Rect(x + 12, y + 217, 560, 29), graphics.AdaptiveStatus, label, Grey);
+            string travas = !graphics.AdaptiveResolution ? "" :
+                (graphics.ScaleLocked ? L(" · Fixed scale", " · Escala fixa") : L(" · Auto scale", " · Escala auto")) +
+                (graphics.WorldLocked ? L(" · Fixed world", " · Mundo fixo") : L(" · Auto world", " · Mundo auto"));
+            Text(new Rect(x + 12, y + 217, 560, 29), graphics.AdaptiveStatus + travas, label, Grey);
         }
 
         private void DesenharBenchmark(float x, float y)
@@ -1324,6 +1330,7 @@ namespace CostaLivre
             if (MenuButton(new Rect(x, y, 181, 28), ativo ? L("Cancel benchmark", "Cancelar medição") :
                 L("Benchmark · 30s", "Medição · 30 s"), ativo, true))
             {
+                falhouCompartilhar = false;
                 if (ativo) benchmark.Cancelar(); else benchmark.Armar();
             }
             if (benchmark.PodeExportar && MenuButton(new Rect(x + 186, y, 133, 28), L("Export JSON", "Exportar JSON"), false, true))
@@ -1337,7 +1344,15 @@ namespace CostaLivre
                 CostaBenchmark.Etapa.Resultado => benchmark.ResultadoCurto,
                 _ => ""
             };
-            Text(new Rect(x + 325, y, 267, 28), texto, label, Grey);
+            if (MenuAndroid && benchmark.PodeExportar && arquivo != null)
+            {
+                if (MenuButton(new Rect(x + 325, y, 137, 28), L("Share JSON", "Compartilhar"), false, true))
+                    falhouCompartilhar = !benchmark.Compartilhar();
+                Text(new Rect(x + 466, y, 126, 28), falhouCompartilhar ? L("Cannot share", "Sem destino") :
+                    arquivo.Length == 0 ? L("Failed", "Falhou") : L("Saved", "Salvo"), label, Grey);
+            }
+            else
+                Text(new Rect(x + 325, y, 267, 28), texto, label, Grey);
         }
 
         private void SetGraphicsPreset(int preset)
@@ -1386,7 +1401,7 @@ namespace CostaLivre
                 {
                     int limite = LimitesDeQuadros[i];
                     int efetivo = MenuAndroid ? CostaCadenciaMobile.Efetiva(limite, displayHz) : limite;
-                    legendasDeLimite[i] = efetivo == limite ? limite.ToString() : $"{limite} → {efetivo}";
+                    legendasDeLimite[i] = efetivo == limite ? limite.ToString() : $"{limite} → ~{efetivo}";
                 }
             }
             int indice = Array.IndexOf(LimitesDeQuadros, pedido);

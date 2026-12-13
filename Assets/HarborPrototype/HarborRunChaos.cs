@@ -18,7 +18,7 @@ namespace CostaLivre
         private float nextChaosDrive;
         private float lastChaosSpeed;
         private GUIStyle chaosHeading;
-        private CostaSession.ChaosView vistaDeRecorde;
+        private int geracaoRecorde = -1, rodadaRecorde = -1;
         private int recordeCorridaMs;
         private int pilotoAssistido;
         private bool cameraDoPortao = true;
@@ -143,6 +143,29 @@ namespace CostaLivre
             return null;
         }
 
+        // Chamado a cada resultado aceito, mesmo com menu aberto ou outro
+        // snapshot chegando depois dele no mesmo frame.
+        private void RegistrarResultadoDaCorrida(CostaSession.ChaosView state)
+        {
+            CostaSession.ChaosScore score = null;
+            foreach (var entry in state.scores)
+                if (entry.id == session.Local.id) { score = entry; break; }
+            if (state.phase == CostaChaosPhase.Results && state.challenge == CostaChaosChallenge.Race &&
+                score is { tempoMs: > 0 } && (geracaoRecorde != session.GeracaoDaSala || rodadaRecorde != state.round))
+            {
+                geracaoRecorde = session.GeracaoDaSala;
+                rodadaRecorde = state.round;
+                string chave = CostaSlots.ChaveProgresso($"CostaChaosRace-v1-{state.modoCorrida}-{(int)state.rule}");
+                int anterior = PlayerPrefs.GetInt(chave, 0);
+                recordeCorridaMs = anterior > 0 ? Mathf.Min(anterior, score.tempoMs) : score.tempoMs;
+                if (recordeCorridaMs != anterior)
+                {
+                    PlayerPrefs.SetInt(chave, recordeCorridaMs);
+                    PlayerPrefs.Save();
+                }
+            }
+        }
+
         private void UpdateChaosControls()
         {
             if (Pressed(openMenu, TouchControl.Menu))
@@ -161,24 +184,8 @@ namespace CostaLivre
 
             var state = session.Chaos;
             var score = LocalChaosScore();
-            if (state.phase == CostaChaosPhase.Results && state.challenge == CostaChaosChallenge.Race &&
-                score is { tempoMs: > 0 } && vistaDeRecorde?.round != state.round)
-            {
-                vistaDeRecorde = state;
-                string chave = CostaSlots.ChaveProgresso($"CostaChaosRace-v1-{state.modoCorrida}-{(int)state.rule}");
-                int anterior = PlayerPrefs.GetInt(chave, 0);
-                recordeCorridaMs = anterior > 0 ? Mathf.Min(anterior, score.tempoMs) : score.tempoMs;
-                if (recordeCorridaMs != anterior)
-                {
-                    PlayerPrefs.SetInt(chave, recordeCorridaMs);
-                    PlayerPrefs.Save();
-                }
-            }
-            else if (state.phase != CostaChaosPhase.Results)
-            {
-                vistaDeRecorde = null;
+            if (state.phase != CostaChaosPhase.Results)
                 recordeCorridaMs = 0;
-            }
             bool competing = score != null && score.place == 0 && !score.eliminated && state.phase == CostaChaosPhase.Playing;
             int next = competing && state.challenge == CostaChaosChallenge.Race ? score.progress : -1;
             if (next != shownChaosGate)

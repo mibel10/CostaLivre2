@@ -84,7 +84,7 @@ namespace CostaLivre
             if (!IsSinglePlayer || session.Connecting || !enteredRun)
                 return false;
             if (token == CostaMareDeVirada.Frete)
-                return jobs.Account.ultimoFrete == 2 && !FreteAtivo;
+                return ProgressoFrete == 2 && !FreteAtivo;
             if (token != CostaMareDeVirada.Duelo && token != CostaMareDeVirada.Show)
                 return false;
             if (mareRitmoConcluido == token)
@@ -101,6 +101,10 @@ namespace CostaLivre
                 ShowWorldNotice(RequisitoDoDesafio());
                 return false;
             }
+            // Não confundir faixa em carregamento com conteúdo ausente: a
+            // campanha não deve dar a etapa como concluída durante a espera.
+            if (AguardarFaixa(tipo))
+                return false;
             IniciarDesafio(tipo, etapaDaCampanha: true);
             if (desafioDeRitmo.Ativo)
             {
@@ -138,6 +142,17 @@ namespace CostaLivre
                 Vector3.Dot(vista.forward, direcao / distancia) < .85f)
             {
                 ShowWorldNotice(L("Aim the camera at the cargo across the pier.", "Aponte a câmera pra carga do outro lado do píer."));
+                return false;
+            }
+            // Verifique toda a linha, inclusive se o próprio jogador estiver
+            // entre a câmera de terceira pessoa e o objeto. Só no clique da foto.
+            foreach (var hit in Physics.RaycastAll(vista.position, direcao / distancia, distancia,
+                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider == player || hit.transform.IsChildOf(player.transform) ||
+                    cargaMare != null && hit.transform.IsChildOf(cargaMare.transform))
+                    continue;
+                ShowWorldNotice(L("View obstructed. Move sideways.", "Visão obstruída. Mova-se para o lado."));
                 return false;
             }
             effects.Play(CostaEffects.Cue.PanelOpen, .3f);

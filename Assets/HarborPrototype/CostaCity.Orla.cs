@@ -17,6 +17,7 @@ namespace CostaLivre
     internal sealed partial class CostaCity
     {
         private static readonly Color PedraDaSerra = new(.234f,.359f,.313f);
+        private static readonly Color SerraDistante = new(.349f,.465f,.501f);
         // Percurso: pórtico do porto → clube e boteco → arquivo no hospital →
         // varandas dos quiosques da entrega. As interações e os pontos de retorno
         // continuam sendo os de CostaSede, CostaInvestigacao e CostaEntregaOrla.
@@ -53,6 +54,17 @@ namespace CostaLivre
             // Contrafortes na saída da cidade. O vão do viaduto fica livre.
             art.Serra(new(-176,0,HighwayStart+.05f), 0, 121, 31, 8, 1.7f, Musgo, leve);
             art.Serra(new(12,0,HighwayStart+.05f), 0, 66, 31, 6, 4.1f, PedraDaSerra, leve);
+            // Segunda linha mais azul e alta: mantém paralaxe vista da roda
+            // gigante. Dividida em trechos para a câmera recusar os distantes.
+            for (int i=0; i<4; i++)
+            {
+                float x = i < 2 ? -179 : -142;
+                art.Serra(new(x,0,-128 + 250*i), -90, 274, 118, 41 + 4*i, 8.6f+i, SerraDistante, leve);
+            }
+            art.Serra(new(102,0,-100), 180, 320, 128, 42, 2.87f, SerraDistante, leve);
+            // Pés submersos antes da borda da lâmina d’água (x=218), além da ilha (x≤179).
+            art.Serra(new(211,0,184), 90, 154, 47, 14, 2.3f, SerraDistante, leve, cabo:true);
+            art.Serra(new(212,0,373), 90, 96, 72, 21, 9.6f, SerraDistante, leve, cabo:true);
         }
     }
 }

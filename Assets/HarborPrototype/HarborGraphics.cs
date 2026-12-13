@@ -611,15 +611,17 @@ namespace CostaLivre
             const float strength = .65f;
             weatherVolume.weight = 1f;
             bool perfilLeve = Application.isMobilePlatform || Preset <= 1;
-            weatherTonemap.mode.Override(!perfilLeve && Preset >= 3 ? TonemappingMode.ACES : TonemappingMode.Neutral);
+            // A transição de preset não deve trocar a curva usada em rosto e pretos.
+            weatherTonemap.mode.Override(TonemappingMode.Neutral);
             // Intensidade zero como override ainda suprime o bloom do perfil de base.
             weatherBloom.active = true;
             weatherBloom.intensity.Override(perfilLeve || PressaoGrafica >= 3 ? 0f :
                 Mathf.Lerp(.15f, .28f, night) * strength);
             weatherBloom.threshold.Override(Mathf.Lerp(1.18f, 1.04f, night));
-            weatherColor.contrast.Override(Mathf.Lerp(6f, 13f, night) * strength - weather.Clouds * 2f);
-            weatherColor.saturation.Override(Mathf.Lerp(9f, -8f, night) * strength - weather.Rain * 4f);
-            weatherColor.colorFilter.Override(Color.Lerp(Color.white, new Color(.85f, .92f, 1f), night * strength));
+            var cor = CostaLuzDaRua.Cor(night, weather.Clouds, weather.Rain);
+            weatherColor.contrast.Override(cor.Contraste);
+            weatherColor.saturation.Override(cor.Saturacao);
+            weatherColor.colorFilter.Override(Color.white);
             weatherVignette.intensity.Override(.15f * strength);
         }
 

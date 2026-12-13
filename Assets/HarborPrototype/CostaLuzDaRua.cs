@@ -33,6 +33,11 @@ namespace CostaLivre
             return Color.Lerp(new Color(.117f, .127f, .162f) * ganhoNoite, piso, luz);
         }
 
+        internal static (float Contraste, float Saturacao) Cor(float noite, float nuvens, float chuva) =>
+            (Mathf.Lerp(4f, 0f, noite) * (1f - .52f * Mathf.Clamp01(nuvens)),
+                Mathf.Lerp(4f, -1f, noite) - Mathf.Clamp01(chuva) * 2f);
+
+        // Alocar a primeira cascata sobre a rua próxima sem aumentar o atlas.
         internal static float PrimeiraCascata(float distancia) =>
             Mathf.Clamp(13f / Mathf.Max(1f, distancia), .20f, .33f);
     }

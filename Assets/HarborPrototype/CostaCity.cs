@@ -371,15 +371,11 @@ namespace CostaLivre
             Block(new Vector3(-55, 0, 118), 17, 7, 10);
             Venue("CAFÉ DA PRAÇA", CostaInteriorPlan.Cafe, 12, 7, 5.3f, new Color(0.91f, 0.74f, 0.56f), Terracotta);
             for (int i = 0; i < 4; i++)
-                Tree(new Vector3(-18 + i * 8, 0, 38));
+                Tree(new Vector3(-18 + i * 8, 0, 41.8f));
             Block(new Vector3(-140, 0, 65), 14, 19, 12);
             Block(new Vector3(-12, 0, 139), 22, 18, 17);
             Block(new Vector3(5, 0, -43), 16, 14, 8);
-            for (int i = 0; i < 9; i++)
-                Tree(new Vector3(-142 + 7.5f * i, 0, 32));
-            // Coastal waterfront palms along the harbor edge
-            for (int i = 0; i < 5; i++)
-                Palm(new Vector3(17f, 0, 26f + i * 11f), litoral: true);
+            PlantarJuntoAoMercado();
             Fountain(new Vector3(-56, 0, 39), Brass);
             yield return 0.58f;
             fatia.BeginFrame();

@@ -457,6 +457,48 @@ namespace CostaLivre
             art.BatchDecoration(new(HighwayX,altura-.509f,z),new(8.4f,.077f,.352f),tinta);
             art.Sign(nome,new(HighwayX,altura,z+(volta ? .182f : -.182f)),.28f,LinenSign,volta?180:0);
         }
+
+        // Canteiros deliberadamente na borda *interna* da calçada; existe
+        // faixa contínua para pedestre entre a guia e a terra. O hash visual
+        // varia copa e inclinação, não a distância à pista.
+        private static readonly float[] SombraDoMercado = { -146,-139,-132,-115,-109,-103,-97,-91,-86 };
+        private static readonly float[] CanteirosDaOrla = { 38.5f,44f,53f,60.6f,67.1f };
+        private static readonly float[] ArvoresOeste = { 95.2f,108.7f,114.1f,128.6f };
+        private static readonly float[] ArvoresLeste = { 95.8f,117.6f,129f,133.3f,138.1f };
+
+        // Trechos sem pista contínua: o bloco oeste do reservatório,
+        // a antiga transversa sob os lotes e a praça da roda-gigante.
+        // Só corta a tinta. Nenhum obstáculo, destino ou caminho muda.
+        private void PlantarJuntoAoMercado()
+        {
+            for (int i=0; i<SombraDoMercado.Length; i++)
+            {
+                Vector3 p = new(SombraDoMercado[i],0,37.15f);
+                // Os dois trechos deixam a avenida -123 e suas esquinas livres.
+                art.BatchDecoration(p+Vector3.up*.042f,new(2.28f,.084f,1.58f),Pavement);
+                art.BatchDecoration(p+Vector3.up*.084f,new(2.04f,.043f,1.35f),Musgo);
+                Tree(p + Vector3.up*.089f);
+            }
+            for(int i=0;i<CanteirosDaOrla.Length;i++)
+            {
+                Vector3 p = new(24.45f,.10f,CanteirosDaOrla[i]);
+                art.BatchDecoration(p+Vector3.up*.037f,new(.91f,.088f,2.04f),Stone);
+                art.BatchDecoration(p+Vector3.up*.085f,new(.763f,.025f,1.878f),Musgo);
+                Palm(p + Vector3.up*.083f,litoral:true);
+                art.Restinga(p+new Vector3(0,.082f,-.57f),i);
+                if (!RuaLeve)
+                    art.Restinga(p+new Vector3(0,.082f,.63f),i+1);
+            }
+        }
+
+        private void PlantarNoParque(int lado)
+        {
+            var fileira = lado < 0 ? ArvoresOeste : ArvoresLeste;
+            float x = lado < 0 ? 31.24f : 61.42f;
+            foreach(float z in fileira)
+                Tree(new(x,.043f,z));
+        }
+
         private void ApoiosDoDeck(Color madeira)
         {
             foreach(float z in new[]{276.48f,279.95f})

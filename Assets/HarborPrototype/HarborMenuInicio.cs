@@ -187,16 +187,14 @@ namespace CostaLivre
             GUI.color = antes;
 
             bool campanha = page == ScreenPage.Campaign;
-            float passo = campanha ? Mathf.Min(49f, altura * .095f) : Mathf.Min(49f, altura * .082f);
-            float y = campanha ? altura * .36f : altura * .445f;
-            float w = Mathf.Min(326f, frame.Width - 56f);
-            // Com a cidade ao vivo o seletor ocupa 218 + 24 à direita. Em 4:3,
-            // preservar ao menos 12 unidades entre os alvos, mesmo com cinco opções.
-            float x = InicioDaLista(frame.Width, w, garagem, !campanha && LiveTitle && !contraste);
-            if (garagem)
-                Fill(new Rect(x, y - 6, w, 5 * passo + 12), new Color(.015f, .04f, .07f, .76f));
             var retomada = CostaSlots.Continuacao(jobs.Account);
             bool temRetomada = retomada.Modo != CostaSlots.Retomada.Nenhuma;
+            bool seletor = !campanha && LiveTitle && !contraste;
+            int linhas = campanha ? futebol != null ? 5 : 4 : temRetomada || !jobs.Ledger.Disponivel ? 5 : 4;
+            var (x, y, w, passo) = CostaControlesHud.Capa(frame.Width, altura, MenuAndroid, MenuXbox,
+                campanha, garagem, seletor, linhas);
+            if (garagem && !MenuAndroid)
+                Cartao(new Rect(x, y - 6, w, linhas * passo + 12), new Color(.015f, .04f, .07f, .76f));
             string continuar = L("Continue", "Continuar");
             if (retomada.Modo == CostaSlots.Retomada.Campanha && retomada.Ponto?.execution is { } etapa)
                 continuar = etapa.outcome == CostaCampaignExecution.Outcome.Ready
@@ -255,27 +253,29 @@ namespace CostaLivre
                     OpenPage(ScreenPage.Options);
             }
 
-            if (!campanha && LiveTitle && !contraste)
+            if (seletor)
             {
                 float direita = frame.Width - 242;
-                if (MenuButton(new Rect(direita, altura - 110, 218, 33),
+                float alvo = MenuAndroid ? 48 : MenuXbox ? 41 : 33;
+                float baseSeletor = altura - (MenuAndroid ? 64 : 40) - alvo;
+                if (MenuButton(new Rect(direita, baseSeletor - alvo - 5, 218, alvo),
                         GaragemNaCapa ? L("View city", "Ver cidade") : L("View garage", "Ver garagem"), false, foco: 7862))
                     PlayerPrefs.SetInt("CostaGaragemCapa", GaragemNaCapa ? 0 : 1);
                 if (garagem)
                 {
                     int adquiridos = jobs.Account.ownedVehicles;
-                    if ((adquiridos & (adquiridos - 1)) != 0 && MenuButton(new Rect(direita, altura - 147, 218, 33),
+                    if ((adquiridos & (adquiridos - 1)) != 0 && MenuButton(new Rect(direita, baseSeletor - 2 * (alvo + 5), 218, alvo),
                             L("Change favorite", "Trocar favorito"), false))
                         ProximoFavorito(jobs.Account);
                     string hora = horarioDaCapa switch { 0 => "08:00", 1 => "18:36", _ => "22:00" };
-                    if (MenuButton(new Rect(direita, altura - 73, 218, 33), ModeloDaCapa + " · " + hora, false, foco: 7863))
+                    if (MenuButton(new Rect(direita, baseSeletor, 218, alvo), ModeloDaCapa + " · " + hora, false, foco: 7863))
                     {
                         horarioDaCapa = (horarioDaCapa + 1) % 3;
                         PlayerPrefs.SetInt("CostaHorarioCapa", horarioDaCapa);
                     }
                 }
             }
-            string dica = CostaUi.Entrada switch
+            string dica = (MenuAndroid && !CostaUi.DicasDeControle ? CostaUi.Origem.Toque : CostaUi.Entrada) switch
             {
                 CostaUi.Origem.Toque => L("Tap to select", "Toque para escolher"),
                 CostaUi.Origem.Controle => L("Select", "Escolher"),
@@ -287,23 +287,38 @@ namespace CostaLivre
             {
                 CostaPadBindings.DesenharIcone(new Rect(18, altura - 30, 24, 24), "A", centeredButton);
                 Text(new Rect(48, altura - 34, 110, 32), dica, label, corDica);
-                CostaPadBindings.DesenharIcone(new Rect(164, altura - 30, 24, 24), "B", centeredButton);
-                Text(new Rect(194, altura - 34, 110, 32), L("Back", "Voltar"), label, corDica);
+                if (campanha)
+                {
+                    CostaPadBindings.DesenharIcone(new Rect(164, altura - 30, 24, 24), "B", centeredButton);
+                    Text(new Rect(194, altura - 34, 110, 32), L("Back", "Voltar"), label, corDica);
+                }
             }
             else
             {
-                // Silhueta do mouse ou círculo de toque.
-                Fill(new Rect(18, altura - 29, 15, 21), corDica);
-                Fill(new Rect(20, altura - 27, 11, 17), Carbon);
-                Fill(CostaUi.DicasDeToque ? new Rect(23, altura - 21, 5, 5) : new Rect(20, altura - 27, 5, 7), corDica);
+                if (CostaUi.DicasDeToque || MenuAndroid)
+                {
+                    // Anel de toque, não uma silhueta de mouse no celular.
+                    Cartao(new Rect(17, altura - 28, 19, 19), corDica, 10);
+                    Cartao(new Rect(19, altura - 26, 15, 15), Carbon, 8);
+                    Cartao(new Rect(23, altura - 22, 7, 7), VerdeDaCapa, 4);
+                }
+                else
+                {
+                    Fill(new Rect(18, altura - 29, 15, 21), corDica);
+                    Fill(new Rect(20, altura - 27, 11, 17), Carbon);
+                    Fill(new Rect(20, altura - 27, 5, 7), corDica);
+                }
                 Text(new Rect(42, altura - 34f, frame.Width - 164f, 32f), dica, label, corDica);
             }
             string aviso = avisoDosSlots.Length > 0 ? avisoDosSlots : !jobs.Ledger.Disponivel
                 ? L("Choose another save in Campaign", "Escolha outro save em Campanha") : "";
             if (aviso.Length > 0)
-                Text(new Rect(36f, altura - 62f, garagem ? frame.Width - 290f : frame.Width - 72f, 26f),
-                    AjustarLinha(aviso, linhaDaCapa, garagem ? frame.Width - 290f : frame.Width - 76f), linhaDaCapa, contraste ? Color.white : Coral);
-            if (!campanha && LinhaDeMenu(new Rect(frame.Width - 112f, altura - 34f, 98f, 32f),
+            {
+                float larguraAviso = frame.Width - (seletor ? 290f : MenuAndroid && !campanha ? 174f : 72f);
+                Text(new Rect(36f, altura - 62f, larguraAviso, 26f),
+                    AjustarLinha(aviso, linhaDaCapa, larguraAviso - 4f), linhaDaCapa, contraste ? Color.white : Coral);
+            }
+            if (!campanha && LinhaDeMenu(new Rect(frame.Width - 122f, altura - (MenuAndroid ? 56f : 34f), 108f, MenuAndroid ? 48f : 32f),
                     L("Quit", "Sair"), 2429, 5, discreta: true))
                 sair?.Invoke();
         }
@@ -367,7 +382,7 @@ namespace CostaLivre
             var antes = GUI.color;
             var conteudo = GUI.contentColor;
             bool habilitado = GUI.enabled;
-            bool hover = habilitado && (CostaUi.Hovering(area) || area.Contains(Event.current.mousePosition));
+            bool hover = habilitado && PonteiroDoMenu(area);
             Color textoCor = CostaTvSettings.ContrasteNaTv ? Color.white : MarfimDaCapa;
             if (hover && !CostaTvSettings.ContrasteNaTv)
                 textoCor = VerdeDaCapa;
@@ -377,7 +392,23 @@ namespace CostaLivre
                 float brilho = AnimarMenu ? Mathf.MoveTowards(brilhosDaCapa[ordem], alvo,
                     Time.unscaledDeltaTime * 8f) : alvo;
                 brilhosDaCapa[ordem] = brilho;
-                if (principal || brilho > 0f)
+                if (!discreta && MenuAndroid)
+                {
+                    Color baseToque = principal ? new Color(.045f, .215f, .225f, .94f) :
+                        new Color(.012f, .054f, .09f, .86f);
+                    var fundo = Color.Lerp(baseToque, new Color(.08f, .34f, .37f), brilho);
+                    fundo.a *= t;
+                    Cartao(new Rect(area.x, area.y + 3, area.width, area.height - 6), fundo, 12f);
+                    if (principal || hover)
+                        Fill(new Rect(area.x + 9, area.center.y - 10, 3, 20), textoCor);
+                }
+                else if (!discreta && MenuXbox && brilho > 0f)
+                {
+                    Cartao(new Rect(area.x, area.y + 2, area.width, area.height - 4),
+                        new Color(.03f, .14f, .18f, .94f * brilho * t));
+                    Fill(new Rect(area.x + 14, area.center.y - 11, 4, 22), textoCor);
+                }
+                if (!MenuAndroid && (principal || brilho > 0f))
                 {
                     float largura = Mathf.Lerp(principal ? 94f : 0f, 119f, brilho) * t;
                     Color cor = CostaTvSettings.ContrasteNaTv ? Color.white : VerdeDaCapa;
@@ -390,7 +421,13 @@ namespace CostaLivre
             int original = centeredButton.fontSize;
             Vector2 posicao = centeredButton.contentOffset;
             centeredButton.contentOffset = new Vector2(0f, (1f - t) * 9f);
-            centeredButton.fontSize = discreta ? 14 : principal ? (MenuXbox ? 26 : 24) : (MenuXbox ? 21 : 19);
+            centeredButton.fontSize = discreta ? (MenuSimplificado ? 17 : 14) :
+                principal ? (MenuXbox ? 28 : 24) : (MenuXbox ? 23 : MenuAndroid ? 21 : 19);
+            MeasureContent.text = texto;
+            float requerido = centeredButton.CalcSize(MeasureContent).x;
+            float util = area.width - (MenuSimplificado && !discreta ? 48 : 10);
+            if (requerido > util)
+                centeredButton.fontSize = Mathf.Max(13, Mathf.FloorToInt(centeredButton.fontSize * util / requerido));
             bool clicou = CostaUi.Button(area, texto, centeredButton, focusId: id, animarEscala: false);
             centeredButton.fontSize = original;
             centeredButton.contentOffset = posicao;

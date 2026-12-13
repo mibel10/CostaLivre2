@@ -353,7 +353,7 @@ namespace CostaLivre
                 DrawPage(x, top, height, jobs, selectJob, online, ownsWeapon, sessionActive, continueRun);
 
             CostaUi.FocusOffsetY = 0;
-            if (MenuXbox && !DeployPage)
+            if (MenuXbox && !DeployPage && !(capa && page == ScreenPage.Campaign))
                 DesenharVoltarXbox(frame);
             GUI.matrix = original;
         }
@@ -682,6 +682,26 @@ namespace CostaLivre
             GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, cor, 0f, raio);
         }
 
+        private bool GuiasPeloPad => page == ScreenPage.Options && !editTouch && !CapturingKey &&
+            !ConflitoDeAtalho && !testMode && !CostaUi.EditandoSlider;
+
+        // O Update chama antes de obter o escopo. Ler em OnGUI poderia saltar
+        // duas guias no mesmo quadro ou reaproveitar o foco da guia anterior.
+        internal void AtalhosDasGuias()
+        {
+            if (!GuiasPeloPad || CostaUi.MenuPad is not { } pad || pad.buttonSouth.wasPressedThisFrame)
+                return;
+            bool anterior = pad.leftShoulder.wasPressedThisFrame;
+            bool proxima = pad.rightShoulder.wasPressedThisFrame;
+            if (anterior == proxima) return;
+            int atual = Array.IndexOf(Guias, settings);
+            int destino = CostaControlesHud.MudarGuia(atual, Guias.Length, anterior, proxima);
+            if (destino < 0 || destino == atual) return;
+            CostaUi.RegistrarEntrada(CostaUi.Origem.Controle);
+            MudarConfiguracao(Guias[destino]);
+            direcaoConfiguracao = anterior ? -1 : 1;
+        }
+
         private void DrawOptions(MenuFrame frame, bool pause)
         {
             var area = new FolhaDaOrla(frame.Width, frame.Height, frame.Compact, MenuAndroid, MenuXbox, pause);
@@ -708,8 +728,17 @@ namespace CostaLivre
                 }
                 else
                     Text(new Rect(18, 12, 143, 34), L("SETTINGS", "OPÇÕES"), subhead, Paper);
-                Text(new Rect(178, 12, area.Width - 465, 34), NomeGuia(settings), subhead,
-                    CostaTvSettings.ContrasteNaTv ? Color.white : Espuma);
+                if (GuiasPeloPad && CostaUi.DicasDeControle && CostaUi.MenuPad != null)
+                {
+                    CostaPadBindings.DesenharIcone(new Rect(178, 17, 36, 24), "LB", centeredButton);
+                    CostaPadBindings.DesenharIcone(new Rect(area.Width - 323, 17, 36, 24), "RB", centeredButton);
+                    var faixa = new Rect(221, 12, area.Width - 550, 34);
+                    Text(faixa, area.Sidebar ? NomeGuia(settings) : L("Tabs", "Guias"), centeredButton,
+                        CostaTvSettings.ContrasteNaTv ? Color.white : Espuma);
+                }
+                else
+                    Text(new Rect(178, 12, area.Width - 465, 34), NomeGuia(settings), subhead,
+                        CostaTvSettings.ContrasteNaTv ? Color.white : Espuma);
                 if (MenuButton(new Rect(area.Width - 277, 11, 261, 38), CameraInterna ?
                     L("Car view · Cockpit", "Câmera do carro · Interna") : L("Car view · Chase", "Câmera do carro · Externa"),
                     CameraInterna, true, 7810))
@@ -1742,9 +1771,13 @@ namespace CostaLivre
             Fill(faixa, new Color(Turquoise.r, Turquoise.g, Turquoise.b, (1f - t) * .75f));
         }
 
+        private static bool PonteiroDoMenu(Rect area) => CostaUi.Hovering(area) ||
+            !MenuSimplificado && !CostaUi.NavigatingWithPad && !CostaUi.TouchPointer &&
+            area.Contains(Event.current.mousePosition);
+
         private bool MenuButton(Rect bounds, string name, bool selected, bool centered = false, int? foco = null)
         {
-            bool hover = GUI.enabled && (bounds.Contains(Event.current.mousePosition) || CostaUi.Hovering(bounds));
+            bool hover = GUI.enabled && PonteiroDoMenu(bounds);
             bool pressionado = hover && (CostaUi.PointerHeld ||
                 Event.current.type == EventType.Repaint && Mouse.current?.leftButton.isPressed == true);
             if (CostaTvSettings.ContrasteNaTv)

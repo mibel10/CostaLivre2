@@ -40,4 +40,26 @@ for (float escala = .33f; escala < 3f; escala += .025f)
 Verificar(CostaControlesHud.ManterPico(.8f, .2f, .02f, .1f) &&
     !CostaControlesHud.ManterPico(.8f, .2f, .06f, .1f) &&
     !CostaControlesHud.ManterPico(.8f, .9f, .02f, .1f), "prioridade tátil");
-Console.WriteLine($"{total} verificações numéricas de analógico, destino e resposta tátil passaram.");
+for (int i = 0; i < 6; i++)
+{
+    Verificar(CostaControlesHud.MudarGuia(i, 6, false, true) == (i + 1) % 6 &&
+        CostaControlesHud.MudarGuia(i, 6, true, false) == (i + 5) % 6, "ciclo das guias");
+    Verificar(CostaControlesHud.MudarGuia(i, 6, true, true) == i &&
+        CostaControlesHud.MudarGuia(i, 6, false, false) == i, "atalhos conflitantes");
+}
+foreach (int plataforma in new[] { 0, 1, 2 })
+foreach (int linhas in new[] { 4, 5 })
+foreach (bool campanha in new[] { true, false })
+foreach (bool garagem in new[] { true, false })
+foreach (bool seletor in new[] { true, false })
+for (int width = 650; width <= 1950; width += 73)
+for (int height = plataforma == 1 ? 558 : 482; height <= 1470; height += 54)
+{
+    var a = CostaControlesHud.Capa(width, height, plataforma == 1, plataforma == 2,
+        campanha, garagem, seletor, linhas);
+    Verificar(a.X >= 23.99f && a.X + a.Largura <= width - (seletor ? 253.99f : 23.99f) &&
+        a.Y >= height * (garagem ? .115f : .21f) + 64.99f &&
+        a.Y + linhas * a.Passo <= height - 71.99f, "capa sem sobreposição");
+    Verificar(a.Passo >= (plataforma == 1 ? 54f : 47f), "alvo mínimo da capa");
+}
+Console.WriteLine($"{total} verificações de analógico, destino, resposta tátil e capa passaram.");

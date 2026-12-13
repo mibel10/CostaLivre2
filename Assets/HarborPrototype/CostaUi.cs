@@ -74,6 +74,8 @@ namespace CostaLivre
         internal static float FocusOffsetY { get; set; }
         private static bool Xbox => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
 
+        internal static bool EditandoSlider => sliderEmEdicao.HasValue;
+
         internal static bool VoltarDoSlider()
         {
             if (!sliderEmEdicao.HasValue)

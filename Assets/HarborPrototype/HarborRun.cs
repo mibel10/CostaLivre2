@@ -2316,9 +2316,12 @@ namespace CostaLivre
                 onlinePanel.CancelControllerText();
             if (inMenu || overlay != FieldOverlay.None)
             {
-                int scope = inMenu ? 100 + menu.NavigationPage + (pauseMenu ? 64 : 0) : (int)overlay;
+                if (inMenu && !onlineText && !menuBack && !pausedForFocus && Application.isFocused)
+                    menu.AtalhosDasGuias();
+                // A seleção do mapa ocupa o índice 64: a pausa precisa de outro intervalo.
+                int scope = inMenu ? 100 + menu.NavigationPage + (pauseMenu ? 128 : 0) : (int)overlay;
                 if (onlineText)
-                    scope += 128;
+                    scope += 256;
                 CostaUi.Update(menu.CapturingKey || onlineText && onlinePanel.NativeKeyboardOpen,
                     confirmTouchOnRelease: inMenu, scope: scope,
                     permitirTeclado: inMenu && !onlineText && !menu.CapturingKey,

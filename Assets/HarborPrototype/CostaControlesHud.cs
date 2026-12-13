@@ -38,6 +38,31 @@ namespace CostaLivre
             return Math.Max(px, raioLivre);
         }
 
+        // Medidas em unidades da área segura (mínimo 650 x 482; Android 650 x 558).
+        // A etiqueta de aviso e o rodapé continuam disponíveis até com cinco ações.
+        internal static (float X, float Y, float Largura, float Passo) Capa(float largura, float altura,
+            bool android, bool xbox, bool campanha, bool garagem, bool seletor, int linhas)
+        {
+            linhas = Math.Max(1, Math.Min(5, linhas));
+            float w = Math.Min(android ? 356f : xbox ? 402f : 326f, largura - (seletor ? 278f : 56f));
+            bool alcance = garagem || android && largura >= altura * 1.15f;
+            float x = alcance ? 24f : (largura - w) * .5f;
+            if (seletor) x = Math.Min(x, largura - 254f - w);
+            float minimo = altura * (garagem ? .115f : .21f) + 65f;
+            float fim = altura - 72f;
+            float passo = Math.Min(android ? 62f : xbox ? 56f : 49f, (fim - minimo) / linhas);
+            float inicio = altura * (campanha ? .36f : .445f);
+            if (android && !campanha) inicio = fim - linhas * passo;
+            return (x, Math.Max(minimo, Math.Min(inicio, fim - linhas * passo)), w, passo);
+        }
+
+        internal static int MudarGuia(int atual, int total, bool anterior, bool proxima)
+        {
+            if (total < 2 || atual < 0 || atual >= total || anterior == proxima)
+                return atual;
+            return (atual + (anterior ? total - 1 : 1)) % total;
+        }
+
         // Só substitui um pulso por outro mais fraco se o primeiro já decaiu.
         internal static bool ManterPico(float anterior, float novo, float idade, float duracao) =>
             anterior > novo && idade >= 0f && idade < Math.Min(.07f, duracao * .3f);

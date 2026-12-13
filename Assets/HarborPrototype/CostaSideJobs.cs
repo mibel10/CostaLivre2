@@ -97,11 +97,12 @@ namespace CostaLivre
                 UnityEngine.Object.Destroy(col);
             beacon.SetActive(false);
 
-            passengerObj = art.Part(parent, PrimitiveType.Capsule, "TaxiPassenger", Vector3.zero,
-                new Vector3(0.45f, 0.9f, 0.45f), new Color(0.95f, 0.78f, 0.22f));
-            Collider pCol = passengerObj.GetComponent<Collider>();
-            if (pCol != null)
-                UnityEngine.Object.Destroy(pCol);
+            passengerObj = new GameObject("TaxiPassenger");
+            passengerObj.transform.SetParent(parent, false);
+            var jacket = new Color(0.95f, 0.78f, 0.22f);
+            if (!art.ExporAtelie(passengerObj.transform, "Espera", "Passageira", jacket))
+                art.Part(passengerObj.transform, PrimitiveType.Capsule, "TaxiPassenger", Vector3.zero,
+                    new Vector3(0.45f, 0.9f, 0.45f), jacket);
             passengerObj.SetActive(false);
         }
 

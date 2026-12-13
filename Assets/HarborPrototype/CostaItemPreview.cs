@@ -125,10 +125,13 @@ namespace CostaLivre
                     break;
                 case 4:
                 case 5:
+                    var lapidada = art.MalhaDoAtelie("CidadeMostruario", "PedraBrilhante");
                     Color stone = index == 4 ? new Color(.49f,.81f,.86f) : new Color(.66f,.094f,.19f);
                     for (int i = -1; i <= 1; i++)
                     {
-                        var gem = art.FinishedModel(model, "Cut gemstone", stone, HarborBlockout.Finish.Glass,
+                        var gem = lapidada != null
+                            ? art.FinishedModel(model, lapidada, stone, HarborBlockout.Finish.Glass, true)
+                            : art.FinishedModel(model, "Cut gemstone", stone, HarborBlockout.Finish.Glass,
                             new(-.24f,.006f,-.018f,.02f),new(-.08f,.21f,-.10f,.16f),new(.13f,.18f,-.08f,.115f),new(.25f,.006f,-.01f,.016f));
                         gem.localPosition = new Vector3(i*.30f, .16f, i == 0 ? -.14f : .12f);
                         gem.localRotation = Quaternion.Euler(15f, i*28f, i*12f);

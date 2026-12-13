@@ -101,6 +101,11 @@ namespace CostaLivre
             batedorChamado = new GameObject("Cupê do chamado");
             batedorChamado.transform.SetParent(transform, false);
             var cobre = new Color(.68f,.25f,.135f);
+            if (harbor.ExporAtelie(batedorChamado.transform, "Chamados", "Batedor", cobre))
+            {
+                batedorChamado.SetActive(false);
+                return;
+            }
             var vidro = new Color(.18f,.31f,.34f);
             void Peca(PrimitiveType forma, string nome, Vector3 posicao, Vector3 tamanho, Color cor)
             {

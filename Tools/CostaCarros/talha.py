@@ -25,7 +25,7 @@ class Colecao:
         s=['// Gerado por Tools/CostaCarros/atelie.py. Não altere os seletores à mão.',
            'using UnityEngine;', '', 'namespace CostaLivre', '{',
            '    internal sealed partial class HarborBlockout', '    {',
-           '        private Mesh MalhaDoAtelie(string album, string modelo)',
+           '        internal Mesh MalhaDoAtelie(string album, string modelo)',
            '        {','            var partes = ConsultarAtelie(album, modelo);',
            '            return partes != null && partes.Length == 1 ? partes[0].Malha : null;',
            '        }','', '        private Mesh Talha(string nome, PrimitiveType forma, Vector3 tamanho)',

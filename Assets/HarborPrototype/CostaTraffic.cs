@@ -198,7 +198,12 @@ namespace CostaLivre
                 BuildSignal(art, i, 0, new Vector3(x - 4.4f, 0, z + 4.4f));
                 BuildSignal(art, i, 1, new Vector3(x + 4.4f, 0, z - 4.4f));
                 eventProps[i, 0] = EventProp(art, site, "Temporary roadwork", new Color(.84f, .42f, .15f), new(1.25f, .68f, .45f));
-                eventProps[i, 1] = EventProp(art, site, "Stranded vehicle", new Color(.34f, .29f, .25f), new(1.78f, 1.25f, 3.62f));
+                Color acabamento = new(.34f, .29f, .25f);
+                GameObject pane = EventProp(art, site, "Stranded vehicle", acabamento, new(1.78f, 1.25f, 3.62f));
+                eventProps[i, 1] = pane;
+                // O objeto pai mantém a colisão e o sinal luminoso da ocorrência.
+                if (art.ExporAtelie(pane.transform, "Pane", "Pane", acabamento))
+                    pane.GetComponent<Renderer>().enabled = false;
                 eventProps[i, 2] = EventProp(art, site, "Delivery trolley", new Color(.29f, .56f, .47f), new(.98f, .83f, .95f));
                 streetCrew[i] = art.Person("City service worker", root, site + new Vector3(.85f, 0, 2), new Color(.73f,.64f,.44f));
                 streetCrew[i].Root.rotation = Quaternion.Euler(0, 180, 0);

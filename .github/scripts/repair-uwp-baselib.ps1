@@ -1,9 +1,11 @@
 param(
     [string]$ProjectVersionPath = 'ProjectSettings/ProjectVersion.txt',
-    [string]$UnityRoot = 'C:/UnityEditor'
+    [string]$UnityRoot = 'C:/UnityEditor',
+    [string]$UwpOutput = 'Builds/UWP'
 )
 
 $ErrorActionPreference = 'Stop'
+$script:MandatoryOutput = $PSBoundParameters.ContainsKey('UwpOutput')
 
 function Assert-BaselibX64([string]$Path) {
     $stream = [IO.File]::OpenRead($Path)
@@ -53,28 +55,28 @@ function Assert-BaselibX64([string]$Path) {
 
 $script:UwpPlayerFiles = @('baselib.dll.lib', 'baselib.dll', 'UnityPlayer.winmd')
 
-function Assert-BaselibDllX64([string]$Path) {
+function Assert-NativeDllX64([string]$Path) {
     $stream = [IO.File]::OpenRead($Path)
     try {
         $reader = [IO.BinaryReader]::new($stream)
         if ($stream.Length -lt 64 -or $reader.ReadUInt16() -ne 0x5A4D) {
-            throw "Baselib DLL não possui cabeçalho MZ válido: $Path"
+            throw "DLL UWP não possui cabeçalho MZ válido: $Path"
         }
         $stream.Position = 0x3C
         $peOffset = $reader.ReadUInt32()
         if ($peOffset -lt 64 -or $peOffset -gt $stream.Length - 26) {
-            throw "Baselib DLL possui cabeçalho PE truncado ou inválido: $Path"
+            throw "DLL UWP possui cabeçalho PE truncado ou inválido: $Path"
         }
         $stream.Position = $peOffset
         if ($reader.ReadUInt32() -ne 0x00004550 -or $reader.ReadUInt16() -ne 0x8664) {
-            throw "Baselib DLL não é um PE x64/AMD64: $Path"
+            throw "DLL UWP não é um PE x64/AMD64: $Path"
         }
         $stream.Position = $peOffset + 20
         $optionalSize = $reader.ReadUInt16()
         $characteristics = $reader.ReadUInt16()
         if ($optionalSize -lt 112 -or ($peOffset + 24L + $optionalSize) -gt $stream.Length -or
             ($characteristics -band 0x2000) -eq 0 -or $reader.ReadUInt16() -ne 0x20B) {
-            throw "Baselib DLL não é uma DLL PE32+ válida: $Path"
+            throw "DLL UWP não é uma DLL PE32+ válida: $Path"
         }
     }
     finally {
@@ -122,7 +124,7 @@ function Test-UwpPlayerFiles([string]$Directory) {
 
 function Assert-UwpPlayerFiles([string]$Directory) {
     Assert-BaselibX64 (Join-Path "$Directory" 'baselib.dll.lib')
-    Assert-BaselibDllX64 (Join-Path "$Directory" 'baselib.dll')
+    Assert-NativeDllX64 (Join-Path "$Directory" 'baselib.dll')
     Assert-UnityPlayerWinmd (Join-Path "$Directory" 'UnityPlayer.winmd')
 }
 
@@ -134,8 +136,99 @@ function Install-UwpPlayerFiles([string]$Source, [string]$Destination) {
     }
 }
 
+# A solução é criada no contêiner, mas o compilador e o gerador do APPX rodam no host.
+# Deixe o MSBuild resolver propriedades, imports e Condition (inclusive Debug/ARM64).
+# Sem -target, -getItem (MSBuild >= 17.8) só avalia: não executa uma segunda build.
+function Get-UwpRuntimeFiles([string]$Version, [string]$Output) {
+    if (-not (Test-Path -LiteralPath "$Output" -PathType Container)) {
+        if ($env:GITHUB_WORKSPACE -or $script:MandatoryOutput) {
+            throw "Saída UWP não encontrada: $Output"
+        }
+        # Uso isolado para validar apenas os binários do player, sem solução gerada.
+        return
+    }
+
+    $solutions = @(Get-ChildItem -LiteralPath "$Output" -File -Filter '*.sln')
+    if ($solutions.Count -ne 1) { throw "Esperava uma solução UWP em $Output." }
+    $solution = $solutions[0]
+    $projects = @(Get-ChildItem -LiteralPath "$Output" -File -Filter '*.vcxproj' -Recurse |
+        Where-Object { Select-String -LiteralPath $_.FullName -Pattern 'Package\.appxmanifest|UnityPlayer\.winmd|AgilitySdk|C:[\\/]UnityEditor[\\/]' -Quiet })
+    if (-not $projects.Count) { throw 'Projeto do player UWP não encontrado para a verificação do APPX.' }
+
+    $vswhere = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Microsoft Visual Studio/Installer/vswhere.exe'
+    $tools = @(& "$vswhere" -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe')
+    $msbuild = $tools | Select-Object -First 1
+    if ($LASTEXITCODE -ne 0 -or -not $msbuild -or -not (Test-Path -LiteralPath "$msbuild" -PathType Leaf)) {
+        throw 'MSBuild não encontrado para avaliar os projetos UWP.'
+    }
+
+    $required = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    # A geração de payload também pode acrescentar arquivos por target, depois da avaliação.
+    # Dependência comprovada pelo MSB3819 no editor 6000.3.29f1 (build Xbox #55).
+    if ($Version -eq '6000.3.29f1') { [void]$required.Add('External/AgilitySdk/x64/D3D12Core.dll') }
+    $prefix = "C:/UnityEditor/$Version/Editor/Data/PlaybackEngines/MetroSupport/"
+    $kinds = 'None,Content,DeploymentContent,Reference,NativeReference,WinMDReference,CopyFileToFolders,Image,Media,Library,CustomBuild'
+    $pkgDir = Join-Path "$($solution.DirectoryName)" 'AppPackagesAppx'
+    $solutionDir = $solution.DirectoryName.Replace('\','/') + '/'
+    foreach ($project in $projects) {
+        # Mesmas propriedades de Build-XboxUwp -PackageOnly. SDK e toolset vêm do .vcxproj.
+        $out = @(& "$msbuild" "$($project.FullName)" -nologo -verbosity:quiet "-getItem:$kinds" `
+            '-p:Configuration=Master' '-p:Platform=x64' "-p:SolutionDir=$solutionDir" `
+            "-p:SolutionPath=$($solution.FullName)" '-p:UapAppxPackageBuildMode=SideloadOnly' `
+            '-p:AppxBundle=Never' '-p:AppxPackageExtension=.appx' '-p:GenerateAppxPackageOnBuild=true' `
+            "-p:AppxPackageDir=$pkgDir" '-p:AppxPackageSigningEnabled=false')
+        if ($LASTEXITCODE -ne 0) {
+            $out | Select-Object -First 10 | Write-Host
+            throw "Falha ao avaliar $($project.Name) em Master/x64."
+        }
+        # Eventuais avisos do toolset antes do JSON não invalidam uma avaliação bem-sucedida.
+        $json = $out -join "`n"
+        $open = $json.IndexOf('{')
+        $close = $json.LastIndexOf('}')
+        if ($open -lt 0 -or $close -le $open) { throw "MSBuild sem JSON para $($project.Name)." }
+        $items = ($json.Substring($open, $close - $open + 1) | ConvertFrom-Json -AsHashtable).Items
+        if ($items -isnot [Collections.IDictionary] -or -not $items.Count) {
+            throw "MSBuild sem itens para $($project.Name)."
+        }
+        foreach ($group in $items.Values) {
+            foreach ($item in $group) {
+                # Itens de outras arquiteturas podem permanecer no projeto, mas sem implantação.
+                if ($item.ExcludedFromBuild -eq 'true' -or $item.DeploymentContent -eq 'false') { continue }
+                foreach ($value in @($item.FullPath, $item.HintPath, $item.Identity)) {
+                    if (-not $value) { continue }
+                    $path = ([string]$value).Replace('\','/')
+                    if (-not $path.StartsWith('C:/UnityEditor/', [StringComparison]::OrdinalIgnoreCase) -or
+                        $path -notmatch '\.(dll|lib|winmd)$') { continue }
+                    if (-not $path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+                        throw "Referência fora do módulo UWP esperado: $path"
+                    }
+                    $relative = $path.Substring($prefix.Length)
+                    if ($relative -in @('Players/UAP/il2cpp/x64/Master/baselib.dll',
+                        'Players/UAP/il2cpp/x64/Master/baselib.dll.lib',
+                        'Players/UAP/il2cpp/x64/Master/UnityPlayer.winmd')) { continue }
+                    # Só binários de distribuição x64 nos dois diretórios permitidos.
+                    if ($relative -notmatch '^(?:External/[a-z0-9_-][a-z0-9_.-]*/x64|Players/UAP/il2cpp/x64/Master)/[a-z0-9_-][a-z0-9_.-]*\.dll$' -or
+                        $relative -match '/\.{1,2}/') {
+                        throw "Referência do editor fora da lista permitida para o APPX x64: $path"
+                    }
+                    [void]$required.Add($relative)
+                }
+            }
+        }
+    }
+    return $required
+}
+
+function Assert-UwpRuntimes([string]$Metro, [string[]]$Files) {
+    foreach ($file in $Files) {
+        $target = Join-Path "$Metro" "$file"
+        Assert-NativeDllX64 "$target"
+        Write-Host "Dependência UWP validada: $file (PE x64)."
+    }
+}
+
 # GameCI usa um container Windows; o MSBuild roda no host e espera o mesmo caminho.
-function Copy-UwpPlayerFromGameCiImage([string]$Version, [string]$Destination) {
+function Copy-UwpPlayerFromGameCiImage([string]$Version, [string]$Destination, [string]$Metro, [string[]]$Files) {
     $image = 'unityci/editor:windows-{0}-universal-windows-platform-4' -f $Version
     if (-not (Get-Command docker -CommandType Application -ErrorAction SilentlyContinue)) {
         throw 'Docker indisponível para extrair os arquivos UWP do GameCI.'
@@ -172,7 +265,26 @@ function Copy-UwpPlayerFromGameCiImage([string]$Version, [string]$Destination) {
                 }
             }
             if (-not $complete) { continue }
+            # Não instalar um conjunto parcial se um dos arquivos do APPX estiver ausente.
+            Assert-UwpPlayerFiles "$candidate"
+            $missing = @()
+            foreach ($relative in $Files) {
+                $download = Join-Path "$stage" "$relative"
+                New-Item -ItemType Directory -Path (Split-Path -Parent "$download") -Force | Out-Null
+                $source = '{0}:C:/UnityEditor/{1}/Editor/Data/PlaybackEngines/MetroSupport/{2}' -f $container, $Version, $relative
+                & docker cp "$source" "$download" | Out-Host
+                if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath "$download" -PathType Leaf)) {
+                    $missing += $relative
+                }
+            }
+            if ($missing.Count) { throw "Dependências UWP ausentes na imagem ${image}: $($missing -join ', ')." }
+            Assert-UwpRuntimes "$stage" $Files
             Install-UwpPlayerFiles "$candidate" "$Destination"
+            foreach ($relative in $Files) {
+                $target = Join-Path "$Metro" "$relative"
+                New-Item -ItemType Directory -Path (Split-Path -Parent "$target") -Force | Out-Null
+                Move-Item -LiteralPath (Join-Path "$stage" "$relative") -Destination "$target" -Force
+            }
             Write-Host "Baselib DLL, biblioteca e UnityPlayer.winmd UWP x64/Master da imagem GameCI $Version instaladas no host."
             return
         }
@@ -202,10 +314,13 @@ if (-not (Test-Path -LiteralPath "$installedExe" -PathType Leaf)) {
         $unity = $hubUnity
     } elseif ($env:GITHUB_ACTIONS -eq 'true') {
         $containerDest = Join-Path "$unity" 'Editor/Data/PlaybackEngines/MetroSupport/Players/UAP/il2cpp/x64/Master'
-        if (-not (Test-UwpPlayerFiles "$containerDest")) {
-            Copy-UwpPlayerFromGameCiImage "$version" "$containerDest"
+        $metro = Join-Path "$unity" 'Editor/Data/PlaybackEngines/MetroSupport'
+        $required = @(Get-UwpRuntimeFiles "$version" "$UwpOutput")
+        if ($required.Count -or -not (Test-UwpPlayerFiles "$containerDest")) {
+            Copy-UwpPlayerFromGameCiImage "$version" "$containerDest" "$metro" $required
         }
         Assert-UwpPlayerFiles "$containerDest"
+        Assert-UwpRuntimes "$metro" $required
         Write-Host "Baselib DLL, biblioteca e UnityPlayer.winmd UWP x64/Master validados no host."
         exit 0
     } else {

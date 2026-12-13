@@ -30,6 +30,23 @@ namespace CostaLivre
             ApoiarPneus(0f);
         }
 
+        // Usa o plano que já foi amostrado pela suspensão. Não risca o ar
+        // ao sair de uma rampa nem projeta a marca sobre o teto de outro carro.
+        internal bool LerPegada(int i, out Vector3 centro, out Vector3 lado)
+        {
+            centro = lado = default;
+            if ((uint)i >= wheels.Length || decliveDoPiso[i].y < .5f) return false;
+            Vector3 eixo = decliveDoPiso[i];
+            centro = wheels[i].position - Vector3.up * (RaioDaRoda(i) * shell.localScale.y);
+            Vector3 passo = centro - pontoDoPiso[i];
+            float erro = Vector3.Dot(passo, eixo);
+            if (passo.sqrMagnitude > 30f || Mathf.Abs(erro) > .115f) return false;
+            centro.y += .014f - erro;
+            lado = Root.right * ((IsBike ? .074f : .112f) * multiplicadorPneu * shell.localScale.x);
+            lado.y -= Vector3.Dot(eixo, lado);
+            return true;
+        }
+
         private static float CursoDoCubo(float piso, float raio, float altura, float unidade)
         {
             return Mathf.Clamp((piso + raio - altura) / unidade, -.32f, .32f);

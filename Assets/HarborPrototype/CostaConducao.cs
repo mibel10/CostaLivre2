@@ -63,6 +63,25 @@ namespace CostaLivre
         internal static float DesvioRestante(float pretendido, float ateContato, float retencao) =>
             Math.Max(0f, pretendido - ateContato) * Math.Clamp(retencao, 0f, 1f);
 
+        // Não emende atravessando uma troca de câmera, um salto ou uma
+        // reconciliação. O limite é espacial e temporal, não um nº de quadros.
+        internal static bool EmendarPneu(float intervalo, float distancia2, float velocidade)
+        {
+            if (!(intervalo > 0f && intervalo <= .19f && distancia2 >= .0025f) ||
+                !float.IsFinite(velocidade)) return false;
+            float trecho = .62f + Math.Min(100f, Math.Abs(velocidade)) * intervalo * 1.38f;
+            return distancia2 <= trecho * trecho;
+        }
+
+        internal static byte MarcaDoPneu(float idade, bool forte)
+        {
+            float vida = forte ? 18f : 10f;
+            if (!(idade >= 0f && idade < vida)) return 0;
+            // Fade curto no fim. O mesmo segmento não precisa ser recomposto
+            // enquanto a roda está longe e a opacidade ainda não mudou.
+            return (byte)((forte ? 106f : 37f) * Faixa((vida - idade) * .38f) + .5f);
+        }
+
         internal static float IntervaloDoPiso(float velocidade, bool mobile) =>
             mobile ? Math.Clamp(2.7f / Math.Max(1f, velocidade), .0667f, .14f)
                    : Math.Clamp(1.8f / Math.Max(1f, velocidade), .045f, .095f);

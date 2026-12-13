@@ -39,6 +39,9 @@ namespace CostaLivre
                 Adicionar(variantes, Resources.Load<Shader>("Harbor/ImpactParticle"),
                     PassType.ScriptableRenderPipelineDefaultUnlit, SemPalavras);
 
+                Adicionar(variantes, Resources.Load<Shader>("Harbor/CostaRastroPneus"),
+                    PassType.ScriptableRenderPipelineDefaultUnlit, SemPalavras);
+
                 // Dois passes URP sem LightMode, com neblina linear do ciclo costeiro.
                 Adicionar(variantes, Resources.Load<Shader>("Harbor/CostaJanelaDistante"),
                     PassType.ScriptableRenderPipelineDefaultUnlit, NevoaLinear);

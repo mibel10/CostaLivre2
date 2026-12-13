@@ -2151,11 +2151,8 @@ namespace CostaLivre
                 tracks.transform.SetParent(transform);
                 tireTracks = tracks.AddComponent<CostaTireTracks>();
             }
-            bool sliding = car.Drifting || car.NitroActive;
-            if (sliding || car.Speed > 18f)
-                tireTracks.Emit(car.Root.position, car.Root.forward, car.Speed, sliding);
-            if (car.NitroActive)
-                tireTracks.Emit(car.Root.position - car.Root.forward * 1.2f, car.Root.forward, car.Speed, true);
+            if (car.Drifting || car.NitroActive || car.RiscandoAoFrear || car.Speed > 18f)
+                tireTracks.Emit(car);
             if (!session.Online)
                 harbor.Damage.BreakGlassAtBumper(car.Root.position, car.Root.eulerAngles.y, car.SignedSpeed, car.BodyLength);
         }

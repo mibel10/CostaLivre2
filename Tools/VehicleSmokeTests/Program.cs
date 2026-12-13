@@ -70,4 +70,26 @@ foreach (float fracao in new[] { 0f, .03f, .5f, .9f, 1f })
         anterior = k;
     }
 }
+foreach (bool forte in new[] { false, true })
+{
+    byte anterior = 255;
+    for (int i = 0; i < 20 * 60; i++)
+    {
+        float t = i / 60f;
+        byte v = C.MarcaDoPneu(t, forte);
+        Check(v <= anterior && (t < (forte ? 18f : 10f) || v == 0), "desaparecimento progressivo da marca");
+        anterior = v;
+    }
+    Check(C.MarcaDoPneu(-1f, forte) == 0 && C.MarcaDoPneu(float.NaN, forte) == 0,
+        "marca fora de validade");
+}
+foreach (float dt in new[] { .04f, .075f, .09f, .12f, .16f })
+foreach (float speed in new[] { 5f, 15f, 41f, 60f, 77f })
+{
+    float normal = dt * speed;
+    Check(C.EmendarPneu(dt, normal * normal, speed) && !C.EmendarPneu(dt, 80f * 80f, speed),
+        "curva válida sem linha após teleporte");
+}
+Check(!C.EmendarPneu(.2f, 1f, 50f) && !C.EmendarPneu(.05f, 0f, 10f) &&
+    !C.EmendarPneu(.11f, float.NaN, 12f), "marca após interrupção ou sem distância");
 Console.WriteLine($"{checks} verificações de condução em C# puro, sem PhysX.");

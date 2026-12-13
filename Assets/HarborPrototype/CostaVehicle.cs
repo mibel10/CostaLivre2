@@ -103,6 +103,7 @@ namespace CostaLivre
         private readonly float[] groundHeights;
         private readonly float[] wheelSpin;
         internal bool Drifting { get; private set; }
+        internal bool RiscandoAoFrear { get; private set; }
         private readonly Renderer[] runningLights;
         private readonly MaterialPropertyBlock lampProperties = new();
         private int lampsLevel = -1;
@@ -966,6 +967,7 @@ namespace CostaLivre
         {
             speed = slip = steeringInput = chassisPitch = chassisRoll = wheelVisualAngle = 0;
             Drifting = false;
+            RiscandoAoFrear = false;
             DriveObstacle = null;
             ImpactSpeed = 0f;
             pitRestante = 0f;
@@ -1073,6 +1075,8 @@ namespace CostaLivre
             float dt = Mathf.Max(Time.unscaledDeltaTime, .012f);
             float turnRate = Mathf.DeltaAngle(previousRotation.eulerAngles.y, rotation.eulerAngles.y) / dt;
             float acceleration = Mathf.Clamp((velocity - speed) / dt, -28, 15);
+            RiscandoAoFrear = !snap && Mathf.Abs(velocity) > 7f &&
+                acceleration * Mathf.Sign(velocity) < -12f;
             float rolling = Mathf.InverseLerp(.45f, 2.5f, Mathf.Abs(velocity));
             float inferredSteering = Mathf.Clamp(turnRate * Mathf.Sign(velocity) / 85f, -1f, 1f) * rolling;
             wheelVisualAngle = Mathf.Lerp(wheelVisualAngle, inferredSteering * 28f, 1f - Mathf.Exp(-12f * dt));
@@ -1189,6 +1193,7 @@ namespace CostaLivre
                 targetSlip = 0;
             slip = Mathf.Lerp(slip, targetSlip, 1 - Mathf.Exp(-dt * Mathf.Lerp(3.5f, 11f, effectiveGrip) * handling.Recovery));
             Drifting = handbrakeDrift && Mathf.Abs(slip) > 6f;
+            RiscandoAoFrear = (braking || changingDirection) && Speed > 7f;
             if (handbrakeDrift)
                 steer += -slip * .18f;
             steer *= 1 - .14f * excess;

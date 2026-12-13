@@ -1,112 +1,164 @@
-using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace CostaLivre
 {
+    // Uma malha dinâmica para a rua inteira, em vez de até 192 LineRenderers
+    // voltados para a câmera. A borracha segue o plano de cada roda.
     internal sealed class CostaTireTracks : MonoBehaviour
     {
-        private const int MaxDesktopSegments = 192;
-        private const int MaxMobileSegments = 96;
-
-        private struct Segment { internal LineRenderer lr; internal float born, until; }
-        private readonly List<Segment> segments = new();
-        private readonly Queue<LineRenderer> pool = new();
-        private Material mat;
-        private float nextEmit;
-        private float nextEmitTraseiro;
-        private int frameEmitPrincipal;
-        private float nextCleanup;
-        private int SegmentLimit => Application.isMobilePlatform ? MaxMobileSegments : MaxDesktopSegments;
-
-        internal void Emit(Vector3 pos, Vector3 dir, float speed, bool braking)
+        private struct Ponta
         {
-            float now = Time.time;
-            if (speed < 8f && !braking) return;
-            // O segundo Emit do mesmo quadro (trilha traseira do nitro) usa a
-            // própria cadência: senão ele cairia sempre no throttle do primeiro.
-            if (now >= nextEmit)
+            internal Vector3 Centro, Lado;
+            internal bool NoChao;
+        }
+
+        private struct Trecho
+        {
+            internal float Inicio;
+            internal bool Forte, Visivel;
+        }
+
+        private readonly Ponta[] pontas = new Ponta[4];
+        private CostaVehicle anterior;
+        private float amostra, proxima, limparEm;
+        private int proximoTrecho;
+        private Mesh desenho;
+        private Material material;
+        private MeshRenderer faixa;
+        private Vector3[] pontos;
+        private Color32[] cores;
+        private Trecho[] trechos;
+        private bool indisponivel, mudou;
+
+        internal void Emit(CostaVehicle carro)
+        {
+            float agora = Time.time;
+            if (agora < proxima || indisponivel) return;
+            proxima = agora + (Application.isMobilePlatform ? .075f : .055f);
+            if (desenho == null && !Preparar())
             {
-                nextEmit = now + 0.06f;
-                frameEmitPrincipal = Time.frameCount;
+                indisponivel = true;
+                return;
             }
-            else if (Time.frameCount == frameEmitPrincipal && now >= nextEmitTraseiro)
-                nextEmitTraseiro = now + 0.06f;
-            else return;
-            if (segments.Count >= SegmentLimit)
-                RecycleOldest();
-            LineRenderer lr = Get();
-            if (lr == null) return;
-            Vector3 right = Vector3.Cross(Vector3.up, dir.normalized) * 0.18f;
-            lr.positionCount = 2;
-            Vector3 a = pos + right + Vector3.up * 0.02f;
-            Vector3 b = pos - right + Vector3.up * 0.02f;
-            lr.SetPosition(0, a); lr.SetPosition(1, b);
-            float alpha = braking ? 0.35f : 0.18f;
-            lr.startColor = lr.endColor = new Color(0.08f,0.08f,0.08f,alpha);
-            lr.widthMultiplier = braking ? 0.22f : 0.14f;
-            lr.enabled = true;
-            segments.Add(new Segment { lr = lr, born = now, until = now + (braking ? 18f : 10f) });
-        }
-
-        private LineRenderer Get()
-        {
-            while (pool.Count > 0) { var lr = pool.Dequeue(); if (lr != null) return lr; }
-            if (mat == null)
+            float intervalo = agora - amostra;
+            bool forte = carro.Drifting || carro.NitroActive || carro.RiscandoAoFrear;
+            bool mesmo = anterior == carro;
+            var local = transform.worldToLocalMatrix;
+            for (int i = 0; i < pontas.Length; i++)
             {
-                Shader shader = Shader.Find("Sprites/Default");
-                if (shader == null) return null;
-                mat = new Material(shader);
+                // Eixo traseiro em rolamento; ambos na freada e no impulso.
+                if ((!forte && (i & 1) != 0) || !carro.LerPegada(i, out var centro, out var lado))
+                {
+                    pontas[i] = default;
+                    continue;
+                }
+                Ponta ponta = pontas[i];
+                if (mesmo && ponta.NoChao && Vector3.Dot(ponta.Lado, lado) > 0f &&
+                    CostaConducao.EmendarPneu(intervalo, (centro - ponta.Centro).sqrMagnitude, carro.Speed))
+                {
+                    int slot = proximoTrecho;
+                    proximoTrecho = (slot + 1) % trechos.Length;
+                    trechos[slot] = new Trecho { Inicio = agora, Forte = forte, Visivel = true };
+                    int n = 4 * slot;
+                    pontos[n] = local.MultiplyPoint3x4(ponta.Centro - ponta.Lado);
+                    pontos[n+1] = local.MultiplyPoint3x4(ponta.Centro + ponta.Lado);
+                    pontos[n+2] = local.MultiplyPoint3x4(centro + lado);
+                    pontos[n+3] = local.MultiplyPoint3x4(centro - lado);
+                    mudou = enabled = true;
+                }
+                pontas[i] = new Ponta { Centro = centro, Lado = lado, NoChao = true };
             }
-            var go = new GameObject("TireTrack");
-            go.transform.SetParent(transform, false);
-            var lr2 = go.AddComponent<LineRenderer>();
-            lr2.sharedMaterial = mat;
-            lr2.useWorldSpace = true; lr2.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            lr2.receiveShadows = false;
-            return lr2;
+            anterior = carro;
+            amostra = agora;
         }
 
-        private void OnDestroy()
+        private bool Preparar()
         {
-            foreach (var segment in segments)
-                if (segment.lr != null) Destroy(segment.lr.gameObject);
-            foreach (var renderer in pool)
-                if (renderer != null) Destroy(renderer.gameObject);
-            if (mat != null) Destroy(mat);
-        }
-
-        private void RecycleOldest()
-        {
-            int oldest = 0;
-            for (int i = 1; i < segments.Count; i++)
-                if (segments[i].born < segments[oldest].born)
-                    oldest = i;
-            RecycleAt(oldest);
-        }
-
-        private void RecycleAt(int i)
-        {
-            var lr = segments[i].lr;
-            if (lr != null)
+            Shader tinta = Resources.Load<Shader>("Harbor/CostaRastroPneus");
+            if (tinta == null || !tinta.isSupported) tinta = Resources.Load<Shader>("Harbor/ImpactParticle");
+            if (tinta == null || !tinta.isSupported) tinta = Shader.Find("Sprites/Default");
+            if (tinta == null || !tinta.isSupported) return false;
+            int limite = Application.isMobilePlatform ? 96 : 192;
+            pontos = new Vector3[limite * 4];
+            cores = new Color32[pontos.Length];
+            trechos = new Trecho[limite];
+            var uv = new Vector2[pontos.Length];
+            var indices = new int[limite * 6];
+            for (int i = 0; i < limite; i++)
             {
-                lr.enabled = false;
-                pool.Enqueue(lr);
+                int n = 4 * i, t = 6 * i;
+                uv[n] = Vector2.zero; uv[n+1] = Vector2.right;
+                uv[n+2] = Vector2.one; uv[n+3] = Vector2.up;
+                indices[t] = n; indices[t+1] = n+2; indices[t+2] = n+1;
+                indices[t+3] = n; indices[t+4] = n+3; indices[t+5] = n+2;
             }
-            int last = segments.Count - 1;
-            if (i < last)
-                segments[i] = segments[last];
-            segments.RemoveAt(last);
+            desenho = new Mesh { name = "Marcas de frenagem" };
+            desenho.MarkDynamic();
+            desenho.vertices = pontos;
+            desenho.colors32 = cores;
+            desenho.uv = uv;
+            desenho.triangles = indices;
+            gameObject.AddComponent<MeshFilter>().sharedMesh = desenho;
+            faixa = gameObject.AddComponent<MeshRenderer>();
+            faixa.enabled = false;
+            material = new Material(tinta);
+            faixa.sharedMaterial = material;
+            faixa.shadowCastingMode = ShadowCastingMode.Off;
+            faixa.receiveShadows = false;
+            faixa.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            faixa.lightProbeUsage = LightProbeUsage.Off;
+            return true;
         }
 
         private void LateUpdate()
         {
-            float now = Time.time;
-            if (now < nextCleanup)
-                return;
-            nextCleanup = now + .12f;
-            for (int i = segments.Count - 1; i >= 0; i--)
-                if (now >= segments[i].until)
-                    RecycleAt(i);
+            float agora = Time.time;
+            if (desenho == null || (!mudou && agora < limparEm)) return;
+            limparEm = agora + .12f;
+            bool pintar = false, ativo = false;
+            Bounds area = default;
+            for (int i = 0; i < trechos.Length; i++)
+            {
+                var tr = trechos[i];
+                if (!tr.Visivel) continue;
+                int n = i * 4;
+                byte alfa = CostaConducao.MarcaDoPneu(agora - tr.Inicio, tr.Forte);
+                if (alfa == 0)
+                {
+                    trechos[i] = default;
+                    pontos[n] = pontos[n+1] = pontos[n+2] = pontos[n+3] = default;
+                    mudou = true;
+                }
+                else
+                {
+                    if (!ativo) area = new Bounds(pontos[n], Vector3.zero);
+                    for (int v = n; v < n + 4; v++) area.Encapsulate(pontos[v]);
+                    ativo = true;
+                }
+                if (cores[n].a == alfa) continue;
+                cores[n] = cores[n+1] = cores[n+2] = cores[n+3] = new Color32(20, 19, 18, alfa);
+                pintar = true;
+            }
+            if (mudou)
+            {
+                desenho.SetVertices(pontos, 0, pontos.Length, MeshUpdateFlags.DontRecalculateBounds);
+                desenho.bounds = area;
+                mudou = false;
+            }
+            if (pintar) desenho.SetColors(cores);
+            faixa.enabled = ativo;
+            if (!ativo)
+            {
+                anterior = null;
+                enabled = false;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (material != null) Destroy(material);
+            if (desenho != null) Destroy(desenho);
         }
     }
 }

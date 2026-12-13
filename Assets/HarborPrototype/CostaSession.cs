@@ -1414,7 +1414,11 @@ namespace CostaLivre
                 if (avatar == null || avatar.id == 0 || avatar.id < -1 || !PosicaoFinita(avatar.pos) || !Finite(avatar.yaw)
                     || !CostaQuadrosDaSessao.VeiculoNaFatia(idsRecebidos, avatar.vehicle)
                     || !CostaQuadrosDaSessao.VeiculoNaFatia(idsRecebidos, avatar.doorCar)
-                    || !Finite(avatar.aimPitch) || !Finite(avatar.jumpPose) || !Finite(avatar.rollPose)
+                    || avatar.vehicle >= 0 && (sceneVehicles[avatar.vehicle] == null ||
+                        !CostaQuadrosDaSessao.BancoValido(avatar.seatIndex, sceneVehicles[avatar.vehicle].SeatCount))
+                    || !Finite(avatar.aimPitch) || !CostaQuadrosDaSessao.PoseValida(avatar.jumpPose, avatar.rollPose,
+                        avatar.parkourProgress, avatar.slideProgress, avatar.gestureProgress, avatar.landingCompression)
+                    || !PosicaoFinita(avatar.parkourPoint) || !PosicaoFinita(avatar.gestureTarget)
                     || !Finite(avatar.doorTime) || !Finite(avatar.doorYaw)
                     || !PosicaoFinita(avatar.doorStart) || !PosicaoFinita(avatar.doorCenter)
                     || !PosicaoFinita(avatar.doorStep)
@@ -1424,7 +1428,9 @@ namespace CostaLivre
                     || avatar.wantedLevel < 0 || avatar.wantedLevel > MaxWanted || !CostaInteriors.ValidRider(avatar.lift, avatar.seat))
                     return true;
                 for (int anterior = 0; anterior < i; anterior++)
-                    if (frame.players[anterior].id == avatar.id)
+                    if (frame.players[anterior].id == avatar.id ||
+                        CostaQuadrosDaSessao.OcupacaoConflita(avatar.vehicle, avatar.seatIndex,
+                            frame.players[anterior].vehicle, frame.players[anterior].seatIndex))
                         return true;
                 temAvatarLocal |= avatar.id == frame.id;
             }
@@ -2677,8 +2683,10 @@ namespace CostaLivre
             avatar.moving = pose.moving;
             avatar.aiming = pose.aiming;
             avatar.aimPitch = Finite(pose.aimPitch) ? Mathf.Clamp(pose.aimPitch, -25f, 55f) : 0;
-            avatar.jumpPose = pose.rollPose < 0f && Finite(pose.jumpPose) ? Mathf.Clamp(pose.jumpPose, -1f, 1f) : -1f;
-            avatar.rollPose = Finite(pose.rollPose) ? Mathf.Clamp(pose.rollPose, -1, 1) : -1;
+            // A pose que chega depois da porta não reativa o rolamento no banco.
+            avatar.jumpPose = avatar.vehicle < 0 && pose.rollPose < 0f && Finite(pose.jumpPose)
+                ? Mathf.Clamp(pose.jumpPose, -1f, 1f) : -1f;
+            avatar.rollPose = avatar.vehicle < 0 && Finite(pose.rollPose) ? Mathf.Clamp(pose.rollPose, -1, 1) : -1;
             avatar.sliding = avatar.vehicle < 0 && pose.sliding;
             if (!avatar.sliding)
                 avatar.slideProgress = 0f;
@@ -2781,6 +2789,9 @@ namespace CostaLivre
             peer.AirborneSince = -1;
             peer.LandedAt = -1;
             peer.Pose.landingCompression = 0;
+            peer.Pose.jumpPose = -1f;
+            peer.Pose.parkourProgress = 0f;
+            peer.Pose.parkourPoint = default;
             peer.GestureEnds = 0;
             peer.Pose.gesture = 0;
             peer.RollUntil = 0;

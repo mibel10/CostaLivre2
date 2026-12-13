@@ -89,7 +89,7 @@ namespace CostaLivre
                 || motorista.id == Local.id || Cars == null)
                 return false;
             int indice = motorista.veiculoEmUsoMaisUm - 1;
-            return indice >= 0 && indice < Cars.Length && Cars[indice] is { } veiculo
+            return CarRelevant(indice) && indice < Cars.Length && Cars[indice] is { } veiculo
                 && veiculo.driver == motorista.id && !veiculo.wrecked && Mathf.Abs(veiculo.speed) < 3f
                 && (Local.pos - veiculo.pos).sqrMagnitude < 16f
                 && ModeloDaGaragem(indice)?.SeatCount > 1;

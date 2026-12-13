@@ -26,8 +26,22 @@ namespace CostaLivre
         internal static float NormalizarRumo(float valor)
         {
             float graus = valor % 360f;
-            return graus < 0f ? graus + 360f : graus;
+            if (graus < 0f) graus += 360f;
+            // Uma fração negativa muito pequena arredonda para 360 em float.
+            return graus >= 360f ? 0f : graus;
         }
+
+        internal static bool BancoValido(int banco, int lugares) =>
+            lugares > 0 && (uint)banco < (uint)lugares;
+
+        internal static bool OcupacaoConflita(int carro, int banco, int outroCarro, int outroBanco) =>
+            carro >= 0 && carro == outroCarro && banco == outroBanco;
+
+        internal static bool PoseValida(float salto, float rolo, float corridaNaParede, float deslize,
+            float gesto, float aterrissagem) =>
+            salto is >= -1f and <= 1f && rolo is >= -1f and <= 1f &&
+            corridaNaParede is >= 0f and <= 1f && deslize is >= 0f and <= 1f &&
+            gesto is >= 0f and <= 1f && aterrissagem is >= 0f and <= 1f;
 
         internal static bool EstadoVisualValido(float inclinacao, float dianteira, float traseira, float nitro) =>
             inclinacao is >= -90f and <= 90f && dianteira is >= 0f and <= 1f &&

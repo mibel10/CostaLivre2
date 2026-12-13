@@ -145,6 +145,30 @@ Check(CostaQuadrosDaSessao.PontoRepresentavel(-5000f, 130f, 1500f));
 Check(CostaQuadrosDaSessao.MovimentoRepresentavel(-355f, 95f));
 Check(CostaQuadrosDaSessao.NormalizarRumo(-451f) == 269f);
 Check(CostaQuadrosDaSessao.NormalizarRumo(720f) == 0f);
+foreach (float minimo in new[] { -float.Epsilon, -0.0000001f, -0.00001f, 360.001f })
+    Check(CostaQuadrosDaSessao.NormalizarRumo(minimo) is >= 0f and < 360f);
+foreach (int lotacao in new[] { 0, 1, 2, 4, 8 })
+for (int banco = -1; banco <= 8; ++banco)
+{
+    Check(CostaQuadrosDaSessao.BancoValido(banco, lotacao) == (banco >= 0 && banco < lotacao));
+    Check(!CostaQuadrosDaSessao.OcupacaoConflita(-1, banco, -1, banco));
+    for (int outro = 0; outro < lotacao; ++outro)
+    {
+        Check(CostaQuadrosDaSessao.OcupacaoConflita(17, banco, 17, outro) == (banco == outro));
+        Check(!CostaQuadrosDaSessao.OcupacaoConflita(17, banco, 18, outro));
+    }
+}
+Check(CostaQuadrosDaSessao.PoseValida(-1,-1,0,0,1,0));
+Check(CostaQuadrosDaSessao.PoseValida(1,0,1,.2f,.3f,1));
+foreach (float valor in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity, -1.01f, 1.01f })
+{
+    Check(!CostaQuadrosDaSessao.PoseValida(valor,0,0,0,0,0));
+    Check(!CostaQuadrosDaSessao.PoseValida(0,valor,0,0,0,0));
+    Check(!CostaQuadrosDaSessao.PoseValida(0,0,valor,0,0,0));
+    Check(!CostaQuadrosDaSessao.PoseValida(0,0,0,valor,0,0));
+    Check(!CostaQuadrosDaSessao.PoseValida(0,0,0,0,valor,0));
+    Check(!CostaQuadrosDaSessao.PoseValida(0,0,0,0,0,valor));
+}
 foreach (float grande in new[] { float.MaxValue, float.MinValue, -99999999f, 99999999f })
 {
     Check(!CostaQuadrosDaSessao.PontoRepresentavel(grande, 0f, 0f));

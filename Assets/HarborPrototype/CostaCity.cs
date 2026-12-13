@@ -393,8 +393,10 @@ namespace CostaLivre
 
             MontarEncostaDeCalado();
             IdentidadeDaCalcada();
+            foreach (float detalhe in CenografiaDaOrla())
+                yield return Mathf.Lerp(.835f,.845f,detalhe);
             foreach (float detalhe in DecorarSantaLuz())
-                yield return Mathf.Lerp(.835f,.859f,detalhe);
+                yield return Mathf.Lerp(.845f,.859f,detalhe);
             foreach (float part in Interiors.BuildStructure())
                 yield return Mathf.Lerp(.86f,.93f,part);
             foreach (float part in art.FinishDecoration())

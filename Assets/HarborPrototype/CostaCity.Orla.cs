@@ -19,6 +19,7 @@ namespace CostaLivre
         private static readonly Color Brisa = new(.158f,.445f,.446f);
         private static readonly Color PedraDaSerra = new(.234f,.359f,.313f);
         private static readonly Color SerraDistante = new(.349f,.465f,.501f);
+
         // Percurso: pórtico do porto → clube e boteco → arquivo no hospital →
         // varandas dos quiosques da entrega. As interações e os pontos de retorno
         // continuam sendo os de CostaSede, CostaInvestigacao e CostaEntregaOrla.
@@ -26,6 +27,14 @@ namespace CostaLivre
         {
             bool leve = RuaLeve;
             EntradaDoPorto();
+            yield return .12f;
+            PatioDoClube(leve);
+            CoberturaDoBoteco(leve);
+            yield return .27f;
+            HospitalDaOrla(leve);
+            yield return .42f;
+            MercadoDaEntrega(leve);
+            yield return .55f;
             LimitesDeSantaLuz(leve);
             yield return .71f;
             float anterior = HighwayStart;
@@ -49,6 +58,7 @@ namespace CostaLivre
             art.Serra(new(-182,0,HighwayEnd+.04f), 0, 272, 89, 26, 8, PedraDaSerra, leve);
             yield return 1f;
         }
+
         private void LimitesDeSantaLuz(bool leve)
         {
             art.Serra(new(-152.04f,0,-67), -90, 235, 49, 15, .65f, PedraDaSerra, leve);
@@ -68,6 +78,7 @@ namespace CostaLivre
             art.Serra(new(211,0,184), 90, 154, 47, 14, 2.3f, SerraDistante, leve, cabo:true);
             art.Serra(new(212,0,373), 90, 96, 72, 21, 9.6f, SerraDistante, leve, cabo:true);
         }
+
         private void EntradaDoPorto()
         {
             // A pintura industrial se transforma na faixa de Santa Luz entre
@@ -100,6 +111,145 @@ namespace CostaLivre
             for (int i=0; i<9; i++)
                 art.BatchDecoration(new(-3.2f+.8f*i,.013f,25.28f),new(.44f,.024f,1.12f),LinenSign);
         }
+
+        private void PatioDoClube(bool leve)
+        {
+            Vector3 clube = CostaSede.Clube;
+            float vao = CostaEscalaHumana.VaoDaPorta;
+            // A sede já é um volume opaco. As folhas, venezianas e frisos
+            // pertencem a essa face; não crie aqui um segundo ponto de uso.
+            void P(float x, float y, float z, float l, float h, float p, Color tinta, bool fino=false)
+                => art.BatchDecoration(clube + new Vector3(x,y,z),new(l,h,p),tinta,fine:fino);
+            P(0,vao*.5f,2.399f,1.82f,vao,.058f,Marinho);
+            for (int s=-1;s<=1;s+=2)
+            {
+                P(s*.435f,1.33f,2.35f,.77f,1.24f,.042f,Glass);
+                P(s*.078f,CostaEscalaHumana.Parapeito,2.307f,.034f,.33f,.048f,Brass);
+                P(s*2.36f,1.38f,2.398f,2.14f,1.24f,.08f,Glass);
+                P(s*2.36f,.743f,2.34f,2.35f,.094f,.24f,LinenSign);
+                for (int i=-2; i<=2; i+=leve?2:1)
+                    P(s*2.36f + i*.45f,1.38f,2.329f,.077f,1.23f,.117f,Brisa);
+                P(s*3.79f,1.48f,2.34f,.235f,2.96f,.25f,Brisa);
+                // Barrotes sustentam o beiral sem obstruir o terraço ou a faixa personalizável.
+                P(s*3.79f,2.855f,1.98f,.144f,.143f,1.24f,Marinho);
+                P(s*3.85f,2.11f,4.34f,.43f,1.96f,3.42f,Brisa);
+            }
+            P(0,3.106f,3.79f,8.37f,.155f,5.25f,Stone);
+            P(0,3.051f,1.158f,8.38f,.254f,.118f,Marinho);
+            P(0,3.112f,1.087f,8.24f,.036f,.028f,Brass);
+        }
+
+        private void CoberturaDoBoteco(bool leve)
+        {
+            Vector3 bar = CostaSede.Boteco;
+            float teto = CostaEscalaHumana.SobToldo + .10f;
+            // Estrutura pousada nas pontas do balcão publicado, não nas áreas de jogo.
+            for (int s=-1; s<=1; s+=2)
+            {
+                float altura = teto-1.015f;
+                art.BatchDecoration(bar + new Vector3(s*2.495f,1.015f+altura*.5f,2.26f),new(.12f,altura,.127f),Marinho);
+                art.BatchDecoration(bar + new Vector3(s*2.495f,teto,1.95f),new(.14f,.13f,1.78f),Marinho);
+            }
+            art.BatchDecoration(bar + new Vector3(0,2.307f,2.048f),new(6.14f,.551f,.153f),Marinho);
+            art.BatchDecoration(bar + new Vector3(0,teto+.088f,1.959f),new(6.45f,.105f,1.88f),Argila);
+            art.BatchDecoration(bar + new Vector3(0,teto+.016f,1.01f),new(6.48f,.208f,.09f),LinenSign);
+            for(int i=-4; i<=4; i++)
+                art.BatchDecoration(bar + new Vector3(.693f*i,teto+.015f,1.01f),new(.367f,.22f,.12f),Terracotta);
+            if (!leve)
+                for(int i=-6;i<=6;i++)
+                    art.BatchDecoration(bar + new Vector3(.485f*i,teto+.148f,1.959f),new(.081f,.038f,1.84f),Terracotta);
+            // Elemento alto visto acima do balcão, alinhado ao ponto de interação real.
+            art.BatchDecoration(bar + new Vector3(0,teto+.631f,1.926f),new(3.49f,1.015f,.197f),Brisa);
+            art.LetrasDoCais("ORLA",bar + new Vector3(0,teto+.64f,1.805f),.644f,LinenSign);
+            // Fundos desenhados também para quem retorna do hospital.
+            art.LetrasDoCais("BAR",bar + new Vector3(0,teto+.64f,2.047f),.646f,LinenSign,180);
+        }
+
+        private void HospitalDaOrla(bool leve)
+        {
+            CostaInteriorPlan h = CostaInteriorPlan.Hospital;
+            float profundidade = h.Depth;
+            float z = h.Front + profundidade*.5f;
+            art.BatchDecoration(CostaInvestigacao.Arquivo + new Vector3(0,2.77f,-.28f),
+                new(4.27f,.545f,.169f),Marinho);
+            // Lajes legíveis do lado de fora, alinhadas aos andares reais. A
+            // cobertura continua livre para o elevador, o segredo e o jogador.
+            for (int lado=-1;lado<=1;lado+=2)
+            {
+                float x = lado < 0 ? h.Left : h.Right;
+                for (int andar=1;andar<=h.Levels;andar++)
+                {
+                    float y = h.Y(andar)-.097f;
+                    art.BatchDecoration(new(x+lado*.107f,y,z),new(.26f,.202f,profundidade),Brisa);
+                    if (andar == h.Levels) continue;
+                    art.BatchDecoration(new(x+lado*.026f,y+1.54f,z),new(.081f,1.25f,profundidade-2.32f),Glass);
+                    art.BatchDecoration(new(x+lado*.14f,y+2.19f,z),new(.38f,.11f,profundidade-2.02f),Stone);
+                }
+                int paineis = leve ? 4 : 7;
+                for (int i=0;i<=paineis;i++)
+                {
+                    float zz = h.Front + 1.21f + (profundidade-2.42f)*i/paineis;
+                    art.BatchDecoration(new(x+lado*.163f,(h.Height+3.3f)*.5f,zz),
+                        new(.36f,h.Height-3.3f,.15f),Stone);
+                }
+                art.BatchDecoration(new(x+lado*.037f,.515f,z),new(.12f,1.03f,profundidade),Brisa);
+            }
+            for(int andar=1; andar<h.Levels; andar++)
+            {
+                float y = h.Y(andar) + 1.41f;
+                art.BatchDecoration(new(h.Entry.x,y,h.Back+.027f),new(h.Width-2.18f,1.18f,.093f),Glass);
+                art.BatchDecoration(new(h.Entry.x,y+.649f,h.Back+.14f),new(h.Width-1.82f,.127f,.36f),Brisa);
+                for(int i=-3;i<=3;i++)
+                    art.BatchDecoration(new(h.Entry.x+i*2.721f,y,h.Back+.092f),new(.158f,1.23f,.23f),Stone);
+            }
+            // Listras sob a marquise, sobre o piso da entrada e não no asfalto.
+            for (int s=-1;s<=1;s+=2)
+                for (int j=0;j<4;j++)
+                    art.BatchDecoration(new(h.Entry.x+s*(2.48f+.48f*j),.079f,h.Front-1.63f),
+                        new(.208f,.014f,1.64f),Brisa);
+        }
+
+        private void MercadoDaEntrega(bool leve)
+        {
+            for (int i=2; i<=5; i++)
+            {
+                Vector3 p = CostaEntregaOrla.PontosSeguros[i];
+                Color tinta = i%2 == 0 ? Brisa : Argila;
+                // A superfície jogável (incluindo a borda frontal) não muda:
+                // o relevo fica nas faces laterais dos quiosques.
+                for (int s=-1; s<=1; s+=2)
+                {
+                    float x = p.x+s*3.51f;
+                    art.BatchDecoration(new(x,p.y*.49f,p.z),new(.035f,.84f*p.y,3.74f),tinta);
+                    art.BatchDecoration(new(x+s*.023f,p.y*.49f,p.z),new(.046f,.69f*p.y,2.44f),Marinho);
+                    int linhas = leve ? 2 : 4;
+                    for (int j=0;j<linhas;j++)
+                        art.BatchDecoration(new(x+s*.054f,p.y*(.24f+.5f*j/(linhas-1)),p.z),
+                            new(.045f,.047f,2.37f),Zinco);
+                }
+            }
+            // Os letreiros antigos ganham suporte sem deslocar o destino, a
+            // encomenda, o abrigo nem bloquear a aproximação do duelo.
+            var marquise = CostaEntregaOrla.Marquise;
+            var coleta = CostaEntregaOrla.Coleta + new Vector3(0,1.45f,.68f);
+            art.BatchDecoration(coleta,new(1.98f,.393f,.109f),Marinho);
+            for(int s=-1; s<=1; s+=2)
+                art.BatchDecoration(new(coleta.x+s*.795f,(marquise.y+coleta.y)*.5f,coleta.z),
+                    new(.046f,marquise.y-coleta.y,.056f),Zinco);
+            var placa = CostaEntregaOrla.Destino + new Vector3(0,1.5f,.881f);
+            art.BatchDecoration(placa,new(2.48f,.44f,.115f),Marinho);
+            for(int s=-1; s<=1; s+=2)
+                art.BatchDecoration(placa+new Vector3(s*1.08f,-.71f,0),new(.073f,1.42f,.073f),Zinco);
+            // A primeira saliência apoia a seta pelo fundo, nas costas da placa.
+            var seta = CostaEntregaOrla.PontosSeguros[2] + new Vector3(-2.25f,.51f,-2.165f);
+            art.BatchDecoration(seta,new(2.28f,.404f,.12f),Marinho);
+            art.BatchDecoration(seta+new Vector3(0,-.315f,.101f),new(.11f,.64f,.116f),Zinco);
+        }
+
+        // Vidro quebrável (-.1475..-.0925), cortina de tecido, expositor e
+        // fundo de loja, todos dentro do vão sobre o peitoril de 44 cm.
+        // A entrada, o claro da folha deslizante e o volume interno ficam livres.
+
         private void PortalDaRodovia(string nome, float z, Color tinta, bool volta=false)
         {
             const float altura = 5.52f;

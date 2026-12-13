@@ -121,6 +121,8 @@ namespace CostaLivre
                             for (int i = 0; i < pecas.Length; i++)
                             {
                                 var d = modelo.Value[i];
+                                if (d.Nome == "Tire" && d.Eixo is 1 or 2)
+                                    CostaOrlaModels.UvPneu(ref d.Posicoes, ref d.Normais, ref d.Uv, d.Indices, true);
                                 var malha = new Mesh { name = d.Nome };
                                 models.Add(malha);
                                 malha.vertices = d.Posicoes;
@@ -193,6 +195,7 @@ namespace CostaLivre
             {
                 Transform pai = peca.Eixo switch { 1 => wheels[0], 2 => wheels[1], 3 => steeringPivot, _ => shell };
                 var parte = arte.InstalarPeca(pai, peca, tinta);
+                if (peca.Malha.name == "Tire") arte.Orla.Revestir(parte, true);
                 if (pai != shell) parte.localPosition -= pai.localPosition;
                 if (peca.Malha.name == "Deformable front trim") orlaFront = parte;
                 if (peca.Malha.name == "Deformable rear trim") orlaRear = parte;

@@ -8,7 +8,7 @@ namespace CostaLivre
 {
     // A catalogue belongs to one HarborBlockout. Workshop previews must not destroy
     // pooled meshes still being used by the fleet.
-    internal sealed class CostaOrlaModels
+    internal sealed partial class CostaOrlaModels
     {
         internal readonly struct Piece
         {
@@ -94,6 +94,7 @@ namespace CostaLivre
                         triangles[j] = reader.ReadUInt16();
                         if (triangles[j] >= n) throw new InvalidDataException("índice");
                     }
+                    if (k == 10) UvPneu(ref vertices, ref normals, ref uv, triangles, false);
                     var mesh = new Mesh { name = Labels[k] };
                     pieces[i] = new Piece(k, p, pivot, mesh);
                     mesh.vertices = vertices;
@@ -126,6 +127,7 @@ namespace CostaLivre
         {
             foreach (var pieces in fleet.Values) DestroyPieces(pieces);
             fleet.Clear();
+            LiberarRevestimentos();
         }
     }
 
@@ -179,7 +181,11 @@ namespace CostaLivre
                 {
                     int start = (piece.Parent - 3) * 2;
                     for (int j = start; j < start + 2; j++)
-                        art.FinishedModel(wheels[j], piece.Mesh, color, finish, true).localPosition = piece.Pivot;
+                    {
+                        var peca = art.FinishedModel(wheels[j], piece.Mesh, color, finish, true);
+                        peca.localPosition = piece.Pivot;
+                        if (piece.Kind == 10) art.Orla.Revestir(peca, true);
+                    }
                     continue;
                 }
                 var parent = piece.Parent == 0 || !detailed ? shell : doors[piece.Parent - 1];

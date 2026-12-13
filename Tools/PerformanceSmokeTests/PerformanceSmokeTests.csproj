@@ -8,6 +8,7 @@
     <Compile Include="../../Assets/HarborPrototype/CostaCadenciaMobile.cs" Link="CostaCadenciaMobile.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaControleTermico.cs" Link="CostaControleTermico.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaOrcamentoExterior.cs" Link="CostaOrcamentoExterior.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaPosseDaSala.cs" Link="CostaPosseDaSala.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaWire.cs" Link="CostaWire.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaClimaVisual.cs" Link="CostaClimaVisual.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaPreparacaoDaCidade.cs" Link="CostaPreparacaoDaCidade.cs" />

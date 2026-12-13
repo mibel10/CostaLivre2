@@ -829,8 +829,15 @@ namespace CostaLivre
             pipeline.shadowDistance = mobile ? Mathf.Min(58, shadow.Distance) : shadow.Distance;
             pipeline.mainLightShadowmapResolution = mobile ? Mathf.Min(1024, shadow.Resolution) : shadow.Resolution;
             pipeline.shadowCascadeCount = mobile ? Mathf.Min(2, shadow.Cascades) : shadow.Cascades;
-            // Dilui o término das sombras antes do limite de alcance.
-            pipeline.cascadeBorder = mobile ? .18f : .13f;
+            // O sol da cena herda o viés da URP. Não basta alterar o componente Light.
+            // Viés em texels: evitar acne nos planos rasantes sem soltar o pneu do solo.
+            pipeline.shadowDepthBias = mobile ? .53f : .27f;
+            pipeline.shadowNormalBias = mobile ? .64f : .46f;
+            if (pipeline.shadowCascadeCount == 2)
+                pipeline.cascade2Split = CostaLuzDaRua.PrimeiraCascata(pipeline.shadowDistance);
+            if (pipeline.shadowCascadeCount == 4)
+                pipeline.cascade4Split = new Vector3(.108f, .269f, .53f);
+            pipeline.cascadeBorder = mobile ? .22f : .17f;
         }
 
         private void ApplyTextures()

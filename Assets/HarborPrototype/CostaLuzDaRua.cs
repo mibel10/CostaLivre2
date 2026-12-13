@@ -19,6 +19,12 @@ namespace CostaLivre
             return (Mathf.Max(.1f, pitch), yaw + (1f - dia) * 180f);
         }
 
+        internal static float Sombra(float altura, float nuvens) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.105f, .35f, altura)) *
+            Mathf.Lerp(.93f, .49f, nuvens);
+
+        // O céu ainda é frio. O rebote baixo, dos muros e calçadas, ajuda a ler
+        // a mandíbula e a parte inferior da lataria, sem pintar a tela inteira.
         internal static Color Rebote(Color sol, float luz, float nuvens, float chuva, float ganhoNoite)
         {
             var piso = Color.Lerp(new Color(.31f, .275f, .23f), new Color(.23f, .25f, .27f), nuvens);
@@ -27,5 +33,7 @@ namespace CostaLivre
             return Color.Lerp(new Color(.117f, .127f, .162f) * ganhoNoite, piso, luz);
         }
 
+        internal static float PrimeiraCascata(float distancia) =>
+            Mathf.Clamp(13f / Mathf.Max(1f, distancia), .20f, .33f);
     }
 }

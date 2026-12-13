@@ -66,7 +66,7 @@ namespace CostaLivre
         // room light from fragment world position (it would split the same window).
         private readonly Mesh[] vidrosDoBairro = new Mesh[3];
         private Mesh distantCanopy;
-        private Mesh distantPalm, frondeCosteira, vegetacaoDeRestinga;
+        private Mesh distantPalm, sombraDaPalma, frondeCosteira, vegetacaoDeRestinga;
         private Material materialJanelaDistante;
         private bool carregouJanelaDistante;
         private Material modeloLampadaRua;
@@ -81,7 +81,7 @@ namespace CostaLivre
         private bool detailedSurfaces;
         private float ventoDaOrla, proximoVentoDaCidade;
         private int trechoDoVento;
-        private readonly List<(Transform Part, Vector3 Ponto, Quaternion Base, float Strength, float Phase)> cityWind = new(180);
+        private readonly List<(Transform Part, Vector3 Ponto, Quaternion Base, float Strength, float Phase, bool EmMovimento)> cityWind = new(180);
 
         internal HarborBlockout(Transform root, Shader shader)
         {
@@ -350,9 +350,28 @@ namespace CostaLivre
             proxy.AddComponent<MeshFilter>().sharedMesh = distantPalm;
             Renderer simple = proxy.AddComponent<MeshRenderer>();
             simple.sharedMaterials = new[] { fronds[0].sharedMaterial, fronds[1].sharedMaterial };
+            // Uma silhueta fixa no atlas de sombras. Não misturar os recortes
+            // estreitos que balançam ao vento nem duplicar sombra na transição.
+            if (fronds[0].shadowCastingMode != ShadowCastingMode.Off)
+            {
+                var contorno = new GameObject("Sombra · copa");
+                contorno.transform.SetParent(tree, false);
+                contorno.transform.localPosition = center;
+                contorno.AddComponent<MeshFilter>().sharedMesh = sombraDaPalma;
+                var r = contorno.AddComponent<MeshRenderer>();
+                r.sharedMaterial = fronds[0].sharedMaterial;
+                r.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+                r.receiveShadows = false;
+                r.lightProbeUsage = LightProbeUsage.Off;
+                r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            }
+            simple.shadowCastingMode = ShadowCastingMode.Off;
             ConfigurarLodArvore(tree, fronds, new[] { simple });
             for (int i = 0; i < fronds.Length; i++)
+            {
+                fronds[i].shadowCastingMode = ShadowCastingMode.Off;
                 RegistrarVento(fronds[i].transform, 3.3f + (i & 1) * .45f);
+            }
         }
 
         private static void ConfigurarLodArvore(Transform tree, Renderer[] close, Renderer[] simple)
@@ -817,7 +836,7 @@ namespace CostaLivre
             Vector3 position = part.position;
             float phase = Mathf.Repeat(position.x * 1.27f + position.z * 2.03f, 6.283185f);
             // As folhas, bandeiras e placas são montadas em estruturas fixas.
-            cityWind.Add((part, position, part.localRotation, strength, phase));
+            cityWind.Add((part, position, part.localRotation, strength, phase, false));
         }
 
         internal void AtualizarVentoDaCidade(Vector3 observer, bool title)
@@ -832,11 +851,25 @@ namespace CostaLivre
             if (count == 0) return;
             for (int i = 0; i < batch && i < count; ++i)
             {
-                var item = cityWind[trechoDoVento];
+                int indice = trechoDoVento;
+                var item = cityWind[indice];
                 trechoDoVento = trechoDoVento + 1 == count ? 0 : trechoDoVento + 1;
                 Vector3 p = item.Ponto;
                 float dist2 = (p - observer).sqrMagnitude;
-                if (dist2 >= 48f * 48f || item.Part == null) continue;
+                if (dist2 >= 48f * 48f)
+                {
+                    // Ao sair do raio de vento em um carro rápido, retornar ao
+                    // pivô exato da malha leve uma vez; não tocar nos distantes.
+                    if (item.EmMovimento)
+                    {
+                        if (item.Part != null) item.Part.localRotation = item.Base;
+                        item.EmMovimento = false;
+                        cityWind[indice] = item;
+                    }
+                    continue;
+                }
+                if (item.Part == null) continue;
+                if (!item.EmMovimento) { item.EmMovimento = true; cityWind[indice] = item; }
                 float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(28f * 28f, 48f * 48f, dist2));
                 float wind = gust * fade * item.Strength * (.76f * CostaAderecosVivos.CampoDeVento(p, now) +
                     .24f * Mathf.Sin(now * 3.23f + item.Phase));

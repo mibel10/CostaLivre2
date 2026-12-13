@@ -188,7 +188,7 @@ namespace CostaLivre
                 float mobileLift = needsExposureLift ? Mathf.Lerp(1f, 1.65f, nightFactor) : 1f;
                 float direct = 1.54f * SmoothRange(0f, 0.50f, height) + 0.26f * moonlight * mobileLift;
                 sun.intensity = direct * Mathf.Lerp(1, 0.58f, weather.Clouds) + 3.0f * weather.Flash;
-                sun.shadowStrength = SmoothRange(.025f, .32f, height) * Mathf.Lerp(.94f, .58f, weather.Clouds);
+                sun.shadowStrength = CostaLuzDaRua.Sombra(height, weather.Clouds);
                 LightShadows shadows = sun.shadowStrength > .005f ? LightShadows.Soft : LightShadows.None;
                 if (sun.shadows != shadows)
                     sun.shadows = shadows;

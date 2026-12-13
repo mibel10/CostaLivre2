@@ -165,8 +165,10 @@ namespace CostaLivre
         private int originalLayer;
         private Rigidbody rb;
         private Renderer[] renderers;
-        private Color[] originalColors;
+        private MaterialPropertyBlock[] antesDaQueda;
         private MaterialPropertyBlock mpb;
+        private bool aguardandoRetorno;
+        private float proximaConsulta;
         private float settleAt;
         private float respawnAt;
         private Camera cachedCamera;
@@ -183,21 +185,24 @@ namespace CostaLivre
             prop.restLocalPos = propRoot.transform.localPosition;
             prop.restLocalRot = propRoot.transform.localRotation;
             prop.originalLayer = collider.gameObject.layer;
-            prop.mpb = new MaterialPropertyBlock();
             prop.AnexarDifusorDoPoste();
-            prop.CapturarRenderizadores();
-            registrados.Add(prop);
+            // O collider continua elegível ao BoxCast. Não há Update, Rigidbody,
+            // registro estático ou blocos de material para a cidade inteira em pé.
+            prop.enabled = false;
         }
 
-        // Copas e frondes são criados depois do Attach: recapturar antes da queda inclui-os no fade.
-        private void CapturarRenderizadores()
+        // Capture uma única vez, só no início do fade. Copas, folhas e difusores
+        // já foram anexados; preserve também a tonalidade particular de cada árvore.
+        private void IniciarEsmaecimento()
         {
-            renderers = GetComponentsInChildren<Renderer>();
-            originalColors = new Color[renderers.Length];
+            mpb = new MaterialPropertyBlock();
+            renderers = GetComponentsInChildren<Renderer>(true);
+            antesDaQueda = new MaterialPropertyBlock[renderers.Length];
             for (int i = 0; i < renderers.Length; i++)
             {
-                Renderer r = renderers[i];
-                originalColors[i] = r != null && r.sharedMaterial != null ? r.sharedMaterial.color : Color.white;
+                if (renderers[i] == null || !renderers[i].HasPropertyBlock()) continue;
+                antesDaQueda[i] = new MaterialPropertyBlock();
+                renderers[i].GetPropertyBlock(antesDaQueda[i]);
             }
         }
 
@@ -235,8 +240,9 @@ namespace CostaLivre
         {
             if (IsKnocked || propCollider == null)
                 return;
-            CapturarRenderizadores();
             IsKnocked = true;
+            registrados.Add(this);
+            enabled = true;
             respawnAt = Time.time + 45f;
             settleAt = Time.time + 3.5f;
 
@@ -267,14 +273,21 @@ namespace CostaLivre
                 if (propCollider != null)
                     propCollider.enabled = false;
             }
-            if (Time.time >= respawnAt - 3f)
+            if (Time.time >= respawnAt - 3f && !aguardandoRetorno)
             {
+                if (renderers == null) IniciarEsmaecimento();
                 float fade = Mathf.Clamp01((respawnAt - Time.time) / 3f);
                 for (int i = 0; i < renderers.Length; i++)
                 {
                     Renderer r = renderers[i];
                     if (r == null) continue;
-                    Color c = originalColors[i];
+                    Material material = r.sharedMaterial;
+                    if (material == null) continue;
+                    int propriedade = material.HasProperty(BaseColorId) ? BaseColorId : ColorId;
+                    if (!material.HasProperty(propriedade)) continue;
+                    var antes = antesDaQueda[i];
+                    Color c = antes != null && antes.HasColor(propriedade)
+                        ? antes.GetColor(propriedade) : material.GetColor(propriedade);
                     c.a *= fade;
                     r.GetPropertyBlock(mpb);
                     mpb.SetColor(BaseColorId, c);
@@ -282,14 +295,19 @@ namespace CostaLivre
                     r.SetPropertyBlock(mpb);
                 }
             }
-            if (Time.time >= respawnAt)
+            if (Time.time >= respawnAt && Time.time >= proximaConsulta)
             {
-                if (cachedCamera == null)
+                if (cachedCamera == null || !cachedCamera.isActiveAndEnabled)
                     cachedCamera = Camera.main;
                 Camera cam = cachedCamera;
-                if (cam != null && (cam.transform.position - transform.position).sqrMagnitude < 25f * 25f)
+                // Não repita o fade enquanto alguém observa os escombros. A árvore
+                // pode ter sido arremessada longe: proteja também a posição original.
+                Vector3 origem = transform.parent != null ? transform.parent.TransformPoint(restLocalPos) : restLocalPos;
+                if (cam != null && ((cam.transform.position - transform.position).sqrMagnitude < 25f * 25f ||
+                    (cam.transform.position - origem).sqrMagnitude < 25f * 25f))
                 {
-                    respawnAt = Time.time + 5f;
+                    aguardandoRetorno = true;
+                    proximaConsulta = Time.time + 2f;
                     return;
                 }
                 Restore();
@@ -309,26 +327,36 @@ namespace CostaLivre
             {
                 Renderer r = renderers[i];
                 if (r == null) continue;
-                r.GetPropertyBlock(mpb);
-                mpb.SetColor(BaseColorId, originalColors[i]);
-                mpb.SetColor(ColorId, originalColors[i]);
-                r.SetPropertyBlock(mpb);
+                r.SetPropertyBlock(antesDaQueda[i]);
             }
             if (propCollider != null)
             {
                 propCollider.gameObject.layer = originalLayer;
                 propCollider.enabled = true;
             }
-            IsKnocked = false;
+            IsKnocked = aguardandoRetorno = false;
+            proximaConsulta = 0f;
+            renderers = null;
+            antesDaQueda = null;
+            cachedCamera = null;
+            mpb = null;
+            registrados.Remove(this);
+            enabled = false;
         }
 
         internal static void RestoreAll()
         {
             for (int i = registrados.Count - 1; i >= 0; i--)
-                if (registrados[i].IsKnocked)
-                    registrados[i].Restore();
+            {
+                if (registrados[i] == null || !registrados[i].IsKnocked)
+                    registrados.RemoveAt(i);
+                else registrados[i].Restore();
+            }
         }
 
-        private void OnDestroy() => registrados.Remove(this);
+        private void OnDestroy()
+        {
+            if (IsKnocked) registrados.Remove(this);
+        }
     }
 }

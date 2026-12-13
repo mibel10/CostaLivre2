@@ -110,6 +110,22 @@ namespace CostaLivre
         private IEnumerator PolishChecks()
         {
             TestarStreamingExterior();
+            var poste = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            try
+            {
+                poste.transform.position = new Vector3(111, 54, 81);
+                int camada = poste.layer;
+                var corpo = poste.GetComponent<Collider>();
+                CostaKnockdownProp.Attach(poste, corpo);
+                var queda = poste.GetComponent<CostaKnockdownProp>();
+                Require(!queda.enabled && corpo.enabled, "poste em pé preserva colisão sem Update");
+                queda.KnockDown(Vector3.right * 9f, poste.transform.position);
+                Require(queda.IsKnocked && queda.enabled && poste.layer == 2, "queda ativa só o poste atingido");
+                CostaKnockdownProp.RestoreAll();
+                Require(!queda.IsKnocked && !queda.enabled && corpo.enabled && poste.layer == camada,
+                    "reinício devolve colisão e aposenta a simulação de queda");
+            }
+            finally { UnityEngine.Object.Destroy(poste); }
             TestarSaidasDaSala();
             yield return null;
             CostaHudValidacao.Executar(Require);

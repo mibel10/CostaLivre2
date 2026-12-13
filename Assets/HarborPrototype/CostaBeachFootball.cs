@@ -462,12 +462,23 @@ namespace CostaLivre
                 Part(PrimitiveType.Cylinder, "Team marker", default, new(.94f, .025f, .94f), Teams[i],
                     bodies[i].Root);
             }
-            ball = Part(PrimitiveType.Sphere, "Football", default, Vector3.one * CostaFootballMatch.BallRadius * 2f,
-                new Color(.97f, .91f, .76f));
-            for (int i = 0; i < 4; i++)
+            var costura = art.ConsultarAtelie("Campo", "BolaDoCais");
+            if (costura != null)
             {
-                Vector3 panel = Quaternion.Euler(0, i * 90f, 0) * new Vector3(0, .25f, .42f);
-                Part(PrimitiveType.Sphere, "Ball panel", panel, Vector3.one * .23f, new Color(.13f, .19f, .23f), ball);
+                ball = new GameObject("Football").transform;
+                ball.SetParent(root, false);
+                ball.localScale = Vector3.one * CostaFootballMatch.BallRadius * 2f;
+                foreach (var peca in costura) art.InstalarPeca(ball, peca, new Color(.97f, .91f, .76f));
+            }
+            else
+            {
+                ball = Part(PrimitiveType.Sphere, "Football", default, Vector3.one * CostaFootballMatch.BallRadius * 2f,
+                    new Color(.97f, .91f, .76f));
+                for (int i = 0; i < 4; i++)
+                {
+                    Vector3 panel = Quaternion.Euler(0, i * 90f, 0) * new Vector3(0, .25f, .42f);
+                    Part(PrimitiveType.Sphere, "Ball panel", panel, Vector3.one * .23f, new Color(.13f, .19f, .23f), ball);
+                }
             }
             marker = Part(PrimitiveType.Cylinder, "Ball indicator", default, new(.80f, .018f, .80f), Teams[0]);
             match?.Capture(view);
@@ -637,6 +648,18 @@ namespace CostaLivre
                 for (int post = -1; post <= 1; post += 2)
                     Part(PrimitiveType.Cube, "Goalpost", new(post * goal, .96f, sign * l), new(.13f, 1.92f, .13f), Teams[i]);
                 Part(PrimitiveType.Cube, "Crossbar", new(0, 1.93f, sign * l), new(goal * 2f + .13f, .13f, .13f), Teams[i]);
+                var fios = art.ConsultarAtelie("Campo", "RedeDaPraia");
+                if (fios != null)
+                {
+                    foreach (var peca in fios)
+                    {
+                        var parte = art.InstalarPeca(root, peca, line);
+                        parte.localPosition = new Vector3(0, 0, sign * l);
+                        parte.localScale = new Vector3(goal, 1, 1);
+                        if (sign < 0) parte.localRotation = Quaternion.Euler(0, 180, 0);
+                    }
+                    continue;
+                }
                 for (int net = -6; net <= 6; net++)
                     Part(PrimitiveType.Cube, "Net cord", new(goal * net / 6f, .78f, sign * (l + 1.28f)),
                         new(.028f, 1.56f, .028f), line);

@@ -1,5 +1,5 @@
 """Regenerar os álbuns CLM2 e o registro da costa com Python 3 (apenas biblioteca padrão)."""
-import marina, figurino, moradores, flora, rua, orla, interiores, feirao, espera, apliques
+import marina, figurino, moradores, flora, rua, orla, interiores, feirao, espera, apliques, futebol, boteco, palco, relatos
 from talha import Colecao
 from ver_modelos import validar
 
@@ -15,5 +15,9 @@ if __name__=='__main__':
     feirao.gerar(c)
     espera.gerar(c)
     apliques.gerar(c)
+    futebol.gerar(c)
+    boteco.gerar(c)
+    palco.gerar(c)
+    relatos.gerar(c)
     c.fechar()
     validar()

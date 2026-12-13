@@ -18,12 +18,17 @@ namespace CostaLivre
                 .13f, new Color(.87f,.72f,.38f));
             harbor.Box("Balcão do boteco", baseDoBar + new Vector3(0,.52f,2.26f), new Vector3(5.3f,1.03f,.49f),
                 new Color(.51f,.32f,.20f), true);
-            harbor.Box("Mesa de sinuca", baseDoBar + new Vector3(2.85f,.69f,.65f), new Vector3(2.5f,.71f,1.30f),
-                new Color(.20f,.45f,.35f));
-            harbor.Box("Mesa de dominó", baseDoBar + new Vector3(-2.7f,.58f,.55f), new Vector3(1.1f,.62f,1.1f),
-                new Color(.55f,.42f,.26f));
+            harbor.MontarNaRua("CidadeBar", "BalcaoDaOrla", baseDoBar + new Vector3(0, 1.035f, 2.26f), Color.white);
+            if (!harbor.MontarNaRua("CidadeBar", "Bilhar", baseDoBar + new Vector3(2.85f, 0f, .65f), new Color(.20f, .45f, .35f)))
+                harbor.Box("Mesa de sinuca", baseDoBar + new Vector3(2.85f,.69f,.65f), new Vector3(2.5f,.71f,1.30f),
+                    new Color(.20f,.45f,.35f));
+            if (!harbor.MontarNaRua("CidadeBar", "Domino", baseDoBar + new Vector3(-2.7f, 0f, .55f), new Color(.55f, .42f, .26f)))
+                harbor.Box("Mesa de dominó", baseDoBar + new Vector3(-2.7f,.58f,.55f), new Vector3(1.1f,.62f,1.1f),
+                    new Color(.55f,.42f,.26f));
             harbor.Box("Fliperama do boteco", baseDoBar + new Vector3(-3.55f,.89f,1.98f), new Vector3(.68f,1.77f,.73f),
                 new Color(.39f,.19f,.58f));
+            harbor.MontarNaRua("CidadeBar", "Fichas", baseDoBar + new Vector3(-3.55f, .005f, 1.98f),
+                HarborBlockout.Mint, escala: new Vector3(.68f / .75f, 1.77f / 1.9f, .73f / .72f));
         }
 
         private bool UsarBoteco()

@@ -289,8 +289,9 @@ namespace CostaLivre
             {
                 art.Box("Arcade cabinet", pos + new Vector3(i * 1.35f, 0.95f, -2.05f), new Vector3(0.75f, 1.9f, 0.72f),
                     new Color(0.18f, 0.20f, 0.30f), true);
-                art.Box("Arcade screen", pos + new Vector3(i * 1.35f, 1.35f, -2.42f), new Vector3(0.55f, 0.42f, 0.04f),
-                    neon, finish: HarborBlockout.Finish.Glass);
+                if (!art.MontarNaRua("CidadeBar", "Fichas", pos + new Vector3(i * 1.35f, 0f, -2.05f), neon))
+                    art.Box("Arcade screen", pos + new Vector3(i * 1.35f, 1.35f, -2.42f), new Vector3(0.55f, 0.42f, 0.04f),
+                        neon, finish: HarborBlockout.Finish.Glass);
             }
             art.Sign("ARCADE NEON", pos + new Vector3(0f, 2.85f, -1.84f), 0.16f, neon);
             nodes.Add(new Node
@@ -309,6 +310,7 @@ namespace CostaLivre
             art.Box("Club stage", pos + new Vector3(0f, 0.12f, 0f), new Vector3(8.2f, 0.24f, 6.2f),
                 new Color(0.16f, 0.14f, 0.20f), true);
             art.Box("Club bar", pos + new Vector3(0f, 0.62f, -2.2f), new Vector3(4.2f, 1.0f, 0.7f), club, true);
+            art.MontarNaRua("CidadeBar", "BalcaoDaOrla", pos + new Vector3(0f, 1.12f, -2.2f), club);
             art.Sign("BOATE VICE NIGHTS", pos + new Vector3(0f, 2.4f, -3.1f), 0.16f, club);
             nodes.Add(new Node
             {
@@ -346,8 +348,10 @@ namespace CostaLivre
             art.Box("Hoop post", pos + new Vector3(0f, 1.65f, 6.8f), new Vector3(0.22f, 3.3f, 0.22f),
                 new Color(0.20f, 0.22f, 0.24f), true);
             art.Box("Backboard", pos + new Vector3(0f, 3.15f, 6.35f), new Vector3(1.65f, 1.05f, 0.08f), Color.white);
-            art.Box("Rim", pos + new Vector3(0f, 2.85f, 5.95f), new Vector3(0.55f, 0.06f, 0.55f),
-                new Color(0.92f, 0.38f, 0.18f));
+            art.MontarNaRua("CidadeQuadra", "MeiaQuadra", pos, Color.white);
+            if (!art.MontarNaRua("CidadeQuadra", "CestaDaPraca", pos, Color.white))
+                art.Box("Rim", pos + new Vector3(0f, 2.85f, 5.95f), new Vector3(0.55f, 0.06f, 0.55f),
+                    new Color(0.92f, 0.38f, 0.18f));
             nodes.Add(new Node
             {
                 Id = "minigame_basket", Kind = NodeKind.Minigame, Position = pos + new Vector3(0f, 0f, 1.2f),

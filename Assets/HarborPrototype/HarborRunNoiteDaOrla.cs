@@ -141,14 +141,27 @@ namespace CostaLivre
                 postoDaAbertura.transform.SetParent(transform, false);
                 var madeira = new Color(.29f, .23f, .18f);
                 var metal = new Color(.10f, .16f, .19f);
-                harbor.Part(postoDaAbertura.transform, PrimitiveType.Cube, "Mesa de som", MesaDaAbertura + Vector3.up * .85f,
-                    new(1.43f,.19f,.60f), metal);
+                void Equipamento(string modelo, Vector3 local, Color cor, string nome, Vector3 medidas)
+                {
+                    var pecas = harbor.ConsultarAtelie("CidadeFesta", modelo);
+                    if (pecas == null)
+                    {
+                        harbor.Part(postoDaAbertura.transform, PrimitiveType.Cube, nome, local, medidas, cor);
+                        return;
+                    }
+                    foreach (var peca in pecas)
+                    {
+                        var parte = harbor.InstalarPeca(postoDaAbertura.transform, peca, cor);
+                        parte.localPosition += local;
+                    }
+                }
+                Equipamento("Mixagem", MesaDaAbertura + Vector3.up * .85f, metal, "Mesa de som", new(1.43f, .19f, .60f));
                 for (int i = -1; i <= 1; i += 2)
                 {
                     harbor.Part(postoDaAbertura.transform, PrimitiveType.Cube, "Suporte da mesa",
                         MesaDaAbertura + new Vector3(i*.53f,.42f,0f), new(.09f,.82f,.45f), madeira);
-                    harbor.Part(postoDaAbertura.transform, PrimitiveType.Cube, "Caixa do palco",
-                        MesaDaAbertura + new Vector3(i*1.36f,.81f,.54f), new(.43f,.95f,.42f), metal);
+                    Equipamento("CaixaAtiva", MesaDaAbertura + new Vector3(i * 1.36f, .81f, .54f),
+                        metal, "Caixa do palco", new(.43f, .95f, .42f));
                 }
                 harbor.Part(postoDaAbertura.transform, PrimitiveType.Cube, "Quadro isolado do palco",
                     EnergiaDaAbertura + Vector3.up*.58f, new(.48f,1.05f,.24f), metal);

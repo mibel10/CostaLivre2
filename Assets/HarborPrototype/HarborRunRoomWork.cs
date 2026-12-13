@@ -175,11 +175,14 @@ namespace CostaLivre
                 for (int flag = 0; flag < 3; flag++)
                 {
                     var bandeirola = harbor.Part(palcoDaFesta.transform, PrimitiveType.Cube, "Bandeirola",
-                        new Vector3(x + flag * .53f, 2.46f - flag * .06f, 2.9f),
+                        new Vector3(x + .334f + flag * .53f, 2.46f - flag * .06f, 2.9f),
                         new Vector3(.20f, .31f, .035f), (i + flag) % 2 == 0 ? rosa : HarborBlockout.Amber);
                     bandeirola.transform.localRotation = Quaternion.Euler(0f, 0f, flag * 11f - 13f);
                 }
             }
+            harbor.Part(palcoDaFesta.transform, PrimitiveType.Cylinder, "Poste festivo", new Vector3(5f, 1.25f, 2.9f),
+                new Vector3(.08f, 1.25f, .08f), azul);
+            harbor.ExporAtelie(palcoDaFesta.transform, "CidadeFesta", "CordaoDaPraca", azul);
             var luz = new GameObject("Luz do palco").AddComponent<Light>();
             luz.transform.SetParent(palcoDaFesta.transform, false);
             luz.transform.localPosition = new Vector3(0f, 3f, 0f);

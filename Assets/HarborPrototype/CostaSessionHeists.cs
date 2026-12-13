@@ -307,7 +307,11 @@ namespace CostaLivre
             CostaHeistRun run = null;
             foreach (var candidato in golpes.Values) if (candidato.Indice(peer.ResumeKey) >= 0) { run = candidato; break; }
             if (run == null) ultimoGolpePorMembro.TryGetValue(peer.ResumeKey, out run);
-            return VistaDoPlano(run, peer.ResumeKey, ledger?.Recebivel(peer.ResumeKey) ?? 0, peer.Account.heists);
+            if (run == null || peer.Account == null) return null;
+            var vista = VistaDoPlano(run, peer.ResumeKey, ledger?.Recebivel(peer.ResumeKey) ?? 0, peer.Account.heists);
+            if (vista.membro < 0) return null;
+            vista.plano = run.ParaParticipantes();
+            return vista;
         }
 
         internal static GolpeVista VistaDoPlano(CostaHeistRun run, string chave, int recebivel, CostaHeistConsequences.Estado estado)

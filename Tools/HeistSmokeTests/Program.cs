@@ -30,6 +30,18 @@ foreach (int tamanho in new[] { CostaVehicle.LegacyGarageSize, CostaVehicle.Netw
     CostaVehicle.ExpandGarage(ref mods);
     Check(ReferenceEquals(mesma, mods), "não realoca garagem já expandida");
 }
+var privado = CostaHeistRun.Criar("host", false, 0, new[] { new string('a', 344), new string('b', 344) }, new[] { "A", "B" });
+var vista = privado.ParaParticipantes();
+Check(vista.VistaValida(0, 2) && vista.VistaValida(1, 2), "projeção válida para os dois participantes");
+Check(!vista.VistaValida(-1, 2) && !vista.VistaValida(2, 2) && !vista.VistaValida(0, 3), "índices da interface são limitados");
+Check(vista.membros[0].chave == "p0" && vista.membros[1].chave == "p1" && privado.membros[0].chave.Length == 344,
+    "identidade durável só fica no host");
+Check(!privado.Agir("p0", privado.revisao, Acao.Pronto, 0, 1), "alias não identifica conta no anfitrião");
+Check(ReferenceEquals(vista, privado.ParaParticipantes()), "não recria a projeção a cada quadro");
+Act(privado, privado.membros[0].chave, Acao.Pronto);
+var vistaNova = privado.ParaParticipantes();
+Check(vistaNova.membros[0].pronto && !vista.membros[0].pronto && vistaNova.revisao != vista.revisao, "nova revisão isolada");
+Check(!ReferenceEquals(vistaNova, privado.Copiar().ParaParticipantes()), "cópia não herda cache de rede");
 var run = Team();
 Check(!run.Agir("a", 0, Acao.Iniciar, 0, 1), "launch without readiness");
 Act(run, "a", Acao.Pronto);

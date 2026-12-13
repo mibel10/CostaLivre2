@@ -590,9 +590,10 @@ namespace CostaLivre
 
         private void PrepararRetomadaDeConexao(float now)
         {
-            // O relay com migração tem seu próprio fluxo de eleição; não disputar
-            // com ele. Também não reiniciar automaticamente um golpe ativo.
-            if (janelaRetomada > 0 || explicitLeave || Hosting || Local == null || GolpeAtual?.plano != null ||
+            // A retomada direta só procura o anfitrião original. Ele comprova a
+            // identidade, restaura a equipe e decide se o golpe ainda pode continuar.
+            // Não transferir a operação a outro anfitrião durante uma eleição.
+            if (janelaRetomada > 0 || explicitLeave || Hosting || Local == null ||
                 destinoRetomada is not { } destino ||
                 (destino.Relay != null && destino.Relay != CostaNorayRoom.Service))
                 return;
@@ -1317,7 +1318,7 @@ namespace CostaLivre
                 PrepararRetomadaDeConexao(now);
                 if (TentarReconectarDaSuspensao(now))
                     return;
-                if (!explicitLeave && !Hosting && GolpeAtual?.plano != null)
+                if (!explicitLeave && !Hosting && GolpeAtual?.plano is { Encerrado: false })
                 {
                     DisposeAfterConnectionLoss();
                     MigracaoDeGolpeInterrompida = true;
@@ -1392,7 +1393,9 @@ namespace CostaLivre
             if (frame?.citizens != null && !CostaCitizenRules.Valid(frame.citizens)) return true;
             if (frame?.police != null && !CostaPerseguicaoRegras.ValidarQuadroPolicial(frame.police)) return true;
             if (frame?.eventoCidade != null && !CostaEventosCidadeRegras.ValidarQuadro(frame.eventoCidade)) return true;
-            if (frame?.temGolpe == true && frame.golpe?.plano?.Valido() != true) return true;
+            if (frame?.temGolpe == true && (frame.golpe == null || !frame.golpe.participante ||
+                frame.golpe.plano?.VistaValida(frame.golpe.membro, frame.golpe.equipe) != true ||
+                !PosicaoFinita(frame.golpe.ponto))) return true;
             if (frame?.cashTokens?.Length > 32) return true;
             if (frame == null || frame.type != "state" || frame.protocol != Protocol || frame.players == null
                 || frame.players.Length > MaxPlayers + 1 || !ValidVehicleSlice(frame) || frame.roster?.Length != frame.humans ||

@@ -414,6 +414,10 @@ namespace CostaLivre
                 }
                 Require(guest.GolpeAtual is { participante: true, equipe: 2, fase: 0 } && guest.Cash == beforeHeist,
                     "heist lobby start is replicated without paying before the escape");
+                var planoRecebido = guest.GolpeAtual.plano;
+                Require(planoRecebido.VistaValida(guest.GolpeAtual.membro, guest.GolpeAtual.equipe) &&
+                    planoRecebido.membros[0].chave == "p0" && planoRecebido.membros[1].chave == "p1",
+                    "replicated heist keeps the participant index without broadcasting persistent identities");
 
                 var nextProject = typeof(CostaSession).GetField("proximoProjeto",
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);

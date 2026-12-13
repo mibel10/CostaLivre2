@@ -24,9 +24,27 @@ namespace CostaLivre
         public Membro[] membros = Array.Empty<Membro>();
         public int[] atores = { -1, -1, -1 };
 
+        [NonSerialized] private CostaHeistRun vistaDeRede;
+
+        // O cliente usa membro e os índices dos atores. Nunca serialize o
+        // identificador durável da carteira dos colegas; os aliases só têm
+        // significado dentro desta operação. O ledger continua com as chaves reais.
+        internal CostaHeistRun ParaParticipantes()
+        {
+            if (vistaDeRede != null && vistaDeRede.revisao == revisao) return vistaDeRede;
+            var vista = Copiar();
+            for (int i = 0; i < vista.membros.Length; ++i)
+                vista.membros[i].chave = "p" + i;
+            return vistaDeRede = vista;
+        }
+
+        internal bool VistaValida(int membro, int equipe) =>
+            !solo && Valido() && equipe == membros.Length && (uint)membro < (uint)equipe;
+
         internal CostaHeistRun Copiar()
         {
             var copia = (CostaHeistRun)MemberwiseClone();
+            copia.vistaDeRede = null;
             copia.membros = Array.ConvertAll(membros, m => m.Copiar());
             copia.atores = (int[])atores.Clone();
             return copia;

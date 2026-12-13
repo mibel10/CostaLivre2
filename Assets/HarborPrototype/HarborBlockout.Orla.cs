@@ -83,6 +83,65 @@ namespace CostaLivre
         // Faixas irregulares de relevo, com contravertente de verdade para a
         // câmera elevada. O pé fica atrás da muralha; não altera colisão ou NavMesh.
         // As três dobras usam fases distintas, sem randomizar a cada carregamento.
+        internal static Mesh PerfilDaSerra(float comprimento, float fundo, float cota, float fase, int segmentos, bool cabo = false)
+        {
+            const int colunas = 6;
+            var v = new Vector3[(segmentos + 1) * colunas];
+            var t = new int[segmentos * (colunas-1) * 6];
+            int id = 0;
+            for (int i=0; i<=segmentos; i++)
+            {
+                float x = comprimento * i / segmentos;
+                float u = x / Mathf.Max(10, cota) + fase;
+                float ondula = Mathf.Sin(u * 1.52f) * .18f + Mathf.Sin(u * 2.77f + 2f) * .105f
+                    + Mathf.Sin(u * 5.76f - .7f) * .067f + Mathf.Sin(u * .58f) * .17f;
+                float altura = cota * (.77f + ondula);
+                float ranhura = .06f * Mathf.Sin(u*4.1f - 1.6f);
+                int j = i * colunas;
+                // Em mar aberto os dois extremos afinam até uma praia estreita
+                // e acabam debaixo d’água. Evita ver por dentro da encosta ao
+                // retornar da ilha. Nos taludes contíguos a largura não muda.
+                float fundoLocal = fundo;
+                int borda = Mathf.Min(i, segmentos-i);
+                if (cabo)
+                {
+                    float rampa = Mathf.Clamp01((borda-1f) / Mathf.Max(1f, segmentos*.14f));
+                    rampa *= rampa * (3f - 2f*rampa);
+                    fundoLocal = Mathf.Lerp(4f, fundo, rampa);
+                    altura *= rampa;
+                }
+                v[j]   = new(x, -2.4f, 0);
+                v[j+1] = new(x, altura * .26f, fundoLocal * (.12f + ranhura));
+                v[j+2] = new(x, altura * (.62f - ranhura), fundoLocal * (.28f + ranhura));
+                v[j+3] = new(x, altura, fundoLocal * (.53f + ranhura));
+                v[j+4] = new(x, altura * .63f, fundoLocal * (.76f - ranhura));
+                v[j+5] = new(x, -2.4f, fundoLocal);
+                if (cabo && borda == 0)
+                    for (int k=j+1; k<j+5; k++) v[k].y=-2.4f;
+                if (i == 0) continue;
+                for (int k = j; k < j + colunas-1; k++)
+                {
+                    t[id++] = k - colunas; t[id++] = k - colunas + 1; t[id++] = k;
+                    t[id++] = k; t[id++] = k - colunas + 1; t[id++] = k + 1;
+                }
+            }
+            Mesh forma = new() {name = "Encosta da baía", vertices = v, triangles = t};
+            forma.RecalculateNormals();
+            forma.RecalculateBounds();
+            return forma;
+        }
+
+        internal void Serra(Vector3 inicio, float giro, float comprimento, float profundidade, float altura,
+            float fase, Color cor, bool leve, bool cabo = false)
+        {
+            int segmentos = Mathf.Clamp(Mathf.CeilToInt(comprimento / (leve ? 7f : 4f)), 8, 128);
+            Mesh forma = PerfilDaSerra(comprimento, profundidade, altura, fase, segmentos, cabo);
+            models.Add(forma);
+            // Não agrupar uma serra num único lote do comércio: o streaming
+            // daquela célula esconderia o horizonte enquanto ainda está na câmera.
+            MeshDaCidade("Serra atrás do cais", forma, inicio, Vector3.one, Quaternion.Euler(0, giro, 0),
+                SolidMaterial(cor, Finish.Standard), staticDetail: false);
+        }
     }
 }
 

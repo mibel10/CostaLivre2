@@ -52,7 +52,7 @@ namespace CostaLivre
                 return true;
 
             jobs.Ledger.FinishBank();
-            if (jobs.Ledger.BankWritePending || jobs.RegistroDePremioPendente)
+            if (jobs.Ledger.BankWritePending || jobs.RegistroDePremioPendente || jobs.Ledger.TemPagamentoServico(jobs.Account))
             {
                 menu.AvisarNoInicio(L("Save pending. Try changing slots again in a moment.",
                     "Gravação pendente. Tente trocar de slot novamente em instantes."));

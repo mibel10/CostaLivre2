@@ -169,6 +169,11 @@ namespace CostaLivre
         {
             if (peer?.Account == null || peer.Pose == null || !peer.Ready || peer.Wire == null)
                 return;
+            if (ledger.TemPagamentoServico(peer.Account))
+            {
+                SendSideJobNotice(peer, CostaSideJobs.Notice.SaveFailed, 0);
+                return;
+            }
             var (point, _, taxiDriver, _) = SideJobPosition(peer);
             if (CostaSideJobs.AtStand(point) == CostaSideJobs.JobType.None)
                 return;
@@ -201,12 +206,12 @@ namespace CostaLivre
 
         private static void SendSideJobNotice(Peer peer, CostaSideJobs.Notice notice, int pay)
         {
-            if (notice != CostaSideJobs.Notice.None && peer?.Wire != null && peer.SideJob != null)
+            if (notice != CostaSideJobs.Notice.None && peer?.Wire != null)
             {
                 peer.Wire.Send(JsonUtility.ToJson(new Frame
                 {
                     type = "side_job_notice", protocol = Protocol, index = (int)notice,
-                    amount = pay, notice = peer.SideJob.Current.streak
+                    amount = pay, notice = peer.SideJob?.Current.streak ?? 0
                 }));
             }
         }

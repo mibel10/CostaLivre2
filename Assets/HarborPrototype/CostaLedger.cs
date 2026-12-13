@@ -85,6 +85,69 @@ namespace CostaLivre
         private CostaCheckpoint ultimoAutosave;
         private long ultimoAutosaveConcluidoEm;
         internal bool BankWritePending => bankWrite != null;
+
+        // O saldo pertence ao ledger, não à tela, ao veículo nem à conexão. A fila é
+        // local à instância (solo/servidor), só na thread de simulação. Um recibo por
+        // conta; Apply só confirma após gravar e reverte o saldo em caso de falha.
+        internal sealed class PagamentoServico
+        {
+            internal readonly Account Conta;
+            internal readonly int Valor;
+            internal bool Pago, Falhou;
+            internal float ProximaTentativa;
+            internal PagamentoServico(Account conta, int valor)
+            {
+                Conta = conta;
+                Valor = valor;
+            }
+        }
+
+        private readonly System.Collections.Generic.List<PagamentoServico> pagamentosServico = new();
+        internal bool TemPagamentoServico(Account conta)
+        {
+            for (int i = 0; i < pagamentosServico.Count; i++)
+                if (ReferenceEquals(pagamentosServico[i].Conta, conta))
+                    return true;
+            return false;
+        }
+
+        internal PagamentoServico RegistrarServico(Account conta, int valor, float agora)
+        {
+            if (conta == null || valor <= 0 || valor > Limit || TemPagamentoServico(conta))
+                return null;
+            var recibo = new PagamentoServico(conta, valor);
+            if (BankWritePending || !TentarPagarServico(recibo, agora))
+                pagamentosServico.Add(recibo);
+            return recibo;
+        }
+
+        private bool TentarPagarServico(PagamentoServico recibo, float agora)
+        {
+            if (recibo.Pago) return true;
+            if (Apply(recibo.Conta, Operation.Reward, recibo.Valor))
+            {
+                recibo.Pago = true;
+                return true;
+            }
+            recibo.Falhou = true;
+            recibo.ProximaTentativa = agora + 2f;
+            return false;
+        }
+
+        internal void ProcessarServicos(float agora, bool encerrar = false)
+        {
+            // Não bloquear o banco nem gravar em rajada quando várias contas aguardarem.
+            if (pagamentosServico.Count == 0 || BankWritePending) return;
+            for (int i = pagamentosServico.Count - 1; i >= 0; i--)
+            {
+                var recibo = pagamentosServico[i];
+                if (!encerrar && agora < recibo.ProximaTentativa) continue;
+                if (TentarPagarServico(recibo, agora))
+                    pagamentosServico.RemoveAt(i);
+                if (!encerrar) break;
+            }
+        }
+
         internal bool Disponivel => available;
         internal bool GravandoProgresso { get; private set; }
         internal int RevisaoDoAviso { get; private set; }

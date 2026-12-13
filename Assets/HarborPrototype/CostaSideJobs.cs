@@ -43,8 +43,8 @@ namespace CostaLivre
         private int basePay;
         private int ultimoDestino = -1, penultimoDestino = -1;
         private readonly int[] candidatosDeRota = new int[CityStops.Length];
-        private int pendingPay;
-        private float payoutRetry;
+        private CostaLedger.PagamentoServico pagamento;
+        private bool falhaAvisada;
         private string cachedHud = "";
         private JobType cachedHudJob;
         private bool cachedHudBoarded;
@@ -150,8 +150,9 @@ namespace CostaLivre
         internal void Cancel()
         {
             Current = idle;
-            pendingPay = 0;
-            payoutRetry = 0f;
+            // Desvincula apenas a apresentação. O ledger mantém o crédito já conquistado.
+            pagamento = null;
+            falhaAvisada = false;
             Present();
         }
 
@@ -182,8 +183,8 @@ namespace CostaLivre
         {
             if (!Active)
                 return default;
-            if (pendingPay > 0)
-                return Pay(dt, point, ledger, account);
+            if (pagamento != null)
+                return ConferirPagamento(point);
 
             if (Current.job == JobType.Taxi)
             {
@@ -214,28 +215,27 @@ namespace CostaLivre
                 return default;
 
             int speedBonus = Mathf.RoundToInt(Current.seconds / totalTime * 220f);
-            pendingPay = basePay + speedBonus + Mathf.Min(Current.streak, 5) * 90;
-            return Pay(0f, point, ledger, account);
+            int valor = basePay + speedBonus + Mathf.Min(Current.streak, 5) * 90;
+            pagamento = ledger.RegistrarServico(account, valor, Time.unscaledTime);
+            if (pagamento == null)
+                return (Notice.SaveFailed, 0);
+            return ConferirPagamento(point);
         }
 
-        private (Notice notice, int pay) Pay(float dt, Vector3 point, CostaLedger ledger, CostaLedger.Account account)
+        private (Notice notice, int pay) ConferirPagamento(Vector3 point)
         {
-            payoutRetry -= dt;
-            if (payoutRetry > 0f || ledger.BankWritePending)
-                return default;
-            if (pendingPay > CostaLedger.Limit) pendingPay = CostaLedger.Limit;
-            if (!ledger.Apply(account, CostaLedger.Operation.Reward, pendingPay))
+            if (!pagamento.Pago)
             {
-                payoutRetry = 2f;
-                if (Current.paymentPending)
-                    return default;
                 Current.paymentPending = true;
+                if (!pagamento.Falhou || falhaAvisada)
+                    return default;
+                falhaAvisada = true;
                 return (Notice.SaveFailed, 0);
             }
 
-            int pay = pendingPay;
-            pendingPay = 0;
-            payoutRetry = 0f;
+            int pay = pagamento.Valor;
+            pagamento = null;
+            falhaAvisada = false;
             Current.paymentPending = false;
             Current.streak++;
             if (Current.job == JobType.Taxi)

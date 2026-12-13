@@ -10,7 +10,7 @@ namespace CostaLivre
 {
     internal sealed partial class HarborMenu
     {
-        private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements, Saves, Campaign, MapaInicial }
+        private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements, Saves, Campaign, MapaInicial, ConfirmExit }
         private enum SettingsPage { Controls, Graphics, Display, Language, Accessibility, Audio }
         private static bool MenuAndroid => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
         private static bool MenuXbox => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
@@ -352,7 +352,7 @@ namespace CostaLivre
 
         internal void DrawPause(bool resume, bool sessionActive, Action deploy, Action continueRun,
             Action home, Action football, CostaJobs jobs, Action<int> selectJob, CostaOnlinePanel online,
-            Func<int, bool> ownsWeapon, CostaTouch touch, Action splitScreen, bool splitActive)
+            Func<int, bool> ownsWeapon, CostaTouch touch, Action splitScreen, bool splitActive, bool servicoAtivo = false)
         {
             if (editTouch)
             {
@@ -379,6 +379,24 @@ namespace CostaLivre
                 DrawOptions(frame, true);
                 if (MenuXbox)
                     DesenharVoltarXbox(frame);
+                GUI.matrix = original;
+                return;
+            }
+
+            if (page == ScreenPage.ConfirmExit)
+            {
+                // Manter o foco inicial na opção segura e deixar B/Esc voltar à pausa.
+                float x0 = (frame.Width - 494f) * .5f, y0 = (frame.Height - 166f) * .5f;
+                Cartao(new Rect(x0, y0, 494, 166), Enseada, 12);
+                Text(new Rect(x0 + 18, y0 + 15, 458, 34), L("Leave this job?", "Sair do serviço?"), subhead, Paper);
+                Text(new Rect(x0 + 18, y0 + 54, 458, 34), L("The current job will end.", "O serviço em andamento será encerrado."), label, Grey);
+                if (MenuButton(new Rect(x0 + 18, y0 + 102, 224, 46), L("Back to pause", "Voltar à pausa"), true, true, 7860))
+                    ShowDeploy();
+                else if (MenuButton(new Rect(x0 + 252, y0 + 102, 224, 46), L("End job and exit", "Encerrar e sair"), false, true, 7861))
+                {
+                    ShowDeploy();
+                    home();
+                }
                 GUI.matrix = original;
                 return;
             }
@@ -422,7 +440,12 @@ namespace CostaLivre
                         L("Split screen (2 players)", "Tela dividida (2 jogadores)"), splitActive))
                     splitScreen();
                 if (MenuButton(new Rect(x, top + (splitScreen != null ? 384 : 344), cardWidth - 32, 42), L("Main menu", "Menu principal"), false))
-                    home();
+                {
+                    if (servicoAtivo)
+                        OpenPage(ScreenPage.ConfirmExit);
+                    else
+                        home();
+                }
             }
             else
             {

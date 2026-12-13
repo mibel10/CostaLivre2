@@ -2202,6 +2202,7 @@ namespace CostaLivre
             if (aplicativoSuspenso || trocandoSlot)
                 return;
             jobs?.Ledger.FinishBank();
+            jobs?.Ledger.ProcessarServicos(Time.unscaledTime);
             if (desafioDeRitmo.Ativo)
             {
                 AtualizarDesafio();
@@ -2744,7 +2745,8 @@ namespace CostaLivre
                     progression.Award(120);
                 if (jobNotice != CostaSideJobs.Notice.None)
                     ShowWorldNotice(CostaSideJobs.FormatNotice(jobNotice, pay, sideJobs.Current.streak));
-                if (interaction && !chamado.Ativo && sideJobs.TryStart(jobPosition, taxiDriver) is var started && started != CostaSideJobs.Notice.None)
+                if (interaction && !chamado.Ativo && !jobs.Ledger.TemPagamentoServico(jobs.Account) &&
+                    sideJobs.TryStart(jobPosition, taxiDriver) is var started && started != CostaSideJobs.Notice.None)
                 {
                     ShowWorldNotice(CostaSideJobs.FormatNotice(started));
                     interaction = false;
@@ -5680,7 +5682,8 @@ namespace CostaLivre
                 bool online = session?.Online == true;
                 if (pauseMenu)
                     menu.DrawPause(CanResume(), online, deploy, resume, returnHome, session?.UsesChaosRounds == true ? null : OpenFootballLobby,
-                        jobs, selectJob, onlinePanel, OwnsWeapon, touch, CanSplitScreen || secondPlayer != null ? ToggleSplitScreen : null, secondPlayer != null);
+                        jobs, selectJob, onlinePanel, OwnsWeapon, touch, CanSplitScreen || secondPlayer != null ? ToggleSplitScreen : null, secondPlayer != null,
+                        online ? session.SideJob != null && session.SideJob.job != CostaSideJobs.JobType.None : sideJobs?.Active == true);
                 else
                 {
                     if (TitleContinuing && Event.current.type != EventType.Repaint)

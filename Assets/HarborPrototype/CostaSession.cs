@@ -952,6 +952,7 @@ namespace CostaLivre
             if (listener != null)
             {
                 ledger.FinishBank();
+                ledger.ProcessarServicos(Time.unscaledTime);
                 TickHost(now, delta, elapsed);
             }
             TickClient(now, localPose);
@@ -3748,7 +3749,11 @@ namespace CostaLivre
             nextIdentity = 0;
             identity = 0;
             if (terminando) ledger?.FinalizarGravacoesNaInterrupcao(80);
-            else ledger?.FinishBank(wait:true);
+            else
+            {
+                ledger?.FinishBank(wait:true);
+                ledger?.ProcessarServicos(Time.unscaledTime, encerrar: true);
+            }
             ResetParkourRaces();
             ledger = null;
             nextTransaction = BankPersonal = BankBusiness = 0;

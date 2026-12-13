@@ -368,6 +368,7 @@ namespace CostaLivre
                 }
                 if (!c.Life.Alive)
                 {
+                    slot?.Body.GuardarObjetos();
                     c.Activity = slot?.Reactions.IsLaunched == true ? CostaCitizenActivity.Injured : CostaCitizenActivity.Dead;
                     c.Speed = 0;
                     if (c.DeadUntil == 0) c.DeadUntil = now + 120;
@@ -428,8 +429,8 @@ namespace CostaLivre
                     if (toward.sqrMagnitude > .04f)
                         slot.Body.Root.rotation = Quaternion.RotateTowards(slot.Body.Root.rotation,
                             Quaternion.LookRotation(toward), delta * 160f);
-                    slot.Body.AnimateDistance(HarborCharacter.Motion.Idle, distance);
-                    if (distance < 24 * 24) slot.Body.PausaDePedestre(4, (float)(1.4 - c.ObserveUntil + now), 1.4f);
+                    slot.Body.Morador(art, c.Profile.Id, c.Activity, 0f, distance, (float)now, constrained,
+                        c.DangerOrigin + Vector3.up * .87f);
                     continue;
                 }
                 if (slot != null && c.Conversa != null)
@@ -447,10 +448,8 @@ namespace CostaLivre
                         if (rumo.sqrMagnitude > .04f)
                             slot.Body.Root.rotation = Quaternion.RotateTowards(slot.Body.Root.rotation,
                                 Quaternion.LookRotation(rumo), delta * 140f);
-                        slot.Body.AnimateDistance(HarborCharacter.Motion.Idle, distance);
-                        if (distance < 32f * 32f)
-                            slot.Body.PausaDePedestre(c.Profile.Id % 2 + 1,
-                                (float)(4d - (c.FimDaConversa - now)), 4f);
+                        slot.Body.Morador(art, c.Profile.Id, c.Activity, 0f, distance, (float)now, constrained,
+                            par.Position + Vector3.up * 1.61f, true);
                         continue;
                     }
                     c.Conversa = null;
@@ -690,24 +689,13 @@ namespace CostaLivre
         {
             if (c.Slot < 0 || !c.Life.Alive) return;
             BodySlot slot = bodies[c.Slot];
-            if (slot.Reactions.IsLaunched) return;
-            slot.Body.AnimateDistance(c.Speed > 2.5f ? HarborCharacter.Motion.Run :
-                c.Speed > .08f ? HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle, distance,
-                c.Speed > 2.5f ? 1.1f : .72f);
-            if (slot.Reactions.IsIntimidated) slot.Body.CrouchPose();
-            else if (c.Activity == CostaCitizenActivity.WaitingTraffic && c.Speed < .08f && distance < 32 * 32)
+            if (slot.Reactions.IsLaunched || slot.Reactions.IsRecovering)
             {
-                float glance = Mathf.Repeat((float)simulationNow + c.Profile.Id * .21f, 2.6f);
-                slot.Body.PausaDePedestre(glance < 1.3f ? 1 : 2, glance % 1.3f, 1.3f);
+                slot.Body.GuardarObjetos();
+                return;
             }
-            else if (c.Speed < .08f && distance < 24 * 24 && c.Activity == CostaCitizenActivity.Working)
-            {
-                float phase = Mathf.Repeat((float)simulationNow * .17f + c.Profile.Id * .37f, 1f);
-                if (phase < .5f) slot.Body.PlayGesture(HarborCharacter.Gesture.Reach, phase * 2,
-                    c.Position + slot.Body.Root.forward * .6f + Vector3.up * 1.1f);
-            }
-            else if (c.Speed < .08f && c.Activity is CostaCitizenActivity.Leisure or CostaCitizenActivity.Home)
-                slot.Body.PausaDePedestre(c.Profile.Id % 5, (float)simulationNow % 7, 7);
+            slot.Body.Morador(art, c.Profile.Id, c.Activity, c.Speed, distance, (float)simulationNow,
+                constrained || framePressure > .48f);
         }
 
         public bool TryGetCitizen(int id, int generation, out CostaNpcReactions reactions)
@@ -799,6 +787,7 @@ namespace CostaLivre
                 generations[state.id] = state.generation;
                 if (spawn)
                 {
+                    slot.Body.LimparMorador();
                     slot.Body.WearTexture(wardrobe[(state.id - 1) % wardrobe.Length]);
                     art.VestirMorador(slot.Visual, state.id);
                     slot.Body.Root.SetPositionAndRotation(state.position, Quaternion.Euler(state.pitch, state.yaw, state.roll));
@@ -879,6 +868,8 @@ namespace CostaLivre
         {
             if (mode != CostaCitizenSimulationMode.Replica || !CostaCitizenRules.Finite(delta) || delta <= 0) return;
             float blend = 1 - Mathf.Exp(-15 * Mathf.Min(delta, .1f));
+            if (soloCamera == null) soloCamera = Camera.main;
+            Vector3 olho = soloCamera != null ? soloCamera.transform.position : Vector3.zero;
             foreach (BodySlot slot in bodies)
             {
                 if (slot == null || slot.ReplicaId == 0) continue;
@@ -886,9 +877,11 @@ namespace CostaLivre
                 slot.Body.Root.position = Vector3.Lerp(slot.Body.Root.position, state.position, blend);
                 slot.Body.Root.rotation = Quaternion.Slerp(slot.Body.Root.rotation,
                     Quaternion.Euler(state.pitch, state.yaw, state.roll), blend);
-                slot.Body.AnimateDistance(state.speed > 2.5f ? HarborCharacter.Motion.Run : state.speed > .08f ?
-                    HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle, 0, state.speed > 2.5f ? 1.1f : .72f);
-                if (state.reaction is 1 or 2) slot.Body.CrouchPose();
+                var tarefa = state.reaction is 1 or 2 ? CostaCitizenActivity.Surrendered :
+                    state.health <= 0f || state.vital == (int)CostaCitizenVital.Launched ? CostaCitizenActivity.Dead :
+                    (CostaCitizenActivity)state.activity;
+                slot.Body.Morador(art, state.id, tarefa, state.speed, (olho - state.position).sqrMagnitude,
+                    Time.time, constrained);
             }
         }
 
@@ -972,6 +965,7 @@ namespace CostaLivre
                 slot.Reactions.Courage = .2f + (CostaCitizenRules.Hash(c.Profile.Id) % 56) * .01f;
                 slot.Reactions.OnCashDropped = mode == CostaCitizenSimulationMode.Solo ? cashCallback : null;
                 slot.Reactions.OnPoliceCalled = policeCallback;
+                slot.Body.LimparMorador();
                 slot.Body.WearTexture(wardrobe[(c.Profile.Id - 1) % wardrobe.Length]);
                 art.VestirMorador(slot.Visual, c.Profile.Id);
                 ApplyRainCape(c, slot, mode == CostaCitizenSimulationMode.Solo ? currentWeather.RainAt(c.Position) : 0f);

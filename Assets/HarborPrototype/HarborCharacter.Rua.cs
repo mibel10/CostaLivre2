@@ -117,6 +117,22 @@ namespace CostaLivre
                 Quaternion.AngleAxis((andando ? .9f : 2.8f) * balanco, Root.forward) * Chest.rotation;
             rightShoulder.rotation = Quaternion.AngleAxis(folga, Root.forward) * rightShoulder.rotation;
             leftShoulder.rotation = Quaternion.AngleAxis(-folga, Root.forward) * leftShoulder.rotation;
+
+            if (contexto != Interacao.Rotina)
+            {
+                OlharPara(ponto.Value, 1f);
+                if (conversando)
+                {
+                    float vez = Mathf.Repeat(relogio + (id % 2) * 1.55f, 3.1f);
+                    float resposta = Mathf.Sin(Mathf.Min(1f, vez / 1.28f) * Mathf.PI);
+                    Head.rotation = Quaternion.AngleAxis(resposta * 5f, Root.right) * Head.rotation;
+                    if (vez < 1.28f)
+                        PlayGesture(Gesture.Reach, vez / 1.28f, ponto.Value, .19f + .06f * (perfil % 3));
+                }
+                else Chest.rotation = Quaternion.AngleAxis(-5f, Root.right) * Chest.rotation;
+                return;
+            }
+
             if (telefone)
             {
                 Vector3 alvo = chamada ? Head.position + Root.right * .124f + Root.forward * .033f :
@@ -149,6 +165,51 @@ namespace CostaLivre
                 Vector3 pega = Root.TransformPoint(new Vector3(-.333f, .844f + .014f * Mathf.Abs(pendulo), .052f + pendulo * .091f));
                 Vector3 contato = Agarrar(false, pega, -Root.up, Root.forward, .93f);
                 pastaDaRua.SetPositionAndRotation(contato, Root.rotation * Quaternion.Euler(pendulo * 7f, 0f, -3f));
+            }
+
+            if (tarefa is CostaCitizenActivity.WaitingTraffic or CostaCitizenActivity.Yielding)
+            {
+                // Olha os dois sentidos da rua e recua o ombro.
+                float sentido = Mathf.Sin(t * 2.14f);
+                OlharPara(Head.position + Root.forward * .72f + Root.right * sentido, .96f);
+                Chest.rotation = Quaternion.AngleAxis(-3f, Root.right) * Chest.rotation;
+            }
+            else if (tarefa is CostaCitizenActivity.SeekingShelter or CostaCitizenActivity.Sheltered)
+            {
+                Chest.rotation = Quaternion.AngleAxis(8f, Root.right) * Chest.rotation;
+                AlignArm(rightShoulder, rightElbow, rightHand, Head.position + Root.up * .105f +
+                    Root.right * .102f + Root.forward * .172f, Root.right);
+                OlharPara(Head.position + Root.forward + Root.up * .21f, .76f);
+            }
+            else if (andando)
+            {
+                OlharPara(Head.position + Root.forward + Root.right * (balanco * .46f), tarefa == CostaCitizenActivity.Fleeing ? .12f : .53f);
+            }
+            else if (tarefa == CostaCitizenActivity.Working)
+            {
+                Vector3 alvo = Root.TransformPoint(new Vector3(doca ? .22f : -.08f, doca ? .92f : 1.15f, .57f));
+                OlharPara(alvo, .51f);
+                if (fase < 2f)
+                    PlayGesture(doca ? Gesture.PickUp : Gesture.Reach, fase * .5f, alvo, doca ? .68f : .4f);
+            }
+            else
+            {
+                float peso = fase < 2.1f ? Mathf.Sin(fase * Mathf.PI / 2.1f) : 0f;
+                int gesto = (perfil + Mathf.FloorToInt(t / 6.8f)) % 4;
+                // Arrumar o cabelo, descansar a mão na cintura, tirar o sol dos
+                // olhos ou conferir a hora. Entradas e saídas com curva contínua.
+                Vector3 local = gesto switch
+                {
+                    0 => new(.14f, 1.73f, .05f),
+                    1 => new(.208f, 1.01f, .055f),
+                    2 => new(.084f, 1.684f, .182f),
+                    _ => new(.035f, 1.24f, .31f)
+                };
+                Vector3 pontoMao = Root.TransformPoint(local);
+                if (peso > .001f) AlignArm(rightShoulder, rightElbow, rightHand,
+                    Vector3.Lerp(rightHand.position, pontoMao, peso), Root.right);
+                OlharPara(gesto == 3 ? pontoMao : Head.position + Root.forward + Root.right * balanco,
+                    gesto == 3 ? peso : .57f);
             }
         }
     }

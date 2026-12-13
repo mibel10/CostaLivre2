@@ -26,6 +26,11 @@ namespace CostaLivre
         private FreteEtapa etapaFrete;
         private int rotaFrete, paradaFrete, amostraFrete;
         private float animacaoFrete, revelacaoFrete;
+        private bool guiaContinuo, encurtarRevelacao;
+        private Vector3 posicaoAnteriorFrete;
+        private GUIStyle legendaDoCais, pularNoCais;
+        private bool EmCenaDoCais => etapaFrete == FreteEtapa.Revelar && !inMenu &&
+            !pausedForFocus && overlay == FieldOverlay.None && worldReady && soloFrete;
         private bool soloFrete => IsSinglePlayer;
         private bool FreteEmReplay => suspendedCampaign != null && replayRecord == CostaMareDeVirada.Primeiro;
         private int progressoFreteReplay;
@@ -178,6 +183,14 @@ namespace CostaLivre
             }
             etapaFrete = FreteEtapa.Revelar;
             revelacaoFrete = 0f;
+            encurtarRevelacao = false;
+            touch.ResetInput();
+            ClearFootInput();
+            groundVelocity = Vector3.zero;
+            walking = runningPose = aimingPose = false;
+            playerBody.Animate(HarborCharacter.Motion.Idle, snap: true);
+            haptics.Stop();
+            SetCursor(false);
             if (palcoDoFrete.clip != null)
             {
                 palcoDoFrete.timeSamples = Mathf.Clamp(amostraFrete, 0, Mathf.Max(0, palcoDoFrete.clip.samples - 1));
@@ -190,12 +203,16 @@ namespace CostaLivre
         private void DesenharUltimoFrete()
         {
             DrawServiceFrame(L("THE LAST DELIVERY OF THE NIGHT", "O ÚLTIMO FRETE DA NOITE"), 260);
-            GUI.Label(new Rect(22, 60, 566, 32), L("Take the mixing desk to the stage barge before the show.",
-                "Leve a mesa de som até a barca-palco antes do show."));
+            GUI.Label(new Rect(22, 55, 566, 54), L("Rui: The show is in ten. Don't ask why that ferry is lit.",
+                "Rui: O show começa em dez. Não pergunta por que a barca tá acesa."));
+            GUI.Label(new Rect(22, 82, 566, 30), L("Get the mixing desk to the crane on the pier.",
+                "Leve a mesa de som até o guindaste do píer."));
             if (CostaUi.Button(new Rect(22, 118, 276, 42), L("Take the avenue", "Ir pela avenida"), serviceButton))
                 IniciarUltimoFrete(0);
             if (CostaUi.Button(new Rect(307, 118, 276, 42), L("Take the market shortcut", "Ir pelo atalho do mercado"), serviceButton))
                 IniciarUltimoFrete(1);
+            GUI.Label(new Rect(22, 165, 267, 44), L("Long road · wider turns", "Volta longa · curvas abertas"));
+            GUI.Label(new Rect(307, 165, 267, 44), L("Short route · tight corners", "Via curta · curvas fechadas"));
             EndServiceFrame();
         }
 
@@ -203,12 +220,16 @@ namespace CostaLivre
         {
             rotaFrete = rota;
             paradaFrete = 0;
+            guiaContinuo = false;
             etapaFrete = FreteEtapa.Embarque;
             kombiDoFrete.Reset();
             kombiDoFrete.Root.gameObject.SetActive(true);
             amostraFrete = 0;
             cityMap.ClearWaypoint();
             CloseOverlay();
+            ShowWorldNotice(rota == 0 ?
+                L("Rui: Up the avenue, then right by the market.", "Rui: Sobe a avenida e vira à direita no mercado.") :
+                L("Rui: Cut across the market. Easy on those corners.", "Rui: Corta pelo mercado. Maneira nas curvas."));
         }
 
         private bool RestaurarUltimoFrete(bool retomarSalvo = false)
@@ -221,6 +242,7 @@ namespace CostaLivre
                 return true;
             }
             ResetRun();
+            guiaContinuo = false;
             animacaoFrete = 0;
             if (ProgressoFrete == 1)
             {
@@ -293,6 +315,57 @@ namespace CostaLivre
             palcoDoFrete.volume = soloFrete ? CostaAudioMix.GanhoLocalDaMusica * .7f : 0f;
         }
 
+        // A barca aparece primeiro ao fundo e ocupa o centro no último plano.
+        // O desenho usa somente a câmera da gameplay e não carrega assets.
+        private void EnquadrarRevelacaoDoCais()
+        {
+            float tempo = revelacaoFrete;
+            float subir = CostaPlanoDoCais.Avanco(tempo, .8f, 6.4f);
+            float revelar = CostaPlanoDoCais.Avanco(tempo, 2.2f, 7.7f);
+            if (menu.ReduzirMovimento) subir = revelar = .68f;
+            Vector3 alvo = Vector3.Lerp(MesaDoShow + Vector3.up * 1.18f, new Vector3(50f, 1.8f, 52f), revelar);
+            Vector3 vista = Vector3.Lerp(new Vector3(35f, 3.8f, 18f), new Vector3(46f, 14f, 36f), subir);
+            vista.x += (rotaFrete == 0 ? 3.5f : -3.5f) * subir * (1f - subir) * 4f;
+            Vector3 braco = vista - alvo;
+            float distancia = braco.magnitude;
+            Vector3 rumo = braco / Mathf.Max(.001f, distancia);
+            float alcance = CameraClearance(alvo, rumo, distancia, null, RaioDaCamera);
+            followCamera.transform.SetPositionAndRotation(alvo + rumo * alcance, Quaternion.LookRotation(-rumo));
+            followCamera.fieldOfView = Mathf.Lerp(51f, 42f, revelar);
+        }
+
+        private void DesenharRevelacaoDoCais()
+        {
+            Rect safe = SafeAreaFitter.AreaDaTela;
+            if (safe.width < 1f || safe.height < 1f) return;
+            float topo = Screen.height - safe.yMax;
+            float escala = Mathf.Clamp(safe.height / 700f, .8f, 2f);
+            legendaDoCais ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter,
+                wordWrap = true, fontStyle = FontStyle.Bold };
+            legendaDoCais.fontSize = Mathf.RoundToInt((CostaUi.DicasDeControle ? 22f : 19f) * escala);
+            pularNoCais ??= new GUIStyle(GUI.skin.button) { fontStyle = FontStyle.Bold };
+            pularNoCais.fontSize = Mathf.RoundToInt(16f * escala);
+            string legenda = CostaPlanoDoCais.Fala(revelacaoFrete) switch
+            {
+                0 => L("Rui: One, two. Can you hear me on the pier?", "Rui: Um, dois. Tá me ouvindo aí no píer?"),
+                1 => L("Lia: Forget the sound. Look behind the stage.", "Lia: Esquece o som. Olha atrás do palco."),
+                _ => L("Lia: That ferry hasn't run since the flood.", "Lia: Essa barca parou de rodar na enchente.")
+            };
+            float largura = Mathf.Min(safe.width * .94f, 740f * escala);
+            Rect ret = new(safe.center.x - largura * .5f, topo + safe.height - 96f * escala, largura, 72f * escala);
+            Color antes = GUI.color;
+            GUI.color = new Color(.018f, .04f, .046f, .9f);
+            GUI.DrawTexture(ret, Texture2D.whiteTexture);
+            GUI.color = antes;
+            GUI.Label(ret, legenda, legendaDoCais);
+            float botao = Mathf.Min(158f * escala, safe.width * .42f);
+            if (revelacaoFrete > .65f && CostaUi.Button(new Rect(safe.xMax - botao - 12f,
+                topo + 12f, botao, Mathf.Max(44f, escala * 42f)), L("Skip scene", "Pular cena"), pularNoCais))
+                encurtarRevelacao = true;
+            transitions.Draw();
+            CostaUi.DrawPointer();
+        }
+
         // O último checkpoint guarda a chegada; os três comandos do guindaste são refeitos ao reiniciar.
         private bool AtualizarUltimoFrete()
         {
@@ -300,28 +373,47 @@ namespace CostaLivre
                 return false;
             if (etapaFrete == FreteEtapa.Revelar)
             {
+                if (!Application.isFocused || pausedForFocus) return true;
                 revelacaoFrete += Time.deltaTime;
-                float t = Mathf.SmoothStep(0f, 1f, revelacaoFrete / 9f);
-                Vector3 vista = Vector3.Lerp(new Vector3(35f,3.8f,18f), new Vector3(50f,17f,42f), t);
-                Vector3 alvo = Vector3.Lerp(MesaDoShow, new Vector3(50f,1f,52f), t);
-                followCamera.transform.SetPositionAndRotation(vista, Quaternion.LookRotation(alvo - vista));
-                if (revelacaoFrete < 9f)
+                CostaUi.Update(false, confirmTouchOnRelease: true, scope: 714);
+                SetCursor(false);
+                bool pular = revelacaoFrete > .65f && (encurtarRevelacao ||
+                    interact.WasPressedThisFrame() || CostaUi.MenuPad?.buttonSouth.wasPressedThisFrame == true);
+                if (!pular && revelacaoFrete < CostaPlanoDoCais.Duracao)
+                {
+                    EnquadrarRevelacaoDoCais();
                     return true;
+                }
                 soloDaySeconds = HarborDaylight.CycleSecondsFromHour(HoraDoFrete) -
                     HarborDaylight.CycleSecondsFromHour(HarborDaylight.StartHour);
                 etapaFrete = FreteEtapa.Concluido;
+                touch.ResetInput();
+                SetCursor(true);
                 PositionCamera(false, true);
-                ShowWorldNotice(L("Delivery complete. The pier is open.", "Frete entregue. O píer está aberto."));
-                return false;
+                transitions.Begin(L("Pier open", "Píer aberto"), 1.65f, .38f,
+                    L("Find Lia by the sound desk.", "Encontre Lia perto da mesa de som."));
+                // Não reutilizar o comando de pular na conversa seguinte.
+                return true;
             }
             if (etapaFrete == FreteEtapa.Embarque && car == kombiDoFrete && !vehicleMotion.Active)
                 etapaFrete = FreteEtapa.Dirigir;
+            if (etapaFrete != FreteEtapa.Dirigir || car != kombiDoFrete) guiaContinuo = false;
             if (etapaFrete == FreteEtapa.Dirigir && car == kombiDoFrete)
             {
                 Vector3 pos = car.Root.position;
+                Vector3 antes = guiaContinuo ? posicaoAnteriorFrete : pos;
+                posicaoAnteriorFrete = pos;
+                guiaContinuo = true;
                 Vector3[] rota = RotasDoFrete[rotaFrete];
-                if (paradaFrete < rota.Length && CostaJobs.Near(pos, rota[paradaFrete], 8f))
+                if (paradaFrete < rota.Length && CostaPlanoDoCais.Cruzou(antes.x, antes.z, pos.x, pos.z,
+                    rota[paradaFrete].x, rota[paradaFrete].z))
+                {
                     paradaFrete++;
+                    if (paradaFrete == rota.Length)
+                        ShowWorldNotice(L("Lia: The gate is open. Park on the stripes.", "Lia: Portão aberto. Estaciona na faixa."));
+                    else if (paradaFrete == 1)
+                        ShowWorldNotice(L("Rui: That ferry… wasn't it out of service?", "Rui: Ué, essa barca não tava parada?"));
+                }
                 if (paradaFrete == rota.Length && car.Speed < .85f && CostaJobs.Near(pos, EstacionarFrete, 3.6f))
                 {
                     if (Time.unscaledTime < proximoSaveFrete)

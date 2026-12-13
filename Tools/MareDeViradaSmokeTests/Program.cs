@@ -13,6 +13,24 @@ static class Program
 
     static void TestarMare()
     {
+        Check(CostaPlanoDoCais.Cruzou(-8.1f, 0, 8.1f, 0, 0, 0), "Marco cruzado entre quadros");
+        Check(!CostaPlanoDoCais.Cruzou(-12, 0, 12, 0, 0, 0), "Salto de posição não credita trajeto");
+        Check(!CostaPlanoDoCais.Cruzou(-8, 9, 8, 9, 0, 0), "Fora da avenida");
+        Check(CostaPlanoDoCais.Cruzou(0, 8, 0, 8, 0, 0), "Limite parado");
+        Check(!CostaPlanoDoCais.Cruzou(float.NaN, 0, 0, 0, 0, 0), "Posição inválida");
+        foreach (int hz in new[] { 15, 30, 45, 60, 120 })
+        {
+            float anterior = 0f; int fala = 0;
+            for (int i = 0; i <= hz * 9; ++i)
+            {
+                float t = (float)i / hz, agora = CostaPlanoDoCais.Avanco(t, .8f, 6.4f);
+                Check(agora >= anterior && agora <= 1f, "Movimento sem recuo");
+                int legenda = CostaPlanoDoCais.Fala(t);
+                Check(legenda >= fala && legenda <= fala + 1, "Legenda em ordem");
+                anterior = agora; fala = legenda;
+            }
+            Check(anterior == 1f && fala == 2, "Plano final alcançado");
+        }
         var graph = Campaign.Load(mareDeVirada: true);
         Check(graph.Current(null).id == "mare_01", "Campanha nova no solo");
         Check(Campaign.Load().Current(null).id == CostaCampaignDefinition.MareBaixa, "Campanha de rede intacta");

@@ -3755,7 +3755,7 @@ namespace CostaLivre
             }
             bool quiet = !worldReady || inMenu || worldLoading || pausedForFocus || deathScreen.BlocksGameplay ||
                 overlay != FieldOverlay.None || state == RunState.Delivered || state == RunState.Caught;
-            bool closeShot = cinematics?.Active == true;
+            bool closeShot = cinematics?.Active == true || EmCenaDoCais;
             bool online = session?.Online == true;
             if (!quiet && !closeShot && !online && football == null && minigames?.BlocksWorld != true)
             {
@@ -5432,6 +5432,11 @@ namespace CostaLivre
                 return;
             }
 
+            if (EmCenaDoCais && !deathScreen.BlocksGameplay)
+            {
+                DesenharRevelacaoDoCais();
+                return;
+            }
             AtualizarEventosDoMapa();
             if (cinematics?.Active == true)
             {

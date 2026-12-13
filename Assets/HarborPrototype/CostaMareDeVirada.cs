@@ -5,6 +5,30 @@ using static CostaLivre.CostaCampaign.StageType;
 
 namespace CostaLivre
 {
+    internal static class CostaPlanoDoCais
+    {
+        internal const float Duracao = 8.4f;
+        internal static float Avanco(float t, float inicio, float fim)
+        {
+            float x = Math.Clamp((t - inicio) / (fim - inicio), 0f, 1f);
+            return x * x * (3f - 2f * x);
+        }
+
+        // O cruzamento da rota é um segmento curto, não um disco amostrado
+        // somente no fim do quadro. Não aceite saltos de posição como condução.
+        internal static bool Cruzou(float x0, float z0, float x1, float z1, float x, float z)
+        {
+            float dx = x1 - x0, dz = z1 - z0;
+            float d2 = dx * dx + dz * dz;
+            float u = d2 < .0001f || d2 > 18f * 18f ? 1f :
+                Math.Clamp(((x - x0) * dx + (z - z0) * dz) / d2, 0f, 1f);
+            float a = x0 + u * dx - x, b = z0 + u * dz - z;
+            return a * a + b * b <= 64f;
+        }
+
+        internal static int Fala(float t) => t < 2.9f ? 0 : t < 5.6f ? 1 : 2;
+    }
+
     internal static class CostaMareDeVirada
     {
         internal const string Primeiro = "mare_01";
@@ -55,7 +79,7 @@ namespace CostaLivre
             {
                 Evento("mare_lanchonete", Frete, "Take Rui's van and deliver the mixing desk", "Leve a mesa de som na Kombi do Rui"),
                 Falar("mare_orla", "Lia", "Meet Lia when the pier lights return", "Encontre Lia quando o píer acender",
-                    "Lia: That blackout didn't just hit our show. Keep your radio on.", "Lia: O apagão não pegou só o show. Deixa teu rádio ligado.")
+                    "Lia: There! The whole shore goes dark except the ferry. Find the breaker behind the stage.", "Lia: Olha! Apagou a orla toda, menos a barca. O disjuntor fica atrás do palco.")
             }),
             Cap(2, "mare_show", "Gnarly: Emergency Lights", "Gnarly: Luz de Emergência", "Manon e Daniela · Palco", new[]
             {

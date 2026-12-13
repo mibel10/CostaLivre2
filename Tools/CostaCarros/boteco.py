@@ -74,7 +74,8 @@ def fliperama(p):
 
 def fichas():
     m=Modelo('Fichas')
-    azul=m.tinta('Luz',None,CRISTAL)
+    # O painel vai para o lote opaco de rua; o néon vem da cor do estabelecimento.
+    azul=m.tinta('Luz',None,PINTURA)
     grafite=m.tinta('Tubo','17162c',VIDRO)
     giz=m.tinta('Comandos',I)
     magenta=m.tinta('Joystick','cf295d',PINTURA)

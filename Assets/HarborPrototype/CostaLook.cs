@@ -33,7 +33,9 @@ namespace CostaLivre
         {
             this.body = body;
             this.art = art;
-            foreach (Transform bone in new[] { body.Chest, body.Head, body.LeftForearm, body.LeftThigh, body.RightThigh })
+            foreach (Transform bone in new[] { body.Chest, body.Head, body.LeftForearm, body.LeftThigh, body.RightThigh,
+                body.LeftFoot, body.RightFoot, body.LeftHand, body.Braco(false), body.Braco(true),
+                body.Antebraco(true), body.Joelho(false), body.Joelho(true) })
                 if (bone != null)
                     fashionBindPose[bone] = bone.worldToLocalMatrix * body.Root.localToWorldMatrix;
             police = art.PoliceUniform(body);
@@ -84,10 +86,12 @@ namespace CostaLivre
                 }
                 body.WearTexture(texture);
             }
+            bool pulseira = CostaFashion.TryGet(CostaFashion.PieceId(CostaFashion.Code(fashion, CostaFashion.Slot.Accessory)),
+                out CostaFashion.Piece pulso) && pulso.City == 0;
             foreach (GameObject part in civilianDetails)
                 if (part != null)
                 {
-                    bool replaced = part == legacyVest && CostaFashion.Code(fashion, CostaFashion.Slot.Top) != 0 ||
+                    bool replaced = part.name == "Wristwatch" && pulseira || part == legacyVest && CostaFashion.Code(fashion, CostaFashion.Slot.Top) != 0 ||
                         (part.name is "Left sneaker sole" or "Right sneaker sole") &&
                         CostaFashion.Code(fashion, CostaFashion.Slot.Shoes) != 0;
                     part.SetActive(!modeloCalado && !policeRole && !replaced);
@@ -202,12 +206,11 @@ namespace CostaLivre
                     for (int side = -1; side <= 1; side += 2)
                     {
                         Transform foot = side < 0 ? body.LeftFoot : body.RightFoot;
-                        Transform shoe = AttachAtBone(body, foot, "Sneaker");
+                        Transform shoe = FashionAnchor(model, foot, "Sneaker", Origem(foot));
                         FashionPart(shoe, PrimitiveType.Sphere, "Sneaker upper", new(0, .008f, .038f),
                             new(.132f, .087f, .247f), Color.white);
                         FashionPart(shoe, PrimitiveType.Cube, "Sneaker sole", new(0, -.036f, .040f),
                             new(.13f, city == 3 ? .059f : .033f, .254f), trim);
-                        model.Add(shoe.gameObject);
                     }
                     break;
                 }
@@ -237,15 +240,27 @@ namespace CostaLivre
                 }
                 default:
                 {
-                    Transform accent = FashionAnchor(model, city == 0 ? body.LeftForearm : body.Chest,
-                        "Accessory", city == 0 ? new(-.32f, 1.03f, .055f) : new(.06f, 1.38f, .141f));
+                    if (city == 0)
+                    {
+                        Vector3 cotovelo = Origem(body.LeftForearm), mao = Origem(body.LeftHand);
+                        Transform pulso = FashionAnchor(model, body.LeftForearm, "Pulseira", Vector3.Lerp(cotovelo, mao, .84f));
+                        pulso.localRotation *= Quaternion.FromToRotation(Vector3.up, mao - cotovelo);
+                        for (int i = 0; i < 10; i++)
+                        {
+                            float a = i * (2f * Mathf.PI / 10f);
+                            Vector3 p = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * .04f;
+                            FashionPart(pulso, PrimitiveType.Sphere, "Bead", p, Vector3.one * .025f, i == 0 ? trim : Color.white);
+                        }
+                        break;
+                    }
+                    Transform accent = FashionAnchor(model, body.Chest, "Accessory", new(.06f, 1.38f, .141f));
                     if (city == 1)
                         FashionPart(accent, PrimitiveType.Capsule, "Crossbody bag", new(0, -.16f, .016f),
                             new(.238f, .105f, .107f), Color.white);
                     else
                         for (int i = 0; i < 7; i++)
                         {
-                            float spread = (i - 3) * (city == 0 ? .019f : .031f);
+                            float spread = (i - 3) * .031f;
                             FashionPart(accent, PrimitiveType.Sphere, "Bead", new(spread, spread * spread * 4f, 0),
                                 Vector3.one * (city == 3 ? .043f : .028f), i == 3 ? trim : Color.white);
                         }
@@ -372,11 +387,14 @@ namespace CostaLivre
             {
                 Vector3 wristPos = Vector3.Lerp(body.LeftForearm.position, body.LeftHand.position, 0.84f);
                 Transform watch = AttachAtBone(body, body.LeftForearm, "Wristwatch");
-                watch.position = wristPos;
+                Vector3 eixo = (body.LeftHand.position - body.LeftForearm.position).normalized;
+                watch.SetPositionAndRotation(wristPos,
+                    Quaternion.LookRotation(Vector3.ProjectOnPlane(-body.Root.right, eixo), eixo));
                 art.Part(watch, PrimitiveType.Cylinder, "Watch band", Vector3.zero,
                     new(0.076f, 0.016f, 0.076f), gold, finish: HarborBlockout.Finish.Metal);
-                art.Part(watch, PrimitiveType.Cylinder, "Watch dial", new(0, 0, 0.028f),
-                    new(0.042f, 0.012f, 0.042f), new Color(0.07f, 0.14f, 0.18f), finish: HarborBlockout.Finish.Glass);
+                art.Part(watch, PrimitiveType.Cylinder, "Watch dial", new(0, 0, .037f),
+                    new(.042f, .006f, .042f), new Color(.07f, .14f, .18f), finish: HarborBlockout.Finish.Glass)
+                    .transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
                 parts.Add(watch.gameObject);
             }
 
@@ -446,7 +464,7 @@ namespace CostaLivre
             anchor.SetParent(body.Root, false);
             if (bone != null)
             {
-                anchor.SetPositionAndRotation(bone.position, bone.rotation);
+                anchor.SetPositionAndRotation(bone.position, body.Root.rotation);
                 anchor.SetParent(bone, true);
             }
             return anchor;

@@ -283,6 +283,7 @@ namespace CostaLivre
             {
                 Vector3 display = Electronics + new Vector3(-5.4f, 0, 5 + i * 2.1f);
                 art.Box("Computer display table", display + Vector3.up * 0.48f, new Vector3(1.5f, 0.96f, 0.8f), Stone, true);
+                art.BatchDecoration(display + Vector3.up * .992f, new(.108f,.083f,.104f),Marinho);
                 art.Box("Monitor", display + Vector3.up * 1.19f, new Vector3(0.53f, 0.36f, 0.07f), Glass);
             }
             Desk(Hotel + new Vector3(4, 0, 2), Brass);
@@ -337,6 +338,8 @@ namespace CostaLivre
                 Vector3 point = Vendors[i];
                 art.Box("Loot exchange counter", point + new Vector3(0, 0.48f, 0.9f),
                     new Vector3(2.12f, 0.96f, 0.75f), Glass, true);
+                for(int lado=-1;lado<=1;lado+=2)
+                    art.BatchDecoration(point+new Vector3(lado*.978f,1.611f,.936f),new(.11f,1.33f,.11f),Marinho);
                 art.Box("Loot exchange awning", point + new Vector3(0, 2.35f, 0.53f),
                     new Vector3(2.75f, 0.22f, 1.48f), Brass);
                 art.Sign($"POSTO DE VENDA {i + 1}", point + new Vector3(0, 2.28f, -0.27f), 0.12f, Stone);
@@ -686,8 +689,7 @@ namespace CostaLivre
                 art.BatchDecoration(new Vector3(59.37f,.69f,z), new(.107f,1.13f,.109f), verde);
             }
             art.BatchDecoration(new Vector3(59.37f,1.19f,278.2f), new(.14f,.085f,5.12f), madeira);
-            art.BatchDecoration(new Vector3(56.3f,.48f,276.48f), new(1.86f,.107f,.46f), madeira);
-            art.BatchDecoration(new Vector3(56.3f,.48f,279.95f), new(1.86f,.107f,.46f), madeira);
+            ApoiosDoDeck(madeira);
             PlacaDeCalado("MIRANTE DA MARÉ", new Vector3(53.32f,2.28f,280.71f), 3.4f, 0f);
 
             art.Box("Tablado do antigo cais de Calado", new(59f, .13f, 289f), new(17.8f, .35f, 4.2f),
@@ -1120,7 +1122,10 @@ namespace CostaLivre
                     new Vector3(length + .01f, top, depthOfTread), i == 0 ? Turquoise : Stone,
                     solid: true, bake: false);
             }
-            art.Sign("ACESSO AO TELHADO", new Vector3(start + run * .5f, 1.1f, z + side * 1.01f),
+            // Apoiar na primeira face, não no ar sobre a quina do salto.
+            Vector3 marca = new(start+run, firstRise*.56f, z+side*(depthOfTread*.5f+.044f));
+            art.BatchDecoration(marca,new(2.21f,.351f,.107f),Marinho);
+            art.Sign("ACESSO AO TELHADO", marca+Vector3.forward*(side*.073f),
                 .105f, LinenSign, side > 0 ? 180f : 0f);
         }
 

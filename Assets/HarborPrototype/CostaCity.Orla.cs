@@ -393,6 +393,18 @@ namespace CostaLivre
             art.BatchDecoration(new(HighwayX,altura-.509f,z),new(8.4f,.077f,.352f),tinta);
             art.Sign(nome,new(HighwayX,altura,z+(volta ? .182f : -.182f)),.28f,LinenSign,volta?180:0);
         }
+        private void ApoiosDoDeck(Color madeira)
+        {
+            foreach(float z in new[]{276.48f,279.95f})
+            {
+                float y = .21f + CostaEscalaHumana.Assento;
+                art.BatchDecoration(new(56.3f,y-.054f,z),new(1.86f,.108f,.46f),madeira);
+                for(int lado=-1; lado<=1; lado+=2)
+                    art.BatchDecoration(new(56.3f+lado*.727f,.38f,z),new(.104f,.357f,.389f),Marinho);
+            }
+            for(int s=-1; s<=1; s+=2)
+                art.BatchDecoration(new(53.32f+s*1.415f,1.245f,280.771f),new(.107f,2.1f,.102f),madeira);
+        }
     }
 }
 

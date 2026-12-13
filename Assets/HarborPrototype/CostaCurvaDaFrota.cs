@@ -1,0 +1,82 @@
+using System;
+
+namespace CostaLivre
+{
+    // Janela limitada para veículos remotos. Nunca prediz além do último
+    // quadro aceito e nunca fornece pose para as regras do anfitrião.
+    internal struct CostaCurvaDaFrota
+    {
+        internal readonly struct Amostra
+        {
+            internal readonly float X, Y, Z, Rumo, Velocidade, Inclinacao;
+            internal readonly int Condutor;
+            internal readonly double Hora;
+
+            internal Amostra(double hora, int condutor, float x, float y, float z,
+                float rumo, float velocidade, float inclinacao)
+            {
+                Hora = hora;
+                Condutor = condutor;
+                X = x; Y = y; Z = z;
+                Rumo = rumo; Velocidade = velocidade; Inclinacao = inclinacao;
+            }
+        }
+
+        private Amostra anterior, meio, atual;
+        private int quantidade;
+        private double ultimoInstante;
+
+        internal void Receber(in Amostra entrada)
+        {
+            if (!double.IsFinite(entrada.Hora) || !float.IsFinite(entrada.X) ||
+                !float.IsFinite(entrada.Y) || !float.IsFinite(entrada.Z) ||
+                !float.IsFinite(entrada.Rumo) || !float.IsFinite(entrada.Velocidade) ||
+                !float.IsFinite(entrada.Inclinacao)) return;
+            double dt = entrada.Hora - atual.Hora;
+            if (quantidade > 0 && dt < 0d) return;
+
+            float dx = entrada.X - atual.X, dy = entrada.Y - atual.Y, dz = entrada.Z - atual.Z;
+            float alcance = 3f + Math.Max(Math.Abs(atual.Velocidade), Math.Abs(entrada.Velocidade)) *
+                Math.Clamp((float)dt + .08f, .08f, .3f);
+            if (quantidade == 0 || dt > .45d || entrada.Condutor != atual.Condutor ||
+                dx*dx + dy*dy + dz*dz > alcance*alcance)
+            {
+                quantidade = 1;
+                ultimoInstante = entrada.Hora;
+            }
+            else if (dt > 0d)
+            {
+                anterior = meio;
+                meio = atual;
+                if (quantidade < 3) ++quantidade;
+            }
+            // Vários pacotes drenados no mesmo Update ocupam uma única amostra.
+            atual = entrada;
+        }
+
+        internal bool Ler(double agora, float atrasoRemoto, out Amostra pose)
+        {
+            pose = atual;
+            if (quantidade < 2 || !double.IsFinite(agora) || !float.IsFinite(atrasoRemoto) ||
+                agora < atual.Hora || agora - atual.Hora > .45d) return false;
+
+            // Velocidade alta exige menor atraso que a pé. Não deixe a janela
+            // andar para trás quando a variação aumentar no meio de uma curva.
+            float limite = .15f - .065f * Math.Clamp(Math.Abs(atual.Velocidade) / 45f, 0f, 1f);
+            double alvo = Math.Min(atual.Hora, Math.Max(ultimoInstante, agora - Math.Clamp(atrasoRemoto * .72f, .07f, limite)));
+            ultimoInstante = alvo;
+            if (alvo >= atual.Hora) return true;
+            Amostra a = meio, b = atual;
+            if (quantidade == 3 && alvo < meio.Hora) { a = anterior; b = meio; }
+            float t = (float)Math.Clamp((alvo - a.Hora) / (b.Hora - a.Hora), 0d, 1d);
+            float volta = (b.Rumo % 360f - a.Rumo % 360f) % 360f;
+            if (volta > 180f) volta -= 360f;
+            if (volta < -180f) volta += 360f;
+            pose = new Amostra(alvo, atual.Condutor, a.X+(b.X-a.X)*t, a.Y+(b.Y-a.Y)*t,
+                a.Z+(b.Z-a.Z)*t, a.Rumo % 360f + volta*t,
+                a.Velocidade+(b.Velocidade-a.Velocidade)*t,
+                a.Inclinacao+(b.Inclinacao-a.Inclinacao)*t);
+            return true;
+        }
+    }
+}

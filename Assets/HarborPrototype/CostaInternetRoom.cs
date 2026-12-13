@@ -100,7 +100,8 @@ namespace CostaLivre
             string migrationToken = posse?.Tomar(relay, code);
             // Só um ingresso legado, sem prova, aceita o formato antigo.
             if (posse != null && migrationToken == null)
-                throw new InvalidOperationException("A autorização de migração não corresponde à sala.");
+                return Task.FromException<CostaWire>(
+                    new InvalidOperationException("A autorização de migração não corresponde à sala."));
             var target = new Uri(relay, !string.IsNullOrEmpty(migrationToken)
                 ? "claim/" + code + "/" + migrationToken
                 : "claim/" + code);

@@ -1061,9 +1061,11 @@ namespace CostaLivre
             }
         }
 
-        internal bool ApplyNetwork(Vector3 position, float yaw, float velocity, bool snap, float lean = 0)
+        internal bool ApplyNetwork(Vector3 position, float yaw, float velocity, bool snap, float lean = 0,
+            bool interpolado = false)
         {
-            float blend = snap ? 1f : 1f - Mathf.Exp(-Time.unscaledDeltaTime * 15f);
+            // Uma pose amostrada no tempo de apresentação já foi suavizada.
+            float blend = snap || interpolado ? 1f : 1f - Mathf.Exp(-Time.unscaledDeltaTime * 15f);
             Vector3 previous = Root.position;
             Quaternion previousRotation = Root.rotation;
             Quaternion targetRotation = Quaternion.Euler(0, yaw, 0);

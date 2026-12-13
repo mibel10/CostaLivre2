@@ -1914,7 +1914,11 @@ namespace CostaLivre
                 cars[i].ApplyNitro(vehicle.nitroCharge, vehicle.nitroActive, predictingNitro);
                 // Ao voltar à área de interesse, a última posição conhecida pode
                 // estar a quarteirões de distância. Não atravesse a rua interpolando.
-                if (reapareceu || chaosRound || i != avatar.vehicle || netRevision != avatar.revision || isPassengerHere)
+                if (!joined && !reapareceu && i != avatar.vehicle && i != avatar.doorCar &&
+                    session.PoseRemotaDoCarro(i, out var amostra))
+                    syncCars |= cars[i].ApplyNetwork(new Vector3(amostra.X, amostra.Y, amostra.Z),
+                        amostra.Rumo, amostra.Velocidade, false, amostra.Inclinacao, interpolado: true);
+                else if (reapareceu || chaosRound || i != avatar.vehicle || netRevision != avatar.revision || isPassengerHere)
                     syncCars |= cars[i].ApplyNetwork(vehicle.pos, vehicle.yaw, vehicle.speed,
                         joined || reapareceu || i == avatar.vehicle && !isPassengerHere && (!chaosRound || netRevision != avatar.revision),
                         vehicle.lean);

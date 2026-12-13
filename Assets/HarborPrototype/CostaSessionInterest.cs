@@ -107,6 +107,15 @@ namespace CostaLivre
         private readonly List<Vehicle> relevantCars = new(16);
         private readonly List<int> relevantIds = new(16);
         private Vehicle[] vehicleCache;
+        private CostaCurvaDaFrota[] curvasDaFrota;
+
+        internal bool PoseRemotaDoCarro(int i, out CostaCurvaDaFrota.Amostra pose)
+        {
+            pose = default;
+            if (Hosting || curvasDaFrota == null || !CarRelevant(i) || Cars[i].wrecked)
+                return false;
+            return curvasDaFrota[i].Ler(Time.realtimeSinceStartupAsDouble, AtrasoVisualRemoto, out pose);
+        }
         private bool[] carPresent;
         private bool[] veiculosVisiveis, idsRecebidos;
         private float lastTrafficSample;
@@ -205,12 +214,25 @@ namespace CostaLivre
         {
             vehicleCache ??= new Vehicle[sceneVehicles.Length];
             carPresent ??= new bool[sceneVehicles.Length];
+            double agora = Time.realtimeSinceStartupAsDouble;
+            if (!Hosting)
+            {
+                curvasDaFrota ??= new CostaCurvaDaFrota[sceneVehicles.Length];
+                for (int i = 0; i < carPresent.Length; ++i)
+                    if (!carPresent[i]) curvasDaFrota[i] = default;
+            }
             Array.Clear(carPresent,0,carPresent.Length);
             for (int j = 0; j < frame.vehicleIds.Length; j++)
             {
                 int index = frame.vehicleIds[j];
                 carPresent[index] = true;
-                vehicleCache[index] = frame.vehicles[j];
+                Vehicle v = vehicleCache[index] = frame.vehicles[j];
+                if (Hosting) continue;
+                if (v.wrecked || v.driver == frame.id)
+                    curvasDaFrota[index] = default;
+                else
+                    curvasDaFrota[index].Receber(new CostaCurvaDaFrota.Amostra(agora, v.driver,
+                        v.pos.x, v.pos.y, v.pos.z, v.yaw, v.speed, v.lean));
             }
             Cars=vehicleCache;
             NetworkEntities=frame.players.Length+frame.vehicleIds.Length;
@@ -239,7 +261,7 @@ namespace CostaLivre
 
         private void ResetInterest()
         {
-            vehicleCache=null; carPresent=null;
+            vehicleCache=null; carPresent=null; curvasDaFrota=null;
             veiculosVisiveis = idsRecebidos = null;
             bankRoster=Array.Empty<RosterEntry>();
             saidasDaSala.Reset();

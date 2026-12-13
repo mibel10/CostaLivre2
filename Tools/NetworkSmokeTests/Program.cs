@@ -13,6 +13,34 @@ void Check(bool condicao)
     if (!condicao) throw new InvalidOperationException($"Falhou na checagem {testes + 1}");
     testes++;
 }
+// A janela da frota não extrapola, retrocede por jitter nem gira 358 graus ao cruzar o norte.
+foreach (int hz in new[] { 15, 30, 45, 60, 90, 120 })
+{
+    var frota = new CostaCurvaDaFrota();
+    frota.Receber(new(0, 7, 0, 0, 0, 359, 10, .2f));
+    frota.Receber(new(.1, 7, 1, 0, 0, 1, 10, -.2f));
+    Check(frota.Ler(.12, .12f, out var p) && p.Rumo > 359f && p.Rumo < 361f);
+    float anterior = p.X;
+    for (int i = 0; i < hz * 4; ++i)
+    {
+        double tempo = .13 + (double)i / hz;
+        int indice = (int)(tempo*10);
+        double chegada = indice*.1;
+        frota.Receber(new(chegada, 7, indice, 0, 0, 1, 10, -.2f));
+        frota.Receber(new(chegada-.06, 7, -90, 0, 0, 75, 10, -.2f));
+        Check(frota.Ler(tempo, i%6 == 0 ? .22f : .12f, out p));
+        Check(p.X >= anterior - .0001f && p.X <= indice && p.Condutor == 7);
+        anterior = p.X;
+    }
+    frota.Receber(new(4.2, 3, 42, 0, 0, 5, 8, 0));
+    Check(!frota.Ler(4.23, .12f, out p));
+    frota.Receber(new(4.24, 3, 42.4f, 0, 0, 5, 8, 0));
+    Check(frota.Ler(4.25, .13f, out p) && p.Condutor == 3);
+    frota.Receber(new(4.25, 3, -90, 0, 0, 5, 8, 0));
+    Check(!frota.Ler(4.26, .13f, out p));
+    frota.Receber(new(5.3, 3, -90.4f, 0, 0, 5, 8, 0));
+    Check(!frota.Ler(5.31, .13f, out p));
+}
 // Salas sobrepostas e cancelamentos não trocam autoridade nem deixam listagem órfã.
 {
     var primeiro = new Uri("wss://sala-a.example/");

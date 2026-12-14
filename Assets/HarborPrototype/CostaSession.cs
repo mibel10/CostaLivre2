@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 38; // Transfere carros do trânsito sem duplicar a frota.
+        internal const int Protocol = 39; // Inclui o passageiro do táxi nos veículos relevantes.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
@@ -126,6 +126,7 @@ namespace CostaLivre
             public float yaw;
             public float speed;
             public int driver;
+            public CostaSideJobs.View corrida;
             [NonSerialized] internal int GeracaoDeUso;
             public long tune;
             public float lean;

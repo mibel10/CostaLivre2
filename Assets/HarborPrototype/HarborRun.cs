@@ -162,6 +162,7 @@ namespace CostaLivre
         private bool IsPolice => session?.Online == true && session.Local.police;
         private System.Action closeOverlay;
         private CostaVehicle[] cars, soloFleet, networkFleet;
+        private readonly CostaSideJobs[] corridasVisiveis = new CostaSideJobs[CostaVehicle.NetworkGarageSize + CostaTraffic.SharedCars];
         private CostaVehicle car;
         private readonly CostaVehicleMotion vehicleMotion = new();
         private CostaBindings bindings;
@@ -1499,6 +1500,7 @@ namespace CostaLivre
             ReleaseWorkshop();
             city?.Interiors.Release();
             motoristaRetirado?.Release();
+            foreach (var corrida in corridasVisiveis) corrida?.Liberar();
             traffic?.Release();
             dudaDaAbertura?.Release();
             liaDaAbertura?.Release();
@@ -1785,6 +1787,7 @@ namespace CostaLivre
                     deathScreen.Cancel();
                     CancelarConfirmacaoCompra();
             sideJobs?.Cancel();
+                    foreach (var corrida in corridasVisiveis) corrida?.Cancel();
                     cars = soloFleet;
                     wasOnline = false;
                     if (vivoxVoice != null) vivoxVoice.Leave();
@@ -1937,7 +1940,7 @@ namespace CostaLivre
             }
 
             CostaSession.Avatar avatar = session.Local;
-            sideJobs?.Present(session.SideJob, avatar.vehicle >= 0 && avatar.vehicle < cars.Length ? cars[avatar.vehicle] : null);
+
             if (staminaRefill != session.StaminaRefill)
             {
                 staminaRefill = session.StaminaRefill;
@@ -1985,6 +1988,19 @@ namespace CostaLivre
 
             if (syncCars)
                 Physics.SyncTransforms();
+
+            sideJobs?.Present(session.SideJob, avatar.vehicle >= 0 && avatar.vehicle < cars.Length ? cars[avatar.vehicle] : null);
+            for (int i = 0; i < corridasVisiveis.Length; i++)
+            {
+                var veiculo = session.CarRelevant(i) ? session.Cars[i] : null;
+                if (veiculo?.corrida?.job != CostaSideJobs.JobType.Taxi || veiculo.driver == avatar.id)
+                {
+                    if (corridasVisiveis[i]?.Active == true) corridasVisiveis[i].Cancel();
+                    continue;
+                }
+                corridasVisiveis[i] ??= new CostaSideJobs(harbor, transform, replica: true);
+                corridasVisiveis[i].Present(veiculo.corrida, cars[i]);
+            }
 
             if (!session.Hosting && session.PoliciaRecebida != null)
                 policeSystem?.ApplyOnlineSnapshot(session.PoliciaRecebida, Time.deltaTime, player.transform.position);

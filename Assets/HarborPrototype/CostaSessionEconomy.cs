@@ -183,6 +183,7 @@ namespace CostaLivre
 
         private void TickSideJobs(float elapsed)
         {
+            foreach (var carro in hostCars) carro.corrida = null;
             foreach (Peer peer in peers)
             {
                 if (peer?.Account == null || !peer.Ready || peer.Pose == null || !peer.Pose.playing
@@ -191,6 +192,8 @@ namespace CostaLivre
                 var (point, inCar, taxiDriver, speed) = SideJobPosition(peer);
                 var (notice, pay) = peer.SideJob.Update(elapsed, point, inCar, taxiDriver, speed, ledger, peer.Account,
                     taxiDriver ? sceneVehicles[peer.Pose.vehicle] : null);
+                if (taxiDriver && peer.SideJob.Current.job == CostaSideJobs.JobType.Taxi)
+                    hostCars[peer.Pose.vehicle].corrida = peer.SideJob.Current;
                 SendSideJobNotice(peer, notice, pay);
             }
         }

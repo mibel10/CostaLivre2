@@ -95,18 +95,19 @@ namespace CostaLivre
 
         internal CostaSideJobs() => Current = idle;
 
-        internal CostaSideJobs(HarborBlockout art, Transform parent) : this()
+        internal CostaSideJobs(HarborBlockout art, Transform parent, bool replica = false) : this()
         {
+            passageira = art.Person("Passageira", parent, Vector3.zero, new Color(.95f, .78f, .22f));
+            passageira.Root.gameObject.SetActive(false);
+            if (replica) return;
             beacon = art.Part(parent, PrimitiveType.Cylinder, "SideJobBeacon", Vector3.zero,
                 new Vector3(0.75f, 1.4f, 0.75f), new Color(0.20f, 0.88f, 0.56f));
             Collider col = beacon.GetComponent<Collider>();
             if (col != null)
                 UnityEngine.Object.Destroy(col);
             beacon.SetActive(false);
-
-            passageira = art.Person("Passageira", parent, Vector3.zero, new Color(.95f, .78f, .22f));
-            passageira.Root.gameObject.SetActive(false);
         }
+
 
         internal static JobType AtStand(Vector3 point)
         {
@@ -168,12 +169,12 @@ namespace CostaLivre
 
         internal void Present()
         {
-            if (beacon == null)
+            if (passageira == null)
                 return;
-            beacon.SetActive(Active);
+            beacon?.SetActive(Active);
             bool visivel = Current.job == JobType.Taxi && !Current.paymentPending;
             passageira.Root.gameObject.SetActive(visivel);
-            if (Active)
+            if (Active && beacon != null)
             {
                 beacon.transform.position = Current.target + Vector3.up * 1.4f;
                 beacon.transform.Rotate(Vector3.up, 90f * Time.deltaTime);
@@ -204,6 +205,43 @@ namespace CostaLivre
             }
         }
 
+        private static bool Livre(Vector3 a, Vector3 b)
+        {
+            Vector3 d = b - a;
+            return d.sqrMagnitude < .0001f || !Physics.CapsuleCast(a + Vector3.up * .39f,
+                a + Vector3.up * 1.42f, .28f, d.normalized, d.magnitude,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        }
+
+        private bool CaminhoAtePorta(Vector3 centro, out int lado, out Vector3 porta, out Vector3 passo)
+        {
+            var rumo = taxi.Root.rotation;
+            Vector3 de = Current.passageiro;
+            lado = Vector3.Dot(de - centro, rumo * Vector3.right) < 0 ? -1 : 1;
+            porta = passo = de;
+            for (int tentativa = 0; tentativa < 2; tentativa++, lado = -lado)
+            {
+                if (!taxi.TryExit(centro, rumo, lado, out porta)) continue;
+                passo = porta;
+                if (Livre(de, porta)) return true;
+                float melhor = float.PositiveInfinity;
+                for (int i = 0; i < 8; i++)
+                {
+                    var ponto = porta + rumo * Quaternion.Euler(0, 45f * i, 0) * Vector3.forward * 2.8f;
+                    float custo = (de - ponto).sqrMagnitude;
+                    if (custo >= melhor || !Physics.Raycast(ponto + Vector3.up, Vector3.down, out var piso,
+                        1.45f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || piso.normal.y < .65f)
+                        continue;
+                    ponto.y = piso.point.y + .03f;
+                    if (!Livre(de, ponto) || !Livre(ponto, porta)) continue;
+                    melhor = custo;
+                    passo = ponto;
+                }
+                if (melhor < float.PositiveInfinity) return true;
+            }
+            return false;
+        }
+
         internal (Notice notice, int pay) Update(float dt, Vector3 point, bool inCar, bool taxiDriver, float speed,
             CostaLedger ledger, CostaLedger.Account account, CostaVehicle veiculo = null)
         {
@@ -225,8 +263,8 @@ namespace CostaLivre
                 {
                     Current.andando = false;
                     if (taxi == null || (point - Current.target).sqrMagnitude > 4.2f * 4.2f ||
-                        speed >= .45f || !taxi.TryBoard(Current.passageiro, point, taxi.Root.rotation,
-                            out int lado, out Vector3 porta))
+                        speed >= .45f || !CaminhoAtePorta(point,
+                            out int lado, out Vector3 porta, out Vector3 passo))
                     {
                         Current.transicao = 0;
                         return default;
@@ -237,7 +275,7 @@ namespace CostaLivre
                     Current.porta = porta;
                     if (Current.transicao <= 0)
                     {
-                        Current.passageiro = Vector3.MoveTowards(Current.passageiro, porta, 1.8f * dt);
+                        Current.passageiro = Vector3.MoveTowards(Current.passageiro, passo, 1.8f * dt);
                         Current.andando = (Current.passageiro - porta).sqrMagnitude > .0025f;
                         if (!Current.andando) Current.transicao = CostaVehicleMotion.EnterTime;
                         return default;

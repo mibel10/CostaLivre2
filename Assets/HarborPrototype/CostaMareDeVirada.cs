@@ -225,14 +225,14 @@ namespace CostaLivre
                 Falar("favela", "Moradora", "Hear the relocation notice", "Leia o aviso de remoção com a moradora",
                     "Resident: I still get a water bill. On their map, my house is gone.", "Moradora: A conta d'água ainda chega. No mapa deles minha casa sumiu."),
                 Falar("mare_drenagem", "Técnico", "Check the old drainage access", "Encontre o acesso antigo da drenagem",
-                    "Technician: Flood alarms go to a blocked channel. The water is still rising.", "Técnico: Desviaram os alertas pra um canal bloqueado. A água continua subindo."),
-                At(LootCollect, "mare_drenagem", "Collect the drainage report", "Recolha o relatório de drenagem")
+                    "Technician: The alarm was cut. Read the yellow gauge by the avenue. Stay until it settles.", "Técnico: Cortaram o alarme. Vai até a régua amarela da avenida e espera a leitura estabilizar."),
+                At(LootCollect, "mare_regua", "Read the yellow flood gauge", "Meça a água na régua amarela")
             }),
             Cap(6, "galpao", "Night Shift", "Turno da Madrugada", "Trabalhadores · Galpão", new[]
             {
                 Falar("beco", "Estivador", "Ask the dockworker about the side access", "Fale com o estivador sobre a entrada lateral",
-                    "Dockworker: Two workers are still inside. Open the yard exit first.", "Estivador: Tem dois colegas lá dentro. Abre a saída do pátio primeiro."),
-                At(LootCollect, "mare_saida", "Release the yard exit", "Libere a saída do pátio"),
+                    "Dockworker: Two of us are still inside. Wait for the inspector to turn before opening the exit.", "Estivador: Tem dois colegas lá dentro. Espera o fiscal virar de costas pra abrir a saída."),
+                new Stage { type = LootCollect, anchor = "mare_saida", speaker = "Fiscal", en = "Open the yard exit unseen", pt = "Abra a saída sem ser visto" },
                 Falar("galpao", "Funcionária", "Meet the crew and collect their statement", "Encontre a equipe e ouça o relato",
                     "Worker: The full manifest is here. We can also hand you a copy with our names removed.", "Funcionária: O manifesto completo tá aqui. Dá pra levar uma cópia sem nossos nomes.")
             }, new[] { Escolha(6, "completo", "Keep the full manifest", "Levar o manifesto completo", Manifesto),
@@ -244,9 +244,10 @@ namespace CostaLivre
             Cap(8, "estaleiro", "Low Tide Flood", "Enchente em Maré Baixa", "Duda · Defesa Civil", new[]
             {
                 Falar("estaleiro", "Duda", "Get the shelter coordinates", "Pegue as coordenadas do abrigo",
-                    "Duda: The waterfront road is failing. Check the marina, then take the hill road.", "Duda: A pista da orla tá cedendo. Confere a marina e depois sobe pelo morro."),
-                At(ReachLocation, "marina", "Survey the low marina access", "Confira o acesso baixo da marina"),
-                Rota("mare_abrigo", null, "Drive supplies up to the shelter", "Leve suprimentos de carro até o abrigo"),
+                    "Duda: They closed the waterfront road. Pick up a resident and supplies on Avenue 67, by the marina.", "Duda: Fecharam a orla. Busca um morador e os mantimentos na Avenida 67, perto da marina."),
+                new Stage { type = DriveGate, anchor = "mare_embarque", speaker = "Morador",
+                    en = "Stop a car by the marina to board the resident", pt = "Pare de carro perto da marina para o embarque" },
+                Rota("mare_abrigo", null, "Stop at the shelter in the same car", "Pare no abrigo com o mesmo carro"),
                 Falar("mare_abrigo", "Morador", "Check in with the shelter crew", "Apresente-se à equipe do abrigo",
                     "Resident: We're dry up here. Decide where the next trip should go.", "Morador: Aqui estamos secos. Decide pra onde vai a próxima viagem.")
             }, new[] { Escolha(8, "orla", "Prioritize the waterfront residents", "Priorizar moradores da orla", Abrigo),
@@ -350,6 +351,8 @@ namespace CostaLivre
                 "mare_circuito_b" => new(18f, 0f, 76f),
                 "mare_circuito_c" => new(18f, 0f, 29f),
                 "mare_drenagem" => new(CostaCity.HighwayX - 18f, 0f, CostaCity.Districts[1].Center + 18f),
+                "mare_regua" => new(-53f, 0f, CostaCity.Districts[1].Center + 7.4f),
+                "mare_embarque" => new(67f, 0f, 46f),
                 "mare_saida" => new(-25f, 0f, 151f),
                 "mare_abrigo" => new(CostaCity.HighwayX - 12f, 0f, CostaCity.Districts[1].Center + 24f),
                 "mare_documento" => CostaBuildTuning.CityWorkshop + new Vector3(-2f, 0f, -5f),

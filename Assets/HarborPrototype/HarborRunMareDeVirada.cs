@@ -11,6 +11,7 @@ namespace CostaLivre
         private CostaEntradaDePalco ingressoDaPraca;
         private float temporalCampanhaMare;
         private GameObject cargaMare, quadroMare, bloqueioMareA, bloqueioMareB;
+        private GameObject reguaMare;
         private string cenarioMareAnterior;
         private int cenarioMareEtapa = -1;
 
@@ -39,6 +40,19 @@ namespace CostaLivre
                 bloqueioMareB = harbor.Box("Maré de Virada · barreira 2", localB + new Vector3(1.5f,.45f,-.7f),
                     new Vector3(2.7f,.9f,.28f), new Color(.9f,.57f,.1f), bake: false);
             }
+            if (no == "mare_05" && reguaMare == null && CostaCampaign.TryPoint("mare_regua", out Vector3 posto))
+            {
+                reguaMare = harbor.Box("Maré · régua de enchente", posto + Vector3.up * .86f,
+                    new Vector3(.24f, 1.72f, .15f), new Color(.99f, .73f, .12f), bake: false);
+                for (int i = 0; i < 6; i++)
+                {
+                    var escala = harbor.Box("Maré · cota", posto + Vector3.up * (.3f + .24f * i),
+                        new Vector3(i % 2 == 0 ? .29f : .16f, .048f, .17f),
+                        i >= 4 ? new Color(.8f,.14f,.08f) : new Color(.09f,.16f,.19f), bake: false);
+                    escala.transform.SetParent(reguaMare.transform, true);
+                }
+            }
+            reguaMare?.SetActive(no == "mare_05" && etapa < 3);
             cargaMare?.SetActive(no == "mare_03");
             quadroMare?.SetActive((no == "mare_02" || no == "mare_12") && etapa == 0);
             bloqueioMareA?.SetActive(no == "mare_11" && etapa < 2);
@@ -128,8 +142,12 @@ namespace CostaLivre
                 ingressoDaPraca = default;
                 return;
             }
+            bool resultado = desafioDeRitmo.Etapa == CostaDesafioDeRitmo.Fase.Resultado;
             ingressoDaPraca.Fechar(campaignRunner.ExecucaoSolo, campaignRunner.EtapaEmExecucao, token,
-                desafioDeRitmo.Etapa == CostaDesafioDeRitmo.Fase.Resultado, desafioDeRitmo.Venceu);
+                resultado, desafioDeRitmo.Venceu);
+            if (resultado && token == CostaMareDeVirada.Duelo && !desafioDeRitmo.Venceu)
+                ShowWorldNotice(L("Try again at the square. Follow the floor marks and answer all three cues.",
+                    "Tente de novo na praça. Siga as marcas no chão e acerte os três sinais."));
         }
 
         private bool FotografarEvidenciaMare(Vector3 alvo)

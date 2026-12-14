@@ -322,6 +322,133 @@ namespace CostaLivre
             Escolher(rota&1);
         }
 
+        private void Drenagem()
+        {
+            numero=5;
+            Interagir("favela",1);
+            Retomar(1);
+            Interagir("mare_drenagem",2);
+            Retomar(2);
+            var regua=P("mare_regua");
+            Exigir(reguaMare.activeSelf && !CostaJobs.Near(regua,P("mare_drenagem"),4.5f),"Régua física longe do técnico");
+            Passo(regua+Vector3.up*4,true);
+            Exigir(!campaignRunner.ContatoAtivoPerto(regua+Vector3.up*4),"Outro andar não lê o medidor");
+            Passo(regua,dt:3);
+            Confirmar(2);
+            Exigir(Passo(regua,true),"Inicia leitura");
+            Passo(regua,dt:5);
+            Confirmar(2);
+            Passo(regua+new Vector3(9,0,0));
+            for (int i=0;i<2*hz;i++) Passo(regua,dt:Quadro);
+            Confirmar(2);
+            Passo(regua,true);
+            for (int i=0;i<2*hz && !campaignRunner.Complete;i++) Passo(regua,dt:Quadro);
+            Exigir(!reguaMare.activeSelf,"Régua encerrada após leitura contínua");
+            Escolher();
+        }
+
+        private void Turno()
+        {
+            numero=6;
+            Interagir("beco",1);
+            Retomar(1);
+            var saida=P("mare_saida");
+            Exigir(Passo(saida,true) && Etapa==1,"Botão não abre a passagem sob observação");
+            for (int i=0;i<hz*2 && !campaignRunner.Failed;i++) Passo(saida,dt:Quadro);
+            Exigir(campaignRunner.Failed && campaignRunner.Proof==null && Etapa==1,"Exposição falha sem avançar");
+            campaignRunner.Retry(false);
+            Passo(saida);
+            if ((rota&1)==0)
+            {
+                Physics.Bloqueado=true;
+                wantedLevel=1;
+                Exigir(Passo(saida,true,coberto:true) && Etapa==1,"Não pode abrir com alerta");
+                wantedLevel=0;
+                Exigir(Passo(saida,true,coberto:true),"Passa oculto por geometria");
+                Physics.Bloqueado=false;
+            }
+            else
+            {
+                for (int i=0;i<hz*4;i++) Passo(saida+new Vector3(12,0,0),dt:Quadro);
+                Exigir(Passo(saida,true),"Passa quando o fiscal vira de costas");
+            }
+            Retomar(2);
+            Interagir("galpao",3);
+            Escolher((rota>>1)&1);
+        }
+
+        private void Praca()
+        {
+            numero=7;
+            var pos=P("mare_dio");
+            semConvidado=false;
+            Passo(pos);
+            Exigir(Passo(pos,true) && desafioDeRitmo.Ativo,"Começa na praça");
+            desafioDeRitmo.Atualizar(100,100);
+            RegistrarSaidaDoDesafioMare();
+            desafioDeRitmo.Cancelar();
+            Passo(pos);
+            Confirmar(0);
+            Exigir(avisos.Last().Contains(CostaText.Portuguese ? "Tente" : "Try"),"Derrota permite retomar");
+            semConvidado=rota==15;
+            Exigir(Passo(pos,true),"Reinicia o desafio");
+            if (!semConvidado)
+            {
+                for (int i=1;i<=hz*35 && desafioDeRitmo.Etapa!=CostaDesafioDeRitmo.Fase.Resultado;i++)
+                {
+                    double t=(double)i/hz;
+                    desafioDeRitmo.Atualizar(rota%3==1 && i>hz*2 ? 0 : t,t);
+                    double fase=(t-desafioDeRitmo.EntradaDaFaixa)/CostaDueloDio.Intervalo;
+                    desafioDeRitmo.ObservarPose(new Vector3(fase<1 ? 1 : fase<2 ? -1 : 0,0,0));
+                    if (desafioDeRitmo.Duelo.Janela) desafioDeRitmo.Duelo.Revidar();
+                }
+                Exigir(desafioDeRitmo.Venceu && desafioDeRitmo.Duelo.Respostas==3,"Três fases na lógica do jogo");
+                RegistrarSaidaDoDesafioMare();
+                desafioDeRitmo.Cancelar();
+                Passo(pos);
+            }
+            else Exigir(!desafioDeRitmo.Ativo,"Sem recursos, o desafio não finge uma vitória");
+            Confirmar(1);
+            Escolher();
+        }
+
+        private void Enchente()
+        {
+            numero=8;
+            Interagir("estaleiro",1);
+            Retomar(1);
+            var embarque=P("mare_embarque");
+            var abrigo=P("mare_abrigo");
+            cars[1].IsBike=true;
+            for (int i=0;i<2*hz;i++) Passo(embarque,carro:1,dt:Quadro);
+            for (int i=0;i<2*hz;i++) Passo(embarque,carro:2,velocidade:2,dt:Quadro);
+            for (int i=0;i<hz*.6f;i++) Passo(embarque,carro:2,dt:Quadro);
+            for (int i=0;i<hz*.6f;i++) Passo(embarque,carro:3,dt:Quadro);
+            Confirmar(1);
+            for (int i=0;i<hz && Etapa==1;i++) Passo(embarque,carro:3,dt:Quadro);
+            Retomar(2);
+            Exigir(car==cars[3] && campaignRunner.Objective.Value.Equals(abrigo),"O embarque sobrevive ao save");
+            for (int i=0;i<2*hz;i++) Passo(abrigo,carro:4,dt:Quadro);
+            Confirmar(2);
+            Exigir(campaignRunner.Objective.Value.Equals(cars[3].Root.position) && campaignRunner.CaptureState()==null,
+                "Outro carro não entrega nem assina o checkpoint");
+            int veiculo=3;
+            if ((rota&1)==1)
+            {
+                cars[3].Wrecked=true;
+                Exigir(campaignRunner.Objective.Value.Equals(embarque),"Reposição do transporte na marina");
+                for (int i=0;i<hz*2;i++) Passo(embarque,carro:4,dt:Quadro);
+                Confirmar(2);
+                veiculo=4;
+            }
+            for (int i=0;i<hz*2;i++) Passo(abrigo,carro:veiculo,velocidade:1.3f,dt:Quadro);
+            Confirmar(2);
+            for (int i=0;i<hz*2 && Etapa==2;i++) Passo(abrigo,carro:veiculo,dt:Quadro);
+            Retomar(3);
+            Interagir("mare_abrigo",4);
+            Escolher((rota>>2)&1);
+        }
+
         internal static void Testar()
         {
             var temp=Directory.CreateTempSubdirectory("mare-");
@@ -336,9 +463,13 @@ namespace CostaLivre
                     jogo.Palco();
                     jogo.Evidencia();
                     jogo.Oficina();
+                    jogo.Drenagem();
+                    jogo.Turno();
+                    jogo.Praca();
+                    jogo.Enchente();
                     jogo.campaignRunner.Dispose();
                 }
-                Console.WriteLine("Maré · fixture sem Unity · 16 trajetos pelos capítulos 1–4.");
+                Console.WriteLine("Maré · fixture sem Unity · 16 trajetos pelos capítulos 1–8.");
                 Console.WriteLine($"{verificacoes} verificações, {recargas} aberturas do ledger, {falhasDeGravacao} rollbacks de decisão, {escolhasPagas} decisões pagas.");
             }
             finally { temp.Delete(recursive:true); }

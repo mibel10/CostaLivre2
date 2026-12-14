@@ -14,3 +14,12 @@ Este ensaio executa diretamente `CostaCampaignRunner.Step`, os nós, as escolhas
 4. Circuito com passagem entre atualizações, cronômetro, falha/repetição em ambos os trechos e as duas escolhas da oficina.
 
 Em Play Mode, confirmar se a caixa laranja é visível pelo portão do píer e se o diário aparece antes da oficina/palco. Repetir com teclado, controle e toque, incluindo reinício com o carro estacionado.
+
+## Ato 2
+
+5. Leitura da régua de enchente em local separado, pausa, cancelamento ao sair e rejeição de outro andar.
+6. Exposição ao fiscal, falha e recomeço, espera da ronda ou oclusão injetada e bloqueio com alerta.
+7. Saída sem vitória, nova tentativa, três respostas no relógio real do desafio, perda do DSP e distribuição sem convidados.
+8. Embarque/desembarque parado, restrição de moto, troca de carro, perda do transporte, novo embarque e recuperação do veículo do checkpoint.
+
+No Editor, validar o espaço dos personagens, o giro do fiscal, a linha de visão e o acesso de carro ao abrigo. O relógio do desafio roda no teste, não o áudio ou os modelos.

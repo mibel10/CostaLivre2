@@ -99,7 +99,7 @@ namespace UnityEngine
         public static float Lerp(float a,float b,float t) => a+(b-a)*Clamp01(t);
         public static float InverseLerp(float a,float b,float v) => Clamp01((v-a)/(b-a));
         public static float MoveTowards(float a,float b,float d) => a + Math.Clamp(b-a,-d,d);
-        public static float SmoothStep(float a,float b,float t) => Lerp(a,b,t*t*(3f-2f*t));
+        public static float SmoothStep(float a,float b,float t) { t=Clamp01(t); return Lerp(a,b,t*t*(3f-2f*t)); }
     }
     public class GameObject : Object
     {

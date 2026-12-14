@@ -84,7 +84,7 @@ namespace CostaLivre
         internal enum Style { Kombi }
         internal readonly Transform Root=new GameObject("veículo").transform;
         internal Vector3 Home;
-        internal bool Wrecked;
+        internal bool Wrecked,IsBike;
         internal float Speed;
         internal Vector2 Damage;
         internal CostaVehicle(HarborBlockout art,Transform local,Vector3 pos,float yaw,Color cor,Style style=default)

@@ -6,7 +6,7 @@ namespace CostaLivre
 {
     internal static class CostaComercio
     {
-        internal static readonly Vector3[] Pontos = { new(-28, 0, 44), new(43, 0, 107), new(154, 0, 60) };
+        internal static readonly Vector3[] Pontos = { new(-15, 0, 46), new(43, 0, 107), new(154, 0, 60) };
         internal static readonly int[] Precos = { 650, 1200, 1800 };
 
         [Serializable]

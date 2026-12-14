@@ -23,7 +23,7 @@ namespace CostaLivre
         private static readonly Comparison<Parte> PorDistancia = (a, b) => a.Prioridade.CompareTo(b.Prioridade);
         private static readonly Comparison<Parte> PorAntiguidade = (a, b) => a.UltimoUso.CompareTo(b.UltimoUso);
         private readonly List<Parte> candidatosDespejo = new();
-        private int proxima;
+        private const int MaxRevalidacoes = 16;
         private long bytesResidentes, bytesRetidos;
         private readonly List<Parte> recentes = new(4);
         internal int MalhasReutilizadas { get; private set; }
@@ -158,7 +158,6 @@ namespace CostaLivre
                 // ao orçamento (limitado), para não reter o excesso por muitos segundos.
                 pendentes.Clear();
                 candidatosDespejo.Clear();
-                proxima = 0;
                 Vector3 avanco = olhar - pos, avanco2 = olhar2 - pos2;
                 float alcance = vista.farClipPlane, alcance2 = dupla ? segunda.farClipPlane : 0f;
                 for (int i = 0; i < partes.Count; i++)
@@ -206,19 +205,22 @@ namespace CostaLivre
                         despejados++;
                     }
                 }
-                pendentes.Sort(PorDistancia);
+                CostaOrcamentoExterior.Preparar(pendentes, PorDistancia);
             }
 
-            while (proxima < pendentes.Count)
+            // Uma curva ou mudança de orçamento pode invalidar muitas peças.
+            // Retome a fila no quadro seguinte em vez de esgotá-la de uma vez.
+            if (pendentes.Count == 0) return;
+            float limite = vista.farClipPlane, limite2 = dupla ? segunda.farClipPlane : 0f;
+            for (int i = 0; i < MaxRevalidacoes && pendentes.Count > 0; ++i)
             {
-                Parte p = pendentes[proxima++];
+                Parte p = CostaOrcamentoExterior.Retirar(pendentes, PorDistancia);
                 if (p.Pai == null) continue;
                 // Confere as posições atuais antes de montar uma peça enfileirada em
                 // revisão anterior (por exemplo, depois de descer de um carro rápido).
                 Vector3 centro = p.Pai.TransformPoint(p.Centro);
                 bool perto = PertoImediato(centro - pos, p.Raio) || dupla && PertoImediato(centro - pos2, p.Raio);
-                if (!Quer(p, centro, pos, olhar, vista.farClipPlane, dupla,
-                    pos2, olhar2, dupla ? segunda.farClipPlane : 0f) ||
+                if (!Quer(p, centro, pos, olhar, limite, dupla, pos2, olhar2, limite2) ||
                     !perto && bytesResidentes + p.BytesEstimados > orcamento)
                     continue;
                 if (recentes.Remove(p))
@@ -395,7 +397,6 @@ namespace CostaLivre
             bytesResidentes = 0;
             pendentes.Clear();
             candidatosDespejo.Clear();
-            proxima = 0;
             revisarEm = 0;
             mediu = mediu2 = false;
         }

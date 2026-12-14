@@ -604,6 +604,61 @@ namespace CostaLivre
             Fill(new Rect(x, y + 88, 352, 36), Enseada);
             for (int i = 0; i < 8; i++)
                 Fill(new Rect(x + 10 + 43 * i, y + 106, 24, 2), Grey);
+
+            void Bloco(float esquerda, float topo, float largura, float altura, Color cor) =>
+                Fill(new Rect(x + esquerda, y + topo, largura, altura), cor);
+            void Carro(int centro, Color cor, bool taxi = false)
+            {
+                Bloco(centro - 38, 82, 76, 13, cor);
+                Bloco(centro - 22, 70, 43, 12, cor);
+                Bloco(centro - 18, 73, 15, 9, Marinho);
+                Bloco(centro + 1, 73, 16, 9, Marinho);
+                Bloco(centro + 32, 84, 6, 4, Paper);
+                for (int lado = -1; lado <= 1; lado += 2)
+                    Bloco(centro + lado * 23 - 6, 91, 12, 10, Marinho);
+                if (taxi) Bloco(centro - 7, 64, 14, 5, Paper);
+            }
+            if (numero is 1 or 4 or 6 or 10 or 13 or 15)
+            {
+                Carro(228, numero == 6 ? Espuma : Copper, numero == 1);
+                if (numero == 10) Carro(136, Grey);
+                if (numero != 6)
+                {
+                    Carro(50, Paper);
+                    Bloco(40, 65, 10, 5, numero == 10 ? Grey : Color.red);
+                    Bloco(50, 65, 10, 5, Espuma);
+                }
+            }
+            else if (numero is 2 or 7 or 8)
+            {
+                Bloco(0, 88, 352, 36, Marinho);
+                for (int i = 0; i < 12; i++) Bloco(12 + 28 * i, 99 + i % 3 * 7, 15, 2, ceu);
+                Bloco(104, 81, 138, 14, Copper);
+                Bloco(114, 95, 115, 6, Copper);
+                Bloco(118, 56, 28, 25, Paper);
+                Bloco(121, 61, 22, 7, Enseada);
+                for (int i = 0; i < (numero == 7 ? 1 : 3); i++)
+                    Bloco(152 + i * 26, 64, 24, 17, i == 1 ? Copper : Espuma);
+            }
+            else if (numero is 3 or 9 or 12 or 14 or 16)
+            {
+                int pessoas = numero == 14 ? 5 : numero == 12 ? 3 : numero == 16 ? 1 : 2;
+                for (int i = 0; i < pessoas; i++)
+                {
+                    float px = 176 + (i - (pessoas - 1) * .5f) * 47;
+                    Bloco(px - 9, 47, 18, 21, Marinho);
+                    Bloco(px - 17, 68, 34, 42, i == 0 ? Copper : Marinho);
+                    Bloco(px - 5, 68, 10, 12, Paper);
+                }
+            }
+            else
+            {
+                Bloco(112, 34, 128, 62, Paper);
+                Bloco(106, 31, 140, 8, Copper);
+                for (int i = 0; i < 6; i++) Bloco(119 + 20 * i, 46, 14, 17, Marinho);
+                Bloco(154, 69, 44, 27, Marinho);
+                Bloco(146, 65, 60, 6, numero == 5 ? Espuma : Copper);
+            }
         }
 
         private void DesenharVoltarXbox(MenuFrame frame)

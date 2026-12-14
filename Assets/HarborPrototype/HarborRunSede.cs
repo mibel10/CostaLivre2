@@ -14,7 +14,8 @@ namespace CostaLivre
         {
             if (car != null || EstouNaLancha || Mergulhando || session.UsesChaosRounds)
                 return 0;
-            if (CostaSede.Perto(pe, CostaSede.Clube))
+            if (CostaSede.Perto(pe, CostaSede.Clube) ||
+                IsSinglePlayer && CostaOrlaPorto.Clube.Dentro(pe.x,pe.y,pe.z,.15f))
                 return 1;
             if (CostaSede.Perto(pe, CostaSede.Casa))
                 return 2;
@@ -35,9 +36,13 @@ namespace CostaLivre
 
         private CostaSede.Configuracao ClubeAtual => session?.Online == true ? session.ClubeDaSessao ?? clubeSolo : clubeSolo;
 
-        private void AtualizarSede() => sedeDaOrla?.Apresentar(ClubeAtual,
-            session.Online ? session.EstiloCasa : jobs.Account.estiloCasa,
-            session.Online ? session.EstiloGaragem : jobs.Account.estiloGaragem);
+        private void AtualizarSede()
+        {
+            sedeDaOrla?.Apresentar(ClubeAtual,
+                session.Online ? session.EstiloCasa : jobs.Account.estiloCasa,
+                session.Online ? session.EstiloGaragem : jobs.Account.estiloGaragem);
+            if (linha02.Ativa) AtualizarLinha02();
+        }
 
         private void AlterarClube(int campo)
         {
@@ -71,6 +76,8 @@ namespace CostaLivre
             if (CostaUi.Button(new Rect(398, 105, 188, 40), L("Change agenda", "Trocar programação"), serviceButton))
                 AlterarClube(2);
             GUI.enabled = habilitado;
+            if (IsSinglePlayer && secondPlayer == null)
+                DesenharLinha02();
             if (session.Online && session.LigaRecebida is { } liga)
             {
                 string proxima = liga.rodada is >= 0 and < 3 ? CostaLigaDaOrla.Quadra(liga.rodada) :

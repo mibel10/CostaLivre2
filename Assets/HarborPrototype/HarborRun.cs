@@ -6010,6 +6010,8 @@ namespace CostaLivre
                 objective = minigames.WorldHudStatus;
             else if (cityMap.Waypoint.HasValue)
                 objective = cityMap.WaypointTitle;
+            else if (DestinoLinha02.HasValue)
+                objective = ObjetivoLinha02();
             else if (harborJob)
                 objective = escaping ? L("Reach the safehouse", "Vá ao esconderijo") : L("Retrieve the case", "Recolha a maleta");
             else if (!session.Online && jobs.InProgress)
@@ -6155,6 +6157,8 @@ namespace CostaLivre
                 return frete;
             if (AlvoInvestigacao is Vector3 pista)
                 return pista;
+            if (DestinoLinha02 is Vector3 pontoDaLinha)
+                return pontoDaLinha;
             if (harborJob)
                 return state == RunState.Escape ? HarborBlockout.Safehouse : HarborBlockout.Cargo;
             if (!session.Online && jobs.InProgress)

@@ -2,8 +2,10 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <OutputType>Exe</OutputType>
+    <DefineConstants>$(DefineConstants);TESTE_ROTEIRO_ANDROID</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaRoteiroAndroid.cs" Link="CostaRoteiroAndroid.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaQuadrasFixas.cs" Link="CostaQuadrasFixas.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaIndiceDePostes.cs" Link="CostaIndiceDePostes.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaAmostraDesempenho.cs" Link="CostaAmostraDesempenho.cs" />

@@ -8,6 +8,7 @@ int total = 0;
 Chuva.Testar(Check);
 FilaExterior.Testar(Check);
 Trajeto.Testar(Check);
+RoteiroAndroid.Testar(Check);
 void Check(bool valor)
 {
     if (!valor) throw new InvalidOperationException($"Falha no teste {total + 1}");

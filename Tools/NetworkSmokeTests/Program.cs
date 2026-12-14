@@ -224,6 +224,34 @@ using (var destino = new CostaWire())
     Check(!origem.TakeOutgoing(out _));
     Check(!destino.ReceiveDatagram(datagrama, datagrama.Length - 1));
 }
+// Uma pose pendente não vira uma sequência de poses atrasadas. Comandos
+// confiáveis na frente e atrás dela preservam a ordem e não ficam sem envio.
+using (var origem = new CostaWire())
+using (var destino = new CostaWire())
+{
+    origem.Send("antes");
+    Check(origem.PodeEnviarPose);
+    origem.EnviarPose("pose A");
+    origem.Send("durante");
+    for (int i = 0; i < 250; i++) origem.EnviarPose("pose excedente");
+    origem.Send("depois");
+    Check(!origem.PodeEnviarPose && !origem.Closed);
+    void Consumir(string esperado)
+    {
+        Check(origem.TakeOutgoing(out byte[] dados));
+        Check(destino.ReceiveDatagram(dados, dados.Length));
+        Check(destino.Receive(out var texto) && texto == esperado);
+    }
+    Consumir("antes");
+    Check(!origem.PodeEnviarPose);
+    Consumir("pose A");
+    Check(origem.PodeEnviarPose);
+    origem.EnviarPose("pose B");
+    Consumir("durante");
+    Consumir("depois");
+    Consumir("pose B");
+    Check(origem.PodeEnviarPose && !origem.TakeOutgoing(out _));
+}
 using var servidor = new TcpListener(IPAddress.Loopback, 0);
 servidor.Start();
 int porta = ((IPEndPoint)servidor.LocalEndpoint).Port;
@@ -234,6 +262,13 @@ string mensagem = null;
 for (int tentativas = 0; tentativas < 100 && !par.Receive(out mensagem); tentativas++)
     await Task.Delay(10);
 Check(mensagem == "{\"type\":\"ping\"}");
+tcp.EnviarPose("A");
+tcp.EnviarPose("B");
+using (var prazoPose = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
+{
+    Check(await Esperar(par, prazoPose.Token) == "A");
+    Check(await Esperar(par, prazoPose.Token) == "B");
+}
 CostaSession.TestarEventos(Check);
 CostaSession.TestarAdmissao(Check);
 CostaSession.TestarRetomada(Check);

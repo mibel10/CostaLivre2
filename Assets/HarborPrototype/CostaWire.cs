@@ -31,6 +31,11 @@ namespace CostaLivre
 
         internal bool Closed => Volatile.Read(ref closed) != 0;
 
+        // O Tick só amostra outra pose quando a anterior já saiu da fila
+        // de datagramas. Não trocar a pose anterior a um comando pela seguinte.
+        private byte[] poseNaFila;
+        internal bool PodeEnviarPose => !datagram || Volatile.Read(ref poseNaFila) == null;
+
         internal CostaWire() => datagram = true;
 
         internal CostaWire(TcpClient client)
@@ -86,9 +91,12 @@ namespace CostaLivre
             return true;
         }
 
-        internal void Send(string text, bool critical = true)
+        internal void Send(string text, bool critical = true) => Enfileirar(text, critical, false);
+        internal void EnviarPose(string text) => Enfileirar(text, !datagram, true);
+
+        private void Enfileirar(string text, bool critical, bool pose)
         {
-            if (Closed)
+            if (Closed || pose && !PodeEnviarPose)
                 return;
 
             int length = Encoding.UTF8.GetByteCount(text);
@@ -107,7 +115,10 @@ namespace CostaLivre
                 return;
             }
 
-            outgoing.Enqueue(Encode(text, length));
+            byte[] pacote = Encode(text, length);
+            if (pose && datagram)
+                Volatile.Write(ref poseNaFila, pacote);
+            outgoing.Enqueue(pacote);
             if (!datagram)
                 pending.Release();
         }
@@ -167,7 +178,11 @@ namespace CostaLivre
                 if (frame == null)
                     frame = Interlocked.Exchange(ref latestState, null);
                 else
+                {
                     Interlocked.Decrement(ref outCount);
+                    if (datagram && frame == Volatile.Read(ref poseNaFila))
+                        Volatile.Write(ref poseNaFila, null);
+                }
                 if (frame != null)
                     return true;
             }

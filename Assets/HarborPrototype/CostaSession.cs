@@ -258,6 +258,18 @@ namespace CostaLivre
             public CostaTemporada.Vista temporada;
         }
 
+        // O receptor continua lendo Frame. Uma pose não precisa carregar todos
+        // os campos vazios das demais mensagens em cada atualização.
+        [Serializable]
+        private sealed class QuadroDePose
+        {
+            public string type = "pose";
+            public int protocol = Protocol;
+            public Avatar pose;
+        }
+
+        private readonly QuadroDePose quadroDePose = new();
+
         [Serializable]
         private sealed class WorldSnapshot
         {
@@ -1392,7 +1404,12 @@ namespace CostaLivre
             if (Online && Football == null && localPose != null && now >= nextPose)
             {
                 nextPose = now + Interval;
-                Send(new Frame { type = "pose", pose = localPose });
+                if (connection.PodeEnviarPose)
+                {
+                    quadroDePose.pose = localPose;
+                    connection.EnviarPose(JsonUtility.ToJson(quadroDePose));
+                    quadroDePose.pose = null;
+                }
             }
         }
 

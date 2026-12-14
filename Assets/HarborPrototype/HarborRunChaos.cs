@@ -263,6 +263,8 @@ namespace CostaLivre
             string status = state.phase switch
             {
                 CostaChaosPhase.Voting => L($"Vote in Multiplayer · {state.voteSeconds}s", $"Vote em Multiplayer · {state.voteSeconds}s"),
+                CostaChaosPhase.Waiting when (arena || flag) && state.phaseSeconds > 0 =>
+                    L($"Waiting for rival · solo race in {state.phaseSeconds}s", $"Aguardando rival · corrida solo em {state.phaseSeconds}s"),
                 CostaChaosPhase.Waiting => arena || flag ? L("Waiting for two drivers", "Aguardando dois pilotos")
                     : L("Waiting for drivers", "Aguardando pilotos"),
                 CostaChaosPhase.Countdown => L($"Start in {state.phaseSeconds}s", $"Largada em {state.phaseSeconds}s"),

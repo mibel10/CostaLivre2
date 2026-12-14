@@ -56,6 +56,65 @@ namespace CostaLivre
                 sala.TickChaos(14f, .05f);
                 verificar(sala.hostChaos.phase == CostaChaosPhase.Playing);
             }
+
+            foreach (var prova in new[] { CostaChaosChallenge.Arena, CostaChaosChallenge.Flag })
+            {
+                var sala = NovaRodada(prova, 1);
+                sala.TickChaos(10f, .05f);
+                sala.TickChaos(29.99f, .05f);
+                verificar(sala.hostChaos.phase == CostaChaosPhase.Waiting);
+                sala.TickChaos(30f, .05f);
+                verificar(sala.hostChaos.phase == CostaChaosPhase.Countdown && !sala.NeedsRival);
+                sala.TickChaos(34f, .05f);
+                verificar(sala.hostChaos.phase == CostaChaosPhase.Playing && sala.CountChaosCars() == 1);
+                sala = NovaRodada(prova, 2);
+                sala.TickChaos(1f, .05f);
+                sala.LeaveChaosRound(sala.peers[1], 2f);
+                sala.peers.RemoveAt(1);
+                sala.TickChaos(5f, .05f);
+                verificar(sala.hostChaos.phase == CostaChaosPhase.Waiting && sala.CountChaosCars() == 0);
+                sala.TickChaos(25f, .05f);
+                verificar(sala.hostChaos.phase == CostaChaosPhase.Countdown && !sala.NeedsRival);
+            }
+
+            for (int modo = 0; modo < 3; ++modo)
+            {
+                for (int falha = 0; falha < 3; ++falha)
+                {
+                    var sala = NovaRodada(CostaChaosChallenge.Race, 1, modo: modo);
+                    sala.TickChaos(10, .05f);
+                    sala.TickChaos(14, .05f);
+                    Peer piloto = sala.peers[0];
+                    Vehicle carro = sala.hostCars[piloto.ChaosCar];
+                    Vector3 local = carro.pos;
+                    if (falha == 0) carro.wrecked = true;
+                    if (falha == 1) carro.driver = 0;
+                    if (falha == 2) carro.driver = 230;
+                    sala.TickChaos(14.1f, .05f);
+                    verificar(sala.hostChaos.phase == CostaChaosPhase.Results && sala.hostChaos.winner == null);
+                    verificar(piloto.ChaosCar == -1 && piloto.Pose.vehicle == -1 && piloto.ChaosScore.eliminated);
+                    verificar(falha != 2 || carro.driver == 230 && carro.pos == local);
+                }
+                var rodada = NovaRodada(CostaChaosChallenge.Race, 2, modo: modo);
+                rodada.TickChaos(10, .05f);
+                rodada.TickChaos(14, .05f);
+                Peer unico = rodada.peers[0];
+                rodada.LeaveChaosRound(rodada.peers[1], 14.1f);
+                rodada.peers.RemoveAt(1);
+                float t = 15;
+                for (int volta = 0; volta < CostaModosDeCorrida.Voltas(modo); ++volta)
+                {
+                    foreach (Vector3 alvo in CostaChaosCourse.Checkpoints)
+                    {
+                        rodada.sceneVehicles[unico.ChaosCar].Root.position = alvo;
+                        rodada.TickChaos(t++, .05f);
+                    }
+                }
+                verificar(rodada.hostChaos.phase == CostaChaosPhase.Results && unico.ChaosScore.place == 1);
+                verificar(rodada.hostChaos.winner == unico.Pose.name && unico.ChaosScore.tempoMs > 0);
+                rodada.TickChaos(t + 10f, .05f);
+                verificar(rodada.hostChaos.phase == CostaChaosPhase.Voting && rodada.CountChaosCars() == 0);
+            }
         }
     }
 }

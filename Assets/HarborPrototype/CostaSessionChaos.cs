@@ -82,7 +82,10 @@ namespace CostaLivre
                     most = i;
             hostChaos.rule = (CostaChaosRule)(most + 1);
             if (HostUsesChaosRounds)
+            {
                 hostChaos.phase = CostaChaosPhase.Waiting;
+                chaosPhaseUntil = 0;
+            }
         }
 
         private bool HandleChaos(Peer peer, Frame request, float now)
@@ -190,14 +193,9 @@ namespace CostaLivre
         {
             foreach (Peer peer in peers)
             {
-                if (peer.ChaosCar >= 0)
-                {
-                    ReleaseVehicle(peer);
-                    int index = peer.ChaosCar;
-                    if (index >= 0 && index < hostCars.Length)
-                        ResetChaosCar(index, sceneVehicles[index].Home, initialHomes[index]);
-                    peer.ChaosCar = -1;
-                }
+                if (peer.ChaosCar >= 0 && peer.ChaosCar < hostCars.Length)
+                    ReleaseChaosCar(peer);
+                peer.ChaosCar = -1;
                 peer.ChaosVote = CostaChaosRule.None;
                 peer.ChaosEntered = false;
                 peer.ChaosCompeting = false;

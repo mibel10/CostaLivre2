@@ -21,6 +21,7 @@ namespace CostaLivre
         }
 
         private readonly List<ChaosScore> chaosScores = new(MaxPlayers);
+        private const float EsperaPorRival = 20f;
         private float chaosPhaseUntil, corridaComecou;
         private int chaosFinishCount;
         private float nextFlagPickup;
@@ -87,6 +88,18 @@ namespace CostaLivre
                 case CostaChaosPhase.Waiting:
                     if (entrants >= (NeedsRival ? 2 : 1))
                         BeginChaosCountdown(now);
+                    else if (entrants == 0)
+                        chaosPhaseUntil = 0;
+                    else if (chaosPhaseUntil <= 0)
+                        chaosPhaseUntil = now + EsperaPorRival;
+                    else if (now >= chaosPhaseUntil)
+                    {
+                        // Arena e bandeira não podem terminar sem oposição.
+                        // Preserve a votação e use a próxima prova compatível com um piloto.
+                        hostChaos.challenge = CostaChaosChallenge.Race;
+                        hostChaos.modoCorrida = CostaModosDeCorrida.Proximo(hostChaos.modoCorrida);
+                        BeginChaosCountdown(now);
+                    }
                     break;
                 case CostaChaosPhase.Countdown:
                     foreach (Peer peer in peers)
@@ -98,6 +111,7 @@ namespace CostaLivre
                             ChaosFlag && (CountChaosTeam(0) == 0 || CountChaosTeam(1) == 0)))
                         {
                             hostChaos.phase = CostaChaosPhase.Waiting;
+                            chaosPhaseUntil = now + EsperaPorRival;
                             foreach (Peer peer in peers)
                                 if (peer.ChaosCar >= 0)
                                 {
@@ -120,8 +134,17 @@ namespace CostaLivre
                     {
                         if (peer.ChaosCar < 0 || peer.ChaosScore.place > 0)
                             continue;
-                        racing++;
+                        Vehicle carro = hostCars[peer.ChaosCar];
+                        if (carro.wrecked || carro.driver != peer.Pose.id || peer.Pose.vehicle != peer.ChaosCar ||
+                            peer.Pose.seatIndex != 0 || !peer.Ready || !peer.Pose.playing)
+                        {
+                            peer.ChaosScore.eliminated = true;
+                            ReleaseChaosCar(peer);
+                            if (peer.Ready && peer.Pose.playing) PlaceChaosSpectator(peer, now);
+                            continue;
+                        }
                         TickChaosRacer(peer, now, delta);
+                        if (peer.ChaosCar >= 0 && peer.ChaosScore.place == 0) racing++;
                     }
                     if (ChaosArena)
                         CheckChaosArenaResult(now);
@@ -135,7 +158,7 @@ namespace CostaLivre
                         RestartChaosVote(now);
                     break;
             }
-            hostChaos.phaseSeconds = hostChaos.phase is CostaChaosPhase.Countdown or CostaChaosPhase.Playing or CostaChaosPhase.Results
+            hostChaos.phaseSeconds = hostChaos.phase is CostaChaosPhase.Waiting or CostaChaosPhase.Countdown or CostaChaosPhase.Playing or CostaChaosPhase.Results
                 ? Mathf.CeilToInt(Mathf.Max(0, chaosPhaseUntil - now)) : 0;
             hostChaos.remaining = CountChaosCars();
             PublishChaosScore();
@@ -529,8 +552,10 @@ namespace CostaLivre
             if (peer.ChaosCar < 0)
                 return;
             int index = peer.ChaosCar;
-            ReleaseVehicle(peer);
-            ResetChaosCar(index, sceneVehicles[index].Home, initialHomes[index]);
+            if (peer.Pose.vehicle == index) ReleaseVehicle(peer);
+            // Uma referência antiga não autoriza rebocar o carro de outro piloto.
+            if (hostCars[index].driver == 0 || hostCars[index].driver == peer.Pose.id)
+                ResetChaosCar(index, sceneVehicles[index].Home, initialHomes[index]);
             peer.ChaosCar = -1;
         }
 

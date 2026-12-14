@@ -64,6 +64,16 @@ namespace CostaLivre
                     if (a / PontosPorLaco != b / PontosPorLaco &&
                         (cruzamentos[a] - cruzamentos[b]).sqrMagnitude <= 6.5f * 6.5f)
                         Liga(a, b, 3f);
+            int orla = RotaDaOrla * PontosPorLaco;
+            for (int a = orla; a < orla + PontosPorLaco; a++)
+                for (int b = 0; b < locais; b++)
+                    if ((cruzamentos[a] - cruzamentos[b]).sqrMagnitude <= 6.5f * 6.5f)
+                    {
+                        Liga(a, b, 3f);
+                        Liga(b, a, 3f);
+                    }
+            Liga(orla + 3, noHospital);
+            Liga(noHospital, orla);
             int avenue = (Routes.Length + 1) * PontosPorLaco;
             Liga(avenue + 2, noHospital);
             Liga(noHospital, avenue + 3);
@@ -141,9 +151,9 @@ namespace CostaLivre
             int inicio = rota * PontosPorLaco + vertice;
             if ((cruzamentos[inicio] - car.position).sqrMagnitude > 2f * 2f)
                 return false;
-            int bairro = rota < Routes.Length + 2 ? 0 : 1 + (rota - Routes.Length - 2) / 2;
+            int bairro = rota < Routes.Length + 2 || rota == RotaDaOrla ? 0 : 1 + (rota - Routes.Length - 2) / 2;
             int longe = (bairro + 1 + random.Next(terminais.Length - 1)) % terminais.Length;
-            int final = terminais[longe];
+            int final = longe == 0 && (slot & 1) == 0 ? RotaDaOrla * PontosPorLaco + 3 : terminais[longe];
             int n = rede.Buscar(inicio, final, v.Nos);
             if (n < 2) return false;
             v.Final = final;
@@ -179,7 +189,13 @@ namespace CostaLivre
             float guinada = Mathf.Abs(Mathf.DeltaAngle(carro.yaw, Yaw(rumo)));
             int sinal = SignalAt(destino);
             bool vermelho = sinal >= 0 && !Green(sinal, Mathf.Abs(rumo.x) > .5f, HoraDosSinais, solo: true);
-            float velocidade = vermelho ? Mathf.Sqrt(5f * Mathf.Max(0, restante - 5f)) :
+            float reter = 5f;
+            if (sinal == CostaVidaDaOrla.IndiceSinal)
+            {
+                reter = CostaVidaDaOrla.LinhaDeRetencao(destino.x,destino.z,rumo.x,rumo.z);
+                if (restante < reter - .05f) vermelho = false;
+            }
+            float velocidade = vermelho ? Mathf.Sqrt(5f * Mathf.Max(0, restante - reter)) :
                 Mathf.Lerp(4f, 8.5f, Mathf.Clamp01(restante / 21f));
             velocidade = Mathf.Min(velocidade, guinada > 35f ? 2.5f : 8.5f);
             float sonda = Mathf.Min(restante + .3f, Mathf.Max(2.3f, carro.speed * .9f));
@@ -187,7 +203,7 @@ namespace CostaLivre
             float alvo = completa ? Mathf.Min(velocidade, Mathf.Sqrt(8f * Mathf.Max(0f, folga - 1.55f))) : 0f;
             carro.speed = Mathf.MoveTowards(carro.speed, alvo, dt * (alvo < carro.speed ? 8f : 3.4f));
             float passo = Mathf.Min(restante, carro.speed * dt);
-            if (vermelho) passo = Mathf.Min(passo, Mathf.Max(0f, restante - 5f));
+            if (vermelho) passo = Mathf.Min(passo, Mathf.Max(0f, restante - reter));
             if (passo > .001f && completa && folga > passo + .52f &&
                 Physics.Raycast(carro.position + rumo * passo + Vector3.up, Vector3.down, 1.5f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))

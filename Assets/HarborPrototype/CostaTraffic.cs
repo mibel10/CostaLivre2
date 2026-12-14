@@ -56,15 +56,19 @@ namespace CostaLivre
         private readonly int[] segment;
         private static readonly Vector3[] CruzamentosComSinal =
         {
-            new(-30, 0, 76), new(18, 0, 123), new(-79, 0, 123)
+            new(-30, 0, 76), new(18, 0, 123), new(-79, 0, 123),
+            new(CostaVidaDaOrla.CruzX,0,CostaVidaDaOrla.CruzZ)
         };
-        private readonly Renderer[,] sinalPedestre = new Renderer[3, 2];
+        private const int BitPedestre = 16;
+        private readonly Renderer[,] sinalPedestre = new Renderer[CruzamentosComSinal.Length, 2];
+        private readonly GameObject semaforoOrla;
+        private static int RotaDaOrla => LocalRoutes.Length - 1;
         private int carroDaParada = -1;
         private double proximaParada, sairDaParada;
         // Independent of the campaign's time of day, which may be held nearly still.
         private float HoraDosSinais => HarborDaylight.Advance(6f, simulationTime);
         private const float EntradaParada = -68f, PontoParada = -58f, SaidaParada = -48f;
-        private readonly Renderer[,,] lamps = new Renderer[3, 2, 3];
+        private readonly Renderer[,,] lamps = new Renderer[CruzamentosComSinal.Length, 2, 3];
         private readonly HarborCharacter[] streetCrew = new HarborCharacter[3];
         private readonly GameObject[,] eventProps = new GameObject[3, 3];
         private readonly Renderer[,] beacons = new Renderer[3, 3];
@@ -221,6 +225,13 @@ namespace CostaLivre
                     prop.SetActive(false);
                 }
             }
+            // A nova esquina só recebe tráfego e sinalização no solo.
+            semaforoOrla = new GameObject("Travessia da Linha 02");
+            semaforoOrla.transform.SetParent(root, false);
+            var esquina = CruzamentosComSinal[CostaVidaDaOrla.IndiceSinal];
+            BuildSignal(art, CostaVidaDaOrla.IndiceSinal, 0, esquina + new Vector3(-4.4f,0,4.4f), semaforoOrla.transform);
+            BuildSignal(art, CostaVidaDaOrla.IndiceSinal, 1, esquina + new Vector3(4.4f,0,-4.4f), semaforoOrla.transform);
+            semaforoOrla.SetActive(false);
             MontarRedeViaria();
             PrepararAmbulancia(art, root);
             Reset();
@@ -238,7 +249,7 @@ namespace CostaLivre
 
         private static Vector3[][] BuildLocalRoutes()
         {
-            var routes = new Vector3[Routes.Length + 2 + CostaCity.Districts.Length * 2][];
+            var routes = new Vector3[Routes.Length + 2 + CostaCity.Districts.Length * 2 + 1][];
             Array.Copy(Routes, routes, Routes.Length);
             routes[Routes.Length] = Loop(-123, -79, 29, 76);
             routes[Routes.Length + 1] = Loop(-30, 18, 29, 76);
@@ -251,6 +262,11 @@ namespace CostaLivre
                 routes[i++] = Loop(CostaCity.HighwayX + 12f, district.Area.xMax - 7f,
                     district.Center - 4.5f, district.Center + 4.5f);
             }
+            // Nunca inserir entre os circuitos existentes: SharedRoute usa seus índices.
+            var laco = CostaVidaDaOrla.Volta;
+            routes[i] = new Vector3[laco.Length];
+            for (int n = 0; n < laco.Length; n++)
+                routes[i][n] = new Vector3(laco[n].X,0,laco[n].Z);
             return routes;
         }
 
@@ -296,14 +312,20 @@ namespace CostaLivre
             return achou;
         }
 
-        private void BuildSignal(HarborBlockout art, int site, int axis, Vector3 foot)
+        private void BuildSignal(HarborBlockout art, int site, int axis, Vector3 foot, Transform grupo = null)
         {
-            art.Box("Signal pole", foot + Vector3.up * 1.48f, new(.14f, 2.96f, .14f), new Color(.18f,.21f,.21f));
-            art.Box("Signal housing", foot + Vector3.up * 2.89f, new(.35f,.91f,.35f), new Color(.10f,.12f,.12f));
+            var poste = art.Box("Signal pole", foot + Vector3.up * 1.48f, new(.14f, 2.96f, .14f), new Color(.18f,.21f,.21f));
+            var caixa = art.Box("Signal housing", foot + Vector3.up * 2.89f, new(.35f,.91f,.35f), new Color(.10f,.12f,.12f));
             var pedestrian = art.Box("Sinal de pedestres", foot + Vector3.up * 1.95f,
                 new(.24f,.24f,.28f), Color.gray).GetComponent<Renderer>();
             pedestrian.sharedMaterial = art.RunningLightMaterial(pedestrian.sharedMaterial);
             sinalPedestre[site, axis] = pedestrian;
+            if (grupo != null)
+            {
+                poste.transform.SetParent(grupo, true);
+                caixa.transform.SetParent(grupo, true);
+                pedestrian.transform.SetParent(grupo, true);
+            }
             for (int i = 0; i < 3; i++)
             {
                 GameObject lamp = art.Box("Traffic signal lens", foot + Vector3.up * (3.17f - i * .26f),
@@ -311,6 +333,7 @@ namespace CostaLivre
                 var renderer = lamp.GetComponent<Renderer>();
                 renderer.sharedMaterial = art.RunningLightMaterial(renderer.sharedMaterial);
                 lamps[site, axis, i] = renderer;
+                if (grupo != null) lamp.transform.SetParent(grupo, true);
             }
         }
 
@@ -612,6 +635,14 @@ namespace CostaLivre
             int signal = SignalAt(route[b]);
             bool red = signal >= 0 && !Green(signal, eastWest, localPopulation ? HoraDosSinais : motorHour, localPopulation);
             float stopLine = red ? 7.1f : 0;
+            if (localPopulation && signal == CostaVidaDaOrla.IndiceSinal)
+            {
+                stopLine = CostaVidaDaOrla.LinhaDeRetencao(route[b].x, route[b].z, direction.x, direction.z);
+                // Se já cruzou a retenção no verde, desocupa a faixa em vez de bloquear o pedestre.
+                if (distance < stopLine - .05f) red = false;
+            }
+            if (localPopulation && localRoute[index] == RotaDaOrla)
+                targetSpeed = Mathf.Min(targetSpeed, Mathf.Lerp(6.3f,4.2f,chuvaLocal));
             if (red && distance > 2.4f)
                 targetSpeed = Mathf.Min(targetSpeed, Mathf.Sqrt(7f * Mathf.Max(0, distance - stopLine)));
             else if (distance < 10)
@@ -905,13 +936,14 @@ namespace CostaLivre
         internal void UpdateSignals(float hour)
         {
             if (localPopulation) hour = HoraDosSinais;
-            int mask = 0;
-            for (int i = 0; i < EventSites.Length; i++)
+            int total = localPopulation ? CruzamentosComSinal.Length : EventSites.Length;
+            int mask = localPopulation ? 1 << 24 : 0;
+            for (int i = 0; i < total; i++)
             for (int a = 0; a < 2; a++)
                 mask |= SignalColor(i, a == 1, hour, localPopulation) << (2 * (i * 2 + a));
-            for (int i = 0; i < EventSites.Length; i++)
+            for (int i = 0; i < total; i++)
                 if (localPopulation && PodeIniciarTravessia(i, hour))
-                    mask |= 1 << (12 + i);
+                    mask |= 1 << (BitPedestre + i);
             if (incident.site >= 0)
             {
                 float pulse = .16f + Mathf.Pow(.5f + .5f * Mathf.Sin(Time.unscaledTime * 9f), 4) * 1.15f;
@@ -921,7 +953,8 @@ namespace CostaLivre
             if (mask == previousSignalMask)
                 return;
             previousSignalMask = mask;
-            for (int i = 0; i < EventSites.Length; i++)
+            if (semaforoOrla.activeSelf != localPopulation) semaforoOrla.SetActive(localPopulation);
+            for (int i = 0; i < total; i++)
             for (int a = 0; a < 2; a++)
             for (int c = 0; c < 3; c++)
             {
@@ -931,9 +964,9 @@ namespace CostaLivre
                 light.SetColor(EmissionColorId, lit ? tint * 1.65f : Color.black);
                 lamps[i,a,c].SetPropertyBlock(light);
             }
-            for (int i = 0; i < EventSites.Length; i++)
+            for (int i = 0; i < total; i++)
             {
-                bool aberto = (mask & (1 << (12 + i))) != 0;
+                bool aberto = (mask & (1 << (BitPedestre + i))) != 0;
                 Color tinta = aberto ? new(.15f, .90f, .50f) : new(.85f, .16f, .09f);
                 light.SetColor(BaseColorId, tinta * (localPopulation ? .82f : .16f));
                 light.SetColor(EmissionColorId, localPopulation ? tinta * 1.05f : Color.black);
@@ -1001,9 +1034,10 @@ namespace CostaLivre
 
         private static float Yaw(Vector3 direction) => Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
 
-        private static int SignalAt(Vector3 corner)
+        private int SignalAt(Vector3 corner)
         {
-            for (int i = 0; i < CruzamentosComSinal.Length; i++)
+            int total = localPopulation ? CruzamentosComSinal.Length : EventSites.Length;
+            for (int i = 0; i < total; i++)
                 if ((corner - CruzamentosComSinal[i]).sqrMagnitude < 13)
                     return i;
             return -1;
@@ -1018,8 +1052,7 @@ namespace CostaLivre
                 float legado = Mathf.Repeat(hour * 30 + index * 6 + (eastWest ? 18 : 0), 36);
                 return legado < 14 ? 2 : legado < 17 ? 1 : 0;
             }
-            float fase = FasePedestre(index, hour) - (eastWest ? 20f : 0f);
-            return fase < 0f || fase >= 17f ? 0 : fase < 14f ? 2 : 1;
+            return CostaVidaDaOrla.CorSolo(FasePedestre(index, hour), eastWest);
         }
 
         private static float FasePedestre(int index, float hour) =>
@@ -1027,9 +1060,7 @@ namespace CostaLivre
 
         internal static bool PodeIniciarTravessia(int index, float hour)
         {
-            float fase = FasePedestre(index, hour);
-            // All directions red from 37 to 60; pedestrians already in the road can finish.
-            return fase >= 39f && fase < 50f;
+            return CostaVidaDaOrla.IniciarTravessia(FasePedestre(index, hour));
         }
 
         internal static bool EntrandoNaTravessia(Vector3 from, Vector3 to, Vector3 cruzamento)
@@ -1037,10 +1068,8 @@ namespace CostaLivre
             if (Mathf.Abs(from.y - cruzamento.y) > .45f)
                 return false;
             Vector3 a = from - cruzamento, b = to - cruzamento;
-            static bool IndoParaFaixa(float antes, float depois, float lado) =>
-                Mathf.Abs(lado) >= 4.8f && Mathf.Abs(lado) <= 8.9f &&
-                Mathf.Abs(antes) >= 5.15f && Mathf.Abs(depois) < 5.15f;
-            return IndoParaFaixa(a.x, b.x, a.z) || IndoParaFaixa(a.z, b.z, a.x);
+            return CostaVidaDaOrla.EntrandoNaFaixa(a.x, b.x, a.z) ||
+                CostaVidaDaOrla.EntrandoNaFaixa(a.z, b.z, a.x);
         }
 
     }

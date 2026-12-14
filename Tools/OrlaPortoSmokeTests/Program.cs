@@ -31,6 +31,8 @@ internal static partial class Program
     }
 
     private static readonly Bloco[] Volumes = Camara.Volumes.Concat(Clube.Volumes).Concat(Parada).Concat(new[] {
+        new Bloco(Peca.Pilar,61.2f,2.45f,46,.13f,4.7f,.13f),
+        new Bloco(Peca.Pilar,61.2f,2.45f,59,.13f,4.7f,.13f),
         // Obstáculos preexistentes próximos. As demais ruas não são modeladas.
         new Bloco(Peca.Parede, 13, 1.05f, 17.5f, 2.2f, 2.10f, 4.1f), // contêiner
         new Bloco(Peca.Parede, 51.5f, 1.15f, 22, 53, 2.3f, .5f), // muro
@@ -83,13 +85,14 @@ internal static partial class Program
                 new(38f,PasseioZ), Clube.Sul, new(38f,44.02f), Mural);
             Passa(raio, 2.04f, Mural, new(39.76f,44.02f), Clube.Norte,
                 new(39.76f,47.56f),new(37f,47.56f),new(37f,49.2f));
-            Passa(raio, 2.04f, Abrigo, new(60.9f,PasseioZ), new(60.9f,48f), Feira);
+            Passa(raio, 2.04f, Abrigo, new(59.98f,PasseioZ), new(59.98f,64f), Feira);
         }
     }
 
     public static void Main()
     {
         TestarPlanta();
+        TestarVida();
         Console.WriteLine($"Orla–Porto: {verificacoes} verificações, {segmentos} trechos livres em planta. Sem Unity/PhysX.");
     }
 }

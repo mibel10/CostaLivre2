@@ -18,6 +18,7 @@ namespace CostaLivre
             internal readonly CostaCitizenLife Life = new(55);
             internal readonly CostaCitizenNavigation Navigation = new();
             internal CostaCitizenProgress Progress;
+            internal CostaVidaDaOrla.Caminhada Linha02;
             internal Vector3 Position, Target, DangerOrigin, RotinaAtual;
             internal CostaCitizenGoal Goal;
             internal CostaCitizenActivity Activity;
@@ -287,6 +288,7 @@ namespace CostaLivre
                 c.Conversa = null;
                 c.FailedPaths = c.StallAttempts = 0;
                 c.Progress = default;
+                c.Linha02 = default;
                 c.Navigation.Clear();
                 c.HasGoal = false;
                 c.Reactions = default;
@@ -354,12 +356,16 @@ namespace CostaLivre
                     slot.Reactions.TickAuthority(delta, now);
                     c.Position = slot.Body.Root.position;
                 }
+                bool moradorDaOrla = mode == CostaCitizenSimulationMode.Solo && CostaVidaDaOrla.Morador(c.Profile.Id);
+                bool noturno = c.Profile.NightShift || moradorDaOrla && CostaVidaDaOrla.Noturno(c.Profile.Id);
                 if (!c.Initialized)
                 {
                     if (paths > 0 && now >= c.RetryAt)
                     {
                         paths--;
-                        Vector3 seed = CostaDailyRoutines.ActivitySpot(c.Profile, CostaCitizenRules.ScheduledGoal(c.Profile.Id, hour, c.Profile.NightShift), hour, weekend);
+                        var inicio = CostaCitizenRules.ScheduledGoal(c.Profile.Id, hour, noturno);
+                        Vector3 seed = moradorDaOrla && CostaVidaDaOrla.Destino(c.Profile.Id, inicio, 0, 0, out var endereco)
+                            ? NaOrla(endereco) : CostaDailyRoutines.ActivitySpot(c.Profile, inicio, hour, weekend);
                         c.Initialized = FindPoint(c, seed, false, out c.Position);
                         c.RetryAt = now + 5;
                         c.MoveAt = now;
@@ -467,10 +473,17 @@ namespace CostaLivre
                         c.ShelterAt = now + 2;
                         c.Exposed = !CostaCitizenNavigation.Covered(c.Position);
                     }
-                    CostaCitizenGoal goal = CostaCitizenRules.Goal(c.Profile.Id, hour, c.Profile.NightShift,
+                    CostaCitizenGoal goal = CostaCitizenRules.Goal(c.Profile.Id, hour, noturno,
                         currentWeather.RainAt(c.Position), c.Exposed || c.Goal == CostaCitizenGoal.Shelter, now < c.PanicUntil);
                     Vector3 agenda = goal == CostaCitizenGoal.Escape ? c.DangerOrigin :
                         CostaDailyRoutines.ActivitySpot(c.Profile, goal, hour, weekend);
+                    if (moradorDaOrla)
+                    {
+                        if (goal == CostaCitizenGoal.Shelter && c.HasGoal && c.Goal == goal)
+                            agenda = c.RotinaAtual;
+                        else if (CostaVidaDaOrla.Destino(c.Profile.Id, goal, c.Position.x, c.Position.z, out var endereco))
+                            agenda = NaOrla(endereco);
+                    }
                     if (goal == CostaCitizenGoal.Leisure && c.Profile.Id % 3 == 0 &&
                         estabelecimentos?.DestinoDeCliente(c.Profile.Id, c.Profile.Leisure, hour, out Vector3 mercado) == true)
                         agenda = mercado;
@@ -485,7 +498,10 @@ namespace CostaLivre
                     {
                         c.Goal = goal;
                         c.RotinaAtual = agenda;
-                        c.Target = goal == CostaCitizenGoal.Escape ? EscapePoint(c) : agenda;
+                        c.Linha02 = moradorDaOrla && goal != CostaCitizenGoal.Escape
+                            ? CostaVidaDaOrla.Caminhada.Iniciar(c.Position.x, c.Position.z, agenda.x, agenda.z) : default;
+                        c.Target = goal == CostaCitizenGoal.Escape ? EscapePoint(c) :
+                            c.Linha02.Ativa ? NaOrla(c.Linha02.Proximo) : agenda;
                         c.Navigation.Clear();
                         c.HasGoal = true;
                         c.Completed = false;
@@ -499,7 +515,8 @@ namespace CostaLivre
                         c.TaskAt = now + 12 + c.Profile.Id % 9;
                         // Atividade no posto/praça, além da ida e volta de turno. O desvio passa pelo mesmo path/sweep.
                         float direction = ((int)(now / 12) + c.Profile.Id) % 2 == 0 ? 1 : -1;
-                        c.Target = c.RotinaAtual + new Vector3(direction * 1.1f, 0, goal == CostaCitizenGoal.Work ? .45f : 1.4f);
+                        c.Target = moradorDaOrla ? c.RotinaAtual + new Vector3(direction * .34f,0,.12f) :
+                            c.RotinaAtual + new Vector3(direction * 1.1f, 0, goal == CostaCitizenGoal.Work ? .45f : 1.4f);
                         c.Completed = false;
                         c.Navigation.Clear();
                         c.RetryAt = now;
@@ -510,8 +527,14 @@ namespace CostaLivre
                     paths--;
                     c.RetryAt = now + 1.2 + c.Profile.Id % 4 * .2;
                     Transform own = slot?.Body.Root;
-                    if (FindPoint(c, c.Target, c.Goal == CostaCitizenGoal.Shelter, out Vector3 target) &&
-                        c.Navigation.Plan(c.Position, target, own))
+                    // Não substituir um ponto de faixa ocupado por outro até 3,2 m
+                    // afastado na pista. Aguarde a vaga sem desviar do sinal.
+                    Vector3 target;
+                    if (c.Linha02.Ativa) c.Target = NaOrla(c.Linha02.Proximo);
+                    bool livre = c.Linha02.Ativa
+                        ? c.Navigation.Sample(c.Target, own, out target) && (target - c.Target).sqrMagnitude < .30f * .30f
+                        : FindPoint(c, c.Target, c.Goal == CostaCitizenGoal.Shelter, out target);
+                    if (livre && c.Navigation.Plan(c.Position, target, own))
                     {
                         c.FailedPaths = 0;
                         c.Target = c.Navigation.Destination;
@@ -545,10 +568,19 @@ namespace CostaLivre
                         Mathf.Lerp(1f, 1.18f, currentWeather.RainAt(c.Position));
                     if (c.Navigation.HasPath)
                     {
-                        c.Navigation.Step(ref c.Position, speed * dt, slot?.Body.Root, slot != null,
+                        bool fisico = slot != null || c.Linha02.Ativa && distance < RetireRadius * RetireRadius;
+                        c.Navigation.Step(ref c.Position, speed * dt, slot?.Body.Root, fisico,
                             observers, currentTraffic, out waiting);
                         if (slot != null && TooCloseToCitizen(c, c.Position)) c.Position = before;
                         c.Completed = !c.Navigation.HasPath && (c.Position - c.Target).sqrMagnitude < .5f * .5f;
+                        if (c.Completed && c.Linha02.Ativa)
+                        {
+                            c.Linha02.Avancar();
+                            c.Target = c.Linha02.Ativa ? NaOrla(c.Linha02.Proximo) : c.RotinaAtual;
+                            c.Completed = false;
+                            c.Progress = default;
+                            c.RetryAt = now;
+                        }
                     }
                     c.Speed = dt > 0 ? (c.Position - before).magnitude / dt : 0;
                     c.Activity = waiting ? CostaCitizenActivity.WaitingTraffic : ActivityFor(c);
@@ -641,6 +673,8 @@ namespace CostaLivre
                 c.Completed && c.Speed < .2f && c.PanicUntil <= now && c.FimDaConversa + 9d < now &&
                 observers.DistanceSquared(c.Position) < 34f * 34f;
         }
+
+        private static Vector3 NaOrla(CostaOrlaPorto.Ponto p) => new(p.X, .04f, p.Z);
 
         private bool FindPoint(Citizen c, Vector3 center, bool covered, out Vector3 point)
         {

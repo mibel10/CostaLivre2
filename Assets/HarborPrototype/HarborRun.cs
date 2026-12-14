@@ -354,7 +354,6 @@ namespace CostaLivre
                 return;
             }
 
-            Application.targetFrameRate = 60;
             Application.runInBackground = true;
             touch = new CostaTouch();
             BindControls();

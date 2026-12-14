@@ -1527,9 +1527,16 @@ namespace CostaLivre
                     MenuButton(new Rect(x + 299, frame, 56, 34), LegendaDoLimite(120, displayHz), frameCap == 120, true))
                 { frameCap = 120; ApplyFrameSettings(); }
                 if (!MenuSimplificado && !Application.isMobilePlatform &&
-                    MenuButton(new Rect(x + 361, frame, 86, 34), "VSync", vsync))
+                    MenuButton(new Rect(x + 361, frame, 86, 34), L("Unlimited", "Ilimitado"), frameCap == -1))
+                {
+                    frameCap = -1;
+                    ApplyFrameSettings();
+                }
+                if (!MenuSimplificado && !Application.isMobilePlatform &&
+                    MenuButton(new Rect(x + 366, y, 81, 34), "VSync", vsync))
                 {
                     vsync = !vsync;
+                    if (vsync && frameCap == -1) frameCap = 60;
                     ApplyFrameSettings();
                 }
             }
@@ -1682,10 +1689,12 @@ namespace CostaLivre
         }
 
         private static int FrameCapValido(int valor) =>
+            valor == -1 && !MenuSimplificado && !Application.isMobilePlatform ? -1 :
             valor is 30 or 45 or 60 or 90 or 120 ? valor : 60;
 
         private void ApplyFrameSettings()
         {
+            if (frameCap == -1) vsync = false;
             QualitySettings.vSyncCount = vsync ? 1 : 0;
             Application.targetFrameRate = frameCap;
             if (!HarborGraphics.PerfilLeveDoLauncher)

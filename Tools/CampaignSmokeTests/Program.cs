@@ -24,6 +24,43 @@ static class Program
 
     static void Main()
     {
+        var liberdade = CostaCampaignDefinition.PrecoDaLiberdade();
+        var caminhos = liberdade.AuditarEscolhas();
+        Check(caminhos.bloqueio == null && caminhos.finais >= 3, "Escolhas da campanha atual");
+        for (int numero = 1; numero <= 16; numero++)
+        {
+            var progresso = new Campaign.Progress { node = $"cl2_{numero:00}" };
+            var capitulo = liberdade.Current(progresso);
+            Check(capitulo.id == progresso.node, "Capítulo " + numero);
+            var partida = new Execution(capitulo);
+            foreach (var etapa in capitulo.stages)
+            {
+                int anterior = partida.Data.stage;
+                Check(Campaign.StagePoint(capitulo, etapa, out var ponto), etapa.Title);
+                var jogador = Actor(ponto, etapa.vehicleId);
+                Tick(partida, progresso, jogador, true);
+                if (etapa.type == Campaign.StageType.VehicleDelivery &&
+                    Campaign.EmbarqueDaHistoria(capitulo.id, out _))
+                {
+                    Check(partida.Data.stage == anterior, "Sem entrega antes do desembarque");
+                    partida.Step(jogador, progresso, .1f, false, p => p, (_, _) => true, null, true);
+                }
+                if (etapa.type == Campaign.StageType.CombatEliminate)
+                {
+                    foreach (var guarda in partida.Data.guards)
+                        partida.Hit(guarda.id, guarda.health, out _);
+                    Tick(partida, progresso, jogador);
+                }
+                if (etapa.type == Campaign.StageType.EscapePolice)
+                {
+                    Tick(partida, progresso, Actor(ponto, wanted: 1));
+                    Tick(partida, progresso, jogador);
+                }
+                Check(partida.Data.stage == anterior + 1, capitulo.id + " " + etapa.Title);
+                Check(Execution.Valid(partida.Data.Copy(), capitulo), "Estado recuperável " + capitulo.id);
+            }
+            Check(partida.Ready, "Conclusão " + capitulo.id);
+        }
         var production = CostaCampaignDefinition.CreateDefaultCampaign();
         foreach (var (id, marcado) in new[] { ("m2_divida_sangue", 2), ("m4_comboio_fantasma", 13),
             ("m9_porto_fantasma", 4), ("m14_ultima_travessia", 9) })

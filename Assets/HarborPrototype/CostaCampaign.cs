@@ -672,6 +672,18 @@ namespace CostaLivre
         }
 
 
+        internal static bool EmbarqueDaHistoria(string id, out Vector3 ponto)
+        {
+            ponto = id switch
+            {
+                "cl2_01" => new Vector3(20.8f, 0, 44),
+                "cl2_03" => new Vector3(-27, 0, 153),
+                "cl2_12" => new Vector3(-3, 0, 5.5f),
+                _ => default
+            };
+            return ponto.sqrMagnitude > 0f;
+        }
+
         internal static bool TryPoint(string anchor,out Vector3 point)
         {
             if (anchor != null && anchor.StartsWith("mare_", StringComparison.Ordinal))

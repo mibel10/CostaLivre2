@@ -118,7 +118,7 @@ namespace CostaLivre
                 int carro = observation.Vehicle;
                 if (dados.outcome == CostaCampaignExecution.Outcome.Active && observation.CanAct &&
                     carro >= 0 && carro == CostaCampaignExecution.VeiculoDaEtapa(capitulo, dados.stage) &&
-                    CostaSideJobs.EmbarqueDaHistoria(dados.node, out var partida) &&
+                    CostaCampaign.EmbarqueDaHistoria(dados.node, out var partida) &&
                     peer.SideJob?.Active != true && !SeatOccupied(carro, 1) &&
                     CostaCampaign.StagePoint(capitulo, capitulo.stages[dados.stage], out var destino))
                 {

@@ -153,18 +153,6 @@ namespace CostaLivre
 
         private Vector3 destinoHistoria;
 
-        internal static bool EmbarqueDaHistoria(string id, out Vector3 ponto)
-        {
-            ponto = id switch
-            {
-                "cl2_01" => new Vector3(20.8f, 0, 44),
-                "cl2_03" => new Vector3(-27, 0, 153),
-                "cl2_12" => new Vector3(-3, 0, 5.5f),
-                _ => default
-            };
-            return ponto != default;
-        }
-
         internal bool Escoltar(Vector3 partida, Vector3 destino, CostaVehicle carro,
             Vector3 posicao, float velocidade, float dt)
         {

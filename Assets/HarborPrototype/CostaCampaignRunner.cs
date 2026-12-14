@@ -281,7 +281,7 @@ namespace CostaLivre
                         Vector3 veiculo = fleet[etapa.vehicleId].Root.position;
                         if (CurrentVehicle?.Invoke() != etapa.vehicleId)
                             return veiculo;
-                        if (CostaSideJobs.EmbarqueDaHistoria(node.id, out var partida))
+                        if (CostaCampaign.EmbarqueDaHistoria(node.id, out var partida))
                     {
                         var vista = IsReplica ? CorridaDaSala?.Invoke(etapa.vehicleId) : escoltaSolo?.Current;
                         if (vista?.historia != true || !vista.boarded) return partida;
@@ -336,7 +336,7 @@ namespace CostaLivre
                 int clampedStage = Mathf.Clamp(stageIndex, 0, stages.Length - 1);
             CostaCampaign.Stage currentStage = stages[clampedStage];
             if (!complete && currentStage?.type == CostaCampaign.StageType.VehicleDelivery &&
-                CostaSideJobs.EmbarqueDaHistoria(node.id, out _) && CurrentVehicle?.Invoke() == currentStage.vehicleId)
+                CostaCampaign.EmbarqueDaHistoria(node.id, out _) && CurrentVehicle?.Invoke() == currentStage.vehicleId)
             {
                 var viagem = IsReplica ? CorridaDaSala?.Invoke(currentStage.vehicleId) : escoltaSolo?.Current;
                 if (viagem?.historia != true || !viagem.boarded)
@@ -653,7 +653,7 @@ namespace CostaLivre
                         Fail(L("The marked vehicle is unavailable. Restart the stage.", "O veículo marcado está indisponível. Reinicie a etapa."));
                         break;
                     }
-                    if (CostaSideJobs.EmbarqueDaHistoria(node.id, out var partida))
+                    if (CostaCampaign.EmbarqueDaHistoria(node.id, out var partida))
                     {
                         if (!driving || CurrentVehicle?.Invoke() != stage.vehicleId || ServicoAtivo?.Invoke() == true)
                         {

@@ -229,7 +229,7 @@ namespace CostaLivre
                 case CostaCampaign.StageType.VehicleDelivery:
                     if (Data.targetVehicle < 0 || actor.TargetWrecked) { Fail(); break; }
                     if (actor.Vehicle == Data.targetVehicle && actor.Speed <= .8f && near &&
-                        (escoltaConcluida || !CostaSideJobs.EmbarqueDaHistoria(node.id, out _))) FinishStage();
+                        (escoltaConcluida || !CostaCampaign.EmbarqueDaHistoria(node.id, out _))) FinishStage();
                     break;
                 case CostaCampaign.StageType.EscapePolice:
                     if (!Data.escapeStarted)

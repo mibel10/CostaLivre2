@@ -118,10 +118,13 @@ namespace CostaLivre
         internal int MobileParticleTier => graphics.MobileParticleTier;
         private readonly CostaBenchmark benchmark = new();
         private bool falhouCompartilhar;
-        internal void UpdateAdaptiveResolution(bool inGameplay, bool online, bool medirGameplay, Transform alvo = null)
+        internal void UpdateAdaptiveResolution(bool inGameplay, bool online, bool medirGameplay, CharacterController jogador,
+            float chuva, float noite, int procurado, CostaVehicle veiculo, CostaInteriors interiores, bool telaDividida)
         {
             graphics.UpdateAdaptiveResolution(inGameplay);
-            benchmark.Passo(medirGameplay, online, Time.unscaledDeltaTime * 1000f, graphics, alvo);
+            if (benchmark.Estado is CostaBenchmark.Etapa.NaFila or CostaBenchmark.Etapa.Aquecendo or CostaBenchmark.Etapa.Gravando)
+                benchmark.Passo(medirGameplay, online, graphics, medirGameplay && jogador != null ? jogador.transform : null,
+                    chuva, noite, procurado, veiculo, interiores, telaDividida);
         }
         internal void CancelarMedicaoInterrompida() => benchmark.Cancelar();
         internal void InterromperMedicaoEmAndamento() => benchmark.InterromperEmAndamento();

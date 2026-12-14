@@ -4,6 +4,53 @@ namespace CostaLivre
 {
     internal static class CostaAmostraDesempenho
     {
+        internal const int Segundos = 30;
+        internal const int Aquecimento = 5;
+        internal const int Capacidade = 32768;
+        internal const double DuracaoMs = Segundos * 1000d;
+
+        [Serializable]
+        internal struct Intervalo
+        {
+            public int amostras, dobroDoOrcamento, acima50ms, acima100ms;
+            public double tempoMs;
+            public float picoMs;
+
+            internal void Somar(float ms, int fps)
+            {
+                amostras++;
+                tempoMs += ms;
+                if (ms > picoMs) picoMs = ms;
+                if (ms >= 2000f / fps) dobroDoOrcamento++;
+                if (ms >= 50f) acima50ms++;
+                if (ms >= 100f) acima100ms++;
+            }
+        }
+
+        // Relógio absoluto do início de cada quadro. Não acumula erro de
+        // float nem corta um travamento longo pelo limite do tempo de física.
+        internal struct Relogio
+        {
+            private double inicio, ultimo;
+            internal double TempoMs => (ultimo - inicio) * 1000d;
+            internal bool Terminou => TempoMs >= DuracaoMs;
+
+            internal void Iniciar(double agora) => inicio = ultimo = agora;
+
+            internal bool Avancar(double agora, out int trecho, out float ms)
+            {
+                trecho = 0;
+                ms = (float)((agora - ultimo) * 1000d);
+                if (!(ms > 0) || !float.IsFinite(ms) || Terminou)
+                    return false;
+                // O quadro pertence ao segundo em que começou. Um engasgo
+                // maior que 1 s é uma única amostra, sem inventar quadros.
+                trecho = Math.Min(Segundos - 1, (int)(TempoMs / 1000d));
+                ultimo = agora;
+                return true;
+            }
+        }
+
         internal readonly struct Medidas
         {
             internal readonly double Media, P95, P99, Pior1, Pior01;

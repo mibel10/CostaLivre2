@@ -3758,7 +3758,11 @@ namespace CostaLivre
         private void LateUpdate()
         {
             AtualizarPtt();
-            if (TransicaoDaSala) return;
+            if (TransicaoDaSala)
+            {
+                menu?.InterromperMedicaoEmAndamento();
+                return;
+            }
             if (worldReady && !blockingWorldLoad && !aplicativoSuspenso && !trocandoSlot)
                 harbor.AtualizarExterior(followCamera, secondCamera, menu.AdaptiveWorldTier, menu.MemoriaPressionada);
             if (desafioDeRitmo.Ativo || quadroDeSaidaDoDesafio == Time.frameCount || FalhaDaCampanhaAtiva)
@@ -3828,7 +3832,8 @@ namespace CostaLivre
             bool gameplay = !quiet && !aplicativoSuspenso;
             bool medirGameplay = gameplay && !closeShot && !blockingWorldLoad && !worldLoadFailed && !trocandoSlot &&
                 Time.timeScale > 0f && football == null && minigames?.BlocksWorld != true;
-            menu.UpdateAdaptiveResolution(gameplay, online, medirGameplay, medirGameplay && player != null ? player.transform : null);
+            menu.UpdateAdaptiveResolution(gameplay, online, medirGameplay, player, worldWeather.Rain, cityNight, heat,
+                car, city?.Interiors, secondPlayer != null);
             if (!quiet && !closeShot && secondPlayer == null && football == null && minigames?.BlocksWorld != true &&
                 !session.UsesChaosRounds && (!online || session.Local.playing))
             {

@@ -349,6 +349,13 @@ namespace CostaLivre
                         ((progress?.Invoke()?.flags ?? 0) & currentStage.alternateFlag) != 0
                         ? L("Intercept them · driver's bridge shortcut available", "Intercepte · atalho do piloto pela ponte disponível")
                         : currentStage.Title;
+                if (node.id == "mare_15" && clampedStage == 1)
+                {
+                    if (placaConfirmada)
+                        result = L("Car identified · cross the waterfront gate", "Carro identificado · cruze o portão da orla");
+                    else if (tempoLocalMare > 0f)
+                        result = L("Reading the plate · keep following", "Lendo a placa · continue seguindo");
+                }
             }
                 if (segundos >= 0)
                     result = $"{segundos}s · {result}";
@@ -377,7 +384,8 @@ namespace CostaLivre
                 CostaCampaign.StageType.CampaignActivity or CostaCampaign.StageType.Photograph ||
                 CostaMareDeVirada.Pertence(no.id) && etapa.type == CostaCampaign.StageType.LootCollect) &&
                 (etapa.requiresAnyFlag == 0 || ((progress?.Invoke()?.flags ?? 0) & etapa.requiresAnyFlag) != 0) &&
-                CostaCampaign.TryPoint(etapa.anchor, out Vector3 marco) && CostaJobs.Near(jogador, marco, 4.5f) &&
+                CostaCampaign.TryPoint(etapa.anchor, out Vector3 marco) &&
+                CostaJobs.Near(jogador, PontoDeUsoMare(marco), 4.5f) &&
                 (!CostaMareDeVirada.Pertence(no.id) || Mathf.Abs(jogador.y - marco.y) <= 1.5f);
         }
 
@@ -393,6 +401,8 @@ namespace CostaLivre
             CostaCampaign.Stage stage = stages[idx];
             if (stage != null && CostaCampaign.TryPoint(stage.anchor, out Vector3 authored))
                 anchor = authored;
+            if (node.id == nodeId)
+                anchor = PontoDeUsoMare(anchor);
             if (stage == null || !CostaJobs.Near(player, anchor, 4.5f) ||
                 CostaMareDeVirada.Pertence(node.id) && Mathf.Abs(player.y - anchor.y) > 1.5f)
                 return "";
@@ -556,6 +566,7 @@ namespace CostaLivre
             if (CostaCampaign.TryPoint(stage.anchor, out Vector3 authored))
                 anchor = authored;
             bool mare = CostaMareDeVirada.Pertence(node.id);
+            if (mare) anchor = PontoDeUsoMare(anchor);
             bool near = CostaJobs.Near(player, anchor, 4.5f) && (!mare || Mathf.Abs(player.y - anchor.y) <= 1.5f);
             if (mare && ResolverEtapaMare(stage, player, anchor, near, driving, speed, use, wanted, delta) is bool usou)
                 return usou;

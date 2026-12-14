@@ -13,6 +13,7 @@
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignDefinition.cs" Link="CostaCampaignDefinition.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignRunner.cs" Link="CostaCampaignRunner.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignRunner.Mare.cs" Link="CostaCampaignRunner.Mare.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCampaignRunner.Perseguicao.cs" Link="CostaCampaignRunner.Perseguicao.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignExecution.cs" Link="CostaCampaignExecution.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCampaignConsequences.cs" Link="CostaCampaignConsequences.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaMareDeVirada.cs" Link="CostaMareDeVirada.cs" />

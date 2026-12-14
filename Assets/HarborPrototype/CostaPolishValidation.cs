@@ -568,6 +568,8 @@ namespace CostaLivre
             var campanha = CostaCampaign.Load(mareDeVirada: true);
             var repeticao = new CostaCampaignRunner(harbor, transform, effects, campanha, () => progresso,
                 null, null, emReplay: true);
+            // Trajetória de controle injetada; não reposiciona nem grava a frota principal.
+            repeticao.CurrentVehicle = () => 0;
             var principal = campaignRunner;
             int saldo = jobs.Account.cash, frete = jobs.Account.ultimoFrete;
             var ponto = jobs.Account.checkpoint;
@@ -593,6 +595,14 @@ namespace CostaLivre
                 repeticao.Retry(avisar: false);
                 repeticao.Step(inicio, true, 1, false, false, 0, .02f);
                 repeticao.Step(destino, true, 1, false, false, 0, 15);
+                Require(repeticao.CompletedStages == 1 && repeticao.Objective != destino,
+                    "chegar ao portão sem acompanhar o compacto não serve de prova");
+                Vector3 seguidor = inicio;
+                for (int i = 0; i < 600 && repeticao.CompletedStages == 1 && repeticao.Objective is Vector3 alvo; i++)
+                {
+                    seguidor = Vector3.MoveTowards(seguidor, alvo, .6f);
+                    repeticao.Step(seguidor, true, 18f, false, false, 0, 1f / 30f);
+                }
                 Require(repeticao.CompletedStages == 2 && repeticao.FalharAoMorrer(destino, false),
                     "morte fora de combate também volta à etapa do replay, sem hospital");
                 repeticao.Retry(avisar: false);

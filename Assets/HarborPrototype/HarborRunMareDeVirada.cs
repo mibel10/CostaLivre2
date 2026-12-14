@@ -13,7 +13,9 @@ namespace CostaLivre
         private GameObject cargaMare, quadroMare, bloqueioMareA, bloqueioMareB;
         private GameObject reguaMare, laudoMare, mesaMare, luzMesaMare;
         private string cenarioMareAnterior;
-        private int cenarioMareEtapa = -1;
+        private int cenarioMareEtapa = -1, acesasPonteMare = -1;
+        private GameObject geradorMare, gradeMare, postesMare, festaNoPier;
+        private readonly GameObject[] luzesPonteMare = new GameObject[3];
 
         private void AtualizarCenarioMare(bool online)
         {
@@ -25,8 +27,11 @@ namespace CostaLivre
                 MoverCancelaMare(etapa == 1, campaignRunner.AberturaDaCancela);
             if (no == "mare_12" && luzMesaMare != null && luzMesaMare.activeSelf != campaignRunner.MesaNoVerde)
                 luzMesaMare.SetActive(campaignRunner.MesaNoVerde);
-            if (no == cenarioMareAnterior && etapa == cenarioMareEtapa)
+            int acesas = no == "mare_14" ? campaignRunner.LuzesDaPonte : 0;
+            if (no == cenarioMareAnterior && etapa == cenarioMareEtapa && acesas == acesasPonteMare)
                 return;
+            acesasPonteMare = acesas;
+            CenarioDoDesfechoMare(no, etapa);
             cenarioMareAnterior = no;
             cenarioMareEtapa = etapa;
             if (no == "mare_03" && cargaMare == null && CostaCampaign.TryPoint("mare_alvo_pier", out Vector3 caixa))
@@ -53,8 +58,8 @@ namespace CostaLivre
                 Vector3 mesa = palco + new Vector3(1.85f, .62f, -.45f);
                 mesaMare = harbor.Box("Maré · transmissão", mesa, new Vector3(1.3f, 1.24f, .75f),
                     new Color(.13f,.23f,.27f), bake: false);
-                luzMesaMare = harbor.Box("Maré · sinal estável", mesa + Vector3.up * .72f,
-                    new Vector3(1.1f, .19f, .64f), new Color(.14f,.97f,.45f), bake: false);
+                luzMesaMare = FaixaNeonDaMare("Maré · sinal estável", mesa + Vector3.up * .72f,
+                    new Vector3(1.1f, .19f, .64f), new Color(.14f,.97f,.45f));
                 luzMesaMare.transform.SetParent(mesaMare.transform, true);
                 luzMesaMare.SetActive(campaignRunner.MesaNoVerde);
             }
@@ -86,6 +91,68 @@ namespace CostaLivre
             quadroMare?.SetActive((no == "mare_02" || no == "mare_12") && etapa == 0);
             bloqueioMareA?.SetActive(no == "mare_11" && etapa < 2);
             bloqueioMareB?.SetActive(no == "mare_11" && etapa < 3);
+        }
+
+        private GameObject FaixaNeonDaMare(string nome, Vector3 posicao, Vector3 tamanho, Color cor)
+        {
+            var faixa = harbor.Box(nome, posicao, tamanho, cor, bake: false);
+            if (faixa.GetComponent<Renderer>() is { } superficie)
+                superficie.sharedMaterial = harbor.MaterialNeon(cor);
+            return faixa;
+        }
+
+        private void CenarioDoDesfechoMare(string no, int etapa)
+        {
+            if (no == "mare_13" && geradorMare == null && CostaCampaign.TryPoint("porto_gerador", out var gerador) &&
+                CostaCampaign.TryPoint("porto_grade", out var entrada))
+            {
+                gradeMare = harbor.Box("Maré · comando do portão 4", entrada + new Vector3(.55f,.68f,0),
+                    new Vector3(.42f,1.36f,.35f), new Color(.17f,.34f,.43f), bake: false);
+                geradorMare = harbor.Box("Maré · gerador reserva", gerador + new Vector3(0,.63f,1.04f),
+                    new Vector3(1.65f,1.26f,.94f), new Color(.83f,.49f,.16f), bake: false);
+                for (int i = 0; i < 5; i++)
+                {
+                    var grade = harbor.Box("Maré · refrigeração", gerador + new Vector3(.21f,.39f + i * .13f,.56f),
+                        new Vector3(.78f,.055f,.04f), new Color(.16f,.21f,.24f), bake: false);
+                    grade.transform.SetParent(geradorMare.transform, true);
+                }
+            }
+            gradeMare?.SetActive(no == "mare_13" && etapa < 2);
+            geradorMare?.SetActive(no == "mare_13" && etapa < 3);
+            if (no == "mare_14" && postesMare == null)
+            {
+                postesMare = new GameObject("Maré · ponte das três luzes");
+                postesMare.transform.SetParent(transform, false);
+                for (int i = 0; i < luzesPonteMare.Length; i++)
+                {
+                    Vector3 poste = CostaMareDeVirada.PosteDaPonte(i) + new Vector3(-1f, 0f, 0f);
+                    var coluna = harbor.Box("Maré · relé", poste + Vector3.up * 1.18f,
+                        new Vector3(.32f,2.36f,.32f), new Color(.24f,.31f,.39f), bake: false);
+                    coluna.transform.SetParent(postesMare.transform, true);
+                    luzesPonteMare[i] = FaixaNeonDaMare("Maré · luz de serviço", poste + Vector3.up * 2.37f,
+                        new Vector3(.53f,.54f,.53f), new Color(.99f,.72f,.26f));
+                    luzesPonteMare[i].transform.SetParent(postesMare.transform, true);
+                }
+            }
+            postesMare?.SetActive(no == "mare_14");
+            if (no == "mare_14")
+                for (int i = 0; i < luzesPonteMare.Length; i++)
+                    luzesPonteMare[i].SetActive(i < acesasPonteMare);
+
+            // Emissivos compartilhados, sem luzes dinâmicas nem pisca-pisca.
+            bool orlaAcesa = no == "mare_final" || no == "mare_16" && etapa >= 2;
+            if (orlaAcesa && festaNoPier == null)
+            {
+                festaNoPier = harbor.Box("Maré · cordão do cais", new Vector3(29f,4.85f,12f),
+                    new Vector3(.044f,.044f,6f), new Color(.14f,.21f,.24f), bake: false);
+                for (int i = 0; i < 7; i++)
+                {
+                    var luz = FaixaNeonDaMare("Maré · festa na orla", new Vector3(29f,4.71f,9.6f + i * .8f),
+                        new Vector3(.19f,.26f,.19f), i % 2 == 0 ? new Color(1f,.68f,.22f) : new Color(.2f,.91f,.83f));
+                    luz.transform.SetParent(festaNoPier.transform, true);
+                }
+            }
+            festaNoPier?.SetActive(orlaAcesa);
         }
 
         private void MoverCancelaMare(bool norte, float abertura)

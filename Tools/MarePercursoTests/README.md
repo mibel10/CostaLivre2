@@ -32,3 +32,16 @@ No Editor, validar o espaço dos personagens, o giro do fiscal, a linha de visã
 12. Rui ou Lia conforme a escolha do laudo. Sinal fraco, perda da janela de transmissão e entrada no ar com confirmação do jogador.
 
 Em Play Mode, testar a parede sul da oficina, a sinalização dupla em Vice e Antutu, o retorno do carro ao repetir e a legibilidade do estado da mesa em cada nível de gráfico.
+
+## Ato 4
+
+13. Portão 4: o piloto ajudado mantém a passagem; sem ajuda é preciso esperar a ronda. Gerador interrompido e retomado.
+14. Três relés, ordem correta, nova tentativa e saída pelo acesso baixo. O checkpoint cobre a sequência inteira, não cada poste isoladamente.
+15. Largada principal ou atalho conquistado, cronômetro de 55 s e acompanhamento de um compacto. A via de teste fica bloqueada, reabre e o carro muda de volta conforme a aproximação. Chegar direto, aguardar parado, trocar de veículo ou perder contato visual não confirma a placa. O ensaio desloca um seguidor sintético e usa a decisão de rota do próprio jogo.
+16. Volta à primeira vaga, troca de veículo, parada e reação conforme o abrigo e o depoimento. Luzes no cais, conclusão e saída do cenário ao entrar online.
+
+No jogo, o compacto é uma instância leve de `CostaVehicle` fora da frota. Acompanha o trânsito com `SimulatedTravel`, mas não tem colisão física com o jogador. Em Play Mode, validar as duas voltas e a saída da ponte, inclusive com tráfego bloqueado e um veículo lento. O ensaio não substitui esses testes: o deslocamento disponível no teste é injetado. Validar também a passagem do cais, a posição dos três comandos e a leitura das luzes na chuva e no escuro.
+
+## Regressões de gravação
+
+Cada uma das 16 combinações das quatro bifurcações passa pelas 52 etapas. A cada decisão, o ensaio injeta uma falha de I/O, tenta de novo, tenta cobrar pela segunda vez e reabre o arquivo. Depois abre os 16 replays, repete o trecho cronometrado do 15 e conclui o 16 sem gravar o slot. Um arquivo separado alterna pelo diário entre a campanha antiga e Maré, inclusive com falhas nas duas direções. São 16 combinações no mesmo nó terminal, não 16 cenas finais distintas.

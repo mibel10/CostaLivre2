@@ -53,7 +53,7 @@ namespace CostaLivre
             var anterior = etapas[etapa - 1];
             if (!CostaCampaign.TryPoint(anterior.anchor, out Vector3 inicio)) return default;
             if ((anterior.alternateFlag == 0 || (flags & anterior.alternateFlag) != 0) &&
-                CostaCampaign.TryPoint(anterior.transfer, out Vector3 atalho) && CostaJobs.Near(passagem, atalho, 8f))
+                CostaCampaign.TryPoint(anterior.transfer, out Vector3 atalho) && CostaJobs.Near(passagem, atalho, 24f))
                 inicio = atalho;
             return new CostaTrechoDaMare { Partida = inicio };
         }
@@ -288,17 +288,17 @@ namespace CostaLivre
             Cap(13, "porto_radio", "Gate Four", "Portão 4", "Estivadores · Porto", new[]
             {
                 Testemunha("porto_radio", "Estivador", Amigo, "Piloto", "Talk to the crew at the port entrance", "Fale com a equipe na entrada do porto",
-                    "Dockworker: Open the access and secure the generators.", "Estivador: Abre o acesso e garante os geradores.",
+                    "Dockworker: Wait for the inspector to turn around. Then open the gate and start the generators.", "Estivador: Espera o fiscal virar, abre o portão e liga os geradores.",
                     "Driver: Duda sent me. I can keep the access open while you're inside.", "Piloto: A Duda me mandou. Seguro a passagem enquanto você entra."),
-                At(LootCollect, "porto_grade", "Open the pier access", "Abra o acesso ao píer"),
-                At(LootCollect, "porto_gerador", "Secure the generators", "Garanta os geradores"),
+                new Stage { type = LootCollect, anchor = "porto_grade", speaker = "Fiscal", en = "Open the pier access", pt = "Abra o acesso ao píer" },
+                At(LootCollect, "porto_gerador", "Start the backup generator", "Ligue o gerador reserva"),
                 Falar("porto", "Estivador", "Return to the crew", "Volte à equipe do cais",
                     "Dockworker: The equipment stays. The pier will have power tomorrow.", "Estivador: O equipamento fica. Amanhã vai ter energia no cais.")
             }),
             Cap(14, "ponte", "Bridge of Three Lights", "A Ponte das Três Luzes", "Célia · Ponte", new[]
             {
                 At(ReachLocation, "ponte", "Reach the bridge entrance", "Chegue à entrada da ponte"),
-                At(LootCollect, "mare_quadro_ponte", "Unlock the bridge's service access", "Destrave o acesso técnico da ponte"),
+                At(LootCollect, "mare_quadro_ponte", "Turn on the next bridge light", "Acenda a próxima luz da ponte"),
                 Rota("calado", null, "Drive out through the lower approach", "Saia de carro pelo acesso baixo"),
                 Falar("mare_bloqueio", "Célia", "Meet the evacuation crew", "Encontre a equipe de evacuação",
                     "Célia: The bridge stays closed. Use the road by the market.", "Célia: A ponte continua interditada. Usa a estrada que passa no mercado.")
@@ -306,7 +306,7 @@ namespace CostaLivre
             Cap(15, "rodovia", "Turning Tide", "Maré de Virada", "Lia · Litoral", new[]
             {
                 Rota("mare_circuito_a", "ponte", "Drive to the interception point", "Dirija até o ponto de interceptação", flag: Amigo),
-                Escolta("mare_circuito_b", "Reach the waterfront within 55 seconds", "Passe pela beira-mar em até 55 segundos", tempo: 55f),
+                Escolta("mare_circuito_b", "Follow the yellow compact within 14 m for 1.3 s", "Siga o compacto amarelo a até 14 m por 1,3 s", tempo: 55f),
                 At(LootCollect, "marina", "Secure the records before meeting the witnesses", "Proteja os registros antes de encontrar as testemunhas"),
                 Testemunha("estaleiro", "Célia", Manifesto, "Lia", "Deliver the evidence", "Entregue as provas",
                     "Célia: The witnesses fill the gap in the manifest. We can proceed.", "Célia: As testemunhas completam o que faltou no manifesto. Dá pra seguir.",
@@ -317,7 +317,7 @@ namespace CostaLivre
                 Testemunha("mare_lanchonete", "Duda", Depoimento, "Rui", "Pick up the last load at the snack bar", "Recolha a última carga na lanchonete",
                     "Duda: Rui left the keys. Let's do the last run.", "Duda: O Rui deixou as chaves. Bora fazer a última viagem.",
                     "Rui: This time the paperwork is right. See you at the dock.", "Rui: Dessa vez o papel tá certo. Te vejo no cais."),
-                Escolta("mare_estacionar", "Drive the final route to the pier", "Dirija o trajeto final até o píer"),
+                Escolta("mare_estacionar", "Park a car in the first delivery bay", "Estacione um carro na vaga do primeiro frete"),
                 Testemunha("mare_orla", "Duda", Abrigo, "Lia", "Watch the pier come back to life", "Veja o píer voltar à vida",
                     "Duda: The hill folks are here. Leave the workshop keys with me.", "Duda: O pessoal do morro chegou. Deixa as chaves da oficina comigo.",
                     "Lia: The marina families are here. The lights are theirs again.", "Lia: As famílias da marina chegaram. As luzes são delas de novo.")
@@ -334,6 +334,9 @@ namespace CostaLivre
             return s;
         }
 
+        internal static Vector3 PosteDaPonte(int indice) =>
+            new(CostaCity.HighwayX - 8f, 0f, CostaCity.Districts[0].Center + 54f - 16f * Math.Clamp(indice, 0, 2));
+
         internal static bool TryPoint(string anchor, out Vector3 point)
         {
             point = anchor switch
@@ -346,7 +349,7 @@ namespace CostaLivre
                 // A mureta de 2,30 m em z=22 corta a antiga visada desde o estaleiro.
                 // Aponte pela passagem aberta no frete (x=24,7; z=10..14).
                 "mare_foto_pier" => new(22f, 0f, 12f),
-                "mare_alvo_pier" => new(35f, 1.15f, 12f),
+                "mare_alvo_pier" => new(33.1f, 1.05f, 12f),
                 "mare_circuito_a" => new(-30f, 0f, 76f),
                 "mare_circuito_b" => new(18f, 0f, 76f),
                 "mare_circuito_c" => new(18f, 0f, 29f),
@@ -362,7 +365,7 @@ namespace CostaLivre
                 "mare_desvio_antutu" => new(-45f, 0f, CostaCity.Districts[1].Center - 3f),
                 "mare_bloqueio" => new(CostaCity.HighwayX - 6f, 0f, CostaCity.Districts[0].Center + 46f),
                 "mare_outro_acesso" => new(-30f, 0f, 123f),
-                "mare_quadro_ponte" => new(CostaCity.HighwayX - 8f, 0f, CostaCity.Districts[0].Center + 54f),
+                "mare_quadro_ponte" => PosteDaPonte(0),
                 "mare_estacionar" => new(18f, .04f, 12f),
                 _ => default
             };

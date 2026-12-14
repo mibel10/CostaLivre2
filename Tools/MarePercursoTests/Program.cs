@@ -553,6 +553,292 @@ namespace CostaLivre
             Escolher();
         }
 
+        private void Porto()
+        {
+            numero=13;
+            Interagir("porto_radio",1);
+            bool amigo=(rota&1)==0;
+            Exigir(avisos.Last().StartsWith(amigo ? (CostaText.Portuguese ? "Piloto:" : "Driver:") :
+                CostaText.Portuguese ? "Estivador:" : "Dockworker:"),"O piloto ajudado aparece na entrada");
+            Retomar(1);
+            var portao=P("porto_grade");
+            Exigir(gradeMare.activeSelf && Passo(portao,true),"Comando no portão");
+            if (!amigo)
+            {
+                Confirmar(1);
+                for (int i=0;i<2*hz && !campaignRunner.Failed;i++) Passo(portao,dt:Quadro);
+                Exigir(campaignRunner.Failed && !campaignRunner.ReadyForChoice,"Fiscal ocupa o portão sem o piloto");
+                campaignRunner.Retry(false);
+                for (int i=0;i<4*hz;i++) Passo(portao+new Vector3(-12,0,0),dt:Quadro);
+                Exigir(Passo(portao,true),"Passa pela ronda por conta própria");
+            }
+            Retomar(2);
+            Exigir(!gradeMare.activeSelf && geradorMare.activeSelf,"Acesso aberto, gerador disponível");
+            var gerador=P("porto_gerador");
+            Passo(gerador,true);
+            for (int i=0;i<hz/2;i++) Passo(gerador,dt:Quadro);
+            Exigir(RestoreAutoCheckpoint(false) && !campaignRunner.ReadyForChoice,
+                "Retomar uma etapa interrompida não liga o gerador");
+            for (int i=0;i<hz*2;i++) Passo(gerador,dt:Quadro);
+            Confirmar(2);
+            Passo(gerador,true);
+            for (int i=0;i<hz*2 && Etapa==2;i++) Passo(gerador,dt:Quadro);
+            Retomar(3);
+            Interagir("porto",4);
+            Escolher();
+        }
+
+        private void Ponte()
+        {
+            numero=14;
+            Passo(P("ponte"));
+            Retomar(1);
+            var primeiro=P("mare_quadro_ponte");
+            var segundo=CostaMareDeVirada.PosteDaPonte(1);
+            Exigir(!Passo(segundo,true) && !campaignRunner.ContatoAtivoPerto(segundo),"Não acende fora de ordem");
+            Passo(primeiro,true);
+            Exigir(!Passo(primeiro,true) && campaignRunner.LuzesDaPonte==1 && campaignRunner.Objective.Value.Equals(segundo),
+                "O mesmo comando não liga o poste seguinte");
+            Exigir(RestoreAutoCheckpoint(false),"Interrupção da sequência volta ao primeiro poste");
+            for (int i=0;i<3;i++)
+            {
+                var alvo=CostaMareDeVirada.PosteDaPonte(i);
+                Passo(alvo);
+                Exigir(campaignRunner.Objective.Value.Equals(alvo) && campaignRunner.Prompt(alvo,"E").Length>0 &&
+                    campaignRunner.ContatoAtivoPerto(alvo),"Posição, ação e dica do mesmo poste");
+                Exigir(Passo(alvo,true) && luzesPonteMare.Count(l=>l.activeSelf)==i+1,"Luzes acendem na ordem");
+            }
+            Retomar(2);
+            Exigir(luzesPonteMare.All(l=>l.activeSelf),"Três luzes após reabrir a etapa");
+            Passo(P("calado"),carro:0,velocidade:6);
+            Retomar(3);
+            Interagir("mare_bloqueio",4);
+            Escolher();
+        }
+
+        private void Perseguicao()
+        {
+            numero=15;
+            bool amigo=(rota&1)==0;
+            bool atalho=amigo && (rota&4)==0;
+            var ponte=P("ponte");
+            var centro=P("mare_circuito_a");
+            var largada=atalho ? ponte : centro;
+            var portao=P("mare_circuito_b");
+            Passo(ponte+new Vector3(0,0,-10),carro:0,velocidade:6);
+            Exigir(campaignRunner.Objective.Value.Equals(amigo ? ponte : centro) &&
+                CostaWorldBeacon.OutroPortao.HasValue==amigo,"Atalho só com o piloto");
+            if (!amigo)
+            {
+                Passo(ponte,carro:0,velocidade:9);
+                Confirmar(0);
+            }
+            Passo(largada+new Vector3(0,0,8.3f),carro:0,velocidade:9);
+            Passo(largada-new Vector3(0,0,8.3f),carro:0,velocidade:9);
+            Retomar(1);
+            var alvo=CostaVehicle.CompactoEmCena;
+            Exigir(alvo.Root.gameObject.activeInHierarchy && campaignRunner.MarcoDaRetomada.Value.Equals(largada) &&
+                campaignRunner.Objective.Value.Equals(alvo.Root.position) && campaignRunner.Status.StartsWith("55s"),
+                "O GPS acompanha o carro após recarregar a largada usada");
+            Passo(portao,carro:0,velocidade:14,dt:15);
+            Exigir(Etapa==1 && campaignRunner.Status.StartsWith("40s"),"Não basta cortar direto ao portão");
+            Passo(portao,carro:0,dt:41);
+            Exigir(campaignRunner.Failed && !alvo.Root.gameObject.activeSelf && campaignRunner.Proof==null,
+                "Fim do prazo recolhe o carro e não dá recompensa");
+            campaignRunner.Retry(false);
+            Passo(portao,dt:91);
+            Exigir(!campaignRunner.Failed && campaignRunner.CaptureState()==null &&
+                campaignRunner.Objective.Value.Equals(largada),"Relógio aguarda a largada");
+            Passo(largada,carro:0);
+            CostaVehicle.ViaBloqueada=true;
+            Passo(largada,carro:0,dt:0);
+            var inicio=alvo.Root.position;
+            for (int i=0;i<hz*2;i++) Passo(inicio+Vector3.back*5,carro:0,dt:Quadro);
+            Exigir(inicio.Equals(alvo.Root.position) && campaignRunner.Objective.Value.Equals(inicio),
+                "Carro espera o trânsito e o jogador parado não acompanha");
+            Physics.Bloqueado=true;
+            for (int i=0;i<hz*2;i++) Passo(inicio+Vector3.back*(5+i*Quadro*2),carro:0,dt:Quadro);
+            Physics.Bloqueado=false;
+            for (int i=0;i<hz;i++) Passo(inicio+Vector3.back*(5+i*Quadro*4),carro:0,dt:Quadro);
+            for (int i=0;i<hz;i++) Passo(inicio+Vector3.back*(5+i*Quadro*4),carro:2,dt:Quadro);
+            Exigir(campaignRunner.Objective.Value.Equals(inicio) && Etapa==1,
+                "Sem linha de visão ou trocando de carro não confirma a placa");
+            CostaVehicle.ViaBloqueada=false;
+            bool norte=(rota&2)==0;
+            Vector3 pos=atalho ? largada : new Vector3(4,0,norte ? 69 : 84);
+            if (!atalho)
+            {
+                for (int i=0;i<hz*7 && Mathf.Abs(alvo.Root.position.z-76)<7;i++) Passo(pos,carro:0,dt:Quadro);
+                Exigir(norte ? alvo.Root.position.z>82 : alvo.Root.position.z<70,
+                    "O compacto muda de volta conforme a aproximação");
+            }
+            for (int i=0;i<hz*14 && !campaignRunner.Objective.Value.Equals(portao);i++)
+            {
+                var meta=campaignRunner.Objective.Value;
+                float metros=Mathf.Clamp((meta-pos).magnitude-5f,0,20f*Quadro);
+                pos=Vector3.MoveTowards(pos,meta,metros);
+                Passo(pos,carro:0,velocidade:metros*hz,dt:Quadro);
+            }
+            Exigir(Etapa==1 && campaignRunner.Objective.Value.Equals(portao) &&
+                campaignRunner.Status.Contains(CostaText.Portuguese ? "identificado" : "identified"),
+                "O portão é liberado só depois de seguir o compacto");
+            for (int i=0;i<hz*30 && Etapa==1;i++)
+            {
+                pos=Vector3.MoveTowards(pos,portao,16*Quadro);
+                Passo(pos,carro:0,velocidade:16,dt:Quadro);
+            }
+            Exigir(!alvo.Root.gameObject.activeSelf && ReferenceEquals(alvo,CostaVehicle.CompactoEmCena),
+                "Mesma instância no reinício, fora de cena após a passagem");
+            Retomar(2);
+            Interagir("marina",3);
+            Retomar(3);
+            Interagir("estaleiro",4);
+            Exigir(avisos.Last().StartsWith((rota&2)==0 ? "Lia:" : "Célia:"),"Manifesto muda a entrega");
+            Escolher();
+        }
+
+        private void Orla()
+        {
+            numero=16;
+            Interagir("mare_lanchonete",1);
+            Exigir(avisos.Last().StartsWith((rota&8)==0 ? "Rui:" : "Duda:"),"O depoimento volta no frete final");
+            Retomar(1);
+            var vaga=P("mare_estacionar");
+            for (int i=0;i<2*hz;i++) Passo(vaga,carro:1,dt:Quadro);
+            for (int i=0;i<2*hz;i++) Passo(vaga,carro:0,velocidade:1.2f,dt:Quadro);
+            for (int i=0;i<hz/2;i++) Passo(vaga,carro:0,dt:Quadro);
+            for (int i=0;i<hz/2;i++) Passo(vaga,carro:4,dt:Quadro);
+            Exigir(festaNoPier==null && Etapa==1,"Não conclui de moto, em movimento nem trocando de carro");
+            for (int i=0;i<hz && Etapa==1;i++) Passo(vaga,carro:4,dt:Quadro);
+            Retomar(2);
+            Exigir(festaNoPier.activeInHierarchy,"As luzes do cais voltam");
+            Interagir("mare_orla",3);
+            Exigir(avisos.Last().StartsWith((rota&4)==0 ? "Lia:" : "Duda:"),"Abrigo define quem recebe a carga");
+            Escolher();
+            Passo(P("mare_orla"));
+            Exigir(Capitulo.id=="mare_final" && Capitulo.ending==5 && CampaignProgress.decisions.Length==16 &&
+                campaignRunner.Objective==null && festaNoPier.activeInHierarchy,"Desfecho da rota");
+            AtualizarCenarioMare(true);
+            Exigir(!festaNoPier.activeSelf && !postesMare.activeSelf && !geradorMare.activeSelf,"Online sem cenário solo");
+        }
+
+        private void Replays()
+        {
+            var original=campaignRunner;
+            var conta=jobs.Account;
+            var ponto=conta.checkpoint;
+            int saldo=conta.cash, frete=conta.ultimoFrete;
+            suspendedCampaign=original;
+            original.MostrarDuranteReplay(false);
+            for (numero=1;numero<=16;numero++)
+            {
+                replayRecord=$"mare_{numero:00}";
+                var copia=CampanhaAtual.ParaReplay(conta.campaign,replayRecord);
+                Exigir(copia?.node==replayRecord && copia.decisions.Length==numero-1,
+                    "Replay volta às condições da entrada");
+                if (FreteEmReplay) PrepararFreteReplay();
+                campaignRunner=NovoRunner(copia);
+                campaignRunner.RetomarOperacao(ponto);
+                Passo(P("mare_lanchonete"));
+                Exigir(campaignRunner.NoEmExecucao==replayRecord && campaignRunner.Active && Etapa==0,
+                    "Não importa o checkpoint da história principal");
+                if (FreteEmReplay)
+                {
+                    Exigir(ProgressoFrete==0 && SalvarEtapaFrete(1) && ProgressoFrete==1 && conta.ultimoFrete==frete,
+                        "O frete do replay tem progresso separado");
+                    EncerrarFreteReplay(true);
+                }
+                if (numero==15)
+                {
+                    var a=P("mare_circuito_a");
+                    var b=P("mare_circuito_b");
+                    Passo(a,carro:0);
+                    var execucao=campaignRunner.ExecucaoSolo;
+                    Exigir(campaignRunner.FalharAoMorrer(a,false),"Falha reiniciável no replay");
+                    campaignRunner.Retry(false);
+                    Exigir(campaignRunner.ExecucaoSolo!=execucao && campaignRunner.Objective.Value.Equals(a),
+                        "Replay exige nova largada");
+                    Passo(a,carro:0);
+                    Passo(b,carro:0,dt:15);
+                    Exigir(Etapa==1 && !campaignRunner.Objective.Value.Equals(b),"Replay exige a perseguição");
+                    var seguidor=a;
+                    for (int j=0;j<600 && Etapa==1;j++)
+                    {
+                        seguidor=Vector3.MoveTowards(seguidor,campaignRunner.Objective.Value,.6f);
+                        Passo(seguidor,carro:0,velocidade:18,dt:1f/30f);
+                    }
+                    Exigir(Etapa==2 && campaignRunner.FalharAoMorrer(b,false),"Trecho em replay sem saldo ou hospital");
+                }
+                if (numero==16)
+                {
+                    Passo(P("mare_lanchonete"),true);
+                    for (int j=0;j<hz*2 && Etapa==1;j++) Passo(P("mare_estacionar"),carro:0,dt:Quadro);
+                    Passo(P("mare_orla"),true);
+                    Exigir(campaignRunner.Complete && !CanOpenCampaign(),"Final em replay não abre decisão");
+                }
+                TrySaveStage();
+                TentarAutosave(true);
+                Exigir(campaignRunner.Proof==null && campaignRunner.CaptureState()==null &&
+                    ReferenceEquals(ponto,conta.checkpoint) && conta.cash==saldo && conta.ultimoFrete==frete,
+                    "Sem prova, gravação ou prêmio no replay");
+                campaignRunner.Dispose();
+            }
+            replayRecord=null;
+            campaignRunner=original;
+            suspendedCampaign=null;
+            original.MostrarDuranteReplay(true);
+            AbrirLivro();
+            Exigir(jobs.Account.cash==saldo && jobs.Account.ultimoFrete==frete &&
+                jobs.Account.checkpoint.ordemGravacao==ponto.ordemGravacao && Capitulo.id=="mare_final",
+                "Mesma conta no disco após os replays");
+        }
+
+        private void Legado()
+        {
+            const string antigo=CostaCampaignDefinition.MareBaixa;
+            jobs.Account.campaign=new Cam.Progress { node=antigo,decisions=Array.Empty<string>() };
+            var entrada=P("mare_lanchonete");
+            var legado=new CostaCheckpoint { node=antigo,position=entrada,health=84,stamina=3 };
+            Exigir(jobs.Ledger.SaveCheckpoint(jobs.Account,legado),"Cria um save da campanha antiga");
+            AbrirLivro();
+            var original=jobs.Account.checkpoint;
+            int saldo=jobs.Account.cash;
+            Exigir(Capitulo.id==antigo && RestoreCheckpoint(false),"Abrir um slot antigo não troca sua campanha");
+            Passo(entrada);
+            Exigir(campaignRunner.NoEmExecucao==antigo && Etapa==0,"Entrada antiga sem progressão forçada");
+            session.Online=true;
+            Exigir(!AlternarCampanhaMare(true),"Não migra a sala");
+            session.Online=false;
+            AbrirLivro(falha:true);
+            Exigir(!AlternarCampanhaMare(true) && Capitulo.id==antigo && jobs.Account.campanhaArquivada==null &&
+                jobs.Account.checkpoint.ordemGravacao==original.ordemGravacao,"Troca de campanha volta inteira se falhar");
+            AbrirLivro();
+            Exigir(AlternarCampanhaMare(true),"Começar Maré sem perder o histórico");
+            AbrirLivro();
+            Exigir(Capitulo.id=="mare_01" && jobs.Account.campanhaArquivada.node==antigo &&
+                jobs.Account.checkpointCampanhaArquivada.health==84,"História original arquivada");
+            Passo(entrada);
+            Exigir(campaignRunner.NoEmExecucao=="mare_01" && Etapa==0,"Entra pelo frete");
+            var novo=CaptureCheckpoint("mare_01");
+            Exigir(novo.execution.stage==0 && jobs.Ledger.SaveCheckpoint(jobs.Account,novo),"Checkpoint da Maré");
+            var ordemNova=jobs.Account.checkpoint.ordemGravacao;
+            AbrirLivro(falha:true);
+            Exigir(!AlternarCampanhaMare(false) && Capitulo.id=="mare_01" &&
+                jobs.Account.checkpoint.ordemGravacao==ordemNova,"Falha ao voltar preserva a Maré");
+            AbrirLivro();
+            Exigir(AlternarCampanhaMare(false),"Retorno ao slot legado");
+            AbrirLivro();
+            Passo(player.transform.position);
+            Exigir(campaignRunner.NoEmExecucao==antigo && jobs.Account.checkpoint.health==84 &&
+                jobs.Account.checkpoint.ordemGravacao==original.ordemGravacao && jobs.Account.cash==saldo,
+                "Checkpoint e saldo originais intactos");
+            Exigir(AlternarCampanhaMare(true),"Reabrir Maré pelo diário");
+            AbrirLivro();
+            Passo(player.transform.position);
+            Exigir(campaignRunner.NoEmExecucao=="mare_01" && jobs.Account.checkpoint.ordemGravacao==ordemNova &&
+                jobs.Account.cash==saldo,"Histórias com checkpoints independentes");
+        }
+
         internal static void Testar()
         {
             var temp=Directory.CreateTempSubdirectory("mare-");
@@ -575,9 +861,18 @@ namespace CostaLivre
                     jogo.Vento();
                     jogo.Corredor();
                     jogo.Transmissao();
+                    jogo.Porto();
+                    jogo.Ponte();
+                    jogo.Perseguicao();
+                    jogo.Orla();
+                    jogo.Replays();
                     jogo.campaignRunner.Dispose();
                 }
-                Console.WriteLine("Maré · fixture sem Unity · 16 trajetos pelos capítulos 1–12.");
+                var migracao=new HarborRun();
+                migracao.Iniciar(16,temp.FullName);
+                migracao.Legado();
+                migracao.campaignRunner.Dispose();
+                Console.WriteLine("Maré · fixture sem Unity · 16 trajetos pelos capítulos 1–16; entrada nos 16 replays e troca com o legado.");
                 Console.WriteLine($"{verificacoes} verificações, {recargas} aberturas do ledger, {falhasDeGravacao} rollbacks de decisão, {escolhasPagas} decisões pagas.");
             }
             finally { temp.Delete(recursive:true); }

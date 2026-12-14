@@ -17,6 +17,7 @@ namespace CostaLivre
         { var g=new GameObject(nome); g.transform.position=ponto; return g; }
         public void Sign(string nome,Vector3 p,float size,Color c,float yaw=0) { }
         public void NeonTrim(Vector3 p,Vector3 size,Color c) { }
+        public object MaterialNeon(Color c) => null;
         public HarborCharacter Person(string nome,Transform parent,Vector3 pos,Color c)
         {
             var corpo=new HarborCharacter();
@@ -81,14 +82,24 @@ namespace CostaLivre
     }
     internal sealed partial class CostaVehicle
     {
-        internal enum Style { Kombi }
+        internal enum Style { Kombi, Compact }
+        internal static bool ViaBloqueada;
+        internal static CostaVehicle CompactoEmCena;
+        internal void SetRunningLights(float night) { }
+        internal float SimulatedTravel(Vector3 p,Quaternion r,Vector3 d,float metros) => ViaBloqueada ? 0 : metros;
         internal readonly Transform Root=new GameObject("veículo").transform;
         internal Vector3 Home;
         internal bool Wrecked,IsBike;
         internal float Speed;
         internal Vector2 Damage;
-        internal CostaVehicle(HarborBlockout art,Transform local,Vector3 pos,float yaw,Color cor,Style style=default)
-        { Home=Root.position=pos; Root.rotation=Quaternion.Euler(0,yaw,0); }
+        internal CostaVehicle(HarborBlockout art,Transform local,Vector3 pos,float yaw,Color cor,Style style=default,
+            bool traffic=false,bool preview=false)
+        {
+            Home=Root.position=pos;
+            Root.rotation=Quaternion.Euler(0,yaw,0);
+            Root.SetParent(local,false);
+            if (style==Style.Compact && traffic && preview) CompactoEmCena=this;
+        }
         internal void StopForBoarding() => Speed=0;
         internal void Reset() { Root.position=Home; Speed=0; Wrecked=false; }
         internal void ApplyNetwork(Vector3 pos,float yaw,float speed,bool snap)

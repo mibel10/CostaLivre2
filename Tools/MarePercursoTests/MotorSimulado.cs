@@ -128,6 +128,7 @@ namespace UnityEngine
         public void SetParent(Transform p,bool keep) => parent=p;
         public void SetPositionAndRotation(Vector3 p,Quaternion q) { position=p; rotation=q; }
     }
+    public class Renderer : Component { public object sharedMaterial; }
     public class Collider : Component
     {
         public bool enabled=true, isTrigger;

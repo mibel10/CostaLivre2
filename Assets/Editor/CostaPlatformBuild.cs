@@ -15,13 +15,42 @@ namespace CostaLivre.Editor
         [MenuItem("Costa Livre/Build/Android APK")]
         public static void Android() => Build(BuildTarget.Android, "Builds/Android/CostaLivre2.apk");
 
+        // Entrada exclusivamente local da ferramenta de QA. Cada revisão instala
+        // ao lado do jogo e usa outros PlayerPrefs e persistentDataPath no Android.
+        public static void AndroidPercurso()
+        {
+            string revisao = Environment.GetEnvironmentVariable("COSTA_ENSAIO_REVISAO");
+            if (revisao == null || revisao.Length != 40 || revisao.Any(c => !"0123456789abcdef".Contains(c)))
+                throw new InvalidOperationException("O ensaio exige o SHA Git completo em COSTA_ENSAIO_REVISAO.");
+            string pacote = "com.costalivre2.ensaio.r" + revisao;
+            var alvo = NamedBuildTarget.Android;
+            string anterior = PlayerSettings.GetApplicationIdentifier(alvo);
+            string nome = PlayerSettings.productName;
+            // Não reutilizar uma configuração deixada por uma sessão interrompida.
+            if (anterior != "com.costalivre2.game")
+                throw new InvalidOperationException("Verifique o identificador Android do projeto antes do ensaio.");
+            try
+            {
+                PlayerSettings.productName = "Costa QA " + revisao.Substring(0, 7);
+                PlayerSettings.SetApplicationIdentifier(alvo, pacote);
+                if (PlayerSettings.GetApplicationIdentifier(alvo) != pacote)
+                    throw new InvalidOperationException("Não foi possível isolar o pacote de ensaio.");
+                Build(BuildTarget.Android, "Builds/Ensaio/Costa-" + revisao + ".apk", ensaio: true);
+            }
+            finally
+            {
+                PlayerSettings.productName = nome;
+                PlayerSettings.SetApplicationIdentifier(alvo, anterior);
+            }
+        }
+
         [MenuItem("Costa Livre/Build/Windows (x64)")]
         public static void Windows() => Build(BuildTarget.StandaloneWindows64, "Builds/Windows/CostaLivre2.exe");
 
         [MenuItem("Costa Livre/Build/Linux (x64)")]
         public static void Linux() => Build(BuildTarget.StandaloneLinux64, "Builds/Linux/CostaLivre2.x86_64");
 
-        private static void Build(BuildTarget target, string defaultOutput)
+        private static void Build(BuildTarget target, string defaultOutput, bool ensaio = false)
         {
             BuildTargetGroup group = BuildPipeline.GetBuildTargetGroup(target);
             if (!BuildPipeline.IsBuildTargetSupported(group, target))
@@ -34,13 +63,13 @@ namespace CostaLivre.Editor
             if (scenes.Length == 0)
                 throw new InvalidOperationException($"No enabled scenes found in EditorBuildSettings for {target} build.");
 
-            string output = Environment.GetEnvironmentVariable("COSTA_BUILD_OUTPUT");
+            string output = ensaio ? null : Environment.GetEnvironmentVariable("COSTA_BUILD_OUTPUT");
             output = Path.GetFullPath(string.IsNullOrWhiteSpace(output) ? defaultOutput : output);
             string outputDir = Path.GetDirectoryName(output);
             if (!string.IsNullOrEmpty(outputDir)) Directory.CreateDirectory(outputDir);
 
             bool previousAppBundle = EditorUserBuildSettings.buildAppBundle;
-            bool useCompactIl2Cpp = target == BuildTarget.Android &&
+            bool useCompactIl2Cpp = !ensaio && target == BuildTarget.Android &&
                 Environment.GetEnvironmentVariable("COSTA_ANDROID_COMPACT_IL2CPP") == "1";
             var previousCodeGeneration = useCompactIl2Cpp
                 ? PlayerSettings.GetIl2CppCodeGeneration(NamedBuildTarget.Android) : default;
@@ -61,7 +90,7 @@ namespace CostaLivre.Editor
                     target = target,
                     locationPathName = output,
                     options = BuildOptions.None,
-                    extraScriptingDefines = StripCrossCompiledStp
+                    extraScriptingDefines = ensaio ? new[] { "COSTA_ENSAIO_ANDROID" } : StripCrossCompiledStp
                         ? new[] { "COSTA_STP_NO_DIRECT3D" } : Array.Empty<string>()
                 });
 

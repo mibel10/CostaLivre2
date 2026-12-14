@@ -77,6 +77,24 @@ namespace CostaLivre
             public double memoriaUnityInicioMiB, memoriaUnityFimMiB, memoriaUnityPicoMiB, cpuMsUltimaJanela, gpuMsUltimaJanela;
         }
 
+#if UNITY_ANDROID && COSTA_ENSAIO_ANDROID && !UNITY_EDITOR
+        [Serializable]
+        private sealed class RegistroDoPercurso
+        {
+            public CostaRoteiroAndroid.Medicao percurso;
+            public Resultado medicao;
+        }
+
+        internal double SegundoDoPercurso => Estado == Etapa.Gravando ? relogio.TempoMs * .001 : 0d;
+
+        internal string RegistroAndroid(CostaRoteiroAndroid.Medicao percurso)
+        {
+            if (Estado != Etapa.Resultado || resultado == null)
+                throw new InvalidOperationException("Janela incompleta.");
+            return JsonUtility.ToJson(new RegistroDoPercurso { percurso = percurso, medicao = resultado });
+        }
+#endif
+
         internal string ResultadoCurto => Estado == Etapa.Resultado && resultado != null
             ? $"{resultado.fpsMedio:0.0} FPS · P99 {resultado.p99Ms:0.0} ms · n={resultado.amostras}" : "";
         internal bool PodeExportar => Estado == Etapa.Resultado && exportacao == null;

@@ -2084,6 +2084,15 @@ namespace CostaLivre
             // No multiplayer preservamos a aderência comum definida pelo relógio
             // da sala; chuva local e de roteiro não alteram a simulação da rede.
             bool rede = online || session?.Hosting == true || session?.Connecting == true;
+#if UNITY_ANDROID && COSTA_ENSAIO_ANDROID && !UNITY_EDITOR
+            if (!rede && !inMenu && roteiroAndroid is { } roteiro)
+            {
+                hour = roteiro.Hora;
+                weather = HarborWeather.Conditions.At(roteiro.Hora);
+                if (roteiro.Chove) weather = weather.ComTemporalDaCampanha(1f);
+                temporal = 0f;
+            }
+#endif
             float pista = rede ? naturalWet : weather.Wet;
             float temporalLocal = rede ? 0f : temporal;
             if (temporal > 0f)
@@ -2861,6 +2870,11 @@ namespace CostaLivre
                 {
                     Vector2 steering = MovementInput();
                     AplicarDirecaoControle(ref steering);
+#if UNITY_ANDROID && COSTA_ENSAIO_ANDROID && !UNITY_EDITOR
+                    if (roteiroAndroid is { } roteiro && !roteiro.Combate && IsSinglePlayer && car == cars[0])
+                        steering = new Vector2(0f, roteiro.Pedal(menu.MedidorDoPercurso.Estado ==
+                            CostaBenchmark.Etapa.Gravando, car.TopSpeed));
+#endif
                     engineThrottle = steering.y;
                     float previousSpeed = car.Speed;
                     if (!session.Online && !car.IsBike && Time.unscaledTime >= buzinaEm &&

@@ -359,7 +359,7 @@ namespace CostaLivre
             GUI.color = antes;
             GUI.Label(ret, legenda, legendaDoCais);
             float botao = Mathf.Min(158f * escala, safe.width * .42f);
-            if (revelacaoFrete > .65f && CostaUi.Button(new Rect(safe.xMax - botao - 12f,
+            if (CostaPlanoDoCais.PodePular(revelacaoFrete) && CostaUi.Button(new Rect(safe.xMax - botao - 12f,
                 topo + 12f, botao, Mathf.Max(44f, escala * 42f)), L("Skip scene", "Pular cena"), pularNoCais))
                 encurtarRevelacao = true;
             transitions.Draw();
@@ -374,12 +374,13 @@ namespace CostaLivre
             if (etapaFrete == FreteEtapa.Revelar)
             {
                 if (!Application.isFocused || pausedForFocus) return true;
-                revelacaoFrete += Time.deltaTime;
+                revelacaoFrete += Time.unscaledDeltaTime;
                 CostaUi.Update(false, confirmTouchOnRelease: true, scope: 714);
                 SetCursor(false);
-                bool pular = revelacaoFrete > .65f && (encurtarRevelacao ||
-                    interact.WasPressedThisFrame() || CostaUi.MenuPad?.buttonSouth.wasPressedThisFrame == true);
-                if (!pular && revelacaoFrete < CostaPlanoDoCais.Duracao)
+                bool pular = encurtarRevelacao || interact.WasPressedThisFrame() || openMenu.WasPressedThisFrame() ||
+                    CostaUi.MenuPad?.buttonSouth.wasPressedThisFrame == true ||
+                    CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true;
+                if (!CostaPlanoDoCais.Encerrar(revelacaoFrete, pular))
                 {
                     EnquadrarRevelacaoDoCais();
                     return true;

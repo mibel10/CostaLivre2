@@ -127,6 +127,9 @@ static class Program
         Check(!CostaPlanoDoCais.Cruzou(-8, 9, 8, 9, 0, 0), "Fora da avenida");
         Check(CostaPlanoDoCais.Cruzou(0, 8, 0, 8, 0, 0), "Limite parado");
         Check(!CostaPlanoDoCais.Cruzou(float.NaN, 0, 0, 0, 0, 0), "Posição inválida");
+        Check(!CostaPlanoDoCais.Encerrar(.65f, true) && CostaPlanoDoCais.Encerrar(.651f, true),
+            "Protege a entrada do cais sem bloquear o atalho");
+        Check(CostaPlanoDoCais.Encerrar(float.NaN, false), "Relógio inválido devolve a câmera");
         foreach (int hz in new[] { 15, 30, 45, 60, 120 })
         {
             float anterior = 0f; int fala = 0;
@@ -139,6 +142,12 @@ static class Program
                 anterior = agora; fala = legenda;
             }
             Check(anterior == 1f && fala == 2, "Plano final alcançado");
+            float decorrido = 0;
+            int quadros = 0;
+            while (!CostaPlanoDoCais.Encerrar(decorrido, false) && ++quadros <= 9 * hz)
+                decorrido += 1f / hz;
+            Check(decorrido >= CostaPlanoDoCais.Duracao && decorrido <= CostaPlanoDoCais.Duracao + 1.01f / hz,
+                "A saída natural não depende do botão ou da frequência de atualização");
         }
         var graph = Campaign.Load(mareDeVirada: true);
         Check(graph.Current(null).id == "mare_01", "Campanha nova no solo");

@@ -8,6 +8,13 @@ namespace CostaLivre
     internal static class CostaPlanoDoCais
     {
         internal const float Duracao = 8.4f;
+        internal static bool PodePular(float tempo) => tempo > .65f;
+
+        // O relógio da câmera não depende do timeScale da simulação. O
+        // chamador só avança a cena em foco e fora dos menus.
+        internal static bool Encerrar(float tempo, bool pular) =>
+            !float.IsFinite(tempo) || tempo >= Duracao || pular && PodePular(tempo);
+
         internal static float Avanco(float t, float inicio, float fim)
         {
             float x = Math.Clamp((t - inicio) / (fim - inicio), 0f, 1f);

@@ -541,45 +541,64 @@ namespace CostaLivre
 
         private void AtualizarChuva(float chuva, float abrigo, bool cabine, float presenca, float blend)
         {
-            if (chuva > .035f && presenca > .02f && chuvaNaRua.clip == null)
-                chuvaNaRua.clip = CriarLoopChuva();
+            PrepararChuva(chuva, presenca);
             filtroDaChuva.enabled = abrigo > .025f || chuvaNaRua.isPlaying;
             float corte = Mathf.Lerp(15200f, cabine ? 1250f : 3200f, abrigo);
             filtroDaChuva.cutoffFrequency = Mathf.Lerp(filtroDaChuva.cutoffFrequency, corte, blend);
             MixBed(chuvaNaRua, presenca * chuva * Mathf.Lerp(.56f, cabine ? .51f : .38f, abrigo), blend);
         }
 
-        private static AudioClip CriarLoopChuva()
+        private CostaSinteseChuva sintese;
+        private AudioClip chuvaEmPreparo;
+        private float tentarChuvaEm;
+
+        // AudioClip pertence ao thread principal. Não entregue áudio parcial
+        // ao mixer nem crie um clipe novo a cada quadro se o dispositivo falhar.
+        private void PrepararChuva(float chuva, float presenca)
         {
-            const int taxa = 24000;
-            const int duracao = taxa * 5;
-            const int transicao = taxa / 12;
-            var amostras = new float[duracao + transicao];
-            var acaso = new System.Random(321);
-            float grave = 0f, medio = 0f, gotas = 0f;
-            for (int i = 0; i < amostras.Length; i++)
+            if (chuvaNaRua.clip != null || Time.unscaledTime < tentarChuvaEm)
+                return;
+            if (chuvaEmPreparo == null)
             {
-                float ruido = (float)(acaso.NextDouble() * 2 - 1);
-                grave += (ruido - grave) * .024f;
-                medio += (ruido - medio) * .29f;
-                gotas *= .87f;
-                if (acaso.NextDouble() < .014)
-                    gotas += (float)(acaso.NextDouble() * .23 - .115);
-                amostras[i] = grave * .66f + medio * .24f + (ruido - medio) * .095f + gotas;
+                if (chuva <= .001f || presenca <= .02f)
+                    return;
+                chuvaEmPreparo = AudioClip.Create("Chuva e gotas no teto", CostaSinteseChuva.Duracao,
+                    1, CostaSinteseChuva.Taxa, false);
+                if (chuvaEmPreparo == null)
+                {
+                    tentarChuvaEm = Time.unscaledTime + 5f;
+                    return;
+                }
+                sintese = new CostaSinteseChuva();
             }
-            var loop = new float[duracao];
-            System.Array.Copy(amostras, loop, duracao);
-            for (int i = 0; i < transicao; i++)
-                loop[i] = Mathf.Lerp(amostras[duracao + i], amostras[i], i / (float)transicao);
-            var clip = AudioClip.Create("Chuva e gotas no teto", duracao, 1, taxa, false);
-            clip.SetData(loop, 0);
-            return clip;
+            if (sintese != null)
+            {
+                float[] bloco = sintese.Avancar(out int destino);
+                if (!chuvaEmPreparo.SetData(bloco, destino))
+                {
+                    Object.Destroy(chuvaEmPreparo);
+                    chuvaEmPreparo = null;
+                    sintese = null;
+                    tentarChuvaEm = Time.unscaledTime + 5f;
+                    return;
+                }
+                if (!sintese.Pronta) return;
+                sintese = null;
+            }
+            if (chuva > .035f && presenca > .02f)
+            {
+                chuvaNaRua.clip = chuvaEmPreparo;
+                chuvaEmPreparo = null;
+            }
         }
 
         private float Between(float min, float max) => Mathf.Lerp(min, max, (float)random.NextDouble());
 
         internal void Release()
         {
+            if (chuvaEmPreparo != null) Object.Destroy(chuvaEmPreparo);
+            chuvaEmPreparo = null;
+            sintese = null;
             Object.Destroy(chuvaNaRua.clip);
             Object.Destroy(root.gameObject);
         }

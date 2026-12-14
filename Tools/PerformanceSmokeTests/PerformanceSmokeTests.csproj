@@ -14,5 +14,6 @@
     <Compile Include="../../Assets/HarborPrototype/CostaWire.cs" Link="CostaWire.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaClimaVisual.cs" Link="CostaClimaVisual.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaPreparacaoDaCidade.cs" Link="CostaPreparacaoDaCidade.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaSinteseChuva.cs" Link="CostaSinteseChuva.cs" />
   </ItemGroup>
 </Project>

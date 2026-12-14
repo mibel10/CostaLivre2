@@ -67,7 +67,7 @@ namespace CostaLivre
             public static implicit operator Mecanica(CostaVehicle v) => throw new NotSupportedException();
             internal const int GarageSize = Mecanica.GarageSize;
             internal const int NetworkGarageSize = Mecanica.NetworkGarageSize;
-            internal bool RetiradoDoFluxo => false;
+            internal bool RetiradoDoFluxo;
             internal static float TracaoDanificada(int mascara) => Mecanica.TracaoDanificada(mascara);
             internal float LimiteDosPneus(int mascara) => System.Numerics.BitOperations.PopCount((uint)mascara) switch
             {

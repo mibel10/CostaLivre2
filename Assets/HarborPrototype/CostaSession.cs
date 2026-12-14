@@ -128,6 +128,7 @@ namespace CostaLivre
             public int driver;
             public CostaSideJobs.View corrida;
             [NonSerialized] internal int GeracaoDeUso;
+            [NonSerialized] internal float abandonadoDesde;
             public long tune;
             public float lean;
             public float frontDamage;
@@ -1861,7 +1862,30 @@ namespace CostaLivre
                 for (int i = 0; fluxo != null && i < fluxo.Length; i++)
                 {
                     var npc = fluxo[i];
-                    if (!npc.retirado || npc.tempoRetirada >= 6f) continue;
+                    if (!npc.retirado) continue;
+                    int indice = CostaVehicle.NetworkGarageSize + i;
+                    if (npc.tempoRetirada >= 6f)
+                    {
+                        var carro = hostCars[indice];
+                        bool livre = carro.driver == 0 && now >= doorBusyUntil[indice] && Mathf.Abs(carro.speed) < .1f;
+                        foreach (var presente in peers)
+                        {
+                            if (!livre) break;
+                            if (!presente.Ready || presente.Pose?.playing != true) continue;
+                            var pos = presente.Pose.pos;
+                            if (presente.Pose.vehicle == indice || (pos - carro.pos).sqrMagnitude < 180f * 180f ||
+                                (pos - npc.position).sqrMagnitude < 180f * 180f) livre = false;
+                        }
+                        if (!livre) carro.abandonadoDesde = 0;
+                        else if (carro.abandonadoDesde == 0) carro.abandonadoDesde = now;
+                        else if (now - carro.abandonadoDesde >= 30f && traffic.Devolver(i))
+                        {
+                            hostCars[indice] = new Vehicle { pos = npc.position, yaw = npc.yaw,
+                                GeracaoDeUso = carro.GeracaoDeUso + 1 };
+                            Physics.SyncTransforms();
+                        }
+                        continue;
+                    }
                     float anterior = npc.tempoRetirada;
                     npc.tempoRetirada = Mathf.Min(6f, anterior + elapsed);
                     if (anterior < .59f && npc.tempoRetirada >= .59f)

@@ -31,7 +31,7 @@ namespace CostaLivre
 
             private readonly RedeKcp rede;
 
-            internal Laboratorio(int quantidade, bool rodada = false, RedeKcp rede = null)
+            internal Laboratorio(int quantidade, bool rodada = false, RedeKcp rede = null, bool transito = false)
             {
                 Inicio = quadros;
                 this.rede = CostaNorayRoom.Rede = rede;
@@ -49,10 +49,10 @@ namespace CostaLivre
                 {
                     for (int i = 0; i < quantidade; i++)
                     {
-                        var carros = new CostaVehicle[rodada ? quantidade : 1];
+                        var carros = new CostaVehicle[transito ? CostaVehicle.NetworkGarageSize + 1 : rodada ? quantidade : 1];
                         for (int k = 0; k < carros.Length; k++)
                             carros[k] = new CostaVehicle { Home = new Vector3(-35f + k * 6, 0, 39f) };
-                        salas[i] = new CostaSession(carros);
+                        salas[i] = new CostaSession(carros, traffic: transito ? new CostaTraffic(carros[^1]) : null);
                         PlayerPrefs.jogador = i;
                         salas[i].Start("Local " + i, rede == null ? "127.0.0.1" : "LOCAL", i == 0 ? 7777 : Host.hostedTcpPort,
                             i == 0, relayAddress: rede == null ? null : CostaNorayRoom.Service,

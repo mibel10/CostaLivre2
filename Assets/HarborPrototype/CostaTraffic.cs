@@ -457,6 +457,21 @@ namespace CostaLivre
             }
         }
 
+        internal bool Devolver(int i)
+        {
+            var carro = cars[i];
+            var npc = state[i];
+            if (!carro.PodeRestaurarEm(npc.position, Quaternion.Euler(0, npc.yaw, 0), null))
+                return false;
+            carro.FollowPresentation();
+            carro.RetirarDoFluxo(false);
+            carro.ApplyNetwork(npc.position, npc.yaw, 0f, true);
+            npc.retirado = false;
+            npc.tempoRetirada = 0;
+            progress[i] = default;
+            return true;
+        }
+
         internal void Transferir(int i)
         {
             state[i].retirado = true;
@@ -1018,7 +1033,9 @@ namespace CostaLivre
                 }
                 if (remote[i] == null)
                     continue;
-                bool spawn = !cars[i].Root.gameObject.activeSelf;
+                bool voltou = cars[i].RetiradoDoFluxo;
+                if (voltou) cars[i].RetirarDoFluxo(false);
+                bool spawn = voltou || !cars[i].Root.gameObject.activeSelf;
                 if (spawn)
                     cars[i].Root.gameObject.SetActive(true);
                 if (receivedTraffic || spawn)

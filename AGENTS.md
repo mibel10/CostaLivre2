@@ -13,7 +13,7 @@
 ## Commits
 
 - Faça um commit para cada mudança concluída. Mensagem curta e específica (ex.: `Corrige sincronização da mochila`). Separe mudanças independentes em commits próprios.
-- Faça push para `origin/main` (`https://github.com/mibel10/CostaLivre2.git`) somente quando o usuário pedir explicitamente. Não faça push sem autorização.
+- Faça push para `origin/main` (`https://github.com/mibel10/CostaLivre2.git`) após cada commit.
 
 ## Ambiente e estrutura
 

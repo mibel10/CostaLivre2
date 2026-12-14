@@ -1096,6 +1096,8 @@ namespace CostaLivre
                 }
                 if (frame != null && frame.protocol == Protocol && frame.type == "full")
                 {
+                    if (retomandoConexao && TentarReconectarDaSuspensao(now))
+                        return;
                     Dispose();
                     status = L("The room is full.", "A sala está cheia.");
                     return;
@@ -1448,6 +1450,8 @@ namespace CostaLivre
                         return true;
                 }
             }
+            if (!OcupacaoDaSalaCoerente(frame))
+                return true;
             if (interiors != null && !CostaInteriors.Valid(frame.interiors))
                 return true;
             int siteCount = restock.Length;
@@ -1484,31 +1488,8 @@ namespace CostaLivre
             criacoesContaSala.RemoveAll(momento => momento < limite);
         }
 
-        private void TickHost(float now, float delta, float elapsed)
+        private bool RetirarConexoesEncerradas(float now)
         {
-            for (int i = 0; i < 3 && TryAcceptPeer(out var wire); i++)
-            {
-                int readyPeers = 0, pendingPeers = 0;
-                for (int p = 0; p < peers.Count; p++)
-                {
-                    if (peers[p].Ready) readyPeers++; else pendingPeers++;
-                }
-                if (readyPeers >= MaxPlayers || pendingPeers >= MaxPendingPeers)
-                    _ = wire.Reject(JsonUtility.ToJson(new Frame { type = "full", protocol = Protocol }));
-                else
-                {
-                    byte[] challenge = new byte[32];
-                    using (var random = RandomNumberGenerator.Create())
-                        random.GetBytes(challenge);
-                    var peer = new Peer { Wire = wire, LastPacket = now, Challenge = challenge };
-                    peers.Add(peer);
-                    peer.Wire.Send(JsonUtility.ToJson(new Frame
-                    {
-                        type = "challenge", protocol = Protocol, challenge = Convert.ToBase64String(challenge)
-                    }));
-                }
-            }
-
             expiredResumes.Clear();
             foreach (var entry in disconnected)
                 if (now >= entry.Value.Expires)
@@ -1546,8 +1527,44 @@ namespace CostaLivre
                     left |= peer.Ready;
                     if (peer.Ready)
                         RememberDisconnected(peer, now);
-                    continue;
                 }
+            }
+            return left;
+        }
+
+        private void RecusarEntrada(int indice, string motivo)
+        {
+            CostaWire canal = peers[indice].Wire;
+            peers.RemoveAt(indice);
+            _ = canal.Reject(JsonUtility.ToJson(new Frame { type = motivo, protocol = Protocol }));
+        }
+
+        private void TickHost(float now, float delta, float elapsed)
+        {
+            // Antes de contar vagas ou validar retomadas, retire também as conexões
+            // encerradas que estavam no começo da lista (processada de trás para frente).
+            bool left = RetirarConexoesEncerradas(now);
+            for (int i = 0; i < 3 && TryAcceptPeer(out var wire); i++)
+            {
+                if (!CabeConexaoPendente())
+                    _ = wire.Reject(JsonUtility.ToJson(new Frame { type = "full", protocol = Protocol }));
+                else
+                {
+                    byte[] challenge = new byte[32];
+                    using (var random = RandomNumberGenerator.Create())
+                        random.GetBytes(challenge);
+                    var peer = new Peer { Wire = wire, LastPacket = now, Challenge = challenge };
+                    peers.Add(peer);
+                    peer.Wire.Send(JsonUtility.ToJson(new Frame
+                    {
+                        type = "challenge", protocol = Protocol, challenge = Convert.ToBase64String(challenge)
+                    }));
+                }
+            }
+
+            for (int index = peers.Count - 1; index >= 0; index--)
+            {
+                Peer peer = peers[index];
                 if (peer.Ready && peer.Pose.rollPose >= 0f && !CostaRoll.AuthorizedWindow(now, peer.RollUntil))
                     peer.Pose.rollPose = -1f;
                 Frame pendingPose = null;
@@ -1575,10 +1592,18 @@ namespace CostaLivre
                     peer.LastPacket = now;
                     if (!peer.Ready)
                     {
-                        if (!VerifyIdentity(peer.Challenge, message, out string resumeKey)
-                            || peers.Exists(other => other.Ready && other.ResumeKey == resumeKey))
+                        if (!VerifyIdentity(peer.Challenge, message, out string resumeKey))
                         {
                             peer.Wire.Dispose();
+                            break;
+                        }
+                        // Vários desafios em andamento podem disputar a última vaga.
+                        // Esta decisão ocorre na mesma thread que atribui Ready.
+                        var entrada = ConferirEntrada(resumeKey);
+                        if (entrada != EntradaDaSala.Livre)
+                        {
+                            if (entrada == EntradaDaSala.Cheia) RecusarEntrada(index, "full");
+                            else peer.Wire.Dispose();
                             break;
                         }
                         LimparLimitesDaSessao(now);
@@ -1586,14 +1611,14 @@ namespace CostaLivre
                         // recusados sem testar a senha, até a janela esvaziar. Sucessos não contam.
                         if (hostedPassword.Length > 0 && falhasSenhaSala.Count >= MaxFalhasSenhaSala)
                         {
-                            _ = peer.Wire.Reject(JsonUtility.ToJson(new Frame { type = "wrong_password", protocol = Protocol }));
+                            RecusarEntrada(index, "wrong_password");
                             break;
                         }
                         if (hostedPassword.Length > 0
                             && !string.Equals(message.password ?? "", hostedPassword, StringComparison.Ordinal))
                         {
                             falhasSenhaSala.Add(now);
-                            _ = peer.Wire.Reject(JsonUtility.ToJson(new Frame { type = "wrong_password", protocol = Protocol }));
+                            RecusarEntrada(index, "wrong_password");
                             break;
                         }
                         peer.ResumeKey = resumeKey;
@@ -1604,7 +1629,7 @@ namespace CostaLivre
                         {
                             if (criacoesContaSala.Count >= MaxNovasContasSala)
                             {
-                                _ = peer.Wire.Reject(JsonUtility.ToJson(new Frame { type = "full", protocol = Protocol }));
+                                RecusarEntrada(index, "full");
                                 break;
                             }
                             contasVistasNaSessao.Add(resumeKey);
@@ -3395,14 +3420,6 @@ namespace CostaLivre
                     total--;
                 }
             }
-        }
-
-        private int CountPlayers()
-        {
-            int total = 0;
-            foreach (Peer peer in peers)
-                if (peer.Ready) total++;
-            return total;
         }
 
         private int CountPolice()

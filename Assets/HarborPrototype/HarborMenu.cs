@@ -10,7 +10,7 @@ namespace CostaLivre
 {
     internal sealed partial class HarborMenu
     {
-        private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements, Saves, Campaign, MapaInicial, ConfirmExit }
+        private enum ScreenPage { Deploy, Loadout, Options, Jobs, Online, Achievements, Saves, Campaign, MapaInicial, ConfirmExit, Historia }
         private enum SettingsPage { Controls, Graphics, Display, Language, Accessibility, Audio }
         private static bool MenuAndroid => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
         private static bool MenuXbox => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
@@ -363,7 +363,8 @@ namespace CostaLivre
 
         internal void DrawPause(bool resume, bool sessionActive, Action deploy, Action continueRun,
             Action home, Action football, CostaJobs jobs, Action<int> selectJob, CostaOnlinePanel online,
-            Func<int, bool> ownsWeapon, CostaTouch touch, Action splitScreen, bool splitActive, bool servicoAtivo, string regiao, Action planejarGolpe)
+            Func<int, bool> ownsWeapon, CostaTouch touch, Action splitScreen, bool splitActive, bool servicoAtivo, string regiao, Action planejarGolpe,
+            CostaCampaign historia, CostaCampaign.Progress progresso)
         {
             if (editTouch)
             {
@@ -462,7 +463,14 @@ namespace CostaLivre
                 if (splitScreen != null && MenuButton(new Rect(x, linha + 3 * passo, largura, alturaBotao),
                         L("Split screen (2 players)", "Tela dividida (2 jogadores)"), splitActive))
                     splitScreen();
-                if (MenuButton(new Rect(x, linha + (splitScreen != null ? 4 : 3) * passo, largura, alturaBotao), L("Main menu", "Menu principal"), false))
+                float ultima = linha + (splitScreen != null ? 4 : 3) * passo;
+                if (historia != null && MenuButton(new Rect(x, ultima, coluna, alturaBotao), L("Campaign", "Campanha"), false))
+                {
+                    abaHistoria = 0;
+                    missaoHistoria = Mathf.Clamp((progresso?.decisions?.Length ?? 0) + 1, 1, 16);
+                    OpenPage(ScreenPage.Historia);
+                }
+                if (MenuButton(new Rect(historia == null ? x : direita, ultima, historia == null ? largura : coluna, alturaBotao), L("Main menu", "Menu principal"), false))
                 {
                     if (servicoAtivo)
                         OpenPage(ScreenPage.ConfirmExit);
@@ -475,6 +483,8 @@ namespace CostaLivre
                 if (!(OnlinePage && online.TextEntryOpen) &&
                     MenuButton(new Rect(x, top + 12, 150, 35), L("Back to pause", "Voltar à pausa"), false))
                     ShowDeploy();
+                else if (page == ScreenPage.Historia && historia != null)
+                    DesenharHistoria(historia, progresso, continueRun, planejarGolpe);
                 else
                     DrawPage(x, top + 50, cardHeight, jobs, selectJob, online, ownsWeapon, sessionActive, continueRun);
             }
@@ -485,6 +495,103 @@ namespace CostaLivre
             if (MenuXbox)
                 DesenharVoltarXbox(frame);
             GUI.matrix = original;
+        }
+
+        private int abaHistoria, missaoHistoria;
+        private GUIStyle textoHistoria;
+
+        private void DesenharHistoria(CostaCampaign historia, CostaCampaign.Progress progresso, Action continuar, Action golpes)
+        {
+            folhaAtiva = true;
+            textoHistoria ??= Style(16, FontStyle.Normal, true);
+            Text(new Rect(189, 11, 418, 36), L("THE PRICE OF FREEDOM", "O PREÇO DA LIBERDADE"), subhead, Espuma);
+            for (int i = 0; i < 5; i++)
+            {
+                string nome = i switch
+                {
+                    0 => L("Continue campaign", "Continuar campanha"),
+                    1 => L("Chapters & missions", "Capítulos e missões"),
+                    2 => L("Contacts", "Contatos"),
+                    3 => L("Heists", "Golpes"),
+                    _ => L("Progress & choices", "Progresso e decisões")
+                };
+                if (!MenuButton(new Rect(16, 72 + 59 * i, 216, 50), nome, i == abaHistoria, false, 8250 + i)) continue;
+                if (i == 0) { ShowDeploy(); continuar(); return; }
+                if (i == 3 && golpes != null) { ShowDeploy(); golpes(); return; }
+                abaHistoria = i;
+            }
+            var decisoes = progresso?.decisions ?? Array.Empty<string>();
+            int total = Mathf.Min(16, decisoes.Length);
+            Fill(new Rect(16, 400, 216, 5), Marinho);
+            Fill(new Rect(16, 400, 216 * total / 16f, 5), Espuma);
+            Text(new Rect(16, 414, 216, 40), L($"{total}/16 completed", $"{total}/16 concluídas"), label, Paper);
+            const float x = 252;
+            if (abaHistoria == 2)
+            {
+                Text(new Rect(x, 70, 352, 45), L("Crew trust", "Confiança da equipe"), subhead, Paper);
+                Text(new Rect(x, 125, 352, 36), $"Lia Navarro    +{progresso?.journalist ?? 0}", label, Espuma);
+                Text(new Rect(x, 170, 352, 36), $"Duda / Rui    +{progresso?.mechanic ?? 0}", label, Espuma);
+                Text(new Rect(x, 220, 352, 106), historia.ResumoDoCapitulo(progresso), textoHistoria, Grey);
+                return;
+            }
+            if (abaHistoria == 3)
+            {
+                Text(new Rect(x, 70, 352, 85), L("Planning is unavailable during this activity.",
+                    "O planejamento está indisponível durante esta atividade."), textoHistoria, Grey);
+                return;
+            }
+            if (abaHistoria == 4)
+            {
+                Text(new Rect(x, 70, 352, 108), historia.ResumoDoCapitulo(progresso), textoHistoria, Paper);
+                int linha = 0;
+                foreach (string id in decisoes)
+                {
+                    if (id == null || id.EndsWith("_fim", StringComparison.Ordinal)) continue;
+                    Text(new Rect(x, 190 + 44 * linha++, 352, 42), historia.Caption(id), textoHistoria, Espuma);
+                }
+                return;
+            }
+            var no = abaHistoria == 1 ? historia.Current(new CostaCampaign.Progress { node = $"cl2_{missaoHistoria:00}" }) :
+                historia.Current(progresso);
+            int numero = abaHistoria == 1 ? missaoHistoria : Mathf.Min(16, total + 1);
+            IlustrarMissao(x, 72, numero, no.act);
+            string estado = numero <= total ? L("Completed", "Concluída") :
+                numero == total + 1 ? L("In progress", "Em curso") : L("Locked", "Bloqueada");
+            Text(new Rect(x, 203, 352, 30), L($"Act {no.act}   /   {numero:00}    ·    {estado}",
+                $"Ato {no.act}   /   {numero:00}    ·    {estado}"), label, Espuma);
+            Text(new Rect(x, 235, 352, 38), no.Title, subhead, Paper);
+            Text(new Rect(x, 272, 352, 90), CostaCampaign.Dialogue(no, progresso), textoHistoria, Paper);
+            int premio = 0;
+            foreach (var escolha in no.choices) premio = Mathf.Max(premio, escolha.pay);
+            if (premio > 0) Text(new Rect(x, 365, 352, 32), L($"Reward up to ${premio}", $"Recompensa até ${premio}"), label, Copper);
+            if (abaHistoria == 1)
+            {
+                if (MenuButton(new Rect(x, 418, 166, 46), L("Previous", "Anterior"), false, true, 8260))
+                    missaoHistoria = (missaoHistoria + 14) % 16 + 1;
+                if (MenuButton(new Rect(x + 178, 418, 166, 46), L("Next", "Próxima"), false, true, 8261))
+                    missaoHistoria = missaoHistoria % 16 + 1;
+            }
+        }
+
+        private static void IlustrarMissao(float x, float y, int numero, int ato)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Color ceu = ato switch
+            {
+                1 => new Color(.74f,.34f,.21f), 2 => new Color(.11f,.44f,.52f),
+                3 => new Color(.32f,.16f,.32f), _ => new Color(.12f,.23f,.38f)
+            };
+            Fill(new Rect(x, y, 352, 124), ceu);
+            Fill(new Rect(x + 18 + numero * 17, y + 22, 36, 36), new Color(1,.82f,.48f));
+            for (int j = 0; j < 16; j++)
+            {
+                float altura = 16 + (j * 23 + numero * 41 + j * numero) % 50;
+                Fill(new Rect(x + j * 22, y + 88 - altura, 21, altura), Marinho);
+                Fill(new Rect(x + j * 22 + 4, y + 95 - altura, 9, 2), Copper);
+            }
+            Fill(new Rect(x, y + 88, 352, 36), Enseada);
+            for (int i = 0; i < 8; i++)
+                Fill(new Rect(x + 10 + 43 * i, y + 106, 24, 2), Grey);
         }
 
         private void DesenharVoltarXbox(MenuFrame frame)

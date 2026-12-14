@@ -5900,7 +5900,8 @@ namespace CostaLivre
                         jobs, selectJob, onlinePanel, OwnsWeapon, touch, CanSplitScreen || secondPlayer != null ? ToggleSplitScreen : null, secondPlayer != null,
                         online ? session.SideJob != null && session.SideJob.job != CostaSideJobs.JobType.None : sideJobs?.Active == true,
                         !online && player != null ? CostaCity.RegionName(player.transform.position) : "",
-                        CanResume() && PodePlanejarGolpe ? AbrirPlanejadorDeGolpe : null);
+                        CanResume() && PodePlanejarGolpe ? AbrirPlanejadorDeGolpe : null,
+                        CanResume() && !session.UsesChaosRounds ? CampanhaAtual : null, CampaignProgress);
                 else
                 {
                     if (TitleContinuing && Event.current.type != EventType.Repaint)

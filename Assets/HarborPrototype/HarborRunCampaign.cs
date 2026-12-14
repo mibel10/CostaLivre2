@@ -165,7 +165,7 @@ namespace CostaLivre
         private float LuzDaRuaDuranteApagao(float noite, Vector3 observador)
         {
             if (inMenu || session?.Online != false || campaignRunner?.ApagaoAtivo != true ||
-                !CostaCampaign.TryPoint("praca", out Vector3 praca))
+                !CostaCampaign.TryPoint("calado", out Vector3 praca))
                 return noite;
             Vector3 distancia = observador - praca;
             distancia.y = 0f;

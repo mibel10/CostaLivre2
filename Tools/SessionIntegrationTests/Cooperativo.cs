@@ -83,6 +83,10 @@ namespace CostaLivre
             l.Esperar(() => l.errosDeDisco > 0, "falha ao salvar extração");
             Verificar(h.ledger.Assalto(inicio.id).fase == Fase.Fuga &&
                 chaves.All(c => h.ledger.Recebivel(c) == 0), "extração não gravada não pode gerar créditos");
+            // Use uma segunda cópia isolada do último checkpoint. Na versão
+            // anterior, a extração podia ter pago o bônus fora do journal.
+            var legado = new CostaLedger(l.caminho, _ => true);
+            int revisaoLegada = legado.Assalto(inicio.id).revisao;
             l.gravacoesRestantes = 1;
             s.ComandarGolpe(Acao.Extrair);
             s.ComandarGolpe(Acao.Extrair);
@@ -94,6 +98,11 @@ namespace CostaLivre
             Verificar(livro.ResolverAssalto(inicio.id), "reconciliação do resultado");
             int bonus = CostaHeistCoopRegras.BonusEquipeIntacta(Premio(plano), 4, true, true);
             int cota = Premio(plano) / 4 + bonus;
+            var pendente = h.ledger.Assalto(inicio.id);
+            Verificar(legado.SalvarAssalto(pendente, revisaoLegada) && legado.ResolverAssalto(inicio.id),
+                "conciliação do plano legado sem recibo extra");
+            Verificar(chaves.All(c => legado.Recebivel(c) == cota - bonus),
+                "não recriar bônus de versões anteriores");
             for (int i = 0; i < 4; i++)
                 Verificar(livro.Recebivel(chaves[i]) == cota, $"direito com apoio: esperado {cota}, obtido {livro.Recebivel(chaves[i])}");
             livro.PagarRecebiveis(16);

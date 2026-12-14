@@ -2545,7 +2545,7 @@ namespace CostaLivre
 
             if (!session.Online && Pressed(restart, TouchControl.Retry))
             {
-                if (RestaurarUltimoFrete())
+                if (RestaurarUltimoFrete() || ReiniciarReplayEmCurso())
                     return;
                 if (harborJob || !RestoreCheckpoint())
                 {
@@ -5030,7 +5030,7 @@ namespace CostaLivre
         {
             if (deathScreen.Active || FalhaDaCampanhaAtiva)
                 return;
-            if (!fromContract && campaignRunner?.FalharCombateProximo(player.transform.position) == true)
+            if (!fromContract && campaignRunner?.FalharAoMorrer(player.transform.position, FreteAtivo) == true)
             {
                 AbrirFalhaDaCampanha();
                 return;

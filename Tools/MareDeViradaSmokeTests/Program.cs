@@ -49,6 +49,53 @@ static class Program
             !CostaTrechoDaMare.Em(finalista, 40, 0, ponte).Partida.HasValue, "Índice inválido não cria largada");
     }
 
+    static void TestarReplays()
+    {
+        var grafo = Campaign.Load(mareDeVirada: true);
+        for (int caminho = 0; caminho < 16; caminho++)
+        {
+            var conta = new CostaLedger.Account();
+            var banco = new CostaLedger();
+            int bifurcacoes = 0;
+            var anteriores = new List<(int flags, int saldo)>();
+            for (int i = 0; i < 16; i++)
+            {
+                var no = grafo.Current(conta.campaign);
+                anteriores.Add((conta.campaign?.flags ?? 0, conta.cash));
+                int escolha = no.choices.Length == 1 ? 0 : (caminho >> bifurcacoes++) & 1;
+                Check(Campaign.ChoicePoint(no, out var pos), "Decisão válida");
+                var prova = new Campaign.CompletionProof(conta.campaign, no.id);
+                var ponto = new CostaCheckpoint { node = no.id, position = pos };
+                banco.FailWrite = true;
+                Check(!grafo.TryAdvance(banco, conta, escolha, no.id, 0, pos, false, null, snapshot: ponto, proof: prova)
+                    && conta.cash == anteriores[i].saldo && banco.Writes == i, "Falha de gravação não credita");
+                banco.FailWrite = false;
+                Check(grafo.TryAdvance(banco, conta, escolha, no.id, 0, pos, false, null, snapshot: ponto, proof: prova)
+                    && banco.Writes == i + 1, "Uma nova tentativa grava uma vez");
+            }
+            var principal = conta.campaign;
+            int saldo = conta.cash;
+            Check(bifurcacoes == 4 && principal.node == "mare_final", "Quatro decisões válidas até o fim");
+            int ordem = 0;
+            foreach (var no in grafo.CompletedMissions(principal))
+            {
+                var replay = grafo.ParaReplay(principal, no.id);
+                Check(replay?.node == no.id && replay.flags == anteriores[ordem].flags &&
+                    replay.decisions.Length == ordem && replay.execution == null,
+                    "O replay parte do histórico anterior à decisão");
+                Check(Campaign.ChoicePoint(no, out var pos), "Retorno ao marco de escolha");
+                var prova = new Campaign.CompletionProof(replay, no.id);
+                var ponto = new CostaCheckpoint { node = no.id, position = pos };
+                Check(!grafo.TryAdvance(banco, conta, 0, no.id, 0, pos, false, null, snapshot: ponto, proof: prova)
+                    && conta.cash == saldo && banco.Writes == 16 && ReferenceEquals(conta.campaign, principal),
+                    "A prova do replay não tem acesso ao progresso ou ao saldo principal");
+                ordem++;
+            }
+            Check(ordem == 16, "Todos os capítulos são repetíveis");
+            Check(grafo.ParaReplay(principal, "mare_final") == null, "Final sem missão não abre replay");
+        }
+    }
+
     static void TestarMare()
     {
         var etapasComCarro = new Campaign.Node { stages = new[]{
@@ -127,5 +174,5 @@ static class Program
         Console.WriteLine($"Maré de Virada: {total} etapas e {audit.finais} desfechos do grafo.");
     }
 
-    static void Main() { TestarRetomadaDeTrajetos(); TestarMare(); Console.WriteLine($"Maré de Virada: {checks} verificações puras."); }
+    static void Main() { TestarRetomadaDeTrajetos(); TestarReplays(); TestarMare(); Console.WriteLine($"Maré de Virada: {checks} verificações puras."); }
 }

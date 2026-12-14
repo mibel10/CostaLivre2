@@ -287,7 +287,7 @@ namespace CostaLivre
 
         private bool RestoreCheckpoint(bool notify = true, bool livre = false, bool capturarCursor = true)
         {
-            if (session.Online || session.Hosting || jobs.InProgress)
+            if (session.Online || session.Hosting || suspendedCampaign != null || jobs.InProgress)
                 return false;
             CostaCheckpoint saved = livre ? jobs.Account.retomadaLivre : jobs.Account.checkpoint;
             string esperado = livre ? CostaCheckpoint.Livre : CampanhaAtual?.Current(jobs.Account.campaign).id;

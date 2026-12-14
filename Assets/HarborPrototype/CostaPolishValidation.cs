@@ -274,6 +274,7 @@ namespace CostaLivre
             Require(worldReady, $"world initialization and NavMesh. Phase: {loadingPhase} (after {Time.realtimeSinceStartupAsDouble - began:F1} seconds).");
             Debug.Log($"COSTA CHECK world ready in {Time.realtimeSinceStartupAsDouble - began:F1} seconds.");
 
+            TestarRetomadasDaMare();
             var testBackdrop = new CostaTitleBackdrop();
             testBackdrop.Begin(capitulo: 1, pontoVisitado: null);
             testBackdrop.Position(followCamera);
@@ -521,6 +522,55 @@ namespace CostaLivre
             Require(sala.Add(3, "Rui"), "next session baseline");
             sala.Commit(3, 1);
             Require(!sala.TryNext(out _), "switching rooms does not leak old notifications");
+        }
+
+        private void TestarRetomadasDaMare()
+        {
+            var progresso = new CostaCampaign.Progress { node = "mare_15" };
+            var campanha = CostaCampaign.Load(mareDeVirada: true);
+            var repeticao = new CostaCampaignRunner(harbor, transform, effects, campanha, () => progresso,
+                null, null, emReplay: true);
+            var principal = campaignRunner;
+            int saldo = jobs.Account.cash, frete = jobs.Account.ultimoFrete;
+            var ponto = jobs.Account.checkpoint;
+            try
+            {
+                suspendedCampaign = principal;
+                campaignRunner = repeticao;
+                CostaCampaign.TryPoint("mare_circuito_a", out var inicio);
+                CostaCampaign.TryPoint("mare_circuito_b", out var destino);
+                repeticao.Step(inicio, true, 1, false, false, 0, .02f);
+                string execucao = repeticao.ExecucaoSolo;
+                Require(repeticao.CompletedStages == 1 && execucao != null && repeticao.CaptureState() == null,
+                    "replay não produz checkpoint de campanha");
+                repeticao.RetomarOperacao(new CostaCheckpoint { node = progresso.node, atObjective = true });
+                Require(ReiniciarReplayEmCurso() && repeticao.CompletedStages == 1 &&
+                    repeticao.ExecucaoSolo != execucao && repeticao.Objective == inicio && !repeticao.Complete,
+                    "reinício do replay ignora save principal e aponta para o portão já cruzado");
+                repeticao.Step(destino, false, 0, false, false, 0, 90);
+                Require(!repeticao.Failed && repeticao.CompletedStages == 1, "sem cronômetro enquanto procura um carro");
+                repeticao.Step(inicio, true, 1, false, false, 0, .02f);
+                repeticao.Step(inicio, true, 1, false, false, 0, 56);
+                Require(repeticao.Failed && repeticao.MarcoDaRetomada == inicio, "prazo expirado volta à largada");
+                repeticao.Retry(avisar: false);
+                repeticao.Step(inicio, true, 1, false, false, 0, .02f);
+                repeticao.Step(destino, true, 1, false, false, 0, 15);
+                Require(repeticao.CompletedStages == 2 && repeticao.FalharAoMorrer(destino, false),
+                    "morte fora de combate também volta à etapa do replay, sem hospital");
+                repeticao.Retry(avisar: false);
+                progresso = new CostaCampaign.Progress { node = CostaMareDeVirada.Primeiro };
+                repeticao.Step(inicio, false, 0, false, false, 0, .02f);
+                Require(!repeticao.FalharAoMorrer(inicio, true) && repeticao.Active &&
+                    repeticao.AtividadeAtualMare == CostaMareDeVirada.Frete, "frete mantém a própria retomada");
+                Require(jobs.Account.cash == saldo && jobs.Account.ultimoFrete == frete &&
+                    ReferenceEquals(ponto, jobs.Account.checkpoint), "replay não toca no saldo, frete nem checkpoint");
+            }
+            finally
+            {
+                campaignRunner = principal;
+                suspendedCampaign = null;
+                repeticao.Dispose();
+            }
         }
 
         private static void Require(bool result, string label)

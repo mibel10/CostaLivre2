@@ -524,12 +524,26 @@ namespace CostaLivre
                 {
                     wantedLevel = Mathf.Max(wantedLevel, stars);
                     StartPursuit(.45f);
-                }, ShowWorldNotice);
+                }, ShowWorldNotice, emReplay: true);
             LigarAtividadesMare(campaignRunner);
             campaignRunner.Showcase += StartCampaignShowcase;
             PrepararCampanhaPorto();
             replayList = false;
             CloseOverlay();
+        }
+
+        private bool ReiniciarReplayEmCurso()
+        {
+            if (suspendedCampaign == null) return false;
+            // Consuma o comando mesmo antes do primeiro Step. O save principal
+            // nunca deve reinicializar a cidade do replay nem trocar seu objetivo.
+            if (campaignRunner?.Active != true) return true;
+            ingressoDaPraca = default;
+            mareTokenRitmo = null;
+            touch.ResetInput();
+            campaignRunner.Retry(avisar: false);
+            ShowWorldNotice(L("Replay stage restarted here.", "Etapa do replay reiniciada no local."));
+            return true;
         }
 
         private void FinishCampaignReplay(bool restaurarJogador = true)
@@ -848,9 +862,13 @@ namespace CostaLivre
             if (!session.Online && !jobs.InProgress && jobs.Account.checkpoint?.node == node.id &&
                 CostaUi.Button(new Rect(456, 401, 139, 28), L("Reload save", "Recarregar save"), serviceButton))
             {
-                campaignRunner?.Retry();
-                CloseOverlay();
-                RestoreCheckpoint();
+                // Primeiro valide a posição salva. Se estiver ocupada, a etapa e
+                // os objetivos atuais continuam intactos, inclusive na tela.
+                if (!progressoOcupado && RestoreCheckpoint())
+                    CloseOverlay();
+                else
+                    ShowWorldNotice(L("Could not reload the checkpoint. Your progress was kept.",
+                        "Não foi possível recarregar o checkpoint. Seu progresso foi mantido."));
             }
             EndServiceFrame();
         }

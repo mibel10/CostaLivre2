@@ -47,6 +47,7 @@ namespace CostaLivre
         private readonly Transform root;
         private readonly CostaEffects effects;
         private readonly CostaCampaign campaign;
+        private readonly bool emReplay;
         private readonly Func<CostaCampaign.Progress> progress;
         private readonly Action<int> escalate;
         private readonly Action<string> notice;
@@ -99,13 +100,13 @@ namespace CostaLivre
         private bool wasReplica;
         private string soloRun = Guid.NewGuid().ToString("N");
         private bool IsReplica => ReplicaOnline?.Invoke() == true;
-        internal CostaCampaign.CompletionProof Proof => !IsReplica && ReadyForChoice && Current != null
+        internal CostaCampaign.CompletionProof Proof => !emReplay && !IsReplica && ReadyForChoice && Current != null
             ? new CostaCampaign.CompletionProof(progress?.Invoke(), Current.id) : null;
 
         internal CostaCampaignExecution.State CaptureState()
         {
             var current = Current;
-            if (IsReplica || current == null || current.id != nodeId || trecho.Aguardando) return null;
+            if (emReplay || IsReplica || current == null || current.id != nodeId || trecho.Aguardando) return null;
             var state = new CostaCampaignExecution.State
             {
                 node = nodeId, runId = soloRun, stage = CompletedStages,
@@ -134,11 +135,12 @@ namespace CostaLivre
         }
 
         internal CostaCampaignRunner(HarborBlockout art, Transform parent, CostaEffects effects, CostaCampaign campaign,
-            Func<CostaCampaign.Progress> progress, Action<int> escalate, Action<string> notice)
+            Func<CostaCampaign.Progress> progress, Action<int> escalate, Action<string> notice, bool emReplay = false)
         {
             this.art = art;
             this.effects = effects;
             this.campaign = campaign;
+            this.emReplay = emReplay;
             this.progress = progress;
             this.escalate = escalate;
             this.notice = notice;
@@ -201,6 +203,7 @@ namespace CostaLivre
         private Vector3 alturaEspiada;
         internal void RetomarOperacao(CostaCheckpoint checkpoint)
         {
+            if (emReplay) return;
             retomadaOperacao = checkpoint;
             nodeId = null;
         }
@@ -743,13 +746,13 @@ namespace CostaLivre
             return false;
         }
 
-        internal bool FalharCombateProximo(Vector3 jogador)
+        internal bool FalharAoMorrer(Vector3 jogador, bool freteAtivo)
         {
-            if (!Active)
+            if (!Active || IsReplica)
                 return false;
-            // An active escape remains the same objective when the police down the
-            // player after the last guard has gone, instead of respawning at a hospital.
-            if (escapeStarted)
+            // O frete tem retomada própria. Um replay ou trecho com prazo
+            // não deve enviar o jogador ao hospital nem cobrar da conta real.
+            if (escapeStarted || !freteAtivo && (emReplay || trecho.Partida.HasValue))
             {
                 Fail();
                 return true;

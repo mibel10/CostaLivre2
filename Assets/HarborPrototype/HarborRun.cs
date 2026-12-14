@@ -655,7 +655,8 @@ namespace CostaLivre
                     }
                     long tuned = CostaBuildTuning.Change(car.Build, CostaBuildTuning.Part.Grip,
                         Mathf.Min(3, CostaBuildTuning.Option(car.Build, CostaBuildTuning.Part.Grip) + 1));
-                    if (tuned == car.Build && car.Damage == Vector2.zero)
+                    if (tuned == car.Build && car.Damage == Vector2.zero && car.TireMask == 0 &&
+                        car.GlassMask == 0 && !car.FuelBurning && !car.Wrecked)
                         return;
                     int vehicle = System.Array.IndexOf(cars, car);
                     if (!jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Workshop, CotarNaCidade(120, 1), vehicle: vehicle, build: tuned))

@@ -45,14 +45,24 @@ namespace CostaLivre
             };
         }
 
+        internal float LimiteDosPneus(int mascara) => CountBits(mascara) switch
+        {
+            0 => TopSpeed,
+            1 => TopSpeed * .75f,
+            2 => TopSpeed * .45f,
+            3 => TopSpeed * .20f,
+            _ => 10f / 3.6f
+        };
+
+        internal static float TracaoDanificada(int mascara) => CountBits(mascara) >= 3 ? .22f : 1f;
+
         internal float CombatTopSpeedFactor
         {
             get
             {
                 if (Wrecked) return 0f;
-                int burst = CountBits(TireMask);
                 float desgasteDoMotor = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.15f, 1f, frontDamage));
-                return Mathf.Max(0.32f, (1f - .14f * burst) * (1f - .28f * desgasteDoMotor));
+                return 1f - .28f * desgasteDoMotor;
             }
         }
 
@@ -77,7 +87,8 @@ namespace CostaLivre
                     if ((TireMask & (1 << i)) == 0) continue;
                     if (wheelRest[i].x < 0f) leftBurst++; else rightBurst++;
                 }
-                return (leftBurst - rightBurst) * 14f;
+                float vibracao = Mathf.Sin(Time.time * 31f) * (leftBurst + rightBurst) * 3f;
+                return (leftBurst - rightBurst) * 14f + vibracao;
             }
         }
 

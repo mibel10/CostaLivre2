@@ -2688,14 +2688,14 @@ namespace CostaLivre
                 float speed = CostaVehicle.DecodeSpeed(pose.held);
                 bool unlimited = HostChaosRule == CostaChaosRule.InfiniteNitro;
                 bool bouncing = HostChaosRule == CostaChaosRule.BouncyCars;
-                bool boosting = pose.boosting && !car.wrecked && speed > 0 && (unlimited ||
+                bool boosting = pose.boosting && car.tireMask == 0 && !car.wrecked && speed > 0 && (unlimited ||
                     rules.HasNitro && car.nitroCharge > (car.nitroActive ? 0 : CostaVehicle.NitroThreshold));
                 if (bouncing)
                     acceptedPoint.y = car.pos.y;
-                float maximum = rules.TopSpeed * (boosting ? CostaVehicle.NitroSpeedMultiplier : 1f);
+                float maximum = rules.LimiteDosPneus(car.tireMask) * (boosting ? CostaVehicle.NitroSpeedMultiplier : 1f);
                 float acceleration = Mathf.Sign(speed) != Mathf.Sign(car.speed) ? rules.BrakePower
-                    : rules.Acceleration * (boosting ? CostaVehicle.NitroAccelerationMultiplier : 1f);
-                float speedLimit = !boosting && car.speed > maximum
+                    : rules.Acceleration * CostaVehicle.TracaoDanificada(car.tireMask) * (boosting ? CostaVehicle.NitroAccelerationMultiplier : 1f);
+                float speedLimit = car.tireMask == 0 && !boosting && car.speed > maximum
                     ? Mathf.Max(maximum, car.speed - 3.5f * elapsed)
                     : Mathf.Min(maximum, Mathf.Abs(car.speed) + acceleration * elapsed + 0.45f);
                 float turn = Mathf.Abs(Mathf.DeltaAngle(car.yaw, acceptedYaw));

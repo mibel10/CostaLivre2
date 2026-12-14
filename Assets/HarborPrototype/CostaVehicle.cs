@@ -1142,7 +1142,7 @@ namespace CostaLivre
             // O relógio do empurrão avança mesmo se uma barreira parar o carro.
             // Use só o trecho que ainda resta do impulso neste quadro.
             float pitK = CostaConducao.ConsumirImpulso(ref pitRestante, pitDuracao, dt);
-            bool boosting = nitro && !Wrecked && !braking && input.y > 0.1f
+            bool boosting = nitro && TireMask == 0 && !Wrecked && !braking && input.y > 0.1f
                 && (infiniteNitro || HasNitro && NitroCharge > (NitroActive ? 0f : NitroThreshold));
             NitroActive = boosting;
             if (HasNitro && !infiniteNitro)
@@ -1159,7 +1159,7 @@ namespace CostaLivre
             }
             float effectiveGrip = TireGrip * CombatGripFactor * atritoDePiso;
             if (pitK > 0f) effectiveGrip *= Mathf.Lerp(1f, .35f, pitK);
-            float effectiveTop = TopSpeed * CombatTopSpeedFactor;
+            float effectiveTop = LimiteDosPneus(TireMask) * CombatTopSpeedFactor;
             float top = boosting ? effectiveTop * NitroSpeedMultiplier : effectiveTop;
             float request = Mathf.Clamp(input.x, -1, 1);
             if (pitK > 0f) request *= 1f - .8f * pitK;
@@ -1171,7 +1171,7 @@ namespace CostaLivre
                 target = 0;
             // A mesma curva determinística alimenta a condução local e a validação do anfitrião.
             float power = throttle > 0f ? handling.PowerAt(Speed / Mathf.Max(top, 1f)) : 1f;
-            float accelBase = Acceleration * power * (boosting ? NitroAccelerationMultiplier : 1f);
+            float accelBase = Acceleration * TracaoDanificada(TireMask) * power * (boosting ? NitroAccelerationMultiplier : 1f);
             // O pneu já em deriva tem menos tração para acelerar. O freio de
             // mão dissipa velocidade em vez de sustentar uma curva indefinida.
             float acceleration = handbrakeDrift ? CostaConducao.PerdaEmDeriva(slip, effectiveGrip, handling.Recovery)
@@ -1179,6 +1179,7 @@ namespace CostaLivre
                 : throttle != 0f ? accelBase * Mathf.Lerp(.64f, 1f, effectiveGrip) *
                     CostaConducao.Tracao(slip, effectiveGrip, handling.Recovery) : handling.Coast;
             speed = Mathf.MoveTowards(speed, target, acceleration * dt);
+            if (TireMask != 0) speed = Mathf.Clamp(speed, -Mathf.Min(ReverseSpeed, top), top);
             float y = Root.eulerAngles.y;
             float steeringResponse = handling.SteeringResponse * (request * steeringInput < 0f ? 1.45f : 1f);
             steeringInput = Mathf.Lerp(steeringInput, request, 1f - Mathf.Exp(-dt * steeringResponse));

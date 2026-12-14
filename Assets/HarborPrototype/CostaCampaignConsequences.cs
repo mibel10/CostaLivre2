@@ -32,6 +32,12 @@ namespace CostaLivre
             progress.consequenceVersion = Version;
         }
 
+        internal static bool LiaDisponivel(CostaCampaign.Progress p) =>
+            Decided(p, "cl2_12_equipe") && Decided(p, "cl2_09_equipe");
+
+        internal static bool RuiDisponivel(CostaCampaign.Progress p) =>
+            Decided(p, "cl2_12_negocio");
+
         internal static int GuardCount(CostaCampaign.Node node, CostaCampaign.Stage stage, CostaCampaign.Progress progress)
         {
             int count = Mathf.Clamp(stage?.targetCount ?? 1, 1, 8);
@@ -40,6 +46,7 @@ namespace CostaLivre
                 node?.id == "m7_ponte_chamas" && Decided(progress, "c6_proteger"))
                 count = Math.Max(1, count - 1);
             if (node?.id == "cl2_15" && Decided(progress, "cl2_07_equipe")) count--;
+            if (node?.id == "cl2_15" && LiaDisponivel(progress)) count--;
             if (node?.id == "cl2_16" && Decided(progress, "cl2_14_equipe")) count--;
             return Math.Max(1, count);
         }
@@ -47,6 +54,7 @@ namespace CostaLivre
         internal static int Wanted(CostaCampaign.Node node, CostaCampaign.Stage stage, CostaCampaign.Progress progress)
         {
             int stars = Math.Max(1, stage?.wantedStars ?? 1);
+            if (node?.id == "cl2_15" && RuiDisponivel(progress)) stars--;
             if (node?.id == "m11_livro_varela" && Decided(progress, "c10_guerra"))
                 stars++;
             if (node?.id == "m13_sangue_marina" && Decided(progress, "c12_capturar"))

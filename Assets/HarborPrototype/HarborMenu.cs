@@ -529,9 +529,21 @@ namespace CostaLivre
             if (abaHistoria == 2)
             {
                 Text(new Rect(x, 70, 352, 45), L("Crew trust", "Confiança da equipe"), subhead, Paper);
-                Text(new Rect(x, 125, 352, 36), $"Lia Navarro    +{progresso?.journalist ?? 0}", label, Espuma);
-                Text(new Rect(x, 170, 352, 36), $"Duda / Rui    +{progresso?.mechanic ?? 0}", label, Espuma);
-                Text(new Rect(x, 220, 352, 106), historia.ResumoDoCapitulo(progresso), textoHistoria, Grey);
+                void Contato(int linha, int capitulo, bool presente, string nome, string funcao)
+                {
+                    bool conhecido = total >= capitulo;
+                    string papel = !conhecido ? L("Pending", "A definir") : presente ? funcao : L("Unavailable", "Indisponível");
+                    Text(new Rect(x, 116 + linha * 40, 352, 39), nome + " · " + papel,
+                        textoHistoria, conhecido && presente ? Espuma : Grey);
+                }
+                Contato(0, 3, CostaCampaignConsequences.Decided(progresso, "cl2_03_equipe"), "Nando", L("Informant", "Informante"));
+                Contato(1, 7, CostaCampaignConsequences.Decided(progresso, "cl2_07_equipe"),
+                    L("Crew", "Tripulação"), L("Pier support", "Apoio no píer"));
+                Contato(2, 12, CostaCampaignConsequences.LiaDisponivel(progresso), "Lia", L("Guard schedules", "Escala da guarda"));
+                Contato(3, 12, CostaCampaignConsequences.RuiDisponivel(progresso), "Rui", L("Getaway route", "Rota de fuga"));
+                Contato(4, 14, CostaCampaignConsequences.Decided(progresso, "cl2_14_equipe"),
+                    L("Witnesses", "Testemunhas"), L("Evidence", "Provas"));
+                Text(new Rect(x, 328, 352, 128), historia.ResumoDoCapitulo(progresso), textoHistoria, Paper);
                 return;
             }
             if (abaHistoria == 3)

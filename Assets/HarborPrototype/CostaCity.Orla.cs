@@ -26,7 +26,7 @@ namespace CostaLivre
         private IEnumerable<float> CenografiaDaOrla()
         {
             bool leve = RuaLeve;
-            EntradaDoPorto();
+            EntradaDoPorto(leve);
             yield return .12f;
             PatioDoClube(leve);
             CoberturaDoBoteco(leve);
@@ -79,37 +79,45 @@ namespace CostaLivre
             art.Serra(new(212,0,373), 90, 96, 72, 21, 9.6f, SerraDistante, leve, cabo:true);
         }
 
-        private void EntradaDoPorto()
+        private void EntradaDoPorto(bool leve)
         {
-            // A pintura industrial se transforma na faixa de Santa Luz entre
-            // a última marca do cais (z=18) e a transversal Rua do Mercado.
-            for (int i=0;i<3;i++)
+            // A calçada da Rua do Mercado ocupa z=22,30..24,50. A pintura
+            // termina antes dela: a guia não deve engolir os últimos traços.
+            const float z = 21.64f;
+            art.PinturaDoPorto(0,19.98f,.12f,1.04f,Brass);
+            art.PinturaDoPorto(0,21.55f,.12f,1.04f,LinenSign);
+            for (int lado=-1; lado<=1; lado+=2)
             {
-                float z = 20.6f + 1.92f*i;
-                art.BatchDecoration(new(0,.013f,z), new(.115f,.025f,1.05f), i == 0 ? Brass : LinenSign);
+                art.PinturaDoPorto(lado*4.36f,19.77f,.105f,4.86f,Brass);
+                for (int i=0; i<5; i++)
+                    art.PinturaDoPorto(lado*4.97f,17.71f+i*1.02f,.79f,.245f,Brass,lado*28f);
+
+                float x = lado*5.92f;
+                // Os pilares conservam os eixos e as bases originais. A canelura
+                // escura corre pelos dois lados; as faixas de latão não flutuam.
+                art.BatchDecoration(new(x,.39f,z),new(.56f,.78f,.56f),LinenSign);
+                art.BatchDecoration(new(x,.84f,z),new(.51f,.12f,.51f),Brass);
+                art.BatchDecoration(new(x,2.78f,z),new(.38f,3.76f,.38f),Brisa);
+                if (!leve)
+                    art.BatchDecoration(new(x,2.78f,z),new(.155f,3.76f,.42f),Marinho);
+                art.BatchDecoration(new(x,4.76f,z),new(.55f,.20f,.52f),Brass);
             }
-            for (int s=-1;s<=1;s+=2)
-            {
-                art.BatchDecoration(new(s*4.36f,.013f,20.7f),new(.105f,.025f,6.82f),Brass);
-                for (int j=0;j<5;j++)
-                    art.BatchDecoration(new(s*4.97f,.013f,18.38f+j*1.18f), new(.77f,.024f,.31f), Brass);
-                float x=s*5.92f;
-                art.BatchDecoration(new(x,2.66f,21.64f),new(.29f,5.32f,.31f),Marinho);
-                art.BatchDecoration(new(x,.39f,21.64f),new(.56f,.78f,.56f),Zinco);
-                art.BatchDecoration(new(x,.81f,21.64f),new(.48f,.13f,.48f),Brass);
-                art.BatchDecoration(new(x,4.81f,21.64f),new(.61f,.23f,.53f),Brisa);
-            }
-            art.BatchDecoration(new(0,5.36f,21.64f),new(12.43f,1.01f,.29f),Marinho);
-            art.BatchDecoration(new(0,5.87f,21.64f),new(12.67f,.09f,.52f),Brass);
-            art.LetrasDoCais("SANTA LUZ",new(0,5.36f,21.47f),.652f,LinenSign);
-            art.LetrasDoCais("PORTO",new(0,5.36f,21.81f),.652f,LinenSign,180);
-            for (int s=-1;s<=1;s+=2)
-                for (int i=0;i<3;i++)
-                    art.BatchDecoration(new(s*4.42f,5.16f+i*.19f,21.64f), new(2.2f-.41f*i,.084f,.332f),
-                        i==0 ? Brisa : Brass);
-            // Réguas de carga e vias de pedestre; nada atravessa o portão móvel do píer.
+
+            // Coroamento escalonado e frisos projetados. O vão continua acima
+            // de 4,85 m. A luz vem da mesma superfície emissiva do Parque Mirante.
+            const float eixo = 5.45f;
+            art.BatchDecoration(new(0,eixo,z),new(12.43f,1.18f,.34f),Marinho);
+            art.BatchDecoration(new(0,6.078f,z),new(12.67f,.076f,.44f),Brass);
+            art.BatchDecoration(new(0,6.54f,z),new(3.04f,.848f,.34f),Marinho);
+            art.BatchDecoration(new(0,7.10f,z),new(2.06f,.272f,.34f),Marinho);
+            art.BatchDecoration(new(0,7.278f,z),new(2.18f,.084f,.44f),Brass);
+            if (!leve)
+                art.BatchDecoration(new(0,4.925f,z),new(12.52f,.072f,.422f),Brisa);
+            art.LetrasDoCais("SANTA LUZ",new(0,eixo,z-.194f),.77f,NeonGold,portico:true,leve:leve);
+            art.LetrasDoCais("PORTO",new(0,eixo,z+.194f),.80f,NeonGold,180,portico:true,leve:leve);
+
             for (int i=0; i<9; i++)
-                art.BatchDecoration(new(-3.2f+.8f*i,.013f,25.28f),new(.44f,.024f,1.12f),LinenSign);
+                art.PinturaDoPorto(-3.2f+.8f*i,25.28f,.44f,1.12f,LinenSign);
         }
 
         private void PatioDoClube(bool leve)

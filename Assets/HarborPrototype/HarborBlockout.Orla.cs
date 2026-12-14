@@ -27,10 +27,10 @@ namespace CostaLivre
             _ => ""
         };
 
-        internal static Mesh DesenharLetrasDoCais(string texto)
+        internal static Mesh DesenharLetrasDoCais(string texto, float alturaNoPortico = 0, bool leve = false)
         {
-            var vertices = new List<Vector3>(texto.Length * 16);
-            var indices = new List<int>(texto.Length * 36);
+            var vertices = new List<Vector3>(texto.Length * 16 + (alturaNoPortico > 0 ? 80 : 0));
+            var indices = new List<int>(texto.Length * 36 + (alturaNoPortico > 0 ? 132 : 0));
             const float largura = .68f;
             float meio = ((texto.Length - 1) * 10f + 7f) * .5f;
             for (int k = 0; k < texto.Length; k++)
@@ -61,6 +61,8 @@ namespace CostaLivre
                     }
                 }
             }
+            if (alturaNoPortico > 0)
+                SolDaOrla(vertices, indices, alturaNoPortico, meio*.1f, leve);
             Mesh mesh = new() {name = "Santa Luz • letras de cais • " + texto};
             mesh.SetVertices(vertices);
             mesh.SetTriangles(indices, 0);
@@ -69,15 +71,74 @@ namespace CostaLivre
             return mesh;
         }
 
+        // Emblema do porto: sol nascente, reflexo na água e frisos de proa.
+        // Mesma face e malha das letras. As medidas são em metros para manter
+        // a silhueta nas duas direções, apesar dos comprimentos dos nomes.
+        private static void SolDaOrla(List<Vector3> v, List<int> t, float altura, float meio, bool leve)
+        {
+            void P(float x, float y) => v.Add(new Vector3(x,y,0)/altura);
+            void Faixa(float x0, float x1, float y, float h, float corte)
+            {
+                int a = v.Count;
+                P(x0,y); P(x0+corte,y+h); P(x1-corte,y+h); P(x1,y);
+                t.Add(a); t.Add(a+1); t.Add(a+2);
+                t.Add(a); t.Add(a+2); t.Add(a+3);
+            }
+
+            const float horizonte = 1.135f;
+            int n = leve ? 8 : 16;
+            int centro = v.Count;
+            P(0,horizonte);
+            for (int i=0; i<=n; i++)
+            {
+                float angulo = Mathf.PI*i/n;
+                P(.414f*Mathf.Cos(angulo), horizonte+.414f*Mathf.Sin(angulo));
+                if (i == 0) continue;
+                t.Add(centro); t.Add(centro+i+1); t.Add(centro+i);
+            }
+            Faixa(-.85f,.85f,.975f,.086f,.064f);
+            Faixa(-.54f,.54f,.827f,.072f,.052f);
+
+            float margem = meio*altura+.37f;
+            for (int lado=-1; lado<=1; lado+=2)
+            {
+                int linhas = leve ? 2 : 3;
+                for (int i=0; i<linhas; i++)
+                {
+                    float y = -.30f + .50f*i/(linhas-1);
+                    float inicio = margem+.16f*i;
+                    float fim = 5.79f-.11f*i;
+                    Faixa(lado < 0 ? -fim : inicio, lado < 0 ? -inicio : fim, y,.10f,.065f);
+                }
+                if (!leve)
+                {
+                    float x = lado*.773f;
+                    Faixa(x-.22f,x+.22f,1.154f,.073f,.044f);
+                    Faixa(x-.148f,x+.148f,1.317f,.068f,.044f);
+                }
+            }
+        }
+
+        // Reusa o quad já compartilhado pela pintura da rua. Nenhuma lateral
+        // ou face inferior oculta das antigas caixas entra no lote regional.
+        internal void PinturaDoPorto(float x, float z, float largura, float fundo, Color cor, float giro = 0)
+        {
+            var p = new Vector3(x,.016f,z);
+            modulosUrbanos.Add((p, Recorte(Marca.Tinta),
+                Matrix4x4.TRS(p, Quaternion.Euler(0,giro,0), new Vector3(largura,1,fundo)),
+                SolidMaterial(cor, Finish.Standard)));
+        }
+
         // As palavras entram no lote da quadra antes de FinishDecoration. Não há
         // um objeto, textura, fonte de SO ou material exclusivo por glifo.
-        internal void LetrasDoCais(string texto, Vector3 centro, float altura, Color cor, float giro = 0)
+        internal void LetrasDoCais(string texto, Vector3 centro, float altura, Color cor, float giro = 0,
+            bool portico = false, bool leve = false)
         {
-            Mesh letras = DesenharLetrasDoCais(texto);
+            Mesh letras = DesenharLetrasDoCais(texto, portico ? altura : 0, leve);
             models.Add(letras);
             modulosUrbanos.Add((centro, letras,
                 Matrix4x4.TRS(centro, Quaternion.Euler(0, giro, 0), Vector3.one * altura),
-                SolidMaterial(cor, Finish.Standard)));
+                portico ? MaterialNeon(cor) : SolidMaterial(cor, Finish.Standard)));
         }
 
         // Faixas irregulares de relevo, com contravertente de verdade para a

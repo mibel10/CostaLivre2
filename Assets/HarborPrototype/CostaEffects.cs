@@ -450,6 +450,8 @@ namespace CostaLivre
             return texture;
         }
 
+        private float proximaFaisca;
+
         internal void Drive(CostaVehicle vehicle, float throttle, AudioClip amostra, bool nitroActive, bool drifting)
         {
             float speed = vehicle != null ? Mathf.Clamp01(vehicle.TopSpeed > 0f ? vehicle.Speed / vehicle.TopSpeed : 0f) : 0f;
@@ -461,6 +463,12 @@ namespace CostaLivre
             float motorZ = 0f;
             if (vehicle != null)
             {
+                if (vehicle.TireMask != 0 && vehicle.Speed > 5f && Time.time >= proximaFaisca &&
+                    !CostaTvSettings.ReduzirClaroes)
+                {
+                    proximaFaisca = Time.time + .38f;
+                    vehicle.FaiscasDoAro(this);
+                }
                 TimbreDeMotor timbre = Timbre(vehicle.VisualStyle);
                 motorZ = timbre.Posicao;
                 int anterior = marchaDoMotor;

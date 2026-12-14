@@ -10,6 +10,18 @@ namespace CostaLivre
         private readonly Material luzDeAvaria;
         private Transform fuelFlame;
         private int fuelTankDamage;
+        internal void FaiscasDoAro(CostaEffects efeitos)
+        {
+            for (int i = 0; i < wheels.Length; i++)
+            {
+                if ((TireMask & (1 << i)) == 0 || decliveDoPiso[i].y < .5f) continue;
+                Vector3 contato = wheels[i].position - Vector3.up * (RaioDaRoda(i) * shell.localScale.y);
+                if ((contato - pontoDoPiso[i]).sqrMagnitude > .16f) continue;
+                efeitos.SurfaceHit(CostaWorldDamage.Surface.Metal, contato, decliveDoPiso[i], false, Root.position);
+                break;
+            }
+        }
+
         internal int TireMask { get; private set; }
         internal int GlassMask { get; private set; }
         internal bool FuelBurning { get; private set; }

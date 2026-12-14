@@ -1,0 +1,155 @@
+"""Sessões sintéticas para as portas de validação. Nenhuma medição de hardware."""
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import android
+import relatorio_android as laudo
+from test_comparar import medicao
+
+SHA = "a" * 40
+
+
+def coleta(ciclos=1):
+    return dict(ensaio="1" * 32, revisao=SHA, ciclos=ciclos, aparelho="e" * 16)
+
+
+def janela(i, c, fps=60):
+    nome, x, z, velocidade, hora, _ = laudo.ROTAS[i % 3]
+    p = dict(versao=1, semente=271828, rota=nome, ensaio=c["ensaio"], revisao=c["revisao"],
+             ciclos=c["ciclos"], numero=i, ciclo=i//3, hora=hora, velocidadeAlvo=velocidade,
+             modelo="sintético", sistema="teste", bateria="teste", cargaInicio=.8, cargaFim=.78,
+             fpsPedido=60, vsync=0, telaHz=60, inicioS=35*i, fimS=35*(i+1),
+             termicoInicial=0, termicoMaximo=1, termicoFinal=1, leiturasTermicas=12, falhasTermicas=0,
+             quadrosEmCombate=fps*30 if i % 3 == 1 else 0, quadrosComReacao=12 if i % 3 == 1 else 0,
+             quadrosComObstaculo=0)
+    m = medicao()
+    dt = 1000/fps
+    m.update(buildGuid="a"*32, gcGeracao0=0, inicio=dict(x=x, y=0, z=z), distanciaAmostrada=30*velocidade,
+             mediaMs=dt, p95Ms=dt, p99Ms=dt, fpsMedio=fps, amostras=30*fps, fpsPior1=fps, fpsPior01=fps)
+    m["atrasos"].update(amostras=30*fps, picoMs=dt)
+    for j, t in enumerate(m["trechos"], 1):
+        t["medicao"].update(amostras=fps, picoMs=dt)
+        t["fim"].update(posicao=dict(x=x, y=0, z=z + j*velocidade), chuva=int(i % 3 == 2),
+                        noite=int(i % 3 == 2), velocidadeMps=velocidade, modeloVeiculo=-1 if i%3 == 1 else 0)
+    m["fim"] = m["trechos"][-1]["fim"]["posicao"].copy()
+    return dict(percurso=p, medicao=m)
+
+
+def gravar(pasta, c, fps=60):
+    destino = pasta / "janelas"
+    destino.mkdir(parents=True)
+    (pasta / "coleta.json").write_text(json.dumps(c), encoding="utf-8")
+    (destino / "fim.txt").write_text("completo", encoding="utf-8")
+    for i in range(3*c["ciclos"]):
+        (destino / f"{i:03}.json").write_text(json.dumps(janela(i, c, fps)), encoding="utf-8")
+
+
+class Roteiro(unittest.TestCase):
+    def test_programa_completo_e_sem_fps_inventado(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d) / "a", Path(d) / "b"
+            gravar(a, coleta(20), fps=50)
+            gravar(b, dict(coleta(20), ensaio="2"*32, revisao="b"*40))
+            antes, depois = laudo.carregar(a), laudo.carregar(b)
+            self.assertEqual(laudo.relatar(antes)[0], 1)
+            resultado, texto = laudo.relatar(depois)
+            self.assertEqual(resultado, 0)
+            self.assertIn("1800 s medidos", texto)
+            self.assertIn("N/D (0/20)", texto)
+            self.assertIn("fpsMedio: +10.000", laudo.diferencas(antes, depois))
+            depois[1][-1]["medicao"]["p95Ms"] = 17
+            self.assertEqual(laudo.relatar(depois)[0], 1)
+
+    def test_uma_volta_nao_certifica_e_arquivos_faltantes_reprovam(self):
+        with tempfile.TemporaryDirectory() as d:
+            pasta = Path(d)
+            gravar(pasta, coleta())
+            self.assertEqual(laudo.relatar(laudo.carregar(pasta))[0], 3)
+            fim = pasta / "janelas/fim.txt"
+            fim.write_text("interrompido")
+            with self.assertRaisesRegex(ValueError, "interrompido"):
+                laudo.carregar(pasta)
+            fim.write_text("completo")
+            (pasta / "janelas/001.json").rename(pasta / "janelas/002.tmp")
+            with self.assertRaisesRegex(ValueError, "janelas"):
+                laudo.carregar(pasta)
+
+    def test_mesmo_aparelho_perfil_revisao_e_continuidade(self):
+        c = coleta()
+        a = (c, [janela(i, c) for i in range(3)])
+        with self.assertRaises(ValueError):
+            laudo.conferir_par(a, a)
+        novo = dict(c, ensaio="2"*32)
+        b = (novo, [janela(i, novo) for i in range(3)])
+        for k, v in dict(aparelho="9"*16, ciclos=3).items():
+            with self.subTest(k=k), self.assertRaises(ValueError):
+                laudo.conferir_par(a, (dict(novo, **{k:v}), b[1]))
+        for k, v in dict(telaHz=90, termicoInicial=1, modelo="outro", bateria="outro", sistema="outro").items():
+            alterado = copy.deepcopy(b)
+            alterado[1][0]["percurso"][k] = v
+            with self.subTest(k=k), self.assertRaises(ValueError):
+                laudo.conferir_par(a, alterado)
+        for k, v in dict(inicioS=30, fimS=15, semente=1, revisao="f"*40, rota="Combate",
+                         ensaio="3"*32, termicoMaximo=4, ciclos=20, numero=2, hora=10, telaHz=40).items():
+            r = janela(0, c)
+            r["percurso"][k] = v
+            with self.subTest(k=k), self.assertRaises(ValueError):
+                laudo.conferir_janela(r, c, 0, 0)
+
+    def test_escopo_da_rota(self):
+        c = coleta(20)
+        for i, k, v in [(0, "quadrosComObstaculo", 1), (0, "falhasTermicas", 2),
+                        (1, "quadrosComReacao", 0), (1, "quadrosEmCombate", 10),
+                        (2, "velocidadeAlvo", 9), (2, "leiturasTermicas", 0)]:
+            r = janela(i, c)
+            r["percurso"][k] = v
+            with self.subTest(i=i,k=k), self.assertRaises(ValueError):
+                laudo.conferir_janela(r, c, i, 35*i)
+        for i, k, v in [(0, "velocidadeMps", 0), (1, "modeloVeiculo", 0), (2, "chuva", 0),
+                        (2, "noite", .5), (2, "procurado", 1), (2, "posicao", dict(x=0, y=0, z=0))]:
+            r = janela(i, c)
+            r["medicao"]["trechos"][8]["fim"][k] = v
+            with self.subTest(i=i,k=k), self.assertRaises(ValueError):
+                laudo.conferir_janela(r, c, i, 35*i)
+
+    def test_nao_arredonda_para_sessenta(self):
+        m = janela(0, coleta())["medicao"]
+        self.assertTrue(laudo.passa(m))
+        for k, v in dict(alvoFps=45, fpsMedio=59.99999, p95Ms=16.67, p99Ms=33.34).items():
+            with self.subTest(k=k):
+                self.assertFalse(laudo.passa(dict(m, **{k:v})))
+        m["atrasos"]["acima50ms"] = 1
+        self.assertFalse(laudo.passa(m))
+
+    def test_entrada_adb_isolada(self):
+        for valor in ["", SHA + "1", "../" + SHA, "com.costalivre2.game", SHA.upper()]:
+            with self.subTest(valor=valor), self.assertRaises(ValueError):
+                android.pacote(valor)
+        with tempfile.TemporaryDirectory() as d, patch("android.executar") as execucao, \
+             patch("android.time.sleep"), patch("builtins.print"):
+            execucao.side_effect = ["serial-ficticio", "", "0", "package:qa.apk", "", "ok", "completo", ""]
+            saida = android.capturar(SHA, 1, Path(d))
+            meta = (saida/"coleta.json").read_text(encoding="utf-8")
+            self.assertNotIn("serial-ficticio", meta)
+            chamadas = [a.args for a in execucao.call_args_list]
+            self.assertEqual(sum("start" in a for a in chamadas), 1)
+            self.assertIn(android.pacote(SHA), chamadas[5])
+            self.assertIn(saida.name, chamadas[5])
+            self.assertIn(saida.name, chamadas[-1][-2])
+            for a in chamadas:
+                self.assertFalse({"install", "root", "force-stop", "clear", "grant", "rm"}.intersection(a))
+
+    def test_recusa_emulador_ou_processo_aberto(self):
+        for respostas in [["serial", "1"], ["serial", "", "", "package:qa", "123"]]:
+            with self.subTest(respostas=respostas), patch("android.executar", side_effect=respostas) as execucao:
+                with self.assertRaises(ValueError):
+                    android.capturar(SHA, 20, Path("."))
+                self.assertFalse(any("start" in a.args for a in execucao.call_args_list))
+
+
+if __name__ == "__main__":
+    unittest.main()

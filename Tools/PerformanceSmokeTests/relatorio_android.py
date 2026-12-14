@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Confere todos os percursos da sessão. 0 passa, 1 abaixo da meta, 2 inválida, 3 curta."""
+
+import argparse
+import json
+import math
+from pathlib import Path
+import re
+from statistics import median
+import sys
+
+from android import CICLOS, pacote
+from comparar import CONTADORES, PERFIL, exigir, numero, parear, pos, validar
+
+# (nome, X, Z, velocidade alvo m/s, hora, margem de arranque)
+ROTAS = (("Bairro", -30, 29, 4.7, 9, 6), ("Combate", 15, 265, 0, 9, 2),
+         ("ChuvaNoite", -30, 168, 15, 22, 23))
+IDENTIDADE = ("modelo", "sistema", "telaHz", "vsync", "fpsPedido")
+ORCAMENTO = 1000 / 60
+
+
+def ler(arquivo):
+    with arquivo.open(encoding="utf-8-sig") as f:
+        return json.load(f)
+
+
+def conferir_janela(registro, coleta, i, anterior):
+    p, m = registro["percurso"], registro["medicao"]
+    validar(m)
+    nome, x, z, velocidade, hora, folga = ROTAS[i % 3]
+    exigir(p["versao"] == 1 and p["semente"] == 271828 and p["rota"] == nome,
+           "roteiro ou semente diferente")
+    exigir(all(p[k] == coleta[k] for k in ("ensaio", "revisao", "ciclos")), "outra coleta ou revisão")
+    exigir(p["numero"] == i and p["ciclo"] == i // 3, "janela duplicada ou fora de ordem")
+    exigir(p["hora"] == hora and abs(numero(p["velocidadeAlvo"]) - velocidade) < .01, "comandos diferentes")
+    exigir(not m["editor"] and m["plataforma"] == "Android" and m["sessao"] == "solo" and
+           not m["telaDividida"], "não é um player Android solo")
+    exigir(re.fullmatch(r"[a-fA-F0-9]{32}", m["buildGuid"]) and int(m["buildGuid"], 16) != 0,
+           "buildGuid ausente")
+    for k in ("modelo", "sistema", "bateria"):
+        exigir(isinstance(p[k], str) and p[k].strip(), f"sem {k}")
+    exigir(numero(p["telaHz"]) > 0 and type(p["fpsPedido"]) is int and type(p["vsync"]) is int,
+           "cadência de tela inválida")
+    exigir(m["fpsMedio"] <= 1.025 * min(p["telaHz"], m["alvoFps"]), "cadência acima do modo de tela ou alvo")
+    for k in ("cargaInicio", "cargaFim"):
+        exigir(numero(p[k]) == -1 or 0 <= p[k] <= 1, f"{k} inválida")
+    inicio, fim = numero(p["inicioS"]), numero(p["fimS"])
+    exigir(0 <= inicio - anterior <= 5 and 34.98 <= fim - inicio <= 42,
+           "pausa, relógio ou aquecimento incompatível")
+    for k in ("termicoInicial", "termicoMaximo", "termicoFinal", "leiturasTermicas", "falhasTermicas",
+              "quadrosEmCombate", "quadrosComReacao", "quadrosComObstaculo"):
+        exigir(type(p[k]) is int, f"{k} inválido")
+    exigir(min(p["leiturasTermicas"], p["falhasTermicas"]) >= 0 and
+           p["leiturasTermicas"] + p["falhasTermicas"] >= 10, "faltam sondagens térmicas")
+    exigir(-1 <= p["termicoInicial"] <= p["termicoMaximo"] <= 2 and
+           -1 <= p["termicoFinal"] <= p["termicoMaximo"], "térmica inconsistente ou severa")
+    if coleta["ciclos"] >= 20 or not p["falhasTermicas"]:
+        exigir(not p["falhasTermicas"] and min(p["termicoInicial"], p["termicoFinal"]) >= 0,
+               "série térmica incompleta")
+    exigir(p["quadrosComObstaculo"] == 0, "colisão no percurso")
+    exigir(math.dist(pos(m["inicio"]), (x, 0, z)) <= 2, "ponto de partida incorreto")
+    if nome == "Combate":
+        exigir(p["quadrosEmCombate"] == m["amostras"] and
+               6 <= p["quadrosComReacao"] <= p["quadrosEmCombate"], "confronto sem reação ou incompleto")
+    else:
+        exigir(p["quadrosEmCombate"] == p["quadrosComReacao"] == 0, "confronto inesperado")
+    for j, trecho in enumerate(m["trechos"], 1):
+        q = trecho["fim"]
+        for k in ("chuva", "noite"):
+            exigir(abs(q[k] - int(nome == "ChuvaNoite")) <= .03, f"{k} diferente no segundo {j}")
+        exigir(q["procurado"] == 0, f"perseguição inesperada no segundo {j}")
+        exigir(q["modeloVeiculo"] == (-1 if nome == "Combate" else 0), f"veículo diferente no segundo {j}")
+        px, py, pz = pos(q["posicao"])
+        previsto = z + velocidade * q["tempoMs"] / 1000
+        exigir(abs(px - x) <= 2 and abs(py) <= 1.5 and previsto - folga <= pz <= previsto + 2,
+               f"fora da rota no segundo {j}")
+        if j >= 4:
+            exigir(abs(q["velocidadeMps"] - velocidade) <= 1, f"velocidade diferente no segundo {j}")
+    exigir(math.dist(pos(m["fim"]), pos(m["trechos"][-1]["fim"]["posicao"])) < .1,
+           "ponto final incompatível")
+    exigir(type(m["gcGeracao0"]) is int and m["gcGeracao0"] >= 0, "contagem GC inválida")
+    return fim
+
+
+def carregar(pasta):
+    pasta = Path(pasta)
+    coleta = ler(pasta / "coleta.json")
+    pacote(coleta["revisao"])
+    exigir(re.fullmatch("[a-f0-9]{16}", coleta["aparelho"]) and
+           re.fullmatch("[a-f0-9]{32}", coleta["ensaio"]), "identificação incompleta")
+    exigir(type(coleta["ciclos"]) is int and coleta["ciclos"] in CICLOS, "duração inválida")
+    d = pasta / "janelas"
+    exigir((d / "fim.txt").read_text(encoding="utf-8-sig").strip() == "completo", "ensaio interrompido")
+    nomes = [f"{i:03}.json" for i in range(coleta["ciclos"] * 3)]
+    exigir(sorted(f.name for f in d.iterdir() if f.name != "fim.txt") == nomes, "janelas ausentes ou inesperadas")
+    rodadas = []
+    fim = 0
+    for i, nome in enumerate(nomes):
+        try:
+            registro = ler(d / nome)
+            fim = conferir_janela(registro, coleta, i, fim)
+            if rodadas:
+                comparar_perfis(rodadas[0], registro)
+                exigir(rodadas[0]["medicao"]["buildGuid"] == registro["medicao"]["buildGuid"],
+                       "build mudou durante a série")
+            rodadas.append(registro)
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError) as erro:
+            raise ValueError(f"{nome} ({ROTAS[i%3][0]}): {erro}") from erro
+    return coleta, rodadas
+
+
+def comparar_perfis(a, b):
+    for k in PERFIL:
+        exigir(a["medicao"][k] == b["medicao"][k], f"mudou o perfil: {k}")
+    for k in IDENTIDADE:
+        exigir(a["percurso"][k] == b["percurso"][k], f"mudou o aparelho ou a tela: {k}")
+
+
+def conferir_par(a, b):
+    ca, ra = a
+    cb, rb = b
+    exigir(ca["ensaio"] != cb["ensaio"] and ca["aparelho"] == cb["aparelho"] and
+           ca["ciclos"] == cb["ciclos"], "mesma coleta, aparelhos diferentes ou durações diferentes")
+    exigir(ra[0]["percurso"]["termicoInicial"] == rb[0]["percurso"]["termicoInicial"],
+           "estado térmico inicial diferente")
+    for i, (x, y) in enumerate(zip(ra, rb)):
+        try:
+            comparar_perfis(x, y)
+            exigir(x["percurso"]["bateria"] == y["percurso"]["bateria"], "estado da bateria diferente")
+            parear(x["medicao"], y["medicao"])
+        except ValueError as erro:
+            raise ValueError(f"par {i:03}: {erro}") from erro
+
+
+def passa(m):
+    # Limite conservador e explícito; nem 59,99 arredondado nem uma mediana
+    # compensam uma janela reprovada. Não mede apresentação física no painel.
+    return (m["alvoFps"] == 60 and m["fpsMedio"] >= 60 and m["p95Ms"] <= ORCAMENTO and
+            m["p99Ms"] <= 2 * ORCAMENTO and m["atrasos"]["acima50ms"] == 0)
+
+
+def relatar(serie):
+    coleta, rodadas = serie
+    linhas = [f'{coleta["revisao"]} · build {rodadas[0]["medicao"]["buildGuid"]}',
+              f'{len(rodadas)} janelas · {len(rodadas)*30} s medidos · {rodadas[-1]["percurso"]["fimS"]:.1f} s totais']
+    for i, (nome, *_) in enumerate(ROTAS):
+        grupo = rodadas[i::3]
+        ms = [r["medicao"] for r in grupo]
+        fps = [m["fpsMedio"] for m in ms]
+        lows = [m["fpsPior1"] for m in ms if m["amostras"] >= 100 and m["fpsPior1"] > 0]
+        low = f"{min(lows):.2f}" if len(lows) == len(ms) else "N/D"
+        termica = max(r["percurso"]["termicoMaximo"] for r in grupo)
+        linhas += [
+            f'{nome}: FPS mediano {median(fps):.3f}, mínimo {min(fps):.3f}, 1% low mínimo {low}, '
+            f'primeira → última {fps[0]:.3f} → {fps[-1]:.3f}',
+            f'  P95/P99 máximos {max(m["p95Ms"] for m in ms):.3f}/{max(m["p99Ms"] for m in ms):.3f} ms · '
+            f'≥50 ms {sum(m["atrasos"]["acima50ms"] for m in ms)} · '
+            f'pico Unity {max(m["memoriaUnityPicoMiB"] for m in ms):.1f} MiB · '
+            f'GC0 {sum(m["gcGeracao0"] for m in ms)} · térmico máx. {termica if termica >= 0 else "N/D"} · '
+            f'escala {min(m["escalaMin"] for m in ms)}–{max(m["escalaMax"] for m in ms)}%']
+        if len(fps) >= 20:
+            blocos = [median(fps[j:j+10]) for j in range(0, len(fps), 10)]
+            linhas.append("  FPS por bloco de 15 min medidos na série: " + " → ".join(f"{b:.3f}" for b in blocos))
+        extras = []
+        for rotulo, k, n in CONTADORES:
+            valores = [m[k] for m in ms if m[n] > 0]
+            valor = f"{median(valores):.2f}" if valores else "N/D"
+            extras.append(f"{rotulo}: {valor} ({len(valores)}/{len(ms)})")
+        linhas.append("  Medianas: " + ", ".join(extras))
+    falhas = [i for i, r in enumerate(rodadas)
+              if not passa(r["medicao"]) or r["percurso"]["fpsPedido"] != 60]
+    if falhas:
+        linhas.append(f"Meta de 60 FPS reprovada em {len(falhas)} janela(s): " + ", ".join(f"{i:03}" for i in falhas))
+        codigo = 1
+    elif coleta["ciclos"] < 20:
+        linhas.append("Série curta válida. Inconclusiva para sustentação por 30–60 minutos.")
+        codigo = 3
+    else:
+        linhas.append("Critérios atendidos em todas as janelas medidas. Isso não mede o painel nem garante outros aparelhos.")
+        codigo = 0
+    return codigo, "\n".join(linhas)
+
+
+def diferencas(a, b):
+    conferir_par(a, b)
+    linhas = ["B − A, mediana das diferenças pareadas (não atribui causa):"]
+    for i, (nome, *_) in enumerate(ROTAS):
+        pares = [(x["medicao"], y["medicao"]) for x, y in zip(a[1][i::3], b[1][i::3])]
+        valores = [f'{k}: {median(y[k]-x[k] for x, y in pares):+.3f}' for k in
+                   ("fpsMedio", "p95Ms", "p99Ms", "memoriaUnityPicoMiB", "escalaMin")]
+        linhas.append(nome + ": " + ", ".join(valores))
+    return "\n".join(linhas)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("antes", type=Path)
+    parser.add_argument("depois", nargs="?", type=Path)
+    args = parser.parse_args()
+    try:
+        a = carregar(args.antes)
+        codigo, texto = relatar(a)
+        print(texto)
+        if args.depois:
+            b = carregar(args.depois)
+            codigo, texto = relatar(b)
+            print(texto)
+            print(diferencas(a, b))
+        return codigo
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as erro:
+        print(f"Não validar: {erro}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

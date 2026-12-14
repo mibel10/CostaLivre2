@@ -1,6 +1,7 @@
 # Comparar engasgos no Android
 
-O teste no jogo usa o percurso **real** do jogador, sem mudar clima, polícia,
+Para repetir direção, combate e temporal à noite, veja [Percursos automáticos](#percursos-automáticos-apk-isolado-de-ensaio).
+A opção manual do jogo usa o percurso **real** do jogador, sem mudar clima, polícia,
 posição, tráfego, saves ou regras de rede. Não é um piloto automático. Os testes
 .NET e Python desta pasta são isolados: não medem o FPS do Unity.
 
@@ -87,13 +88,139 @@ manualmente eventos, câmera, quantidade de veículos, carga térmica e versão.
   `Costa.City.Exterior.Create`, `Costa.City.Exterior.Evict` e
   `Costa.Traffic.FleetStep`. Não compare a sessão instrumentada com release.
 
+## Percursos automáticos: APK isolado de ensaio
+
+Este caminho **não altera o botão de medição manual**. Usa `CostaBenchmark` v2 e
+a mesma coleta em `LateUpdate`. O piloto só é compilado para o APK de ensaio
+(`COSTA_ENSAIO_ANDROID`); não aparece no Android normal, no Editor ou no restante
+das plataformas. Não há workflow, upload, instalação automática ou alteração
+dos slots do pacote normal. O programa de ensaio ainda pode salvar dados no
+**seu próprio pacote**. Não use esses saves de laboratório para jogar.
+
+### Executar
+
+É necessário um checkout limpo e completo, Unity 6000.3.29f1 licenciado com
+suporte Android, Python 3.9+, ADB e um aparelho físico de teste. Sem isso,
+execute só os testes isolados abaixo. Em Linux, Windows ou macOS troque o
+caminho pelo **executável** do Editor. Na raiz:
+
+```sh
+python3 -B "Tools/PerformanceSmokeTests/android.py" build --unity "/caminho/para/Unity"
+```
+
+O comando lê `git rev-parse HEAD` e chama somente a entrada local
+`CostaLivre.Editor.CostaPlatformBuild.AndroidPercurso`. Não aceita um APK antigo
+no destino. O instalável é `Builds/Ensaio/Costa-<sha>.apk`; o pacote é
+`com.costalivre2.ensaio.r<sha>`. Cada revisão fica separada de
+`com.costalivre2.game`. O build usa `BuildOptions.None`, ignora o caminho de
+saída comum e a opção compacta da CI e restaura nome e identificador no
+`finally`. Se o Editor fechar à força, verifique o diff de PlayerSettings antes
+de compilar outra versão. O SHA identifica a revisão declarada, não atesta
+integridade do dispositivo ou do APK.
+
+Instale o APK de ensaio manualmente. Mantenha o aparelho desbloqueado, sem
+controle externo, com depuração USB autorizada e apenas um ADB selecionado.
+**Não abra o app antes da coleta.** Primeiro faça uma volta de verificação.
+Substitua SHA pelo valor completo de 40 caracteres impresso ao gerar o APK:
+
+```sh
+python3 -B "Tools/PerformanceSmokeTests/android.py" capturar SHA --ciclos 1
+python3 -B "Tools/PerformanceSmokeTests/relatorio_android.py" "PASTA_IMPRESSA_NA_COLETA"
+```
+
+O coletor recusa emuladores sinalizados por propriedades QEMU e processos
+já abertos. Isso **não prova** que um aparelho é físico. Confirme pessoalmente
+e não misture USB e rede no mesmo par. O ADB lança a atividade do pacote por
+intent, sem alterar permissões, e copia apenas a pasta da execução. Usa
+`/sdcard/Android/data/<pacote>/files/Benchmarks/<id>`, equivalente ao caminho
+externo usual no Android. Se o fabricante restringir a leitura, preserve a pasta
+e marque a coleta como pendente; não habilite root ou outras permissões.
+Cada pasta local em `Builds/Ensaios/<id>` contém `coleta.json`, `janelas/fim.txt`
+e uma janela JSON por rota. Em caso de queda da conexão, com ADB novamente
+autorizado e sem a subpasta local `janelas`, use `adb pull "PASTA_REMOTA_IMPRESSA"
+"PASTA_LOCAL_IMPRESSA/janelas"`. Só compare se o laudo validar tudo.
+
+Dados: o coletor grava um pseudônimo de 16 dígitos derivado por SHA-256 do
+serial ADB, não o serial em claro. Registra também modelo, sistema, CPU/GPU,
+resolução, build, bateria, horário UTC e posições do jogo. Esses dados ficam
+locais; não publique coletas em repositórios ou canais públicos.
+
+### Carga e limites
+
+| Ciclos | Janelas de 30 s | Tempo medido | Tempo mínimo com aquecimentos |
+|---:|---:|---:|---:|
+| 1 | 3 | 1 min 30 s | 1 min 45 s |
+| 3 | 9 | 4 min 30 s | 5 min 15 s |
+| 20 | 60 | 30 min | 35 min |
+| 40 | 120 | 60 min | 70 min |
+
+Use `--ciclos 20` para a primeira série longa. Cada janela começa com 5 s de
+aquecimento. Carregamento, reposicionamento inicial e gravação dos JSONs
+ficam fora dos 30 s. O telefone continua sob carga entre janelas, não são
+30 ou 60 minutos sem lacunas. A tela fica acordada durante o ensaio; o controle
+térmico e as proteções do sistema não são desativados. Interrompa se o aparelho
+esquentar demais. Nível térmico Android ≥3 (severo) encerra a rodada; sem
+leitura válida as séries de 20/40 ciclos são recusadas. Níveis são estados do
+sistema, não graus Celsius. Bateria ≤10% quando informada, toque, controle
+externo, mudança de sessão, pausa, perda de foco, travamento de carga ou
+alteração do perfil também podem interromper o teste. Não junte janelas de
+sessões interrompidas. Uma rodada interrompida, sem `fim.txt` ou com documento
+incompleto não vale. A saída normal limpa os comandos e o clima, volta ao menu,
+restaura a suspensão da tela e encerra apenas o app de ensaio.
+
+1. **Bairro**: sedã 0 na avenida (-30, 29), 9 h, acelerador para 4,7 m/s.
+2. **Combate**: contrato do mercado em Calado, ponto (15, 265), 9 h, quatro
+   oponentes, câmera oscilando ±12°. Há reposição de vida a cada quadro e não
+   há comandos ofensivos do jogador. Mede a carga de IA, animação e reações do
+   encontro, não uma partida completa. É obrigatório observar pelo menos seis quadros de reação.
+3. **ChuvaNoite**: mesmo sedã na rodovia (-30, 168), acelerador para 15 m/s,
+   22 h, temporal máximo pelo caminho climático do jogo. É uma combinação de
+   laboratório, não a previsão do relógio natural.
+
+Os comandos, pontos iniciais, ordem, clima e semente de `UnityEngine.Random`
+são prescritos. Não há correção da posição a cada quadro. Tráfego, física,
+outros geradores aleatórios e ajustes adaptativos continuam ativos e podem
+divergir. A ferramenta invalida colisões, desvios de corredor, clima incorreto,
+troca de veículo e encontros sem atividade; o JSON bruto continua disponível.
+Use coletas A e B com a mesma instrumentação, no mesmo dispositivo e a partir
+do mesmo estado térmico. Faça também a ordem B/A, sob as mesmas condições de
+brilho, carregamento, orientação e resfriamento. Não compare com o jogo normal.
+
+```sh
+python3 -B "Tools/PerformanceSmokeTests/relatorio_android.py" "PASTA_A" "PASTA_B"
+```
+
+O laudo apresenta medianas e extremos por rota e, em A/B, mediana de B − A
+por par de janelas. Reutiliza o pareamento conservador do formato v2; exige
+mesmo perfil, modo de bateria em cada par, pseudônimo do aparelho e sequência.
+Na comparação o código de saída avalia B após validar o par:
+
+- **0**: série de pelo menos 20 ciclos, pedido e alvo efetivo de 60, média ≥60
+  FPS, P95 ≤1000/60 ms, P99 ≤2000/60 ms e nenhum quadro ≥50 ms em **cada janela**.
+- **1**: algum limite não foi atendido, sem arredondar os números para passar.
+- **2**: coleta inválida, incompleta ou não comparável. Verifique a janela
+  indicada, inclusive travamentos longos que deixem um trecho vazio.
+- **3**: série curta válida, insuficiente para afirmar sustentação.
+
+O tempo medido é o intervalo de quadros do jogo, não a apresentação física no
+painel. Medir uma série ou passar o limite acima não prova 60 FPS em outros
+aparelhos. Confira escala aplicada, pressão do mundo, FSR, queda do início
+ao fim e contadores indisponíveis (N/D). Uma correlação com CPU, GPU, GC,
+temperatura ou renderização não identifica por si só uma causa. Capture as
+seções com o Profiler em rodada separada antes de escolher otimizações.
+
+Referências: [isolamento por identificador](https://docs.unity3d.com/6000.3/Documentation/ScriptReference/PlayerSettings.SetApplicationIdentifier.html),
+[defines extras](https://docs.unity3d.com/6000.3/Documentation/ScriptReference/BuildPlayerOptions-extraScriptingDefines.html),
+[dados persistentes no Android](https://docs.unity3d.com/6000.3/Documentation/ScriptReference/Application-persistentDataPath.html)
+e [estado térmico do Android](https://developer.android.com/reference/android/os/PowerManager#THERMAL_STATUS_SEVERE).
+
 ## Testes fora do jogo
 
 ```sh
 dotnet run --project "Tools/PerformanceSmokeTests/PerformanceSmokeTests.csproj" -c Release
-python3 -B -m unittest discover -s "Tools/PerformanceSmokeTests" -p "test_comparar.py" -v
+python3 -B -m unittest discover -s "Tools/PerformanceSmokeTests" -p "test_*.py" -v
 ```
 
 O primeiro testa os algoritmos C# e alocações gerenciadas do .NET 8. O segundo
-valida o pareamento com entradas sintéticas. Nenhum substitui o teste de áudio,
+valida o pareamento, a coleta ADB simulada e os critérios do laudo com entradas sintéticas. Nenhum substitui o teste de áudio,
 renderização, térmica ou desempenho em aparelho.

@@ -38,6 +38,7 @@ namespace CostaLivre
             MercadoDaEntrega(leve);
             yield return .55f;
             LimitesDeSantaLuz(leve);
+            HorizonteDaCosta(leve);
             yield return .71f;
             float anterior = HighwayStart;
             for (int i = 0; i < Districts.Length; i++)
@@ -59,6 +60,36 @@ namespace CostaLivre
             }
             art.Serra(new(-182,0,HighwayEnd+.04f), 0, 272, 89, 26, 8, PedraDaSerra, leve);
             yield return 1f;
+        }
+
+        private void HorizonteDaCosta(bool leve)
+        {
+            // Silhuetas agrupadas por célula, sem física, moradores ou luzes em tempo real.
+            for (int i = 0; i < Districts.Length; i++)
+            {
+                float z = Districts[i].Center;
+                art.Serra(new(278, 0, z + 124), 90, 242, 105, 34 + 5 * i, 6 + i,
+                    SerraDistante, leve, cabo: true);
+                for (int j = -5; j <= 5; j++)
+                {
+                    float x = -156 - (j * j + i) % 4 * 6;
+                    float centro = z + j * 11;
+                    float altura = 22 + ((j + 5) * 13 + i * 7) % 26;
+                    art.BatchDecoration(new(x, altura * .5f - 2, centro), new(10, altura, 9),
+                        j % 2 == 0 ? SerraDistante : PedraDaSerra);
+                    for (int andar = 0; andar < (leve ? 1 : 3); andar++)
+                        art.BatchDecoration(new(x + 5.05f, altura - 4 - 3 * andar, centro),
+                            new(.12f, .65f, 5), andar == 1 ? Brisa : Brass);
+                }
+            }
+            // Galeria além do limite norte, com o asfalto desaparecendo na sombra.
+            float fim = HighwayEnd;
+            Color sombra = new(.06f, .09f, .105f);
+            art.BatchDecoration(new(HighwayX, -.15f, fim + 6), new(18, .28f, 12), sombra);
+            art.BatchDecoration(new(HighwayX, 3.4f, fim + 4), new(17, 7, .3f), sombra);
+            art.BatchDecoration(new(HighwayX, 7, fim + 2), new(21, 2, 5), PedraDaSerra);
+            for (int lado = -1; lado <= 1; lado += 2)
+                art.BatchDecoration(new(HighwayX + lado * 9, 3, fim + 2), new(2, 6, 5), PedraDaSerra);
         }
 
         private void LimitesDeSantaLuz(bool leve)

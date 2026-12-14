@@ -47,7 +47,7 @@ namespace CostaLivre
         private Font signFont;
         private Material signMaterial, raisedSignMaterial;
         private Renderer bay;
-        private Renderer eastOcean;
+        private Renderer eastOcean, marAberto;
         private Renderer aguaDaOrlaDeCalado;
         private Material bayBase;
         private Material water;
@@ -99,6 +99,10 @@ namespace CostaLivre
             Color paint = new(0.90f, 0.78f, 0.40f);
 
             bay = Box("Bay", new(34, -0.65f, 0), new(130, 0.15f, 124), waterColor, bake: false).GetComponent<Renderer>();
+            // Extensão visual sem piso acústico nem colisão além da área navegável.
+            marAberto = Box("Mar aberto", new(538, -.66f, 390), new(642, .15f, 1780),
+                waterColor, bake: false).GetComponent<Renderer>();
+            marAberto.shadowCastingMode = ShadowCastingMode.Off;
             eastOcean = Box("Coastal ocean", new(148, -0.65f, 390), new(140, 0.15f, 920), waterColor, bake: false).GetComponent<Renderer>();
             aguaDaOrlaDeCalado = Box("Mar da orla de Calado", new(64, -.65f, 265), new(28, .15f, 130),
                 waterColor, bake: false).GetComponent<Renderer>();
@@ -1744,6 +1748,7 @@ namespace CostaLivre
             bay.sharedMaterial = activeWater;
             if (eastOcean != null)
                 eastOcean.sharedMaterial = activeWater;
+            if (marAberto != null) marAberto.sharedMaterial = activeWater;
             if (aguaDaOrlaDeCalado != null)
                 aguaDaOrlaDeCalado.sharedMaterial = activeWater;
         }

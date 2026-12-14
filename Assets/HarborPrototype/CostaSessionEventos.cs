@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace CostaLivre
@@ -9,9 +10,25 @@ namespace CostaLivre
         private float intensidadeTemporalEventoHost;
         private float proximoPedidoEventoLocal;
 
+        // A chave é a da conta autenticada pelo anfitrião, não a conexão temporária.
+        // Recibos do evento ativo sobrevivem à troca de Peer e à expiração da retomada.
+        private readonly HashSet<string> recibosDoEvento = new();
+        private readonly HashSet<string> abordadosNaBlitz = new();
+        private int sequenciaDosRecibos;
+
+        private void SincronizarRecibosDoEvento()
+        {
+            int sequencia = diretorEventosHost.Tipo == TipoEventoCidade.Nenhum ? 0 : diretorEventosHost.Sequencia;
+            if (sequenciaDosRecibos == sequencia) return;
+            sequenciaDosRecibos = sequencia;
+            recibosDoEvento.Clear();
+            abordadosNaBlitz.Clear();
+        }
+
         private void ResetEventosBridge()
         {
             diretorEventosHost.Reset();
+            SincronizarRecibosDoEvento();
             EventoCidadeRecebido = null;
             intensidadeTemporalEventoHost = 0f;
             proximoPedidoEventoLocal = 0f;
@@ -26,6 +43,7 @@ namespace CostaLivre
             }
 
             diretorEventosHost.Atualizar(delta, false, Mathf.RoundToInt(now * 100f));
+            SincronizarRecibosDoEvento();
             intensidadeTemporalEventoHost = diretorEventosHost.Tipo == TipoEventoCidade.TemporalOrla ? 1f : 0f;
 
             if (diretorEventosHost.Tipo != TipoEventoCidade.BlitzPolicial)
@@ -35,7 +53,7 @@ namespace CostaLivre
             foreach (Peer peer in peers)
             {
                 if (!peer.Ready || peer.Pose == null || !peer.Pose.playing
-                    || peer.UltimaBlitzDisparada == diretorEventosHost.Sequencia)
+                    || string.IsNullOrEmpty(peer.ResumeKey) || abordadosNaBlitz.Contains(peer.ResumeKey))
                 {
                     continue;
                 }
@@ -47,7 +65,7 @@ namespace CostaLivre
 
                 if (CostaEventosCidadeRegras.BlitzDisparaPerseguicao(dist, peer.Pose.wantedLevel, vel))
                 {
-                    peer.UltimaBlitzDisparada = diretorEventosHost.Sequencia;
+                    abordadosNaBlitz.Add(peer.ResumeKey);
                     RaiseHeat(peer, now, false);
                 }
             }
@@ -88,10 +106,11 @@ namespace CostaLivre
             if (msg.type != "evento_recompensa")
                 return false;
 
+            SincronizarRecibosDoEvento();
             if (HostUsesChaosRounds || !peer.Ready || peer.Pose == null || !peer.Pose.playing
                 || diretorEventosHost.Tipo == TipoEventoCidade.Nenhum
                 || msg.index != diretorEventosHost.Sequencia
-                || peer.UltimoEventoRecompensado == diretorEventosHost.Sequencia)
+                || string.IsNullOrEmpty(peer.ResumeKey) || recibosDoEvento.Contains(peer.ResumeKey))
             {
                 return true;
             }
@@ -111,7 +130,7 @@ namespace CostaLivre
                     break;
                 case TipoEventoCidade.BlitzPolicial:
                     valido = diretorEventosHost.Restante <= 6f ||
-                        (peer.UltimaBlitzDisparada == diretorEventosHost.Sequencia && peer.Pose.wantedLevel == 0);
+                        (abordadosNaBlitz.Contains(peer.ResumeKey) && peer.Pose.wantedLevel == 0);
                     break;
                 default:
                     valido = false;
@@ -121,8 +140,9 @@ namespace CostaLivre
             if (valido)
             {
                 int bonus = CostaEventosCidadeRegras.BonusPorEvento(diretorEventosHost.Tipo);
-                if (bonus > 0 && Reward(peer, bonus))
-                    peer.UltimoEventoRecompensado = diretorEventosHost.Sequencia;
+                // O próprio ledger retenta se estiver ocupado, mesmo se o Peer sair.
+                if (bonus > 0 && ledger?.RegistrarServico(peer.Account, bonus, Time.unscaledTime, evento: true) != null)
+                    recibosDoEvento.Add(peer.ResumeKey);
             }
 
             return true;

@@ -353,7 +353,6 @@ namespace CostaLivre
             internal float InicioContrarrelogio;
             internal Vector3 LargadaContrarrelogio;
             internal CostaWire Wire;
-            internal int UltimoEventoRecompensado, UltimaBlitzDisparada;
             internal Peer ConviteEquipeDe;
             internal int EquipeConvidada;
             internal float ConviteEquipeAte, ProximoConviteEquipe;

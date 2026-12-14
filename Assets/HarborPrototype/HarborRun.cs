@@ -1174,13 +1174,15 @@ namespace CostaLivre
             float gameplayYaw = yaw, gameplayPitch = pitch;
             if (!cinematics.Play(asset, playerBody, player, () =>
             {
-                PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaCinematic." + id), 1);
-                PlayerPrefs.Save();
                 yaw = gameplayYaw;
                 pitch = gameplayPitch;
+                touch?.ResetInput();
                 SetCursor(true);
                 if (cartaoInicial)
                     ApplyWorldHour();
+                // CostaPreferencias.Atualizar já grava em segundo plano. Não
+                // aguardar uma tarefa anterior para devolver o controle.
+                PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaCinematic." + id), 1);
                 completed?.Invoke();
             }, cartaoInicial))
                 return false;

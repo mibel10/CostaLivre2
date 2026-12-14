@@ -61,7 +61,11 @@ exige("if (localPopulation && signal == CostaVidaDaOrla.IndiceSinal)" in trafego
 exige("semaforoOrla.SetActive(localPopulation)" in trafego, "estado visual do sinal")
 ordem(trafego, "private static Vector3[][] BuildLocalRoutes()", "foreach (CostaCity.District district",
       "var laco = CostaVidaDaOrla.Volta", "return routes;")
-for nome in ("CostaOrlaPorto", "CostaCity.Passagem", "CostaVidaDaOrla", "CostaLinha02", "HarborRunLinha02", "CostaMarcaLinha02"):
+for nome in ("CostaOrlaPorto", "CostaCity.Passagem", "CostaVidaDaOrla", "CostaLinha02", "HarborRunLinha02", "CostaMarcaLinha02",
+             "CostaPercursoOrlaQA", "HarborRunOrlaQA"):
     meta = (root / f"{nome}.cs.meta").read_text(encoding="utf-8-sig")
     exige(re.search(r"^guid: [a-f0-9]{32}$", meta, re.M), nome + ".meta")
+for nome in ("CostaPercursoOrlaQA", "HarborRunOrlaQA"):
+    texto = ler(nome).strip()
+    exige(texto.startswith("#if UNITY_EDITOR") and texto.endswith("#endif"), nome + " fora do player")
 print(f"Linha 02: {testes} checagens de integração no código-fonte. Sem Unity.")

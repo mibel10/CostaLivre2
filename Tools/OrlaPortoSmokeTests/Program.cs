@@ -94,6 +94,7 @@ internal static partial class Program
         TestarPlanta();
         TestarVida();
         TestarTurnos();
+        TestarColetor();
         Console.WriteLine($"Orla–Porto: {verificacoes} verificações, {segmentos} trechos livres em planta. Sem Unity/PhysX.");
     }
 }

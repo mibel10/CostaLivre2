@@ -189,7 +189,8 @@ namespace CostaLivre
                     || peer.SideJob?.Active != true || peer.Football != null)
                     continue;
                 var (point, inCar, taxiDriver, speed) = SideJobPosition(peer);
-                var (notice, pay) = peer.SideJob.Update(elapsed, point, inCar, taxiDriver, speed, ledger, peer.Account);
+                var (notice, pay) = peer.SideJob.Update(elapsed, point, inCar, taxiDriver, speed, ledger, peer.Account,
+                    taxiDriver ? sceneVehicles[peer.Pose.vehicle] : null);
                 SendSideJobNotice(peer, notice, pay);
             }
         }
@@ -200,7 +201,8 @@ namespace CostaLivre
             if (avatar.vehicle < 0)
                 return (avatar.pos, false, false, 0f);
             Vehicle vehicle = hostCars[avatar.vehicle];
-            bool taxiDriver = vehicle.driver == avatar.id && !vehicle.wrecked && !sceneVehicles[avatar.vehicle].IsBike;
+            bool taxiDriver = vehicle.driver == avatar.id && !vehicle.wrecked && !sceneVehicles[avatar.vehicle].IsBike &&
+                (peer.SideJob?.Current.job == CostaSideJobs.JobType.Taxi || !SeatOccupied(avatar.vehicle, 1));
             return (vehicle.pos, true, taxiDriver, Mathf.Abs(vehicle.speed));
         }
 

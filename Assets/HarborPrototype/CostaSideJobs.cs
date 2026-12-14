@@ -14,6 +14,10 @@ namespace CostaLivre
         {
             public JobType job;
             public bool boarded, paymentPending;
+            public Vector3 passageiro, porta;
+            public float transicao;
+            public int lado;
+            public bool andando;
             public Vector3 target;
             public float seconds = -1f;
             public int streak;
@@ -37,7 +41,10 @@ namespace CostaLivre
         internal static readonly Vector3 DeliveryHub = new(-48f, 0f, 56f);
 
         private readonly GameObject beacon;
-        private readonly GameObject passengerObj;
+        private readonly HarborCharacter passageira;
+        private readonly CostaVehicleMotion embarque = new();
+        private CostaVehicle taxi;
+        internal void Liberar() => passageira?.Release();
         private readonly View idle = new();
         private float totalTime;
         private int basePay;
@@ -97,13 +104,8 @@ namespace CostaLivre
                 UnityEngine.Object.Destroy(col);
             beacon.SetActive(false);
 
-            passengerObj = new GameObject("TaxiPassenger");
-            passengerObj.transform.SetParent(parent, false);
-            var jacket = new Color(0.95f, 0.78f, 0.22f);
-            if (!art.ExporAtelie(passengerObj.transform, "Espera", "Passageira", jacket))
-                art.Part(passengerObj.transform, PrimitiveType.Capsule, "TaxiPassenger", Vector3.zero,
-                    new Vector3(0.45f, 0.9f, 0.45f), jacket);
-            passengerObj.SetActive(false);
+            passageira = art.Person("Passageira", parent, Vector3.zero, new Color(.95f, .78f, .22f));
+            passageira.Root.gameObject.SetActive(false);
         }
 
         internal static JobType AtStand(Vector3 point)
@@ -137,7 +139,8 @@ namespace CostaLivre
             {
                 case JobType.Taxi when taxiDriver:
                     Current = new View { job = JobType.Taxi, target = PickStop(point, 28f, 80f) };
-                    return Notice.TaxiStarted;
+                    Current.passageiro = Current.target;
+                return Notice.TaxiStarted;
                 case JobType.Delivery:
                     Current = new View { job = JobType.Delivery };
                     SetTimedStop(point);
@@ -156,8 +159,9 @@ namespace CostaLivre
             Present();
         }
 
-        internal void Present(View remote)
+        internal void Present(View remote, CostaVehicle veiculo)
         {
+            taxi = veiculo;
             Current = remote ?? idle;
             Present();
         }
@@ -167,20 +171,43 @@ namespace CostaLivre
             if (beacon == null)
                 return;
             beacon.SetActive(Active);
-            bool showPassenger = Current.job == JobType.Taxi && !Current.boarded;
-            passengerObj.SetActive(showPassenger);
+            bool visivel = Current.job == JobType.Taxi && !Current.paymentPending;
+            passageira.Root.gameObject.SetActive(visivel);
             if (Active)
             {
                 beacon.transform.position = Current.target + Vector3.up * 1.4f;
                 beacon.transform.Rotate(Vector3.up, 90f * Time.deltaTime);
             }
-            if (showPassenger)
-                passengerObj.transform.position = Current.target + Vector3.up * 0.9f;
+            if (!visivel || Current.transicao <= 0 || embarque.Vehicle != taxi ||
+                embarque.Entering == Current.boarded) embarque.Clear();
+            if (!visivel) return;
+            if (Current.transicao > 0 && taxi != null)
+            {
+                if (!embarque.Active)
+                    embarque.Begin(taxi, !Current.boarded, Current.lado, Current.porta, Current.porta,
+                        taxi.Root.position, taxi.Root.eulerAngles.y, Current.transicao, 1);
+                embarque.Sample(passageira, tempoRestante: Current.transicao);
+            }
+            else if (Current.boarded && taxi != null)
+            {
+                passageira.Root.SetPositionAndRotation(taxi.RaizOcupante(1), taxi.RotacaoCabine);
+                passageira.Passageiro(taxi);
+            }
+            else
+            {
+                Vector3 rumo = Current.porta - Current.passageiro;
+                rumo.y = 0;
+                passageira.Root.position = Current.passageiro;
+                if (Current.andando && rumo.sqrMagnitude > .001f)
+                    passageira.Root.rotation = Quaternion.LookRotation(rumo);
+                passageira.Animate(Current.andando ? HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle);
+            }
         }
 
         internal (Notice notice, int pay) Update(float dt, Vector3 point, bool inCar, bool taxiDriver, float speed,
-            CostaLedger ledger, CostaLedger.Account account)
+            CostaLedger ledger, CostaLedger.Account account, CostaVehicle veiculo = null)
         {
+            taxi = veiculo;
             if (!Active)
                 return default;
             if (pagamento != null)
@@ -196,14 +223,55 @@ namespace CostaLivre
 
                 if (!Current.boarded)
                 {
-                    if ((point - Current.target).sqrMagnitude > 4.2f * 4.2f || speed >= 2.2f)
+                    Current.andando = false;
+                    if (taxi == null || (point - Current.target).sqrMagnitude > 4.2f * 4.2f ||
+                        speed >= .45f || !taxi.TryBoard(Current.passageiro, point, taxi.Root.rotation,
+                            out int lado, out Vector3 porta))
+                    {
+                        Current.transicao = 0;
                         return default;
+                    }
+                    if (lado != Current.lado || (porta - Current.porta).sqrMagnitude > .04f)
+                        Current.transicao = 0;
+                    Current.lado = lado;
+                    Current.porta = porta;
+                    if (Current.transicao <= 0)
+                    {
+                        Current.passageiro = Vector3.MoveTowards(Current.passageiro, porta, 1.8f * dt);
+                        Current.andando = (Current.passageiro - porta).sqrMagnitude > .0025f;
+                        if (!Current.andando) Current.transicao = CostaVehicleMotion.EnterTime;
+                        return default;
+                    }
+                    Current.transicao = Mathf.Max(0, Current.transicao - dt);
+                    if (Current.transicao > 0) return default;
                     Current.boarded = true;
                     SetTimedStop(point);
                     return (Notice.Boarded, 0);
                 }
             }
 
+            if (Current.boarded)
+            {
+                if (taxi == null || speed >= .45f || (point - Current.target).sqrMagnitude > 4.5f * 4.5f)
+                    Current.transicao = 0;
+                else if (Current.transicao <= 0 && taxi.TryBestExit(1, out Current.lado, out Current.porta))
+                {
+                    Current.transicao = CostaVehicleMotion.ExitTime;
+                    return default;
+                }
+                if (Current.transicao > 0)
+                {
+                    Current.transicao = Mathf.Max(0, Current.transicao - dt);
+                    if (Current.transicao > 0) return default;
+                }
+                else
+                {
+                    Current.seconds = Mathf.Max(0, Current.seconds - dt);
+                    if (Current.seconds > 0) return default;
+                    Cancel();
+                    return (Notice.TimedOut, 0);
+                }
+            }
             Current.seconds = Mathf.Max(0f, Current.seconds - dt);
             if (Current.seconds <= 0f)
             {
@@ -242,6 +310,7 @@ namespace CostaLivre
             {
                 Current.boarded = false;
                 Current.target = PickStop(point, 35f, 95f);
+                Current.passageiro = Current.target;
                 Current.seconds = -1f;
             }
             else

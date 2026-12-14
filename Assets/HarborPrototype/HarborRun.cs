@@ -1409,6 +1409,7 @@ namespace CostaLivre
             haptics.Release();
             deathScreen.Release();
             LiberarNotasDaBanda();
+            sideJobs?.Liberar();
             civilDoChamado?.Release();
             LiberarMoradoresDaOrla();
             football?.Release();
@@ -1895,7 +1896,7 @@ namespace CostaLivre
             }
 
             CostaSession.Avatar avatar = session.Local;
-            sideJobs?.Present(session.SideJob);
+            sideJobs?.Present(session.SideJob, avatar.vehicle >= 0 && avatar.vehicle < cars.Length ? cars[avatar.vehicle] : null);
             if (staminaRefill != session.StaminaRefill)
             {
                 staminaRefill = session.StaminaRefill;
@@ -2778,7 +2779,7 @@ namespace CostaLivre
             else
             {
                 var (jobNotice, pay) = sideJobs.Update(Time.deltaTime, jobPosition, car != null, taxiDriver,
-                    car?.Speed ?? 0f, jobs.Ledger, jobs.Account);
+                    car?.Speed ?? 0f, jobs.Ledger, jobs.Account, car);
                 if (jobNotice == CostaSideJobs.Notice.Paid)
                     progression.Award(120);
                 if (jobNotice != CostaSideJobs.Notice.None)

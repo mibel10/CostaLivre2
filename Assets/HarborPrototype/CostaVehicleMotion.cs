@@ -45,12 +45,12 @@ namespace CostaLivre
         internal int LadoDaPorta => side;
 
         internal void Begin(CostaVehicle target, bool enter, int doorSide, Vector3 transitionStart,
-            Vector3 stand, Vector3 vehicleCenter, float yaw, float secondsLeft)
+            Vector3 stand, Vector3 vehicleCenter, float yaw, float secondsLeft, int banco = 0)
         {
             vehicle = target;
             entering = enter;
             side = doorSide;
-            seat = 0;
+            seat = banco;
             if (!enter && target != null) CaptureExit();
             start = transitionStart;
             step = stand;
@@ -99,11 +99,11 @@ namespace CostaLivre
             }
         }
 
-        internal bool Sample(HarborCharacter body, CostaEffects effects = null, bool exibirCorpo = true)
+        internal bool Sample(HarborCharacter body, CostaEffects effects = null, bool exibirCorpo = true, float? tempoRestante = null)
         {
             if (!Active)
                 return false;
-            float remaining = endsAt - Time.realtimeSinceStartup;
+            float remaining = tempoRestante ?? (endsAt - Time.realtimeSinceStartup);
             float progress = Mathf.Clamp01(1f - remaining / (entering ? EnterTime : ExitTime));
             if (effects != null)
                 PlayCues(effects, progress);

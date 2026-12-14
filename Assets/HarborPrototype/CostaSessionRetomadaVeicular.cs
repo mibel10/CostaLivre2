@@ -101,7 +101,9 @@ namespace CostaLivre
         private bool SeatOccupied(int vehicleIndex, int seatIndex)
         {
             foreach (Peer p in peers)
-                if (p.Ready && p.Pose.vehicle == vehicleIndex && p.Pose.seatIndex == seatIndex)
+                if (p.Ready && p.Pose.vehicle == vehicleIndex &&
+                    (p.Pose.seatIndex == seatIndex || seatIndex == 1 && p.Pose.seatIndex == 0 &&
+                        p.SideJob?.Current.job == CostaSideJobs.JobType.Taxi))
                     return true;
             return false;
         }

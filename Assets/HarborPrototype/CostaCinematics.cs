@@ -23,7 +23,7 @@ namespace CostaLivre
         private TimelineAsset timeline;
         private CinemachineTrack track;
         private CostaCinematic sequence;
-        private HarborCharacter actor;
+        private HarborCharacter actor, interlocutor;
         private readonly Func<Vector3, Vector3, float, float> medirBraco;
         private readonly Func<bool> reduzirMovimento;
         private Pose anchor, gameplay;
@@ -81,7 +81,7 @@ namespace CostaLivre
             ponto.x is >= -100000f and <= 100000f && ponto.y is >= -100000f and <= 100000f &&
             ponto.z is >= -100000f and <= 100000f;
 
-        internal bool Play(CostaCinematic asset, HarborCharacter body, Collider collider, Action finish, bool cartaoInicial = false)
+        internal bool Play(CostaCinematic asset, HarborCharacter body, Collider collider, Action finish, bool cartaoInicial = false, HarborCharacter resposta = null)
         {
             if (Active || asset == null || body?.Root == null || collider == null || camera == null ||
                 stage == null || director == null || brain == null || voice == null ||
@@ -95,6 +95,7 @@ namespace CostaLivre
                 return false;
             usarCartaoInicial = cartaoInicial;
             actor = body;
+            interlocutor = resposta;
             anchor = new Pose(body.Root.position, body.Root.rotation);
             gameplay = new Pose(camera.transform.position, camera.transform.rotation);
             gameplayFov = camera.fieldOfView;
@@ -259,6 +260,7 @@ namespace CostaLivre
                 Position(i + 1, eye, Quaternion.LookRotation(-direction, cima), shot.fieldOfView);
             }
 
+            interlocutor?.Animate(HarborCharacter.Motion.Idle, tempoAmostrado: Mathf.Min(.1f, Time.unscaledDeltaTime));
             actor.Animate(HarborCharacter.Motion.Idle, tempoAmostrado: Mathf.Min(.1f, Time.unscaledDeltaTime));
             int line = -1;
             if (sequence.lines != null)
@@ -278,6 +280,7 @@ namespace CostaLivre
                 mouth = 0f;
                 subtitle = "";
                 actor.ClearExpression();
+                interlocutor?.ClearExpression();
                 if (line >= 0)
                 {
                     var entry = sequence.lines[line];
@@ -309,7 +312,7 @@ namespace CostaLivre
                     1 - Mathf.Exp(-Time.unscaledDeltaTime * 33));
                 float local = time - entry.start;
                 float foco = CostaPlanos.Atencao(local, entry.seconds);
-                actor.Speak(mouth, entry.expression, local / entry.seconds, World(entry.gestureTarget),
+                (line == 1 && interlocutor != null ? interlocutor : actor).Speak(mouth, entry.expression, local / entry.seconds, World(entry.gestureTarget),
                     gesticular: !suave, atencao: foco, emCena: !suave);
             }
 
@@ -445,6 +448,8 @@ namespace CostaLivre
             sequence = null;
             actor?.ClearExpression();
             actor = null;
+            interlocutor?.ClearExpression();
+            interlocutor = null;
             ended = null;
             if (voice != null)
             {

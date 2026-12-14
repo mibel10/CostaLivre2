@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83dd432b2c1197b828cbcfc6f473271f, type: 3}
+  m_Name: cl2_14
+  m_EditorClassIdentifier:
+  shots:
+  - seconds: 1.300
+    dissolve: 0.34
+    fieldOfView: 52
+    start: {x: -3.3, y: 2.15, z: 2.5}
+    finish: {x: -2.8, y: 1.85, z: 2.25}
+    lookAt: {x: 0, y: 1.22, z: 1}
+  - seconds: 4.317
+    dissolve: 0.34
+    fieldOfView: 34
+    start: {x: -0.67, y: 1.58, z: 2.31}
+    finish: {x: -0.51, y: 1.53, z: 1.8}
+    lookAt: {x: 0, y: 1.48, z: 0}
+  - seconds: 3.360
+    dissolve: 0.34
+    fieldOfView: 36
+    start: {x: -0.61, y: 1.6, z: -0.31}
+    finish: {x: -0.75, y: 1.58, z: 0.02}
+    lookAt: {x: 0, y: 1.43, z: 1.95}
+  lines:
+  - start: 1.240
+    seconds: 3.817
+    voice: {fileID: 8300000, guid: e46a3ef7875d5140b62db400c87069a1, type: 3}
+    gestureTarget: {x: 0, y: 1.36, z: 1.95}
+    expression: 0.29
+    portuguese: "Duda: Quem sobrou est\u00e1 esperando. Escolha quem senta \u00e0 mesa."
+    english: "Duda: The survivors are waiting. Decide who gets a seat."
+  - start: 5.307
+    seconds: 2.210
+    voice: {fileID: 8300000, guid: e79b4981b82257c287b7345ee31b0077, type: 3}
+    gestureTarget: {x: 0, y: 1.36, z: 0}
+    expression: 0.29
+    portuguese: "Rafa: Quem ficar precisa saber o pre\u00e7o."
+    english: "Rafa: Anyone staying needs to know the price."

@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83dd432b2c1197b828cbcfc6f473271f, type: 3}
+  m_Name: cl2_01
+  m_EditorClassIdentifier:
+  shots:
+  - seconds: 1.300
+    dissolve: 0.34
+    fieldOfView: 52
+    start: {x: 3.3, y: 2.15, z: 2.5}
+    finish: {x: 2.8, y: 1.85, z: 2.25}
+    lookAt: {x: 0, y: 1.22, z: 1}
+  - seconds: 6.470
+    dissolve: 0.34
+    fieldOfView: 34
+    start: {x: 0.67, y: 1.58, z: 2.31}
+    finish: {x: 0.51, y: 1.53, z: 1.8}
+    lookAt: {x: 0, y: 1.48, z: 0}
+  - seconds: 4.305
+    dissolve: 0.34
+    fieldOfView: 36
+    start: {x: 0.61, y: 1.6, z: -0.31}
+    finish: {x: 0.75, y: 1.58, z: 0.02}
+    lookAt: {x: 0, y: 1.43, z: 1.95}
+  lines:
+  - start: 1.240
+    seconds: 5.970
+    voice: {fileID: 8300000, guid: be64b13f3de658a5937379d3c0a8b6ce, type: 3}
+    gestureTarget: {x: 0, y: 1.36, z: 1.95}
+    expression: 0.29
+    portuguese: "Duda: Meu passageiro deixou um crach\u00e1 do porto no t\u00e1xi. Aquele sed\u00e3 segue a gente desde Santa Luz."
+    english: "Duda: My fare left a port pass in your cab. That sedan has followed us since Santa Luz."
+  - start: 7.460
+    seconds: 3.155
+    voice: {fileID: 8300000, guid: a9885a3050a45bf8acb3e24e80a2f995, type: 3}
+    gestureTarget: {x: 0, y: 1.36, z: 0}
+    expression: 0.29
+    portuguese: "Rafa: D\u00e1 a volta na pra\u00e7a. Quero ver se ele acompanha."
+    english: "Rafa: Circle the square. Let's see if he follows."

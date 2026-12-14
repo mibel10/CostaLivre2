@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83dd432b2c1197b828cbcfc6f473271f, type: 3}
+  m_Name: cl2_09
+  m_EditorClassIdentifier:
+  shots:
+  - seconds: 1.300
+    dissolve: 0.34
+    fieldOfView: 52
+    start: {x: 3.3, y: 2.15, z: 2.5}
+    finish: {x: 2.8, y: 1.85, z: 2.25}
+    lookAt: {x: 0, y: 1.22, z: 1}
+  - seconds: 4.992
+    dissolve: 0.34
+    fieldOfView: 34
+    start: {x: 0.67, y: 1.58, z: 2.31}
+    finish: {x: 0.51, y: 1.53, z: 1.8}
+    lookAt: {x: 0, y: 1.48, z: 0}
+  - seconds: 4.678
+    dissolve: 0.34
+    fieldOfView: 36
+    start: {x: 0.61, y: 1.6, z: -0.31}
+    finish: {x: 0.75, y: 1.58, z: 0.02}
+    lookAt: {x: 0, y: 1.43, z: 1.95}
+  lines:
+  - start: 1.240
+    seconds: 4.492
+    voice: {fileID: 8300000, guid: 77125042dbc456e7bc61d36ffaa7974a, type: 3}
+    gestureTarget: {x: 0, y: 1.36, z: 1.95}
+    expression: -0.42
+    portuguese: "Lia: S\u00f3 a equipe sabia do desvio. Descubra quem ligou pro Varela."
+    english: "Lia: Only our crew knew the detour. Find out who called Varela."
+  - start: 5.982
+    seconds: 3.528
+    voice: {fileID: 8300000, guid: 95b1864bfbcd590d9ca09b5cd6d0d589, type: 3}
+    gestureTarget: {x: 0, y: 1.36, z: 0}
+    expression: -0.42
+    portuguese: "Rafa: Me passa os hor\u00e1rios. A oficina grava as liga\u00e7\u00f5es."
+    english: "Rafa: Give me the times. The shop records its calls."

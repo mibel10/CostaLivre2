@@ -806,7 +806,7 @@ namespace CostaLivre
                         {
                             int saldoAnterior = jobs.Credits;
                             CostaCheckpoint checkpoint = CaptureCheckpoint(node.id);
-                            bool iniciarApagao = options[i].next == CostaCampaignDefinition.Apagao;
+                            bool iniciarApagao = options[i].next == "cl2_08";
                             if (checkpoint != null && iniciarApagao)
                                 checkpoint.daylight = HarborDaylight.CycleSecondsFromHour(20.7f) -
                                     HarborDaylight.CycleSecondsFromHour(HarborDaylight.StartHour);
@@ -838,9 +838,7 @@ namespace CostaLivre
                                         transitions.Begin(L("Mission complete", "Missão concluída"), 4.2f, .19f,
                                             L($"{node.Title}\n{etapas} stages  ·  +{saldo}", $"{node.Title}\n{etapas} etapas  ·  +{saldo}"));
                                 }
-                                if (campaign.Current(CampaignProgress).act > node.act &&
-                                    CostaCampaign.TryPoint(node.anchor, out Vector3 focus))
-                                    StartCampaignShowcase(focus);
+                                cenaPendente = campaign.Current(CampaignProgress);
                             }
                             else
                                 ShowWorldNotice(L("Campaign could not be saved.", "Não foi possível salvar a campanha."));

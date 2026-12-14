@@ -565,6 +565,18 @@ namespace CostaLivre
         private void TestarFinaisDaCampanha()
         {
             var campanha = CostaCampaign.Load();
+            void ConferirDublagem(string id)
+            {
+                var cena = Resources.Load<CostaCinematic>("Harbor/Cinematics/" + id);
+                Require(cena != null && cena.shots.Length == 3 && cena.lines.Length == 2 &&
+                    System.Array.TrueForAll(cena.lines, linha => linha.voice != null &&
+                        Mathf.Abs(linha.seconds - linha.voice.length) < .05f &&
+                        !string.IsNullOrWhiteSpace(linha.portuguese) && !string.IsNullOrWhiteSpace(linha.english)), id);
+            }
+            for (int i = 1; i <= 16; i++) ConferirDublagem($"cl2_{i:00}");
+            ConferirDublagem("cl2_liberdade");
+            ConferirDublagem("cl2_imperio");
+            ConferirDublagem("cl2_queda");
             var auditoria = campanha.AuditarEscolhas();
             Require(auditoria.bloqueio == null && auditoria.finais >= 3, "Todas as rotas chegam a um final");
             int finais = 0;

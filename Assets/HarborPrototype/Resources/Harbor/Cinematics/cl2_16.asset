@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83dd432b2c1197b828cbcfc6f473271f, type: 3}
+  m_Name: cl2_16
+  m_EditorClassIdentifier:
+  shots:
+  - seconds: 1.300
+    dissolve: 0.34
+    fieldOfView: 52
+    start: {x: -3.3, y: 2.15, z: 2.5}
+    finish: {x: -2.8, y: 1.85, z: 2.25}
+    lookAt: {x: 0, y: 1.22, z: 1}
+  - seconds: 4.355
+    dissolve: 0.34
+    fieldOfView: 34
+    start: {x: -0.67, y: 1.58, z: 2.31}
+    finish: {x: -0.51, y: 1.53, z: 1.8}
+    lookAt: {x: 0, y: 1.48, z: 0}
+  - seconds: 3.954
+    dissolve: 0.34
+    fieldOfView: 36
+    start: {x: -0.61, y: 1.6, z: -0.31}
+    finish: {x: -0.75, y: 1.58, z: 0.02}
+    lookAt: {x: 0, y: 1.43, z: 1.95}
+  lines:
+  - start: 1.240
+    seconds: 3.855
+    voice: {fileID: 8300000, guid: 942d499c5469501c9e2439babb9c45b8, type: 3}
+    gestureTarget: {x: 0, y: 1.36, z: 1.95}
+    expression: 0.29
+    portuguese: "Duda: A cidade est\u00e1 ouvindo. O que a gente faz com a verdade?"
+    english: "Duda: The city is listening. What do we do with the truth?"
+  - start: 5.345
+    seconds: 2.804
+    voice: {fileID: 8300000, guid: b952c2322aeb5df391207276326e6694, type: 3}
+    gestureTarget: {x: 0, y: 1.36, z: 0}
+    expression: 0.29
+    portuguese: "Rafa: Primeiro eu quero ouvir o Varela admitir tudo."
+    english: "Rafa: First I want to hear Varela admit it."

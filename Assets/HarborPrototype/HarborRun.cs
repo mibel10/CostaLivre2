@@ -1153,53 +1153,80 @@ namespace CostaLivre
             pauseViewStored = false;
             ApplyWorldHour();
             SetCursor(true);
-            if (apresentarCampanha && !restored && CampanhaAtual?.Current(CampaignProgress).id != CostaMareDeVirada.Primeiro && IniciarAberturaDaOrla())
-                return;
-            System.Action apresentar = apresentarCampanha ? MostrarAberturaDaCosta : null;
-            bool chegada = (apresentarCampanha || deployFromMenu && !restored && car == null && !OferecerFrete && !FreteAtivo)
-                && TryCinematic("SantaLuzArrival", apresentar, cartaoInicial: apresentarCampanha);
-            if (!chegada)
-                apresentar?.Invoke();
+            if (apresentarCampanha && !restored) MostrarAberturaDaCosta();
         }
+
+        private HarborCharacter contatoDaHistoria;
+        private CostaCampaign.Node cenaPendente;
 
         private void MostrarAberturaDaCosta()
         {
-            if (CampanhaAtual?.Current(CampaignProgress).id == CostaMareDeVirada.Primeiro)
-                transitions.Begin(L("TURNING TIDE", "MARÉ DE VIRADA"), 3.4f, .12f,
-                    L("Santa Luz · Rui saved you a van. The shore show starts tonight.",
-                        "Santa Luz · Rui separou uma Kombi. O show da orla é hoje à noite."));
-            else
-                transitions.Begin(L("Low Tide", "Maré Baixa"), 3.4f, .12f,
-                    L("Santa Luz · Follow the quay marker to recover Duda's manifest.",
-                        "Santa Luz · Siga o marcador do cais para recuperar o manifesto de Duda."));
+            if (!session.Online) cenaPendente = CampanhaAtual.Current(CampaignProgress);
         }
 
-        private bool TryCinematic(string id, System.Action completed = null, bool cartaoInicial = false)
+        private void LiberarContatoDaHistoria()
         {
-            if (string.IsNullOrEmpty(id) || cinematics == null || session.Online || session.Hosting || session.Connecting ||
-                wantedLevel > 0 || pursuit || encounter.Active || jobs.InProgress || harborJob && state == RunState.Escape ||
-                PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaCinematic." + id), 0) != 0)
-                return false;
-            CostaCinematic asset = Resources.Load<CostaCinematic>("Harbor/Cinematics/" + id);
-            float gameplayYaw = yaw, gameplayPitch = pitch;
-            if (!cinematics.Play(asset, playerBody, player, () =>
+            if (contatoDaHistoria == null) return;
+            contatoDaHistoria.Release();
+            if (contatoDaHistoria.Root != null) Destroy(contatoDaHistoria.Root.gameObject);
+            contatoDaHistoria = null;
+        }
+
+        private bool ApresentarHistoria()
+        {
+            var no = cenaPendente;
+            if (no == null) return false;
+            cenaPendente = null;
+            if (!IsSinglePlayer || session.Hosting || session.Connecting || car != null || secondPlayer != null ||
+                pursuit || wantedLevel > 0 || encounter.Active || deathScreen.BlocksGameplay ||
+                no.id != CampanhaAtual.Current(CampaignProgress).id) return false;
+            var cena = Resources.Load<CostaCinematic>("Harbor/Cinematics/" + no.id);
+            if (cena?.lines == null || cena.lines.Length != 2 || cena.lines[0].voice == null || cena.lines[1].voice == null)
             {
-                yaw = gameplayYaw;
-                pitch = gameplayPitch;
-                touch?.ResetInput();
-                SetCursor(true);
-                if (cartaoInicial)
-                    ApplyWorldHour();
-                // CostaPreferencias.Atualizar já grava em segundo plano. Não
-                // aguardar uma tarefa anterior para devolver o controle.
-                PlayerPrefs.SetInt(CostaSlots.ChaveProgresso("CostaCinematic." + id), 1);
-                completed?.Invoke();
-            }, cartaoInicial))
+                ShowWorldNotice(CostaCampaign.Dialogue(no, CampaignProgress));
                 return false;
-            if (cartaoInicial)
-                ApplyWorldHour();
-            SetCursor(false);
-            return true;
+            }
+
+            Vector3 origem = playerBody.Root.position;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 frente = Quaternion.Euler(0, yaw + 45 * i, 0) * Vector3.forward;
+                Vector3 ponto = origem + frente * 1.95f;
+                if (!Physics.Raycast(ponto + Vector3.up, Vector3.down, out var chao, 1.45f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || chao.normal.y < .75f ||
+                    Mathf.Abs(chao.point.y - origem.y) > .38f ||
+                    Physics.CheckCapsule(chao.point + Vector3.up * .4f, chao.point + Vector3.up * 1.5f,
+                        .32f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                    Physics.Linecast(origem + Vector3.up * 1.4f, ponto + Vector3.up * 1.4f,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                Color roupa = no.speaker switch
+                {
+                    "Rui" => new Color(.16f,.29f,.55f), "Lia" => HarborBlockout.Mint,
+                    "Nando" => new Color(.55f,.16f,.19f), _ => HarborBlockout.Amber
+                };
+                contatoDaHistoria = harbor.Person(no.speaker, transform, chao.point, roupa);
+                contatoDaHistoria.Root.rotation = Quaternion.LookRotation(-frente);
+                Quaternion anterior = playerBody.Root.rotation;
+                playerBody.Root.rotation = Quaternion.LookRotation(frente);
+                if (cinematics.Play(cena, contatoDaHistoria, player, () =>
+                {
+                    playerBody.Root.rotation = anterior;
+                    LiberarContatoDaHistoria();
+                    touch?.ResetInput();
+                    SetCursor(true);
+                    transitions.Begin(no.Title, 2.6f, .15f, no.ending != 0 ?
+                        CostaCampaign.Dialogue(no, CampaignProgress) : L(no.stages[0].en, no.stages[0].pt));
+                }, resposta: playerBody))
+                {
+                    SetCursor(false);
+                    return true;
+                }
+                playerBody.Root.rotation = anterior;
+                LiberarContatoDaHistoria();
+                break;
+            }
+            ShowWorldNotice(CostaCampaign.Dialogue(no, CampaignProgress));
+            return false;
         }
 
         private void BindControls()
@@ -1427,6 +1454,7 @@ namespace CostaLivre
             if (inMenu || overlay != FieldOverlay.None || minigames?.BlocksWorld == true || FalhaDaCampanhaAtiva)
                 Time.timeScale = 1;
             cinematics?.Release();
+            LiberarContatoDaHistoria();
             if (planoDaAbertura != null) Destroy(planoDaAbertura);
             if (cenaDoBanco != null)
                 Destroy(cenaDoBanco);
@@ -2461,6 +2489,7 @@ namespace CostaLivre
                     CoastIdleVehicles();
                 return;
             }
+            if (ApresentarHistoria()) return;
             if (AtualizarRetirada())
             {
                 PositionCamera(false);

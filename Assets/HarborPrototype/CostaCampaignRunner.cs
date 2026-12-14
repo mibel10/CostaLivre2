@@ -55,8 +55,8 @@ namespace CostaLivre
         private AudioClip enemyShot;
         private GameObject scene;
         private HarborCharacter worldContact;
-        internal bool ApagaoAtivo => nodeId == CostaCampaignDefinition.Apagao && Active &&
-            Current?.id == CostaCampaignDefinition.Apagao;
+        internal bool ApagaoAtivo => nodeId == "cl2_08" && Active &&
+            Current?.id == "cl2_08";
         private bool contactSpawnChecked;
         private static readonly Vector3[] ContactOffsets =
         {

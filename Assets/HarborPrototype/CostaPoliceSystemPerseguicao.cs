@@ -84,7 +84,7 @@ namespace CostaLivre
                 {
                     Vector3 pontoRecuo = alvo.Root.position - alvo.Root.forward * 4f;
                     float velRecuo = CostaPerseguicaoRegras.VelocidadePerseguicao(nivel, alvo.Speed) * 0.5f;
-                    MoverEmPerseguicao(carro, pontoRecuo, velRecuo, null, dt);
+                    MoverEmPerseguicao(carro, pontoRecuo, velRecuo, dt);
                     return true;
                 }
             }
@@ -94,7 +94,7 @@ namespace CostaLivre
 
             Vector3 destino = alvo.Root.position - alvo.Root.forward * 1.5f + alvo.Root.right * (carro.Lado * 2.0f);
             float velAlvo = CostaPerseguicaoRegras.VelocidadePerseguicao(nivel, alvo.Speed);
-            MoverEmPerseguicao(carro, destino, velAlvo, alvo, dt);
+            MoverEmPerseguicao(carro, destino, velAlvo, dt);
 
             if (tick)
             {
@@ -129,7 +129,7 @@ namespace CostaLivre
         }
 
         private void MoverEmPerseguicao(PatrolCar carro, Vector3 destino, float velocidadeAlvo,
-            CostaVehicle alvoIgnorar, float dt)
+            float dt)
         {
             Vector3 posicao = carro.Root.position;
             Vector3 rumo = destino - posicao;
@@ -143,7 +143,7 @@ namespace CostaLivre
             if (percurso <= .0001f)
                 return;
 
-            percurso = CalcularPercursoSemObstaculo(posicao, direcao, carro.Root.rotation, percurso, alvoIgnorar, out bool colidiu);
+            percurso = CalcularPercursoSemObstaculo(posicao, direcao, carro.Root.rotation, percurso, carro.Root, out bool colidiu);
             if (colidiu)
                 carro.Speed = 0f;
             carro.Root.position += direcao * percurso;

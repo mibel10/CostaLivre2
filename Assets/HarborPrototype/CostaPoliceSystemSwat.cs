@@ -49,7 +49,7 @@ namespace CostaLivre
                     blindado.Speed = Mathf.MoveTowards(blindado.Speed, 11f, dt * 9f);
                     float percurso = CalcularPercursoSemObstaculo(
                         blindado.Root.position, blindado.Root.forward, blindado.Root.rotation,
-                        blindado.Speed * dt, veiculo, out bool colidiu);
+                        blindado.Speed * dt, blindado.Root, out bool colidiu);
                     if (colidiu)
                         blindado.Speed = 0f;
                     blindado.Root.position += blindado.Root.forward * percurso;

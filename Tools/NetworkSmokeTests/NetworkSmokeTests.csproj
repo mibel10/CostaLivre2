@@ -4,6 +4,9 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaEntregaOrla.cs" Link="CostaEntregaOrla.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaParkourCourses.cs" Link="CostaParkourCourses.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaSessionParkourRace.cs" Link="CostaSessionParkourRace.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaSessionRetomadaVeicular.cs" Link="CostaSessionRetomadaVeicular.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaSessionAdmissao.cs" Link="CostaSessionAdmissao.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaChaosCourse.cs" Link="CostaChaosCourse.cs" />

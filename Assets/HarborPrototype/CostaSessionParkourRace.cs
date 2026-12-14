@@ -266,15 +266,39 @@ namespace CostaLivre
             ParkourRacer racer = race.Racers.Find(entry => entry.Peer == peer);
             if (racer == null || racer.Withdrawn || racer.Finish >= 0)
                 return;
+            if (!course.InCourse(peer.Pose.pos))
+                return;
             if (course.Mista && racer.Gate <= CostaParkourCourses.PortaoTroca)
             {
-                if (!DirigeCarroDaProva(peer, racer.CarroInicial) || racer.Gate == CostaParkourCourses.PortaoTroca &&
-                    Mathf.Abs(hostCars[racer.CarroInicial].speed) > 1f)
+                if (!DirigeCarroDaProva(peer, racer.CarroInicial))
+                    return;
+                // Duas poses aceitas pelo host podem acabar em lados opostos do
+                // portão, sem uma amostra dentro dele. Nunca interpole a parada,
+                // os telhados ou um intervalo maior que a janela de UpdatePose.
+                if (previousAt >= race.StartAt && now > previousAt && now - previousAt <= .65f && course.InCourse(previous))
+                {
+                    float ultimaFracao = -1f;
+                    while (racer.Gate < CostaParkourCourses.PortaoTroca)
+                    {
+                        Vector3 portao = course.Checkpoint(racer.Gate);
+                        Vector3 sentido = portao - (racer.Gate == 0 ? course.Start : course.Checkpoint(racer.Gate - 1));
+                        float antes = Vector3.Dot(previous - portao, sentido);
+                        float depois = Vector3.Dot(peer.Pose.pos - portao, sentido);
+                        if (antes > 0f || depois < 0f || depois <= antes)
+                            break;
+                        float fracao = -antes / (depois - antes);
+                        if (fracao <= ultimaFracao || !course.Reached(racer.Gate, Vector3.Lerp(previous, peer.Pose.pos, fracao)))
+                            break;
+                        ultimaFracao = fracao;
+                        racer.Gate++;
+                    }
+                }
+                if (racer.Gate == CostaParkourCourses.PortaoTroca && Mathf.Abs(hostCars[racer.CarroInicial].speed) > 1f)
                     return;
             }
             else if (!supported || course.Mista && !racer.SaiuNaTroca)
                 return;
-            if (!course.InCourse(peer.Pose.pos) || !course.Reached(racer.Gate, peer.Pose.pos))
+            if (!course.Reached(racer.Gate, peer.Pose.pos))
                 return;
 
             if (++racer.Gate < course.Count)

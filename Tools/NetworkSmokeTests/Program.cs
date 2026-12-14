@@ -238,6 +238,7 @@ CostaSession.TestarEventos(Check);
 CostaSession.TestarAdmissao(Check);
 CostaSession.TestarRetomada(Check);
 CostaSession.TestarRodadas(Check);
+CostaSession.TestarCircuitoMisto(Check);
 Console.WriteLine($"{testes} checagens: CostaWire TCP loopback/datagrama, ordem e janelas de variação simuladas.");
 
 if (Array.IndexOf(args, "--carga") >= 0)

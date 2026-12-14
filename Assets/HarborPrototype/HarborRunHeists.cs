@@ -50,10 +50,13 @@ namespace CostaLivre
             jobs.Ledger.PagarRecebiveis();
         }
 
+        private bool PodePlanejarGolpe => worldReady && session != null && !session.UsesChaosRounds &&
+            !deathScreen.BlocksGameplay && football == null && !(session.Online && session.Local?.police == true);
+
         private void AbrirPlanejadorDeGolpe()
         {
-            if (!worldReady || session?.UsesChaosRounds == true || deathScreen.BlocksGameplay || football != null ||
-                session.Online && session.Local?.police == true) return;
+            if (!PodePlanejarGolpe) return;
+            if (inMenu && pauseMenu) ResumeRun();
             inMenu = pauseMenu = false;
             if (menuStage != null) menuStage.gameObject.SetActive(false);
             OpenOverlay(FieldOverlay.Heists);
@@ -162,8 +165,6 @@ namespace CostaLivre
                 GUI.Label(new Rect(safe.xMax - 336, Screen.height - safe.yMin - 74, 324, 24), textoPapel);
                 GUI.color = corAnterior;
             }
-            if (CostaUi.Button(new Rect(safe.xMax - 206, Screen.height - safe.yMin - 48, 194, 34),
-                L("Plan heist · F6", "Planejar golpe · F6"), GUI.skin.button)) AbrirPlanejadorDeGolpe();
         }
 
         private void AtualizarHudPapelGolpe(out bool alertaVigia, out string texto)

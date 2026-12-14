@@ -363,7 +363,7 @@ namespace CostaLivre
 
         internal void DrawPause(bool resume, bool sessionActive, Action deploy, Action continueRun,
             Action home, Action football, CostaJobs jobs, Action<int> selectJob, CostaOnlinePanel online,
-            Func<int, bool> ownsWeapon, CostaTouch touch, Action splitScreen, bool splitActive, bool servicoAtivo, string regiao)
+            Func<int, bool> ownsWeapon, CostaTouch touch, Action splitScreen, bool splitActive, bool servicoAtivo, string regiao, Action planejarGolpe)
         {
             if (editTouch)
             {
@@ -454,8 +454,11 @@ namespace CostaLivre
                 if (MenuButton(new Rect(duasAcoes ? direita : x, linha + passo,
                         duasAcoes ? coluna : largura, alturaBotao), "Multiplayer", false))
                     ShowOnline();
-                if (MenuButton(new Rect(x, linha + 2 * passo, largura, alturaBotao), L("Achievements", "Conquistas"), false))
+                if (MenuButton(new Rect(x, linha + 2 * passo, planejarGolpe == null ? largura : coluna, alturaBotao), L("Achievements", "Conquistas"), false))
                     OpenPage(ScreenPage.Achievements);
+                if (planejarGolpe != null && MenuButton(new Rect(direita, linha + 2 * passo, coluna, alturaBotao),
+                        L("Plan heist", "Planejar golpe"), false))
+                    planejarGolpe();
                 if (splitScreen != null && MenuButton(new Rect(x, linha + 3 * passo, largura, alturaBotao),
                         L("Split screen (2 players)", "Tela dividida (2 jogadores)"), splitActive))
                     splitScreen();

@@ -14,7 +14,7 @@ namespace CostaLivre
         public static readonly Color Mint=default,Amber=default;
         public readonly GameObject PortaoDoPier=new("portão");
         public GameObject Box(string nome,Vector3 ponto,Vector3 tamanho,Color cor,bool solid=false,string surface=null,bool bake=true)
-        { var g=new GameObject(nome); g.transform.position=ponto; return g; }
+        { var g=new GameObject(nome); g.transform.position=ponto; g.transform.localScale=tamanho; return g; }
         public void Sign(string nome,Vector3 p,float size,Color c,float yaw=0) { }
         public void NeonTrim(Vector3 p,Vector3 size,Color c) { }
         public object MaterialNeon(Color c) => null;

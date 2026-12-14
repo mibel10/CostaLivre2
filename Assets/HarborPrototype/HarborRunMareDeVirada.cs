@@ -55,7 +55,8 @@ namespace CostaLivre
             }
             if (no == "mare_12" && mesaMare == null && CostaCampaign.TryPoint("mare_show", out Vector3 palco))
             {
-                Vector3 mesa = palco + new Vector3(1.85f, .62f, -.45f);
+                // A fonte do Mirante ocupa o lado leste do palco (raio de 3,35 m).
+                Vector3 mesa = palco + new Vector3(-1.85f, .62f, -1.2f);
                 mesaMare = harbor.Box("Maré · transmissão", mesa, new Vector3(1.3f, 1.24f, .75f),
                     new Color(.13f,.23f,.27f), bake: false);
                 luzMesaMare = FaixaNeonDaMare("Maré · sinal estável", mesa + Vector3.up * .72f,

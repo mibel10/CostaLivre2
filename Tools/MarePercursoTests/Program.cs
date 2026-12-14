@@ -570,6 +570,14 @@ namespace CostaLivre
             Exigir(avisos.Last().StartsWith((rota&8)==0 ? "Rui:" : "Lia:"),"O responsável pelo depoimento muda");
             Retomar(2);
             var p=P("mare_show");
+            // CostaCity.BuildPark/Fountain: bacia em (42,101), diâmetro 6,7 m.
+            // Teste de planta com as dimensões do Box, não colisão da Unity.
+            var mesa=mesaMare.transform.position;
+            var metade=mesaMare.transform.localScale*.5f;
+            float dx=Mathf.Max(0f,Mathf.Abs(mesa.x-42f)-metade.x);
+            float dz=Mathf.Max(0f,Mathf.Abs(mesa.z-101f)-metade.z);
+            Exigir(dx*dx+dz*dz>3.6f*3.6f && mesa.z+metade.z<p.z-.1f && CostaJobs.Near(mesa,p,3f),
+                "Mesa perto do marcador, fora da fonte e à frente do tablado");
             Exigir(mesaMare.activeSelf && !luzMesaMare.activeSelf && Passo(p,true) && Etapa==2,
                 "Sinal fraco não leva ao ar");
             for (int i=0;i<hz*4;i++) Passo(p,dt:Quadro);

@@ -50,7 +50,8 @@ namespace CostaLivre
         private bool LuzesCaidas => Tipo == Missao.Refrao && Decorrido >= EntradaDaFaixa + 43 * intervalo;
         internal CostaPulsoMusical.Acerto MarcarBatida() =>
             Ativo && Etapa == Fase.Formacao ? pulsoMusical.Tocar(Decorrido) : CostaPulsoMusical.Acerto.Nenhum;
-        private double inicio, ajuste;
+        private double inicioDsp, inicioReal, ultimoReal, ajuste;
+        internal bool UsaDsp { get; private set; }
         private float intervalo;
         private float segurou;
         internal double Decorrido { get; private set; }
@@ -79,13 +80,17 @@ namespace CostaLivre
         internal Fase Etapa => Decorrido >= FimDaFaixa ? Fase.Resultado : Decorrido < EntradaDaFaixa ? Fase.Entrada :
             Tipo == Missao.Refrao ? (Decorrido < FimDasFormacoes ? Fase.Formacao : Fase.Bis) : Decorrido < FimDaParada ? Fase.TempoParado : Fase.Revelacao;
 
-        internal void Iniciar(Missao missao, Marcacao marcacao, double agora,
+        internal void Iniciar(Missao missao, Marcacao marcacao, double dsp, double real,
             CostaPulsoMusical.Nivel nivel = CostaPulsoMusical.Nivel.Padrao, int latenciaMs = 0)
         {
             Tipo = missao;
-            inicio = agora;
-            EntradaDaFaixa = Mathf.Clamp(marcacao?.entrada ?? 4f, 2f, 8f);
-            intervalo = Mathf.Clamp(marcacao?.intervalo ?? CostaBanda.Intervalo, .55f, .85f);
+            inicioDsp = dsp;
+            inicioReal = ultimoReal = real;
+            UsaDsp = double.IsFinite(dsp) && dsp >= 0d;
+            EntradaDaFaixa = marcacao != null && float.IsFinite(marcacao.entrada)
+                ? Mathf.Clamp(marcacao.entrada, 2f, 8f) : 4f;
+            intervalo = marcacao != null && float.IsFinite(marcacao.intervalo)
+                ? Mathf.Clamp(marcacao.intervalo, .55f, .85f) : CostaBanda.Intervalo;
             ajuste = CostaPulsoMusical.Milissegundos(latenciaMs) / 1000d;
             pulsoMusical.Iniciar(EntradaDaFaixa, intervalo, nivel, ajuste);
             Duelo.Reiniciar();
@@ -96,11 +101,29 @@ namespace CostaLivre
             Ativo = true;
         }
 
-        internal void Atualizar(double agora)
+        internal void UsarPistasVisuais()
         {
-            if (!Ativo || !double.IsFinite(agora)) return;
+            // Continue do último quadro válido, não do zero nem do relógio de
+            // outro dispositivo de áudio. Só uma nova tentativa retoma o DSP.
+            inicioReal = ultimoReal - Decorrido;
+            UsaDsp = false;
+        }
+
+        internal void Atualizar(double dsp, double real)
+        {
+            if (!Ativo || !double.IsFinite(real)) return;
+            if (!double.IsFinite(ultimoReal)) inicioReal = ultimoReal = real;
+            if (real < ultimoReal) return;
             bool antesDoApagao = !LuzesCaidas;
-            Decorrido = Math.Max(Decorrido, agora - inicio);
+            // O DSP pode congelar ou reiniciar ao trocar de saída, inclusive com
+            // timeScale = 0 no duelo. Uma pausa da renderização não basta: se os
+            // dois relógios avançaram juntos, a faixa continua sendo a referência.
+            double audio = dsp - inicioDsp;
+            if (UsaDsp && (!double.IsFinite(audio) || audio < Decorrido - .05d ||
+                Math.Abs(audio - (real - inicioReal)) > .5d))
+                UsarPistasVisuais();
+            ultimoReal = real;
+            Decorrido = Math.Max(Decorrido, UsaDsp ? audio : real - inicioReal);
             if (Tipo != Missao.Refrao) return;
             if (antesDoApagao && LuzesCaidas)
                 acertosAntesDoApagao = Acertos;

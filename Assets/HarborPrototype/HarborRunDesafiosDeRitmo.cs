@@ -139,12 +139,14 @@ namespace CostaLivre
             ultimoImpactoDio = 0;
             ultimaFaseDio = -1;
             fimDicaDio = 0d;
-            desafioDeRitmo.Iniciar(missao, marcacao, dsp, dificuldadeDoRefrao, atrasoDoRefrao);
-            desafioUsaRelogioDeAudio = ProgramarFaixaDoDesafio(pose ? faixaPose : faixaRefrao, marcacao, dsp);
+            desafioDeRitmo.Iniciar(missao, marcacao, dsp, Time.realtimeSinceStartupAsDouble,
+                dificuldadeDoRefrao, atrasoDoRefrao);
+            desafioUsaRelogioDeAudio = desafioDeRitmo.UsaDsp &&
+                ProgramarFaixaDoDesafio(pose ? faixaPose : faixaRefrao, marcacao, dsp);
             if (!desafioUsaRelogioDeAudio)
             {
                 ShowWorldNotice(L("Track unavailable · visual timing only.", "Faixa indisponível · siga os sinais visuais."));
-                desafioDeRitmo.Iniciar(missao, marcacao, Time.realtimeSinceStartupAsDouble, dificuldadeDoRefrao, atrasoDoRefrao);
+                desafioDeRitmo.UsarPistasVisuais();
             }
             if (pose)
                 desafioDeRitmo.ObservarPose(player.transform.position - PracaDoDesafio);
@@ -160,12 +162,7 @@ namespace CostaLivre
             RegistrarSaidaDoDesafioMare();
             desafioDeRitmo.Cancelar();
             RestaurarTempoDoDesafio();
-            somDoDesafio?.Stop();
-            if (desafioUsaRelogioDeAudio)
-            {
-                score?.SilenciarNoDesafio(false);
-                desafioUsaRelogioDeAudio = false;
-            }
+            PararFaixaDoDesafio();
             quadroDeSaidaDoDesafio = Time.frameCount;
             cenaDeRitmo?.Desativar();
             if (player != null)
@@ -204,7 +201,14 @@ namespace CostaLivre
         private void AtualizarDesafio()
         {
             double decorridoAnterior = desafioDeRitmo.Decorrido;
-            desafioDeRitmo.Atualizar(RelogioDoDesafio());
+            desafioDeRitmo.Atualizar(desafioUsaRelogioDeAudio ? AudioSettings.dspTime : 0d,
+                Time.realtimeSinceStartupAsDouble);
+            if (desafioUsaRelogioDeAudio && !desafioDeRitmo.UsaDsp)
+            {
+                PararFaixaDoDesafio();
+                ShowWorldNotice(L("Audio interrupted · follow the visual cues.",
+                    "Áudio interrompido · siga os sinais visuais."));
+            }
             // O compasso anda pelo relógio absoluto; o tempo de tela abaixo também.
             float tempoDoRelogio = Mathf.Max(0f, (float)(desafioDeRitmo.Decorrido - decorridoAnterior));
             var fase = desafioDeRitmo.Etapa;
@@ -350,8 +354,13 @@ namespace CostaLivre
             cenaDeRitmo.Apresentar(desafioDeRitmo, followCamera, dt, corte);
         }
 
-        private double RelogioDoDesafio() =>
-            desafioUsaRelogioDeAudio ? AudioSettings.dspTime : Time.realtimeSinceStartupAsDouble;
+        private void PararFaixaDoDesafio()
+        {
+            if (!desafioUsaRelogioDeAudio) return;
+            if (somDoDesafio != null) somDoDesafio.Stop();
+            score?.SilenciarNoDesafio(false);
+            desafioUsaRelogioDeAudio = false;
+        }
 
         private bool ProgramarFaixaDoDesafio(AudioClip faixa, CostaDesafioDeRitmo.Marcacao marcacao, double dsp)
         {

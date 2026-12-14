@@ -83,3 +83,63 @@ for (int i = 1; i < 11; i++)
     Check(calib.Tocar(200 + i * CostaCalibracaoRitmica.Periodo + (i % 2 == 0 ? -.13 : .13)));
 Check(!calib.Estimar(out _));
 Console.WriteLine(n + " verificações incluindo calibração aprovadas.");
+
+// Reproduz o controlador de tempo e de pontuação usado na cena inteira, sem Unity.
+var palco = new CostaDesafioDeRitmo();
+int partidas = 0;
+foreach (var missao in Enum.GetValues<CostaDesafioDeRitmo.Missao>())
+foreach (int hz in new[] { 15, 30, 45, 60, 120 })
+foreach (string falha in new[] { "normal", "sem faixa", "reinício", "congelou", "saltou", "inválido" })
+{
+    var marcacao = new CostaDesafioDeRitmo.Marcacao { intervalo = 2f / 3f, pontoNaFaixa = 0f };
+    palco.Iniciar(missao, marcacao, 500, 8700);
+    Check(palco.UsaDsp && !palco.Encerrado && palco.Acertos == 0 && palco.Duelo.Respostas == 0);
+    if (falha == "sem faixa") palco.UsarPistasVisuais();
+    bool monotono = true;
+    for (int quadro = 0; quadro <= 80 * hz && !palco.Encerrado; quadro++)
+    {
+        double t = (double)quadro / hz;
+        double dsp = t < 6 ? 500 + t : falha switch
+        {
+            "reinício" => t - 6, "congelou" => 506, "saltou" => 9300 + t,
+            "inválido" => double.NaN, _ => 500 + t
+        };
+        double antes = palco.Decorrido;
+        palco.Atualizar(dsp, 8700 + t);
+        monotono &= palco.Decorrido >= antes && palco.Decorrido - antes <= 1d / hz + 1e-8;
+        if (missao == CostaDesafioDeRitmo.Missao.Pose)
+        {
+            double fase = (palco.Decorrido - palco.EntradaDaFaixa) / CostaDueloDio.Intervalo;
+            palco.ObservarPose(new UnityEngine.Vector3(fase < 1 ? 1 : fase < 2 ? -1 : 0, 0, 0));
+            if (palco.Duelo.Janela) palco.Duelo.Revidar();
+        }
+        else
+        {
+            palco.OcuparMarca(palco.MarcaAtual, (float)(palco.Decorrido - antes));
+            if (palco.Decorrido >= palco.ProximaBatida) palco.MarcarBatida();
+        }
+    }
+    Check(monotono && palco.Encerrado && palco.Etapa == CostaDesafioDeRitmo.Fase.Resultado);
+    Check(palco.UsaDsp == (falha == "normal"));
+    Check(palco.Venceu && (missao == CostaDesafioDeRitmo.Missao.Pose
+        ? palco.Duelo.Respostas == 3 : palco.Acertos == 16 && palco.Formacoes == 3));
+    palco.Cancelar();
+    double fim = palco.Decorrido;
+    palco.Atualizar(9000, 9500);
+    Check(!palco.Ativo && palco.Decorrido == fim);
+    partidas++;
+}
+palco.Iniciar(CostaDesafioDeRitmo.Missao.Refrao,
+    new CostaDesafioDeRitmo.Marcacao { entrada = float.NaN, intervalo = float.NaN }, 100, 300);
+palco.Atualizar(103, 303);
+palco.Atualizar(107, 307); // Travou a renderização, mas não o DSP.
+Check(palco.UsaDsp && palco.Decorrido == 7 && double.IsFinite(palco.FimDaFaixa));
+palco.Atualizar(105, 305);
+Check(palco.Decorrido == 7);
+palco.Atualizar(200, 400);
+Check(palco.Encerrado && !palco.Venceu);
+palco.Iniciar(CostaDesafioDeRitmo.Missao.Pose, null, double.NaN, double.NaN);
+palco.Atualizar(0, 85);
+palco.Atualizar(0, 86);
+Check(!palco.UsaDsp && palco.Decorrido == 1);
+Console.WriteLine($"{n} verificações, incluindo {partidas} execuções completas de desafio com relógios injetados.");

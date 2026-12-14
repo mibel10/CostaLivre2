@@ -150,8 +150,8 @@ namespace CostaLivre
             // Vértices independentes mantêm as normais da encosta suaves junto à base.
             int baseInicio = (segmentos + 1) * colunas;
             int lateral = baseInicio + 2 * (segmentos + 1);
-            var v = new Vector3[lateral + (cabo ? 0 : 2 * colunas)];
-            var t = new int[segmentos * colunas * 6 + (cabo ? 0 : 6 * (colunas - 2))];
+            var v = new Vector3[lateral + (cabo ? 0 : 2 * (colunas + 1))];
+            var t = new int[segmentos * colunas * 6 + (cabo ? 0 : 6 * (colunas - 1))];
             int id = 0;
             for (int i=0; i<=segmentos; i++)
             {
@@ -197,13 +197,17 @@ namespace CostaLivre
             // Nas pontas do cabo o perfil já termina achatado sob a água.
             if (!cabo)
             {
-                int fim = lateral + colunas;
+                int fim = lateral + colunas + 1;
                 System.Array.Copy(v, 0, v, lateral, colunas);
                 System.Array.Copy(v, segmentos * colunas, v, fim, colunas);
-                for (int k = 1; k < colunas - 1; k++)
+                // A projeção do cume na base enxerga as duas encostas mesmo
+                // quando a borda inferior é côncava.
+                v[lateral + colunas] = new Vector3(0, -2.4f, v[lateral + 3].z);
+                v[fim + colunas] = new Vector3(comprimento, -2.4f, v[fim + 3].z);
+                for (int k = 0; k < colunas - 1; k++)
                 {
-                    t[id++] = lateral; t[id++] = lateral + k + 1; t[id++] = lateral + k;
-                    t[id++] = fim; t[id++] = fim + k; t[id++] = fim + k + 1;
+                    t[id++] = lateral + colunas; t[id++] = lateral + k + 1; t[id++] = lateral + k;
+                    t[id++] = fim + colunas; t[id++] = fim + k; t[id++] = fim + k + 1;
                 }
             }
             Mesh forma = new() {name = "Encosta da baía", vertices = v, triangles = t};

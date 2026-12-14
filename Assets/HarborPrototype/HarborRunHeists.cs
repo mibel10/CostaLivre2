@@ -13,6 +13,54 @@ namespace CostaLivre
         private string avisoDoPlano = "";
         private int alvoDoPlano;
 
+        private string golpeApresentado;
+
+        private bool IniciarCenaDoGolpe()
+        {
+            var plano = session.Online ? session.GolpeAtual?.plano : planoSolo;
+            if (plano == null || plano.id == golpeApresentado || plano.alvo < 2 ||
+                plano.fase != Fase.Preparacao || inMenu || pausedForFocus || deathScreen.BlocksGameplay ||
+                overlay != FieldOverlay.None || car != null || secondPlayer != null || vehicleMotion.Active ||
+                session.Connecting || (session.Online ? session.Local.wantedLevel > 0 : pursuit)) return false;
+            var vista = PlanoVisivel;
+            if (vista == null || vista.tempoCena < 0 || vista.tempoCena > 2000 || vista.membro < 0) return false;
+            golpeApresentado = plano.id;
+            var cena = Resources.Load<CostaCinematic>("Harbor/Cinematics/golpe_" + plano.alvo);
+            if (cena?.lines == null || cena.lines.Length != 2 ||
+                !EncenaContato(cena, "Bia", CostaSession.NomeGolpe(plano.alvo),
+                    L(cena.lines[0].english, cena.lines[0].portuguese), InstrucaoDoPlano(vista))) return false;
+            if (session.Online)
+            {
+                cinematics.VotarParaPular = VotarNaCena;
+                AtualizarVotacaoDaCena();
+            }
+            return true;
+        }
+
+        private void VotarNaCena()
+        {
+            if (session.GolpeAtual?.plano?.id == golpeApresentado && !cinematics.VotoEnviado)
+                session.ComandarGolpe(Acao.PularCena);
+        }
+
+        private void AtualizarVotacaoDaCena()
+        {
+            var vista = session.GolpeAtual;
+            if (!session.Online || vista?.plano?.id != golpeApresentado || vista.tempoCena < 0 ||
+                vista.plano.fase != Fase.Preparacao || deathScreen.BlocksGameplay)
+            {
+                cinematics.Finish();
+                return;
+            }
+            cinematics.Sincronizar(vista.tempoCena * .001f);
+            cinematics.VotoEnviado = (vista.votosCena & (1 << vista.membro)) != 0;
+            if (vista.votosCena == (1 << vista.equipe) - 1)
+            {
+                cinematics.VotarParaPular = null;
+                cinematics.Skip();
+            }
+        }
+
         private int ContratoProximo()
         {
             if (car != null || !PodePlanejarGolpe || (session.Online ? session.GolpeAtual?.plano : planoSolo) is { Encerrado: false }) return -1;

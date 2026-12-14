@@ -1191,6 +1191,12 @@ namespace CostaLivre
                 return false;
             }
 
+            return EncenaContato(cena, no.speaker, no.Title, CostaCampaign.Dialogue(no, CampaignProgress),
+                no.ending != 0 ? CostaCampaign.Dialogue(no, CampaignProgress) : L(no.stages[0].en, no.stages[0].pt));
+        }
+
+        private bool EncenaContato(CostaCinematic cena, string pessoa, string titulo, string fala, string objetivo)
+        {
             Vector3 origem = playerBody.Root.position;
             for (int i = 0; i < 8; i++)
             {
@@ -1203,12 +1209,12 @@ namespace CostaLivre
                         .32f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
                     Physics.Linecast(origem + Vector3.up * 1.4f, ponto + Vector3.up * 1.4f,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
-                Color roupa = no.speaker switch
+                Color roupa = pessoa switch
                 {
                     "Rui" => new Color(.16f,.29f,.55f), "Lia" => HarborBlockout.Mint,
                     "Nando" => new Color(.55f,.16f,.19f), _ => HarborBlockout.Amber
                 };
-                contatoDaHistoria = harbor.Person(no.speaker, transform, chao.point, roupa);
+                contatoDaHistoria = harbor.Person(pessoa, transform, chao.point, roupa);
                 contatoDaHistoria.Root.rotation = Quaternion.LookRotation(-frente);
                 Quaternion anterior = playerBody.Root.rotation;
                 playerBody.Root.rotation = Quaternion.LookRotation(frente);
@@ -1218,8 +1224,7 @@ namespace CostaLivre
                     LiberarContatoDaHistoria();
                     touch?.ResetInput();
                     SetCursor(true);
-                    transitions.Begin(no.Title, 2.6f, .15f, no.ending != 0 ?
-                        CostaCampaign.Dialogue(no, CampaignProgress) : L(no.stages[0].en, no.stages[0].pt));
+                    transitions.Begin(titulo, 2.6f, .15f, objetivo);
                 }, resposta: playerBody))
                 {
                     SetCursor(false);
@@ -1229,7 +1234,7 @@ namespace CostaLivre
                 LiberarContatoDaHistoria();
                 break;
             }
-            ShowWorldNotice(CostaCampaign.Dialogue(no, CampaignProgress));
+            ShowWorldNotice(fala);
             return false;
         }
 
@@ -2341,6 +2346,11 @@ namespace CostaLivre
             }
             if (cinematics?.Active == true)
             {
+                if (cinematics.VotarParaPular != null)
+                {
+                    TickNetwork();
+                    AtualizarVotacaoDaCena();
+                }
                 CostaUi.Update(false, confirmTouchOnRelease: true, scope: 714);
                 if (!pausedForFocus)
                 {
@@ -2362,6 +2372,7 @@ namespace CostaLivre
                     return;
                 }
                 AtualizarPlanoSolo();
+                if (IniciarCenaDoGolpe()) return;
                 if (!deathScreen.BlocksGameplay)
                     arsenal.CompletarRecargaSolo(effects, !inMenu && !pausedForFocus);
                 AtualizarSede();

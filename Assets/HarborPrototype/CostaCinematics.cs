@@ -193,6 +193,14 @@ namespace CostaLivre
             director.SetReferenceValue(key, cameras[index]);
         }
 
+        internal Action VotarParaPular;
+        internal bool VotoEnviado;
+
+        internal void Sincronizar(float segundos)
+        {
+            if (Active && skipElapsed < 0 && segundos > elapsed + .15f) elapsed = segundos;
+        }
+
         internal void Tick(bool pularPeloAtalho = false)
         {
             if (!Active)
@@ -399,7 +407,8 @@ namespace CostaLivre
             float larguraPular = Mathf.Min(safe.width * .4f, Mathf.Max(104f, 113f * scale));
             float alturaPular = Mathf.Min(safe.height * .18f, Mathf.Max(44f, 34f * scale));
             if (Application.isFocused && CostaUi.Button(new Rect(safe.xMax - larguraPular - 12f,
-                top + 6f, larguraPular, alturaPular), L("Skip scene", "Pular cena"), skip))
+                top + 6f, larguraPular, alturaPular), VotarParaPular == null ? L("Skip scene", "Pular cena") :
+                VotoEnviado ? L("Voted", "Voto enviado") : L("Vote to skip", "Votar para pular"), skip))
                 Skip();
         }
 
@@ -407,6 +416,11 @@ namespace CostaLivre
         {
             if (!Active || skipElapsed >= 0f)
                 return;
+            if (VotarParaPular != null)
+            {
+                VotarParaPular();
+                return;
+            }
             if (!VinculosValidos || CartaoInicialVisivel || reduzirMovimento())
             {
                 Finish();
@@ -445,6 +459,8 @@ namespace CostaLivre
         {
             if (!Active)
                 return;
+            VotarParaPular = null;
+            VotoEnviado = false;
             sequence = null;
             actor?.ClearExpression();
             actor = null;

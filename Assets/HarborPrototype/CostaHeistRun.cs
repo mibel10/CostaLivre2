@@ -12,6 +12,7 @@ namespace CostaLivre
             public string chave, nome;
             public Papel papel;
             public bool pronto, participou, extraido;
+            [NonSerialized] internal bool pularCena;
             internal Membro Copiar() => (Membro)MemberwiseClone();
         }
 
@@ -59,6 +60,13 @@ namespace CostaLivre
                 if (membros[i]?.chave == chave) return i;
             return -1;
         }
+        internal int TempoDaCena(long agora)
+        {
+            if (alvo < 2 || fase != Fase.Preparacao || pausa) return -1;
+            long ms = agora - (prazo - Duracao);
+            return ms >= 0 && ms < 9500 ? (int)ms : -1;
+        }
+
         internal bool Encerrado => Terminal(fase);
         internal bool CargaNoturna => alvo == 3 && fase is Fase.Execucao or Fase.Fuga;
 

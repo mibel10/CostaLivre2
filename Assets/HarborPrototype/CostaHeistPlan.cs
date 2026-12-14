@@ -8,7 +8,7 @@ namespace CostaLivre
         internal enum Fase { Planejamento, Preparacao, Execucao, Fuga, PagamentoPendente, Concluido, Falhou, Abandonado, Interrompido }
         internal enum Abordagem { Furtiva, Forcada }
         internal enum Papel { Operador, Vigia, Motorista, Apoio }
-        internal enum Acao { Alvo, Abordagem, Rota, Transporte, Papel, Pronto, Iniciar, Objetivo, Extrair, Abandonar }
+        internal enum Acao { Alvo, Abordagem, Rota, Transporte, Papel, Pronto, Iniciar, Objetivo, Extrair, Abandonar, PularCena }
         internal const int MaxMembros = 4;
         internal const long Duracao = 360000, Reconexao = 60000, JanelaCoordenada = 20000;
 

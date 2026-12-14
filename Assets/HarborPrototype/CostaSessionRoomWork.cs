@@ -16,6 +16,7 @@ namespace CostaLivre
             public bool temAlternativa;
             public CostaHeistRun plano;
             public int membro, recebivel;
+            public int tempoCena, votosCena;
             public CostaHeistConsequences.Estado consequencias;
         }
 

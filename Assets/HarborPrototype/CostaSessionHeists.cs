@@ -173,11 +173,18 @@ namespace CostaLivre
 
         private void ReceberAcaoDeGolpe(Peer peer, Frame msg, float now)
         {
-            if (peer?.Pose == null || msg.index < 0 || msg.index > (int)Acao.Abandonar ||
+            if (peer?.Pose == null || msg.index < 0 || msg.index > (int)Acao.PularCena ||
                 !golpes.TryGetValue(peer.Pose.squad, out var atual) || atual.id != msg.name ||
                 atual.autoridade != msg.heistAuthority || atual.revisao != msg.transaction) return;
             int membro = atual.Indice(peer.ResumeKey);
             var acao = (Acao)msg.index;
+            if (acao == Acao.PularCena)
+            {
+                // Um voto por identidade do grupo original. Não altera a revisão do pagamento.
+                if (membro >= 0 && peer.Pose.playing && atual.TempoDaCena(AgoraDoGolpe) >= 0)
+                    atual.membros[membro].pularCena = true;
+                return;
+            }
             int objetivo = ProximoObjetivo(atual, membro);
             int veiculo = peer.Pose.vehicle;
             bool valido = veiculo >= 0 && hostCars != null && sceneVehicles != null &&
@@ -297,7 +304,10 @@ namespace CostaLivre
             int membro = run.Indice(chave), objetivo = ProximoObjetivo(run, membro), feitos = 0;
             if (run.fase == Fase.Fuga) { foreach (var m in run.membros) if (m.extraido) feitos++; }
             else for (int i = 0; i < 3; i++) if ((run.objetivos & (1 << i)) != 0) feitos++;
-            return new GolpeVista { id = run.alvo, fase = run.fase is Fase.Planejamento or Fase.Preparacao ? 0 : run.fase == Fase.Execucao ? 1 : 2,
+            int votos = 0;
+            for (int i = 0; i < run.membros.Length; i++)
+                if (run.membros[i].pularCena) votos |= 1 << i;
+            return new GolpeVista { tempoCena = run.TempoDaCena(AgoraDoGolpe), votosCena = votos, id = run.alvo, fase = run.fase is Fase.Planejamento or Fase.Preparacao ? 0 : run.fase == Fase.Execucao ? 1 : 2,
                 plano = run, membro = membro, recebivel = recebivel, consequencias = estado, feitos = feitos,
                 total = run.fase == Fase.Fuga ? run.membros.Length : Objetivos(run), equipe = run.membros.Length,
                 participante = membro >= 0, concluido = objetivo < 0, pausa = run.pausa,

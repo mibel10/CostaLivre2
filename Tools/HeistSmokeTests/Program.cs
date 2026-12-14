@@ -14,7 +14,15 @@ static void Launch(CostaHeistRun run)
 }
 
 Check(CostaHeistRun.Criar("h", false, 0, new[] { "a", "a" }, new[] { "A", "A" }) == null, "duplicate identity");
-Check(CostaHeistRun.Criar("h", false, 2, new[] { "a", "b" }, new[] { "A", "B" }) == null, "target bounds");
+Check(CostaHeistRun.Criar("h", false, 4, new[] { "a", "b" }, new[] { "A", "B" }) == null, "Limite de alvos");
+for (int alvo = 2; alvo <= 3; alvo++)
+{
+    var equipe = CostaHeistRun.Criar("h", false, alvo, new[] { "a", "b" }, new[] { "A", "B" });
+    Check(equipe != null && equipe.TempoDaCena(1000) < 0, "Planejamento sem cena");
+    Check(equipe.Agir("a", 0, Acao.Pronto, 0, 1000) && equipe.Agir("b", 1, Acao.Pronto, 0, 1000)
+        && equipe.Agir("a", 2, Acao.Iniciar, 0, 1000), "Início da operação");
+    Check(equipe.TempoDaCena(1300) == 300 && equipe.TempoDaCena(10500) < 0, "Janela de sincronização");
+}
 var invalido = Team();
 invalido.membros[0] = null;
 Check(!invalido.Agir("a", 0, Acao.Pronto, 0, 1), "membro nulo não causa exceção");

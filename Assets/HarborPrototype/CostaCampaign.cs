@@ -534,34 +534,8 @@ namespace CostaLivre
             nextSupportUtc = old?.nextSupportUtc ?? 0
         };
 
-        internal static CostaCampaign Load(bool mareDeVirada = false)
-        {
-            CostaCampaignDefinition definition = Resources.Load<CostaCampaignDefinition>("Harbor/CampaignDefinition");
-            if (definition != null)
-            {
-                try
-                {
-                    var original = definition.Compile();
-                    return mareDeVirada ? original.ComMareDeVirada() : original;
-                }
-                catch (ArgumentException error)
-                {
-                    Debug.LogWarning("Campaign asset invalid; using the built-in action campaign. " + error.Message);
-                }
-            }
-            var baseLegada = CostaCampaignDefinition.CreateDefaultCampaign();
-            return mareDeVirada ? baseLegada.ComMareDeVirada() : baseLegada;
-        }
-
-
-        private CostaCampaign ComMareDeVirada()
-        {
-            var verso = CostaMareDeVirada.Build();
-            var combinadas = new Node[nodes.Count + verso.Length];
-            nodes.Values.CopyTo(combinadas, 0);
-            Array.Copy(verso, 0, combinadas, nodes.Count, verso.Length);
-            return new CostaCampaign(CostaMareDeVirada.Primeiro, combinadas);
-        }
+        internal static CostaCampaign Load(bool mareDeVirada = false) =>
+            CostaCampaignDefinition.PrecoDaLiberdade();
 
         internal string Caption(string id) => id != null && captions.TryGetValue(id,out string caption) ? caption : id;
 
@@ -569,6 +543,7 @@ namespace CostaLivre
         {
             if (choice == null)
                 return false;
+            if (choice.id == "cl2_assumir" && progress?.mechanic >= 4) return false;
             int flags = progress?.flags ?? 0;
             int trust = choice.contact switch
             {

@@ -638,9 +638,7 @@ namespace CostaLivre
             if (campaign == null) return;
             var progress = CampaignProgress;
             var node = campaign.Current(progress);
-            bool mare = CostaMareDeVirada.Pertence(node.id);
-            DrawServiceFrame(mare ? L("TURNING TIDE · CAMPAIGN", "MARÉ DE VIRADA · CAMPANHA") :
-                L("PERSONAL CAMPAIGN · SANTA LUZ", "CAMPANHA PESSOAL · SANTA LUZ"), 440);
+            DrawServiceFrame(L("THE PRICE OF FREEDOM", "O PREÇO DA LIBERDADE"), 440);
             if (overlay != FieldOverlay.Campaign)
             {
                 EndServiceFrame();
@@ -674,11 +672,10 @@ namespace CostaLivre
                     EndServiceFrame();
                     return;
                 }
-                if (PodeAlternarMare(mare) && CostaUi.Button(new Rect(366, 195, 225, 36),
-                    mare ? L("Resume legacy story", "Retomar campanha antiga") : L("Play Turning Tide", "Jogar Maré de Virada"), serviceButton))
+                if (PodePlanejarGolpe && CostaUi.Button(new Rect(366, 195, 225, 36),
+                    L("Plan heist", "Planejar golpe"), serviceButton))
                 {
-                    if (AlternarCampanhaMare(!mare))
-                        recapList = false;
+                    AbrirPlanejadorDeGolpe();
                     EndServiceFrame();
                     return;
                 }

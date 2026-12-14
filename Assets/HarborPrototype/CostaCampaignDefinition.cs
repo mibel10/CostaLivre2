@@ -16,6 +16,123 @@ namespace CostaLivre
 
         internal CostaCampaign Compile() => new(start, ComVeiculos(ComArcoPortuario(ComEpilogo(ComFesta(ComApagao(objectives))))));
 
+        internal const string InicioLiberdade = "cl2_01";
+
+        internal static CostaCampaign PrecoDaLiberdade()
+        {
+            CostaCampaign.Stage Levar(int carro, string destino, string en, string pt)
+            {
+                var etapa = Delivery(destino, en, pt);
+                etapa.vehicleId = carro;
+                return etapa;
+            }
+
+            CostaCampaign.Stage Fuga(int nivel) => Escape(nivel, "Lose the pursuit", "Despiste a perseguição");
+            CostaCampaign.Node Capitulo(int n, string destino, string en, string pt, string voz,
+                string falaEn, string falaPt, params CostaCampaign.Stage[] percurso)
+            {
+                string id = $"cl2_{n:00}";
+                string proxima = $"cl2_{n+1:00}";
+                int valor = 900 + 300 * n;
+                CostaCampaign.Choice Ramo(bool aliado, string ingles, string portugues)
+                {
+                    var ramo = Choice(id + (aliado ? "_equipe" : "_negocio"), ingles, portugues, proxima,
+                        valor + (aliado ? 0 : 750));
+                    ramo.earns = 1 << (n - 1);
+                    if (aliado) ramo.journalist = 1;
+                    else { ramo.mechanic = 1; ramo.earns <<= 1; }
+                    return ramo;
+                }
+                CostaCampaign.Choice[] escolhas = n switch
+                {
+                    3 => new[] { Ramo(true, "Hide Nando", "Esconder Nando"), Ramo(false, "Sell his route", "Vender a rota dele") },
+                    7 => new[] { Ramo(true, "Evacuate the crew", "Evacuar a tripulação"), Ramo(false, "Keep the cargo", "Ficar com a carga") },
+                    9 => new[] { Ramo(true, "Show Lia the wiretap", "Mostrar a escuta para Lia"), Ramo(false, "Blackmail the mole", "Chantagear o infiltrado") },
+                    12 => new[] { Ramo(true, "Save Lia", "Salvar Lia"), Ramo(false, "Save Rui", "Salvar Rui") },
+                    14 => new[] { Ramo(true, "Back the witnesses", "Apoiar as testemunhas"), Ramo(false, "Hire the dock bosses", "Contratar os chefes do porto") },
+                    16 => new[]
+                    {
+                        new CostaCampaign.Choice { id = "cl2_publicar", en = "Publish the files", pt = "Publicar os arquivos", next = "cl2_liberdade", needTrust = 3, contact = 0, pay = 8000 },
+                        new CostaCampaign.Choice { id = "cl2_assumir", en = "Take over the docks", pt = "Assumir o porto", next = "cl2_imperio", contact = 1, needTrust = 2, pay = 12000 },
+                        new CostaCampaign.Choice { id = "cl2_perder", en = "Surrender the ledger", pt = "Entregar o livro", next = "cl2_queda", contact = 1, needTrust = 4 }
+                    },
+                    _ => new[] { Choice(id + "_fim", "Close the job", "Concluir serviço", proxima, valor) }
+                };
+                var etapas = new CostaCampaign.Stage[percurso.Length + 1];
+                Array.Copy(percurso, etapas, percurso.Length);
+                etapas[percurso.Length] = Decision(destino, "Meet the crew on foot", "Encontre a equipe a pé");
+                return Mission(id, destino, 1 + (n - 1) / 4, en, pt, voz, falaEn, falaPt, etapas, escolhas);
+            }
+
+            return new CostaCampaign(InicioLiberdade, new[]
+            {
+                Capitulo(1, "beco", "Last Fare", "Última Corrida", "Duda",
+                    "My fare left a port pass in your cab. That sedan has followed us since Santa Luz.",
+                    "Meu passageiro deixou um crachá do porto no táxi. Aquele sedã segue a gente desde Santa Luz.",
+                    Levar(2, "plaza", "Park the cab at the square", "Pare o táxi na praça"), Fuga(1)),
+                Capitulo(2, "cais", "Wrong Cargo", "Carga Errada", "Rui",
+                    "The seal is ours. The names inside belong to city hall.", "O lacre é nosso. Os nomes lá dentro são da prefeitura.",
+                    Loot("porto", "Check the missing crate", "Confira a caixa desaparecida"),
+                    Combat("porto", 3, "Survive the ambush", "Sobreviva à emboscada"), Fuga(1)),
+                Capitulo(3, "safehouse", "No Witnesses", "Sem Testemunhas", "Nando",
+                    "I signed every receipt. Give me a place to disappear.", "Assinei cada recibo. Me arruma um lugar pra sumir.",
+                    Combat("galpao", 3, "Clear a path for Nando", "Abra caminho para Nando"),
+                    Levar(4, "plaza", "Take Nando to the square", "Leve Nando à praça")),
+                Capitulo(4, "mirante", "Dirty Money", "Dinheiro Sujo", "Duda",
+                    "Follow the cash van. The toll receipts link Varela to Calado.", "Siga o malote. Os pedágios ligam Varela a Calado.",
+                    Loot("exchange", "Collect the cash bag", "Recolha o malote"),
+                    Levar(9, "calado", "Cross the coastal highway", "Cruze a rodovia costeira"), Fuga(2)),
+                Capitulo(5, "calado", "Welcome to Calado", "Bem-vindo a Calado", "Lia",
+                    "The parade is cover. Find the courier before the last float passes.", "O desfile é fachada. Ache o mensageiro antes do último carro alegórico.",
+                    Reach("calado", "Enter Calado City", "Entre em Calado City"),
+                    Loot("ponte", "Intercept the courier", "Intercepte o mensageiro"), Fuga(2)),
+                Capitulo(6, "workshop", "Broken Glass", "Vidro Quebrado", "Rui",
+                    "Bring the car back intact. Its recorder caught the handoff.", "Traz o carro inteiro. A câmera gravou a entrega.",
+                    Levar(13, "delivery", "Recover the marked car", "Recupere o carro marcado"), Fuga(2)),
+                Capitulo(7, "estaleiro", "Red Tide", "Maré Vermelha", "Duda",
+                    "The crew is trapped on the jetty. We have one boat left.", "A tripulação ficou presa no píer. Sobrou um barco.",
+                    Combat("marina", 4, "Reach the stranded crew", "Abra caminho até a tripulação"),
+                    Loot("marina", "Free the boat", "Solte o barco")),
+                Capitulo(8, "ponte", "Blackout Night", "A Noite do Apagão", "Rui",
+                    "When the lights go out, use the service road.", "Quando as luzes apagarem, pega a via de serviço.",
+                    Loot("calado", "Cut power at the relay", "Desligue o relé"),
+                    Levar(4, "antutu", "Move the vault off the main road", "Retire o cofre pela via secundária"), Fuga(3)),
+                Capitulo(9, "press", "Friend or Foe", "Amigo ou Inimigo", "Lia",
+                    "Only our crew knew the detour. Find out who called Varela.", "Só a equipe sabia do desvio. Descubra quem ligou pro Varela.",
+                    Loot("station", "Collect the call log", "Recolha o registro de chamadas"),
+                    Loot("workshop", "Compare the recordings", "Compare as gravações")),
+                Capitulo(10, "regional", "Ghost Convoy", "Comboio Fantasma", "Duda",
+                    "The lead truck is empty. Check the escort.", "O primeiro caminhão está vazio. Confira a escolta.",
+                    Levar(13, "ponte", "Follow the convoy to the bridge", "Siga o comboio até a ponte"),
+                    Loot("ponte", "Take the escort manifest", "Pegue o manifesto da escolta"), Fuga(3)),
+                Capitulo(11, "beco", "Atlantic Hotel", "Hotel Atlântico", "Lia",
+                    "Your name is on the guest list. Leave through the kitchen.", "Seu nome está na lista. Saia pela cozinha.",
+                    Loot("lobby", "Copy the private guest list", "Copie a lista de convidados"),
+                    Reach("press", "Slip out to the press office", "Saia pelos fundos até a redação"), Fuga(2)),
+                Capitulo(12, "safehouse", "Everything Falls Apart", "Tudo Desmorona", "Duda",
+                    "Two calls for help. One car. Who gets the ride?", "Dois pedidos de socorro. Um carro. Quem vai com você?",
+                    Combat("porto_patio", 5, "Break the blockade", "Rompa o bloqueio"), Fuga(3)),
+                Capitulo(13, "vice", "Hunted", "Caçado", "Duda",
+                    "Every patrol has your plate. Cross the district line.", "Todas as viaturas têm sua placa. Atravesse a divisa.",
+                    Levar(9, "regional", "Cross into the next district", "Atravesse a divisa"), Fuga(4)),
+                Capitulo(14, "mirante", "Last Alliance", "Última Aliança", "Duda",
+                    "The survivors are waiting. Decide who gets a seat.", "Quem sobrou está esperando. Escolha quem senta à mesa.",
+                    Loot("exchange", "Recover the contact book", "Recupere a agenda"), Reach("mirante", "Gather the crew", "Reúna a equipe")),
+                Capitulo(15, "praia", "The Big Score", "O Grande Golpe", "Duda",
+                    "Get the keys. Our driver takes the evidence while I draw the patrols.", "Pegue as chaves. O motorista leva as provas enquanto distraio a polícia.",
+                    Loot("workshop", "Get the spare keys", "Pegue as chaves reserva"),
+                    Combat("porto", 6, "Secure the pier", "Proteja o píer"),
+                    Loot("cais", "Retrieve the ledger", "Recupere o livro-caixa"),
+                    Levar(4, "marina", "Take the evidence to the marina", "Leve as provas à marina"), Fuga(4)),
+                Capitulo(16, "press", "Costa Livre", "Costa Livre", "Duda",
+                    "The city is listening. What do we do with the truth?", "A cidade está ouvindo. O que a gente faz com a verdade?",
+                    Combat("galpao", 5, "Confront Varela", "Confronte Varela"), Loot("galpao", "Recover the originals", "Recupere os originais")),
+                Ending("cl2_liberdade", 2, "Freedom", "Liberdade", "Duda", "The files went public. Your last fare is paid.", "Os arquivos vieram a público. Sua última corrida está paga."),
+                Ending("cl2_imperio", 1, "Empire", "Império", "Duda", "The harbor answers to you now.", "Agora é você quem manda no porto."),
+                Ending("cl2_queda", 3, "Downfall", "Queda", "Duda", "Nobody answered the last call. The crew is gone.", "Ninguém atendeu à última chamada. A equipe acabou.")
+            });
+        }
+
         internal static CostaCampaign CreateDefaultCampaign()
         {
             const int FlagLiaManifest = 1 << 0;

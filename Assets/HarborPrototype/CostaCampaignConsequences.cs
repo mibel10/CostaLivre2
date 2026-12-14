@@ -39,7 +39,9 @@ namespace CostaLivre
             if (node?.id == "m6_cerco_favela" && Decided(progress, "c5_expor") ||
                 node?.id == "m7_ponte_chamas" && Decided(progress, "c6_proteger"))
                 count = Math.Max(1, count - 1);
-            return count;
+            if (node?.id == "cl2_15" && Decided(progress, "cl2_07_equipe")) count--;
+            if (node?.id == "cl2_16" && Decided(progress, "cl2_14_equipe")) count--;
+            return Math.Max(1, count);
         }
 
         internal static int Wanted(CostaCampaign.Node node, CostaCampaign.Stage stage, CostaCampaign.Progress progress)
@@ -49,6 +51,9 @@ namespace CostaLivre
                 stars++;
             if (node?.id == "m13_sangue_marina" && Decided(progress, "c12_capturar"))
                 stars--;
+            if (node?.id == "cl2_04" && Decided(progress, "cl2_03_equipe") ||
+                node?.id == "cl2_10" && Decided(progress, "cl2_09_equipe") ||
+                node?.id == "cl2_13" && Decided(progress, "cl2_12_negocio")) stars--;
             return Mathf.Clamp(stars, 1, 5);
         }
 

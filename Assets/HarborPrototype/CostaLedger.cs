@@ -18,6 +18,12 @@ namespace CostaLivre
             public Operation operation;
         }
 
+        [Serializable] private sealed class HistoriaAnterior
+        {
+            public CostaCampaign.Progress ativa, reserva;
+            public CostaCheckpoint ponto, pontoReserva;
+        }
+
         [Serializable] internal sealed class Account
         {
             public string key;
@@ -42,6 +48,8 @@ namespace CostaLivre
             public bool soloMigrated;
             public int relics;
             public Entry[] history = Array.Empty<Entry>();
+            public int versaoNarrativa;
+            public string narrativaAnterior;
             public CostaCampaign.Progress campaign;
             public CostaCheckpoint checkpoint, retomadaLivre;
             public CostaCampaign.Progress campanhaArquivada;
@@ -145,7 +153,23 @@ namespace CostaLivre
                         return null;
                     if (a.territoryVault is < 0 or > Limit || (a.ownedVehicles & ~((1 << CostaVehicle.GarageSize) - 1)) != 0)
                         return null;
-                    CostaVehicle.ExpandGarage(ref a.mods);
+                    if (a.versaoNarrativa == 0)
+                {
+                    // Copiar antes de validar pontos contra a nova história. A gravação
+                    // transacional seguinte persiste cópia e versão no mesmo livro.
+                    if (a.campaign != null || a.campanhaArquivada != null || a.checkpoint != null ||
+                        a.checkpointCampanhaArquivada != null)
+                        a.narrativaAnterior = JsonUtility.ToJson(new HistoriaAnterior
+                        {
+                            ativa = a.campaign, reserva = a.campanhaArquivada,
+                            ponto = a.checkpoint, pontoReserva = a.checkpointCampanhaArquivada
+                        });
+                    a.campaign = a.campanhaArquivada = null;
+                    if (a.checkpoint?.node != CostaCheckpoint.Livre) a.checkpoint = null;
+                    a.checkpointCampanhaArquivada = null;
+                    a.versaoNarrativa = 1;
+                }
+                CostaVehicle.ExpandGarage(ref a.mods);
                     if (a.activeGarageVehicle is < -1 or >= CostaVehicle.GarageSize ||
                         a.activeGarageVehicle >= 0 && (a.ownedVehicles & (1 << a.activeGarageVehicle)) == 0)
                         a.activeGarageVehicle = -1;
@@ -217,7 +241,7 @@ namespace CostaLivre
                 Account a = FindByKey(key);
                 if (a != null)
                     return a;
-                a = new Account { key = key, cash = Mathf.Clamp(initial, 0, Limit) };
+                a = new Account { versaoNarrativa = 1, key = key, cash = Mathf.Clamp(initial, 0, Limit) };
                 Array.Resize(ref book.accounts, book.accounts.Length + 1);
                 book.accounts[^1] = a;
                 return a;

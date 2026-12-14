@@ -210,7 +210,8 @@ namespace CostaLivre
                     var presente = EncontrarMembroDoGolpe(participante.chave);
                     if (presente != null) RaiseHeat(presente, now, false);
                 }
-            if (atual.fase != proximo.fase && proximo.fase == Fase.Fuga)
+            if (proximo.fase == Fase.Fuga && (atual.fase != proximo.fase ||
+                acao == Acao.Rota && proximo.rota == 1))
             {
                 int nivelFuga = CostaHeistCoopRegras.NivelDeFuga(proximo.membros.Length, proximo.abordagem == Abordagem.Forcada);
                 if (proximo.alvo == 3 && proximo.rota == 1) nivelFuga = Mathf.Min(5, nivelFuga + 1);

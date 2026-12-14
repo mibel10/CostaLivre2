@@ -102,7 +102,8 @@ namespace CostaLivre
                     CostaSession.AgoraDoGolpe, veiculo) || !jobs.Ledger.SalvarAssalto(proximo, planoSolo.revisao))
             { avisoDoPlano = L("Action rejected or not saved. Check the objective and retry.", "Ação recusada ou não salva. Confira o objetivo e tente novamente."); return; }
             bool alerta = planoSolo.fase != proximo.fase && proximo.fase == Fase.Execucao && proximo.abordagem == Abordagem.Forcada;
-            bool entrouEmFuga = planoSolo.fase != proximo.fase && proximo.fase == Fase.Fuga;
+            bool entrouEmFuga = proximo.fase == Fase.Fuga && (planoSolo.fase != proximo.fase ||
+                acao == Acao.Rota && proximo.rota == 1);
             planoSolo = proximo;
             if (alerta) StartPursuit(.45f, nivelDaMissao: 2);
             if (entrouEmFuga)
@@ -147,6 +148,9 @@ namespace CostaLivre
             if (run.Encerrado) return run.motivo ?? NomeDaFase(run.fase);
             if (run.fase == Fase.Planejamento) return L("Choose a plan, assign roles, everybody ready, then launch.", "Escolha o plano, distribua papéis, todos prontos e então inicie.");
             if (run.fase == Fase.PagamentoPendente) return L("Escape accepted. Durable reward pending; do not restart the heist.", "Fuga aceita. Recompensa durável pendente; não reinicie o golpe.");
+            if (run.PodeDesviar && vista.membro == 0)
+                return L("Cargo recovered. Follow the route or change its destination once in the planner before extraction.",
+                    "Carga recuperada. Siga a rota ou altere o destino uma vez no planejador antes da extração.");
             if (run.fase == Fase.Fuga) return run.transporte == 1
                 ? L("All original members: reach extraction in the reserved vehicle, stop and lose the police.", "Todos os membros originais: cheguem no veículo reservado, parem e despistem a polícia.")
                 : L("All original members: reach the selected exit on foot and lose the police.", "Todos os membros originais: cheguem a pé à saída escolhida e despistem a polícia.");
@@ -273,7 +277,7 @@ namespace CostaLivre
                     run.rota == 0 ? L("Original safehouse", "Esconderijo original") : L("Fence / exchange", "Receptador / posto de venda"), run.transporte == 0 ? L("On foot", "A pé") : L("Reserved vehicle", "Veículo reservado") };
                 for (int i = 0; i < 4; i++)
                 {
-                    bool habilitado = GUI.enabled; GUI.enabled = habilitado && editavel && lider;
+                    bool habilitado = GUI.enabled; GUI.enabled = habilitado && lider && (editavel || i == 2 && run.PodeDesviar);
                     if (CostaUi.Button(new Rect(0, y, 550, 34), opcoes[i] + ": " + valores[i] + "  ›", GUI.skin.button))
                         ComandoDoPlanejador((Acao)i, i == 0 ? (run.alvo + 1) % 4 : i == 1 ? 1 - (int)run.abordagem : i == 2 ? 1 - run.rota : 1 - run.transporte);
                     GUI.enabled = habilitado; y += 40;

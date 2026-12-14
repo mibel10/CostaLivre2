@@ -17,7 +17,9 @@ namespace CostaLivre
 
         public int versao = 1, revisao, alvo, rota, transporte, veiculo = -1, objetivos;
         public string id, autoridade, motivo;
-        public bool solo, pausa;
+        public bool solo, pausa, destinoRevisto;
+        internal bool PodeDesviar => alvo == 3 && fase == Fase.Fuga && !pausa && !destinoRevisto &&
+            Array.TrueForAll(membros, m => !m.extraido);
         public Abordagem abordagem;
         public Fase fase;
         public long prazo, pausaAte, pausadoEm, coordenacaoAte;
@@ -129,6 +131,13 @@ namespace CostaLivre
                 return true;
             }
             if (EmJogo && agora >= prazo) return false;
+            if (acao == Acao.Rota && ator == 0 && PodeDesviar && valor == 1 - rota)
+            {
+                rota = valor;
+                destinoRevisto = true;
+                revisao++;
+                return true;
+            }
             if (acao == Acao.Objetivo && fase is Fase.Preparacao or Fase.Execucao)
             {
                 int total = Objetivos(this);

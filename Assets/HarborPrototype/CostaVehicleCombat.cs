@@ -251,12 +251,21 @@ namespace CostaLivre
                 retrovisorDireito.enabled = frontDamage < .62f || (GlassMask & 4) == 0;
         }
 
+        internal void QuebrarJanelaDoCondutor(CostaEffects efeitos)
+        {
+            if ((GlassMask & 2) != 0) return;
+            GlassMask |= 2;
+            ApplyGlassVisual();
+            Vector3 ponto = Root.TransformPoint(-.93f, 1.13f, 0f);
+            efeitos.SurfaceHit(CostaWorldDamage.Surface.Glass, ponto, -Root.right, true, ponto);
+        }
+
         private void ApplyGlassVisual()
         {
             AtualizarRetrovisoresDanificados();
             if (glassRenderers == null)
                 return;
-            bool shattered = (GlassMask & 1) != 0 || CountBits(GlassMask) >= 2;
+            bool shattered = RetiradoDoFluxo && (GlassMask & 2) != 0 || (GlassMask & 1) != 0 || CountBits(GlassMask) >= 2;
             for (int i = 0; i < glassRenderers.Length; i++)
             {
                 if (glassRenderers[i] != null)

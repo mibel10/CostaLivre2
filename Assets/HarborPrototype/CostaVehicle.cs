@@ -387,7 +387,9 @@ namespace CostaLivre
                         new(0.42f, 0.018f, 0.42f), new Color(0.51f, 0.53f, 0.54f), 90);
                 }
 
-                if (detailed)
+                // O trânsito também pode entregar o carro ao jogador. Só a porta
+                // esquerda precisa de dobradiça no modelo simplificado.
+                if (detailed || side < 0)
                 {
                     Transform door = new GameObject("Door hinge").transform;
                     door.SetParent(shell, false);

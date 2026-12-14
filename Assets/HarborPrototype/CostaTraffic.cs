@@ -337,6 +337,37 @@ namespace CostaLivre
             }
         }
 
+        internal CostaVehicle ProximoParaEmbarque(Vector3 origem, float limite)
+        {
+            if (!localPopulation) return null;
+            CostaVehicle escolhido = null;
+            for (int i = 0; i < cars.Length; i++)
+            {
+                var candidato = cars[i];
+                if (!activeLocal[i] || candidato.Wrecked || candidato.Speed >= 2.2f) continue;
+                Vector3 ponto = candidato.Root.position;
+                float distancia = (origem - ponto).sqrMagnitude;
+                if (distancia >= limite || !candidato.RetiradoDoFluxo &&
+                    Vector3.Dot(origem - ponto, candidato.Root.right) >= 0f) continue;
+                if (!candidato.TryBoard(origem, ponto, candidato.Root.rotation, out _, out _)) continue;
+                limite = distancia;
+                escolhido = candidato;
+            }
+            return escolhido;
+        }
+
+        internal bool ReservarCondutor(CostaVehicle veiculo)
+        {
+            int i = Array.IndexOf(cars, veiculo);
+            if (!localPopulation || i < 0 || !activeLocal[i] || veiculo.RetiradoDoFluxo ||
+                veiculo.Wrecked || veiculo.Speed >= 2.2f) return false;
+            if (carroDaParada == i) LiberarParada();
+            LimparViagem(i);
+            veiculo.StopForBoarding();
+            veiculo.RetirarDoFluxo(true);
+            return true;
+        }
+
         internal void Reset()
         {
             accumulator = 0;
@@ -363,6 +394,7 @@ namespace CostaLivre
             incident.remaining = 0;
             for (int i = 0; i < cars.Length; i++)
             {
+                if (cars[i].RetiradoDoFluxo) cars[i].RetirarDoFluxo(false);
                 cars[i].FollowPresentation();
                 cars[i].Root.gameObject.SetActive(false);
                 if (i >= SharedCars)
@@ -505,6 +537,14 @@ namespace CostaLivre
             {
                 if (!activeLocal[i])
                     continue;
+                if (cars[i].RetiradoDoFluxo)
+                {
+                    localState[i].position = cars[i].Root.position;
+                    localState[i].yaw = cars[i].Root.eulerAngles.y;
+                    localState[i].speed = cars[i].SignedSpeed;
+                    cars[i].SetRunningLights(night);
+                    continue;
+                }
                 float d = observers.DistanceSquared(localState[i].position);
                 if ((d > DespawnDistance * DespawnDistance || (active > target && d > SpawnOuter * SpawnOuter)) &&
                     observers.CanChange(localState[i].position, cars[i].Root, 25, new Vector3(3, 2.5f, 5)))

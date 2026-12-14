@@ -97,7 +97,13 @@ namespace CostaLivre
                 chegadaMareBaixa = chegadaMareBaixa.HasValue,
                 execution = !chegadaMareBaixa.HasValue && node != CostaCheckpoint.Livre ? campaignRunner?.CaptureState() : null
             };
-            if (car != null && !chegadaMareBaixa.HasValue)
+            if (car?.RetiradoDoFluxo == true && !chegadaMareBaixa.HasValue)
+            {
+                // O carro da rua não ocupa uma vaga persistente na garagem.
+                if (!car.TryBestExit(-1, out _, out Vector3 saida)) return null;
+                checkpoint.position = saida;
+            }
+            else if (car != null && !chegadaMareBaixa.HasValue)
             {
                 checkpoint.vehicle = Array.IndexOf(cars, car);
                 if (checkpoint.vehicle < 0)

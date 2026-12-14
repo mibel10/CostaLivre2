@@ -458,7 +458,7 @@ namespace CostaLivre
         {
             soloContractCar = encounter.Active && jobs.Current.Mode is CostaJobs.Action.Seize or CostaJobs.Action.DeliverVehicle
                 ? cars[jobs.Current.Vehicle] : null;
-            soloDrivenCar = car;
+            soloDrivenCar = car?.RetiradoDoFluxo == true ? null : car;
             if (soloDrivenCar != null)
             {
                 soloDrivenPosition = soloDrivenCar.Root.position;
@@ -646,7 +646,18 @@ namespace CostaLivre
                 },
                 () =>
                 {
-                    if (car == null || !car.Customizable || car.Speed > .52f)
+                    if (car?.RetiradoDoFluxo == true && car.Speed <= .52f)
+                {
+                    if ((car.GlassMask != 0 || car.TireMask != 0 || car.Damage != Vector2.zero) &&
+                        TrySpendSolo(CotarNaCidade(120, 1)))
+                    {
+                        car.SetDamage(Vector2.zero);
+                        car.ResetCombat();
+                        ShowWorldNotice(L("Vehicle repaired", "Veículo reparado"));
+                    }
+                    return;
+                }
+                if (car == null || !car.Customizable || car.Speed > .52f)
                     {
                         ShowWorldNotice(L("Stop a customizable vehicle here.", "Estacione aqui um veículo que possa ser tunado."));
                         return;
@@ -1458,6 +1469,7 @@ namespace CostaLivre
             territories?.Release();
             ReleaseWorkshop();
             city?.Interiors.Release();
+            motoristaRetirado?.Release();
             traffic?.Release();
             dudaDaAbertura?.Release();
             liaDaAbertura?.Release();
@@ -2447,6 +2459,11 @@ namespace CostaLivre
                 deathScreen.UpdateCameraAndBody(followCamera, player.transform, playerModel, yaw, pitch, car != null);
                 if (!session.Online)
                     CoastIdleVehicles();
+                return;
+            }
+            if (AtualizarRetirada())
+            {
+                PositionCamera(false);
                 return;
             }
             if (Keyboard.current?.f6Key.wasPressedThisFrame == true)
@@ -3735,7 +3752,100 @@ namespace CostaLivre
                 return true;
             }
 
+            if (!nearby.RetiradoDoFluxo && traffic.ReservarCondutor(nearby))
+            {
+                carroEmRetirada = nearby;
+                inicioDaRetirada = player.transform.position;
+                tempoDaRetirada = 0;
+                motoristaRetirado ??= harbor.Person("Motorista", transform, nearby.Root.position, HarborBlockout.Mint);
+                motoristaRetirado.Root.gameObject.SetActive(true);
+                arsenal.SetVisible(false);
+                return true;
+            }
             return BeginSoloBoarding(nearby);
+        }
+
+        private CostaVehicle carroEmRetirada;
+        private HarborCharacter motoristaRetirado;
+        private Vector3 inicioDaRetirada, quedaDoMotorista;
+        private float tempoDaRetirada;
+
+        private void EncerrarRetirada()
+        {
+            carroEmRetirada?.PoseDoor(-1, 0);
+            carroEmRetirada = null;
+            motoristaRetirado?.Root.gameObject.SetActive(false);
+        }
+
+        private bool AtualizarRetirada()
+        {
+            var alvo = carroEmRetirada;
+            if (alvo == null) return false;
+            if (session.Online || session.Hosting || session.Connecting || !alvo.RetiradoDoFluxo ||
+                !alvo.Root.gameObject.activeSelf || alvo.Wrecked)
+            {
+                EncerrarRetirada();
+                ApplyVehiclePresentation();
+                return false;
+            }
+
+            float anterior = tempoDaRetirada;
+            float t = tempoDaRetirada += Mathf.Min(.1f, Time.deltaTime);
+            Transform corpo = motoristaRetirado.Root;
+            if (anterior < 1.7f)
+            {
+                Transform raiz = alvo.Root;
+                Vector3 janela = raiz.TransformPoint(-.93f, 1.13f, 0);
+                Vector3 pe = raiz.position - raiz.right * 1.54f;
+                playerModel.position = Vector3.Lerp(inicioDaRetirada, pe, Mathf.Clamp01(t / .4f));
+                playerModel.rotation = Quaternion.LookRotation(raiz.right);
+                playerBody.Animate(t < .4f ? HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle);
+                if (t < .82f)
+                    playerBody.PlayGesture(HarborCharacter.Gesture.Reach, Mathf.InverseLerp(.35f, .82f, t), janela);
+                else
+                    playerBody.PlayGesture(HarborCharacter.Gesture.OpenDoor, Mathf.InverseLerp(.82f, 1.65f, t),
+                        alvo.DoorHandle(-1) ?? janela);
+                if (anterior < .59f && t >= .59f)
+                {
+                    alvo.QuebrarJanelaDoCondutor(effects);
+                    foreach (var pessoa in CostaNpcReactions.Active)
+                        if (pessoa != null && (pessoa.transform.position - pe).sqrMagnitude < 144f)
+                            pessoa.ApplyThreat(.48f, false, pe);
+                }
+                if (anterior < .9f && t >= .9f) effects.PlayAt(Cue.DoorOpen, pe, .55f);
+                alvo.PoseDoor(-1, Mathf.InverseLerp(.87f, 1.21f, t));
+                float puxao = Mathf.InverseLerp(1.16f, 1.68f, t);
+                quedaDoMotorista = pe - raiz.right * .86f - raiz.forward * 1.1f;
+                corpo.SetPositionAndRotation(Vector3.Lerp(alvo.RaizOcupante(0), quedaDoMotorista, puxao),
+                    raiz.rotation * Quaternion.Euler(0, -90f * puxao, 0));
+                if (puxao == 0) motoristaRetirado.PosaAoVolante(alvo);
+                else motoristaRetirado.Animate(HarborCharacter.Motion.Roll, 1f, puxao * .55f);
+                if (t < 1.7f) return true;
+                effects.PlayAt(Cue.Land, quedaDoMotorista, .4f);
+                StartPursuit(.8f);
+                playerModel.localPosition = Vector3.zero;
+                if (!BeginSoloBoarding(alvo))
+                {
+                    alvo.PoseDoor(-1, 0);
+                    ApplyVehiclePresentation();
+                }
+                return true;
+            }
+
+            float levantar = Mathf.InverseLerp(1.7f, 2.45f, t);
+            if (levantar < 1f)
+                motoristaRetirado.Animate(HarborCharacter.Motion.Roll, 1f, .55f + .45f * levantar);
+            else
+            {
+                Vector3 passo = corpo.forward * (3.6f * (t - anterior));
+                bool livre = !Physics.SphereCast(corpo.position + Vector3.up, .28f, corpo.forward, out _,
+                    passo.magnitude + .1f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                if (livre) corpo.position += passo;
+                else corpo.Rotate(0, 90, 0);
+                motoristaRetirado.Animate(HarborCharacter.Motion.Run);
+            }
+            if (t >= 6f) EncerrarRetirada();
+            return false;
         }
 
         private bool BeginSoloBoarding(CostaVehicle vehicle)
@@ -3997,6 +4107,8 @@ namespace CostaLivre
                     result = candidate;
                 }
             }
+            if (IsSinglePlayer && !session.Hosting && !session.Connecting && secondPlayer == null && carroEmRetirada == null)
+                result = traffic?.ProximoParaEmbarque(player.transform.position, distance) ?? result;
             return result;
         }
 
@@ -5060,6 +5172,7 @@ namespace CostaLivre
             eventosMundo?.Reset();
             eventoCidadeAtual = null;
             aimingPose = false;
+            EncerrarRetirada();
             vehicleMotion.Clear();
             arsenal.HideEffects();
             arsenal.SetVisible(false);
@@ -5159,6 +5272,7 @@ namespace CostaLivre
             effects.ResetCombat();
             juicePerseguicao.Reset();
             score.Reset();
+            EncerrarRetirada();
             vehicleMotion.Clear();
             soloSeat = soloLift = -1;
             footfalls = default;
@@ -6367,9 +6481,11 @@ namespace CostaLivre
                 if (sidePrompt.Length > 0)
                     return sidePrompt;
             }
-            if (NearbyVehicle() != null)
+            if (NearbyVehicle() is CostaVehicle proximoCarro)
             {
                 string vehKey = CostaUi.DicasDeToque ? L("Use", "Usar") : controle ? padBindings.Badge(3) : bindings.NameByKey("Vehicle");
+                if (!session.Online && !proximoCarro.RetiradoDoFluxo && System.Array.IndexOf(cars, proximoCarro) < 0)
+                    return L($"{vehKey} Take vehicle", $"{vehKey} Tomar veículo");
                 return L($"{vehKey} Enter vehicle", $"{vehKey} Entrar no veículo");
             }
             if (!CostaUi.DicasDeToque && !controle && Cursor.lockState != CursorLockMode.Locked)

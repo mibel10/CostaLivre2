@@ -57,6 +57,17 @@ for (int seed = 0; seed <= 20; seed++)
     }
 }
 
+var abordagem = new CostaPassagemBlitz();
+Check(!abordagem.Atualizar(1, 10, 0, 14, 70, out bool disparou) && disparou, "disparo não conclui a blitz");
+Check(!abordagem.Atualizar(1, 15, 0, 14, 69, out disparou) && !disparou, "pose atrasada sem confirmação");
+Check(!abordagem.Atualizar(1, 30, 1, 14, 68, out disparou) && !disparou, "host confirmou a perseguição");
+Check(abordagem.Atualizar(1, 50, 0, 0, 15, out disparou) && !disparou, "fuga só após o fim da perseguição");
+Check(!abordagem.Atualizar(2, R.RaioBlitz, 0, 0, 4, out _), "outra blitz não herda a abordagem");
+Check(abordagem.Atualizar(2, R.RaioBlitz + .1f, 0, 0, 4, out _), "fim da blitz fora do raio");
+Check(!abordagem.Atualizar(0, 60, 0, 0, 0, out disparou) && !disparou, "sem sequência ativa");
+abordagem = default;
+Check(!abordagem.Atualizar(1, 20, 0, 0, 30, out _), "reset sem memória da sala antiga");
+
 Check(R.BlitzDisparaPerseguicao(26f, 1, 0f), "blitz dispara por nivel no limite");
 Check(R.BlitzDisparaPerseguicao(10f, 0, 11f), "blitz dispara por velocidade no limite");
 Check(!R.BlitzDisparaPerseguicao(26.1f, 3, 25f), "blitz nao dispara fora do raio");

@@ -100,6 +100,53 @@ namespace CostaLivre
             diretor.Forcar(TipoEventoCidade.CarnavalOrla);
             Receber(Conectar("a"), Pedir(diretor.Sequencia));
             verificar(a.saldo == 2 * CostaEventosCidadeRegras.BonusCarnaval + CostaEventosCidadeRegras.BonusBlitz);
+
+            // O comando pode chegar antes da pose de entrada. Sem reenvio
+            // do cliente, o anfitrião ainda tem que confirmar a posição.
+            int saldo = a.saldo;
+            diretor.Forcar(TipoEventoCidade.CarnavalOrla);
+            jogador = Conectar("a");
+            Vector3 centro = jogador.Pose.pos;
+            jogador.Pose.pos += Vector3.right * (CostaEventosCidadeRegras.RaioCarnaval + 1);
+            pedido = Pedir(diretor.Sequencia);
+            Receber(jogador, pedido);
+            host.TickEventosHost(Time.realtimeSinceStartup + .03f, .03f);
+            verificar(a.saldo == saldo);
+            jogador.Pose.pos -= Vector3.right * 2f;
+            host.TickEventosHost(Time.realtimeSinceStartup + .28f, .25f);
+            saldo += CostaEventosCidadeRegras.BonusCarnaval;
+            verificar(a.saldo == saldo);
+            Receber(jogador, pedido);
+            host.TickEventosHost(Time.realtimeSinceStartup + .40f, .12f);
+            verificar(a.saldo == saldo);
+
+            // Uma intenção vencida, ou de outro evento, nunca vale por si.
+            diretor.Forcar(TipoEventoCidade.CarnavalOrla);
+            jogador.Pose.pos = centro + Vector3.right * 43f;
+            pedido = Pedir(diretor.Sequencia);
+            Receber(jogador, pedido);
+            Time.realtimeSinceStartup += .60f;
+            Receber(jogador, pedido); // Não estende a janela original.
+            jogador.Pose.pos = centro;
+            host.TickEventosHost(Time.realtimeSinceStartup + .25f, .85f);
+            verificar(a.saldo == saldo);
+            jogador.Pose.pos = centro + Vector3.right * 43f;
+            Receber(jogador, Pedir(diretor.Sequencia));
+            diretor.Forcar(TipoEventoCidade.CarnavalOrla);
+            jogador.Pose.pos = centro;
+            host.TickEventosHost(Time.realtimeSinceStartup + .2f, .2f);
+            verificar(a.saldo == saldo);
+
+            // O fim da blitz só pontua fora da área, salvo se a perseguição
+            // já terminou. Dentro do raio o relógio sozinho não basta.
+            diretor.Forcar(TipoEventoCidade.BlitzPolicial, 4f);
+            jogador = Conectar("a");
+            Receber(jogador, Pedir(diretor.Sequencia));
+            host.TickEventosHost(Time.realtimeSinceStartup + .1f, .1f);
+            verificar(a.saldo == saldo);
+            jogador.Pose.pos += Vector3.right * (CostaEventosCidadeRegras.RaioBlitz + 1);
+            host.TickEventosHost(Time.realtimeSinceStartup + .35f, .25f);
+            verificar(a.saldo == saldo + CostaEventosCidadeRegras.BonusBlitz);
         }
     }
 }

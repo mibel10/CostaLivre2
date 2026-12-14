@@ -22,6 +22,24 @@ namespace CostaLivre
         public int recompensa;
     }
 
+    // O disparo local ocorre antes da confirmação do nível de procura. A
+    // primeira amostra ainda pode chegar zerada, principalmente pela rede.
+    internal struct CostaPassagemBlitz
+    {
+        private int abordagem, perseguicao;
+
+        internal bool Atualizar(int sequencia, float distancia, int nivel, float velocidade,
+            float restante, out bool disparou)
+        {
+            disparou = sequencia > 0 && abordagem != sequencia &&
+                CostaEventosCidadeRegras.BlitzDisparaPerseguicao(distancia, nivel, velocidade);
+            if (disparou) abordagem = sequencia;
+            if (sequencia <= 0) return false;
+            if (abordagem == sequencia && nivel > 0) perseguicao = sequencia;
+            return CostaEventosCidadeRegras.BlitzConcluida(distancia, restante, nivel, perseguicao == sequencia);
+        }
+    }
+
     internal static class CostaEventosCidadeRegras
     {
         internal const float IntervaloMin = 240f;
@@ -70,6 +88,9 @@ namespace CostaLivre
         {
             return dist <= RaioBlitz && (nivel >= 1 || vel >= VelocidadeFurarBlitz);
         }
+
+        internal static bool BlitzConcluida(float distancia, float restante, int nivel, bool houvePerseguicao) =>
+            (restante <= 5f && distancia > RaioBlitz) || (houvePerseguicao && nivel == 0);
 
         internal static int BonusPorEvento(TipoEventoCidade tipo)
         {

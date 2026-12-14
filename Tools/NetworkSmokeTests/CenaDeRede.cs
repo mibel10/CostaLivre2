@@ -155,6 +155,7 @@ namespace CostaLivre
             internal CostaWire Wire;
             internal object Football => null;
             internal string ResumeKey;
+            internal float PedidoEventoAte;
             internal (int CarroMaisUm, int Banco, int Geracao, float Ate) BancoAoCair;
             internal CostaLedger.Account Account;
             internal bool Ready = true;

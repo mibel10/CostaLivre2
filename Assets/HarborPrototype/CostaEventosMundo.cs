@@ -14,7 +14,7 @@ namespace CostaLivre
 
         private float proximoTrovao = 9f;
         private float tempoPisca;
-        private int ultimaSeqBlitz;
+        private CostaPassagemBlitz passagemBlitz;
         private int ultimaSeqObjetivo;
         private Texture2D fundoHud;
         private GUIStyle estiloHud;
@@ -151,22 +151,12 @@ namespace CostaLivre
             switch (tipo)
             {
                 case TipoEventoCidade.BlitzPolicial:
-                    if (ultimaSeqBlitz != estado.sequence &&
-                        CostaEventosCidadeRegras.BlitzDisparaPerseguicao(dist, nivelProcurado, vel))
+                    bool evadiu = passagemBlitz.Atualizar(estado.sequence, dist, nivelProcurado, vel,
+                        estado.restante, out disparouBlitz);
+                    if (ultimaSeqObjetivo != estado.sequence && evadiu)
                     {
-                        ultimaSeqBlitz = estado.sequence;
-                        disparouBlitz = true;
-                    }
-
-                    if (ultimaSeqObjetivo != estado.sequence)
-                    {
-                        bool evadiu = (estado.restante <= 5f && dist > CostaEventosCidadeRegras.RaioBlitz)
-                            || (ultimaSeqBlitz == estado.sequence && nivelProcurado == 0);
-                        if (evadiu)
-                        {
-                            ultimaSeqObjetivo = estado.sequence;
-                            concluiuObjetivo = true;
-                        }
+                        ultimaSeqObjetivo = estado.sequence;
+                        concluiuObjetivo = true;
                     }
                     break;
 
@@ -236,7 +226,7 @@ namespace CostaLivre
         internal void Reset()
         {
             IntensidadeTemporal = 0f;
-            ultimaSeqBlitz = 0;
+            passagemBlitz = default;
             ultimaSeqObjetivo = 0;
             proximoTrovao = 9f;
             tempoPisca = 0f;

@@ -361,6 +361,7 @@ namespace CostaLivre
             internal Avatar Pose;
             internal bool Ready;
             internal string ResumeKey;
+            internal float PedidoEventoAte;
             internal (int CarroMaisUm, int Banco, int Geracao, float Ate) BancoAoCair;
             internal bool CaixaFesta, AtividadesDaSala;
             internal float PrazoCaixa;

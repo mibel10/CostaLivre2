@@ -6082,7 +6082,7 @@ namespace CostaLivre
             hud.DrawRun(followCamera, position, MapHeading, destination, viewport, side, objective, clock,
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
-                car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash, AtalhosHudXbox(), menu.MostrarFps ? textoFpsHud : null);
+                car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash, AtalhosHudXbox(), menu.MostrarFps ? textoFpsHud : null, InteriorHour);
         }
 
         private int quadrosHud, ultimosFps;
@@ -6327,7 +6327,10 @@ namespace CostaLivre
                         node.PrecoBase > 0 ? CotarNaCidade(node.PrecoBase, node.CategoriaPreco) : 0);
             }
             if (car != null)
-                return L($"{use} Exit", $"{use} Sair");
+            {
+                string sair = CostaUi.DicasDeToque ? use : controle ? vehicleKey.GetBindingDisplayString(1) : bindings.Name(5);
+                return L($"{sair} Exit", $"{sair} Sair");
+            }
             if (!session.Online && encounter.Active)
             {
                 string contractPrompt = encounter.Prompt(player.transform.position, use);

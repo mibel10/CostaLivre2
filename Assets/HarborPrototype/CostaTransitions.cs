@@ -91,8 +91,6 @@ namespace CostaLivre
                 x += advances[i] + gap;
             }
             GUI.DrawTexture(new Rect(safe.center.x - 27f, y + height, 54f, 1.5f), Texture2D.whiteTexture);
-            if (discoveryRegion == CostaCity.RegiaoCalado)
-                DesenharResultado(y + height + 5f, alpha, CostaText.L("Calado Waterfront", "Orla de Calado"));
             GUI.color = previous;
         }
 

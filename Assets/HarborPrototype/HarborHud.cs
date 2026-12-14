@@ -29,6 +29,9 @@ namespace CostaLivre
         private GUIStyle title;
         private GUIStyle small;
         private GUIStyle centered;
+        private int minutoExibido = -1;
+        private string horaExibida;
+        private GUIStyle marcadorCompacto;
         private GUIStyle textoComQuebra;
         private GUIStyle resultTitle;
         private readonly GUIContent measure = new();
@@ -138,7 +141,7 @@ namespace CostaLivre
         internal void DrawRun(Camera view, Vector3 player, float heading, Vector3? destination, Vector3 viewport, float side,
             string objective, float timer, int wantedLevel, string notice, string prompt, float arrest, bool driving,
             HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1,
-            (string mapa, string mochila, string pausa) atalhosTv = default, string fps = null)
+            (string mapa, string mochila, string pausa) atalhosTv = default, string fps = null, float hora = 0f)
         {
             Matrix4x4 old = GUI.matrix;
             var layout = CostaHudLayout.Current;
@@ -187,6 +190,13 @@ namespace CostaLivre
             float statusMaxW = layout.Android ? CostaHudLayout.LarguraMedidor : layout.Xbox ? 208f : 178f;
             float statusX = layout.Android ? layout.ColunaDireita : width - statusMaxW - 18;
             float statusY = layout.Xbox ? 39f : 22f;
+            int minuto = Mathf.FloorToInt(Mathf.Repeat(hora, 24f) * 60f);
+            if (minutoExibido != minuto)
+            {
+                minutoExibido = minuto;
+                horaExibida = Relogio(minuto);
+            }
+            DrawChip(width - 158f, 2f, 68f, horaExibida, Paper, 18f);
             if (!string.IsNullOrEmpty(fps))
                 DrawChip(width - 84f, 2f, 66f, fps, Paper, 18f);
             if (wantedLevel > 0)
@@ -415,16 +425,18 @@ namespace CostaLivre
                 if (markerState != marker)
                 {
                     markerState = marker;
-                    markerText = (marker.Item3 < 0 ? "‹ " : marker.Item3 > 0 ? "› " : "") +
-                        CostaHudTexto.DistanciaComNivel(marker.Item1, marker.Item2);
+                    markerText = CostaHudTexto.DistanciaComNivel(marker.Item1, marker.Item2);
                 }
-                string distance = markerText;
-                var caixa = MedirTexto(distance, width - 36f, 24f, safe.Scale, quebrar: false);
-                float size = caixa.Largura;
-                GUI.color = Fade(color, offscreen ? 1f : markerOpacity);
-                MostrarTexto(layout.PosicaoMarcador(x, size) - size * .5f,
-                    Mathf.Clamp(y, layout.Android ? CostaHudLayout.FaixaAndroid + 3f : layout.Xbox ? 176f : 151f, height * .55f),
-                    caixa, distance, HarborBlockout.Amber);
+                marcadorCompacto ??= new GUIStyle(centered) { fontSize = 12 };
+                float cx = layout.PosicaoMarcador(x, 78f);
+                float cy = Mathf.Clamp(y - 32f, layout.Android ? CostaHudLayout.FaixaAndroid + 3f :
+                    layout.Xbox ? 176f : 151f, height * .65f);
+                GUI.color = Fade(color, offscreen ? 1f : markerOpacity * Mathf.Lerp(.25f, 1f, Mathf.InverseLerp(2, 22, marker.Item1)));
+                string icone = offscreen ? (side < 0 ? "‹" : "›") : "◆";
+                Label(new Rect(cx - 11, cy + 1, 22, 18), icone, centered, Color.black);
+                Label(new Rect(cx - 11, cy, 22, 18), icone, centered, HarborBlockout.Amber);
+                Label(new Rect(cx - 44, cy + 17, 88, 16), markerText, marcadorCompacto, Color.black);
+                Label(new Rect(cx - 44, cy + 16, 88, 16), markerText, marcadorCompacto, Paper);
                 GUI.color = color;
             }
             GUI.matrix = old;

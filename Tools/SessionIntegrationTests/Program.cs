@@ -25,6 +25,9 @@ namespace CostaLivre
             Rodar("entrega", TestarEntrega);
             Rodar("equipe", TestarEquipe);
             Rodar("recibos", TestarRecibos);
+            Rodar("sprint", () => TestarChegada(CostaModosDeCorrida.Sprint));
+            Rodar("circuito", () => TestarChegada(CostaModosDeCorrida.Circuito));
+            Rodar("tempo", () => TestarChegada(CostaModosDeCorrida.Tempo));
             if (executados == 0) throw new ArgumentException("Nenhum cenário selecionado.");
             Console.WriteLine($"{executados-erros}/{executados} cenários; {Laboratorio.conexoes} conexões iniciais, " +
                 $"{Laboratorio.retomadas} retomadas confirmadas, {Laboratorio.quadros} passos de rede.");

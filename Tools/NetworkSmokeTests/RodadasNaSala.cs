@@ -95,6 +95,7 @@ namespace CostaLivre
                     verificar(piloto.ChaosCar == -1 && piloto.Pose.vehicle == -1 && piloto.ChaosScore.eliminated);
                     verificar(falha != 2 || carro.driver == 230 && carro.pos == local);
                 }
+                VerificarChegadaSemConexao(modo, verificar);
                 var rodada = NovaRodada(CostaChaosChallenge.Race, 2, modo: modo);
                 rodada.TickChaos(10, .05f);
                 rodada.TickChaos(14, .05f);
@@ -115,6 +116,38 @@ namespace CostaLivre
                 rodada.TickChaos(t + 10f, .05f);
                 verificar(rodada.hostChaos.phase == CostaChaosPhase.Voting && rodada.CountChaosCars() == 0);
             }
+        }
+
+        private static void VerificarChegadaSemConexao(int modo, Action<bool> verificar)
+        {
+            var sala = NovaRodada(CostaChaosChallenge.Race, 2, modo: modo);
+            sala.TickChaos(10, .05f);
+            sala.TickChaos(14, .05f);
+            Peer primeiro = sala.peers[0], segundo = sala.peers[1];
+            float agora = 14f;
+            void Completar(Peer piloto, float intervalo)
+            {
+                for (int volta = 0; volta < CostaModosDeCorrida.Voltas(modo); ++volta)
+                    foreach (Vector3 alvo in CostaChaosCourse.Checkpoints)
+                    {
+                        sala.sceneVehicles[piloto.ChaosCar].Root.position = alvo;
+                        sala.TickChaos(agora += intervalo, .05f);
+                    }
+            }
+            Completar(primeiro, .2f);
+            int tempo = primeiro.ChaosScore.tempoMs;
+            verificar(tempo > 0 && primeiro.ChaosScore.place == 1);
+            sala.LeaveChaosRound(primeiro, agora);
+            sala.peers.Remove(primeiro);
+            verificar(primeiro.ChaosCar == -1 && !primeiro.ChaosCompeting);
+            Completar(segundo, .4f);
+            var placar = sala.hostChaos.scores;
+            verificar(sala.hostChaos.phase == CostaChaosPhase.Results && placar.Length == 2);
+            var chegada = Array.Find(placar, s => s.id == primeiro.Pose.id);
+            verificar(chegada != null && chegada.place == 1 && chegada.tempoMs == tempo);
+            verificar(sala.hostChaos.winner == primeiro.Pose.name && segundo.ChaosScore.place == 2);
+            sala.TickChaos(agora + 10, .05f);
+            verificar(sala.hostChaos.scores.Length == 0);
         }
     }
 }

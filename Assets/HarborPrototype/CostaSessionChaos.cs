@@ -216,6 +216,7 @@ namespace CostaLivre
             chaosFinishCount = 0;
             nextFlagPickup = 0;
             chaosScores.Clear();
+            chegadasSemConexao.Clear();
             migrationChaosMode = CostaChaosMode.Normal;
             migrationChaosRule = CostaChaosRule.None;
         }

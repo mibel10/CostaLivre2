@@ -18,9 +18,13 @@ namespace CostaLivre
             public int team;
             public string name;
             public bool eliminated;
+            internal ChaosScore Copiar() => (ChaosScore)MemberwiseClone();
         }
 
         private readonly List<ChaosScore> chaosScores = new(MaxPlayers);
+        // Somente pilotos que já cruzaram a linha antes de sair da sessão.
+        // O resultado pertence à rodada; não retém o Peer nem reserva o veículo.
+        private readonly List<ChaosScore> chegadasSemConexao = new(MaxPlayers);
         private const float EsperaPorRival = 20f;
         private float chaosPhaseUntil, corridaComecou;
         private int chaosFinishCount;
@@ -476,16 +480,15 @@ namespace CostaLivre
             if (!NeedsRival && hostChaos.modoCorrida == CostaModosDeCorrida.Tempo)
             {
                 hostChaos.winner = null;
-                foreach (Peer peer in peers)
+                ReunirPlacar();
+                foreach (ChaosScore alvo in chaosScores)
                 {
-                    var alvo = peer.ChaosScore;
-                    if (!peer.ChaosCompeting || alvo.tempoMs <= 0)
+                    if (alvo.tempoMs <= 0)
                         continue;
                     int lugar = 1;
-                    foreach (Peer outro in peers)
+                    foreach (ChaosScore rival in chaosScores)
                     {
-                        var rival = outro.ChaosScore;
-                        if (outro.ChaosCompeting && rival.tempoMs > 0 &&
+                        if (rival.tempoMs > 0 &&
                             CostaModosDeCorrida.MaisRapido(rival.tempoMs, rival.id, alvo.tempoMs, alvo.id))
                             lugar++;
                     }
@@ -519,6 +522,7 @@ namespace CostaLivre
             hostChaos.winnerTeam = -1;
             DropChaosFlag(CostaChaosCourse.Origin, now);
             chaosFinishCount = 0;
+            chegadasSemConexao.Clear();
             chaosVoteUntil = 0;
             foreach (Peer peer in peers)
             {
@@ -532,6 +536,9 @@ namespace CostaLivre
 
         private void LeaveChaosRound(Peer peer, float now)
         {
+            if (hostChaos is { challenge: CostaChaosChallenge.Race, phase: CostaChaosPhase.Playing or CostaChaosPhase.Results } &&
+                peer.ChaosCompeting && peer.ChaosScore is { place: > 0, tempoMs: > 0 })
+                chegadasSemConexao.Add(peer.ChaosScore.Copiar());
             if (hostChaos != null && peer.ChaosCar >= 0 && hostChaos.flagOwner == peer.Pose.id)
                 DropChaosFlag(hostCars[peer.ChaosCar].pos, now);
             peer.ChaosEntered = false;
@@ -559,12 +566,18 @@ namespace CostaLivre
             peer.ChaosCar = -1;
         }
 
-        private void PublishChaosScore()
+        private void ReunirPlacar()
         {
             chaosScores.Clear();
             foreach (Peer peer in peers)
                 if (peer.ChaosCompeting)
                     chaosScores.Add(peer.ChaosScore);
+            chaosScores.AddRange(chegadasSemConexao);
+        }
+
+        private void PublishChaosScore()
+        {
+            ReunirPlacar();
             Copy(chaosScores, ref hostChaos.scores);
         }
     }

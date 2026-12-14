@@ -2806,8 +2806,24 @@ namespace CostaLivre
                     Quaternion facing = Quaternion.Euler(0, acceptedYaw, 0);
                     float reach = .28f + Mathf.Min(elapsed * Mathf.Abs(oldSpeed), .65f);
                     Vector3 approach = facing * Vector3.forward * Mathf.Sign(oldSpeed);
-                    if (sceneVehicles[avatar.vehicle].SimulatedTravel(acceptedPoint, facing, approach, reach) + .025f < reach)
-                        DamageCar(car, oldSpeed);
+                    if (sceneVehicles[avatar.vehicle].SimulatedTravel(acceptedPoint, facing, approach, reach,
+                        out var contato) + .025f < reach && contato.collider != null)
+                    {
+                        float impacto = Mathf.Abs(oldSpeed) * Mathf.Max(0f, -Vector3.Dot(approach, contato.normal));
+                        for (int i = 0; i < sceneVehicles.Length; i++)
+                        {
+                            if (i == avatar.vehicle || EmCirculacao(i) || !sceneVehicles[i].OwnsCollider(contato.collider))
+                                continue;
+                            var outro = hostCars[i];
+                            Vector3 frente = Quaternion.Euler(0, outro.yaw, 0) * Vector3.forward;
+                            impacto = Mathf.Max(0, impacto + Vector3.Dot(frente * outro.speed, contato.normal));
+                            bool dianteira = Vector3.Dot(contato.point - outro.pos, frente) >= 0;
+                            DamageCar(outro, dianteira ? impacto * .5f : -impacto * .5f);
+                            impacto *= .5f;
+                            break;
+                        }
+                        DamageCar(car, Mathf.Sign(oldSpeed) * impacto);
+                    }
                 }
                 Vector3 previousCarPosition = car.pos;
                 car.pos = acceptedPoint;

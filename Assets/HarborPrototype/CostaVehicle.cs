@@ -187,6 +187,8 @@ namespace CostaLivre
         internal float SignedSpeed => speed;
         internal float DirecaoAtual => steeringInput;
         internal float BodyLength => collisionSize.z;
+        internal Vector3 CentroDeColisao => body.center;
+        internal Vector3 MeiasDimensoes => body.size * .5f - Vector3.one * .075f;
         internal bool IsBike => style == Style.StreetBike || style == Style.Cruiser;
         internal float ExitOffset => IsBike ? 0.91f : 1.64f;
         internal float RiderLean => Mathf.DeltaAngle(0, shell.localEulerAngles.z);
@@ -961,8 +963,22 @@ namespace CostaLivre
             body.enabled = false;
             try
             {
-                return !Physics.CheckBox(to + rotation * body.center, body.size * 0.5f - Vector3.one * 0.075f,
-                    rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                int total = Physics.OverlapBoxNonAlloc(to + rotation * body.center, MeiasDimensoes,
+                    nearbyColliders, rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                if (total == nearbyColliders.Length) return false;
+                // A saída gradual de uma sobreposição só é válida se reduzir
+                // a penetração em cada obstáculo, sem criar novos contatos.
+                for (int i = 0; i < total; i++)
+                {
+                    var outro = nearbyColliders[i];
+                    var t = outro.transform;
+                    if (!Physics.ComputePenetration(body, from, Quaternion.Euler(0, fromYaw, 0),
+                        outro, t.position, t.rotation, out var normal, out float antes) ||
+                        Vector3.Dot(movement, normal) <= 0 ||
+                        Physics.ComputePenetration(body, to, rotation, outro, t.position, t.rotation,
+                            out _, out float depois) && depois >= antes) return false;
+                }
+                return true;
             }
             finally
             {
@@ -1037,8 +1053,13 @@ namespace CostaLivre
             return livre;
         }
 
-        internal float SimulatedTravel(Vector3 position, Quaternion rotation, Vector3 direction, float distance)
+        internal float SimulatedTravel(Vector3 position, Quaternion rotation, Vector3 direction, float distance) =>
+            SimulatedTravel(position, rotation, direction, distance, out _);
+
+        internal float SimulatedTravel(Vector3 position, Quaternion rotation, Vector3 direction, float distance,
+            out RaycastHit contato)
         {
+            contato = default;
             bool enabled = body.enabled;
             body.enabled = false;
             try
@@ -1047,18 +1068,19 @@ namespace CostaLivre
                 Vector3 halves = body.size * 0.5f - Vector3.one * 0.075f;
                 int overlaps = Physics.OverlapBoxNonAlloc(center, halves, nearbyColliders, rotation,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-                for (int i = 0; i < Mathf.Min(overlaps, nearbyColliders.Length); i++)
+                if (overlaps == nearbyColliders.Length) return 0;
+                for (int i = 0; i < overlaps; i++)
                 {
                     Collider obstacle = nearbyColliders[i];
-                    if (Vector3.Dot(direction, obstacle.ClosestPoint(center) - center) > 0.01f
-                        || (Physics.ComputePenetration(body, position, rotation, obstacle, obstacle.transform.position,
-                            obstacle.transform.rotation, out Vector3 separation, out _)
-                            && Vector3.Dot(direction, separation) < -0.001f))
+                    bool dentro = Physics.ComputePenetration(body, position, rotation, obstacle, obstacle.transform.position,
+                        obstacle.transform.rotation, out Vector3 separation, out _);
+                    if (dentro ? Vector3.Dot(direction, separation) < -.001f :
+                        Vector3.Dot(direction, obstacle.ClosestPoint(center) - center) > .01f)
                         return 0;
                 }
-                if (Physics.BoxCast(center, halves, direction, out RaycastHit hit, rotation, distance + 0.07f,
+                if (Physics.BoxCast(center, halves, direction, out contato, rotation, distance + 0.07f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                    return Mathf.Max(0, hit.distance - 0.07f);
+                    return Mathf.Max(0, contato.distance - 0.07f);
                 return distance;
             }
             finally

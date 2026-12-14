@@ -906,8 +906,8 @@ namespace CostaLivre
                 return 0f;
             }
             float maisProximo = float.PositiveInfinity;
-            int count = Physics.BoxCastNonAlloc(from + Vector3.up * .69f + bearing * 1.3f,
-                new Vector3(.72f,.52f,.64f), bearing, obstacles, Quaternion.LookRotation(bearing), distance,
+            int count = Physics.BoxCastNonAlloc(from + vehicle.CentroDeColisao,
+                vehicle.MeiasDimensoes, bearing, obstacles, Quaternion.LookRotation(bearing), distance,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {

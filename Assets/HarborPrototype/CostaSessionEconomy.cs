@@ -296,6 +296,7 @@ namespace CostaLivre
                 SetNotice(peer, 37);
                 return;
             }
+            hostCars[idx].GeracaoDeUso++;
             hostCars[idx].pos = spot;
             hostCars[idx].yaw = heading;
             hostCars[idx].speed = 0f;

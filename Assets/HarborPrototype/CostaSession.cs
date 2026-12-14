@@ -126,6 +126,7 @@ namespace CostaLivre
             public float yaw;
             public float speed;
             public int driver;
+            [NonSerialized] internal int GeracaoDeUso;
             public long tune;
             public float lean;
             public float frontDamage;
@@ -360,6 +361,7 @@ namespace CostaLivre
             internal Avatar Pose;
             internal bool Ready;
             internal string ResumeKey;
+            internal (int CarroMaisUm, int Banco, int Geracao, float Ate) BancoAoCair;
             internal bool CaixaFesta, AtividadesDaSala;
             internal float PrazoCaixa;
             internal bool ConviteDaLiga;
@@ -1533,7 +1535,7 @@ namespace CostaLivre
                             temporadaHost.Cancelar(peer.ResumeKey);
                     }
                     LargarEntregaOrla(peer);
-                    ReleaseVehicle(peer);
+                    DesembarcarNaQueda(peer, now);
                     ForgetGarageSummon(peer);
                     if (interiors != null && peer.Ready && peer.Pose.lift >= 0)
                         peer.Pose.pos = interiors.Landing(peer.Pose.lift,peer.Pose.pos);
@@ -1624,9 +1626,14 @@ namespace CostaLivre
                             peer.Pose.playing = false;
                             peer.Pose.revision++;
                             RestaurarEquipeDepoisDaQueda(peer);
-                            peer.Pose.doorCar = -1;
-                            peer.Pose.doorTime = 0;
-                            peer.DoorUntil = 0;
+                            ResetMotion(peer);
+                            peer.BancoAoCair = saved.BancoAoCair;
+                            peer.NextRoll = saved.NextRoll;
+                            peer.ParkourReady = saved.ParkourReady;
+                            peer.RecoverAfter = saved.RecoverAfter;
+                            peer.Stamina = saved.Stamina;
+                            peer.SprintExhausted = saved.SprintExhausted;
+                            peer.NextVehicleImpact = saved.NextVehicleImpact;
                             peer.Evidence = saved.Evidence;
                             peer.Weapons = saved.Weapons;
                             peer.Bag.Replace(saved.Bag.Amounts);
@@ -2025,7 +2032,10 @@ namespace CostaLivre
             {
                 if (msg.pose != null && msg.pose.revision == avatar.revision)
                 {
+                    bool entrou = !avatar.playing && msg.pose.playing;
                     avatar.playing |= msg.pose.playing;
+                    if (entrou && ConsumirRetomadaVeicular(peer, now))
+                        return; // A primeira pose ainda é do lado de fora do carro.
                     if (!HostUsesChaosRounds && avatar.playing && avatar.seat < 0 && avatar.lift < 0 &&
                         now >= peer.HeldUntil && now >= peer.DoorUntil)
                         UpdatePose(peer, msg.pose, now);
@@ -2245,6 +2255,7 @@ namespace CostaLivre
                             if (freeSeat == 0)
                             {
                                 car.driver = avatar.id;
+                                car.GeracaoDeUso++;
                                 if (!car.TuneChosen && sceneVehicles[msg.index].Customizable && peer.Account.mods[msg.index] != 0)
                                 {
                                     car.tune = peer.Account.mods[msg.index];
@@ -2275,7 +2286,10 @@ namespace CostaLivre
                                     car.driver = 0;
                                 avatar.seatIndex = candidate;
                                 if (candidate == 0)
+                                {
                                     car.driver = avatar.id;
+                                    car.GeracaoDeUso++;
+                                }
                                 avatar.revision++;
                                 break;
                             }
@@ -3314,6 +3328,7 @@ namespace CostaLivre
 
         private void SetRole(Peer peer, bool police)
         {
+            peer.BancoAoCair = default;
             ReleaseVehicle(peer);
             RetirarDoBarco(peer);
             SairDoMergulho(peer, false);
@@ -3396,34 +3411,6 @@ namespace CostaLivre
             foreach (Peer peer in peers)
                 if (peer.Ready && peer.Pose.police) total++;
             return total;
-        }
-
-        private void ReleaseVehicle(Peer peer)
-        {
-            if (peer.Pose == null || peer.Pose.vehicle < 0)
-                return;
-
-            Vehicle car = hostCars[peer.Pose.vehicle];
-            if (car.driver == peer.Pose.id)
-                car.driver = 0;
-            peer.Pose.vehicle = -1;
-            peer.Pose.seatIndex = 0;
-        }
-
-        private bool SeatOccupied(int vehicleIndex, int seatIndex)
-        {
-            foreach (Peer p in peers)
-                if (p.Ready && p.Pose.vehicle == vehicleIndex && p.Pose.seatIndex == seatIndex)
-                    return true;
-            return false;
-        }
-
-        private int FindFreePassengerSeat(int vehicleIndex, int seatCount)
-        {
-            for (int s = 1; s < seatCount; s++)
-                if (!SeatOccupied(vehicleIndex, s))
-                    return s;
-            return -1;
         }
 
         private static bool PosicaoFinita(Vector3 posicao) =>

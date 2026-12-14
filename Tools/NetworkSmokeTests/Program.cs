@@ -234,6 +234,9 @@ string mensagem = null;
 for (int tentativas = 0; tentativas < 100 && !par.Receive(out mensagem); tentativas++)
     await Task.Delay(10);
 Check(mensagem == "{\"type\":\"ping\"}");
+CostaSession.TestarEventos(Check);
+CostaSession.TestarAdmissao(Check);
+CostaSession.TestarRetomada(Check);
 Console.WriteLine($"{testes} checagens: CostaWire TCP loopback/datagrama, ordem e janelas de variação simuladas.");
 
 if (Array.IndexOf(args, "--carga") >= 0)

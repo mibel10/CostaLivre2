@@ -4,6 +4,14 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaSessionRetomadaVeicular.cs" Link="CostaSessionRetomadaVeicular.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaSessionAdmissao.cs" Link="CostaSessionAdmissao.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaChaosCourse.cs" Link="CostaChaosCourse.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaSessionChaos.cs" Link="CostaSessionChaos.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaSessionChaosRounds.cs" Link="CostaSessionChaosRounds.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaLedgerPagamentos.cs" Link="CostaLedgerPagamentos.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaEventosCidade.cs" Link="CostaEventosCidade.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaSessionEventos.cs" Link="CostaSessionEventos.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaCurvaDaFrota.cs" Link="CostaCurvaDaFrota.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaPosseDaSala.cs" Link="CostaPosseDaSala.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaQuadrosDaSessao.cs" Link="CostaQuadrosDaSessao.cs" />

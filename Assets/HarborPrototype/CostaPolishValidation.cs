@@ -183,9 +183,25 @@ namespace CostaLivre
                 Require(account.cash == 4500 && account.checkpoint == null, "version 1 save without checkpoint");
                 CostaCampaign.TryPoint("cais", out Vector3 cais);
                 CostaCampaign.TryPoint("oficina", out Vector3 oficina);
-                Require(!campaign.TryAdvance(ledger, account, 0, "m1_mare_baixa", 1, oficina, false, null), "branch position validation");
+                // A validação também precisa passar pela prova da etapa. Sem ela
+                // TryAdvance recusa o avanço antes mesmo de avaliar a localização.
+                CostaCampaign.CompletionProof ProvaDoCais(CostaLedger.Account conta)
+                {
+                    if (string.IsNullOrEmpty(conta.campaign?.node))
+                        conta.campaign = new CostaCampaign.Progress { node = startNode.id };
+                    var execucao = new CostaCampaignExecution(startNode);
+                    for (int i = 0; i < startNode.stages.Length; i++)
+                        execucao.FinishStage();
+                    execucao.Saved();
+                    return execucao.Proof(conta.campaign);
+                }
+                var prova = ProvaDoCais(account);
+                Require(prova != null && !campaign.TryAdvance(ledger, account, 0, startNode.id, 1,
+                    oficina, false, null, proof: prova), "branch position validation");
                 var checkpoint = new CostaCheckpoint { node = "m1_mare_baixa", health = 81, position = cais, stamina = 3, atObjective = true };
-                Require(campaign.TryAdvance(ledger, account, 0, "m1_mare_baixa", 1, cais, false, null, snapshot: checkpoint)
+                Require(!campaign.TryAdvance(ledger, account, 0, startNode.id, 1, cais, false, null, snapshot: checkpoint)
+                    && account.cash == 4500 && account.checkpoint == null, "entrada sem prova não paga nem grava");
+                Require(campaign.TryAdvance(ledger, account, 0, startNode.id, 1, cais, false, null, snapshot: checkpoint, proof: prova)
                     && account.campaign.node == "m2_divida_sangue" && account.checkpoint.node == "m2_divida_sangue" && !account.checkpoint.atObjective,
                     "atomic branch and checkpoint");
                 int cash = account.cash;
@@ -230,7 +246,8 @@ namespace CostaLivre
                     !progresso.Apply(jogador, CostaLedger.Operation.Workshop, 200, vehicle: CostaVehicle.GarageSize, build: preparacao) &&
                     jogador.cash == 3400 &&
                     progresso.SalvarUltimoFrete(jogador, 1) &&
-                    campaign.TryAdvance(progresso, jogador, 0, "m1_mare_baixa", 1, cais, false, null, snapshot: inicio),
+                    campaign.TryAdvance(progresso, jogador, 0, startNode.id, 1, cais, false, null, snapshot: inicio,
+                        proof: ProvaDoCais(jogador)),
                     "compra, preparação válida, frete e missão gravados no mesmo livro");
                 int saldo = jogador.cash;
                 Require(progresso.IniciarAutosave(jogador, livre), "autosave junto ao progresso");

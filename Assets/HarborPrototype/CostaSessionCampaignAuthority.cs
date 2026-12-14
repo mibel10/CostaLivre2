@@ -86,7 +86,7 @@ namespace CostaLivre
             int target = CostaCampaignExecution.RequiredVehicle(Campaign.Current(peer.Account.campaign));
             bool targetWrecked = target >= 0 && (hostCars == null || target >= hostCars.Length || hostCars[target] == null || hostCars[target].wrecked);
             return new CostaCampaignExecution.Observation(peer.Pose.pos, vehicle, speed, peer.Pose.health,
-                peer.Pose.wantedLevel, valid, targetWrecked);
+                peer.Pose.wantedLevel, valid, targetWrecked, peer.Pose.crouched);
         }
 
         // Chamar uma vez no tick host existente; não há Update/segundo relógio nesta partial.

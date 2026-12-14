@@ -43,11 +43,11 @@ namespace CostaLivre
             internal readonly Vector3 Position;
             internal readonly int Vehicle, Health, Wanted;
             internal readonly float Speed;
-            internal readonly bool CanAct, TargetWrecked;
-            internal Observation(Vector3 position, int vehicle, float speed, int health, int wanted, bool canAct, bool targetWrecked)
+            internal readonly bool CanAct, TargetWrecked, Agachado;
+            internal Observation(Vector3 position, int vehicle, float speed, int health, int wanted, bool canAct, bool targetWrecked, bool agachado = false)
             {
                 Position = position; Vehicle = vehicle; Speed = speed; Health = health;
-                Wanted = wanted; CanAct = canAct; TargetWrecked = targetWrecked;
+                Wanted = wanted; CanAct = canAct; TargetWrecked = targetWrecked; Agachado = agachado;
             }
         }
 
@@ -216,6 +216,9 @@ namespace CostaLivre
             }
             if (!CostaCampaign.StagePoint(node, stage, out Vector3 anchor)) { Fail(); return; }
             bool near = CostaJobs.Near(actor.Position, anchor, 4.5f);
+            if (node.id == "cl2_07" && CostaCampaign.TryPoint(stage.transfer, out var alternativa))
+                near |= CostaJobs.Near(actor.Position, alternativa, 4.5f);
+            if (node.id == "cl2_11" && stage.anchor == "lobby" && (!actor.Agachado || actor.Wanted != 0)) return;
             switch (stage.type)
             {
                 case CostaCampaign.StageType.ReachLocation:
@@ -228,6 +231,12 @@ namespace CostaLivre
                     break;
                 case CostaCampaign.StageType.VehicleDelivery:
                     if (Data.targetVehicle < 0 || actor.TargetWrecked) { Fail(); break; }
+                    if (actor.Vehicle == Data.targetVehicle && stage.wantedStars > 0 && !Data.escapeStarted)
+                    {
+                        Data.escapeStarted = true;
+                        escalate?.Invoke(CostaCampaignConsequences.Wanted(node, stage, progress));
+                        Changed();
+                    }
                     if (actor.Vehicle == Data.targetVehicle && actor.Speed <= .8f && near &&
                         (escoltaConcluida || !CostaCampaign.EmbarqueDaHistoria(node.id, out _))) FinishStage();
                     break;

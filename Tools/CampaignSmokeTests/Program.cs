@@ -38,6 +38,17 @@ static class Program
                 int anterior = partida.Data.stage;
                 Check(Campaign.StagePoint(capitulo, etapa, out var ponto), etapa.Title);
                 var jogador = Actor(ponto, etapa.vehicleId);
+                if (numero == 11 && etapa.anchor == "lobby")
+                {
+                    Tick(partida, progresso, jogador, true);
+                    Check(partida.Data.stage == anterior, "A infiltração exige discrição");
+                    jogador = new Execution.Observation(ponto, -1, 0, 100, 0, true, false, true);
+                }
+                if (numero == 7 && etapa.transfer == "estaleiro")
+                {
+                    Check(Campaign.TryPoint(etapa.transfer, out var alternativa), "Saída alternativa da marina");
+                    jogador = Actor(alternativa);
+                }
                 Tick(partida, progresso, jogador, true);
                 if (etapa.type == Campaign.StageType.VehicleDelivery &&
                     Campaign.EmbarqueDaHistoria(capitulo.id, out _))

@@ -255,6 +255,7 @@ namespace CostaLivre
         internal string ExecucaoSolo => IsReplica || !Active ? null : soloRun;
         private CostaCampaign.Node Current => campaign?.Current(progress?.Invoke());
 
+        private Vector3 posicaoDaEscolha;
         internal Vector3? Objective
         {
             get
@@ -272,6 +273,9 @@ namespace CostaLivre
                     if (CostaCampaign.TryPoint(stages[idx].anchor, out Vector3 stagePoint))
                         anchor = stagePoint;
                     var etapa = stages[idx];
+                if (node.id == "cl2_07" && CostaCampaign.TryPoint(etapa.transfer, out var saida) &&
+                    (posicaoDaEscolha - saida).sqrMagnitude < (posicaoDaEscolha - anchor).sqrMagnitude)
+                    return saida;
                     if (Active && node.id == nodeId && ObjetivoEspecialMare() is Vector3 especial)
                         return especial;
                     if ((etapa.type == CostaCampaign.StageType.VehicleDelivery || etapa.type == CostaCampaign.StageType.DriveGate) &&
@@ -418,6 +422,8 @@ namespace CostaLivre
                 anchor = authored;
             if (node.id == nodeId)
                 anchor = PontoDeUsoMare(anchor);
+            if (node.id == "cl2_07" && CostaCampaign.TryPoint(stage?.transfer, out var saida) &&
+                CostaJobs.Near(player, saida, 4.5f)) anchor = saida;
             if (stage == null || !CostaJobs.Near(player, anchor, 4.5f) ||
                 CostaMareDeVirada.Pertence(node.id) && Mathf.Abs(player.y - anchor.y) > 1.5f)
                 return "";
@@ -445,8 +451,9 @@ namespace CostaLivre
         }
 
         internal bool Step(Vector3 player, bool driving, float speed, bool use, bool invulnerable, int wanted,
-            float delta, bool inCover = false, Vector3 peek = default, int? vidaSolo = null)
+            float delta, bool inCover = false, Vector3 peek = default, int? vidaSolo = null, bool agachado = false)
         {
+            posicaoDaEscolha = player;
             protegidoNaCobertura = inCover;
             alturaEspiada = peek;
             DamageTaken = 0;
@@ -583,6 +590,13 @@ namespace CostaLivre
             bool mare = CostaMareDeVirada.Pertence(node.id);
             if (mare) anchor = PontoDeUsoMare(anchor);
             bool near = CostaJobs.Near(player, anchor, 4.5f) && (!mare || Mathf.Abs(player.y - anchor.y) <= 1.5f);
+            if (node.id == "cl2_07" && CostaCampaign.TryPoint(stage.transfer, out var saida))
+                near |= CostaJobs.Near(player, saida, 4.5f);
+            if (node.id == "cl2_11" && stage.anchor == "lobby" && (!agachado || wanted != 0))
+            {
+                if (near && use) notice?.Invoke(stage.Title);
+                return near && use;
+            }
             if (mare && ResolverEtapaMare(stage, player, anchor, near, driving, speed, use, wanted, delta) is bool usou)
                 return usou;
             switch (stage.type)
@@ -653,6 +667,11 @@ namespace CostaLivre
                         Fail(L("The marked vehicle is unavailable. Restart the stage.", "O veículo marcado está indisponível. Reinicie a etapa."));
                         break;
                     }
+                    if (!escapeStarted && stage.wantedStars > 0 && driving && CurrentVehicle?.Invoke() == stage.vehicleId)
+                    {
+                        escapeStarted = true;
+                        escalate?.Invoke(CostaCampaignConsequences.Wanted(node, stage, prog));
+                    }
                     if (CostaCampaign.EmbarqueDaHistoria(node.id, out var partida))
                     {
                         if (!driving || CurrentVehicle?.Invoke() != stage.vehicleId || ServicoAtivo?.Invoke() == true)
@@ -670,7 +689,7 @@ namespace CostaLivre
                         CompleteStage();
                     break;
                 case CostaCampaign.StageType.LootCollect:
-                    if (near && use && (!mare || !driving))
+                    if (near && use && (!driving || !mare && !node.id.StartsWith("cl2_", StringComparison.Ordinal)))
                     {
                         CompleteStage();
                         return true;

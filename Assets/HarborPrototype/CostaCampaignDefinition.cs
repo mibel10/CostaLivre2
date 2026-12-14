@@ -24,8 +24,22 @@ namespace CostaLivre
             {
                 var etapa = Delivery(destino, en, pt);
                 etapa.vehicleId = carro;
+                etapa.wantedStars = destino switch
+                {
+                    "calado" or "delivery" => 2,
+                    "antutu" or "ponte" => 3,
+                    "regional" or "marina" => 4,
+                    _ => 0
+                };
                 return etapa;
             }
+
+            CostaCampaign.Stage SaidaDaMarina() => new()
+            {
+                type = CostaCampaign.StageType.LootCollect, anchor = "marina", transfer = "estaleiro",
+                en = "Free the boat at the pier or take the shipyard keys",
+                pt = "Solte o barco no píer ou pegue as chaves no estaleiro"
+            };
 
             CostaCampaign.Stage Resgate()
             {
@@ -98,7 +112,7 @@ namespace CostaLivre
                 Capitulo(7, "estaleiro", "Red Tide", "Maré Vermelha", "Duda",
                     "The crew is trapped on the jetty. We have one boat left.", "A tripulação ficou presa no píer. Sobrou um barco.",
                     Combat("marina", 4, "Reach the stranded crew", "Abra caminho até a tripulação"),
-                    Loot("marina", "Free the boat", "Solte o barco")),
+                    SaidaDaMarina()),
                 Capitulo(8, "ponte", "Blackout Night", "A Noite do Apagão", "Rui",
                     "When the lights go out, use the service road.", "Quando as luzes apagarem, pega a via de serviço.",
                     Loot("calado", "Cut power at the relay", "Desligue o relé"),
@@ -113,7 +127,7 @@ namespace CostaLivre
                     Loot("ponte", "Take the escort manifest", "Pegue o manifesto da escolta"), Fuga(3)),
                 Capitulo(11, "beco", "Atlantic Hotel", "Hotel Atlântico", "Lia",
                     "Your name is on the guest list. Leave through the kitchen.", "Seu nome está na lista. Saia pela cozinha.",
-                    Loot("lobby", "Copy the private guest list", "Copie a lista de convidados"),
+                    Loot("lobby", "Crouch and copy the guest list without police attention", "Agache e copie a lista sem chamar a polícia"),
                     Reach("press", "Slip out to the press office", "Saia pelos fundos até a redação"), Fuga(2)),
                 Capitulo(12, "safehouse", "Everything Falls Apart", "Tudo Desmorona", "Duda",
                     "Two calls for help. One car. Who gets the ride?", "Dois pedidos de socorro. Um carro. Quem vai com você?",
@@ -124,7 +138,7 @@ namespace CostaLivre
                     Levar(9, "regional", "Cross into the next district", "Atravesse a divisa"), Fuga(4)),
                 Capitulo(14, "mirante", "Last Alliance", "Última Aliança", "Duda",
                     "The survivors are waiting. Decide who gets a seat.", "Quem sobrou está esperando. Escolha quem senta à mesa.",
-                    Loot("exchange", "Recover the contact book", "Recupere a agenda"), Reach("mirante", "Gather the crew", "Reúna a equipe")),
+                    Loot("exchange", "Recover the contact book", "Recupere a agenda"), Contato("mirante", "Duda", "Confirm the crew", "Confirme a equipe", "", "")),
                 Capitulo(15, "praia", "The Big Score", "O Grande Golpe", "Duda",
                     "Get the keys. Our driver takes the evidence while I draw the patrols.", "Pegue as chaves. O motorista leva as provas enquanto distraio a polícia.",
                     Loot("workshop", "Get the spare keys", "Pegue as chaves reserva"),

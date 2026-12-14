@@ -3535,7 +3535,7 @@ namespace CostaLivre
             if (AberturaAtiva) return false;
             bool consumed = campaignRunner.Step(player.transform.position, car != null, car?.Speed ?? 0,
                 use, deathScreen.BlocksGameplay, wanted, Time.deltaTime, normalCobertura != Vector3.zero, espiada,
-                vidaSolo: session.Online ? null : encounter.Health);
+                vidaSolo: session.Online ? null : encounter.Health, agachado: crouching);
             if (campaignRunner.DamageTaken > 0)
             {
                 if (replayRecord != null)

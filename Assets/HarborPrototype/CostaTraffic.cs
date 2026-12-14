@@ -22,6 +22,8 @@ namespace CostaLivre
         [Serializable]
         internal sealed class CityEvent
         {
+            public Vector3 escolta;
+            public bool interceptado;
             public int site = -1;
             public int kind;
             public float remaining;
@@ -419,6 +421,7 @@ namespace CostaLivre
             carroDaParada = -1;
             proximaParada = sairDaParada = 0d;
             foreach (var corpo in condutores) corpo?.Root.gameObject.SetActive(false);
+            RecolherComboio();
             running = false;
             localPopulation = false;
             nextLocalSpawn = 0;
@@ -486,6 +489,93 @@ namespace CostaLivre
         internal Car[] Cars => running ? state : null;
         internal CostaVehicle[] VehiclesForAudio => cars;
         internal CityEvent Incident => incident;
+        private CostaVehicle guia, escolta;
+        private double comboioAte;
+        private float bloqueioDoComboio;
+
+        internal void AcompanharComboio(bool coletar)
+        {
+            comboioAte = simulationTime + 5;
+            if (incident.escolta.z > 0) return;
+            GarantirComboio();
+            PosicionarComboio(coletar);
+        }
+
+        private void GarantirComboio()
+        {
+            if (guia == null)
+            {
+                guia = new CostaVehicle(arteDoFluxo, raizDoFluxo, Vector3.zero, 0, HarborBlockout.Mint,
+                    style: CostaVehicle.Style.Kombi, traffic: true);
+                escolta = new CostaVehicle(arteDoFluxo, raizDoFluxo, Vector3.zero, 0, Color.gray,
+                    style: CostaVehicle.Style.Executive, traffic: true);
+                guia.PrepararCondutor(arteDoFluxo, 2);
+                escolta.PrepararCondutor(arteDoFluxo, 3);
+                guia.Root.gameObject.SetActive(false);
+                escolta.Root.gameObject.SetActive(false);
+            }
+        }
+
+        private void PosicionarComboio(bool coletar)
+        {
+            if (!coletar && !running) return;
+            for (int j = 0; j < 6; j++)
+            {
+                Vector3 inicio = new(CostaCity.HighwayX + 4, 0, (coletar ? 410 : 290) + j * 7);
+                if (!escolta.PodeRestaurarEm(inicio, Quaternion.identity, null) ||
+                    !guia.PodeRestaurarEm(inicio + Vector3.forward * 10, Quaternion.identity, null)) continue;
+                incident.escolta = inicio;
+                incident.interceptado = coletar;
+                break;
+            }
+        }
+
+        private void RecolherComboio()
+        {
+            if (guia != null)
+            {
+                guia.Root.gameObject.SetActive(false);
+                escolta.Root.gameObject.SetActive(false);
+            }
+            incident.escolta = default;
+            incident.interceptado = false;
+            bloqueioDoComboio = 0;
+        }
+
+        private void ExibirComboio(Vector3 ponto, float velocidade, float noite, bool replicaComboio = false)
+        {
+            bool novo = !guia.Root.gameObject.activeSelf;
+            guia.Root.gameObject.SetActive(true);
+            escolta.Root.gameObject.SetActive(true);
+            guia.ApplyNetwork(ponto + Vector3.forward * 10, 0, velocidade, novo || !replicaComboio);
+            escolta.ApplyNetwork(ponto, 0, velocidade, novo || !replicaComboio);
+            guia.SetRunningLights(noite);
+            escolta.SetRunningLights(noite);
+        }
+
+        private bool MoverComboio(float dt, float noite)
+        {
+            if (incident.escolta.z <= 0) return false;
+            if (simulationTime > comboioAte)
+            {
+                RecolherComboio();
+                return true;
+            }
+            if (incident.interceptado || !guia.Root.gameObject.activeSelf)
+            {
+                ExibirComboio(incident.escolta, 0, noite);
+                return true;
+            }
+            float passo = Mathf.Min(420 - incident.escolta.z, dt * (incident.escolta.z < 330 ? 8f : 13f));
+            passo = guia.SimulatedTravel(guia.Root.position, Quaternion.identity, Vector3.forward, passo);
+            if (passo > .001f)
+                passo = escolta.SimulatedTravel(escolta.Root.position, Quaternion.identity, Vector3.forward, passo);
+            bloqueioDoComboio = passo < .01f ? bloqueioDoComboio + dt : 0f;
+            incident.escolta += Vector3.forward * passo;
+            incident.interceptado = incident.escolta.z >= 419.9f || bloqueioDoComboio >= 4f;
+            ExibirComboio(incident.escolta, passo / dt, noite);
+            return true;
+        }
 
         internal void Simulate(float step, float hour, Vector3? pursuit, float elapsed = -1, Vector3? observer = null,
             Vector3? segundoObservador = null, Camera segundaCamera = null, int orcamentoDoMundo = 0)
@@ -569,12 +659,12 @@ namespace CostaLivre
             float dt = Mathf.Min(.2f, accumulator);
             accumulator -= dt;
             float night = HarborDaylight.CityNight(hour);
-            bool collidersChanged = false;
+            bool collidersChanged = MoverComboio(dt, night);
             using (FleetStepMarker.Auto())
             {
                 if (observer.HasValue)
                 {
-                    collidersChanged = StepLocalFleet(observer.Value, dt, night, pursuit);
+                    collidersChanged |= StepLocalFleet(observer.Value, dt, night, pursuit);
                     collidersChanged |= AtualizarResgate(dt, night);
                 }
                 else
@@ -1047,6 +1137,19 @@ namespace CostaLivre
             {
                 collisionChanged |= SetIncident(worldEvent.site, worldEvent.kind);
                 incident.remaining = incident.site >= 0 ? worldEvent.remaining : 0f;
+                if (worldEvent.escolta.z is >= 290 and <= 450)
+                {
+                    GarantirComboio();
+                    incident.escolta = worldEvent.escolta;
+                    incident.interceptado = worldEvent.interceptado;
+                    ExibirComboio(incident.escolta, incident.interceptado ? 0 : 10f, night, true);
+                    collisionChanged = true;
+                }
+                else if (incident.escolta.z > 0)
+                {
+                    RecolherComboio();
+                    collisionChanged = true;
+                }
             }
             lastTrafficFrame = remote;
             lastEventFrame = worldEvent;

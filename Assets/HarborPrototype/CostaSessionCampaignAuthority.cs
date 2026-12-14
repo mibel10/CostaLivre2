@@ -127,8 +127,12 @@ namespace CostaLivre
                     if (!entregue) hostCars[carro].corrida = run.Escolta.Current;
                 }
                 else if (run.Escolta.Active) run.Escolta.Cancel();
+                if (dados.node == "cl2_10" && dados.outcome == CostaCampaignExecution.Outcome.Active &&
+                    (dados.stage == 1 || dados.stage == 0 && carro == dados.targetVehicle))
+                    traffic?.AcompanharComboio(dados.stage == 1);
                 run.Execution.Step(observation, peer.Account.campaign, dt, false, CampaignGuardSpawn, CampaignVisible,
-                    stars => EscalateCampaignAuthority(peer, stars), entregue);
+                    stars => EscalateCampaignAuthority(peer, stars), entregue,
+                    traffic?.Incident?.interceptado == true ? traffic.Incident.escolta : null);
                 AvancarEsquadraoDaCampanha(run, observation, now);
                 int damage = run.Execution.DamageTaken;
                 if (damage > 0 && now >= peer.RespawnProtection)
@@ -341,7 +345,8 @@ namespace CostaLivre
                     var candidate = run.Execution.CopyForIntent();
                     int revision = candidate.Data.revision;
                     candidate.Step(CampaignObservation(peer), peer.Account.campaign, 0f, true,
-                        CampaignGuardSpawn, CampaignVisible, null);
+                        CampaignGuardSpawn, CampaignVisible, null,
+                    comboio: traffic?.Incident?.interceptado == true ? traffic.Incident.escolta : null);
                     accepted = revision != candidate.Data.revision && CommitCampaignIntent(peer, run, candidate);
                 }
             }

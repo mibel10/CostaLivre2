@@ -50,6 +50,13 @@ static class Program
                     jogador = Actor(alternativa);
                 }
                 Tick(partida, progresso, jogador, true);
+                if (numero == 10 && anterior < 2)
+                {
+                    Check(partida.Data.stage == anterior, "A ponte vazia não substitui o comboio");
+                    var escolta = new Vector3(-26, 0, 419);
+                    partida.Step(Actor(escolta, etapa.vehicleId), progresso, .1f, true,
+                        p => p, (_, _) => true, null, comboio: escolta);
+                }
                 if (etapa.type == Campaign.StageType.VehicleDelivery &&
                     Campaign.EmbarqueDaHistoria(capitulo.id, out _))
                 {

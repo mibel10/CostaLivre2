@@ -272,7 +272,9 @@ namespace CostaLivre
                         return null;
                     if (CostaCampaign.TryPoint(stages[idx].anchor, out Vector3 stagePoint))
                         anchor = stagePoint;
-                    var etapa = stages[idx];
+                    if (node.id == "cl2_10" && idx <= 1 && CostaTraffic.Current?.Incident is { } fluxo &&
+                    fluxo.escolta.z > 0) anchor = fluxo.escolta;
+                var etapa = stages[idx];
                 if (node.id == "cl2_07" && CostaCampaign.TryPoint(etapa.transfer, out var saida) &&
                     (posicaoDaEscolha - saida).sqrMagnitude < (posicaoDaEscolha - anchor).sqrMagnitude)
                     return saida;
@@ -346,6 +348,11 @@ namespace CostaLivre
                 if (viagem?.historia != true || !viagem.boarded)
                     return L("Stop by the passenger and wait for boarding", "Pare junto ao passageiro e aguarde o embarque");
             }
+            if (node.id == "cl2_10" && !complete && clampedStage == 0 &&
+                CurrentVehicle?.Invoke() == currentStage.vehicleId && CostaTraffic.Current?.Incident is { } comboio)
+                return comboio.interceptado ? L("Stop beside the escort", "Pare ao lado da escolta") :
+                    comboio.escolta.z > 330f ? L("The van is empty. Follow its escort", "A van está vazia. Siga a escolta") :
+                    L("Follow the van across the bridge", "Siga a van pela ponte");
             int segundos = !complete && currentStage?.timeLimit > 0f
                 ? Mathf.CeilToInt(Mathf.Max(0f, currentStage.timeLimit - elapsed)) : -1;
             if (cachedStatus != null && segundos == segundosExibidos && cachedStatusNode == (node.id?.GetHashCode() ?? 0)
@@ -422,6 +429,11 @@ namespace CostaLivre
                 anchor = authored;
             if (node.id == nodeId)
                 anchor = PontoDeUsoMare(anchor);
+            if (node.id == "cl2_10" && idx <= 1 && CostaTraffic.Current?.Incident is { } fluxo)
+            {
+                if (!fluxo.interceptado) return "";
+                anchor = fluxo.escolta;
+            }
             if (node.id == "cl2_07" && CostaCampaign.TryPoint(stage?.transfer, out var saida) &&
                 CostaJobs.Near(player, saida, 4.5f)) anchor = saida;
             if (stage == null || !CostaJobs.Near(player, anchor, 4.5f) ||
@@ -590,6 +602,14 @@ namespace CostaLivre
             bool mare = CostaMareDeVirada.Pertence(node.id);
             if (mare) anchor = PontoDeUsoMare(anchor);
             bool near = CostaJobs.Near(player, anchor, 4.5f) && (!mare || Mathf.Abs(player.y - anchor.y) <= 1.5f);
+            if (node.id == "cl2_10" && stageIndex <= 1)
+            {
+                var trafego = CostaTraffic.Current;
+                if (stageIndex == 1 || driving && CurrentVehicle?.Invoke() == stage.vehicleId)
+                    trafego?.AcompanharComboio(stageIndex == 1);
+                near = trafego?.Incident?.interceptado == true &&
+                    CostaJobs.Near(player, trafego.Incident.escolta, stageIndex == 0 ? 9f : 4.5f);
+            }
             if (node.id == "cl2_07" && CostaCampaign.TryPoint(stage.transfer, out var saida))
                 near |= CostaJobs.Near(player, saida, 4.5f);
             if (node.id == "cl2_11" && stage.anchor == "lobby" && (!agachado || wanted != 0))

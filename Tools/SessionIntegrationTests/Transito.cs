@@ -16,7 +16,15 @@ namespace CostaLivre
                 public float yaw, speed, tempoRetirada;
                 public bool retirado;
             }
-            internal sealed class CityEvent { public int site = -1; public int kind; public float remaining; }
+            internal sealed class CityEvent
+            {
+                public int site = -1;
+                public int kind;
+                public float remaining;
+                public bool interceptado;
+                public Vector3 escolta;
+            }
+            internal void AcompanharComboio(bool coletar) => throw new NotSupportedException();
             internal CityEvent Incident => null;
             internal Car[] Cars = { new() };
             private readonly CostaVehicle veiculo;

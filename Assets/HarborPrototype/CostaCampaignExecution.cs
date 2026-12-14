@@ -192,7 +192,7 @@ namespace CostaLivre
         }
 
         internal void Step(Observation actor, CostaCampaign.Progress progress, float dt, bool use,
-            Func<Vector3, Vector3?> spawn, Func<Vector3, Vector3, bool> visible, Action<int> escalate, bool escoltaConcluida = false)
+            Func<Vector3, Vector3?> spawn, Func<Vector3, Vector3, bool> visible, Action<int> escalate, bool escoltaConcluida = false, Vector3? comboio = null)
         {
             DamageTaken = 0;
             if (Data.outcome != Outcome.Active || !float.IsFinite(dt) || dt < 0f || !Point(actor.Position)) return;
@@ -215,7 +215,10 @@ namespace CostaLivre
                 if (Data.elapsed > stage.timeLimit || now >= Data.deadlineUtc) { Fail(); return; }
             }
             if (!CostaCampaign.StagePoint(node, stage, out Vector3 anchor)) { Fail(); return; }
-            bool near = CostaJobs.Near(actor.Position, anchor, 4.5f);
+            bool interceptar = node.id == "cl2_10" && Data.stage <= 1;
+            if (interceptar && comboio.HasValue) anchor = comboio.Value;
+            bool near = (!interceptar || comboio.HasValue) &&
+                CostaJobs.Near(actor.Position, anchor, interceptar && Data.stage == 0 ? 9f : 4.5f);
             if (node.id == "cl2_07" && CostaCampaign.TryPoint(stage.transfer, out var alternativa))
                 near |= CostaJobs.Near(actor.Position, alternativa, 4.5f);
             if (node.id == "cl2_11" && stage.anchor == "lobby" && (!actor.Agachado || actor.Wanted != 0)) return;

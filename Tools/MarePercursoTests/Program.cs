@@ -100,16 +100,41 @@ namespace CostaLivre
             Confirmar(esperado);
         }
 
-        private void Retomar(int etapa)
+        private void Retomar(int etapa,bool emMovimento=false)
         {
             Confirmar(etapa);
             int dinheiro=jobs.Account.cash;
-            if (car!=null) car.Speed=0;
+            var cruzamento=car?.Root.position??default;
+            var angulo=car?.Root.eulerAngles.y??0;
+            bool vizinha=emMovimento && numero==4 && etapa==4;
+            if (emMovimento)
+            {
+                Exigir(car?.Speed>.8f && CaptureCheckpoint(CostaCheckpoint.Livre)==null &&
+                    CaptureCheckpoint(Capitulo.id)==null,"Sem exceção para modo livre e captura convencional");
+                int id=Array.IndexOf(cars,car);
+                Passo(cruzamento+Vector3.forward*12,carro:id,velocidade:16,dt:.75f);
+                car.Root.rotation=Quaternion.Euler(0,angulo+42f,0);
+                var anterior=jobs.Account.checkpoint;
+                Time.unscaledTime+=1.5f;
+                Physics.Bloqueado=true;
+                TrySaveStage();
+                Physics.Bloqueado=false;
+                Exigir(ReferenceEquals(anterior,jobs.Account.checkpoint),"Sem vaga segura preserva o checkpoint anterior");
+                if (vizinha) CostaVehicle.VagaOcupada=cruzamento;
+            }
+            else if (car!=null) car.Speed=0;
             Time.unscaledTime+=1.5f;
             TrySaveStage();
             var cp=jobs.Account.checkpoint;
             Exigir(cp?.execution?.stage==etapa && cp.node==Capitulo.id && cp.atObjective==campaignRunner.Complete,
                 "Checkpoint do runner real");
+            if (emMovimento)
+            {
+                Exigir(cp.vehiclePosition.Equals(cp.position) && cp.vehicleYaw==angulo && cp.execution.elapsed==0f &&
+                    (vizinha ? !CostaJobs.Near(cp.position,cruzamento,1f) && CostaJobs.Near(cp.position,cruzamento,5.25f)
+                        : cp.position.Equals(cruzamento)),"Guarda o portão ou o vizinho livre, não a pose posterior");
+                CostaVehicle.VagaOcupada=null;
+            }
             var copia=cp.CopiarParaGravacao();
             copia.execution.stage=-1;
             Exigir(cp.execution.stage==etapa,"A cópia não altera o checkpoint");
@@ -122,6 +147,9 @@ namespace CostaLivre
             Exigir(RestoreAutoCheckpoint(false),"Retomada por Continuar");
             int veiculo=jobs.Account.checkpoint.vehicle;
             Exigir((car==null ? -1 : Array.IndexOf(cars,car))==veiculo,"Veículo do save");
+            if (emMovimento)
+                Exigir(car.Speed==0 && car.Root.position.Equals(cp.vehiclePosition) &&
+                    player.transform.position.Equals(cp.position),"Retoma parado junto ao portão");
             Passo(player.transform.position,carro:veiculo,dt:0);
             Confirmar(etapa);
             if (!campaignRunner.Complete)
@@ -298,9 +326,9 @@ namespace CostaLivre
             var a=P("mare_circuito_a"); var b=P("mare_circuito_b"); var c=P("mare_circuito_c");
             Passo(a);
             Confirmar(1);
-            Passo(a,carro:0);
+            Passo(a,carro:0,velocidade:15);
             Exigir(campaignRunner.Status.StartsWith("40s"),"Prazo visível");
-            Retomar(2);
+            Retomar(2,emMovimento:true);
             Passo(a,carro:0,dt:41);
             Exigir(campaignRunner.Failed && campaignRunner.Proof==null && campaignRunner.MarcoDaRetomada.Value.Equals(a),
                 "Expirou sem adiantar o marco");
@@ -311,13 +339,13 @@ namespace CostaLivre
             Passo(a,carro:0);
             Passo(b-new Vector3(8.4f,0,0),carro:0,dt:4f);
             Exigir(campaignRunner.Status.StartsWith("36s"),"Prazo descontado");
-            Passo(b+new Vector3(8.4f,0,0),carro:0);
-            Retomar(3);
+            Passo(b+new Vector3(8.4f,0,0),carro:0,velocidade:27);
+            Retomar(3,emMovimento:true);
             Exigir(campaignRunner.FalharAoMorrer(b,false),"Falha no segundo trecho");
             campaignRunner.Retry(false);
             Passo(b,carro:0);
-            Passo(c,carro:0);
-            Retomar(4);
+            Passo(c,carro:0,velocidade:18);
+            Retomar(4,emMovimento:true);
             Interagir("oficina",5);
             Escolher(rota&1);
         }
@@ -491,7 +519,7 @@ namespace CostaLivre
             Passo(vice+new Vector3(0,0,-12),carro:v,velocidade:6);
             Passo(vice,carro:v,velocidade:6);
             Exigir(CostaWorldBeacon.OutroPortao==null,"Portão anterior desligado");
-            Retomar(2);
+            Retomar(2,emMovimento:true);
             var destino=P((rota&2)==0 ? "antutu" : "mare_desvio_antutu");
             cars[v].Wrecked=true;
             Passo(destino);
@@ -503,7 +531,7 @@ namespace CostaLivre
             Passo(vice,carro:v,velocidade:5);
             Passo(destino+new Vector3(0,0,8.2f),carro:v,velocidade:12);
             Passo(destino-new Vector3(0,0,8.2f),carro:v,velocidade:12);
-            Retomar(3);
+            Retomar(3,emMovimento:true);
             Interagir("press",4);
             Escolher();
         }
@@ -611,7 +639,7 @@ namespace CostaLivre
             Retomar(2);
             Exigir(luzesPonteMare.All(l=>l.activeSelf),"Três luzes após reabrir a etapa");
             Passo(P("calado"),carro:0,velocidade:6);
-            Retomar(3);
+            Retomar(3,emMovimento:true);
             Interagir("mare_bloqueio",4);
             Escolher();
         }
@@ -635,7 +663,7 @@ namespace CostaLivre
             }
             Passo(largada+new Vector3(0,0,8.3f),carro:0,velocidade:9);
             Passo(largada-new Vector3(0,0,8.3f),carro:0,velocidade:9);
-            Retomar(1);
+            Retomar(1,emMovimento:true);
             var alvo=CostaVehicle.CompactoEmCena;
             Exigir(alvo.Root.gameObject.activeInHierarchy && campaignRunner.MarcoDaRetomada.Value.Equals(largada) &&
                 campaignRunner.Objective.Value.Equals(alvo.Root.position) && campaignRunner.Status.StartsWith("55s"),
@@ -689,7 +717,7 @@ namespace CostaLivre
             }
             Exigir(!alvo.Root.gameObject.activeSelf && ReferenceEquals(alvo,CostaVehicle.CompactoEmCena),
                 "Mesma instância no reinício, fora de cena após a passagem");
-            Retomar(2);
+            Retomar(2,emMovimento:true);
             Interagir("marina",3);
             Retomar(3);
             Interagir("estaleiro",4);

@@ -45,3 +45,5 @@ No jogo, o compacto é uma instância leve de `CostaVehicle` fora da frota. Acom
 ## Regressões de gravação
 
 Cada uma das 16 combinações das quatro bifurcações passa pelas 52 etapas. A cada decisão, o ensaio injeta uma falha de I/O, tenta de novo, tenta cobrar pela segunda vez e reabre o arquivo. Depois abre os 16 replays, repete o trecho cronometrado do 15 e conclui o 16 sem gravar o slot. Um arquivo separado alterna pelo diário entre a campanha antiga e Maré, inclusive com falhas nas duas direções. São 16 combinações no mesmo nó terminal, não 16 cenas finais distintas.
+
+Nos oito portões de direção dos capítulos 4, 10, 14 e 15, o carro continua em movimento depois de cruzar. A gravação ocorre mais tarde e verifica se a vaga do próprio cruzamento ainda é segura. As verificações cobrem vaga bloqueada, posição vizinha, retorno com o carro parado, rumo original e cronômetro integral. A tolerância não vale para capturas manuais nem para o modo livre.

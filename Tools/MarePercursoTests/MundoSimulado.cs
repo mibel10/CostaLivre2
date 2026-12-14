@@ -84,6 +84,7 @@ namespace CostaLivre
     {
         internal enum Style { Kombi, Compact }
         internal static bool ViaBloqueada;
+        internal static Vector3? VagaOcupada;
         internal static CostaVehicle CompactoEmCena;
         internal void SetRunningLights(float night) { }
         internal float SimulatedTravel(Vector3 p,Quaternion r,Vector3 d,float metros) => ViaBloqueada ? 0 : metros;
@@ -106,7 +107,8 @@ namespace CostaLivre
         { Root.SetPositionAndRotation(pos,Quaternion.Euler(0,yaw,0)); Speed=speed; }
         internal void SetDamage(Vector2 d) => Damage=d;
         internal void FollowPresentation() { }
-        internal bool PodeRestaurarEm(Vector3 p,Quaternion q,Collider c) => !Physics.Bloqueado;
+        internal bool PodeRestaurarEm(Vector3 p,Quaternion q,Collider c) => !Physics.Bloqueado &&
+            !(VagaOcupada is Vector3 ocupada && CostaJobs.Near(p,ocupada,1f));
         internal CostaVagaDeRetomada VagaEm(Vector3 p,float angulo) => new(p.x,p.y,p.z,2,1.7f,4.4f,angulo);
         internal CostaVagaDeRetomada VagaInicial => VagaEm(Home,0);
     }

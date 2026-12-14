@@ -71,14 +71,21 @@ namespace CostaLivre
 
     public sealed partial class HarborRun
     {
-        private CostaCheckpoint CaptureCheckpoint(string node, Vector3? chegadaMareBaixa = null)
+        private CostaCheckpoint CaptureCheckpoint(string node, Vector3? chegadaMareBaixa = null, bool usarPortaoMare = false)
         {
+            // Exclusivo do autosave da etapa seguinte a um portão da Maré.
+            // Modo livre, decisões, trocas e campanha antiga continuam exigindo parada.
+            var portao = usarPortaoMare && CostaMareDeVirada.Pertence(node) && campaignRunner?.NoEmExecucao == node
+                ? campaignRunner.PortaoRecenteMare : null;
+            if (portao.HasValue && (car != portao.Value.carro || car.Wrecked))
+                portao = null;
             if (!IsSinglePlayer || wantedLevel != 0 || pursuit || vehicleMotion.Active || Sliding ||
                 soloSeat >= 0 || soloLift >= 0 || encounter.Active || encounter.Health <= 0 ||
-                (!chegadaMareBaixa.HasValue && (car == null ? !grounded || groundVelocity.sqrMagnitude > .64f : car.Speed > .8f)))
+                (!chegadaMareBaixa.HasValue && (car == null ? !grounded || groundVelocity.sqrMagnitude > .64f :
+                    !portao.HasValue && car.Speed > .8f)))
                 return null;
-            Vector3 position = chegadaMareBaixa ?? player.transform.position;
-            Vector3 road = chegadaMareBaixa ?? car?.Root.position ?? position;
+            Vector3 position = chegadaMareBaixa ?? portao?.local ?? player.transform.position;
+            Vector3 road = chegadaMareBaixa ?? portao?.local ?? car?.Root.position ?? position;
             if (!Physics.Raycast(road + Vector3.up * .05f, Vector3.down, .78f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 return null;
@@ -95,9 +102,19 @@ namespace CostaLivre
                 checkpoint.vehicle = Array.IndexOf(cars, car);
                 if (checkpoint.vehicle < 0)
                     return null;
-                checkpoint.vehiclePosition = car.Root.position;
-                checkpoint.vehicleYaw = car.Root.eulerAngles.y;
+                checkpoint.vehiclePosition = portao?.local ?? car.Root.position;
+                checkpoint.vehicleYaw = portao?.rumo ?? car.Root.eulerAngles.y;
                 checkpoint.damage = car.Damage;
+                if (portao.HasValue)
+                {
+                    // A volta parte do portão, com carro parado. Só substitua o
+                    // checkpoint anterior se a mesma busca de Continuar achar piso e espaço.
+                    if (checkpoint.execution?.outcome != CostaCampaignExecution.Outcome.Active ||
+                        !EncontrarVagaSalva(checkpoint, out var seguro))
+                        return null;
+                    checkpoint.position = checkpoint.vehiclePosition = seguro;
+                    checkpoint.execution.elapsed = 0f;
+                }
             }
             return checkpoint.Valid(node) ? checkpoint : null;
         }
@@ -149,7 +166,7 @@ namespace CostaLivre
                 if (car == null && !TemEspacoDeRetomada(player.transform.position))
                     return;
             }
-            CostaCheckpoint snapshot = CaptureCheckpoint(node.id);
+            CostaCheckpoint snapshot = CaptureCheckpoint(node.id, usarPortaoMare: !noMarco);
             if (snapshot != null && jobs.Ledger.SaveCheckpoint(jobs.Account, snapshot))
             {
                 modoLivreEscolhido = false;

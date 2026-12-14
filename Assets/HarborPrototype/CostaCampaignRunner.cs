@@ -879,6 +879,7 @@ namespace CostaLivre
             CostaCampaign.Node node = Current;
             trecho = passagem.HasValue ? CostaTrechoDaMare.Em(node, stageIndex, progress?.Invoke()?.flags ?? 0,
                 passagem.Value) : default;
+            if (passagem.HasValue) RegistrarPortaoMare();
             CostaCampaign.Stage[] stages = node?.stages;
             int total = stages?.Length ?? 0;
             if (total == 0 || stageIndex >= total)

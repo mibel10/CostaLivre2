@@ -13,6 +13,21 @@ namespace CostaLivre
         private int veiculoResgate = -1, carroParadoMare = -1;
 
         private CostaWorldBeacon segundoPortaoMare;
+        internal (CostaVehicle carro, Vector3 local, float rumo)? PortaoRecenteMare { get; private set; }
+
+        // TrySaveStage roda antes de Step e pode demorar mais de um segundo.
+        // Memorize a passagem, não a pose que o carro terá ao gravar.
+        private void RegistrarPortaoMare()
+        {
+            if (emReplay || IsReplica || !CostaMareDeVirada.Pertence(nodeId)) return;
+            int id = CurrentVehicle?.Invoke() ?? -1;
+            var frota = Vehicles?.Invoke();
+            if (id < 0 || frota == null || id >= frota.Length || frota[id]?.Root == null || frota[id].Wrecked)
+                return;
+            var carro = frota[id];
+            PortaoRecenteMare = (carro, carro.Root.position, carro.Root.eulerAngles.y);
+        }
+
         private int luzesDaPonte;
         internal int LuzesDaPonte => nodeId == "mare_14" ? (stageIndex >= 2 ? 3 : luzesDaPonte) : 0;
         private Vector3 PontoDeUsoMare(Vector3 padrao) => nodeId == "mare_14" && stageIndex == 1
@@ -37,6 +52,7 @@ namespace CostaLivre
         private void LimparTrechoMare()
         {
             segundoPortaoMare?.Set(null);
+            PortaoRecenteMare = null;
             luzesDaPonte = 0;
             EncerrarPerseguicaoMare();
             tempoLocalMare = 0f;

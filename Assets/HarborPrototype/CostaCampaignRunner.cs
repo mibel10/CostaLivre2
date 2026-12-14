@@ -84,6 +84,9 @@ namespace CostaLivre
         internal Action<CostaCampaignExecution.State> RequestUse;
         internal Func<CostaVehicle[]> Vehicles;
         internal Func<int> CurrentVehicle;
+        internal Func<int, CostaSideJobs.View> CorridaDaSala;
+        internal Func<bool> ServicoAtivo;
+        private CostaSideJobs escoltaSolo;
         internal Func<string, bool, bool> AtividadeMare;
         internal Func<Vector3, bool> FotografarMare;
         internal string AtividadeAtualMare
@@ -278,7 +281,12 @@ namespace CostaLivre
                         Vector3 veiculo = fleet[etapa.vehicleId].Root.position;
                         if (CurrentVehicle?.Invoke() != etapa.vehicleId)
                             return veiculo;
-                        if (etapa.type == CostaCampaign.StageType.DriveGate && DesvioLiberado(etapa) is Vector3 alternativo &&
+                        if (CostaSideJobs.EmbarqueDaHistoria(node.id, out var partida))
+                    {
+                        var vista = IsReplica ? CorridaDaSala?.Invoke(etapa.vehicleId) : escoltaSolo?.Current;
+                        if (vista?.historia != true || !vista.boarded) return partida;
+                    }
+                    if (etapa.type == CostaCampaign.StageType.DriveGate && DesvioLiberado(etapa) is Vector3 alternativo &&
                             (alternativo - veiculo).sqrMagnitude < (anchor - veiculo).sqrMagnitude)
                             return alternativo;
                     }
@@ -327,7 +335,14 @@ namespace CostaLivre
                 bool pt = CostaText.Portuguese;
                 int clampedStage = Mathf.Clamp(stageIndex, 0, stages.Length - 1);
             CostaCampaign.Stage currentStage = stages[clampedStage];
-            int segundos = !complete && trecho.Partida.HasValue && currentStage?.timeLimit > 0f
+            if (!complete && currentStage?.type == CostaCampaign.StageType.VehicleDelivery &&
+                CostaSideJobs.EmbarqueDaHistoria(node.id, out _) && CurrentVehicle?.Invoke() == currentStage.vehicleId)
+            {
+                var viagem = IsReplica ? CorridaDaSala?.Invoke(currentStage.vehicleId) : escoltaSolo?.Current;
+                if (viagem?.historia != true || !viagem.boarded)
+                    return L("Stop by the passenger and wait for boarding", "Pare junto ao passageiro e aguarde o embarque");
+            }
+            int segundos = !complete && currentStage?.timeLimit > 0f
                 ? Mathf.CeilToInt(Mathf.Max(0f, currentStage.timeLimit - elapsed)) : -1;
             if (cachedStatus != null && segundos == segundosExibidos && cachedStatusNode == (node.id?.GetHashCode() ?? 0)
                     && cachedStatusStage == clampedStage && cachedStatusComplete == complete
@@ -638,6 +653,19 @@ namespace CostaLivre
                         Fail(L("The marked vehicle is unavailable. Restart the stage.", "O veículo marcado está indisponível. Reinicie a etapa."));
                         break;
                     }
+                    if (CostaSideJobs.EmbarqueDaHistoria(node.id, out var partida))
+                    {
+                        if (!driving || CurrentVehicle?.Invoke() != stage.vehicleId || ServicoAtivo?.Invoke() == true)
+                        {
+                            escoltaSolo?.Cancel();
+                            break;
+                        }
+                        escoltaSolo ??= new CostaSideJobs(art, root, replica: true);
+                        if (escoltaSolo.Escoltar(partida, anchor, fleet[stage.vehicleId], player, speed, delta))
+                            CompleteStage();
+                        else escoltaSolo.Present();
+                        break;
+                    }
                     if (driving && CurrentVehicle?.Invoke() == stage.vehicleId && speed <= .8f && near)
                         CompleteStage();
                     break;
@@ -859,6 +887,7 @@ namespace CostaLivre
         internal void Dispose()
         {
             ClearScene();
+            escoltaSolo?.Liberar();
             segundoPortaoMare?.Dispose();
             segundoPortaoMare = null;
             if (root != null)
@@ -1227,6 +1256,7 @@ namespace CostaLivre
 
         private void ClearScene()
         {
+            escoltaSolo?.Cancel();
             portaoArmado = portaoAvisado = false;
             passagemDeCarro = default;
             LimparTrechoMare();
@@ -1274,6 +1304,7 @@ namespace CostaLivre
                 }
             }
             nodeId = no.id; replicaRun = state.runId; stageIndex = state.stage;
+            elapsed = state.elapsed;
             complete = state.outcome == CostaCampaignExecution.Outcome.Ready;
             failed = state.outcome is CostaCampaignExecution.Outcome.Failed or CostaCampaignExecution.Outcome.Abandoned;
             kills = 0;

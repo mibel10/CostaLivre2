@@ -11,6 +11,7 @@ namespace CostaLivre
         private sealed class CampaignAuthorityRun
         {
             internal CostaCampaignExecution Execution;
+            internal readonly CostaSideJobs Escolta = new();
             internal float NextSave, LastSeen;
             internal float ProximaTatica, UltimoContatoAte;
             internal Vector3 UltimoContato;
@@ -111,8 +112,23 @@ namespace CostaLivre
                 if (run == null) continue;
                 run.LastSeen = now;
                 var observation = CampaignObservation(peer);
+                bool entregue = false;
+                var dados = run.Execution.Data;
+                var capitulo = Campaign.Current(peer.Account.campaign);
+                int carro = observation.Vehicle;
+                if (dados.outcome == CostaCampaignExecution.Outcome.Active && observation.CanAct &&
+                    carro >= 0 && carro == CostaCampaignExecution.VeiculoDaEtapa(capitulo, dados.stage) &&
+                    CostaSideJobs.EmbarqueDaHistoria(dados.node, out var partida) &&
+                    peer.SideJob?.Active != true && !SeatOccupied(carro, 1) &&
+                    CostaCampaign.StagePoint(capitulo, capitulo.stages[dados.stage], out var destino))
+                {
+                    entregue = run.Escolta.Escoltar(partida, destino, sceneVehicles[carro],
+                        observation.Position, observation.Speed, dt);
+                    if (!entregue) hostCars[carro].corrida = run.Escolta.Current;
+                }
+                else if (run.Escolta.Active) run.Escolta.Cancel();
                 run.Execution.Step(observation, peer.Account.campaign, dt, false, CampaignGuardSpawn, CampaignVisible,
-                    stars => EscalateCampaignAuthority(peer, stars));
+                    stars => EscalateCampaignAuthority(peer, stars), entregue);
                 AvancarEsquadraoDaCampanha(run, observation, now);
                 int damage = run.Execution.DamageTaken;
                 if (damage > 0 && now >= peer.RespawnProtection)

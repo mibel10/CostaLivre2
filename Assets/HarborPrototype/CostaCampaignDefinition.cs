@@ -27,6 +27,13 @@ namespace CostaLivre
                 return etapa;
             }
 
+            CostaCampaign.Stage Resgate()
+            {
+                var etapa = Combat("galpao", 3, "Clear a path for Nando", "Abra caminho para Nando");
+                etapa.timeLimit = 180f;
+                return etapa;
+            }
+
             CostaCampaign.Stage Fuga(int nivel) => Escape(nivel, "Lose the pursuit", "Despiste a perseguição");
             CostaCampaign.Node Capitulo(int n, string destino, string en, string pt, string voz,
                 string falaEn, string falaPt, params CostaCampaign.Stage[] percurso)
@@ -68,14 +75,14 @@ namespace CostaLivre
                 Capitulo(1, "beco", "Last Fare", "Última Corrida", "Duda",
                     "My fare left a port pass in your cab. That sedan has followed us since Santa Luz.",
                     "Meu passageiro deixou um crachá do porto no táxi. Aquele sedã segue a gente desde Santa Luz.",
-                    Levar(2, "plaza", "Park the cab at the square", "Pare o táxi na praça"), Fuga(1)),
+                    Levar(2, "plaza", "Pick up the fare and stop at the square", "Busque o passageiro e pare na praça"), Fuga(1)),
                 Capitulo(2, "cais", "Wrong Cargo", "Carga Errada", "Rui",
                     "The seal is ours. The names inside belong to city hall.", "O lacre é nosso. Os nomes lá dentro são da prefeitura.",
                     Loot("porto", "Check the missing crate", "Confira a caixa desaparecida"),
                     Combat("porto", 3, "Survive the ambush", "Sobreviva à emboscada"), Fuga(1)),
                 Capitulo(3, "safehouse", "No Witnesses", "Sem Testemunhas", "Nando",
                     "I signed every receipt. Give me a place to disappear.", "Assinei cada recibo. Me arruma um lugar pra sumir.",
-                    Combat("galpao", 3, "Clear a path for Nando", "Abra caminho para Nando"),
+                    Resgate(),
                     Levar(4, "plaza", "Take Nando to the square", "Leve Nando à praça")),
                 Capitulo(4, "mirante", "Dirty Money", "Dinheiro Sujo", "Duda",
                     "Follow the cash van. The toll receipts link Varela to Calado.", "Siga o malote. Os pedágios ligam Varela a Calado.",
@@ -110,7 +117,8 @@ namespace CostaLivre
                     Reach("press", "Slip out to the press office", "Saia pelos fundos até a redação"), Fuga(2)),
                 Capitulo(12, "safehouse", "Everything Falls Apart", "Tudo Desmorona", "Duda",
                     "Two calls for help. One car. Who gets the ride?", "Dois pedidos de socorro. Um carro. Quem vai com você?",
-                    Combat("porto_patio", 5, "Break the blockade", "Rompa o bloqueio"), Fuga(3)),
+                    Combat("porto_patio", 5, "Break the blockade", "Rompa o bloqueio"),
+                    Levar(4, "plaza", "Evacuate the injured witness", "Retire a testemunha ferida do porto"), Fuga(3)),
                 Capitulo(13, "vice", "Hunted", "Caçado", "Duda",
                     "Every patrol has your plate. Cross the district line.", "Todas as viaturas têm sua placa. Atravesse a divisa.",
                     Levar(9, "regional", "Cross into the next district", "Atravesse a divisa"), Fuga(4)),

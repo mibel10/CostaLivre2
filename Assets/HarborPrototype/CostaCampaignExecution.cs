@@ -192,7 +192,7 @@ namespace CostaLivre
         }
 
         internal void Step(Observation actor, CostaCampaign.Progress progress, float dt, bool use,
-            Func<Vector3, Vector3?> spawn, Func<Vector3, Vector3, bool> visible, Action<int> escalate)
+            Func<Vector3, Vector3?> spawn, Func<Vector3, Vector3, bool> visible, Action<int> escalate, bool escoltaConcluida = false)
         {
             DamageTaken = 0;
             if (Data.outcome != Outcome.Active || !float.IsFinite(dt) || dt < 0f || !Point(actor.Position)) return;
@@ -228,7 +228,8 @@ namespace CostaLivre
                     break;
                 case CostaCampaign.StageType.VehicleDelivery:
                     if (Data.targetVehicle < 0 || actor.TargetWrecked) { Fail(); break; }
-                    if (actor.Vehicle == Data.targetVehicle && actor.Speed <= .8f && near) FinishStage();
+                    if (actor.Vehicle == Data.targetVehicle && actor.Speed <= .8f && near &&
+                        (escoltaConcluida || !CostaSideJobs.EmbarqueDaHistoria(node.id, out _))) FinishStage();
                     break;
                 case CostaCampaign.StageType.EscapePolice:
                     if (!Data.escapeStarted)

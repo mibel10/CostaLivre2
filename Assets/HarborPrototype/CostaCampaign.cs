@@ -408,6 +408,14 @@ namespace CostaLivre
                 progress.flags |= desfecho;
             }
 
+            // A escolta foi inserida entre o bloqueio e a fuga. Preserve o
+            // ponto equivalente de quem já havia terminado a operação anterior.
+            if (node.id == "cl2_12" && progress.execution is { node: "cl2_12", targetVehicle: -1 } antiga)
+            {
+                antiga.targetVehicle = CostaCampaignExecution.RequiredVehicle(node);
+                if (antiga.stage >= 2) antiga.stage++;
+                if (progress.stage >= 2) progress.stage++;
+            }
             progress.stage = Math.Clamp(progress.stage, 0, node.stages?.Length ?? 0);
             if (progress.nextSupportUtc < 0)
                 progress.nextSupportUtc = 0;

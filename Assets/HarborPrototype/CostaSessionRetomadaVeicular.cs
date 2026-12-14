@@ -100,6 +100,8 @@ namespace CostaLivre
 
         private bool SeatOccupied(int vehicleIndex, int seatIndex)
         {
+            if (seatIndex == 1 && hostCars != null && (uint)vehicleIndex < hostCars.Length &&
+                hostCars[vehicleIndex]?.corrida?.historia == true) return true;
             foreach (Peer p in peers)
                 if (p.Ready && p.Pose.vehicle == vehicleIndex &&
                     (p.Pose.seatIndex == seatIndex || seatIndex == 1 && p.Pose.seatIndex == 0 &&

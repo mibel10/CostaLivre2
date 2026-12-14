@@ -836,6 +836,8 @@ namespace CostaLivre
                     StartPursuit(.45f, nivelDaMissao: stars);
                 },
                 message => ShowWorldNotice(message));
+            campaignRunner.CorridaDaSala = i => session.CarRelevant(i) ? session.Cars[i]?.corrida : null;
+            campaignRunner.ServicoAtivo = () => sideJobs?.Active == true;
             LigarAtividadesMare(campaignRunner);
             campaignRunner.Showcase += StartCampaignShowcase;
             campaignRunner.ChegouNaMareBaixa += SalvarChegadaDaMareBaixa;
@@ -1993,7 +1995,7 @@ namespace CostaLivre
             for (int i = 0; i < corridasVisiveis.Length; i++)
             {
                 var veiculo = session.CarRelevant(i) ? session.Cars[i] : null;
-                if (veiculo?.corrida?.job != CostaSideJobs.JobType.Taxi || veiculo.driver == avatar.id)
+                if (veiculo?.corrida?.job != CostaSideJobs.JobType.Taxi || !veiculo.corrida.historia && veiculo.driver == avatar.id)
                 {
                     if (corridasVisiveis[i]?.Active == true) corridasVisiveis[i].Cancel();
                     continue;

@@ -13,7 +13,7 @@ namespace CostaLivre
         internal sealed class View
         {
             public JobType job;
-            public bool boarded, paymentPending;
+            public bool boarded, paymentPending, historia;
             public Vector3 passageiro, porta;
             public float transicao;
             public int lado;
@@ -151,6 +151,32 @@ namespace CostaLivre
             }
         }
 
+        private Vector3 destinoHistoria;
+
+        internal static bool EmbarqueDaHistoria(string id, out Vector3 ponto)
+        {
+            ponto = id switch
+            {
+                "cl2_01" => new Vector3(20.8f, 0, 44),
+                "cl2_03" => new Vector3(-27, 0, 153),
+                "cl2_12" => new Vector3(-3, 0, 5.5f),
+                _ => default
+            };
+            return ponto != default;
+        }
+
+        internal bool Escoltar(Vector3 partida, Vector3 destino, CostaVehicle carro,
+            Vector3 posicao, float velocidade, float dt)
+        {
+            if (!Active)
+            {
+                destinoHistoria = destino;
+                Current = new View { job = JobType.Taxi, historia = true, target = partida, passageiro = partida };
+            }
+            // O pagamento pertence à missão. Não abrir um serviço na carteira.
+            return Update(dt, posicao, true, true, velocidade, null, null, carro).notice == Notice.Paid;
+        }
+
         internal void Cancel()
         {
             Current = idle;
@@ -283,7 +309,12 @@ namespace CostaLivre
                     Current.transicao = Mathf.Max(0, Current.transicao - dt);
                     if (Current.transicao > 0) return default;
                     Current.boarded = true;
-                    SetTimedStop(point);
+                    if (Current.historia)
+                    {
+                        Current.target = destinoHistoria;
+                        Current.seconds = -1;
+                    }
+                    else SetTimedStop(point);
                     return (Notice.Boarded, 0);
                 }
             }
@@ -301,9 +332,15 @@ namespace CostaLivre
                 {
                     Current.transicao = Mathf.Max(0, Current.transicao - dt);
                     if (Current.transicao > 0) return default;
+                    if (Current.historia)
+                    {
+                        Cancel();
+                        return (Notice.Paid, 0);
+                    }
                 }
                 else
                 {
+                    if (Current.historia) return default;
                     Current.seconds = Mathf.Max(0, Current.seconds - dt);
                     if (Current.seconds > 0) return default;
                     Cancel();

@@ -543,12 +543,14 @@ namespace CostaLivre
                     localState[i].yaw = cars[i].Root.eulerAngles.y;
                     localState[i].speed = cars[i].SignedSpeed;
                     cars[i].SetRunningLights(night);
-                    continue;
+                    if (observers.DistanceSquared(localState[i].position) <= DespawnDistance * DespawnDistance)
+                        continue;
                 }
                 float d = observers.DistanceSquared(localState[i].position);
                 if ((d > DespawnDistance * DespawnDistance || (active > target && d > SpawnOuter * SpawnOuter)) &&
                     observers.CanChange(localState[i].position, cars[i].Root, 25, new Vector3(3, 2.5f, 5)))
                 {
+                    if (cars[i].RetiradoDoFluxo) cars[i].RetirarDoFluxo(false);
                     activeLocal[i] = false;
                     if (carroDaParada == i) LiberarParada();
                     LimparViagem(i);
@@ -558,6 +560,7 @@ namespace CostaLivre
                     active--;
                     continue;
                 }
+                if (cars[i].RetiradoDoFluxo) continue;
                 float intervalo = CostaCitizenRules.IntervaloDeTrafego(d, framePressure, constrained);
                 if (intervalo <= 0f)
                 {

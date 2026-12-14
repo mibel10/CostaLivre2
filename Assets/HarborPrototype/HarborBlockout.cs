@@ -17,7 +17,7 @@ namespace CostaLivre
         internal static readonly Color Amber = new(0.94f, 0.67f, 0.43f);
         internal static readonly Color Mint = new(0.67f, 0.83f, 0.76f);
 
-        internal static readonly Vector2[] WarehouseCenters = { new(-11, 8), new(8.5f, 9), new(-10.5f, -7.5f), new(8.5f, -9.5f) };
+        internal static readonly Vector2[] WarehouseCenters = { new(-11, 8), new(CostaOrlaPorto.Camara.X, CostaOrlaPorto.Camara.Z), new(-10.5f, -7.5f), new(8.5f, -9.5f) };
 
         internal readonly CostaWorldDamage Damage = new();
         internal readonly CostaAcousticScene Acoustics = new();
@@ -634,13 +634,18 @@ namespace CostaLivre
             const float depth = 8.5f;
             float facade = z - depth / 2;
             Color trim = new(0.20f, 0.23f, 0.24f);
-            Box(sign, new(x, height / 2, z), new(width, height, depth), color, true, "Concrete", new(5.5f, 3));
             Box("Flashing", new(x, height + 0.05f, z), new(width + 0.28f, 0.18f, depth + 0.25f), trim);
-            Box("Foundation", new(x, 0.23f, facade - 0.04f), new(width, 0.46f, 0.11f),
-                new Color(0.53f, 0.56f, 0.52f), false, "Concrete", new(6, 1));
-            Box("Loading frame", new(x + 2, 1.4f, facade - 0.052f), new(2.96f, 2.8f, 0.15f), trim);
-            Box("Roll-up shutter", new(x + 2, 1.36f, facade - 0.134f), new(2.68f, 2.58f, 0.05f),
-                new Color(0.66f, 0.69f, 0.68f), false, "Steel", new(1, 2));
+            // Na câmara fria, CostaCity monta paredes, balcão e duas portas
+            // na mesma planta, antes de consolidar o lote e o NavMesh.
+            if (index != CostaOrlaPorto.GalpaoFrio)
+            {
+                Box(sign, new(x, height / 2, z), new(width, height, depth), color, true, "Concrete", new(5.5f, 3));
+                Box("Foundation", new(x, 0.23f, facade - 0.04f), new(width, 0.46f, 0.11f),
+                    new Color(0.53f, 0.56f, 0.52f), false, "Concrete", new(6, 1));
+                Box("Loading frame", new(x + 2, 1.4f, facade - 0.052f), new(2.96f, 2.8f, 0.15f), trim);
+                Box("Roll-up shutter", new(x + 2, 1.36f, facade - 0.134f), new(2.68f, 2.58f, 0.05f),
+                    new Color(0.66f, 0.69f, 0.68f), false, "Steel", new(1, 2));
+            }
             Box("Sign backing", new(x - 1.85f, 2.60f, facade - 0.13f), new(4.27f, 0.55f, 0.12f), trim);
             Sign(sign, new(x - 1.85f, 2.60f, facade - 0.201f), 0.11f, new Color(0.79f, 0.77f, 0.67f));
             for (int window = -1; window <= 1; window++)

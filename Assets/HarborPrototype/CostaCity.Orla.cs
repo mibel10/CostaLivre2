@@ -27,7 +27,9 @@ namespace CostaLivre
         {
             bool leve = RuaLeve;
             EntradaDoPorto(leve);
-            yield return .12f;
+            yield return .08f;
+            foreach (float etapa in AbrirOrlaDoPorto(leve))
+                yield return .08f + .14f * etapa;
             PatioDoClube(leve);
             CoberturaDoBoteco(leve);
             yield return .27f;
@@ -115,24 +117,16 @@ namespace CostaLivre
                 art.BatchDecoration(new(0,4.925f,z),new(12.52f,.072f,.422f),Brisa);
             art.LetrasDoCais("SANTA LUZ",new(0,eixo,z-.194f),.77f,NeonGold,portico:true,leve:leve);
             art.LetrasDoCais("PORTO",new(0,eixo,z+.194f),.80f,NeonGold,180,portico:true,leve:leve);
-
-            for (int i=0; i<9; i++)
-                art.PinturaDoPorto(-3.2f+.8f*i,25.28f,.44f,1.12f,LinenSign);
         }
 
         private void PatioDoClube(bool leve)
         {
             Vector3 clube = CostaSede.Clube;
-            float vao = CostaEscalaHumana.VaoDaPorta;
-            // A sede já é um volume opaco. As folhas, venezianas e frisos
-            // pertencem a essa face; não crie aqui um segundo ponto de uso.
+            // As venezianas ladeiam a entrada real e a faixa da sede.
             void P(float x, float y, float z, float l, float h, float p, Color tinta, bool fino=false)
                 => art.BatchDecoration(clube + new Vector3(x,y,z),new(l,h,p),tinta,fine:fino);
-            P(0,vao*.5f,2.399f,1.82f,vao,.058f,Marinho);
             for (int s=-1;s<=1;s+=2)
             {
-                P(s*.435f,1.33f,2.35f,.77f,1.24f,.042f,Glass);
-                P(s*.078f,CostaEscalaHumana.Parapeito,2.307f,.034f,.33f,.048f,Brass);
                 P(s*2.36f,1.38f,2.398f,2.14f,1.24f,.08f,Glass);
                 P(s*2.36f,.743f,2.34f,2.35f,.094f,.24f,LinenSign);
                 for (int i=-2; i<=2; i+=leve?2:1)

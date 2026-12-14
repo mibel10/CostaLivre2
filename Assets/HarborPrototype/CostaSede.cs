@@ -41,10 +41,8 @@ namespace CostaLivre
 
         internal CostaSede(HarborBlockout arte, Transform pai)
         {
-            Color parede = new(.75f,.68f,.52f);
-            arte.Box("Sede do clube", Clube + new Vector3(0, 1.55f, 4.3f), new Vector3(8f, 3.10f, 3.75f),
-                parede, true, "Concrete");
-            arte.Box("Terraço do clube", Clube + new Vector3(0, .018f, .4f), new Vector3(8.8f, .036f, 4.25f), new Color(.52f,.44f,.34f));
+            // A sala aberta já está na geometria da cidade; a faixa continua personalizável.
+            arte.Box("Terraço do clube", Clube + new Vector3(0, .018f, .35f), new Vector3(8.8f, .036f, 4.14f), new Color(.52f,.44f,.34f));
             var faixa = arte.Box("Faixa do clube", Clube + new Vector3(0, 2.46f, 2.40f), new Vector3(7.8f, .55f, .11f),
                 Color.white, finish: HarborBlockout.Finish.Paint).GetComponent<Renderer>();
             letreiro = arte.Sign(Nome(0), Clube + new Vector3(0, 2.46f, 2.31f), .19f, new Color(.07f,.09f,.10f));

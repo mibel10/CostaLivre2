@@ -126,8 +126,10 @@ namespace CostaLivre
             new(CostaArquipelago.Porto, Kind.Travessia, "Santa Luz marina", "Marina de Santa Luz"),
             new(CostaArquipelago.Atracadouro, Kind.Travessia, "Heron Island dock", "Atracadouro da Ilha das Garças"),
             new(CostaArquipelago.Vila, Kind.Travessia, "Heron Island village", "Vila da Ilha das Garças"),
-            new(CostaSede.Clube, Kind.Landmark, "Waterfront clubhouse", "Sede do Clube da Orla"),
+            new(CostaSede.Clube, Kind.Landmark, "Clubhouse · Route 02", "Sede do clube · Linha 02"),
             new(CostaSede.Boteco, Kind.Landmark, "Waterfront bar", "Boteco da Orla"),
+            new(new Vector3(CostaOrlaPorto.BalcaoFrio.X, 0f, CostaOrlaPorto.BalcaoFrio.Z),
+                Kind.Landmark, "Cold store · Port", "Câmara fria · Porto"),
             new(CostaComercio.Pontos[0], Kind.Shop, "Waterfront snack bar", "Lanchonete da Orla"),
             new(CostaComercio.Pontos[1], Kind.Shop, "Lookout market", "Mercado do Mirante"),
             new(CostaComercio.Pontos[2], Kind.Shop, "Heron Island stall", "Banca das Garças"),
@@ -1012,6 +1014,16 @@ namespace CostaLivre
                 paint(building, Buildings);
             foreach (Vector2 center in HarborBlockout.WarehouseCenters)
                 paint(new Rect(center.x - 5.25f, center.y - 4.25f, 10.5f, 8.5f), Buildings);
+            Acessos(CostaOrlaPorto.Camara);
+            Acessos(CostaOrlaPorto.Clube);
+
+            void Acessos(CostaOrlaPorto.Sala sala)
+            {
+                paint(new Rect(sala.Sul.X - sala.LarguraPorta * .5f, sala.Frente - .75f,
+                    sala.LarguraPorta, 2.1f), Street);
+                paint(new Rect(sala.Norte.X - sala.LarguraPorta * .5f, sala.Fundo - 1.35f,
+                    sala.LarguraPorta, 2.1f), Street);
+            }
         }
 
         private static Color ColorFor(Kind kind)

@@ -449,6 +449,110 @@ namespace CostaLivre
             Escolher((rota>>2)&1);
         }
 
+        private void Vistoria()
+        {
+            numero=9;
+            var p=P("mare_documento");
+            followCamera.transform.position=p+new Vector3(0,1.8f,-2.7f);
+            followCamera.tela=new(.87f,.5f,6);
+            Exigir(Passo(p,true) && Etapa==0 && laudoMare.activeSelf && !cargaMare.activeSelf,
+                "O laudo toma o lugar da carga e precisa estar centralizado");
+            followCamera.tela=new(.5f,.5f,6);
+            Physics.Foto=new RaycastHit[]{new(default,default,new GameObject("muro").AddComponent<Collider>())};
+            Exigir(Passo(p,true) && Etapa==0,"A parede também bloqueia o laudo");
+            Physics.Foto=Array.Empty<RaycastHit>();
+            Exigir(!Passo(p,true,carro:0) && Etapa==0,"Não fotografa de dentro do carro");
+            Exigir(Passo(p,true) && !laudoMare.activeSelf,"Laudo fotografado a pé");
+            Retomar(1);
+            Interagir("oficina",2);
+            Escolher((rota>>3)&1);
+        }
+
+        private void Vento()
+        {
+            numero=10;
+            Interagir("mare_vento",1);
+            Retomar(1);
+            const int v=CostaVehicle.VentoIndex;
+            Exigir(campaignRunner.Objective.Value.Equals(cars[v].Root.position) &&
+                campaignRunner.CaptureState().targetVehicle==v,"Só o Vento marcado");
+            var vice=P((rota&1)==0 ? "vice" : "mare_desvio_vice");
+            var outro=P((rota&1)==0 ? "mare_desvio_vice" : "vice");
+            Passo(vice,carro:0,velocidade:8);
+            Confirmar(1);
+            Passo(vice,carro:v,velocidade:8);
+            Confirmar(1);
+            Passo(vice+new Vector3(0,0,-12),carro:v,velocidade:6);
+            Exigir(campaignRunner.Objective.Value.Equals(vice) && CostaWorldBeacon.OutroPortao.Value.Equals(outro),
+                "GPS prioriza o portão próximo sem esconder a segunda opção");
+            Passo(vice,carro:v,velocidade:1.5f);
+            Passo(vice,carro:v,velocidade:4);
+            Confirmar(1);
+            Passo(vice+new Vector3(0,0,-12),carro:v,velocidade:6);
+            Passo(vice,carro:v,velocidade:6);
+            Exigir(CostaWorldBeacon.OutroPortao==null,"Portão anterior desligado");
+            Retomar(2);
+            var destino=P((rota&2)==0 ? "antutu" : "mare_desvio_antutu");
+            cars[v].Wrecked=true;
+            Passo(destino);
+            Exigir(campaignRunner.Failed && campaignRunner.Proof==null && campaignRunner.VeiculoDaRetomada==v,
+                "Perda do Vento dá nova tentativa do trecho");
+            // A seleção é do runner; a reposição física é simulada, como a frota.
+            cars[v].Reset();
+            campaignRunner.Retry(false);
+            Passo(vice,carro:v,velocidade:5);
+            Passo(destino+new Vector3(0,0,8.2f),carro:v,velocidade:12);
+            Passo(destino-new Vector3(0,0,8.2f),carro:v,velocidade:12);
+            Retomar(3);
+            Interagir("press",4);
+            Escolher();
+        }
+
+        private void Corredor()
+        {
+            numero=11;
+            Interagir("mare_bloqueio",1);
+            Retomar(1);
+            Exigir(!CostaJobs.Near(P("mare_saida"),P("mare_outro_acesso"),9),"Comandos sem sobreposição");
+            for (int i=1;i<=2;i++)
+            {
+                var p=P(i==1 ? "mare_saida" : "mare_outro_acesso");
+                var cancela=i==1 ? bloqueioMareA : bloqueioMareB;
+                Exigir(cancela.activeSelf && Passo(p,true),"Comando manual");
+                for (int j=0;j<hz/2;j++) Passo(p,dt:Quadro);
+                Exigir(cancela.transform.position.y>.6f && Etapa==i,"A barra se move antes de liberar o acesso");
+                Passo(p+new Vector3(7,0,0));
+                Exigir(cancela.transform.position.y<.5f,"Sair interrompe o comando");
+                Passo(p,true);
+                for (int j=0;j<hz*2 && Etapa==i;j++) Passo(p,dt:Quadro);
+                Exigir(!cancela.activeSelf,"Barreira terminada");
+                Retomar(i+1);
+                Exigir(!bloqueioMareA.activeSelf && bloqueioMareB.activeSelf==(i==1),"Acessos persistem");
+            }
+            Interagir("station",4);
+            Escolher();
+        }
+
+        private void Transmissao()
+        {
+            numero=12;
+            Interagir("mare_quadro",1);
+            Retomar(1);
+            Interagir("mare_show",2);
+            Exigir(avisos.Last().StartsWith((rota&8)==0 ? "Rui:" : "Lia:"),"O responsável pelo depoimento muda");
+            Retomar(2);
+            var p=P("mare_show");
+            Exigir(mesaMare.activeSelf && !luzMesaMare.activeSelf && Passo(p,true) && Etapa==2,
+                "Sinal fraco não leva ao ar");
+            for (int i=0;i<hz*4;i++) Passo(p,dt:Quadro);
+            Exigir(!luzMesaMare.activeSelf && Etapa==2,"Não entra no ar sozinho ao perder uma janela");
+            for (int i=0;i<hz*3 && !luzMesaMare.activeSelf;i++) Passo(p,dt:Quadro);
+            Exigir(luzMesaMare.activeSelf && campaignRunner.Status.Contains(CostaText.Portuguese ? "estável" : "stable"),
+                "Sinal com indicação também em texto");
+            Exigir(Passo(p,true) && !mesaMare.activeSelf,"Transmissão no verde");
+            Escolher();
+        }
+
         internal static void Testar()
         {
             var temp=Directory.CreateTempSubdirectory("mare-");
@@ -467,9 +571,13 @@ namespace CostaLivre
                     jogo.Turno();
                     jogo.Praca();
                     jogo.Enchente();
+                    jogo.Vistoria();
+                    jogo.Vento();
+                    jogo.Corredor();
+                    jogo.Transmissao();
                     jogo.campaignRunner.Dispose();
                 }
-                Console.WriteLine("Maré · fixture sem Unity · 16 trajetos pelos capítulos 1–8.");
+                Console.WriteLine("Maré · fixture sem Unity · 16 trajetos pelos capítulos 1–12.");
                 Console.WriteLine($"{verificacoes} verificações, {recargas} aberturas do ledger, {falhasDeGravacao} rollbacks de decisão, {escolhasPagas} decisões pagas.");
             }
             finally { temp.Delete(recursive:true); }

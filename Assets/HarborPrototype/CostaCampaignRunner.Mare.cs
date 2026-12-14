@@ -7,13 +7,32 @@ namespace CostaLivre
     {
         // Estados breves pertencem à tentativa, não ao save nem à sala. O marco
         // de embarque já concluído reaproveita o veículo do checkpoint existente.
-        private enum SinalMare { Nenhum, Medindo, Exposto, Livre, Procurado, Embarcando, Desembarcando, PrecisaCarro }
+        private enum SinalMare { Nenhum, Medindo, Erguendo, SinalBaixo, SinalAlto, Exposto, Livre, Procurado, Embarcando, Desembarcando, PrecisaCarro }
         private SinalMare sinalMare;
         private float tempoLocalMare;
         private int veiculoResgate = -1, carroParadoMare = -1;
 
+        private CostaWorldBeacon segundoPortaoMare;
+        internal float AberturaDaCancela => sinalMare == SinalMare.Erguendo
+            ? Mathf.SmoothStep(0f, 1f, tempoLocalMare / 1.35f) : 0f;
+        internal bool MesaNoVerde => Active && nodeId == "mare_12" && stageIndex == 2 && Mathf.Repeat(elapsed, 4f) >= 1.6f;
+
+        private Vector3? DesvioLiberado(CostaCampaign.Stage etapa) =>
+            (etapa.alternateFlag == 0 || ((progress?.Invoke()?.flags ?? 0) & etapa.alternateFlag) != 0) &&
+            CostaCampaign.TryPoint(etapa.transfer, out Vector3 desvio) ? desvio : null;
+
+        private void MostrarSegundoPortao(Vector3 principal, Vector3 outro)
+        {
+            // O GPS segue a opção mais próxima; o outro portão não deve sumir.
+            if (root == null) return;
+            segundoPortaoMare ??= new CostaWorldBeacon(root);
+            segundoPortaoMare.Set(Objective is Vector3 gps && gps.Equals(outro) ? principal : outro);
+            segundoPortaoMare.Update(Time.unscaledTime);
+        }
+
         private void LimparTrechoMare()
         {
+            segundoPortaoMare?.Set(null);
             tempoLocalMare = 0f;
             sinalMare = SinalMare.Nenhum;
             veiculoResgate = carroParadoMare = -1;
@@ -31,6 +50,9 @@ namespace CostaLivre
             }
             return sinalMare switch
             {
+                SinalMare.Erguendo => L("Raising barrier · stay by the switch", "Erguendo cancela · fique junto ao comando"),
+                SinalMare.SinalBaixo => L("Signal weak · wait for green", "Sinal fraco · espere o verde"),
+                SinalMare.SinalAlto => L("Signal stable · go live now", "Sinal estável · entre no ar agora"),
                 SinalMare.Medindo => L("Measuring the water · stay by the gauge", "Medindo a água · fique junto à régua"),
                 SinalMare.Exposto => L("In view · step back or take cover", "À vista · recue ou procure cobertura"),
                 SinalMare.Livre => L("Clear · open the exit now", "Passagem livre · abra a saída agora"),
@@ -59,15 +81,34 @@ namespace CostaLivre
             // Um hitch ou volta do menu não equivale a permanecer no local.
             float dt = float.IsFinite(delta) ? Mathf.Clamp(delta, 0f, .12f) : 0f;
             if (nodeId == "mare_05" && stageIndex == 2)
-                return MedirAgua(perto && !dirigindo, usar, dt);
+                return OperarPainel(perto && !dirigindo, usar, dt, SinalMare.Medindo);
             if (nodeId == "mare_06" && stageIndex == 1)
                 return AbrirSaidaDiscreta(etapa, jogador, ponto, perto, dirigindo, usar, procurado, dt);
             if (nodeId == "mare_08" && stageIndex is 1 or 2)
                 return SocorrerNaMarina(jogador, ponto, dirigindo, velocidade, dt);
+            if (nodeId == "mare_11" && stageIndex is 1 or 2)
+                return OperarPainel(perto && !dirigindo, usar, dt, SinalMare.Erguendo);
+            if (nodeId == "mare_12" && stageIndex == 2)
+                return TransmitirNoVerde(perto && !dirigindo, usar);
             return null;
         }
 
-        private bool MedirAgua(bool perto, bool usar, float dt)
+        private bool TransmitirNoVerde(bool perto, bool usar)
+        {
+            sinalMare = !perto ? SinalMare.Nenhum : MesaNoVerde ? SinalMare.SinalAlto : SinalMare.SinalBaixo;
+            if (!perto || !usar) return false;
+            if (!MesaNoVerde)
+                notice?.Invoke(AvisoEspecialMare());
+            else
+            {
+                CompleteStage();
+                notice?.Invoke(L("Live from Santa Luz. The report is public.",
+                    "Ao vivo de Santa Luz. Agora todo mundo conhece a vistoria."));
+            }
+            return true;
+        }
+
+        private bool OperarPainel(bool perto, bool usar, float dt, SinalMare operacao)
         {
             if (!perto)
             {
@@ -75,17 +116,20 @@ namespace CostaLivre
                 sinalMare = SinalMare.Nenhum;
                 return false;
             }
-            if (sinalMare != SinalMare.Medindo)
+            if (sinalMare != operacao)
             {
-                if (usar) sinalMare = SinalMare.Medindo;
+                if (usar) sinalMare = operacao;
                 return usar;
             }
             tempoLocalMare += dt;
             if (tempoLocalMare >= 1.35f)
             {
                 CompleteStage();
-                notice?.Invoke(L("Water above the red line. Report copied for the residents.",
-                    "Água acima da faixa vermelha. Relatório copiado para os moradores."));
+                notice?.Invoke(operacao == SinalMare.Medindo
+                    ? L("Water above the red line. Report copied for the residents.",
+                        "Água acima da faixa vermelha. Relatório copiado para os moradores.")
+                    : stageIndex == 2 ? L("North gate clear. Head south.", "Norte livre. Vá para o sul.")
+                    : L("Corridor clear. Tell Célia at the station.", "Corredor livre. Avise a Célia na estação."));
             }
             return usar;
         }

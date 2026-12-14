@@ -254,7 +254,7 @@ namespace CostaLivre
                 Escolha(8, "morro", "Prioritize the hill community", "Priorizar a comunidade do morro") }),
             Cap(9, "oficina", "The Name on the Last Page", "O Nome na Última Página", "Rui · Oficina", new[]
             {
-                At(LootCollect, "mare_documento", "Read the signed inspection", "Leia a vistoria assinada"),
+                Foto("mare_documento", "mare_laudo", "Frame the signed report on the workshop wall", "Enquadre a vistoria assinada na parede da oficina"),
                 Falar("oficina", "Rui", "Confront Rui about the inspection", "Confronte Rui sobre a vistoria",
                     "Rui: That's my name. I signed it. I can tell Lia why, if she'll hear it.", "Rui: É meu nome. Eu assinei. Posso contar pra Lia por quê, se ela quiser ouvir.")
             }, new[] { Escolha(9, "depor", "Give Rui a chance to testify", "Dar ao Rui a chance de depor", Depoimento, 1, 1),
@@ -263,8 +263,8 @@ namespace CostaLivre
             {
                 Falar("mare_vento", "Lia", "Meet Lia by the green Vento", "Encontre Lia perto do Vento verde",
                     "Lia: Take the Vento. Go by the highway or cut through the market. Don't stop until you've crossed the two districts.", "Lia: Vai de Vento. Pega a via expressa ou corta pelo mercado. Só para depois de cruzar os dois bairros."),
-                Rota("vice", "mare_desvio_vice", "Cross Vice City in the marked Vento", "Cruze Vice City no Vento marcado", CostaVehicle.VentoIndex),
-                Rota("antutu", "mare_desvio_antutu", "Cross Antutu in the marked Vento", "Cruze Antutu no Vento marcado", CostaVehicle.VentoIndex),
+                Rota("vice", "mare_desvio_vice", "Drive through either gate in the Vento · 10 km/h+", "Cruze um dos portões no Vento · 10 km/h ou mais", CostaVehicle.VentoIndex),
+                Rota("antutu", "mare_desvio_antutu", "Cross either Antutu gate in the Vento · 10 km/h+", "Cruze um portão de Antutu no Vento · 10 km/h ou mais", CostaVehicle.VentoIndex),
                 Falar("press", "Lia", "Hand over the records at the press office", "Entregue os registros na imprensa",
                     "Lia: The copies are off the road. Give me time to set up a broadcast.", "Lia: As cópias saíram da estrada. Me dá um tempo pra preparar a transmissão.")
             }),
@@ -272,8 +272,8 @@ namespace CostaLivre
             {
                 Falar("mare_bloqueio", "Célia", "Get the two barrier release points", "Descubra onde reabrir as duas passagens",
                     "Célia: Rescue vehicles need a corridor. This job is about opening it, not clearing a body count.", "Célia: O resgate precisa de passagem. É pra liberar caminho, não pra contar corpo."),
-                At(LootCollect, "mare_saida", "Release access at the warehouse", "Libere o acesso do galpão"),
-                At(LootCollect, "mare_outro_acesso", "Release the second access", "Libere o segundo acesso"),
+                At(LootCollect, "mare_saida", "Raise the warehouse barrier", "Erga a cancela do galpão"),
+                At(LootCollect, "mare_outro_acesso", "Raise the barrier at the south intersection", "Erga a cancela do cruzamento sul"),
                 Falar("station", "Célia", "Report the open corridor", "Avise que o corredor está liberado",
                     "Célia: I'll route the rescue crew through.", "Célia: Vou orientar a equipe de resgate por ali.")
             }, new[] { Escolha(11, "corredor", "Confirm the corridor", "Confirmar corredor", Caminho) }),
@@ -283,7 +283,7 @@ namespace CostaLivre
                 Testemunha("mare_show", "Lia", Depoimento, "Rui", "Meet the witness at the stage", "Encontre a testemunha no palco",
                     "Lia: We'll read the document on air.", "Lia: A gente lê o documento ao vivo.",
                     "Rui: Turn it on. This time they'll hear it from me.", "Rui: Liga. Dessa vez vão ouvir de mim."),
-                At(LootCollect, "mare_show", "Start the live broadcast", "Coloque a transmissão no ar")
+                At(LootCollect, "mare_show", "Go live on green at the mixing desk", "Entre no ar quando a mesa acender em verde")
             }),
             Cap(13, "porto_radio", "Gate Four", "Portão 4", "Estivadores · Porto", new[]
             {
@@ -355,12 +355,13 @@ namespace CostaLivre
                 "mare_embarque" => new(67f, 0f, 46f),
                 "mare_saida" => new(-25f, 0f, 151f),
                 "mare_abrigo" => new(CostaCity.HighwayX - 12f, 0f, CostaCity.Districts[1].Center + 24f),
-                "mare_documento" => CostaBuildTuning.CityWorkshop + new Vector3(-2f, 0f, -5f),
+                "mare_documento" => CostaBuildTuning.CityWorkshop + new Vector3(-2f, 0f, -8.5f),
+                "mare_laudo" => CostaBuildTuning.CityWorkshop + new Vector3(-2f, 1.5f, -4.74f),
                 "mare_vento" => new(-53.5f, 0f, CostaCity.Districts[2].Center - 6.5f),
                 "mare_desvio_vice" => new(-71f, 0f, CostaCity.Districts[2].Center - 3f),
                 "mare_desvio_antutu" => new(-45f, 0f, CostaCity.Districts[1].Center - 3f),
                 "mare_bloqueio" => new(CostaCity.HighwayX - 6f, 0f, CostaCity.Districts[0].Center + 46f),
-                "mare_outro_acesso" => new(-30f, 0f, 148f),
+                "mare_outro_acesso" => new(-30f, 0f, 123f),
                 "mare_quadro_ponte" => new(CostaCity.HighwayX - 8f, 0f, CostaCity.Districts[0].Center + 54f),
                 "mare_estacionar" => new(18f, .04f, 12f),
                 _ => default

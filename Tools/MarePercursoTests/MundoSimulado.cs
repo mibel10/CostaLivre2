@@ -108,8 +108,10 @@ namespace CostaLivre
     }
     internal class CostaWorldBeacon
     {
+        internal static Vector3? OutroPortao;
         internal CostaWorldBeacon(Transform t) { }
-        internal void Set(Vector3? p) { }
+        internal void Set(Vector3? p) { OutroPortao=p; }
+        internal void Dispose() { OutroPortao=null; }
         internal void Update(float t) { }
     }
     internal static class CostaAudioMix

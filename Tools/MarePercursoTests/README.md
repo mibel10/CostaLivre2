@@ -23,3 +23,12 @@ Em Play Mode, confirmar se a caixa laranja é visível pelo portão do píer e s
 8. Embarque/desembarque parado, restrição de moto, troca de carro, perda do transporte, novo embarque e recuperação do veículo do checkpoint.
 
 No Editor, validar o espaço dos personagens, o giro do fiscal, a linha de visão e o acesso de carro ao abrigo. O relógio do desafio roda no teste, não o áudio ou os modelos.
+
+## Ato 3
+
+9. Documento físico, câmera fora do enquadramento, oclusão e recusa de interação dentro do carro.
+10. Rotas da expressa e do bairro nos dois portões, passagem lenta e rápida, veículo errado, perda do Vento e nova tentativa. A frota simulada faz a reposição após o runner apontar qual carro recuperar.
+11. Cancelas independentes, interrupção do levantamento, gravação e restauração do corredor.
+12. Rui ou Lia conforme a escolha do laudo. Sinal fraco, perda da janela de transmissão e entrada no ar com confirmação do jogador.
+
+Em Play Mode, testar a parede sul da oficina, a sinalização dupla em Vice e Antutu, o retorno do carro ao repetir e a legibilidade do estado da mesa em cada nível de gráfico.

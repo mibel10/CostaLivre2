@@ -278,9 +278,7 @@ namespace CostaLivre
                         Vector3 veiculo = fleet[etapa.vehicleId].Root.position;
                         if (CurrentVehicle?.Invoke() != etapa.vehicleId)
                             return veiculo;
-                        if (etapa.type == CostaCampaign.StageType.DriveGate &&
-                            (etapa.alternateFlag == 0 || ((progress?.Invoke()?.flags ?? 0) & etapa.alternateFlag) != 0) &&
-                            CostaCampaign.TryPoint(etapa.transfer, out Vector3 alternativo) &&
+                        if (etapa.type == CostaCampaign.StageType.DriveGate && DesvioLiberado(etapa) is Vector3 alternativo &&
                             (alternativo - veiculo).sqrMagnitude < (anchor - veiculo).sqrMagnitude)
                             return alternativo;
                     }
@@ -694,14 +692,26 @@ namespace CostaLivre
                     int idAtual = CurrentVehicle?.Invoke() ?? -1;
                     if (!driving || stage.vehicleId >= 0 && idAtual != stage.vehicleId)
                     {
+                        segundoPortaoMare?.Set(null);
                         portaoArmado = portaoAvisado = false;
                         passagemDeCarro = default;
                         break;
                     }
-                    Vector3? alternativa = (stage.alternateFlag == 0 || ((prog?.flags ?? 0) & stage.alternateFlag) != 0) &&
-                        CostaCampaign.TryPoint(stage.transfer, out Vector3 desvio) ? desvio : null;
+                    Vector3? alternativa = DesvioLiberado(stage);
+                    if (mare && alternativa is Vector3 outro)
+                        MostrarSegundoPortao(anchor, outro);
+                    // Para rearmar, importa já estar fora, não o segmento de saída.
+                    if (!portaoArmado && stage.vehicleId >= 0)
+                        passagemDeCarro = default;
                     if (!passagemDeCarro.Observar(player, idAtual, anchor, alternativa))
                         portaoArmado = true;
+                    else if (nodeId == "mare_10" && portaoArmado && (!float.IsFinite(speed) || speed * 3.6f < 10f))
+                    {
+                        portaoArmado = false;
+                        portaoAvisado = true;
+                        notice?.Invoke(L("Too slow. Exit and cross again at 10 km/h or more.",
+                            "Devagar demais. Saia e cruze de novo a 10 km/h ou mais."));
+                    }
                     else if (stage.vehicleId < 0 || portaoArmado)
                         CompleteStage(player);
                     else if (!portaoAvisado)
@@ -838,6 +848,8 @@ namespace CostaLivre
         internal void Dispose()
         {
             ClearScene();
+            segundoPortaoMare?.Dispose();
+            segundoPortaoMare = null;
             if (root != null)
                 UnityEngine.Object.Destroy(root.gameObject);
             if (enemyShot != null)

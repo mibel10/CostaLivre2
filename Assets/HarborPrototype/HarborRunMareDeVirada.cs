@@ -11,7 +11,7 @@ namespace CostaLivre
         private CostaEntradaDePalco ingressoDaPraca;
         private float temporalCampanhaMare;
         private GameObject cargaMare, quadroMare, bloqueioMareA, bloqueioMareB;
-        private GameObject reguaMare;
+        private GameObject reguaMare, laudoMare, mesaMare, luzMesaMare;
         private string cenarioMareAnterior;
         private int cenarioMareEtapa = -1;
 
@@ -21,6 +21,10 @@ namespace CostaLivre
             int etapa = no == null ? -1 : campaignRunner.EtapaEmExecucao;
             float chuva = no == "mare_08" ? .69f : no == "mare_14" ? .87f : no == "mare_15" ? .53f : 0f;
             temporalCampanhaMare = online ? 0f : Mathf.MoveTowards(temporalCampanhaMare, chuva, Time.unscaledDeltaTime * .25f);
+            if (no == "mare_11" && etapa is 1 or 2)
+                MoverCancelaMare(etapa == 1, campaignRunner.AberturaDaCancela);
+            if (no == "mare_12" && luzMesaMare != null && luzMesaMare.activeSelf != campaignRunner.MesaNoVerde)
+                luzMesaMare.SetActive(campaignRunner.MesaNoVerde);
             if (no == cenarioMareAnterior && etapa == cenarioMareEtapa)
                 return;
             cenarioMareAnterior = no;
@@ -31,6 +35,29 @@ namespace CostaLivre
             if ((no == "mare_02" || no == "mare_12") && quadroMare == null && CostaCampaign.TryPoint("mare_quadro", out Vector3 quadro))
                 quadroMare = harbor.Box("Maré de Virada · quadro elétrico", quadro + Vector3.up * .54f,
                     new Vector3(.48f, 1.02f, .34f), new Color(.14f,.34f,.39f), bake: false);
+            if (no == "mare_09" && laudoMare == null && CostaCampaign.TryPoint("mare_laudo", out Vector3 laudo))
+            {
+                laudoMare = harbor.Box("Maré · laudo assinado", laudo, new Vector3(.96f, 1.21f, .048f),
+                    new Color(.94f,.87f,.72f), bake: false);
+                for (int i = 0; i < 5; i++)
+                {
+                    var linha = harbor.Box(i == 4 ? "Maré · rubrica de Rui" : "Maré · registro",
+                        laudo + new Vector3(i == 4 ? .13f : 0f, .37f - .19f * i, -.03f),
+                        new Vector3(i == 4 ? .43f : .71f, i == 0 ? .12f : .037f, .016f),
+                        i == 4 ? new Color(.68f,.09f,.09f) : new Color(.12f,.21f,.26f), bake: false);
+                    linha.transform.SetParent(laudoMare.transform, true);
+                }
+            }
+            if (no == "mare_12" && mesaMare == null && CostaCampaign.TryPoint("mare_show", out Vector3 palco))
+            {
+                Vector3 mesa = palco + new Vector3(1.85f, .62f, -.45f);
+                mesaMare = harbor.Box("Maré · transmissão", mesa, new Vector3(1.3f, 1.24f, .75f),
+                    new Color(.13f,.23f,.27f), bake: false);
+                luzMesaMare = harbor.Box("Maré · sinal estável", mesa + Vector3.up * .72f,
+                    new Vector3(1.1f, .19f, .64f), new Color(.14f,.97f,.45f), bake: false);
+                luzMesaMare.transform.SetParent(mesaMare.transform, true);
+                luzMesaMare.SetActive(campaignRunner.MesaNoVerde);
+            }
             if (no == "mare_11" && bloqueioMareA == null && CostaCampaign.TryPoint("mare_saida", out Vector3 localA) &&
                 CostaCampaign.TryPoint("mare_outro_acesso", out Vector3 localB))
             {
@@ -52,11 +79,23 @@ namespace CostaLivre
                     escala.transform.SetParent(reguaMare.transform, true);
                 }
             }
+            laudoMare?.SetActive(no == "mare_09" && etapa == 0);
+            mesaMare?.SetActive(no == "mare_12" && etapa == 2);
             reguaMare?.SetActive(no == "mare_05" && etapa < 3);
             cargaMare?.SetActive(no == "mare_03");
             quadroMare?.SetActive((no == "mare_02" || no == "mare_12") && etapa == 0);
             bloqueioMareA?.SetActive(no == "mare_11" && etapa < 2);
             bloqueioMareB?.SetActive(no == "mare_11" && etapa < 3);
+        }
+
+        private void MoverCancelaMare(bool norte, float abertura)
+        {
+            var barra = norte ? bloqueioMareA : bloqueioMareB;
+            if (barra == null || !CostaCampaign.TryPoint(norte ? "mare_saida" : "mare_outro_acesso", out var baseDoEixo))
+                return;
+            float giro = abertura * 85f, angulo = giro * Mathf.PI / 180f;
+            barra.transform.SetPositionAndRotation(baseDoEixo + new Vector3(.15f + 1.35f * Mathf.Cos(angulo),
+                .45f + 1.35f * Mathf.Sin(angulo), -.7f), Quaternion.Euler(0, 0, giro));
         }
 
         private void LigarAtividadesMare(CostaCampaignRunner runner)
@@ -152,7 +191,9 @@ namespace CostaLivre
 
         private bool FotografarEvidenciaMare(Vector3 alvo)
         {
-            if (!IsSinglePlayer || followCamera == null || cargaMare == null || !cargaMare.activeInHierarchy)
+            bool laudo = campaignRunner?.NoEmExecucao == "mare_09";
+            GameObject evidencia = laudo ? laudoMare : cargaMare;
+            if (!IsSinglePlayer || followCamera == null || evidencia == null || !evidencia.activeInHierarchy)
                 return false;
             var vista = followCamera.transform;
             Vector3 direcao = alvo - vista.position;
@@ -160,7 +201,9 @@ namespace CostaLivre
             if (!float.IsFinite(distancia) || distancia < .1f || distancia > 55f ||
                 !CostaMareDeVirada.Enquadrada(followCamera.WorldToViewportPoint(alvo)))
             {
-                ShowWorldNotice(L("Center the orange crate through the pier gate.", "Centralize a caixa laranja pelo vão do píer."));
+                ShowWorldNotice(laudo
+                    ? L("Frame the signed report on the outside wall.", "Enquadre a vistoria na parede externa.")
+                    : L("Center the orange crate through the pier gate.", "Centralize a caixa laranja pelo vão do píer."));
                 return false;
             }
             // Verifique toda a linha, inclusive se o próprio jogador estiver
@@ -169,13 +212,15 @@ namespace CostaLivre
                          Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 if (hit.collider == player || hit.transform.IsChildOf(player.transform) ||
-                    cargaMare != null && hit.transform.IsChildOf(cargaMare.transform))
+                    hit.transform.IsChildOf(evidencia.transform))
                     continue;
                 ShowWorldNotice(L("View obstructed. Move sideways.", "Visão obstruída. Mova-se para o lado."));
                 return false;
             }
             effects.Play(CostaEffects.Cue.PanelOpen, .3f);
-            ShowWorldNotice(L("Photo evidence added to the case.", "Foto da carga preparada como evidência."));
+            ShowWorldNotice(laudo
+                ? L("Rui signed it. Ask him why.", "A assinatura é do Rui. Pergunte a ele por quê.")
+                : L("Photo evidence added to the case.", "Foto da carga preparada como evidência."));
             return true;
         }
     }

@@ -1,0 +1,173 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Threading;
+using UnityEngine;
+
+namespace CostaLivre
+{
+    internal sealed partial class CostaSession
+    {
+        // Um Tick por instância, cada qual com seus sockets, identidade e estado.
+        // As coordenadas e os obstáculos são condições da cena, não dados do cliente.
+        private sealed class Laboratorio : IDisposable
+        {
+            private readonly DirectoryInfo pasta = Directory.CreateTempSubdirectory("costa-sala-");
+            private readonly bool[] ausente;
+            private readonly int[] ids;
+            internal readonly CostaSession[] salas;
+            internal CostaSession Host => salas[0];
+            internal readonly int[] retornos;
+            internal int gravacoesRestantes = int.MaxValue, errosDeDisco;
+            internal readonly string caminho;
+            internal float Agora => Time.realtimeSinceStartup;
+            private readonly bool[] agachado;
+            internal readonly int Inicio;
+            internal static int quadros;
+            internal static int retomadas;
+            internal static int conexoes;
+
+            internal Laboratorio(int quantidade, bool rodada = false)
+            {
+                Inicio = quadros;
+                Application.persistentDataPath = pasta.FullName;
+                caminho = Path.Combine(pasta.FullName, "CostaLanBank-v1.json");
+                var banco = new CostaArquivoTransacional(caminho);
+                banco.Ler(b => b);
+                Time.realtimeSinceStartup = 1;
+                ausente = new bool[quantidade];
+                agachado = new bool[quantidade];
+                retornos = new int[quantidade];
+                ids = new int[quantidade];
+                salas = new CostaSession[quantidade];
+                try
+                {
+                    for (int i = 0; i < quantidade; i++)
+                    {
+                        var carros = new CostaVehicle[rodada ? quantidade : 1];
+                        for (int k = 0; k < carros.Length; k++)
+                            carros[k] = new CostaVehicle { Home = new Vector3(-35f + k * 6, 0, 39f) };
+                        salas[i] = new CostaSession(carros);
+                        PlayerPrefs.jogador = i;
+                        salas[i].Start("Local " + i, "127.0.0.1", i == 0 ? 7777 : Host.hostedTcpPort,
+                            i == 0, publicRoom: false, chaosMode: rodada ? CostaChaosMode.Rounds : CostaChaosMode.Normal);
+                        if (i != 0) continue;
+                        Verificar(Host.listener.LocalEndpoint is IPEndPoint ip && ip.Address.Equals(IPAddress.Loopback), "host privado");
+                        // Injeta somente a gravação, não a decisão de crédito nem o journal.
+                        Host.ledger = new CostaLedger(caminho, bytes =>
+                        {
+                            if (gravacoesRestantes <= 0) { errosDeDisco++; return false; }
+                            gravacoesRestantes--;
+                            return banco.Gravar(bytes);
+                        });
+                    }
+                    Esperar(() => salas.All(s => s.Online && s.Local.playing && s.HumanCount == quantidade),
+                        "todos os perfis autenticados e jogando");
+                    for (int i = 0; i < quantidade; i++) ids[i] = salas[i].Local.id;
+                    Verificar(ids.Distinct().Count() == quantidade && Host.peers.Select(p => p.ResumeKey).Distinct().Count() == quantidade,
+                        "perfis isolados");
+                    conexoes += quantidade;
+                }
+                catch { Dispose(); throw; }
+            }
+
+            internal int Id(int i) => ids[i];
+            internal Peer Par(int i) => Host.peers.Single(p => p.Ready && p.Pose.id == ids[i]);
+            internal int Indice(string chave) => Array.FindIndex(ids, id => Host.peers.Any(p =>
+                p.Ready && p.Pose.id == id && p.ResumeKey == chave));
+
+            internal void Passo(float delta = .05f)
+            {
+                Time.realtimeSinceStartup += delta;
+                for (int i = 0; i < salas.Length; i++)
+                {
+                    if (ausente[i]) continue;
+                    var s = salas[i];
+                    PlayerPrefs.jogador = i;
+                    Avatar pose = s.Local is { } a ? new Avatar
+                    {
+                        revision = a.revision, playing = true, pos = a.pos, yaw = a.yaw,
+                        crouched = agachado[i], standing = !agachado[i]
+                    } : null;
+                    s.Tick(pose);
+                    if (s.ConfirmouRetomada)
+                    {
+                        retornos[i]++;
+                        retomadas++;
+                    }
+                    if (s.Online && ids[i] != 0)
+                        Verificar(s.Local.id == ids[i], "mudou a identidade na retomada");
+                }
+                quadros++;
+                // O tempo de jogo é controlado. A E/S do TCP é assíncrona e usa o relógio real.
+                Thread.Sleep(1);
+            }
+
+            internal void Esperar(Func<bool> pronto, string motivo, int limite = 180, float delta = .05f)
+            {
+                for (int i = 0; i < limite; i++)
+                {
+                    if (pronto()) return;
+                    Passo(delta);
+                }
+                throw new InvalidOperationException("Prazo: " + motivo + ". " +
+                    string.Join(" | ", salas.Select((s,i) => $"{i}: {s.Status}, {s.HumanCount} perfis, grupo {s.Local?.squad}, " +
+                        $"fase {s.GolpeAtual?.plano?.fase}, rev {s.GolpeAtual?.plano?.revisao}, veículo {s.Local?.vehicle}, banco {s.Local?.seatIndex}")));
+            }
+
+            internal void Posicionar(int i, Vector3 ponto, bool agachar = false)
+            {
+                // Precondição espacial explícita. A interação viaja pelo TCP e
+                // só é aceita após um novo snapshot e uma pose normal do cliente.
+                Peer p = Par(i);
+                Verificar(p.Pose.vehicle < 0, "posicionamento de personagem a pé");
+                p.Pose.pos = ponto;
+                p.Pose.revision++;
+                agachado[i] = agachar;
+                Esperar(() => salas[i].Local is { } local && local.revision == p.Pose.revision &&
+                    (local.pos - ponto).sqrMagnitude < .01f && local.crouched == agachar, "posição confirmada");
+            }
+
+            internal void Cair(int i)
+            {
+                Verificar(i > 0 && salas[i].Online, "somente desconecta convidado ativo");
+                ausente[i] = true;
+                salas[i].connection.Dispose();
+                Esperar(() => Host.disconnected.Values.Any(d => d.State.Pose.id == ids[i]), "remoção no anfitrião");
+            }
+
+            internal void Voltar(int i)
+            {
+                int antes = retornos[i];
+                ausente[i] = false;
+                Esperar(() => retornos[i] == antes + 1 && salas[i].Online && salas[i].Local.playing &&
+                    Host.peers.Count(p => p.Ready && p.Pose.id == ids[i]) == 1, "reconexão única", 380);
+                Verificar(!Host.disconnected.Values.Any(d => d.State.Pose.id == ids[i]), "retomada ainda pendente");
+            }
+
+            internal void Formar(int lider, params int[] equipe)
+            {
+                salas[lider].RequestSquad(ids[lider]);
+                Esperar(() => salas[lider].Local.squad == ids[lider], "criação do esquadrão");
+                foreach (int i in equipe)
+                {
+                    salas[i].RequestSquad(ids[lider]);
+                    Esperar(() => salas[i].Local.squad == ids[lider], "entrada no esquadrão");
+                }
+            }
+
+            public void Dispose()
+            {
+                for (int i = salas.Length - 1; i >= 0; i--) salas[i]?.Dispose();
+                pasta.Delete(true);
+            }
+        }
+
+        private static void Verificar(bool ok, string motivo)
+        {
+            if (!ok) throw new InvalidOperationException(motivo);
+        }
+    }
+}

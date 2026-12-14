@@ -1,0 +1,123 @@
+using System;
+using UnityEngine;
+using Mecanica = CostaLivre.CostaVehicle;
+
+namespace CostaLivre
+{
+    // A cena de teste tem piso plano, sem obstáculos. Não há simulação de parkour.
+    internal static class CostaParkour
+    {
+        internal enum Move { None, Mantle, WallRun, WallKick }
+        internal const float ClimbTime = .44f, WallTime = .67f, WallSpeed = 6.7f;
+        internal readonly struct Ledge
+        {
+            internal Vector3 End => throw new NotSupportedException();
+            internal Vector3 Direction => throw new NotSupportedException();
+            internal Vector3 Point(float t) => throw new NotSupportedException();
+            internal bool NearPath(Vector3 p) => throw new NotSupportedException();
+        }
+        internal static bool Fits(Vector3 p) => true;
+        internal static bool Sweep(Vector3 a, Vector3 b) => true;
+        internal static Vector3 Planar(Vector3 d) => new Vector3(d.x,0,d.z).normalized;
+        internal static bool TryLedge(Vector3 p,Vector3 d,bool assistido,out Ledge ledge) => throw new NotSupportedException();
+        internal static bool TryWall(Vector3 p,Vector3 d,out Vector3 n,out Vector3 lado) => throw new NotSupportedException();
+        internal static bool ApoioNaBorda(Vector3 p,Collider corpo) => throw new NotSupportedException();
+        internal static int FallDamage(float h,bool rolou) => throw new NotSupportedException();
+    }
+
+    internal sealed partial class CostaSession
+    {
+        // As conversões de ângulo da Unity chamariam código nativo, ausente no .NET.
+        internal readonly record struct Quaternion(float yaw)
+        {
+            internal Vector3 eulerAngles => new(0, yaw, 0);
+            internal static Quaternion Euler(float x, float y, float z) => new(y);
+            internal static Quaternion LookRotation(Vector3 v) => new(Mathf.Atan2(v.x,v.z) * Mathf.Rad2Deg);
+            public static Vector3 operator *(Quaternion q, Vector3 v)
+            {
+                float c = Mathf.Cos(q.yaw * Mathf.Deg2Rad), s = Mathf.Sin(q.yaw * Mathf.Deg2Rad);
+                return new Vector3(v.x*c + v.z*s, v.y, v.z*c - v.x*s);
+            }
+        }
+
+        // Os chamadores da cena real são compilados, mas não executados no teste.
+        internal CostaSession(Mecanica[] carros, CostaWorldDamage dano, CostaTraffic trafego, CostaInteriors locais) =>
+            throw new NotSupportedException();
+
+        internal sealed class CostaVehicle
+        {
+            internal sealed class TransformTeste
+            {
+                internal Vector3 position;
+                internal Quaternion rotation;
+                internal Vector3 eulerAngles => rotation.eulerAngles;
+                internal void SetPositionAndRotation(Vector3 p, Quaternion q) => (position,rotation) = (p,q);
+            }
+
+            internal readonly TransformTeste Root = new();
+            internal Vector3 Home;
+            internal bool IsBike => false;
+            internal int SeatCount => 4;
+            internal bool Customizable => false;
+            internal Color OriginalPaint => throw new NotSupportedException();
+            internal Mecanica.Style VisualStyle => throw new NotSupportedException();
+            internal bool TemAcabamentoDaOrla => throw new NotSupportedException();
+            public static implicit operator Mecanica(CostaVehicle v) => throw new NotSupportedException();
+            internal const int GarageSize = Mecanica.GarageSize;
+            internal const float NitroSpeedMultiplier = Mecanica.NitroSpeedMultiplier,
+                NitroAccelerationMultiplier = Mecanica.NitroAccelerationMultiplier, NitroThreshold = Mecanica.NitroThreshold;
+            internal float BodyLength => 4f;
+            internal float TopSpeed => 30;
+            internal float Acceleration => 7;
+            internal float BrakePower => 20;
+            internal float ReverseSpeed => 5;
+            internal bool HasNitro => false;
+            internal static float DecodeSpeed(int n) => Mecanica.DecodeSpeed(n);
+            internal static int EncodeSpeed(float n) => Mecanica.EncodeSpeed(n);
+            internal static float PlanarVehicleDistance(Vector3 v) => Mecanica.PlanarVehicleDistance(v);
+            internal static float StepNitro(float n,bool ativo,float dt) => Mecanica.StepNitro(n,ativo,dt);
+            internal bool ValidTravelYaw(float delta, Vector3 v, float dt) => delta <= .01f;
+            internal bool ValidNetworkTravel(Vector3 p,float yaw,Vector3 q,float yaw2,float v,float u,bool allowLateralSlide) =>
+                throw new NotSupportedException();
+            internal bool SweepsPedestrian(Vector3 a,Vector3 b,Quaternion rot,Vector3 p,float h,float r) =>
+                throw new NotSupportedException();
+            internal bool TryExit(Vector3 p, Quaternion q, int lado, out Vector3 saida)
+            {
+                saida = p + q * Vector3.right * (lado * 2.2f);
+                return true;
+            }
+            internal bool TryBoard(Vector3 origem, Vector3 p, Quaternion q, out int lado, out Vector3 passo)
+            {
+                lado = origem.x < p.x ? -1 : 1;
+                return TryExit(p, q, lado, out passo);
+            }
+            internal void ApplyBuild(long ajuste) { if (ajuste != 0) throw new NotSupportedException(); }
+            internal bool SetAuthoritativePose(Vector3 p, float yaw)
+            {
+                Root.SetPositionAndRotation(p, new Quaternion(yaw));
+                return false;
+            }
+            internal float SignedSpeed => 0;
+            internal float RiderLean => 0;
+            internal bool NitroActive => false;
+            internal float NitroCharge => 1;
+            internal Vector2 Damage => default;
+            internal Collider DriveObstacle => null;
+            internal float ImpactSpeed => 0;
+            internal Vector3 ImpactDirection => default;
+            internal bool FuelBurning => false;
+            internal bool Wrecked => false;
+            internal int TireMask => 0;
+            internal int GlassMask => 0;
+            internal void Reset() => Root.position = Home;
+            internal void Drive(Vector2 entrada, bool freio, bool nitro, bool ilimitado, float dt) { } // pose injetada
+            internal bool OwnsCollider(Collider c) => false;
+            internal float SimulatedTravel(Vector3 p, Quaternion q, Vector3 d, float alcance) => throw new NotSupportedException();
+            internal bool FollowChaosHeight(float y, bool snap) => throw new NotSupportedException();
+            internal bool TickCombat(float dt, object contexto, out bool explodiu) => explodiu = false;
+            internal bool TryHitLocalized(Vector3 p, int dano, object contexto, out bool atingiu) => throw new NotSupportedException();
+            internal void StopForBoarding() { }
+            internal void FollowPresentation() { }
+        }
+    }
+}

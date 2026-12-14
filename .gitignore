@@ -16,6 +16,7 @@
 !/Tools/CampaignSmokeTests/CampaignSmokeTests.csproj
 !/Tools/CitizenSmokeTests/CitizenSmokeTests.csproj
 !/Tools/HeistSmokeTests/HeistSmokeTests.csproj
+!/Tools/SessionIntegrationTests/SessionIntegrationTests.csproj
 /Tools/**/bin/
 /Tools/**/obj/
 *.sln

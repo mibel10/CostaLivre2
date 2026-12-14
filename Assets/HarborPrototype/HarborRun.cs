@@ -2106,8 +2106,7 @@ namespace CostaLivre
             if (cinematics?.CartaoInicialVisivel == true)
                 hour = CostaTitleBackdrop.HoraDoCartaoDeCalado;
             else if (!inMenu || pauseMenu || titleCheckpointVisible || TitleContinuing)
-                hour = online ? session.WorldHour : FreteAtivo ? HoraDoFrete :
-                    HarborDaylight.Advance(HarborDaylight.StartHour, soloDaySeconds);
+                hour = InteriorHour;
             else if (cityTitleVisible)
                 hour = menu.ModeloDaCapa != null ? menu.HoraDaGaragem : titleBackdrop.Hour;
             var weather = hour.HasValue ? HarborWeather.Conditions.At(hour.Value) : default;
@@ -3302,7 +3301,9 @@ namespace CostaLivre
         private bool PainelAtalhoSemControle(InputAction action, TouchControl control) =>
             touch.Pressed(control) || action.WasPressedThisFrame() && action.activeControl?.device is Keyboard;
 
-        private float InteriorHour => session.Online ? session.WorldHour
+        private float InteriorHour => session?.Online == true ? session.WorldHour
+            : planoSolo?.CargaNoturna == true ? planoSolo.HoraDaCarga(CostaSession.AgoraDoGolpe)
+            : FreteAtivo ? HoraDoFrete
             : HarborDaylight.Advance(HarborDaylight.StartHour,soloDaySeconds);
 
         private void UpdateInteriors()

@@ -677,6 +677,15 @@ namespace CostaLivre
             get
             {
                 double now = Time.realtimeSinceStartupAsDouble;
+                if (Hosting)
+                {
+                    // Uma só iluminação para a sala. O primeiro prazo tem prioridade.
+                    CostaHeistRun carga = null;
+                    foreach (var plano in golpes.Values)
+                        if (plano.CargaNoturna && (carga == null || plano.prazo < carga.prazo))
+                            carga = plano;
+                    if (carga != null) return carga.HoraDaCarga(AgoraDoGolpe);
+                }
                 return !Hosting && hasWorldHour
                     ? HarborDaylight.Advance(receivedWorldHour, now - worldHourReceivedAt)
                     : HarborDaylight.Advance(HarborDaylight.StartHour, now - worldStart);

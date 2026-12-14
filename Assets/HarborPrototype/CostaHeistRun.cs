@@ -58,6 +58,15 @@ namespace CostaLivre
             return -1;
         }
         internal bool Encerrado => Terminal(fase);
+        internal bool CargaNoturna => alvo == 3 && fase is Fase.Execucao or Fase.Fuga;
+
+        internal float HoraDaCarga(long agora)
+        {
+            // Comprima a operação entre 20h e 4h, inclusive após reconexão.
+            double restante = Math.Clamp((prazo - (pausa ? pausadoEm : agora)) / (double)Duracao, 0d, 1d);
+            return (float)((28d - 8d * restante) % 24d);
+        }
+
         internal bool EmJogo => fase is Fase.Preparacao or Fase.Execucao or Fase.Fuga;
 
         internal static CostaHeistRun Criar(string autoridade, bool solo, int alvo, string[] chaves, string[] nomes)

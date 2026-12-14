@@ -3444,7 +3444,8 @@ namespace CostaLivre
             worldBeacon?.Set(session.Online
                 ? RooftopCheckpoint(session.RooftopRace) ?? ObjetivoDaSala(player.transform.position) ??
                     session.CargoEvent?.point ?? campaignRunner.Objective
-                : DestinoBanco ?? campaignRunner.Objective);
+                // O frete tem farol próprio, inclusive para a Kombi e o guindaste.
+                : FreteAtivo ? null : DestinoBanco ?? campaignRunner.Objective);
             worldBeacon?.Update(Time.unscaledTime);
             int wanted = session.Online ? session.Local.wantedLevel : wantedLevel;
             if (AberturaAtiva) return false;
@@ -6180,9 +6181,14 @@ namespace CostaLivre
             if (promptChamado.Length > 0) return promptChamado;
             string abertura = PromptDaAbertura(player.transform.position, use);
             if (abertura.Length != 0) return abertura;
-            if (car == null && CurrentSeat < 0 && CurrentLift < 0 &&
-                campaignRunner?.ContatoAtivoPerto(player.transform.position) == true)
-                return campaignRunner.Prompt(player.transform.position, use);
+            if (car == null && CurrentSeat < 0 && CurrentLift < 0)
+            {
+                if (campaignRunner?.ContatoAtivoPerto(player.transform.position) == true)
+                    return campaignRunner.Prompt(player.transform.position, use);
+                // O botão de ação abre o diário antes do palco, da loja ou da oficina.
+                if (!session.Online && CostaMareDeVirada.Pertence(campaignRunner?.NoEmExecucao) && CanOpenCampaign())
+                    return L($"{use} Campaign", $"{use} Campanha");
+            }
             string naufragio = AlvoNaufragio(use);
             if (naufragio.Length > 0 || Mergulhando)
                 return naufragio;

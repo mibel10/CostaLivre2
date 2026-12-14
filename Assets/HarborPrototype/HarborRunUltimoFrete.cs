@@ -481,8 +481,11 @@ namespace CostaLivre
 
         private string PromptUltimoFrete(string usar)
         {
-            if (car != null || animacaoFrete > 0f || DestinoFrete is not Vector3 alvo ||
-                !CostaJobs.Near(player.transform.position, alvo, 3.15f))
+            if (car != null || animacaoFrete > 0f || DestinoFrete is not Vector3 alvo)
+                return "";
+            bool embarque = etapaFrete is FreteEtapa.Embarque or FreteEtapa.Dirigir;
+            if (embarque ? kombiDoFrete.Wrecked || !CostaJobs.Near(player.transform.position, alvo, 3.3f)
+                : !CostaSede.Perto(player.transform.position, alvo))
                 return "";
             return usar + " · " + StatusUltimoFrete();
         }

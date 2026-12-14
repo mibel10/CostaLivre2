@@ -98,6 +98,16 @@ static class Program
 
     static void TestarMare()
     {
+        Check(Campaign.TryPoint("mare_foto_pier", out var foto), "Ponto da foto");
+        Check(Campaign.TryPoint("mare_alvo_pier", out var alvo), "Carga da foto");
+        float cruzamento = (24.7f - foto.x) / (alvo.x - foto.x);
+        float zNoPortao = foto.z + (alvo.z - foto.z) * cruzamento;
+        Check(foto.x < 24.7f && alvo.x > 24.7f && Math.Max(foto.z, alvo.z) < 21.75f &&
+            zNoPortao is > 10.5f and < 13.5f, "A linha central da foto cruza o vão e não a mureta");
+        Check(CostaMareDeVirada.Enquadrada(new(.5f,.5f,12f)), "Carga no centro da câmera");
+        foreach (Vector3 invalida in new Vector3[] { new(.5f,.5f,-1f), new(.5f,.5f,56f),
+            new(.08f,.4f,8f), new(.6f,1.2f,8f), new(float.NaN,.5f,8f), new(.5f,.5f,float.PositiveInfinity) })
+            Check(!CostaMareDeVirada.Enquadrada(invalida), "Carga fora do enquadramento ou atrás da câmera");
         var etapasComCarro = new Campaign.Node { stages = new[]{
             new Campaign.Stage { type = Campaign.StageType.DriveGate, vehicleId = CostaVehicle.VentoIndex },
             new Campaign.Stage { type = Campaign.StageType.DriveGate, vehicleId = -1 },

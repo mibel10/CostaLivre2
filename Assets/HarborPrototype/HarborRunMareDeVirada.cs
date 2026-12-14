@@ -134,15 +134,15 @@ namespace CostaLivre
 
         private bool FotografarEvidenciaMare(Vector3 alvo)
         {
-            if (!IsSinglePlayer || followCamera == null)
+            if (!IsSinglePlayer || followCamera == null || cargaMare == null || !cargaMare.activeInHierarchy)
                 return false;
             var vista = followCamera.transform;
             Vector3 direcao = alvo - vista.position;
             float distancia = direcao.magnitude;
-            if (distancia < .1f || distancia > 55f ||
-                Vector3.Dot(vista.forward, direcao / distancia) < .85f)
+            if (!float.IsFinite(distancia) || distancia < .1f || distancia > 55f ||
+                !CostaMareDeVirada.Enquadrada(followCamera.WorldToViewportPoint(alvo)))
             {
-                ShowWorldNotice(L("Aim the camera at the cargo across the pier.", "Aponte a câmera pra carga do outro lado do píer."));
+                ShowWorldNotice(L("Center the orange crate through the pier gate.", "Centralize a caixa laranja pelo vão do píer."));
                 return false;
             }
             // Verifique toda a linha, inclusive se o próprio jogador estiver

@@ -358,7 +358,10 @@ namespace CostaLivre
             if (!Active || no?.id != nodeId || etapas == null || stageIndex < 0 || stageIndex >= etapas.Length)
                 return false;
             CostaCampaign.Stage etapa = etapas[stageIndex];
-            return etapa != null && (etapa.type is CostaCampaign.StageType.WorldContact or
+            // UsarUltimoFrete tem ações e raio próprios. Não ocultar seu texto com o
+            // prompt vazio da etapa que apenas observa a conclusão da entrega.
+            return etapa != null && !(etapa.type == CostaCampaign.StageType.CampaignActivity &&
+                etapa.transfer == CostaMareDeVirada.Frete) && (etapa.type is CostaCampaign.StageType.WorldContact or
                 CostaCampaign.StageType.CampaignActivity or CostaCampaign.StageType.Photograph ||
                 CostaMareDeVirada.Pertence(no.id) && etapa.type == CostaCampaign.StageType.LootCollect) &&
                 (etapa.requiresAnyFlag == 0 || ((progress?.Invoke()?.flags ?? 0) & etapa.requiresAnyFlag) != 0) &&
@@ -394,6 +397,7 @@ namespace CostaLivre
                 CostaCampaign.StageType.Photograph => L($"{use} Photograph evidence", $"{use} Fotografar evidência"),
                 CostaCampaign.StageType.DriveGate => stage.vehicleId == CostaVehicle.VentoIndex
                     ? L("Cross in the Vento Corsa", "Cruze no Vento Corsa") : L("Cross by car", "Cruze de carro"),
+                CostaCampaign.StageType.LootCollect when CostaMareDeVirada.Pertence(node.id) => $"{use} · {stage.Title}",
                 CostaCampaign.StageType.LootCollect => L($"{use} Collect", $"{use} Recolher"),
                 CostaCampaign.StageType.KeyChoice => L($"{use} Decide", $"{use} Decidir"),
                 CostaCampaign.StageType.VehicleDelivery => L($"Park marked vehicle #{stage.vehicleId} here (stopped)", $"Estacione o veículo marcado #{stage.vehicleId} aqui (parado)"),
@@ -449,7 +453,10 @@ namespace CostaLivre
                     {
                         savedExecution = retomadaOperacao.execution;
                         stageIndex = savedExecution.stage;
-                        soloRun = savedExecution.runId;
+                        // A fotografia da etapa persiste, mas o ingresso de palco em memória
+                        // não pode passar para outra execução do mesmo checkpoint.
+                        if (!CostaMareDeVirada.Pertence(node.id))
+                            soloRun = savedExecution.runId;
                         restoredReady = savedExecution.outcome == CostaCampaignExecution.Outcome.Ready;
                     }
                     else

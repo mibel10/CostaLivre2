@@ -116,6 +116,9 @@ namespace CostaLivre
         internal const string Frete = "ultimo_frete", Show = "gnarly", Duelo = "dio";
         private const int Amigo = 1 << 11, Manifesto = 1 << 12, Abrigo = 1 << 13, Depoimento = 1 << 14, Caminho = 1 << 15;
         internal static bool Pertence(string id) => id?.StartsWith("mare_", StringComparison.Ordinal) == true;
+        internal static bool Enquadrada(Vector3 tela) => tela.z is >= .1f and <= 55f &&
+            tela.x is >= .19f and <= .81f && tela.y is >= .15f and <= .85f;
+
         private static string Id(int n) => n < 17 ? $"mare_{n:00}" : "mare_final";
         private static Stage At(StageType type, string anchor, string en, string pt) => new() { type = type, anchor = anchor, en = en, pt = pt };
         private static Stage Falar(string anchor, string nome, string en, string pt, string msgEn, string msgPt)
@@ -172,7 +175,7 @@ namespace CostaLivre
             Cap(3, "marina", "The 00:17 Ferry", "A Barca das 00:17", "Lia · Marina", new[]
             {
                 At(ReachLocation, "marina", "Reach the shoreline lookout", "Chegue ao ponto de observação da marina"),
-                Foto("mare_foto_pier", "mare_alvo_pier", "Frame the equipment across the water and use the camera", "Enquadre a carga do outro lado do cais e use a câmera"),
+                Foto("mare_foto_pier", "mare_alvo_pier", "From the pier gate, frame the orange crate and use the camera", "No portão do píer, enquadre a caixa laranja e use a câmera"),
                 Falar("estaleiro", "Lia", "Show Lia the port equipment", "Mostre as fotos do equipamento a Lia",
                     "Lia: Those inventory tags belong to the city. Why move the generators now?", "Lia: Esses lacres são da prefeitura. Por que tirar os geradores justo agora?")
             }),
@@ -309,7 +312,9 @@ namespace CostaLivre
                 "mare_show" => HarborRun.PalcoDoDesafio,
                 "mare_dio" => HarborRun.PracaDoDesafio,
                 "mare_quadro" => HarborRun.PalcoDoDesafio + new Vector3(-4f, 0f, -3f),
-                "mare_foto_pier" => new(34f, 0f, 34f),
+                // A mureta de 2,30 m em z=22 corta a antiga visada desde o estaleiro.
+                // Aponte pela passagem aberta no frete (x=24,7; z=10..14).
+                "mare_foto_pier" => new(22f, 0f, 12f),
                 "mare_alvo_pier" => new(35f, 1.15f, 12f),
                 "mare_circuito_a" => new(-30f, 0f, 76f),
                 "mare_circuito_b" => new(18f, 0f, 76f),

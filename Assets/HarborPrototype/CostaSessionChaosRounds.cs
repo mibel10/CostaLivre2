@@ -167,24 +167,20 @@ namespace CostaLivre
                 Vehicle car = hostCars[index];
                 if (car.driver != 0)
                     continue;
-                slot = index;
                 peer.ChaosCar = index;
                 peer.ChaosCompeting = true;
                 peer.ChaosScore.id = peer.Pose.id;
                 peer.ChaosScore.name = peer.Pose.name;
                 peer.ChaosScore.progress = peer.ChaosScore.place = peer.ChaosScore.volta = peer.ChaosScore.tempoMs = 0;
                 peer.ChaosScore.eliminated = false;
-                Vector3 spawn = ChaosArena ? CostaChaosCourse.RingGrid(slot) : CostaChaosCourse.Grid(slot);
-                float heading = ChaosArena ? Quaternion.LookRotation(CostaChaosCourse.Origin - spawn).eulerAngles.y : 0;
-                if (ChaosFlag)
-                {
-                    int blue = CountChaosTeam(0, peer);
-                    int orange = CountChaosTeam(1, peer);
-                    peer.ChaosScore.team = blue <= orange ? 0 : 1;
-                    peer.ChaosTeamSlot = FreeChaosTeamSlot(peer);
-                    spawn = CostaChaosCourse.FlagGrid(peer.ChaosScore.team, peer.ChaosTeamSlot);
-                    heading = peer.ChaosScore.team == 0 ? 90f : 270f;
-                }
+                // Índices da frota (17 carros) não são vagas de largada (16).
+                // Uma saída durante a contagem libera apenas a vaga desse piloto.
+                peer.ChaosScore.team = ChaosFlag && CountChaosTeam(0, peer) > CountChaosTeam(1, peer) ? 1 : 0;
+                slot = peer.ChaosGridSlot = FreeChaosGridSlot(peer);
+                Vector3 spawn = ChaosFlag ? CostaChaosCourse.FlagGrid(peer.ChaosScore.team, slot)
+                    : ChaosArena ? CostaChaosCourse.RingGrid(slot) : CostaChaosCourse.Grid(slot);
+                float heading = ChaosFlag ? (peer.ChaosScore.team == 0 ? 90f : 270f)
+                    : ChaosArena ? Quaternion.LookRotation(CostaChaosCourse.Origin - spawn).eulerAngles.y : 0;
                 peer.InicioContrarrelogio = -1f;
                 peer.LargadaContrarrelogio = spawn;
                 ResetChaosCar(index, spawn, heading);
@@ -361,12 +357,12 @@ namespace CostaLivre
             return count;
         }
 
-        private int FreeChaosTeamSlot(Peer assigned)
+        private int FreeChaosGridSlot(Peer assigned)
         {
             int occupied = 0;
             foreach (Peer peer in peers)
-                if (peer != assigned && peer.ChaosCar >= 0 && peer.ChaosScore.team == assigned.ChaosScore.team)
-                    occupied |= 1 << peer.ChaosTeamSlot;
+                if (peer != assigned && peer.ChaosCar >= 0 && (!ChaosFlag || peer.ChaosScore.team == assigned.ChaosScore.team))
+                    occupied |= 1 << peer.ChaosGridSlot;
             int slot = 0;
             while ((occupied & (1 << slot)) != 0)
                 slot++;
@@ -521,7 +517,7 @@ namespace CostaLivre
             peer.ChaosDriveAt = float.NegativeInfinity;
             peer.ChaosPedals = 0;
             peer.ChaosPush = Vector3.zero;
-            peer.ChaosTeamSlot = 0;
+            peer.ChaosGridSlot = 0;
             peer.ChaosScore.progress = peer.ChaosScore.place = peer.ChaosScore.volta = peer.ChaosScore.tempoMs = 0;
             peer.ChaosScore.eliminated = false;
             peer.ChaosScore.team = 0;

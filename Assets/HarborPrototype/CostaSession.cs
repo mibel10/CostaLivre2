@@ -431,7 +431,7 @@ namespace CostaLivre
             internal bool ChaosEntered;
             internal bool ChaosCompeting;
             internal int ChaosCar = -1, ChaosPedals;
-            internal int ChaosTeamSlot;
+            internal int ChaosGridSlot;
             internal float ChaosDriveAt;
             internal Vector2 ChaosDrive;
             internal Vector3 ChaosPush;

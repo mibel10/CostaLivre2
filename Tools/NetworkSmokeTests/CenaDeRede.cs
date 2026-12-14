@@ -161,7 +161,7 @@ namespace CostaLivre
             internal Avatar Pose = new();
             internal float InicioContrarrelogio, LastPose, ChaosDriveAt, DoorUntil = 0, HeldUntil = 0;
             internal bool ChaosEntered, ChaosCompeting;
-            internal int ChaosCar = -1, ChaosPedals, ChaosTeamSlot;
+            internal int ChaosCar = -1, ChaosPedals, ChaosGridSlot;
             internal Vector2 ChaosDrive;
             internal Vector3 ChaosPush, LargadaContrarrelogio;
             internal CostaChaosRule ChaosVote;

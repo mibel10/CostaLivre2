@@ -202,7 +202,7 @@ namespace CostaLivre
                 peer.ChaosEntered = false;
                 peer.ChaosCompeting = false;
                 peer.ChaosPedals = 0;
-                peer.ChaosTeamSlot = 0;
+                peer.ChaosGridSlot = 0;
                 peer.ChaosDriveAt = float.NegativeInfinity;
                 peer.ChaosDrive = Vector2.zero;
                 peer.ChaosPush = Vector3.zero;

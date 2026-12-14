@@ -192,7 +192,7 @@ namespace CostaLivre
             {
                 int index = (slot + hostChaos.round - 1 + offset) % hostCars.Length;
                 Vehicle car = hostCars[index];
-                if (car.driver != 0)
+                if (car.driver != 0 || EmCirculacao(index))
                     continue;
                 peer.ChaosCar = index;
                 peer.ChaosCompeting = true;

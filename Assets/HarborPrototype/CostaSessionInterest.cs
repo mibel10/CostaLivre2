@@ -176,7 +176,7 @@ namespace CostaLivre
             // Cada snapshot substituível contém a fatia inteira de veículos relevantes.
             for (int i = 0; i < hostCars.Length; i++)
             {
-                if (!veiculosVisiveis[i])
+                if (!veiculosVisiveis[i] || EmCirculacao(i))
                     continue;
                 relevantIds.Add(i);
                 relevantCars.Add(hostCars[i]);

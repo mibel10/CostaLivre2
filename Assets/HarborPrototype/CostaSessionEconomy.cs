@@ -116,7 +116,7 @@ namespace CostaLivre
             if (peer?.Account == null || peer.Pose == null || ledger == null) return;
             int i = msg.id;
             var part = (CostaBuildTuning.Part)msg.index;
-            if (sceneVehicles == null || hostCars == null || i < 0 || i >= sceneVehicles.Length || i >= hostCars.Length
+            if (sceneVehicles == null || hostCars == null || i < 0 || i >= CostaVehicle.NetworkGarageSize || i >= sceneVehicles.Length || i >= hostCars.Length
                 || i != peer.Pose.vehicle || msg.transaction <= 0 || sceneVehicles[i] == null || hostCars[i] == null
                 || hostCars[i].driver != peer.Pose.id || hostCars[i].wrecked ||
                 !CostaBuildTuning.AtWorkshop(hostCars[i].pos) || (msg.amount != 0 && msg.amount != 1)
@@ -235,7 +235,7 @@ namespace CostaLivre
             if (peer.Account == null || peer.Pose == null) return;
             int idx = msg.id;
             if (peer.Pose.vehicle >= 0 || msg.transaction <= 0
-                || hostCars == null || (uint)idx >= (uint)hostCars.Length
+                || hostCars == null || (uint)idx >= CostaVehicle.NetworkGarageSize || (uint)idx >= (uint)hostCars.Length
                 || !CostaDealership.AtDealership(peer.Pose.pos)
                 || !CostaDealership.FindListing(idx, out var listing))
                 return;
@@ -256,7 +256,7 @@ namespace CostaLivre
         {
             if (peer?.Account == null || peer.Pose == null) return;
             int idx = msg.id;
-            if (msg.transaction <= 0 || peer.Pose.vehicle >= 0 || idx < 0 || idx >= hostCars.Length
+            if (msg.transaction <= 0 || peer.Pose.vehicle >= 0 || idx < 0 || idx >= CostaVehicle.NetworkGarageSize || idx >= hostCars.Length
                 || peer.Account.mods == null || idx >= peer.Account.mods.Length
                 || (peer.Account.ownedVehicles & (1 << idx)) == 0
                 || hostCars[idx] == null || hostCars[idx].driver != 0 || sceneVehicles == null || idx >= sceneVehicles.Length

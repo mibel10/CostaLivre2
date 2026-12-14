@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 37; // Inclui aproximação, porta e tempo de embarque do táxi.
+        internal const int Protocol = 38; // Transfere carros do trânsito sem duplicar a frota.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
@@ -717,6 +717,10 @@ namespace CostaLivre
         internal int PoliceLimit => AllowedPolice(HumanCount);
         internal static int AllowedPolice(int players) => players < 1 ? 0 : Mathf.Max(1, Mathf.CeilToInt(players * 0.5f));
 
+        private bool EmCirculacao(int indice) =>
+            traffic != null && indice >= CostaVehicle.NetworkGarageSize &&
+            !sceneVehicles[indice].RetiradoDoFluxo;
+
         internal CostaSession(CostaVehicle[] vehicles, CostaWorldDamage scenery = null, CostaTraffic traffic = null, CostaInteriors interiors = null)
         {
             this.traffic = traffic;
@@ -872,7 +876,8 @@ namespace CostaLivre
                     for (int i = 0; i < hostCars.Length; i++)
                     {
                         hostCars[i] = new Vehicle { pos = sceneVehicles[i].Home, yaw = initialHomes[i] };
-                        sceneVehicles[i].ApplyBuild(0);
+                        if (EmCirculacao(i)) continue;
+                    sceneVehicles[i].ApplyBuild(0);
                         sceneVehicles[i].SetAuthoritativePose(hostCars[i].pos, hostCars[i].yaw);
                     }
                     Physics.SyncTransforms();
@@ -990,6 +995,7 @@ namespace CostaLivre
             TickMpsRoom();
             if (Online && !Hosting)
                 traffic?.Present(trafficTarget, cityEventTarget, WorldHour);
+            if (Online && traffic != null) traffic.AnimarRetiradas(Hosting ? traffic.Cars : trafficTarget);
         }
 
         private void TickMpsRoom()
@@ -1779,6 +1785,7 @@ namespace CostaLivre
             for (int i = 0; i < hostCars.Length; i++)
             {
                 Vehicle vehicle = hostCars[i];
+                if (EmCirculacao(i)) continue;
                 TickChaosVehicle(i, vehicle, delta);
                 if (vehicle.driver == 0)
                 {
@@ -1849,6 +1856,16 @@ namespace CostaLivre
             {
                 float hour = WorldHour;
                 traffic.Simulate(delta, hour, chase, elapsed);
+                var fluxo = traffic.Cars;
+                for (int i = 0; fluxo != null && i < fluxo.Length; i++)
+                {
+                    var npc = fluxo[i];
+                    if (!npc.retirado || npc.tempoRetirada >= 6f) continue;
+                    float anterior = npc.tempoRetirada;
+                    npc.tempoRetirada = Mathf.Min(6f, anterior + elapsed);
+                    if (anterior < .59f && npc.tempoRetirada >= .59f)
+                        hostCars[CostaVehicle.NetworkGarageSize + i].glassMask |= 2;
+                }
                 traffic.UpdateSignals(hour);
             }
             TickCargoEvent(now);
@@ -2288,12 +2305,25 @@ namespace CostaLivre
                 case "arrest":
                     BeginArrest(peer, msg.index, now);
                     break;
+                case "tomar":
                 case "enter":
                 case "garagem_carona":
                     if (avatar.vehicle < 0 && msg.index >= 0 && msg.index < hostCars.Length)
                     {
                         Vehicle car = hostCars[msg.index];
                         CostaVehicle vehicle = sceneVehicles[msg.index];
+                        bool tomar = msg.type == "tomar";
+                        if (tomar != EmCirculacao(msg.index)) break;
+                        if (tomar)
+                        {
+                            var fluxo = traffic.Cars?[msg.index - CostaVehicle.NetworkGarageSize];
+                            if (HostUsesChaosRounds || avatar.police || car.driver != 0 || fluxo == null ||
+                                fluxo.retirado || !vehicle.Root.gameObject.activeSelf || Mathf.Abs(fluxo.speed) >= 2.2f)
+                                break;
+                            car.pos = fluxo.position;
+                            car.yaw = fluxo.yaw;
+                            car.speed = fluxo.speed;
+                        }
                         bool carona = msg.type == "garagem_carona";
                         if (carona && (!avatar.playing || car.driver == 0 || car.driver != msg.amount || car.driver == avatar.id))
                             break;
@@ -2304,11 +2334,19 @@ namespace CostaLivre
                             && Near(car.pos, avatar.pos, 4f)
                             && vehicle.TryBoard(avatar.pos, car.pos, Quaternion.Euler(0, car.yaw, 0), out int side, out Vector3 step))
                         {
+                            if (tomar)
+                            {
+                                if (side != -1 || Vector3.Dot(avatar.pos - car.pos,
+                                    Quaternion.Euler(0, car.yaw, 0) * Vector3.right) >= 0) break;
+                                traffic.Transferir(msg.index - CostaVehicle.NetworkGarageSize);
+                                vehicle.SetAuthoritativePose(car.pos, car.yaw);
+                                RaiseHeat(peer, now, false);
+                            }
                             if (freeSeat == 0)
                             {
                                 car.driver = avatar.id;
                                 car.GeracaoDeUso++;
-                                if (!car.TuneChosen && sceneVehicles[msg.index].Customizable && peer.Account.mods[msg.index] != 0)
+                                if (msg.index < CostaVehicle.NetworkGarageSize && !car.TuneChosen && sceneVehicles[msg.index].Customizable && peer.Account.mods[msg.index] != 0)
                                 {
                                     car.tune = peer.Account.mods[msg.index];
                                     car.TuneChosen = true;
@@ -2318,7 +2356,7 @@ namespace CostaLivre
                             }
                             avatar.vehicle = msg.index;
                             avatar.seatIndex = freeSeat;
-                            StartDoorMotion(peer, msg.index, side, avatar.pos, step, car, now, CostaVehicleMotion.EnterTime);
+                            StartDoorMotion(peer, msg.index, side, avatar.pos, step, car, now, CostaVehicleMotion.EnterTime + (tomar ? CostaVehicleMotion.Retirada : 0f));
                             avatar.pos = car.pos;
                         }
                     }
@@ -3069,7 +3107,7 @@ namespace CostaLivre
                 {
                     for (int v = 0; v < sceneVehicles.Length; v++)
                     {
-                        if (!sceneVehicles[v].OwnsCollider(cover.collider))
+                        if (EmCirculacao(v) || !sceneVehicles[v].OwnsCollider(cover.collider))
                             continue;
                         if (sceneVehicles[v].TryHitLocalized(cover.point, damage, null, out _))
                         {

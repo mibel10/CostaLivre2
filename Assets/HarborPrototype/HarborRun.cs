@@ -806,8 +806,9 @@ namespace CostaLivre
             foreach (CostaVehicle carro in cars)
                 harbor.ContatoNoCarro(carro);
             soloFleet = cars;
-            networkFleet = new CostaVehicle[CostaVehicle.NetworkGarageSize];
-            System.Array.Copy(soloFleet, networkFleet, networkFleet.Length);
+            networkFleet = new CostaVehicle[CostaVehicle.NetworkGarageSize + CostaTraffic.SharedCars];
+            System.Array.Copy(soloFleet, networkFleet, CostaVehicle.NetworkGarageSize);
+            System.Array.Copy(traffic.VehiclesForAudio, 0, networkFleet, CostaVehicle.NetworkGarageSize, CostaTraffic.SharedCars);
             MontarUltimoFrete();
             yield return .79f;
 
@@ -1894,7 +1895,7 @@ namespace CostaLivre
                 arsenal.SetLoanerPistol(false);
 
                 // Switch only after successful join. Existing disconnect path reactivates the solo roster.
-                for (int i = networkFleet.Length; i < soloFleet.Length; ++i)
+                for (int i = CostaVehicle.NetworkGarageSize; i < soloFleet.Length; ++i)
                     soloFleet[i].Root.gameObject.SetActive(false);
                 cars = networkFleet;
                 wasOnline = true;
@@ -1949,6 +1950,7 @@ namespace CostaLivre
             bool authorityDrives = session.Hosting && chaosRound;
             for (int i = 0; !authorityDrives && i < cars.Length; i++)
             {
+                if (i >= CostaVehicle.NetworkGarageSize && !cars[i].RetiradoDoFluxo) continue;
                 bool relevant = session.CarRelevant(i);
                 bool reapareceu = !session.Hosting && relevant && !cars[i].Root.gameObject.activeSelf;
                 if (!session.Hosting && cars[i].Root.gameObject.activeSelf != relevant)
@@ -3778,7 +3780,8 @@ namespace CostaLivre
 
             if (session.Online)
             {
-                session.Request("enter", System.Array.IndexOf(cars, nearby));
+                int indice = System.Array.IndexOf(cars, nearby);
+                session.Request(indice >= CostaVehicle.NetworkGarageSize && !nearby.RetiradoDoFluxo ? "tomar" : "enter", indice);
                 return true;
             }
 
@@ -4119,7 +4122,14 @@ namespace CostaLivre
             float distance = 3.25f * 3.25f;
             for (int i = 0; i < cars.Length; i++)
             {
-                if (session.Online && !session.CarRelevant(i))
+                if (session.Online && i >= CostaVehicle.NetworkGarageSize && !cars[i].RetiradoDoFluxo)
+                {
+                    var raiz = cars[i].Root;
+                    if (!raiz.gameObject.activeSelf || session.UsesChaosRounds || session.Local.police ||
+                        cars[i].Speed >= 2.2f || Vector3.Dot(player.transform.position - raiz.position, raiz.right) >= 0)
+                        continue;
+                }
+                else if (session.Online && !session.CarRelevant(i))
                     continue;
                 if (cars[i].Wrecked)
                     continue;
@@ -6515,7 +6525,9 @@ namespace CostaLivre
             if (NearbyVehicle() is CostaVehicle proximoCarro)
             {
                 string vehKey = CostaUi.DicasDeToque ? L("Use", "Usar") : controle ? padBindings.Badge(3) : bindings.NameByKey("Vehicle");
-                if (!session.Online && !proximoCarro.RetiradoDoFluxo && System.Array.IndexOf(cars, proximoCarro) < 0)
+                if (!proximoCarro.RetiradoDoFluxo && (session.Online
+                        ? System.Array.IndexOf(cars, proximoCarro) >= CostaVehicle.NetworkGarageSize
+                        : System.Array.IndexOf(cars, proximoCarro) < 0))
                     return L($"{vehKey} Take vehicle", $"{vehKey} Tomar veículo");
                 return L($"{vehKey} Enter vehicle", $"{vehKey} Entrar no veículo");
             }

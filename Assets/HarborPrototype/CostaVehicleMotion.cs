@@ -6,6 +6,8 @@ namespace CostaLivre
     // Only the rendered body and the decorative door use this intermediate path.
     internal sealed class CostaVehicleMotion
     {
+        internal const float Retirada = 1.7f;
+        private bool retirando;
         internal const float EnterTime = 1.10f;
         internal const float ExitTime = 0.58f;
         private const float EntryReach = .30f, EntryGrip = .42f, EntryOpen = .63f, EntryClose = .86f;
@@ -49,6 +51,7 @@ namespace CostaLivre
         {
             vehicle = target;
             entering = enter;
+            retirando = enter && target?.RetiradoDoFluxo == true && secondsLeft > EnterTime;
             side = doorSide;
             seat = banco;
             if (!enter && target != null) CaptureExit();
@@ -104,6 +107,21 @@ namespace CostaLivre
             if (!Active)
                 return false;
             float remaining = tempoRestante ?? (endsAt - Time.realtimeSinceStartup);
+            if (retirando && remaining > EnterTime)
+            {
+                float t = Retirada + EnterTime - remaining;
+                var raiz = vehicle.Root;
+                if (exibirCorpo) body.Root.gameObject.SetActive(true);
+                body.Root.SetPositionAndRotation(Vector3.Lerp(start, step, Mathf.Clamp01(t / .4f)),
+                    Quaternion.LookRotation(raiz.right));
+                body.Animate(t < .4f ? HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle);
+                Vector3 janela = raiz.TransformPoint(-.93f, 1.13f, 0);
+                if (t < .82f) body.PlayGesture(HarborCharacter.Gesture.Reach, Mathf.InverseLerp(.35f, .82f, t), janela);
+                else body.PlayGesture(HarborCharacter.Gesture.OpenDoor, Mathf.InverseLerp(.82f, 1.65f, t),
+                    vehicle.DoorHandle(side) ?? janela);
+                vehicle.PoseDoor(side, Mathf.InverseLerp(.87f, 1.21f, t));
+                return true;
+            }
             float progress = Mathf.Clamp01(1f - remaining / (entering ? EnterTime : ExitTime));
             if (effects != null)
                 PlayCues(effects, progress);
@@ -119,7 +137,7 @@ namespace CostaLivre
             Quaternion seatedRotation = entering ? OrientacaoDoBanco : exitHeading;
             float approach = entering ? Ease(progress / .35f) : 1f;
             // A aproximação permanece sobre o segmento que TryBoard já validou.
-            Vector3 planted = Vector3.Lerp(start, step, approach);
+            Vector3 planted = retirando ? step : Vector3.Lerp(start, step, approach);
             // Espere a abertura antes de atravessar a soleira, inclusive na saída.
             float phase = entering ? Mathf.InverseLerp(.55f, .95f, progress)
                                    : 1f - Mathf.InverseLerp(.12f, .82f, progress);
@@ -127,7 +145,7 @@ namespace CostaLivre
             Vector3 bodyPosition = Percurso(planted, target, center, right, slip, vehicle.IsBike, vehicle.CabineBaixa);
             Quaternion towardDoor = Quaternion.LookRotation(entering ? -right : right);
             Quaternion rotation = Quaternion.Slerp(towardDoor, seatedRotation, slip);
-            if (entering && approach < 1f && (step - start).sqrMagnitude > 0.03f)
+            if (!retirando && entering && approach < 1f && (step - start).sqrMagnitude > 0.03f)
             {
                 Vector3 travel = step - start;
                 travel.y = 0;
@@ -139,7 +157,7 @@ namespace CostaLivre
             if (exibirCorpo) body.Root.gameObject.SetActive(true);
             if (encaixado) bodyPosition = target;
             body.Root.SetPositionAndRotation(bodyPosition, rotation);
-            float door = DoorOpening(entering, progress);
+            float door = retirando && progress < EntryOpen ? 1f : DoorOpening(entering, progress);
             vehicle.PoseDoor(side, door);
             if (!encaixado)
                 body.VehiclePose(entering, progress, slip, side, vehicle.IsBike, vehicle.DoorHandle(side),

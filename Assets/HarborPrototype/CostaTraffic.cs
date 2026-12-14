@@ -15,6 +15,8 @@ namespace CostaLivre
             public Vector3 position;
             public float yaw;
             public float speed;
+            public bool retirado;
+            public float tempoRetirada;
         }
 
         [Serializable]
@@ -36,7 +38,7 @@ namespace CostaLivre
             new(-32.25f, 0, 61), new(20.25f, 0, 108), new(-81.25f, 0, 98)
         };
         private const int LegacySharedCars = 6;
-        private const int SharedCars = 10; // Protocolo 33.
+        internal const int SharedCars = 10; // Protocolo 33.
         private static Vector3[] SharedRoute(int i) => i < LegacySharedCars ? Routes[i / 2] :
             LocalRoutes[Routes.Length + 2 + (i - LegacySharedCars)];
         private const float SpawnOuter = 88f, DespawnDistance = 115f;
@@ -171,8 +173,51 @@ namespace CostaLivre
             return Array.IndexOf(activeLocal, false);
         }
 
+        private readonly HarborBlockout arteDoFluxo;
+        private readonly Transform raizDoFluxo;
+        private readonly HarborCharacter[] condutores = new HarborCharacter[SharedCars];
+
+        internal void AnimarRetiradas(Car[] quadro)
+        {
+            if (quadro?.Length != SharedCars) return;
+            for (int i = 0; i < SharedCars; i++)
+            {
+                var movimento = quadro[i];
+                if (movimento?.retirado != true || movimento.tempoRetirada >= 6f ||
+                    !cars[i].Root.gameObject.activeSelf)
+                {
+                    condutores[i]?.Root.gameObject.SetActive(false);
+                    continue;
+                }
+                var corpo = condutores[i] ??= arteDoFluxo.Person("Motorista", raizDoFluxo,
+                    movimento.position, HarborBlockout.Mint);
+                corpo.Root.gameObject.SetActive(true);
+                float t = movimento.tempoRetirada;
+                Quaternion rumo = Quaternion.Euler(0, movimento.yaw, 0);
+                Vector3 queda = movimento.position + rumo * new Vector3(-2.4f, 0, -1.1f);
+                float fase = Mathf.InverseLerp(1.16f, 1.68f, t);
+                Vector3 ponto = fase < 1 ? Vector3.Lerp(cars[i].RaizOcupante(0), queda, fase) : queda;
+                if (t > 2.45f)
+                {
+                    Vector3 fuga = rumo * Vector3.left;
+                    float distancia = (t - 2.45f) * 3.6f;
+                    if (Physics.SphereCast(queda + Vector3.up, .28f, fuga, out var hit,
+                        distancia, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                        distancia = Mathf.Max(0, hit.distance - .1f);
+                    ponto += fuga * distancia;
+                }
+                corpo.Root.SetPositionAndRotation(ponto, rumo * Quaternion.Euler(0, -90f * fase, 0));
+                if (fase == 0) corpo.PosaAoVolante(cars[i]);
+                else if (t < 2.45f) corpo.Animate(HarborCharacter.Motion.Roll, 1f,
+                    .55f * fase + .45f * Mathf.InverseLerp(1.7f, 2.45f, t));
+                else corpo.Animate(HarborCharacter.Motion.Run);
+            }
+        }
+
         internal CostaTraffic(HarborBlockout art, Transform root)
         {
+            arteDoFluxo = art;
+            raizDoFluxo = root;
             Current = this;
             bool mobile = Application.isMobilePlatform;
             bool xbox = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
@@ -373,6 +418,7 @@ namespace CostaLivre
             accumulator = 0;
             carroDaParada = -1;
             proximaParada = sairDaParada = 0d;
+            foreach (var corpo in condutores) corpo?.Root.gameObject.SetActive(false);
             running = false;
             localPopulation = false;
             nextLocalSpawn = 0;
@@ -409,6 +455,17 @@ namespace CostaLivre
                 };
                 cars[i].ApplyNetwork(state[i].position, state[i].yaw, 0, true);
             }
+        }
+
+        internal void Transferir(int i)
+        {
+            state[i].retirado = true;
+            state[i].speed = 0;
+            cars[i].StopForBoarding();
+            cars[i].RetirarDoFluxo(true);
+            foreach (var pessoa in CostaNpcReactions.Active)
+                if (pessoa != null && (pessoa.transform.position - state[i].position).sqrMagnitude < 144f)
+                    pessoa.ApplyThreat(.48f, false, state[i].position);
         }
 
         internal Car[] Cars => running ? state : null;
@@ -507,6 +564,7 @@ namespace CostaLivre
                 }
                 else
                     for (int i = 0; i < SharedCars; i++)
+                        if (!state[i].retirado)
                         collidersChanged |= StepCar(i, state[i], SharedRoute(i), dt, night, pursuit);
             }
             // A changed incident was already synchronized before the fleet queries.
@@ -883,7 +941,7 @@ namespace CostaLivre
             {
                 if (localPopulation && !activeLocal[i]) continue;
                 Car car = localPopulation ? localState[i] : state[i];
-                if (car == null || Mathf.Abs(car.position.y - from.y) > 2) continue;
+                if (car == null || car.retirado || Mathf.Abs(car.position.y - from.y) > 2) continue;
                 Vector3 forward = Quaternion.Euler(0f, car.yaw, 0f) * Vector3.forward;
                 Vector3 end = car.position + forward * (car.speed < .15f ? 2.4f : Mathf.Max(4f, car.speed * 1.4f));
                 float width = 1.12f + radius;
@@ -953,6 +1011,11 @@ namespace CostaLivre
             float night = HarborDaylight.CityNight(hour);
             for (int i = 0; i < SharedCars; i++)
             {
+                if (remote[i]?.retirado == true)
+                {
+                    if (!cars[i].RetiradoDoFluxo) cars[i].RetirarDoFluxo(true);
+                    continue;
+                }
                 if (remote[i] == null)
                     continue;
                 bool spawn = !cars[i].Root.gameObject.activeSelf;
@@ -1041,6 +1104,7 @@ namespace CostaLivre
             if (Current == this) Current = null;
             citizens = null;
             EncerrarResgate();
+            foreach (var corpo in condutores) corpo?.Release();
             socorrista?.Release();
             paciente?.Release();
             if (maca != null) UnityEngine.Object.Destroy(maca.gameObject);

@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83dd432b2c1197b828cbcfc6f473271f, type: 3}
+  m_Name: pista_1
+  m_EditorClassIdentifier:
+  shots:
+  - seconds: 1.300
+    dissolve: 0.34
+    fieldOfView: 52
+    start: {x: 3.3, y: 2.15, z: 2.5}
+    finish: {x: 2.8, y: 1.85, z: 2.25}
+    lookAt: {x: 0, y: 1.22, z: 1}
+  - seconds: 4.569
+    dissolve: 0.34
+    fieldOfView: 34
+    start: {x: 0.67, y: 1.58, z: 2.31}
+    finish: {x: 0.51, y: 1.53, z: 1.8}
+    lookAt: {x: 0, y: 1.48, z: 0}
+  - seconds: 2.946
+    dissolve: 0.34
+    fieldOfView: 36
+    start: {x: 0.61, y: 1.6, z: -0.31}
+    finish: {x: 0.75, y: 1.58, z: 0.02}
+    lookAt: {x: 0, y: 1.43, z: 1.95}
+  lines:
+  - start: 1.240
+    seconds: 3.919
+    voice: {fileID: 8300000, guid: f81c01fe09e05983b25ad394cbcbf9a6, type: 3}
+    gestureTarget: {x: 0, y: 1.36, z: 1.95}
+    expression: 0.29
+    portuguese: "Jorge: Eu vi a entrega. Conto quem comprou se voc\u00ea me proteger."
+    english: "Jorge: I saw the handoff. I will name the buyer if you protect me."
+  - start: 5.409
+    seconds: 2.296
+    voice: {fileID: 8300000, guid: 98519838e68c557ca6aca4f63ce18f68, type: 3}
+    gestureTarget: {x: 0, y: 1.36, z: 0}
+    expression: 0.29
+    portuguese: "Rafa: Vou decidir como levar isso ao arquivo."
+    english: "Rafa: I will decide how to file this."

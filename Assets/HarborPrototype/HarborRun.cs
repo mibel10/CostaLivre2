@@ -553,6 +553,10 @@ namespace CostaLivre
             loadingPhase = L("Dressing the coast and storefronts", "Preparando a orla e as fachadas");
             modeloDaLancha = CostaArquipelago.Construir(harbor, transform, aderecosVivos);
             caixaDoNaufragio = CostaNaufragio.Montar(harbor);
+            donaLuzia = harbor.Person("Dona Luzia", transform,
+                CostaNaufragio.Morador + new Vector3(.25f, 0, 1.95f), HarborBlockout.Mint);
+            donaLuzia.Root.rotation = Quaternion.Euler(0, 180, 0);
+            donaLuzia.Animate(HarborCharacter.Motion.Idle, snap: true);
             if (slice.Exhausted) { yield return .63f; slice.BeginFrame(); }
             clubeSolo.nome = Mathf.Clamp(PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaNomeDoClube"), 0), 0, 3);
             clubeSolo.cor = Mathf.Clamp(PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaCorDoClube"), 0), 0, 3);
@@ -1507,6 +1511,7 @@ namespace CostaLivre
             ReleaseWorkshop();
             city?.Interiors.Release();
             motoristaRetirado?.Release();
+            donaLuzia?.Release();
             foreach (var corrida in corridasVisiveis) corrida?.Liberar();
             traffic?.Release();
             dudaDaAbertura?.Release();
@@ -2346,11 +2351,8 @@ namespace CostaLivre
             }
             if (cinematics?.Active == true)
             {
-                if (cinematics.VotarParaPular != null)
-                {
-                    TickNetwork();
-                    AtualizarVotacaoDaCena();
-                }
+                if (session?.Online == true) TickNetwork();
+                if (cinematics.VotarParaPular != null) AtualizarVotacaoDaCena();
                 CostaUi.Update(false, confirmTouchOnRelease: true, scope: 714);
                 if (!pausedForFocus)
                 {
@@ -2372,7 +2374,7 @@ namespace CostaLivre
                     return;
                 }
                 AtualizarPlanoSolo();
-                if (IniciarCenaDoGolpe()) return;
+                if (ConfirmarConversaDaIlha() || IniciarCenaDoGolpe()) return;
                 if (!deathScreen.BlocksGameplay)
                     arsenal.CompletarRecargaSolo(effects, !inMenu && !pausedForFocus);
                 AtualizarSede();
@@ -3533,9 +3535,16 @@ namespace CostaLivre
             worldBeacon?.Update(Time.unscaledTime);
             int wanted = session.Online ? session.Local.wantedLevel : wantedLevel;
             if (AberturaAtiva) return false;
+            bool reuniao = campaignRunner.NoAtual == "cl2_14" && campaignRunner.CompletedStages == 1;
             bool consumed = campaignRunner.Step(player.transform.position, car != null, car?.Speed ?? 0,
                 use, deathScreen.BlocksGameplay, wanted, Time.deltaTime, normalCobertura != Vector3.zero, espiada,
                 vidaSolo: session.Online ? null : encounter.Health, agachado: crouching);
+            if (reuniao && campaignRunner.CompletedStages == 2 && car == null && !deathScreen.BlocksGameplay)
+            {
+                var encontro = Resources.Load<CostaCinematic>("Harbor/Cinematics/alianca");
+                if (encontro != null && EncenaContato(encontro, "Duda", L("Last Alliance", "Última Aliança"),
+                    L(encontro.lines[0].english, encontro.lines[0].portuguese), campaignRunner.Status)) return true;
+            }
             if (campaignRunner.DamageTaken > 0)
             {
                 if (replayRecord != null)

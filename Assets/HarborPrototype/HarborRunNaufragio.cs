@@ -9,6 +9,26 @@ namespace CostaLivre
 {
     public sealed partial class HarborRun
     {
+        private HarborCharacter donaLuzia;
+        private Etapa? conversaDaIlha;
+        private float prazoDaConversa;
+        private bool ConfirmarConversaDaIlha()
+        {
+            if (!conversaDaIlha.HasValue) return false;
+            var antes = conversaDaIlha.Value;
+            if (session.Online && Time.unscaledTime <= prazoDaConversa &&
+                CostaNaufragio.Perto(player.transform.position, CostaNaufragio.Morador, 3f))
+            {
+                if (antes == MissaoDaIlha) return false;
+                conversaDaIlha = null;
+                if (antes == Etapa.Pedido && MissaoDaIlha == Etapa.Busca ||
+                    antes == Etapa.Entrega && MissaoDaIlha == Etapa.Concluida)
+                    return ConversarComMorador(antes == Etapa.Pedido ? "ilha_pedido" : "ilha_entrega", donaLuzia);
+            }
+            conversaDaIlha = null;
+            return false;
+        }
+
         private Etapa naufragioSolo;
         private bool mergulhoSolo;
         private GameObject caixaDoNaufragio;
@@ -52,6 +72,11 @@ namespace CostaLivre
                 return false;
             if (session.Online)
             {
+                if (!Mergulhando && CostaNaufragio.Perto(player.transform.position, CostaNaufragio.Morador, 2.5f))
+                {
+                    conversaDaIlha = MissaoDaIlha;
+                    prazoDaConversa = Time.unscaledTime + 5f;
+                }
                 session.Request("ilha_usar");
                 return true;
             }
@@ -65,6 +90,7 @@ namespace CostaLivre
             }
             else if (CostaNaufragio.Perto(pe, CostaNaufragio.Morador, 2.5f))
             {
+                ConversarComMorador(naufragioSolo == Etapa.Pedido ? "ilha_pedido" : "ilha_entrega", donaLuzia);
                 naufragioSolo = naufragioSolo == Etapa.Pedido ? Etapa.Busca : Etapa.Concluida;
                 if (naufragioSolo == Etapa.Concluida)
                 {

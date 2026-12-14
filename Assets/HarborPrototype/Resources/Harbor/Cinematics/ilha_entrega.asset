@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83dd432b2c1197b828cbcfc6f473271f, type: 3}
+  m_Name: ilha_entrega
+  m_EditorClassIdentifier:
+  shots:
+  - seconds: 1.300
+    dissolve: 0.34
+    fieldOfView: 52
+    start: {x: 3.3, y: 2.15, z: 2.5}
+    finish: {x: 2.8, y: 1.85, z: 2.25}
+    lookAt: {x: 0, y: 1.22, z: 1}
+  - seconds: 5.379
+    dissolve: 0.34
+    fieldOfView: 34
+    start: {x: 0.67, y: 1.58, z: 2.31}
+    finish: {x: 0.51, y: 1.53, z: 1.8}
+    lookAt: {x: 0, y: 1.48, z: 0}
+  - seconds: 3.149
+    dissolve: 0.34
+    fieldOfView: 36
+    start: {x: 0.61, y: 1.6, z: -0.31}
+    finish: {x: 0.75, y: 1.58, z: 0.02}
+    lookAt: {x: 0, y: 1.43, z: 1.95}
+  lines:
+  - start: 1.240
+    seconds: 4.729
+    voice: {fileID: 8300000, guid: bfdff99d1c0f571f8707dbc93d47e8f1, type: 3}
+    gestureTarget: {x: 0, y: 1.36, z: 1.95}
+    expression: 0.29
+    portuguese: "Luzia: Essa \u00e9 a \u00fanica foto da minha m\u00e3e. Obrigada por traz\u00ea-la de volta."
+    english: "Luzia: This is the only picture of my mother. Thanks for bringing it back."
+  - start: 6.219
+    seconds: 2.499
+    voice: {fileID: 8300000, guid: 4aa2fb48dbdd50bda5274efc15354859, type: 3}
+    gestureTarget: {x: 0, y: 1.36, z: 0}
+    expression: 0.29
+    portuguese: "Rafa: Agora a senhora pode contar a hist\u00f3ria dela."
+    english: "Rafa: Now you can tell her story."

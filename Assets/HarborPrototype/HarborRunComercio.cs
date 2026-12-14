@@ -109,11 +109,23 @@ namespace CostaLivre
             }
         }
 
+        private int bancasApresentadas;
         private bool UsarComercio()
         {
             comercioAberto = car == null ? CostaComercio.Perto(player.transform.position) : -1;
             if (comercioAberto < 0 || session.UsesChaosRounds)
                 return false;
+            int indice = comercioAberto;
+            if ((bancasApresentadas & (1 << indice)) == 0 &&
+                ConversarComMorador("banca_" + indice, moradoresDaBanca[2 * indice].corpo, () =>
+                {
+                    if (CostaComercio.Perto(player.transform.position) == indice)
+                        OpenOverlay(FieldOverlay.Comercio);
+                }))
+            {
+                bancasApresentadas |= 1 << indice;
+                return true;
+            }
             OpenOverlay(FieldOverlay.Comercio);
             return true;
         }

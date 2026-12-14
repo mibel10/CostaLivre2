@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83dd432b2c1197b828cbcfc6f473271f, type: 3}
+  m_Name: pista_0
+  m_EditorClassIdentifier:
+  shots:
+  - seconds: 1.300
+    dissolve: 0.34
+    fieldOfView: 52
+    start: {x: 3.3, y: 2.15, z: 2.5}
+    finish: {x: 2.8, y: 1.85, z: 2.25}
+    lookAt: {x: 0, y: 1.22, z: 1}
+  - seconds: 4.491
+    dissolve: 0.34
+    fieldOfView: 34
+    start: {x: 0.67, y: 1.58, z: 2.31}
+    finish: {x: 0.51, y: 1.53, z: 1.8}
+    lookAt: {x: 0, y: 1.48, z: 0}
+  - seconds: 2.946
+    dissolve: 0.34
+    fieldOfView: 36
+    start: {x: 0.61, y: 1.6, z: -0.31}
+    finish: {x: 0.75, y: 1.58, z: 0.02}
+    lookAt: {x: 0, y: 1.43, z: 1.95}
+  lines:
+  - start: 1.240
+    seconds: 3.841
+    voice: {fileID: 8300000, guid: b603a6ee51a75ce0a8877f2fee08ed21, type: 3}
+    gestureTarget: {x: 0, y: 1.36, z: 1.95}
+    expression: 0.29
+    portuguese: "Iara: Guardei um recibo. Pode registrar no meu nome ou lacrar."
+    english: "Iara: I kept a receipt. You can file it under my name or seal it."
+  - start: 5.331
+    seconds: 2.296
+    voice: {fileID: 8300000, guid: f537ef2eaa9255ceaa2dc850b87d5caf, type: 3}
+    gestureTarget: {x: 0, y: 1.36, z: 0}
+    expression: 0.29
+    portuguese: "Rafa: Vou decidir como levar isso ao arquivo."
+    english: "Rafa: I will decide how to file this."

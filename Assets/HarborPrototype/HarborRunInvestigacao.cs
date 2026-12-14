@@ -13,10 +13,54 @@ namespace CostaLivre
             (CostaSede.Perto(player.transform.position, CostaInvestigacao.Arquivo) ||
              AlvoInvestigacao is Vector3 alvo && CostaSede.Perto(player.transform.position, alvo));
 
+        private bool ConversarComMorador(string nome, HarborCharacter pessoa, System.Action depois = null)
+        {
+            if (pessoa?.Root == null || !pessoa.Root.gameObject.activeInHierarchy || car != null ||
+                secondPlayer != null || inMenu || deathScreen.BlocksGameplay || cinematics.Active) return false;
+            var cena = Resources.Load<CostaCinematic>("Harbor/Cinematics/" + nome);
+            if (cena?.lines == null || cena.lines.Length != 2) return false;
+            Vector3 direcao = playerBody.Root.position - pessoa.Root.position;
+            direcao.y = 0;
+            if (direcao.sqrMagnitude < .04f) return false;
+            var anterior = pessoa.Root.rotation;
+            var olhar = playerBody.Root.rotation;
+            bool online = session.Online;
+            pessoa.Root.rotation = Quaternion.LookRotation(direcao);
+            playerBody.Root.rotation = Quaternion.LookRotation(-direcao);
+            void Restaurar()
+            {
+                pessoa.Root.rotation = anterior;
+                playerBody.Root.rotation = olhar;
+            }
+            if (!cinematics.Play(cena, pessoa, player, () =>
+            {
+                Restaurar();
+                touch?.ResetInput();
+                if (online != session.Online || inMenu || deathScreen.BlocksGameplay || car != null) return;
+                SetCursor(true);
+                depois?.Invoke();
+            }, resposta: playerBody))
+            {
+                Restaurar();
+                return false;
+            }
+            SetCursor(false);
+            return true;
+        }
+
         private bool UsarInvestigacao()
         {
             if (!PertoDaInvestigacao())
                 return false;
+            var caso = CadernoAtual;
+            if (caso.etapa == 2 && caso.caso is 0 or 1 && CostaSede.Perto(player.transform.position, CostaInvestigacao.Alvo(caso)))
+            {
+                int i = caso.caso * 2 + ((caso.escolhas >> (caso.caso * 2)) & 1);
+                if (ConversarComMorador("pista_" + i, testemunhasDaOrla[i], () =>
+                {
+                    if (PertoDaInvestigacao()) OpenOverlay(FieldOverlay.Investigacao);
+                })) return true;
+            }
             OpenOverlay(FieldOverlay.Investigacao);
             return true;
         }

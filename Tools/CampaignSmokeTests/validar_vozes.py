@@ -24,6 +24,9 @@ def conferir(pasta):
     cenas = {p.stem: p for p in pasta.glob("*.asset")}
     obrigatorias = {f"cl2_{n:02}" for n in range(1, 17)}
     obrigatorias.update(("cl2_liberdade", "cl2_imperio", "cl2_queda"))
+    obrigatorias.update(("ilha_pedido", "ilha_entrega", "alianca", "golpe_2", "golpe_3"))
+    obrigatorias.update(f"pista_{i}" for i in range(4))
+    obrigatorias.update(f"banca_{i}" for i in range(3))
     if obrigatorias - cenas.keys():
         raise ValueError(f"Cenas ausentes: {obrigatorias - cenas.keys()}")
     for nome, arquivo in sorted(cenas.items()):

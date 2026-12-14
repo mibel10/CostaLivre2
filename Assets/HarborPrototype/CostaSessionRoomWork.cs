@@ -54,7 +54,9 @@ namespace CostaLivre
             new(new Vector3(15f, 0f, 4f), new Vector3(20f, 0f, 12f),
                 new Vector3(-1f, 0f, 5.5f), new Vector3(19f, 0f, -13f), HarborBlockout.Safehouse, 4000),
             new(new Vector3(-30f, 0f, 140f), new Vector3(-34f, 0f, 153f),
-                new Vector3(-31f, 0f, 165f), new Vector3(-40f, 0f, 144f), new Vector3(-30f, 0f, 105f), 4600)
+                new Vector3(-31f, 0f, 165f), new Vector3(-40f, 0f, 144f), new Vector3(-30f, 0f, 105f), 4600),
+            new(new(-72, 0, 726), new(-61, 0, 721), new(-78, 0, 734), new(-66, 0, 738), new(-30, 0, 653), 8200),
+            new(new(45, 0, 273), new(18, 0, 265), new(45, 0, 287), new(46, 0, 295), new(-30, 0, 203), 6800)
         };
         internal static readonly Vector3 PracaDaOrla = new(18f, 0f, 34f);
         internal static readonly Vector3[] CaixasDaFesta = { new(16f, 0f, 52f), new(11f, 0f, 29f) };
@@ -71,8 +73,16 @@ namespace CostaLivre
         internal bool LevandoCaixa { get; private set; }
         internal bool AtividadesDisponiveis { get; private set; }
 
-        internal static string NomeGolpe(int id) => id == 0 ? L("Quay transfer", "Transferência no cais")
-            : L("Warehouse diversion", "Desvio no galpão");
+        internal static string NomeGolpe(int id) => id switch
+        {
+            0 => L("Quay transfer", "Transferência no cais"),
+            1 => L("Warehouse diversion", "Desvio no galpão"),
+            2 => L("Lookout Casino", "Cassino do Mirante"),
+            3 => L("Operation Black Sea", "Operação Mar Negro"),
+            _ => ""
+        };
+
+        internal static Vector3 Contratante(int id) => RotasDeGolpe[id].Ponto(0, 0);
 
         internal void PedirGolpe(int id) => Request("golpe_iniciar", id);
         internal void UsarGolpe() => ComandarGolpe(CostaHeistPlan.Acao.Objetivo);

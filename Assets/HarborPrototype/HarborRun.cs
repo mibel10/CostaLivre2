@@ -2651,6 +2651,13 @@ namespace CostaLivre
                 return;
             if (interaction && UsarInvestigacao())
                 return;
+            int contratoLocal = interaction ? ContratoProximo() : -1;
+            if (contratoLocal >= 0)
+            {
+                alvoDoPlano = contratoLocal;
+                AbrirPlanejadorDeGolpe();
+                return;
+            }
             if (interaction && UsarPalco())
                 return;
             if (interaction && UsarBancoDasMares())
@@ -6188,6 +6195,8 @@ namespace CostaLivre
                 if (!session.Online && CostaMareDeVirada.Pertence(campaignRunner?.NoEmExecucao) && CanOpenCampaign())
                     return L($"{use} Campaign", $"{use} Campanha");
             }
+            int contrato = ContratoProximo();
+            if (contrato >= 0) return $"{use} {CostaSession.NomeGolpe(contrato)}";
             string naufragio = AlvoNaufragio(use);
             if (naufragio.Length > 0 || Mergulhando)
                 return naufragio;

@@ -133,7 +133,11 @@ namespace CostaLivre
         {
             var rota = RotasDeGolpe[run.alvo];
             if (run.fase == Fase.Fuga)
-                return run.rota == 0 ? rota.Ponto(2, 0) : run.alvo == 0 ? CostaCity.Vendors[0] : CostaCity.Vendors[1];
+                return run.rota == 0 ? rota.Ponto(2, 0) : run.alvo switch
+                {
+                    0 => CostaCity.Vendors[0], 1 => CostaCity.Vendors[1],
+                    2 => new Vector3(-30, 0, 495), _ => new Vector3(-30, 0, 322)
+                };
             if (run.fase == Fase.Preparacao)
                 return objetivo == 0 ? rota.Ponto(0, 0) : rota.Ponto(0, 1);
             if (objetivo == 2) return rota.Ponto(0, 1);
@@ -209,6 +213,7 @@ namespace CostaLivre
             if (atual.fase != proximo.fase && proximo.fase == Fase.Fuga)
             {
                 int nivelFuga = CostaHeistCoopRegras.NivelDeFuga(proximo.membros.Length, proximo.abordagem == Abordagem.Forcada);
+                if (proximo.alvo == 3 && proximo.rota == 1) nivelFuga = Mathf.Min(5, nivelFuga + 1);
                 foreach (var membroFuga in proximo.membros)
                 {
                     Peer membroPeer = EncontrarMembroDoGolpe(membroFuga.chave);

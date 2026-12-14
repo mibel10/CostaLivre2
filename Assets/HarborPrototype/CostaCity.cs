@@ -651,7 +651,7 @@ namespace CostaLivre
                     Plaza(new Vector3(12, 0, z - 15), district.Accent);
                     break;
                 default:
-                    Venue("CLUBE DO MIRANTE", new Vector3(-72, 0, z + 9), 24, 17, 10,
+                    Venue("CASSINO DO MIRANTE", new Vector3(-72, 0, z + 9), 24, 17, 10,
                         new Color(0.93f, 0.67f, 0.74f), NeonPink, luzDoLobby: false);
                     var clube = new Bounds(new Vector3(-72f, 1.65f, z + 15.5f), new Vector3(23.5f, 3.3f, 16.5f));
                     VenueLighting.Add(root, clube, new Color(.92f, .53f, .82f), new Color(.40f, .67f, 1f), 3.55f, 17, 2);
@@ -692,8 +692,8 @@ namespace CostaLivre
             ApoiosDoDeck(madeira);
             PlacaDeCalado("MIRANTE DA MARÉ", new Vector3(53.32f,2.28f,280.71f), 3.4f, 0f);
 
-            art.Box("Tablado do antigo cais de Calado", new(59f, .13f, 289f), new(17.8f, .35f, 4.2f),
-                Color.Lerp(Color.white, madeira, .36f), surface: "CaisMadeira", tiling: new(8f,2f));
+            art.MarkFootFloor(art.Box("Tablado do antigo cais de Calado", new(59f, .13f, 289f), new(17.8f, .35f, 4.2f),
+                Color.Lerp(Color.white, madeira, .36f), true, surface: "CaisMadeira", tiling: new(8f,2f)), Floor.Wood);
             for (int i = 0; i < 3; i++)
             {
                 float x = 53.5f + i * 6.4f;

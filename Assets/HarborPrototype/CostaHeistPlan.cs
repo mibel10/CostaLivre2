@@ -12,9 +12,13 @@ namespace CostaLivre
         internal const int MaxMembros = 4;
         internal const long Duracao = 360000, Reconexao = 60000, JanelaCoordenada = 20000;
 
-        internal static bool AlvoValido(int id) => id is >= 0 and < 2;
+        internal static bool AlvoValido(int id) => id is >= 0 and < 4;
         internal static bool Terminal(Fase fase) => fase is Fase.Concluido or Fase.Falhou or Fase.Abandonado or Fase.Interrompido;
-        internal static int Premio(CostaHeistRun run) => (run.alvo == 0 ? 4000 : 4600) +
+        internal static int Premio(CostaHeistRun run) => (run.alvo switch
+        {
+            0 => 4000, 1 => 4600, 2 => 8200, 3 => run.rota == 0 ? 6800 : 7900,
+            _ => throw new ArgumentOutOfRangeException(nameof(run.alvo))
+        }) +
             (run.abordagem == Abordagem.Furtiva ? 600 : 0) + (run.transporte == 1 ? 400 : 0);
         internal static int Objetivos(CostaHeistRun run) => run.fase == Fase.Execucao && run.membros.Length == 4 ? 3 : 2;
         internal static Papel PapelDoObjetivo(CostaHeistRun run, int objetivo) => objetivo == 0 ? Papel.Operador :

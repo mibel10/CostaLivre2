@@ -12,6 +12,14 @@ namespace CostaLivre
         private CostaLedger livroDoPlanoSolo;
         private string avisoDoPlano = "";
         private int alvoDoPlano;
+
+        private int ContratoProximo()
+        {
+            if (car != null || !PodePlanejarGolpe || (session.Online ? session.GolpeAtual?.plano : planoSolo) is { Encerrado: false }) return -1;
+            for (int i = 2; i < 4; i++)
+                if ((player.transform.position - CostaSession.Contratante(i)).sqrMagnitude < 9f) return i;
+            return -1;
+        }
         private Vector2 rolagemDoPlano;
         private GUIStyle prosaDoPlano;
         private float proximoTickDoPlano;
@@ -100,6 +108,7 @@ namespace CostaLivre
             if (entrouEmFuga)
             {
                 int nivelFuga = CostaHeistCoopRegras.NivelDeFuga(1, proximo.abordagem == CostaHeistPlan.Abordagem.Forcada);
+                if (proximo.alvo == 3 && proximo.rota == 1) nivelFuga = Mathf.Min(5, nivelFuga + 1);
                 wantedLevel = Mathf.Max(wantedLevel, nivelFuga);
                 policeSystem?.RegistrarOcorrencia(player.transform.position, wantedLevel, PerfilProcurado.Para(wantedLevel).Resposta, car);
             }
@@ -143,6 +152,9 @@ namespace CostaLivre
                 : L("All original members: reach the selected exit on foot and lose the police.", "Todos os membros originais: cheguem a pé à saída escolhida e despistem a polícia.");
             int objetivo = CostaSession.ProximoObjetivo(run, vista.membro);
             if (objetivo < 0) return L("Hold position while the other roles act.", "Aguarde a ação dos outros papéis.");
+            if (run.fase == Fase.Preparacao && objetivo == 0 && run.alvo >= 2)
+                return run.alvo == 2 ? L("Meet the casino insider outside the club.", "Encontre o informante do cassino na entrada do clube.")
+                    : L("Trace the last shipment on the Calado waterfront.", "Rastreie a última remessa na orla de Calado.");
             if (run.fase == Fase.Preparacao) return objetivo == 0
                 ? L("Scout the marked access and secure the access codes.", "Reconheça o acesso marcado e obtenha os códigos.")
                 : run.transporte == 1 ? L("Bring a vehicle to the staging point and stop to reserve it.", "Leve um veículo ao ponto de preparação e pare para reservá-lo.")
@@ -239,11 +251,11 @@ namespace CostaLivre
                 {
                     GUI.Label(new Rect(0, y, 560, 65), $"{NomeDaFase(run.fase)} · {run.motivo}\n{L("Pending credit", "Crédito pendente")}: ${vista.recebivel}", prosaDoPlano); y += 70;
                 }
-                for (int i = 0; i < 2; i++)
+                for (int i = 0; i < 4; i++)
                 {
-                    if (CostaUi.Button(new Rect(i * 280, y, 270, 35), (alvoDoPlano == i ? "✓ " : "") + CostaSession.NomeGolpe(i), GUI.skin.button)) alvoDoPlano = i;
+                    if (CostaUi.Button(new Rect(i % 2 * 280, y + i / 2 * 40, 270, 35), (alvoDoPlano == i ? "✓ " : "") + CostaSession.NomeGolpe(i), GUI.skin.button)) alvoDoPlano = i;
                 }
-                y += 45;
+                y += 85;
                 if (CostaUi.Button(new Rect(0, y, 550, 38), L("Create plan for this target", "Criar plano para este alvo"), GUI.skin.button)) CriarPlanoPelaInterface();
                 y += 48;
                 GUI.Label(new Rect(0, y, 550, 95), L("Online: 2–4 original squad members. Solo: the same tasks, performed sequentially. Existing quick robberies and contracts remain available.",
@@ -256,12 +268,14 @@ namespace CostaLivre
                 bool lider = vista.membro == 0;
                 string[] opcoes = { L("Target", "Alvo"), L("Approach", "Abordagem"), L("Escape", "Fuga"), L("Transport", "Transporte") };
                 string[] valores = { CostaSession.NomeGolpe(run.alvo), run.abordagem == Abordagem.Furtiva ? L("Silent controls", "Controles furtivos") : L("Forced entry", "Entrada forçada"),
+                    run.alvo == 3 ? (run.rota == 0 ? L("Return the cargo", "Devolver a carga") : L("Divert cargo (+$1100, +1 star)", "Desviar carga (+$1100, +1 estrela)")) :
+                    run.alvo == 2 ? (run.rota == 0 ? "Mirante" : "Antutu") :
                     run.rota == 0 ? L("Original safehouse", "Esconderijo original") : L("Fence / exchange", "Receptador / posto de venda"), run.transporte == 0 ? L("On foot", "A pé") : L("Reserved vehicle", "Veículo reservado") };
                 for (int i = 0; i < 4; i++)
                 {
                     bool habilitado = GUI.enabled; GUI.enabled = habilitado && editavel && lider;
                     if (CostaUi.Button(new Rect(0, y, 550, 34), opcoes[i] + ": " + valores[i] + "  ›", GUI.skin.button))
-                        ComandoDoPlanejador((Acao)i, i == 0 ? 1 - run.alvo : i == 1 ? 1 - (int)run.abordagem : i == 2 ? 1 - run.rota : 1 - run.transporte);
+                        ComandoDoPlanejador((Acao)i, i == 0 ? (run.alvo + 1) % 4 : i == 1 ? 1 - (int)run.abordagem : i == 2 ? 1 - run.rota : 1 - run.transporte);
                     GUI.enabled = habilitado; y += 40;
                 }
                 foreach (var membro in run.membros)

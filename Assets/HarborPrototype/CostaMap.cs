@@ -10,7 +10,7 @@ namespace CostaLivre
 {
     internal sealed class CostaMap
     {
-        private enum Kind { Landmark, Shop, Robbery, Home, Safehouse, Vendor, Parkour, Police, Travessia, Ritmo }
+        private enum Kind { Landmark, Shop, Robbery, Home, Safehouse, Vendor, Parkour, Police, Travessia, Golpe }
         private enum Filtro { Todos, Servicos, Provas, Travessias }
         private const string ChaveFiltro = "CostaMapaFiltro";
         private Filtro filtro = (Filtro)Mathf.Clamp(PlayerPrefs.GetInt(ChaveFiltro, 0), 0, (int)Filtro.Travessias);
@@ -135,6 +135,8 @@ namespace CostaLivre
             new(CostaComercio.Pontos[2], Kind.Shop, "Heron Island stall", "Banca das Garças"),
             new(CostaInvestigacao.Arquivo, Kind.Landmark, "Waterfront archive", "Arquivo da Orla"),
             new(CostaBanda.Locais[1], Kind.Landmark, "Waterfront square", "Praça da Orla"),
+            new(CostaSession.Contratante(2), Kind.Golpe, "Lookout Casino", "Cassino do Mirante"),
+            new(CostaSession.Contratante(3), Kind.Golpe, "Operation Black Sea", "Operação Mar Negro"),
             new(CostaInteriorPlan.Bancos[0].Entrance, Kind.Shop, "Tide Bank · Calado", "Banco das Marés · Calado"),
             new(CostaInteriorPlan.Bancos[1].Entrance, Kind.Shop, "Tide Bank · Mirante", "Banco das Marés · Mirante")
         };
@@ -790,10 +792,10 @@ namespace CostaLivre
                     continue;
                 Rect hit = new(center.x - 10, center.y - 10, 20, 20);
                 PinIcon(center, pin.Type, selected == i || hit.Contains(input.mousePosition) ? 13 : 10);
-                if (selected == i || zoom > 4.7f || pin.Type == Kind.Ritmo)
+                if (selected == i || zoom > 4.7f || pin.Type == Kind.Golpe)
                     Label(new Rect(center.x - 21, center.y - 16, 15, 16), visitado[i] ? "✓" : "◇", markerText, Text);
                 bool isDistrict = pin.Title is "Calado City" or "Antutu City" or "Vice City";
-                if (pin.Type == Kind.Ritmo)
+                if (pin.Type == Kind.Golpe)
                 {
                     medidaDistancia.text = pin.Title;
                     float largura = Mathf.Ceil(markerText.CalcSize(medidaDistancia).x + 10f);
@@ -801,7 +803,7 @@ namespace CostaLivre
                     Rect rotulo = new(Mathf.Clamp(x, 2f, Mathf.Max(2f, size.x - largura - 2f)), center.y - 8f, largura, 17f);
                     Fill(rotulo, Frame);
                     rotulo.xMin += 4f;
-                    Label(rotulo, pin.Title, markerText, ColorFor(Kind.Ritmo));
+                    Label(rotulo, pin.Title, markerText, ColorFor(Kind.Golpe));
                 }
                 else if (isDistrict || filtro == Filtro.Travessias || zoom > 4.7f || hit.Contains(input.mousePosition) || selected == i)
                 {
@@ -1029,7 +1031,7 @@ namespace CostaLivre
                 case Kind.Safehouse: return new Color(0.60f, 0.82f, 0.56f);
                 case Kind.Police: return new Color(0.38f, 0.62f, 1f);
                 case Kind.Travessia: return CostaArquipelago.Azul;
-                case Kind.Ritmo: return new Color(.98f, .76f, .45f);
+                case Kind.Golpe: return new Color(.98f, .76f, .45f);
                 default: return new Color(0.78f, 0.81f, 0.72f);
             }
         }
@@ -1236,7 +1238,7 @@ namespace CostaLivre
             icons[(int)Kind.Safehouse] = BuildShape("safehouse", p => Mathf.Min(
                 Box(p, new Vector2(.38f, .12f), .03f), Box(p, new Vector2(.12f, .38f), .03f)));
             icons[(int)Kind.Vendor] = BuildShape("vendor", p => (Mathf.Abs(p.x) + Mathf.Abs(p.y) - .4f) * .7071f);
-            icons[(int)Kind.Ritmo] = BuildShape("ritmo", p => Mathf.Min(
+            icons[(int)Kind.Golpe] = BuildShape("golpe", p => Mathf.Min(
                 Box(p - new Vector2(-.16f, -.02f), new Vector2(.055f, .23f), .025f),
                 Mathf.Min(Box(p, new Vector2(.055f, .34f), .025f),
                     Box(p - new Vector2(.16f, -.02f), new Vector2(.055f, .23f), .025f))));
@@ -1421,18 +1423,10 @@ namespace CostaLivre
         private bool VisivelNoFiltro(Kind tipo) => filtro switch
         {
             Filtro.Servicos => tipo is Kind.Shop or Kind.Vendor or Kind.Home or Kind.Police or Kind.Safehouse,
-            Filtro.Provas => tipo is Kind.Parkour or Kind.Ritmo,
+            Filtro.Provas => tipo is Kind.Parkour or Kind.Golpe,
             Filtro.Travessias => tipo == Kind.Travessia,
             _ => true
         };
-
-        private void MarcarDesafio(Vector3 ponto)
-        {
-            Marcar(ponto);
-            selected = System.Array.FindIndex(Points, pin => pin.Type == Kind.Ritmo && pin.Position == ponto);
-            mapCenter = new Vector2(ponto.x, ponto.z);
-            ClampCenter();
-        }
 
         private void DesenharFiltros(float largura)
         {

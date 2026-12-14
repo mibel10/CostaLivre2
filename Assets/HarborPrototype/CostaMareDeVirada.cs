@@ -63,10 +63,40 @@ namespace CostaLivre
         internal bool AguardarLargada(Vector3 jogador, bool dirigindo)
         {
             if (!Aguardando) return false;
-            if (dirigindo && CostaJobs.Near(jogador, Partida.Value, 8f))
+            if (dirigindo && Math.Abs(jogador.y - Partida.Value.y) <= 1.5f && CostaJobs.Near(jogador, Partida.Value, 8f))
                 Aguardando = false;
             // O delta deste quadro é anterior à largada.
             return true;
+        }
+    }
+
+    // Portões do circuito e da rodovia são discos no pavimento, não colunas
+    // infinitas. Só unimos posições consecutivas do mesmo veículo na mesma etapa.
+    internal struct CostaPassagemDeCarro
+    {
+        private Vector3 anterior;
+        private bool continua;
+        private int veiculo;
+
+        internal bool Observar(Vector3 atual, int id, Vector3 marco, Vector3? desvio)
+        {
+            if (!CostaCampaignExecution.Point(atual))
+            {
+                this = default;
+                return false;
+            }
+            Vector3 de = continua && veiculo == id ? anterior : atual;
+            anterior = atual;
+            veiculo = id;
+            continua = true;
+            return Cruzou(de, atual, marco) || desvio is Vector3 outro && Cruzou(de, atual, outro);
+        }
+
+        private static bool Cruzou(Vector3 de, Vector3 ate, Vector3 marco)
+        {
+            if (Math.Abs(ate.y - marco.y) > 1.5f) return false;
+            if (Math.Abs(de.y - marco.y) > 1.5f) de = ate;
+            return CostaPlanoDoCais.Cruzou(de.x, de.z, ate.x, ate.z, marco.x, marco.z);
         }
     }
 

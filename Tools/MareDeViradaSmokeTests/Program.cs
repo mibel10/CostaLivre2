@@ -14,6 +14,16 @@ static class Program
     static void TestarRetomadaDeTrajetos()
     {
         var campanha = CostaMareDeVirada.Build();
+        var gate = new CostaPassagemDeCarro();
+        var antes = new Vector3(-8.5f,0,0);
+        var depois = new Vector3(8.5f,0,0);
+        Check(!gate.Observar(antes, 3, default, null) && gate.Observar(depois, 3, default, null), "Portão entre quadros");
+        Check(!gate.Observar(antes, 4, default, null), "Não une carros diferentes");
+        Check(!gate.Observar(new(0,4,0), 4, default, null), "Viaduto não cruza o asfalto");
+        Check(!gate.Observar(depois, 4, default, null), "Não une alturas diferentes");
+        Check(!gate.Observar(new(-18,0,0), 4, default, null), "Não une teleporte");
+        Check(gate.Observar(new(22,0,0), 4, default, new Vector3(20,0,0)), "Desvio disponível");
+        Check(!gate.Observar(new(float.NaN,0,0), 4, default, null), "Amostra inválida interrompe o segmento");
         int cronometrados = 0;
         foreach (var no in campanha)
         for (int i = 0; i < (no.stages?.Length ?? 0); ++i)

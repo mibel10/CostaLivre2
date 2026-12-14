@@ -66,6 +66,8 @@ namespace CostaLivre
         private int decisionCount, stageIndex, kills;
         private bool portaoArmado, portaoAvisado;
         private CostaTrechoDaMare trecho;
+        private CostaPassagemDeCarro passagemDeCarro;
+        private int segundosExibidos = -1;
         private float elapsed;
         private Vector3 ultimoAlvoDoGrupo;
         private float lembrarAlvoAte;
@@ -320,7 +322,9 @@ namespace CostaLivre
                 bool pt = CostaText.Portuguese;
                 int clampedStage = Mathf.Clamp(stageIndex, 0, stages.Length - 1);
             CostaCampaign.Stage currentStage = stages[clampedStage];
-            if (cachedStatus != null && cachedStatusNode == (node.id?.GetHashCode() ?? 0)
+            int segundos = !complete && trecho.Partida.HasValue && currentStage?.timeLimit > 0f
+                ? Mathf.CeilToInt(Mathf.Max(0f, currentStage.timeLimit - elapsed)) : -1;
+            if (cachedStatus != null && segundos == segundosExibidos && cachedStatusNode == (node.id?.GetHashCode() ?? 0)
                     && cachedStatusStage == clampedStage && cachedStatusComplete == complete
                     && cachedStatusPortuguese == pt
                     && (currentStage?.type != CostaCampaign.StageType.CombatEliminate || cachedStatusKills == kills))
@@ -341,6 +345,9 @@ namespace CostaLivre
                         ? L("Intercept them · driver's bridge shortcut available", "Intercepte · atalho do piloto pela ponte disponível")
                         : currentStage.Title;
             }
+                if (segundos >= 0)
+                    result = $"{segundos}s · {result}";
+                segundosExibidos = segundos;
                 cachedStatus = result;
                 cachedStatusNode = node.id?.GetHashCode() ?? 0;
                 cachedStatusStage = clampedStage;
@@ -669,12 +676,16 @@ namespace CostaLivre
                             "O carro marcado saiu de serviço. Reinicie a etapa para recuperá-lo."));
                         break;
                     }
-                    bool alternativa = (stage.alternateFlag == 0 || ((prog?.flags ?? 0) & stage.alternateFlag) != 0) &&
-                        CostaCampaign.TryPoint(stage.transfer, out Vector3 desvio) && CostaJobs.Near(player, desvio, 8f);
-                    bool dentro = CostaJobs.Near(player, anchor, 8f) || alternativa;
-                    if (!driving || stage.vehicleId >= 0 && CurrentVehicle?.Invoke() != stage.vehicleId)
+                    int idAtual = CurrentVehicle?.Invoke() ?? -1;
+                    if (!driving || stage.vehicleId >= 0 && idAtual != stage.vehicleId)
+                    {
                         portaoArmado = portaoAvisado = false;
-                    else if (!dentro)
+                        passagemDeCarro = default;
+                        break;
+                    }
+                    Vector3? alternativa = (stage.alternateFlag == 0 || ((prog?.flags ?? 0) & stage.alternateFlag) != 0) &&
+                        CostaCampaign.TryPoint(stage.transfer, out Vector3 desvio) ? desvio : null;
+                    if (!passagemDeCarro.Observar(player, idAtual, anchor, alternativa))
                         portaoArmado = true;
                     else if (stage.vehicleId < 0 || portaoArmado)
                         CompleteStage(player);
@@ -1178,6 +1189,8 @@ namespace CostaLivre
         private void ClearScene()
         {
             portaoArmado = portaoAvisado = false;
+            passagemDeCarro = default;
+            cachedStatus = null;
             lembrarAlvoAte = 0f;
             proximaTentativaDeAparicao = 0f;
             tentativasDeAparicao = 0;

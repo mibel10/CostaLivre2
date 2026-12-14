@@ -48,6 +48,8 @@ namespace CostaLivre
         {
             internal sealed class TransformTeste
             {
+                internal TransformTeste gameObject => this;
+                internal bool activeSelf => true;
                 internal Vector3 position;
                 internal Quaternion rotation;
                 internal Vector3 eulerAngles => rotation.eulerAngles;
@@ -64,6 +66,13 @@ namespace CostaLivre
             internal bool TemAcabamentoDaOrla => throw new NotSupportedException();
             public static implicit operator Mecanica(CostaVehicle v) => throw new NotSupportedException();
             internal const int GarageSize = Mecanica.GarageSize;
+            internal const int NetworkGarageSize = Mecanica.NetworkGarageSize;
+            internal bool RetiradoDoFluxo => false;
+            internal static float TracaoDanificada(int mascara) => Mecanica.TracaoDanificada(mascara);
+            internal float LimiteDosPneus(int mascara) => System.Numerics.BitOperations.PopCount((uint)mascara) switch
+            {
+                0 => TopSpeed, 1 => TopSpeed * .75f, 2 => TopSpeed * .45f, 3 => TopSpeed * .20f, _ => 10f / 3.6f
+            };
             internal const float NitroSpeedMultiplier = Mecanica.NitroSpeedMultiplier,
                 NitroAccelerationMultiplier = Mecanica.NitroAccelerationMultiplier, NitroThreshold = Mecanica.NitroThreshold;
             internal float BodyLength => 4f;
@@ -113,6 +122,11 @@ namespace CostaLivre
             internal void Drive(Vector2 entrada, bool freio, bool nitro, bool ilimitado, float dt) { } // pose injetada
             internal bool OwnsCollider(Collider c) => false;
             internal float SimulatedTravel(Vector3 p, Quaternion q, Vector3 d, float alcance) => throw new NotSupportedException();
+            internal float SimulatedTravel(Vector3 p, Quaternion q, Vector3 d, float alcance, out RaycastHit contato)
+            {
+                contato = default;
+                return SimulatedTravel(p, q, d, alcance);
+            }
             internal bool FollowChaosHeight(float y, bool snap) => throw new NotSupportedException();
             internal bool TickCombat(float dt, object contexto, out bool explodiu) => explodiu = false;
             internal bool TryHitLocalized(Vector3 p, int dano, object contexto, out bool atingiu) => throw new NotSupportedException();

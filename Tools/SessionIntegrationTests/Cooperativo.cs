@@ -38,6 +38,26 @@ namespace CostaLivre
             AcaoConfirmada(l, i, Acao.Objetivo);
         }
 
+        private static void TestarVotacaoDeCena()
+        {
+            using var l = new Laboratorio(3);
+            l.Formar(1, 2);
+            l.salas[1].PedirGolpe(3);
+            l.Esperar(() => l.salas[1].GolpeAtual?.plano?.alvo == 3, "Mar Negro");
+            AcaoConfirmada(l, 1, Acao.Pronto);
+            AcaoConfirmada(l, 2, Acao.Pronto);
+            AcaoConfirmada(l, 1, Acao.Iniciar);
+            l.Esperar(() => l.salas[2].GolpeAtual?.plano?.fase == Fase.Preparacao, "cena no cliente");
+            var revisao = l.salas[1].GolpeAtual.plano.revisao;
+            l.salas[1].ComandarGolpe(Acao.PularCena);
+            l.salas[1].ComandarGolpe(Acao.PularCena);
+            l.Esperar(() => l.salas[2].GolpeAtual.votosCena == 1, "voto único do líder");
+            l.salas[2].ComandarGolpe(Acao.PularCena);
+            l.Esperar(() => l.salas[1].GolpeAtual.votosCena == 3 && l.salas[2].GolpeAtual.votosCena == 3,
+                "consenso dos participantes");
+            Verificar(l.salas[1].GolpeAtual.plano.revisao == revisao, "voto alterou o progresso");
+        }
+
         private static void TestarEquipe()
         {
             using var l = new Laboratorio(3);

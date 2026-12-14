@@ -90,8 +90,16 @@ namespace CostaLivre
         internal static bool obstruido;
         internal static bool Fits(Vector3 p) => !obstruido;
     }
+    internal sealed class CostaSideJobs
+    {
+        internal enum JobType { None, Taxi }
+        internal sealed class View { internal bool historia; internal JobType job; }
+        internal readonly View Current = new();
+    }
+
     internal sealed class CostaVehicle
     {
+        internal const int NetworkGarageSize = 17;
         internal readonly Transform Root = new();
         internal Vector3 Home => default;
         internal bool IsBike => false;
@@ -152,6 +160,7 @@ namespace CostaLivre
         }
         private sealed class Peer
         {
+            internal CostaSideJobs SideJob;
             internal CostaWire Wire;
             internal object Football => null;
             internal string ResumeKey;
@@ -170,6 +179,7 @@ namespace CostaLivre
         }
         private sealed class Vehicle
         {
+            internal CostaSideJobs.View corrida;
             internal int driver, tireMask, glassMask, GeracaoDeUso;
             internal float speed, yaw, lean, frontDamage, rearDamage, nitroCharge, chaosVerticalSpeed, chaosNextHop;
             internal bool nitroActive, wrecked, fuelBurning, chaosBraking, chaosRebounded;

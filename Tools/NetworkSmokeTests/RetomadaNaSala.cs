@@ -7,6 +7,17 @@ namespace CostaLivre
     {
         internal static void TestarRetomada(Action<bool> verificar)
         {
+            var teste = new CostaSession();
+            var motorista = new Peer { Pose = new Avatar { id = 81, vehicle = 16 } };
+            teste.peers.Add(motorista);
+            teste.hostCars[16].corrida = new CostaSideJobs.View { historia = true };
+            verificar(teste.SeatOccupied(16, 1) && teste.FindFreePassengerSeat(16, 4) == 2);
+            teste.hostCars[16].corrida = null;
+            motorista.SideJob = new CostaSideJobs();
+            motorista.SideJob.Current.job = CostaSideJobs.JobType.Taxi;
+            verificar(teste.FindFreePassengerSeat(16, 4) == 2);
+            motorista.SideJob = null;
+            verificar(teste.FindFreePassengerSeat(16, 4) == 1);
             for (int banco = 0; banco < 4; ++banco)
             for (int cenario = 0; cenario < 15; ++cenario)
             {

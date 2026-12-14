@@ -53,7 +53,7 @@ namespace CostaLivre
         private readonly Transform root;
         private readonly Officer[] officers;
         private readonly PatrolCar[] patrolCars = new PatrolCar[CostaPerseguicaoRegras.MaxViaturas + 1];
-        private readonly RaycastHit[] patrolObstacleHits = new RaycastHit[4];
+        private readonly RaycastHit[] patrolObstacleHits = new RaycastHit[16];
         private readonly GameObject[] roadblocks = new GameObject[2];
         private Transform helicopter;
         private Transform heliRotor;
@@ -79,7 +79,7 @@ namespace CostaLivre
         private int lastPatrolFlash = -1;
         private float heliSpotCos;
         private float heliSpotRangeSq;
-        private static readonly Vector3 PatrolBoxHalfExtents = new(.92f, .45f, .08f);
+        private static readonly Vector3 PatrolBoxHalfExtents = new(.95f, .45f, 2.15f);
 
         private const int MaxSirenesDesktop = 3;
         private const int MaxSirenesMobile = 2;
@@ -946,7 +946,7 @@ namespace CostaLivre
                 float percurso = carro.Speed * dt;
                 if (percurso <= .0001f)
                     continue;
-                percurso = CalcularPercursoSemObstaculo(posicao, direcao, carro.Root.rotation, percurso, null, out bool colidiu);
+                percurso = CalcularPercursoSemObstaculo(posicao, direcao, carro.Root.rotation, percurso, carro.Root, out bool colidiu);
                 if (colidiu)
                     carro.Speed = 0f;
                 carro.Root.position += direcao * percurso;
@@ -1046,11 +1046,11 @@ namespace CostaLivre
         }
 
         private float CalcularPercursoSemObstaculo(Vector3 posicao, Vector3 direcao, Quaternion rotacao,
-            float percurso, CostaVehicle alvoIgnorar, out bool colidiu)
+            float percurso, Transform viatura, out bool colidiu)
         {
             int hits = Physics.BoxCastNonAlloc(
-                posicao + Vector3.up * .66f + direcao * 2.28f,
-                PatrolBoxHalfExtents,
+                posicao + Vector3.up * (.66f * viatura.lossyScale.y),
+                Vector3.Scale(PatrolBoxHalfExtents, viatura.lossyScale),
                 direcao,
                 patrolObstacleHits,
                 rotacao,
@@ -1061,7 +1061,7 @@ namespace CostaLivre
             for (int h = 0; h < hits; h++)
             {
                 RaycastHit hit = patrolObstacleHits[h];
-                if (alvoIgnorar != null && alvoIgnorar.OwnsCollider(hit.collider))
+                if (hit.collider.transform.IsChildOf(viatura))
                     continue;
                 if (hit.distance < menorDistancia)
                     menorDistancia = hit.distance;

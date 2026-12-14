@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <!-- Os campos serializados e os serviços substituídos não são preenchidos pelo Editor. -->
+    <NoWarn>$(NoWarn);0649</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaCampaign.cs" Link="CostaCampaign.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCampaignDefinition.cs" Link="CostaCampaignDefinition.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCampaignRunner.cs" Link="CostaCampaignRunner.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCampaignExecution.cs" Link="CostaCampaignExecution.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCampaignConsequences.cs" Link="CostaCampaignConsequences.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaMareDeVirada.cs" Link="CostaMareDeVirada.cs" />
+    <Compile Include="../../Assets/HarborPrototype/HarborRunMareDeVirada.cs" Link="HarborRunMareDeVirada.cs" />
+    <Compile Include="../../Assets/HarborPrototype/HarborRunUltimoFrete.cs" Link="HarborRunUltimoFrete.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCheckpoint.cs" Link="CostaCheckpoint.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaLedger.cs" Link="CostaLedger.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaSlots.cs" Link="CostaSlots.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaVagaDeRetomada.cs" Link="CostaVagaDeRetomada.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaArquivoTransacional.cs" Link="CostaArquivoTransacional.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaVehicle.Garagem.cs" Link="CostaVehicle.Garagem.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaDesafioDeRitmo.cs" Link="CostaDesafioDeRitmo.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaPulsoMusical.cs" Link="CostaPulsoMusical.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaDueloDio.cs" Link="CostaDueloDio.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaComercio.cs" Link="CostaComercio.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaBancoCampanha.cs" Link="CostaBancoCampanha.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaInvestigacao.cs" Link="CostaInvestigacao.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaFashion.cs" Link="CostaFashion.cs" />
+  </ItemGroup>
+</Project>

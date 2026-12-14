@@ -337,6 +337,18 @@ namespace CostaLivre
                 completed == 0 && !cinematics.Active && followCamera.transform.position == cameraStart,
                 "invalid cinematic rejected before camera ownership");
             UnityEngine.Object.Destroy(cenaInvalida);
+            int pulou = 0;
+            float fovAntes = followCamera.fieldOfView;
+            Quaternion rotacaoAntes = followCamera.transform.rotation;
+            Require(cinematics.Play(arrival, playerBody, player, () => pulou++, cartaoInicial: true) &&
+                cinematics.CartaoInicialVisivel, "cartão de abertura ativo");
+            cinematics.Skip();
+            cinematics.Skip();
+            cinematics.Finish();
+            Require(pulou == 1 && !cinematics.Active && followCamera.transform.position == cameraStart &&
+                Quaternion.Angle(followCamera.transform.rotation, rotacaoAntes) < .05f &&
+                Mathf.Abs(followCamera.fieldOfView - fovAntes) < .001f,
+                "pular o cartão inicial restaura câmera e campo de visão, com um único retorno");
             Require(cinematics.Play(arrival, playerBody, player, () => completed++), "Cinemachine Timeline started");
             expires = Time.realtimeSinceStartupAsDouble + 6;
             while (Vector3.Distance(followCamera.transform.position, cameraStart) < .1f &&

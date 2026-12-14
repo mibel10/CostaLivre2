@@ -47,9 +47,10 @@ namespace CostaLivre
         // fim da cena. A posse da câmera acaba em Release, não nesse descarte.
         internal bool Active => !ReferenceEquals(sequence, null);
         private bool VinculosValidos => sequence != null && camera != null && actor?.Root != null &&
-            stage != null && director != null && timeline != null && brain != null && voice != null;
+            stage != null && director != null && timeline != null && track != null && brain != null && voice != null &&
+            clips != null && clips[^1] != null;
         internal bool CartaoInicialVisivel => Active && usarCartaoInicial && elapsed < DuracaoDoCartaoInicial;
-        internal bool FocusActive => Active && !CartaoInicialVisivel && skipElapsed < 0f && elapsed < clips[^1].start;
+        internal bool FocusActive => Active && VinculosValidos && !CartaoInicialVisivel && skipElapsed < 0f && elapsed < clips[^1].start;
 
         internal CostaCinematics(Camera camera, Transform parent, Func<Vector3, Vector3, float, float> medirBraco,
             Func<bool> reduzirMovimento)
@@ -91,13 +92,33 @@ namespace CostaLivre
                     shot.fieldOfView is < 15f or > 95f || !PontoDaCena(shot.start) ||
                     !PontoDaCena(shot.finish) || !PontoDaCena(shot.lookAt)))
                 return false;
-            sequence = asset;
             usarCartaoInicial = cartaoInicial;
             actor = body;
             anchor = new Pose(body.Root.position, body.Root.rotation);
             gameplay = new Pose(camera.transform.position, camera.transform.rotation);
             gameplayFov = camera.fieldOfView;
+            previousBrain = brain.enabled;
+            previousBrainUpdate = brain.UpdateMethod;
             ended = finish;
+            sequence = asset;
+            try
+            {
+                MontarPlanos(asset);
+                return true;
+            }
+            catch (Exception erro) when (erro is ArgumentException or InvalidOperationException or UnityException)
+            {
+                // Play não chegou a assumir os controles: o chamador trata false,
+                // sem disparar a recompensa nem marcar a introdução como vista.
+                Release();
+                DevolverCamera();
+                Debug.LogWarning($"Costa Livre: não foi possível iniciar a cena: {erro.Message}");
+                return false;
+            }
+        }
+
+        private void MontarPlanos(CostaCinematic asset)
+        {
             elapsed = mouth = 0;
             skipElapsed = -1f;
             activeLine = -1;
@@ -112,13 +133,13 @@ namespace CostaLivre
                         fimLegenda = Mathf.Max(fimLegenda, line.start + line.seconds);
                 }
             subtitle = "";
-            previousBrain = brain.enabled;
-            previousBrainUpdate = brain.UpdateMethod;
             brain.UpdateMethod = CinemachineBrain.UpdateMethods.ManualUpdate;
             brain.enabled = true;
             timeline = ScriptableObject.CreateInstance<TimelineAsset>();
+            if (timeline == null) throw new InvalidOperationException("Timeline indisponível.");
             timeline.name = asset.name;
             track = timeline.CreateTrack<CinemachineTrack>(null, "Cutscene cameras");
+            if (track == null) throw new InvalidOperationException("Trilha de câmera indisponível.");
             clips = new TimelineClip[asset.shots.Length + 2];
             cameras = new CinemachineCamera[clips.Length];
             MakeShot(0, 0, .72f, 0);
@@ -141,23 +162,32 @@ namespace CostaLivre
             director.SetGenericBinding(track, brain);
             director.Play();
             Sample(0);
-            return true;
         }
 
         private void MakeShot(int index, double start, double duration, double overlap)
         {
             GameObject shotObject = new GameObject($"Shot {index + 1}");
-            shotObject.transform.SetParent(stage.transform, false);
-            cameras[index] = shotObject.AddComponent<CinemachineCamera>();
+            try
+            {
+                shotObject.transform.SetParent(stage.transform, false);
+                cameras[index] = shotObject.AddComponent<CinemachineCamera>();
+                if (cameras[index] == null) throw new InvalidOperationException("Câmera virtual indisponível.");
+            }
+            finally
+            {
+                if (cameras[index] == null) UnityEngine.Object.Destroy(shotObject);
+            }
             TimelineClip clip = track.CreateClip<CinemachineShot>();
             clips[index] = clip;
+            if (clip?.asset is not CinemachineShot plano || plano == null)
+                throw new InvalidOperationException("Plano de câmera indisponível.");
             clip.start = Math.Max(0, start);
             clip.duration = duration;
             clip.blendInDuration = overlap;
             if (index > 0)
                 clips[index - 1].blendOutDuration = overlap;
             PropertyName key = new($"CostaShot{index}");
-            ((CinemachineShot)clip.asset).VirtualCamera = new ExposedReference<CinemachineVirtualCameraBase> { exposedName = key };
+            plano.VirtualCamera = new ExposedReference<CinemachineVirtualCameraBase> { exposedName = key };
             director.SetReferenceValue(key, cameras[index]);
         }
 
@@ -369,11 +399,11 @@ namespace CostaLivre
                 Skip();
         }
 
-        private void Skip()
+        internal void Skip()
         {
-            if (skipElapsed >= 0f)
+            if (!Active || skipElapsed >= 0f)
                 return;
-            if (CartaoInicialVisivel || reduzirMovimento())
+            if (!VinculosValidos || CartaoInicialVisivel || reduzirMovimento())
             {
                 Finish();
                 return;
@@ -396,10 +426,15 @@ namespace CostaLivre
                 return;
             Action complete = ended;
             Release();
-            if (camera != null)
-                camera.transform.SetPositionAndRotation(gameplay.position, gameplay.rotation);
-            if (camera != null) camera.fieldOfView = gameplayFov;
+            DevolverCamera();
             complete?.Invoke();
+        }
+
+        private void DevolverCamera()
+        {
+            if (camera == null) return;
+            camera.transform.SetPositionAndRotation(gameplay.position, gameplay.rotation);
+            camera.fieldOfView = gameplayFov;
         }
 
         internal void Release()
@@ -421,15 +456,16 @@ namespace CostaLivre
                 if (track != null) director.ClearGenericBinding(track);
                 director.playableAsset = null;
             }
-            for (int i = 0; i < clips.Length; i++)
+            // O Timeline pode falhar antes da primeira câmera ou a meio dos planos.
+            for (int i = 0; clips != null && i < clips.Length; i++)
             {
-                if (director != null) director.ClearReferenceValue(new PropertyName($"CostaShot{i}"));
-                if (cameras[i] != null)
+                if (director != null && clips[i] != null) director.ClearReferenceValue(new PropertyName($"CostaShot{i}"));
+                if (cameras != null && cameras[i] != null)
                 {
                     cameras[i].gameObject.SetActive(false);
                     UnityEngine.Object.Destroy(cameras[i].gameObject);
                 }
-                UnityEngine.Object.Destroy(clips[i].asset);
+                if (clips[i]?.asset != null) UnityEngine.Object.Destroy(clips[i].asset);
             }
             UnityEngine.Object.Destroy(track);
             UnityEngine.Object.Destroy(timeline);

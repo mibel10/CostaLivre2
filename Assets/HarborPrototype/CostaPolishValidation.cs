@@ -379,7 +379,8 @@ namespace CostaLivre
                 var mirrors = new CostaMirrors(followCamera);
                 try
                 {
-                    mirrors.Install(mirrorRoot.transform, Vector3.zero, Vector3.back, new Vector2(2, 1.4f));
+                    Renderer painel = mirrors.Install(mirrorRoot.transform, Vector3.zero, Vector3.back, new Vector2(2, 1.4f));
+                    Require(painel != null, "painel criado com o shader de espelho");
                     yield return null;
                     float mirrorBegin = Time.unscaledTime;
                     double time = 0;
@@ -392,6 +393,14 @@ namespace CostaLivre
                         yield return null;
                     }
                     Require(mirrors.Captures >= 2 && mirrors.Captures <= 16, "URP mirror capture budget");
+                    Require(mirrors.Uninstall(painel) && !mirrors.Uninstall(painel) && !painel.HasPropertyBlock(),
+                        "libera a referência e a captura da sala exatamente uma vez");
+                    Renderer outro = mirrors.Install(mirrorRoot.transform, Vector3.zero, Vector3.back, new Vector2(2, 1.4f));
+                    mirrors.Tick(0, 1, false, null);
+                    Destroy(outro.gameObject);
+                    yield return null;
+                    Require(mirrors.Uninstall(outro) && !mirrors.Uninstall(outro),
+                        "espelho já destruído sai do cadastro mesmo sem capturas");
                     Debug.Log($"COSTA CHECK mirrors {mirrors.Captures} captures at 256 px. CPU including scans {time / mirrors.Captures:F2} ms per capture.");
                 }
                 finally

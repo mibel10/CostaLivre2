@@ -341,7 +341,7 @@ namespace CostaLivre
             {
                 Vector3 mirror = new(p.Right - .188f, p.Y(level) + 1.53f, p.Front + p.Depth * .30f);
                 Decor(room, "Mirror frame", mirror, new Vector3(.06f, 1.15f, 1.24f), Metal);
-                art.Mirrors?.Install(room.Visuals, room.Visuals.InverseTransformPoint(mirror + Vector3.left * .042f),
+                room.Mirror = art.Mirrors?.Install(room.Visuals, room.Visuals.InverseTransformPoint(mirror + Vector3.left * .042f),
                     Vector3.left, new Vector2(1.12f, 1.03f));
             }
             if (level != 0 || !p.HasOriginalLobby)
@@ -541,8 +541,7 @@ namespace CostaLivre
             room.Ready = false;
             andaresCarregados.Remove(room);
             LoadedFloors = andaresCarregados.Count;
-            if (room.Visuals == null) return;
-            if (capacity == 0)
+            if (room.Visuals == null || capacity == 0)
             {
                 DestruirDecoracao(room);
                 return;
@@ -557,8 +556,16 @@ namespace CostaLivre
             quentes.Add(room);
         }
 
-        private static void DestruirDecoracao(RoomSet room)
+        private void RetirarEspelho(RoomSet room)
         {
+            if (ReferenceEquals(room.Mirror, null)) return;
+            art.Mirrors?.Uninstall(room.Mirror);
+            room.Mirror = null;
+        }
+
+        private void DestruirDecoracao(RoomSet room)
+        {
+            RetirarEspelho(room);
             if (room.Visuals != null)
             {
                 room.Visuals.gameObject.SetActive(false);
@@ -661,6 +668,8 @@ namespace CostaLivre
         internal void Release()
         {
             EncerrarConstrucao(true);
+            foreach (RoomSet room in quentes) RetirarEspelho(room);
+            foreach (RoomSet room in andaresCarregados) RetirarEspelho(room);
             foreach (Visitor visitor in allVisitors)
                 visitor.Body.Release();
             if (ambience != null)

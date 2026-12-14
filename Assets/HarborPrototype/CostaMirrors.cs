@@ -47,10 +47,10 @@ namespace CostaLivre
                 glass = new Material(shader) { name = "Costa Planar Mirror" };
         }
 
-        internal void Install(Transform parent, Vector3 position, Vector3 normal, Vector2 dimensions, CostaVehicle vehicle = null)
+        internal Renderer Install(Transform parent, Vector3 position, Vector3 normal, Vector2 dimensions, CostaVehicle vehicle = null)
         {
             if (glass == null)
-                return;
+                return null;
             GameObject panel = GameObject.CreatePrimitive(PrimitiveType.Quad);
             Object.Destroy(panel.GetComponent<Collider>());
             panel.name = "Planar mirror glass";
@@ -63,6 +63,24 @@ namespace CostaLivre
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             surfaces.Add(new Surface { Renderer = renderer, Vehicle = vehicle });
+            return renderer;
+        }
+
+        // Com os reflexos desligados, Tick não percorre as superfícies. Retire
+        // a referência na origem, mesmo que o Unity já tenha destruído o objeto.
+        internal bool Uninstall(Renderer renderer)
+        {
+            if (ReferenceEquals(renderer, null)) return false;
+            for (int i = surfaces.Count - 1; i >= 0; --i)
+            {
+                Surface surface = surfaces[i];
+                if (!ReferenceEquals(surface.Renderer, renderer)) continue;
+                if (surface.Slot >= 0 && slots[surface.Slot].Surface == surface)
+                    Clear(slots[surface.Slot], false);
+                surfaces.RemoveAt(i);
+                return true;
+            }
+            return false;
         }
 
         internal void Tick(int preset, int quality, bool active, CostaVehicle car, bool sobPressao = false)

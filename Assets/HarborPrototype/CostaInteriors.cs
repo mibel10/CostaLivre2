@@ -38,7 +38,7 @@ namespace CostaLivre
         {
             internal Transform Visuals;
             internal Light[] Lights;
-            internal Renderer Screen;
+            internal Renderer Screen, Mirror;
             internal TextMesh FloorNumber;
             internal Visitor Visitor;
             internal Transform NucleoBanco;

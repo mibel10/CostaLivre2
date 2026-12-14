@@ -579,6 +579,22 @@ namespace CostaLivre
                 repeticao.Step(inicio, false, 0, false, false, 0, .02f);
                 Require(!repeticao.FalharAoMorrer(inicio, true) && repeticao.Active &&
                     repeticao.AtividadeAtualMare == CostaMareDeVirada.Frete, "frete mantém a própria retomada");
+                CostaCampaign.TryPoint("mare_lanchonete", out var lanchonete);
+                repeticao.AtividadeMare = (_, _) => false;
+                Require(!repeticao.Step(lanchonete, false, 0, true, false, 0, .02f),
+                    "a interação do frete chega à Kombi");
+                progresso = new CostaCampaign.Progress { node = "mare_02" };
+                CostaCampaign.TryPoint("mare_quadro", out var quadro);
+                CostaCampaign.TryPoint("mare_show", out var palco);
+                repeticao.Step(quadro, false, 0, true, false, 0, .02f);
+                repeticao.AtividadeMare = (nome, usar) => nome == CostaMareDeVirada.Show && usar;
+                Require(repeticao.Step(palco, false, 0, true, false, 0, .02f) && repeticao.CompletedStages == 2,
+                    "concluir o show consome a interação antes de falar com Lia ou reabrir o palco");
+                progresso = new CostaCampaign.Progress { node = "mare_07" };
+                CostaCampaign.TryPoint("mare_dio", out var praca);
+                repeticao.AtividadeMare = (nome, usar) => nome == CostaMareDeVirada.Duelo && usar;
+                Require(repeticao.Step(praca, false, 0, true, false, 0, .02f) && repeticao.Complete,
+                    "a saída do duelo não aciona o desafio livre com o mesmo comando");
                 Require(jobs.Account.cash == saldo && jobs.Account.ultimoFrete == frete &&
                     ReferenceEquals(ponto, jobs.Account.checkpoint), "replay não toca no saldo, frete nem checkpoint");
             }

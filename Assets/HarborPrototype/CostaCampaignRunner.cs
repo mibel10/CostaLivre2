@@ -643,11 +643,16 @@ namespace CostaLivre
                     }
                     break;
                 case CostaCampaign.StageType.CampaignActivity:
-                    if (AtividadeMare?.Invoke(stage.transfer, use && near && !driving) == true)
+                    // O show e a conversa com Lia dividem o mesmo marco. Não repassar
+                    // a mesma interação ao palco livre ou à etapa que acabamos de abrir.
+                    bool usarAtividade = use && near && !driving;
+                    if (AtividadeMare?.Invoke(stage.transfer, usarAtividade) == true)
+                    {
                         CompleteStage();
-                    else if (use && near && !driving && stage.transfer != CostaMareDeVirada.Frete)
-                        return true;
-                    break;
+                        return usarAtividade;
+                    }
+                    // O embarque da Kombi é atendido por UsarUltimoFrete.
+                    return usarAtividade && stage.transfer != CostaMareDeVirada.Frete;
                 case CostaCampaign.StageType.DriveGate:
                     var frota = stage.vehicleId >= 0 ? Vehicles?.Invoke() : null;
                     if (stage.vehicleId >= 0 && (frota == null || stage.vehicleId >= frota.Length ||

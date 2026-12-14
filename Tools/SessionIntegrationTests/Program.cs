@@ -20,14 +20,30 @@ namespace CostaLivre
             }
 
             Console.WriteLine("Integração .NET/CostaSession, protocolo " + Protocol +
-                ", TCP privado em um processo. Sem Player, cena, física ou JsonUtility da Unity.");
-            Rodar("carona", TestarCarona);
-            Rodar("entrega", TestarEntrega);
+                ", processo único; TCP privado e KCP em memória. Sem Player, cena, física ou JsonUtility da Unity.");
+            Rodar("protocolo", TestarProtocolo);
+            Rodar("carona", () => TestarCarona());
+            Rodar("entrega", () => TestarEntrega());
             Rodar("equipe", TestarEquipe);
             Rodar("recibos", TestarRecibos);
             Rodar("sprint", () => TestarChegada(CostaModosDeCorrida.Sprint));
             Rodar("circuito", () => TestarChegada(CostaModosDeCorrida.Circuito));
             Rodar("tempo", () => TestarChegada(CostaModosDeCorrida.Tempo));
+            Rodar("kcp30", () => TestarRede(30, 1, 719, TestarCarona));
+            Rodar("kcp100", () => TestarRede(100, 5, 719, TestarEntrega));
+            Rodar("kcp250", () => TestarRede(250, 10, 719, TestarEntrega));
+            Rodar("grupo", () => TestarRede(100, 0, 719, TestarGrupo));
+            Rodar("grupo250", () => TestarRede(250, 10, 719, TestarGrupo));
+            if (Array.IndexOf(filtro, "matriz") >= 0)
+            {
+                foreach (var (rtt, perda) in new[] { (30, 0), (100, 0), (250, 0), (30, 1), (100, 5), (250, 10) })
+                foreach (int semente in perda == 0 ? new[] { 719 } : new[] { 719, 214, 372 })
+                {
+                    Rodar("matriz", () => TestarRede(rtt, perda, semente, TestarGrupo));
+                    if (rtt == 250 && perda == 10)
+                        Rodar("matriz", () => TestarRede(rtt, perda, semente, TestarEntrega));
+                }
+            }
             if (executados == 0) throw new ArgumentException("Nenhum cenário selecionado.");
             Console.WriteLine($"{executados-erros}/{executados} cenários; {Laboratorio.conexoes} conexões iniciais, " +
                 $"{Laboratorio.retomadas} retomadas confirmadas, {Laboratorio.quadros} passos de rede.");

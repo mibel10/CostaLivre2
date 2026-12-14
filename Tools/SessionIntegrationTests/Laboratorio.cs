@@ -29,9 +29,12 @@ namespace CostaLivre
             internal static int retomadas;
             internal static int conexoes;
 
-            internal Laboratorio(int quantidade, bool rodada = false)
+            private readonly RedeKcp rede;
+
+            internal Laboratorio(int quantidade, bool rodada = false, RedeKcp rede = null)
             {
                 Inicio = quadros;
+                this.rede = CostaNorayRoom.Rede = rede;
                 Application.persistentDataPath = pasta.FullName;
                 caminho = Path.Combine(pasta.FullName, "CostaLanBank-v1.json");
                 var banco = new CostaArquivoTransacional(caminho);
@@ -51,8 +54,9 @@ namespace CostaLivre
                             carros[k] = new CostaVehicle { Home = new Vector3(-35f + k * 6, 0, 39f) };
                         salas[i] = new CostaSession(carros);
                         PlayerPrefs.jogador = i;
-                        salas[i].Start("Local " + i, "127.0.0.1", i == 0 ? 7777 : Host.hostedTcpPort,
-                            i == 0, publicRoom: false, chaosMode: rodada ? CostaChaosMode.Rounds : CostaChaosMode.Normal);
+                        salas[i].Start("Local " + i, rede == null ? "127.0.0.1" : "LOCAL", i == 0 ? 7777 : Host.hostedTcpPort,
+                            i == 0, relayAddress: rede == null ? null : CostaNorayRoom.Service,
+                            publicRoom: false, chaosMode: rodada ? CostaChaosMode.Rounds : CostaChaosMode.Normal);
                         if (i != 0) continue;
                         Verificar(Host.listener.LocalEndpoint is IPEndPoint ip && ip.Address.Equals(IPAddress.Loopback), "host privado");
                         // Injeta somente a gravação, não a decisão de crédito nem o journal.
@@ -81,6 +85,7 @@ namespace CostaLivre
             internal void Passo(float delta = .05f)
             {
                 Time.realtimeSinceStartup += delta;
+                rede?.Avancar(delta);
                 for (int i = 0; i < salas.Length; i++)
                 {
                     if (ausente[i]) continue;
@@ -119,7 +124,7 @@ namespace CostaLivre
 
             internal void Posicionar(int i, Vector3 ponto, bool agachar = false)
             {
-                // Precondição espacial explícita. A interação viaja pelo TCP e
+                // Precondição espacial explícita. A interação viaja pelo transporte e
                 // só é aceita após um novo snapshot e uma pose normal do cliente.
                 Peer p = Par(i);
                 Verificar(p.Pose.vehicle < 0, "posicionamento de personagem a pé");
@@ -135,7 +140,7 @@ namespace CostaLivre
                 Verificar(i > 0 && salas[i].Online, "somente desconecta convidado ativo");
                 ausente[i] = true;
                 salas[i].connection.Dispose();
-                Esperar(() => Host.disconnected.Values.Any(d => d.State.Pose.id == ids[i]), "remoção no anfitrião");
+                Esperar(() => Host.disconnected.Values.Any(d => d.State.Pose.id == ids[i]), "remoção no anfitrião", 260);
             }
 
             internal void Voltar(int i)
@@ -161,6 +166,7 @@ namespace CostaLivre
             public void Dispose()
             {
                 for (int i = salas.Length - 1; i >= 0; i--) salas[i]?.Dispose();
+                CostaNorayRoom.Rede = null;
                 pasta.Delete(true);
             }
         }

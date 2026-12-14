@@ -187,14 +187,25 @@ namespace CostaLivre
             }
         }
 
-        private Peer AddPeer(int port)
+        internal static Kcp CriarCanal(Action<byte[], int> enviar)
         {
-            var endpoint = new IPEndPoint(address, port);
-            var channel = new Kcp(0x434C324E, (bytes, length) => udp.Send(bytes, length, endpoint));
+            var channel = new Kcp(0x434C324E, enviar);
             channel.SetMtu(Mtu);
             channel.SetNoDelay(1, 20, 2, false);
             // Kcp clamps rcv_wnd to at least WND_RCV (128); keep send window modest for relay backpressure.
             channel.SetWindowSize(64, (uint)Kcp.WND_RCV);
+            return channel;
+        }
+
+        // O KCP não troca snapshots que já fragmentou. Sob perda, deixar os
+        // seguintes no CostaWire (que mantém o mais novo) até o canal escoar.
+        // Até duas janelas, com piso para comandos e o teto anterior de 64.
+        internal static int LimiteDaFila(Kcp channel) => (int)Math.Min(64u, Math.Max(8u, 2u * channel.cwnd));
+
+        private Peer AddPeer(int port)
+        {
+            var endpoint = new IPEndPoint(address, port);
+            var channel = CriarCanal((bytes, length) => udp.Send(bytes, length, endpoint));
             var peer = new Peer { Channel = channel, Wire = new CostaWire(), LastPacket = clock.ElapsedMilliseconds };
             peers.Add(port, peer);
             return peer;
@@ -246,7 +257,8 @@ namespace CostaLivre
                             udp.Send(Handshake, Handshake.Length, new IPEndPoint(address, entry.Key));
                             peer.NextHandshake = now + 125;
                         }
-                        for (int i = 0; i < 8 && peer.Channel.WaitSnd < 64 && peer.Wire.TakeOutgoing(out byte[] frame); i++)
+                        int limite = LimiteDaFila(peer.Channel);
+                        for (int i = 0; i < 8 && peer.Channel.WaitSnd < limite && peer.Wire.TakeOutgoing(out byte[] frame); i++)
                         {
                             try
                             {

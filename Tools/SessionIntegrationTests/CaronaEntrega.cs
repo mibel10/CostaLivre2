@@ -8,9 +8,9 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
-        private static void TestarCarona()
+        private static void TestarCarona(RedeKcp rede = null)
         {
-            using var l = new Laboratorio(4);
+            using var l = new Laboratorio(4, rede: rede);
             var h = l.Host;
             var carro = h.hostCars[0];
             for (int i = 0; i < 4; i++)
@@ -62,9 +62,9 @@ namespace CostaLivre
             Verificar(carro.driver == l.Id(1), "passageiro não remove o piloto ao sair");
         }
 
-        private static void TestarEntrega()
+        private static void TestarEntrega(RedeKcp rede = null)
         {
-            using var l = new Laboratorio(2);
+            using var l = new Laboratorio(2, rede: rede);
             var h = l.Host;
             var a = l.salas[0];
             var b = l.salas[1];

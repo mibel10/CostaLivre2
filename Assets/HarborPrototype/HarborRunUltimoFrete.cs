@@ -124,6 +124,7 @@ namespace CostaLivre
 
             AudioClip faixa = Resources.Load<AudioClip>("Harbor/Score/Shore");
             radioDoFrete = CriarSomFrete("Rádio da Kombi", kombiDoFrete.Root, faixa, 5f);
+            CostaAudioMix.Roteiar(radioDoFrete, CostaAudioMix.Canal.Radio);
             palcoDoFrete = CriarSomFrete("Som da barca", transform, faixa, 32f);
             palcoDoFrete.transform.position = MesaDoShow + Vector3.up;
             if (ProgressoFrete == 2)
@@ -311,7 +312,7 @@ namespace CostaLivre
                 amostraFrete = radioDoFrete.timeSamples;
                 radioDoFrete.Stop();
             }
-            radioDoFrete.volume = CostaAudioMix.GanhoLocalDaMusica * .65f;
+            radioDoFrete.volume = CostaAudioMix.Nivel(CostaAudioMix.Canal.Radio) * .65f * ganhoDeFundo;
             palcoDoFrete.volume = soloFrete ? CostaAudioMix.GanhoLocalDaMusica * .7f : 0f;
         }
 

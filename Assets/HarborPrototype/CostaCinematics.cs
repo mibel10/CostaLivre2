@@ -72,6 +72,7 @@ namespace CostaLivre
             }
             voice = stage.AddComponent<AudioSource>();
             CostaAudioMix.Roteiar(voice, CostaAudioMix.Canal.Dialogo);
+            voice.priority = 0;
             voice.playOnAwake = false;
             voice.spatialBlend = 0;
         }

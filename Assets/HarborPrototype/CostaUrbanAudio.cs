@@ -72,7 +72,7 @@ namespace CostaLivre
             siren = space.LoopVoice("Street siren");
             siren.UsarCurvaDaSirene();
             conversa = space.LoopVoice("Conversa de rua");
-            motors = new Motor[Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? 2 : 3];
+            motors = new Motor[Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? 2 : 4];
             selected = new CostaVehicle[motors.Length];
             distancias = new float[motors.Length];
             for (int i = 0; i < motors.Length; i++)

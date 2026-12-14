@@ -3835,7 +3835,10 @@ namespace CostaLivre
             if (AberturaAtiva) AtualizarSomDaAbertura(!quiet);
             float musica = AberturaAtiva ? .14f : soloFrete && (radioDoFrete?.isPlaying == true || palcoDoFrete?.isPlaying == true &&
                 (followCamera.transform.position - MesaDoShow).sqrMagnitude < 30f * 30f) ? .18f : 1f;
-            score.Update(CostaAudioMix.GanhoLocalDaMusica * musica, quiet, heat, danger, !quiet && encounter?.Combat == true);
+            bool fala = closeShot || overlay == FieldOverlay.Campaign || effects.AlertaSonoroAtivo;
+            ganhoDeFundo = Mathf.Lerp(ganhoDeFundo, fala ? .28f : 1f,
+                1f - Mathf.Exp(-(fala ? 12f : 3f) * Time.unscaledDeltaTime));
+            score.Update(CostaAudioMix.GanhoLocalDaMusica * musica * ganhoDeFundo, quiet, heat, danger, !quiet && encounter?.Combat == true);
             bool gameplay = !quiet && !aplicativoSuspenso;
             bool medirGameplay = gameplay && !closeShot && !blockingWorldLoad && !worldLoadFailed && !trocandoSlot &&
                 Time.timeScale > 0f && football == null && minigames?.BlocksWorld != true;
@@ -3898,12 +3901,13 @@ namespace CostaLivre
             float ambience = inMenu && !pauseMenu || pausedForFocus ? 0 : quiet ? .31f : 1;
             bool palcoOcupado = NoiteDoMiranteAtiva || BandaAtual?.fase == CostaBanda.Fase.Tocando;
             urbanAudio.Update(listenerArea, ambience, cityNight, worldWeather.Rain, atmosphere.AbrigoDaChuva, heat, car,
-                ambience > .05f && heat > 0 ? NearbyPoliceVehicle(listenerArea) : null, score.CombatBlend, AudioDePrimeiroPlano, palcoOcupado);
+                ambience > .05f && heat > 0 ? NearbyPoliceVehicle(listenerArea) : null, score.CombatBlend, fala || AudioDePrimeiroPlano, palcoOcupado);
             harbor.Damage.Animate();
             harbor.Mirrors.Tick(menu.GraphicsPreset, menu.MirrorQuality, !quiet && cinematics?.Active != true, car,
                 sobPressao: menu.AdiarPreviaDoSave);
         }
 
+        private float ganhoDeFundo = 1f;
         private bool AudioDePrimeiroPlano => cinematics?.Active == true || effects?.AlertaSonoroAtivo == true ||
             vivoxVoice != null && vivoxVoice.IsInChannel && !vivoxVoice.OutputMuted && vivoxVoice.ParticipantCount > 1;
 

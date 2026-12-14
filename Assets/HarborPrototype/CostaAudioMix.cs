@@ -5,14 +5,14 @@ namespace CostaLivre
 {
     internal static class CostaAudioMix
     {
-        internal enum Canal { Geral, Musica, Veiculos, Personagem, Efeitos, Ambiente, Interface, Dialogo }
+        internal enum Canal { Geral, Musica, Veiculos, Personagem, Efeitos, Ambiente, Interface, Dialogo, Radio }
 
         private static readonly string[] Nomes =
-            { "Master", "Music", "Vehicles", "Character", "Effects", "Ambience", "Interface", "Dialogue" };
+            { "Master", "Music", "Vehicles", "Character", "Effects", "Ambience", "Interface", "Dialogue", "Radio" };
         private static readonly string[] Preferencias =
             { "HarborVolume", "CostaMusicVolume", "CostaVolumeVeiculos", "CostaVolumePersonagem",
-              "CostaVolumeEfeitos", "CostaVolumeAmbiente", "CostaVolumeInterface", "CostaVolumeDialogo" };
-        private static readonly float[] Padroes = { .85f, .58f, 1f, 1f, 1f, 1f, 1f, 1f };
+              "CostaVolumeEfeitos", "CostaVolumeAmbiente", "CostaVolumeInterface", "CostaVolumeDialogo", "CostaVolumeRadio" };
+        private static readonly float[] Padroes = { .85f, .58f, 1f, 1f, 1f, 1f, 1f, 1f, .7f };
         private static readonly float[] MargemDb = { 0f, -3f, -4f, -3f, -5f, -4f, -2f, -2f };
         private static readonly float[] Niveis = new float[Nomes.Length];
         private static readonly AudioMixerGroup[] Grupos = new AudioMixerGroup[Nomes.Length];
@@ -36,7 +36,7 @@ namespace CostaLivre
             for (int i = 0; i < Nomes.Length; i++)
             {
                 Niveis[i] = Mathf.Clamp01(CostaPreferencias.GetFloat(Preferencias[i], Padroes[i]));
-                if (mixer == null)
+                if (mixer == null || i == (int)Canal.Radio)
                     continue;
                 foreach (AudioMixerGroup grupo in mixer.FindMatchingGroups(Nomes[i]))
                     if (grupo.name == Nomes[i])
@@ -90,7 +90,8 @@ namespace CostaLivre
             AudioListener.volume = Niveis[(int)Canal.Geral];
             if (mixer == null)
                 return;
-            for (int i = 1; i < Nomes.Length; i++)
+            // Rádio tem ganho local e segue diretamente para o volume geral.
+            for (int i = 1; i < MargemDb.Length; i++)
                 if (!mixer.SetFloat(Nomes[i] + "Volume", Decibeis(Niveis[i], MargemDb[i])))
                     Debug.LogWarning("Parâmetro de áudio ausente: " + Nomes[i] + "Volume");
         }

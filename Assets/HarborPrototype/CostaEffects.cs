@@ -261,8 +261,18 @@ namespace CostaLivre
             return impulse;
         }
 
+        private readonly float[] repetirEm = new float[(int)Cue.Buzina + 1];
+        private readonly Vector3[] ultimaFonte = new Vector3[(int)Cue.Buzina + 1];
+
         internal void PlayAt(Cue cue, Vector3 point, float volume)
         {
+            if (cue is Cue.Buzina or Cue.Glass or Cue.DoorOpen or Cue.DoorShut or Cue.MetalHit)
+            {
+                int indice = (int)cue;
+                if (Time.unscaledTime < repetirEm[indice] && (point - ultimaFonte[indice]).sqrMagnitude < 4f) return;
+                repetirEm[indice] = Time.unscaledTime + (cue == Cue.Buzina ? .4f : .09f);
+                ultimaFonte[indice] = point;
+            }
             float far = cue == Cue.Blast ? 85 : cue == Cue.Incoming ? 18 : 32;
             float pitch = cue is Cue.Concrete or Cue.MetalHit or Cue.Wood or Cue.Glass or Cue.Earth or Cue.Land or Cue.Blast
                 ? variation.Next(ref volume) : 1f;

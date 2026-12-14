@@ -1657,6 +1657,7 @@ namespace CostaLivre
 
         private void DrawAudio(float x, float y)
         {
+            DrawAudioLevel(x, y + 348, CostaAudioMix.Canal.Radio, L("Radio", "Rádio"));
             DrawAudioLevel(x, y, CostaAudioMix.Canal.Geral, L("Master", "Geral"));
             DrawAudioLevel(x + 300, y, CostaAudioMix.Canal.Musica, L("Music", "Música"));
             DrawAudioLevel(x, y + 87, CostaAudioMix.Canal.Veiculos, L("Vehicles", "Veículos"));

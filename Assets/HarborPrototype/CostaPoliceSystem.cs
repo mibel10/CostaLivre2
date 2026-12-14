@@ -81,7 +81,7 @@ namespace CostaLivre
         private float heliSpotRangeSq;
         private static readonly Vector3 PatrolBoxHalfExtents = new(.95f, .45f, 2.15f);
 
-        private const int MaxSirenesDesktop = 3;
+        private const int MaxSirenesDesktop = 2;
         private const int MaxSirenesMobile = 2;
         private const float GanhoSirene = .22f;
         private readonly CostaSpatialAudio.Voice[] sirenes = new CostaSpatialAudio.Voice[MaxSirenesDesktop];

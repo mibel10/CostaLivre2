@@ -147,8 +147,11 @@ namespace CostaLivre
         internal static Mesh PerfilDaSerra(float comprimento, float fundo, float cota, float fase, int segmentos, bool cabo = false)
         {
             const int colunas = 6;
-            var v = new Vector3[(segmentos + 1) * colunas];
-            var t = new int[segmentos * (colunas-1) * 6];
+            // Vértices independentes mantêm as normais da encosta suaves junto à base.
+            int baseInicio = (segmentos + 1) * colunas;
+            int lateral = baseInicio + 2 * (segmentos + 1);
+            var v = new Vector3[lateral + (cabo ? 0 : 2 * colunas)];
+            var t = new int[segmentos * colunas * 6 + (cabo ? 0 : 6 * (colunas - 2))];
             int id = 0;
             for (int i=0; i<=segmentos; i++)
             {
@@ -179,11 +182,28 @@ namespace CostaLivre
                 v[j+5] = new(x, -2.4f, fundoLocal);
                 if (cabo && borda == 0)
                     for (int k=j+1; k<j+5; k++) v[k].y=-2.4f;
+                int b = baseInicio + 2 * i;
+                v[b] = v[j];
+                v[b+1] = v[j+5];
                 if (i == 0) continue;
+                t[id++] = b-2; t[id++] = b; t[id++] = b-1;
+                t[id++] = b; t[id++] = b+1; t[id++] = b-1;
                 for (int k = j; k < j + colunas-1; k++)
                 {
                     t[id++] = k - colunas; t[id++] = k - colunas + 1; t[id++] = k;
                     t[id++] = k; t[id++] = k - colunas + 1; t[id++] = k + 1;
+                }
+            }
+            // Nas pontas do cabo o perfil já termina achatado sob a água.
+            if (!cabo)
+            {
+                int fim = lateral + colunas;
+                System.Array.Copy(v, 0, v, lateral, colunas);
+                System.Array.Copy(v, segmentos * colunas, v, fim, colunas);
+                for (int k = 1; k < colunas - 1; k++)
+                {
+                    t[id++] = lateral; t[id++] = lateral + k + 1; t[id++] = lateral + k;
+                    t[id++] = fim; t[id++] = fim + k; t[id++] = fim + k + 1;
                 }
             }
             Mesh forma = new() {name = "Encosta da baía", vertices = v, triangles = t};

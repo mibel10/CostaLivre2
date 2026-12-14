@@ -38,9 +38,8 @@ namespace CostaLivre
                 {
                     var ramo = Choice(id + (aliado ? "_equipe" : "_negocio"), ingles, portugues, proxima,
                         valor + (aliado ? 0 : 750));
-                    ramo.earns = 1 << (n - 1);
                     if (aliado) ramo.journalist = 1;
-                    else { ramo.mechanic = 1; ramo.earns <<= 1; }
+                    else ramo.mechanic = 1;
                     return ramo;
                 }
                 CostaCampaign.Choice[] escolhas = n switch

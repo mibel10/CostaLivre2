@@ -7,8 +7,6 @@ namespace CostaLivre
     {
         private CostaCampaign campanhaMare;
         private CostaCampaign CampanhaAtual => session?.Online == true ? session.Campaign : campanhaMare;
-        private string mareTokenRitmo;
-        private CostaEntradaDePalco ingressoDaPraca;
         private float temporalCampanhaMare;
         private GameObject cargaMare, quadroMare, bloqueioMareA, bloqueioMareB;
         private GameObject reguaMare, laudoMare, mesaMare, luzMesaMare;
@@ -188,8 +186,6 @@ namespace CostaLivre
                     "Não foi possível trocar a campanha. Seu save foi preservado."));
                 return false;
             }
-            ingressoDaPraca = default;
-            mareTokenRitmo = null;
             CloseOverlay();
             if (!RestoreCheckpoint(notify: false))
                 ResetRun();
@@ -207,54 +203,7 @@ namespace CostaLivre
                 return false;
             if (token == CostaMareDeVirada.Frete)
                 return ProgressoFrete == 2 && !FreteAtivo;
-            if (token != CostaMareDeVirada.Duelo && token != CostaMareDeVirada.Show)
-                return false;
-            if (ingressoDaPraca.Consumir(campaignRunner.ExecucaoSolo, campaignRunner.EtapaEmExecucao, token))
-                return true;
-            if (!usar || desafioDeRitmo.Ativo)
-                return false;
-            var tipo = token == CostaMareDeVirada.Duelo
-                ? CostaDesafioDeRitmo.Missao.Pose : CostaDesafioDeRitmo.Missao.Refrao;
-            if (!PodeComecarDesafio(true))
-            {
-                ShowWorldNotice(RequisitoDoDesafio());
-                return false;
-            }
-            // Não confundir faixa em carregamento com conteúdo ausente: a
-            // campanha não deve dar a etapa como concluída durante a espera.
-            if (AguardarFaixa(tipo))
-                return false;
-            IniciarDesafio(tipo, etapaDaCampanha: true);
-            if (desafioDeRitmo.Ativo)
-            {
-                mareTokenRitmo = token;
-                ingressoDaPraca.Abrir(campaignRunner.ExecucaoSolo, campaignRunner.EtapaEmExecucao, token);
-                return false;
-            }
-
-            // Distribuições sem os convidados não podem fechar o caminho da campanha.
-            // Não inventa vitória, pontuação nem recompensa do desafio ausente.
-            ShowWorldNotice(L("Guest scene is unavailable in this build. The story will continue.",
-                "Cena de convidados indisponível nesta build. A história vai continuar."));
-            return true;
-        }
-
-        private void RegistrarSaidaDoDesafioMare()
-        {
-            string token = mareTokenRitmo;
-            mareTokenRitmo = null;
-            if (token == null) return;
-            if (!IsSinglePlayer || campaignRunner?.AtividadeAtualMare != token)
-            {
-                ingressoDaPraca = default;
-                return;
-            }
-            bool resultado = desafioDeRitmo.Etapa == CostaDesafioDeRitmo.Fase.Resultado;
-            ingressoDaPraca.Fechar(campaignRunner.ExecucaoSolo, campaignRunner.EtapaEmExecucao, token,
-                resultado, desafioDeRitmo.Venceu);
-            if (resultado && token == CostaMareDeVirada.Duelo && !desafioDeRitmo.Venceu)
-                ShowWorldNotice(L("Try again at the square. Follow the floor marks and answer all three cues.",
-                    "Tente de novo na praça. Siga as marcas no chão e acerte os três sinais."));
+            return false;
         }
 
         private bool FotografarEvidenciaMare(Vector3 alvo)

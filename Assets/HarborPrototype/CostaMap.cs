@@ -135,8 +135,6 @@ namespace CostaLivre
             new(CostaComercio.Pontos[2], Kind.Shop, "Heron Island stall", "Banca das Garças"),
             new(CostaInvestigacao.Arquivo, Kind.Landmark, "Waterfront archive", "Arquivo da Orla"),
             new(CostaBanda.Locais[1], Kind.Landmark, "Waterfront square", "Praça da Orla"),
-            new(HarborRun.PalcoDoDesafio, Kind.Ritmo, "Last Chorus (KATSEYE) · Lookout", "Último Refrão (KATSEYE) · Mirante"),
-            new(HarborRun.PracaDoDesafio, Kind.Ritmo, "Pose or Lose (JoJo) · Calado", "Pose ou Perde (JoJo) · Calado"),
             new(CostaInteriorPlan.Bancos[0].Entrance, Kind.Shop, "Tide Bank · Calado", "Banco das Marés · Calado"),
             new(CostaInteriorPlan.Bancos[1].Entrance, Kind.Shop, "Tide Bank · Mirante", "Banco das Marés · Mirante")
         };
@@ -687,13 +685,6 @@ namespace CostaLivre
                 provas();
 
             DesenharFiltros(width);
-            if (Session?.Online != true)
-            {
-                if (Button(new Rect(width - 352f, 57f, 153f, 28f), L("Pose or Lose (JoJo)", "Pose ou Perde (JoJo)"), false))
-                    MarcarDesafio(HarborRun.PracaDoDesafio);
-                if (Button(new Rect(width - 194f, 57f, 167f, 28f), L("Last Chorus (KATSEYE)", "Último Refrão (KATSEYE)"), false))
-                    MarcarDesafio(HarborRun.PalcoDoDesafio);
-            }
             bool toque = CostaUi.DicasDeToque;
             float footer = height - 52f;
             Rect board = new(27, 127, width - (legendaAberta ? 299 : 54), footer - 131f);

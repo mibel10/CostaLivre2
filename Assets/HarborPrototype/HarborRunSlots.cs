@@ -204,12 +204,6 @@ namespace CostaLivre
         private IEnumerator CapturarPreviaDoSlot(int slot, CostaCheckpoint checkpoint)
         {
             yield return new WaitForEndOfFrame();
-            // A interação pode iniciar a cena do desafio depois de agendar a captura neste quadro.
-            if (desafioDeRitmo.Ativo || quadroDeSaidaDoDesafio == Time.frameCount)
-            {
-                proximaPreviaDoSlot = Time.unscaledTime + 2f;
-                yield break;
-            }
             if (trocandoSlot || slot != CostaSlots.Atual || !IsSinglePlayer ||
                 inMenu || overlay != FieldOverlay.None || !Application.isFocused ||
                 Screen.width < 1 || Screen.height < 1 || CostaSlots.Continuacao(jobs.Account).Ponto != checkpoint ||

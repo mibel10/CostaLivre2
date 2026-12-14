@@ -160,7 +160,7 @@ namespace CostaLivre
         internal bool PassagemSilenciosa { get; private set; }
         internal bool Complete => complete;
         internal bool Active => nodeId != null && !failed && !complete;
-        internal bool BloqueiaDesafioDeRitmo(Vector3 jogador)
+        internal bool BloqueiaAtividadeLocal(Vector3 jogador)
         {
             if (!Active)
                 return false;

@@ -310,7 +310,7 @@ namespace CostaLivre
                 !Application.isFocused || aplicativoSuspenso || pausedForFocus || inMenu || chatOpen ||
                 overlay != FieldOverlay.None || ControlesInterrompidos || deathScreen.BlocksGameplay ||
                 blockingWorldLoad || worldLoadFailed || trocandoSlot || cinematics?.Active == true || photoActive ||
-                desafioDeRitmo.Ativo || FalhaDaCampanhaAtiva || EmCenaDoCais || minigames?.BlocksWorld == true ||
+                FalhaDaCampanhaAtiva || EmCenaDoCais || minigames?.BlocksWorld == true ||
                 Time.timeScale <= 0f || openMenu?.IsPressed() == true)
             {
                 InterromperPtt();

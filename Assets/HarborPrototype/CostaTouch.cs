@@ -17,7 +17,6 @@ namespace CostaLivre
             Move, Sprint, Crouch, Jump, Roll, Use, Aim, Fire, Reload, Swap, Map, Bag, Menu, Retry, Shoulder, Threaten, Holster
         }
 
-        internal enum CenaConvidada { Nenhuma, Movimento, Pose, Revelacao, Batida }
 
         private static readonly string[] English =
         {
@@ -198,7 +197,7 @@ namespace CostaLivre
         internal static bool VisivelComArmaGuardada(Control controle, bool ocultar) =>
             !ocultar || controle is not (Control.Aim or Control.Fire or Control.Holster);
 
-        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, CenaConvidada cena = CenaConvidada.Nenhuma, bool armaGuardada = false)
+        internal void Update(bool gameplay, bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, bool armaGuardada = false)
         {
             ocultarArmaGuardada = Android && armaGuardada && !CostaHudContexto.Fixado(HudFixo.ControlesDeCombate);
             var screen = Touchscreen.current;
@@ -208,7 +207,7 @@ namespace CostaLivre
                 return;
             }
 
-            int contexto = cena != CenaConvidada.Nenhuma ? 5 : retry ? 4 : navegando ? 3 : passageiro ? 2 : driving ? 1 : 0;
+            int contexto = retry ? 4 : navegando ? 3 : passageiro ? 2 : driving ? 1 : 0;
             if (Android && contexto != contextoAnterior)
                 ResetInput();
             contextoAnterior = contexto;
@@ -245,7 +244,7 @@ namespace CostaLivre
                     Vector2 origem = ScreenPoint(finger.startPosition.ReadValue());
                     for (int i = fingers.Length - 1; i >= 0; i--)
                     {
-                        if (fingers[i] < 0 && DisponivelNoContexto(i) && Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo, cena) && Bounds(i, driving && !navegando && !retry).Contains(origem))
+                        if (fingers[i] < 0 && DisponivelNoContexto(i) && Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo) && Bounds(i, driving && !navegando && !retry).Contains(origem))
                         {
                             if (toqueBreve && (Control)i == Control.Move)
                                 break;
@@ -257,12 +256,12 @@ namespace CostaLivre
                     }
                     bool moverNaDireita = AnalogoNaDireita(driving && !navegando);
                     float limiarDeCamera = layoutArea.xMin + layoutArea.width * (moverNaDireita ? .67f : .33f);
-                    if (!toqueBreve && cena == CenaConvidada.Nenhuma && button < 0 && lookFinger < 0 &&
+                    if (!toqueBreve && button < 0 && lookFinger < 0 &&
                         (moverNaDireita ? origem.x < limiarDeCamera : origem.x > limiarDeCamera) && !retry &&
                         (!Android || origem.y >= Screen.height - areaDosControles.yMax))
                         lookFinger = id;
                 }
-                if (button >= 0 && (DisponivelNoContexto(button) || (Control)button == Control.Holster) && Visible(button, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo, cena))
+                if (button >= 0 && (DisponivelNoContexto(button) || (Control)button == Control.Holster) && Visible(button, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo))
                 {
                     down[button] = true;
                     if (button == (int)Control.Move)
@@ -290,12 +289,9 @@ namespace CostaLivre
                 lookFinger = -1;
         }
 
-        internal static bool Visible(int index, bool driving, bool retry, bool nitro = true, bool hop = true, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, CenaConvidada cena = CenaConvidada.Nenhuma)
+        internal static bool Visible(int index, bool driving, bool retry, bool nitro = true, bool hop = true, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true)
         {
             Control control = (Control)index;
-            if (cena != CenaConvidada.Nenhuma)
-                return control == Control.Menu || cena != CenaConvidada.Revelacao && control == Control.Move ||
-                    (cena is CenaConvidada.Pose or CenaConvidada.Batida) && control == Control.Use;
             if (retry)
                 return control == Control.Retry || control == Control.Menu;
             if (navegando)
@@ -369,18 +365,18 @@ namespace CostaLivre
             _ => L(English[i], PortugueseNames[i])
         };
 
-        internal void Draw(bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true, CenaConvidada cena = CenaConvidada.Nenhuma)
+        internal void Draw(bool driving, bool retry, bool nitro = false, bool hop = false, bool navegando = false, bool reinicioMissao = false, bool passageiro = false, bool disparoNoVeiculo = true)
         {
             if (Event.current.type != EventType.Repaint)
                 return;
             FitLayout();
             for (int i = 0; i < fingers.Length; i++)
                 if ((DisponivelNoContexto(i) || down[i] && (Control)i == Control.Holster) &&
-                    Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo, cena))
-                    DrawButton(i, down[i], driving && !navegando && !retry, false, cena);
+                    Visible(i, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo))
+                    DrawButton(i, down[i], driving && !navegando && !retry, false);
         }
 
-        private void DrawButton(int i, bool highlighted, bool driving, bool editorMode, CenaConvidada cena = CenaConvidada.Nenhuma)
+        private void DrawButton(int i, bool highlighted, bool driving, bool editorMode)
         {
             Rect area = Bounds(i, driving);
             float opacity = DisposicaoAtual(driving).Opacidades[i];
@@ -412,7 +408,7 @@ namespace CostaLivre
                     Control.Jump => CostaTouchIcons.PedalFreio,
                     Control.Use when Android => CostaTouchIcons.SairDoVeiculo,
                     _ => i
-                } : cena == CenaConvidada.Pose && i == (int)Control.Use ? (int)Control.Swap : i;
+                } : i;
                 GUI.DrawTexture(area, icons.Icon(iconIndex));
             }
             GUI.color = previous;

@@ -114,11 +114,6 @@ namespace CostaLivre
                         MarcarPeloDiario(164, CostaSideJobs.DeliveryHub, L("Fast delivery", "Entrega rápida"));
                         MarcarPeloDiario(222, CostaSideJobs.TaxiStand, L("Taxi stand", "Ponto de táxi"));
                     }
-                    if (IsSinglePlayer)
-                    {
-                        MarcarPeloDiario(280, PracaDoDesafio, NomeDoDesafio(CostaDesafioDeRitmo.Missao.Pose));
-                        MarcarPeloDiario(338, PalcoDoDesafio, NomeDoDesafio(CostaDesafioDeRitmo.Missao.Refrao));
-                    }
                     break;
                 default:
                     if (IsSinglePlayer && livingWorld?.ActiveEventPoint is Vector3 evento)
@@ -538,8 +533,6 @@ namespace CostaLivre
             // Consuma o comando mesmo antes do primeiro Step. O save principal
             // nunca deve reinicializar a cidade do replay nem trocar seu objetivo.
             if (campaignRunner?.Active != true) return true;
-            ingressoDaPraca = default;
-            mareTokenRitmo = null;
             touch.ResetInput();
             campaignRunner.Retry(avisar: false);
             ShowWorldNotice(L("Replay stage restarted here.", "Etapa do replay reiniciada no local."));

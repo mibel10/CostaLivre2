@@ -228,8 +228,7 @@ namespace CostaLivre
             Vector3 agua = AguaMaisProxima(ponto);
             float cais = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(5f, 35f, Vector3.Distance(ponto, agua)));
             float praca = Mathf.Max(PesoDaZona(ponto, CostaBanda.Locais[1], 10f, 29f),
-                Mathf.Max(PesoDaZona(ponto, HarborRun.PracaDoDesafio, 12f, 31f),
-                    PesoDaZona(ponto, CostaInteriorPlan.Cafe, 9f, 23f)));
+                PesoDaZona(ponto, CostaInteriorPlan.Cafe, 9f, 23f));
             float mirante = PesoDaZona(ponto, (CostaCity.ParkGate + CostaCity.ParkWheel) * .5f, 14f, 37f);
             return new Vector3(cais, praca, mirante) / Mathf.Max(1f, cais + praca + mirante);
         }

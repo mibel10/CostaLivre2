@@ -23,7 +23,7 @@ namespace CostaLivre
                 FreteAtivo || chamado.Ativo || sideJobs?.Active == true || UsandoPlanoSolo || EstouNaLancha || Mergulhando ||
                 AlvoInvestigacao.HasValue || DestinoBanco.HasValue || ObjetivoDoNaufragio.HasValue ||
                 CheckpointDaProva.HasValue || CheckpointDaTemporada.HasValue || soloParkourCity >= 0 ||
-                football != null || minigames.Active != CostaMinigames.Mode.None || desafioDeRitmo.Ativo;
+                football != null || minigames.Active != CostaMinigames.Mode.None;
             bool campanha = AberturaAtiva || FalhaDaCampanhaAtiva || suspendedCampaign != null ||
                 CampaignShowcaseActive || cinematics?.Active == true || PrioridadeDaCampanha02();
             bool pausa = inMenu || pausedForFocus || aplicativoSuspenso || !Application.isFocused ||
@@ -37,7 +37,7 @@ namespace CostaLivre
             if (campaignRunner == null) return false;
             Vector3 pe = player.transform.position;
             bool perto = campaignRunner.ContatoAtivoPerto(pe);
-            bool bloqueio = campaignRunner.BloqueiaDesafioDeRitmo(pe);
+            bool bloqueio = campaignRunner.BloqueiaAtividadeLocal(pe);
             CostaCampaign.Stage inicio = null;
             if (bloqueio && campaignRunner.NoEmExecucao == CostaMareDeVirada.Primeiro &&
                 campaignRunner.EtapaEmExecucao == 0 && CampanhaAtual?.Current(CampaignProgress) is { } no &&

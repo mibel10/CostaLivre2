@@ -153,7 +153,7 @@ namespace CostaLivre
                 "menu inicial ativo antes de criar o mundo e a sessão");
             CostaCampaign campaign = CostaCampaign.Load();
             var startNode = campaign?.Current(null);
-            Require(campaign != null && startNode != null && startNode.id == "m1_mare_baixa", "authored campaign startup");
+            Require(campaign != null && startNode != null && startNode.id == CostaCampaignDefinition.InicioLiberdade, "authored campaign startup");
             string diretorio = Path.Combine(Path.GetTempPath(), $"costa-polish-{Guid.NewGuid():N}");
             Directory.CreateDirectory(diretorio);
             string ledgerFile = Path.Combine(diretorio, "save.json");
@@ -181,7 +181,7 @@ namespace CostaLivre
                 var ledger = new CostaLedger(ledgerFile);
                 var account = ledger.Get("test");
                 Require(account.cash == 4500 && account.checkpoint == null, "version 1 save without checkpoint");
-                CostaCampaign.TryPoint("cais", out Vector3 cais);
+                CostaCampaign.TryPoint("beco", out Vector3 cais);
                 CostaCampaign.TryPoint("oficina", out Vector3 oficina);
                 // A validação também precisa passar pela prova da etapa. Sem ela
                 // TryAdvance recusa o avanço antes mesmo de avaliar a localização.
@@ -198,11 +198,11 @@ namespace CostaLivre
                 var prova = ProvaDoCais(account);
                 Require(prova != null && !campaign.TryAdvance(ledger, account, 0, startNode.id, 1,
                     oficina, false, null, proof: prova), "branch position validation");
-                var checkpoint = new CostaCheckpoint { node = "m1_mare_baixa", health = 81, position = cais, stamina = 3, atObjective = true };
+                var checkpoint = new CostaCheckpoint { node = CostaCampaignDefinition.InicioLiberdade, health = 81, position = cais, stamina = 3, atObjective = true };
                 Require(!campaign.TryAdvance(ledger, account, 0, startNode.id, 1, cais, false, null, snapshot: checkpoint)
                     && account.cash == 4500 && account.checkpoint == null, "entrada sem prova não paga nem grava");
                 Require(campaign.TryAdvance(ledger, account, 0, startNode.id, 1, cais, false, null, snapshot: checkpoint, proof: prova)
-                    && account.campaign.node == "m2_divida_sangue" && account.checkpoint.node == "m2_divida_sangue" && !account.checkpoint.atObjective,
+                    && account.campaign.node == "cl2_02" && account.checkpoint.node == "cl2_02" && !account.checkpoint.atObjective,
                     "atomic branch and checkpoint");
                 int cash = account.cash;
                 Require(ledger.Apply(account, CostaLedger.Operation.Reward, 500, relic: 1)
@@ -240,7 +240,7 @@ namespace CostaLivre
                 var jogador = progresso.Get("test");
                 const int veiculo = 4;
                 const long preparacao = -1L; // Todas as opções de oficina no máximo, inclusive o pingente.
-                var inicio = new CostaCheckpoint { node = "m1_mare_baixa", health = 81, position = cais, stamina = 3, atObjective = true };
+                var inicio = new CostaCheckpoint { node = CostaCampaignDefinition.InicioLiberdade, health = 81, position = cais, stamina = 3, atObjective = true };
                 Require(progresso.BuyVehicle(jogador, veiculo, 900) &&
                     progresso.Apply(jogador, CostaLedger.Operation.Workshop, 200, vehicle: veiculo, build: preparacao) &&
                     !progresso.Apply(jogador, CostaLedger.Operation.Workshop, 200, vehicle: CostaVehicle.GarageSize, build: preparacao) &&
@@ -267,7 +267,7 @@ namespace CostaLivre
 
                 bool ProgressoCompleto(CostaLedger.Account conta) =>
                     conta.cash == saldo && conta.ownedVehicles == (1 << veiculo) && conta.activeGarageVehicle == veiculo &&
-                    conta.mods[veiculo] == preparacao && conta.ultimoFrete == 1 && conta.campaign?.node == "m2_divida_sangue" &&
+                    conta.mods[veiculo] == preparacao && conta.ultimoFrete == 1 && conta.campaign?.node == "cl2_02" &&
                     conta.checkpoint?.node == conta.campaign.node;
             }
             finally
@@ -291,7 +291,7 @@ namespace CostaLivre
             Require(worldReady, $"world initialization and NavMesh. Phase: {loadingPhase} (after {Time.realtimeSinceStartupAsDouble - began:F1} seconds).");
             Debug.Log($"COSTA CHECK world ready in {Time.realtimeSinceStartupAsDouble - began:F1} seconds.");
 
-            TestarRetomadasDaMare();
+            TestarFinaisDaCampanha();
             var testBackdrop = new CostaTitleBackdrop();
             testBackdrop.Begin(capitulo: 1, pontoVisitado: null);
             testBackdrop.Position(followCamera);
@@ -458,7 +458,7 @@ namespace CostaLivre
                     yield return null;
                 }
                 Require(guest.Local.playing, "host accepted guest deployment");
-                guest.CampaignRequest("m1_mare_baixa", 0);
+                guest.CampaignRequest(CostaCampaignDefinition.InicioLiberdade, 0);
                 expires = Time.realtimeSinceStartupAsDouble + 5;
                 while (guest.CurrentNotice.Length == 0 && Time.realtimeSinceStartupAsDouble < expires)
                 {
@@ -562,79 +562,38 @@ namespace CostaLivre
             Require(!sala.TryNext(out _), "switching rooms does not leak old notifications");
         }
 
-        private void TestarRetomadasDaMare()
+        private void TestarFinaisDaCampanha()
         {
-            var progresso = new CostaCampaign.Progress { node = "mare_15" };
-            var campanha = CostaCampaign.Load(mareDeVirada: true);
-            var repeticao = new CostaCampaignRunner(harbor, transform, effects, campanha, () => progresso,
-                null, null, emReplay: true);
-            // Trajetória de controle injetada; não reposiciona nem grava a frota principal.
-            repeticao.CurrentVehicle = () => 0;
-            var principal = campaignRunner;
-            int saldo = jobs.Account.cash, frete = jobs.Account.ultimoFrete;
-            var ponto = jobs.Account.checkpoint;
-            try
+            var campanha = CostaCampaign.Load();
+            var auditoria = campanha.AuditarEscolhas();
+            Require(auditoria.bloqueio == null && auditoria.finais >= 3, "Todas as rotas chegam a um final");
+            int finais = 0;
+            for (int rota = 0; rota < 32; rota++)
             {
-                suspendedCampaign = principal;
-                campaignRunner = repeticao;
-                CostaCampaign.TryPoint("mare_circuito_a", out var inicio);
-                CostaCampaign.TryPoint("mare_circuito_b", out var destino);
-                repeticao.Step(inicio, true, 1, false, false, 0, .02f);
-                string execucao = repeticao.ExecucaoSolo;
-                Require(repeticao.CompletedStages == 1 && execucao != null && repeticao.CaptureState() == null,
-                    "replay não produz checkpoint de campanha");
-                repeticao.RetomarOperacao(new CostaCheckpoint { node = progresso.node, atObjective = true });
-                Require(ReiniciarReplayEmCurso() && repeticao.CompletedStages == 1 &&
-                    repeticao.ExecucaoSolo != execucao && repeticao.Objective == inicio && !repeticao.Complete,
-                    "reinício do replay ignora save principal e aponta para o portão já cruzado");
-                repeticao.Step(destino, false, 0, false, false, 0, 90);
-                Require(!repeticao.Failed && repeticao.CompletedStages == 1, "sem cronômetro enquanto procura um carro");
-                repeticao.Step(inicio, true, 1, false, false, 0, .02f);
-                repeticao.Step(inicio, true, 1, false, false, 0, 56);
-                Require(repeticao.Failed && repeticao.MarcoDaRetomada == inicio, "prazo expirado volta à largada");
-                repeticao.Retry(avisar: false);
-                repeticao.Step(inicio, true, 1, false, false, 0, .02f);
-                repeticao.Step(destino, true, 1, false, false, 0, 15);
-                Require(repeticao.CompletedStages == 1 && repeticao.Objective != destino,
-                    "chegar ao portão sem acompanhar o compacto não serve de prova");
-                Vector3 seguidor = inicio;
-                for (int i = 0; i < 600 && repeticao.CompletedStages == 1 && repeticao.Objective is Vector3 alvo; i++)
+                var progresso = new CostaCampaign.Progress();
+                int decisao = 0;
+                for (int i = 1; i <= 16; i++)
                 {
-                    seguidor = Vector3.MoveTowards(seguidor, alvo, .6f);
-                    repeticao.Step(seguidor, true, 18f, false, false, 0, 1f / 30f);
+                    var no = campanha.Current(progresso);
+                    Require(no.id == $"cl2_{i:00}" && no.act == (i - 1) / 4 + 1, no.id);
+                    foreach (var etapa in no.stages)
+                        Require(CostaCampaign.StagePoint(no, etapa, out _), etapa.pt);
+                    if (i == 16)
+                    {
+                        foreach (var final in no.choices)
+                            if (CostaCampaign.Available(final, progresso))
+                                finais |= 1 << campanha.Current(new CostaCampaign.Progress { node = final.next }).ending;
+                        break;
+                    }
+                    int indice = no.choices.Length == 1 ? 0 : (rota >> decisao++) & 1;
+                    var escolha = no.choices[indice];
+                    progresso.journalist += escolha.journalist;
+                    progresso.mechanic += escolha.mechanic;
+                    progresso.flags |= escolha.earns;
+                    progresso.node = escolha.next;
                 }
-                Require(repeticao.CompletedStages == 2 && repeticao.FalharAoMorrer(destino, false),
-                    "morte fora de combate também volta à etapa do replay, sem hospital");
-                repeticao.Retry(avisar: false);
-                progresso = new CostaCampaign.Progress { node = CostaMareDeVirada.Primeiro };
-                repeticao.Step(inicio, false, 0, false, false, 0, .02f);
-                Require(!repeticao.FalharAoMorrer(inicio, true) && repeticao.Active &&
-                    repeticao.AtividadeAtualMare == CostaMareDeVirada.Frete, "frete mantém a própria retomada");
-                CostaCampaign.TryPoint("mare_lanchonete", out var lanchonete);
-                repeticao.AtividadeMare = (_, _) => false;
-                Require(!repeticao.Step(lanchonete, false, 0, true, false, 0, .02f),
-                    "a interação do frete chega à Kombi");
-                progresso = new CostaCampaign.Progress { node = "mare_02" };
-                CostaCampaign.TryPoint("mare_quadro", out var quadro);
-                CostaCampaign.TryPoint("mare_show", out var palco);
-                repeticao.Step(quadro, false, 0, true, false, 0, .02f);
-                repeticao.AtividadeMare = (nome, usar) => nome == CostaMareDeVirada.Show && usar;
-                Require(repeticao.Step(palco, false, 0, true, false, 0, .02f) && repeticao.CompletedStages == 2,
-                    "concluir o show consome a interação antes de falar com Lia ou reabrir o palco");
-                progresso = new CostaCampaign.Progress { node = "mare_07" };
-                CostaCampaign.TryPoint("mare_dio", out var praca);
-                repeticao.AtividadeMare = (nome, usar) => nome == CostaMareDeVirada.Duelo && usar;
-                Require(repeticao.Step(praca, false, 0, true, false, 0, .02f) && repeticao.Complete,
-                    "a saída do duelo não aciona o desafio livre com o mesmo comando");
-                Require(jobs.Account.cash == saldo && jobs.Account.ultimoFrete == frete &&
-                    ReferenceEquals(ponto, jobs.Account.checkpoint), "replay não toca no saldo, frete nem checkpoint");
             }
-            finally
-            {
-                campaignRunner = principal;
-                suspendedCampaign = null;
-                repeticao.Dispose();
-            }
+            Require(finais == 14, "Liberdade, Império e Queda acessíveis");
         }
 
         private static void Require(bool result, string label)

@@ -563,7 +563,6 @@ namespace CostaLivre
             if (slice.Exhausted) { yield return .65f; slice.BeginFrame(); }
             MontarPalcos();
             if (slice.Exhausted) { yield return .66f; slice.BeginFrame(); }
-            MontarCenaDosConvidados();
             MontarBoteco();
             if (slice.Exhausted) { yield return .67f; slice.BeginFrame(); }
             naufragioSolo = PlayerPrefs.GetInt(CostaSlots.ChaveProgresso("CostaNaufragioConcluido"), 0) == 1
@@ -1391,7 +1390,6 @@ namespace CostaLivre
             if (somDaAbertura != null) somDaAbertura.volume = 0f;
             urbanAudio?.Silenciar(imediato: true);
             city?.Interiors?.SilenciarAmbiencia(imediato: true);
-            EncerrarDesafio(restaurarCursor: false);
             InputSystem.onActionChange -= TrackPromptDevice;
             InputSystem.onDeviceChange -= HandleHudDeviceChange;
             if (uiClickAudio != null)
@@ -1481,7 +1479,6 @@ namespace CostaLivre
                 return;
             if (!focused)
             {
-                EncerrarDesafio(restaurarCursor: false);
                 haptics.Stop();
                 SalvarNaInterrupcao();
             }
@@ -1541,7 +1538,6 @@ namespace CostaLivre
                 return;
             }
 
-            EncerrarDesafio(restaurarCursor: false);
             haptics.Stop();
             menu?.FlushGraphics();
             SalvarNaInterrupcao(permitirEsperaCurta: true);
@@ -1573,7 +1569,6 @@ namespace CostaLivre
             if (device != promptGamepad || change is not (InputDeviceChange.Disconnected or InputDeviceChange.Removed))
                 return;
 
-            EncerrarDesafio(restaurarCursor: false);
             promptGamepad = null;
             gamepad = false;
             CostaUi.PadDosAtalhos = null;
@@ -2250,11 +2245,6 @@ namespace CostaLivre
                 return;
             jobs?.Ledger.FinishBank();
             jobs?.Ledger.ProcessarServicos(Time.unscaledTime);
-            if (desafioDeRitmo.Ativo)
-            {
-                AtualizarDesafio();
-                return;
-            }
             CostaPreferencias.Atualizar();
             if (FalhaDaCampanhaAtiva)
             {
@@ -2660,11 +2650,6 @@ namespace CostaLivre
                 return;
             if (interaction && UsarInvestigacao())
                 return;
-            if (interaction && NaPracaDoDesafio && PodeIniciarDesafio)
-            {
-                IniciarDesafio(CostaDesafioDeRitmo.Missao.Pose);
-                return;
-            }
             if (interaction && UsarPalco())
                 return;
             if (interaction && UsarBancoDasMares())
@@ -3249,7 +3234,6 @@ namespace CostaLivre
 
         private void FecharPainelAtual()
         {
-            PararCalibracaoDoRefrao();
             CancelarConfirmacaoCompra();
             if (overlay == FieldOverlay.JogosBairro && session?.Online == true)
                 session.Request("bairro_sair");
@@ -3780,7 +3764,7 @@ namespace CostaLivre
             }
             if (worldReady && !blockingWorldLoad && !aplicativoSuspenso && !trocandoSlot)
                 harbor.AtualizarExterior(followCamera, secondCamera, menu.AdaptiveWorldTier, menu.MemoriaPressionada);
-            if (desafioDeRitmo.Ativo || quadroDeSaidaDoDesafio == Time.frameCount || FalhaDaCampanhaAtiva)
+            if (FalhaDaCampanhaAtiva)
             {
                 menu?.InterromperMedicaoEmAndamento();
                 SilenciarAmbiencia();
@@ -5453,11 +5437,6 @@ namespace CostaLivre
                 DesenharFalhaDaCampanha();
                 return;
             }
-            if (desafioDeRitmo.Ativo)
-            {
-                DesenharDesafio();
-                return;
-            }
             if (photoActive)
             {
                 DrawPhotoMode();
@@ -6231,14 +6210,10 @@ namespace CostaLivre
                 return CostaSede.Perto(player.transform.position, CostaInvestigacao.Arquivo)
                     ? L($"{use} Waterfront archive", $"{use} Arquivo da Orla")
                     : L($"{use} Investigate", $"{use} Investigar");
-            if (NaPracaDoDesafio)
-                return PodeIniciarDesafio ? $"{use} {NomeDoDesafio(CostaDesafioDeRitmo.Missao.Pose)}"
-                    : $"{NomeDoDesafio(CostaDesafioDeRitmo.Missao.Pose)} · {RequisitoDoDesafio()}";
             if (PertoDoShow())
             {
                 int palco = CostaBanda.Perto(player.transform.position);
-                return IsSinglePlayer && palco == PalcoDoRefrao
-                    ? $"{use} {NomeDoDesafio(CostaDesafioDeRitmo.Missao.Refrao)}" : $"{use} {CostaBanda.Local(palco)}";
+                    return $"{use} {CostaBanda.Local(palco)}";
             }
             string lancha = AvisoDaLancha(use, player.transform.position);
             if (lancha.Length > 0)

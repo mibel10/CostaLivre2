@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Pareamento conservador das medições de 30 s do Costa Livre 2, sem dependências."""
+
+import argparse
+import json
+import math
+import sys
+
+
+PERFIL = (
+    "editor plataforma cpu gpu api unity ramSistemaMiB largura altura sessao telaDividida "
+    "alvoFps preset extremo texturas sombras distancia desfoque adaptativo escalaSolicitada "
+    "escalaTravada mundoTravado fsrSolicitado"
+).split()
+CONTAGENS = ("amostras", "dobroDoOrcamento", "acima50ms", "acima100ms")
+CONTADORES = (
+    ("CPU / janela (ms)", "cpuMsMediaDasJanelas", "janelasCpu"),
+    ("GPU / janela (ms)", "gpuMsMediaDasJanelas", "janelasGpu"),
+    ("Draw calls / quadro", "drawCallsPorQuadro", "amostrasDrawCalls"),
+    ("GC / quadro (B)", "gcBytesPorQuadro", "amostrasGcBytes"),
+)
+
+
+def exigir(ok, mensagem):
+    if not ok:
+        raise ValueError(mensagem)
+
+
+def numero(x):
+    exigir(type(x) in (int, float) and math.isfinite(x), "valor numérico inválido")
+    return x
+
+
+def pos(ponto):
+    return tuple(numero(ponto[eixo]) for eixo in "xyz")
+
+
+def validar(r):
+    exigir(r.get("formato") == 2, "as duas builds precisam do formato 2")
+    for campo in PERFIL:
+        valor = r[campo]
+        if campo in ("plataforma", "cpu", "gpu", "api", "unity", "sessao"):
+            exigir(isinstance(valor, str) and valor.strip(), f"sem {campo}")
+        elif campo in ("editor", "telaDividida", "extremo", "adaptativo",
+                       "escalaTravada", "mundoTravado", "fsrSolicitado"):
+            exigir(type(valor) is bool, f"{campo} inválido")
+        else:
+            exigir(type(valor) is int, f"{campo} inválido")
+    exigir(min(r["alvoFps"], r["largura"], r["altura"]) > 0, "alvo ou tela inválida")
+    pos(r["inicio"])
+    pos(r["fim"])
+    exigir(numero(r["distanciaAmostrada"]) >= 0, "distância inválida")
+    exigir(len(r["trechos"]) == 30, "esperados 30 trechos")
+    total = r["atrasos"]
+    tempo = pico = 0
+    somas = dict.fromkeys(CONTAGENS, 0)
+    for i, trecho in enumerate(r["trechos"], 1):
+        m, ponto = trecho["medicao"], trecho["fim"]
+        exigir(m["amostras"] > 0, f"trecho {i} sem quadros; verifique o pico no JSON")
+        for chave in CONTAGENS:
+            n = m[chave]
+            exigir(type(n) is int and 0 <= n <= m["amostras"], "contagem inválida")
+            somas[chave] += n
+        exigir(m["acima50ms"] >= m["acima100ms"], "contagem de engasgos inválida")
+        dt, maximo = numero(m["tempoMs"]), numero(m["picoMs"])
+        exigir(0 < maximo <= dt + .01 and dt <= maximo * m["amostras"] + .1,
+               f"intervalo {i} inconsistente")
+        tempo += dt
+        pico = max(pico, maximo)
+        fim = numero(ponto["tempoMs"])
+        exigir(i*1000 - .01 <= fim <= i*1000 + maximo + .01 and abs(fim - tempo) < .2,
+               f"relógio inconsistente no trecho {i}")
+        pos(ponto["posicao"])
+        for chave in ("chuva", "noite"):
+            exigir(0 <= numero(ponto[chave]) <= 1, f"{chave} inválida")
+        exigir(numero(ponto["velocidadeMps"]) >= 0, "velocidade inválida")
+        for chave in ("procurado", "reacoesAtivas", "andares", "modeloVeiculo", "escala"):
+            exigir(type(ponto[chave]) is int, f"{chave} inválido")
+    exigir(all(somas[k] == total[k] for k in somas) and somas["amostras"] == r["amostras"],
+           "trechos não conferem com o total")
+    exigir(29999.8 <= tempo <= 30000 + pico + .2 and abs(tempo - numero(total["tempoMs"])) < .2,
+           "duração incompatível com 30 segundos")
+    exigir(abs(pico - numero(total["picoMs"])) < .01, "pico incorreto")
+    exigir(0 < numero(r["pico"]["tempoMs"]) <= tempo + .2, "posição temporal do pico inválida")
+    pos(r["pico"]["posicao"])
+    exigir(abs(tempo / r["amostras"] - numero(r["mediaMs"])) < .01 and
+           abs(1000 * r["amostras"] / tempo - numero(r["fpsMedio"])) < .01,
+           "média inconsistente")
+    exigir(0 < numero(r["p95Ms"]) <= numero(r["p99Ms"]) <= pico + .01, "percentis inconsistentes")
+    for chave in ("fpsPior1", "fpsPior01", "memoriaUnityPicoMiB", "escalaMin", "escalaMax", "quadrosFsr"):
+        exigir(numero(r[chave]) >= 0, f"{chave} inválido")
+    exigir(r["escalaMin"] <= r["escalaMax"] and r["quadrosFsr"] <= r["amostras"],
+           "escala ou quadros FSR inválidos")
+    for _, chave, n in CONTADORES:
+        exigir(type(r[n]) is int and 0 <= r[n] <= r["amostras"] and
+               (numero(r[chave]) >= 0 if r[n] else r[chave] == -1), f"contador inválido: {chave}")
+
+
+def parear(a, b):
+    validar(a)
+    validar(b)
+    for chave in PERFIL:
+        exigir(a[chave] == b[chave], f"perfis diferentes: {chave}")
+    for chave in ("inicio", "fim"):
+        exigir(math.dist(pos(a[chave]), pos(b[chave])) <= 5, f"{chave} diferente")
+    exigir(abs(a["distanciaAmostrada"] - b["distanciaAmostrada"]) <=
+           max(5, .10 * max(a["distanciaAmostrada"], b["distanciaAmostrada"])), "distâncias diferentes")
+    for i, (ta, tb) in enumerate(zip(a["trechos"], b["trechos"]), 1):
+        p, q = ta["fim"], tb["fim"]
+        x, y = pos(p["posicao"]), pos(q["posicao"])
+        exigir(math.dist(x, y) <= 8 and abs(x[1] - y[1]) <= 1.5, f"rota ou andar diferente no trecho {i}")
+        exigir(abs(p["tempoMs"] - q["tempoMs"]) <= 400, f"relógios desalinhados no trecho {i}")
+        for chave in ("chuva", "noite", "velocidadeMps"):
+            limite = 4 if chave == "velocidadeMps" else .10
+            exigir(abs(p[chave] - q[chave]) <= limite, f"{chave} diferente no trecho {i}")
+        for chave in ("modeloVeiculo", "procurado"):
+            exigir(p[chave] == q[chave], f"{chave} diferente no trecho {i}")
+
+
+def comparar(a, b):
+    parear(a, b)
+    linhas = [f'{"Métrica":26} {"A":>10} {"B":>10} {"B − A":>11}']
+
+    def linha(rotulo, x, y):
+        def formatar(v):
+            return "N/D" if v is None else f"{v:.2f}"
+        delta = "N/D" if x is None or y is None else f"{y-x:+.2f}"
+        linhas.append(f"{rotulo:26} {formatar(x):>10} {formatar(y):>10} {delta:>11}")
+
+    for rotulo, k in (("FPS médio", "fpsMedio"), ("Quadro médio (ms)", "mediaMs"),
+                      ("P95 (ms)", "p95Ms"), ("P99 (ms)", "p99Ms"),
+                      ("Pico Unity (MiB)", "memoriaUnityPicoMiB"), ("Escala mínima (%)", "escalaMin"),
+                      ("Escala máxima (%)", "escalaMax")):
+        linha(rotulo, a[k], b[k])
+    for rotulo, k, minimo in (("1% low", "fpsPior1", 100), ("0,1% low", "fpsPior01", 1000)):
+        linha(rotulo, *(r[k] if r["amostras"] >= minimo and r[k] > 0 else None for r in (a, b)))
+    for rotulo, k, n in CONTADORES:
+        linha(rotulo, *(r[k] if r[n] > 0 else None for r in (a, b)))
+    for rotulo, k in (("Maior quadro (ms)", "picoMs"), ("≥ 2 orçamentos", "dobroDoOrcamento"),
+                      ("≥ 50 ms", "acima50ms"), ("≥ 100 ms", "acima100ms")):
+        linha(rotulo, a["atrasos"][k], b["atrasos"][k])
+    for nome, r in (("A", a), ("B", b)):
+        p = r["pico"]
+        x, y, z = pos(p["posicao"])
+        linhas.append(f'{nome}: pico em {p["tempoMs"]/1000:.2f}s, posição ({x:.1f}, {y:.1f}, {z:.1f}); '
+                      f'FSR em {r["quadrosFsr"]}/{r["amostras"]} quadros; '
+                      f'build {r.get("buildGuid") or "não identificada"}.')
+    linhas.append("Par comparável por amostragem. Repita antes de atribuir diferenças à alteração.")
+    return "\n".join(linhas)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("antes")
+    parser.add_argument("depois")
+    args = parser.parse_args()
+    try:
+        with open(args.antes, encoding="utf-8-sig") as a, open(args.depois, encoding="utf-8-sig") as b:
+            print(comparar(json.load(a), json.load(b)))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as erro:
+        print(f"Não comparar: {erro}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

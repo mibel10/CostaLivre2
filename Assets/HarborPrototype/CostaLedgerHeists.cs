@@ -51,7 +51,7 @@ namespace CostaLivre
             lock (gate) return Array.ConvertAll(book.heists, run => run.Copiar());
         }
 
-        internal bool SalvarAssalto(CostaHeistRun run, int esperado = -1)
+        internal bool SalvarAssalto(CostaHeistRun run, int esperado = -1, bool equipeIntacta = false)
         {
             lock (gate)
             {
@@ -66,8 +66,31 @@ namespace CostaLivre
                 var proximo = new CostaHeistRun[anterior.Length + (indice < 0 ? 1 : 0)];
                 Array.Copy(anterior, proximo, anterior.Length);
                 proximo[indice < 0 ? anterior.Length : indice] = run.Copiar();
+                // O direito ao bônus nasce na última extração aceita. Persista-o
+                // na mesma transação, antes de tentar qualquer crédito em carteira.
+                // Não inferir bônus de planos pendentes antigos: eles já podiam ter
+                // recebido esse adicional diretamente em versões anteriores.
+                var recibosAnteriores = book.heistReceipts;
+                if (equipeIntacta)
+                {
+                    if (indice < 0 || anterior[indice].fase != Fase.Fuga || run.solo ||
+                        run.fase != Fase.PagamentoPendente || !Array.TrueForAll(run.membros, m => m.extraido))
+                        return false;
+                    int bonus = CostaHeistCoopRegras.BonusEquipeIntacta(Premio(run), run.membros.Length,
+                        Array.Exists(run.membros, m => m.papel == Papel.Apoio), true);
+                    if (bonus > 0)
+                    {
+                        // Mesmo journal, outra chave por beneficiário. Efeito zero
+                        // deixa a contagem de conclusões só no recibo principal.
+                        var pedidos = Array.ConvertAll(run.membros, m => new CostaHeistReceipt
+                            { run = "apoio:" + run.id, beneficiario = m.chave, valor = bonus, efeito = 0 });
+                        if (!CostaHeistReceipt.Acrescentar(recibosAnteriores, pedidos, out var recibos)) return false;
+                        book.heistReceipts = recibos;
+                    }
+                }
                 book.heists = proximo;
                 if (Write(mostrarProgresso: run.solo)) return true;
+                book.heistReceipts = recibosAnteriores;
                 book.heists = anterior;
                 return false;
             }

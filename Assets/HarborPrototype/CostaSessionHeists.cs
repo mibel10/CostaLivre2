@@ -14,7 +14,6 @@ namespace CostaLivre
         private readonly List<KeyValuePair<int, CostaHeistRun>> golpesParaObservar = new();
         private readonly Dictionary<string, CostaHeistRun> ultimoGolpePorMembro = new();
         private readonly Dictionary<string, string> falhasDeGolpe = new();
-        private readonly HashSet<string> bonusEquipePagos = new HashSet<string>();
         internal bool MigracaoDeGolpeInterrompida { get; private set; }
 
         internal void ComandarGolpe(Acao acao, int valor = 0)
@@ -46,37 +45,14 @@ namespace CostaLivre
             return false;
         }
 
-        private void PagarBonusEquipeIntacta(CostaHeistRun run)
+        private bool EquipeIntactaNaExtracao(CostaHeistRun run)
         {
-            if (run == null || run.membros.Length < 2 || !bonusEquipePagos.Add(run.id))
-                return;
-
-            bool temApoio = false;
-            bool semBaixas = true;
+            if (run.fase != Fase.PagamentoPendente)
+                return false;
             foreach (var membro in run.membros)
-            {
-                if (membro.papel == Papel.Apoio)
-                    temApoio = true;
-
-                Peer membroPeer = EncontrarMembroDoGolpe(membro.chave);
-                if (membroPeer?.Pose == null || membroPeer.Pose.health <= 0)
-                    semBaixas = false;
-            }
-
-            int bonus = CostaHeistCoopRegras.BonusEquipeIntacta(
-                CostaHeistPlan.Premio(run),
-                run.membros.Length,
-                temApoio,
-                semBaixas);
-            if (bonus <= 0)
-                return;
-
-            foreach (var membro in run.membros)
-            {
-                Peer membroPeer = EncontrarMembroDoGolpe(membro.chave);
-                if (membroPeer != null)
-                    Reward(membroPeer, bonus);
-            }
+                if (EncontrarMembroDoGolpe(membro.chave)?.Pose is not { health: > 0 })
+                    return false;
+            return true;
         }
 
         private bool TemGolpeAtivo(string chave)
@@ -222,7 +198,7 @@ namespace CostaLivre
             var proximo = atual.Copiar();
             int valor = acao == Acao.Objetivo ? objetivo : msg.amount;
             if (!proximo.Agir(peer.ResumeKey, msg.transaction, acao, valor, AgoraDoGolpe, dirigindo ? veiculo : -1) ||
-                !ledger.SalvarAssalto(proximo, atual.revisao)) { SetNotice(peer, 37); return; }
+                !ledger.SalvarAssalto(proximo, atual.revisao, EquipeIntactaNaExtracao(proximo))) { SetNotice(peer, 37); return; }
             golpes[peer.Pose.squad] = proximo;
             if (atual.fase != proximo.fase && proximo.fase == Fase.Execucao && proximo.abordagem == Abordagem.Forcada)
                 foreach (var participante in proximo.membros)
@@ -247,8 +223,6 @@ namespace CostaLivre
                     }
                 }
             }
-            if (atual.fase != proximo.fase && (proximo.fase == Fase.PagamentoPendente || proximo.fase == Fase.Concluido))
-                PagarBonusEquipeIntacta(proximo);
         }
 
         internal static long AgoraDoGolpe => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -287,9 +261,6 @@ namespace CostaLivre
                 var final = ledger.Assalto(atual.id);
                 foreach (var membro in final.membros) ultimoGolpePorMembro[membro.chave] = final;
                 falhasDeGolpe.Remove(atual.id);
-                if (final.fase == Fase.Concluido)
-                    PagarBonusEquipeIntacta(final);
-                bonusEquipePagos.Remove(final.id);
                 NotificarGolpe(final, final.fase == Fase.Concluido ? GolpePago : GolpeEncerrado);
                 golpesEncerrados.Add(entrada.Key);
             }
@@ -331,7 +302,7 @@ namespace CostaLivre
         private void LimparPlanosDeGolpe()
         {
             autoridadeDosGolpes = null; assaltosRecuperados = false; ultimoGolpePorMembro.Clear(); proximoCreditoDoGolpe = 0;
-            falhasDeGolpe.Clear(); bonusEquipePagos.Clear();
+            falhasDeGolpe.Clear();
         }
     }
 }

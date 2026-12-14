@@ -57,5 +57,62 @@ namespace CostaLivre
             Verificar(l.Host.ledger.Assalto(id).fase == Fase.Execucao, "retomada sem repetir objetivo");
             Verificar(l.Host.GolpeAtual == null, "não expor plano a outro esquadrão");
         }
+
+        private static void TestarRecibos()
+        {
+            using var l = new Laboratorio(4);
+            var h = l.Host;
+            var inicio = AbrirPlano(l, 0, 1, 2, 3);
+            Marcar(l,0,0);
+            Marcar(l,0,1);
+            Marcar(l,0,0);
+            Marcar(l,0,1);
+            Marcar(l,0,2);
+            var plano = h.golpes[l.Id(0)];
+            Verificar(plano.fase == Fase.Fuga, "objetivos da equipe não concluíram a etapa");
+            for (int i = 0; i < 4; i++) l.Posicionar(i, PontoDoPlano(plano, 0) + Vector3.right * (i - 1.5f));
+            l.Esperar(() => l.salas.All(s => s.Local.wantedLevel == 0), "fim da procura", 300, .2f);
+            for (int i = 0; i < 3; i++) AcaoConfirmada(l,i,Acao.Extrair);
+            l.Par(0).Account.cash = CostaLedger.Limit;
+            var chaves = Enumerable.Range(0,4).Select(i => l.Par(i).ResumeKey).ToArray();
+            var saldos = Enumerable.Range(0,4).Select(i => l.Par(i).Credits).ToArray();
+            var s = l.salas[3];
+            l.Esperar(() => s.GolpeAtual.plano.revisao == h.golpes[l.Id(0)].revisao, "revisão antes da extração");
+            l.gravacoesRestantes = 0;
+            s.ComandarGolpe(Acao.Extrair);
+            l.Esperar(() => l.errosDeDisco > 0, "falha ao salvar extração");
+            Verificar(h.ledger.Assalto(inicio.id).fase == Fase.Fuga &&
+                chaves.All(c => h.ledger.Recebivel(c) == 0), "extração não gravada não pode gerar créditos");
+            l.gravacoesRestantes = 1;
+            s.ComandarGolpe(Acao.Extrair);
+            s.ComandarGolpe(Acao.Extrair);
+            l.Esperar(() => l.errosDeDisco > 1, "interrupção após gravar a extração");
+            Verificar(h.ledger.Assalto(inicio.id).fase == Fase.PagamentoPendente, "extração não persistida");
+            Verificar(Enumerable.Range(0,4).All(i => l.Par(i).Credits == saldos[i]), "saldo avançou apesar da falha");
+            // O host não consegue realizar novas gravações. A próxima instância usa o mesmo journal temporário.
+            var livro = new CostaLedger(l.caminho);
+            Verificar(livro.ResolverAssalto(inicio.id), "reconciliação do resultado");
+            int bonus = CostaHeistCoopRegras.BonusEquipeIntacta(Premio(plano), 4, true, true);
+            int cota = Premio(plano) / 4 + bonus;
+            for (int i = 0; i < 4; i++)
+                Verificar(livro.Recebivel(chaves[i]) == cota, $"direito com apoio: esperado {cota}, obtido {livro.Recebivel(chaves[i])}");
+            livro.PagarRecebiveis(16);
+            Verificar(livro.Recebivel(chaves[0]) == cota, "carteira cheia não pode perder o direito");
+            var titular = livro.Get(chaves[0]);
+            Verificar(livro.Apply(titular, CostaLedger.Operation.Deposit, cota), "liberar saldo");
+            livro = new CostaLedger(l.caminho);
+            for (int t = 0; t < 3; t++)
+            {
+                Verificar(livro.ResolverAssalto(inicio.id), "conciliação idempotente");
+                livro.PagarRecebiveis(16);
+                livro = new CostaLedger(l.caminho);
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                var conta = livro.Get(chaves[i]);
+                Verificar(conta.cash + (long)conta.personal == saldos[i] + (long)cota && conta.heists.concluidos == 1 &&
+                    conta.heists.furtivos == 1 && livro.Recebivel(chaves[i]) == 0, "valor ou consequência em duplicidade");
+            }
+        }
     }
 }

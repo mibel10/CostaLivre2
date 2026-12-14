@@ -1,4 +1,5 @@
 using System.Collections;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Rendering;
@@ -7,6 +8,8 @@ namespace CostaLivre
 {
     internal sealed partial class CostaInteriors
     {
+        private static readonly ProfilerMarker Sondagem = new("Costa.City.Interior.Survey");
+        private static readonly ProfilerMarker Montagem = new("Costa.City.Interior.Dress");
         internal int LoadedFloors { get; private set; }
         private int nucleoEmExposicao = -1;
         private int proximaZonaSonora = -1;
@@ -43,12 +46,19 @@ namespace CostaLivre
                     // Sem previsão após teleporte ou movimento lento: não preaqueça outro bairro.
                     Vector3 frente = movimento.sqrMagnitude is > 2.25f and < 256f
                         ? viewer + Vector3.ClampMagnitude(movimento * 4f, low ? 12f : 23f) : viewer;
-                    Survey(viewer, frente, low, now, segundo);
+                    using (Sondagem.Auto())
+                        Survey(viewer, frente, low, now, segundo);
                 }
-                if (stream != null && !stream.MoveNext())
+                if (stream != null)
                 {
-                    MarcarCarregado(loading);
-                    EncerrarConstrucao(false);
+                    bool continua;
+                    using (Montagem.Auto())
+                        continua = stream.MoveNext();
+                    if (!continua)
+                    {
+                        MarcarCarregado(loading);
+                        EncerrarConstrucao(false);
+                    }
                 }
             }
 
@@ -116,7 +126,10 @@ namespace CostaLivre
                     AtualizarLuzes(room, building.Plan, ((state?.lights ?? 3) >> (level * 2)) & 3,
                         maisProximo, active, luzEconomica, hour, noite, level);
                     if (room.Screen != null)
-                        room.Screen.enabled = ((state?.computers ?? 0) & (1 << level)) != 0;
+                    {
+                        bool ligada = ((state?.computers ?? 0) & (1 << level)) != 0;
+                        if (room.Screen.enabled != ligada) room.Screen.enabled = ligada;
+                    }
                     if (active && building.Plan.IsOpen(hour) && level == RoutineFloor(building.Plan, hour))
                         UpdateVisitor(room, building.Plan, level, hour);
                     else
@@ -156,7 +169,13 @@ namespace CostaLivre
         {
             if (economico && Mathf.Abs(viewer.y - plan.Y(level) - .05f) > CostaInteriorPlan.Rise * .5f)
                 active = false;
-            if (active && economico && switches == 3)
+            if (!active || switches == 0)
+            {
+                foreach (Light luz in room.Lights)
+                    if (luz.enabled) luz.enabled = false;
+                return;
+            }
+            if (economico && switches == 3)
             {
                 float primeira = (room.Lights[0].transform.position - viewer).sqrMagnitude;
                 float segunda = (room.Lights[1].transform.position - viewer).sqrMagnitude;
@@ -183,8 +202,9 @@ namespace CostaLivre
             for (int zone = 0; zone < room.Lights.Length; zone++)
             {
                 Light lamp = room.Lights[zone];
-                lamp.enabled = active && (switches & (1 << zone)) != 0;
-                if (!lamp.enabled)
+                bool ligada = (switches & (1 << zone)) != 0;
+                if (lamp.enabled != ligada) lamp.enabled = ligada;
+                if (!ligada)
                     continue;
                 Color baseZone = Color.Lerp(branca, noturna, noite * (zone == 0 ? .7f : 1f));
                 lamp.color = zone == 0 ? baseZone : Color.Lerp(baseZone, preenchimento, Mathf.Lerp(.18f, .46f, noite));
@@ -214,28 +234,31 @@ namespace CostaLivre
                     float px = frente.x - Mathf.Clamp(frente.x, p.Left, p.Right);
                     float pz = frente.z - Mathf.Clamp(frente.z, p.Front, p.Back);
                     float adiantado = px * px + pz * pz;
-                    int nearest = Mathf.Clamp(Mathf.FloorToInt((viewer.y - CostaInteriorPlan.Base + .16f) / CostaInteriorPlan.Rise), 0, Mathf.Max(0, p.Levels - 1));
+                    // Fora do prédio só o térreo é candidato, exceto a passagem
+                    // real do outro jogador. Nunca descarte o destino do elevador.
+                    int passagem = i == passagemPredio ? passagemAndar : -1;
+                    bool terreo = !inside && viewer.y < 5f && horizontal < (low ? 26 * 26 : 39 * 39);
+                    bool preCarregar = !inside && viewer.y < 5f && adiantado < 18f * 18f &&
+                        adiantado + 64f < horizontal;
+                    if (!inside && !terreo && !preCarregar && passagem < 0)
+                        continue;
+                    int nearest = Mathf.Clamp(Mathf.FloorToInt((viewer.y - CostaInteriorPlan.Base + .16f) /
+                        CostaInteriorPlan.Rise), 0, p.Levels - 1);
                     int destination = inside && state?.moving == true && p.InCabin(viewer, state.height)
                         ? state.target : -1;
-                    for (int level = 0; level < building.Rooms.Length; level++)
+                    float doorDistance = inside ? 0f : (viewer - p.Entrance).sqrMagnitude;
+                    bool atDoor = !inside && doorDistance < 13f*13f &&
+                        (state?.open == true || p.Contains(viewer, 3.5f));
+                    int fim = inside || passagem > 0 ? building.Rooms.Length : 1;
+                    for (int level = 0; level < fim; level++)
                     {
-                        RoomSet room = building.Rooms[level];
                         int above = Mathf.Abs(nearest - level);
-                        bool want = inside ? above <= 1 : level == 0 && horizontal < (low ? 26 * 26 : 39 * 39)
-                            && viewer.y < 5;
-                        // Give a real passenger's destination priority over speculative
-                        // adjacent floors without increasing the number of loads per frame.
-                        bool portaDeAgora = i == passagemPredio && level == passagemAndar;
+                        bool portaDeAgora = level == passagem;
                         bool arriving = level == destination;
-                        // Prioriza o térreo da porta que o jogador está de fato se aproximando.
-                        // O cenário continua renderizado: nenhum overlay ou bloqueio extra na travessia.
-                        float doorDistance = (viewer - p.Entrance).sqrMagnitude;
-                        bool atDoor = !inside && level == 0 && doorDistance < 13f*13f &&
-                            (state?.open == true || p.Contains(viewer, 3.5f));
-                        bool preCarregar = !inside && level == 0 && viewer.y < 5f && adiantado < 18f * 18f &&
-                            adiantado + 64f < horizontal;
-                        if (!want && !arriving && !portaDeAgora && !preCarregar)
+                        bool want = inside ? above <= 1 : level == 0 && (terreo || preCarregar);
+                        if (!want && !arriving && !portaDeAgora)
                             continue;
+                        RoomSet room = building.Rooms[level];
                         room.LastNeeded = now;
                         float weight = portaDeAgora ? -300f : arriving ? -240f : inside && above == 0 ? -190f :
                             atDoor ? -160f + doorDistance * .20f :
@@ -267,7 +290,7 @@ namespace CostaLivre
                 return;
             }
             loading = selected;
-            stream = Dress(candidate, floor);
+            stream = Dress(candidate, floor, low || Application.isMobilePlatform);
         }
 
         private void EncerrarConstrucao(bool descartar)
@@ -279,7 +302,7 @@ namespace CostaLivre
             loading = null;
         }
 
-        private IEnumerator Dress(Building building, int level)
+        private IEnumerator Dress(Building building, int level, bool fracionar)
         {
             CostaInteriorPlan p = building.Plan;
             RoomSet room = building.Rooms[level];
@@ -319,7 +342,11 @@ namespace CostaLivre
 
             if (p.Purpose == CostaInteriorPlan.Use.Banco)
             {
-                MontarExposicaoDoBanco(room, p);
+                for (int lote = 0; lote < 3; ++lote)
+                {
+                    if (fracionar && lote > 0) yield return null;
+                    MontarExposicaoDoBanco(room, p, lote);
+                }
                 yield break;
             }
 
@@ -332,13 +359,16 @@ namespace CostaLivre
             Vector3 chair = p.Chair(level);
             Decor(room, "Upholstered back", chair + new Vector3(0,.56f,.27f), new(.64f,.64f,.12f), p.Accent);
             Decor(room, "Chair frame", chair + Vector3.up * .09f, new(.56f,.18f,.53f), Metal);
+            if (fracionar) yield return null;
             Vector3 screen = p.Computer(level) + new Vector3(.54f,1.28f,.61f);
             Decor(room, "Base do monitor", screen + new Vector3(0,-.25f,0), new(.254f,.185f,.169f), Metal);
             Decor(room, "Computer panel", screen, new(.48f,.33f,.09f), Metal);
             room.Screen = Decor(room, "Powered display", screen + Vector3.back * .055f, new(.42f,.26f,.022f), Glass);
+            room.Screen.enabled = false;
             Decor(room, "Keyboard", screen + new Vector3(0,-.3275f,-.20f), new(.30f,.025f,.10f), Metal);
             if (p.Purpose is CostaInteriorPlan.Use.Hotel or CostaInteriorPlan.Use.Apartment or CostaInteriorPlan.Use.Hospital)
             {
+                if (fracionar) yield return null;
                 Vector3 mirror = new(p.Right - .188f, p.Y(level) + 1.53f, p.Front + p.Depth * .30f);
                 Decor(room, "Mirror frame", mirror, new Vector3(.06f, 1.15f, 1.24f), Metal);
                 room.Mirror = art.Mirrors?.Install(room.Visuals, room.Visuals.InverseTransformPoint(mirror + Vector3.left * .042f),
@@ -353,21 +383,29 @@ namespace CostaLivre
             }
         }
 
-        private void MontarExposicaoDoBanco(RoomSet sala, CostaInteriorPlan plano)
+        private void MontarExposicaoDoBanco(RoomSet sala, CostaInteriorPlan plano, int lote)
         {
             int capitulo = plano == CostaInteriorPlan.Bancos[0] ? 0 : 1;
             Vector3 vitrine = plano.NucleoBanco + new Vector3(0, 1.3f, .66f);
             Vector3 mesa = plano.MesaBanco + new Vector3(0, 1f, .68f);
-            Decor(sala, "Visor do caixa", plano.BalcaoBanco + new Vector3(0, 1.34f, .43f),
-                new(.48f, .27f, .05f), plano.Accent);
-            art.Sign("CAIXA", plano.BalcaoBanco + new Vector3(0, 1.87f, .44f), .088f, Linen)
-                ?.transform.SetParent(sala.Visuals, true);
-            Decor(sala, "Painel do mosaico", mesa + new Vector3(0, .29f, .19f), new(1.45f, .55f, .09f), Metal);
-            for (int i = 0; i < 4; i++)
+            if (lote == 0)
             {
-                Vector3 ficha = mesa + new Vector3((i - 1.5f) * .32f, .14f, -.12f);
-                art.Part(sala.Visuals, i % 2 == 0 ? PrimitiveType.Sphere : PrimitiveType.Cube,
-                    "Peça prismática", ficha, new(.2f, .19f, .2f), Color.Lerp(plano.Accent, Linen, i * .18f));
+                Decor(sala, "Visor do caixa", plano.BalcaoBanco + new Vector3(0, 1.34f, .43f),
+                    new(.48f, .27f, .05f), plano.Accent);
+                art.Sign("CAIXA", plano.BalcaoBanco + new Vector3(0, 1.87f, .44f), .088f, Linen)
+                    ?.transform.SetParent(sala.Visuals, true);
+                Decor(sala, "Painel do mosaico", mesa + new Vector3(0, .29f, .19f), new(1.45f, .55f, .09f), Metal);
+                return;
+            }
+            if (lote == 1)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    Vector3 ficha = mesa + new Vector3((i - 1.5f) * .32f, .14f, -.12f);
+                    art.Part(sala.Visuals, i % 2 == 0 ? PrimitiveType.Sphere : PrimitiveType.Cube,
+                        "Peça prismática", ficha, new(.2f, .19f, .2f), Color.Lerp(plano.Accent, Linen, i * .18f));
+                }
+                return;
             }
             Decor(sala, "Aro da exposição", vitrine + Vector3.down * .38f, new(.81f, .12f, .59f), plano.Accent);
             sala.NucleoBanco = art.Part(sala.Visuals, PrimitiveType.Sphere, "Núcleo Cintilante",

@@ -64,6 +64,7 @@ namespace CostaLivre
         private string nodeId;
         private int decisionCount, stageIndex, kills;
         private bool portaoArmado, portaoAvisado;
+        private CostaTrechoDaMare trecho;
         private float elapsed;
         private Vector3 ultimoAlvoDoGrupo;
         private float lembrarAlvoAte;
@@ -104,7 +105,7 @@ namespace CostaLivre
         internal CostaCampaignExecution.State CaptureState()
         {
             var current = Current;
-            if (IsReplica || current == null || current.id != nodeId) return null;
+            if (IsReplica || current == null || current.id != nodeId || trecho.Aguardando) return null;
             var state = new CostaCampaignExecution.State
             {
                 node = nodeId, runId = soloRun, stage = CompletedStages,
@@ -213,6 +214,7 @@ namespace CostaLivre
                 CostaCampaign.Node no = Current;
                 if (no == null || no.id != nodeId || !CostaCampaign.TryPoint(no.anchor, out Vector3 marco))
                     return null;
+                if (trecho.Partida.HasValue) return trecho.Partida;
                 CostaCampaign.Stage[] etapas = no.stages;
                 if (etapas != null && stageIndex >= 0 && stageIndex < etapas.Length &&
                     CostaCampaign.TryPoint(etapas[stageIndex]?.anchor, out Vector3 marcoDaEtapa))
@@ -249,6 +251,7 @@ namespace CostaLivre
                 CostaCampaign.Node node = Current;
                 if (node == null || node.ending != 0 || !CostaCampaign.ChoicePoint(node, out Vector3 anchor))
                     return null;
+                if (trecho.Aguardando && node.id == nodeId) return trecho.Partida;
                 CostaCampaign.Stage[] stages = node.stages;
                 int idx = Mathf.Clamp(stageIndex, 0, (stages?.Length ?? 1) - 1);
                 if (!complete && stages != null && idx >= 0 && idx < stages.Length && stages[idx] != null)
@@ -308,6 +311,9 @@ namespace CostaLivre
                 CostaCampaign.Stage[] stages = node.stages;
                 if (node.ending != 0 || stages == null || stages.Length == 0)
                     return node.Title;
+                if (trecho.Aguardando && node.id == nodeId)
+                    return L("Drive through the last gate to restart the timer",
+                        "Cruze o último portão de carro para reiniciar o prazo");
                 bool pt = CostaText.Portuguese;
                 int clampedStage = Mathf.Clamp(stageIndex, 0, stages.Length - 1);
             CostaCampaign.Stage currentStage = stages[clampedStage];
@@ -401,6 +407,7 @@ namespace CostaLivre
             DamageSource = null;
             if (wasReplica != IsReplica)
             {
+                trecho = default;
                 ClearScene(); nodeId = null; replicaRun = null; complete = failed = false;
                 wasReplica = IsReplica;
             }
@@ -452,6 +459,7 @@ namespace CostaLivre
                             Mathf.Clamp(etapaMigrada, 0, Math.Max(0, (node.stages?.Length ?? 0) - 1));
                     }
                 }
+                trecho = CostaTrechoDaMare.Em(node, stageIndex, prog?.flags ?? 0, retomadaOperacao?.position ?? player);
                 retomadaOperacao = null;
                 kills = 0;
                 EntradaDoCombate = null;
@@ -508,11 +516,14 @@ namespace CostaLivre
                 CompleteStage();
                 return false;
             }
+            if (trecho.AguardarLargada(player, driving)) return false;
             if (float.IsFinite(delta) && delta > 0f)
                 elapsed += delta;
             if (stage.timeLimit > 0f && elapsed > stage.timeLimit)
             {
-                Fail();
+                Fail(trecho.Partida.HasValue
+                    ? L("Time's up. Retry from the last gate.", "Tempo esgotado. Repita a partir do último portão.")
+                    : null);
                 return false;
             }
             if (CostaCampaign.TryPoint(stage.anchor, out Vector3 authored))
@@ -651,7 +662,7 @@ namespace CostaLivre
                     else if (!dentro)
                         portaoArmado = true;
                     else if (stage.vehicleId < 0 || portaoArmado)
-                        CompleteStage();
+                        CompleteStage(player);
                     else if (!portaoAvisado)
                     {
                         portaoAvisado = true;
@@ -770,6 +781,7 @@ namespace CostaLivre
             DamageTaken = 0;
             DamageSource = null;
             retomadaOperacao = null;
+            trecho.Reiniciar();
             soloRun = Guid.NewGuid().ToString("N");
             ClearScene();
             if (avisar)
@@ -791,7 +803,7 @@ namespace CostaLivre
                 HarborArsenal.ReleaseShot(enemyShot);
         }
 
-        private void CompleteStage()
+        private void CompleteStage(Vector3? passagem = null)
         {
             stageIndex = Mathf.Max(0, stageIndex + 1);
             kills = 0;
@@ -801,6 +813,8 @@ namespace CostaLivre
             sawWanted = false;
             ClearScene();
             CostaCampaign.Node node = Current;
+            trecho = passagem.HasValue ? CostaTrechoDaMare.Em(node, stageIndex, progress?.Invoke()?.flags ?? 0,
+                passagem.Value) : default;
             CostaCampaign.Stage[] stages = node?.stages;
             int total = stages?.Length ?? 0;
             if (total == 0 || stageIndex >= total)

@@ -11,6 +11,44 @@ static class Program
         checks++;
     }
 
+    static void TestarRetomadaDeTrajetos()
+    {
+        var campanha = CostaMareDeVirada.Build();
+        int cronometrados = 0;
+        foreach (var no in campanha)
+        for (int i = 0; i < (no.stages?.Length ?? 0); ++i)
+        {
+            var etapa = no.stages[i];
+            var trecho = CostaTrechoDaMare.Em(no, i, 0, default);
+            trecho.Reiniciar();
+            if (etapa.type != Campaign.StageType.DriveGate || etapa.timeLimit <= 0f)
+            {
+                Check(!trecho.Partida.HasValue && !trecho.Aguardando, "Retomada comum inalterada");
+                continue;
+            }
+            cronometrados++;
+            Check(Campaign.TryPoint(no.stages[i - 1].anchor, out var anterior), "Portão de partida conhecido");
+            Check(Campaign.TryPoint(etapa.anchor, out var final), "Portão de destino conhecido");
+            Check(trecho.Partida.HasValue && CostaJobs.Near(trecho.Partida.Value, anterior, .01f), "Não nasce na chegada");
+            Check(trecho.AguardarLargada(final, true) && trecho.Aguardando, "Atalho direto à chegada não inicia");
+            Check(trecho.AguardarLargada(anterior, false) && trecho.Aguardando, "Sem prazo enquanto busca outro carro");
+            Check(trecho.AguardarLargada(anterior, true) && !trecho.Aguardando, "A largada não gasta o quadro anterior");
+            Check(!trecho.AguardarLargada(anterior, false), "Sair do carro depois da largada não pausa o prazo");
+            trecho.Reiniciar();
+            Check(trecho.Aguardando, "Outra tentativa exige uma nova passagem");
+        }
+        Check(cronometrados == 3, "Dois trechos na oficina e um na interceptação");
+        var finalista = campanha.Single(no => no.id == "mare_15");
+        int acesso = finalista.stages[0].alternateFlag;
+        Check(Campaign.TryPoint(finalista.stages[0].transfer, out var ponte), "Atalho da ponte localizado");
+        var pelaPonte = CostaTrechoDaMare.Em(finalista, 1, acesso, ponte);
+        var semPiloto = CostaTrechoDaMare.Em(finalista, 1, 0, ponte);
+        Check(pelaPonte.Partida.HasValue && CostaJobs.Near(pelaPonte.Partida.Value, ponte, .01f), "Retoma o atalho usado");
+        Check(semPiloto.Partida.HasValue && !CostaJobs.Near(semPiloto.Partida.Value, ponte, .01f), "Sem piloto não desbloqueia atalho");
+        Check(!CostaTrechoDaMare.Em(finalista, -1, 0, ponte).Partida.HasValue &&
+            !CostaTrechoDaMare.Em(finalista, 40, 0, ponte).Partida.HasValue, "Índice inválido não cria largada");
+    }
+
     static void TestarMare()
     {
         var etapasComCarro = new Campaign.Node { stages = new[]{
@@ -89,5 +127,5 @@ static class Program
         Console.WriteLine($"Maré de Virada: {total} etapas e {audit.finais} desfechos do grafo.");
     }
 
-    static void Main() { TestarMare(); Console.WriteLine($"Maré de Virada: {checks} verificações puras."); }
+    static void Main() { TestarRetomadaDeTrajetos(); TestarMare(); Console.WriteLine($"Maré de Virada: {checks} verificações puras."); }
 }

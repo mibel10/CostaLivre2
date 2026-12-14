@@ -29,6 +29,40 @@ namespace CostaLivre
         internal static int Fala(float t) => t < 2.9f ? 0 : t < 5.6f ? 1 : 2;
     }
 
+    // Só a Maré tem trechos cronometrados entre portões. Uma nova tentativa
+    // parte da passagem já conquistada, nunca do destino que ainda falta.
+    internal struct CostaTrechoDaMare
+    {
+        internal Vector3? Partida { get; private set; }
+        internal bool Aguardando { get; private set; }
+
+        internal static CostaTrechoDaMare Em(Node no, int etapa, int flags, Vector3 passagem)
+        {
+            var etapas = no?.stages;
+            if (!CostaMareDeVirada.Pertence(no?.id) || etapas == null || etapa <= 0 || etapa >= etapas.Length ||
+                etapas[etapa]?.type != DriveGate || !(etapas[etapa].timeLimit > 0f) ||
+                etapas[etapa - 1]?.type != DriveGate) return default;
+
+            var anterior = etapas[etapa - 1];
+            if (!CostaCampaign.TryPoint(anterior.anchor, out Vector3 inicio)) return default;
+            if ((anterior.alternateFlag == 0 || (flags & anterior.alternateFlag) != 0) &&
+                CostaCampaign.TryPoint(anterior.transfer, out Vector3 atalho) && CostaJobs.Near(passagem, atalho, 8f))
+                inicio = atalho;
+            return new CostaTrechoDaMare { Partida = inicio };
+        }
+
+        internal void Reiniciar() => Aguardando = Partida.HasValue;
+
+        internal bool AguardarLargada(Vector3 jogador, bool dirigindo)
+        {
+            if (!Aguardando) return false;
+            if (dirigindo && CostaJobs.Near(jogador, Partida.Value, 8f))
+                Aguardando = false;
+            // O delta deste quadro é anterior à largada.
+            return true;
+        }
+    }
+
     // Um resultado vale somente para a execução e a etapa que abriram
     // o palco. Repetir, sair ou carregar outro save não transfere a vitória.
     internal struct CostaEntradaDePalco

@@ -199,7 +199,8 @@ namespace CostaLivre
                 Mathf.Lerp(4f, 8.5f, Mathf.Clamp01(restante / 21f));
             velocidade = Mathf.Min(velocidade, guinada > 35f ? 2.5f : 8.5f);
             float sonda = Mathf.Min(restante + .3f, Mathf.Max(2.3f, carro.speed * .9f));
-            float folga = DistanciaDoBloqueio(veiculo, carro.position, rumo, sonda, out bool completa);
+            float folga = DistanciaDoBloqueio(veiculo, carro.position, rumo, sonda,
+                out bool completa, out carro.cedendoAosPedestres);
             float alvo = completa ? Mathf.Min(velocidade, Mathf.Sqrt(8f * Mathf.Max(0f, folga - 1.55f))) : 0f;
             carro.speed = Mathf.MoveTowards(carro.speed, alvo, dt * (alvo < carro.speed ? 8f : 3.4f));
             float passo = Mathf.Min(restante, carro.speed * dt);

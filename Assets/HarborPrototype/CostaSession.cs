@@ -4052,6 +4052,7 @@ namespace CostaLivre
                 case 82: return L("The witness was hit.", "A testemunha foi ferida.");
                 case 83: return L("The office lift has lost power. Take the stairs.", "O elevador ficou sem energia. Use as escadas.");
                 case 84: return L("The terminal triggered the alarm.", "O terminal disparou o alarme.");
+                case 85: return L("A mission ally was hit.", "Um aliado da missão foi ferido.");
                 case 42: return L("Beach football invite is unavailable.", "Convite para o futebol indisponível.");
                 case 43: return L("Wardrobe update was declined.", "A alteração no guarda-roupa foi recusada.");
                 case EscapedHeatNotice: return L("Police evaded.", "Polícia despistada.");

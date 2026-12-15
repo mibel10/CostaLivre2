@@ -5,6 +5,7 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         private CostaCameraViaria viaria;
+        private CostaManobraViaria manobra;
         private int ultimoQuadroViario = -1;
         private float rumoViario, exposicaoDeReferencia;
         private Vector3 posicaoViaria;
@@ -38,6 +39,7 @@ namespace CostaLivre
             if (!continua || secondPlayer != null || menu.ReduzirMovimento)
             {
                 viaria = default;
+                if (!continua) manobra = default;
                 return;
             }
 
@@ -57,6 +59,28 @@ namespace CostaLivre
                 Mathf.InverseLerp(CostaCity.HighwayEnd, CostaCity.HighwayEnd - 22f, atual.z) *
                 Mathf.InverseLerp(.75f, .98f, Mathf.Abs(frente.z));
             viaria.Avancar(dt, car.SignedSpeed, giro, deriva, antecipacao, rodovia, ConfortoViario);
+        }
+
+        // Sob um viaduto, prevalece o braço conhecido se a vista por cima
+        // encontrar um teto. Uma segunda varredura apenas com a traseira
+        // obstruída ou na recuperação; em rua livre, custo de uma só consulta.
+        private float ProcurarVistaAlta(float dt, Vector3 pivo, CostaVehicle veiculo, bool permitido,
+            ref float distancia, ref float limite, ref Vector3 direcao)
+        {
+            float peso = manobra.MedirDesvio(dt, permitido ? veiculo.BodyLength : 0f,
+                limite - CameraWallCushion, permitido ? ConfortoViario : 0f);
+            if (peso <= .005f || distancia < .01f) return 0f;
+            float curto = Mathf.Clamp(limite - CameraWallCushion, .65f, distancia);
+            Vector3 novo = direcao * Mathf.Lerp(distancia, curto, peso) + Vector3.up * (2.85f * peso);
+            float alcance = novo.magnitude;
+            if (alcance <= .01f) return 0f;
+            Vector3 eixo = novo / alcance;
+            float livre = CameraClearance(pivo, eixo, alcance + CameraWallCushion, veiculo, RaioDaCamera);
+            if (livre < Mathf.Min(limite, alcance)) return 0f;
+            direcao = eixo;
+            distancia = alcance;
+            limite = livre;
+            return peso;
         }
 
         // Na saída o carro deixa de ser ignorado pela colisão da câmera.

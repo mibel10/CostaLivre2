@@ -118,3 +118,70 @@ for (int i = 0; i < 25000; ++i)
         reference.Elevacao is >= 0f and <= .38f, "trajectory exceeded visual budget");
 }
 Console.WriteLine($"{checks} camera, exposure and wind checks OK (pure C#, no rendering).");
+
+int baseline = checks;
+foreach (int hz in new[] { 10, 15, 20, 24, 30, 45, 60, 90, 120, 144 })
+{
+    CostaManobraViaria manobra = default;
+    float dt = 1f / hz;
+    for (int i = 0; i < hz; i++)
+    {
+        manobra.LerMarcha(dt, i % 2 == 0 ? -.8f : .01f, false, false);
+        Check(!manobra.Re, "pulsos de freio não viram a câmera");
+    }
+    for (int i = 0; i < hz; i++) manobra.LerMarcha(dt, -4f, false, false);
+    Check(manobra.Re && manobra.PesoDeRe > .97f, "ré confirmada");
+    for (int i = 0; i < hz; i++) manobra.LerMarcha(dt, .27f, false, false);
+    Check(manobra.Re, "balanço de estacionamento");
+    Check(manobra.Arco(179f) == 179f && manobra.Arco(-177f) == 183f, "continuidade no limite angular");
+    manobra.LerMarcha(dt, -.01f, true, false);
+    Check(manobra.Arco(-178f) == -178f && manobra.Arco(177f) == -183f, "retorno do controle manual");
+    Check(manobra.Arco(111f) == 111f, "libera o arco ao retomar");
+    for (int i = 0; i < hz; i++) manobra.LerMarcha(dt, 6f, false, false);
+    Check(!manobra.Re && manobra.PesoDeRe < .018f, "frente retomada");
+    manobra.Colisao(28f, -.95f, 1.14f);
+    for (int i = 0; i < hz; i++)
+    {
+        var (lado, altura, recuo) = manobra.Impacto(dt, 1f);
+        Check(lado is >= -.18f and <= 0f && altura is >= 0f and <= .12f && recuo is >= 0f and <= .27f, "pulso limitado");
+        if (i == 0) Check(lado < 0f && altura > 0f && recuo > 0f, "resposta direcional");
+        if ((i + 1) * dt > .49f) Check(lado == 0f && recuo == 0f, "pulso terminou");
+        float antes = manobra.Desvio;
+        float alto = manobra.MedirDesvio(dt, 4.4f, 1.18f, .7f);
+        Check(alto >= antes && alto <= .70001f, "elevação na parede");
+    }
+    Check(Near(manobra.Desvio, .7f * (1f - (float)Math.Exp(-14f))), "filtro por tempo");
+    for (int i = 0; i < hz; i++) manobra.MedirDesvio(dt, 4.4f, 5f, .7f);
+    Check(manobra.Desvio == 0f, "liberar segunda varredura");
+    manobra.Colisao(24f, 1f, 1f);
+    Check(manobra.Impacto(dt, 0f) == default && manobra.Impacto(dt, 1f) == default, "desativar tremor sem pulso residual");
+    manobra.Colisao(19f, 1f, 1f);
+    manobra.MedirDesvio(dt, 4f, 1f, 1f);
+    manobra.LerMarcha(dt, -7f, false, true);
+    Check(manobra.Desvio == 0f && !manobra.Re && manobra.Impacto(dt, 1f) == default, "movimento reduzido");
+}
+foreach (int hz in new[] { 10, 15, 30, 45, 60, 90, 120 })
+{
+    CostaManobraViaria manobra = default;
+    manobra.Colisao(28f, .6f, 1f);
+    float recuo = 0f;
+    for (int i = 0; i < hz / 5; i++) recuo = manobra.Impacto(1f / hz, 1f).recuo;
+    float t = .20f / .073f;
+    Check(Near(recuo, .27f * t * (float)Math.Exp(1f - t)), "mesmo pulso em diferentes taxas");
+}
+
+CostaManobraViaria stress = default;
+for (int i = 0; i < 25000; i++)
+{
+    float Valor() => (float)jitter.NextDouble() * 2f - 1f;
+    float dt = Valor() * .35f;
+    stress.LerMarcha(dt, Valor() * 60f, i % 7 == 0, i % 97 == 0);
+    stress.Colisao(Valor() * 35f, Valor(), 1.15f);
+    var pulso = stress.Impacto(dt, Valor() * 1.4f);
+    float contorno = stress.MedirDesvio(dt, Valor() * 6f, Valor() * 10f, Valor() * 1.4f);
+    Check(contorno is >= 0f and <= 1f && Math.Abs(stress.Arco(Valor() * 180f)) <= 215f &&
+        stress.PesoDeRe is >= 0f and <= 1f && Math.Abs(pulso.lado) <= .180001f && pulso.recuo <= .270001f, "limites de manobra");
+}
+stress.LerMarcha(float.NaN, 9f, false, false);
+Check(stress.Arco(float.NaN) == 0f && stress.Desvio == 0f && stress.Impacto(.03f, 1f) == default, "entrada inválida");
+Console.WriteLine($"{checks - baseline} verificações de manobra, batida e desvio de câmera, sem consultas à cena.");

@@ -3101,6 +3101,7 @@ namespace CostaLivre
             MovePlayer(aiming);
             travaDeAcaoAPe = CostaRoll.BlocksFootActions(rollClock, Sliding);
             aiming &= !travaDeAcaoAPe;
+            AtualizarEspiada(aiming);
             aimingPose = aiming;
             if (!travaDeAcaoAPe)
                 UpdateThreaten(aiming);

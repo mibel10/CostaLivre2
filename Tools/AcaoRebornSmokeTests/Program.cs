@@ -55,3 +55,32 @@ for (int bits = 0; bits < 64; bits++)
     Verificar(Entrada((bits&1)!=0, (bits&2)!=0, (bits&4)!=0, (bits&8)!=0,
         (bits&16)!=0, (bits&32)!=0) == (bits==1), "prioridade da entrada da travessia");
 Console.WriteLine($"{n} verificações de travessia (relógios e decisões; sem colisões Unity).");
+
+int inicio = n;
+foreach (float ombro in new[] { -.5f, .5f, 1f, -1f })
+foreach (int bloqueio in new[] { -1, 1, 2 })
+{
+    var preferencia = new CostaDeslizeCobertura();
+    int padrao = ombro > 0f ? -1 : 1;
+    Verificar(preferencia.Candidato(0, ombro, 0f) == padrao, "lado correspondente ao ombro");
+    preferencia.Confirmar(bloqueio, ombro, 1f);
+    for (int i = 0; i < 50; i++)
+    {
+        float tempo = 1f + i / 100f;
+        int a = preferencia.Candidato(0, ombro, tempo);
+        int b = preferencia.Candidato(1, ombro, tempo);
+        int c = preferencia.Candidato(2, ombro, tempo);
+        Verificar(a != b && b != c && a != c && a + b + c == 2 &&
+            a * b * c == -2, "três consultas distintas");
+        Verificar(a == (i < 16 ? bloqueio : padrao), "histerese com prazo");
+        Verificar(preferencia.Candidato(0, -ombro, tempo) == -padrao, "troca de ombro imediata");
+    }
+}
+foreach (float gesto in new[] { .15f, .22f, .38f, .50f, .8f, 1f })
+{
+    Verificar(CostaDeslizeCobertura.Sair(gesto * gesto, gesto), "desprende em baixa amplitude");
+    Verificar(!CostaDeslizeCobertura.Sair(gesto * gesto, gesto * .30f), "drift ao longo da parede");
+    Verificar(!CostaDeslizeCobertura.ConservarCanto(-.5f, -gesto, gesto * gesto), "descarta face invertida");
+    Verificar(CostaDeslizeCobertura.ConservarCanto(0f, -.1f, gesto * gesto), "mantém quina perpendicular");
+}
+Console.WriteLine($"{n-inicio} verificações de cobertura, saída e escolha do ombro (sem PhysX).");

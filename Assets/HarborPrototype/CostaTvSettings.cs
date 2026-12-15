@@ -89,15 +89,8 @@ namespace CostaLivre
             Salvar(Acoes, acoes);
         }
 
-        internal static Rect AplicarMargem(Rect safe)
-        {
-            float margem = AreaSegura * .015f;
-            if (CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox)
-                margem = MargemXbox(AreaSegura);
-            float x = safe.width * margem;
-            float y = safe.height * margem;
-            return Rect.MinMaxRect(safe.xMin + x, safe.yMin + y, safe.xMax - x, safe.yMax - y);
-        }
+        internal static Rect AplicarMargem(Rect safe) =>
+            CostaHudLayout.AreaUtil(CostaHudLayout.Atual, safe, Screen.width, Screen.height, AreaSegura);
 
         private static void Salvar(string key, int value)
         {

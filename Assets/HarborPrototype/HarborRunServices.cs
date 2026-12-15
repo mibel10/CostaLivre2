@@ -12,28 +12,92 @@ namespace CostaLivre
         private GUIStyle serviceButton;
         private Matrix4x4 savedServiceMatrix;
 
+        private GUIStyle tituloServico, dicaServico;
+        private readonly GUIContent nomeServico = new();
+
         private Rect DrawServiceFrame(string title, float frameHeight, Action fechar = null, bool rodape = false)
         {
-            Rect visivel = rodape ? Screen.safeArea : new Rect(0f, 0f, Screen.width, Screen.height);
-            float alturaMaxima = rodape ? visivel.height * .48f : visivel.height;
-            float scale = Mathf.Min(visivel.width / 650f, alturaMaxima / frameHeight, 1.5f);
+            Rect visivel = SafeAreaFitter.AreaDaTela;
+            bool celular = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
+            bool tv = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+            var painel = new CostaInterfaceNativa.Painel(visivel.width, visivel.height, frameHeight, celular, tv,
+                rodape, CostaTvSettings.EscalaHud);
             savedServiceMatrix = GUI.matrix;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale,scale,1));
-            float cimavisivel = (Screen.height - visivel.yMax) / scale;
-            float alturaDisponivel = visivel.height / scale - frameHeight;
-            float y = cimavisivel + (rodape ? Mathf.Max(0f, alturaDisponivel - 8f) : alturaDisponivel * .5f);
-            Rect frame = new(visivel.xMin / scale + (visivel.width / scale - 616) * .5f, y, 616, frameHeight);
-            Color old = GUI.color;
-            GUI.color = new Color(.055f,.085f,.093f,.98f);
-            GUI.DrawTexture(frame, Texture2D.whiteTexture);
-            GUI.color = new Color(.28f,.75f,.67f);
-            GUI.DrawTexture(new Rect(frame.x,frame.y,frame.width,3),Texture2D.whiteTexture);
-            GUI.color = old;
-            GUI.Label(new Rect(frame.x+18,frame.y+12,448,29),title);
-            serviceButton ??= new GUIStyle(GUI.skin.button) { fontSize = 15 };
-            GUI.BeginGroup(frame);
+            GUI.matrix = Matrix4x4.TRS(new Vector3(visivel.xMin + painel.X, Screen.height - visivel.yMax + painel.Y, 0),
+                Quaternion.identity, new Vector3(painel.Escala, painel.Escala, 1f));
+            Rect frame = new(0, 0, CostaInterfaceNativa.Painel.Largura, frameHeight);
+            if (serviceButton == null)
+            {
+                serviceButton = new GUIStyle
+                {
+                    fontSize = tv ? 16 : 15, alignment = TextAnchor.MiddleCenter, wordWrap = true,
+                    clipping = TextClipping.Clip, padding = new RectOffset(4, 4, 0, 0)
+                };
+                serviceButton.normal.textColor = serviceButton.hover.textColor = serviceButton.active.textColor = Color.white;
+                tituloServico = new GUIStyle(serviceButton)
+                {
+                    fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, wordWrap = false
+                };
+                dicaServico = new GUIStyle(tituloServico) { fontSize = tv ? 16 : 14 };
+            }
+
             string voltar = paineisAnteriores.Count > 0 ? L("Back", "Voltar") : L("Close", "Fechar");
-            if (CostaUi.Button(new Rect(500,10,102,30), voltar, serviceButton))
+            if (Event.current.type == EventType.Repaint)
+            {
+                bool contraste = CostaTvSettings.ContrasteNaTv;
+                Color fundo = contraste ? Color.black : new Color(.024f,.069f,.111f,.985f);
+                Color marca = contraste ? Color.white : new Color(.38f, .94f, .8f);
+                Color original = GUI.color;
+                GUI.color = Color.white;
+                float raio = celular ? 16f : tv ? 4f : 8f;
+                GUI.DrawTexture(new Rect(0, 0, frame.width, frame.height + painel.Rodape),
+                    Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, fundo, 0, raio);
+                GUI.color = marca;
+                if (celular)
+                    GUI.DrawTexture(new Rect(278, 4, 60, 3), Texture2D.whiteTexture);
+                else if (tv)
+                    GUI.DrawTexture(new Rect(18, 0, 96, 4), Texture2D.whiteTexture);
+                else
+                    GUI.DrawTexture(new Rect(0, 10, 4, 26), Texture2D.whiteTexture);
+                GUI.color = contraste ? Color.white : new Color(.16f,.31f,.38f);
+                GUI.DrawTexture(new Rect(16, 43, 584, 1), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                nomeServico.text = title;
+                tituloServico.fontSize = tv ? 22 : celular ? 19 : 18;
+                float medida = tituloServico.CalcSize(nomeServico).x;
+                if (medida > 454)
+                    tituloServico.fontSize = Mathf.Max(12, Mathf.FloorToInt(tituloServico.fontSize * 454 / medida));
+                GUI.Label(new Rect(14, 6, 458, 35), nomeServico, tituloServico);
+                if (painel.Rodape > 0)
+                {
+                    float y = frame.height;
+                    GUI.color = contraste ? Color.white : new Color(.16f,.31f,.38f);
+                    GUI.DrawTexture(new Rect(16, y, 584, 1), Texture2D.whiteTexture);
+                    GUI.color = Color.white;
+                    if (tv)
+                    {
+                        CostaPadBindings.DesenharIcone(new Rect(18, y + 9, 25, 25), "A", dicaServico);
+                        GUI.Label(new Rect(47, y, 117, 43), L("Select", "Selecionar"), dicaServico);
+                        CostaPadBindings.DesenharIcone(new Rect(173, y + 9, 25, 25), "B", dicaServico);
+                        GUI.Label(new Rect(202, y, 94, 43), voltar, dicaServico);
+                        GUI.Label(new Rect(299, y, 307, 43),
+                            L("Right stick ↑↓ · Browse", "Analógico direito ↑↓ · Percorrer"), dicaServico);
+                    }
+                    else
+                    {
+                        GUI.color = marca;
+                        string atalhos = CostaUi.DicasDeControle && CostaUi.MenuPad != null
+                            ? padBindings.NavegacaoDoPainel
+                            : L("Tab / Shift+Tab · Browse     Home / End · Edges     Enter · Select",
+                                "Tab / Shift+Tab · Percorrer     Home / End · Extremos     Enter · Selecionar");
+                        GUI.Label(new Rect(14, y, 590, 32), atalhos, dicaServico);
+                    }
+                }
+                GUI.color = original;
+            }
+            CostaUi.EstiloDeServico = serviceButton;
+            GUI.BeginGroup(frame);
+            if (CostaUi.Button(new Rect(475, 4, 131, 38), voltar, serviceButton, focusId: 0x3D0000))
                 (fechar ?? VoltarPainel)();
             return frame;
         }
@@ -41,6 +105,7 @@ namespace CostaLivre
         private void EndServiceFrame()
         {
             GUI.EndGroup();
+            CostaUi.EstiloDeServico = null;
             GUI.matrix = savedServiceMatrix;
         }
 

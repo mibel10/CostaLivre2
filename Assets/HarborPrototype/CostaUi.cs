@@ -4,6 +4,12 @@ using System.Collections.Generic;
 
 namespace CostaLivre
 {
+    internal sealed partial class HarborMenu
+    {
+        // O teste exibe a posição crua do controle e não deve deslocar o foco.
+        internal bool PercursoXbox => !testMode && !OnlinePage && !CapturingKey;
+    }
+
     internal static class CostaUi
     {
         internal enum Origem { TecladoMouse, Controle, Toque }
@@ -56,9 +62,16 @@ namespace CostaLivre
         internal static bool TabDeMenu { get; private set; }
         private static bool click;
         private static bool held;
-        private static int menuTouchId = -1;
+        private static CostaInterfaceNativa.Gesto gesto;
+        private static CostaInterfaceNativa.Percurso percurso;
+        private static int? sliderEmToque;
+        private static int ultimoQuadro = -2;
+        private static int ultimoControle = -1;
+        private static Vector2 telaDoGesto;
+        private static Rect recorteDoGesto;
+        private static int dedoDoQuadro = -1;
         private static Vector2 menuTouchStart;
-        private static bool menuTouchClick;
+        private static bool menuTouchClick, toqueTerminou;
         internal static bool TouchPointer { get; private set; }
         internal static event System.Action Clicked;
         private static float clickedAt = -10;
@@ -86,14 +99,15 @@ namespace CostaLivre
         }
 
         internal static void Update(bool capturing, bool confirmTouchOnRelease = false, int scope = 0,
-            bool permitirTeclado = false, bool lembrarFoco = true)
+            bool permitirTeclado = false, bool lembrarFoco = true, bool permitirPercurso = false)
         {
             Keyboard teclado = permitirTeclado && !capturing && !Xbox && !Application.isMobilePlatform
                 ? Keyboard.current : null;
             registrarTeclado = teclado != null;
             ConfirmacaoDeTeclado = TabDeMenu = false;
             if (!registrarTeclado) focoTeclado = false;
-            bool changedScreen = focusScope != scope;
+            bool changedScreen = focusScope != scope || ultimoQuadro < Time.frameCount - 1;
+            ultimoQuadro = Time.frameCount;
             if (changedScreen)
             {
                 if (focusedId.HasValue && focusScope >= 0)
@@ -106,121 +120,66 @@ namespace CostaLivre
                 focusTargets.Clear();
                 focusedId = lembrarFoco && focoPorTela.TryGetValue(scope, out int salvo) ? salvo : (int?)null;
                 previousDirection = Vector2.zero;
-                menuTouchId = -1;
-                sliderEmEdicao = null;
+                gesto = default;
+                sliderEmToque = sliderEmEdicao = null;
             }
             passoSlider = 0;
             if (TouchPointer)
                 active = false;
-            click = held = TouchPointer = menuTouchClick = false;
-            if (!confirmTouchOnRelease || !Application.isFocused)
-                menuTouchId = -1;
-            if (Touchscreen.current != null && CostaTouch.Available)
+            click = held = TouchPointer = menuTouchClick = toqueTerminou = false;
+            if (Application.isFocused && CostaTouch.Available && Touchscreen.current is { } tela &&
+                LerToque(tela, confirmTouchOnRelease))
             {
-                // Escaneia todos os dedos: um toque novo vence um dedo só segurado.
-                bool hasCandidate = false;
-                Vector2 candidatePointer = Vector2.zero;
-                bool candidateHeld = false;
-                bool hasPressed = false;
-                int pressedId = -1;
-                Vector2 pressedPointer = Vector2.zero;
-                bool pressedHeld = false;
-                bool hasRelease = false;
-                Vector2 releasePointer = Vector2.zero;
-                bool releaseClick = false;
-                foreach (var finger in Touchscreen.current.touches)
-                {
-                    int id = finger.touchId.ReadValue();
-                    bool pressed = finger.press.wasPressedThisFrame;
-                    bool isPressed = finger.press.isPressed;
-                    bool released = finger.press.wasReleasedThisFrame;
-                    if (!pressed && !isPressed && !released)
-                        continue;
-                    bool isMenuFinger = menuTouchId >= 0 && id == menuTouchId;
-                    if (confirmTouchOnRelease && !isMenuFinger && !pressed)
-                        continue;
-                    Vector2 point = CostaTouch.ScreenPoint(finger.position.ReadValue());
-                    if (!hasCandidate)
-                    {
-                        hasCandidate = true;
-                        candidatePointer = point;
-                        candidateHeld = isPressed;
-                    }
-                    if (!hasPressed && pressed)
-                    {
-                        hasPressed = true;
-                        pressedId = id;
-                        pressedPointer = point;
-                        pressedHeld = isPressed;
-                    }
-                    if (confirmTouchOnRelease && isMenuFinger && released)
-                    {
-                        float tolerance = Mathf.Max(12f, Mathf.Min(Screen.width, Screen.height) * .035f);
-                        hasRelease = true;
-                        releasePointer = point;
-                        releaseClick = finger.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended &&
-                            (point - menuTouchStart).sqrMagnitude <= tolerance * tolerance;
-                    }
-                }
-                if (hasCandidate)
-                {
-                    focoTeclado = false;
-                    active = TouchPointer = true;
-                    if (confirmTouchOnRelease && hasRelease)
-                    {
-                        pointer = releasePointer;
-                        held = false;
-                        click = menuTouchClick = releaseClick;
-                        menuTouchId = -1;
-                    }
-                    else if (hasPressed)
-                    {
-                        pointer = pressedPointer;
-                        held = pressedHeld;
-                        click = !confirmTouchOnRelease;
-                        if (confirmTouchOnRelease && held && Application.isFocused && pressedId != menuTouchId)
-                        {
-                            menuTouchId = pressedId;
-                            menuTouchStart = pressedPointer;
-                        }
-                    }
-                    else
-                    {
-                        pointer = candidatePointer;
-                        held = candidateHeld;
-                    }
-                    return;
-                }
+                focoTeclado = false;
+                sliderEmEdicao = null;
+                active = TouchPointer = true;
+                return;
             }
-            menuTouchId = -1;
+            gesto = default;
+            sliderEmToque = null;
             if (capturing || !Application.isFocused)
             {
                 active = false;
                 sliderEmEdicao = null;
+                ultimoControle = -1;
+                focoTeclado = false;
                 return;
             }
             Gamepad pad = MenuPad;
+            int controle = pad?.deviceId ?? -1;
+            bool trocouPad = ultimoControle != controle;
+            if (trocouPad && !focoTeclado)
+            {
+                active = false;
+                sliderEmEdicao = null;
+                previousDirection = Vector2.zero;
+            }
+            ultimoControle = controle;
             Mouse mouseInput = Mouse.current;
-            bool usandoDesktop = Keyboard.current?.anyKey.wasPressedThisFrame == true ||
-                mouseInput?.delta.ReadValue().sqrMagnitude >= 9f || mouseInput?.leftButton.wasPressedThisFrame == true;
+            bool mouseReal = !Xbox && mouseInput != null && (mouseInput.delta.ReadValue().sqrMagnitude >= 9f ||
+                mouseInput.leftButton.wasPressedThisFrame || mouseInput.scroll.ReadValue().sqrMagnitude > 0);
+            bool usandoDesktop = Keyboard.current?.anyKey.wasPressedThisFrame == true || mouseReal;
             Vector2 move = pad != null ? pad.dpad.ReadValue() : Vector2.zero;
             if (pad != null && move.sqrMagnitude < .16f)
                 move = pad.leftStick.ReadValue();
             bool cliquePad = pad != null && pad.buttonSouth.wasPressedThisFrame;
-            bool mouseReal = mouseInput != null && (mouseInput.delta.ReadValue().sqrMagnitude >= 9f ||
-                mouseInput.leftButton.wasPressedThisFrame);
             if (mouseReal || cliquePad || move.sqrMagnitude >= .20f)
                 focoTeclado = false;
             bool iniciouTeclado = false;
-            int passoTab = 0;
+            int limite = 0;
+            int passoTab = percurso.Ler(Xbox && pad != null ? pad.rightStick.ReadValue().y : 0f, Time.unscaledTime,
+                Xbox && permitirPercurso && !changedScreen && !trocouPad && !EditandoSlider &&
+                !cliquePad && move.sqrMagnitude < .20f);
             if (teclado != null && !mouseReal && !cliquePad && move.sqrMagnitude < .20f)
             {
                 int dx = (teclado.rightArrowKey.isPressed ? 1 : 0) - (teclado.leftArrowKey.isPressed ? 1 : 0);
                 int dy = (teclado.upArrowKey.isPressed ? 1 : 0) - (teclado.downArrowKey.isPressed ? 1 : 0);
                 TabDeMenu = teclado.tabKey.wasPressedThisFrame;
                 if (TabDeMenu) passoTab = teclado.shiftKey.isPressed ? -1 : 1;
+                else limite = (teclado.endKey.wasPressedThisFrame ? 1 : 0) -
+                    (teclado.homeKey.wasPressedThisFrame ? 1 : 0);
                 bool antes = focoTeclado;
-                focoTeclado |= passoTab != 0 || dx != 0 || dy != 0;
+                focoTeclado |= limite != 0 || passoTab != 0 || dx != 0 || dy != 0;
                 iniciouTeclado = focoTeclado && !antes;
                 if (focoTeclado)
                 {
@@ -250,6 +209,7 @@ namespace CostaLivre
             }
             if (!active)
                 return;
+            int? focoAnterior = focusedId;
             if (validTargets)
             {
                 int item = -1;
@@ -259,7 +219,17 @@ namespace CostaLivre
                         item = i;
                         break;
                     }
-                if (passoTab != 0)
+                if (limite != 0)
+                {
+                    if (item >= 0 && EditandoSlider && sliderEmEdicao == focusedId)
+                        passoSlider = limite * 20;
+                    else
+                    {
+                        sliderEmEdicao = null;
+                        (focusedId, pointer) = focusTargets[limite < 0 ? 0 : focusTargets.Count - 1];
+                    }
+                }
+                else if (passoTab != 0)
                 {
                     int n = focusTargets.Count;
                     int escolhido = ProximoTab(item, n, passoTab, iniciouTeclado);
@@ -274,7 +244,7 @@ namespace CostaLivre
                 }
                 else
                     pointer = focusTargets[item].Point;
-                if (passoTab == 0 && item >= 0 && direction != Vector2.zero && (direction != previousDirection || Time.unscaledTime >= nextFocusMove))
+                if (limite == 0 && passoTab == 0 && item >= 0 && direction != Vector2.zero && (direction != previousDirection || Time.unscaledTime >= nextFocusMove))
                 {
                     if (sliderEmEdicao == focusedId && sliderEmEdicao.HasValue && direction.x != 0)
                         passoSlider = (int)direction.x;
@@ -288,16 +258,87 @@ namespace CostaLivre
             }
             else
             {
+                sliderEmEdicao = null;
                 pointer += new Vector2(move.x, -move.y) * (Mathf.Min(Screen.width, Screen.height) * .8f * Time.unscaledDeltaTime);
                 pointer.x = Mathf.Clamp(pointer.x, 2, Screen.width - 2);
                 pointer.y = Mathf.Clamp(pointer.y, 2, Screen.height - 2);
             }
             previousDirection = direction;
             // Reconectar, trocar tela ou acordar o controle nunca confirma um botão no mesmo quadro.
-            click = !changedScreen && !enteredWithPad && !iniciouTeclado && passoTab == 0 &&
+            click = !changedScreen && !enteredWithPad && !iniciouTeclado && focoAnterior == focusedId &&
+                limite == 0 && passoTab == 0 &&
                 (focoTeclado ? validTargets && ConfirmacaoDeTeclado : cliquePad);
             held = focoTeclado ? false : pad != null && pad.buttonSouth.isPressed;
         }
+
+        private static bool LerToque(Touchscreen tela, bool naSoltura)
+        {
+            Vector2 tamanho = new(Screen.width, Screen.height);
+            dedoDoQuadro = -1;
+            if (!naSoltura || telaDoGesto != tamanho || recorteDoGesto != Screen.safeArea)
+            {
+                gesto = default;
+                sliderEmToque = null;
+            }
+            bool candidato = false;
+            bool toqueHerdado = false;
+            foreach (var dedo in tela.touches)
+            {
+                bool inicio = dedo.press.wasPressedThisFrame;
+                bool ativo = dedo.press.isPressed;
+                bool soltou = dedo.press.wasReleasedThisFrame;
+                if (!(inicio || ativo || soltou)) continue;
+                Vector2 ponto = CostaTouch.ScreenPoint(dedo.position.ReadValue());
+                if (!naSoltura)
+                {
+                    // Mochila, mapa e ritmo preservam o toque imediato e o arrasto.
+                    if (!candidato || inicio)
+                    {
+                        candidato = true;
+                        pointer = ponto;
+                        held = ativo;
+                        click = inicio;
+                    }
+                    if (inicio) break;
+                    continue;
+                }
+                int id = dedo.touchId.ReadValue();
+                if (inicio && (!gesto.Ativo || gesto.Dedo == id))
+                {
+                    // O Android pode reciclar o ID sem apresentar uma amostra intermediária vazia.
+                    gesto = default;
+                    telaDoGesto = tamanho;
+                    recorteDoGesto = Screen.safeArea;
+                    menuTouchStart = CostaTouch.ScreenPoint(dedo.startPosition.ReadValue());
+                    gesto.Iniciar(id, menuTouchStart.x, menuTouchStart.y);
+                    sliderEmToque = null;
+                }
+                if (!gesto.Ativo || gesto.Dedo != id)
+                {
+                    toqueHerdado = true;
+                    continue;
+                }
+                dedoDoQuadro = id;
+                pointer = ponto;
+                held = ativo;
+                bool terminou = toqueTerminou = soltou && dedo.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended;
+                float tolerancia = Mathf.Max(12f, Mathf.Min(Screen.width, Screen.height) * .035f);
+                bool toque = gesto.Atualizar(id, ponto.x, ponto.y, tolerancia, ativo, terminou);
+                menuTouchClick = click = toque && !sliderEmToque.HasValue;
+                return true;
+            }
+            if (toqueHerdado)
+            {
+                // Não entregar a soltura órfã como clique de mouse em outra tela.
+                gesto = default;
+                sliderEmToque = null;
+                pointer = new Vector2(-1, -1);
+                return true;
+            }
+            return candidato;
+        }
+
+        internal static bool DedoDoEditor(int id) => !TouchPointer || dedoDoQuadro == id;
 
         internal static int ProximoTab(int atual, int quantidade, int passo, bool iniciou)
         {
@@ -388,6 +429,16 @@ namespace CostaLivre
             GUI.color = Xbox && CostaTvSettings.ContrasteNaTv
                 ? new Color(.48f, 1f, 1f, previous.a) : new Color(1f, .85f, .48f, previous.a);
             DrawBorder(area, Xbox ? 3f : 2f);
+            // Os cantos da TV ficam legíveis sobre itens claros e escuros.
+            // No teclado a guia lateral distingue o foco da opção já selecionada.
+            if (Xbox)
+            {
+                float lado = Mathf.Min(14, area.width * .33f);
+                GUI.DrawTexture(new Rect(area.x, area.y, lado, 5), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(area.xMax - lado, area.yMax - 5, lado, 5), Texture2D.whiteTexture);
+            }
+            else if (focoTeclado && area.height > 12)
+                GUI.DrawTexture(new Rect(area.x, area.y + 6, 5, area.height - 12), Texture2D.whiteTexture);
             GUI.color = previous;
         }
 
@@ -402,11 +453,18 @@ namespace CostaLivre
 
         internal static bool Button(Rect area, string label, GUIStyle style, bool nativeOnly = false, int? focusId = null, bool animarEscala = true)
         {
-            int identity = unchecked(label.GetHashCode() * 397 ^ (int)area.x * 31 ^ (int)area.y * 17 ^ (int)area.width * 13 ^ (int)area.height);
-            int id = focusId ?? unchecked(label.GetHashCode() * 397 ^ (int)area.x * 31 ^
-                Mathf.RoundToInt(area.y - FocusOffsetY) * 17);
+            bool servico = style == EstiloDeServico;
+            // A oficina muda de “Comprar” para “Confirmar” na mesma posição.
+            // Não devolver o foco ao botão Fechar nem aceitar um clique duplo.
+            int rotulo = servico ? 0 : label.GetHashCode();
+            int id = focusId ?? (servico
+                ? unchecked(0x3D000000 ^ Mathf.RoundToInt(area.x) * 8192 ^ Mathf.RoundToInt(area.y))
+                : unchecked(rotulo * 397 ^ (int)area.x * 31 ^ Mathf.RoundToInt(area.y - FocusOffsetY) * 17));
+            int identity = servico ? unchecked(id * 397 ^ focusScope) :
+                unchecked(rotulo * 397 ^ (int)area.x * 31 ^ (int)area.y * 17 ^ (int)area.width * 13 ^ (int)area.height);
             bool focused = !nativeOnly && ControlFocused(area, id);
-            bool hovering = active && area.Contains(Position);
+            bool hovering = GUI.enabled && active && area.Contains(Position);
+            animarEscala &= !Xbox && !CostaTvSettings.ReduzirClaroes && !servico;
             Rect drawArea = area;
             // Menus principais têm uma hitbox fixa: o feedback visual não empurra outros controles.
             if (animarEscala)
@@ -423,6 +481,22 @@ namespace CostaLivre
                     drawArea = new Rect(center.x - area.width * scale * .5f, center.y - area.height * scale * .5f,
                         area.width * scale, area.height * scale);
                 }
+            }
+            int fonte = 0;
+            if (servico && Event.current.type == EventType.Repaint)
+            {
+                if (label.Length * style.fontSize > area.width - 10)
+                {
+                    fonte = style.fontSize;
+                    content.text = label;
+                    float largura = style.CalcSize(content).x;
+                    if (largura > area.width - 8 && style.CalcHeight(content, area.width - 8) > area.height - 4)
+                        style.fontSize = Mathf.Max(12, Mathf.FloorToInt(fonte * (area.width - 8) / largura));
+                }
+                bool apontando = hovering || !active && !Xbox && !Application.isMobilePlatform &&
+                    area.Contains(Event.current.mousePosition);
+                PlacaDeAcao(area, GUI.enabled && (apontando || focused), held ||
+                    !active && Mouse.current?.leftButton.isPressed == true);
             }
             bool touch = CostaTouch.Available;
             bool pressed;
@@ -451,6 +525,7 @@ namespace CostaLivre
                 }
                 pressed = Pick(area);
             }
+            if (fonte != 0 && style.fontSize != fonte) style.fontSize = fonte;
             if (animarEscala && Event.current.type == EventType.Repaint && hovering)
             {
                 Color oldGlow = GUI.color;
@@ -465,7 +540,7 @@ namespace CostaLivre
                     Clicked?.Invoke();
             }
             float time = (Time.unscaledTime - clickedAt) * 8f;
-            if (Event.current.type == EventType.Repaint && identity == lastButton && time < 1)
+            if (!CostaTvSettings.ReduzirClaroes && Event.current.type == EventType.Repaint && identity == lastButton && time < 1)
             {
                 Color old = GUI.color;
                 GUI.color = new Color(1,.83f,.59f,old.a * .24f * (1-time));
@@ -495,39 +570,83 @@ namespace CostaLivre
             return true;
         }
 
+        // Só os controles do grupo de serviços adotam a superfície da plataforma.
+        // A skin padrão do Unity permanece intacta nas outras telas.
+        internal static GUIStyle EstiloDeServico { get; set; }
+
+        private static void PlacaDeAcao(Rect area, bool foco, bool pressionado)
+        {
+            Color original = GUI.color;
+            bool contraste = CostaTvSettings.ContrasteNaTv;
+            GUI.color = contraste ? Color.black : foco ?
+                pressionado ? new Color(.09f, .25f, .29f) : new Color(.12f, .32f, .37f) :
+                new Color(.072f, .16f, .215f, GUI.enabled ? 1f : .55f);
+            float raio = Xbox ? 2f : CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android ? 9f : 4f;
+            GUI.DrawTexture(area, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, Color.white, 0f, raio);
+            GUI.color = contraste ? Color.white : new Color(.38f, .94f, .80f);
+            if (contraste) DrawBorder(area, 1f);
+            if (foco && area.height > 12f)
+                GUI.DrawTexture(new Rect(area.x + 2, area.y + 6, 3, area.height - 12), Texture2D.whiteTexture);
+            GUI.color = original;
+        }
+
         private static GUIStyle thumbOrla;
 
         internal static float Slider(Rect area, float value, float min, float max, bool orla = false)
         {
-            float result;
-            if (orla)
+            int id = unchecked(int.MinValue ^ (int)area.x * 31 ^ Mathf.RoundToInt(area.y - FocusOffsetY) * 17);
+            float result = value;
+            bool toque = TouchPointer && CostaTouch.Available;
+            float raio = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android ? 10f : 7f;
+            float width = Mathf.Max(1, area.width - raio * 2);
+            if (toque)
             {
-                // Mantém os IDs e o arraste nativo do IMGUI, com alvo alto mesmo para uma trilha fina.
-                thumbOrla ??= new GUIStyle { fixedWidth = 14 };
-                result = GUI.HorizontalSlider(area, value, min, max, GUIStyle.none, thumbOrla);
-                if (Event.current.type == EventType.Repaint)
+                if (GUI.enabled && Event.current.type == EventType.Repaint)
                 {
-                    float x = area.x + 7, y = area.center.y;
-                    float width = Mathf.Max(0, area.width - 14);
-                    float fill = width * Mathf.InverseLerp(min, max, result);
-                    Color antes = GUI.color;
-                    GUI.color = CostaTvSettings.ContrasteNaTv ? Color.gray : new Color(.18f, .31f, .38f);
-                    GUI.DrawTexture(new Rect(x, y - 2, width, 4), Texture2D.whiteTexture);
-                    GUI.color = CostaTvSettings.ContrasteNaTv ? Color.white : new Color(.38f, .94f, .8f);
-                    if (fill > 0)
-                        GUI.DrawTexture(new Rect(x, y - 2, fill, 4), Texture2D.whiteTexture);
-                    GUI.color = Color.white;
-                    GUI.DrawTexture(new Rect(x + fill - 7, y - 7, 14, 14), Texture2D.whiteTexture,
-                        ScaleMode.StretchToFill, true, 0, Color.white, 0, 7);
-                    GUI.color = antes;
+                    // O dedo que começou na trilha continua dono dela fora dos limites.
+                    // Não emprestar o arrasto a um segundo slider nem a um botão.
+                    if (sliderEmToque == null && (held || menuTouchClick) &&
+                        area.Contains(GUIUtility.ScreenToGUIPoint(menuTouchStart)))
+                        sliderEmToque = id;
+                    if (sliderEmToque == id)
+                    {
+                        if ((held || menuTouchClick || toqueTerminou) && float.IsFinite(Position.x))
+                            result = Mathf.Lerp(min, max, (Position.x - area.x - raio) / width);
+                        click = false;
+                    }
                 }
             }
             else
-                result = GUI.HorizontalSlider(area, value, min, max);
+            {
+                thumbOrla ??= new GUIStyle();
+                thumbOrla.fixedWidth = raio * 2;
+                result = GUI.HorizontalSlider(area, value, min, max, GUIStyle.none, thumbOrla);
+                var e = Event.current;
+                if (GUI.enabled && !Xbox && !Application.isMobilePlatform && e.type == EventType.ScrollWheel &&
+                    e.delta.y != 0 && area.Contains(e.mousePosition))
+                {
+                    result = Mathf.Clamp(value - Mathf.Sign(e.delta.y) * (max - min) / (e.shift ? 100f : 20f), min, max);
+                    e.Use();
+                }
+            }
+            if (Event.current.type == EventType.Repaint)
+            {
+                float x = area.x + raio, y = area.center.y;
+                float fill = width * Mathf.InverseLerp(min, max, result);
+                Color antes = GUI.color;
+                GUI.color = CostaTvSettings.ContrasteNaTv ? Color.gray : new Color(.18f, .31f, .38f);
+                GUI.DrawTexture(new Rect(x, y - 2, width, 4), Texture2D.whiteTexture);
+                GUI.color = CostaTvSettings.ContrasteNaTv ? Color.white : new Color(.38f, .94f, .8f);
+                if (fill > 0)
+                    GUI.DrawTexture(new Rect(x, y - 2, fill, 4), Texture2D.whiteTexture);
+                GUI.color = sliderEmToque == id ? new Color(1f, .85f, .48f) : Color.white;
+                GUI.DrawTexture(new Rect(x + fill - raio, y - raio, raio * 2, raio * 2), Texture2D.whiteTexture,
+                    ScaleMode.StretchToFill, true, 0, Color.white, 0, raio);
+                GUI.color = antes;
+            }
             if (!GUI.enabled) return value;
             if (Xbox || orla && (registrarTeclado || MenuPad != null))
             {
-                int id = unchecked(int.MinValue ^ (int)area.x * 31 ^ Mathf.RoundToInt(area.y - FocusOffsetY) * 17);
                 if (ControlFocused(area, id))
                 {
                     DrawFocus(area);
@@ -552,11 +671,7 @@ namespace CostaLivre
                         return Mathf.Clamp(value + passo * (max - min) / 20f, min, max);
                     }
                 }
-                if (NavigatingWithPad)
-                    return result;
             }
-            if (active && held && Event.current.type == EventType.Repaint && area.Contains(Position))
-                return area.width > 0f ? Mathf.Lerp(min, max, (Position.x - area.x) / area.width) : result;
             return result;
         }
 

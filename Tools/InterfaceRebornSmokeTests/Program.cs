@@ -1,0 +1,349 @@
+using System.Runtime.Loader;
+using CostaLivre;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Plataforma = CostaLivre.CostaHudLayout.Plataforma;
+
+// CostaHudLayout.Atual é calculado uma vez por processo. Cada contexto inicia uma
+// cópia limpa das classes do jogo, sem ganchos de teste no código de produção.
+foreach (string perfil in new[] { "Xbox", "Android", "Padrao" })
+{
+    var contexto = new AssemblyLoadContext(perfil, isCollectible: true);
+    var assembly = contexto.LoadFromAssemblyPath(typeof(Jornada).Assembly.Location);
+    assembly.GetType(nameof(Jornada)).GetMethod(nameof(Jornada.Testar)).Invoke(null, new object[] { perfil });
+    contexto.Unload();
+}
+
+static class Jornada
+{
+    static int total;
+    static readonly Rect A = new(10,10,120,40), B = new(390,350,120,40), Regua = new(8,75,220,40);
+    static float valor = .5f;
+    static readonly GUIStyle estilo = new() { fontSize = 15 };
+    static void Ver(bool ok, string caso)
+    {
+        if (!ok) throw new Exception(caso);
+        total++;
+    }
+
+    public static void Testar(string perfil)
+    {
+        Windows.System.Profile.AnalyticsInfo.VersionInfo.DeviceFamily = "Windows." + perfil;
+        Application.platform = perfil == "Android" ? RuntimePlatform.Android : RuntimePlatform.Desktop;
+        Ver(CostaHudLayout.Atual.ToString()==perfil,"perfil");
+        Areas();
+        if (perfil == "Android") Toque();
+        else if (perfil == "Xbox") Controle();
+        else Desktop();
+        Simultaneos();
+        Console.WriteLine($"{perfil}: {total} verificações de lógica, sem renderizar");
+    }
+
+    static void Simultaneos()
+    {
+        // Gesto de toque e percurso ordenado sobrevivem a amostras ruins sem
+        // ativação espúria. Percorrer não depende da taxa de quadros.
+        var toque=new CostaInterfaceNativa.Gesto();
+        toque.Iniciar(15,0,0);
+        toque.Iniciar(16,12,15);
+        Ver(!toque.Atualizar(16,0,0,10,false,true) && toque.Dedo==15 && toque.Ativo,"ignorar outro dedo");
+        Ver(!toque.Atualizar(15,float.NaN,0,10,false,true),"descartar posição inválida");
+        foreach (int fps in new[]{15,30,45,60,90,120})
+        {
+            var percurso=new CostaInterfaceNativa.Percurso();
+            int quantidade=0;
+            for (int i=0;i<fps*2;i++)
+            {
+                int passo=percurso.Ler(-.9f, i/(float)fps, true);
+                Ver(passo==0 || passo==1,"sem pular ações");
+                quantidade+=passo;
+            }
+            Ver(quantidade>=9 && quantidade<=13,"repetição controlada");
+            Ver(percurso.Ler(.2f,2f,true)==0 && percurso.Ler(.5f,2.1f,true)==0 &&
+                percurso.Ler(.9f,2.2f,true)==-1,"zona morta e inversão");
+            Ver(percurso.Ler(float.NaN,2.3f,true)==0,"eixo não finito");
+        }
+    }
+
+    static void Areas()
+    {
+        var perfil = CostaHudLayout.Atual;
+        bool tv = perfil==Plataforma.Xbox, celular = perfil==Plataforma.Android;
+        foreach (var (w,h) in new[] {(640,360),(1024,768),(1280,720),(1920,1080),(2340,1080),(3840,2160),(1080,2340)})
+        foreach (int margem in new[] {0,2,4})
+        foreach (float escala in new[] {.8f,1,1.1f,1.3f})
+        foreach (Rect recorte in new[] {default(Rect),new Rect(0,0,w,h),new Rect(50,23,w-80,h-45),new Rect(-40,-10,w+80,h+20)})
+        {
+            var layout = new CostaHudLayout(perfil,recorte,w,h,escala,margem);
+            var s = layout.Safe.Area;
+            Ver(s.xMin>=0 && s.yMin>=0 && s.xMax<=w+.01 && s.yMax<=h+.01 && s.width>0 && s.height>0,"recorte");
+            Ver(!tv || s.xMin>=w*.05f-.01 && s.yMin>=h*.05f-.01,"overscan mesmo sem recorte");
+            Ver(!celular || recorte.x != 50 || s.xMin==50 && s.yMin==23,"entalhe");
+            foreach (int corpo in new[] {102,240,260,270,308,343,345,362,370,398,422,430,434,440,467,468})
+            {
+                var p = new CostaInterfaceNativa.Painel(s.width,s.height,corpo,celular,tv,corpo==102,escala);
+                Ver(p.Escala>0 && p.X>=0 && p.Y>=0 && p.X+616*p.Escala<=s.width+.01 &&
+                    p.Y+(corpo+p.Rodape)*p.Escala<=s.height+.01,"corpo e rodapé");
+                Ver(corpo!=102 || p.Y>=s.height*.52f-.01,"transmissão preserva câmera");
+                Ver((p.Rodape==0)==(celular || corpo==102),"modos");
+            }
+            if (celular)
+            {
+                float faixa = s.height-layout.AreaDosControles.height;
+                var e = new CostaInterfaceNativa.Editor(s.width,s.height,faixa,false);
+                Ver(e.X>=0 && e.Y>=0 && (e.Y+192)*e.Escala<=faixa+.01 &&
+                    (e.X+704)*e.Escala<=s.width+.01,"barra de edição");
+                foreach (float x in new[] {.05f,.5f,.95f})
+                foreach (float y in new[] {.08f,.45f,.93f})
+                {
+                    var r = CostaHudLayout.BotaoDeToque(s,layout.AreaDosControles,new(x,y),.34f,h);
+                    Ver(r.x>=s.x-.01 && r.xMax<=s.xMax+.01 && r.y>=h-s.yMax+faixa-.01 &&
+                        r.yMax<=h-s.yMin+.01,"toque fora do HUD");
+                }
+            }
+        }
+    }
+
+    // Atualização seguida de uma passagem Repaint. A régua fica entre os botões
+    // na ordem de desenho, mas B não está na mesma linha nem coluna que A.
+    static int Quadro(int escopo=123,bool teclado=true,bool lista=true,bool soltar=true,
+        bool mostrarB=true,bool capturando=false,float dt=.23f)
+    {
+        Time.frameCount++;
+        Time.unscaledTime+=dt;
+        CostaUi.Update(capturando,soltar,escopo,teclado,true,lista);
+        int acao = 0;
+        if (CostaUi.Button(A,"A",estilo,focusId:100)) acao++;
+        valor=CostaUi.Slider(Regua,valor,0,1,true);
+        if (mostrarB && CostaUi.Button(B,"B",estilo,focusId:101)) acao+=2;
+        return acao;
+    }
+
+    static void Desktop()
+    {
+        Mouse.current=new();
+        Keyboard.current=new();
+        Quadro();
+        Keyboard.current.tabKey.wasPressedThisFrame=true;
+        Ver(Quadro()==0 && CostaUi.TabDeMenu && CostaUi.Hovering(A),"Tab inicial");
+        Keyboard.current.shiftKey.isPressed=true;
+        Ver(Quadro()==0 && CostaUi.Hovering(B),"Shift+Tab circular");
+        Keyboard.current=new();
+        Keyboard.current.enterKey.wasPressedThisFrame=true;
+        Ver(Quadro()==2,"Enter em B");
+        Keyboard.current.homeKey.wasPressedThisFrame=true;
+        Ver(Quadro()==0 && CostaUi.Hovering(A),"Home não confirma");
+        Keyboard.current=new();
+        Keyboard.current.endKey.wasPressedThisFrame=true;
+        Ver(Quadro()==0 && CostaUi.Hovering(B),"End");
+        Keyboard.current=new();
+        Keyboard.current.shiftKey.isPressed=Keyboard.current.tabKey.wasPressedThisFrame=true;
+        Ver(Quadro()==0 && CostaUi.Hovering(Regua),"Tab alcança slider");
+        Keyboard.current=new();
+        Keyboard.current.spaceKey.wasPressedThisFrame=true;
+        Ver(Quadro()==0 && CostaUi.EditandoSlider,"espaço edita slider");
+        Keyboard.current=new();
+        Keyboard.current.endKey.wasPressedThisFrame=true;
+        Quadro(); Ver(valor==1,"limite superior");
+        Keyboard.current=new();
+        Keyboard.current.homeKey.wasPressedThisFrame=true;
+        Quadro(); Ver(valor==0 && CostaUi.VoltarDoSlider() && !CostaUi.VoltarDoSlider(),"limite inferior e volta");
+        Keyboard.current=new();
+        Keyboard.current.tabKey.wasPressedThisFrame=true;
+        Quadro(); Ver(CostaUi.Hovering(B),"B");
+        Keyboard.current=new();
+        Quadro(mostrarB:false);
+        Keyboard.current.enterKey.wasPressedThisFrame=true;
+        Ver(Quadro()==0,"não ativar substituto quando some o alvo");
+        Keyboard.current=new();
+        Keyboard.current.tabKey.wasPressedThisFrame=true;
+        Ver(Quadro(teclado:false)==0 && !CostaUi.TabDeMenu && !CostaUi.PointerActive,"não roubar texto");
+        Keyboard.current=new();
+        Event.current=new(){type=EventType.ScrollWheel,mousePosition=Regua.center,delta=new(0,-1)};
+        Quadro();
+        Ver(valor==.05f && Event.current.type==EventType.Used,"roda do mouse");
+        Event.current=new(){type=EventType.ScrollWheel,mousePosition=Regua.center,delta=new(0,-1),shift=true};
+        Quadro();
+        Ver(Math.Abs(valor-.06f)<.0001,"ajuste fino");
+        Event.current=new(){type=EventType.ScrollWheel,mousePosition=B.center,delta=new(0,1)};
+        Quadro();
+        Ver(Math.Abs(valor-.06f)<.0001 && Event.current.type==EventType.ScrollWheel,"fora da régua");
+        Event.current=new();
+        CostaUi.EstiloDeServico=estilo;
+        bool Compra(string titulo,float agora,bool tab,bool enter)
+        {
+            Keyboard.current=new();
+            Keyboard.current.tabKey.wasPressedThisFrame=tab;
+            Keyboard.current.enterKey.wasPressedThisFrame=enter;
+            Time.frameCount++; Time.unscaledTime=agora;
+            CostaUi.Update(false,true,654,true);
+            return CostaUi.Button(A,titulo,estilo);
+        }
+        Ver(!Compra("Comprar",110,false,false) && !Compra("Comprar",111,true,false) &&
+            Compra("Comprar",112,false,true) && !Compra("Confirmar",112.04f,false,true) &&
+            Compra("Confirmar",112.5f,false,true),"confirmação conserva foco e rejeita clique duplo");
+        CostaUi.EstiloDeServico=null;
+    }
+
+    static void Controle()
+    {
+        var pad=Gamepad.current=new();
+        pad.buttonSouth.wasPressedThisFrame=true;
+        Ver(Quadro()==0,"conexão com A pressionado");
+        pad.buttonSouth.wasPressedThisFrame=false;
+        Quadro();
+        Ver(CostaUi.Hovering(A) && !CostaTouch.Available && CostaUi.DicasDeControle,"foco inicial TV");
+        pad.rightStick.value=new(0,-1);
+        Ver(Quadro()==0 && CostaUi.Hovering(Regua),"percurso vertical");
+        Quadro(dt:.1f); Ver(CostaUi.Hovering(Regua),"anti-repetição");
+        Quadro(dt:.4f); Ver(CostaUi.Hovering(B),"repetição");
+        pad.rightStick.value=default;
+        pad.buttonSouth.wasPressedThisFrame=true;
+        Ver(Quadro()==2,"A no segundo botão");
+        pad.buttonSouth.wasPressedThisFrame=false;
+        pad.rightStick.value=new(0,1);
+        Quadro(); Ver(CostaUi.Hovering(Regua),"analógico direito para cima");
+        pad.rightStick.value=default;
+        pad.buttonSouth.wasPressedThisFrame=true;
+        Ver(Quadro()==0 && CostaUi.EditandoSlider,"A edita");
+        pad.buttonSouth.wasPressedThisFrame=false;
+        pad.rightStick.value=new(0,-1);
+        pad.dpad.value=new(1,0);
+        Quadro(); Ver(CostaUi.Hovering(Regua) && valor>.54f && valor<.56f,"ajuste isolado");
+        pad.dpad.value=default;
+        Ver(CostaUi.VoltarDoSlider(),"B interrompe ajuste");
+        Quadro(); Ver(CostaUi.Hovering(Regua),"aguarda soltar eixo");
+        pad.rightStick.value=default;
+        Quadro();
+        pad.rightStick.value=new(0,1);
+        Quadro(lista:false); Ver(CostaUi.Hovering(Regua),"mapa não usa eixo para navegar");
+        pad.rightStick.value=default;
+        Quadro();
+        Gamepad.current=new(){deviceId=2,buttonSouth=new(){wasPressedThisFrame=true}};
+        Ver(Quadro()==0 && !CostaUi.EditandoSlider,"troca de controle");
+        Ver(Quadro(456)==0,"transição sem confirmar");
+        Gamepad.current.buttonSouth.wasPressedThisFrame=false;
+        Quadro();
+        Quadro(); Ver(CostaUi.Hovering(Regua),"lembrar foco por tela");
+        CostaUi.PreferredPad=pad;
+        Ver(CostaUi.MenuPad==pad,"controle prioritário");
+        pad.enabled=false;
+        Ver(CostaUi.MenuPad==Gamepad.current,"fallback do controle desabilitado");
+        CostaTvSettings.AlternarContraste();
+        Ver(CostaTvSettings.ContrasteNaTv,"alto contraste ativo");
+        Application.isFocused=false;
+        Quadro(); Ver(!CostaUi.PointerActive,"perda de foco");
+        Application.isFocused=true;
+        Gamepad.current.buttonSouth.wasPressedThisFrame=true;
+        Ver(Quadro()==0,"reconectar não confirma");
+    }
+
+    static Finger Novo(int id,float x,float y,bool inicio=true,bool fim=false,bool cancelar=false)
+    {
+        Finger dedo=new();
+        dedo.touchId.value=id;
+        dedo.position.value=dedo.startPosition.value=new(x,Screen.height-y);
+        dedo.press.wasPressedThisFrame=inicio; dedo.press.wasReleasedThisFrame=fim;
+        dedo.press.isPressed=!fim;
+        dedo.phase.value=cancelar?TouchPhase.Canceled:fim?TouchPhase.Ended:inicio?TouchPhase.Began:TouchPhase.Moved;
+        return dedo;
+    }
+    static void Dedos(params Finger[] amostras)=>Touchscreen.current=new(){touches=amostras};
+
+    static void Toque()
+    {
+        Ver(CostaUi.DicasDeToque,"Android");
+        Dedos(Novo(1,20,20,fim:true));
+        Ver(Quadro()==1,"toque completo entre atualizações");
+        Dedos(Novo(2,20,20)); Ver(Quadro()==0,"não acionar no início");
+        Dedos(Novo(3,400,360),Novo(2,20,20,false)); Quadro();
+        Ver(CostaUi.Hovering(A),"segundo dedo não rouba o gesto");
+        Dedos(Novo(3,400,360,false,true),Novo(2,20,20,false,true));
+        Ver(Quadro()==1,"apenas o dono pode confirmar");
+        Dedos(Novo(4,20,20)); Quadro();
+        Dedos(Novo(4,250,150,false)); Quadro();
+        Dedos(Novo(4,20,20,false,true)); Ver(Quadro()==0,"arrasto de ida e volta");
+        Dedos(Novo(5,20,20)); Quadro();
+        Dedos(Novo(5,20,20,false,true,true)); Ver(Quadro()==0,"cancelamento");
+        Dedos(Novo(6,20,20)); Quadro();
+        Dedos(Novo(6,20,20,false,true)); Ver(Quadro(333)==0,"troca de escopo");
+        Dedos(Novo(6,20,20)); Quadro();
+        Screen.safeArea=new(60,10,1200,690);
+        Dedos(Novo(6,20,20,false,true)); Ver(Quadro()==0,"recorte mudou no mesmo tamanho de tela");
+        Screen.safeArea=new(0,0,1280,720);
+        Dedos(Novo(7,20,20)); Ver(Quadro(soltar:false)==1,"ritmo ainda imediato");
+        Dedos(Novo(8,118,95)); Quadro();
+        Dedos(Novo(8,450,350,false)); Ver(Quadro()==0 && valor==1,"captura de slider fora do alvo");
+        Dedos(Novo(8,12,20,false,true)); Ver(Quadro()==0 && valor==0,"não ativar botão ao soltar slider");
+        Dedos(Novo(9,20,20)); Quadro();
+        Dedos(Novo(9,200,92,false)); Quadro(); Ver(valor==0,"não iniciar slider por arrasto de botão");
+        Dedos();
+        Quadro();
+        var hud=new CostaTouch();
+        Dedos(Novo(10,1203,648,fim:true,cancelar:true)); hud.Update(true,false,false);
+        Ver(!hud.Pressed(CostaTouch.Control.Jump),"toque cancelado pelo sistema no primeiro quadro");
+        Dedos(Novo(10,1203,648,fim:true)); hud.Update(true,false,false);
+        Ver(hud.Pressed(CostaTouch.Control.Jump) && !hud.DedoOcupado(10),"tap rápido não prende dedo");
+        Dedos(Novo(10,179,590)); hud.Update(true,false,false);
+        Ver(hud.Down(CostaTouch.Control.Move),"manche");
+        Dedos(Novo(10,239,590,false)); hud.Update(true,false,false);
+        Ver(hud.Move.x>.95f,"manche deslocado");
+        Screen.safeArea=new(60,10,1200,690);
+        hud.Update(true,false,false);
+        Ver(hud.Move==Vector2.zero && !hud.Down(CostaTouch.Control.Move),"mudança da área segura");
+        Dedos(Novo(11,1268,420)); hud.Update(true,false,false);
+        Ver(!hud.DedoOcupado(11),"fora do recorte");
+        Dedos();
+        Screen.safeArea=new(0,0,1280,720);
+        hud.Update(false,false,false);
+        // Toca em Canhoto no editor real; cancela, repete e salva.
+        bool Editor(float x,float y,int id)
+        {
+            float faixa=Screen.height-CostaHudLayout.Current.AreaDosControles.height;
+            var e=new CostaInterfaceNativa.Editor(Screen.width,Screen.height,faixa,false);
+            Dedos(Novo(id,(e.X+x)*e.Escala,(e.Y+y)*e.Escala,fim:true));
+            Time.frameCount++; Time.unscaledTime+=.25f;
+            CostaUi.Update(false,true,221);
+            return hud.DrawEditor();
+        }
+        bool Arrastar(params Finger[] amostras)
+        {
+            Dedos(amostras);
+            Time.frameCount++; Time.unscaledTime+=.25f;
+            CostaUi.Update(false,true,221);
+            return hud.DrawEditor();
+        }
+        Ver(!Arrastar(Novo(20,179,590)) && !Arrastar(Novo(20,1203,648,false)) &&
+            !Arrastar(Novo(20,1203,648,false,true)) && !Editor(590,165,21),
+            "sobreposição do manche com o pulo impede salvar");
+        Ver(Editor(440,165,22) && !hud.AnalogoNaDireita(false),"cancelar desfaz arrasto");
+        Ver(!Arrastar(Novo(20,179,590)) && !Arrastar(Novo(20,500,575,false)) &&
+            !Arrastar(Novo(20,500,575,false,true)) && Editor(590,165,21),"arrastar para posição livre e salvar");
+        var editado=new CostaTouch();
+        Dedos(Novo(23,500,575)); editado.Update(true,false,false);
+        Ver(editado.Down(CostaTouch.Control.Move),"manche personalizado recuperado");
+        Ver(!Editor(85,110,22) && Editor(590,165,23),"restaurar padrão");
+        Ver(!Editor(590,110,12) && hud.AnalogoNaDireita(false),"canhoto");
+        Ver(Editor(440,165,13) && !hud.AnalogoNaDireita(false),"cancelar restaura");
+        Ver(!Editor(590,110,14) && Editor(590,165,15),"salvar");
+        Ver(new CostaTouch().AnalogoNaDireita(false),"preferência persistida");
+        Ver(!new CostaTouch().AnalogoNaDireita(true),"perfil de direção independente");
+        foreach (var (w,h) in new[]{(640,360),(1920,1080),(1024,768),(540,960),(2340,1080)})
+        foreach (int preset in new[]{0,1,2,3})
+        foreach (bool carro in new[]{false,true})
+        foreach (int escala in new[]{0,3})
+        {
+            Screen.width=w; Screen.height=h;
+            Screen.safeArea=new(0,0,w,h);
+            CostaTvSettings.MudarHud(escala==0 ? -3 : 3);
+            CostaPreferencias.Dados.Clear();
+            hud=new CostaTouch();
+            if (carro) Ver(!Editor(440,25,16),"motorista");
+            Ver(!Editor(85+preset*171,110,17),"selecionar layout");
+            Ver(Editor(590,165,18),$"preset {preset} em {w}x{h}, veículo={carro}, escala={escala}");
+            var salvo=new CostaTouch();
+            Ver(salvo.AnalogoNaDireita(carro)==(preset==3) && !salvo.AnalogoNaDireita(!carro),
+                "canhoto sem contaminar modo adjacente");
+        }
+    }
+}

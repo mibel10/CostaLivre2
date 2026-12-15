@@ -1,0 +1,107 @@
+using System;
+
+namespace CostaLivre
+{
+    // Coordenadas físicas de entrada, com a origem já convertida para o topo da tela.
+    // O grupo de 616 unidades é o contrato dos serviços, inclusive o diário e as lojas.
+    internal static class CostaInterfaceNativa
+    {
+        internal readonly struct Painel
+        {
+            internal const float Largura = 616;
+            internal readonly float X, Y, Escala, Rodape;
+            internal Painel(float largura, float altura, float corpo, bool celular, bool tv, bool assistindo, float preferencia)
+            {
+                largura = Math.Max(1, largura);
+                altura = Math.Max(1, altura);
+                preferencia = float.IsFinite(preferencia) ? Math.Clamp(preferencia, .8f, 1.3f) : 1f;
+                Rodape = celular || assistindo ? 0 : tv ? 43 : 32;
+                float h = corpo + Rodape;
+                float disponivel = assistindo ? altura * .48f : altura;
+                float baseDeLeitura = Math.Min(largura / (celular ? 660 : tv ? 790 : 920),
+                    altura / (celular ? 512 : tv ? 560 : 618));
+                float teto = Math.Min(largura / (Largura + (celular ? 16 : 40)), disponivel / (h + 16));
+                Escala = Math.Min(teto, baseDeLeitura * preferencia);
+                X = (largura - Largura * Escala) * .5f;
+                float folga = altura - h * Escala;
+                // Preservar a câmera da transmissão. Em telefone vertical, aproximar as ações do polegar.
+                Y = assistindo ? folga - 8f * Escala :
+                    celular && altura > largura ? folga * .80f : folga * .50f;
+            }
+        }
+
+        internal readonly struct Editor
+        {
+            internal const float Largura = 704, Altura = 192;
+            internal readonly float Escala, X, Y;
+            internal Editor(float largura, float altura, float faixa, bool embaixo)
+            {
+                // No Android, o editor em cima ocupa só a faixa reservada ao HUD.
+                // A barra pode mudar de lado para liberar inclusive um layout personalizado.
+                Escala = Math.Min(largura / (Largura + 16), Math.Min(altura / 482f, faixa / (Altura + 12)));
+                X = (largura / Escala - Largura) * .5f;
+                Y = embaixo ? altura / Escala - Altura - 6 : 6;
+            }
+        }
+
+        // Um gesto, um dono. Não confirmar ao voltar à origem depois de arrastar,
+        // nem aceitar a soltura de um segundo dedo como confirmação do primeiro.
+        internal struct Gesto
+        {
+            internal bool Ativo { get; private set; }
+            internal int Dedo { get; private set; }
+            private bool arrastou;
+            private float x, y;
+
+            internal void Iniciar(int dedo, float origemX, float origemY)
+            {
+                if (Ativo || dedo < 0) return;
+                Ativo = true;
+                Dedo = dedo;
+                x = origemX;
+                y = origemY;
+                arrastou = false;
+            }
+
+            internal bool Atualizar(int dedo, float px, float py, float tolerancia, bool segurando, bool terminou)
+            {
+                if (!Ativo || dedo != Dedo) return false;
+                float dx = px - x, dy = py - y;
+                arrastou |= !(dx * dx + dy * dy <= tolerancia * tolerancia);
+                Ativo = segurando;
+                return !Ativo && terminou && !arrastou;
+            }
+        }
+
+        // Histerese independente do direcional. Não repetir todos os passos
+        // atrasados de uma vez quando o jogo recuperar de um quadro muito lento.
+        internal struct Percurso
+        {
+            private int sentido;
+            private float proximo;
+            private bool aguardarSoltura;
+
+            internal int Ler(float eixo, float tempo, bool habilitado)
+            {
+                if (!habilitado || !float.IsFinite(eixo))
+                {
+                    aguardarSoltura = !(Math.Abs(eixo) < .32f);
+                    sentido = 0;
+                    return 0;
+                }
+                if (Math.Abs(eixo) < .32f)
+                {
+                    aguardarSoltura = false;
+                    sentido = 0;
+                    return 0;
+                }
+                if (aguardarSoltura || Math.Abs(eixo) < .66f) return 0;
+                int passo = eixo > 0 ? -1 : 1;
+                if (passo == sentido && tempo < proximo) return 0;
+                proximo = tempo + (passo != sentido ? .38f : .14f);
+                sentido = passo;
+                return passo;
+            }
+        }
+    }
+}

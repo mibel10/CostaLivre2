@@ -62,6 +62,10 @@ namespace CostaLivre
 
         internal string Name(int i) => promptNames[i] ??= Describe(i);
 
+        internal string NavegacaoDoPainel => playStation
+            ? L("D-pad · Navigate      × · Select      ○ · Back", "Direcional · Navegar      × · Selecionar      ○ · Voltar")
+            : L("D-pad · Navigate      A · Select      B · Back", "Direcional · Navegar      A · Selecionar      B · Voltar");
+
         internal string Badge(int i)
         {
             string badge = promptBadges[i];

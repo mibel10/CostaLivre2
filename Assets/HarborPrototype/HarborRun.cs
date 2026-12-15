@@ -1718,8 +1718,9 @@ namespace CostaLivre
             pose.moving = !inMenu && overlay == FieldOverlay.None && walking;
             pose.running = !inMenu && overlay == FieldOverlay.None && runningPose;
             pose.bikeLean = car != null ? car.RiderLean : 0;
-            pose.pedirGrau = car?.IsBike == true && Held(roll, TouchControl.Roll) && engineThrottle > .25f;
-            pose.pedirDesvirar = car != null && Mathf.Abs(move.ReadValue<Vector2>().x) > .65f;
+            bool podeManobrar = CanUseDrivingControls && !inMenu && overlay == FieldOverlay.None && !vehicleMotion.Active;
+            pose.pedirGrau = podeManobrar && car.IsBike && Held(roll, TouchControl.Roll) && engineThrottle > .25f;
+            pose.pedirDesvirar = podeManobrar && !car.IsBike && Mathf.Abs(MovementInput().x) > .65f;
             pose.boosting = car != null && car.NitroActive && !inMenu && overlay == FieldOverlay.None && !vehicleMotion.Active;
             pose.braking = car != null && vehicleBraking;
             pose.held = car != null ? CostaVehicle.EncodeSpeed(car.SignedSpeed) : 0;
@@ -2183,7 +2184,8 @@ namespace CostaLivre
         private bool Held(InputAction action, TouchControl control) => action.IsPressed() || touch.Down(control);
         private bool CanUseDrivingControls => car != null && (!session.Online || session.Local?.seatIndex == 0);
         private bool TouchNitro => CanUseDrivingControls && (car.HasNitro || session.ChaosRule == CostaChaosRule.InfiniteNitro);
-        private bool TouchVehicleHop => CanUseDrivingControls && session.ChaosRule == CostaChaosRule.BouncyCars;
+        private bool TouchVehicleHop => CanUseDrivingControls &&
+            (session.ChaosRule == CostaChaosRule.BouncyCars || car.IsBike && !session.UsesChaosRounds);
         private bool PassageiroNoHudTouch => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android &&
             car != null && !CanUseDrivingControls;
         private bool DisparoNoHudTouch => CostaHudLayout.Atual != CostaHudLayout.Plataforma.Android ||
@@ -3146,6 +3148,13 @@ namespace CostaLivre
                             predicaoDeRede: session.Online && !session.UsesChaosRounds,
                             acrobacias: !session.Online && !session.Hosting) || pendingVehicleSync)
                         Physics.SyncTransforms();
+                    // A predição recalcula o chassi e as rodas depois do snapshot.
+                    // Reaplicar os ângulos da sala antes de posar piloto e câmera.
+                    if (session.Online && !session.UsesChaosRounds && session.Local is { vehicle: >= 0 } piloto)
+                    {
+                        var manobra = session.Cars[piloto.vehicle];
+                        car.ApresentarAcrobacias(manobra.arfagem, manobra.capotamento, manobra.grau);
+                    }
                     float speedLoss = previousSpeed - car.Speed;
                     if (!session.Online && car.DriveObstacle != null)
                     {

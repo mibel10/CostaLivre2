@@ -371,7 +371,7 @@ namespace CostaLivre
             Control.Jump => L("Brake", "Frear"),
             Control.Sprint => "Nitro",
             Control.Use => L("Exit vehicle", "Sair do veículo"),
-            Control.Roll => L("Vehicle hop", "Salto do veículo"),
+            Control.Roll => L("Hop / wheelie", "Salto / grau"),
             _ => L(English[i], PortugueseNames[i])
         };
 

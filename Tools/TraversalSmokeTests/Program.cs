@@ -1,0 +1,37 @@
+using static CostaLivre.CostaTravessia;
+
+int total = 0;
+void Exigir(bool ok, string nome)
+{
+    ++total;
+    if (!ok) throw new InvalidOperationException(nome);
+}
+
+int[] taxas = { 10, 15, 24, 30, 45, 60, 90, 120, 144 };
+foreach (int hz in taxas)
+foreach (float g in new[] { 8.5f, 19f })
+{
+    float anterior = -1f;
+    for (int quadro = 0; quadro <= hz * 3; quadro++)
+    {
+        float v = 5.8f - g * quadro / hz;
+        float fase = Voo(v);
+        Exigir(fase >= anterior && fase < Contato && fase <= .77f, "fase aérea monotônica");
+        Exigir(Clipe(fase) is >= .1f and <= .661f, "sem antecipação ou pouso em voo");
+        Exigir(Recolher(fase) is >= 0f and <= 1f, "joelho dentro do envelope");
+        Exigir(v >= 0f ? fase <= .385f : fase >= .385f, "ápice independe da gravidade");
+        anterior = fase;
+    }
+}
+Exigir(Recolher(Voo(0)) > .97f && Recolher(Voo(-13f)) == 0f, "joelho no ápice, extensão na queda");
+Exigir(Voo(-2.3f) > Voo(0f), "sem novo impulso ao sair da borda");
+foreach (float t in new[] { 0f, .15f, .5f, .9f, .99999f })
+{
+    Exigir(Interpolar(-1f, .47f, t) == -1f && Interpolar(.68f, -1f, t) == .68f, "sem saltos fabricados");
+    Exigir(Interpolar(.63f, .85f, t) < Contato, "sem pouso antes do contato");
+    Exigir(Interpolar(.21f, .43f, t) is >= .21f and <= .43f, "apenas entre amostras");
+    Exigir(Interpolar(.91f, .04f, t) == .91f, "salto consecutivo sem reproduzir ao contrário");
+}
+Exigir(Interpolar(.61f, .90f, 1f) == .90f, "instante do pouso");
+
+Console.WriteLine($"{total} verificações de travessia; curvas C# sem apresentação Unity.");

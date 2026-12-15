@@ -14,6 +14,7 @@ namespace CostaLivre
                 internal Vector3 Pos;
                 internal float Yaw;
                 internal float Time;
+                internal float Salto;
             }
 
             internal Vector3 Velocity;
@@ -52,6 +53,7 @@ namespace CostaLivre
             internal bool WasVisible;
             internal int VistoNaAtualizacao;
             internal float SlideDustAt;
+            internal float SaltoAnterior = -1f;
             internal bool WasTransitioning;
             internal GUIContent Name = new();
             internal bool NameInPortuguese;
@@ -243,20 +245,21 @@ namespace CostaLivre
                 {
                     Transform body = model.Body.Root;
                     Vector3 before = body.position;
-                    SampleBuffered(model, now, out Vector3 position, out float yaw);
+                    SampleBuffered(model, now, out Vector3 position, out float yaw, out var amostra);
+                    float jumpPose = amostra.Salto;
                     body.SetPositionAndRotation(position, Quaternion.Euler(0, yaw, 0));
                     PlayShot(model, avatar, camera.transform.position);
                     float metros = new Vector2(position.x - before.x, position.z - before.z).magnitude;
                     float velocidade = metros / Mathf.Max(.001f, Time.deltaTime);
                     bool audivel = continuous && (position - camera.transform.position).sqrMagnitude < 17f * 17f;
-                    bool onGround = continuous && avatar.jumpPose < 0 && model.RollClock.Sample(now) < 0f &&
+                    bool onGround = continuous && jumpPose < 0 && model.RollClock.Sample(now) < 0f &&
                         !avatar.sliding && avatar.seat < 0 && avatar.parkour == CostaParkour.Move.None;
                     model.Footfalls.Update(audivel ? effects : null, body, metros,
                         onGround && avatar.moving, avatar.running, avatar.crouched, velocidade);
                     if (audivel)
                     {
                         Vector3 moved = position - before;
-                        if (previous.jumpPose is >= 0 and < 0.78f && avatar.jumpPose >= 0.78f)
+                        if (model.SaltoAnterior is >= 0f and < CostaTravessia.Contato && jumpPose >= CostaTravessia.Contato)
                             effects.PlayAt(CostaEffects.Cue.Land, position + Vector3.up * .20f, .26f);
                         if (previous.rollPose < 0 && avatar.rollPose >= 0)
                             effects.PlayAt(CostaEffects.Cue.Roll, position + Vector3.up * .24f, .28f);
@@ -266,6 +269,8 @@ namespace CostaLivre
                             effects.SlideDust(position, body.forward, 1f - avatar.slideProgress);
                         }
                     }
+                    if (model.SaltoAnterior < 0f && jumpPose >= 0f) model.Body.ClearFootContacts();
+                    model.SaltoAnterior = jumpPose;
                     Vector3 frameMovement = position - before;
                     frameMovement.y = 0;
                     float dt = Mathf.Max(0.001f, Time.deltaTime);
@@ -297,12 +302,11 @@ namespace CostaLivre
                         model.Body.PoseSlide(Mathf.Clamp01(progress));
                         continue;
                     }
-                    float jumpPose = avatar.jumpPose >= 0 ? Mathf.Clamp01(avatar.jumpPose + poseAdvance / 0.92f) : -1f;
                     float rollPose = model.RollClock.Sample(now);
                     if (rollPose >= 0f)
                         model.Body.Animate(HarborCharacter.Motion.Roll, progress: rollPose, snap: snap);
-                    else if (avatar.jumpPose >= 0)
-                        model.Body.Animate(HarborCharacter.Motion.Jump, progress: jumpPose, snap: snap);
+                    else if (jumpPose >= 0f)
+                        model.Body.PoseSalto(jumpPose, model.Velocity.magnitude, snap);
                     else
                     {
                         float gait = HarborArsenal.GaitSpeed(avatar.equipped, avatar.running, avatar.aiming, avatar.crouched);
@@ -313,7 +317,7 @@ namespace CostaLivre
                         model.Body.PassoRemoto(avatar.moving, avatar.running, avatar.crouched,
                             metros, velocidade, gait * pace, snap, model.Footfalls.Ciclo);
                     }
-                    bool grounded = jumpPose < 0 || jumpPose >= 0.78f;
+                    bool grounded = jumpPose < 0 || jumpPose >= CostaTravessia.Contato;
                     grounded = grounded && rollPose < 0;
                     if (grounded)
                         model.Body.DirectionalGait(model.Velocity, HarborArsenal.SprintSpeed(avatar.equipped), 0f, 0f);
@@ -325,7 +329,7 @@ namespace CostaLivre
                     }
                     if (grounded && (position - camera.transform.position).sqrMagnitude < 26f * 26f)
                         model.Body.PlantFeet();
-                    DrawWeapon(model, avatar);
+                    DrawWeapon(model, avatar, jumpPose);
                 }
             }
 
@@ -384,7 +388,7 @@ namespace CostaLivre
             }
         }
 
-        private void DrawWeapon(Rendered model, CostaSession.Avatar avatar)
+        private void DrawWeapon(Rendered model, CostaSession.Avatar avatar, float jumpPose = -1f)
         {
             if (model.Weapon != avatar.equipped)
             {
@@ -414,9 +418,7 @@ namespace CostaLivre
 
             bool knife = model.Weapon == HarborArsenal.Knife;
             model.AimPitch = Mathf.Lerp(model.AimPitch, avatar.aimPitch, 1 - Mathf.Exp(-Time.deltaTime * 17f));
-            float poseAdvance = Mathf.Max(0f, Time.time - model.SnapshotTime);
             float rollPose = model.RollClock.Sample(Time.time);
-            float jumpPose = avatar.jumpPose >= 0 ? Mathf.Clamp01(avatar.jumpPose + poseAdvance / 0.92f) : -1f;
             if (model.ActiveWeapon != null && model.ActiveWeapon.activeSelf != (rollPose < 0f))
                 model.ActiveWeapon.SetActive(rollPose < 0f);
             if (model.Weapon >= 0 && rollPose < 0)
@@ -484,7 +486,7 @@ namespace CostaLivre
                 model.BufferCount--;
             }
             int index = (model.BufferStart + model.BufferCount) % model.Buffer.Length;
-            model.Buffer[index] = new Rendered.Snapshot { Pos = avatar.pos, Yaw = avatar.yaw, Time = now };
+            model.Buffer[index] = new Rendered.Snapshot { Pos = avatar.pos, Yaw = avatar.yaw, Time = now, Salto = avatar.jumpPose };
             model.BufferCount++;
             model.LastSnapshotPos = avatar.pos;
             model.LastSnapshotYaw = avatar.yaw;
@@ -502,10 +504,12 @@ namespace CostaLivre
             }
         }
 
-        private void SampleBuffered(Rendered model, float now, out Vector3 position, out float yaw)
+        private void SampleBuffered(Rendered model, float now, out Vector3 position, out float yaw,
+            out Rendered.Snapshot amostra)
         {
             if (model.BufferCount == 0)
             {
+                amostra = new Rendered.Snapshot { Salto = model.State.jumpPose };
                 position = model.State.pos;
                 yaw = model.State.yaw;
                 return;
@@ -518,6 +522,7 @@ namespace CostaLivre
             if (model.BufferCount == 1 || renderTime <= model.Buffer[model.BufferStart].Time)
             {
                 Rendered.Snapshot first = model.Buffer[model.BufferStart];
+                amostra = first;
                 position = first.Pos;
                 yaw = first.Yaw;
                 return;
@@ -532,11 +537,14 @@ namespace CostaLivre
                 if (renderTime > b.Time)
                     continue;
                 float t = Mathf.InverseLerp(a.Time, b.Time, renderTime);
+                amostra = t >= 1f ? b : a;
+                amostra.Salto = CostaTravessia.Interpolar(a.Salto, b.Salto, t);
                 position = Vector3.Lerp(a.Pos, b.Pos, t);
                 yaw = Mathf.LerpAngle(a.Yaw, b.Yaw, t);
                 return;
             }
 
+            amostra = last;
             float extra = Mathf.Clamp(renderTime - last.Time, 0f, MaxExtrapolation);
             Vector3 extrapolated = last.Pos + model.SnapshotVelocity * extra;
             if (model.State != null)
@@ -597,6 +605,7 @@ namespace CostaLivre
             model.WasVisible = false;
             model.Footfalls = default;
             model.SlideDustAt = 0;
+            model.SaltoAnterior = -1f;
             model.WasTransitioning = false;
             model.NameWidth = 0;
             model.NameInPortuguese = false;
@@ -744,6 +753,7 @@ namespace CostaLivre
             model.HasSnapshot = false;
             model.WasVisible = false;
             model.SlideDustAt = 0;
+            model.SaltoAnterior = -1f;
             model.Footfalls = default;
             model.LastShot = 0;
             model.NameWidth = 0;

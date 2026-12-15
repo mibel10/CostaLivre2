@@ -1626,7 +1626,7 @@ namespace CostaLivre
             pose.standing = grounded && !crouching && rollClock <= 0 && car == null;
             pose.crouched = crouching;
             pose.jumpPose = car == null && rollClock <= 0f && (!grounded || landing > 0)
-                    ? grounded ? Mathf.Lerp(0.78f, 1f, 1 - landing / landingDuration) : Mathf.Min(jumpClock / 0.8f, 0.77f)
+                    ? grounded ? Mathf.Lerp(0.78f, 1f, 1 - landing / landingDuration) : CostaTravessia.Voo(verticalSpeed)
                     : -1;
             pose.rollPose = car == null && rollClock > 0f ? CostaRoll.Progress(rollClock) : -1f;
             pose.sliding = car == null && Sliding;
@@ -4615,6 +4615,7 @@ namespace CostaLivre
                 lastGroundedAt = -1f;
                 effects.PlayAt(Cue.Jump, player.transform.position + Vector3.up * .3f, .24f);
                 verticalSpeed = 5.8f;
+                playerBody.ClearFootContacts();
                 grounded = false;
                 jumpClock = 0;
                 landing = 0;
@@ -4790,8 +4791,8 @@ namespace CostaLivre
                 if (interrupted)
                 {
                     // Leave an obstructed roll now; do not keep tumbling into a wall or off a ledge.
-                    playerBody.Animate(grounded ? HarborCharacter.Motion.Idle : HarborCharacter.Motion.Jump,
-                        progress: grounded ? -1f : Mathf.Min(jumpClock / .80f, .77f));
+                    if (grounded) playerBody.Animate(HarborCharacter.Motion.Idle);
+                    else playerBody.PoseSalto(CostaTravessia.Voo(verticalSpeed), velocidadeDaPassada);
                 }
                 else
                 {
@@ -4819,8 +4820,8 @@ namespace CostaLivre
                 if (wasGrounded && !grounded)
                     playerBody.ClearFootContacts();
                 jumpClock += step;
-                float pose = grounded ? Mathf.Lerp(0.78f, 1f, 1 - landing / landingDuration) : Mathf.Min(jumpClock / 0.80f, 0.77f);
-                playerBody.Animate(HarborCharacter.Motion.Jump, progress: pose);
+                float pose = grounded ? Mathf.Lerp(0.78f, 1f, 1 - landing / landingDuration) : CostaTravessia.Voo(verticalSpeed);
+                playerBody.PoseSalto(pose, velocidadeDaPassada);
                 landing = Mathf.Max(0, landing - step);
             }
             else
@@ -4900,8 +4901,8 @@ namespace CostaLivre
             if (session?.Online != true || rollClock <= 0f)
                 return;
             ResetFootMotion();
-            playerBody?.Animate(grounded ? HarborCharacter.Motion.Idle : HarborCharacter.Motion.Jump,
-                progress: grounded ? -1f : 0f, snap: true);
+            if (grounded) playerBody?.Animate(HarborCharacter.Motion.Idle, snap: true);
+            else playerBody?.PoseSalto(CostaTravessia.Voo(verticalSpeed), groundVelocity.magnitude, snap: true);
             if (crouching && grounded)
                 playerBody?.CrouchPose();
         }

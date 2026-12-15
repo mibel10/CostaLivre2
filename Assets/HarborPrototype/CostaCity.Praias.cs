@@ -48,11 +48,12 @@ namespace CostaLivre
                 }
                 if (fatia.Exhausted) { yield return .18f * (i + 1); fatia.BeginFrame(); }
             }
-            BordaDaPraia(new(76,0,9),new(76,0,22));
+            float leste = Areais[Areais.Length-1].xMax;
+            BordaDaPraia(new(leste,0,limite),new(leste,0,22));
 
             // A passarela alinhada com a avenida 67 deixa a área da missão a oeste livre.
             Passadeira(new(67f,0,16f),2.1f,12f);
-            Passadeira(new(60f,0,11.1f),11.8f,1.8f);
+            Passadeira(new(60f,0,11.1f),11.9f,1.8f);
             Sombrinha(51,15.3f,Terracotta);
             Sombrinha(57,17.5f,Turquoise);
             Sombrinha(62,14.7f,Brass);
@@ -64,12 +65,14 @@ namespace CostaLivre
             // A praia oriental da Ilha das Garças usa o próprio solo de areia
             // da vila; não duplicar o collider, a rampa do barco ou a poça.
             Passadeira(new(169f,0,62f),13f,1.65f);
-            Passadeira(new(174.6f,0,66f),1.8f,6.3f);
+            Passadeira(new(174.6f,0,66f),1.8f,6.35f);
             Sombrinha(170.7f,55.3f,Brisa);
             Sombrinha(173f,74.7f,Terracotta);
             if (fatia.Exhausted) { yield return .90f; fatia.BeginFrame(); }
             RecuperarRestinga(ilha:true);
-            art.PinturaDoPorto(177.9f,64.5f,1.68f,30.5f,AreiaUmida);
+            FarolDoCobre();
+            for (int i=0;i<2;i++)
+                art.PinturaDoPorto(177.9f,56.875f+15.25f*i,1.68f,15.25f,AreiaUmida);
             for (int i = 0; i < 12; i++)
                 art.FusteLitoral(new(179.55f,-1f,50.4f+2.55f*i),1.65f+.23f*(i%3),
                     .86f-.075f*(i%4),i%3==0 ? PedraDaSerra : AreiaUmida,Perfil.Afunilado);

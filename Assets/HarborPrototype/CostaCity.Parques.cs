@@ -91,6 +91,8 @@ namespace CostaLivre
             }
             yield return .81f;
             ArborizarParque(area,bosque);
+            yield return .95f;
+            MarcoDoParque(area,bosque);
             yield return 1f;
 
             void Caminho(float px,float pz,float largura,float fundo)

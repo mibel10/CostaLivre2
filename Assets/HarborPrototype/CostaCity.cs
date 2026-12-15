@@ -1371,20 +1371,12 @@ namespace CostaLivre
             wheel.SetParent(root, false);
             wheel.position = ParkWheel + Vector3.up * 8.9f;
             Color steel = new(0.39f, 0.42f, 0.42f);
-            for (int i = 0; i < 16; i++)
+            ArmarRoda(Brass, steel);
+            for (int i = 0; i < gondolas.Length; ++i)
             {
-                float t = i * Mathf.PI * 2 / 16;
-                float next = (i + 1) * Mathf.PI * 2 / 16;
-                Vector3 point = new(Mathf.Cos(t) * 7, Mathf.Sin(t) * 7, 0);
-                Vector3 nextPoint = new(Mathf.Cos(next) * 7, Mathf.Sin(next) * 7, 0);
-                Rail(wheel, point, nextPoint, 0.16f, Brass);
-                Rail(wheel, Vector3.zero, point, 0.077f, steel);
-                if (i % 2 == 0)
-                {
-                    Color gondolaTint = AwningPalette[(i / 2) % AwningPalette.Length];
-                    gondolas[i / 2] = art.Part(wheel, PrimitiveType.Cube, "Gondola", point + Vector3.back * 0.47f,
-                        new Vector3(1.16f, 0.73f, 0.75f), gondolaTint).transform;
-                }
+                Color gondolaTint = AwningPalette[i % AwningPalette.Length];
+                gondolas[i] = art.Part(wheel, PrimitiveType.Cube, "Gondola", PontoDaRoda(i * 2) + Vector3.back * 0.47f,
+                    new Vector3(1.16f, 0.73f, 0.75f), gondolaTint).transform;
             }
             for (int side = -1; side <= 1; side += 2)
             {
@@ -1496,6 +1488,69 @@ namespace CostaLivre
             GameObject pool = art.Part(root, PrimitiveType.Cylinder, "Lâmina d’água da praça", point + Vector3.up * .497f,
                 new Vector3(6.13f, .012f, 6.13f), Turquoise, false, HarborBlockout.Finish.Glass);
             pool.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        private const int SegmentosDaRoda = 16;
+
+        private static Vector3 PontoDaRoda(int i)
+        {
+            float angulo = i * Mathf.PI * 2 / SegmentosDaRoda;
+            return new Vector3(Mathf.Cos(angulo) * 7, Mathf.Sin(angulo) * 7, 0);
+        }
+
+        private void ArmarRoda(Color aro, Color raios)
+        {
+            // Só as escoras rígidas giram juntas. As gôndolas nivelam a cada
+            // quadro e os pilares não giram: nenhum dos dois entra nesses lotes.
+            Mesh perfil = art.MalhaDoAtelie("CidadePasseio", "Escora");
+            bool combinar = perfil != null && perfil.isReadable && perfil.subMeshCount == 1 &&
+                perfil.vertexCount > 0 && perfil.vertexCount <= ushort.MaxValue / SegmentosDaRoda;
+            var partes = combinar ? new CombineInstance[SegmentosDaRoda] : null;
+            for (int grupo = 0; grupo < 2; ++grupo)
+            {
+                bool borda = grupo == 0;
+                float largura = borda ? .16f : .077f;
+                Color cor = borda ? aro : raios;
+                if (combinar)
+                {
+                    for (int i = 0; i < SegmentosDaRoda; ++i)
+                    {
+                        Vector3 a = borda ? PontoDaRoda(i) : Vector3.zero;
+                        Vector3 b = PontoDaRoda(borda ? i + 1 : i);
+                        partes[i] = new CombineInstance
+                        {
+                            mesh = perfil,
+                            transform = Matrix4x4.TRS((a + b) * .5f, Quaternion.FromToRotation(Vector3.up, b - a),
+                                new Vector3(largura, Vector3.Distance(a, b) * .5f, largura))
+                        };
+                    }
+                    var conjunto = new Mesh { name = borda ? "Aro do Mirante" : "Raios do Mirante" };
+                    bool pronto = false;
+                    try
+                    {
+                        conjunto.CombineMeshes(partes);
+                        if (conjunto.vertexCount == perfil.vertexCount * SegmentosDaRoda &&
+                            conjunto.GetIndexCount(0) == perfil.GetIndexCount(0) * SegmentosDaRoda)
+                        {
+                            conjunto.UploadMeshData(true);
+                            pronto = true;
+                        }
+                    }
+                    catch (System.Exception e) when (e is System.ArgumentException or System.InvalidOperationException or UnityException)
+                    {
+                        Debug.LogWarning($"Escoras individuais no Mirante: {e.Message}");
+                    }
+                    if (pronto)
+                    {
+                        art.FinishedModel(wheel, conjunto, cor, HarborBlockout.Finish.Standard);
+                        continue;
+                    }
+                    Object.Destroy(conjunto);
+                }
+                // Álbum ausente ou perfil incompatível: preservar o desenho anterior.
+                for (int i = 0; i < SegmentosDaRoda; ++i)
+                    Rail(wheel, borda ? PontoDaRoda(i) : Vector3.zero, PontoDaRoda(borda ? i + 1 : i), largura, cor);
+            }
         }
 
         private void Rail(Transform parent, Vector3 a, Vector3 b, float width, Color color)

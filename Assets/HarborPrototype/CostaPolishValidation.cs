@@ -639,6 +639,18 @@ namespace CostaLivre
             TestarFinaisDaCampanha();
             TestarRigReborn();
             TestarContatoDosPes();
+            var roda = transform.Find("Ferris wheel");
+            var escora = harbor.MalhaDoAtelie("CidadePasseio", "Escora");
+            Require(roda != null && roda.childCount == 10 && escora != null,
+                "Parque: dois lotes de metal e oito gôndolas móveis.");
+            foreach (string nome in new[] { "Aro do Mirante", "Raios do Mirante" })
+            {
+                var grupo = roda.Find(nome);
+                var forma = grupo.GetComponent<MeshFilter>().sharedMesh;
+                Require(forma.vertexCount == 16 * escora.vertexCount && forma.GetIndexCount(0) == 16 * escora.GetIndexCount(0) &&
+                    grupo.GetComponent<MeshRenderer>().shadowCastingMode == ShadowCastingMode.On,
+                    $"Escoras de {nome} preservam geometria e sombras.");
+            }
             var testBackdrop = new CostaTitleBackdrop();
             testBackdrop.Begin(capitulo: 1, pontoVisitado: null);
             testBackdrop.Position(followCamera);

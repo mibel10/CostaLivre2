@@ -82,4 +82,152 @@ namespace CostaLivre
         internal int Premio(int distancia) => Math.Clamp(160 + distancia * 2 + (int)Trabalho * 18 + (int)Segundos, 180, 800);
         internal void Cancelar() { Ativo = Pagar = false; }
     }
+
+    // Uma única ambulância e uma fila curta por simulação local. Não reter
+    // objetos Unity aqui: uma troca de cena/autoridade descarta a fila inteira.
+    internal sealed class CostaCentralResgate
+    {
+        internal const int Capacidade = 4;
+        internal struct Pedido
+        {
+            internal float X, Y, Z;
+            internal bool Ferido;
+            internal double Aberto, Expira, Rever;
+            internal int Tentativas, Reenvios;
+
+            internal bool MesmoLocal(float x, float y, float z)
+            {
+                float dx = x - X, dz = z - Z;
+                return Math.Abs(y - Y) <= 1.8f && dx * dx + dz * dz <= 64f;
+            }
+        }
+
+        private readonly Pedido[] fila = new Pedido[Capacidade];
+        internal int Total { get; private set; }
+
+        internal void Limpar() => Total = 0;
+
+        private void Tirar(int i)
+        {
+            for (int j = i + 1; j < Total; j++) fila[j - 1] = fila[j];
+            Total--;
+        }
+
+        private void Expirar(double agora)
+        {
+            for (int i = Total - 1; i >= 0; i--)
+                if (agora >= fila[i].Expira) Tirar(i);
+        }
+
+        internal bool Solicitar(double agora, float x, float y, float z, bool ferido)
+        {
+            if (!double.IsFinite(agora) || !float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z))
+                return false;
+            Expirar(agora);
+            int dispensavel = -1;
+            for (int i = 0; i < Total; i++)
+            {
+                ref Pedido p = ref fila[i];
+                if (!p.Ferido) dispensavel = i;
+                if (!p.MesmoLocal(x, y, z)) continue;
+                // Um relato mais grave atualiza o ponto, mas cópias não
+                // prorrogam o prazo nem furam o intervalo entre tentativas.
+                if (ferido && !p.Ferido)
+                {
+                    p.Ferido = true;
+                    p.X = x; p.Y = y; p.Z = z;
+                    p.Expira = agora + 105d;
+                    p.Rever = agora;
+                }
+                return true;
+            }
+            if (Total == Capacidade)
+            {
+                if (!ferido || dispensavel < 0) return false;
+                Tirar(dispensavel);
+            }
+            fila[Total++] = new Pedido { X = x, Y = y, Z = z, Ferido = ferido,
+                Aberto = agora, Expira = agora + (ferido ? 105d : 35d), Rever = agora };
+            return true;
+        }
+
+        internal int Selecionar(double agora, out Pedido pedido)
+        {
+            pedido = default;
+            if (!double.IsFinite(agora)) return -1;
+            Expirar(agora);
+            int melhor = -1;
+            for (int i = 0; i < Total; i++)
+            {
+                Pedido p = fila[i];
+                if (p.Rever > agora || melhor >= 0 && (!p.Ferido || pedido.Ferido)) continue;
+                melhor = i;
+                pedido = p;
+                if (p.Ferido) break;
+            }
+            return melhor;
+        }
+
+        internal void Resultado(int i, bool enviado, double agora)
+        {
+            if ((uint)i >= (uint)Total) return;
+            if (enviado) Tirar(i);
+            else
+            {
+                ref Pedido p = ref fila[i];
+                p.Rever = agora + Math.Min(6, 2 + p.Tentativas++);
+            }
+        }
+
+        internal bool Recolocar(double agora, Pedido pedido)
+        {
+            if (!pedido.Ferido || !double.IsFinite(agora) || agora >= pedido.Expira || pedido.Reenvios >= 1)
+                return false;
+            Expirar(agora);
+            for (int i = 0; i < Total; i++)
+                if (fila[i].MesmoLocal(pedido.X, pedido.Y, pedido.Z)) return false;
+            if (!Solicitar(agora, pedido.X, pedido.Y, pedido.Z, true)) return false;
+            // Uma segunda saída não renova o prazo original do pedido.
+            pedido.Tentativas++;
+            pedido.Reenvios++;
+            pedido.Rever = agora + 2d;
+            fila[Total - 1] = pedido;
+            return true;
+        }
+
+        // Se a viatura parou junto ao último nó, tente outra saída dirigida,
+        // sem perder o percurso atual enquanto não existir um substituto.
+        internal static int Desviar(CostaCaminhoViario rede, int[] nos, int quantidade,
+            int passo, int destino, int[] reserva)
+        {
+            if (rede == null || nos == null || reserva == null || ReferenceEquals(nos, reserva) ||
+                quantidade > nos.Length || passo < 1 || passo >= quantidade ||
+                reserva.Length < rede.Total || nos.Length < rede.Total) return 0;
+            int a = nos[passo - 1], b = nos[passo];
+            int n = rede.Buscar(a, destino, reserva, a, b);
+            if (n < 2 || reserva[1] == b || reserva[n - 1] != destino) return 0;
+            Array.Copy(reserva, nos, n);
+            return n;
+        }
+    }
+
+    // Relógio do serviço, não do render. Ocupar a rua por poucos instantes
+    // não dispara buscas. Incidentes longos não repetem consultas por quadro.
+    internal struct CostaRelogioResgate
+    {
+        private double desde, rever;
+        private bool parado;
+        internal bool Tentar(double agora, bool restrito)
+        {
+            if (!parado)
+            {
+                desde = agora;
+                parado = true;
+            }
+            if (agora < rever || agora - desde < 2.25d) return false;
+            rever = agora + (restrito ? 5d : 3d);
+            return true;
+        }
+        internal void Avancou() => parado = false;
+    }
 }

@@ -11,7 +11,7 @@ namespace CostaLivre
 
         internal void AnimarOponente(Transform adereco, bool movendo, bool alerta, float distancia2)
         {
-            if (distancia2 > 64f * 64f) return;
+            // AnimateDistance considera a segunda câmera quando a partida é local.
             uint antes = AmostraVisual;
             AnimateDistance(movendo ? Motion.Run : Motion.Idle, distancia2);
             if (antes == AmostraVisual) return;

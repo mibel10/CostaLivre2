@@ -74,4 +74,32 @@ for (int i = 0; i <= 2000; i++)
 }
 Exigir(new CostaGestoDeAcao.Arco(.2f).Giro > 8f &&
     new CostaGestoDeAcao.Arco(.5f).Giro < -11f, "antecipação e cruzada não se distinguem");
-Console.WriteLine($"{testes} verificações das curvas de ação, troca, reação e retorno passaram.");
+foreach (var (coleta, porta) in new[] { (false, false), (true, false), (false, true) })
+{
+    foreach (float forca in new[] { 0f, .5f, 1f, float.NaN, float.PositiveInfinity })
+    {
+        CostaGestoDeContato antes = default;
+        for (int i = 0; i <= 1000; ++i)
+        {
+            float fase = i / 1000f;
+            var contato = new CostaGestoDeContato(fase, coleta, porta, forca);
+            Exigir(contato.Alcance is >= 0f and <= 1f && contato.Pressao is >= 0f and <= 1f &&
+                contato.Apoio is >= 0f and <= 1f, "peso inválido de alcance ou pressão");
+            Exigir(float.IsFinite(contato.Giro) && float.IsFinite(contato.Flexao), "tronco inválido");
+            Exigir(Math.Abs(antes.Alcance - contato.Alcance) < .012f &&
+                Math.Abs(antes.Flexao - contato.Flexao) < .21f &&
+                Math.Abs(antes.Giro - contato.Giro) < .13f, "corte no início ou no fim do contato");
+            if (i is 0 or 1000)
+                Exigir(contato.Alcance == 0f && contato.Pressao == 0f && contato.Apoio == 0f &&
+                    contato.Flexao == 0f && contato.Giro == 0f, "não devolveu o controle ao clipe");
+            if (i == 460) Exigir(contato.Alcance == 1f && contato.Pressao > .1f, "não encostou");
+            if (i == 690)
+            {
+                Exigir((contato.Recolher > .76f && contato.Apoio > .6f) == coleta, "arco da coleta");
+                Exigir((contato.Pressao > .5f && contato.Giro > 5f) == porta, "não girou a maçaneta");
+            }
+            antes = contato;
+        }
+    }
+}
+Console.WriteLine($"{testes} verificações das curvas de ação, troca, contato, reação e retorno passaram.");

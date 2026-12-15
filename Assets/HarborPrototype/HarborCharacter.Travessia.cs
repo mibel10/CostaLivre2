@@ -134,22 +134,8 @@ namespace CostaLivre
             PernaEmVoo(true, peD, tras, Root.forward + Root.right * .33f);
         }
 
-        private void PalmaNaBorda(bool direita, Vector3 borda, float peso)
-        {
-            if (peso < .001f) return;
-            Transform mao = direita ? rightHand : leftHand;
-            Quaternion inicial = mao.rotation;
-            Transform braco = direita ? rightShoulder : leftShoulder;
-            Transform cotovelo = direita ? rightElbow : leftElbow;
-            Quaternion superior = braco.localRotation, inferior = cotovelo.localRotation;
-            Agarrar(direita, borda, Root.forward, direita ? -Root.right : Root.right, .12f * peso);
-            // Interpole também o polo do cotovelo na entrada e na soltura:
-            // aproximar apenas o alvo já trocava a dobra inteira no primeiro quadro.
-            Quaternion punho = mao.rotation;
-            braco.localRotation = Quaternion.Slerp(superior, braco.localRotation, peso);
-            cotovelo.localRotation = Quaternion.Slerp(inferior, cotovelo.localRotation, peso);
-            mao.rotation = Quaternion.Slerp(inicial, punho, peso);
-        }
+        private void PalmaNaBorda(bool direita, Vector3 borda, float peso) =>
+            PalmaNoObjeto(direita, borda, peso, Root.forward, direita ? -Root.right : Root.right, .12f);
 
         private void PernaEmVoo(bool direita, Vector3 alvo, float peso, Vector3 dobra)
         {

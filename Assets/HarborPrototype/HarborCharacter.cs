@@ -974,44 +974,6 @@ namespace CostaLivre
             }
         }
 
-        internal void PlayGesture(Gesture gesture, float progress, Vector3 target = default, float intensity = .5f)
-        {
-            if (gesture == Gesture.None || progress < 0 || progress > 1)
-                return;
-            float reach = Pulse(progress, 0, 1);
-            bool pickup = gesture == Gesture.PickUp;
-            if (gesture == Gesture.Impact)
-            {
-                ReagirAoImpacto(target == default ? -Root.forward : Root.position - target, progress, intensity);
-                return;
-            }
-            Chest.rotation = Quaternion.AngleAxis((pickup ? 17f : 6f) * reach, Root.right) * Chest.rotation;
-
-            Vector3 original = rightHand.position;
-            Vector3 fallback = Root.TransformPoint(pickup ? new Vector3(0.22f, 0.76f, 0.42f)
-                : new Vector3(0.28f, 1.14f, 0.49f));
-            Vector3 handTarget = target == default ? fallback : target;
-            if (pickup && progress > 0.51f)
-                handTarget = Vector3.Lerp(handTarget, Root.TransformPoint(new Vector3(0.25f, 1.04f, 0.19f)),
-                    Ease((progress - 0.51f) / 0.33f));
-            AlignArm(rightShoulder, rightElbow, rightHand, Vector3.Lerp(original, handTarget, reach), Root.right);
-            if (pickup)
-                AlignArm(leftShoulder, leftElbow, leftHand,
-                    Vector3.Lerp(leftHand.position, Root.TransformPoint(new Vector3(-0.21f, 0.93f, 0.27f)), reach * 0.52f),
-                    -Root.right);
-        }
-
-        internal Vector3 ReloadGrip(float amount)
-        {
-            Vector3 hold = Root.TransformPoint(new Vector3(.24f, 1.13f + mesh.transform.localPosition.y, .25f));
-            Chest.rotation = Quaternion.AngleAxis(-8f * amount, Root.up) * Chest.rotation;
-            AlignArm(rightShoulder, rightElbow, rightHand, Vector3.Lerp(rightHand.position, hold, amount), Root.right);
-            return rightHand.position;
-        }
-
-        internal void ReloadSupport(Vector3 target, float weight) =>
-            AlignArm(leftShoulder, leftElbow, leftHand, Vector3.Lerp(leftHand.position, target, weight), -Root.right);
-
         private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
         private static readonly int MainTex = Shader.PropertyToID("_MainTex");
         private MaterialPropertyBlock skinProperties;
@@ -1109,9 +1071,6 @@ namespace CostaLivre
         }
 
         private static float Ease(float value) => Mathf.SmoothStep(0, 1, Mathf.Clamp01(value));
-
-        private static float Pulse(float progress, float start, float end) =>
-            Mathf.Sin(Mathf.PI * Mathf.InverseLerp(start, end, progress));
 
         private CostaPoloDaMao poloEsquerdo, poloDireito;
 

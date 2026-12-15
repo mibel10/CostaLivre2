@@ -87,6 +87,65 @@ namespace CostaLivre
             }
         }
 
+        private void TestarGestosDoElenco()
+        {
+            Vector3 raiz = new(106f, 3f, 259f);
+            var corpo = harbor.Person("Prova de gestos", transform, raiz, Color.white);
+            try
+            {
+                Quaternion rumo = Quaternion.Euler(0f, 43f, 0f);
+                corpo.Root.rotation = rumo;
+                foreach (int indice in new[] { -1, 0, 2, HarborArsenal.Knife })
+                {
+                    if (indice == 0 || indice == 2)
+                    {
+                        corpo.Animate(HarborCharacter.Motion.Idle, progress: .33f, snap: true);
+                        corpo.PoseDeAcao(indice, false, 0f, false, -1f);
+                        Vector3 apoio = corpo.LeftHand.position, centro = corpo.WeaponHand;
+                        Vector3 alvo = corpo.Root.TransformPoint(new Vector3(.11f, 1.18f, .31f));
+                        corpo.ReloadGrip(0f);
+                        corpo.ReloadSupport(alvo, 0f);
+                        Require(Vector3.Distance(corpo.LeftHand.position, apoio) < .0001f &&
+                            Vector3.Distance(corpo.WeaponHand, centro) < .0001f, "transição neutra sem deslocar pulsos");
+                        corpo.ReloadGrip(1f);
+                        corpo.ReloadSupport(alvo, 1f);
+                        Require(CostaCitizenNavigation.Finite(corpo.LeftHand.position) &&
+                            Vector3.Distance(corpo.LeftHand.position, alvo) < .16f, "contato de suporte");
+                    }
+                    foreach (var gesto in new[] { HarborCharacter.Gesture.PickUp,
+                        HarborCharacter.Gesture.OpenDoor, HarborCharacter.Gesture.Reach })
+                    {
+                        float deslocamento = 0f;
+                        for (int i = 0; i <= 30; i++)
+                        {
+                            float fase = i / 30f;
+                            corpo.Animate(HarborCharacter.Motion.Idle, progress: .33f, snap: i == 0, tempoAmostrado: 1f / 60f);
+                            corpo.PoseDeAcao(indice, false, 12f, false, -1f);
+                            Vector3 antes = indice < 0 ? corpo.WeaponHand : corpo.LeftHand.position;
+                            Vector3 alvo = corpo.Root.TransformPoint(new Vector3(indice < 0 ? .27f : -.27f, 1.15f, .47f));
+                            corpo.PlayGesture(gesto, fase, alvo);
+                            Vector3 mao = indice < 0 ? corpo.WeaponHand : corpo.LeftHand.position;
+                            float delta = Vector3.Distance(antes, mao);
+                            deslocamento = Mathf.Max(deslocamento, delta);
+                            Require(CostaCitizenNavigation.Finite(mao) && ((i != 0 && i != 30) || delta < .0001f),
+                                "mão finita e transição termina no clipe");
+                            corpo.PlayGesture(gesto, fase, alvo);
+                            Require(Vector3.Distance(mao, indice < 0 ? corpo.WeaponHand : corpo.LeftHand.position) < .0001f,
+                                "um único contato por base de animação");
+                            Require(Vector3.Distance(corpo.Root.position, raiz) < .0001f &&
+                                Quaternion.Angle(corpo.Root.rotation, rumo) < .1f, "gesto não desloca a raiz");
+                        }
+                        Require(deslocamento > .04f, "mão livre alcança objeto com e sem equipamento");
+                    }
+                }
+            }
+            finally
+            {
+                corpo.Release();
+                UnityEngine.Object.Destroy(corpo.Root.gameObject);
+            }
+        }
+
         private static void TestarStreamingExterior()
         {
             var exterior = new CostaExteriorStreaming();
@@ -476,6 +535,7 @@ namespace CostaLivre
                 bacia.collider.name == "Colisão da bacia" && Mathf.Abs(bacia.point.y - .57f) < .025f,
                 "Colisão da fonte acompanha o bordo, sem cápsula alta.");
 
+            TestarGestosDoElenco();
             TestarFinaisDaCampanha();
             TestarRigReborn();
             var testBackdrop = new CostaTitleBackdrop();

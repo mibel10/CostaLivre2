@@ -75,7 +75,7 @@ namespace CostaLivre
             internal Vector3 Home;
             internal bool IsBike => false;
             internal int SeatCount => 4;
-            internal bool Customizable => false;
+            internal bool Customizable { get; set; }
             internal Color OriginalPaint => throw new NotSupportedException();
             internal Mecanica.Style VisualStyle => throw new NotSupportedException();
             internal bool TemAcabamentoDaOrla => throw new NotSupportedException();
@@ -115,7 +115,7 @@ namespace CostaLivre
                 lado = origem.x < p.x ? -1 : 1;
                 return TryExit(p, q, lado, out passo);
             }
-            internal void ApplyBuild(long ajuste) { if (ajuste != 0) throw new NotSupportedException(); }
+            internal void ApplyBuild(long ajuste) { if (ajuste != 0 && !Customizable) throw new NotSupportedException(); }
             internal bool SetAuthoritativePose(Vector3 p, float yaw)
             {
                 Root.SetPositionAndRotation(p, new Quaternion(yaw));

@@ -109,8 +109,10 @@ namespace CostaLivre
             art.Sign("COSTA MOTORS", p + new Vector3(0f, 3.12f, -1.96f), 0.14f, cream);
         }
 
-        internal static bool TryFindDeliverySpot(Vector3 near, float playerYaw, out Vector3 spot, out float heading)
+        internal static bool TryFindDeliverySpot(Vector3 near, float playerYaw, out Vector3 spot, out float heading,
+            System.Func<Vector3, Vector3, float, bool> ocupada = null)
         {
+            ocupada ??= VagaOcupada;
             var patio = PatioRegional(near);
             if (patio != null)
             {
@@ -120,8 +122,7 @@ namespace CostaLivre
                 foreach (var vaga in patio.Cobertas)
                 {
                     spot = new Vector3(vaga.X,0,vaga.Z);
-                    if (!Physics.CheckBox(spot+Vector3.up*1.18f,new(1.29f,1.08f,2.66f),
-                        Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    if (!ocupada(spot+Vector3.up*1.18f,new(1.29f,1.08f,2.66f), 0f))
                         return true;
                 }
                 spot = default;
@@ -143,9 +144,7 @@ namespace CostaLivre
             {
                 Vector3 candidate = near + offsets[i];
                 candidate.y = 0f;
-                Quaternion rot = Quaternion.Euler(0, playerYaw + 90f, 0);
-                if (!Physics.CheckBox(candidate + Vector3.up * 1.05f, halfExtents, rot,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (!ocupada(candidate + Vector3.up * 1.05f, halfExtents, playerYaw + 90f))
                 {
                     spot = candidate;
                     heading = playerYaw + 90f;
@@ -157,5 +156,8 @@ namespace CostaLivre
             heading = playerYaw;
             return false;
         }
+
+        private static bool VagaOcupada(Vector3 centro, Vector3 tamanho, float rumo) =>
+            Physics.CheckBox(centro, tamanho, Quaternion.Euler(0, rumo, 0), Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
     }
 }

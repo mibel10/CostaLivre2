@@ -14,7 +14,7 @@ namespace CostaLivre
         private string dealerMessage = "";
         private float nextGarageSummonAt;
         private int pendingWorkshopVehicle = -1;
-        private Vector3 pendingWorkshopPosition;
+        private int pendingWorkshopTransaction;
         private float pendingWorkshopUntil;
         private int previewVehicleIndex = -1;
         private float previewSpin;
@@ -196,7 +196,6 @@ namespace CostaLivre
 
         private void DrawGarage()
         {
-            CompletePendingWorkshopEntry();
             DrawServiceFrame(L("PERSONAL GARAGE", "GARAGEM PRÓPRIA"), 468);
             if (overlay != FieldOverlay.Garage) { EndServiceFrame(); return; }
 
@@ -231,21 +230,15 @@ namespace CostaLivre
                 string name = CostaDealership.FindListing(garageSelection, out var found) ? found.Name : "Vehicle";
                 GUI.Label(new Rect(220, 278, 380, 26), $"{name}  ·  {L("Saved & tuned", "Salvo e tunado")}");
 
+                GUI.enabled = pendingWorkshopVehicle < 0;
                 if (CostaUi.Button(new Rect(220, 314, 185, 36), L("Deliver outside", "Retirar na rua"), serviceButton))
                 {
                     SummonOwnedVehicle(garageSelection);
                     CloseOverlay();
                 }
                 if (CostaUi.Button(new Rect(414, 314, 185, 36), L("Open Workshop", "Abrir Oficina"), serviceButton))
-                {
-                    if (session.Online && garageSelection >= 0 && garageSelection < cars.Length)
-                    {
-                        pendingWorkshopVehicle = garageSelection;
-                        pendingWorkshopPosition = cars[garageSelection].Root.position;
-                        pendingWorkshopUntil = Time.unscaledTime + 8f;
-                    }
                     SummonOwnedVehicle(garageSelection, enterAfter: true);
-                }
+                GUI.enabled = true;
             }
 
             int vault = session.Online ? session.TerritoryVault : jobs.Account.territoryVault;
@@ -256,7 +249,9 @@ namespace CostaLivre
                     CollectTerritoryVault();
             }
 
-            GUI.Label(new Rect(16, 426, 584, 24), session.Online ? session.CurrentNotice : dealerMessage);
+            GUI.Label(new Rect(16, 426, 584, 24), pendingWorkshopVehicle >= 0
+                ? L("Waiting for the host to confirm delivery…", "Aguardando o anfitrião confirmar a entrega…")
+                : session.Online && string.IsNullOrEmpty(dealerMessage) ? session.CurrentNotice : dealerMessage);
             EndServiceFrame();
         }
 
@@ -269,9 +264,14 @@ namespace CostaLivre
             }
             if (session.Online)
             {
-                if (!enterAfter)
-                    pendingWorkshopVehicle = -1;
-                session.GarageSummonRequest(vehicleIndex);
+                dealerMessage = "";
+                int transacao = session.GarageSummonRequest(vehicleIndex, enterAfter);
+                if (enterAfter)
+                {
+                    pendingWorkshopVehicle = vehicleIndex;
+                    pendingWorkshopTransaction = transacao;
+                    pendingWorkshopUntil = Time.unscaledTime + 8f;
+                }
                 return;
             }
             if (Time.unscaledTime < nextGarageSummonAt)
@@ -283,6 +283,12 @@ namespace CostaLivre
             CostaVehicle vehicle = cars[vehicleIndex];
             if (CostaDealership.TryFindDeliverySpot(player.transform.position, yaw, out Vector3 spot, out float heading))
             {
+                if (enterAfter && (!CostaBuildTuning.AtWorkshop(spot) || !vehicle.Customizable || vehicle.Wrecked))
+                {
+                    dealerMessage = L("Use the city workshop or an available covered bay.",
+                        "Use a oficina da cidade ou uma vaga coberta disponível.");
+                    return;
+                }
                 vehicle.ApplyBuild(jobs.Account.mods[vehicleIndex]);
                 vehicle.ApplyNetwork(spot, heading, 0f, true);
                 Physics.SyncTransforms();
@@ -303,24 +309,23 @@ namespace CostaLivre
 
         private void CompletePendingWorkshopEntry()
         {
-            if (pendingWorkshopVehicle < 0)
-                return;
+            if (pendingWorkshopVehicle < 0 || overlay != FieldOverlay.Garage) return;
             int index = pendingWorkshopVehicle;
-            if (Time.unscaledTime >= pendingWorkshopUntil || index >= cars.Length)
+            int resultado = session.ResultadoDaOficina(index, pendingWorkshopTransaction);
+            if (!session.Online || resultado < 0 || Time.unscaledTime >= pendingWorkshopUntil || index >= cars.Length)
             {
                 pendingWorkshopVehicle = -1;
+                dealerMessage = resultado < 0
+                    ? L("Delivery denied: check the vehicle and the available bays.", "Entrega recusada: confira o veículo e as vagas disponíveis.")
+                    : L("The host did not confirm the delivery.", "O anfitrião não confirmou a entrega.");
                 return;
             }
 
-            CostaVehicle vehicle = cars[index];
-            // O deslocamento chega pelo estado autoritativo do anfitrião.
-            // Iniciamos a entrada só depois da entrega validada pelo host.
-            if ((vehicle.Root.position - pendingWorkshopPosition).sqrMagnitude < 0.25f)
-                return;
+            if (resultado != 1 || session.Local?.vehicle != index || session.Local?.seatIndex != 0 ||
+                !session.CarRelevant(index) || session.Cars[index].driver != session.Local.id || car != cars[index] ||
+                !CanOpenWorkshop()) return;
 
-            pendingWorkshopVehicle = -1;
             CloseOverlay();
-            EnterVehicle(vehicle);
             OpenWorkshop();
         }
 

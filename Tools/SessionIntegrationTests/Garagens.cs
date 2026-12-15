@@ -4,8 +4,8 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
-        // O laboratório não simula CheckBox. Prova o acesso ao serviço:
-        // a posição confirmada pelo anfitrião autoriza (ou não) o cofre.
+        // O laboratório prova as decisões da sessão usando posições confirmadas e
+        // uma resposta controlada da consulta de vagas; não executa a física da Unity.
         private static void TestarGaragensRegionais()
         {
             using var l = new Laboratorio(2);
@@ -39,6 +39,52 @@ namespace CostaLivre
                 Verificar(conta.cash==inicial+(i+1)*61,"saque único por saldo");
             }
             Verificar(CostaDealership.AtGarage(CostaInteriorPlan.Garage.Entrance,null,true),"garagem original");
+
+            // Sem posse não entra nem recebe a confirmação de entrega.
+            const int indice = 0;
+            l.Host.sceneVehicles[indice].Customizable = true;
+            Vector3 anterior = l.Host.hostCars[indice].pos;
+            Vector3 guiche = CostaEnderecos.Guiche(0);
+            l.Posicionar(1, guiche);
+            int semPosse = cliente.GarageSummonRequest(indice, oficina: true);
+            l.Esperar(() => cliente.ResultadoDaOficina(indice, semPosse) == -1, "entrega recusada sem posse");
+            Verificar(cliente.Local.vehicle == -1 && l.Host.hostCars[indice].pos == anterior, "recusa preserva posição e banco");
+
+            conta.ownedVehicles |= 1 << indice;
+            Physics.VagasBloqueadas = true;
+            try
+            {
+                int lotado = cliente.GarageSummonRequest(indice, oficina: true);
+                l.Esperar(() => cliente.ResultadoDaOficina(indice, lotado) == -1, "entrega recusada com vagas bloqueadas");
+                Verificar(cliente.Local.vehicle == -1 && l.Host.hostCars[indice].pos == anterior, "vaga bloqueada não transporta");
+            }
+            finally { Physics.VagasBloqueadas = false; }
+
+            int confirmado = cliente.GarageSummonRequest(indice, oficina: true);
+            l.Esperar(() => cliente.ResultadoDaOficina(indice, confirmado) == 1 &&
+                cliente.Local.vehicle == indice && cliente.Local.seatIndex == 0 && cliente.CarRelevant(indice) &&
+                cliente.Cars[indice].driver == cliente.Local.id, "recibo e assento de motorista no snapshot");
+            Verificar(cliente.ResultadoDaOficina(indice, semPosse) == 0 &&
+                cliente.ResultadoDaOficina(indice + 1, confirmado) == 0, "recibo não vale para outro pedido ou carro");
+            Verificar(CostaBuildTuning.AtWorkshop(cliente.Cars[indice].pos), "entrega ocupa vaga válida da oficina");
+            var peca = CostaBuildTuning.Part.Color;
+            int preco = CostaBuildTuning.Price(peca, 1);
+            Verificar(l.Host.ledger.Apply(conta, CostaLedger.Operation.Reward, preco), "saldo para a compra da oficina");
+            int saldo = conta.cash;
+            cliente.WorkshopRequest(indice, peca, 1, false);
+            l.Esperar(() => cliente.CarRelevant(indice) && CostaBuildTuning.Option(cliente.Cars[indice].tune, peca) == 1,
+                "compra da oficina propagada do host para o motorista");
+            Verificar(conta.cash == saldo - preco && CostaBuildTuning.Option(conta.mods[indice], peca) == 1,
+                "compra paga e gravada uma vez");
+
+            // Segundo jogador no guichê não toma a posse de um banco ocupado.
+            var segundo = l.salas[0];
+            l.Par(0).Account.ownedVehicles |= 1 << indice;
+            l.Posicionar(0, guiche);
+            int ocupado = segundo.GarageSummonRequest(indice, oficina: true);
+            l.Esperar(() => segundo.ResultadoDaOficina(indice, ocupado) == -1, "pedido recusado para veículo ocupado");
+            Verificar(segundo.Local.vehicle < 0 && l.Host.hostCars[indice].driver == cliente.Local.id,
+                "segunda entrega não interfere no motorista atual");
         }
     }
 }

@@ -2338,6 +2338,7 @@ namespace CostaLivre
             {
                 deathScreen.Tick(pausedForFocus || inMenu);
                 TickNetwork();
+                CompletePendingWorkshopEntry();
                 if (TransicaoDaSala)
                 {
                     touch?.ResetInput();
@@ -3315,6 +3316,7 @@ namespace CostaLivre
         private void FecharPainelAtual()
         {
             if (overlay == FieldOverlay.Frete) vozFrete?.Parar();
+            if (overlay == FieldOverlay.Garage) pendingWorkshopVehicle = -1;
             CancelarConfirmacaoCompra();
             if (overlay == FieldOverlay.JogosBairro && session?.Online == true)
                 session.Request("bairro_sair");

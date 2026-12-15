@@ -1171,6 +1171,11 @@ namespace CostaLivre
                         PushChat(string.IsNullOrEmpty(frame.name) ? "?" : frame.name, frame.chatText, idDaSala: frame.id);
                     continue;
                 }
+                if (frame != null && frame.protocol == Protocol && frame.type == "garage_workshop")
+                {
+                    ReceberResultadoDaOficina(frame);
+                    continue;
+                }
                 if (frame != null && frame.protocol == Protocol && frame.type == "notice")
                 {
                     noticeEvents.Enqueue(frame.notice);
@@ -2363,7 +2368,7 @@ namespace CostaLivre
                     ReceiveDealer(peer, msg);
                     break;
                 case "garage":
-                    ReceiveGarageSummon(peer, msg);
+                    ReceiveGarageSummon(peer, msg, now);
                     break;
                 case "vault":
                     ReceiveCollectVault(peer, msg);

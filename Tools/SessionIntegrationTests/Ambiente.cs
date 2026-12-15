@@ -119,6 +119,9 @@ namespace CostaLivre
             internal const int DefaultRaycastLayers = -5;
             internal static void SyncTransforms() { }
             internal static bool CheckCapsule(Vector3 a, Vector3 b, float r, int mascara, QueryTriggerInteraction q) => false;
+            internal static bool VagasBloqueadas;
+            internal static bool CheckBox(Vector3 centro, Vector3 tamanho, Quaternion rotacao, int mascara, QueryTriggerInteraction q) =>
+                VagasBloqueadas;
             internal static bool Raycast(Vector3 o, Vector3 d, out RaycastHit hit, float alcance, int mascara, QueryTriggerInteraction q)
             {
                 hit = new RaycastHit { normal = Vector3.up, point = new Vector3(o.x, 0, o.z) };

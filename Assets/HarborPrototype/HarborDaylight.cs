@@ -17,6 +17,7 @@ namespace CostaLivre
         private static readonly int CloudCover = Shader.PropertyToID("_CloudCover");
         private static readonly int CloudDrift = Shader.PropertyToID("_CloudDrift");
         private static readonly int CloudDriftY = Shader.PropertyToID("_CloudDriftY");
+        private static readonly int CamadasDoCeu = Shader.PropertyToID("_CostaCamadasDoCeu");
         private static readonly int MistColor = Shader.PropertyToID("_CostaMistColor");
         private static readonly int Mist = Shader.PropertyToID("_CostaMist");
         private static readonly int OcasoPorAltitude = Shader.PropertyToID("_CostaOcasoPorAltitude");
@@ -165,10 +166,16 @@ namespace CostaLivre
                 sun.transform.rotation = Quaternion.Euler(eixo.Pitch, eixo.Yaw, 0);
             }
             if (skybox != null && skybox.HasProperty(SunDirection))
+            {
                 skybox.SetVector(SunDirection, (Vector4)direcao);
+                // A mesma órbita contínua em foto, relógio da sala e passagem 24 → 0.
+                // Não escalonar o deslocamento como a atualização lenta da paleta.
+                SetFloat(CloudDrift, Mathf.Cos((hora - 6f) * (Mathf.PI / 12f)) * 1.7f);
+                SetFloat(CloudDriftY, altura * .69f);
+            }
         }
 
-        internal void Apply(float? hour, HarborWeather.Conditions weather, bool volumetric, float viewDistance)
+        internal void Apply(float? hour, HarborWeather.Conditions weather, bool volumetric, float viewDistance, int detalhe)
         {
             if (!hour.HasValue)
             {
@@ -283,10 +290,10 @@ namespace CostaLivre
                     Color.Lerp(tropicalHorizon, sunsetHorizon, sunset * (1 - weather.Clouds)), skyLight) * Color.Lerp(Color.white, regionSky, .7f);
                 ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, faixaDaCidade, halo * .74f);
                 SetColor(SkyGround, Color.Lerp(ceuNoHorizonte, new Color(.31f, .55f, .59f), azul * .59f));
-                SetColor(SunRadiance, sun != null ? sun.color * sun.intensity : Color.black);
-                SetFloat(CloudCover, Mathf.Max(weather.Clouds, 0.20f * skyLight));
-                SetFloat(CloudDrift, Mathf.Cos(angle) * 1.7f);
-                SetFloat(CloudDriftY, Mathf.Sin(angle) * .69f);
+                SetColor(SunRadiance, solDaRua * CostaLuzDaRua.Radiancia(height, weather.Clouds, weather.Rain));
+                if (skybox.HasProperty(CamadasDoCeu))
+                    skybox.SetVector(CamadasDoCeu, new Vector4(moonlight, sunset, weather.Rain, detalhe));
+                SetFloat(CloudCover, Mathf.Max(weather.Clouds, Mathf.Lerp(.075f, .23f, skyLight)));
                 SetFloat(Exposure, Mathf.Lerp(0.28f, 1.12f, skyLight) * Mathf.Lerp(1, 0.72f, weather.Clouds));
                 SetFloat(SunSize, Mathf.Lerp(0.016f, 0.044f, skyLight));
             }

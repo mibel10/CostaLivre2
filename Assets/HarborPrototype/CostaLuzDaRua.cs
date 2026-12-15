@@ -54,6 +54,23 @@ namespace CostaLivre
             return (zenite, parede, solo);
         }
 
+        // Canal W: bancos de nuvens comuns (0), cirros e estrelas (1),
+        // modelagem da borda iluminada (2). Não depende da resolução de saída.
+        internal static int DetalheDoCeu(int perfil, int pressao, bool movel)
+        {
+            if (perfil < 2 || pressao >= 3 || movel && pressao > 0) return 0;
+            return !movel && perfil >= 3 && pressao < 2 ? 2 : 1;
+        }
+
+        // O sol ainda aparece entre os prédios quando já não projeta sombras.
+        // A radiância do disco não acompanha o pico da luz de um relâmpago.
+        internal static float Radiancia(float altura, float nuvens, float chuva)
+        {
+            float alto = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .52f, altura));
+            float visivel = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.074f, .012f, altura));
+            return visivel * Mathf.Lerp(.76f, 1.52f, alto) * (1f - .70f * nuvens) * (1f - .64f * chuva);
+        }
+
         internal static (float Contraste, float Saturacao) Cor(float noite, float nuvens, float chuva) =>
             (Mathf.Lerp(4f, 0f, noite) * (1f - .52f * Mathf.Clamp01(nuvens)),
                 Mathf.Lerp(4f, -1f, noite) - Mathf.Clamp01(chuva) * 2f);

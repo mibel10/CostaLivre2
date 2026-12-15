@@ -9,6 +9,7 @@ Shader "CostaLivre/CoastalSky"
         _CloudCover ("Cloud cover", Float) = 0
         _CloudDrift ("Cloud optical drift", Float) = 0
         _CloudDriftY ("Cloud optical drift Y", Float) = 0
+        _CostaCamadasDoCeu ("Moon, sunset, rain, detail", Vector) = (0, 0, 0, 0)
         _SunDirection ("Sun direction", Vector) = (0, 1, 0, 0)
         _SunRadiance ("Sun radiance", Color) = (1, 1, 1, 1)
     }
@@ -26,7 +27,7 @@ Shader "CostaLivre/CoastalSky"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _SkyTint, _GroundColor, _SunRadiance;
-                float4 _SunDirection;
+                float4 _SunDirection, _CostaCamadasDoCeu;
                 float _Exposure, _SunSize, _CloudCover, _CloudDrift, _CloudDriftY;
             CBUFFER_END
 
@@ -53,40 +54,94 @@ Shader "CostaLivre/CoastalSky"
                 return lerp(lerp(h.x, h.y, f.x), lerp(h.z, h.w, f.x), f.y);
             }
 
+            // Projeção contínua do hemisfério. O tamanho angular não depende
+            // da orientação da câmera. Dissolver estrelas menores que um pixel.
+            float Estrelas(float3 ray)
+            {
+                float2 mapa = ray.xz * (108.0 / (1.0 + max(0.0, ray.y)));
+                float2 celula = floor(mapa);
+                float3 h = frac(celula.xyx * float3(.1031, .11369, .13787));
+                h += dot(h, h.yzx + 19.19);
+                h = frac((h.xxy + h.yzz) * h.zyx);
+                float2 r = frac(mapa) - lerp(float2(.23,.23), float2(.77,.77), h.xy);
+                float pixel = clamp(max(fwidth(mapa.x),fwidth(mapa.y)), .04, .50);
+                float raio = .056 + .55 * pixel;
+                float perfil = 1.0 - smoothstep(0.0, raio * raio, dot(r,r));
+                return perfil * smoothstep(.928, 1.0, h.z) * (.0031 / (raio * raio));
+            }
+
             float4 Fragment(Varyings input) : SV_Target
             {
                 float3 ray = normalize(input.direction);
-                float altitude = max(0, ray.y);
-                float sunAngle = saturate(dot(ray, _SunDirection.xyz));
-                float horizon = exp(-altitude * 4.4);
-                float3 sky = lerp(_SkyTint.rgb, _GroundColor.rgb, horizon) * _Exposure;
-                float visibility = smoothstep(-0.04, 0.08, _SunDirection.y);
-                float disk = smoothstep(1 - _SunSize * _SunSize * 1.2, 1 - _SunSize * _SunSize * 0.47, sunAngle);
-                float sunHalo = pow(sunAngle, 12) * 0.16 + pow(sunAngle, 4) * 0.06 * horizon;
-                sky += _SunRadiance.rgb * visibility * (disk * 3.4 + sunHalo);
-
-                if (ray.y > 0.012 && _CloudCover > 0.015)
+                float altitude = max(0.0, ray.y);
+                float cosSol = dot(ray, _SunDirection.xyz);
+                float a = saturate(cosSol);
+                float a2 = a*a, a4 = a2*a2, a8 = a4*a4;
+                float horizonte = exp2(-altitude * 6.35);
+                float luar = _CostaCamadasDoCeu.x;
+                float ocaso = _CostaCamadasDoCeu.y;
+                float chuva = _CostaCamadasDoCeu.z;
+                float detalhe = _CostaCamadasDoCeu.w;
+                float limpo = 1.0 - _CloudCover;
+                float3 faixa = _GroundColor.rgb;
+                float3 zenite = _SkyTint.rgb;
+                // Faixa clara só a favor do sol; a contraluz é turquesa, não laranja.
+                float3 ceu = lerp(zenite, faixa, horizonte) * _Exposure;
+                ceu *= lerp(float3(1,1,1), float3(.68,.95,1.07), ocaso * saturate(-cosSol) * limpo);
+                float disco = smoothstep(1 - _SunSize * _SunSize * .83, 1 - _SunSize * _SunSize * .42, a);
+                float halo = .16 * a8 * a4 + .08 * a4 * horizonte + .27 * a8 * a8 * a8 * a8;
+                ceu += _SunRadiance.rgb * (disco * 2.7 + halo * (1.0 + .7 * ocaso));
+                UNITY_BRANCH if (luar > .001)
                 {
-                    float2 cloudUV = ray.xz * (2.2 / max(altitude, 0.07)) + float2(_CloudDrift, _CloudDriftY);
-                    float threshold = lerp(0.76, 0.34, _CloudCover);
-                    float transmittance = 1;
-                    float3 scattered = 0;
-                    // Short optical integration through a high cloud slab.
-                    [unroll] for (int i = 0; i < 3; i++)
-                    {
-                        float2 samplePoint = cloudUV * (1 + i * 0.08) + float2(0.07, 0.12) * i;
-                        float shape = Noise(samplePoint) * 0.64 + Noise(samplePoint * 2.13) * 0.26 +
-                            Noise(samplePoint * 4.53) * 0.10;
-                        float density = smoothstep(threshold, threshold + 0.26, shape);
-                        float through = exp(-density * lerp(0.63, 1.44, _CloudCover));
-                        float3 incident = lerp(_GroundColor.rgb * 0.40, _GroundColor.rgb * 0.82, i / 2.0) *
-                            _Exposure + _SunRadiance.rgb * visibility * pow(sunAngle, 9) * (1 - _CloudCover * 0.72) * 0.22;
-                        scattered += transmittance * (1 - through) * incident;
-                        transmittance *= through;
-                    }
-                    sky = lerp(sky, sky * transmittance + scattered, smoothstep(0.012, 0.15, altitude));
+                    float lua = smoothstep(.99898, .99930, -cosSol);
+                    float brilho = exp2(-37.0 * (1.0 + cosSol));
+                    float estrelas = 0.0;
+                    UNITY_BRANCH if (detalhe > .5)
+                        estrelas = Estrelas(ray) * smoothstep(.07,.42, altitude) * limpo;
+                    ceu += float3(.59,.79,1.0) * luar * (lua * .75 + brilho * .061 + estrelas) *
+                        (1.0 - .9 * _CloudCover);
                 }
-                return float4(sky, 1);
+
+                // Duas altitudes e derivas distintas. A base comum evita trocar a
+                // posição dos bancos ao mudar de qualidade durante uma perseguição.
+                UNITY_BRANCH if (ray.y > .008 && _CloudCover > .01)
+                {
+                    float2 vento = float2(_CloudDrift, _CloudDriftY);
+                    float2 plano = ray.xz * (2.23 / (.19 + altitude));
+                    float2 p = plano + vento;
+                    float massa = Noise(p);
+                    float2 dobra = float2(p.x * 1.84 + p.y * 1.29, p.y * 1.84 - p.x * 1.29);
+                    float corpo = .68 * massa + .32 * Noise(dobra);
+                    float limite = lerp(.632, .235, _CloudCover);
+                    float3 alto = lerp(zenite, faixa, .53) * _Exposure;
+                    float3 luz = _SunRadiance.rgb * (.245 + .43 * a8) + float3(.03,.039,.06) * luar;
+                    float relevo = 0.0;
+                    UNITY_BRANCH if (detalhe > .5)
+                    {
+                        // Véu de cirros, por trás do banco mais baixo.
+                        float2 u = plano * float2(.38,1.57) + vento * .38 + 6.8;
+                        float veus = smoothstep(.51, .81, Noise(u + massa * .22));
+                        ceu = lerp(ceu, alto + luz, veus * limpo * smoothstep(.04,.32,altitude) * .34);
+                        corpo += (Noise(dobra * 2.31 + massa) - .5) * .161;
+                    }
+                    #if !defined(SHADER_API_MOBILE)
+                    UNITY_BRANCH if (detalhe > 1.5)
+                    {
+                        // Diferença finita na direção da luz: borda acesa,
+                        // base em sombra. Não exige raymarch ou cubo adicional.
+                        float2 eixo = _SunDirection.xz * lerp(1.0,-1.0,luar);
+                        relevo = clamp((massa - Noise(p + eixo * .18)) * 3.4, -.44, .49);
+                        corpo += (Noise(dobra * 4.96 + corpo * 1.6) - .5) * .091;
+                    }
+                    #endif
+                    float densidade = smoothstep(limite - .052, limite + .19, corpo);
+                    float borda = saturate(1.0 - densidade + relevo);
+                    float3 base = lerp(alto, faixa * _Exposure, .54) * (.81 - .39 * chuva + .36 * relevo);
+                    float3 nuvem = base + luz * (.58 + .79 * borda);
+                    float opacidade = densidade * lerp(.81, .995, _CloudCover);
+                    ceu = lerp(ceu, nuvem, opacidade * smoothstep(.008,.125,altitude));
+                }
+                return float4(ceu, 1);
             }
             ENDHLSL
         }

@@ -623,7 +623,9 @@ namespace CostaLivre
                 Distance >= Distances[2] && ResolutionPercent >= 65 && cameraData.renderPostProcessing &&
                 PressaoGrafica < 6;
             HarborAtmosphereFeature.Reduced = Preset <= 2 || PressaoGrafica >= 2;
-            daylight.Apply(hour, weather, HarborAtmosphereFeature.Enabled, camera.farClipPlane);
+            int detalhe = CostaLuzDaRua.DetalheDoCeu(Extreme ? 0 : Preset, PressaoGrafica,
+                Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox);
+            daylight.Apply(hour, weather, HarborAtmosphereFeature.Enabled, camera.farClipPlane, detalhe);
         }
 
         private void ApplyWeatherVolume(float? hour)

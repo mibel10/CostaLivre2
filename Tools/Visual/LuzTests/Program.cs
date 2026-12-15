@@ -64,4 +64,22 @@ for (int k = -100; k <= 100; ++k)
     if (altura < -.52f) Testar(ultra > 0 && ultra < .25f, "luar");
     Testar(CostaLuzDaRua.Sombra(altura, 1, 1, true, true) <= ultra, "sombra na chuva");
 }
+for (int perfil = 0; perfil <= 4; perfil++)
+foreach (bool movel in new[]{true, false})
+for (int pressao = 0; pressao <= 8; pressao++)
+{
+    int camada = CostaLuzDaRua.DetalheDoCeu(perfil, pressao, movel);
+    Testar(camada <= (movel ? 1 : 2) && camada >= 0, "nuvens por plataforma");
+    if (perfil < 2 || pressao >= 3) Testar(camada == 0, "céu leve");
+    Testar(CostaLuzDaRua.DetalheDoCeu(perfil, pressao+1, movel) <= camada, "custo do céu");
+}
+for (int i = -100; i <= 100; i++)
+{
+    float altura = i / 100f;
+    float sol = CostaLuzDaRua.Radiancia(altura, 0f, 0f);
+    float chuva = CostaLuzDaRua.Radiancia(altura, 1f, 1f);
+    Testar(chuva >= 0f && chuva <= sol && sol <= 1.52f, "disco na chuva");
+    if (altura <= -.08f) Testar(sol == 0f, "sol abaixo da linha do mar");
+    if (altura == 0f) Testar(sol > .5f, "sol no ocaso");
+}
 Console.WriteLine($"Luz: {total} verificações de regras, sem renderização.");

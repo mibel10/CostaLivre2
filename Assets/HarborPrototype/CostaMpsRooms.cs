@@ -18,6 +18,8 @@ namespace CostaLivre
         internal const string RelayProperty = "costa_relay";
         internal const string CodeProperty = "costa_room";
         internal const string LockedProperty = "costa_locked";
+        internal const string ProtocolProperty = "costa_protocol";
+        internal const string ModeProperty = "costa_mode";
 
         private static readonly SemaphoreSlim initialization = new(1, 1);
         private static readonly SemaphoreSlim nameSyncLock = new(1, 1);
@@ -148,7 +150,7 @@ namespace CostaLivre
         }
 
         internal static async Task<IHostSession> Create(string name, bool isPublic, bool locked,
-            string relay, string roomCode, CancellationToken token)
+            string relay, string roomCode, CancellationToken token, int mode)
         {
             await EnsureReady(token);
             var options = new SessionOptions
@@ -165,7 +167,9 @@ namespace CostaLivre
                 {
                     [RelayProperty] = new SessionProperty(relay, VisibilityPropertyOptions.Public),
                     [CodeProperty] = new SessionProperty(roomCode, VisibilityPropertyOptions.Public),
-                    [LockedProperty] = new SessionProperty(locked ? "1" : "0", VisibilityPropertyOptions.Public)
+                    [LockedProperty] = new SessionProperty(locked ? "1" : "0", VisibilityPropertyOptions.Public),
+                    [ProtocolProperty] = new SessionProperty(CostaSession.Protocol.ToString(System.Globalization.CultureInfo.InvariantCulture), VisibilityPropertyOptions.Public),
+                    [ModeProperty] = new SessionProperty(mode.ToString(System.Globalization.CultureInfo.InvariantCulture), VisibilityPropertyOptions.Public)
                 });
                 await session.SavePropertiesAsync();
                 token.ThrowIfCancellationRequested();

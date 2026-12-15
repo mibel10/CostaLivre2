@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaCity.Praias.cs" Link="CostaCity.Praias.cs"/>
+    <Compile Include="../../Assets/HarborPrototype/CostaCity.Parques.cs" Link="CostaCity.Parques.cs"/>
+    <Compile Include="../../Assets/HarborPrototype/CostaCity.Rodovia.cs" Link="CostaCity.Rodovia.cs"/>
+    <Compile Include="../../Assets/HarborPrototype/CostaCity.Vegetacao.cs" Link="CostaCity.Vegetacao.cs"/>
+    <Compile Include="../../Assets/HarborPrototype/CostaCity.Marcos.cs" Link="CostaCity.Marcos.cs"/>
+    <Compile Include="../../Assets/HarborPrototype/HarborBlockout.Litoral.cs" Link="HarborBlockout.Litoral.cs"/>
+  </ItemGroup>
+</Project>

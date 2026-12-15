@@ -15,6 +15,65 @@ namespace CostaLivre
         private readonly HashSet<string> recibosDoEvento = new();
         private readonly HashSet<string> abordadosNaBlitz = new();
         private int sequenciaDosRecibos;
+        internal int SinalEventoRecebido { get; private set; }
+        // Carimbos expiram no fim da atividade e podem acompanhar uma retomada.
+        // A conexão antiga nunca transfere tempo parcial de permanência.
+        private readonly Dictionary<string, (CostaRondaUrbana rota, float instante)> carimbos = new();
+
+        private int SinalDoEvento(Peer peer)
+        {
+            if (HostUsesChaosRounds || !CostaRondaUrbana.Suporta(diretorEventosHost.Tipo)
+                || string.IsNullOrEmpty(peer.ResumeKey)) return 0;
+            if (recibosDoEvento.Contains(peer.ResumeKey))
+                return ledger.TemPagamentoServico(peer.Account, evento: true)
+                    ? CostaRondaUrbana.Entregue : CostaRondaUrbana.Recebido;
+            return carimbos.TryGetValue(peer.ResumeKey, out var registro)
+                ? registro.rota.Sinal(diretorEventosHost.Tipo) : 0;
+        }
+
+        private void PercorrerEvento(Peer peer, float now, float dt)
+        {
+            var avatar = peer.Pose;
+            var tipo = diretorEventosHost.Tipo;
+            string chave = peer.ResumeKey;
+            if (recibosDoEvento.Contains(chave)) return;
+            bool iniciado = carimbos.TryGetValue(chave, out var registro);
+            if (registro.rota.Completa)
+            {
+                if (now >= peer.PedidoEventoAte) RegistrarRonda(peer, now);
+                return;
+            }
+            if (now - registro.instante > .35f)
+                registro.rota.Interromper();
+            bool ativo = avatar.health > 0 && avatar.seat < 0 && avatar.lift < 0
+                && peer.Football == null && now >= peer.DoorUntil && now >= peer.HeldUntil &&
+                peer.LastPose <= now && now - peer.LastPose <= .35f;
+            bool aPe = ativo && avatar.vehicle < 0;
+            var carro = ativo && avatar.vehicle >= 0 && avatar.vehicle < hostCars.Length
+                ? hostCars[avatar.vehicle] : null;
+            bool conduz = carro != null && !carro.wrecked && avatar.seatIndex == 0 &&
+                avatar.id > 0 && carro.driver == avatar.id;
+            Vector3 ponto = conduz ? carro.pos : avatar.pos;
+            registro.rota.Avancar(tipo, dt, ponto.x, ponto.y, ponto.z, aPe, conduz, conduz ? carro.speed : 0f);
+            // Sem entrada na área não alocar uma posição no dicionário para cada espectador.
+            if (iniciado || registro.rota.Iniciada)
+                carimbos[chave] = (registro.rota, now);
+            if (registro.rota.Completa) RegistrarRonda(peer, now);
+        }
+
+        private void RegistrarRonda(Peer peer, float now)
+        {
+            // Não perder o último carimbo se o evento acabar antes de uma ida
+            // e volta de rede. Uma operação de gravação pendente já tem recibo.
+            peer.PedidoEventoAte = ConfirmarObjetivoDoEvento(peer) ? 0f : now + .5f;
+        }
+
+        private void InterromperRonda(string chave)
+        {
+            if (string.IsNullOrEmpty(chave) || !carimbos.TryGetValue(chave, out var registro)) return;
+            registro.rota.Interromper();
+            carimbos[chave] = registro;
+        }
 
         private void SincronizarRecibosDoEvento()
         {
@@ -23,6 +82,7 @@ namespace CostaLivre
             sequenciaDosRecibos = sequencia;
             recibosDoEvento.Clear();
             abordadosNaBlitz.Clear();
+            carimbos.Clear();
             foreach (Peer peer in peers)
                 peer.PedidoEventoAte = 0f;
         }
@@ -32,6 +92,7 @@ namespace CostaLivre
             diretorEventosHost.Reset();
             SincronizarRecibosDoEvento();
             EventoCidadeRecebido = null;
+            SinalEventoRecebido = 0;
             intensidadeTemporalEventoHost = 0f;
             proximoPedidoEventoLocal = 0f;
         }
@@ -49,7 +110,8 @@ namespace CostaLivre
             intensidadeTemporalEventoHost = diretorEventosHost.Tipo == TipoEventoCidade.TemporalOrla ? 1f : 0f;
 
             bool blitz = diretorEventosHost.Tipo == TipoEventoCidade.BlitzPolicial;
-            if (!blitz && diretorEventosHost.Tipo != TipoEventoCidade.CarnavalOrla)
+            bool percurso = CostaRondaUrbana.Suporta(diretorEventosHost.Tipo);
+            if (!blitz && !percurso && diretorEventosHost.Tipo != TipoEventoCidade.CarnavalOrla)
                 return;
 
             Vector3 centro = new Vector3(diretorEventosHost.X, diretorEventosHost.Y, diretorEventosHost.Z);
@@ -59,6 +121,11 @@ namespace CostaLivre
                     || string.IsNullOrEmpty(peer.ResumeKey))
                     continue;
 
+                if (percurso)
+                {
+                    if (peer.RondasUrbanas) PercorrerEvento(peer, now, delta);
+                    continue;
+                }
                 if (peer.PedidoEventoAte > 0f && (now >= peer.PedidoEventoAte || ConfirmarObjetivoDoEvento(peer)))
                     peer.PedidoEventoAte = 0f;
                 if (!blitz || abordadosNaBlitz.Contains(peer.ResumeKey))
@@ -121,6 +188,9 @@ namespace CostaLivre
                 return true;
             }
 
+            // Só o último carimbo no Tick do anfitrião dispara o prêmio.
+            if (CostaRondaUrbana.Suporta(diretorEventosHost.Tipo)) return true;
+
             // O pedido único pode preceder a pose que confirma a entrada ou
             // saída da área. Só o host valida o objetivo; uma cópia do pedido
             // não prolonga a janela, nem uma conexão nova herda a intenção.
@@ -137,6 +207,10 @@ namespace CostaLivre
             bool valido;
             switch (diretorEventosHost.Tipo)
             {
+                case TipoEventoCidade.CorreioDoClube:
+                case TipoEventoCidade.RitmoDaLinha:
+                    valido = peer.RondasUrbanas && SinalDoEvento(peer) == CostaRondaUrbana.Entregue;
+                    break;
                 case TipoEventoCidade.CarnavalOrla:
                 {
                     Vector3 centro = new Vector3(diretorEventosHost.X, diretorEventosHost.Y, diretorEventosHost.Z);

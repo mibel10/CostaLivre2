@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace CostaLivre
@@ -15,7 +14,7 @@ namespace CostaLivre
 
         // O FBX visual foi exportado no bind pose do Walker. Só a malha é usada;
         // ossos, grafo, mãos, câmera, mochila e volumes continuam os do jogo.
-        internal static SkinnedMeshRenderer Montar(GameObject prefab, Transform rig, Transform[] ossosOriginais, Material materialVisual = null)
+        internal static SkinnedMeshRenderer Montar(GameObject prefab, Transform rig, CostaRigReborn esqueleto, Material materialVisual = null)
         {
             if (prefab == null)
                 return null;
@@ -24,21 +23,15 @@ namespace CostaLivre
             if (origem == null || origem.sharedMesh == null || origem.rootBone == null)
                 return null;
 
-            var porNome = new Dictionary<string, Transform>(ossosOriginais.Length);
-            foreach (Transform osso in ossosOriginais)
-                if (!porNome.ContainsKey(osso.name))
-                    porNome.Add(osso.name, osso);
-            if (!porNome.TryGetValue(origem.rootBone.name, out Transform raiz))
-                return null;
-
             Transform[] origemOssos = origem.bones;
-            if (origemOssos.Length == 0 || origemOssos.Length != origem.sharedMesh.bindposeCount)
+            if (origemOssos == null || origemOssos.Length != origem.sharedMesh.bindposeCount ||
+                !esqueleto.Retarget(prefab.transform, origem.rootBone, origemOssos,
+                    out var raiz, out var alvos))
                 return null;
 
-            var alvos = new Transform[origemOssos.Length];
-            for (int i = 0; i < alvos.Length; i++)
-                if (origemOssos[i] == null || !porNome.TryGetValue(origemOssos[i].name, out alvos[i]))
-                    return null;
+            Vector3 escala = prefab.transform.lossyScale;
+            if (Mathf.Abs(escala.x) < 1e-6f || Mathf.Abs(escala.y) < 1e-6f || Mathf.Abs(escala.z) < 1e-6f)
+                return null;
 
             Material[] materiais;
             if (materialVisual != null)
@@ -64,7 +57,6 @@ namespace CostaLivre
             visual.transform.SetParent(rig, false);
             visual.transform.localPosition = prefab.transform.InverseTransformPoint(origem.transform.position);
             visual.transform.localRotation = Quaternion.Inverse(prefab.transform.rotation) * origem.transform.rotation;
-            Vector3 escala = prefab.transform.lossyScale;
             Vector3 escalaDaMalha = origem.transform.lossyScale;
             visual.transform.localScale = new Vector3(escalaDaMalha.x / escala.x, escalaDaMalha.y / escala.y, escalaDaMalha.z / escala.z);
             var renderer = visual.AddComponent<SkinnedMeshRenderer>();

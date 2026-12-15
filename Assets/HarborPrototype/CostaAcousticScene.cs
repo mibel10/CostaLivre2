@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Timbre = CostaLivre.CostaSinteseDaOrla.Timbre;
 
 namespace CostaLivre
 {
@@ -10,31 +11,58 @@ namespace CostaLivre
         internal readonly struct RespostaDaSala
         {
             internal readonly float Enclosure, Exterior, Decay;
-            internal RespostaDaSala(float enclosure, float exterior, float decay)
+            internal readonly Vector3? Goteira;
+            internal RespostaDaSala(float enclosure, float exterior, float decay, Vector3? goteira = null)
             {
                 Enclosure = enclosure;
                 Exterior = exterior;
                 Decay = decay;
+                Goteira = goteira;
             }
         }
 
-        private readonly struct Sala
+        internal readonly struct Sala
         {
             internal readonly Bounds Area;
-            internal readonly Vector3? Porta;
+            internal readonly Vector3? Porta, Saida;
             internal readonly Vector3 ParaFora;
             internal readonly float Largura;
             internal readonly float Cauda;
 
-            internal Sala(Bounds area, Vector3? porta, Vector3 paraFora, float largura, Floor piso)
+            internal Sala(Bounds area, Vector3? porta, Vector3 paraFora, float largura, Floor piso,
+                Vector3? saida = null)
             {
                 Area = area;
                 Porta = porta;
+                Saida = saida;
                 ParaFora = paraFora;
                 Largura = largura;
                 float reflexao = piso is Floor.Wood or Floor.Carpet ? .48f : .66f;
                 Cauda = reflexao + .24f * Mathf.InverseLerp(55f, 370f, area.size.x * area.size.z);
             }
+
+            // Câmaras de passagem têm saídas opostas e descentralizadas. Um
+            // único par de sondas por sala, orientado para o vão mais próximo.
+            internal Vector3? Abertura(Vector3 ouvido, out Vector3 normal, out Vector3 face)
+            {
+                Vector3? entrada = Porta;
+                normal = ParaFora;
+                if (Saida is Vector3 saida && Porta is Vector3 porta &&
+                    DistanciaPlana2(ouvido, saida) < DistanciaPlana2(ouvido, porta))
+                {
+                    entrada = saida;
+                    normal = -normal;
+                }
+                face = ouvido;
+                if (Mathf.Abs(normal.x) > .5f) face.x = normal.x > 0 ? Area.max.x : Area.min.x;
+                else face.z = normal.z > 0 ? Area.max.z : Area.min.z;
+                if (entrada is not Vector3 ponto) return null;
+                ponto.y = ouvido.y;
+                return ponto;
+            }
+
+            private static float DistanciaPlana2(Vector3 a, Vector3 b) =>
+                (a.x-b.x)*(a.x-b.x) + (a.z-b.z)*(a.z-b.z);
         }
 
         private const float CelulaDaSala = 24f;
@@ -44,9 +72,44 @@ namespace CostaLivre
         private readonly HashSet<Collider> asphalt = new();
         private readonly Dictionary<PhysicsMaterial, Floor?> materialFloors = new();
 
+        private readonly List<(Timbre Som, Vector3 Centro)> fontes = new(24);
+
         internal void AddAsphalt(Collider floor) => asphalt.Add(floor);
         internal bool EhAsfalto(Collider piso) => asphalt.Contains(piso);
-        internal void AddFloor(Bounds bounds, Floor floor) => floorFinishes.Add((bounds, floor));
+
+        internal void MarcarFonte(Timbre som, Vector3 centro) => fontes.Add((som, centro));
+
+        internal bool FonteProxima(Timbre som, Vector3 pessoa, float raio, out Vector3 ponto)
+        {
+            ponto = default;
+            float melhor = raio * raio;
+            bool achou = false;
+            foreach (var fonte in fontes)
+            {
+                if (fonte.Som != som) continue;
+                float d = (pessoa - fonte.Centro).sqrMagnitude;
+                if (d >= melhor) continue;
+                ponto = fonte.Centro;
+                melhor = d;
+                achou = true;
+            }
+            return achou;
+        }
+
+        internal void AddFloor(Bounds bounds, Floor floor)
+        {
+            floorFinishes.Add((bounds, floor));
+            if (floor != Floor.Grass) return;
+            // Nos canteiros compridos, distribuir focos fixos em vez de
+            // arrastar o som junto da câmera ou criar uma fonte por árvore.
+            int trechos = Mathf.Clamp(Mathf.CeilToInt(bounds.size.z / 16f), 1, 4);
+            for (int i = 0; i < trechos; ++i)
+            {
+                float lado = (i % 2 == 0 ? -1f : 1f) * bounds.extents.x * .61f;
+                MarcarFonte(Timbre.Grilo, new Vector3(bounds.center.x + lado, bounds.max.y + .24f,
+                    bounds.min.z + bounds.size.z * ((i + .5f) / trechos)));
+            }
+        }
 
         internal Floor PisoDeRoda(Collider apoio, Vector3 contato, CostaWorldDamage damage)
         {
@@ -124,9 +187,10 @@ namespace CostaLivre
             return floor;
         }
 
-        internal void AddRoom(Bounds bounds, Floor piso, Vector3? porta = null, float largura = 0f, Vector3 paraFora = default)
+        internal void AddRoom(Bounds bounds, Floor piso, Vector3? porta = null, float largura = 0f,
+            Vector3 paraFora = default, Vector3? saida = null)
         {
-            Sala sala = new(bounds, porta, paraFora == Vector3.zero ? Vector3.back : paraFora, largura, piso);
+            Sala sala = new(bounds, porta, paraFora == Vector3.zero ? Vector3.back : paraFora, largura, piso, saida);
             Vector2Int min = Celula(bounds.min), max = Celula(bounds.max);
             for (int z = min.y; z <= max.y; z++)
             for (int x = min.x; x <= max.x; x++)
@@ -158,25 +222,32 @@ namespace CostaLivre
             {
                 if (!sala.Area.Contains(ouvido))
                     continue;
-                Vector3 face = Mathf.Abs(sala.ParaFora.x) > .5f ? new(sala.Area.max.x, ouvido.y, ouvido.z)
-                    : new(ouvido.x, ouvido.y, sala.Area.min.z);
-                float passagem = EscutarAbertura(face, ouvido, sala.ParaFora, superficies, .67f);
-                float profundidade = Vector3.Dot(face - ouvido, sala.ParaFora);
-                if (sala.Porta is Vector3 entrada)
+                Vector3? abertura = sala.Abertura(ouvido, out Vector3 normal, out Vector3 face);
+                float passagem = EscutarAbertura(face, ouvido, normal, superficies, .67f);
+                float aberturaLivre = 0;
+                Vector3? goteira = null;
+                if (abertura is Vector3 portal)
                 {
-                    Vector3 portal = new(entrada.x, ouvido.y, entrada.z);
-                    float lateral = Mathf.Abs(Vector3.Dot(ouvido - portal, Vector3.Cross(Vector3.up, sala.ParaFora)));
+                    float lateral = Mathf.Abs(Vector3.Dot(ouvido - portal, Vector3.Cross(Vector3.up, normal)));
                     if (lateral <= sala.Largura * .5f + 3.2f)
-                        passagem = Mathf.Max(passagem, EscutarAbertura(portal, ouvido, sala.ParaFora, superficies, 1f));
+                    {
+                        float peloVao = EscutarAbertura(portal, ouvido, normal, superficies, 1f);
+                        passagem = Mathf.Max(passagem, peloVao);
+                        aberturaLivre = peloVao * (1f - Mathf.InverseLerp(sala.Largura * .5f, sala.Largura * .5f + .4f, lateral));
+                        if (peloVao > .45f)
+                            goteira = new Vector3(portal.x, sala.Area.min.y + .14f, portal.z) + normal * .31f;
+                    }
                 }
-                float dentro = EntradaSuave(profundidade);
-                return new(dentro, MisturaExterior(dentro, passagem), sala.Cauda);
+                // Não abrir o som ao encostar em uma parede cega ou na
+                // fachada de um andar superior sem porta.
+                float dentro = EntradaSuave(Vector3.Dot(face - ouvido, normal), aberturaLivre);
+                return new(dentro, MisturaExterior(dentro, passagem), sala.Cauda, goteira);
             }
             return new(0f, 1f, .32f);
         }
 
-        private static float EntradaSuave(float profundidade) =>
-            Mathf.SmoothStep(0f, 1f, (profundidade + .12f) / .94f);
+        internal static float EntradaSuave(float profundidade, float aberturaLivre) =>
+            Mathf.Lerp(1f, Mathf.SmoothStep(0f, 1f, (profundidade + .12f) / .94f), aberturaLivre);
 
         internal static float MisturaExterior(float dentro, float passagem) =>
             Mathf.Lerp(1f, Mathf.Lerp(.15f, .73f, passagem), dentro);

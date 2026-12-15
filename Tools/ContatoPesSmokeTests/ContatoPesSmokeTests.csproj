@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <Target Name="ValidarReferencias" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(UnityManagedDir)/UnityEngine.CoreModule.dll')" Text="Informe -p:UnityManagedDir=/caminho/do/Player/Managed" />
+  </Target>
+  <ItemGroup>
+    <Reference Include="$(UnityManagedDir)/UnityEngine.CoreModule.dll" />
+    <Compile Include="../../Assets/HarborPrototype/CostaContatoDoPe.cs" Link="CostaContatoDoPe.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaPassada.cs" Link="CostaPassada.cs" />
+  </ItemGroup>
+</Project>

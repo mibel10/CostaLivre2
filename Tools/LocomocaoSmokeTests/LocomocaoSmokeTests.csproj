@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>$(NoWarn);0169</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/HarborRunLocomocao.cs" Link="HarborRunLocomocao.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaFeelConfig.cs" Link="CostaFeelConfig.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaLocomocao.cs" Link="CostaLocomocao.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCameraAPe.cs" Link="CostaCameraAPe.cs" />
+  </ItemGroup>
+</Project>

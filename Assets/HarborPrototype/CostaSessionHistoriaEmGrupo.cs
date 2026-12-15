@@ -241,7 +241,7 @@ namespace CostaLivre
                 // A mesma gravação atômica já fechou o grupo. Cada titular passa a
                 // operar sua cópia; o UUID do escopo coletivo foi invalidado acima.
                 campaignAuthorityRuns[conta.key] = new CampaignAuthorityRun
-                    { Execution = run.Execution.CopyForIntent(), LastSeen = agora };
+                    { Execution = run.Execution.CopyForIntent(), LastSeen = agora, ConcluirPeloDiario = run.Execution.Ready };
             }
             run.Escolta.Cancel();
         }
@@ -252,7 +252,12 @@ namespace CostaLivre
             var no = Campaign.Current(ator.Account.campaign);
             var etapa = no.stages[run.Execution.Data.stage];
             foreach (var membro in run.Grupo.Presentes)
-                EscalateCampaignAuthority(membro, CostaCampaignConsequences.Wanted(no, etapa, membro.Account.campaign));
+            {
+                int pessoal = CostaCampaignConsequences.Wanted(no, etapa, membro.Account.campaign);
+                // Só o host sabe por qual saída o carro da equipe passou. O
+                // alerta alcança também quem não dirigia, sem apagar agravantes.
+                EscalateCampaignAuthority(membro, etapa.alertaPortaoPrincipal > 0 ? Math.Max(pessoal, estrelas) : pessoal);
+            }
         }
 
         private void AtualizarGruposDaHistoria(float dt, float agora)

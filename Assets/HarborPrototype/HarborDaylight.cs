@@ -17,9 +17,15 @@ namespace CostaLivre
         private static readonly int CloudCover = Shader.PropertyToID("_CloudCover");
         private static readonly int CloudDrift = Shader.PropertyToID("_CloudDrift");
         private static readonly int CloudDriftY = Shader.PropertyToID("_CloudDriftY");
+        private static readonly int CamadasDoCeu = Shader.PropertyToID("_CostaCamadasDoCeu");
         private static readonly int MistColor = Shader.PropertyToID("_CostaMistColor");
         private static readonly int Mist = Shader.PropertyToID("_CostaMist");
         private static readonly int OcasoPorAltitude = Shader.PropertyToID("_CostaOcasoPorAltitude");
+        // Cores e energia do reflexo analítico. O alfa carrega a película de água,
+        // o peso do perfil de mundo e a visibilidade do sol, respectivamente.
+        private static readonly int VidroCeu = Shader.PropertyToID("_CostaVidroCeu");
+        private static readonly int VidroFaixa = Shader.PropertyToID("_CostaVidroFaixa");
+        private static readonly int VidroSol = Shader.PropertyToID("_CostaVidroSol");
         private static readonly int JanelaNoite = Shader.PropertyToID("_CostaJanelaNoite");
         private static readonly int SunSize = Shader.PropertyToID("_SunSize");
 
@@ -33,6 +39,7 @@ namespace CostaLivre
         private readonly float originalFogStart = RenderSettings.fogStartDistance;
         private readonly float originalFogEnd = RenderSettings.fogEndDistance;
         private readonly float originalReflections = RenderSettings.reflectionIntensity;
+        private readonly UnityEngine.Rendering.AmbientMode modoAmbiente = RenderSettings.ambientMode;
         private readonly Color originalSky = RenderSettings.ambientSkyColor;
         private readonly Color originalHorizon = RenderSettings.ambientEquatorColor;
         private readonly Color originalGround = RenderSettings.ambientGroundColor;
@@ -46,6 +53,15 @@ namespace CostaLivre
         private readonly float originalNormalBias;
         private Material skybox;
         private bool worldActive;
+        private LightShadows filtroDaRua = LightShadows.Hard;
+        private bool sombraDaLua;
+
+        internal void ConfigurarSombras(bool ativa, bool suave, bool lua)
+        {
+            filtroDaRua = !ativa ? LightShadows.None : suave ? LightShadows.Soft : LightShadows.Hard;
+            sombraDaLua = ativa && lua;
+        }
+
         private float horaDaDirecao = float.NaN;
         private Color regionSky = Color.white, regionSun = Color.white;
         private float caladoBlend, lastCaladoBlend;
@@ -150,10 +166,16 @@ namespace CostaLivre
                 sun.transform.rotation = Quaternion.Euler(eixo.Pitch, eixo.Yaw, 0);
             }
             if (skybox != null && skybox.HasProperty(SunDirection))
+            {
                 skybox.SetVector(SunDirection, (Vector4)direcao);
+                // A mesma órbita contínua em foto, relógio da sala e passagem 24 → 0.
+                // Não escalonar o deslocamento como a atualização lenta da paleta.
+                SetFloat(CloudDrift, Mathf.Cos((hora - 6f) * (Mathf.PI / 12f)) * 1.7f);
+                SetFloat(CloudDriftY, altura * .69f);
+            }
         }
 
-        internal void Apply(float? hour, HarborWeather.Conditions weather, bool volumetric, float viewDistance)
+        internal void Apply(float? hour, HarborWeather.Conditions weather, bool volumetric, float viewDistance, int detalhe)
         {
             if (!hour.HasValue)
             {
@@ -175,7 +197,8 @@ namespace CostaLivre
             float skyLight = SmoothRange(-0.27f, 0.34f, height);
             float sunset = SmoothRange(-0.28f, 0.05f, height) * (1f - SmoothRange(0.07f, 0.62f, height));
             float moonlight = SmoothRange(0.01f, 0.36f, -height);
-            MoverSol(time, CostaLuzDaRua.Direcao(angle, height), height);
+            Vector3 direcao = CostaLuzDaRua.Direcao(angle, height);
+            MoverSol(time, direcao, height);
             Color solDaRua = Color.Lerp(new Color(1f, .946f, .856f), new Color(1f, .62f, .38f), sunset) * regionSun;
             if (sun != null)
             {
@@ -188,8 +211,10 @@ namespace CostaLivre
                 float mobileLift = needsExposureLift ? Mathf.Lerp(1f, 1.65f, nightFactor) : 1f;
                 float direct = 1.54f * SmoothRange(0f, 0.50f, height) + 0.26f * moonlight * mobileLift;
                 sun.intensity = direct * Mathf.Lerp(1, 0.58f, weather.Clouds) + 3.0f * weather.Flash;
-                sun.shadowStrength = CostaLuzDaRua.Sombra(height, weather.Clouds);
-                LightShadows shadows = sun.shadowStrength > .005f ? LightShadows.Soft : LightShadows.None;
+                float forca = filtroDaRua == LightShadows.None ? 0f :
+                    CostaLuzDaRua.Sombra(height, weather.Clouds, weather.Rain, sombraDaLua, filtroDaRua == LightShadows.Soft);
+                sun.shadowStrength = forca;
+                LightShadows shadows = forca > .005f ? filtroDaRua : LightShadows.None;
                 if (sun.shadows != shadows)
                     sun.shadows = shadows;
             }
@@ -199,26 +224,43 @@ namespace CostaLivre
             Color blueSky = Color.Lerp(new Color(.45f, .66f, .845f), new Color(.415f, .50f, .56f), weather.Clouds);
             Color horizon = Color.Lerp(new Color(.475f, .535f, .56f), new Color(.355f, .39f, .41f), weather.Clouds);
             Color warmHorizon = Color.Lerp(horizon, new Color(0.68f, 0.44f, 0.34f), sunset * (1 - weather.Clouds));
-            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.18f, 0.24f, 0.38f) * nightBoost,
+            Color ceuDifuso = Color.Lerp(new Color(0.18f, 0.24f, 0.38f) * nightBoost,
                 Color.Lerp(blueSky, new Color(0.74f, 0.44f, 0.48f), sunset * (1 - weather.Clouds)), skyLight) * regionSky;
-            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(.171f, .198f, .25f) * nightBoost, warmHorizon, skyLight) * Color.Lerp(Color.white, regionSky, .65f);
-            RenderSettings.ambientGroundColor = CostaLuzDaRua.Rebote(solDaRua, skyLight, weather.Clouds, weather.Rain, nightBoost);
+            Color horizonteDifuso = Color.Lerp(new Color(.171f, .198f, .25f) * nightBoost, warmHorizon, skyLight) * Color.Lerp(Color.white, regionSky, .65f);
             Color haze = Color.Lerp(new Color(0.55f, 0.77f, 0.86f), new Color(0.43f, 0.54f, 0.62f), weather.Clouds);
             haze = Color.Lerp(new Color(0.11f, 0.16f, 0.27f),
                 Color.Lerp(haze, new Color(0.92f, 0.56f, 0.42f), sunset * (1 - weather.Clouds) * 0.82f), skyLight);
             haze *= Color.Lerp(Color.white, regionSky, .55f);
-            RenderSettings.ambientSkyColor = Color.Lerp(RenderSettings.ambientSkyColor,
+            ceuDifuso = Color.Lerp(ceuDifuso,
                 new Color(.22f, .39f, .49f) * nightBoost, azul * .48f);
-            RenderSettings.ambientEquatorColor = Color.Lerp(RenderSettings.ambientEquatorColor,
+            horizonteDifuso = Color.Lerp(horizonteDifuso,
                 new Color(.17f, .30f, .36f) * nightBoost, azul * .43f);
             haze = Color.Lerp(haze, new Color(.14f, .29f, .35f), azul * .54f);
+            // Uma fresta de luz sob o teto do temporal no ocaso. O piso
+            // continua molhado e a massa de nuvens permanece opaca acima.
+            float fresta = sunset * weather.Clouds * (.30f - .14f * weather.Rain);
+            Color poente = new Color(.85f, .51f, .31f) * regionSun;
+            haze = Color.Lerp(haze, poente, fresta * .50f);
             // O solo molhado devolve o âmbar da rua à faixa baixa das nuvens,
             // sem colorir o zênite azul ou alterar a exposição de todos os objetos.
             float halo = CostaClimaVisual.HaloUrbano(CityNight(time), weather.Clouds, weather.Wet, weather.Flash);
             Color faixaDaCidade = new Color(.41f, .24f, .19f) * regionSun;
             haze = Color.Lerp(haze, faixaDaCidade, halo * .48f);
-            RenderSettings.ambientEquatorColor = Color.Lerp(RenderSettings.ambientEquatorColor,
+            horizonteDifuso = Color.Lerp(horizonteDifuso,
                 faixaDaCidade, halo * .36f);
+            var ambiente = CostaLuzDaRua.Indireta(ceuDifuso, horizonteDifuso, solDaRua, skyLight, sunset,
+                weather.Clouds, Mathf.Max(weather.Wet, weather.Rain), CityNight(time), nightBoost, halo);
+            RenderSettings.ambientSkyColor = ambiente.Ceu;
+            RenderSettings.ambientEquatorColor = ambiente.Parede;
+            RenderSettings.ambientGroundColor = ambiente.Solo;
+            // O vidro e a janela distante convergem para a mesma faixa de luz.
+            // Vetores já ponderados, sem captura extra ou leitura do framebuffer.
+            Color alto = ambiente.Ceu * Mathf.Lerp(.38f, .69f, skyLight);
+            Color faixa = Color.Lerp(ambiente.Parede, haze, .36f) * Mathf.Lerp(.43f, .72f, skyLight);
+            Shader.SetGlobalVector(VidroCeu, new Vector4(alto.r, alto.g, alto.b, Mathf.Max(weather.Rain, .58f * weather.Wet)));
+            Shader.SetGlobalVector(VidroFaixa, new Vector4(faixa.r, faixa.g, faixa.b, 1f));
+            float disco = SmoothRange(.01f, .17f, height) * (1f - weather.Clouds) * (1f - weather.Rain);
+            Shader.SetGlobalVector(VidroSol, new Vector4(direcao.x, direcao.y, direcao.z, disco));
             RenderSettings.fogColor = haze;
             // O horizonte converge para a névoa antes do corte da câmera;
             // não aumentar o far clip nos perfis leves.
@@ -251,12 +293,13 @@ namespace CostaLivre
                 Color sunsetHorizon = new Color(0.98f, 0.58f, 0.38f);
                 Color ceuNoHorizonte = Color.Lerp(new Color(0.08f, 0.12f, 0.22f),
                     Color.Lerp(tropicalHorizon, sunsetHorizon, sunset * (1 - weather.Clouds)), skyLight) * Color.Lerp(Color.white, regionSky, .7f);
+                ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, poente, fresta);
                 ceuNoHorizonte = Color.Lerp(ceuNoHorizonte, faixaDaCidade, halo * .74f);
                 SetColor(SkyGround, Color.Lerp(ceuNoHorizonte, new Color(.31f, .55f, .59f), azul * .59f));
-                SetColor(SunRadiance, sun != null ? sun.color * sun.intensity : Color.black);
-                SetFloat(CloudCover, Mathf.Max(weather.Clouds, 0.20f * skyLight));
-                SetFloat(CloudDrift, Mathf.Cos(angle) * 1.7f);
-                SetFloat(CloudDriftY, Mathf.Sin(angle) * .69f);
+                SetColor(SunRadiance, solDaRua * CostaLuzDaRua.Radiancia(height, weather.Clouds, weather.Rain));
+                if (skybox.HasProperty(CamadasDoCeu))
+                    skybox.SetVector(CamadasDoCeu, new Vector4(moonlight, sunset, weather.Rain, detalhe));
+                SetFloat(CloudCover, Mathf.Max(weather.Clouds, Mathf.Lerp(.075f, .23f, skyLight)));
                 SetFloat(Exposure, Mathf.Lerp(0.28f, 1.12f, skyLight) * Mathf.Lerp(1, 0.72f, weather.Clouds));
                 SetFloat(SunSize, Mathf.Lerp(0.016f, 0.044f, skyLight));
             }
@@ -265,6 +308,7 @@ namespace CostaLivre
         private void BeginWorld()
         {
             worldActive = true;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             if (sun != null)
             {
                 RenderSettings.sun = sun;
@@ -292,6 +336,9 @@ namespace CostaLivre
             RenderSettings.skybox = originalSkybox;
             Shader.SetGlobalVector(Mist, Vector4.zero);
             Shader.SetGlobalFloat(JanelaNoite, 0f);
+            Shader.SetGlobalVector(VidroCeu, Vector4.zero);
+            Shader.SetGlobalVector(VidroFaixa, Vector4.zero);
+            Shader.SetGlobalVector(VidroSol, Vector4.zero);
             Shader.SetGlobalVector(OcasoPorAltitude, Vector4.zero);
             RenderSettings.fog = originalFogEnabled;
             RenderSettings.fogColor = originalFog;
@@ -303,6 +350,7 @@ namespace CostaLivre
             RenderSettings.ambientSkyColor = originalSky;
             RenderSettings.ambientEquatorColor = originalHorizon;
             RenderSettings.ambientGroundColor = originalGround;
+            RenderSettings.ambientMode = modoAmbiente;
             if (sun != null)
             {
                 sun.transform.rotation = originalRotation;

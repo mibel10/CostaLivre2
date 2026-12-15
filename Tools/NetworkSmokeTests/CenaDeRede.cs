@@ -165,6 +165,7 @@ namespace CostaLivre
             internal object Football => null;
             internal string ResumeKey;
             internal float PedidoEventoAte;
+            internal bool RondasUrbanas = true;
             internal (int CarroMaisUm, int Banco, int Geracao, float Ate) BancoAoCair;
             internal CostaLedger.Account Account;
             internal bool Ready = true;

@@ -115,6 +115,8 @@ namespace CostaLivre
                     return MalhaDoAtelie("Oficina", "Capuz");
                 case "Duty radio" when forma == PrimitiveType.Cube:
                     return MalhaDoAtelie("Oficina", "Radio");
+                case "Tronco de amendoeira" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeFlora", "AmendoeiraTronco");
                 case "Tree trunk" when forma == PrimitiveType.Cylinder && tamanho.x >= .24f:
                     return MalhaDoAtelie("CidadeFlora", "Tronco");
                 case "Tree trunk" when forma == PrimitiveType.Cylinder && tamanho.x < .24f && Application.isMobilePlatform:
@@ -275,8 +277,9 @@ namespace CostaLivre
                 case "Bancada personalizável da garagem" when forma == PrimitiveType.Cube:
                     return MalhaDoAtelie("CidadeLoja", "Ferramentas");
                 case "Records and stock shelving" when forma == PrimitiveType.Cube:
-                case "Upper cabinet" when forma == PrimitiveType.Cube:
                     return MalhaDoAtelie("CidadeLoja", "Estante");
+                case "Upper cabinet" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "ArmarioAereo");
                 case "Exhibition cabinet" when forma == PrimitiveType.Cube:
                 case "Display cabinet" when forma == PrimitiveType.Cube:
                     return MalhaDoAtelie("CidadeLoja", "Vitrine");

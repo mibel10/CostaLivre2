@@ -103,8 +103,21 @@ namespace CostaLivre
         }
 
         private readonly Dictionary<string, Dictionary<string, PecaDoAtelie[]>> atelie = new();
+        private readonly HashSet<Mesh> malhasCompartilhadasDoAtelie = new();
 
         internal PecaDoAtelie[] ConsultarAtelie(string album, string nome)
+        {
+            // Um único catálogo residente no celular. Abrir o de alta apenas
+            // para recuperar versão antiga, chave ausente ou arquivo inválido.
+            if (album == "CidadeFlora" && Application.isMobilePlatform)
+            {
+                var leve = ConsultarAlbum("CidadeFloraLeve", nome);
+                if (leve != null) return leve;
+            }
+            return ConsultarAlbum(album, nome);
+        }
+
+        private PecaDoAtelie[] ConsultarAlbum(string album, string nome)
         {
             if (!atelie.TryGetValue(album, out var colecao))
             {
@@ -125,6 +138,7 @@ namespace CostaLivre
                                     CostaOrlaModels.UvPneu(ref d.Posicoes, ref d.Normais, ref d.Uv, d.Indices, true);
                                 var malha = new Mesh { name = d.Nome };
                                 models.Add(malha);
+                                malhasCompartilhadasDoAtelie.Add(malha);
                                 malha.vertices = d.Posicoes;
                                 malha.normals = d.Normais;
                                 malha.uv = d.Uv;
@@ -166,6 +180,13 @@ namespace CostaLivre
             if (partes == null) return false;
             foreach (var peca in partes) InstalarPeca(pai, peca, tinta);
             return true;
+        }
+
+        internal bool ExporSocorro(Transform pai, string nome, Color tinta)
+        {
+            if (Application.isMobilePlatform && ExporAtelie(pai, "SocorroLeve", nome, tinta))
+                return true;
+            return ExporAtelie(pai, "Socorro", nome, tinta);
         }
 
         internal static string AlbumBaia => Application.isMobilePlatform ? "BaiaLeve" : "Baia";

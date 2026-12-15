@@ -42,6 +42,8 @@ namespace CostaLivre
             };
         }
 
+        [Tooltip("Usar as legendas e gestos sem reproduzir voz ou animar lábios.")]
+        public bool dialogoSemGravacao;
         public Shot[] shots;
         public Line[] lines;
 

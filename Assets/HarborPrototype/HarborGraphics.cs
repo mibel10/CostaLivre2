@@ -90,6 +90,10 @@ namespace CostaLivre
         private Bloom weatherBloom;
         private Tonemapping weatherTonemap;
         private ColorAdjustments weatherColor;
+        private WhiteBalance balancoDeBranco;
+        private ShadowsMidtonesHighlights faixasDeLuz;
+        private SplitToning tonsDaCosta;
+        private bool ultimoReduzirClaroes;
         private Vignette weatherVignette;
         private MotionBlur motionBlur;
         private Volume focusVolume;
@@ -103,6 +107,9 @@ namespace CostaLivre
         private readonly bool streamingOriginal = QualitySettings.streamingMipmapsActive;
         private readonly float orcamentoMipsOriginal = QualitySettings.streamingMipmapsMemoryBudget;
         private readonly int reducaoMipsOriginal = QualitySettings.streamingMipmapsMaxLevelReduction;
+        private readonly int leiturasMipsOriginais = QualitySettings.streamingMipmapsMaxFileIORequests;
+        private readonly int ramMiB = SystemInfo.systemMemorySize, vramMiB = SystemInfo.graphicsMemorySize;
+        private CostaOrcamentoMips orcamentoMips;
         private AnisotropicFiltering originalAnisotropic;
         private float originalLodBias;
         private bool originalAtmosphereEnabled, originalAtmosphereReduced;
@@ -216,6 +223,7 @@ namespace CostaLivre
             }
         }
         internal int ActualPercent => renderPercent;
+        internal int EscalaDoDiagnostico => pipeline != null ? Mathf.RoundToInt(pipeline.renderScale * 100f) : 0;
 
         internal HarborGraphics(Camera camera, Light sun, Volume volume)
         {
@@ -332,7 +340,11 @@ namespace CostaLivre
             Mathf.Approximately(pipeline.renderScale, escala * .01f);
 #endif
 
-        private void AoReceberAvisoDeMemoria() => avisoDeMemoriaAte = Time.unscaledTime + 10f;
+        private void AoReceberAvisoDeMemoria()
+        {
+            avisoDeMemoriaAte = Time.unscaledTime + 10f;
+            AplicarOrcamentoDeTexturas();
+        }
 
         internal static (int Scale, int Distance, int Shadows) PresetDetails(int preset)
         {
@@ -380,11 +392,13 @@ namespace CostaLivre
                 return;
             ShadowQuality = quality;
             ApplyShadows();
+            UpdateDaylight(worldHour);
             QueueSave();
         }
 
         internal void SetTextures(int quality)
         {
+            quality = Mathf.Clamp(quality, 0, 3);
             if (quality == TextureQuality)
                 return;
             TextureQuality = quality;
@@ -473,6 +487,7 @@ namespace CostaLivre
         {
             if (!inGameplay)
             {
+                if (observed != 0) budget.InterromperJanela();
                 observed=cursor=quadrosNovos=0;
                 nextGpuCheck=0;
                 return; // Mantém a última amostra de jogo para a tela de pausa.
@@ -480,6 +495,8 @@ namespace CostaLivre
             float ms=Time.unscaledDeltaTime*1000;
             if (float.IsFinite(ms) && ms > 0f)
             {
+                // Não debitar ao primeiro intervalo do jogo as coletas da tela de carga/menu.
+                if (observed == 0) lastCollection = System.GC.CollectionCount(0);
                 observedFrames[cursor] = ms;
                 cursor = (cursor + 1) & 127;
                 observed = Mathf.Min(observed + 1, observedFrames.Length);
@@ -501,7 +518,7 @@ namespace CostaLivre
             if (termicoMudou) ApplyDynamic();
             if(now<nextGpuCheck || quadrosNovos<12) return;
             int alvo = PracticalTarget;
-            double custoRecente = CostaAdaptiveBudget.CustoDaJanela(observedFrames, cursor, quadrosNovos, alvo);
+            double custoRecente = CostaAdaptiveBudget.CustoDaJanela(observedFrames, cursor, quadrosNovos, alvo, out double fracaoLenta);
             quadrosNovos = 0;
             nextGpuCheck=now+.55f;
             System.Array.Copy(observedFrames,sortedFrames,observed);
@@ -532,11 +549,11 @@ namespace CostaLivre
             bool pressaoAnterior = pressaoDeMemoria;
             pressaoDeMemoria = CostaAdaptiveBudget.PressaoDeMemoria(pressaoAnterior, AllocatedMiB,
                 SystemInfo.systemMemorySize, now < avisoDeMemoriaAte);
-            if (pressaoAnterior != pressaoDeMemoria) AplicarOrcamentoDeTexturas();
+            if (pressaoAnterior != pressaoDeMemoria || orcamentoMips.Recuperando) AplicarOrcamentoDeTexturas();
             CpuMs=cpu/System.Math.Max(1,cpuSamples);
             GpuMs=gpu/System.Math.Max(1,gpuSamples);
             JanelaMedida++;
-            if (AdaptiveResolution && budget.Sample(now,alvo,custoRecente,CpuMs,GpuMs,pressaoDeMemoria)) ApplyDynamic();
+            if (AdaptiveResolution && budget.Sample(now,alvo,custoRecente,CpuMs,GpuMs,pressaoDeMemoria,fracaoLenta)) ApplyDynamic();
         }
 
         internal float AlcanceDosDetalhes { get; private set; } = 200f;
@@ -569,17 +586,8 @@ namespace CostaLivre
             ApplyWeatherVolume(worldHour);
         }
 
-        internal static int AdaptiveScale(int configured, int gpuTier, int minimum, bool mobile, bool extreme)
-        {
-            // The user ceiling can lower the adaptive floor, but not the renderer's hard minimum.
-            int ceiling = Mathf.Clamp(configured, minimum, 100);
-            // No Android, o piso acompanha o preset: a escala de 70% não
-            // pode ficar travada no teto de 70% justamente sob pressão.
-            int limiteDeQualidade = mobile ? Mathf.Clamp(ceiling - 20, 50, 75) : 45;
-            int floor = Mathf.Min(ceiling, Mathf.Max(minimum, extreme ? 25 : limiteDeQualidade));
-            int scaleTier = Mathf.Clamp(gpuTier - (mobile && !extreme ? 1 : 0), 0, 8);
-            return Mathf.Clamp(ceiling - scaleTier * 5, floor, ceiling);
-        }
+        internal static int AdaptiveScale(int configured, int gpuTier, int minimum, bool mobile, bool extreme) =>
+            CostaAdaptiveBudget.Escala(configured, gpuTier, minimum, mobile, extreme);
 
         internal void SaveIfDue()
         {
@@ -610,9 +618,11 @@ namespace CostaLivre
             }
             bool horaIgual = worldHour == hour || (worldHour.HasValue && hour.HasValue &&
                 Mathf.Abs(worldHour.Value - hour.Value) < .0025f);
-            if (horaIgual && !movingPalette && Mathf.Abs(weather.Rain - conditions.Rain) < .015f &&
+            if (horaIgual && !movingPalette && ultimoReduzirClaroes == CostaTvSettings.ReduzirClaroes &&
+                Mathf.Abs(weather.Rain - conditions.Rain) < .015f &&
                 Mathf.Abs(weather.Clouds - conditions.Clouds) < .015f && Mathf.Abs(weather.Mist - conditions.Mist) < .015f &&
                 Mathf.Abs(weather.Wet - conditions.Wet) < .015f &&
+                (weather.Flash == 0f) == (conditions.Flash == 0f) &&
                 Mathf.Abs(weather.Flash - conditions.Flash) < .015f)
             {
                 if (hour.HasValue) daylight.MoverSol(hour.Value);
@@ -633,15 +643,17 @@ namespace CostaLivre
                 Distance >= Distances[2] && ResolutionPercent >= 65 && cameraData.renderPostProcessing &&
                 PressaoGrafica < 6;
             HarborAtmosphereFeature.Reduced = Preset <= 2 || PressaoGrafica >= 2;
-            daylight.Apply(hour, weather, HarborAtmosphereFeature.Enabled, camera.farClipPlane);
+            int detalhe = CostaLuzDaRua.DetalheDoCeu(Extreme ? 0 : Preset, PressaoGrafica,
+                Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox);
+            daylight.Apply(hour, weather, HarborAtmosphereFeature.Enabled, camera.farClipPlane, detalhe);
         }
 
         private void ApplyWeatherVolume(float? hour)
         {
+            ultimoReduzirClaroes = CostaTvSettings.ReduzirClaroes;
             if (volume == null)
                 return;
-            bool enabled = hour.HasValue && !Extreme;
-            if (!enabled)
+            if (!hour.HasValue)
             {
                 if (weatherVolume != null)
                     weatherVolume.weight = 0f;
@@ -659,24 +671,43 @@ namespace CostaLivre
                 weatherBloom = weatherProfile.Add<Bloom>();
                 weatherTonemap = weatherProfile.Add<Tonemapping>();
                 weatherColor = weatherProfile.Add<ColorAdjustments>();
+                balancoDeBranco = weatherProfile.Add<WhiteBalance>();
+                faixasDeLuz = weatherProfile.Add<ShadowsMidtonesHighlights>();
+                tonsDaCosta = weatherProfile.Add<SplitToning>();
                 weatherVignette = weatherProfile.Add<Vignette>();
             }
-            float night = HarborDaylight.CityNight(hour.Value);
-            const float strength = .65f;
+            float noite = HarborDaylight.CityNight(hour.Value);
+            var cor = new CostaLuzDaRua.Fotografia(HarborDaylight.SolarHeight(hour.Value),
+                noite, weather.Clouds, weather.Rain, weather.Mist, weather.Wet,
+                Application.isMobilePlatform, Preset, PressaoGrafica, Extreme, ultimoReduzirClaroes);
+            // Zerar o peso no perfil extremo reativava o bloom de UltraLighting.
+            // Aplicar o override neutro sem alterar o asset compartilhado do menu.
             weatherVolume.weight = 1f;
-            bool perfilLeve = Application.isMobilePlatform || Preset <= 1;
-            // A transição de preset não deve trocar a curva usada em rosto e pretos.
             weatherTonemap.mode.Override(TonemappingMode.Neutral);
-            // Intensidade zero como override ainda suprime o bloom do perfil de base.
-            weatherBloom.active = true;
-            weatherBloom.intensity.Override(perfilLeve || PressaoGrafica >= 3 ? 0f :
-                Mathf.Lerp(.15f, .28f, night) * strength);
-            weatherBloom.threshold.Override(Mathf.Lerp(1.18f, 1.04f, night));
-            var cor = CostaLuzDaRua.Cor(night, weather.Clouds, weather.Rain);
+            weatherBloom.intensity.Override(cor.Halo);
+            weatherBloom.threshold.Override(cor.Limiar);
+            weatherBloom.scatter.Override(cor.Difusao);
+            weatherBloom.clamp.Override(8f);
+            weatherBloom.highQualityFiltering.Override(cor.FiltragemFina);
+            weatherBloom.maxIterations.Override(cor.FiltragemFina ? 4 : 2);
             weatherColor.contrast.Override(cor.Contraste);
             weatherColor.saturation.Override(cor.Saturacao);
             weatherColor.colorFilter.Override(Color.white);
-            weatherVignette.intensity.Override(.15f * strength);
+            balancoDeBranco.temperature.Override(cor.Temperatura);
+            balancoDeBranco.tint.Override(cor.Matiz);
+            tonsDaCosta.shadows.Override(cor.Sombras);
+            tonsDaCosta.highlights.Override(cor.Luzes);
+            tonsDaCosta.balance.Override(cor.Balanco);
+            faixasDeLuz.shadows.Override(cor.Base);
+            faixasDeLuz.midtones.Override(new Vector4(1, 1, 1, 0));
+            faixasDeLuz.highlights.Override(cor.Topo);
+            faixasDeLuz.shadowsStart.Override(0f);
+            faixasDeLuz.shadowsEnd.Override(.29f);
+            faixasDeLuz.highlightsStart.Override(.62f);
+            faixasDeLuz.highlightsEnd.Override(1f);
+            weatherVignette.intensity.Override(cor.Vinheta);
+            weatherVignette.smoothness.Override(.51f);
+            if (Extreme) weatherColor.postExposure.Override(0f);
         }
 
         internal void AdaptarExposicao(float exposure)
@@ -781,6 +812,7 @@ namespace CostaLivre
             QualitySettings.streamingMipmapsActive = streamingOriginal;
             QualitySettings.streamingMipmapsMemoryBudget = orcamentoMipsOriginal;
             QualitySettings.streamingMipmapsMaxLevelReduction = reducaoMipsOriginal;
+            QualitySettings.streamingMipmapsMaxFileIORequests = leiturasMipsOriginais;
             if (weatherVolume != null)
                 Object.Destroy(weatherVolume.gameObject);
             if (weatherProfile != null)
@@ -788,6 +820,9 @@ namespace CostaLivre
                 Object.Destroy(weatherBloom);
                 Object.Destroy(weatherTonemap);
                 Object.Destroy(weatherColor);
+                Object.Destroy(balancoDeBranco);
+                Object.Destroy(faixasDeLuz);
+                Object.Destroy(tonsDaCosta);
                 Object.Destroy(weatherVignette);
                 Object.Destroy(motionBlur);
                 Object.Destroy(weatherProfile);
@@ -886,28 +921,29 @@ namespace CostaLivre
             int gpuTier = GpuTierAtivo;
             int reduction = mobile ? (gpuTier + 1) / 2 : gpuTier / 3;
             var shadow = Shadows[Mathf.Max(0, ShadowQuality - reduction)];
-            // High-tier mobile keeps contact shadows near the player without paying
-            // for a 2K atlas and four sparse long-distance cascades.
-            pipeline.shadowDistance = mobile ? Mathf.Min(58, shadow.Distance) : shadow.Distance;
-            pipeline.mainLightShadowmapResolution = mobile ? Mathf.Min(1024, shadow.Resolution) : shadow.Resolution;
-            pipeline.shadowCascadeCount = mobile ? Mathf.Min(2, shadow.Cascades) : shadow.Cascades;
-            // O sol da cena herda o viés da URP. Não basta alterar o componente Light.
-            // Viés em texels: evitar acne nos planos rasantes sem soltar o pneu do solo.
-            pipeline.shadowDepthBias = mobile ? .53f : .27f;
-            pipeline.shadowNormalBias = mobile ? .64f : .46f;
-            if (pipeline.shadowCascadeCount == 2)
-                pipeline.cascade2Split = CostaLuzDaRua.PrimeiraCascata(pipeline.shadowDistance);
-            if (pipeline.shadowCascadeCount == 4)
-                pipeline.cascade4Split = new Vector3(.108f, .269f, .53f);
-            pipeline.cascadeBorder = mobile ? .22f : .17f;
+            var atlas = CostaLuzDaRua.Atlas(shadow.Distance, shadow.Resolution, shadow.Cascades,
+                camera.farClipPlane, mobile);
+            pipeline.shadowDistance = atlas.Alcance;
+            pipeline.mainLightShadowmapResolution = atlas.Lado;
+            pipeline.shadowCascadeCount = atlas.Faixas;
+            pipeline.shadowDepthBias = atlas.Profundidade;
+            pipeline.shadowNormalBias = atlas.Normal;
+            if (atlas.Faixas == 2) pipeline.cascade2Split = atlas.Divisao.x;
+            if (atlas.Faixas == 4) pipeline.cascade4Split = atlas.Divisao;
+            pipeline.cascadeBorder = atlas.Borda;
+            bool ligada = atlas.Alcance > 0 && pipeline.supportsMainLightShadows;
+            bool suave = pipeline.supportsSoftShadows && atlas.Lado >= 1024 && gpuTier < 4;
+            daylight.ConfigurarSombras(ligada, suave, !mobile && suave && atlas.Faixas == 4 && gpuTier < 2);
         }
 
         private void ApplyTextures()
         {
             AplicarOrcamentoDeTexturas();
-            QualitySettings.globalTextureMipmapLimit = 3 - TextureQuality;
-            QualitySettings.anisotropicFiltering = TextureQuality >= 2
-                ? AnisotropicFiltering.Enable : originalAnisotropic;
+            if (QualitySettings.globalTextureMipmapLimit != 3 - TextureQuality)
+                QualitySettings.globalTextureMipmapLimit = 3 - TextureQuality;
+            var filtro = TextureQuality >= 2 ? AnisotropicFiltering.Enable : originalAnisotropic;
+            if (QualitySettings.anisotropicFiltering != filtro)
+                QualitySettings.anisotropicFiltering = filtro;
         }
 
         private void AplicarOrcamentoDeTexturas()
@@ -918,10 +954,10 @@ namespace CostaLivre
             // pressão do controlador. Respeita a qualidade escolhida.
             bool adaptavel = AdaptiveResolution && !WorldLocked && Preset < MaxPreset;
             bool habilitar = adaptavel || streamingOriginal;
-            bool leve = Application.isMobilePlatform || SystemInfo.systemMemorySize is > 0 and <= 4096;
-            float teto = adaptavel ? (leve ? 384f : 768f) : orcamentoMipsOriginal;
-            if (adaptavel && MemoriaPressionada)
-                teto *= leve ? .70f : .8f;
+            var (teto, leituras) = orcamentoMips.Calcular(adaptavel, Application.isMobilePlatform,
+                ramMiB, vramMiB, orcamentoMipsOriginal, leiturasMipsOriginais, MemoriaPressionada, Time.unscaledTime);
+            if (QualitySettings.streamingMipmapsMaxFileIORequests != leituras)
+                QualitySettings.streamingMipmapsMaxFileIORequests = leituras;
             if (QualitySettings.streamingMipmapsActive != habilitar)
                 QualitySettings.streamingMipmapsActive = habilitar;
             if (!Mathf.Approximately(QualitySettings.streamingMipmapsMemoryBudget, teto))

@@ -253,8 +253,37 @@ namespace CostaLivre
         internal void DealerRequest(int vehicleIndex, bool bank) =>
             Send(new Frame { type = "dealer", id = vehicleIndex, amount = bank ? 1 : 0, transaction = NextTransaction() });
 
-        internal void GarageSummonRequest(int vehicleIndex) =>
-            Send(new Frame { type = "garage", id = vehicleIndex, transaction = NextTransaction() });
+        private int pedidoOficina, veiculoDoPedidoOficina, resultadoOficina;
+
+        internal int GarageSummonRequest(int vehicleIndex, bool oficina = false)
+        {
+            int transacao = NextTransaction();
+            pedidoOficina = oficina ? transacao : 0;
+            veiculoDoPedidoOficina = vehicleIndex;
+            resultadoOficina = 0;
+            Send(new Frame { type = "garage", id = vehicleIndex, amount = oficina ? 1 : 0, transaction = transacao });
+            return transacao;
+        }
+
+        internal int ResultadoDaOficina(int veiculo, int transacao) =>
+            transacao > 0 && transacao == pedidoOficina && veiculo == veiculoDoPedidoOficina ? resultadoOficina : 0;
+
+        private void ReceberResultadoDaOficina(Frame frame)
+        {
+            if (frame.transaction > 0 && frame.transaction == pedidoOficina && frame.id == veiculoDoPedidoOficina)
+                resultadoOficina = frame.amount == 1 ? 1 : -1;
+        }
+
+        private static void ResponderGaragem(Peer peer, Frame msg, bool entregue)
+        {
+            if (msg.amount != 1)
+            {
+                SetNotice(peer, entregue ? 36 : 37);
+                return;
+            }
+            peer.Wire?.Send(JsonUtility.ToJson(new Frame { type = "garage_workshop", protocol = Protocol,
+                id = msg.id, transaction = msg.transaction, amount = entregue ? 1 : 0 }));
+        }
 
         internal void CollectVaultRequest() =>
             Send(new Frame { type = "vault", transaction = NextTransaction() });
@@ -263,7 +292,7 @@ namespace CostaLivre
         {
             if (peer.Account == null || peer.Pose == null) return;
             int idx = msg.id;
-            if (peer.Pose.vehicle >= 0 || msg.transaction <= 0
+            if (peer.Pose.vehicle >= 0 || msg.transaction <= 0 || msg.amount is not (0 or 1)
                 || hostCars == null || (uint)idx >= CostaVehicle.NetworkGarageSize || (uint)idx >= (uint)hostCars.Length
                 || !CostaDealership.AtDealership(peer.Pose.pos)
                 || !CostaDealership.FindListing(idx, out var listing))
@@ -279,31 +308,46 @@ namespace CostaLivre
                 nextGarageSummon.Remove(peer.Pose.id);
         }
 
-        internal void LimparConvocacoesDaGaragem() => nextGarageSummon.Clear();
+        internal void LimparConvocacoesDaGaragem()
+        {
+            nextGarageSummon.Clear();
+            pedidoOficina = resultadoOficina = 0;
+        }
 
-        private void ReceiveGarageSummon(Peer peer, Frame msg)
+        private static bool VagaOcupadaNaSessao(Vector3 centro, Vector3 tamanho, float rumo) =>
+            Physics.CheckBox(centro, tamanho, Quaternion.Euler(0, rumo, 0), Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+
+        private void ReceiveGarageSummon(Peer peer, Frame msg, float relogioDaSessao)
         {
             if (peer?.Account == null || peer.Pose == null) return;
             int idx = msg.id;
-            if (msg.transaction <= 0 || peer.Pose.vehicle >= 0 || idx < 0 || idx >= CostaVehicle.NetworkGarageSize || idx >= hostCars.Length
+            var piloto = peer.Pose;
+            bool oficina = msg.amount == 1;
+            if (msg.transaction <= 0 || (msg.amount != 0 && !oficina) || piloto.vehicle >= 0 || hostCars == null ||
+                idx < 0 || idx >= CostaVehicle.NetworkGarageSize || idx >= hostCars.Length
                 || peer.Account.mods == null || idx >= peer.Account.mods.Length
                 || (peer.Account.ownedVehicles & (1 << idx)) == 0
                 || hostCars[idx] == null || hostCars[idx].driver != 0 || sceneVehicles == null || idx >= sceneVehicles.Length
                 || sceneVehicles[idx] == null)
             {
-                SetNotice(peer, 37);
+                ResponderGaragem(peer, msg, false);
                 return;
             }
-            if (!AtBank(peer.Pose.pos) && !CostaDealership.AtGarage(peer.Pose.pos, null, true))
+            bool noGuiche = CostaDealership.AtGarage(piloto.pos, null, true);
+            if ((!noGuiche && (oficina || !AtBank(piloto.pos))) || oficina &&
+                (!sceneVehicles[idx].Customizable || hostCars[idx].wrecked || hostCars[idx].fuelBurning ||
+                OcupadoPorPessoa(idx) || relogioDaSessao < doorBusyUntil[idx] || piloto.health <= 0 ||
+                piloto.mergulhando || barcoHost.ABordo(piloto.id) || piloto.sliding || piloto.crouched || piloto.rollPose >= 0 ||
+                piloto.parkour != CostaParkour.Move.None || !Supported(piloto.pos)))
             {
-                SetNotice(peer, 37);
+                ResponderGaragem(peer, msg, false);
                 return;
             }
             // Sem motorista não significa vazio: uma carona pode continuar no banco.
             foreach (Peer rider in peers)
                 if (rider?.Pose != null && rider.Pose.vehicle == idx)
                 {
-                    SetNotice(peer, 37);
+                    ResponderGaragem(peer, msg, false);
                     return;
                 }
             float now = Time.time;
@@ -319,13 +363,14 @@ namespace CostaLivre
             }
             if (summonKey != 0 && nextGarageSummon.TryGetValue(summonKey, out float next) && now < next)
             {
-                SetNotice(peer, 37);
+                ResponderGaragem(peer, msg, false);
                 return;
             }
-            if (!CostaDealership.TryFindDeliverySpot(peer.Pose.pos, peer.Pose.yaw, out Vector3 spot, out float heading) ||
+            if (!CostaDealership.TryFindDeliverySpot(piloto.pos, piloto.yaw, out Vector3 spot, out float heading, VagaOcupadaNaSessao) ||
+                oficina && !CostaBuildTuning.AtWorkshop(spot) ||
                 !sceneVehicles[idx].PodeRestaurarEm(spot, Quaternion.Euler(0, heading, 0), null))
             {
-                SetNotice(peer, 37);
+                ResponderGaragem(peer, msg, false);
                 return;
             }
             hostCars[idx].GeracaoDeUso++;
@@ -339,7 +384,21 @@ namespace CostaLivre
                 Physics.SyncTransforms();
             if (summonKey != 0)
                 nextGarageSummon[summonKey] = now + 8f;
-            SetNotice(peer, 36);
+            if (oficina)
+            {
+                // Retirada direta da própria garagem: posição e banco mudam juntos no host.
+                // O cliente só abre o painel depois do recibo e do snapshot de motorista.
+                ResetMotion(peer);
+                peer.LastPose = relogioDaSessao;
+                hostCars[idx].driver = piloto.id;
+                piloto.vehicle = idx;
+                piloto.seatIndex = 0;
+                piloto.pos = spot;
+                piloto.yaw = heading;
+                piloto.standing = false;
+                piloto.revision++;
+            }
+            ResponderGaragem(peer, msg, true);
         }
 
         private void ReceiveCollectVault(Peer peer, Frame msg)

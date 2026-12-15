@@ -15,6 +15,7 @@ namespace CostaLivre
         internal static readonly Color Mint = default, Amber = default;
         internal void Sign(string s, Vector3 p, float f, Color c) => throw new NotSupportedException();
         internal void Box(string s, Vector3 p, Vector3 v, Color c, bool bake) => throw new NotSupportedException();
+        internal void VestirCena(HarborCharacter corpo, string molde, Color tinta) => throw new NotSupportedException();
         internal HarborCharacter Person(string s, Transform t, Vector3 p, Color c) => throw new NotSupportedException();
         internal static readonly Vector3 Cargo = new(17,0,12), Safehouse = new(-20,0,-11);
     }
@@ -28,12 +29,9 @@ namespace CostaLivre
         internal static readonly Vector3[] Vendors = { new(-23,0,45), new(-83,0,132) };
         internal static readonly Vector3[] Estate = { new(-102,0,53), new(-102,0,141), new(-54,0,141) };
     }
-    internal sealed class CostaBag
+    internal static class CostaPreferencias
     {
-        internal static readonly int[] Catalog = new int[11];
-        internal const int LegacyCatalogSize = 8, Capacity = 10;
-        internal int[] Amounts = Array.Empty<int>();
-        internal int Count => Amounts.Sum();
+        internal static string GetString(string chave, string padrao) => padrao;
     }
     internal static class CostaSede { internal static bool Perto(Vector3 p, Vector3 m) => (p-m).sqrMagnitude <= 9f; }
     internal static class CostaJobs

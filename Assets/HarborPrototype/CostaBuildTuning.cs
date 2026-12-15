@@ -75,9 +75,16 @@ namespace CostaLivre
 
         internal static bool AtWorkshop(Vector3 point)
         {
+            if (!(Mathf.Abs(point.y) < .65f)) return false;
             Vector3 garage = CostaInteriorPlan.Garage.Entry;
-            return Mathf.Abs(point.y) < .65f && ((point-garage).sqrMagnitude < 16f*16f ||
-                (point-CityWorkshop).sqrMagnitude < 10f*10f);
+            if ((point-garage).sqrMagnitude < 16f*16f || (point-CityWorkshop).sqrMagnitude < 10f*10f)
+                return true;
+            // Somente as vagas cobertas de entrega, não o pátio inteiro nem a rua.
+            foreach (var posto in CostaEnderecos.Postos)
+                foreach (var vaga in posto.Cobertas)
+                    if (vaga.Distancia2(point.x, point.z) < 1.7f*1.7f)
+                        return true;
+            return false;
         }
         internal static readonly Vector3 CityWorkshop = new(-40,0,51);
     }

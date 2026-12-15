@@ -190,17 +190,27 @@ brilho, carregamento, orientação e resfriamento. Não compare com o jogo norma
 python3 -B "Tools/PerformanceSmokeTests/relatorio_android.py" "PASTA_A" "PASTA_B"
 ```
 
+Para o Dia 6 do Reborn, gere **A no Dia 5**
+(`a2b7ee25e60e86b655ba626abfe9757ec5f6da55`) e **B no commit candidato**.
+Não use a build Windows #59 nem um APK de outra época como referência.
+
 O laudo apresenta medianas e extremos por rota e, em A/B, mediana de B − A
 por par de janelas. Reutiliza o pareamento conservador do formato v2; exige
-mesmo perfil, modo de bateria em cada par, pseudônimo do aparelho e sequência.
-Na comparação o código de saída avalia B após validar o par:
+mesmo perfil, modo de bateria em cada par, pseudônimo do aparelho e sequência,
+mas revisões e builds distintos. A redução percentual é a mediana de
+`100 × (A − B) / A` dos pares por rota, separadamente para draw calls/quadro
+e pico de memória alocada pelo Unity (não é RSS nem VRAM). Ausência de
+amostras ou denominador nulo não vira ganho: o laudo marca a meta inconclusiva
+quando a cobertura não é total.
 
-- **0**: série de pelo menos 20 ciclos, pedido e alvo efetivo de 60, média ≥60
-  FPS, P95 ≤1000/60 ms, P99 ≤2000/60 ms e nenhum quadro ≥50 ms em **cada janela**.
-- **1**: algum limite não foi atendido, sem arredondar os números para passar.
+- **0**: pelo menos 20 ciclos; em **cada janela de B** pedido e alvo de 60,
+  média ≥60 FPS, P95 ≤1000/60 ms, P99 ≤2000/60 ms e nenhum quadro ≥50 ms.
+  No A/B exige também redução ≥40% de draw calls e ≥30% de memória Unity
+  em **cada rota**, com todos os pares válidos.
+- **1**: algum limite verificável não foi atendido.
 - **2**: coleta inválida, incompleta ou não comparável. Verifique a janela
   indicada, inclusive travamentos longos que deixem um trecho vazio.
-- **3**: série curta válida, insuficiente para afirmar sustentação.
+- **3**: série curta válida ou cobertura insuficiente de contadores no A/B.
 
 O tempo medido é o intervalo de quadros do jogo, não a apresentação física no
 painel. Medir uma série ou passar o limite acima não prova 60 FPS em outros

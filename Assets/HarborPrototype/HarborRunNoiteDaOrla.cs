@@ -104,7 +104,12 @@ namespace CostaLivre
                 return;
             }
             Vector3 separacao = jogador - interlocutorDaOrla.Root.position;
-            if (separacao.sqrMagnitude > 12f * 12f) return;
+            if (separacao.sqrMagnitude > 12f * 12f)
+            {
+                interlocutorDaOrla.ClearExpression();
+                interlocutorDaOrla = null;
+                return;
+            }
             Vector3 olhar = jogador + Vector3.up * 1.5f;
             Vector3 rumo = Vector3.ProjectOnPlane(separacao, Vector3.up);
             if (rumo.sqrMagnitude > .03f)
@@ -113,7 +118,7 @@ namespace CostaLivre
             // Não simula fala gravada quando uma cena só tem texto.
             bool leve = Application.isMobilePlatform;
             interlocutorDaOrla.Speak(0f, orlaPesoDaFala * (leve ? .5f : 1f), 1f - restante / 1.9f,
-                olhar, gesticular: !leve);
+                olhar, gesticular: !leve, atencao: CostaPlanos.Atencao(1.9f - restante, 1.9f), segundos: 1.9f - restante);
         }
 
         private static readonly Vector3 OrlaDaAbertura = new(46f, .13f, 277f);
@@ -253,11 +258,13 @@ namespace CostaLivre
             Vector3 pos = player.transform.position;
             if (session.Online || session.Hosting || session.Connecting || (pos - OrlaDaAbertura).sqrMagnitude > (aberturaDaOrla == AberturaDaOrla.Saida ? 155f*155f : 90f*90f))
             { EncerrarAberturaDaOrla(false); return false; }
-            dudaDaAbertura?.AnimateDistance(HarborCharacter.Motion.Idle,(pos-MesaDaAbertura).sqrMagnitude);
-            liaDaAbertura?.AnimateDistance(HarborCharacter.Motion.Idle,(pos-EnergiaDaAbertura).sqrMagnitude);
-            if (aberturaDaOrla is AberturaDaOrla.Mesa or AberturaDaOrla.Final && (pos-MesaDaAbertura).sqrMagnitude < 14f*14f)
+            bool dudaVisivel = dudaDaAbertura?.AnimateDistance(HarborCharacter.Motion.Idle,
+                (pos-MesaDaAbertura).sqrMagnitude, essencial: interlocutorDaOrla == dudaDaAbertura) == true;
+            bool liaVisivel = liaDaAbertura?.AnimateDistance(HarborCharacter.Motion.Idle,
+                (pos-EnergiaDaAbertura).sqrMagnitude, essencial: interlocutorDaOrla == liaDaAbertura) == true;
+            if (dudaVisivel && aberturaDaOrla is AberturaDaOrla.Mesa or AberturaDaOrla.Final && (pos-MesaDaAbertura).sqrMagnitude < 14f*14f)
                 dudaDaAbertura?.PausaDePedestre(3, Mathf.Repeat(Time.time,2.6f), 2.6f);
-            if (aberturaDaOrla == AberturaDaOrla.Energia && (pos-EnergiaDaAbertura).sqrMagnitude < 14f*14f)
+            if (liaVisivel && aberturaDaOrla == AberturaDaOrla.Energia && (pos-EnergiaDaAbertura).sqrMagnitude < 14f*14f)
                 liaDaAbertura?.PausaDePedestre(4, Mathf.Repeat(Time.time,2.1f), 2.1f);
             AnimarConversaDaOrla(pos);
             if (aberturaDaOrla == AberturaDaOrla.Escutar && PertoDaAbertura(pos, MesaDaAbertura))

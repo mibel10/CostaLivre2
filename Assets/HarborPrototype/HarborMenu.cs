@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using Unity.Profiling;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using static CostaLivre.CostaText;
@@ -15,8 +16,14 @@ namespace CostaLivre
         private static bool MenuAndroid => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
         private static bool MenuXbox => CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
         private static bool MenuSimplificado => MenuAndroid || MenuXbox;
-        internal int NavigationPage => (int)page * 8 +
-            (page == ScreenPage.Options ? (ConflitoDeAtalho ? 6 : testMode ? 7 : (int)settings) : 0);
+        // Páginas internas não herdam o foco ou um slider de outra tela.
+        // 96–102 ficam fora dos escopos normais e abaixo do deslocamento da pausa (128).
+        internal int NavigationPage => page != ScreenPage.Options ? (int)page * 8 :
+            ConflitoDeAtalho ? 22 : testMode ? 23 :
+            settings == SettingsPage.Graphics && graphicsPage != GraphicsPage.Presets ? 95 + (int)graphicsPage :
+            settings == SettingsPage.Display && editarHudFixo ? 98 :
+            settings == SettingsPage.Controls ? (showPadBindings ? 99 : 100 + keyCategory) :
+            (int)page * 8 + (int)settings;
         internal bool CameraInterna { get; private set; } = PlayerPrefs.GetInt("CostaCameraInterna", 0) == 1;
         internal bool OnlinePage => page == ScreenPage.Online;
 
@@ -118,16 +125,62 @@ namespace CostaLivre
         internal int MobileParticleTier => graphics.MobileParticleTier;
         private readonly CostaBenchmark benchmark = new();
         private bool falhouCompartilhar;
-        internal void UpdateAdaptiveResolution(bool inGameplay, bool online, bool medirGameplay, CharacterController jogador,
+        private bool mostrarDiagnostico = PlayerPrefs.GetInt("CostaHudDiagnostico", 0) != 0;
+        private bool coletandoDiagnostico;
+        private ProfilerRecorder desenhosHud;
+        internal CostaDiagnosticoHud Diagnostico { get; private set; }
+
+        internal void UpdateAdaptiveResolution(bool inGameplay, CostaSession sessao, bool medirGameplay, CharacterController jogador,
             float chuva, float noite, int procurado, CostaVehicle veiculo, CostaInteriors interiores, bool telaDividida)
         {
+            int anterior = graphics.JanelaMedida;
             graphics.UpdateAdaptiveResolution(inGameplay);
-            if (benchmark.Estado is CostaBenchmark.Etapa.NaFila or CostaBenchmark.Etapa.Aquecendo or CostaBenchmark.Etapa.Gravando)
+            bool medindo = benchmark.Estado is CostaBenchmark.Etapa.NaFila or CostaBenchmark.Etapa.Aquecendo or CostaBenchmark.Etapa.Gravando;
+            bool online = sessao?.Online == true;
+            if (medindo)
                 benchmark.Passo(medirGameplay, online, graphics, medirGameplay && jogador != null ? jogador.transform : null,
                     chuva, noite, procurado, veiculo, interiores, telaDividida);
+
+            if (!CostaDiagnosticoHud.DeveColetar(mostrarDiagnostico, medirGameplay, medindo))
+            {
+                SuspenderDiagnostico();
+                return;
+            }
+            if (!coletandoDiagnostico)
+            {
+                Diagnostico ??= new CostaDiagnosticoHud();
+                desenhosHud = CostaBenchmark.AbrirContador(ProfilerCategory.Render, "Draw Calls Count");
+                // Se o contador não existir, não tentar abri-lo a cada quadro.
+                coletandoDiagnostico = true;
+            }
+            if (graphics.JanelaMedida == anterior) return;
+            long desenhos = desenhosHud.Valid && (desenhosHud.Count > 0 || desenhosHud.WrappedAround) ? desenhosHud.LastValue : -1;
+            Diagnostico.Amostrar(graphics.JanelaMedida, Portuguese, graphics.MeanFrame, graphics.Frame95, graphics.Frame99,
+                graphics.CpuMs, graphics.GpuMs, graphics.EscalaDoDiagnostico, graphics.AllocatedMiB, graphics.ManagedCollections,
+                desenhos, online, online && sessao.Hosting, online ? sessao.NetworkRoundTrip : null,
+                online ? sessao.NetworkBytesPerSecond : 0);
         }
-        internal void CancelarMedicaoInterrompida() => benchmark.Cancelar();
-        internal void InterromperMedicaoEmAndamento() => benchmark.InterromperEmAndamento();
+
+        internal void SuspenderDiagnostico()
+        {
+            if (!coletandoDiagnostico) return;
+            coletandoDiagnostico = false;
+            Diagnostico.Ocultar();
+            desenhosHud.Dispose();
+            desenhosHud = default;
+        }
+
+        internal void CancelarMedicaoInterrompida()
+        {
+            SuspenderDiagnostico();
+            benchmark.Cancelar();
+        }
+
+        internal void InterromperMedicaoEmAndamento()
+        {
+            SuspenderDiagnostico();
+            benchmark.InterromperEmAndamento();
+        }
         internal void FlushGraphics() => graphics.Flush();
         internal void AdaptarExposicao(float exposure) => graphics.AdaptarExposicao(exposure);
         internal void SetWorldHour(float? hour, HarborWeather.Conditions weather) => graphics.SetWorldHour(hour, weather);
@@ -339,7 +392,8 @@ namespace CostaLivre
             GUI.matrix = original * Matrix4x4.TRS(new Vector3(left, topInset, 0),
                 Quaternion.identity, new Vector3(frame.Scale, frame.Scale, 1));
             bool inputEnabled = GUI.enabled;
-            GUI.enabled = inputEnabled && !(OnlinePage && online.TextEntryOpen);
+            GUI.enabled = inputEnabled && !(OnlinePage && online.TextEntryOpen) &&
+                !(page == ScreenPage.Options && (CapturingKey || ConflitoDeAtalho));
             if (!capa)
                 DrawNavigation(frame, sessionActive, quit);
             GUI.enabled = inputEnabled;
@@ -425,16 +479,18 @@ namespace CostaLivre
             folhaAtiva = DeployPage;
             var folha = new CostaControlesHud.FolhaDePausa(frame.Width, frame.Height, MenuAndroid, MenuXbox,
                 DeployPage, splitScreen != null);
+            float lateral = CostaPainelDaOrla.ColunaDePausa(folha, frame.Width, DeployPage);
             var matrizDaTela = GUI.matrix;
-            GUI.matrix = matrizDaTela * Matrix4x4.TRS(new Vector3(folha.X, folha.Y + PageOffset(), 0),
+            GUI.matrix = matrizDaTela * Matrix4x4.TRS(new Vector3(folha.X - lateral * folha.Escala * .5f, folha.Y + PageOffset(), 0),
                 Quaternion.identity, new Vector3(folha.Escala, folha.Escala, 1));
             float cardWidth = folha.Largura, cardHeight = folha.Altura;
-            const float left = 0, top = 0, x = 16;
+            const float top = 0;
+            float x = lateral + 16;
             CostaUi.FocusOffsetY = 0;
-            Cartao(new Rect(left, top, cardWidth, cardHeight), Enseada, 14);
-            Fill(new Rect(left, top, cardWidth, 1), Line);
-            Fill(new Rect(left + 17f, top, 48f, 2), VerdeDaCapa);
-            DecorarTransicao(new Rect(left, top, cardWidth, 2), pageChanged, direcaoDaPagina);
+            Cartao(new Rect(0, top, cardWidth + lateral, cardHeight), Enseada, 14);
+            Fill(new Rect(0, top, cardWidth + lateral, 1), Line);
+            Fill(new Rect(x, top, 48f, 2), VerdeDaCapa);
+            DecorarTransicao(new Rect(0, top, cardWidth + lateral, 2), pageChanged, direcaoDaPagina);
 
             if (DeployPage)
             {
@@ -442,11 +498,8 @@ namespace CostaLivre
                 float coluna = (largura - 10) * .5f;
                 float direita = x + coluna + 10;
                 float linha = folha.Linha, passo = folha.Passo, alturaBotao = passo - 7;
-                Text(new Rect(x + 3, folha.Primario - 100, largura - 3, 59),
-                    sessionActive ? L("Match menu", "Menu da partida") : L("Paused", "Pausa"), pauseHeadline, Paper);
-                Text(new Rect(x + 4, folha.Primario - 39, largura - 4, 27),
-                    sessionActive ? L("Online session is still running", "Sessão multiplayer em andamento") : regiao,
-                    label, sessionActive ? Copper : Grey);
+                DesenharContextoDaPausa(folha, lateral, sessionActive, servicoAtivo, splitActive, regiao,
+                    jobs, historia, progresso);
                 Rect primary = new(x, folha.Primario, largura, MenuAndroid ? 57 : 51);
                 if (MenuButton(primary, resume ? L("Resume", "Continuar") : L("Try again", "Tentar de novo"), true))
                     (resume ? continueRun : deploy)();
@@ -473,14 +526,21 @@ namespace CostaLivre
                         L("Split screen (2 players)", "Tela dividida (2 jogadores)"), splitActive))
                     splitScreen();
                 float ultima = linha + (splitScreen != null ? 4 : 3) * passo;
-                if (historia != null && MenuButton(new Rect(x, ultima, coluna, alturaBotao), L("Campaign", "Campanha"), false))
+                bool separarHistoria = lateral > 0 && historia != null;
+                Rect campanha = separarHistoria ? new Rect(16, ultima, lateral - 32, alturaBotao)
+                    : new Rect(x, ultima, coluna, alturaBotao);
+                if (historia != null && MenuButton(campanha, L("Campaign", "Campanha"), false, true, 7850))
                 {
                     abaHistoria = 0;
                     fichas = new CostaFichas(historia);
                     missaoHistoria = fichas.Atual(progresso);
                     OpenPage(ScreenPage.Historia);
                 }
-                if (MenuButton(new Rect(historia == null ? x : direita, ultima, historia == null ? largura : coluna, alturaBotao), L("Main menu", "Menu principal"), false))
+                bool saidaInteira = historia == null || separarHistoria;
+                Rect saida = new(saidaInteira ? x : direita, ultima, saidaInteira ? largura : coluna, alturaBotao);
+                if (servicoAtivo)
+                    Fill(new Rect(saida.x + 4, saida.y - 3, saida.width - 8, 2), Coral);
+                if (MenuButton(saida, L("Main menu", "Menu principal"), false, true, 7851))
                 {
                     if (servicoAtivo)
                         OpenPage(ScreenPage.ConfirmExit);
@@ -505,6 +565,88 @@ namespace CostaLivre
             if (MenuXbox)
                 DesenharVoltarXbox(frame);
             GUI.matrix = original;
+        }
+
+        private GUIStyle detalhePausa;
+        private string etapaDaPausa;
+        private (int etapa, int total, bool pt) dadosDaPausa;
+
+        private void DesenharContextoDaPausa(CostaControlesHud.FolhaDePausa folha, float lateral, bool online,
+            bool servico, bool dividido, string regiao, CostaJobs jobs, CostaCampaign historia, CostaCampaign.Progress progresso)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            bool contrato = jobs.InProgress && jobs.Active < CostaJobs.List.Length && !jobs.RegistroDePremioPendente;
+            var contexto = CostaPainelDaOrla.Pausa(servico, online, contrato, historia != null && progresso?.node != null);
+            string titulo, detalhe;
+            int etapa = -1, total = 0;
+            switch (contexto)
+            {
+                case CostaPainelDaOrla.Contexto.Servico:
+                    titulo = L("Job in progress", "Serviço em curso");
+                    detalhe = L("Leaving ends this job.", "Sair encerra o serviço.");
+                    break;
+                case CostaPainelDaOrla.Contexto.Online:
+                    titulo = "Multiplayer";
+                    detalhe = L("The world keeps moving while you use this menu.",
+                        "A partida continua enquanto você usa o menu.");
+                    break;
+                case CostaPainelDaOrla.Contexto.Contrato:
+                    var trabalho = CostaJobs.List[jobs.Active];
+                    titulo = trabalho.Title;
+                    etapa = jobs.StepNumber - 1;
+                    total = trabalho.Steps.Length;
+                    detalhe = jobs.Current.Title ?? L("Job board", "Quadro de missões");
+                    break;
+                case CostaPainelDaOrla.Contexto.Campanha:
+                    var no = historia.Current(progresso);
+                    titulo = no.Title;
+                    if (progresso.node == no.id)
+                    {
+                        // A cópia da pausa traz o índice real do runner (-1 se está fora de missão).
+                        etapa = progresso.stage;
+                        total = no.stages?.Length ?? 0;
+                    }
+                    detalhe = etapa >= 0 && etapa < total ? no.stages[etapa]?.Title : null;
+                    detalhe ??= L("Campaign", "Campanha");
+                    break;
+                default:
+                    titulo = L("Free roam", "Modo livre");
+                    detalhe = regiao;
+                    break;
+            }
+
+            float x = lateral + 16, w = folha.Largura - 32, y = folha.Primario - 97;
+            string situacao = online ? L("Online session is still running", "Sessão multiplayer em andamento") :
+                servico ? detalhe : lateral > 0 || contexto == CostaPainelDaOrla.Contexto.Livre ? regiao : titulo;
+            Text(new Rect(x + 2, y, w - 4, 55), online ? L("Match menu", "Menu da partida") :
+                L("Paused", "Pausa"), pauseHeadline, Paper);
+            Color destaque = online || servico ? Copper : Grey;
+            Fill(new Rect(x + 3, y + 65, 6, 6), destaque);
+            Text(new Rect(x + 16, y + 54, w - 18, 28), AjustarLinha(situacao, label, w - 18), label, destaque);
+            if (lateral <= 0f) return;
+
+            float util = lateral - 36;
+            Cartao(new Rect(7, 8, lateral - 9, folha.Altura - 16), Rail, 10);
+            Fill(new Rect(lateral, 14, 1, folha.Altura - 28), Line);
+            Text(new Rect(18, 16, util, 28), dividido ? L("SPLIT SCREEN", "TELA DIVIDIDA") :
+                online ? "ONLINE" : "COSTA LIVRE 2", label, CostaTvSettings.ContrasteNaTv ? Color.white : VerdeDaCapa);
+            Fill(new Rect(18, 53, util, 1), Line);
+            Fill(new Rect(18, 53, 40, 2), Copper);
+            detalhePausa ??= Style(MenuXbox ? 20 : 18, FontStyle.Bold, true);
+            Text(new Rect(18, 62, util, 96), titulo, detalhePausa, Paper);
+            textoHistoria ??= Style(16, FontStyle.Normal, true);
+            Text(new Rect(18, 163, util, 100), detalhe, textoHistoria, servico ? Copper : Grey);
+            if (etapa < 0 || etapa >= total) return;
+            // Só etapas efetivamente ultrapassadas contam como concluídas.
+            if (dadosDaPausa != (etapa, total, Portuguese))
+            {
+                dadosDaPausa = (etapa, total, Portuguese);
+                etapaDaPausa = Portuguese ? $"Etapa {etapa + 1} de {total}" : $"Stage {etapa + 1} of {total}";
+            }
+            Text(new Rect(18, 264, util, 24), etapaDaPausa, label, Paper);
+            Fill(new Rect(18, 299, util, 4), Marinho);
+            Fill(new Rect(18, 299, util * etapa / total, 4), Espuma);
+            Fill(new Rect(18 + (util - 4) * etapa / total, 295, 4, 12), Copper);
         }
 
         private int abaHistoria, missaoHistoria;
@@ -533,6 +675,7 @@ namespace CostaLivre
             }
             if (fichas == null || fichas.Campanha != historia) fichas = new CostaFichas(historia);
             int total = fichas.Concluidas(progresso);
+            missaoHistoria = Math.Clamp(missaoHistoria, 1, fichas.Total);
             Fill(new Rect(16, 400, 216, 5), Marinho);
             Fill(new Rect(16, 400, 216 * total / 16f, 5), Espuma);
             Text(new Rect(16, 414, 216, 40), L($"{total}/16 completed", $"{total}/16 concluídas"), label, Paper);
@@ -567,12 +710,13 @@ namespace CostaLivre
             {
                 Text(new Rect(x, 70, 352, 108), historia.ResumoDoCapitulo(progresso), textoHistoria, Paper);
                 int linha = 0;
-                for (int n = 1; n <= CostaFichas.Quantidade && linha < 6; n++)
+                // As seis decisões mais recentes, incluindo as dos extras. Não
+                // ocultar o final quando houver mais de seis bifurcações.
+                var decisoes = progresso?.decisions ?? Array.Empty<string>();
+                for (int i = decisoes.Length - 1; i >= 0 && linha < 6; i--)
                 {
-                    var ficha = fichas.Ler(n, progresso);
-                    if (ficha.Escolha == null || ficha.Missao.choices.Length < 2) continue;
-                    Text(new Rect(x, 190 + 44 * linha++, 352, 42),
-                        $"{n:00}  ·  {ficha.Escolha.Caption}", textoHistoria, Espuma);
+                    if (historia.DecisaoDeHistoria(decisoes[i], out string texto))
+                        Text(new Rect(x, 190 + 44 * linha++, 352, 42), texto, textoHistoria, Espuma);
                 }
                 if (linha == 0)
                     Text(new Rect(x, 190, 352, 48), L("No choices yet.", "Você ainda não fez escolhas."), textoHistoria, Grey);
@@ -582,23 +726,31 @@ namespace CostaLivre
             var dados = fichas.Ler(numero, progresso);
             var no = dados.Missao;
             IlustrarMissao(x, 72, numero, no.act);
+            int origem = fichas.AposCapitulo(numero);
+            bool perdida = origem > 0 && historia.DesvioOmitido(progresso, no);
+            bool soSolo = origem > 0 && historia.Desvios[numero - CostaFichas.Quantidade - 1].Acesso.somenteLocal;
             string estado = dados.Concluida ? L("Completed", "Concluída") :
-                dados.EmCurso ? L("In progress", "Em curso") : L("Locked", "Bloqueada");
-            Text(new Rect(x, 201, 352, 29), L($"Act {no.act}   /   {numero:00}    ·    {estado}",
-                $"Ato {no.act}   /   {numero:00}    ·    {estado}"), label, Espuma);
+                dados.EmCurso ? L("In progress", "Em curso") : perdida ? L("Skipped", "Não jogada") :
+                origem > 0 && fichas.Atual(progresso) == origem ? L("Choice", "Escolha") : L("Locked", "Bloqueada");
+            string indice = soSolo ? L($"Solo after {origem:00}", $"Solo após {origem:00}") :
+                origem > 0 ? L($"Extra after {origem:00}", $"Extra após {origem:00}") :
+                L($"Act {no.act}   /   {numero:00}", $"Ato {no.act}   /   {numero:00}");
+            Text(new Rect(x, 201, 352, 29), $"{indice}    ·    {estado}", label, Espuma);
             string titulo = abaHistoria == 0 && historia.Current(progresso).ending != 0
                 ? L("Ending · ", "Final · ") + historia.Current(progresso).Title : no.Title;
             Text(new Rect(x, 231, 352, 35), titulo, subhead, Paper);
-            Text(new Rect(x, 270, 352, 89), dados.Descricao, textoHistoria, Paper);
-            Text(new Rect(x, 361, 352, 30), dados.Recompensa, label, Copper);
+            string descricao = perdida ? L("In solo play, open Journal → Replays & extras to try this alternate route.",
+                "No solo, abra Diário → Replays e extras para jogar essa rota.") : dados.Descricao;
+            Text(new Rect(x, 270, 352, 89), descricao, textoHistoria, Paper);
+            Text(new Rect(x, 361, 352, 30), perdida ? L("Replay · no payout", "Replay · sem prêmio") : dados.Recompensa, label, Copper);
             if (abaHistoria == 1)
             {
                 if (!CostaUi.DicasDeToque)
                     Text(new Rect(x, 390, 352, 24), CostaUi.DicasDeControle ? "LB  /  RB" : "PgUp  /  PgDn", textoHistoria, Grey);
                 if (MenuButton(new Rect(x, 418, 166, 46), L("Previous", "Anterior"), false, true, 8260))
-                    missaoHistoria = (missaoHistoria + 14) % 16 + 1;
+                    missaoHistoria = missaoHistoria <= 1 ? fichas.Total : missaoHistoria - 1;
                 if (MenuButton(new Rect(x + 178, 418, 166, 46), L("Next", "Próxima"), false, true, 8261))
-                    missaoHistoria = missaoHistoria % 16 + 1;
+                    missaoHistoria = missaoHistoria % fichas.Total + 1;
             }
         }
 
@@ -765,8 +917,16 @@ namespace CostaLivre
                 return;
             float x = frame.Width - 135f;
             float y = frame.Height - 34f;
+            if (!testMode && !OnlinePage && !CostaUi.EditandoSlider)
+                DicaDePercursoXbox(x - 308, y - 4);
             CostaPadBindings.DesenharIcone(new Rect(x, y, 24f, 24f), "B", centeredButton);
             Text(new Rect(x + 30f, y, 104f, 24f), L("Back", "Voltar"), label, Paper);
+        }
+
+        private void DicaDePercursoXbox(float x, float y)
+        {
+            // RS como botão significa pressionar. Aqui é o eixo vertical.
+            Text(new Rect(x, y, 300, 32), L("Browse: right stick ↑↓", "Percorrer: analógico direito ↑↓"), label, Grey);
         }
 
         private void DrawPage(float x, float top, float height, CostaJobs jobs, Action<int> selectJob,
@@ -983,7 +1143,7 @@ namespace CostaLivre
                 bool voltar = controle?.leftShoulder.wasPressedThisFrame == true || Keyboard.current?.pageUpKey.wasPressedThisFrame == true;
                 bool avancar = controle?.rightShoulder.wasPressedThisFrame == true || Keyboard.current?.pageDownKey.wasPressedThisFrame == true;
                 if (voltar != avancar && controle?.buttonSouth.wasPressedThisFrame != true)
-                    missaoHistoria = CostaControlesHud.MudarGuia(missaoHistoria - 1, CostaFichas.Quantidade, voltar, avancar) + 1;
+                    missaoHistoria = CostaControlesHud.MudarGuia(missaoHistoria - 1, fichas?.Total ?? CostaFichas.Quantidade, voltar, avancar) + 1;
                 return;
             }
             if (!GuiasPeloPad || CostaUi.MenuPad is not { } pad || pad.buttonSouth.wasPressedThisFrame)
@@ -1012,8 +1172,9 @@ namespace CostaLivre
             {
                 float x = area.BodyX, y = area.BodyY;
                 Cartao(new Rect(0, 0, area.Width, area.Height), Enseada, 14f);
+                Cartao(new Rect(8, 7, area.Width - 16, 48), Rail, 9);
                 Fill(new Rect(18, 0, 54, 3), Espuma);
-                Fill(new Rect(16, 59, area.Width - 32, 1), Line);
+                Fill(new Rect(16, 60, area.Width - 32, 1), Line);
                 GUI.enabled = enabled && !CapturingKey && !ConflitoDeAtalho;
                 if (pause)
                 {
@@ -1043,14 +1204,22 @@ namespace CostaLivre
                     AlternarCameraInterna();
                 }
                 if (area.Sidebar)
-                    Fill(new Rect(x - 13, 74, 1, area.Height - 92), Line);
+                {
+                    Cartao(new Rect(10, 70, 175, 353), Rail, 10);
+                    Fill(new Rect(x - 10, 76, 1, area.Height - 94), Line);
+                }
+                else
+                    Fill(new Rect(16, y - 7, 588, 1), Line);
                 for (int i = 0; i < Guias.Length; i++)
                 {
                     var guia = Guias[i];
-                    var r = area.Sidebar ? new Rect(15, 74 + i * 51, 145, 44)
-                        : new Rect(16 + i * 91, 68, i == 5 ? 133 : 87, 39);
+                    var alvo = area.Guia(i);
+                    var r = new Rect(alvo.X, alvo.Y, alvo.Largura, alvo.Altura);
                     if (MenuButton(r, NomeGuia(guia), settings == guia, !area.Sidebar, 7800 + i))
                         MudarConfiguracao(guia);
+                    if (settings == guia && area.Sidebar)
+                        Fill(new Rect(r.x - 5, r.y + 8, 3, r.height - 16),
+                            CostaTvSettings.ContrasteNaTv ? Color.white : Copper);
                 }
                 GUI.enabled = enabled;
                 DecorarTransicao(new Rect(x, y - 6, 588, 2), configuracaoMudouEm, direcaoConfiguracao);
@@ -1272,59 +1441,64 @@ namespace CostaLivre
             }
             bool old = GUI.enabled;
             GUI.enabled = old && !CapturingKey;
-            if (MenuButton(new Rect(x, y, 120, 25), L("Keyboard", "Teclado"), !showPadBindings))
+            if (MenuButton(new Rect(x, y, 165, 35), L("Keyboard", "Teclado"), !showPadBindings, true, 7890))
                 showPadBindings = false;
-            if (MenuButton(new Rect(x + 130, y, 120, 25), L("Gamepad", "Controle"), showPadBindings))
+            if (MenuButton(new Rect(x + 174, y, 165, 35), L("Gamepad", "Controle"), showPadBindings, true, 7891))
                 showPadBindings = true;
             GUI.enabled = old;
-            if (!showPadBindings && CostaTouch.Available && !CapturingKey &&
-                MenuButton(new Rect(x + 352, y + 71, 229, 25), L("Touch layout", "Layout de toque"), false))
-                editTouch = true;
-            if (!showPadBindings && !CapturingKey &&
-                MenuButton(new Rect(x + 352, y + 42, 229, 25),
-                    L("Show touch controls", "Mostrar controles de toque"), CostaTouch.ForceEnabled))
-                CostaTouch.ForceEnabled = !CostaTouch.ForceEnabled;
             if (showPadBindings)
             {
-                DrawPadBindings(x, y);
+                DrawPadBindings(x, y + 8);
                 return;
             }
+
+            const float direita = 352f;
             string[] cats = Portuguese ? CategoriasControlePt : CategoriasControleEn;
             GUI.enabled = old && !bindings.Waiting;
             for (int c = 0; c < cats.Length; c++)
             {
-                if (MenuButton(new Rect(x + c * 114, y + 30, 108, 23), cats[c], keyCategory == c))
+                if (MenuButton(new Rect(x + c * 114, y + 42, 108, 31), cats[c], keyCategory == c, true, 7892 + c))
                     keyCategory = c;
             }
-            int rowIdx = 0;
+            int quantas = 0;
+            for (int i = 0; i < bindings.Count; i++)
+                if (bindings.GetEntry(i).Category == keyCategory) quantas++;
+            int indice = 0;
             for (int i = 0; i < bindings.Count; i++)
             {
-                if (bindings.GetEntry(i).Category != keyCategory)
-                    continue;
-                float row = y + 58 + rowIdx * 24;
-                rowIdx++;
-                Text(new Rect(x, row, 215, 22), bindings.Label(i), label, Grey);
-                if (MenuButton(new Rect(x + 211, row, 128, 21), bindings.Name(i), false))
+                if (bindings.GetEntry(i).Category != keyCategory) continue;
+                var linha = CostaPainelDaOrla.Tecla(indice++, quantas);
+                Text(new Rect(x, y + linha.Y, 208, linha.Altura), bindings.Label(i), label, Grey);
+                if (MenuButton(new Rect(x + 211, y + linha.Y, 128, linha.Altura), bindings.Name(i), false, true, 8300 + i))
                     bindings.Begin(i);
             }
-
             GUI.enabled = old;
-            float rodape = y + 68 + rowIdx * 24;
+            Fill(new Rect(x + 345, y, 1, 363), Line);
             if (bindings.Waiting)
             {
-                Text(new Rect(x, rodape + 54, 585, 30), bindings.Error.Length > 0 ? bindings.Error : L("Press a key/mouse button or Esc.", "Pressione tecla/mouse ou Esc."), label, Copper);
-                if (MenuButton(new Rect(x + 213, rodape + 12, 127, 24), L("Cancel", "Cancelar"), false))
+                textoHistoria ??= Style(16, FontStyle.Normal, true);
+                Text(new Rect(x + direita, y + 56, 230, 132), bindings.Error.Length > 0 ? bindings.Error :
+                    L("Press a key/mouse button or Esc.", "Pressione tecla/mouse ou Esc."), textoHistoria, Copper);
+                if (MenuButton(new Rect(x + direita, y + 201, 231, 41), L("Cancel", "Cancelar"), false, true))
                     bindings.Cancel();
+                return;
             }
-            else if (MenuButton(new Rect(x + 213, rodape + 12, 127, 24), L("Reset keys", "Restaurar"), false))
-                bindings.Reset();
-            float sensitivity = GraphicsSlider(new Rect(x, rodape + 22, 188, 18), Sensitivity, 0.35f, 2.1f);
-            Text(new Rect(x, rodape, 206, 22), L($"Mouse   {sensitivity:0.00}", $"Sensibilidade   {sensitivity:0.00}"), label, Paper);
+            if (MenuButton(new Rect(x + direita, y + 49, 231, 38),
+                    L("Show touch controls", "Mostrar controles de toque"), CostaTouch.ForceEnabled))
+                CostaTouch.ForceEnabled = !CostaTouch.ForceEnabled;
+            if (CostaTouch.Available && MenuButton(new Rect(x + direita, y + 94, 231, 38),
+                    L("Touch layout", "Layout de toque"), false))
+                editTouch = true;
+            float sensitivity = GraphicsSlider(new Rect(x + direita, y + 196, 231, 34), Sensitivity, 0.35f, 2.1f);
+            Text(new Rect(x + direita, y + 162, 231, 27),
+                L($"Mouse   {sensitivity:0.00}", $"Sensibilidade   {sensitivity:0.00}"), label, Paper);
             if (!Mathf.Approximately(Sensitivity, sensitivity))
             {
                 Sensitivity = sensitivity;
                 PlayerPrefs.SetFloat("HarborSensitivity", sensitivity);
             }
+            if (MenuButton(new Rect(x + direita, y + 314, 231, 43), L("Reset keys", "Restaurar teclas"), false, true, 7895))
+                bindings.Reset();
         }
 
         private static readonly string[] CategoriasControleEn = { "Movement", "Combat", "General" };
@@ -1567,10 +1741,61 @@ namespace CostaLivre
                         SetGraphicsPreset(i);
                 }
             }
-            if (MenuButton(new Rect(x, y + 144, 285, 44), L("Advanced settings", "Ajustes avançados"), false, true, 7822))
+            float inicio = y + (MenuXbox ? 132 : 95);
+            Fill(new Rect(x, inicio, 588, 1), Line);
+            Text(new Rect(x, inicio + 8, 285, 28), L("3D resolution", "Resolução 3D"), label, Grey);
+            Text(new Rect(x + 302, inicio + 8, 285, 28), L("View distance", "Distância de visão"), label, Grey);
+            var imagem = ValoresDaImagem();
+            Text(new Rect(x, inicio + 35, 285, 32), imagem.Escala, subhead, Paper);
+            Text(new Rect(x + 302, inicio + 35, 285, 32), imagem.Distancia, subhead, Paper);
+            BotaoFsr(new Rect(x, inicio + 77, 285, 48), 7886);
+            BotaoAdaptativo(new Rect(x + 302, inicio + 77, 285, 48), 7887, true);
+            if (MenuButton(new Rect(x, inicio + 140, 285, 48), L("Advanced settings", "Ajustes avançados"), false, true, 7822))
                 graphicsPage = GraphicsPage.Advanced;
-            if (MenuButton(new Rect(x + 302, y + 144, 285, 44), L("Diagnostics", "Diagnóstico"), false, true, 7823))
+            if (MenuButton(new Rect(x + 302, inicio + 140, 285, 48), L("Diagnostics", "Diagnóstico"), false, true, 7823))
                 graphicsPage = GraphicsPage.Diagnostics;
+        }
+
+        private (int pedido, int efetivo, int metros) ultimaImagem;
+        private (string Escala, string Distancia, string Fsr) valoresDaImagem;
+
+        private (string Escala, string Distancia, string Fsr) ValoresDaImagem()
+        {
+            int pedido = graphics.ResolutionPercent, efetivo = graphics.ActualPercent, metros = graphics.Distance;
+            if (ultimaImagem != (pedido, efetivo, metros) || valoresDaImagem.Escala == null)
+            {
+                ultimaImagem = (pedido, efetivo, metros);
+                valoresDaImagem = (efetivo == pedido ? $"{pedido}%" : $"{pedido}% → {efetivo}%", $"{metros} m", $"FSR 1.0 · {efetivo}%");
+            }
+            return valoresDaImagem;
+        }
+
+        private void BotaoFsr(Rect area, int foco)
+        {
+            bool compatible = graphics.FsrSupported;
+            string fsr = !compatible ? L("FSR 1.0 · Unavailable", "FSR 1.0 · Indisponível") :
+                !graphics.FsrEnabled ? L("FSR 1.0 · Off", "FSR 1.0 · Desligado") :
+                graphics.ActualPercent >= 100 ? L("FSR · Native", "FSR · Nativo") :
+                graphics.FsrAplicado ? ValoresDaImagem().Fsr : L("FSR · Idle", "FSR · Inativo");
+            bool enabled = GUI.enabled;
+            GUI.enabled = enabled && compatible;
+            if (MenuButton(area, fsr, graphics.FsrEnabled && compatible, true, foco))
+                graphics.ToggleFsr();
+            GUI.enabled = enabled;
+        }
+
+        private void BotaoAdaptativo(Rect area, int foco, bool completo)
+        {
+            bool enabled = GUI.enabled;
+            string estado = !graphics.AdaptiveSupported ? L("Unavailable", "Indisponível") :
+                graphics.AdaptiveResolution ? L("On", "Ligada") : L("Off", "Desligada");
+            if (completo)
+                estado = !graphics.AdaptiveSupported ? L("Adaptive · Unavailable", "Adaptativa · Indisponível") :
+                    graphics.AdaptiveResolution ? L("Adaptive · On", "Adaptativa · Ligada") : L("Adaptive · Off", "Adaptativa · Desligada");
+            GUI.enabled = enabled && graphics.AdaptiveSupported;
+            if (MenuButton(area, estado, graphics.AdaptiveResolution && graphics.AdaptiveSupported, true, foco))
+                graphics.ToggleAdaptiveResolution();
+            GUI.enabled = enabled;
         }
 
         private void DrawAdvancedGraphics(float x, float y)
@@ -1617,17 +1842,8 @@ namespace CostaLivre
                     graphics.SetTextures(i);
             }
 
-            bool compatible = graphics.FsrSupported;
-            string fsr = !compatible ? L("FSR 1.0 · Unavailable", "FSR 1.0 · Indisponível") :
-                !graphics.FsrEnabled ? L("FSR 1.0 · Off", "FSR 1.0 · Desligado") :
-                graphics.ActualPercent >= 100 ? L("FSR · Native", "FSR · Nativo") :
-                graphics.FsrAplicado ? $"FSR 1.0 · {graphics.ActualPercent}%" : L("FSR · Idle", "FSR · Inativo");
             bool enabled = GUI.enabled;
-            GUI.enabled = enabled && compatible;
-            if (MenuButton(new Rect(options, y + 211, MenuSimplificado ? 200 : 146, 32),
-                fsr, graphics.FsrEnabled && compatible, true, 7871))
-                graphics.ToggleFsr();
-            GUI.enabled = enabled;
+            BotaoFsr(new Rect(options, y + 211, MenuSimplificado ? 200 : 146, 32), 7871);
             if (!MenuSimplificado && MenuButton(new Rect(options + 152, y + 211, 110, 32), L("Extreme potato", "Batata extremo"), graphics.Extreme, true))
             {
                 graphics.SetExtreme();
@@ -1635,13 +1851,8 @@ namespace CostaLivre
                 vsync = false;
                 ApplyFrameSettings();
             }
-            string adaptive = !graphics.AdaptiveSupported ? L("Unavailable", "Indisponível") :
-                graphics.AdaptiveResolution ? L("On", "Ligada") : L("Off", "Desligada");
             Text(new Rect(inset, y + 252, 147, 32), L("Adaptive resolution", "Resolução adaptativa"), label, Paper);
-            GUI.enabled = enabled && graphics.AdaptiveSupported;
-            if (MenuButton(new Rect(inset + 147, y + 252, 115, 32), adaptive, graphics.AdaptiveResolution, true, 7872))
-                graphics.ToggleAdaptiveResolution();
-            GUI.enabled = enabled;
+            BotaoAdaptativo(new Rect(inset + 147, y + 252, 115, 32), 7872, false);
             int blur = graphics.MotionBlurPercent;
             string blurAmount = !graphics.MotionBlurSupported ? L("Unavailable", "Indisponível") :
                 blur == 0 ? L("Off", "Desligado") : $"{blur}%";
@@ -1664,6 +1875,18 @@ namespace CostaLivre
         {
             Text(new Rect(x + 165, y, 420, 40), L("Diagnostics", "Diagnóstico"), subhead, Paper);
             DesenharBenchmark(x, y + 64);
+            string textoHud = mostrarDiagnostico ? L("Performance HUD · On", "HUD de diagnóstico · Ligado")
+                : L("Performance HUD · Off", "HUD de diagnóstico · Desligado");
+            if (MenuButton(new Rect(x, y + (MenuSimplificado ? 112 : 278), 285, 42), textoHud, mostrarDiagnostico, true, 7824))
+            {
+                mostrarDiagnostico = !mostrarDiagnostico;
+                if (!mostrarDiagnostico) SuspenderDiagnostico();
+                PlayerPrefs.SetInt("CostaHudDiagnostico", mostrarDiagnostico ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+            if (mostrarDiagnostico)
+                Text(new Rect(x + 296, y + (MenuSimplificado ? 112 : 278), 292, 42),
+                    L("Unity MiB · DC: draw calls", "MiB da Unity · DC: draw calls"), label, Grey);
             if (MenuSimplificado)
                 return;
 
@@ -1769,6 +1992,37 @@ namespace CostaLivre
             return indice >= 0 ? legendasDeLimite[indice] : pedido.ToString();
         }
 
+        private void LimitesDaTela(float x, float y)
+        {
+            double hz = Screen.currentResolution.refreshRateRatio.value;
+            if (!(hz >= 1 && hz <= 1000)) hz = 0;
+            bool livre = !MenuSimplificado && !Application.isMobilePlatform;
+            int total = livre ? 1 : 0, indice = 0;
+            int atual = frameCap;
+            foreach (int limite in LimitesDeQuadros)
+                if (CostaPainelDaOrla.ExibirLimite(limite, MenuAndroid, hz, atual)) total++;
+            Text(new Rect(x, y, 120, 42), L("Frame limit", "Limite de FPS"), label, Paper);
+            for (int i = 0; i < LimitesDeQuadros.Length; i++)
+            {
+                int limite = LimitesDeQuadros[i];
+                if (!CostaPainelDaOrla.ExibirLimite(limite, MenuAndroid, hz, atual)) continue;
+                var alvo = CostaPainelDaOrla.BotaoDoLimite(indice++, total);
+                if (MenuButton(new Rect(x + alvo.X, y, alvo.Largura, 42), LegendaDoLimite(limite, hz),
+                        atual == limite, true, 7880 + i))
+                {
+                    frameCap = limite;
+                    ApplyFrameSettings();
+                }
+            }
+            if (!livre) return;
+            var fim = CostaPainelDaOrla.BotaoDoLimite(indice, total);
+            if (MenuButton(new Rect(x + fim.X, y, fim.Largura, 42), L("Unlimited", "Ilimitado"), atual == -1, true, 7885))
+            {
+                frameCap = -1;
+                ApplyFrameSettings();
+            }
+        }
+
         private void DrawDisplay(float x, float y)
         {
             if (editarHudFixo && CostaHudContexto.PlataformaAdaptada)
@@ -1788,34 +2042,7 @@ namespace CostaLivre
             float frame = y + (MenuSimplificado || Application.isMobilePlatform ? 0 : 48);
             if (!MenuXbox)
             {
-                Text(new Rect(x, frame, 108, 34), L("Frame limit", "Limite de FPS"), label, Paper);
-                double displayHz = Screen.currentResolution.refreshRateRatio.value;
-                if (MenuButton(new Rect(x + 113, frame, 56, 34), LegendaDoLimite(30, displayHz), frameCap == 30, true))
-                {
-                    frameCap = 30;
-                    ApplyFrameSettings();
-                }
-                if (MenuButton(new Rect(x + 175, frame, 56, 34), LegendaDoLimite(60, displayHz), frameCap == 60, true))
-                {
-                    frameCap = 60;
-                    ApplyFrameSettings();
-                }
-                if (MenuAndroid && (frameCap == 45 || displayHz >= 89.5 &&
-                    CostaCadenciaMobile.Efetiva(45, displayHz) == 45) &&
-                    MenuButton(new Rect(x + 361, frame, 56, 34), LegendaDoLimite(45, displayHz), frameCap == 45, true))
-                { frameCap = 45; ApplyFrameSettings(); }
-                if ((!MenuAndroid || frameCap == 90 || displayHz >= 89.5) &&
-                    MenuButton(new Rect(x + 237, frame, 56, 34), LegendaDoLimite(90, displayHz), frameCap == 90, true))
-                { frameCap = 90; ApplyFrameSettings(); }
-                if ((!MenuAndroid || frameCap == 120 || displayHz >= 119.5) &&
-                    MenuButton(new Rect(x + 299, frame, 56, 34), LegendaDoLimite(120, displayHz), frameCap == 120, true))
-                { frameCap = 120; ApplyFrameSettings(); }
-                if (!MenuSimplificado && !Application.isMobilePlatform &&
-                    MenuButton(new Rect(x + 361, frame, 86, 34), L("Unlimited", "Ilimitado"), frameCap == -1))
-                {
-                    frameCap = -1;
-                    ApplyFrameSettings();
-                }
+                LimitesDaTela(x, frame);
                 if (!MenuSimplificado && !Application.isMobilePlatform &&
                     MenuButton(new Rect(x + 366, y, 81, 34), "VSync", vsync))
                 {
@@ -1825,32 +2052,33 @@ namespace CostaLivre
                 }
             }
 
-            Text(new Rect(x, frame + 53, 170, 24),
+            Fill(new Rect(x, frame + 47, 588, 1), Line);
+            Text(new Rect(x, frame + 53, 282, 24),
                 L($"Camera shake {CameraShake:P0}", $"Tremor da câmera {CameraShake:P0}"), label, Paper);
-            float shake = GraphicsSlider(new Rect(x, frame + 82, 147, 27), CameraShake, 0f, 1f);
+            float shake = GraphicsSlider(new Rect(x, frame + 80, 276, 27), CameraShake, 0f, 1f);
             if (!Mathf.Approximately(CameraShake, shake))
             {
                 CameraShake = shake;
                 PlayerPrefs.SetFloat("CostaCameraShake", shake);
             }
 
-            Text(new Rect(x + 245, frame + 53, 185, 20),
+            Text(new Rect(x + 302, frame + 53, 282, 24),
                 L($"Vibration {IntensidadeVibracao:P0}", $"Vibração {IntensidadeVibracao:P0}"), label, Paper);
-            float vibracao = GraphicsSlider(new Rect(x + 245, frame + 82, 147, 23), IntensidadeVibracao, 0f, 1f);
+            float vibracao = GraphicsSlider(new Rect(x + 302, frame + 80, 276, 27), IntensidadeVibracao, 0f, 1f);
             if (!Mathf.Approximately(IntensidadeVibracao, vibracao))
             {
                 IntensidadeVibracao = vibracao;
                 PlayerPrefs.SetFloat("CostaVibracao", vibracao);
             }
 
-            if (MenuButton(new Rect(x, frame + 110, 202, 36), L("FPS counter", "Contador de FPS"), MostrarFps))
+            if (MenuButton(new Rect(x, frame + 115, 285, 41), L("FPS counter", "Contador de FPS"), MostrarFps))
             {
                 MostrarFps = !MostrarFps;
                 PlayerPrefs.SetInt("CostaMostrarFps", MostrarFps ? 1 : 0);
                 PlayerPrefs.Save();
             }
             string unidade = Velocimetro switch { 1 => "mph", 2 => L("Off", "Desligado"), _ => "km/h" };
-            if (MenuButton(new Rect(x + 213, frame + 110, 232, 36),
+            if (MenuButton(new Rect(x + 302, frame + 115, 285, 41),
                 L("Speedometer · ", "Velocímetro · ") + unidade, Velocimetro != 2))
             {
                 Velocimetro = (Velocimetro + 1) % 3;
@@ -1858,7 +2086,8 @@ namespace CostaLivre
                 PlayerPrefs.Save();
             }
 
-            float hudY = frame + 153;
+            Fill(new Rect(x, frame + 165, 588, 1), Line);
+            float hudY = frame + 175;
             Text(new Rect(x, hudY, 108, 32), "HUD", label, Paper);
             SetHud(new Rect(x + 113, hudY, 103, 32), L("Full", "Completo"), HarborHud.Mode.Full);
             SetHud(new Rect(x + 223, hudY, 112, 32), L("Contextual", "Contextual"), HarborHud.Mode.Contextual);
@@ -1999,6 +2228,7 @@ namespace CostaLivre
         internal void Release()
         {
             PararTesteVibracao();
+            SuspenderDiagnostico();
             benchmark.Cancelar();
             LiberarPrevias();
             graphics.Release();
@@ -2059,7 +2289,7 @@ namespace CostaLivre
                 return;
             editarHudFixo = false;
             graphicsPage = GraphicsPage.Presets;
-            direcaoConfiguracao = (int)destino >= (int)settings ? 1 : -1;
+            direcaoConfiguracao = Array.IndexOf(Guias, destino) >= Array.IndexOf(Guias, settings) ? 1 : -1;
             settings = destino;
             configuracaoMudouEm = Time.unscaledTime;
         }
@@ -2218,28 +2448,6 @@ namespace CostaLivre
             GUI.color = color;
             GUI.DrawTexture(bounds, Texture2D.whiteTexture);
             GUI.color = before;
-        }
-    }
-
-    internal readonly struct FolhaDaOrla
-    {
-        internal readonly bool Sidebar;
-        internal readonly float X, Y, Scale, Width, Height, BodyX, BodyY;
-        internal FolhaDaOrla(float width, float height, bool compact, bool android, bool xbox, bool pause)
-        {
-            float left = pause || compact ? 10 : 230;
-            float top = pause || !compact ? 10 : android ? 39 : 85;
-            float right = width - 10;
-            float bottom = height - (xbox ? 39 : !pause && compact && android ? 66 : 10);
-            float w = right - left, h = bottom - top;
-            Sidebar = w / h >= 1.46f && w >= 736;
-            BodyX = Sidebar ? 185 : 16;
-            BodyY = Sidebar ? 74 : 118;
-            Width = BodyX + 604;
-            Height = BodyY + 404;
-            Scale = System.Math.Min(1.28f, System.Math.Min(w / Width, h / Height));
-            X = left + (w - Width * Scale) * .5f;
-            Y = top + (h - Height * Scale) * .5f;
         }
     }
 }

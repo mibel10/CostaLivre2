@@ -119,7 +119,8 @@ namespace CostaLivre
 
         private static int ReputacaoLocal(CostaCampaign.Progress progress, int regiao) => regiao switch
         {
-            0 => (Decided(progress, "c2_reconstruir_oficina") ? 2 : 0) -
+            0 => (Decided(progress, "cl2_tinta_sigilo") ? 1 : 0) +
+                (Decided(progress, "c2_reconstruir_oficina") ? 2 : 0) -
                 (Decided(progress, "c2_tomar_divida") ? 1 : 0) + (Decided(progress, "c5_expor") ? 1 : 0),
             1 => (Decided(progress, "c6_proteger") ? 2 : 0) -
                 (Decided(progress, "c10_guerra") ? 1 : 0),
@@ -146,6 +147,9 @@ namespace CostaLivre
                 ? Math.Max(0, choice.bonusPay) : 0;
             string effect = choice.id switch
             {
+                "cl2_02_tinta" => L("Side story before the rescue", "História extra antes do resgate"),
+                "cl2_tinta_sigilo" => L("Protect the source · +1 in Calado City", "Proteja a fonte · +1 em Calado City"),
+                "cl2_tinta_assinar" => L("The paper names your witness", "O jornal identifica a testemunha"),
                 "cl2_03_equipe" => L("Nando testifies; less pressure on the road", "Nando depõe; menos pressão na estrada"),
                 "cl2_03_negocio" => L("Nando will not testify", "Nando não vai depor"),
                 "cl2_07_equipe" => L("Célia supports the crew at the pier", "Célia ajuda a equipe no píer"),

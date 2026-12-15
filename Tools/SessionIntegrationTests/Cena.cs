@@ -5,10 +5,27 @@ using Mecanica = CostaLivre.CostaVehicle;
 namespace CostaLivre
 {
     // A cena de teste tem piso plano, sem obstáculos. Não há simulação de parkour.
+    internal sealed class CostaCaminhoDaTestemunha
+    {
+        // Piso do laboratório sem obstáculos; NavMesh real só é testável no Player.
+        internal void Limpar() { }
+        internal Vector3 Mover(Vector3 a, Vector3 b, float dt) => Vector3.MoveTowards(a, b, 4.4f * dt);
+    }
+
     internal static class CostaParkour
     {
-        internal enum Move { None, Mantle, WallRun, WallKick }
+        internal enum Move { None, Mantle, WallRun, WallKick, WallClimb, Dash, Dive, Grapple }
         internal const float ClimbTime = .44f, WallTime = .67f, WallSpeed = 6.7f;
+        internal const float JanelaDeEsquiva = .14f;
+        internal const float WallClimbTime = .60f;
+        internal const float WallClimbSpeed = 4.8f;
+
+        internal static bool Impulso(Move move) => move is Move.Dash or Move.Dive or Move.Grapple;
+        internal static float Duracao(Move move) => move == Move.Grapple ? 1.25f : move == Move.Dive ? .46f : .22f;
+        internal static float Velocidade(Move move) => move == Move.Grapple ? 23f : move == Move.Dive ? 10f : 15f;
+        internal static float Custo(Move move) => move == Move.Grapple ? 2.4f : 1.5f;
+
+        internal static bool TryWallClimb(Vector3 p, Vector3 d, out Vector3 n) => throw new NotSupportedException();
         internal readonly struct Ledge
         {
             internal Vector3 End => throw new NotSupportedException();
@@ -21,8 +38,10 @@ namespace CostaLivre
         internal static Vector3 Planar(Vector3 d) => new Vector3(d.x,0,d.z).normalized;
         internal static bool TryLedge(Vector3 p,Vector3 d,bool assistido,out Ledge ledge) => throw new NotSupportedException();
         internal static bool TryWall(Vector3 p,Vector3 d,out Vector3 n,out Vector3 lado) => throw new NotSupportedException();
+        internal static bool TryWall(Vector3 p,Vector3 d,out Vector3 n,out Vector3 lado,out float distancia) =>
+            throw new NotSupportedException();
         internal static bool ApoioNaBorda(Vector3 p,Collider corpo) => throw new NotSupportedException();
-        internal static int FallDamage(float h,bool rolou) => throw new NotSupportedException();
+        internal static int FallDamage(float h,bool rolou) => Mathf.Min(120, Mathf.FloorToInt(Mathf.Max(0, h - 3.8f) * (rolou ? 5f : 13f)));
     }
 
     internal sealed partial class CostaSession
@@ -32,6 +51,7 @@ namespace CostaLivre
         {
             internal Vector3 eulerAngles => new(0, yaw, 0);
             internal static Quaternion Euler(float x, float y, float z) => new(y);
+            internal static Quaternion Inverse(Quaternion q) => new(-q.yaw);
             internal static Quaternion LookRotation(Vector3 v) => new(Mathf.Atan2(v.x,v.z) * Mathf.Rad2Deg);
             public static Vector3 operator *(Quaternion q, Vector3 v)
             {
@@ -75,7 +95,7 @@ namespace CostaLivre
             internal Vector3 Home;
             internal bool IsBike => false;
             internal int SeatCount => 4;
-            internal bool Customizable => false;
+            internal bool Customizable { get; set; }
             internal Color OriginalPaint => throw new NotSupportedException();
             internal Mecanica.Style VisualStyle => throw new NotSupportedException();
             internal bool TemAcabamentoDaOrla => throw new NotSupportedException();
@@ -105,6 +125,13 @@ namespace CostaLivre
                 throw new NotSupportedException();
             internal bool SweepsPedestrian(Vector3 a,Vector3 b,Quaternion rot,Vector3 p,float h,float r) =>
                 throw new NotSupportedException();
+            internal void AvaliarIncendioPorImpacto(float velocidade) => FuelBurning |= velocidade >= 28f;
+            internal static int DanoDaEjecao(float velocidade) => Mecanica.DanoDaEjecao(velocidade);
+            internal bool TryBestExit(Vector3 p, Quaternion q, int lado, out int ladoReal, out Vector3 saida)
+            {
+                ladoReal = lado;
+                return TryExit(p, q, lado, out saida);
+            }
             internal bool TryExit(Vector3 p, Quaternion q, int lado, out Vector3 saida)
             {
                 saida = p + q * Vector3.right * (lado * 2.2f);
@@ -115,7 +142,7 @@ namespace CostaLivre
                 lado = origem.x < p.x ? -1 : 1;
                 return TryExit(p, q, lado, out passo);
             }
-            internal void ApplyBuild(long ajuste) { if (ajuste != 0) throw new NotSupportedException(); }
+            internal void ApplyBuild(long ajuste) { if (ajuste != 0 && !Customizable) throw new NotSupportedException(); }
             internal bool SetAuthoritativePose(Vector3 p, float yaw)
             {
                 Root.SetPositionAndRotation(p, new Quaternion(yaw));
@@ -129,11 +156,11 @@ namespace CostaLivre
             internal Collider DriveObstacle => null;
             internal float ImpactSpeed => 0;
             internal Vector3 ImpactDirection => default;
-            internal bool FuelBurning => false;
+            internal bool FuelBurning { get; private set; }
             internal bool Wrecked => false;
             internal int TireMask => 0;
             internal int GlassMask => 0;
-            internal void Reset() => Root.position = Home;
+            internal void Reset() { Root.position = Home; FuelBurning = false; }
             internal void Drive(Vector2 entrada, bool freio, bool nitro, bool ilimitado, float dt) { } // pose injetada
             internal bool OwnsCollider(Collider c) => false;
             internal float SimulatedTravel(Vector3 p, Quaternion q, Vector3 d, float alcance) => throw new NotSupportedException();

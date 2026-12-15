@@ -365,7 +365,7 @@ namespace CostaLivre
                         return false;
                     var resultado = (conta.cash, conta.completedJobs, conta.properties, conta.history);
                     byte[] bytes = stagedBytes;
-                    bankWrite = Task.Run(() => arquivo.Gravar(bytes));
+                    bankWrite = Task.Run(() => GravarBytes(bytes));
                     publishBank = sucesso =>
                     {
                         if (sucesso)
@@ -389,7 +389,9 @@ namespace CostaLivre
         {
             lock (gate)
             {
-                if (bankWrite != null || operation is < Operation.Deposit or > Operation.Transfer)
+                if (!available || bankWrite != null || completion == null || !ContainsAccount(account) ||
+                    operation is < Operation.Deposit or > Operation.Transfer ||
+                    (operation == Operation.Transfer ? target == null || target == account || !ContainsAccount(target) : target != null))
                     return false;
 
                 var before = new BalanceState(account);
@@ -406,7 +408,7 @@ namespace CostaLivre
                 if (target != null) targetBefore.Restore(target);
                 byte[] bytes = stagedBytes;
                 stagedBytes = null;
-                bankWrite = Task.Run(() => arquivo.Gravar(bytes));
+                bankWrite = Task.Run(() => GravarBytes(bytes));
                 publishBank = success =>
                 {
                     if (success)
@@ -503,7 +505,8 @@ namespace CostaLivre
             lock (gate)
             {
                 if (!available || bankWrite != null || amount <= 0 || amount > Limit || serial < 0
-                    || serial != 0 && serial <= account.serial || !ContainsAccount(account))
+                    || !ContainsAccount(account) || serial != 0 && serial <= account.serial
+                    || op != Operation.Transfer && target != null)
                     return false;
                 if (relic >= 0 && (op != Operation.Reward || relic >= 12 || (account.relics & (1 << relic)) != 0))
                     return false;
@@ -786,7 +789,7 @@ namespace CostaLivre
                 }
                 finally { conta.retomadaLivre = anterior; }
                 GravandoProgresso = true;
-                bankWrite = Task.Run(() => arquivo.Gravar(bytes));
+                bankWrite = Task.Run(() => GravarBytes(bytes));
                 publishBank = success =>
                 {
                     if (success)
@@ -978,10 +981,10 @@ namespace CostaLivre
         {
             lock (gate)
             {
-                if (!available || bankWrite != null || vehicleIndex < 0 || vehicleIndex >= CostaVehicle.GarageSize
+                if (!available || bankWrite != null || !ContainsAccount(account)
+                    || vehicleIndex < 0 || vehicleIndex >= CostaVehicle.GarageSize
                     || price <= 0 || price > Limit || serial < 0 || serial != 0 && serial <= account.serial
-                    || (account.ownedVehicles & (1 << vehicleIndex)) != 0
-                    || !ContainsAccount(account))
+                    || (account.ownedVehicles & (1 << vehicleIndex)) != 0)
                     return false;
                 int cash = account.cash, personal = account.personal;
                 if (fromBank) personal -= price; else cash -= price;
@@ -1027,7 +1030,7 @@ namespace CostaLivre
                 int prevMask = account.territoryMask;
                 int prevVault = account.territoryVault;
                 account.territoryMask = mask;
-                account.territoryVault = Mathf.Clamp(account.territoryVault + vaultDelta, 0, Limit);
+                account.territoryVault = (int)Math.Min(Limit, Math.Max(0L, (long)account.territoryVault + vaultDelta));
                 if (Write())
                     return true;
                 account.territoryMask = prevMask;
@@ -1041,9 +1044,8 @@ namespace CostaLivre
             collected = 0;
             lock (gate)
             {
-                if (!available || bankWrite != null || account.territoryVault <= 0
-                    || serial < 0 || serial != 0 && serial <= account.serial
-                    || !ContainsAccount(account))
+                if (!available || bankWrite != null || !ContainsAccount(account) || account.territoryVault <= 0
+                    || serial < 0 || serial != 0 && serial <= account.serial)
                     return false;
                 int amount = Mathf.Min(account.territoryVault, Limit - account.cash);
                 if (amount <= 0)
@@ -1074,6 +1076,10 @@ namespace CostaLivre
 
         private byte[] Serializar() => System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(book));
 
+        // Os caminhos síncrono e assíncrono compartilham a mesma gravação. Nos testes,
+        // uma falha de disco atinge também o banco, não apenas compras síncronas.
+        private bool GravarBytes(byte[] bytes) => gravarParaTeste != null ? gravarParaTeste(bytes) : arquivo.Gravar(bytes);
+
         private bool Write(bool mostrarProgresso = false)
         {
             byte[] bytes;
@@ -1088,7 +1094,7 @@ namespace CostaLivre
                 stagedBytes = bytes;
                 return true;
             }
-            bool gravado = gravarParaTeste != null ? gravarParaTeste(bytes) : arquivo.Gravar(bytes);
+            bool gravado = GravarBytes(bytes);
             if (mostrarProgresso)
                 PublicarResultadoDoProgresso(gravado);
             if (gravado)

@@ -68,6 +68,18 @@ namespace CostaLivre
         {
             int region = (p.Id - 1) / 16;
             float offset = ((p.Id - 1) % 4 - 1.5f) * 1.15f;
+            // A Linha 02 mantém os destinos do porto. No intervalo da tarde,
+            // os demais moradores podem ocupar os três largos sem novas vagas.
+            if (region == 0 && goal == CostaCitizenGoal.Leisure && !CostaVidaDaOrla.Morador(p.Id) &&
+                hour >= 12f && hour < (weekend ? 19f : 16f))
+            {
+                // Não usar id % 3: o comércio já desvia esses perfis para lojas.
+                int praca = ((p.Id - 1) / 4) % CostaCity.Largos.Length;
+                // O quarto grupo regressa à fonte. Usa o filete externo,
+                // sem reivindicar o mesmo ponto dos quatro primeiros.
+                float deslocamento = p.Id > 12 ? (offset < 0 ? -3.52f : 3.52f) + offset*.78f : offset;
+                return CostaCity.Largos[praca].Chegada + new Vector3(deslocamento,.04f,1.20f);
+            }
             if (region == 1 && (p.Id % 3 != 0))
             {
                 float z = CostaCity.Districts[0].Center;
@@ -82,6 +94,46 @@ namespace CostaLivre
                 CostaCitizenRules.InWindow(hour, 10f, 18f))
                 return p.Leisure + new Vector3(offset, 0f, region == 3 ? -2.6f : 2.8f);
             return p.Point(goal);
+        }
+
+        internal static Vector3 Endereco(Profile p, CostaCompromisso turno, float hora, bool fimDeSemana)
+        {
+            // Distribuir o lazer por calçadas existentes, fora dos canteiros,
+            // chafarizes e letreiros. A chegada precisa passar por FindPoint/Plan.
+            int bairro = (p.Id - 1) / 16;
+            int indice = (p.Id - 1) % 16;
+            float lado = (indice % 4 - 1.5f) * 1.12f;
+            if (turno.Periodo == CostaPeriodo.Passeio)
+            {
+                if (bairro == 0) return CostaCity.ParkGate + new Vector3(lado, .04f, -2f - indice / 4 * 1.2f);
+                float z = CostaCity.Districts[bairro - 1].Center;
+                // Calado tem orla, enquanto Antutu e Vice possuem alamedas.
+                if (bairro == 1) return new Vector3(44.7f + indice % 2 * 1.2f, .08f, z + 7f + indice / 2 * 2.6f);
+                return new Vector3(42f + indice % 2, .04f, z + 14f + indice / 2 * 4.8f);
+            }
+            if (turno.Periodo == CostaPeriodo.Praca)
+            {
+                if (bairro == 0)
+                    return CostaCity.Largos[indice % CostaCity.Largos.Length].Chegada +
+                        new Vector3((indice / 3 - 2.5f) * 1.12f, .04f, .22f);
+                float z = CostaCity.Districts[bairro - 1].Center;
+                if (bairro == 1) return new Vector3(9f + indice % 4 * 4.5f, .04f, z - 7.4f - indice / 4);
+                return new Vector3(12f + lado * 2f, .08f, z - 10f - indice / 4 * .95f);
+            }
+            return ActivitySpot(p, turno.Meta, hora, fimDeSemana);
+        }
+
+        internal static Vector3 TarefaLocal(Profile perfil, CostaCompromisso turno, int visita,
+            Vector3 ponto, bool linha02)
+        {
+            int parte = (visita + perfil.Id) & 3;
+            if (parte == 0) return ponto;
+            float lado = parte == 1 ? 1f : parte == 3 ? -1f : 0f;
+            if (linha02) return ponto + new Vector3(lado * .34f, 0f, .12f);
+            if (turno.Periodo == CostaPeriodo.Passeio)
+                return ponto + new Vector3(0f, 0f, (parte == 2 ? 1 : parte == 1 ? 2 : -1) * 1.35f);
+            float alcance = turno.Meta == CostaCitizenGoal.Work ? .64f : 1.12f;
+            return ponto + new Vector3(lado * alcance, 0f, parte == 2 ? -alcance : .45f);
         }
 
         internal static Vector3 PreferredSpot(int npcIndex, float hour)

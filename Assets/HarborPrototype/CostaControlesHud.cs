@@ -113,11 +113,12 @@ namespace CostaLivre
         // Centro do selo de outro andar. A indicação continua dentro da moldura,
         // sem cobrir o jogador, inclusive sob um destino na vertical exata.
         internal static (float X, float Y) SeloDeAndar(float x, float y, float largura, float altura,
-            float diametroJogador, bool naVertical)
+            float diametroJogador, bool naVertical, float? jogadorX = null, float? jogadorY = null)
         {
-            float cx = largura * .5f, cy = altura * .5f;
+            float cx = jogadorX ?? largura * .5f, cy = jogadorY ?? altura * .5f;
             float livre = diametroJogador * .5f + 9f;
-            if (naVertical) return (Math.Max(7f, cx-livre), cy);
+            if (naVertical)
+                return (Math.Clamp(cx >= largura * .5f ? cx - livre : cx + livre, 7f, largura - 7f), cy);
             float maior = float.NegativeInfinity, melhorX = x, melhorY = y;
             for (int i = 0; i < 8; ++i)
             {
@@ -128,7 +129,7 @@ namespace CostaLivre
                 if (px < 7f || py < 7f || px > largura-7f || py > altura-7f) continue;
                 float dx = cx-px, dy = cy-py;
                 float valor = Math.Min(dx*dx+dy*dy, livre*livre);
-                if (py > altura-21f && px > largura-51f) valor -= 120f;
+                if (jogadorX == null && py > altura-21f && px > largura-51f) valor -= 120f;
                 if (valor <= maior) continue;
                 maior = valor;
                 melhorX = px;

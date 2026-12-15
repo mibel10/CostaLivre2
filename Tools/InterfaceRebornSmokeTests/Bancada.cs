@@ -1,0 +1,175 @@
+// Bancada de lógica, não uma renderização. Eventos, relógio, dispositivos e preferências
+// vêm do teste. O desenho não faz nada; os cliques são decididos por CostaUi e CostaTouch.
+namespace Windows.System.Profile
+{
+    static class AnalyticsInfo
+    {
+        public static class VersionInfo { public static string DeviceFamily = "Windows.Desktop"; }
+    }
+}
+namespace UnityEngine
+{
+    public enum RuntimePlatform { Desktop, Android }
+    static class Application
+    {
+        public static RuntimePlatform platform;
+        public static bool isFocused = true;
+        public static bool isMobilePlatform => platform == RuntimePlatform.Android;
+    }
+    static class Screen
+    {
+        public static int width = 1280, height = 720;
+        public static Rect safeArea = new(0, 0, width, height);
+    }
+    static class Time { public static int frameCount; public static float unscaledTime, unscaledDeltaTime = .016f; }
+    public record struct Vector2(float x, float y)
+    {
+        public static Vector2 zero => default;
+        public float sqrMagnitude => x*x + y*y;
+        public static float Dot(Vector2 a, Vector2 b) => a.x*b.x + a.y*b.y;
+        public static Vector2 operator +(Vector2 a, Vector2 b) => new(a.x+b.x,a.y+b.y);
+        public static Vector2 operator -(Vector2 a, Vector2 b) => new(a.x-b.x,a.y-b.y);
+        public static Vector2 operator *(Vector2 a, float b) => new(a.x*b,a.y*b);
+    }
+    public record struct Vector3(float x, float y, float z)
+    {
+        public static implicit operator Vector3(Vector2 a) => new(a.x,a.y,0);
+    }
+    public record struct Rect(float x, float y, float width, float height)
+    {
+        public Rect(Vector2 a,Vector2 b):this(a.x,a.y,b.x,b.y) {}
+        public float xMin => x; public float xMax => x+width;
+        public float yMin => y; public float yMax => y+height;
+        public Vector2 center => new(x+width/2,y+height/2);
+        public bool Contains(Vector2 p) => p.x>=x && p.x<xMax && p.y>=y && p.y<yMax;
+        public bool Overlaps(Rect r) => r.x<xMax && r.xMax>x && r.y<yMax && r.yMax>y;
+        public static Rect MinMaxRect(float a,float b,float c,float d) => new(a,b,c-a,d-b);
+    }
+    public record struct Color(float r,float g,float b,float a=1)
+    {
+        public static Color black, gray, white;
+        public static Color Lerp(Color a,Color b,float v) => a;
+    }
+    class RectTransform { public Vector2 anchorMin, anchorMax; }
+    static class Mathf
+    {
+        public static float Min(float a,float b)=>Math.Min(a,b);
+        public static int Min(int a,int b)=>Math.Min(a,b);
+        public static float Max(float a,float b)=>Math.Max(a,b);
+        public static int Max(int a,int b)=>Math.Max(a,b);
+        public static float Clamp(float f,float a,float b)=>Math.Clamp(f,a,b);
+        public static int Clamp(int f,int a,int b)=>Math.Clamp(f,a,b);
+        public static float Clamp01(float f)=>Math.Clamp(f,0,1);
+        public static bool Approximately(float a,float b)=>Abs(a-b)<.00001f;
+        public static float Lerp(float a,float b,float k)=>a+(b-a)*Clamp01(k);
+        public static float InverseLerp(float a,float b,float k)=>Clamp01((k-a)/(b-a));
+        public static float Abs(float x)=>Math.Abs(x);
+        public static float Sign(float x)=>Math.Sign(x);
+        public static float Exp(float x)=>MathF.Exp(x);
+        public static int RoundToInt(float x)=>(int)Math.Round(x);
+        public static int FloorToInt(float x)=>(int)Math.Floor(x);
+    }
+    struct Quaternion { public static Quaternion identity => default; }
+    record struct Matrix4x4(float X,float Y,float S)
+    {
+        public static Matrix4x4 identity => new(0,0,1);
+        public static Matrix4x4 TRS(Vector3 p,Quaternion q,Vector3 s)=>new(p.x,p.y,s.x);
+    }
+    enum ScaleMode { StretchToFill }
+    enum FontStyle { Bold }
+    enum TextAnchor { MiddleCenter, MiddleLeft }
+    enum TextClipping { Clip }
+    enum EventType { Layout, Repaint, MouseDown, MouseUp, MouseDrag, ScrollWheel, Used }
+    class Event
+    {
+        public static Event current = new();
+        public EventType type = EventType.Repaint;
+        public bool shift; public int button = 0; public Vector2 mousePosition, delta;
+        public void Use()=>type=EventType.Used;
+    }
+    class GUIContent { public string text; }
+    class Texture2D { public static Texture2D whiteTexture = new(); }
+    class GUIStyle
+    {
+        public GUIStyle(){} public GUIStyle(GUIStyle s){}
+        public static GUIStyle none = new();
+        public int fontSize; public float fixedWidth; public FontStyle fontStyle;
+        public TextAnchor alignment; public TextClipping clipping;
+        public class State { public Color textColor; }
+        public State normal = new();
+        public void Draw(Rect a,GUIContent b,bool c,bool d,bool e,bool f){}
+        public Vector2 CalcSize(GUIContent label)=>new(label.text.Length*fontSize,fontSize);
+        public float CalcHeight(GUIContent label,float width)=>fontSize;
+    }
+    static class GUI
+    {
+        public static Matrix4x4 matrix = Matrix4x4.identity;
+        public class Skin { public GUIStyle button=new(),label=new(); } public static Skin skin = new();
+        public static bool enabled=true;
+        public static Color color,contentColor;
+        public static void Label(Rect r,string l,GUIStyle s=null){}
+        public static bool Button(Rect r,string l,GUIStyle s)=>false;
+        public static float HorizontalSlider(Rect r,float v,float a,float b,GUIStyle s,GUIStyle t)=>v;
+        public static void DrawTexture(Rect r,Texture2D t,ScaleMode m=0,bool b=true,float p=0,Color c=default,float w=0,float z=0){}
+    }
+    static class GUIUtility
+    {
+        public static Vector2 GUIToScreenPoint(Vector2 p)=>p*GUI.matrix.S+new Vector2(GUI.matrix.X,GUI.matrix.Y);
+        public static Vector2 ScreenToGUIPoint(Vector2 p)=>(p-new Vector2(GUI.matrix.X,GUI.matrix.Y))*(1/GUI.matrix.S);
+    }
+    namespace InputSystem
+    {
+        class Gamepad
+        {
+            public static Gamepad current;
+            public bool added=true, enabled=true; public int deviceId=1;
+            public Value<Vector2> dpad=new(),leftStick=new(),rightStick=new();
+            public Key buttonSouth=new();
+        }
+        class Key { public bool isPressed,wasPressedThisFrame,wasReleasedThisFrame; }
+        class Value<T> { public T value; public T ReadValue()=>value; }
+        class Keyboard
+        {
+            public static Keyboard current;
+            public Key tabKey=new(),shiftKey=new(),enterKey=new(),numpadEnterKey=new(),spaceKey=new(),homeKey=new(),endKey=new();
+            public Key anyKey=new(),leftArrowKey=new(),rightArrowKey=new(),upArrowKey=new(),downArrowKey=new();
+        }
+        class Mouse
+        {
+            public static Mouse current;
+            public Key leftButton=new();
+            public Value<Vector2> position=new(),delta=new(),scroll=new();
+        }
+        enum TouchPhase { Began, Moved, Ended, Canceled }
+        class Finger
+        {
+            public Value<int> touchId=new(); public Value<TouchPhase> phase=new();
+            public Value<Vector2> position=new(),startPosition=new(),delta=new();
+            public Key press=new();
+        }
+        class Touchscreen { public static Touchscreen current; public Finger[] touches; }
+    }
+}
+namespace CostaLivre
+{
+    using UnityEngine;
+    internal sealed partial class HarborMenu { bool testMode=false,OnlinePage=false,CapturingKey=false; }
+    static class HarborHud { public enum Mode { Full, Contextual } }
+    static class CostaText { public static string L(string en,string pt)=>pt; }
+    class CostaTouchIcons
+    {
+        public const int PedalFreio=17,SairDoVeiculo=18;
+        public Texture2D Rim=new(), Round=new(); public Texture2D Icon(int id)=>Round;
+        public static Color CategoryTint(int i)=>default;
+        public void Release(){}
+    }
+    static class CostaPreferencias
+    {
+        public static readonly Dictionary<string,float> Dados = new();
+        public static float GetFloat(string key,float fallback)=>Dados.GetValueOrDefault(key,fallback);
+        public static int GetInt(string key,int fallback)=>(int)GetFloat(key,fallback);
+        public static void SetInt(string key,int value)=>Dados[key]=value;
+        public static void SetFloat(string key,float value)=>Dados[key]=value;
+        public static void Save(){}
+    }
+}

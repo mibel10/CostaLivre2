@@ -234,6 +234,8 @@ namespace CostaLivre
                 session.Request("comercio_" + acao, local);
             else if (!jobs.Ledger.OperarComercio(jobs.Account, local, acao))
                 ShowWorldNotice(L("The operation could not be completed", "Não foi possível concluir a operação"));
+            else
+                effects.Play(acao == 2 ? CostaEffects.Cue.Sale : CostaEffects.Cue.Purchase, .26f);
         }
     }
 }

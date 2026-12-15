@@ -9,8 +9,15 @@ namespace CostaLivre
     {
         private static readonly Color MarfimDaCapa = new(.96f, .93f, .88f);
         private static readonly Color VerdeDaCapa = new(.57f, .85f, .76f);
-        private GUIStyle tituloDaCapa, linhaDaCapa;
-        private Texture2D horizonteDaCapa;
+        private GUIStyle tituloDaCapa, linhaDaCapa, acaoDaCapa;
+        private Texture2D horizonteDaCapa, orlaDaCapa;
+        private long dataDoBilhete, minutosDoBilhete;
+        private bool portuguesDoBilhete;
+        private string horarioDoBilhete, continuarEtapa;
+        private int etapaExibida = -1;
+        private bool etapaEmPortugues;
+        private static readonly string[] EspacosPt = { "ESPAÇO 01", "ESPAÇO 02", "ESPAÇO 03" };
+        private static readonly string[] EspacosEn = { "SLOT 01", "SLOT 02", "SLOT 03" };
         private bool reduzirMovimentoMenu = PlayerPrefs.GetInt("CostaReduzirMovimentoMenu", 0) != 0;
         private bool AnimarMenu => !reduzirMovimentoMenu && !CostaTvSettings.ReduzirClaroes &&
             !CostaTvSettings.ContrasteNaTv && !HarborGraphics.PerfilLeveDoLauncher;
@@ -84,6 +91,38 @@ namespace CostaLivre
             return 1f - restante * restante * restante;
         }
 
+        // Arte própria para o modo leve: cais, farol e reflexos no mesmo mapa
+        // de pixels. Só é produzido uma vez e não exige câmera ou cena adicional.
+        private static readonly byte[] LinhaDoCais =
+        {
+            0, 0, 1, 2, 4, 2, 6, 4, 3, 7, 2, 1, 3, 6, 6, 2,
+            5, 8, 2, 1, 3, 10, 13, 7, 4, 9, 6, 3, 2, 4, 2, 1,
+            1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 3, 4, 3, 1
+        };
+
+        private static Color SilhuetaDoCais(Color fundo, int coluna, int linha)
+        {
+            // O quadro de 288 x 144 é lido de cima para baixo, com maré na linha 67.
+            int mar = linha - 67;
+            int deslocamento = mar > 0 ? ((mar * 13) % 7) - 3 : 0;
+            int x = Mathf.Clamp(coluna + deslocamento, 0, 287);
+            int y = Mathf.Abs(mar);
+            int d = x - 185;
+            float reflexo = mar <= 0 ? 1f : (.18f + .06f * (mar % 4)) * Mathf.Clamp01(1f - mar / 48f);
+            Color sol = new(.99f, .55f, .32f);
+            Color cais = new(.023f, .091f, .14f);
+            Color cor = Color.Lerp(fundo, sol, .33f * Mathf.Clamp01(1f - (d * d + y * y) / 3400f));
+            if (d * d + (y - 11) * (y - 11) <= 13 * 13 && (y >= 12 || y % 3 != 0))
+                cor = Color.Lerp(sol, MarfimDaCapa, y / 42f);
+            if (y <= LinhaDoCais[x / 6] && x % 6 != 5)
+                cor = y > 1 && x % 3 == 1 && y % 3 == 0 ? Color.Lerp(cais, sol, .7f) : cais;
+            int torre = Mathf.Abs(x - 247);
+            if (torre <= 3 && y <= 19)
+                cor = y is 15 or 16 ? MarfimDaCapa : y is 6 or 7 ? sol : cais;
+            if (y == 14 && torre <= 5 || y == 0) cor = cais;
+            return Color.Lerp(fundo, cor, reflexo);
+        }
+
         private void DesenharHorizonte(bool mostrarCena)
         {
             if (Event.current.type != EventType.Repaint)
@@ -94,10 +133,11 @@ namespace CostaLivre
                 return;
             }
 
-            if (horizonteDaCapa == null)
+            Texture2D imagem = mostrarCena ? horizonteDaCapa : orlaDaCapa;
+            if (imagem == null)
             {
-                const int w = 192, h = 96;
-                horizonteDaCapa = new Texture2D(w, h, TextureFormat.RGBA32, false)
+                int w = mostrarCena ? 192 : 288, h = w / 2;
+                imagem = new Texture2D(w, h, TextureFormat.RGBA32, false)
                 {
                     name = "Costa Livre — horizonte do menu",
                     wrapMode = TextureWrapMode.Clamp,
@@ -116,17 +156,20 @@ namespace CostaLivre
                         float fio = Mathf.Exp(-distancia * 310f) * (.10f + abertura * .36f);
                         float reflexo = y > .467f ? Mathf.Pow(Mathf.Max(0f,
                             Mathf.Sin(y * (460f + Mathf.Sin(x * 12f) * 16f))), 9f) * luz * .3f : 0f;
-                        pixels[iy * w + ix] = Color.Lerp(new Color(.014f, .039f, .071f),
+                        Color fundo = Color.Lerp(new Color(.014f, .039f, .071f),
                             new Color(.36f, .58f, .68f), Mathf.Clamp01(luz * .42f + fio + reflexo));
+                        pixels[iy * w + ix] = mostrarCena ? fundo : SilhuetaDoCais(fundo, ix, h - 1 - iy);
                     }
                 }
-                horizonteDaCapa.SetPixels32(pixels);
-                horizonteDaCapa.Apply(false, true);
+                imagem.SetPixels32(pixels);
+                imagem.Apply(false, true);
+                if (mostrarCena) horizonteDaCapa = imagem;
+                else orlaDaCapa = imagem;
             }
 
             Color antes = GUI.color;
-            GUI.color = new Color(antes.r, antes.g, antes.b, antes.a * (mostrarCena ? GaragemNaCapa && ModeloDaCapa != null ? .24f : .87f : 1f));
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), horizonteDaCapa);
+            GUI.color = new Color(antes.r, antes.g, antes.b, antes.a * (mostrarCena ? GaragemNaCapa && ModeloDaCapa != null ? .24f : .54f : 1f));
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), imagem);
             GUI.color = antes;
             // Um reflexo de chegada, sem loop nem efeitos sobre a cena.
             float luzEntrada = ProgressoDaCapa(.04f, .90f);
@@ -137,6 +180,76 @@ namespace CostaLivre
                 Fill(new Rect(centro - largura * .5f, Screen.height * .462f, largura, 1f),
                     new Color(.65f, .85f, .91f, Mathf.Sin(luzEntrada * Mathf.PI) * .34f));
             }
+        }
+
+        private void MarcaDaOrla(CostaPainelDaOrla.Capa capa, bool campanha)
+        {
+            float x = capa.X, y = capa.TopoMarca, w = capa.Largura;
+            float t = ProgressoDaCapa(0f, .46f);
+            Color antes = GUI.color;
+            GUI.color = new Color(antes.r, antes.g, antes.b, antes.a * t);
+            Color ouro = CostaTvSettings.ContrasteNaTv ? Color.white : Copper;
+            Color gelo = CostaTvSettings.ContrasteNaTv ? Color.white : VerdeDaCapa;
+            tituloDaCapa ??= new GUIStyle(hero) { alignment = TextAnchor.MiddleLeft };
+            tituloDaCapa.fontSize = 60;
+            MeasureContent.text = "COSTA LIVRE 2";
+            float natural = tituloDaCapa.CalcSize(MeasureContent).x;
+            if (natural > w - 6)
+                tituloDaCapa.fontSize = Mathf.Max(21, Mathf.FloorToInt(60 * (w - 6) / natural));
+            MeasureContent.text = "COSTA LIVRE ";
+            float prefixo = tituloDaCapa.CalcSize(MeasureContent).x;
+            Text(new Rect(x, y + (1 - t) * 7, w, 59), "COSTA LIVRE", tituloDaCapa, Paper);
+            Text(new Rect(x + prefixo, y + (1 - t) * 7, w - prefixo, 59), "2", tituloDaCapa, ouro);
+            Fill(new Rect(x + 1, y + 62, w - 2, 1), Line);
+            Fill(new Rect(x + 1, y + 62, (w - 2) * t * .26f, 2), ouro);
+            Text(new Rect(x + 3, y + 65, w - 6, 27), campanha ? L("CAMPAIGN", "CAMPANHA") :
+                L("PLAY", "JOGAR"), label, gelo);
+            GUI.color = antes;
+        }
+
+        private string QuandoSalvou(long gravado)
+        {
+            long agora = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            long minutos = gravado > agora || gravado <= 0 ? -1 : (agora - gravado) / 60;
+            if (horarioDoBilhete == null || gravado != dataDoBilhete || minutos != minutosDoBilhete ||
+                portuguesDoBilhete != Portuguese)
+            {
+                dataDoBilhete = gravado;
+                minutosDoBilhete = minutos;
+                portuguesDoBilhete = Portuguese;
+                horarioDoBilhete = CostaSlots.TempoDesdeGravacao(gravado, agora);
+            }
+            return horarioDoBilhete;
+        }
+
+        // O bilhete é só leitura: posição e data vêm da mesma escolha de Continuar.
+        // Não abrir um segundo livro nem carregar miniaturas durante OnGUI.
+        private void BilheteDaOrla(CostaPainelDaOrla.Capa capa, CostaJobs jobs, int slot,
+            (CostaSlots.Retomada Modo, CostaCheckpoint Ponto, long Utc) retomada, bool campanha, bool podeJogar)
+        {
+            float x = capa.XBilhete, y = capa.YBilhete, w = capa.LarguraBilhete;
+            string espaco = (Portuguese ? EspacosPt : EspacosEn)[slot];
+            string local = !jobs.Ledger.Disponivel ? L("Unavailable", "Indisponível") :
+                retomada.Ponto != null ? CostaCity.RegionName(retomada.Ponto.position) :
+                retomada.Modo == CostaSlots.Retomada.Frete ? L("Last delivery", "Último frete") :
+                retomada.Modo == CostaSlots.Retomada.Campanha ? L("Campaign", "Campanha") :
+                L("New game", "Nova partida");
+            bool gravado = jobs.Ledger.Disponivel && retomada.Modo != CostaSlots.Retomada.Nenhuma;
+            Color destaque = CostaTvSettings.ContrasteNaTv ? Color.white : VerdeDaCapa;
+            Cartao(new Rect(x, y, w, campanha ? 101f : 153f), Carbon, 10);
+            Fill(new Rect(x, y + 11, 3, 21), destaque);
+            Text(new Rect(x + 13, y + 6, w - 26, 28), espaco, label, destaque);
+            Text(new Rect(x + 13, y + 35, w - 26, 30), AjustarLinha(local, subhead, w - 26), subhead, Paper);
+            string data = gravado ? QuandoSalvou(retomada.Utc) :
+                jobs.Ledger.Disponivel ? L("No checkpoint", "Sem checkpoint") : L("Read error", "Falha na leitura");
+            Text(new Rect(x + 13, y + 65, w - 26, 26), AjustarLinha(data, label, w - 26), label, Grey);
+            if (campanha) return; // A mesma ação já faz parte da lista de campanha.
+            bool entrada = GUI.enabled;
+            GUI.enabled = entrada && podeJogar;
+            if (MenuButton(new Rect(x + 8, y + 96, w - 16, 49), L("Change save", "Trocar partida"),
+                    false, true, 7864))
+                AbrirSlots(jobs);
+            GUI.enabled = entrada;
         }
 
         private void DesenharInicio(MenuFrame frame, float altura, CostaJobs jobs, Action futebol, Action sair, CostaOnlinePanel online)
@@ -150,51 +263,40 @@ namespace CostaLivre
                 slotNaCapa = slotAtivo;
             }
 
-            tituloDaCapa ??= new GUIStyle(hero) { alignment = TextAnchor.MiddleCenter };
             linhaDaCapa ??= new GUIStyle(label) { alignment = TextAnchor.MiddleCenter };
             bool contraste = CostaTvSettings.ContrasteNaTv;
-            float centro = frame.Width * .5f;
-            float larguraTitulo = Mathf.Min(frame.Width - 36f, 720f);
             bool garagem = GaragemNaCapa && ModeloDaCapa != null;
-            float yTitulo = altura * (garagem ? .115f : .21f) - 38f;
-            float revelacao = ProgressoDaCapa(0f, .72f);
-            Color antes = GUI.color;
-            GUI.color = new Color(antes.r, antes.g, antes.b, antes.a * revelacao);
-            tituloDaCapa.fontSize = MenuXbox ? 67 : 62;
-            const string selo = "C O S T A   L I V R E";
-            MeasureContent.text = selo + "  2";
-            float natural = tituloDaCapa.CalcSize(MeasureContent).x;
-            if (natural > larguraTitulo)
-                tituloDaCapa.fontSize = Mathf.Max(21, Mathf.FloorToInt(tituloDaCapa.fontSize * larguraTitulo / natural));
-            MeasureContent.text = selo;
-            float texto = tituloDaCapa.CalcSize(MeasureContent).x;
-            MeasureContent.text = "2";
-            float dois = tituloDaCapa.CalcSize(MeasureContent).x;
-            float gap = tituloDaCapa.fontSize * .30f;
-            float inicio = centro - (texto + gap + dois) * .5f;
-            float baselogo = yTitulo + (1f - revelacao) * 15f;
-            Text(new Rect(inicio - 2, baselogo, texto + 4, 76), selo, tituloDaCapa,
-                contraste ? Color.white : MarfimDaCapa);
-            Text(new Rect(inicio + texto + gap - 2, baselogo, dois + 4, 76), "2", tituloDaCapa,
-                contraste ? Color.white : new Color(.95f, .72f, .52f));
-            GUI.color = antes;
-
             bool campanha = page == ScreenPage.Campaign;
             var retomada = CostaSlots.Continuacao(jobs.Account);
             bool temRetomada = retomada.Modo != CostaSlots.Retomada.Nenhuma;
             bool seletor = !campanha && LiveTitle && !contraste;
             int linhas = campanha ? futebol != null ? 5 : 4 : temRetomada || !jobs.Ledger.Disponivel ? 5 : 4;
-            var (x, y, w, passo) = CostaControlesHud.Capa(frame.Width, altura, MenuAndroid, MenuXbox,
+            var capa = new CostaPainelDaOrla.Capa(frame.Width, altura, MenuAndroid, MenuXbox,
                 campanha, garagem, seletor, linhas);
-            if (garagem && !MenuAndroid)
-                Cartao(new Rect(x, y - 6, w, linhas * passo + 12), new Color(.015f, .04f, .07f, .76f));
+            float x = capa.X, y = capa.Y, w = capa.Largura, passo = capa.Passo;
+            Cartao(new Rect(x - 12, capa.TopoMarca - 8, w + 24, linhas * passo + 118),
+                new Color(.015f, .04f, .07f, .82f), 12);
+            MarcaDaOrla(capa, campanha);
             string continuar = L("Continue", "Continuar");
             if (retomada.Modo == CostaSlots.Retomada.Campanha && retomada.Ponto?.execution is { } etapa)
-                continuar = etapa.outcome == CostaCampaignExecution.Outcome.Ready
-                    ? L("Continue · Decision", "Continuar · Decisão")
-                    : L($"Continue · Stage {etapa.stage + 1}", $"Continuar · Etapa {etapa.stage + 1}");
+            {
+                if (etapa.outcome == CostaCampaignExecution.Outcome.Ready)
+                    continuar = L("Continue · Decision", "Continuar · Decisão");
+                else
+                {
+                    if (continuarEtapa == null || etapaExibida != etapa.stage || etapaEmPortugues != Portuguese)
+                    {
+                        etapaExibida = etapa.stage;
+                        etapaEmPortugues = Portuguese;
+                        continuarEtapa = Portuguese ? $"Continuar · Etapa {etapa.stage + 1}" : $"Continue · Stage {etapa.stage + 1}";
+                    }
+                    continuar = continuarEtapa;
+                }
+            }
             else if (retomada.Modo == CostaSlots.Retomada.Livre)
                 continuar = L("Continue · Free roam", "Continuar · Livre");
+            else if (retomada.Modo == CostaSlots.Retomada.Frete)
+                continuar = L("Continue · Last delivery", "Continuar · Último frete");
             bool podeJogar = podeTrocarSlot?.Invoke() == true;
             bool disponivel = podeJogar && jobs.Ledger.Disponivel;
             bool entrada = GUI.enabled;
@@ -246,6 +348,8 @@ namespace CostaLivre
                     OpenPage(ScreenPage.Options);
             }
 
+            // Registrar a ação principal antes do atalho de troca no foco direcional.
+            BilheteDaOrla(capa, jobs, slotAtivo, retomada, campanha, podeJogar);
             if (seletor)
             {
                 float direita = frame.Width - 242;
@@ -280,6 +384,8 @@ namespace CostaLivre
             {
                 CostaPadBindings.DesenharIcone(new Rect(18, altura - 30, 24, 24), "A", centeredButton);
                 Text(new Rect(48, altura - 34, 110, 32), dica, label, corDica);
+                if (MenuXbox)
+                    DicaDePercursoXbox(campanha ? 312 : 164, altura - 34);
                 if (campanha)
                 {
                     CostaPadBindings.DesenharIcone(new Rect(164, altura - 30, 24, 24), "B", centeredButton);
@@ -376,54 +482,56 @@ namespace CostaLivre
             var conteudo = GUI.contentColor;
             bool habilitado = GUI.enabled;
             bool hover = habilitado && PonteiroDoMenu(area);
-            Color textoCor = CostaTvSettings.ContrasteNaTv ? Color.white : MarfimDaCapa;
-            if (hover && !CostaTvSettings.ContrasteNaTv)
-                textoCor = VerdeDaCapa;
-            if (Event.current.type == EventType.Repaint)
+            bool contraste = CostaTvSettings.ContrasteNaTv;
+            bool destacar = !discreta && principal && habilitado;
+            Color textoCor = destacar ? Color.black : contraste ? Color.white : hover ? VerdeDaCapa : MarfimDaCapa;
+            if (Event.current.type == EventType.Repaint && !discreta)
             {
                 float alvo = hover ? 1f : 0f;
                 float brilho = AnimarMenu ? Mathf.MoveTowards(brilhosDaCapa[ordem], alvo,
                     Time.unscaledDeltaTime * 8f) : alvo;
                 brilhosDaCapa[ordem] = brilho;
-                if (!discreta && MenuAndroid)
+                Rect faixa = new(area.x, area.y + 3, area.width, area.height - 6);
+                if (contraste)
                 {
-                    Color baseToque = principal ? new Color(.045f, .215f, .225f, .94f) :
-                        new Color(.012f, .054f, .09f, .86f);
-                    var fundo = Color.Lerp(baseToque, new Color(.08f, .34f, .37f), brilho);
+                    Fill(faixa, destacar ? Color.white : Color.black);
+                    if (hover) Fill(new Rect(faixa.x, faixa.y, 4, faixa.height), textoCor);
+                }
+                else
+                {
+                    Color fundo = destacar ? Color.Lerp(VerdeDaCapa, Espuma, brilho) :
+                        Color.Lerp(new Color(.04f, .11f, .15f, MenuAndroid ? .94f : .63f), Hover, brilho);
                     fundo.a *= t;
-                    Cartao(new Rect(area.x, area.y + 3, area.width, area.height - 6), fundo, 12f);
-                    if (principal || hover)
-                        Fill(new Rect(area.x + 9, area.center.y - 10, 3, 20), textoCor);
+                    Cartao(faixa, fundo, MenuAndroid ? 10 : 5);
                 }
-                else if (!discreta && MenuXbox && brilho > 0f)
+                if (destacar || hover)
                 {
-                    Cartao(new Rect(area.x, area.y + 2, area.width, area.height - 4),
-                        new Color(.03f, .14f, .18f, .94f * brilho * t));
-                    Fill(new Rect(area.x + 14, area.center.y - 11, 4, 22), textoCor);
-                }
-                if (!MenuAndroid && (principal || brilho > 0f))
-                {
-                    float largura = Mathf.Lerp(principal ? 94f : 0f, 119f, brilho) * t;
-                    Color cor = CostaTvSettings.ContrasteNaTv ? Color.white : VerdeDaCapa;
-                    cor.a = (habilitado ? t * .94f : t * .28f) * (principal ? 1f : brilho);
-                    Fill(new Rect(area.center.x - largura * .5f, area.yMax - 4f, largura, 2f), cor);
+                    // Seta desenhada sem depender de um glifo na fonte do dispositivo.
+                    float ponta = faixa.xMax - 16 + brilho * 3;
+                    Color cor = textoCor;
+                    cor.a *= t;
+                    Fill(new Rect(ponta - 19, faixa.center.y - 1, 15, 2), cor);
+                    for (int i = 0; i < 4; i++)
+                        Fill(new Rect(ponta - i * 2, faixa.center.y - i * 2 - 1, 2, 2 + 4 * i), cor);
                 }
             }
             GUI.color = new Color(antes.r, antes.g, antes.b, antes.a * t);
             GUI.contentColor = textoCor;
-            int original = centeredButton.fontSize;
-            Vector2 posicao = centeredButton.contentOffset;
-            centeredButton.contentOffset = new Vector2(0f, (1f - t) * 9f);
-            centeredButton.fontSize = discreta ? (MenuSimplificado ? 17 : 14) :
+            acaoDaCapa ??= new GUIStyle(button) { padding = new RectOffset(16, 40, 0, 0) };
+            var estilo = discreta ? centeredButton : acaoDaCapa;
+            int original = estilo.fontSize;
+            Vector2 posicao = estilo.contentOffset;
+            estilo.contentOffset = new Vector2((1f - t) * -6f, 0f);
+            estilo.fontSize = discreta ? (MenuSimplificado ? 17 : 14) :
                 principal ? (MenuXbox ? 28 : 24) : (MenuXbox ? 23 : MenuAndroid ? 21 : 19);
             MeasureContent.text = texto;
-            float requerido = centeredButton.CalcSize(MeasureContent).x;
-            float util = area.width - (MenuSimplificado && !discreta ? 48 : 10);
+            float requerido = estilo.CalcSize(MeasureContent).x - estilo.padding.horizontal;
+            float util = area.width - estilo.padding.horizontal - 9;
             if (requerido > util)
-                centeredButton.fontSize = Mathf.Max(13, Mathf.FloorToInt(centeredButton.fontSize * util / requerido));
-            bool clicou = CostaUi.Button(area, texto, centeredButton, focusId: id, animarEscala: false);
-            centeredButton.fontSize = original;
-            centeredButton.contentOffset = posicao;
+                estilo.fontSize = Mathf.Max(13, Mathf.FloorToInt(estilo.fontSize * util / requerido));
+            bool clicou = CostaUi.Button(area, texto, estilo, focusId: id, animarEscala: false);
+            estilo.fontSize = original;
+            estilo.contentOffset = posicao;
             GUI.contentColor = conteudo;
             GUI.color = antes;
             return clicou;
@@ -502,9 +610,10 @@ namespace CostaLivre
                 GUI.enabled = habilitado;
                 if (escolhido)
                 {
+                    avisoDosSlots = "";
                     if (trocarSlot(i))
                         ShowDeploy();
-                    else
+                    else if (string.IsNullOrEmpty(avisoDosSlots))
                         avisoDosSlots = L("Could not switch saves. Try again.", "Não foi possível trocar de partida. Tente de novo.");
                 }
             }
@@ -518,6 +627,9 @@ namespace CostaLivre
             if (horizonteDaCapa != null)
                 UnityEngine.Object.Destroy(horizonteDaCapa);
             horizonteDaCapa = null;
+            if (orlaDaCapa != null)
+                UnityEngine.Object.Destroy(orlaDaCapa);
+            orlaDaCapa = null;
             foreach (Texture2D previa in previasDosSlots)
                 if (previa != null)
                     UnityEngine.Object.Destroy(previa);

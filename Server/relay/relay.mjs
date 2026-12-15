@@ -121,7 +121,9 @@ function publicRoomsPayload() {
             host: room.hostName,
             players: Math.max(1, room.players || (1 + room.guests.size)),
             maxPlayers: room.maxPlayers || (maxGuests + 1),
-            locked: room.hasPassword === true
+            locked: room.hasPassword === true,
+            protocol: room.protocol || 0,
+            mode: room.mode || 0
         });
     }
     return JSON.stringify({ rooms: list });
@@ -230,6 +232,10 @@ function attachHostHandlers(code, room, host, ip) {
             room.hostName = cleanText(meta.host, 20, 'Jogador');
             room.isPublic = meta.public === true;
             room.hasPassword = meta.locked === true;
+            // Anúncios legados continuam visíveis; zero não participa da busca rápida.
+            room.protocol = Number.isSafeInteger(meta.protocol) && meta.protocol > 0 && meta.protocol <= 2147483647
+                ? meta.protocol : 0;
+            room.mode = Number.isInteger(meta.mode) && meta.mode >= 1 && meta.mode <= 3 ? meta.mode : 0;
             const reported = Number(meta.players);
             if (Number.isInteger(reported) && reported >= 1 && reported <= maxGuests + 1)
                 room.players = reported;

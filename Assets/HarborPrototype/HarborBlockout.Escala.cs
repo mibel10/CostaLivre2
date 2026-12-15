@@ -66,12 +66,43 @@ namespace CostaLivre
         // O CaisMadeira tem quatro réguas de 18 cm de largura.
         internal static Vector2 Modulo(string superficie) => superficie switch
         {
+            // Módulo de oito metros contínuo do porto até a rodovia.
+            "Asphalt" => new Vector2(8f, 8f),
             "ExposedPaving" or "LadrilhoInterno" => new Vector2(1.60f, 1.60f),
             "TijoloDaOrla" => new Vector2(.96f, .32f),
             "CaisMadeira" => new Vector2(2.4f, .72f),
             "Concrete" => new Vector2(2.4f, 2.4f),
             _ => Vector2.zero
         };
+
+        internal enum Piso { Asfalto, Passeio, Faixa }
+
+        // Multiplicadores para URP/Lit: a tinta selada forma filme primeiro, a
+        // calçada porosa absorve mais água. Sem mapa, aplicar a resposta média.
+        internal static (Color Cor, float Brilho, float Relevo) Filme(Piso piso, Color tinta, float chuva,
+            bool mascara, bool detalhe, bool android)
+        {
+            if (piso == Piso.Passeio)
+            {
+                float drenagem = Mathf.Lerp(.17f, .32f, Mathf.Clamp01(tinta.grayscale));
+                float f = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(drenagem, .94f, chuva));
+                return (Color.Lerp(tinta, tinta * new Color(.72f, .77f, .78f, 1), f),
+                    Mathf.Lerp(.21f, .57f, f) * (mascara ? 1.29f : 1f),
+                    Mathf.Lerp(detalhe ? .89f : .65f, .43f, f));
+            }
+            if (piso == Piso.Faixa)
+            {
+                float f = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.08f, .73f, chuva));
+                return (Color.Lerp(tinta, tinta * new Color(.88f, .90f, .93f, 1), f),
+                    Mathf.Lerp(.47f, android ? .68f : .91f, f) * (mascara ? 1f : .77f),
+                    Mathf.Lerp(detalhe ? .78f : .51f, .28f, f));
+            }
+            Color agua = android ? new Color(.72f, .75f, .77f, 1) : new Color(.66f, .71f, .75f, 1);
+            float filme = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.24f, .92f, chuva));
+            return (Color.Lerp(tinta, tinta * agua, chuva),
+                Mathf.Lerp(.28f, android ? .67f : .96f, filme) * (mascara ? 1f : .70f),
+                Mathf.Lerp(detalhe ? .82f : android ? .46f : .65f, .36f, chuva));
+        }
 
         internal static Vector3 Fase(Vector3 centro, Vector2 modulo)
         {

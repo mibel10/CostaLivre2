@@ -35,10 +35,20 @@ namespace CostaLivre
         private const float SkipBlendSeconds = .44f;
         private float skipElapsed = -1f;
         private Pose skipFrom;
+        private HarborCharacter.SaidaDeFala saidaDoAtor, saidaDaResposta;
         private float skipFromFov;
         private float elapsed, mouth;
         private int activeLine = -1;
         private string subtitle;
+        private CostaPlanos.Legenda[] legendas;
+        private bool vozPendente;
+        private float mascara;
+        private bool puloEmCorte;
+        private int janelaDeCorte;
+        private bool cortar;
+        private bool Dupla => !narracao && interlocutor != null && interlocutor != actor;
+        internal Vector3 FocoDoPlano { get; private set; }
+        private bool temFoco, planoFechado;
         private GUIStyle caption, skip;
         private readonly GUIContent medirLegenda = new();
         private float fimLegenda, larguraMedida, alturaMedida;
@@ -47,15 +57,13 @@ namespace CostaLivre
         // O Unity trata um ScriptableObject descarregado como null antes do
         // fim da cena. A posse da câmera acaba em Release, não nesse descarte.
         internal bool Active => !ReferenceEquals(sequence, null);
-        private bool VinculosValidos => sequence != null && camera != null && actor?.Root != null &&
-            (interlocutor == null || interlocutor.Root != null) &&
+        private bool VinculosValidos => sequence != null && camera != null && actor?.Root != null && actor.Head != null &&
+            (interlocutor == null || interlocutor.Root != null && interlocutor.Head != null) &&
             stage != null && director != null && timeline != null && track != null && brain != null && voice != null &&
-            clips != null && clips[^1] != null;
+            clips != null && clips[^1] != null && sequence.shots?.Length == clips.Length - 2 &&
+            legendas != null && (sequence.lines?.Length ?? 0) == legendas.Length;
         internal bool CartaoInicialVisivel => Active && usarCartaoInicial && elapsed < DuracaoDoCartaoInicial;
-        internal bool FocusActive => Active && VinculosValidos && !CartaoInicialVisivel && skipElapsed < 0f &&
-            elapsed >= clips[0].end && elapsed < clips[^1].start && PlanoFechado;
-        internal Vector3 AlvoDoFoco { get; private set; }
-        private bool PlanoFechado;
+        internal bool FocusActive => Active && VinculosValidos && temFoco && planoFechado && !CartaoInicialVisivel && skipElapsed < 0f && elapsed < clips[^1].start;
 
         internal CostaCinematics(Camera camera, Transform parent, Func<Vector3, Vector3, float, float> medirBraco,
             Func<bool> reduzirMovimento)
@@ -88,9 +96,13 @@ namespace CostaLivre
 
         internal bool Play(CostaCinematic asset, HarborCharacter body, Collider collider, Action finish, bool cartaoInicial = false, HarborCharacter resposta = null, bool narracaoLocal = false)
         {
-            if (Active || asset == null || body?.Root == null || collider == null || camera == null ||
+            if (Active || asset == null || body?.Root == null || body.Head == null || collider == null || camera == null ||
+                resposta != null && (resposta.Root == null || resposta.Head == null) ||
                 stage == null || director == null || brain == null || voice == null ||
                 asset.shots == null || asset.shots.Length == 0 ||
+                asset.dialogoSemGravacao && (asset.lines == null || asset.lines.Length == 0 ||
+                    Array.Exists(asset.lines, fala => string.IsNullOrWhiteSpace(fala.english) &&
+                        string.IsNullOrWhiteSpace(fala.portuguese))) ||
                 asset.lines != null && Array.Exists(asset.lines, fala =>
                     !CostaPlanos.FalaValida(fala.start, fala.seconds, fala.expression) || !PontoDaCena(fala.gestureTarget)) ||
                 Array.Exists(asset.shots, shot => !float.IsFinite(shot.seconds) || shot.seconds <= 0 || shot.seconds > 86400f ||
@@ -133,13 +145,22 @@ namespace CostaLivre
             nextDialogueSample = 0;
             larguraMedida = -1f;
             fimLegenda = 0f;
-            if (asset.lines != null)
-                foreach (CostaCinematic.Line line in asset.lines)
-                {
+            temFoco = false;
+            mascara = 0f;
+            janelaDeCorte = -1;
+            vozPendente = false;
+            legendas = new CostaPlanos.Legenda[asset.lines?.Length ?? 0];
+            bool apresentar = asset.name == "cl2_01";
+            for (int i = 0; i < legendas.Length; i++)
+            {
+                var line = asset.lines[i];
+                if (!asset.dialogoSemGravacao)
                     dialogueLevels.Prepare(line.voice);
-                    if (!string.IsNullOrEmpty(L(line.english, line.portuguese)))
-                        fimLegenda = Mathf.Max(fimLegenda, line.start + line.seconds);
-                }
+                legendas[i] = new CostaPlanos.Legenda(L(line.english, line.portuguese),
+                    L(line.portuguese, line.english), line.seconds, apresentar, Portuguese);
+                if (!string.IsNullOrWhiteSpace(legendas[i].Primeira))
+                    fimLegenda = Mathf.Max(fimLegenda, line.start + line.seconds);
+            }
             subtitle = "";
             brain.UpdateMethod = CinemachineBrain.UpdateMethods.ManualUpdate;
             brain.enabled = true;
@@ -166,6 +187,7 @@ namespace CostaLivre
             MakeShot(clips.Length - 1, cursor - saida, 1.02, saida);
             Position(0, gameplay.position, gameplay.rotation, gameplayFov);
             Position(clips.Length - 1, gameplay.position, gameplay.rotation, gameplayFov);
+            MarcarDupla(asset.shots);
             director.playableAsset = timeline;
             director.SetGenericBinding(track, brain);
             director.Play();
@@ -226,9 +248,14 @@ namespace CostaLivre
             {
                 skipElapsed += Mathf.Min(Time.unscaledDeltaTime, .05f);
                 float blend = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(skipElapsed / SkipBlendSeconds));
-                camera.transform.SetPositionAndRotation(Vector3.Lerp(skipFrom.position, gameplay.position, blend),
-                    Quaternion.Slerp(skipFrom.rotation, gameplay.rotation, blend));
-                camera.fieldOfView = Mathf.Lerp(skipFromFov, gameplayFov, blend);
+                float dt = Mathf.Min(.05f, Time.unscaledDeltaTime);
+                saidaDoAtor.Misturar(actor, blend, dt);
+                if (interlocutor != null && interlocutor != actor) saidaDaResposta.Misturar(interlocutor, blend, dt);
+                float peso = puloEmCorte ? (blend < .5f ? 0f : 1f) : blend;
+                mascara = puloEmCorte ? CostaPlanos.Mascara(skipElapsed / SkipBlendSeconds) : 0f;
+                camera.transform.SetPositionAndRotation(Vector3.Lerp(skipFrom.position, gameplay.position, peso),
+                    Quaternion.Slerp(skipFrom.rotation, gameplay.rotation, peso));
+                camera.fieldOfView = Mathf.Lerp(skipFromFov, gameplayFov, peso);
                 if (blend >= 1f)
                     Finish();
                 return;
@@ -247,40 +274,70 @@ namespace CostaLivre
             {
                 // O início/fim do prólogo coletivo pertence ao host, não ao FPS local.
                 // Só segure o último quadro por uma folga curta se o snapshot atrasar.
-                if (VotarParaPular != null && elapsed < clips[^1].end + .75d) return;
+                if (VotarParaPular != null && elapsed < clips[^1].end + .75d)
+                {
+                    // Um salto de sincronização pode cair aqui no meio de um
+                    // corte. Não reter a tela preta nem uma fala já encerrada.
+                    mascara = 0f;
+                    subtitle = "";
+                    if (voice.isPlaying) voice.Stop();
+                    DevolverCamera();
+                    return;
+                }
                 Finish();
                 return;
             }
-            Sample(elapsed);
+            try
+            {
+                Sample(elapsed);
+            }
+            catch (Exception erro) when (erro is ArgumentException or InvalidOperationException or UnityException)
+            {
+                // Por exemplo, um Playable descartado durante troca da cena.
+                // Não deixar o Update preso tentando avaliar o mesmo quadro.
+                Debug.LogWarning($"Costa Livre: cena interrompida: {erro.Message}");
+                Finish();
+            }
         }
+
+#if UNITY_EDITOR
+        // O validador de Play Mode pode verificar um quadro exato sem
+        // depender de um render ter caído na janela de cada fala.
+        internal (string legenda, bool voz) ExaminarPlano(float segundos)
+        {
+            Sincronizar(segundos);
+            Sample(elapsed);
+            return (subtitle, voice.clip != null || voice.isPlaying);
+        }
+#endif
 
         private void Sample(float time)
         {
-            // Only one clip may be scanned per rendered frame, while shots are setting up.
-            if (sequence.lines != null && nextDialogueSample < sequence.lines.Length &&
+            // No máximo uma medição de áudio por quadro.
+            if (!sequence.dialogoSemGravacao && sequence.lines != null && nextDialogueSample < sequence.lines.Length &&
                 dialogueLevels.Measure(sequence.lines[nextDialogueSample].voice))
                 nextDialogueSample++;
 
             bool suave = reduzirMovimento();
-            for (int i = 0; i < sequence.shots.Length; i++)
+            int anterior = -1, atual = -1;
+            temFoco = false;
+            for (int i = 0; i < clips.Length; i++)
             {
-                if (i + 1 >= clips.Length || time < clips[i + 1].start || time > clips[i + 1].end)
-                    continue;
-                var shot = sequence.shots[i];
-                float t = shot.seconds > 0 ? Mathf.SmoothStep(0, 1, (time - (float)clips[i + 1].start) / shot.seconds) : 0f;
-                Vector3 focus = World(shot.lookAt);
-                // Reuse a varredura volumétrica da câmera do jogador: um raio
-                // que atingisse o ator primeiro não via a parede atrás dele.
-                Vector3 eye = World(Vector3.Lerp(shot.start, shot.finish, suave ? .5f : t));
-                Vector3 direction = eye - focus;
-                if (direction.sqrMagnitude < .01f) direction = -actor.Root.forward;
-                float comprimento = direction.magnitude;
-                direction /= comprimento;
-                AlvoDoFoco = focus;
-                PlanoFechado = comprimento <= 12f;
-                eye = focus + direction * medirBraco(focus, direction, comprimento);
-                Vector3 cima = Mathf.Abs(direction.y) > .999f ? actor.Root.forward : Vector3.up;
-                Position(i + 1, eye, Quaternion.LookRotation(-direction, cima), shot.fieldOfView);
+                if (time < clips[i].start || time > clips[i].end) continue;
+                anterior = atual;
+                atual = i;
+                if (i == 0 || i == clips.Length - 1) continue;
+                var shot = sequence.shots[i - 1];
+                float t = suave ? .5f : CostaPlanos.Entrada((time - (float)clips[i].start) / shot.seconds);
+                Vector3 alvo = Enquadrar(i, shot, t);
+                if (temFoco)
+                {
+                    float peso = PesoDaTroca(time, anterior, atual);
+                    if (Corte(anterior, atual, suave)) peso = peso < .5f ? 0f : 1f;
+                    alvo = Vector3.Lerp(FocoDoPlano, alvo, peso);
+                }
+                FocoDoPlano = alvo;
+                temFoco = true;
             }
 
             interlocutor?.Animate(HarborCharacter.Motion.Idle, tempoAmostrado: Mathf.Min(.1f, Time.unscaledDeltaTime));
@@ -304,24 +361,18 @@ namespace CostaLivre
                 subtitle = "";
                 actor.ClearExpression();
                 interlocutor?.ClearExpression();
-                if (line >= 0)
-                {
-                    var entry = sequence.lines[line];
-                    subtitle = L(entry.english, entry.portuguese);
-                    if (entry.voice != null && time - entry.start < entry.voice.length)
-                    {
-                        voice.clip = entry.voice;
-                        // AudioSource.volume stays at unity or below; gain matching uses a
-                        // little pre-attenuation so quieter clips can come up relatively.
-                        voice.volume = .61f * dialogueLevels.For(entry.voice);
-                        voice.time = Mathf.Min(entry.voice.length, time - entry.start);
-                        voice.Play();
-                    }
-                }
+                voice.clip = null;
+                vozPendente = line >= 0 && !sequence.dialogoSemGravacao && sequence.lines[line].voice != null;
+                if (vozPendente && sequence.lines[line].voice.loadState == AudioDataLoadState.Unloaded)
+                    vozPendente = sequence.lines[line].voice.LoadAudioData();
             }
             if (line >= 0)
             {
                 var entry = sequence.lines[line];
+                float local = time - entry.start;
+                subtitle = legendas[line].Texto(local);
+                if (vozPendente)
+                    AtualizarDublagem(entry.voice, local);
                 float power = 0;
                 if (voice.isPlaying)
                 {
@@ -333,21 +384,163 @@ namespace CostaLivre
                 }
                 mouth = Mathf.Lerp(mouth, Mathf.Clamp01(Mathf.Sqrt(power / samples.Length) * 7.5f),
                     1 - Mathf.Exp(-Time.unscaledDeltaTime * 33));
-                float local = time - entry.start;
                 float foco = CostaPlanos.Atencao(local, entry.seconds);
                 // A âncora de câmera pode ser o protagonista mesmo quando quem fala
                 // está fora do quadro (rádio, guia da galeria) ou na mesa de som.
-                var falante = narracao || (line & 1) != 0 && interlocutor != null ? interlocutor : actor;
-                falante?.Speak(mouth, entry.expression, local / entry.seconds,
-                    narracao ? actor.Root.position + Vector3.up * 1.5f : World(entry.gestureTarget),
-                    gesticular: !suave, atencao: foco, emCena: !suave);
+                bool responde = Dupla && legendas[line].Resposta(legendas[0], line);
+                var falante = narracao || responde ? interlocutor : actor;
+                Vector3 olhar = narracao ? actor.Root.position + Vector3.up * 1.5f : World(entry.gestureTarget);
+                if (triptico)
+                {
+                    // Nas conversas de rua o interlocutor nem sempre está a
+                    // 1,95 m, nem à mesma altura em calçadas inclinadas.
+                    var parceiro = falante == actor ? interlocutor : actor;
+                    olhar = parceiro.Head.position;
+                }
+                falante?.Speak(mouth, entry.expression, local / entry.seconds, olhar,
+                    gesticular: !suave, atencao: foco, emCena: !suave, segundos: local, reduzir: suave);
+                // Numa conversa presencial, a outra pessoa escuta: não reutilizar
+                // a voz nem fingir que a narração por rádio está em cena.
+                if (falante != null && interlocutor != null && actor != interlocutor)
+                {
+                    var ouvinte = falante == actor ? interlocutor : actor;
+                    ouvinte.Speak(0f, entry.expression * .34f, local / entry.seconds,
+                        falante.Head.position, gesticular: false, atencao: foco * .68f, segundos: local, reduzir: suave);
+                }
             }
 
             director.time = time;
             director.Evaluate();
             brain.ManualUpdate();
+            MontarTransicao(time, anterior, atual, suave);
             if (CartaoInicialVisivel)
                 CostaTitleBackdrop.EnquadrarCalado(camera);
+            if (usarCartaoInicial && !suave)
+                mascara = Mathf.Max(mascara, CostaPlanos.Mascara((time - DuracaoDoCartaoInicial) / .34f + .5f));
+        }
+
+        // Se o carregamento terminou tarde ou o host avançou a cena, buscar a
+        // sílaba atual uma única vez. Em caso de falha, só o texto permanece.
+        private void AtualizarDublagem(AudioClip audio, float local)
+        {
+            if (audio == null || audio.loadState == AudioDataLoadState.Failed || local >= audio.length)
+            {
+                vozPendente = false;
+                return;
+            }
+            if (audio.loadState != AudioDataLoadState.Loaded) return;
+            vozPendente = false;
+            voice.clip = audio;
+            voice.volume = .61f * dialogueLevels.For(audio);
+            voice.time = local;
+            voice.Play();
+        }
+
+        // O tríptico de conversa foi desenhado para os pés a 1,95 m. Corrigir
+        // os três enquadramentos como um conjunto, preservando o mesmo lado
+        // do eixo nas respostas. Não interferir nas tomadas autorais livres.
+        private const float MarcaDaResposta = 1.95f;
+        private bool triptico;
+        private float lado;
+        private Vector3 ajusteDeMarca;
+
+        private void MarcarDupla(CostaCinematic.Shot[] planos)
+        {
+            triptico = Dupla && planos.Length == 3 && Mathf.Abs(planos[1].lookAt.z) < .1f &&
+                Mathf.Abs(planos[2].lookAt.z - MarcaDaResposta) < .1f;
+            lado = 1f;
+            if (!triptico) return;
+            ajusteDeMarca = interlocutor.Root.position - World(Vector3.forward * MarcaDaResposta);
+            // No máximo seis varreduras por conversa; não trocar ombros a
+            // cada quadro quando o ator se encontra ao lado de um muro.
+            float espaco = Visibilidade(1f);
+            if (espaco < .72f && Visibilidade(-1f) > espaco + .15f) lado = -1f;
+            float Visibilidade(float sinal)
+            {
+                float menor = 1f;
+                for (int i = 0; i < planos.Length; i++)
+                {
+                    Compor(i + 1, planos[i], .5f, sinal, out var alvo, out var olho);
+                    Vector3 eixo = olho - alvo;
+                    float alcance = eixo.magnitude;
+                    if (alcance > .1f)
+                        menor = Mathf.Min(menor, medirBraco(alvo, eixo / alcance, alcance) / alcance);
+                }
+                return menor;
+            }
+        }
+
+        private void Compor(int plano, CostaCinematic.Shot shot, float fase, float sinal,
+            out Vector3 alvo, out Vector3 olho)
+        {
+            Vector3 local = Vector3.Lerp(shot.start, shot.finish, fase);
+            local.x *= sinal;
+            olho = World(local);
+            alvo = World(shot.lookAt);
+            if (!triptico) return;
+            var marca = CostaPlanos.Marca(plano, ajusteDeMarca.magnitude);
+            Vector3 ajuste = ajusteDeMarca * marca.peso;
+            olho += ajuste;
+            alvo += ajuste + anchor.rotation * Vector3.forward * marca.respiro;
+            if (plano == 1)
+                olho += (olho - alvo).normalized * marca.recuo;
+        }
+
+        private Vector3 Enquadrar(int indice, CostaCinematic.Shot shot, float fase)
+        {
+            Compor(indice, shot, fase, lado, out var foco, out var olho);
+            Vector3 eixo = olho - foco;
+            if (eixo.sqrMagnitude < .01f) eixo = -actor.Root.forward;
+            float alcance = eixo.magnitude;
+            planoFechado = alcance <= 12f;
+            eixo /= alcance;
+            float livre = medirBraco(foco, eixo, alcance);
+            if (!float.IsFinite(livre)) livre = alcance;
+            livre = Mathf.Clamp(livre, .02f, alcance);
+            Vector3 cima = Mathf.Abs(eixo.y) > .999f ? actor.Root.forward : Vector3.up;
+            Position(indice, foco + eixo * livre, Quaternion.LookRotation(-eixo, cima),
+                CostaPlanos.Lente(shot.fieldOfView, camera.aspect, alcance, livre));
+            return foco;
+        }
+
+        private float PesoDaTroca(float tempo, int de, int para) =>
+            Mathf.InverseLerp((float)clips[para].start, (float)clips[de].end, tempo);
+
+        private bool Travessia(Vector3 origem, Quaternion rotacao, Vector3 destino, Quaternion fim)
+        {
+            var eixo = destino - origem;
+            if (CostaPlanos.CorteLongo(eixo.sqrMagnitude, Quaternion.Angle(rotacao, fim))) return true;
+            float distancia = eixo.magnitude;
+            return distancia > .15f && medirBraco(origem, eixo / distancia, distancia) < distancia - .05f;
+        }
+
+        private bool Corte(int de, int para, bool suave)
+        {
+            if (suave) return true;
+            if (cameras[de] == null || cameras[para] == null) return false;
+            if (janelaDeCorte == para) return cortar;
+            janelaDeCorte = para;
+            var a = cameras[de].transform;
+            var b = cameras[para].transform;
+            cortar = Travessia(a.position, a.rotation, b.position, b.rotation);
+            return cortar;
+        }
+
+        // O blend de duas virtuais opostas passa entre os rostos, mesmo
+        // quando ambas as posições são livres. Nessas janelas a montagem
+        // corta no eixo; na ida/volta à gameplay, corta encoberta. A Timeline
+        // continua dirigindo os movimentos curtos e as dissoluções normais.
+        private void MontarTransicao(float tempo, int de, int para, bool suave)
+        {
+            mascara = 0f;
+            if (de < 0 || cameras[de] == null || cameras[para] == null) return;
+            if (!Corte(de, para, suave)) return;
+            float t = PesoDaTroca(tempo, de, para);
+            var plano = cameras[t < .5f ? de : para];
+            camera.transform.SetPositionAndRotation(plano.transform.position, plano.transform.rotation);
+            camera.fieldOfView = plano.Lens.FieldOfView;
+            if (!suave && (de == 0 || para == clips.Length - 1))
+                mascara = CostaPlanos.Mascara(t);
         }
 
         private Vector3 World(Vector3 offset) => anchor.position + anchor.rotation * offset;
@@ -383,11 +576,16 @@ namespace CostaLivre
             larguraMedida = largura;
             caption.fontSize = fonte;
             alturaMedida = 0f;
-            foreach (var fala in sequence.lines)
+            foreach (var fala in legendas)
             {
-                medirLegenda.text = L(fala.english, fala.portuguese);
-                if (!string.IsNullOrEmpty(medirLegenda.text))
-                    alturaMedida = Mathf.Max(alturaMedida, caption.CalcHeight(medirLegenda, largura));
+                Medir(fala.Primeira);
+                Medir(fala.Segunda);
+            }
+            void Medir(string texto)
+            {
+                if (string.IsNullOrEmpty(texto)) return;
+                medirLegenda.text = texto;
+                alturaMedida = Mathf.Max(alturaMedida, caption.CalcHeight(medirLegenda, largura));
             }
             medirLegenda.text = null;
             return alturaMedida;
@@ -411,6 +609,11 @@ namespace CostaLivre
             float altura = AlturaLegenda(largura, Mathf.Max(14, Mathf.RoundToInt(escalaLegenda * 20)));
             float inferior = Mathf.Min(safe.height * .46f, Mathf.Max(47 * escalaLegenda, altura / 1.14f)) * leitura;
             Color old = GUI.color;
+            if (mascara > 0f)
+            {
+                GUI.color = new Color(.012f, .019f, .022f, mascara);
+                GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+            }
             GUI.color = new Color(.025f, .038f, .044f, .86f * visibility);
             GUI.DrawTexture(new Rect(0, 0, Screen.width, top + band), Texture2D.whiteTexture);
             GUI.color = new Color(.025f, .038f, .044f, .86f * leitura);
@@ -437,7 +640,7 @@ namespace CostaLivre
                 return;
             if (VotarParaPular != null)
             {
-                VotarParaPular();
+                if (!VotoEnviado) VotarParaPular();
                 return;
             }
             if (!VinculosValidos || CartaoInicialVisivel || reduzirMovimento())
@@ -448,10 +651,11 @@ namespace CostaLivre
 
             skipFrom = new Pose(camera.transform.position, camera.transform.rotation);
             skipFromFov = camera.fieldOfView;
+            puloEmCorte = Travessia(skipFrom.position, skipFrom.rotation, gameplay.position, gameplay.rotation);
             skipElapsed = 0f;
             voice.Stop();
-            actor.ClearExpression();
-            interlocutor?.ClearExpression();
+            saidaDoAtor = new HarborCharacter.SaidaDeFala(actor);
+            if (interlocutor != null) saidaDaResposta = new HarborCharacter.SaidaDeFala(interlocutor);
             brain.enabled = false;
             director.Stop();
             camera.transform.SetPositionAndRotation(skipFrom.position, skipFrom.rotation);
@@ -517,6 +721,8 @@ namespace CostaLivre
                 brain.enabled = previousBrain;
             }
             clips = null;
+            legendas = null;
+            subtitle = "";
             cameras = null;
             track = null;
             timeline = null;

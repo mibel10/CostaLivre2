@@ -54,6 +54,12 @@ def duracao_timeline(planos):
     return tempo + 1.02 - min(.65, .45 * min(anterior, 1.02))
 
 
+# Roteiros locais deliberadamente legendados: o player mantém os textos mesmo
+# com a legenda de dublagem desligada. Nunca aceitar uma referência de WAV
+# rompida como "somente texto", nem dispensar uma cena que já tinha dublagem.
+CENAS_LEGENDADAS = {"cl2_mare_de_tinta", "cl2_onda_curta", "onda_curta_entrega"}
+
+
 def conferir(pasta):
     vozes = {}
     for meta in pasta.rglob("*.wav.meta"):
@@ -67,10 +73,14 @@ def conferir(pasta):
     obrigatorias.update(("ilha_pedido", "ilha_entrega", "alianca", "golpe_2", "golpe_3"))
     obrigatorias.update(f"pista_{i}" for i in range(4))
     obrigatorias.update(f"banca_{i}" for i in range(3))
+    obrigatorias.update(CENAS_LEGENDADAS)
     if obrigatorias - cenas.keys():
         raise ValueError(f"Cenas ausentes: {obrigatorias - cenas.keys()}")
     for nome, arquivo in sorted(cenas.items()):
         planos, falas = arquivo.read_text(encoding="utf8").split("  lines:", 1)
+        somente_texto = bool(re.search(r"^  dialogoSemGravacao: 1$", planos, re.M))
+        if somente_texto and nome not in CENAS_LEGENDADAS:
+            raise ValueError(f"{nome}: não retirar dublagem")
         duracao = duracao_timeline(planos)
         if nome.startswith("golpe_") and not 8.75 <= duracao <= 9.5:
             raise ValueError(f"{nome}: filme de {duracao}s não fecha na janela coletiva de 9500ms")
@@ -83,6 +93,16 @@ def conferir(pasta):
             segundos = float(campo(fala, "seconds"))
             pt, en = (json.loads(campo(fala, idioma)) for idioma in ("portuguese", "english"))
             guid = re.search(r"guid: ([a-f0-9]{32})", campo(fala, "voice"))
+            if somente_texto:
+                pessoa, separador, texto = pt.partition(": ")
+                if (campo(fala, "voice") != "{fileID: 0}" or not separador or not pessoa.strip() or
+                        (indice % 2 == 0) != (pessoa == "Rafa") or
+                        not texto.strip() or not en.startswith(pessoa + ": ") or not en.partition(": ")[2].strip() or
+                        not (fim <= inicio and segundos >= 2.8 and inicio + segundos <= duracao + .01)):
+                    raise ValueError(f"{nome}, fala {indice}: confira legenda, tempo e referência de áudio")
+                fim = inicio + segundos
+                yield nome, indice, pessoa, inicio, segundos, "", pt, en
+                continue
             if not guid or guid[1] not in vozes or not pt.strip() or not en.strip():
                 raise ValueError(f"{nome}, fala {indice} sem áudio ou legenda")
             voz = vozes[guid[1]]
@@ -111,7 +131,10 @@ def ficha(tipo, linha, arquivo=None):
 def inventario(base, linhas):
     pasta = base / "Resources/Harbor"
     for linha in linhas:
-        yield ficha("cena", linha, pasta / "Cinematics" / linha[5])
+        if linha[0] in CENAS_LEGENDADAS and not linha[5]:
+            yield ("cena", *linha, "somente legenda", "", "", "", "", "")
+        else:
+            yield ficha("cena", linha, pasta / "Cinematics" / linha[5])
     # Id estável para o arquivo, não uma posição volátil no fonte.
     identificadores = set()
     manifesto = json.loads(Path(__file__).with_name("falas_ptbr.json").read_text(encoding="utf8"))
@@ -202,7 +225,8 @@ if __name__ == "__main__":
     linhas = list(conferir(base / "Resources/Harbor/Cinematics"))
     todas = list(inventario(base, linhas))
     faltam = [registro for registro in todas if registro[9] != "WAV"]
-    ativas_sem_audio = [f for f in faltam if not desativada(f)]
+    legendadas = [f for f in faltam if f[9] == "somente legenda"]
+    ativas_sem_audio = [f for f in faltam if not desativada(f) and f[9] != "somente legenda"]
     if "--exigir-ativas" in sys.argv:
         conferir_alcance(base)
     if "--catalogo" in sys.argv or "--inventario" in sys.argv:
@@ -218,7 +242,8 @@ if __name__ == "__main__":
         print(f"{len(linhas)} falas em {len(set(l[0] for l in linhas))} cenas verificadas.")
         for tipo in ("cena local", "recado", "legado"):
             print(f"{tipo}: {sum(f[0] == tipo for f in faltam)} entradas sem áudio vinculado.")
-        print(f"{len(todas)-len(faltam)} WAV vinculados no catálogo; {len(ativas_sem_audio)} lacunas fora de rotas desativadas.")
+        print(f"{len(todas)-len(faltam)} WAV vinculados no catálogo; {len(legendadas)} falas somente legendadas; "
+              f"{len(ativas_sem_audio)} lacunas de dublagem em rotas ativas com voz prevista.")
     if "--exigir-ativas" in sys.argv and ativas_sem_audio:
         sys.exit(f"Sem áudio: {', '.join(r[1] for r in ativas_sem_audio)}")
     if "--exigir-completo" in sys.argv and faltam:

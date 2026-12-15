@@ -11,13 +11,62 @@ namespace CostaLivre
         {
             TestarFichas();
             TestarSerras();
+            TestarPavimentos();
             TestarMixagem();
+            TestarEscutaDaCidade();
             TestarBalcao();
+        }
+
+        private static void TestarDesvios(CostaFichas fichas)
+        {
+            var campanha = fichas.Campanha;
+            Verificar(fichas.Total == 18 && campanha.Desvios.Count == 2, "16 capítulos e duas extras descobertas");
+            var antigas = new List<string>();
+            for (int cap = 1; cap <= 16; cap++)
+            {
+                var entrada = campanha.Validar(new CostaCampaign.Progress { node = $"cl2_{cap:00}", decisions = antigas.ToArray() });
+                var no = campanha.Current(entrada);
+                var direta = no.choices.First(c => !c.optional && CostaCampaign.Available(c, entrada));
+                if (cap == 2 || cap == 6)
+                {
+                    string id = cap == 2 ? "cl2_mare_de_tinta" : "cl2_onda_curta";
+                    var rota = campanha.Desvios.Single(r => r.Entrada == no);
+                    Verificar(rota.Missao.id == id && campanha.ParaReplay(entrada, id) == null &&
+                        !campanha.DesvioOmitido(entrada, rota.Missao), "Não antecipa o desvio " + cap);
+                    var antiga = campanha.Validar(new CostaCampaign.Progress {
+                        node = direta.next, decisions = antigas.Append(direta.id).ToArray() });
+                    var replay = campanha.ParaReplay(antiga, id);
+                    Verificar(antiga.node == $"cl2_{cap+1:00}" && antiga.decisions.Last() == direta.id &&
+                        campanha.ParaRepetir(antiga).Count(r => r.Extra && r.Missao == rota.Missao) == 1 &&
+                        replay?.node == id && replay.decisions.SequenceEqual(antigas.Append(rota.Acesso.id)) &&
+                        replay.consequences.Length == 0 && replay.execution == null,
+                        "Slot pré-atualização preservado e replay sem recompensa: " + cap);
+                    int numero = fichas.Atual(replay);
+                    Verificar(numero > 16 && fichas.AposCapitulo(numero) == cap &&
+                        fichas.Ler(numero, replay).EmCurso && fichas.Concluidas(replay) == cap &&
+                        campanha.PorcentagemPrincipal(replay) == cap * 100 / 16, "Ficha e percentual " + cap);
+                    foreach (var saida in rota.Missao.choices)
+                    {
+                        var feito = campanha.Validar(new CostaCampaign.Progress {
+                            node = saida.next, decisions = replay.decisions.Append(saida.id).ToArray() });
+                        Verificar(feito.node == antiga.node && fichas.Ler(numero, feito).Concluida &&
+                            fichas.Concluidas(feito) == cap && campanha.PorcentagemPrincipal(feito) == campanha.PorcentagemPrincipal(antiga) &&
+                            campanha.ParaRepetir(feito).Count(r => r.Missao == rota.Missao) == 1 &&
+                            !campanha.DesvioOmitido(feito, rota.Missao), "Volta sem repetir ficha ou inflar progresso");
+                    }
+                }
+                antigas.Add(direta.id);
+            }
+            var final = campanha.Validar(new CostaCampaign.Progress { node = "cl2_queda", decisions = antigas.ToArray() });
+            Verificar(campanha.ParaRepetir(final).Count(r => r.Extra) == 2 &&
+                fichas.Concluidas(final) == 16 && campanha.PorcentagemPrincipal(final) == 100,
+                "Save final antigo descobre os dois extras sem perder o final");
         }
 
         private static void TestarFichas()
         {
             var fichas = new CostaFichas(CostaCampaign.Load());
+            TestarDesvios(fichas);
             int lidas = 0, escolhas = 0;
             foreach (bool portugues in new[] { false, true })
             {
@@ -58,6 +107,47 @@ namespace CostaLivre
                 }
             }
             Console.WriteLine($"Fichas: 16 capítulos em PT/EN; {lidas} leituras de etapas e {escolhas} recibos.");
+        }
+
+        private static void TestarPavimentos()
+        {
+            int estados = 0, cantos = 0;
+            foreach (var piso in Enum.GetValues<CostaReguaVisual.Piso>())
+            foreach (bool android in new[] { true, false })
+            foreach (bool detalhe in new[] { true, false })
+            foreach (bool mapa in new[] { true, false })
+            {
+                var anterior = CostaReguaVisual.Filme(piso, Color.white, 0f, mapa, detalhe, android);
+                for (int i = 0; i <= 32; i++)
+                {
+                    var atual = CostaReguaVisual.Filme(piso, Color.white, i / 32f, mapa, detalhe, android);
+                    Verificar(atual.Brilho >= anterior.Brilho && atual.Brilho <= 1 &&
+                        atual.Relevo <= anterior.Relevo && atual.Relevo > 0 &&
+                        atual.Cor.grayscale <= anterior.Cor.grayscale && atual.Cor.a == 1, "filme de chuva: " + piso);
+                    anterior = atual;
+                    estados++;
+                }
+            }
+
+            // Quatro placas reais, com emendas no porto em x=-25 e z=±22.
+            var modulo = CostaReguaVisual.Modulo("Asphalt");
+            Verificar(modulo.x == 8 && modulo.y == 8, "escala métrica do asfalto");
+            foreach (var (x,z,l,p) in new[] { (0f,0f,50f,44f), (-88.5f,-25f,127f,94f),
+                                            (0f,-43f,50f,42f), (-37f,95f,230f,146f) })
+            {
+                Vector3 origem = new(x,-.25f,z), tamanho = new(l,.5f,p);
+                var dados = CostaReguaVisual.Caixa(tamanho, CostaReguaVisual.Fase(origem, modulo), 0);
+                Verificar(dados.Indices.Length == 36, "piso sem subdivisões adicionais");
+                for (int i = 16; i < 20; i++)
+                {
+                    var pos = origem + Vector3.Scale(dados.Pontos[i], tamanho);
+                    var uv = dados.Uvs[i];
+                    float u = (uv.x - pos.x) / modulo.x, v = (uv.y - pos.z) / modulo.y;
+                    Verificar(pos.y == 0 && u == MathF.Round(u) && v == MathF.Round(v), "junta deslocada na rua");
+                    cantos++;
+                }
+            }
+            Console.WriteLine($"Pavimentos: {estados} estados de chuva e {cantos} cantos em UV métrica.");
         }
 
         private static void TestarSerras()
@@ -181,7 +271,7 @@ namespace CostaLivre
             lab.Esperar(() => pessoa.Cash == 100 && pessoa.ComercioRecebido.proximoLanche == 1, "novo saldo");
             Pedir(3, 100, 35);
             Pedir(4, 100, 34, 1);
-            lab.Esperar(() => pessoa.Cash == 95 && pessoa.Local.health == 76, "suco após intervalo");
+            lab.Esperar(() => pessoa.Cash == 95 && pessoa.Local.health == Math.Min(76, CostaEncounter.VidaPadrao), "suco após intervalo");
             Console.WriteLine("Balcão: conta legada, preço, local, débito único, intervalo, repetição tardia e gravação com falha.");
         }
     }

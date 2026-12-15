@@ -13,36 +13,54 @@ MonoBehaviour:
   m_Name: cl2_01
   m_EditorClassIdentifier:
   shots:
-  - seconds: 1.300
-    dissolve: 0.34
+  - seconds: 2.100
+    dissolve: 0.30
     fieldOfView: 52
-    start: {x: 3.3, y: 2.15, z: 2.5}
-    finish: {x: 2.8, y: 1.85, z: 2.25}
-    lookAt: {x: 0, y: 1.22, z: 1}
-  - seconds: 6.470
-    dissolve: 0.34
-    fieldOfView: 34
-    start: {x: 0.67, y: 1.58, z: 2.31}
-    finish: {x: 0.51, y: 1.53, z: 1.8}
-    lookAt: {x: 0, y: 1.48, z: 0}
-  - seconds: 4.305
-    dissolve: 0.34
-    fieldOfView: 36
-    start: {x: 0.61, y: 1.6, z: -0.31}
-    finish: {x: 0.75, y: 1.58, z: 0.02}
-    lookAt: {x: 0, y: 1.43, z: 1.95}
+    start: {x: 5.8, y: 3.35, z: -0.05}
+    finish: {x: 3.15, y: 2, z: 0.55}
+    lookAt: {x: 0, y: 1.12, z: 0.96}
+  - seconds: 2.170
+    dissolve: 0.24
+    fieldOfView: 32
+    start: {x: 0.62, y: 1.52, z: 1.56}
+    finish: {x: 0.58, y: 1.57, z: 1.45}
+    lookAt: {x: 0, y: 1.52, z: 0}
+  - seconds: 1.350
+    dissolve: 0.11
+    fieldOfView: 27
+    start: {x: 0.255, y: 1.36, z: 0.72}
+    finish: {x: 0.195, y: 1.33, z: 0.62}
+    lookAt: {x: 0.103, y: 1.306, z: 0.206}
+  - seconds: 2.920
+    dissolve: 0.17
+    fieldOfView: 29
+    start: {x: 0.52, y: 1.59, z: 1.3}
+    finish: {x: 0.47, y: 1.64, z: 1.22}
+    lookAt: {x: 0, y: 1.6, z: 0}
+  - seconds: 3.450
+    dissolve: 0.16
+    fieldOfView: 31
+    start: {x: 0.68, y: 1.5, z: 0.27}
+    finish: {x: 0.51, y: 1.6, z: 0.44}
+    lookAt: {x: 0, y: 1.52, z: 1.95}
+  - seconds: 2.000
+    dissolve: 0.26
+    fieldOfView: 44
+    start: {x: 2.64, y: 1.78, z: 0.5}
+    finish: {x: 3.6, y: 2.11, z: 1.26}
+    lookAt: {x: 0, y: 1.27, z: 1.02}
   lines:
-  - start: 1.240
+  - start: 2.240
     seconds: 5.970
     voice: {fileID: 8300000, guid: be64b13f3de658a5937379d3c0a8b6ce, type: 3}
     gestureTarget: {x: 0, y: 1.36, z: 1.95}
-    expression: 0.29
+    expression: -0.52
     portuguese: "Duda: Meu passageiro deixou um crach\u00e1 do porto no t\u00e1xi. Aquele sed\u00e3 segue a gente desde Santa Luz."
     english: "Duda: My fare left a port pass in your cab. That sedan has followed us since Santa Luz."
-  - start: 7.460
+  - start: 8.460
     seconds: 3.155
     voice: {fileID: 8300000, guid: a9885a3050a45bf8acb3e24e80a2f995, type: 3}
     gestureTarget: {x: 0, y: 1.36, z: 0}
-    expression: 0.29
+    expression: 0.42
     portuguese: "Rafa: D\u00e1 a volta na pra\u00e7a. Quero ver se ele acompanha."
     english: "Rafa: Circle the square. Let's see if he follows."

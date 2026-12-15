@@ -66,12 +66,8 @@ namespace CostaLivre
                 renderizador.shadowCastingMode = ShadowCastingMode.Off;
                 renderizador.receiveShadows = false;
                 emissor.SetActive(true);
-                gotas.Play();
             }
         }
-
-        internal static float Rajada(float chuva) =>
-            chuva * Mathf.SmoothStep(0f, 1f, .5f + .5f * Mathf.Sin(Time.time * 1.7f + Mathf.Sin(Time.time * .6f)));
 
         private Mesh MontarPocas()
         {
@@ -114,7 +110,7 @@ namespace CostaLivre
             return new Mesh { name = "Poças da avenida da orla", vertices = vertices, uv = uv, triangles = indices };
         }
 
-        internal void Atualizar(float molhado, float chuva, Vector3 observador, float noite, int preset, int mobileTier,
+        internal void Atualizar(float molhado, float chuva, Vector3 observador, float noite, int preset, int pressao, float rajada,
             CostaPocas ruas, CostaVehicle local, CostaVehicle[] frota, CostaVehicle[] trafego)
         {
             if (pocas != null)
@@ -125,12 +121,18 @@ namespace CostaLivre
                     materialPocas.SetFloat(Molhado, molhado);
                     materialPocas.SetFloat(Chuva, chuva);
                     materialPocas.SetFloat(Noite, noite);
-                    materialPocas.SetFloat(Detalhe, preset >= 3 && (!Application.isMobilePlatform || mobileTier == 0) ? 1 : 0);
+                    materialPocas.SetFloat(Detalhe, preset >= 3 && pressao == 0 ? 1 : 0);
                 }
             }
-            if (gotas == null || molhado <= .13f || Time.unscaledTime < proximaEmissao)
+            if (gotas == null) return;
+            if (molhado <= .13f)
+            {
+                if (gotas.isPlaying) gotas.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
                 return;
-            bool economico = preset < 3 || Application.isMobilePlatform && mobileTier > 0;
+            }
+            if (Time.unscaledTime < proximaEmissao) return;
+            if (!gotas.isPlaying) gotas.Play(false);
+            bool economico = preset < 3 || pressao > 0;
             proximaEmissao = Time.unscaledTime + (economico ? .14f : .085f);
             int limite = economico ? 72 : 140;
             if (orcamentoAnterior != limite)
@@ -154,7 +156,6 @@ namespace CostaLivre
                     }, 1);
                 }
             }
-            float rajada = Rajada(chuva);
             if (rajada > .24f && observador.y < 5f)
             {
                 Vector3 origem = observador + new Vector3(-4f, 0, Valor(-5f, 5f));

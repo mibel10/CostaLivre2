@@ -20,7 +20,11 @@ namespace CostaLivre
             public int alternateFlag, requiresAnyFlag;
             public int targetCount = 1;
             public int wantedStars;
+            // Alerta adicional apenas quando o motorista cruza a saída vigiada.
+            [NonSerialized] public int alertaPortaoPrincipal;
             public float timeLimit;
+            // Zero preserva a travessia livre dos demais portões.
+            public int limiteDeLeituraKmh;
             // Índice estável da frota jogável, não o carro escolhido pelo cliente.
             public int vehicleId = -1;
             public string Title => L(en, pt);
@@ -59,6 +63,8 @@ namespace CostaLivre
             public int needTrust, contact, excludes, bonusFlags, bonusPay;
             [Tooltip("Completa um objetivo no mesmo local. Exige uma flag exclusiva de recompensa.")]
             public bool optional;
+            [Tooltip("Este percurso exige o executor local da campanha.")]
+            public bool somenteLocal;
             public string Caption => L(en,pt);
         }
 
@@ -68,6 +74,7 @@ namespace CostaLivre
             public string cinematic;
             [Tooltip("Exige que o veículo chegue parado.")]
             public bool stoppedVehicle, soloOnly, etapasPorMarco, avancoAutomatico;
+            public int edicaoEtapas;
             public ConditionalDialogue[] dialogue;
             public Stage[] stages;
             public int act, loot = -1, ending;
@@ -87,6 +94,16 @@ namespace CostaLivre
         private readonly Dictionary<string,Node> donos = new(StringComparer.Ordinal);
         private readonly int flagsConhecidas, tetoJournalist, tetoMechanic, tetoInspector;
         private readonly string first;
+        // Desvios de um capítulo que voltam à mesma rota. Não alteram a
+        // numeração da campanha nem exigem migrar os saves de 16 capítulos.
+        private readonly List<(Node Entrada, Choice Acesso, Node Missao)> desvios = new();
+        internal IReadOnlyList<(Node Entrada, Choice Acesso, Node Missao)> Desvios => desvios;
+        private bool Desvio(Node no)
+        {
+            foreach (var rota in desvios)
+                if (rota.Missao == no) return true;
+            return false;
+        }
         internal const string InicioPorto = "porto_turno";
         internal const int RotaCooperativa = 1 << 20;
         internal const int RotaOficina = 1 << 21;
@@ -113,6 +130,9 @@ namespace CostaLivre
                     Stage stage = stages[i];
                     if (stage == null)
                         throw new ArgumentException("Etapa de campanha inválida em " + node.id + ".");
+                    if (stage.limiteDeLeituraKmh != 0 &&
+                        (stage.type != StageType.DriveGate || stage.limiteDeLeituraKmh < 3))
+                        throw new ArgumentException("Limite de passagem inválido em " + node.id + ".");
                     if (stage.targetCount < 0 || stage.wantedStars < 0 || !float.IsFinite(stage.timeLimit) || stage.timeLimit < 0f)
                         throw new ArgumentException("Valores inválidos na etapa de campanha em " + node.id + ".");
                 }
@@ -150,6 +170,24 @@ namespace CostaLivre
                 foreach (Choice choice in node.choices ?? Array.Empty<Choice>())
                     if (string.IsNullOrWhiteSpace(choice.next) || !nodes.ContainsKey(choice.next))
                         throw new ArgumentException("Destino de campanha inexistente: " + choice.next);
+
+            if (first == CostaCampaignDefinition.InicioLiberdade)
+                foreach (var entrada in objectives)
+                {
+                    if (entrada.id.Length != 6 || !entrada.id.StartsWith("cl2_", StringComparison.Ordinal) ||
+                        entrada.choices == null || entrada.choices.Length < 2) continue;
+                    foreach (var acesso in entrada.choices)
+                    {
+                        Node destino = nodes[acesso.next];
+                        // Finais e ramificações irreversíveis não são atividades extras.
+                        if (acesso.optional || destino.ending != 0 || destino.stages?.Length is not > 0 ||
+                            destino.id.Length <= 6 || !destino.id.StartsWith("cl2_", StringComparison.Ordinal) ||
+                            destino.choices == null || Desvio(destino)) continue;
+                        if (Array.Exists(destino.choices, volta => !volta.optional &&
+                            Array.Exists(entrada.choices, direta => !direta.optional && direta.next == volta.next)))
+                            desvios.Add((entrada, acesso, destino));
+                    }
+                }
 
             // Validação estrutural reversa: escolhas opcionais não podem fingir que uma
             // região sem saída tem conclusão. Rotas condicionais ainda são checadas em jogo.
@@ -227,11 +265,52 @@ namespace CostaLivre
         {
             var completed = new HashSet<string>();
             foreach (string decision in progress?.decisions ?? Array.Empty<string>())
-                foreach (var node in nodes.Values)
-                    if (node.stages != null && node.stages.Length > 0 && node.choices != null &&
-                        Array.Exists(node.choices, choice => choice != null && choice.id == decision &&
-                            (incluirOpcionais || !choice.optional)) && completed.Add(node.id))
-                        yield return node;
+                if (decision != null && donos.TryGetValue(decision, out var node) &&
+                    node.stages?.Length > 0 && (incluirOpcionais || !escolhas[decision].optional) && completed.Add(node.id))
+                    yield return node;
+        }
+
+        // Quem já passou pela bifurcação antes do update pode jogar a rota
+        // omitida sem reescrever o histórico, avançar a campanha ou receber prêmio.
+        private int CorteDoDesvio(Progress origem, Node desvio)
+        {
+            if (origem?.decisions == null || string.IsNullOrEmpty(origem.node) || !nodes.ContainsKey(origem.node) ||
+                Current(origem) == desvio || origem.consequenceVersion > CostaCampaignConsequences.Version)
+                return -1;
+            foreach (var rota in desvios)
+            {
+                if (rota.Missao != desvio || Current(origem) == rota.Entrada) continue;
+                int corte = -1;
+                for (int i = 0; i < origem.decisions.Length; i++)
+                {
+                    string id = origem.decisions[i];
+                    if (id == null || !donos.TryGetValue(id, out var dono)) continue;
+                    if (dono == desvio || id == rota.Acesso.id) return -1;
+                    if (dono == rota.Entrada && !escolhas[id].optional) corte = i;
+                }
+                return corte;
+            }
+            return -1;
+        }
+
+        internal bool DecisaoDeHistoria(string id, out string texto)
+        {
+            texto = null;
+            if (string.IsNullOrEmpty(id) || !donos.TryGetValue(id, out var dono) ||
+                dono.choices.Length < 2 || escolhas[id].optional) return false;
+            texto = escolhas[id].Caption;
+            return true;
+        }
+
+        internal bool DesvioOmitido(Progress origem, Node desvio) => CorteDoDesvio(origem, desvio) >= 0;
+
+        internal IEnumerable<(Node Missao, bool Extra)> ParaRepetir(Progress origem)
+        {
+            foreach (var rota in desvios)
+                if (DesvioOmitido(origem, rota.Missao))
+                    yield return (rota.Missao, true);
+            foreach (var no in CompletedMissions(origem, incluirOpcionais: false))
+                yield return (no, false);
         }
 
         // O replay precisa das pré-condições do capítulo, não das decisões
@@ -252,6 +331,22 @@ namespace CostaLivre
                 }
                 corte++;
             }
+
+            // Reconstrua o passado até a bifurcação e substitua somente a
+            // decisão de acesso em uma cópia. Um replay nunca ganha recibo.
+            var missao = nodes[id];
+            int indice = CorteDoDesvio(origem, missao);
+            if (indice >= 0)
+                foreach (var rota in desvios)
+                    if (rota.Missao == missao)
+                    {
+                        var trilha = new string[indice + 1];
+                        Array.Copy(origem.decisions, trilha, indice);
+                        trilha[indice] = rota.Acesso.id;
+                        var antes = ParaReplay(origem, rota.Entrada.id);
+                        if (antes == null || !Available(rota.Acesso, antes)) return null;
+                        return Validar(new Progress { node = id, decisions = trilha });
+                    }
             return null;
         }
 
@@ -301,7 +396,7 @@ namespace CostaLivre
             var concluidas = new HashSet<string>(StringComparer.Ordinal);
             foreach (string escolha in progress?.decisions ?? Array.Empty<string>())
                 foreach (Node node in nodes.Values)
-                    if (node != atual && !node.soloOnly && node.stages?.Length > 0 && node.choices != null &&
+                    if (node != atual && !node.soloOnly && !Desvio(node) && node.stages?.Length > 0 && node.choices != null &&
                         Array.Exists(node.choices, opcao => opcao.id == escolha && !opcao.optional))
                         concluidas.Add(node.id);
 
@@ -320,7 +415,7 @@ namespace CostaLivre
                 if (!escolha.optional)
                     restantes = Math.Max(restantes, MissoesAteOFinal(nodes[escolha.next], visitados, contagens));
             visitados.Remove(node.id);
-            return contagens[node.id] = (node.stages?.Length > 0 ? 1 : 0) + restantes;
+            return contagens[node.id] = (node.stages?.Length > 0 && !Desvio(node) ? 1 : 0) + restantes;
         }
 
         // Save corrompido ou legado é corrigido no lugar, nunca rejeitado por campo fora do
@@ -547,9 +642,9 @@ namespace CostaLivre
 
         internal string Caption(string id) => id != null && captions.TryGetValue(id,out string caption) ? caption : id;
 
-        internal static bool Available(Choice choice,Progress progress)
+        internal static bool Available(Choice choice,Progress progress, bool online = false)
         {
-            if (choice == null)
+            if (choice == null || online && choice.somenteLocal)
                 return false;
             if (CostaCampaignConsequences.Desfecho(choice.id, progress) is bool liberado)
                 return liberado;
@@ -644,7 +739,7 @@ namespace CostaLivre
                 if (!node.avancoAutomatico || index != 0 || proof == null || !proof.Matches(account.campaign, node.id))
                     return false;
             }
-            else if (node.avancoAutomatico || !Checkpoint(old, position, driving, bag, vehicleSpeed) || !Available(choice, old))
+            else if (!Checkpoint(old, position, driving, bag, vehicleSpeed) || !Available(choice, old, online: snapshot == null))
                 return false;
             if (snapshot != null && !snapshot.Valid(old.node ?? node.id))
                 return false;
@@ -705,7 +800,7 @@ namespace CostaLivre
                 "saida_santa_luz" => new(CostaCity.HighwayX,0,187),
                 "divisa_vice" => new(CostaCity.HighwayX,0,CostaCity.Districts[2].Center - 54f),
                 "orla_calado" => new(45f,.08f,273f),
-                "cais_calado" => new(58f,.30f,289f),
+                "cais_calado" => CostaCampaignExecution.FimDoPercursoDoMensageiro,
                 "desvio_oeste" => new(CostaCity.HighwayX - 16f,0,265f),
                 "desvio_leste" => new(CostaCity.HighwayX + 16f,0,265f),
                 "terminal_hotel" => CostaCity.Hotel + new Vector3(.9f, 19.835f, 7.76f),

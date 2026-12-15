@@ -6,6 +6,13 @@ using UnityEngine.Rendering;
 
 namespace CostaLivre
 {
+    internal sealed partial class HarborBlockout
+    {
+        // A primeira peça nova já passou por Part, que conserva o cubo original.
+        internal Mesh FormaDoInterior(string nome, Vector3 escala) =>
+            Talha(nome, PrimitiveType.Cube, escala) ?? cubeMesh;
+    }
+
     internal sealed partial class CostaInteriors
     {
         private static readonly ProfilerMarker Sondagem = new("Costa.City.Interior.Survey");
@@ -14,8 +21,36 @@ namespace CostaLivre
         private int nucleoEmExposicao = -1;
         private int proximaZonaSonora = -1;
         private float proximaConversaInterior;
-        private Vector3 ultimoObservadorStreaming;
-        private bool observadorStreamingValido;
+        private Vector3 ultimoObservadorStreaming, ultimoSegundoStreaming;
+        private float ultimaSondagem;
+        private bool observadorStreamingValido, segundoStreamingValido;
+
+        private readonly struct PecaDeSala
+        {
+            internal readonly Renderer Desenho;
+            internal readonly MeshFilter Filtro;
+            internal PecaDeSala(GameObject objeto) =>
+                (Desenho, Filtro) = (objeto.GetComponent<Renderer>(), objeto.GetComponent<MeshFilter>());
+            internal bool Integra => Desenho != null && Filtro != null;
+            internal void Descartar()
+            {
+                if (Desenho != null) Object.Destroy(Desenho.gameObject);
+                else if (Filtro != null) Object.Destroy(Filtro.gameObject);
+            }
+        }
+
+        // Um ou dois andares de objetos vazios, separados dos andares quentes
+        // (que mantêm seu conteúdo intacto). Sem portas, NPCs, espelhos ou colisores.
+        private readonly CostaReservaInterior<PecaDeSala> mobilia = new(48, p => p.Descartar());
+        private readonly CostaReservaInterior<Light> lampadas = new(4,
+            l => { if (l != null) Object.Destroy(l.gameObject); });
+
+        private void LimitarReserva(bool low, bool memoria)
+        {
+            int andares = memoria ? 0 : low || Application.isMobilePlatform ? 1 : 2;
+            mobilia.Limitar(24 * andares);
+            lampadas.Limitar(2 * andares);
+        }
 
         // A câmera não precisa de outro NPC. Enquanto o interior termina
         // de vestir a sala, a guia pode falar fora de quadro.
@@ -42,21 +77,33 @@ namespace CostaLivre
         internal void Stream(Vector3 viewer, float hour, bool running, bool low, float audioVolume, bool pressaoMemoria = false,
             Vector3? segundo = null)
         {
+            LimitarReserva(low, pressaoMemoria);
             float now = Time.unscaledTime;
             if (running || stream != null)
             {
                 if (running && now >= nextSurvey)
                 {
                     nextSurvey = now + .18f;
-                    Vector3 movimento = observadorStreamingValido ? viewer - ultimoObservadorStreaming : Vector3.zero;
+                    float dt = now - ultimaSondagem;
+                    bool leve = low || Application.isMobilePlatform;
+                    Vector3 Prever(Vector3 posicao, Vector3 ultima, bool valido)
+                    {
+                        if (!valido) return posicao;
+                        Vector3 trecho = posicao - ultima;
+                        trecho.y = 0f;
+                        float fator = CostaOrcamentoExterior.FatorDeAntecipacao(trecho.sqrMagnitude, dt, leve, pressaoMemoria);
+                        return fator > 0f ? posicao + trecho * fator : posicao;
+                    }
+                    Vector3 frente = Prever(viewer, ultimoObservadorStreaming, observadorStreamingValido);
+                    Vector3 frente2 = segundo.HasValue
+                        ? Prever(segundo.Value, ultimoSegundoStreaming, segundoStreamingValido) : default;
+                    ultimaSondagem = now;
                     ultimoObservadorStreaming = viewer;
+                    ultimoSegundoStreaming = segundo.GetValueOrDefault();
                     observadorStreamingValido = true;
-                    movimento.y = 0f;
-                    // Sem previsão após teleporte ou movimento lento: não preaqueça outro bairro.
-                    Vector3 frente = movimento.sqrMagnitude is > 2.25f and < 256f
-                        ? viewer + Vector3.ClampMagnitude(movimento * 4f, low ? 12f : 23f) : viewer;
+                    segundoStreamingValido = segundo.HasValue;
                     using (Sondagem.Auto())
-                        Survey(viewer, frente, low, now, segundo);
+                        Survey(viewer, frente, low, now, segundo, frente2);
                 }
                 if (stream != null)
                 {
@@ -72,7 +119,9 @@ namespace CostaLivre
             }
 
             if (!running)
-                observadorStreamingValido = false;
+                observadorStreamingValido = segundoStreamingValido = false;
+            else if (!segundo.HasValue)
+                segundoStreamingValido = false;
             if (now >= nextEviction)
             {
                 nextEviction = now + .32f;
@@ -221,7 +270,7 @@ namespace CostaLivre
             }
         }
 
-        private void Survey(Vector3 principal, Vector3 previsto, bool low, float now, Vector3? segundo)
+        private void Survey(Vector3 principal, Vector3 previsto, bool low, float now, Vector3? segundo, Vector3 previsto2)
         {
             float best = float.PositiveInfinity;
             Building candidate = null;
@@ -230,7 +279,7 @@ namespace CostaLivre
             for (int vista = 0; vista < (segundo.HasValue ? 2 : 1); vista++)
             {
                 Vector3 viewer = vista == 0 ? principal : segundo.Value;
-                Vector3 frente = vista == 0 ? previsto : viewer;
+                Vector3 frente = vista == 0 ? previsto : previsto2;
                 for (int i = 0; i < buildings.Length; i++)
                 {
                     Building building = buildings[i];
@@ -317,7 +366,7 @@ namespace CostaLivre
             RoomSet room = building.Rooms[level];
             room.Visuals = new GameObject("Interior " + p.Purpose + " " + (level + 1)).transform;
             room.Visuals.SetParent(root, false);
-            room.Lights = new Light[2];
+            room.Lights ??= new Light[2];
             var perfil = PerfilDoLocal(p.Purpose);
             float y = p.Y(level);
             for (int zone = 0; zone < 2; zone++)
@@ -335,8 +384,7 @@ namespace CostaLivre
                     _ => new(.96f, .09f, .33f)
                 };
                 Decor(room, "Ceiling luminaire", lampPoint, tamanho, Color.Lerp(Linen, perfil.Cor, .38f));
-                Light lamp = new GameObject("Room lighting").AddComponent<Light>();
-                lamp.transform.SetParent(room.Visuals, false);
+                Light lamp = ObterLampada(room.Visuals);
                 lamp.transform.position = lampPoint + Vector3.down * .10f;
                 lamp.transform.rotation = Quaternion.Euler(90,0,0);
                 lamp.type = LightType.Spot;
@@ -344,7 +392,6 @@ namespace CostaLivre
                 lamp.spotAngle = perfil.Abertura - (zone == 0 ? 0f : 12f);
                 lamp.innerSpotAngle = lamp.spotAngle - (p.Purpose == CostaInteriorPlan.Use.Museum ? 48f : 28f);
                 lamp.shadows = LightShadows.None;
-                lamp.enabled = false;
                 room.Lights[zone] = lamp;
                 yield return null;
             }
@@ -389,6 +436,15 @@ namespace CostaLivre
                 Furnish(room, p, level, false);
                 yield return null;
                 Furnish(room, p, level, true);
+                // Acessórios só na sala detalhada; Decor usa a raiz descartável
+                // do andar. No celular/perfil leve não cria renderers extras.
+                if (!fracionar && (p.Purpose is CostaInteriorPlan.Use.Hotel or CostaInteriorPlan.Use.Apartment))
+                {
+                    Vector3 cama = FurnitureAt(p, level, true);
+                    for (int lado = -1; lado <= 1; lado += 2)
+                        Decor(room, "Pillow", cama + new Vector3(lado * .276f, .694f, .576f),
+                            new(.519f, .108f, .332f), Linen);
+                }
             }
         }
 
@@ -428,11 +484,74 @@ namespace CostaLivre
                 .10f, Linen)?.transform.SetParent(sala.Visuals, true);
         }
 
+        private Light ObterLampada(Transform pai)
+        {
+            Light lamp;
+            while (lampadas.Retirar(out lamp) && lamp == null) { }
+            if (lamp == null) lamp = new GameObject("Room lighting").AddComponent<Light>();
+            lamp.enabled = false;
+            lamp.transform.SetParent(pai, false);
+            lamp.color = Color.white;
+            lamp.intensity = 0f;
+            lamp.gameObject.SetActive(true);
+            return lamp;
+        }
+
         private Renderer Decor(RoomSet room, string name, Vector3 point, Vector3 size, Color color)
         {
-            Renderer renderer = art.Part(room.Visuals,PrimitiveType.Cube,name,point,size,color).GetComponent<Renderer>();
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            return renderer;
+            room.Mobilia ??= new(24);
+            while (mobilia.Retirar(out PecaDeSala peca))
+            {
+                if (!peca.Integra)
+                {
+                    peca.Descartar();
+                    continue;
+                }
+                Renderer desenho = peca.Desenho;
+                Transform t = desenho.transform;
+                t.SetParent(room.Visuals, false);
+                t.SetLocalPositionAndRotation(point, Quaternion.identity);
+                t.localScale = size;
+                desenho.gameObject.name = name;
+                peca.Filtro.sharedMesh = art.FormaDoInterior(name, size);
+                desenho.sharedMaterial = art.MaterialDeCena(color);
+                desenho.shadowCastingMode = ShadowCastingMode.Off;
+                desenho.enabled = true; // Inclusive se antes era uma tela desligada.
+                room.Mobilia.Add(peca);
+                desenho.gameObject.SetActive(true);
+                return desenho;
+            }
+            var nova = new PecaDeSala(art.Part(room.Visuals, PrimitiveType.Cube, name, point, size, color));
+            nova.Desenho.shadowCastingMode = ShadowCastingMode.Off;
+            room.Mobilia.Add(nova);
+            return nova.Desenho;
+        }
+
+        private void DevolverPecas(RoomSet room)
+        {
+            if (room.Mobilia != null)
+            {
+                foreach (PecaDeSala p in room.Mobilia)
+                {
+                    if (!p.Integra || p.Desenho.transform.childCount != 0 || !mobilia.Guardar(p)) continue;
+                    p.Desenho.gameObject.SetActive(false);
+                    p.Desenho.SetPropertyBlock(null);
+                    p.Desenho.sharedMaterial = null;
+                    p.Filtro.sharedMesh = null;
+                    p.Desenho.transform.SetParent(root, false);
+                }
+                room.Mobilia.Clear();
+            }
+            if (room.Lights == null) return;
+            for (int i = 0; i < room.Lights.Length; i++)
+            {
+                Light lamp = room.Lights[i];
+                room.Lights[i] = null;
+                if (lamp == null || !lampadas.Guardar(lamp)) continue;
+                lamp.enabled = false;
+                lamp.gameObject.SetActive(false);
+                lamp.transform.SetParent(root, false);
+            }
         }
 
         private void Furnish(RoomSet room, CostaInteriorPlan p, int floor, bool far)
@@ -475,7 +594,9 @@ namespace CostaLivre
                     for (int i=0;i<3;i++)
                         Decor(room, "Storage trays",at+new Vector3(-.46f+i*.43f,.98f,.04f),
                             new(.29f,.13f,.31f),i == 1 ? accent : Linen);
-                    Decor(room,"Upper cabinet",at+new Vector3(0,1.55f,.26f),new(1.37f,.73f,.36f),Oak);
+                    // Painel do próprio armário dos 90 cm até a primeira prateleira.
+                    // Mantém o topo em 1,915 m e o fundo das bandejas livre.
+                    Decor(room,"Upper cabinet",at+new Vector3(0,1.4075f,.26f),new(1.37f,1.015f,.36f),Oak);
                     break;
             }
         }
@@ -532,11 +653,8 @@ namespace CostaLivre
                 }
                 visitor.Destination = -1;
                 bool uniform = p.Purpose == CostaInteriorPlan.Use.Station;
-                if (uniform)
-                    visitor.Uniform ??= art.PoliceUniform(visitor.Body);
-                if (visitor.Uniform != null)
-                    foreach (GameObject part in visitor.Uniform)
-                        part.SetActive(uniform);
+                foreach (GameObject part in visitor.Uniform)
+                    part.SetActive(uniform);
                 room.Visitor = visitor;
             }
             Visitor npc = room.Visitor;
@@ -560,7 +678,9 @@ namespace CostaLivre
             agent.angularSpeed = 270;
             agent.autoTraverseOffMeshLink = false;
             agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
-            var visitor = new Visitor { Body = body, Agent = agent };
+            // Não vincular a farda na pose do visitante anterior ao reciclar a vaga.
+            var visitor = new Visitor { Body = body, Agent = agent, Uniform = art.PoliceUniform(body) };
+            foreach (GameObject part in visitor.Uniform) part.SetActive(false);
             allVisitors.Add(visitor);
             return visitor;
         }
@@ -613,14 +733,11 @@ namespace CostaLivre
         private void DestruirDecoracao(RoomSet room)
         {
             RetirarEspelho(room);
-            if (room.Visuals != null)
-            {
-                room.Visuals.gameObject.SetActive(false);
-                Object.Destroy(room.Visuals.gameObject);
-            }
+            if (room.Visuals != null) room.Visuals.gameObject.SetActive(false);
+            DevolverPecas(room);
+            if (room.Visuals != null) Object.Destroy(room.Visuals.gameObject);
             room.Visuals = null;
             room.NucleoBanco = null;
-            room.Lights = null;
             room.Screen = null;
             room.FloorNumber = null;
         }
@@ -715,6 +832,7 @@ namespace CostaLivre
 
         internal void Release()
         {
+            LimitarReserva(true, true);
             EncerrarConstrucao(true);
             foreach (RoomSet room in quentes) RetirarEspelho(room);
             foreach (RoomSet room in andaresCarregados) RetirarEspelho(room);

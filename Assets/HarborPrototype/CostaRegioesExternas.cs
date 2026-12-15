@@ -1,0 +1,249 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+namespace CostaLivre
+{
+    // Dados puros: o worker não retém a cena, Transform, Camera, Mesh ou referências a atores.
+    // Uma região lógica pode ter vários setores; cada setor contém até 4 × 4 células de 24 m.
+    internal sealed class CostaRegioesExternas
+    {
+        internal const float Celula = 24f, Lado = 4 * Celula, Retencao = 2.5f;
+        internal const int MinimoAssincrono = 32;
+        internal static int SetorDe(float eixo) => (int)Math.Floor(eixo / Lado);
+
+        internal readonly struct Vista
+        {
+            internal readonly float X, Z, FuturoX, FuturoZ, Alcance;
+            internal Vista(float x, float z, float futuroX, float futuroZ, float alcance) =>
+                (X, Z, FuturoX, FuturoZ, Alcance) = (x, z, futuroX, futuroZ, alcance);
+
+            internal bool Igual(Vista outra) => X == outra.X && Z == outra.Z &&
+                FuturoX == outra.FuturoX && FuturoZ == outra.FuturoZ && Alcance == outra.Alcance;
+
+            internal bool Quer(float x, float z, float raio, bool residente)
+            {
+                float limite = Alcance + raio + (residente ? 64f : 32f);
+                float dx = x - X, dz = z - Z;
+                float fx = x - FuturoX, fz = z - FuturoZ;
+                return Math.Min(dx*dx + dz*dz, fx*fx + fz*fz) <= limite*limite;
+            }
+
+            internal float DistanciaAtual2(float x, float z)
+            {
+                float dx = x - X, dz = z - Z;
+                return dx*dx + dz*dz;
+            }
+
+            internal bool Imediata(float x, float z, float raio)
+                => DistanciaAtual2(x, z) <= (raio + 65f) * (raio + 65f);
+
+            internal float Prioridade(float x, float z) =>
+                CostaOrcamentoExterior.Prioridade(x - X, z - Z, FuturoX - X, FuturoZ - Z);
+        }
+
+        internal readonly struct Janela
+        {
+            private readonly Vista a, b;
+            private readonly bool dupla;
+            internal Janela(Vista a, Vista b, bool dupla) => (this.a, this.b, this.dupla) = (a, b, dupla);
+            internal bool Igual(Janela outra) => dupla == outra.dupla && a.Igual(outra.a) &&
+                (!dupla || b.Igual(outra.b));
+            internal bool Quer(float x, float z, float raio, bool residente) =>
+                a.Quer(x, z, raio, residente) || dupla && b.Quer(x, z, raio, residente);
+            internal bool Imediata(float x, float z, float raio) =>
+                a.Imediata(x, z, raio) || dupla && b.Imediata(x, z, raio);
+            internal float DistanciaAtual2(float x, float z) =>
+                dupla ? Math.Min(a.DistanciaAtual2(x, z), b.DistanciaAtual2(x, z)) : a.DistanciaAtual2(x, z);
+            internal float Prioridade(float x, float z) =>
+                dupla ? Math.Min(a.Prioridade(x, z), b.Prioridade(x, z)) : a.Prioridade(x, z);
+        }
+
+        private sealed class Setor
+        {
+            internal readonly float X, Z;
+            internal float Raio;
+            internal readonly List<(int Id, float X, float Z, float Raio, long Bytes)> Pecas = new();
+            internal Setor(int x, int z) => (X, Z) = ((x + .5f) * Lado, (z + .5f) * Lado);
+        }
+
+        private readonly Dictionary<(int Cidade, int X, int Z), int> enderecos = new();
+        private readonly List<Setor> setores = new();
+        private readonly List<int> local = new();
+        private readonly int[] ocupacao;
+        private readonly float[] usos;
+        private bool selada;
+        private long revisao;
+        internal int Quantidade => setores.Count;
+
+        internal CostaRegioesExternas(int capacidade)
+        {
+            usos = new float[capacidade];
+            ocupacao = new int[capacidade];
+            local.Capacity = capacidade;
+        }
+
+        internal void Adicionar(int cidade, float x, float z, float raio, long bytes)
+        {
+            if (selada) throw new InvalidOperationException("Índice regional já está em uso.");
+            int cx = SetorDe(x), cz = SetorDe(z);
+            if (!enderecos.TryGetValue((cidade, cx, cz), out int i))
+            {
+                i = setores.Count;
+                enderecos.Add((cidade, cx, cz), i);
+                setores.Add(new Setor(cx, cz));
+            }
+            Setor s = setores[i];
+            float dx = s.X - x, dz = s.Z - z;
+            s.Raio = Math.Max(s.Raio, MathF.Sqrt(dx*dx + dz*dz) + raio + .01f);
+            s.Pecas.Add((local.Count, x, z, raio, bytes));
+            usos[local.Count] = float.NegativeInfinity;
+            local.Add(i);
+        }
+
+        internal void Montou(int id, float agora)
+        {
+            revisao++;
+            if (float.IsNegativeInfinity(usos[id])) ocupacao[local[id]]++;
+            usos[id] = agora;
+        }
+
+        internal void Soltou(int id)
+        {
+            revisao++;
+            if (!float.IsNegativeInfinity(usos[id])) ocupacao[local[id]]--;
+            usos[id] = float.NegativeInfinity;
+        }
+
+        internal sealed class Plano
+        {
+            private static readonly Comparison<(int Id, float Chave)> Ordem =
+                (p, q) => p.Chave != q.Chave ? p.Chave.CompareTo(q.Chave) : p.Id.CompareTo(q.Id);
+            private readonly List<(int Id, float Chave)> entrada = new(), saida = new();
+            private readonly List<int> manter = new();
+            private float[] usos;
+            private int[] ocupacao;
+            private CostaRegioesExternas grade;
+            private Janela janela;
+            private float agora;
+            private long saldo;
+            private bool estrito;
+            private volatile bool cancelado;
+            private Task tarefa;
+            private readonly Action calcular;
+            private long revisao;
+            private float retiradaPendente;
+            private bool reutilizavel;
+            internal Plano() => calcular = Calcular;
+            internal Exception Falha { get; private set; }
+            internal bool Pronto => tarefa == null || tarefa.IsCompleted;
+            internal int Entradas => entrada.Count;
+            internal int Saidas => saida.Count;
+            internal int SetoresVisitados { get; private set; }
+            internal int ProximaEntrada() => CostaOrcamentoExterior.Retirar(entrada, Ordem).Id;
+            internal int ProximaSaida() => CostaOrcamentoExterior.Retirar(saida, Ordem).Id;
+            internal void Cancelar() => cancelado = true;
+
+            internal void Iniciar(CostaRegioesExternas indice, Janela visao, float hora, long disponivel,
+                bool limiteEstrito = false)
+            {
+                if (!Pronto) throw new InvalidOperationException("Plano regional ainda em processamento.");
+                reutilizavel = false;
+                grade = indice;
+                revisao = grade.revisao;
+                grade.selada = true;
+                janela = visao;
+                agora = hora;
+                saldo = disponivel;
+                estrito = limiteEstrito;
+                cancelado = false;
+                Falha = null;
+                entrada.Clear();
+                saida.Clear();
+                manter.Clear();
+                // Dois buffers reutilizados. O índice é imutável; residência é uma fotografia privada.
+                int n = grade.local.Count;
+                if (usos == null || usos.Length < n) usos = new float[n];
+                if (ocupacao == null || ocupacao.Length < grade.Quantidade) ocupacao = new int[grade.Quantidade];
+                Array.Copy(grade.usos, usos, n);
+                Array.Copy(grade.ocupacao, ocupacao, grade.Quantidade);
+                tarefa = null;
+                if (n < MinimoAssincrono) Calcular();
+                else
+                {
+                    try { tarefa = Task.Run(calcular); }
+                    catch (NotSupportedException) { Calcular(); }
+                }
+            }
+
+            // Só após IsCompleted. Descarte silencioso de resultados antigos ao trocar de cena.
+            internal bool Confirmar(CostaRegioesExternas atual)
+            {
+                if (!Pronto || cancelado || grade != atual || Falha != null) return false;
+                reutilizavel = entrada.Count == 0 && saida.Count == 0;
+                Tocar(agora);
+                return true;
+            }
+
+            // Câmeras em repouso: não copie toda a cidade nem crie uma Task para uma
+            // janela idêntica e já resolvida. Atualize o último uso inclusive quando
+            // o jogador fica parado por minutos; não suprima despejos por carência.
+            internal bool Reaproveitar(CostaRegioesExternas indice, Janela visao, float hora,
+                long disponivel, bool limiteEstrito)
+            {
+                if (!reutilizavel || cancelado || grade != indice || revisao != indice.revisao ||
+                    saldo != disponivel || estrito != limiteEstrito || !janela.Igual(visao) ||
+                    hora < agora || hora - retiradaPendente >= Retencao)
+                    return false;
+                agora = hora;
+                Tocar(hora);
+                return true;
+            }
+
+            private void Tocar(float hora)
+            {
+                foreach (int id in manter)
+                    if (!float.IsNegativeInfinity(grade.usos[id]))
+                        grade.usos[id] = Math.Max(grade.usos[id], hora);
+            }
+
+            private void Calcular()
+            {
+                try
+                {
+                    SetoresVisitados = 0;
+                    retiradaPendente = float.PositiveInfinity;
+                    bool recuperar = estrito && saldo < 0;
+                    for (int i = 0; i < grade.setores.Count; i++)
+                    {
+                        if (cancelado) return;
+                        Setor s = grade.setores[i];
+                        if (ocupacao[i] == 0 && !janela.Quer(s.X, s.Z, s.Raio, true)) continue;
+                        SetoresVisitados++;
+                        foreach (var p in s.Pecas)
+                        {
+                            float uso = usos[p.Id];
+                            bool residente = !float.IsNegativeInfinity(uso);
+                            bool perto = janela.Imediata(p.X, p.Z, p.Raio);
+                            bool quer = janela.Quer(p.X, p.Z, p.Raio, residente);
+                            if (residente)
+                            {
+                                // Emergência: só os detalhes visuais entram na fila, os mais distantes
+                                // de ambas as câmeras primeiro, sem a carência normal de 2,5 s.
+                                if (recuperar) saida.Add((p.Id, -janela.DistanciaAtual2(p.X, p.Z)));
+                                else if (perto || quer && saldo >= 0) manter.Add(p.Id);
+                                else if (agora - uso >= Retencao) saida.Add((p.Id, uso));
+                                else retiradaPendente = Math.Min(retiradaPendente, uso);
+                            }
+                            else if (quer && CostaOrcamentoExterior.PodeMontar(p.Bytes, saldo, perto, estrito))
+                                entrada.Add((p.Id, janela.Prioridade(p.X, p.Z) - (perto ? 1_000_000f : 0f)));
+                        }
+                    }
+                    CostaOrcamentoExterior.Preparar(entrada, Ordem);
+                    CostaOrcamentoExterior.Preparar(saida, Ordem);
+                }
+                catch (Exception erro) { Falha = erro; }
+            }
+        }
+    }
+}

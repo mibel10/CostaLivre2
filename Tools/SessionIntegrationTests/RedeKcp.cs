@@ -54,6 +54,24 @@ namespace CostaLivre
             l.Esperar(() => TodosReceberam(true), "pose no envelope antigo");
             convidado.nextPose = 0;
             l.Esperar(() => TodosReceberam(false), "pose no envelope compacto");
+
+            // A cena plana não reproduz o controlador ou uma aterrissagem.
+            // Exercita o voo no envelope real; host, emissor e observador
+            // precisam concordar com a altura e a fase, não só com o JSON.
+            convidado.nextPose = l.Agora + 12f;
+            for (int i = 0; i < 5; i++) l.Passo();
+            var origem = convidado.Local.pos;
+            float fase = CostaTravessia.Voo(4.4f);
+            var salto = new Avatar
+            {
+                revision = convidado.Local.revision, pos = origem + Vector3.up * .35f,
+                yaw = convidado.Local.yaw, playing = true, standing = false, jumpPose = fase
+            };
+            convidado.connection.EnviarPose(JsonUtility.ToJson(new QuadroDePose { pose = salto }));
+            l.Esperar(() => l.salas.All(s => s.Players.Any(p => p.id == l.Id(1) &&
+                Math.Abs(p.jumpPose - fase) < .0001f && Math.Abs(p.pos.y - salto.pos.y) < .0001f &&
+                !p.standing && p.rollPose < 0f)), "fase compacta do salto recebida nas três pontas");
+            Verificar(l.Par(1).AirborneSince >= 0f, "voo reconhecido pelo anfitrião");
         }
 
         // No caminho KCP, a rede é simulada. Nem DNS, nem controle Noray:

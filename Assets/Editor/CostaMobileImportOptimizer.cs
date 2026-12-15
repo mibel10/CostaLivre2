@@ -90,7 +90,7 @@ namespace CostaLivre.Editor
                 default: return false;
             }
 
-            if (WouldChangeTextureStreaming(importer))
+            if (CostaTextureStreamingImport.PrecisaAplicar(importer, out _))
                 return true;
             foreach (string platform in new[] { "Android", "iPhone" })
             {
@@ -100,17 +100,6 @@ namespace CostaLivre.Editor
             }
             return importer.isReadable &&
                 !HasLabel(AssetDatabase.LoadMainAssetAtPath(importer.assetPath), KeepReadable);
-        }
-
-        private static bool WouldChangeTextureStreaming(TextureImporter importer)
-        {
-            const string pasta = "Assets/HarborPrototype/Resources/Harbor/";
-            if (importer.assetPath is not (pasta + "AsphaltColor.jpg" or pasta + "AsphaltNormal.jpg" or
-                pasta + "ConcreteColor.jpg" or pasta + "ConcreteNormal.jpg") ||
-                !importer.mipmapEnabled || importer.textureShape != TextureImporterShape.Texture2D)
-                return false;
-            int prioridade = importer.textureType == TextureImporterType.NormalMap ? -1 : 0;
-            return !(importer.streamingMipmaps && importer.streamingMipmapsPriority == prioridade);
         }
 
         private static bool WouldChangeModel(ModelImporter importer) =>
@@ -222,14 +211,36 @@ namespace CostaLivre.Editor
             if (assetImporter is TextureImporter texture) Aplicar(texture);
         }
 
+        internal static bool PrecisaAplicar(TextureImporter textura, out int prioridade)
+        {
+            prioridade = 0;
+            if (!textura.mipmapEnabled || textura.textureShape != TextureImporterShape.Texture2D)
+                return false;
+            // Só conjuntos completos revisados. Mapas pequenos de sinalização
+            // e do cais ficam residentes; resposta e normais cedem antes do albedo.
+            switch (textura.assetPath)
+            {
+                case Pasta + "AsphaltColor.jpg":
+                case Pasta + "ConcreteColor.jpg":
+                case Pasta + "SteelColor.jpg":
+                    break;
+                case Pasta + "AsphaltNormal.jpg":
+                case Pasta + "ConcreteNormal.jpg":
+                case Pasta + "SteelNormal.jpg":
+                case Pasta + "AsphaltResponse.png":
+                case Pasta + "ConcreteResponse.png":
+                case Pasta + "SteelResponse.png":
+                    prioridade = -1;
+                    break;
+                default:
+                    return false;
+            }
+            return !textura.streamingMipmaps || textura.streamingMipmapsPriority != prioridade;
+        }
+
         internal static bool Aplicar(TextureImporter textura)
         {
-            if (textura.assetPath is not (Pasta + "AsphaltColor.jpg" or Pasta + "AsphaltNormal.jpg" or
-                Pasta + "ConcreteColor.jpg" or Pasta + "ConcreteNormal.jpg") ||
-                !textura.mipmapEnabled || textura.textureShape != TextureImporterShape.Texture2D)
-                return false;
-            int prioridade = textura.textureType == TextureImporterType.NormalMap ? -1 : 0;
-            if (textura.streamingMipmaps && textura.streamingMipmapsPriority == prioridade)
+            if (!PrecisaAplicar(textura, out int prioridade))
                 return false;
             textura.streamingMipmaps = true;
             textura.streamingMipmapsPriority = prioridade;

@@ -71,6 +71,7 @@ namespace CostaLivre
             public static float time => realtimeSinceStartup;
             public static float unscaledTime => realtimeSinceStartup;
             public static double realtimeSinceStartupAsDouble => realtimeSinceStartup;
+            public static double unscaledTimeAsDouble => realtimeSinceStartup;
         }
 
         private static class Application
@@ -119,10 +120,14 @@ namespace CostaLivre
             internal const int DefaultRaycastLayers = -5;
             internal static void SyncTransforms() { }
             internal static bool CheckCapsule(Vector3 a, Vector3 b, float r, int mascara, QueryTriggerInteraction q) => false;
+            internal static bool VagasBloqueadas;
+            internal static float PisoDoEnsaio;
+            internal static bool CheckBox(Vector3 centro, Vector3 tamanho, Quaternion rotacao, int mascara, QueryTriggerInteraction q) =>
+                VagasBloqueadas;
             internal static bool Raycast(Vector3 o, Vector3 d, out RaycastHit hit, float alcance, int mascara, QueryTriggerInteraction q)
             {
-                hit = new RaycastHit { normal = Vector3.up, point = new Vector3(o.x, 0, o.z) };
-                return d == Vector3.down && o.y >= 0 && o.y <= alcance;
+                hit = new RaycastHit { normal = Vector3.up, point = new Vector3(o.x, PisoDoEnsaio, o.z) };
+                return d == Vector3.down && o.y >= PisoDoEnsaio && o.y - PisoDoEnsaio <= alcance;
             }
             internal static RaycastHit[] RaycastAll(params object[] args) => throw new NotSupportedException();
             internal static bool CapsuleCast(Vector3 a, Vector3 b, float r, Vector3 d, out RaycastHit hit, float alcance, int mascara, QueryTriggerInteraction q)

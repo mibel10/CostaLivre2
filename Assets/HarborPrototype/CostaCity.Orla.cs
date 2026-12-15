@@ -527,8 +527,13 @@ namespace CostaLivre
             for (int s=-1; s<=1; s+=2)
             {
                 float x = HighwayX + 9.53f*s;
-                art.BatchDecoration(new(x,altura*.5f,z),new(.214f,altura,.235f),Zinco);
-                art.BatchDecoration(new(x,.33f,z),new(.462f,.66f,.461f),Pavement);
+                // Peças sólidas registradas no NavMesh antes de FinishDecoration.
+                // A saia mais larga acaba a 66 cm e não vira um muro entre as pistas.
+                const float basePilar = .66f;
+                art.Box("Pilar rodoviário",new(x,(altura+basePilar)*.5f,z),
+                    new(.214f,altura-basePilar,.235f),Zinco,solid:true);
+                art.Box("Sapata rodoviária",new(x,basePilar*.5f,z),
+                    new(.462f,basePilar,.461f),Pavement,solid:true);
                 art.BatchDecoration(new(x,altura-.24f,z),new(.519f,.255f,.413f),Marinho);
             }
             art.BatchDecoration(new(HighwayX,altura,z),new(19.4f,.269f,.244f),Zinco);
@@ -540,14 +545,14 @@ namespace CostaLivre
         // Canteiros deliberadamente na borda *interna* da calçada; existe
         // faixa contínua para pedestre entre a guia e a terra. O hash visual
         // varia copa e inclinação, não a distância à pista.
-        private static readonly float[] SombraDoMercado = { -146,-139,-132,-115,-109,-103,-97,-91,-86 };
+        private static readonly float[] SombraDoMercado = { -146,-139,-132,-115,-109,-105,-97,-91,-86 };
         private static readonly float[] CanteirosDaOrla = { 38.5f,44f,53f,60.6f,67.1f };
         private static readonly float[] ArvoresOeste = { 95.2f,108.7f,114.1f,128.6f };
         private static readonly float[] ArvoresLeste = { 95.8f,117.6f,129f,133.3f,138.1f };
 
         // Trechos sem pista contínua: o bloco oeste do reservatório,
         // a antiga transversa sob os lotes e a praça da roda-gigante.
-        // Só corta a tinta. Nenhum obstáculo, destino ou caminho muda.
+        // Mapa, passagens e pintura usam o mesmo recorte, sem mover destinos.
         private static bool PintarTravessa(float x, float z)
         {
             if (z == 76f) return x >= -128f;

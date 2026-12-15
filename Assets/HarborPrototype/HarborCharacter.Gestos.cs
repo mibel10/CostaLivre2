@@ -41,25 +41,24 @@ namespace CostaLivre
 
         // O deslocamento já inclui os passos de simulação sem amostra visual.
         // Só sobreponha gestos quando o grafo realmente fornecer uma nova pose.
-        internal bool AmostrarMorador(float velocidade, float distancia2)
+        internal bool AmostrarMorador(float velocidade, float distancia2, bool agachado = false)
         {
-            // CullUpdateTransforms não reaplica o clipe fora da câmera.
-            // Não acumule rotações procedurais numa pose que ficou congelada.
-            if (skinRenderers.Length == 1 && !skinRenderers[0].isVisible)
+            Motion motion = velocidade > 2.5f ? Motion.Run : velocidade > .08f ? Motion.Walk : Motion.Idle;
+            if (!DeveAmostrar(motion, distancia2, out float tempo, agachado || posturaBaixa.Ativa))
             {
-                if (temOrigem) LimparMorador();
+                if (ritmoDaPose.Oculta && temOrigem) LimparMorador();
                 return false;
             }
-            Motion motion = velocidade > 2.5f ? Motion.Run : velocidade > .08f ? Motion.Walk : Motion.Idle;
-            if (!DeveAmostrar(motion, distancia2, out float tempo, !temOrigem))
-                return false;
             Vector3 posicao = Root.position;
             Vector3 delta = posicao - ultimaAmostra;
             delta.y = 0f;
             float metros = delta.magnitude;
+            uint anterior = AmostraVisual;
             PassoRemoto(motion != Motion.Idle, motion == Motion.Run, false, metros,
                 velocidade, motion == Motion.Run ? 1.1f : .72f, !temOrigem || metros > 1.5f,
                 tempoAmostrado: tempo);
+            if (anterior == AmostraVisual) return false;
+            AgacharMorador(agachado, tempo);
             ultimaAmostra = posicao;
             temOrigem = true;
             return true;
@@ -80,7 +79,7 @@ namespace CostaLivre
             Head.rotation = retorno * Head.rotation;
         }
 
-        private void OlharPara(Vector3 alvo, float peso)
+        private void OlharPara(Vector3 alvo, float peso, float foco = 1f)
         {
             Vector3 local = Root.InverseTransformDirection(alvo - Head.position);
             float plano = Mathf.Sqrt(local.x * local.x + local.z * local.z);
@@ -92,10 +91,12 @@ namespace CostaLivre
                     Mathf.Clamp(-Mathf.Atan2(local.y, plano) * Mathf.Rad2Deg, -22f, 37f)) * alcance;
             float dt = Mathf.Min(Time.unscaledDeltaTime, .1f);
             anguloDoOlhar = Vector2.Lerp(anguloDoOlhar, angulo, 1f - Mathf.Exp(-12f * dt));
-            Head.rotation = Quaternion.AngleAxis(anguloDoOlhar.x * .78f, Root.up) *
-                Quaternion.AngleAxis(anguloDoOlhar.y * .76f, Root.right) * Head.rotation;
-            float yaw = Mathf.Clamp(angulo.x - anguloDoOlhar.x * .78f, -13f, 13f);
-            float pitch = Mathf.Clamp(angulo.y - anguloDoOlhar.y * .76f, -9f, 9f);
+            // Amortecer a saída também depois da filtragem. Antes o último
+            // ângulo persistia até o corte de fala, causando um salto na cabeça.
+            Head.rotation = Quaternion.AngleAxis(anguloDoOlhar.x * .78f * foco, Root.up) *
+                Quaternion.AngleAxis(anguloDoOlhar.y * .76f * foco, Root.right) * Head.rotation;
+            float yaw = Mathf.Clamp(angulo.x - anguloDoOlhar.x * .78f, -13f, 13f) * foco;
+            float pitch = Mathf.Clamp(angulo.y - anguloDoOlhar.y * .76f, -9f, 9f) * foco;
             Quaternion olhos = Quaternion.AngleAxis(yaw, Root.up) * Quaternion.AngleAxis(pitch, Root.right);
             if (leftEye != null && leftEye.parent != null) leftEye.rotation = olhos * leftEye.parent.rotation * leftEyeRest;
             if (rightEye != null && rightEye.parent != null) rightEye.rotation = olhos * rightEye.parent.rotation * rightEyeRest;
@@ -109,7 +110,7 @@ namespace CostaLivre
             private readonly Quaternion referencia;
             private readonly Transform[] falanges;
             private readonly Quaternion[] repouso;
-            private readonly bool esquerda;
+            private readonly bool esquerda, calibrada;
             private static readonly string[] nomesE =
                 { "index_01_L", "middle_01_L", "ring_01_L", "pinky_01_L",
                   "index_02_L", "middle_02_L", "ring_02_L", "pinky_02_L" };
@@ -117,35 +118,33 @@ namespace CostaLivre
                 { "index_01_R", "middle_01_R", "ring_01_R", "pinky_01_R",
                   "index_02_R", "middle_02_R", "ring_02_R", "pinky_02_R" };
 
-            internal Palma(Transform[] bones, Transform mao, bool ladoEsquerdo)
+            internal Palma(CostaRigReborn rig, Transform mao, bool ladoEsquerdo)
             {
                 pulso = mao;
                 esquerda = ladoEsquerdo;
                 string[] nomes = esquerda ? nomesE : nomesD;
                 falanges = new Transform[nomes.Length];
                 repouso = new Quaternion[nomes.Length];
-                foreach (var bone in bones)
+                for (int i = 0; i < nomes.Length; i++)
                 {
-                    string nome = bone.name;
-                    for (int i = 0; i < nomes.Length; i++)
-                    {
-                        if (nome != nomes[i]) continue;
-                        falanges[i] = bone;
-                        repouso[i] = bone.localRotation;
-                        break;
-                    }
+                    Transform falange = falanges[i] = rig[nomes[i]];
+                    if (falange != null) repouso[i] = falange.localRotation;
                 }
                 referencia = Quaternion.identity;
+                calibrada = false;
                 if (falanges[0] == null || falanges[1] == null || falanges[3] == null) return;
                 Vector3 dedos = falanges[1].position - pulso.position;
                 Vector3 polegar = falanges[0].position - falanges[3].position;
                 if (Vector3.Cross(dedos, polegar).sqrMagnitude > 1e-9f)
+                {
                     referencia = Quaternion.Inverse(Quaternion.LookRotation(dedos, polegar)) * pulso.rotation;
+                    calibrada = true;
+                }
             }
 
             internal void Fechar(Vector3 direcao, Vector3 polegar, float pressao)
             {
-                if (falanges[1] == null || Vector3.Cross(direcao, polegar).sqrMagnitude < .0001f) return;
+                if (!calibrada || Vector3.Cross(direcao, polegar).sqrMagnitude < .0001f) return;
                 Quaternion baseMao = Quaternion.LookRotation(direcao, polegar);
                 pulso.rotation = baseMao * referencia;
                 Vector3 eixo = baseMao * Vector3.up;
@@ -155,7 +154,8 @@ namespace CostaLivre
                 {
                     if (i == 4) curva = Quaternion.AngleAxis(angulo * 57f, eixo);
                     Transform falange = falanges[i];
-                    if (falange != null) falange.rotation = curva * falange.rotation;
+                    if (falange != null && falange.parent != null)
+                        falange.rotation = curva * falange.parent.rotation * repouso[i];
                 }
             }
 
@@ -170,9 +170,16 @@ namespace CostaLivre
         private Vector3 Agarrar(bool direita, Vector3 contato, Vector3 direcao, Vector3 polegar, float pressao)
         {
             const float comprimento = .078f;
+            Transform mao = direita ? rightHand : leftHand;
+            if (mao == null) return Vector3.zero;
+            if (!CostaPoloDaMao.Finito(contato) || !CostaPoloDaMao.Finito(direcao) ||
+                !CostaPoloDaMao.Finito(polegar) || !CostaPoloDaMao.Finito(mao.position) ||
+                !(direcao.sqrMagnitude >= 1e-5f && direcao.sqrMagnitude < 1e8f) ||
+                float.IsNaN(pressao) || float.IsInfinity(pressao))
+                return mao.position;
+            pressao = Mathf.Clamp01(pressao);
             Vector3 dedos = direcao.normalized;
             Vector3 alvo = contato - dedos * comprimento;
-            Transform mao = direita ? rightHand : leftHand;
             AlignArm(direita ? rightShoulder : leftShoulder, direita ? rightElbow : leftElbow,
                 mao, alvo, direita ? Root.right : -Root.right);
             (direita ? maoDireita : maoEsquerda).Fechar(dedos, polegar, pressao);
@@ -187,12 +194,11 @@ namespace CostaLivre
             palmasFechadas = 0;
         }
 
-        private void BancoDianteiro(CostaVehicle veiculo)
+        private void BancoDianteiro(CostaVehicle veiculo, float pedal = 0f)
         {
             Sentar();
             AjustarEncosto(veiculo.CabineBaixa, 1f);
-            AlignLimb(rightThigh, rightCalf, rightFoot, Root.TransformPoint(new(.16f,.13f,.48f)), Root.forward);
-            AlignLimb(leftThigh, leftCalf, leftFoot, Root.TransformPoint(new(-.16f,.13f,.48f)), Root.forward);
+            ApoiarPesNaCabine(false, pedal);
         }
 
         internal void Passageiro(CostaVehicle veiculo)

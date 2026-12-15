@@ -12,6 +12,10 @@ namespace CostaLivre
             foreach (var conta in livro.accounts)
             {
                 if (conta == null) continue;
+                // O catálogo antigo era um prefixo do atual. Expandir sem transformar
+                // uma quantidade negativa ou uma mochila acima do limite em saldo válido.
+                if (conta.networkBag?.Length == CostaBag.LegacyCatalogSize)
+                    Array.Resize(ref conta.networkBag, CostaBag.Catalog.Length);
                 if (conta.networkBag != null && !MochilaValida(conta.networkBag)) return false;
                 chaves.Add(conta.key);
             }
@@ -184,36 +188,86 @@ namespace CostaLivre
             }
         }
 
-        internal bool SalvarMochilas(Account origem, int[] mochila, Account destino = null, int[] outra = null)
+        // O espelho do Peer só recebe o resultado depois do commit. Não aceitar uma
+        // mochila pós-operação ou um preço de quem solicitou a mudança.
+        private bool AbrirMochila(Account conta, out CostaBag copia)
+        {
+            copia = null;
+            if (!available || bankWrite != null || !ContainsAccount(conta) || conta.key == "solo" ||
+                conta.networkBag != null && !MochilaValida(conta.networkBag)) return false;
+            copia = new CostaBag();
+            copia.Replace(conta.networkBag);
+            return true;
+        }
+
+        internal bool RecolherSaque(Account conta, int local)
         {
             lock (gate)
             {
-                if (!available || bankWrite != null || !ContainsAccount(origem) || !MochilaValida(mochila) ||
-                    destino != null && (!ContainsAccount(destino) || destino == origem || !MochilaValida(outra))) return false;
-                var anterior = origem.networkBag;
-                var anteriorDestino = destino?.networkBag;
-                origem.networkBag = (int[])mochila.Clone();
-                if (destino != null) destino.networkBag = (int[])outra.Clone();
-                if (Write()) return true;
-                origem.networkBag = anterior;
-                if (destino != null) destino.networkBag = anteriorDestino;
-                return false;
+                if (!AbrirMochila(conta, out var mochila) || !mochila.AddLoot(local)) return false;
+                return GravarMochilas(conta, mochila.Amounts);
             }
         }
 
-        internal bool VenderSaque(Account conta, int valor, int[] mochila, CostaHeistReceipt[] bonus)
+        internal bool ApreenderMochila(Account conta)
         {
             lock (gate)
             {
-                if (!available || bankWrite != null || !ContainsAccount(conta) || valor <= 0 ||
-                    (long)conta.cash + valor > Limit || !MochilaValida(mochila) || bonus == null ||
-                    !CostaHeistReceipt.Acrescentar(book.heistReceipts, bonus, out var recibos)) return false;
-                foreach (var recibo in bonus) if (FindByKey(recibo.beneficiario) == null) return false;
-                var anterior = (conta.cash, conta.history, conta.networkBag, book.heistReceipts);
-                conta.cash += valor; conta.networkBag = (int[])mochila.Clone(); book.heistReceipts = recibos;
+                if (!available || bankWrite != null || !ContainsAccount(conta) || conta.key == "solo") return false;
+                return GravarMochilas(conta, new int[CostaBag.Catalog.Length]);
+            }
+        }
+
+        internal bool TransferirSaque(Account origem, Account destino, int local)
+        {
+            lock (gate)
+            {
+                if (origem == destino || !AbrirMochila(origem, out var de) || !AbrirMochila(destino, out var para) ||
+                    !de.TransferLoot(local, para)) return false;
+                return GravarMochilas(origem, de.Amounts, destino, para.Amounts);
+            }
+        }
+
+        // Somente dentro de gate, com arrays novos exclusivos do livro.
+        private bool GravarMochilas(Account origem, int[] mochila, Account destino = null, int[] outra = null)
+        {
+            var anterior = origem.networkBag;
+            var anteriorDestino = destino?.networkBag;
+            origem.networkBag = mochila;
+            if (destino != null) destino.networkBag = outra;
+            if (Write()) return true;
+            origem.networkBag = anterior;
+            if (destino != null) destino.networkBag = anteriorDestino;
+            return false;
+        }
+
+        internal bool VenderSaque(Account conta, int item, int serial, bool emEquipe, CostaHeistReceipt[] bonus)
+        {
+            lock (gate)
+            {
+                if (serial <= 0 || conta == null || serial <= conta.serial || bonus == null ||
+                    !AbrirMochila(conta, out var mochila)) return false;
+                int baseVenda = mochila.Sell(item);
+                if (baseVenda <= 0) return false;
+                int valor = CostaHeistConsequences.ValorDeVenda(conta.heists,
+                    emEquipe ? baseVenda + baseVenda / 5 : baseVenda);
+                if (valor <= 0 || (long)conta.cash + valor > Limit) return false;
+                var recibos = book.heistReceipts;
+                if (bonus.Length != 0)
+                {
+                    if (!CostaHeistReceipt.Acrescentar(book.heistReceipts, bonus, out recibos)) return false;
+                    foreach (var recibo in bonus) if (FindByKey(recibo.beneficiario) == null) return false;
+                }
+                // Inclusive quando há dois itens iguais, repetir o mesmo comando após a
+                // reconexão nunca vende uma segunda unidade nem publica outro bônus.
+                var anterior = (conta.cash, conta.serial, conta.history, conta.networkBag, book.heistReceipts);
+                conta.cash += valor;
+                conta.serial = serial;
+                conta.networkBag = mochila.Amounts;
+                book.heistReceipts = recibos;
                 Append(conta, Operation.Reward, valor, Guid.NewGuid().ToString("N"));
                 if (Write()) return true;
-                (conta.cash, conta.history, conta.networkBag, book.heistReceipts) = anterior;
+                (conta.cash, conta.serial, conta.history, conta.networkBag, book.heistReceipts) = anterior;
                 return false;
             }
         }

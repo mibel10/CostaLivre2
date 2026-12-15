@@ -115,3 +115,55 @@ foreach (var (cpu, gpu) in new[] { (31, 6), (5, 30), (29, 30), (0, 0) })
     Check(cpu != 0 || budget.GpuTier >= 2 && budget.CpuTier >= 1, "intercala mundo sem temporizador");
 }
 Console.WriteLine("Janelas de desempenho, gargalos e histerese de memória verificados.");
+
+Array.Fill(janela, 16f);
+janela[127] = 300f;
+double custo = CostaAdaptiveBudget.CustoDaJanela(janela, 4, 20, 60, out double atraso);
+Check(custo == 16 && atraso == 0, "carga isolada não contamina sinal de saturação");
+for (int i = 0; i < 5; i++) janela[(127 + i) % 128] = 35;
+custo = CostaAdaptiveBudget.CustoDaJanela(janela, 4, 20, 60, out atraso);
+Check(custo == 20.75 && atraso == .25, "fração atrasada atravessa volta do anel");
+foreach (int alvo in new[] { 30, 45, 60, 90, 120 })
+{
+    double ms = 1000d / alvo;
+    bool Saturar(double t, double cpu = .4, double gpu = 1.5, double fracao = .5, bool memoria = false) =>
+        budget.Sample(t, alvo, 1.55 * ms, cpu * ms, gpu * ms, memoria, fracao);
+    budget.Reset();
+    Check(!Saturar(0) && Saturar(.55), "duas janelas de GPU sob carga");
+    Check(budget.GpuTier == 2 && budget.CpuTier == 0, "resolução responde à GPU");
+    Check(!Saturar(1.1) && !Saturar(2) && !Saturar(3.5), "não redimensiona a cada janela");
+    for (int i = 0; i < 60; i++) Saturar(4 + i * .55);
+    Check(budget.GpuTier == 8 && budget.CpuTier == 0, "degraus limitados");
+    budget.InterromperJanela();
+    Check(budget.GpuTier == 8 && budget.FrameMs == 0, "pausa não restabelece carga máxima");
+    for (int i = 0; i < 200; i++) budget.Sample(38 + i * .6, alvo, ms, .5 * ms, .4 * ms, false);
+    Check(budget.GpuTier == 0, "recuperação em etapas sob folga medida");
+    foreach (var (cpu, gpu, fracao, memoria) in new[] {
+        (1.5, .4, .5, false), (1.5, 1.6, .5, false), (0, 1.6, .5, false),
+        (.4, double.NaN, .6, false), (.4, 1.5, .1, false), (.4, 1.5, .5, true) })
+    {
+        budget.Reset();
+        Check(!Saturar(0, cpu, gpu, fracao, memoria) && !Saturar(.6, cpu, gpu, fracao, memoria),
+            "sem redução rápida por CPU, memória, pico isolado ou medidor ausente");
+    }
+    budget.Reset();
+    Check(!Saturar(0) && !Saturar(3), "suspensão cancela série");
+    budget.InterromperJanela();
+    Check(!Saturar(3.6), "menu breve cancela série");
+    Check(!budget.Sample(4.2, alvo * 2, ms, ms * .3, ms, false, .9), "troca de meta cancela série");
+}
+foreach (bool mobile in new[] { false, true })
+foreach (bool extremo in new[] { false, true })
+for (int teto = 25; teto <= 100; teto += 5)
+{
+    int anterior = teto;
+    for (int nivel = 0; nivel <= 8; nivel++)
+    {
+        int escala = CostaAdaptiveBudget.Escala(teto, nivel, 25, mobile, extremo);
+        Check(escala >= 25 && escala <= anterior && anterior - escala <= 5, "escala limitada e progressiva");
+        anterior = escala;
+    }
+}
+Check(CostaAdaptiveBudget.Escala(70, 2, 25, true, false) == 65 &&
+    CostaAdaptiveBudget.Escala(70, 8, 25, true, false) == 50, "Android: reação e piso de imagem");
+Console.WriteLine("Escala adaptativa: 5 metas, 576 combinações de escala e bordas de saturação verificadas.");

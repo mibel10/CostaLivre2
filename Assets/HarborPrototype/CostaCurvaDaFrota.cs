@@ -22,7 +22,10 @@ namespace CostaLivre
             }
         }
 
-        private Amostra anterior, meio, atual;
+        // As duas reservas evitam perder o início da curva se uma rajada de
+        // pacotes consecutivos chegar dentro da janela de 150 ms. Sem heap.
+        private Amostra reserva2, reserva1, anterior, meio, atual;
+        private bool reposicaoPendente;
         private int quantidade;
         private double ultimoInstante;
 
@@ -42,13 +45,16 @@ namespace CostaLivre
                 dx*dx + dy*dy + dz*dz > alcance*alcance)
             {
                 quantidade = 1;
+                reposicaoPendente = true;
                 ultimoInstante = entrada.Hora;
             }
             else if (dt > 0d)
             {
+                reserva2 = reserva1;
+                reserva1 = anterior;
                 anterior = meio;
                 meio = atual;
-                if (quantidade < 3) ++quantidade;
+                if (quantidade < 5) ++quantidade;
             }
             // Vários pacotes drenados no mesmo Update ocupam uma única amostra.
             atual = entrada;
@@ -60,6 +66,21 @@ namespace CostaLivre
         {
             float tolerancia = 10f + Math.Min(Math.Abs(velocidade), 100f) * .23f;
             return distanciaQuadrada > tolerancia * tolerancia;
+        }
+
+        // A primeira apresentação após uma troca de condutor, teleporte ou
+        // perda de interesse precisa consumir o corte uma vez. Sem esse sinal,
+        // o fallback da cena interpola a partir da rua ou do piloto anterior.
+        internal bool Apresentar(double agora, float atrasoRemoto, out Amostra pose, out bool cortar)
+        {
+            cortar = false;
+            bool comCurva = Ler(agora, atrasoRemoto, out pose);
+            if (!reposicaoPendente) return comCurva;
+            if (!double.IsFinite(agora) || !float.IsFinite(atrasoRemoto) || agora < atual.Hora) return false;
+            reposicaoPendente = false;
+            cortar = true;
+            if (!comCurva) ultimoInstante = atual.Hora;
+            return true;
         }
 
         internal bool Ler(double agora, float atrasoRemoto, out Amostra pose)
@@ -75,7 +96,9 @@ namespace CostaLivre
             ultimoInstante = alvo;
             if (alvo >= atual.Hora) return true;
             Amostra a = meio, b = atual;
-            if (quantidade == 3 && alvo < meio.Hora) { a = anterior; b = meio; }
+            if (quantidade >= 3 && alvo < meio.Hora) { a = anterior; b = meio; }
+            if (quantidade >= 4 && alvo < anterior.Hora) { a = reserva1; b = anterior; }
+            if (quantidade >= 5 && alvo < reserva1.Hora) { a = reserva2; b = reserva1; }
             float t = (float)Math.Clamp((alvo - a.Hora) / (b.Hora - a.Hora), 0d, 1d);
             float volta = (b.Rumo % 360f - a.Rumo % 360f) % 360f;
             if (volta > 180f) volta -= 360f;

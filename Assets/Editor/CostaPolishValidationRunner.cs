@@ -33,7 +33,7 @@ namespace CostaLivre.Editor
             const string controller = "Assets/HarborPrototype/Resources/Harbor/DirectionalGait.controller";
             if (AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(controller) == null)
                 CostaLocomotionAuthoring.Rebuild();
-            EditorSceneManager.OpenScene("Assets/Scenes/HarborRun.unity");
+            EditorSceneManager.OpenScene(CostaCenasDoBuild.Inicial);
             SessionState.SetBool(Running, true);
             EditorApplication.EnterPlaymode();
         }

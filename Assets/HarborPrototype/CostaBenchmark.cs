@@ -313,7 +313,7 @@ namespace CostaLivre
 #endif
         }
 
-        private static ProfilerRecorder AbrirContador(ProfilerCategory categoria, string nome)
+        internal static ProfilerRecorder AbrirContador(ProfilerCategory categoria, string nome)
         {
             try
             {

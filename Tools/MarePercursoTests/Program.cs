@@ -188,6 +188,8 @@ namespace CostaLivre
             for (int i=0;i<3*hz && vista.transicao<=0;i++) Passo(origem,carro:id);
             Exigir(vista.transicao>0 && vista.lado==-CostaVehicle.LadoBloqueado && vista.seconds<0,
                 "Escolhe a porta livre, sem consumir tempo antes de entrar");
+            if (numero==1) Exigir(campaignRunner.Status==(CostaText.Portuguese
+                ? "Aguarde a passageira entrar" : "Hold still while she gets in"),"Dica durante o embarque");
             Passo(origem+Vector3.forward*2,carro:id);
             Exigir(!vista.boarded && vista.transicao==0,"Afastar o carro interrompe o embarque");
             CostaVehicle.LadoBloqueado=0;
@@ -208,6 +210,8 @@ namespace CostaLivre
             Exigir(vista.transicao==0 && vista.boarded,"Não desembarca em movimento");
             Passo(destino,carro:id);
             Exigir(vista.transicao>0,"Desembarque iniciado");
+            if (numero==1) Exigir(campaignRunner.Status==(CostaText.Portuguese
+                ? "Aguarde a passageira sair" : "Hold still while she gets out"),"Dica durante o desembarque");
             Physics.Bloqueado=true;
             Passo(destino,carro:id);
             Exigir(vista.boarded && vista.transicao==0,"Obstrução da porta interrompe o desembarque");
@@ -234,8 +238,16 @@ namespace CostaLivre
             Passo(alvo,carro:id,velocidade:6);
             Confirmar(antes);
             Passo(entrada,carro:id,velocidade:15);
+            if (numero==1)
+            {
+                var outro=P((rota&1)==0 ? "curva_oficina" : "curva_taxi");
+                Exigir(wantedLevel==1 && campaignRunner.Objective==alvo && CostaWorldBeacon.OutroPortao==outro,
+                    "A praça oferece duas saídas; estacionar na marca não agrava a perseguição");
+            }
             Passo(alvo+Vector3.forward*8.5f,carro:id,velocidade:15);
             Confirmar(antes+1);
+            if (numero==1) Exigir(wantedLevel==((rota&1)==0 ? 2 : 1) && CostaWorldBeacon.OutroPortao==null,
+                "Somente a saída vigiada agrava o alerta; ao atravessar removem-se os dois marcos");
         }
 
         private void EtapaAtual(Cam.Stage etapa)
@@ -282,6 +294,14 @@ namespace CostaLivre
                     break;
                 case Cam.StageType.WorldContact:
                 case Cam.StageType.LootCollect:
+                    if (etapa.terminal)
+                    {
+                        Passo(alvo, usar: true);
+                        Confirmar(antes);
+                        Exigir(!campaignRunner.ResolverTerminal(alvo + Vector3.forward * 2f, true), "Terminal só aceita interação próxima");
+                        Exigir(campaignRunner.ResolverTerminal(alvo, true), "Resultado do minigame libera o terminal");
+                        break;
+                    }
                     if (etapa.anchor=="cais_calado")
                     {
                         Passo(alvo,dt:etapa.timeLimit+1);
@@ -303,9 +323,29 @@ namespace CostaLivre
                     break;
                 case Cam.StageType.ReachLocation:
                 case Cam.StageType.KeyChoice:
+                    if (etapa.escoltarTestemunha)
+                    {
+                        Passo(alvo);
+                        Confirmar(antes);
+                        for (int i = 0; i < hz * 18 && Etapa == antes; i++) Passo(alvo);
+                        break;
+                    }
                     Passo(alvo,carro:0);
                     Confirmar(antes);
+                    var contato=campaignRunner.ContatoDoEnsaio;
                     Passo(alvo);
+                    if (numero==1 && etapa.type==Cam.StageType.KeyChoice)
+                    {
+                        Exigir(contato?.name=="Rui" && contato.activeSelf &&
+                            ReferenceEquals(contato,campaignRunner.ContatoDoEnsaio),"Rui recebe Rafa na saída do táxi");
+                        Passo(alvo+Vector3.forward*40);
+                        Exigir(!contato.activeSelf,"Fora do beco não simular o contato");
+                        Passo(alvo);
+                        Exigir(contato.activeSelf && ReferenceEquals(contato,campaignRunner.ContatoDoEnsaio),
+                            "Na volta não duplicar Rui");
+                        campaignRunner.RetirarRuiDaCorrida();
+                        Exigir(!contato.activeSelf,"Não duplicar o mecânico na cena de Carga Errada");
+                    }
                     break;
                 case Cam.StageType.CombatEliminate:
                     Passo(alvo);
@@ -351,7 +391,7 @@ namespace CostaLivre
                 var opcoes=Enumerable.Range(0,Capitulo.choices.Length)
                     .Where(k=>Cam.Available(Capitulo.choices[k],CampaignProgress)).ToArray();
                 Exigir(opcoes.Length>0,"Sempre existe uma saída");
-                int escolha=numero!=16 && opcoes.Length==2 ? opcoes[(rota>>indice++)&1] : opcoes[0];
+                int escolha=numero is 2 or 6 ? 0 : numero!=16 && opcoes.Length==2 ? opcoes[(rota>>indice++)&1] : opcoes[0];
                 Escolher(escolha);
             }
             Exigir(indice==5 && Capitulo.ending!=0 && CampaignProgress.decisions.Length==16,
@@ -366,6 +406,7 @@ namespace CostaLivre
             try
             {
                 Application.persistentDataPath=temp.FullName;
+                new HarborRun().TestarRetomadaReborn(temp.FullName);
                 for (int i=0;i<32;i++)
                 {
                     var jogo=new HarborRun();
@@ -373,6 +414,9 @@ namespace CostaLivre
                     try { jogo.Percurso(); }
                     finally { jogo.campaignRunner.Dispose(); }
                 }
+                TestarTinta(temp.FullName);
+                TestarOndaCurta(temp.FullName);
+                TrocaDeCena.Testar();
                 if (!finais.SetEquals(new[] { "cl2_liberdade", "cl2_imperio", "cl2_queda" }))
                     throw new Exception("Faltam finais");
                 Console.WriteLine($"Solo sem Unity: {percursos} rotas, {etapas} etapas, {finais.Count} finais, {encontros} encontros, {embarques} escoltas.");
@@ -385,6 +429,7 @@ namespace CostaLivre
     // Observação do estado privado no assembly de teste; não fabrica conclusão nem dano.
     internal sealed partial class CostaCampaignRunner
     {
+        internal GameObject ContatoDoEnsaio => worldContact?.Root?.gameObject;
         internal CostaSideJobs.View PassageiroDoEnsaio => escoltaSolo?.Current;
         internal Collider[] AlvosDoEnsaio() => guards.Select(g=>(Collider)g.Hitbox).ToArray();
     }

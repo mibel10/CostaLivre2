@@ -15,7 +15,7 @@ def moto(cruzador,leve):
     luvas=m.tinta('Manoplas',P,BORRACHA,3,(0,1.1,.51))
     para1=m.tinta('Deformable front trim',None,PINTURA,0,(0,.54,1.02))
     para2=m.tinta('Deformable rear trim',None,PINTURA,0,(0,.55,-1.02))
-    n=16 if leve else 28
+    n=12 if leve else 28
     for i,z in enumerate((-eixo,eixo)):
         centro=(0,.34,z)
         pneu=m.tinta('Tire',P,BORRACHA,i+1,centro)
@@ -32,7 +32,7 @@ def moto(cruzador,leve):
         if not leve:
             for s in (-1,1):
                 aro(disco,(s*l*.9,.34,z),.004,.139,.03,18,0,tag='disco')
-        raios=8 if cruzador else 5
+        raios=(6 if leve else 8) if cruzador else 5
         for j in range(raios):
             ang=DOIS_PI*j/raios
             def ponto(a,r,x):return (x,.34+r*cos(a),z+r*sin(a))
@@ -42,11 +42,19 @@ def moto(cruzador,leve):
             else:
                 poly=[ponto(ang+a,r,.027) for a,r in [(-.41,.026),(-.05,.193),(.24,.232),(.37,.227),(.11,.181),(.25,.032)]]
                 # Braços recortados em duas faces para não cruzar o recorte.
-                painel(roda,[poly[j] for j in (0,1,4,5)],(1,0,0),.054)
-                painel(roda,[poly[j] for j in (1,2,3,4)],(1,0,0),.054)
+                if leve:
+                    for s in (-1,1):
+                        roda.face([(s*x,y,w)for x,y,w in (poly[j]for j in (0,1,3,5))],(s,0,0))
+                else:
+                    painel(roda,[poly[j] for j in (0,1,4,5)],(1,0,0),.054)
+                    painel(roda,[poly[j] for j in (1,2,3,4)],(1,0,0),.054)
+                    # Rebaixo turbina no mesmo pivô da roda.
+                    for s in (-1,1):
+                        disco.face([ponto(ang+a,r,.029*s) for a,r in
+                                   ((-.11,.057),(.007,.174),(.074,.158),(.061,.069))],(s,0,0))
         # Para-lamas largos de contorno variável, não discos maciços.
         inicio,fim=((-1.3,.72) if i else (-.62,1.18)) if cruzador else ((-.9,.66) if i else (-.4,.69))
-        aro(para1 if i else para2,centro,l+.023,.387,.024,7 if leve else 12,0,(inicio,fim),'lâmina')
+        aro(para1 if i else para2,centro,l+.023,.387,.024,5 if leve else 12,0,(inicio,fim),'lâmina')
     # O bloco segue o perfil da quilha; as duas aletas do radiador são assimétricas.
     casco(motor,[(-.36,0,.476,.143,.118),(-.179,0,.457,.19,.174),(.117,0,.447,.179,.148),(.313,0,.513,.15,.113)],8,.44,'liga')
     for s in (-1,1):
@@ -80,36 +88,82 @@ def moto(cruzador,leve):
         pod(suportes,(s*.326,1.283 if cruzador else 1.227,.538),(.131,.078,.047),6 if leve else 8,.87,'espelho')
     # Os apoios e a abertura do assento são fixos em relação aos pés e ao guidão.
     if cruzador:
-        casco(corpo,[(-.17,0,.738,.09,.043),(-.09,0,.797,.157,.104),(.117,0,.839,.218,.149),(.316,0,.84,.231,.173),(.49,0,.834,.169,.12),(.579,0,.818,.083,.062)],10 if leve else 14,.85,'gota')
+        # Rodoviária: gota alta com ombros recuados e alforjes baixos.
+        casco(corpo,[(-.17,0,.738,.09,.043),(-.103,0,.785,.14,.093),
+               (.073,0,.846,.212,.164),(.265,0,.863,.235,.185),(.402,0,.858,.211,.16),
+               (.563,0,.801,.103,.066)],8 if leve else 16,.82,'gota')
+        if not leve:
+            torno(liga,(0,1.047,.274),[(-.011,.05),(.008,.041)],12,1,caps=True)
         casco(banco,[(-.95,0,.80,.11,.041),(-.782,0,.826,.181,.067),(-.601,0,.809,.185,.067),(-.436,0,.777,.183,.065),(-.253,0,.773,.161,.065),(-.08,0,.8,.094,.046)],8,.60,'couro')
         for s in (-1,1):
-            curva(filete,[(s*x,y,z) for z,x,y in [(-.065,.165,.83),(.123,.223,.837),(.29,.236,.869),(.44,.202,.854)]],.009,4)
+            curva(filete,[(s*x,y,z) for z,x,y in ((-.069,.158,.808),(.076,.216,.864),
+                          (.26,.239,.868),(.396,.21,.922),(.454,.181,.928))],.013,4)
+            casco(banco,[(-1.082,s*.207,.646,.061,.09),(-1.027,s*.21,.636,.086,.127),
+                  (-.678,s*.209,.628,.083,.128),(-.592,s*.204,.66,.056,.084)],6 if leve else 10,.37,'alforje')
+            painel(corpo,[(s*x,y,z) for x,y,z in ((.299,.664,-1.041),(.298,.659,-.673),
+                    (.284,.734,-.65),(.281,.748,-1.026))],(s,.23,0),.056)
             if not leve:
+                for z in (-.963,-.74):
+                    curva(filete,[(s*.213,.767,z),(s*.281,.756,z),(s*.304,.703,z),
+                                  (s*.303,.607,z)],.014,4)
+                curva(quadro,[(s*.143,.666,-.557),(s*.19,.531,-.69),
+                              (s*.191,.527,-1.02),(s*.107,.681,-1.086)],.015,5)
                 for j in range(5):
                     z=-.369+j*.129
                     curva(liga,[(s*.13,.252,z),(s*.188,.247,z),(s*.202,.228,z-.04)],.009,4)
         torno(quadro,(0,.913,.79),[(-.122,.079),(-.039,.143),(.067,.149),(.099,.138)],n,2,'concha',caps=True)
         aro(liga,(0,.913,.889),.021,.145,.021,n,2,tag='aro')
         torno(luz,(0,.913,.888),[(0,.128),(.013,.119),(.032,.077)],n,2,'lente',caps=True)
-        bloco(lanterna,(0,.742,-1.038),(.196,.079,.064))
+        casco(lanterna,[(-1.106,0,.76,.083,.023),(-1.068,0,.755,.109,.041),
+                        (-.982,0,.765,.094,.036)],8,.47)
+        if not leve:
+            for j in range(4):
+                z=-.784+j*.128
+                curva(banco,[(-.139,.828,z),(-.091,.879-.014*j,z),(.093,.879-.014*j,z),
+                             (.143,.828,z)],.009,5)
+            curva(liga,[(-.152,.762,-.834),(-.143,.826,-1.009),(0,.862,-1.051),
+                        (.143,.826,-1.009),(.152,.762,-.834)],.018,6)
+            for s in (-1,1):
+                haste(quadro,(s*.081,.945,.773),(s*.108,1.025,.539),.021,None,5)
+                torno(filete,(s*.152,.862,.789),[(-.04,.024),(.027,.036)],8,2,caps=True)
+
         for j in range(2):
             y=.279+.103*j
             curva(liga,[(.128,.45,.196-.114*j),(.201,.374,.107-.115*j),(.234,y,-.112),(.234,y,-.931+j*.081)],.043,6)
             torno(motor,(.234,y,-.763+j*.081),[(-.196,.062),(.134,.062),(.214,.049)],8,2,'escape',caps=True)
             torno(quadro,(.234,y,-.964+j*.081),[(0,.041),(.015,.041)],8,2,caps=True)
     else:
-        casco(corpo,[(-1.055,0,.937,.087,.027),(-.871,0,.916,.144,.054),(-.573,0,.809,.203,.072),(-.225,0,.697,.18,.073),(.205,0,.649,.246,.163),(.46,0,.684,.219,.167),(.604,0,.747,.112,.055)],8,.59,'seta')
+        # Urbana: cauda curta ascendente, carenagem vazada e dutos em lâmina.
+        casco(corpo,[(-1.07,0,.959,.071,.024),(-.865,0,.924,.17,.054),
+               (-.572,0,.809,.19,.073),(-.225,0,.697,.161,.065),(.204,0,.649,.234,.133),
+               (.461,0,.704,.224,.169),(.606,0,.747,.113,.065)],8,.45,'seta')
         casco(corpo,[(-.13,0,.768,.165,.041),(.061,0,.806,.219,.127),(.23,0,.842,.263,.163),(.409,0,.864,.226,.134),(.538,0,.842,.115,.078)],10,.63,'depósito')
         casco(banco,[(-.934,0,.953,.095,.028),(-.767,0,.946,.168,.042),(-.585,0,.864,.163,.056),(-.394,0,.819,.179,.054),(-.159,0,.805,.154,.054),(.01,0,.828,.119,.042)],8,.55,'assento')
-        casco(corpo,[(.458,0,.905,.221,.081),(.607,0,.94,.263,.118),(.801,0,.938,.229,.105),(.993,0,.87,.143,.046),(1.075,0,.848,.04,.027)],8,.52,'frente')
+        casco(corpo,[(.452,0,.91,.213,.057),(.62,0,.95,.283,.123),(.829,0,.963,.24,.11),
+               (.96,0,.908,.175,.067),(1.075,0,.852,.049,.026)],8,.39,'frente')
         tela=m.tinta('Windshield','355971',VIDRO)
         casco(tela,[(.42,0,1.167,.132,.014),(.535,0,1.134,.177,.034),(.734,0,1.021,.184,.051),(.872,0,.98,.141,.022)],8,.74,'bolha')
         for s in (-1,1):
-            painel(corpo,[(s*x,y,z) for x,y,z in [(.204,.32,-.216),(.231,.45,-.034),(.264,.726,.391),(.242,.693,.507),(.217,.308,.289)]],(s,0,0),.023)
-            painel(quadro,[(s*x,y,z) for x,y,z in [(.274,.741,.299),(.261,.555,.021),(.243,.449,-.148),(.276,.752,.088)]],(s,0,0),.018)
-            curva(filete,[(s*.177,.864,-.854),(s*.2,.801,-.542),(s*.192,.735,-.33)],.012,4)
-            curva(filete,[(s*.213,.319,-.18),(s*.251,.448,.176),(s*.273,.741,.474)],.016,5)
-            curva(luz,[(s*.035,.83,1.051),(s*.126,.868,1.006),(s*.203,.937,.907)],.023,6)
+            def flanco(p,forma,h=.025):
+                painel(p,[(s*x,y,z)for x,y,z in forma],(s,0,0),h)
+            flanco(quadro,[(.233,.382,-.105),(.273,.735,.278),(.226,.674,.506),(.218,.314,.308)])
+            flanco(corpo,[(.198,.271,-.248),(.236,.429,-.041),(.286,.519,.236),(.25,.321,.371),
+                          (.212,.279,.27)],.042)
+            flanco(corpo,[(.245,.546,-.054),(.28,.761,.098),(.298,.92,.586),(.253,.656,.501),
+                          (.277,.619,.319)],.044)
+            flanco(filete,[(.244,.428,-.052),(.286,.496,.192),(.27,.449,.161)],.012)
+            flanco(quadro,[(.306,.827,.317),(.291,.763,.123),(.277,.684,.079)],.014)
+            if not leve:
+                for j in range(3):
+                    z=.112+.083*j
+                    flanco(liga,[(.269,.478,z),(.293,.574,z+.042),(.288,.58,z+.07),
+                                 (.271,.483,z+.026)],.026)
+                curva(liga,[(s*.138,.307,-.192),(s*.152,.263,-.135),(s*.154,.255,.231),
+                            (s*.142,.303,.344)],.023,6)
+                flanco(quadro,[(.233,.896,.881),(.285,.963,.66),(.255,.862,.644)])
+                flanco(filete,[(.272,.893,.704),(.294,.956,.647),(.269,.901,.803)],.021)
+            curva(filete,[(s*.144,.91,-.93),(s*.203,.801,-.542),(s*.174,.735,-.33)],.012,4)
+            curva(luz,[(s*.034,.854,1.073),(s*.164,.903,.986),(s*.231,.973,.879)],.022,5)
             curva(lanterna,[(0,.919,-1.057),(s*.089,.94,-1.061),(s*.128,.957,-1.001)],.021,5)
         curva(motor,[(.172,.31,.128),(.185,.279,-.069),(.197,.352,-.337),(.208,.486,-.63)],.039,6)
         haste(quadro,(.196,.41,-.484),(.234,.598,-.927),.069,.081,8)
@@ -181,7 +235,7 @@ def helico(leve):
     m=Modelo('Gaivota')
     corpo=m.tinta('Fuselage',None,PINTURA); escuro=m.tinta('Patins',E,METAL)
     gelo=m.tinta('Faixa de Santa Luz',I,PINTURA);vidro=m.tinta('Cabine','234768',VIDRO)
-    luz=m.tinta('Sinalização','dc5031');liga=m.tinta('Suportes',A,METAL)
+    luz=m.tinta('Sinalização','ed7837');liga=m.tinta('Suportes',A,METAL)
     rotor=m.tinta('Main rotor','303842',METAL,4,(0,.95,0))
     # Silhueta alta atrás do cockpit; carenagem converge para a cauda estreita.
     casco(corpo,[(-2.38,0,.215,.173,.188),(-1.91,0,.118,.496,.422),(-1.451,0,.029,.711,.623),
@@ -204,11 +258,26 @@ def helico(leve):
         for z in (-.989,.889):haste(liga,(s*.446,-.433,z),(s*1.008,-1.057,z),.061,.047,6)
         pod(corpo,(s*.307,.578,-.577),(.591,.423,1.671),8,.71,'turbina')
         torno(escuro,(s*.307,.618,-1.372),[(-.098,.124),(.22,.174)],8,2,caps=True)
+        # Casulos costeiros, soleira e derivação laranja atrás da janela.
+        # Mesmo patim, pivô e diâmetro de rotor do serviço anterior.
+        casco(luz,[(-1.495,s*1.008,-.984,.051,.042),(-1.362,s*1.008,-.951,.104,.087),
+                    (1.26,s*1.008,-.945,.105,.09),(1.485,s*1.008,-.979,.054,.049)],
+                    6 if leve else 10,.69,'flutuador')
+        painel(luz,[(s*x,y,z)for x,y,z in ((.684,-.121,-1.609),(.883,-.229,-1.073),
+               (.837,.347,-1.058),(.69,.366,-1.542))],(s,.10,-.34),.06)
+        if not leve:
+            for z in (-1.053,.888):
+                aro(escuro,(s*1.008,-.951,z),.039,.114,.017,10,2)
+            curva(liga,[(s*.55,-.512,-.924),(s*.938,-.716,-.889),
+                        (s*.944,-.716,.273),(s*.61,-.499,.31)],.021,5)
+            haste(liga,(s*.896,-.19,-.38),(s*.896,-.19,-.231),.013,None,5)
         pod(luz,(s*.726,.425,-4.461),(.105,.087,.108),6,.82)
         if not leve:
             for j in range(5):haste(escuro,(s*.558,.672,-1.0+.094*j),(s*.513,.77,-.984+.094*j),.019,None,5)
+    casco(gelo,[(-3.955,0,.36,.134,.136),(-3.261,0,.314,.151,.153)],8,.81,'identificação')
     pod(escuro,(0,-.74,1.241),(.458,.352,.43),8,.94)
     torno(liga,(0,-.887,1.257),[(-.041,.133),(.039,.147)],10,1,caps=True)
+    torno(gelo,(0,-.937,1.257),[(-.012,.114),(.006,.126)],8 if leve else 14,1,caps=True)
     torno(escuro,(0,.771,0),[(-.22,.136),(.167,.081)],10,1,caps=True)
     torno(rotor,(0,.953,0),[(-.068,.253),(.071,.149)],10,1,caps=True)
     for j in range(4):
@@ -221,88 +290,176 @@ def helico(leve):
         haste(escuro,(.124,.723,-5.02),(.124,.723+.462*cos(a),-5.02+.462*sin(a)),.052,.039,5)
     pod(luz,(0,1.353,-5.028),(.118,.091,.219),6,.67)
     return m
-def viatura(blindado):
-    # A patrulha usa os volumes próprios do serviço, não os pivôs do veículo dirigível.
-    # Reaproveitamos o conjunto de aros de menor custo, fixos na geometria agregada.
+def roda_municipal(esc,rim,s,z):
+    """Uma calota estampada por roda, sem disco interno oculto no celular."""
+    centro=(s*.878,.35,z)
+    torno(esc,centro,[(-.103,.241),(-.103,.302),(-.065,.349),(.065,.349),
+                      (.103,.302),(.103,.241)],12,0,'borracha')
+    torno(rim,centro,[(-.104,.244),(.104,.244)],12,0,caps=True)
+    for j in range(5):
+        def radial(t,r):
+            a=DOIS_PI*j/5+t
+            return s*.987,.35+r*cos(a),z+r*sin(a)
+        esc.face([radial(t,r) for t,r in ((-.32,.116),(-.19,.208),(.23,.208),(.29,.116))],(s,0,0))
+
+def cabine_forte(cor,vidro,esc,rim,faixa,farol,leve):
+    # Caixa alta afunilada; para-brisa e janelas são faces do próprio casco.
+    # Não deixar a lataria atravessar os vidros ou os recortes das colunas.
+    casco(cor,[(-2.148,0,.665,.897,.305),(-1.962,0,.681,.948,.347),
+               (.755,0,.673,.931,.344),(1.258,0,.664,.948,.261),(2.155,0,.612,.856,.257)],8,.33)
+    for s in (-1,1):
+        def lateral(z,h):
+            return lerp((s*.896,.94,z),(s*.781,1.343,z),h)
+        estacoes=[-2.046,-1.879,-1.242,-1.158,-.505,-.418,.373,.511]
+        for j,(a,b) in enumerate(zip(estacoes,estacoes[1:])):
+            for u,v in ((0,.21),(.21,.89),(.89,1)):
+                mat=vidro if j%2 and u==.21 else cor
+                mat.face([lateral(a,u),lateral(a,v),lateral(b,v),lateral(b,u)],(s,.3,0))
+        cor.face([lateral(.511,0),lateral(.511,1),(s*.856,.94,1.205)],(s,.24,0))
+        for a,b in ((0,.082),(.082,.93),(.93,1)):
+            def frente(t,h):
+                return lerp((s*.856*t,.94,1.205),(s*.781*t,1.343,.511),h)
+            (vidro if a==.082 else cor).face([frente(a,0),frente(b,0),frente(b,1),frente(a,1)],(0,.69,.4))
+        for z in (-1.4,1.4):
+            aro(esc,(s*.916,.35,z),.059,.412,.046,8 if leve else 13,0,(-1.41,1.41))
+        painel(rim,[(s*x,y,2.179)for x,y in ((.46,.64),(.78,.64),(.839,.765),(.46,.765))],(0,0,1),.038)
+        bloco(farol,(s*.79,.821,-2.146),(.128,.24,.022))
+        curva(esc,[(s*.341,.239,2.162),(s*.341,.394,2.214),(s*.341,.828,2.215)],.039,5)
+        bloco(esc,(s*.928,.291,0),(.136,.106,1.691))
+        if not leve:
+            for z in (-1.203,-.461,.428):
+                haste(esc,(s*.955,.45,z),(s*.966,.907,z),.011,None,4)
+            for z in (-1.76,-1.117,-.332):
+                bloco(rim,(s*.959,.872,z),(.04,.032,.149))
+            for z in (-1.62,-.1):
+                haste(esc,(s*.664,1.329,z),(s*.664,1.397,z),.032,None,5)
+            haste(rim,(s*.664,1.39,-1.73),(s*.664,1.39,.069),.02,None,6)
+            painel(vidro,[(s*x,y,-2.057)for x,y in ((.074,1.043),(.744,1.043),(.7,1.275),(.074,1.275))],(0,0,-1),.016)
+    cor.face([(-.781,1.343,-2.046),(.781,1.343,-2.046),(.781,1.343,.511),(-.781,1.343,.511)],(0,1,0))
+    cor.face([(-.896,.94,-2.046),(.896,.94,-2.046),(.781,1.343,-2.046),(-.781,1.343,-2.046)],(0,0,-1))
+    bloco(esc,(0,.68,2.174),(.795,.285,.029))
+    for i in range(3):bloco(faixa,(0,.559+.102*i,2.202),(.702,.025,.024))
+    bloco(esc,(0,.319,2.182),(1.825,.164,.123))
+    bloco(esc,(0,.438,-2.137),(1.829,.144,.131))
+
+def viatura(blindado,leve=False):
     from coach import car
     m=Modelo('Forte' if blindado else 'Patrulha')
-    cor=m.tinta('Carroceria municipal',None,PINTURA);esc=m.tinta('Pneus e vedações',P,BORRACHA)
-    rim=m.tinta('Rodas e frisos',A,METAL);vidro=m.tinta('Cabine oficial','1c3547',VIDRO)
-    faixa=m.tinta('Portas','53657c' if blindado else 'ebedec',PINTURA)
-    farol=m.tinta('Indicadores','dd642d',NORMAL)
-    frota=car('Duna' if blindado else 'Sedan',True)
-    for (k,p,c),source in frota.items():
-        if p>=3:
-            dst=esc if k==10 else rim if k==11 else cor
-            for z in (-1.4,1.4):
-                for tri,normal,grupo in source.faces:
-                    dst.face([((x*.001+c[0]+(.93 if p==4 else -.93))*.943,y*.001+c[1]+.35,z0*.001+c[2]+z) for x,y,z0 in tri],normal,grupo)
-        elif not blindado:
-            if k in (1,):dst=vidro
-            elif k in (2,7,9,15):dst=esc
-            elif k in (3,4):dst=rim
-            elif k==5:dst=farol
-            elif k in (8,):dst=faixa
-            else:dst=cor
-            for tri,normal,grupo in source.faces:
-                dst.face([((x*.001+c[0])*.934,(y*.001+c[1])*.951,(z*.001+c[2])*.975) for x,y,z in tri],normal,grupo)
-    if blindado:
-        casco(cor,[(-2.148,0,.665,.897,.305),(-1.962,0,.681,.948,.347),
-            (.755,0,.673,.931,.344),(1.258,0,.664,.948,.261),(2.155,0,.612,.856,.257)],8,.33)
-        casco(cor,[(-2.073,0,1.128,.79,.221),(-1.934,0,1.123,.852,.26),(.43,0,1.111,.825,.255),(1.219,0,.938,.826,.081)],8,.32)
-        painel(vidro,[(-.705,.945,1.239),(.705,.945,1.239),(.718,1.321,.613),(-.718,1.321,.613)],(0,.9,.55),.022)
+    cor=m.tinta('Carroceria municipal',None,PINTURA)
+    esc=m.tinta('Pneus e vedações',P,BORRACHA)
+    rim=m.tinta('Rodas e frisos',A,METAL)
+    vidro=m.tinta('Cabine oficial','1c3547',VIDRO)
+    faixa=m.tinta('Portas','81bfb7' if blindado else 'f4ead4',PINTURA)
+    farol=m.tinta('Indicadores','f29c38',NORMAL)
+    if leve:
         for s in (-1,1):
-            for j in range(3):
-                z=-1.781+j*.77
-                painel(vidro,[(s*.868,.978,z),(s*.868,.978,z+.54),(s*.814,1.269,z+.575),(s*.814,1.269,z+.028)],(s,.22,0),.025)
-            for z in (-1.4,1.4):
-                aro(esc,(s*.916,.35,z),.059,.412,.046,10,0,(-1.41,1.41))
-            bloco(rim,(s*.627,.709,2.172),(.397,.126,.042))
-            bloco(farol,(s*.79,.821,-2.146),(.128,.24,.022))
-            curva(esc,[(s*.341,.239,2.162),(s*.341,.394,2.214),(s*.341,.828,2.215)],.039,5)
-            bloco(esc,(s*.928,.291,0),(.136,.106,1.691))
-        bloco(esc,(0,.68,2.174),(.795,.285,.029))
-        for i in range(3):bloco(faixa,(0,.559+.102*i,2.202),(.702,.025,.024))
-        bloco(esc,(0,.319,2.182),(1.825,.164,.123))
-        bloco(esc,(0,.438,-2.137),(1.829,.144,.131))
+            for z in (-1.4,1.4):roda_municipal(esc,rim,s,z)
+    if not (blindado and leve):
+        for (k,p,c),source in car('Duna' if blindado else 'Sedan',True).items():
+            if p>=3:
+                if leve:continue
+                dst=esc if k==10 else rim if k==11 else cor
+                for z in (-1.4,1.4):
+                    for tri,normal,grupo in source.faces:
+                        dst.face([((x*.001+c[0]+(.93 if p==4 else -.93))*.943,y*.001+c[1]+.35,z0*.001+c[2]+z)for x,y,z0 in tri],normal,grupo)
+            elif not blindado:
+                dst={1:vidro,2:esc,7:esc,9:esc,15:esc,3:rim,4:rim,5:farol,8:faixa}.get(k,cor)
+                for tri,normal,grupo in source.faces:
+                    dst.face([((x*.001+c[0])*.934,(y*.001+c[1])*.951,(z*.001+c[2])*.975) for x,y,z in tri],normal,grupo)
+    if blindado:cabine_forte(cor,vidro,esc,rim,faixa,farol,leve)
     for s in (-1,1):
-        x=.958 if blindado else .951
-        painel(faixa,[(s*x,.78,-.956),(s*x,.734,-.289),(s*x,.778,.76),(s*x,.862,.76),(s*x,.831,-.276),(s*x,.857,-.956)],(s,0,0),.016)
-        painel(cor,[(s*(x+.012),.525,-.033),(s*(x+.012),.615,.118),(s*(x+.012),.736,.114),(s*(x+.012),.742,-.168),(s*(x+.012),.632,-.176)],(s,0,0),.013)
-        haste(rim,(s*(x+.024),.643,-.127),(s*(x+.024),.657,.049),.014,None,5)
-    bloco(esc,(0,1.377,-.1),(1.18,.069,.254))
+        # Faixa de maré, três diagonais âmbar e brasão do sol sobre a baía.
+        x=.957 if blindado else .941
+        painel(faixa,[(s*x,y,z)for z,y in ((-.973,.649),(-.535,.693),(.71,.693),(.805,.794),(-.973,.794))],(s,0,0),.034)
+        for j in range(3):
+            z=-.89+j*.14
+            farol.face([(s*(x+.005),y,z+d)for y,d in ((.671,0),(.684,.075),(.791,.135),(.791,.06))],(s,0,0))
+        base=cor if not blindado else esc
+        painel(base,[(s*x,y,z)for z,y in ((.079,.425),(.238,.519),(.251,.716),(-.093,.716),(-.076,.519))],(s,0,0),.057)
+        farol.face([(s*(x+.006),.588+.082*sin(j*pi/8),.079+.101*cos(j*pi/8)) for j in range(9)],(s,0,0))
+        for j in range(2):
+            y=.548-j*.044
+            faixa.face([(s*(x+.008),y+v,.079+u) for u,v in ((-.117,0),(.087,-.005),(.117,.022),(-.092,.026))],(s,0,0))
+    # Suporte com cunhas laterais. As duas luzes dinâmicas continuam no controlador.
+    casco(esc,[(-.244,0,1.377,.544,.02),(-.197,0,1.377,.612,.034),(.007,0,1.377,.612,.034),(.04,0,1.377,.544,.02)],8,.36)
+    bloco(rim,(0,1.429,-.1),(.254,.095,.207))
+    if not leve:
+        for s in (-1,1):
+            bloco(esc,(s*.574,1.433,-.1),(.048,.105,.229))
+            haste(esc,(s*.432,1.318,-.109),(s*.432,1.373,-.109),.039,None,5)
     return m
-def salva():
+
+def salva(leve=False):
     m=Modelo('Resgate')
-    tinta=m.tinta('Faixas de emergência','de3c33',PINTURA)
+    tinta=m.tinta('Faixas de emergência','df4830',PINTURA)
     gelo=m.tinta('Identificação de serviço','faf5eb',PINTURA)
-    aco=m.tinta('Estribo traseiro','414956',METAL)
+    aco=m.tinta('Estribo traseiro','284553',METAL)
+    # Transformação da Kombi em unidade de atendimento: capota técnica e vidro
+    # privativo nos dois módulos traseiros. Nenhum volume na janela do motorista.
+    casco(gelo,[(-1.899,0,1.93,.722,.041),(-1.701,0,1.964,.82,.088),
+                (-.294,0,1.951,.811,.089),(.227,0,1.93,.657,.05)],8,.42)
     for s in (-1,1):
-        for a,b in [(-1.975,-.63),(-.6,.576),(.59,1.981)]:
-            x=.995
-            painel(tinta,[(s*x,.929,a),(s*x,.979,b),(s*x,1.114,b),(s*x,1.076,a)],(s,0,0),.027)
-        # Pulso de ECG, sem símbolos oficiais.
-        curva(gelo,[(s*1.009,y,z) for y,z in [(1.012,-.43),(1.01,-.269),(1.064,-.178),(.976,-.091),(1.125,.009),(1.009,.116),(1.013,.345)]],.014,4)
-        painel(tinta,[(s*.2,.505,-2.241),(s*.713,.511,-2.219),(s*.713,.643,-2.218),(s*.2,.632,-2.243)],(0,0,-1),.022)
-        for z in (-2.268,-2.214):haste(aco,(s*.59,.271,z),(0,.271,z),.036,None,5)
+        painel(gelo,[(s*x,y,z)for x,y,z in ((.923,1.19,-1.968),(.92,1.19,.349),(.857,1.934,.209),(.856,1.932,-1.888))],(s,.09,0),.078)
+        painel(tinta,[(s*.999,y,z)for y,z in ((.861,-1.944),(.993,1.982),(1.119,1.982),(1.107,-1.944))],(s,0,0),.062)
+        # Eletrocardiograma sobre fundo opaco; linhas e contornos próprios, sem logotipos.
+        curva(tinta,[(s*(.913-.08*(y-1.35)),y,z) for y,z in
+               ((1.514,-1.67),(1.514,-1.202),(1.592,-1.101),(1.366,-.979),
+                (1.786,-.831),(1.518,-.689),(1.518,-.052))],.037,5 if not leve else 4)
+        for j in range(4):
+            z=-1.864+.229*j
+            gelo.face([(s*1.005,y,z+u) for y,u in ((.91,0),(.914,.099),(1.066,.203),(1.066,.103))],(s,0,0))
+        painel(tinta,[(s*.2,.505,-2.268),(s*.713,.511,-2.239),(s*.713,.643,-2.238),(s*.2,.632,-2.27)],(0,0,-1),.065)
+        haste(aco,(s*.58,.281,-2.263),(0,.281,-2.263),.036,None,5)
+        if not leve:
+            haste(aco,(s*.567,.284,-2.255),(s*.567,.382,-2.165),.027,None,5)
+            bloco(tinta,(s*.682,1.982,-1.811),(.14,.061,.174))
+            for j in range(3):
+                z=-1.555+j*.117
+                bloco(aco,(s*.814,1.965,z),(.023,.074,.064))
+            haste(aco,(s*.346,1.919,.381),(s*.346,1.985,.381),.029,None,5)
     bloco(aco,(0,1.983,.38),(.944,.046,.317))
     return m
-def maca():
+
+def maca(leve=False):
+    # Prancha Maré 4. A mesma origem serve à postura do paciente e ao encaixe no
+    # veículo. O estojo fica sob os pés, livre da tesoura; só quatro materiais.
     m=Modelo('Maca')
-    c=m.tinta('Almofada','f1c98e',COURO)
-    a=m.tinta('Estrutura',A,METAL)
+    c=m.tinta('Almofada','f4e2bb',COURO)
+    a=m.tinta('Estrutura','89b7b4',METAL)
     r=m.tinta('Rodízios',E,BORRACHA)
-    f=m.tinta('Cintas','cc6334',TECIDO)
-    casco(c,[(-.979,0,.048,.264,.041),(-.941,0,.057,.301,.047),(.907,0,.057,.301,.047),(.978,0,.048,.245,.033)],8,.56)
+    f=m.tinta('Cintas','e96232',TECIDO)
+    n=5 if leve else 7
+    casco(c,[(-.979,0,.048,.202,.032),(-.893,0,.057,.254,.047),
+             (.349,0,.057,.287,.047),(.747,0,.057,.272,.047),(.979,0,.055,.207,.038)],8,.48)
+    casco(r,[(-.978,0,.002,.21,.014),(-.812,0,.003,.277,.017),
+             (.831,0,.003,.276,.017),(.982,0,.009,.21,.019)],6,.41)
     for s in (-1,1):
         x=s*.286
-        haste(a,(x,.017,-.998),(x,.017,.998),.025,None,6)
+        curva(a,[(s*.191,.014,-.979),(x,.017,-.864),(x,.017,.864),(s*.191,.014,.979)],.025,n)
+        haste(a,(-.208,.013,s*.979),(.208,.013,s*.979),.021,None,n)
+        curva(f,[(s*.277,.017,-.256),(s*.299,.116,-.196),(s*.299,.116,.266),
+                 (s*.278,.017,.338)],.021,n)
         for side in (-1,1):
-            haste(a,(s*.209,-.331,-side*.711),(s*.243,.018,side*.419),.024,None,5)
-            torno(r,(s*.21,-.345,side*.709),[(-.029,.078),(.029,.078)],8,0,caps=True)
+            haste(a,(s*.209,-.331,-side*.711),(s*.243,.018,side*.419),.024,None,n)
+            torno(r,(s*.21,-.345,side*.709),[(-.029,.078),(.029,.078)],6 if leve else 10,0,caps=True)
+            if not leve:
+                torno(a,(s*.21,-.345,side*.709),[(-.038,.032),(.038,.032)],7,0,caps=True)
+        if not leve:
+            torno(f,(s*.226,-.111,0),[(-.041,.047),(.041,.047)],8,0,caps=True)
         z=s*.578
-        curva(f,[(-.299,.02,z),(-.283,.115,z),(.287,.115,z),(.301,.02,z)],.026,4)
+        painel(f,[(-.282,.108,z-.038),(.282,.108,z-.038),(.282,.108,z+.038),(-.282,.108,z+.038)],(0,1,0),.011)
+        if not leve:
+            bloco(a,(s*.179,.118,z),(.074,.011,.087))
+    # Estojo com fechamento por lingueta; cor de resgate visível de ambos os lados.
+    casco(f,[(-.968,0,-.109,.138,.062),(-.924,0,-.111,.215,.092),
+             (-.648,0,-.111,.215,.092),(-.598,0,-.105,.151,.056)],6 if leve else 10,.38)
+    for s in (-1,1):
+        bloco(r,(s*.114,-.1,-.956),(.042,.088,.038))
+        if not leve:
+            curva(a,[(s*.17,-.013,-.639),(s*.221,-.141,-.698),
+                     (s*.21,-.208,-.758),(s*.16,-.209,-.889),(s*.157,-.013,-.923)],.012,4)
     return m
+
 def gerar():
     for leve in (False,True):
         suf='Leve' if leve else ''
@@ -310,7 +467,7 @@ def gerar():
             bike=moto(cruzador,leve)
             gravar(bike.nome+suf,bike)
         gravar('Baia'+suf, lancha(leve),helico(leve))
-    gravar('Socorro',viatura(False),viatura(True),salva(),maca())
+        gravar('Socorro'+suf,viatura(False,leve),viatura(True,leve),salva(leve),maca(leve))
 
 if __name__=='__main__':gerar()
 

@@ -1,4 +1,5 @@
 using UnityEngine;
+using PlayerPrefs = CostaLivre.CostaPreferencias;
 
 namespace CostaLivre
 {
@@ -53,16 +54,25 @@ namespace CostaLivre
         internal CostaHudLayout(Plataforma perfil, Rect area, int width, int height, float escala, int margem)
         {
             Perfil = perfil;
-            float proporcao = perfil switch
+            Safe = new SafeAreaFitter(AreaUtil(perfil, area, width, height, margem), width, height, escala, gameplay: perfil);
+        }
+
+        // O primeiro quadro ou uma troca de orientação pode retornar um recorte vazio.
+        // Recuperar a tela antes de reservar a margem da TV, não depois.
+        internal static Rect AreaUtil(Plataforma perfil, Rect area, int width, int height, int margem)
+        {
+            float w = Mathf.Max(1, width), h = Mathf.Max(1, height);
+            float x0 = Mathf.Clamp(area.xMin, 0, w), x1 = Mathf.Clamp(area.xMax, 0, w);
+            float y0 = Mathf.Clamp(area.yMin, 0, h), y1 = Mathf.Clamp(area.yMax, 0, h);
+            area = x1 > x0 && y1 > y0 ? Rect.MinMaxRect(x0, y0, x1, y1) : new Rect(0, 0, w, h);
+            float reserva = perfil switch
             {
                 Plataforma.Android => 0f,
                 Plataforma.Xbox => CostaTvSettings.MargemXbox(margem),
-                _ => margem * .015f
+                _ => Mathf.Clamp(margem, 0, 4) * .015f
             };
-            if (proporcao > 0f)
-                area = Rect.MinMaxRect(area.xMin + area.width * proporcao, area.yMin + area.height * proporcao,
-                    area.xMax - area.width * proporcao, area.yMax - area.height * proporcao);
-            Safe = new SafeAreaFitter(area, width, height, escala, gameplay: perfil);
+            float x = area.width * reserva, y = area.height * reserva;
+            return Rect.MinMaxRect(area.xMin + x, area.yMin + y, area.xMax - x, area.yMax - y);
         }
 
         internal Rect MiniMapa(float visibilidade)

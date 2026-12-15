@@ -1,6 +1,20 @@
 using CostaLivre;
 using C = CostaLivre.CostaConducao;
 
+// Dados de produção para o ensaio geométrico no Blender, sem dependência de Unity.
+if (args is ["--posturas", var arquivoDoEnsaio])
+{
+    using var saida = new StreamWriter(arquivoDoEnsaio);
+    foreach (var modelo in new[] { "Carro", "StreetBike", "Cruiser", "Barra" })
+    foreach (var roda in new[] { -35, -33, -28, -20, -14, -8, 0, 8, 14, 20, 28, 33, 35 })
+    foreach (var carga in modelo == "Carro" ? new[] { -4f, 0f, 4f } : new[] { 0f })
+    {
+        var p = new CostaPoseDoPiloto(roda,carga,0f,10f,modelo != "Carro",modelo == "Cruiser",modelo != "Barra");
+        saida.WriteLine(FormattableString.Invariant($"{modelo} {roda} {p.Flexao} {p.Giro} {p.Ombros}"));
+    }
+    return;
+}
+
 int checks = 0;
 void Check(bool ok, string name)
 {
@@ -170,5 +184,68 @@ foreach (float maxima in new[] { 15f, 35f, 60f })
     float[] limites = { maxima, .75f * maxima, .45f * maxima, .20f * maxima, 10f / 3.6f };
     for (int i = 0; i <= 4; ++i)
         Check(Math.Abs(C.LimiteAvariado(maxima, i) - limites[i]) < .0001f, "limite real por pneu");
+}
+foreach (bool moto in new[] { false, true })
+foreach (bool retirada in new[] { false, true })
+{
+    float banco = 0f;
+    for (int i = 0; i <= 1000; ++i)
+    {
+        float t = i / 1000f;
+        var p = CostaCoreografiaVeicular.Entrar(t, moto, retirada);
+        Check(p.Banco >= banco && p.Banco <= 1f, "entrada sem recuo");
+        banco = p.Banco;
+        Check(p.PeInterno >= p.PeExterno && p.PeExterno >= 0f && p.PeInterno <= 1f, "pé do passeio por último");
+        Check(p.ApoioInterno >= p.ApoioExterno && p.Macaneta * p.ApoioExterno == 0f, "não segurar porta e volante com a mesma mão");
+        if (moto)
+            Check(p.Macaneta == 0f && p.Porta == 0f && p.RecuarPe(true,true) == 0f, "selim sem porta");
+        else if (p.Banco > .06f && p.Banco < .94f)
+            Check(p.Porta > .98f, "travessia com porta aberta");
+        if (retirada) Check(p.Macaneta == 0f, "não puxar a maçaneta novamente");
+        if (t >= .95f)
+            Check(p.Banco == 1f && p.Giro == 1f && p.PeExterno == 1f && p.ApoioExterno == 1f &&
+                p.Flexao == 0f && p.LevantarPe(false,moto) == 0f, "chegada sem salto ao controle do veículo");
+    }
+}
+Check(CostaCoreografiaVeicular.Entrar(.63f,true,false).LevantarPe(false,true) > .6f, "arco sobre o selim");
+foreach (bool moto in new[] { false, true })
+{
+    float banco = 1f;
+    for (int i = 0; i <= 1000; ++i)
+    {
+        float t = i / 1000f;
+        var p = CostaCoreografiaVeicular.Sair(t, moto);
+        Check(p.Banco <= banco && p.Banco >= 0f, "desembarque sem recuo");
+        banco = p.Banco;
+        Check(p.PeExterno <= p.PeInterno && p.PeExterno >= 0f && p.PeInterno <= 1f, "apoiar o pé externo primeiro");
+        Check(p.Macaneta * p.ApoioExterno == 0f && p.ApoioInterno >= p.ApoioExterno, "soltar a mão externa antes");
+        if (!moto && p.Banco > .06f && p.Banco < .94f) Check(p.Porta > .98f, "vão livre na saída");
+        if (t == 0f)
+            Check(p.Banco == 1f && p.Giro == 1f && p.ApoioExterno == 1f && p.Flexao == 0f && p.Porta == 0f,
+                "sair sem pular do banco");
+        if (t >= .98f)
+            Check(p.Banco == 0f && p.Giro == 0f && p.Porta == 0f && p.Flexao == 0f && p.PeInterno == 0f &&
+                p.Quadril == 0f && p.ApoioInterno == 0f, "destino liberado e sem contato");
+    }
+}
+Check(CostaCoreografiaVeicular.VirarParaRua(.76f) == 0f &&
+    CostaCoreografiaVeicular.VirarParaRua(1f) == 1f, "retomar o rumo da rua");
+var porta = new CostaAberturaDaPorta();
+Check(porta.Compor(10,.96f) == .96f && porta.Compor(10,0f) == .96f && porta.Compor(11,.2f) == .2f &&
+    porta.Compor(11,.74f) == .74f && porta.Compor(12,0f) == 0f, "duas saídas, ambas as ordens e fechamento");
+foreach (bool moto in new[] { false, true })
+foreach (float angulo in new[] { 0f, 7f, 19f, 33f, 45f, float.NaN, float.NegativeInfinity })
+foreach (float velocidade in new[] { -7f, 0f, 8f, 60f, float.NaN })
+foreach (float carga in new[] { -8f, 0f, 3f, 8f, float.PositiveInfinity })
+{
+    var a = new CostaPoseDoPiloto(angulo,carga,7f,velocidade,moto,false,true);
+    var b = new CostaPoseDoPiloto(-angulo,carga,-7f,velocidade,moto,false,true);
+    Check(a.Ombros == -b.Ombros && a.Giro == -b.Giro && a.Horizonte == -b.Horizonte &&
+        a.Olhar == -b.Olhar, "inclinação e olhar acompanham a direção, não o comando local");
+    Check(a.Pressao is >= .85f and <= 1f && a.Flexao is >= -.66f and <= 42f &&
+        a.Pedal is >= -1f and <= 1f, "poses de controle limitadas");
+    if (moto) Check(a.Pedal == 0f && a.Flexao >= 21f, "abraçar guidão sem mover pedaleira");
+    else if (velocidade > 0f && carga > 0f && float.IsFinite(carga))
+        Check(a.Pedal > 0f && a.Flexao > 0f, "pé e tronco em frenagem");
 }
 Console.WriteLine($"{checks} verificações de condução em C# puro, sem PhysX.");

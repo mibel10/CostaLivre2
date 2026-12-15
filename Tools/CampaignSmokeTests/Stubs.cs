@@ -18,6 +18,9 @@ namespace UnityEngine
     {
         public float x, y, z;
         public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; }
+        public float magnitude => MathF.Sqrt(sqrMagnitude);
+        public static Vector3 back => new(0f, 0f, -1f);
+        public static Vector3 operator /(Vector3 v, float d) => new(v.x / d, v.y / d, v.z / d);
         public float sqrMagnitude => x * x + y * y + z * z;
         public static Vector3 up => new(0, 1, 0);
         public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.x + b.x, a.y + b.y, a.z + b.z);

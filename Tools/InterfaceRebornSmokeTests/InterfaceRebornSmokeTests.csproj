@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DefineConstants>UNITY_WSA;ENABLE_WINMD_SUPPORT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaInterfaceNativa.cs" Link="CostaInterfaceNativa.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaUi.cs" Link="CostaUi.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaTouch.cs" Link="CostaTouch.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaHudLayout.cs" Link="CostaHudLayout.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaTvSettings.cs" Link="CostaTvSettings.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaControlesHud.cs" Link="CostaControlesHud.cs" />
+    <Compile Include="../../Assets/HarborPrototype/SafeAreaFitter.cs" Link="SafeAreaFitter.cs" />
+  </ItemGroup>
+</Project>

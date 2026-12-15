@@ -25,6 +25,10 @@ namespace CostaLivre
         private bool capturouCamera;
         private string subtitle = "";
         private Action onRespawn;
+        private CostaQueda queda;
+        private Vector3 eixo;
+        private float instanteDaPose;
+        private HarborCharacter corpo;
 
         private Texture2D vignette;
         private GUIStyle titleStyle;
@@ -35,7 +39,8 @@ namespace CostaLivre
         internal bool BlocksGameplay => active && !onlineMode && !respawnInvoked;
         internal float Elapsed => elapsed;
 
-        internal void BeginSolo(string detail, Action respawnCallback)
+        internal void BeginSolo(string detail, Action respawnCallback, CostaQueda anterior = default,
+            Vector3 eixoAnterior = default)
         {
             if (active && !onlineMode)
                 return;
@@ -49,12 +54,24 @@ namespace CostaLivre
             capturouCamera = false;
             subtitle = detail ?? "";
             onRespawn = respawnCallback;
+            instanteDaPose = 0f;
+            queda = anterior;
+            eixo = anterior.Ativa ? eixoAnterior : default;
+            if (!anterior.Ativa || anterior.Peso < 1f) queda.Iniciar(.26f);
             Time.timeScale = SlowMotionScale;
             slowMotionApplied = true;
         }
 
+        private void DevolverCorpo()
+        {
+            corpo?.RetirarQueda();
+            corpo = null;
+            queda = default;
+        }
+
         internal void BeginMultiplayer()
         {
+            DevolverCorpo();
             if (slowMotionApplied)
             {
                 Time.timeScale = 1f;
@@ -71,6 +88,7 @@ namespace CostaLivre
 
         internal void Cancel()
         {
+            DevolverCorpo();
             if (slowMotionApplied)
             {
                 Time.timeScale = 1f;
@@ -103,6 +121,7 @@ namespace CostaLivre
                         respawnInvoked = true;
                         Time.timeScale = 1f;
                         slowMotionApplied = false;
+                        DevolverCorpo();
                         Action callback = onRespawn;
                         onRespawn = null;
                         callback?.Invoke();
@@ -121,14 +140,12 @@ namespace CostaLivre
             return true;
         }
 
-        internal void UpdateCameraAndBody(Camera camera, Transform playerRoot, Transform playerModel,
-            float yaw, float pitch, bool inVehicle, bool reduzirMovimento)
+        internal void UpdateCameraAndBody(Camera camera, Transform playerRoot, HarborCharacter playerBody, float yaw, float pitch, bool inVehicle, bool reduzirMovimento)
         {
             if (!BlocksGameplay || camera == null || playerRoot == null)
                 return;
 
             float t = Mathf.Clamp01(elapsed / SoloRespawnTime);
-            float collapse = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / .94f));
             if (!capturouCamera)
             {
                 capturouCamera = true;
@@ -137,10 +154,15 @@ namespace CostaLivre
                 lenteInicial = camera.fieldOfView;
             }
 
-            if (playerModel != null && !inVehicle)
+            if (playerBody != null && !inVehicle)
             {
-                playerModel.localPosition = Vector3.down * (collapse * 0.62f);
-                playerModel.rotation = Quaternion.Euler(collapse * 82f, yaw, collapse * 16f);
+                corpo = playerBody;
+                if (eixo == default) eixo = corpo.Root.right;
+                // Só a distância entre amostras da própria tela avança a pose.
+                // Não mover o modelo para debaixo do chão durante a câmera lenta.
+                queda.Avancar((elapsed - instanteDaPose) * .72f, false);
+                instanteDaPose = elapsed;
+                corpo.AplicarQueda(eixo, queda);
             }
 
             if (reduzirMovimento) return;

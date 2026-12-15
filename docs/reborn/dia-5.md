@@ -48,3 +48,7 @@ Testar início, conclusão, falha e reinício de missões; validar navegação p
 
 ## Novas missões
 As duas missões removidas do jogo não devem ser restauradas. Criar duas histórias inéditas integradas à campanha, com objetivos, diálogos, checkpoints, recompensas e condições de conclusão e falha. Definir os títulos e enredos durante a implementação, preservando a identidade do CL2.
+
+## Entrega desta etapa
+
+[Resultado dos 25 objetivos, testes e validações pendentes](resultado-dia-5.md).

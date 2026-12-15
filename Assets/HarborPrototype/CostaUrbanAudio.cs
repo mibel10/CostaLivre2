@@ -17,9 +17,11 @@ namespace CostaLivre
             internal CostaVehicle Desired;
             internal float Gain;
             internal float Pitch = .78f;
+            internal float DistanciaAnterior = -1f;
         }
 
         private readonly CostaSpatialAudio space;
+        private readonly CostaPaisagemSonora paisagem;
         private readonly CostaVehicle[] traffic;
         private readonly CostaVehicle[] parked;
         private readonly CostaVenueLife venues;
@@ -52,6 +54,7 @@ namespace CostaLivre
         private Vector3 bairros, alvosDosBairros;
         private float densidadeDaRua, alvoDaRua, proximaAmostraDaZona;
         private float proximaAgua;
+        private Vector3 margem, ultimaZona;
         private readonly CostaEffects effects;
 
         internal CostaUrbanAudio(Transform parent, CostaEffects effects, CostaVehicle[] traffic,
@@ -72,7 +75,9 @@ namespace CostaLivre
             siren = space.LoopVoice("Street siren");
             siren.UsarCurvaDaSirene();
             conversa = space.LoopVoice("Conversa de rua");
-            motors = new Motor[Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ? 2 : 4];
+            bool leve = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+            paisagem = new CostaPaisagemSonora(space, leve);
+            motors = new Motor[leve ? 2 : 4];
             selected = new CostaVehicle[motors.Length];
             distancias = new float[motors.Length];
             for (int i = 0; i < motors.Length; i++)
@@ -111,12 +116,29 @@ namespace CostaLivre
         {
             if (veiculo == null)
                 return null;
-            if (veiculo.IsBike)
-                return clips[3];
-            int perfil = veiculo.VisualStyle is CostaVehicle.Style.Super or CostaVehicle.Style.Track
-                or CostaVehicle.Style.Voluta or CostaVehicle.Style.Vertice or CostaVehicle.Style.Arraia ? 9 : 8;
+            int perfil = PerfilDeMotor(veiculo.VisualStyle);
+            if (perfil == 3) return clips[3];
             return clips[perfil] != null && clips[perfil].loadState == AudioDataLoadState.Loaded
                 ? clips[perfil] : clips[2];
+        }
+
+        internal static int PerfilDeMotor(CostaVehicle.Style estilo) => estilo switch
+        {
+            CostaVehicle.Style.StreetBike or CostaVehicle.Style.Cruiser => 3,
+            CostaVehicle.Style.Super or CostaVehicle.Style.Track or CostaVehicle.Style.Vento or
+                CostaVehicle.Style.Voluta or CostaVehicle.Style.Vertice or CostaVehicle.Style.Arraia => 9,
+            _ => 8
+        };
+
+        // A câmera pode girar ou recuar instantaneamente. A aproximação usa
+        // a posição do ouvinte na cena, não a da câmera. Descartar teleporte,
+        // retorno de pausa, primeira leitura e delta sem tempo suficiente.
+        internal static float EfeitoDePassagem(float anterior, float atual, float dt)
+        {
+            if (anterior < 0f || dt < .001f || dt > .15f || Mathf.Abs(anterior - atual) > 150f * dt + .20f)
+                return 1f;
+            float radial = Mathf.Clamp((anterior - atual) / dt, -34f, 31f);
+            return 343f / (343f - radial);
         }
 
         private float saudeCritica;
@@ -129,8 +151,11 @@ namespace CostaLivre
             float corte = Mathf.Lerp(20000f, 2450f, abafamento);
             foreach (AudioLowPassFilter filter in ambientFilters)
             {
-                filter.cutoffFrequency = Mathf.Lerp(filter.cutoffFrequency, corte, blend);
-                filter.enabled = abafamento > .025f || filter.cutoffFrequency < 19400f;
+                float atual = filter.cutoffFrequency;
+                float alvo = Mathf.Lerp(atual, corte, blend);
+                if (Mathf.Abs(atual - alvo) > 1f) filter.cutoffFrequency = alvo;
+                bool filtrar = abafamento > .025f || alvo < 19400f;
+                if (filter.enabled != filtrar) filter.enabled = filtrar;
             }
         }
 
@@ -146,10 +171,13 @@ namespace CostaLivre
             mixDePrioridade = Mathf.Lerp(mixDePrioridade, prioridade ? .40f : 1f,
                 1 - Mathf.Exp(-(prioridade ? 13f : 3.2f) * dt));
             // Geographic targets are sampled at 8 Hz; all audible levels keep fading each frame.
-            if (now >= proximaAmostraDaZona)
+            if (now >= proximaAmostraDaZona || (player - ultimaZona).sqrMagnitude > 12f * 12f)
             {
+                ultimaZona = player;
                 proximaAmostraDaZona = now + .125f;
-                alvosDosBairros = ZonasDaRua(player);
+                margem = AguaMaisProxima(player);
+                alvosDosBairros = ZonasDaRua(player, margem);
+                paisagem.Amostrar(player, margem, night, rain, now);
                 alvoDaRua = CityDensity(player);
             }
             float transicaoRegional = 1f - Mathf.Exp(-2.8f * dt);
@@ -161,7 +189,8 @@ namespace CostaLivre
             float density = densidadeDaRua;
             float dayTraffic = Mathf.Lerp(1, .34f, night);
             float gust = .91f + .09f * Mathf.Sin(now * .57f);
-            float bedPresence = presence * CostaAudioMix.GanhoLocalDoAmbiente * Mathf.Lerp(1f, .64f, combatBlend);
+            float bedPresence = CostaAudioMix.AmbienteAudivel
+                ? presence * CostaAudioMix.GanhoLocalDoAmbiente * Mathf.Lerp(1f, .64f, combatBlend) : 0f;
             float vento = .13f + .15f * bairros.x - .07f * bairros.y + .19f * bairros.z + .13f * rain;
             float rua = (.23f - .07f * rain) * density * (1f + .47f * bairros.y - .59f * bairros.z);
             // Preserve a quiet coastal-distance bed instead of disappearing between districts.
@@ -174,6 +203,8 @@ namespace CostaLivre
             MixBed(wind, bedPresence * (vento * gust + arrasto * .21f) * passagem, blend);
             MixBed(streets, bedPresence * rua * dayTraffic * passagem, blend);
             AtualizarChuva(rain, Mathf.Max(abrigoDaChuva, 1f - passagem), cabine, bedPresence, blend);
+            paisagem.Atualizar(bedPresence, passagem, cabine, prioridade || palcoOcupado ||
+                heat > 0 || activity < .65f || combatBlend > .18f, rain, dt, now, sintese != null);
 
             if (now >= motorsAt)
             {
@@ -181,26 +212,27 @@ namespace CostaLivre
                 motorsAt = now + .21f;
             }
             foreach (Motor motor in motors)
-                UpdateMotor(motor, localCar, blend);
+                UpdateMotor(motor, localCar, blend, player);
 
             // A sirene de fundo só representa uma ocorrência distante.
             // As duas viaturas mais próximas já têm voz própria.
             if (sireneDeViatura)
             {
-                PararSirene();
-                incidentUntil = sirenGain = 0f;
+                incidentUntil = 0f;
                 sirenAt = now + 18f;
+                SilenciarSirene(1f - Mathf.Exp(-24f * dt));
             }
             else UpdateSiren(player, density, heat, officer, blend, now);
             AtualizarConversa(player, activity > .65f && !prioridade && !palcoOcupado && heat < 3, night, now, blend);
-            if (activity > .55f && !prioridade && bairros.x > .25f && passagem > .18f && now >= proximaAgua)
+            if (activity > .55f && !prioridade && !palcoOcupado && bairros.x > .25f &&
+                bedPresence > .05f && passagem > .18f && now >= proximaAgua)
             {
-                if (PontoDaAgua(player, out Vector3 agua))
+                if ((margem - player).sqrMagnitude <= 16f * 16f)
                 {
-                    float distancia = Vector3.Distance(player, agua);
-                    float ganho = .16f * bairros.x * passagem * (1f - Mathf.InverseLerp(3f, 16f, distancia));
+                    float distancia = Vector3.Distance(player, margem);
+                    float ganho = .12f * bairros.x * passagem * bedPresence * (1f - Mathf.InverseLerp(3f, 16f, distancia));
                     if (ganho > .006f)
-                        effects.OuvirAguaNoCais(agua, ganho);
+                        effects.OuvirAguaNoCais(margem, ganho);
                     proximaAgua = now + Between(3.3f, 7.2f);
                 }
                 else
@@ -232,9 +264,10 @@ namespace CostaLivre
                 pending = null;
         }
 
-        internal static Vector3 ZonasDaRua(Vector3 ponto)
+        internal static Vector3 ZonasDaRua(Vector3 ponto) => ZonasDaRua(ponto, AguaMaisProxima(ponto));
+
+        private static Vector3 ZonasDaRua(Vector3 ponto, Vector3 agua)
         {
-            Vector3 agua = AguaMaisProxima(ponto);
             float cais = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(5f, 35f, Vector3.Distance(ponto, agua)));
             float praca = Mathf.Max(PesoDaZona(ponto, CostaBanda.Locais[1], 10f, 29f),
                 PesoDaZona(ponto, CostaInteriorPlan.Cafe, 9f, 23f));
@@ -249,19 +282,44 @@ namespace CostaLivre
                 (1 - Mathf.InverseLerp(4f, 15f, Mathf.Abs(ponto.y - centro.y)));
         }
 
-        private static Vector3 AguaMaisProxima(Vector3 ponto)
+        internal static Vector3 AguaMaisProxima(Vector3 ponto)
         {
             // Authored shore segments, not a city-wide radius or a moving emitter at the camera.
             Vector3 agua = new(25.45f, -.49f, Mathf.Clamp(ponto.z, -19f, 20f));
             float distancia = (agua - ponto).sqrMagnitude;
-            Considerar(new(78.5f, -.49f, Mathf.Clamp(ponto.z, 23f, CostaArquipelago.SulDaMarina)));
-            Considerar(new(78.5f, -.49f, Mathf.Clamp(ponto.z, CostaArquipelago.NorteDaMarina, 163f)));
+            Considerar(new(78.5f, -.49f, Mathf.Clamp(ponto.z, 22f, CostaArquipelago.SulDaMarina - .5f)));
+            Considerar(new(78.5f, -.49f, Mathf.Clamp(ponto.z, CostaArquipelago.NorteDaMarina + .5f, 168f)));
             Considerar(new(50.70f, -.49f, Mathf.Clamp(ponto.z, 268f, 298f)));
-            Rect ilha = CostaArquipelago.Ilha;
-            Considerar(new(ilha.xMin - .8f, -.49f, Mathf.Clamp(ponto.z, ilha.yMin, ilha.yMax)));
-            Considerar(new(ilha.xMax + .8f, -.49f, Mathf.Clamp(ponto.z, ilha.yMin, ilha.yMax)));
+            // Respeitar os recortes dos areais e não posicionar o som por
+            // baixo da areia, da ponte da ilha ou do píer da marina.
+            float anterior = CostaCity.Areais[0].yMax;
+            Horizontal(anterior - .28f, 25.28f, CostaCity.Areais[0].xMin - .28f);
+            foreach (Rect areia in CostaCity.Areais)
+            {
+                Horizontal(areia.yMin - .28f, areia.xMin + .28f, areia.xMax - .28f);
+                float lado = anterior > areia.yMin ? -.28f : .28f;
+                Vertical(areia.xMin + lado, Mathf.Min(anterior, areia.yMin), Mathf.Max(anterior, areia.yMin) - .28f);
+                anterior = areia.yMin;
+            }
+            Rect ultima = CostaCity.Areais[CostaCity.Areais.Length-1];
+            Vertical(ultima.xMax + .28f, ultima.yMin, ultima.yMax - .28f);
+            Horizontal(ultima.yMax - .28f, ultima.xMax + .28f, 78f);
+            Rect ilha = CostaArquipelago.Ilha, ponte = CostaArquipelago.Passarela, cais = CostaArquipelago.PierDaMarina;
+            Horizontal(ilha.yMin - .5f, ilha.xMin, ilha.xMax);
+            Horizontal(ilha.yMax + .5f, ilha.xMin, ilha.xMax);
+            Vertical(ilha.xMax + .5f, ilha.yMin, ilha.yMax);
+            Vertical(ilha.xMin - .5f, ilha.yMin, ponte.yMin - .5f);
+            Vertical(ilha.xMin - .5f, ponte.yMax + .5f, ilha.yMax);
+            Horizontal(ponte.yMin - .5f, ponte.xMin, ilha.xMin - .5f);
+            Horizontal(ponte.yMax + .5f, ponte.xMin, ilha.xMin - .5f);
+            Vertical(ponte.xMin - .5f, ponte.yMin, ponte.yMax);
+            Horizontal(cais.yMin - .5f, 78f, cais.xMax);
+            Horizontal(cais.yMax + .5f, 78f, cais.xMax);
+            Vertical(cais.xMax + .5f, cais.yMin, cais.yMax);
             return agua;
 
+            void Horizontal(float z, float min, float max) => Considerar(new(Mathf.Clamp(ponto.x, min, max), -.49f, z));
+            void Vertical(float x, float min, float max) => Considerar(new(x, -.49f, Mathf.Clamp(ponto.z, min, max)));
             void Considerar(Vector3 candidata)
             {
                 float d = (candidata - ponto).sqrMagnitude;
@@ -269,12 +327,6 @@ namespace CostaLivre
                 distancia = d;
                 agua = candidata;
             }
-        }
-
-        private static bool PontoDaAgua(Vector3 jogador, out Vector3 ponto)
-        {
-            ponto = AguaMaisProxima(jogador);
-            return (ponto - jogador).sqrMagnitude <= 16f * 16f;
         }
 
         private void AtualizarConversa(Vector3 jogador, bool ativa, float noite, float agora, float blend)
@@ -444,7 +496,7 @@ namespace CostaLivre
             }
         }
 
-        private void UpdateMotor(Motor motor, CostaVehicle localCar, float blend)
+        private void UpdateMotor(Motor motor, CostaVehicle localCar, float blend, Vector3 jogador = default)
         {
             bool Inativo(CostaVehicle v) => v == localCar || v.Root == null || !v.Root.gameObject.activeInHierarchy;
             if (motor.Desired != null && Inativo(motor.Desired)) motor.Desired = null;
@@ -462,6 +514,7 @@ namespace CostaLivre
             {
                 if (motor.Vehicle != null) motor.Voice.Stop();
                 motor.Vehicle = motor.Desired;
+                motor.DistanciaAnterior = -1f;
                 motor.Gain = 0;
             }
             CostaVehicle car = motor.Vehicle;
@@ -477,14 +530,23 @@ namespace CostaLivre
                 CostaVehicle.Style.Arraia => .78f, CostaVehicle.Style.Kombi => .61f,
                 CostaVehicle.Style.Compact => .85f, _ => car.IsBike ? .76f : .71f
             };
-            motor.Pitch = Mathf.Lerp(motor.Pitch, baseDoMotor + speed * (car.IsBike ? .72f : .83f), blend);
+            float distancia = Vector3.Distance(point, jogador);
+            float passagem = keep ? EfeitoDePassagem(motor.DistanciaAnterior, distancia, Time.unscaledDeltaTime) : 1f;
+            motor.DistanciaAnterior = keep ? distancia : -1f;
+            float rotacao = (baseDoMotor + speed * (car.IsBike ? .72f : .83f)) * passagem;
+            motor.Pitch = Mathf.Lerp(motor.Pitch, rotacao, blend);
             float gain = motor.Gain * (.71f + speed * .41f);
             if (!motor.Voice.Playing && keep)
             {
                 AudioClip clip = AmostraDeMotor(car);
                 if (clip != null && clip.loadState == AudioDataLoadState.Loaded)
-                    motor.Voice.Play(clip, point, gain, 3.5f, 45, 144, motor.Pitch, true, space,
+                {
+                    // A gravação pode chegar depois da seleção de tráfego:
+                    // só abrir o ganho depois que a voz realmente começar.
+                    motor.Gain = gain = 0f;
+                    motor.Voice.Play(clip, point, 0f, 3.5f, 45, 144, motor.Pitch, true, space,
                         CostaAudioMix.Canal.Veiculos);
+                }
             }
             if (motor.Voice.Playing)
             {
@@ -516,8 +578,10 @@ namespace CostaLivre
             float volume = heat > 0 ? .15f + Mathf.Clamp(heat, 1, 5) * .024f : .130f;
             // Asymmetric fades retain a tail when the real officer is replaced by a distant cue.
             float sirenFade = 1f - Mathf.Exp(-(alarm ? 3.8f : 1.75f) * Mathf.Min(.1f, Time.unscaledDeltaTime));
-            sirenGain = Mathf.Lerp(sirenGain, alarm ? presence * volume * CostaAudioMix.GanhoLocalDoAmbiente : 0, sirenFade);
-            if (sirenGain <= .003f || clips[4] == null || clips[4].loadState != AudioDataLoadState.Loaded)
+            float alarme = alarm && CostaAudioMix.AmbienteAudivel ? presence * volume * CostaAudioMix.GanhoLocalDoAmbiente : 0f;
+            sirenGain = Mathf.Lerp(sirenGain, alarme, sirenFade);
+            if ((sirenGain <= .003f && alarme <= .003f) || clips[4] == null ||
+                clips[4].loadState != AudioDataLoadState.Loaded)
             {
                 PararSirene();
                 return;
@@ -525,7 +589,8 @@ namespace CostaLivre
             Vector3 point = !alarm ? siren.Position : heat > 0 ? officer ?? OnRoad(player, player.z > CostaCity.HighwayStart ? 46 : 35) : incident;
             if (!siren.Playing)
             {
-                siren.Play(clips[4], point, sirenGain, 9, 178, 96, 1, true, space,
+                sirenGain = 0f;
+                siren.Play(clips[4], point, 0f, 9, 178, 96, 1, true, space,
                     CostaAudioMix.Canal.Ambiente);
                 sireneSolicitada = true;
             }
@@ -560,13 +625,26 @@ namespace CostaLivre
 
         private static void MixBed(AudioSource source, float level, float blend)
         {
-            source.volume = Mathf.Lerp(source.volume, level, blend);
-            if (source.clip == null || source.clip.loadState != AudioDataLoadState.Loaded)
+            AudioClip clip = source.clip;
+            if (clip == null || clip.loadState != AudioDataLoadState.Loaded)
                 return;
-            if (source.volume > .002f && !source.isPlaying)
-                source.Play();
-            else if (source.volume <= .002f && level <= .002f && source.isPlaying)
+            if (!source.isPlaying)
+            {
+                if (level > .003f)
+                {
+                    source.volume = 0f;
+                    source.Play();
+                }
+                return;
+            }
+            float anterior = source.volume;
+            float novo = Mathf.Lerp(anterior, level, blend);
+            if (novo <= .002f && level <= .002f)
+            {
+                source.volume = 0f;
                 source.Stop();
+            }
+            else if (Mathf.Abs(anterior - novo) > .000025f) source.volume = novo;
         }
 
         internal void Silenciar(bool imediato = false)
@@ -577,15 +655,10 @@ namespace CostaLivre
             MixBed(wind, 0f, blend);
             MixBed(streets, 0f, blend);
             MixBed(chuvaNaRua, 0f, blend);
+            paisagem.Silenciar(blend);
+            proximaAmostraDaZona = 0f;
             AtualizarConversa(Vector3.zero, false, 0f, Time.unscaledTime, blend);
-            sirenGain = Mathf.Lerp(sirenGain, 0f, blend);
-            if (sirenGain < .003f)
-                PararSirene();
-            else
-            {
-                siren.Move(siren.Position, sirenGain, 1f);
-                siren.Update(space, blend, .16f);
-            }
+            SilenciarSirene(blend);
             foreach (Motor motor in motors)
             {
                 motor.Desired = null;
@@ -593,13 +666,38 @@ namespace CostaLivre
             }
         }
 
+        private void SilenciarSirene(float blend)
+        {
+            sirenGain = Mathf.Lerp(sirenGain, 0f, blend);
+            if (sirenGain < .003f || !sireneSolicitada)
+            {
+                sirenGain = 0f;
+                PararSirene();
+                return;
+            }
+            siren.Move(siren.Position, sirenGain, 1f);
+            siren.Update(space, blend, .16f);
+        }
+
         private void AtualizarChuva(float chuva, float abrigo, bool cabine, float presenca, float blend)
         {
             PrepararChuva(chuva, presenca);
-            filtroDaChuva.enabled = abrigo > .025f || chuvaNaRua.isPlaying;
+            if (chuvaNaRua.clip == null) return;
+            float nivel = NivelDeChuva(chuva, abrigo, cabine, space.Enclosure);
             float corte = Mathf.Lerp(15200f, cabine ? 1250f : 3200f, abrigo);
-            filtroDaChuva.cutoffFrequency = Mathf.Lerp(filtroDaChuva.cutoffFrequency, corte, blend);
-            MixBed(chuvaNaRua, presenca * chuva * Mathf.Lerp(.56f, cabine ? .51f : .38f, abrigo), blend);
+            corte = Mathf.Lerp(corte, 1550f, space.Enclosure);
+            bool ativo = chuvaNaRua.isPlaying || nivel * presenca > .003f;
+            if (ativo)
+                filtroDaChuva.cutoffFrequency = filtroDaChuva.enabled
+                    ? Mathf.Lerp(filtroDaChuva.cutoffFrequency, corte, blend) : corte;
+            if (filtroDaChuva.enabled != ativo) filtroDaChuva.enabled = ativo;
+            MixBed(chuvaNaRua, presenca * nivel, blend);
+        }
+
+        internal static float NivelDeChuva(float chuva, float abrigo, bool cabine, float dentro)
+        {
+            float cobertura = Mathf.Lerp(.56f, cabine ? .51f : .38f, abrigo);
+            return Mathf.Clamp01(chuva) * Mathf.Lerp(cobertura, .16f, dentro);
         }
 
         private CostaSinteseChuva sintese;
@@ -653,6 +751,7 @@ namespace CostaLivre
             if (chuvaEmPreparo != null) Object.Destroy(chuvaEmPreparo);
             chuvaEmPreparo = null;
             sintese = null;
+            paisagem.Release();
             Object.Destroy(chuvaNaRua.clip);
             Object.Destroy(root.gameObject);
         }

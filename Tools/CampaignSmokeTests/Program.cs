@@ -24,6 +24,12 @@ static class Program
 
     static void Main()
     {
+        var rotaSolo = new Campaign.Choice { id = "teste_so_no_solo", somenteLocal = true };
+        Check(Campaign.Available(rotaSolo, null) && !Campaign.Available(rotaSolo, null, online: true),
+            "Desvio com executor do mundo local não aparece no online");
+        rotaSolo.somenteLocal = false;
+        Check(Campaign.Available(rotaSolo, null, online: true),
+            "Escolhas antigas permanecem disponíveis no online");
         var liberdade = CostaCampaignDefinition.PrecoDaLiberdade();
         var caminhos = liberdade.AuditarEscolhas();
         Check(caminhos.bloqueio == null && caminhos.finais >= 3, "Escolhas da campanha atual");
@@ -59,9 +65,18 @@ static class Program
                 Tick(partida, progresso, jogador, true);
                 if (numero == 5 && etapa.anchor == "cais_calado")
                 {
-                    Check(partida.Data.stage == anterior, "O píer vazio não substitui o mensageiro");
-                    // Às 0,2 s ele ainda corre em linha reta no passeio antes da curva.
-                    Tick(partida, progresso, Actor(new Vector3(45.5f, .08f, 278.6f)), true);
+                    Check(partida.Data.stage == anterior, "O destino vazio não substitui o mensageiro");
+                    Check((ponto - Execution.Mensageiro(54f)).sqrMagnitude < .0001f, "Marco e destino final concordam");
+                    foreach (float tempo in new[] { 0f, 4f, 6f, 8f, 54f })
+                    {
+                        var alvo = Execution.Mensageiro(tempo);
+                        Check(alvo.x >= 43f && alvo.x < 49f && alvo.z >= 268f && alvo.z <= 298f,
+                            "Mensageiro permanece no passeio terrestre da orla");
+                    }
+                    Tick(partida, progresso, Actor(new Vector3(58f, .305f, 289f)), true, dt: 53.8f);
+                    Check(partida.Data.stage == anterior, "O cais do outro lado do paredão não substitui o mensageiro");
+                    Tick(partida, progresso, Actor(ponto), true);
+                    Check(partida.Data.stage == anterior + 1, "Ainda dá para alcançar o mensageiro a pé aos 54 s");
                 }
                 if (numero == 10 && anterior < 2)
                 {
@@ -86,6 +101,12 @@ static class Program
                 {
                     Tick(partida, progresso, Actor(ponto, wanted: 1));
                     Tick(partida, progresso, jogador);
+                }
+                if (etapa.escoltarTestemunha)
+                {
+                    Check(partida.Data.stage == anterior, "A saída não basta sem a testemunha");
+                    for (int passo = 0; passo < 100 && partida.Data.stage == anterior; passo++)
+                        Tick(partida, progresso, jogador);
                 }
                 Check(partida.Data.stage == anterior + 1, capitulo.id + " " + etapa.Title);
                 Check(Execution.Valid(partida.Data.Copy(), capitulo), "Estado recuperável " + capitulo.id);

@@ -3,6 +3,18 @@
 using UnityEngine;
 namespace CostaLivre
 {
+    internal sealed class CostaCaminhoDaTestemunha
+    {
+        internal void Limpar() { }
+        // A geometria deste ensaio é plana; não valida o NavMesh dos andares.
+        internal Vector3 Mover(Vector3 origem, Vector3 destino, float dt)
+        {
+            var delta = destino - origem;
+            return origem + delta * (Mathf.Min(delta.magnitude, 4.4f * dt) / Mathf.Max(delta.magnitude, .001f));
+        }
+    }
+
+    internal static class CostaEncounter { internal const int VidaPadrao = 75, VidaComVitalidade = 95; }
     internal static class CostaText
     {
         internal static bool Portuguese=true;
@@ -28,16 +40,33 @@ namespace CostaLivre
             corpo.Root.gameObject.name=nome;
             return corpo;
         }
+        internal void VestirCena(HarborCharacter corpo, string molde, Color tinta)
+        {
+            if (corpo.Figurino != null || molde is not ("Estafeta" or "Marujo" or "Faroleiro" or "Diretoria" or "Arquivo" or "Passeio"))
+                throw new InvalidOperationException("Traje repetido ou desconhecido: " + molde);
+            corpo.Figurino = molde;
+        }
         public Transform WeaponFlash(Transform origem) => origem;
     }
     internal class HarborCharacter
     {
+        internal string Figurino;
         internal enum Motion { Idle,Run,Walk }
         internal readonly Transform Root=new GameObject("pessoa").transform;
         internal void Release() => Root.gameObject.SetActive(false);
         internal void Passageiro(CostaVehicle taxi) { }
         internal void Animate(Motion m,bool snap=false) { }
         internal void HoldWeapon(bool a,int b,bool c) { }
+        internal void AnimarOponente(Transform adereco, bool movendo, bool alerta, float distancia2)
+        {
+            if (adereco == null || !adereco.IsChildOf(Root) || !(distancia2 >= 0f))
+                throw new InvalidOperationException("Adereço do oponente sem vínculo");
+            adereco.position = WeaponHand;
+        }
+        internal void BatidaDaAcao(int indice)
+        {
+            if (indice != 0) throw new InvalidOperationException("Ação incompatível com o elenco");
+        }
         internal Vector3 WeaponHand => Root.position;
     }
     internal static class HarborArsenal
@@ -188,11 +217,17 @@ namespace CostaLivre
 
     public sealed partial class HarborRun
     {
+        private readonly Componente prisao = new();
+
         // Representação mínima do restante do HarborRun.
         private enum FieldOverlay { None,Frete }
         private enum RunState { FindCargo }
         private sealed class Componente
         {
+            internal int MaximumHealth => CostaEncounter.VidaPadrao;
+            internal bool Ativa => false;
+            internal CostaVehicle Carro => null;
+
             public bool Online,Hosting,Connecting,BlocksWorld,BlocksGameplay,Active,Ativo,ReduzirMovimento;
             public CostaCampaign Campaign;
             public CostaVehicle[] VehiclesForAudio;

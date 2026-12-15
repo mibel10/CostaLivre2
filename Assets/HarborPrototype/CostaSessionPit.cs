@@ -7,7 +7,7 @@ namespace CostaLivre
         private CostaPoliceSystem policiaDaSessao;
         private readonly CostaCooldownPit pitCooldownOnline = new CostaCooldownPit();
         private int sequenciaPolicia;
-        private CostaPoliceFrame quadroPoliciaRecebido;
+        private CostaPoliceFrame quadroPoliciaRecebido, quadroPoliciaHost;
         private bool temPitRecebido, temPitFxRecebido;
         private Vector3 pitDirecaoRecebida, pitFxPonto;
         private PitImpulso pitImpulsoRecebido;
@@ -21,7 +21,7 @@ namespace CostaLivre
         private void ResetPoliceBridge()
         {
             sequenciaPolicia = 0;
-            quadroPoliciaRecebido = null;
+            quadroPoliciaRecebido = quadroPoliciaHost = null;
             pitCooldownOnline.Limpar();
             temPitRecebido = false;
             temPitFxRecebido = false;
@@ -32,16 +32,17 @@ namespace CostaLivre
             proximoPedidoPitLocal = 0f;
         }
 
-        private void TickPoliceHost(float now, float delta)
+        // A malha visual de um carro remoto pode nem estar carregada no host.
+        // O quadro autoritativo é lido uma vez e só durante contato.
+        private Peer AlvoDaPatrulha(float now, out AlvoViatura veiculo)
         {
-            if (policiaDaSessao == null || HostUsesChaosRounds)
-                return;
-
+            veiculo = default;
             Peer alvo = null;
             int maiorNivel = 0;
             foreach (Peer peer in peers)
             {
-                if (!peer.Ready || peer.Pose == null || !peer.Pose.playing || peer.Pose.wantedLevel <= 0)
+                if (!peer.Ready || peer.Pose == null || !peer.Pose.playing || peer.Pose.wantedLevel <= 0 ||
+                    !peer.Rastro.Ativo || peer.Rastro.Fase(now) == FaseProcura.Aviso)
                     continue;
                 if (peer.Pose.wantedLevel > maiorNivel)
                 {
@@ -50,19 +51,32 @@ namespace CostaLivre
                 }
             }
 
+            if (alvo == null || alvo.Rastro.Fase(now) != FaseProcura.Contato) return alvo;
+            int indice = alvo.Pose.vehicle;
+            if (indice >= 0 && indice < hostCars.Length && hostCars[indice] is { wrecked: false } carro)
+            {
+                var giro = Quaternion.Euler(0f, carro.yaw, 0f);
+                veiculo = new AlvoViatura(carro.pos, giro * Vector3.forward, giro * Vector3.right, carro.speed);
+            }
+            return alvo;
+        }
+
+        private void TickPoliceHost(float now, float delta)
+        {
+            if (policiaDaSessao == null || HostUsesChaosRounds)
+                return;
+
+            Peer alvo = AlvoDaPatrulha(now, out AlvoViatura targetCar);
             if (alvo == null)
             {
-                policiaDaSessao.TickOnlineHost(delta, now, Vector3.zero, null, 0, 0, FaseProcura.Nenhuma, null,
+                policiaDaSessao.TickOnlineHost(delta, now, Vector3.zero, default, 0, 0, default,
                     out _, out _, out _);
                 return;
             }
 
-            CostaVehicle targetCar = alvo.Pose.vehicle >= 0 && alvo.Pose.vehicle < sceneVehicles.Length
-                ? sceneVehicles[alvo.Pose.vehicle]
-                : null;
             if (policiaDaSessao.TickOnlineHost(delta, now, alvo.Pose.pos, targetCar, alvo.Pose.id,
-                    alvo.Pose.wantedLevel, alvo.Rastro.Fase(now), null,
-                    out PitEvento ev, out Vector3 pitDir, out PitImpulso pitImp))
+                    alvo.Pose.wantedLevel, alvo.Rastro, out PitEvento ev,
+                    out Vector3 pitDir, out PitImpulso pitImp))
             {
                 AplicarPitAutorizadoNoHost(alvo, 0, pitDir, pitImp, ev.Ponto, ev.Intensidade, now);
             }
@@ -72,18 +86,21 @@ namespace CostaLivre
         {
             if (policiaDaSessao == null || HostUsesChaosRounds)
                 return null;
-            return policiaDaSessao.CaptureOnlineSnapshot(++sequenciaPolicia);
+            // TickHost serializa o mundo inteiro antes de enfileirar os bytes;
+            // não se compartilha esta referência mutável com o transporte.
+            quadroPoliciaHost ??= new CostaPoliceFrame();
+            policiaDaSessao.PreencherQuadroDaPatrulha(quadroPoliciaHost, ++sequenciaPolicia);
+            return quadroPoliciaHost;
         }
 
         private void ApplyPolice(CostaPoliceFrame frame)
         {
             if (Hosting || frame == null || !CostaPerseguicaoRegras.ValidarQuadroPolicial(frame))
                 return;
-            if (quadroPoliciaRecebido == null || frame.sequence > quadroPoliciaRecebido.sequence
-                || quadroPoliciaRecebido.sequence - frame.sequence > 1000)
-            {
+            // A retomada em outra sessão limpa o quadro em ResetPoliceBridge.
+            // Atraso grande na mesma sessão não é motivo para voltar no tempo.
+            if (quadroPoliciaRecebido == null || unchecked(frame.sequence - quadroPoliciaRecebido.sequence) > 0)
                 quadroPoliciaRecebido = frame;
-            }
         }
 
         internal void PedirPit(int alvoId)

@@ -11,6 +11,6 @@
   </Target>
   <ItemGroup>
     <Reference Include="$(UnityManagedDir)/Unity*.dll" />
-    <Compile Include="../../Assets/HarborPrototype/**/*.cs" Exclude="../../Assets/HarborPrototype/CostaPreferencias.cs;../../Assets/HarborPrototype/CostaParkour.cs" />
+    <Compile Include="../../Assets/HarborPrototype/**/*.cs" Exclude="../../Assets/HarborPrototype/CostaPreferencias.cs;../../Assets/HarborPrototype/CostaParkour.cs;../../Assets/HarborPrototype/CostaCaminhoDaTestemunha.cs" />
   </ItemGroup>
 </Project>

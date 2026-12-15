@@ -1,7 +1,5 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.AI;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -98,6 +96,7 @@ namespace CostaLivre
         private CostaLook localLook;
         private CostaLook menuLook;
         private bool wasOnline;
+        private bool cancelarRetomada;
         private bool enteredOnlineWorld;
         private int equipSequence;
         private int queuedEquip = -1;
@@ -214,21 +213,12 @@ namespace CostaLivre
         private HarborCharacter playerBody;
         private HarborCharacter menuBody;
         private Transform menuStage;
-        private bool worldReady;
         private double soloDaySeconds;
-        private bool worldLoading;
-        private bool worldLoadFailed;
-        private HarborLoadingScreen loadingScreen;
         private CostaCinematics cinematics;
         private readonly CostaTitleBackdrop titleBackdrop = new();
-        private System.Action afterWorldLoad;
-        private bool blockingWorldLoad;
         private float titleShownAt;
         private bool cityTitleVisible;
         private bool soloConnectionPending;
-        private string loadingPhase;
-        private float progressoDoMundo;
-        private bool recarregandoAposFalha;
         private HarborMenu menu;
         private Transform menuWeaponMount;
         private Transform[] menuWeapons;
@@ -268,9 +258,12 @@ namespace CostaLivre
         private float verticalSpeed;
         private Vector3 knockbackVelocity;
         private float knockbackTimer;
+        private CostaQueda quedaDoJogador;
+        private Vector3 eixoDeQueda;
         private float jumpClock;
         private float jumpBufferedUntil, rollBufferedUntil, attackBufferedUntil;
         private int bufferedAttackSlot = -1;
+        private CostaJanelaDeAcao janelaDeAcao;
         private float landing;
         private float landingDuration = 0.14f;
         private float landingSeverity;
@@ -326,7 +319,6 @@ namespace CostaLivre
         private float nextPortSave;
         private float escapeSeconds;
         private bool sprintToggled;
-        private bool corridaAnalogica, aguardandoFolegoAnalogico;
         private bool crouchToggled;
         private bool gamepad;
         private Gamepad promptGamepad;
@@ -380,7 +372,6 @@ namespace CostaLivre
             vivoxVoice = gameObject.AddComponent<CostaVivoxVoice>();
             onlinePanel.AttachVivox(vivoxVoice);
             onlinePanel.PrepararVitrine(harbor, transform);
-            loadingScreen = new HarborLoadingScreen();
             score = new CostaScore(transform);
             StartCoroutine(score.Load());
             closeOverlay = VoltarPainel;
@@ -446,14 +437,15 @@ namespace CostaLivre
         }
 
         private void Connect(string name, string address, int port, bool host, string relay = null,
-            string roomName = "", bool publicRoom = true, string password = "", CostaChaosMode chaosMode = CostaChaosMode.Normal) =>
+            string roomName = "", bool publicRoom = true, string password = "", CostaChaosMode chaosMode = CostaChaosMode.Normal,
+            (string Relay, string Code)? rotaMps = null) =>
             WithWorld(() =>
             {
                 EndPhotoMode();
                 CaptureSoloVehicles();
                 soloConnectionPending = true;
                 SetChaosCourse(host && chaosMode == CostaChaosMode.Rounds);
-                session.Start(name, address, port, host, relay, roomName, publicRoom, password, chaosMode);
+                session.Start(name, address, port, host, relay, roomName, publicRoom, password, chaosMode, rotaMps);
             });
 
         private void CaptureSoloVehicles()
@@ -473,73 +465,12 @@ namespace CostaLivre
             }
         }
 
-        private void WithWorld(System.Action play, bool showLoading = true)
-        {
-            if (worldReady)
-                play?.Invoke();
-            else if (!worldLoadFailed)
-            {
-                afterWorldLoad = play;
-                if (play != null && showLoading && !blockingWorldLoad)
-                {
-                    blockingWorldLoad = true;
-                    loadingScreen.Begin(PodeVerPreviaDeCarregamento ? CostaSlots.Atual : -1, CostaSlots.Continuacao(jobs.Account).Ponto);
-                    SetCursor(false);
-                }
-
-                if (!worldLoading)
-                {
-                    worldLoading = true;
-                    progressoDoMundo = 0f;
-                    loadingPhase = L("Loading city textures", "Carregando as texturas da cidade");
-                    StartCoroutine(LoadWorld());
-                }
-            }
-        }
-
-        private IEnumerator LoadWorld()
-        {
-            yield return null;
-            using (var etapas = new CostaPreparacaoDaCidade(harbor.PreloadWorldTextures(), BuildWorld().GetEnumerator()))
-            {
-                while (etapas.Avancar(out object espera))
-                {
-                    progressoDoMundo = etapas.Fracao;
-                    yield return espera;
-                }
-                if (etapas.Falha != null)
-                {
-                    Debug.LogException(etapas.Falha);
-                    worldLoadFailed = true;
-                }
-            }
-
-            worldLoading = false;
-            if (worldLoadFailed)
-            {
-                afterWorldLoad = null;
-                SetCursor(false);
-                touch?.ResetInput();
-                if (!blockingWorldLoad)
-                    loadingScreen.Begin(PodeVerPreviaDeCarregamento ? CostaSlots.Atual : -1, CostaSlots.Continuacao(jobs.Account).Ponto);
-                yield break;
-            }
-
-            worldReady = true;
-            loadingScreen.Release();
-            loadingScreen = null;
-            ShowMenu();
-            blockingWorldLoad = false;
-            System.Action pending = afterWorldLoad;
-            afterWorldLoad = null;
-            pending?.Invoke();
-        }
-
         private IEnumerable<float> BuildWorld()
         {
             loadingPhase = L("Building the port and the coast", "Montando o porto e a orla");
             var slice = new CostaWorldBuildSlice(Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox);
-            harbor.Build();
+            foreach (float part in harbor.MontarPorto(slice))
+                yield return .08f * part;
             if (slice.Exhausted) { yield return .08f; slice.BeginFrame(); }
             MontarOrlaNoturna();
             if (slice.Exhausted) { yield return .11f; slice.BeginFrame(); }
@@ -631,6 +562,7 @@ namespace CostaLivre
                         ShowWorldNotice(L("Could not save the relic. Try again.", "Não foi possível salvar a relíquia. Tente de novo."));
                         return false;
                     }
+                    effects.Play(Cue.Loot);
                     int found = worldInteractive.CollectiblesFound + 1;
                     RewardWorldActivity(0, L($"Relic {found}/{worldInteractive.CollectiblesTotal} found! (+$500)",
                         $"Relíquia {found}/{worldInteractive.CollectiblesTotal} encontrada! (+$500)"));
@@ -680,6 +612,7 @@ namespace CostaLivre
                         return;
                     }
                     RegistrarCompraDaCidade(1);
+                    effects.Play(Cue.Purchase, .28f);
                     car.ApplyBuild(tuned);
                     car.SetDamage(Vector2.zero);
                     car.ResetCombat();
@@ -733,18 +666,32 @@ namespace CostaLivre
             loadingPhase = L("Preparing city navigation", "Preparando a navegação da cidade");
             yield return 0.82f;
 
+            foreach (float part in harbor.PrepararColisoes(slice))
+                yield return Mathf.Lerp(.82f, .84f, part);
             navMesh = new NavMeshData();
             navigationBuild = harbor.BuildNavigation(navMesh);
+            if (navigationBuild == null)
+                throw new System.InvalidOperationException("A Unity não iniciou a navegação da cidade.");
+            // Reaproveitar a espera da navegação para abrir o setor de retorno. Nunca mova
+            // o jogador nem aplique o save aqui: o modo escolhido continua dono da retomada.
+            var salvo = CostaSlots.Continuacao(jobs.Account).Ponto;
+            var origem = salvo == null ? HarborBlockout.Spawn :
+                salvo.vehicle >= 0 ? salvo.vehiclePosition : salvo.position;
+            foreach (float parte in harbor.AnteciparVizinhanca(origem))
+                yield return Mathf.Lerp(.84f, .86f, parte);
             while (!navigationBuild.isDone)
-                yield return Mathf.Lerp(0.82f, 0.95f, navigationBuild.progress);
+                yield return Mathf.Lerp(.86f, .95f, navigationBuild.progress);
 
             navigationBuild = null;
             harbor.ReleaseNavigationSources();
             navMeshInstance = NavMesh.AddNavMeshData(navMesh);
+            if (!navMeshInstance.valid)
+                throw new System.InvalidOperationException("A malha de navegação não foi vinculada à cena.");
             loadingPhase = L("Preparing the city shaders", "Preparando os shaders da cidade");
             foreach (float part in CostaWorldShaderWarmup.Prepare(blockoutShader))
                 yield return Mathf.Lerp(.95f, .99f, part);
             policeSystem = new CostaPoliceSystem(harbor, transform, effects, GuardPosts);
+            session.AttachPoliceSystem(policeSystem);
             eventosMundo = new CostaEventosMundo(transform, harbor);
             territories = new CostaTerritorySystem(harbor, transform, jobs.Account.territoryMask);
             session.TerritoryOwnersSource = () => territories.OwnersSnapshot();
@@ -832,7 +779,6 @@ namespace CostaLivre
                 ResultadoDaCorrida = RegistrarResultadoDaCorrida
             };
             session.AttachLivingWorld(livingWorld);
-            session.AttachPoliceSystem(policeSystem);
             campanhaMare = CostaCampaign.Load(mareDeVirada: true);
             jobs.Account.campaign = campanhaMare.PrepararProgresso(jobs.Account.campaign);
             jobs.Account.campanhaArquivada = campanhaMare.PrepararProgresso(jobs.Account.campanhaArquivada);
@@ -995,10 +941,7 @@ namespace CostaLivre
                     HarborArsenal.BuildModel(harbor, model, previewSlot);
                     menuWeapons[previewSlot] = model;
                 }
-                if (previewSlot == HarborArsenal.Knife)
-                    menuBody.HoldKnife(false, -1);
-                else
-                    menuBody.HoldWeapon(false, 12f, false);
+                menuBody.PoseDeAcao(previewSlot, false, 12f, false, -1f);
                 menuWeaponMount.SetPositionAndRotation(menuBody.WeaponHand,
                     menuBody.Root.rotation * Quaternion.Euler(15, -9, 0));
             }
@@ -1187,6 +1130,9 @@ namespace CostaLivre
 
         private bool ApresentarHistoria()
         {
+            // A abertura é do capítulo principal. Adie a cena sem consumi-la
+            // e deixe StepCampaign conduzir as transições próprias do replay.
+            if (suspendedCampaign != null) return false;
             var no = cenaPendente;
             if (no == null) return false;
             if (!IsSinglePlayer || session.Hosting || session.Connecting || secondPlayer != null ||
@@ -1220,8 +1166,60 @@ namespace CostaLivre
                 no.ending != 0 ? CostaCampaignConsequences.ConsequenciaFinal(CampaignProgress) : L(no.stages[0].en, no.stages[0].pt));
         }
 
+        // Close do terceiro plano. A peça acompanha a respiração pelo osso,
+        // sem colisores e sem sobrar na rua quando a abertura é pulada.
+        private void MontarCrachaDaCorrida(HarborCharacter corpo)
+        {
+            var suporte = new GameObject("Crachá do porto · Última Corrida").transform;
+            corpo.Rig.Fixar(suporte, corpo.Chest, new Vector3(.103f, 1.306f, .203f));
+            suporte.gameObject.layer = corpo.Chest.gameObject.layer;
+            Color azul = new Color(.036f, .16f, .23f);
+            void Placa(string nome, float x, float y, float z, float w, float h, Color cor)
+            {
+                var go = harbor.Part(suporte, PrimitiveType.Cube, nome,
+                    new Vector3(x,y,z), new Vector3(w,h,.003f), cor);
+                go.layer = suporte.gameObject.layer;
+                var malha = go.GetComponent<Renderer>();
+                malha.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                malha.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            }
+            Placa("Credencial", 0, 0, 0, .081f, .104f, new Color(.91f,.89f,.74f));
+            Placa("Faixa de acesso", 0, .035f, .003f, .081f, .031f, azul);
+            Placa("Presilha", 0, .054f, .006f, .022f, .020f, HarborBlockout.Amber);
+            Placa("Identidade", -.020f, -.002f, .003f, .028f, .032f, HarborBlockout.Mint);
+            Placa("Matrícula", .016f, .006f, .003f, .032f, .006f, azul);
+            Placa("Área", .011f, -.007f, .003f, .022f, .005f, azul);
+            for (int i = 0; i < 7; i++)
+                Placa("Leitura", (i-3)*.010f, -.035f, .003f, i%3 == 0 ? .007f : .003f, .019f, azul);
+        }
+
+        // O sedã citado pela Duda compõe o fundo dos planos gerais. Não é
+        // uma vaga da frota nem entra na simulação. Se não couber, o diálogo
+        // continua sem bloquear o jogador ou projetar um carro dentro da parede.
+        private void EstacionarVigiaDaCorrida(Transform ancora)
+        {
+            var rumo = ancora.rotation * Quaternion.Euler(0f, 14f, 0f);
+            for (int i = 0; i < 2; i++)
+            {
+                var local = ancora.position + ancora.rotation * new Vector3(-3.8f - i * 2.4f, 0f, 1.08f);
+                if (!Physics.Raycast(local + Vector3.up, Vector3.down, out var piso, 1.4f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || piso.normal.y < .995f ||
+                    Mathf.Abs(piso.point.y - local.y) > .2f ||
+                    Physics.CheckBox(piso.point + Vector3.up * .95f, new Vector3(1.15f, .88f, 2.65f), rumo,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                    Physics.Linecast(ancora.position + Vector3.up * 1.5f, piso.point + Vector3.up * 1.1f,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                var vigia = new CostaVehicle(harbor, transform, piso.point, rumo.eulerAngles.y,
+                    new Color(.055f,.064f,.085f), style: CostaVehicle.Style.Sedan, traffic: true, preview: true);
+                vigia.Root.SetParent(ancora, true);
+                vigia.SetRunningLights(1f);
+                return;
+            }
+        }
+
         private bool EncenaContato(CostaCinematic cena, string pessoa, string titulo, string fala, string objetivo)
         {
+            if (cena.name == "cl2_02" && pessoa == "Rui") campaignRunner?.RetirarRuiDaCorrida();
             Vector3 origem = playerBody.Root.position;
             for (int i = 0; i < 8; i++)
             {
@@ -1237,10 +1235,20 @@ namespace CostaLivre
                 Color roupa = pessoa switch
                 {
                     "Rui" => new Color(.16f,.29f,.55f), "Lia" => HarborBlockout.Mint,
+                    "Nélio" => new Color(.28f,.35f,.54f),
                     "Nando" => new Color(.55f,.16f,.19f), _ => HarborBlockout.Amber
                 };
                 contatoDaHistoria = harbor.Person(pessoa, transform, chao.point, roupa);
                 contatoDaHistoria.Root.rotation = Quaternion.LookRotation(-frente);
+                if (cena.name == CostaCampaignDefinition.InicioLiberdade && pessoa == "Duda")
+                {
+                    MontarCrachaDaCorrida(contatoDaHistoria);
+                    EstacionarVigiaDaCorrida(contatoDaHistoria.Root);
+                }
+                else if (pessoa == "Nélio")
+                    harbor.VestirCena(contatoDaHistoria, "Marujo", roupa);
+                else if (pessoa == "Tomé")
+                    harbor.VestirCena(contatoDaHistoria, "Faroleiro", roupa);
                 Quaternion anterior = playerBody.Root.rotation;
                 playerBody.Root.rotation = Quaternion.LookRotation(frente);
                 if (cinematics.Play(cena, contatoDaHistoria, player, () =>
@@ -1390,6 +1398,12 @@ namespace CostaLivre
             }
             if (change != InputActionChange.ActionPerformed)
                 return;
+            if (action == move && action.activeControl is UnityEngine.InputSystem.Controls.KeyControl tecla &&
+                tecla.wasPressedThisFrame && !inMenu && overlay == FieldOverlay.None && car == null && !pausedForFocus)
+            {
+                Vector2 eixoTeclado = move.ReadValue<Vector2>();
+                pulsoAPe.Registrar(Time.frameCount, eixoTeclado.x, eixoTeclado.y);
+            }
             if (action.activeControl is UnityEngine.InputSystem.Controls.ButtonControl botao &&
                 botao.device is Gamepad pad && botao.wasPressedThisFrame)
                 SelecionarControleParaDicas(pad);
@@ -1461,7 +1475,10 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            menu?.SuspenderDiagnostico();
+            harbor?.LotesDePostes?.Suspender();
             InterromperPtt();
+            effects?.PararVeiculo();
             vozFrete?.Parar();
             if (CostaLauncherSocial.ProfileUnavailable) return;
             OcultarNoiteDoMirante();
@@ -1484,6 +1501,7 @@ namespace CostaLivre
         private void OnDestroy()
         {
             if (CostaLauncherSocial.IsCompanion || CostaLauncherSocial.ProfileUnavailable) return;
+            cicloDaCena.Dispose();
             haptics.Release();
             deathScreen.Release();
             LiberarNotasDaBanda();
@@ -1609,6 +1627,7 @@ namespace CostaLivre
             if (paused)
             {
                 InterromperPtt();
+                effects?.PararVeiculo();
                 vozFrete?.Pausar(true);
                 menu?.CancelarMedicaoInterrompida();
             }
@@ -1692,7 +1711,7 @@ namespace CostaLivre
             pose.standing = grounded && !crouching && rollClock <= 0 && car == null;
             pose.crouched = crouching;
             pose.jumpPose = car == null && rollClock <= 0f && (!grounded || landing > 0)
-                    ? grounded ? Mathf.Lerp(0.78f, 1f, 1 - landing / landingDuration) : Mathf.Min(jumpClock / 0.8f, 0.77f)
+                    ? grounded ? CostaTravessia.Pouso(1f - landing / landingDuration) : CostaTravessia.Voo(verticalSpeed)
                     : -1;
             pose.rollPose = car == null && rollClock > 0f ? CostaRoll.Progress(rollClock) : -1f;
             pose.sliding = car == null && Sliding;
@@ -1746,7 +1765,8 @@ namespace CostaLivre
 
         private void TickNetwork()
         {
-            if (!session.Online && !session.Connecting && !session.Hosting && !session.EmRetomada && !wasOnline)
+            if (!session.Online && !session.Connecting && !session.Hosting && !session.EmRetomada && !wasOnline
+                && !soloConnectionPending)
                 return;
 
             int priorHeat = session.Local?.wantedLevel ?? 0;
@@ -1781,7 +1801,10 @@ namespace CostaLivre
                 effects.CombatFeedback(session.Pressure.Value, 0);
                 score.Combat(2.8f);
             }
-            switch (session.NoticeEvent)
+            // NoticeEvent consome a fila. Leia uma única vez e só confirme
+            // a operação após a resposta autoritativa, nunca ao apertar Usar.
+            int avisoDaSala = session.NoticeEvent;
+            switch (avisoDaSala)
             {
                 case 3: case 4: effects.Play(Cue.Cuffs); break;
                 case 5: achievements.OnRobbery(); progression.Award(150); effects.Play(Cue.Loot); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
@@ -1794,12 +1817,18 @@ namespace CostaLivre
                 case CostaSession.SurvivedSiegeNotice:
                     achievements.Unlock("survive_siege");
                     break;
-                case CostaSession.SideJobPaidNotice: progression.Award(120); break;
+                case CostaSession.SideJobPaidNotice:
+                    progression.Award(120);
+                    effects.Play(Cue.Reward);
+                    break;
                 case 39: progression.Award(225); break;
                 case 8: effects.Play(Cue.Purchase); haptics.Play(CostaHaptics.Cue.HeavyStep, 0.35f); break;
                 case 11:
                     effects.Play(Cue.Wasted, 0.72f);
                     deathScreen.BeginMultiplayer();
+                    break;
+                default:
+                    if (avisoDaSala > 0) effects.RespostaDeInteracao(avisoDaSala);
                     break;
             }
             if (session.Online && priorHeat == 0 && session.Local.wantedLevel > 0)
@@ -1826,6 +1855,9 @@ namespace CostaLivre
                 }
                 if (wasOnline)
                 {
+                    // A cena devolve o controle da câmera e pode travar o cursor.
+                    // Encerrá-la antes de recompor o solo e exibir o menu.
+                    if (cinematics?.Active == true) cinematics.Finish();
                     onlinePanel.LimparErroAnterior();
                     deathScreen.Cancel();
                     CancelarConfirmacaoCompra();
@@ -2013,10 +2045,13 @@ namespace CostaLivre
                 cars[i].ApplyNitro(vehicle.nitroCharge, vehicle.nitroActive, predictingNitro);
                 // Ao voltar à área de interesse, a última posição conhecida pode
                 // estar a quarteirões de distância. Não atravesse a rua interpolando.
-                if (!joined && !reapareceu && i != avatar.vehicle && i != avatar.doorCar &&
-                    session.PoseRemotaDoCarro(i, out var amostra))
+                // Passageiros veem a mesma curva do carro que os observadores.
+                // Durante o embarque vale o ponto de porta confirmado pelo host.
+                if ((i != avatar.vehicle || isPassengerHere && netRevision == avatar.revision) &&
+                    i != avatar.doorCar && session.PoseRemotaDoCarro(i, out var amostra, out bool corte))
                     syncCars |= cars[i].ApplyNetwork(new Vector3(amostra.X, amostra.Y, amostra.Z),
-                        amostra.Rumo, amostra.Velocidade, false, amostra.Inclinacao, interpolado: true);
+                        amostra.Rumo, amostra.Velocidade, corte || joined || reapareceu,
+                        amostra.Inclinacao, interpolado: true);
                 else if (reapareceu || chaosRound || i != avatar.vehicle || netRevision != avatar.revision || isPassengerHere ||
                     Mathf.Abs(vehicle.capotamento) >= 120f)
                     syncCars |= cars[i].ApplyNetwork(vehicle.pos, vehicle.yaw, vehicle.speed,
@@ -2352,6 +2387,7 @@ namespace CostaLivre
 
         private void Update()
         {
+            harbor?.ObservarAtores(followCamera, secondCamera);
             AtualizarOrigemDosAtalhos();
             CostaAudioMix.Aplicar();
             AtualizarNoiteDoMirante();
@@ -2360,6 +2396,13 @@ namespace CostaLivre
             jobs?.Ledger.FinishBank();
             jobs?.Ledger.ProcessarServicos(Time.unscaledTime);
             CostaPreferencias.Atualizar();
+            if (AvancarCidade())
+                return;
+            if (worldLoadFailed)
+            {
+                CostaUi.Update(false, confirmTouchOnRelease: true, scope: 730, permitirTeclado: true);
+                return;
+            }
             if (FalhaDaCampanhaAtiva)
             {
                 AtualizarFalhaDaCampanha();
@@ -2372,10 +2415,10 @@ namespace CostaLivre
                 return;
             menu.SaveGraphicsIfDue();
             harbor.SetUltraVisuals(menu.Ultra, menu.FullTextures);
-            if (worldLoadFailed)
-                CostaUi.Update(false, confirmTouchOnRelease: true, scope: 730, permitirTeclado: true);
-            if (blockingWorldLoad || worldLoadFailed)
+            if (blockingWorldLoad)
                 return;
+            onlinePanel?.AtualizarBusca(inMenu && menu.OnlinePage && !pausedForFocus && Application.isFocused);
+            if (blockingWorldLoad) return;
             if (inMenu && menu.OnlinePage && !pausedForFocus)
             {
                 onlinePanel.TentarConviteDoLauncher();
@@ -2384,6 +2427,21 @@ namespace CostaLivre
             }
             if (AtualizarControlesLocais())
                 return;
+            if (wasOnline && session?.ReconectandoPorSuspensao == true)
+            {
+                CostaUi.Update(false, confirmTouchOnRelease: true, scope: 737, permitirTeclado: true);
+                if (cancelarRetomada || !pausedForFocus && (openMenu.WasPressedThisFrame() ||
+                    Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
+                    CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true))
+                {
+                    cancelarRetomada = false;
+                    session.Leave();
+                    // Não deixar o mesmo Esc/B fechar também o menu restaurado.
+                    TickNetwork();
+                    return;
+                }
+            }
+            cancelarRetomada = false;
             UpdateSocialAndFeel();
             if (football?.Networked == false)
             {
@@ -2395,7 +2453,15 @@ namespace CostaLivre
             }
             if (cinematics?.Active == true)
             {
-                if (session?.Online == true) TickNetwork();
+                // Online fica falso já no fechamento do socket, antes do Tick
+                // que cria a tentativa. Não abandonar a cena nem a votação aqui.
+                if (session?.Online == true || wasOnline || session?.EmRetomada == true) TickNetwork();
+                if (TransicaoDaSala)
+                {
+                    touch?.ResetInput();
+                    return;
+                }
+                if (cinematics?.Active != true) return;
                 if (cinematics.VotarParaPular == VotarAberturaColetiva) AtualizarAberturaColetiva();
                 else if (cinematics.VotarParaPular != null) AtualizarVotacaoDaCena();
                 CostaUi.Update(false, confirmTouchOnRelease: true, scope: 714);
@@ -2413,6 +2479,7 @@ namespace CostaLivre
             {
                 deathScreen.Tick(pausedForFocus || inMenu);
                 TickNetwork();
+                CompletePendingWorkshopEntry();
                 if (TransicaoDaSala)
                 {
                     touch?.ResetInput();
@@ -2477,11 +2544,18 @@ namespace CostaLivre
                 int scope = inMenu ? 100 + menu.NavigationPage + (pauseMenu ? 128 : 0) : (int)overlay;
                 if (onlineText)
                     scope += 256;
-                bool painelNavegavel = overlay is FieldOverlay.Heists or FieldOverlay.Comercio or FieldOverlay.Frete or FieldOverlay.Campaign;
+                // Teclado e percurso da TV alcançam também os serviços da cidade.
+                // Ritmo e jogos de precisão continuam registrando o início do toque.
+                bool imediato = overlay is FieldOverlay.Banda or FieldOverlay.JogosBairro;
+                bool painelNavegavel = imediato || overlay is FieldOverlay.Heists or FieldOverlay.Comercio or
+                    FieldOverlay.Frete or FieldOverlay.Campaign or FieldOverlay.Bank or FieldOverlay.Workshop or
+                    FieldOverlay.Dealership or FieldOverlay.Garage or FieldOverlay.Sede or FieldOverlay.Decoracao or
+                    FieldOverlay.Investigacao or FieldOverlay.Provas or FieldOverlay.Temporada or FieldOverlay.BancoDasMares;
                 CostaUi.Update(menu.CapturingKey || onlineText && onlinePanel.NativeKeyboardOpen,
-                    confirmTouchOnRelease: inMenu || painelNavegavel, scope: scope,
+                    confirmTouchOnRelease: inMenu || painelNavegavel && !imediato, scope: scope,
                     permitirTeclado: (inMenu || painelNavegavel) && !onlineText && !menu.CapturingKey,
-                    lembrarFoco: !menu.ConfirmandoSaida);
+                    lembrarFoco: !menu.ConfirmandoSaida,
+                    permitirPercurso: inMenu ? menu.PercursoXbox : painelNavegavel);
             }
             if (menuBack && !onlineText && CostaUi.VoltarDoSlider())
                 return;
@@ -2562,7 +2636,7 @@ namespace CostaLivre
             if (deathScreen.BlocksGameplay)
             {
                 if (chamado.Ativo) CancelarChamado();
-                deathScreen.UpdateCameraAndBody(followCamera, player.transform, playerModel, yaw, pitch, car != null, menu.ReduzirMovimento);
+                deathScreen.UpdateCameraAndBody(followCamera, player.transform, playerBody, yaw, pitch, car != null, menu.ReduzirMovimento);
                 if (deathScreen.PulsarBatimento()) effects.Play(Cue.Batimento, .38f);
                 if (!session.Online)
                     CoastIdleVehicles();
@@ -2602,7 +2676,9 @@ namespace CostaLivre
             if (eventosMundo != null && player != null)
             {
                 eventosMundo.Atualizar(eventoCidadeAtual, player.transform.position, car, wantedLevel, Time.deltaTime,
-                    out bool disparouBlitz, out bool concluiuObjetivo);
+                    out bool disparouBlitz, out bool concluiuObjetivo, session.Online ? session.SinalEventoRecebido : -1,
+                    !session.Online && !vehicleMotion.Active && !EstouNaLancha && !Mergulhando &&
+                    !deathScreen.BlocksGameplay && (car != null || (grounded && soloSeat < 0 && soloLift < 0)));
                 if (!session.Online)
                 {
                     if (disparouBlitz)
@@ -2617,8 +2693,9 @@ namespace CostaLivre
                         int bonus = CostaEventosCidadeRegras.BonusPorEvento((TipoEventoCidade)eventoCidadeAtual.tipo);
                         if (bonus > 0)
                         {
-                            TryRewardWorldActivity(bonus, L($"City event bonus: +{bonus}", $"Bônus de evento na cidade: +{bonus}"));
-                            effects?.Play(Cue.Lock, 0.5f);
+                            bool gravou = TryRewardWorldActivity(bonus, L($"City event bonus: +{bonus}", $"Bônus de evento na cidade: +{bonus}"));
+                            eventosMundo.ResultadoDoPremioSolo(gravou);
+                            if (gravou) effects?.Play(Cue.Lock, 0.5f);
                         }
                     }
                 }
@@ -2760,7 +2837,7 @@ namespace CostaLivre
                 if (CanUseDrivingControls && !car.IsBike)
                     menu.AlternarCameraInterna();
                 else
-                    shoulderSide = -shoulderSide;
+                    shoulderSide = cameraAPe.Trocar(Time.unscaledTime, shoulderSide);
             }
             AtualizarPorto();
             city.Animate(followCamera.transform.position, menu.AlcanceDosDetalhes);
@@ -2948,7 +3025,10 @@ namespace CostaLivre
                 var (jobNotice, pay) = sideJobs.Update(Time.deltaTime, jobPosition, car != null, taxiDriver,
                     car?.Speed ?? 0f, jobs.Ledger, jobs.Account, car);
                 if (jobNotice == CostaSideJobs.Notice.Paid)
+                {
                     progression.Award(120);
+                    if (pay > 0) effects.Play(Cue.Reward);
+                }
                 if (jobNotice != CostaSideJobs.Notice.None)
                     ShowWorldNotice(CostaSideJobs.FormatNotice(jobNotice, pay, sideJobs.Current.streak));
                 if (interaction && !chamado.Ativo && !jobs.Ledger.TemPagamentoServico(jobs.Account) &&
@@ -3062,6 +3142,7 @@ namespace CostaLivre
                     car.AtualizarGrau(!session.Online && steering.y > .25f && !braking && Held(roll, TouchControl.Roll), Time.deltaTime);
                     if (car.Drive(steering, braking, nitro, infiniteNitro,
                             nitroMultiplier: HasSoloPerk(CostaProgression.Perk.Nitro) ? 1.35f : 1f,
+                            predicaoDeRede: session.Online && !session.UsesChaosRounds,
                             acrobacias: !session.Online && !session.Hosting) || pendingVehicleSync)
                         Physics.SyncTransforms();
                     float speedLoss = previousSpeed - car.Speed;
@@ -3104,7 +3185,8 @@ namespace CostaLivre
                     if (car.DriveObstacle != null && speedLoss > Mathf.Max(2.6f, Time.deltaTime * 24f))
                     {
                         effects.VehicleContact(car, speedLoss);
-                        CameraKick(Mathf.Clamp01(speedLoss / 16f) * .62f * assinatura.Impacto);
+                        manobra.Colisao(speedLoss, Vector3.Dot(followCamera.transform.right, car.ImpactNormal),
+                            assinatura.Impacto);
                     }
                     if (session.Online && session.Local.police && car.DriveObstacle != null && session.Players != null)
                     {
@@ -3133,10 +3215,9 @@ namespace CostaLivre
                 }
 
                 int localSeat = session.Online ? session.Local.seatIndex : 0;
-                Vector3 seatWorld = car.Root.TransformPoint(car.GetSeatLocalOffset(localSeat));
                 player.transform.position = car.Root.position;
                 if (car.IsBike)
-                    PositionBikeRider(seatWorld, localSeat > 0);
+                    PositionBikeRider(localSeat);
 
                 // Drive-by free aim & shooting (Pistol = 0, SMG = 2)
                 bool canDriveBy = (arsenal.Slot == 0 || arsenal.Slot == 2) && arsenal.Owned(arsenal.Slot);
@@ -3196,13 +3277,16 @@ namespace CostaLivre
 
             CycleWeapons();
 
-            bool attackInput = !recapturing && (touch.Down(TouchControl.Fire) ||
+            bool trocouEquipamento = bufferedAttackSlot != arsenal.Slot;
+            bufferedAttackSlot = arsenal.Slot;
+            bool transicaoAnterior = ParkourActive && parkourMove != CostaParkour.Move.Dive || CostaRoll.BlocksFootActions(rollClock, Sliding) ||
+                knockbackTimer > 0f;
+            bool attackInput = !recapturing && (touch.Down(TouchControl.Fire) || touch.Pressed(TouchControl.Fire) ||
                 Cursor.lockState == CursorLockMode.Locked || shoot.activeControl?.device is Gamepad);
-            if (bufferedAttackSlot != arsenal.Slot)
-                attackBufferedUntil = 0f;
-            if (attackInput && arsenal.Armed && Pressed(shoot, TouchControl.Fire))
+            if (trocouEquipamento) attackBufferedUntil = 0f;
+            bool solicitouAcao = attackInput && arsenal.Armed && Pressed(shoot, TouchControl.Fire);
+            if (solicitouAcao)
             {
-                bufferedAttackSlot = arsenal.Slot;
                 attackBufferedUntil = Time.unscaledTime + FootInputBuffer;
                 lastInputTime = Time.unscaledTime;
             }
@@ -3213,23 +3297,34 @@ namespace CostaLivre
             MovePlayer(aiming);
             travaDeAcaoAPe = CostaRoll.BlocksFootActions(rollClock, Sliding);
             aiming &= !travaDeAcaoAPe && (!ParkourActive || parkourMove == CostaParkour.Move.Dive);
+            AtualizarEspiada(aiming);
             aimingPose = aiming;
-            if (!travaDeAcaoAPe)
+            bool transicaoDeAcao = transicaoAnterior || travaDeAcaoAPe ||
+                ParkourActive && parkourMove != CostaParkour.Move.Dive || knockbackTimer > 0f;
+            if (!transicaoDeAcao && !ParkourActive && !deathScreen.BlocksGameplay)
                 UpdateThreaten(aiming);
             PositionCamera(aiming);
             if (!deathScreen.BlocksGameplay)
                 UpdateSoloParkour();
+            var restricao = CostaJanelaDeAcao.Classificar(
+                arsenal.Armed && !recapturing && !deathScreen.BlocksGameplay && Time.deltaTime > 0f,
+                transicaoDeAcao, arsenal.KnifeEquipped && crouching,
+                normalCobertura != Vector3.zero, espiada != Vector3.zero);
+            var comando = janelaDeAcao.Resolver(ref attackBufferedUntil, Time.unscaledTime, restricao,
+                solicitouAcao, Held(shoot, TouchControl.Fire), trocouEquipamento, arsenal.Reloading,
+                arsenal.HasFirearm && arsenal.Loaded < arsenal.Capacity,
+                !ParkourActive && Pressed(reload, TouchControl.Reload), !ParkourActive && arsenal.Loaded == 0);
+            if (comando.Recusado != CostaJanelaDeAcao.Restricao.Livre)
+                arsenal.MostrarRecusa(comando.Recusado);
             if (ParkourActive && parkourMove != CostaParkour.Move.Dive || deathScreen.BlocksGameplay)
                 return;
 
             interaction &= !travaDeAcaoAPe && !ParkourActive;
-            bool fireEnabled = !travaDeAcaoAPe && (!arsenal.KnifeEquipped || !crouching) && !recapturing
-                && (normalCobertura == Vector3.zero || espiada != Vector3.zero);
-            bool firePressed = fireEnabled && Time.unscaledTime < attackBufferedUntil;
-            bool fireHeld = fireEnabled && attackInput && Held(shoot, TouchControl.Fire);
+            bool firePressed = comando.Toque;
+            bool fireHeld = attackInput && comando.Mantido;
             if (fireHeld)
                 lastInputTime = Time.unscaledTime;
-            if (!travaDeAcaoAPe && (Pressed(reload, TouchControl.Reload) || arsenal.Loaded == 0 && (firePressed || fireHeld)))
+            if (comando.Recarga)
             {
                 if (!session.Online)
                     arsenal.Reload();
@@ -3248,9 +3343,10 @@ namespace CostaLivre
             {
                 attackBufferedUntil = 0f;
                 shotFiredThisFrame = true;
+                if (arsenal.HasFirearm) playerBody.BatidaDaAcao(arsenal.Slot);
                 PulsarDisparo();
-                if (!session.Online && arsenal.ReacaoDeBaixaAtiva)
-                    hitstopUntil = Time.unscaledTime + 0.07f;
+                // Só RegisterCombatHit decide a pausa, respeitando redução
+                // de movimento. A marca visual de um evento anterior não pausa o próximo.
                 if (session.Online)
                     ResolveOnlineCampaignShot();
                 if (arsenal.HasFirearm)
@@ -3432,6 +3528,7 @@ namespace CostaLivre
         private void FecharPainelAtual()
         {
             if (overlay == FieldOverlay.Frete) vozFrete?.Parar();
+            if (overlay == FieldOverlay.Garage) pendingWorkshopVehicle = -1;
             CancelarConfirmacaoCompra();
             if (overlay == FieldOverlay.JogosBairro && session?.Online == true)
                 session.Request("bairro_sair");
@@ -3556,8 +3653,25 @@ namespace CostaLivre
                     notice = 34;
                 }
             }
-            if (accepted)
-                effects.Play(Cue.PanelOpen,.18f);
+            if (notice > 0)
+                effects.RespostaDeInteracao(notice);
+            else if (accepted)
+            {
+                // A porta já tem emissor na dobradiça e o elevador tem
+                // campainha na chegada; evite um clique de menu duplicado.
+                switch (action)
+                {
+                    case CostaInteriors.Action.LightLeft: case CostaInteriors.Action.LightRight:
+                        effects.PlayWithPitch(Cue.Lock, .14f, 1.28f);
+                        break;
+                    case CostaInteriors.Action.Sit:
+                        effects.PlayWithPitch(Cue.Equip, .15f, soloSeat >= 0 ? .83f : 1.05f);
+                        break;
+                    case CostaInteriors.Action.Call: case CostaInteriors.Action.Travel:
+                        effects.PlayWithPitch(Cue.PanelOpen, .14f, 1.17f);
+                        break;
+                }
+            }
             if (notice > 0)
             {
                 interiorNotice = CostaInteriors.Notice(notice);
@@ -3654,8 +3768,10 @@ namespace CostaLivre
             int wanted = session.Online ? session.Local.wantedLevel : wantedLevel;
             if (AberturaAtiva) return false;
             int anterior = campaignRunner.CompletedStages;
-            var capitulo = CampanhaAtual?.Current(CampaignProgress);
-            bool reuniao = capitulo?.id == "cl2_14" && anterior == capitulo.stages.Length - 1;
+            // Uma repetição tem objetivo próprio. O capítulo 14 suspenso não
+            // pode disparar a reunião durante outra missão do diário.
+            var capitulo = campaignRunner.Current;
+            bool reuniao = capitulo?.id == "cl2_14" && anterior == capitulo.stages.Length - 2;
             bool consumed = campaignRunner.Step(player.transform.position, car != null, car?.Speed ?? 0,
                 use, deathScreen.BlocksGameplay || EsquivaProtegida, wanted, Time.deltaTime, normalCobertura != Vector3.zero, espiada,
                 vidaSolo: session.Online ? null : encounter.Health, agachado: crouching);
@@ -3664,6 +3780,17 @@ namespace CostaLivre
             if (!session.Online && capitulo?.id?.StartsWith("cl2_", System.StringComparison.Ordinal) == true &&
                 campaignRunner.CompletedStages > anterior && campaignRunner.Active)
                 TrySaveStage(fronteira: true);
+            // A entrega já foi registrada. Pular a cena ou falhar ao montar
+            // a câmera não reaplica o contato, não paga e não trava a decisão.
+            if (capitulo?.id == CostaCampaignDefinition.OndaCurta && anterior == capitulo.stages.Length - 2 &&
+                campaignRunner.CompletedStages == anterior + 1 && consumed && IsSinglePlayer && secondPlayer == null &&
+                !session.Online && car == null && grounded && !vehicleMotion.Active && !deathScreen.BlocksGameplay &&
+                !pursuit && wanted == 0 && !encounter.Active && overlay == FieldOverlay.None)
+            {
+                var entrega = Resources.Load<CostaCinematic>("Harbor/Cinematics/onda_curta_entrega");
+                if (entrega != null && entrega.lines?.Length > 0 && EncenaContato(entrega, capitulo.speaker, capitulo.Title,
+                    L(entrega.lines[0].english, entrega.lines[0].portuguese), campaignRunner.Status)) return true;
+            }
             if (reuniao && campaignRunner.CompletedStages == anterior + 1 && car == null && !deathScreen.BlocksGameplay &&
                 !pursuit && wanted == 0 && !vehicleMotion.Active && !session.Online)
             {
@@ -3690,8 +3817,12 @@ namespace CostaLivre
                 ShowWorldNotice(L("Replay ended", "Replay encerrado"));
             }
             if (FalhaDaCampanhaAtiva)
+            {
                 AbrirFalhaDaCampanha();
-            else if (!session.Online && capitulo?.avancoAutomatico == true && campaignRunner.ReadyForChoice)
+                // O mesmo toque não pode abrir uma loja ou embarcar depois da falha.
+                return true;
+            }
+            if (!session.Online && capitulo?.avancoAutomatico == true && campaignRunner.ReadyForChoice)
                 ConcluirCapituloAutomatico(capitulo);
             return consumed;
         }
@@ -4023,7 +4154,7 @@ namespace CostaLivre
                 effects.PlayAt(Cue.Land, quedaDoMotorista, .4f);
                 StartPursuit(.8f);
                 playerModel.localPosition = Vector3.zero;
-                if (!BeginSoloBoarding(alvo))
+                if (!BeginSoloBoarding(alvo, portaAberta: true))
                 {
                     alvo.PoseDoor(-1, 0);
                     ApplyVehiclePresentation();
@@ -4047,7 +4178,7 @@ namespace CostaLivre
             return false;
         }
 
-        private bool BeginSoloBoarding(CostaVehicle vehicle)
+        private bool BeginSoloBoarding(CostaVehicle vehicle, bool portaAberta = false)
         {
             Vector3 start = player.transform.position;
             if (!vehicle.TryBoard(start, vehicle.Root.position, vehicle.Root.rotation, out int side, out Vector3 step))
@@ -4057,7 +4188,7 @@ namespace CostaLivre
             EnterVehicle(vehicle);
             player.transform.position = vehicle.Root.position;
             vehicleMotion.Begin(vehicle, true, side, start, step, vehicle.Root.position,
-                vehicle.Root.eulerAngles.y, CostaVehicleMotion.EnterTime);
+                vehicle.Root.eulerAngles.y, CostaVehicleMotion.EnterTime, portaAberta: portaAberta && side == -1);
             ApplyVehiclePresentation();
             return true;
         }
@@ -4079,11 +4210,18 @@ namespace CostaLivre
                 city.MostrarRampasDeSalto(session?.UsesChaosRounds != true);
                 prisao?.ModoDaSala(session?.Online == true);
             }
+            harbor?.LotesDePostes?.Desenhar(worldReady && !worldLoadFailed && !aplicativoSuspenso);
             AtualizarPtt();
             AtualizarVozFrete();
             if (TransicaoDaSala)
             {
+                effects?.PararVeiculo();
                 menu?.InterromperMedicaoEmAndamento();
+                return;
+            }
+            if (worldLoadFailed || trocandoSlot)
+            {
+                effects?.PararVeiculo();
                 return;
             }
             if (worldReady && !blockingWorldLoad && !aplicativoSuspenso && !trocandoSlot)
@@ -4136,6 +4274,7 @@ namespace CostaLivre
             }
             else if (!online && pursuit && Time.deltaTime > 0f)
                 policeSystem?.PausarBusca(Time.deltaTime);
+            CostaNpcReactions.ApresentarRespostas();
             int heat = session?.Online == true ? session.Local.wantedLevel : wantedLevel;
             if (cityMap != null)
             {
@@ -4157,7 +4296,7 @@ namespace CostaLivre
             bool gameplay = !quiet && !aplicativoSuspenso;
             bool medirGameplay = gameplay && !closeShot && !blockingWorldLoad && !worldLoadFailed && !trocandoSlot &&
                 Time.timeScale > 0f && football == null && minigames?.BlocksWorld != true;
-            menu.UpdateAdaptiveResolution(gameplay, online, medirGameplay, player, worldWeather.Rain, cityNight, heat,
+            menu.UpdateAdaptiveResolution(gameplay, session, medirGameplay, player, worldWeather.Rain, cityNight, heat,
                 car, city?.Interiors, secondPlayer != null);
             if (!quiet && !closeShot && secondPlayer == null && football == null && minigames?.BlocksWorld != true &&
                 !session.UsesChaosRounds && (!online || session.Local.playing))
@@ -4188,7 +4327,7 @@ namespace CostaLivre
             }
             else
                 haptics.Stop();
-            menu.UpdateFocus(cinematics?.FocusActive == true, cinematics?.AlvoDoFoco ?? Vector3.zero);
+            menu.UpdateFocus(cinematics?.FocusActive == true, cinematics?.FocoDoPlano ?? Vector3.zero);
             if (!worldReady)
                 return;
             if (menu.MemoriaPressionada) remotes?.ReduzirReserva();
@@ -4210,7 +4349,7 @@ namespace CostaLivre
             Vector3 listenerArea = car != null ? car.Root.position : player.transform.position;
             float alturaOuvido = car != null ? 1.28f : crouching ? .96f : 1.55f;
             effects.UpdateWorldAudio((!inMenu || pauseMenu) && !pausedForFocus, listenerArea + Vector3.up * alturaOuvido);
-            CostaVehicle veiculoSonoro = driving ? car : null;
+            CostaVehicle veiculoSonoro = driving && !aplicativoSuspenso && !worldLoading ? car : null;
             effects.Drive(veiculoSonoro, veiculoSonoro != null ? engineThrottle : 0f,
                 veiculoSonoro != null ? urbanAudio.AmostraDeMotor(veiculoSonoro) : null,
                 veiculoSonoro?.NitroActive == true, veiculoSonoro?.Drifting == true);
@@ -4231,6 +4370,7 @@ namespace CostaLivre
 
         private void SilenciarAmbiencia()
         {
+            effects?.PararVeiculo();
             sedeDaOrla?.AtualizarAmbiente(Vector3.zero, false);
             urbanAudio?.Silenciar();
             city?.Interiors?.SilenciarAmbiencia();
@@ -4287,21 +4427,18 @@ namespace CostaLivre
 
         private float proximaFaiscaDoGrau;
 
-        private void PositionBikeRider(Vector3 seatWorld, bool passageiro = false)
+        private void PositionBikeRider(int lugar)
         {
-            float grau = car.GrauVisual;
-            Quaternion attitude = car.Root.rotation * Quaternion.Euler(11f - grau, 0f, car.RiderLean);
-            seatWorld += Vector3.up * (Mathf.Sin(grau * Mathf.Deg2Rad) * .62f);
-            if (!passageiro && grau >= 28f && car.Speed >= 5f && Time.unscaledTime >= proximaFaiscaDoGrau)
+            if (lugar == 0 && car.GrauVisual >= 28f && car.Speed >= 5f && Time.unscaledTime >= proximaFaiscaDoGrau)
             {
                 proximaFaiscaDoGrau = Time.unscaledTime + .23f;
                 Vector3 rabeta = car.Root.position - car.Root.forward * .98f + Vector3.up * .32f;
                 if (Physics.Raycast(rabeta, Vector3.down, out RaycastHit piso, .39f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && !car.OwnsCollider(piso.collider))
-                    effects.SurfaceHit(CostaWorldDamage.Surface.Metal, piso.point, piso.normal, false, seatWorld);
+                    effects.SurfaceHit(CostaWorldDamage.Surface.Metal, piso.point, piso.normal, false, car.RaizOcupante(lugar));
             }
-            playerModel.SetPositionAndRotation(seatWorld - attitude * Vector3.up * .94f, attitude);
-            if (passageiro) playerBody.Ride(); else playerBody.PosaAoVolante(car);
+            playerModel.SetPositionAndRotation(car.RaizOcupante(lugar), car.RotacaoMoto);
+            if (lugar > 0) playerBody.Ride(); else playerBody.PosaAoVolante(car);
         }
 
         private CostaVehicle NearbyVehicle()
@@ -4410,8 +4547,6 @@ namespace CostaLivre
             }
         }
 
-        private float proximaTrocaAutomaticaDeOmbro;
-
         private void AtualizarVeiculoDaCamera()
         {
             if (ultimoVeiculoDaCamera == car)
@@ -4421,15 +4556,17 @@ namespace CostaLivre
             viaria = default;
             vehicleLookUntil = olharCabineAte = 0f;
             olharCabine = Vector2.zero;
+            manobra = default;
+            reverseCameraBlend = vehicleLookUntil = 0f;
         }
 
         private void AcompanharVeiculo(bool controleManual)
         {
             AtualizarVeiculoDaCamera();
             float dt = Mathf.Min(Time.deltaTime, .10f);
-            bool re = car.SignedSpeed < -.6f || reverseCameraBlend > .5f && car.SignedSpeed < .1f;
-            reverseCameraBlend = Mathf.Lerp(reverseCameraBlend, re ? 1f : 0f, 1f - Mathf.Exp(-dt * 4.5f));
             bool olharLivre = controleManual || Time.unscaledTime < vehicleLookUntil;
+            manobra.LerMarcha(dt, car.SignedSpeed, olharLivre, menu.ReduzirMovimento);
+            reverseCameraBlend = manobra.PesoDeRe;
             float curva = olharLivre ? 0f : AnteciparCurva(car.DirecaoAtual, car.SignedSpeed, reverseCameraBlend,
                 1f, car.Slip);
             LerTrajetoria(dt, olharLivre, curva);
@@ -4440,9 +4577,9 @@ namespace CostaLivre
             if (olharLivre)
                 return;
 
-            float rumo = car.Root.eulerAngles.y + reverseCameraBlend * 180f + vehicleCurveLook;
+            float rumo = car.Root.eulerAngles.y + (manobra.Re ? 180f : 0f) + vehicleCurveLook;
             float inclinacao = Mathf.Lerp((car.IsBike ? 13f : 16f) - viaria.Horizonte, 23f, reverseCameraBlend);
-            float erro = Mathf.DeltaAngle(yaw, rumo);
+            float erro = manobra.Arco(Mathf.DeltaAngle(yaw, rumo));
             float inercia = Mathf.InverseLerp(.6f, 6.5f, Mathf.Abs(erro));
             float passo = 1f - Mathf.Exp(-dt * 4.8f);
             // Cap angular speed when returning from manual look or changing direction.
@@ -4491,8 +4628,10 @@ namespace CostaLivre
             {
                 ultimoQuadroViario = -1;
                 viaria = default;
+                manobra = default;
+                reverseCameraBlend = 0f;
             }
-            bool cabine = UsaCameraDaCabine && !aiming;
+            bool cabine = UsaCameraDaCabine && !aiming && !manobra.Re && car.SignedSpeed >= -.6f;
             bool cameraLivre = driving && (aiming || Time.unscaledTime < vehicleLookUntil ||
                 session.Online && session.Local?.seatIndex > 0);
             float velocidade = driving && !cameraLivre && car.SignedSpeed > 0f ? car.Speed : 0f;
@@ -4508,7 +4647,8 @@ namespace CostaLivre
             var assinatura = AssinaturaDaCamera(cameraVehicle);
             float giro = driving && !cameraLivre
                 ? Mathf.Clamp(-car.DirecaoAtual * car.Slip * assinatura.Inclinacao, -.76f, .76f) * ConfortoViario : 0f;
-            vehicleCameraRoll = snap || !driving ? 0f : Mathf.Lerp(vehicleCameraRoll, giro, 1f - Mathf.Exp(-dt * 5f));
+            vehicleCameraRoll = snap || !driving || menu.ReduzirMovimento ? 0f :
+                Mathf.Lerp(vehicleCameraRoll, giro, 1f - Mathf.Exp(-dt * 5f));
             float recuo = snap || driving && !aiming ? 0f : arsenal.RecuoDeCamera;
             float pitchDaMira = Mathf.Clamp(pitch - recuo, -25f, 55f);
             Quaternion rotation = Quaternion.Euler(pitchDaMira, yaw, vehicleCameraRoll);
@@ -4531,7 +4671,7 @@ namespace CostaLivre
             float air = driving && (session?.ChaosRule == CostaChaosRule.BouncyCars || session?.UsesChaosRounds == true)
                 ? Mathf.Clamp01(car.Root.position.y / 1.5f) : 0f;
             height += air * .46f;
-            if (!driving && !rolling && !sliding && !vehicleMotion.Active)
+            if (!driving && !rolling && !sliding && !vehicleMotion.Active && !menu.ReduzirMovimento)
                 height += grounded ? -0.12f * landingSeverity * Mathf.Clamp01(landing / landingDuration)
                     : Mathf.Clamp(verticalSpeed * 0.034f, -0.30f, session?.ChaosRule == CostaChaosRule.LowGravity ? .27f : .17f);
             cameraHeight = snap ? height : Mathf.Lerp(cameraHeight, height, quick);
@@ -4541,24 +4681,18 @@ namespace CostaLivre
                 4f * vehicleCameraBlend * (1f - vehicleCameraBlend));
             perspectiveExposure = snap ? 0f : Mathf.Max(transition, 4f * imersaoCabine * (1f - imersaoCabine));
             shoulder = snap ? shoulderSide : Mathf.Lerp(shoulder, shoulderSide, 1f - Mathf.Exp(-dt * 19f));
-            Vector3 pivot = focus + Vector3.up * cameraHeight;
+            float nivel = cameraAPe.Nivelar(focus.y, !driving && !vehicleMotion.Active && grounded,
+                dt, snap || aiming || ParkourActive || rolling || sliding);
+            Vector3 pivot = focus + Vector3.up * (cameraHeight + nivel);
             if (!driving && normalCobertura != Vector3.zero && aiming)
                 pivot += EspiadaDaCamera(pivot);
-            if (!driving && !vehicleMotion.Active && Time.unscaledTime >= proximaTrocaAutomaticaDeOmbro)
-            {
-                Vector3 left = followCamera.transform.right * -1f;
-                Vector3 right = followCamera.transform.right;
-                float leftDist = Physics.Raycast(pivot, left, 1.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? 0.4f : 1f;
-                float rightDist = Physics.Raycast(pivot, right, 1.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? 0.4f : 1f;
-                if (leftDist != rightDist)
-                {
-                    shoulderSide = leftDist < rightDist ? .5f : -.5f;
-                    proximaTrocaAutomaticaDeOmbro = Time.unscaledTime + .27f;
-                }
-            }
+            EnquadrarAPe(pivot, rotation, driving || vehicleMotion.Active || aiming ||
+                normalCobertura != Vector3.zero || rolling || sliding || ParkourActive || menu.ReduzirMovimento);
             Vector3 lead = driving ? car.Root.right * (cameraLivre ? 0f : vehicleCurveLook * .021f)
                 : vehicleMotion.Active ? Vector3.zero : groundVelocity * (aiming ? 0.023f : 0.10f);
             lead += UpdateParkourCamera(dt, snap) * menu.BalancoCamera;
+            if (!driving && !vehicleMotion.Active)
+                lead = menu.ReduzirMovimento ? Vector3.zero : Vector3.ClampMagnitude(lead, aiming ? .18f : .84f);
             if (snap)
                 cameraLead = cameraLeadVelocity = Vector3.zero;
             if (dt > 0)
@@ -4575,11 +4709,16 @@ namespace CostaLivre
                 abertura * .26f * ConfortoViario + aberturaDePerseguicao * .24f,
                 -vehicleDistance - distanciaPorVelocidade - freio * .24f - air * .55f -
                 aberturaDePerseguicao * .80f);
+            bool externa = driving && !snap && !cameraLivre && !cabine && !CabineEmUso &&
+                secondPlayer == null && !menu.ReduzirMovimento;
+            var batida = manobra.Impacto(dt, externa ? menu.CameraShake : 0f);
+            chaseOffset += new Vector3(batida.lado, batida.altura, batida.recuo);
             Vector3 cameraOffset = Vector3.Lerp(footOffset, chaseOffset, vehicleCameraBlend);
 
             float blastImpulse = effects?.ConsumeExplosionImpulse() ?? 0f;
             cameraImpulse = snap ? 0f : Mathf.Max(blastImpulse, Mathf.MoveTowards(cameraImpulse, 0f, dt * 2.4f));
-            float amplitude = cameraImpulse * cameraImpulse * menu.CameraShake * (aiming ? .027f : driving ? .046f : .105f);
+            float amplitude = menu.ReduzirMovimento ? 0f :
+                cameraImpulse * cameraImpulse * menu.CameraShake * (aiming ? .027f : driving ? .046f : .105f);
             float clock = Time.unscaledTime;
             cameraOffset += new Vector3(Mathf.Sin(clock * 59f), Mathf.Sin(clock * 43f + 1f), 0) * amplitude;
             Vector3 offset = rotation * cameraOffset + cameraLead;
@@ -4589,13 +4728,21 @@ namespace CostaLivre
                 CameraClearance(pivot, direction, distance + CameraWallCushion, cameraVehicle, RaioDaCamera);
             if (vehicleMotion.Active && !vehicleMotion.Entering && limiteNaCalcada < surveyedDistance)
                 surveyedDistance = Mathf.Lerp(limiteNaCalcada, surveyedDistance, drivingBlend);
+            float vistaAlta = ProcurarVistaAlta(dt, pivot, cameraVehicle, externa,
+                ref distance, ref surveyedDistance, ref direction);
             boomDistance = SmoothCameraBoom(boomDistance, distance, surveyedDistance, dt, aiming, snap);
             if (afkActive)
                 yaw = Mathf.Repeat(yaw + 4f * dt, 360f);
             if (state == RunState.Caught)
                 yaw = Mathf.Repeat(yaw + 6f * dt, 360f);
             Vector3 posicao = pivot + direction * boomDistance;
-            float walkingFov = FootSpeedFov(groundVelocity.magnitude, verticalSpeed, grounded);
+            if (vistaAlta > 0f)
+            {
+                Vector3 frente = Vector3.ProjectOnPlane(rotation * Vector3.forward, Vector3.up).normalized;
+                Vector3 alvo = pivot + frente * 2.25f;
+                rotation = Quaternion.Slerp(rotation, Quaternion.LookRotation(alvo - posicao, Vector3.up), vistaAlta);
+            }
+            float walkingFov = menu.ReduzirMovimento ? 0f : FootSpeedFov(groundVelocity.magnitude, verticalSpeed, grounded);
             float speedFov = Mathf.Lerp(walkingFov, abertura * 8f * ConfortoViario + viaria.Lente +
                 aberturaDePerseguicao * 6f, vehicleCameraBlend);
             float fov = Mathf.Lerp(DefaultFov + speedFov, arsenal.AimFov, Mathf.SmoothStep(0f, 1f, cameraAim));
@@ -4630,17 +4777,13 @@ namespace CostaLivre
 
         private static float SmoothCameraBoom(float current, float desired, float surveyedDistance, float dt, bool aiming, bool snap)
         {
-            float hardLimit = Mathf.Min(desired, surveyedDistance);
-            if (snap)
-                return hardLimit;
-            float target = Mathf.Min(desired, Mathf.Max(.14f, surveyedDistance - CameraWallCushion));
-            float damping = target < current ? (aiming ? 24f : 19f) : (aiming ? 12f : 6f);
-            float next = Mathf.Lerp(current, target, 1f - Mathf.Exp(-dt * damping));
-            return Mathf.Min(next, hardLimit);
+            return CostaCameraAPe.Braco(current, desired, surveyedDistance, dt, aiming, snap, CameraWallCushion);
         }
 
         private float CameraClearance(Vector3 pivot, Vector3 direction, float distance, CostaVehicle cameraVehicle, float raio = .17f)
         {
+            if (cameraVehicle == null)
+                return AlcanceAPe(pivot, direction, distance, raio);
             int hitCount = Physics.SphereCastNonAlloc(pivot, raio, direction, cameraHits, distance,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < hitCount; i++)
@@ -4655,7 +4798,10 @@ namespace CostaLivre
         private void MovePlayer(bool aiming)
         {
             float step = Time.deltaTime;
-            Vector2 input = Vector2.ClampMagnitude(MovementInput(), 1f);
+            if (!(step > 0f)) return;
+            Vector2 amostra = MovementInput();
+            var pulso = pulsoAPe.Ler(Time.frameCount, amostra.x, amostra.y, touch.Down(TouchControl.Move));
+            Vector2 input = Vector2.ClampMagnitude(new Vector2(pulso.X, pulso.Z), 1f);
             if (input.sqrMagnitude > .01f)
                 lastInputTime = Time.unscaledTime;
             Quaternion heading = Quaternion.Euler(0, yaw, 0);
@@ -4700,13 +4846,7 @@ namespace CostaLivre
             bool movePorToque = touch.Down(TouchControl.Move);
             bool candidatoAnalogico = movePorToque ? CostaTvSettings.CorridaAutomaticaTouch :
                 move.activeControl is UnityEngine.InputSystem.Controls.StickControl && move.activeControl.device is Gamepad;
-            if (!candidatoAnalogico || input.sqrMagnitude < .70f * .70f)
-                corridaAnalogica = false;
-            else if (input.sqrMagnitude >= .91f * .91f)
-                corridaAnalogica = true;
-            if (stamina >= 1.25f || !corridaAnalogica)
-                aguardandoFolegoAnalogico = false;
-            bool querCorrer = sprintToggled || corridaAnalogica && !aguardandoFolegoAnalogico;
+            bool querCorrer = corridaAPe.Ler(sprintToggled, candidatoAnalogico, input.sqrMagnitude, stamina);
             if (!sliding && TraverseParkour(direction, querCorrer && !crouching && !crouchToggled && stamina > 0,
                 now < jumpBufferedUntil, aiming, step))
                 return;
@@ -4715,8 +4855,12 @@ namespace CostaLivre
             {
                 if (grounded && crouchToggled)
                     crouching = true;
-                else if (!crouchToggled && crouching && CanStand())
-                    crouching = false;
+                else if (!crouchToggled && (crouching || player.height < 1.8f))
+                {
+                    // Uma cobertura pode entrar sobre a cápsula durante a subida.
+                    // Confirme todo o volume antes de cada expansão.
+                    crouching = !CanStand();
+                }
 
                 float height = Mathf.MoveTowards(player.height, crouching ? CostaSlide.Height : 1.8f, step * 6f);
                 if (height != player.height)
@@ -4736,10 +4880,7 @@ namespace CostaLivre
                 stamina = Mathf.Max(0, stamina - step);
                 sprintRecoveryDelay = 0.75f;
                 if (stamina <= 0f)
-                {
                     sprintToggled = false;
-                    aguardandoFolegoAnalogico = corridaAnalogica;
-                }
             }
             else
             {
@@ -4754,22 +4895,20 @@ namespace CostaLivre
                 airbornePeak = player.transform.position.y;
                 lastGroundedAt = now;
             }
-            if ((grounded || now - lastGroundedAt <= CostaFeelConfig.CoyoteTimeSegundos) &&
-                !rolling && !crouching && now < jumpBufferedUntil)
+            if (CostaLocomocao.PodePular(now, jumpBufferedUntil, lastGroundedAt, grounded,
+                rolling || crouching || sliding || knockbackTimer > 0f))
             {
                 jumpBufferedUntil = 0;
                 lastGroundedAt = -1f;
                 effects.PlayAt(Cue.Jump, player.transform.position + Vector3.up * .3f, .24f);
                 verticalSpeed = 5.8f;
+                playerBody.ClearFootContacts();
                 grounded = false;
                 jumpClock = 0;
                 landing = 0;
             }
-            if (!grounded)
-            {
-                float gravity = session.ChaosRule == CostaChaosRule.LowGravity ? CostaSession.LowGravity : 19f;
-                verticalSpeed -= gravity * step;
-            }
+            float gravidade = session.ChaosRule == CostaChaosRule.LowGravity ? CostaSession.LowGravity : 19f;
+            float vertical = grounded ? verticalSpeed * step : CostaLocomocao.Queda(ref verticalSpeed, gravidade, step);
 
             float limiteDegrau = grounded && verticalSpeed <= 0f && !sliding && !rolling && knockbackTimer <= 0f
                 ? crouching ? .15f : .25f : 0f;
@@ -4784,6 +4923,7 @@ namespace CostaLivre
             float turnAngle = 0;
             float brakeWeight = 0;
             Vector3 velocity;
+            Vector3 velocidadeFinal = Vector3.zero;
             if (sliding)
             {
                 velocity = slideDirection * CostaSlide.Speed(slideEntrySpeed, SlideProgress);
@@ -4805,13 +4945,10 @@ namespace CostaLivre
                 float velocityRatio = Mathf.Clamp01(groundVelocity.magnitude / Mathf.Max(speed, .01f));
                 brakeWeight = Mathf.Clamp01(velocityRatio * (braking ? 1.15f - .32f * alignment : 0));
                 float acceleration = GroundAcceleration(grounded, braking, aiming, crouching, velocityRatio);
-                float piso = grounded ? (braking ? 18f : aiming ? 16f : 11f) : 6f;
-                float adesao = 1f - Mathf.Exp(-piso * step);
-                Vector3 tentativa = Vector3.LerpUnclamped(groundVelocity, desired, adesao);
-                // Filtra o último trecho da passada, mas respeita a aceleração e o teto da postura.
-                velocity = Vector3.MoveTowards(groundVelocity, tentativa, acceleration * step);
-                if (grounded && desired.sqrMagnitude < .0001f && velocity.sqrMagnitude < .0121f)
-                    velocity = Vector3.zero;
+                var passo = CostaLocomocao.Integrar(groundVelocity.x, groundVelocity.z, desired.x, desired.z,
+                    speed, acceleration, step, grounded, braking, aiming);
+                velocity = new Vector3(passo.X, 0f, passo.Z) / step;
+                velocidadeFinal = new Vector3(passo.Vx, 0f, passo.Vz);
                 float turnRate = aiming ? 1350f : running ? HarborCharacter.SprintTurnRate : HarborCharacter.WalkTurnRate;
                 Quaternion facing = aiming ? heading : direction.sqrMagnitude > 0.015f
                     ? Quaternion.LookRotation(direction) : playerModel.rotation;
@@ -4834,25 +4971,18 @@ namespace CostaLivre
 
             bool wasGrounded = grounded;
             Vector3 from = player.transform.position;
-            Vector3 footStep = (velocity + Vector3.up * verticalSpeed) * step;
+            Vector3 footStep = velocity * step + Vector3.up * vertical;
             bool knockbackWasActive = knockbackTimer > 0f;
             if (knockbackWasActive)
             {
                 knockbackTimer = Mathf.Max(0f, knockbackTimer - step);
-                footStep = (knockbackVelocity + Vector3.up * verticalSpeed) * step;
+                footStep = knockbackVelocity * step + Vector3.up * vertical;
                 knockbackVelocity = Vector3.Lerp(knockbackVelocity, Vector3.zero, step * 1.4f);
-                if (playerModel != null)
-                    playerModel.Rotate(Vector3.right, 380f * step, Space.Self);
-                if (knockbackTimer <= 0f && playerModel != null)
-                    playerModel.localRotation = Quaternion.Euler(0f, yaw, 0f);
             }
             // Mantenha o cast nativo do controlador e subdivida deslocamentos
             // longos (quadros lentos, impulso e rolamento) sem repetir o input.
             Vector3 percurso = session.LimitRacerMotion(from, footStep);
-            int trechos = Mathf.Clamp(Mathf.CeilToInt(percurso.magnitude / .32f), 1, 16);
-            CollisionFlags hit = CollisionFlags.None;
-            for (int i = 0; i < trechos; i++)
-                hit = (hit & ~CollisionFlags.Below) | player.Move(percurso / trechos);
+            CollisionFlags hit = AvancarCapsula(player, percurso, limiteDegrau);
             grounded = (hit & CollisionFlags.Below) != 0;
             if ((hit & CollisionFlags.Above) != 0 && verticalSpeed > 0)
             {
@@ -4864,7 +4994,9 @@ namespace CostaLivre
             Vector3 moved = player.transform.position - from;
             Vector3 planarMoved = new Vector3(moved.x, 0, moved.z);
             Vector3 actualVelocity = step > 0.0001f ? planarMoved / step : Vector3.zero;
-            groundVelocity = rolling ? Vector3.zero : Vector3.ClampMagnitude(actualVelocity, speed);
+            bool livre = !sliding && !knockbackWasActive && (hit & CollisionFlags.Sides) == 0 &&
+                CostaLocomocao.Livre(footStep.x, footStep.z, planarMoved.x, planarMoved.z);
+            groundVelocity = rolling ? Vector3.zero : livre ? velocidadeFinal : Vector3.ClampMagnitude(actualVelocity, speed);
             if (!grounded)
             {
                 if (wasGrounded)
@@ -4909,7 +5041,7 @@ namespace CostaLivre
             float velocidadeDaPassada = actualVelocity.magnitude;
             bool passadaRapida = playerBody.PassoDeCorrida(velocidadeDaPassada, runningPose);
             if (footfalls.Update(effects, playerModel, planarMoved.magnitude,
-                grounded && wasGrounded && !rolling && !sliding && landing <= 0f, passadaRapida, crouching, velocidadeDaPassada)
+                grounded && wasGrounded && !rolling && !sliding && !knockbackWasActive && landing <= 0f, passadaRapida, crouching, velocidadeDaPassada)
                 && runningPose)
                 haptics.Play(effects.SuperficieDePasso(player.transform.position) switch
                 {
@@ -4936,8 +5068,8 @@ namespace CostaLivre
                 if (interrupted)
                 {
                     // Leave an obstructed roll now; do not keep tumbling into a wall or off a ledge.
-                    playerBody.Animate(grounded ? HarborCharacter.Motion.Idle : HarborCharacter.Motion.Jump,
-                        progress: grounded ? -1f : Mathf.Min(jumpClock / .80f, .77f));
+                    if (grounded) playerBody.Animate(HarborCharacter.Motion.Idle);
+                    else playerBody.PoseSalto(CostaTravessia.Voo(verticalSpeed), velocidadeDaPassada);
                 }
                 else
                 {
@@ -4965,9 +5097,11 @@ namespace CostaLivre
                 if (wasGrounded && !grounded)
                     playerBody.ClearFootContacts();
                 jumpClock += step;
-                float pose = grounded ? Mathf.Lerp(0.78f, 1f, 1 - landing / landingDuration) : Mathf.Min(jumpClock / 0.80f, 0.77f);
-                playerBody.Animate(HarborCharacter.Motion.Jump, progress: pose);
-                landing = Mathf.Max(0, landing - step);
+                landing = Mathf.Max(0f, landing - step);
+                float pose = grounded ? CostaTravessia.Pouso(1f - landing / landingDuration) : CostaTravessia.Voo(verticalSpeed);
+                playerBody.PoseSalto(pose, velocidadeDaPassada);
+                if (!grounded && now < wallKickUntil)
+                    playerBody.ImpulsoDaParede(parkourWallNormal, CostaTravessia.FaseImpulso(wallKickUntil - now));
             }
             else
             {
@@ -4977,22 +5111,18 @@ namespace CostaLivre
 
             wallReaction = Mathf.MoveTowards(wallReaction, 0, step * 3.4f);
             float compression = grounded && landing > 0
-                ? Mathf.Sin(Mathf.PI * (1f - landing / landingDuration)) * Mathf.Lerp(0.23f, 1f, landingSeverity) : 0;
+                ? CostaTravessia.Compressao(1f - landing / landingDuration, landingSeverity) : 0;
             playerBody.BodyMotion(groundVelocity, (groundVelocity - previousVelocity) / Mathf.Max(step, 0.001f),
                 grounded, crouching, compression, wallReaction, pesoLocal: true);
             if (grounded && landing <= 0)
                 playerBody.DirectionalGait(groundVelocity, HarborArsenal.SprintSpeed(arsenal.Slot), turnAngle, brakeWeight);
-            if (crouching)
-                playerBody.CrouchPose();
-            if (grounded)
+            playerBody.AplicarPosturaBaixa(grounded);
+            if (grounded && !knockbackWasActive)
                 playerBody.PlantFeet(player);
 
-            if (arsenal.KnifeEquipped)
-                playerBody.HoldKnife(runningPose && grounded, arsenal.KnifeSwing);
-            else if (arsenal.HasFirearm)
-                playerBody.HoldWeapon(aiming, pitch, HarborArsenal.IsHeavy(arsenal.Slot));
+            playerBody.PoseDeAcao(arsenal.Slot, aiming, pitch, runningPose && grounded, arsenal.KnifeSwing);
 
-            playerBody.BraceLanding(compression);
+            playerBody.BraceLanding(compression, !arsenal.KnifeEquipped && !arsenal.HasFirearm);
             bool freeToReach = !aiming && grounded && groundVelocity.sqrMagnitude < 10;
             if (session.Online)
             {
@@ -5004,6 +5134,11 @@ namespace CostaLivre
             else if ((freeToReach || gesture == HarborCharacter.Gesture.Impact) && Time.unscaledTime < gestureEnds)
                 playerBody.PlayGesture(gesture, 1 - (gestureEnds - Time.unscaledTime)
                     / HarborCharacter.GestureDuration(gesture), gestureTarget, impactStrength);
+            if (knockbackWasActive)
+            {
+                quedaDoJogador.Avancar(step, !grounded, knockbackTimer);
+                playerBody.AplicarQueda(eixoDeQueda, quedaDoJogador);
+            }
         }
 
         internal static float MovementDustStrength(float previousSpeed, float speed, bool running,
@@ -5047,14 +5182,18 @@ namespace CostaLivre
             if (session?.Online != true || rollClock <= 0f)
                 return;
             ResetFootMotion();
-            playerBody?.Animate(grounded ? HarborCharacter.Motion.Idle : HarborCharacter.Motion.Jump,
-                progress: grounded ? -1f : 0f, snap: true);
+            if (grounded) playerBody?.Animate(HarborCharacter.Motion.Idle, snap: true);
+            else playerBody?.PoseSalto(CostaTravessia.Voo(verticalSpeed), groundVelocity.magnitude, snap: true);
             if (crouching && grounded)
                 playerBody?.CrouchPose();
         }
 
         private void ResetFootMotion()
         {
+            playerBody?.RetirarQueda();
+            quedaDoJogador = default;
+            knockbackTimer = 0f;
+            knockbackVelocity = Vector3.zero;
             bool posturaBaixaTemporaria = CostaRoll.BlocksFootActions(rollClock, Sliding);
             rollClock = 0f;
             rollDirection = Vector3.zero;
@@ -5076,7 +5215,7 @@ namespace CostaLivre
             parkourMove = CostaParkour.Move.None;
             wallKickUntil = nextParkour = 0;
             parkourCameraLead = Vector3.zero;
-            corridaAnalogica = aguardandoFolegoAnalogico = false;
+            corridaAPe = default;
             reverseCameraBlend = vehicleLookUntil = 0;
             vehicleFrameSpeed = vehicleCameraRoll = vehicleCurveLook = 0f;
             vehicleBraking = false;
@@ -5087,8 +5226,9 @@ namespace CostaLivre
         private bool CanStand()
         {
             Vector3 feet = player.transform.position;
-            return !Physics.CheckCapsule(feet + Vector3.up * 1.06f, feet + Vector3.up * 1.43f,
-                player.radius - 0.03f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float raio = player.radius - .015f;
+            return !Physics.CheckCapsule(feet + Vector3.up * (CostaSlide.Height - raio),
+                feet + Vector3.up * (1.8f - raio), raio, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         }
 
         private void CameraKick(float strength) => cameraImpulse = Mathf.Max(cameraImpulse, Mathf.Clamp01(strength));
@@ -5344,6 +5484,7 @@ namespace CostaLivre
                 encounter.TakeDamage(policeSystem.DamageThisFrame);
                 effects.CombatFeedback(policeSystem.DamageSource ?? player.transform.position, policeSystem.DamageThisFrame);
                 CameraKick(Mathf.Clamp01(policeSystem.DamageThisFrame / 22f) * 0.45f);
+                GestureAt(HarborCharacter.Gesture.Impact, policeSystem.DamageSource ?? default);
                 impactStrength = Mathf.Clamp01(policeSystem.DamageThisFrame / 24f);
                 if (encounter.Health <= 0)
                 {
@@ -5390,6 +5531,7 @@ namespace CostaLivre
                 encounter.TakeDamage(territories.DamageThisFrame);
                 effects.CombatFeedback(territories.DamageSource ?? player.transform.position, territories.DamageThisFrame);
                 CameraKick(Mathf.Clamp01(territories.DamageThisFrame / 22f) * 0.4f);
+                GestureAt(HarborCharacter.Gesture.Impact, territories.DamageSource ?? default);
                 impactStrength = Mathf.Clamp01(territories.DamageThisFrame / 24f);
                 if (encounter.Health <= 0)
                     TriggerSoloDeath(fromContract: false);
@@ -5427,7 +5569,8 @@ namespace CostaLivre
             arsenal.CancelarRecarga();
             string regiao = CostaCity.RegionName(player.transform.position);
             string situacao = L($"{regiao}  ·  Wanted level {wantedLevel}", $"{regiao}  ·  Procurado nível {wantedLevel}");
-            deathScreen.BeginSolo(detail + "\n" + situacao, () => RespawnAtHospital(fromContract));
+            deathScreen.BeginSolo(detail + "\n" + situacao, () => RespawnAtHospital(fromContract),
+                quedaDoJogador, eixoDeQueda);
         }
 
         private void RespawnAtHospital(bool fromContract)
@@ -5593,12 +5736,16 @@ namespace CostaLivre
 
         internal void LaunchPlayer(Vector3 impulse, int damage)
         {
-            if (car != null || knockbackTimer > 0.4f)
+            if (car != null || knockbackTimer > 0.4f || !CostaCitizenNavigation.Finite(impulse))
                 return;
             CancelSlide();
             knockbackVelocity = new Vector3(impulse.x, 0f, impulse.z);
             verticalSpeed = Mathf.Max(verticalSpeed, impulse.y);
             knockbackTimer = 1.25f;
+            playerBody?.ClearFootContacts();
+            eixoDeQueda = knockbackVelocity.sqrMagnitude > .01f
+                ? Vector3.Cross(Vector3.up, knockbackVelocity.normalized) : playerModel.right;
+            quedaDoJogador.Iniciar(impulse.magnitude / 18f);
             grounded = false;
             effects?.Play(Cue.Land, 0.45f);
             if (!session.Online && damage > 0)
@@ -5673,7 +5820,10 @@ namespace CostaLivre
                 return false;
             }
             if (jobs.Ledger.Apply(jobs.Account, CostaLedger.Operation.Purchase, amount))
+            {
+                effects.Play(Cue.Purchase, .28f);
                 return true;
+            }
             ShowWorldNotice(L("Payment could not be saved. Try again.", "Não foi possível salvar o pagamento. Tente de novo."));
             return false;
         }
@@ -5754,6 +5904,8 @@ namespace CostaLivre
         private void ClearFootInput()
         {
             jumpBufferedUntil = rollBufferedUntil = attackBufferedUntil = 0f;
+            lastGroundedAt = -1f;
+            pulsoAPe = default;
             miraAlternada = false;
             LimparCobertura();
             CancelSlide();
@@ -5818,10 +5970,20 @@ namespace CostaLivre
 
         private void OnGUI()
         {
+            if (DesenharTransicaoDaCena())
+                return;
             if (TransicaoDaSala)
             {
                 if (Event.current.type == EventType.Repaint)
                     DesenharCartaoDeEstado(session.Status, 1f);
+                if (wasOnline && session.ReconectandoPorSuspensao && !pausedForFocus)
+                {
+                    var tela = SafeAreaFitter.AreaDaTela;
+                    float largura = Mathf.Min(256f, tela.width * .85f);
+                    if (CostaUi.Button(new Rect(tela.center.x - largura * .5f, Screen.height - tela.yMin - 72f,
+                        largura, 52f), L("Cancel reconnect", "Cancelar reconexão"), GUI.skin.button))
+                        cancelarRetomada = true;
+                }
                 return;
             }
             if (FalhaDaCampanhaAtiva)
@@ -5844,15 +6006,6 @@ namespace CostaLivre
                 DrawPhotoMode();
                 return;
             }
-            if (trocandoSlot || blockingWorldLoad || worldLoadFailed)
-            {
-                loadingScreen.Draw(loadingPhase, worldLoadFailed, ReloadScene, trocandoSlot ? 0f : progressoDoMundo,
-                    menu.ReduzirMovimento || CostaTvSettings.ReduzirClaroes || HarborGraphics.PerfilLeveDoLauncher);
-                if (worldLoadFailed)
-                    CostaUi.DrawPointer();
-                return;
-            }
-
             if (ControlesInterrompidos)
             {
                 MostrarReconexaoControles();
@@ -5900,7 +6053,7 @@ namespace CostaLivre
                 if (policeSystem != null)
                     juicePerseguicao.DesenharOverlay(wantedLevel,
                         policeSystem.DistanciaViaturaMaisProxima(player.transform.position));
-                eventosMundo?.DesenharHud(eventoCidadeAtual);
+                eventosMundo?.DesenharHud(eventoCidadeAtual, followCamera);
                 DrawOnlineChat();
                 DrawFootballInvitation();
                 transitions.DrawDiscovery();
@@ -6036,14 +6189,6 @@ namespace CostaLivre
             GUI.color = old;
         }
 
-        private void ReloadScene()
-        {
-            if (recarregandoAposFalha) return;
-            int cena = gameObject.scene.buildIndex;
-            if (cena >= 0 && Application.CanStreamedLevelBeLoaded(cena))
-                recarregandoAposFalha = SceneManager.LoadSceneAsync(cena) != null;
-        }
-
         private float ultimoRumoDoMapa;
         private Transform corpoDoMarcador;
         private int quadroDoRumo = -1;
@@ -6148,7 +6293,7 @@ namespace CostaLivre
                         online ? session.SideJob != null && session.SideJob.job != CostaSideJobs.JobType.None : sideJobs?.Active == true,
                         !online && player != null ? CostaCity.RegionName(player.transform.position) : "",
                         CanResume() && PodePlanejarGolpe ? AbrirPlanejadorDeGolpe : null,
-                        CanResume() && !session.UsesChaosRounds ? CampanhaAtual : null, CampaignProgress);
+                        CanResume() && !session.UsesChaosRounds ? CampanhaAtual : null, ProgressoDaPausa());
                 else
                 {
                     if (TitleContinuing && Event.current.type != EventType.Repaint)
@@ -6284,6 +6429,8 @@ namespace CostaLivre
                 minigames.DrawUi();
                 return;
             }
+            if (Event.current.type == EventType.Repaint && menu.Diagnostico is { Visivel: true } diagnostico)
+                hud.DesenharDiagnostico(diagnostico, secondPlayer != null);
             if (secondPlayer != null)
             {
                 DrawSplitHud();
@@ -6341,8 +6488,14 @@ namespace CostaLivre
             Vector3? parkourCheckpoint = RooftopCheckpoint(rooftopRace);
             Vector3? missionLocation = CheckpointDaTemporada ?? CheckpointDaProva ?? parkourCheckpoint ??
                 minigames?.CurrentWaypoint ?? DestinoChamado ?? sideJobs?.Destination ?? MissionLocation();
-            Vector3? destination = DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
-                parkourCheckpoint ?? DestinoChamado ?? cityMap.Waypoint ?? missionLocation);
+            Vector3? obrigatorio = DestinoDaAbertura ?? (FreteAtivo ? DestinoFrete ?? missionLocation :
+                parkourCheckpoint ?? DestinoChamado);
+            // MissionLocation omite a campanha com GPS manual para não interferir
+            // na interação. Repor seu ponto apenas como informação visual.
+            Vector3? pontoDaMissao = missionLocation ??
+                (CurrentBag.Count == 0 && cityMap.Waypoint.HasValue ? campaignRunner?.Objective : null);
+            var navegacao = CostaRadar.Destinos(obrigatorio, cityMap.Waypoint, pontoDaMissao);
+            Vector3? destination = navegacao.Principal;
             string objective = "";
             string entregaOrla = StatusEntregaOrla();
             string sala = StatusDaSala();
@@ -6418,7 +6571,9 @@ namespace CostaLivre
             if (prompt.Length == 0 && car == null)
                 prompt = ServicoPorto(false);
             if (prompt.Length == 0 && car == null && normalCobertura != Vector3.zero)
-                prompt = espiada != Vector3.zero ? L("Peeking", "Espiando") : L("In cover · Aim to peek", "Em cobertura · Mire para espiar");
+                prompt = espiada != Vector3.zero ? L("Peeking", "Espiando") :
+                    aimingPose ? L("In cover · No opening", "Em cobertura · Sem abertura") :
+                    L("In cover · Aim to peek", "Em cobertura · Mire para espiar");
             if (prompt.Length == 0 && car == null)
                 prompt = venues.Prompt(position);
             if (prompt.Length == 0 && car != null && session.ChaosRule == CostaChaosRule.BouncyCars &&
@@ -6462,10 +6617,11 @@ namespace CostaLivre
                 : chamado.Ativo ? chamado.Pagar ? -1f : chamado.Segundos
                 : sideJobs?.Active == true ? sideJobs.Timer
                 : session.Online ? session.ActivityTime : jobs.Remaining);
-            hud.DrawRun(followCamera, position, MapHeading, destination, viewport, side, objective, clock,
+            hud.DrawRun(followCamera, position, MapHeading, navegacao, viewport, side, objective, clock,
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
-                car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash, AtalhosHudXbox(), menu.MostrarFps ? textoFpsHud : null, InteriorHour);
+                car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash, AtalhosHudXbox(), menu.MostrarFps ? textoFpsHud : null, InteriorHour,
+                menu.ReduzirMovimento);
         }
 
         private int quadrosHud, ultimosFps;

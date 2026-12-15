@@ -287,15 +287,22 @@ namespace CostaLivre
                             if (chave == "cl2_07" && final == 1) CostaCampaign.TryPoint(etapa.transfer, out ponto);
                             l.Posicionar(i, ponto, etapa.anchor == "lista_hotel");
                             l.Esperar(() => MesmaEtapa(n), "objetivo recebido: " + onde);
-                            l.salas[i].CampaignAuthorityUse(l.salas[i].CampaignAuthorityView);
+                            if (etapa.terminal)
+                                l.salas[i].CampaignAuthorityUse(l.salas[i].CampaignAuthorityView, CostaHackingMinigame.Codigo(chave, n));
+                            else
+                                l.salas[i].CampaignAuthorityUse(l.salas[i].CampaignAuthorityView);
                             l.Esperar(() => run.Execution.Data.stage > n, "interação: " + onde);
                             break;
                         case CostaCampaign.StageType.ReachLocation:
                             if (chave == "cl2_07" && final == 1) CostaCampaign.TryPoint(etapa.transfer, out ponto);
                             l.Posicionar(i, ponto);
-                            l.Esperar(() => run.Execution.Data.stage > n, "chegada: " + onde);
+                            l.Esperar(() => run.Execution.Data.stage > n, "chegada: " + onde, etapa.escoltarTestemunha ? 560 : 100);
                             break;
                         case CostaCampaign.StageType.CombatEliminate:
+                            // O piso do cenário simulado acompanha o andar autorado.
+                            Physics.PisoDoEnsaio = ponto.y;
+                            try
+                            {
                             l.Posicionar(i, ponto);
                             l.Esperar(() => run.Execution.Data.guards.Length > 0, "guarda conjunto: " + onde);
                             // O combate real depende do motor. Simule a baixa na fronteira
@@ -303,6 +310,8 @@ namespace CostaLivre
                             foreach (var guarda in run.Execution.Data.guards)
                                 Verificar(run.Execution.Hit(guarda.id, guarda.health, out var caiu) && caiu, "estado do guarda");
                             host.TickCampaignAuthorityHost(.05f);
+                            }
+                            finally { Physics.PisoDoEnsaio = 0f; }
                             break;
                         case CostaCampaign.StageType.VehicleDelivery:
                         case CostaCampaign.StageType.DriveGate:
@@ -321,9 +330,16 @@ namespace CostaLivre
                             carro.driver = p.Pose.id;
                             if (etapa.type == CostaCampaign.StageType.DriveGate)
                             {
-                                if (chave == "cl2_08" && final == 1) CostaCampaign.TryPoint(etapa.transfer, out ponto);
+                                if ((chave == "cl2_01" || chave == "cl2_08") && final == 1)
+                                    Verificar(CostaCampaign.TryPoint(etapa.transfer, out ponto), "desvio da dupla: " + onde);
                                 Posicao(ponto + Vector3.back * 10f, 11f);
                                 Posicao(ponto + Vector3.back * 6f, 11f);
+                                if (chave == "cl2_01")
+                                {
+                                    int estrelas = final == 1 ? 1 : 2;
+                                    Verificar(l.Par(0).Pose.wantedLevel == estrelas && l.Par(1).Pose.wantedLevel == estrelas,
+                                        "a saída escolhida pelo motorista define o nível da dupla: " + onde);
+                                }
                             }
                             else
                             {
@@ -371,7 +387,7 @@ namespace CostaLivre
                 }
                 // Império requer 2–3 negócios e Rui ou chefes; fechar todos os
                 // negócios deixa a equipe sem saída e habilita apenas a Queda.
-                int escolha = cap == 16 ? final : no.choices.Length > 1 &&
+                int escolha = cap == 16 ? final : cap is not (2 or 6) && no.choices.Length > 1 &&
                     (final == 2 || final == 1 && cap is 7 or 12 or 14) ? 1 : 0;
                 Verificar(contas.All(c => CostaCampaign.Available(no.choices[escolha], c.campaign)), "rota bloqueada " + chave);
                 if (cap == 16)

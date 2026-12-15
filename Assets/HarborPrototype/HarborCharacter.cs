@@ -21,6 +21,7 @@ namespace CostaLivre
         {
             private static readonly string[] ClipNames = { "idle", "walk", "run", "jump", "roll" };
             internal readonly GameObject Model = Resources.Load<GameObject>("Harbor/Walker");
+            internal CostaRigReborn.Molde MoldeDoCorpo;
             private GameObject protagonista;
             private bool consultouProtagonista;
             private GameObject dio;
@@ -53,6 +54,28 @@ namespace CostaLivre
             }
 
             internal readonly AnimationClip[] Clips = new AnimationClip[ClipNames.Length];
+            internal readonly bool Reborn;
+            private int quadroDasVistas = -1;
+            private bool vista1, vista2;
+            private Vector3 olho1, olho2;
+
+            internal void Observar(Camera primeira, Camera segunda)
+            {
+                quadroDasVistas = Time.frameCount;
+                vista1 = primeira != null && primeira.isActiveAndEnabled;
+                vista2 = segunda != null && segunda.isActiveAndEnabled;
+                if (vista1) olho1 = primeira.transform.position;
+                if (vista2) olho2 = segunda.transform.position;
+            }
+
+            internal float DistanciaParaPose(Vector3 ponto, float simulacao)
+            {
+                if (quadroDasVistas != Time.frameCount || !(vista1 || vista2))
+                    return 0f; // sem câmera conhecida, não assumir invisibilidade
+                return CostaRitmoDaPose.Distancia(simulacao,
+                    vista1 ? (olho1 - ponto).sqrMagnitude : float.PositiveInfinity,
+                    vista2 ? (olho2 - ponto).sqrMagnitude : float.PositiveInfinity);
+            }
 
             internal Art()
             {
@@ -67,6 +90,18 @@ namespace CostaLivre
                         }
                     }
                 }
+                // Os três canais do mixer básico continuam disponíveis a todos os
+                // moradores. O grafo completo só é criado para os jogadores locais.
+                AnimationClip repouso = Resources.Load<AnimationClip>("Harbor/RebornRepouso");
+                AnimationClip andar = Resources.Load<AnimationClip>("Harbor/RebornAndar");
+                AnimationClip correr = Resources.Load<AnimationClip>("Harbor/RebornCorrer");
+                Reborn = ClipeReborn(repouso) && ClipeReborn(andar) && ClipeReborn(correr);
+                if (Reborn)
+                {
+                    Clips[(int)Motion.Idle] = repouso;
+                    Clips[(int)Motion.Walk] = andar;
+                    Clips[(int)Motion.Run] = correr;
+                }
                 for (int i = 0; i < Clips.Length; i++)
                 {
                     if (Clips[i] == null)
@@ -76,7 +111,9 @@ namespace CostaLivre
         }
 
         internal readonly Transform Root;
+        private readonly Art arteDaPose;
         private readonly GameObject mesh;
+        internal readonly CostaRigReborn Rig;
         private readonly SkinnedMeshRenderer[] skinRenderers;
         private readonly SkinnedMeshRenderer protagonista;
         private float pesoDaPassadaNova;
@@ -92,6 +129,11 @@ namespace CostaLivre
         private static readonly int Lateral = Animator.StringToHash("Lateral");
         private static readonly int Forward = Animator.StringToHash("Forward");
         private static readonly int Stride = Animator.StringToHash("Stride");
+        private static readonly int Marcha = Animator.StringToHash("Marcha");
+        private readonly bool passadasReborn;
+        private bool arvoreReborn;
+        private float marchaVisual, velocidadeVisual;
+        private CostaPassada.AmostraDeApoio apoioAmostrado;
         private float directionalBlend, gaitStride;
         private readonly Transform rightShoulder;
         private readonly Transform rightElbow;
@@ -114,19 +156,24 @@ namespace CostaLivre
         private float turnLean;
         private Vector2 travelBlend;
         private float pivotTime, pivotAngle, pivotLength;
-        private readonly Vector3[] contactPosition = new Vector3[2];
-        private readonly bool[] heldContact = new bool[2];
+        private struct ContatoVisualDoPe
+        {
+            internal Collider Piso;
+            internal Vector3 PontoLocal;
+            internal CostaContatoDoPe Contato;
+        }
+        private readonly ContatoVisualDoPe[] apoios = new ContatoVisualDoPe[2];
+        private uint amostraDosPes;
+        private int quadroDosPes;
+        private bool temAmostraDosPes;
         private Vector3 aceleracaoDaPose;
         private float brakingPose;
-        private float aimBlend;
+        private float aimBlend => acao.Foco;
         private float pitchLean;
         private float lateralLean;
         private float crouchDrop;
         private readonly float breathOffset;
         private readonly RaycastHit[] footHits = new RaycastHit[8];
-        private readonly float[] footBlend = new float[2];
-        private readonly float[] footHeightCorrection = new float[2];
-        private readonly Vector3[] footNormal = { Vector3.up, Vector3.up };
         private readonly System.Collections.Generic.List<(Transform Anchor, Quaternion Neutral, float Response)> attachments = new();
         private float accessoryPitch;
         private float accessoryRoll;
@@ -151,6 +198,7 @@ namespace CostaLivre
 
         internal HarborCharacter(Art art, string name, Transform parent, Vector3 position, Material material, bool usarProtagonista = false)
         {
+            arteDaPose = art;
             Root = new GameObject(name).transform;
             Root.SetParent(parent, false);
             Root.position = position;
@@ -158,12 +206,24 @@ namespace CostaLivre
             mesh = UnityEngine.Object.Instantiate(art.Model, Root);
             mesh.name = "Walker rig";
             skinRenderers = mesh.GetComponentsInChildren<SkinnedMeshRenderer>(includeInactive: true);
+            // Validar antes de alocar PlayableGraph: nenhuma instância parcial
+            // ou grafo nativo órfão se um FBX for reimportado incorretamente.
+            try { Rig = new CostaRigReborn(mesh.transform, Root, ref art.MoldeDoCorpo); }
+            catch
+            {
+                UnityEngine.Object.Destroy(Root.gameObject);
+                throw;
+            }
             Animator animator = mesh.GetComponent<Animator>();
             if (animator == null)
                 animator = mesh.AddComponent<Animator>();
             animator.applyRootMotion = false;
-            animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+            // Este grafo só avança na avaliação manual. Uma vez autorizada a
+            // amostra, também precisamos da transformação dos ossos fora do
+            // enquadramento (IK, banco e gestos não podem somar na pose velha).
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             clips = art.Clips;
+            passadasReborn = art.Reborn;
             graph = PlayableGraph.Create(name + " animation");
             graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
             mixer = AnimationMixerPlayable.Create(graph, clips.Length);
@@ -171,6 +231,7 @@ namespace CostaLivre
             output.SetSourcePlayable(mixer);
             tracks = new AnimationClipPlayable[clips.Length];
             phases = new float[clips.Length];
+            phases[(int)Motion.Idle] = Mathf.Repeat(breathOffset * .2f, 1f);
             blendFrom = new float[clips.Length];
             for (int i = 0; i < clips.Length; i++)
             {
@@ -191,56 +252,78 @@ namespace CostaLivre
                 renderer.sharedMaterials = materials;
             }
 
-            Transform[] bones = mesh.GetComponentsInChildren<Transform>();
-            Transform foot = Find(bones, "foot_L");
-            Transform toe = Find(bones, "toe_L");
-            if (Vector3.Dot(toe.position - foot.position, Root.forward) < 0)
-                mesh.transform.localRotation *= Quaternion.Euler(0, 180, 0);
-
-            Head = Find(bones, "head");
-            jaw = Array.Find(bones, bone => bone.name == "jaw");
-            leftEye = Array.Find(bones, bone => bone.name == "eye_L");
-            rightEye = Array.Find(bones, bone => bone.name == "eye_R");
+            Head = Rig["head"];
+            jaw = Rig["jaw"];
+            leftEye = Rig["eye_L"];
+            rightEye = Rig["eye_R"];
             jawRest = jaw != null ? jaw.localRotation : Quaternion.identity;
             leftEyeRest = leftEye != null ? leftEye.localRotation : Quaternion.identity;
             rightEyeRest = rightEye != null ? rightEye.localRotation : Quaternion.identity;
-            Chest = Find(bones, "chest");
-            rightShoulder = Find(bones, "upperarm_R");
-            rightElbow = Find(bones, "forearm_R");
-            rightHand = Find(bones, "hand_R");
-            leftShoulder = Find(bones, "upperarm_L");
-            leftElbow = Find(bones, "forearm_L");
-            leftHand = Find(bones, "hand_L");
-            rightThigh = Find(bones, "thigh_R");
-            rightCalf = Find(bones, "calf_R");
-            rightFoot = Find(bones, "foot_R");
-            leftThigh = Find(bones, "thigh_L");
-            leftCalf = Find(bones, "calf_L");
-            leftFoot = foot;
+            Chest = Rig["chest"];
+            rightShoulder = Rig["upperarm_R"];
+            rightElbow = Rig["forearm_R"];
+            rightHand = Rig["hand_R"];
+            leftShoulder = Rig["upperarm_L"];
+            leftElbow = Rig["forearm_L"];
+            leftHand = Rig["hand_L"];
+            rightThigh = Rig["thigh_R"];
+            rightCalf = Rig["calf_R"];
+            rightFoot = Rig["foot_R"];
+            leftThigh = Rig["thigh_L"];
+            leftCalf = Rig["calf_L"];
+            leftFoot = Rig["foot_L"];
             baseDoPeEsquerdo = Quaternion.Inverse(Root.rotation) * leftFoot.rotation;
             baseDoPeDireito = Quaternion.Inverse(Root.rotation) * rightFoot.rotation;
-            maoEsquerda = new Palma(bones, leftHand, true);
-            maoDireita = new Palma(bones, rightHand, false);
-            coluna = Array.Find(bones, b => b.name == "spine");
+            maoEsquerda = new Palma(Rig, leftHand, true);
+            maoDireita = new Palma(Rig, rightHand, false);
+            coluna = Rig["spine"];
             escalaOriginal = mesh.transform.localScale;
             if (usarProtagonista)
             {
                 var visualDio = art.CarregarDio(out Material materialDio);
-                protagonista = CostaProtagonista.Montar(visualDio, mesh.transform, bones, materialDio)
-                    ?? CostaProtagonista.Montar(art.Protagonista, mesh.transform, bones);
+                protagonista = CostaProtagonista.Montar(visualDio, mesh.transform, Rig, materialDio)
+                    ?? CostaProtagonista.Montar(art.Protagonista, mesh.transform, Rig);
             }
+            rostoBase = new CanaisFaciais(skinRenderers.Length == 1 ? skinRenderers[0] : null);
+            rostoAlternativo = new CanaisFaciais(protagonista);
         }
 
+        // Só avança quando há uma nova base para a camada procedural.
+        // Não usar Time.frameCount: uma transição pode avaliar mais de uma vez.
+        internal uint AmostraVisual { get; private set; }
         private CostaRitmoDaPose ritmoDaPose;
 
-        private bool DeveAmostrar(Motion motion, float distancia2, out float dt, bool primeira = false) =>
-            ritmoDaPose.Avancar(Time.frameCount, Root.GetInstanceID(), Time.timeAsDouble, Time.deltaTime,
-                distancia2, primeira || motion != activeMotion || blend < 1f, Application.isMobilePlatform, out dt);
-
-        internal void AnimateDistance(Motion motion, float distanceSqr, float cycleSpeed = 1f, float progress = -1f)
+        private bool PeleEnquadrada()
         {
-            if (DeveAmostrar(motion, distanceSqr, out float delta))
-                Animate(motion, cycleSpeed, progress, tempoAmostrado: delta);
+            // A Unity já agrega TODAS as câmeras, inclusive P2 e sombras. Nunca
+            // alocar Camera.allCameras, procurar componentes ou lançar raios aqui.
+            if (protagonista != null && protagonista.enabled && protagonista.isVisible) return true;
+            foreach (var pele in skinRenderers)
+                if (pele != null && pele.enabled && pele.isVisible) return true;
+            return skinRenderers.Length == 0 && protagonista == null;
+        }
+
+        private bool DeveAmostrar(Motion motion, float distancia2, out float dt, bool essencial = false)
+        {
+            dt = 0f;
+            if (!Root.gameObject.activeInHierarchy) return false;
+            float d = arteDaPose.DistanciaParaPose(Root.position, distancia2);
+            bool troca = motion != activeMotion || blend < 1f;
+            essencial |= motion >= Motion.Jump;
+            bool visivel = essencial || troca || d <= CostaRitmoDaPose.PrimeiroPlano2 || PeleEnquadrada();
+            return ritmoDaPose.Avancar(Time.frameCount, Root.GetInstanceID(), Time.timeAsDouble, Time.deltaTime,
+                d, troca, Application.isMobilePlatform, out dt, visivel, essencial);
+        }
+
+        // Apenas atores de apresentação passam por aqui. A sessão, os agentes de
+        // navegação, o relógio de missão e o estado físico não dependem do retorno.
+        internal bool AnimateDistance(Motion motion, float distanceSqr, float cycleSpeed = 1f,
+            float progress = -1f, bool essencial = false)
+        {
+            if (!DeveAmostrar(motion, distanceSqr, out float delta, essencial)) return false;
+            uint anterior = AmostraVisual;
+            Animate(motion, cycleSpeed, progress, tempoAmostrado: delta);
+            return anterior != AmostraVisual;
         }
 
         internal bool PassoDeCorrida(float velocidade, bool correndo) =>
@@ -253,12 +336,15 @@ namespace CostaLivre
             Motion motion = velocidadeReal < idleThreshold ? Motion.Idle : runStride ? Motion.Run : Motion.Walk;
             float reference = runStride ? velocidadeDaPostura : Mathf.Min(4.15f, velocidadeDaPostura);
             float speedFraction = Mathf.Clamp01(velocidadeReal / Mathf.Max(.01f, reference));
+            velocidadeVisual = velocidadeReal;
             Marchar(motion, cadencia * speedFraction, ciclo, false);
         }
 
         internal void Animate(Motion motion, float cycleSpeed = 1f, float progress = -1f, bool snap = false,
             float tempoAmostrado = -1f)
         {
+            RetirarQueda();
+            RetirarAbalo();
             if (escalaNoCarro)
             {
                 mesh.transform.localScale = escalaOriginal;
@@ -275,7 +361,9 @@ namespace CostaLivre
             if (motion != activeMotion || snap)
             {
                 bool sameGait = IsGait(activeMotion) && IsGait(motion);
-                phases[requested] = sameGait && !snap ? Clock : 0;
+                phases[requested] = sameGait && !snap ? Clock :
+                    passadasReborn && motion == Motion.Idle && progress < 0f
+                        ? Mathf.Repeat(breathOffset * .2f, 1f) : 0f;
                 for (int i = 0; i < tracks.Length; i++)
                     blendFrom[i] = mixer.GetInputWeight(i);
                 blendDuration = motion == Motion.Roll ? .055f : motion == Motion.Jump ? .085f :
@@ -285,14 +373,11 @@ namespace CostaLivre
             }
 
             float dt = tempoAmostrado >= 0f ? tempoAmostrado : Mathf.Min(Time.deltaTime, 0.10f);
-            aimBlend = Mathf.MoveTowards(aimBlend, 0f, dt * 6.8f);
+            acao.NovaAmostra(dt, snap);
             if (snap)
             {
-                aimBlend = crouchDrop = lateralLean = pitchLean = 0;
-                directionalBlend = gaitStride = 0f;
-                footBlend[0] = footBlend[1] = 0;
-                footHeightCorrection[0] = footHeightCorrection[1] = 0f;
-                footNormal[0] = footNormal[1] = Vector3.up;
+                crouchDrop = lateralLean = pitchLean = 0;
+                directionalBlend = gaitStride = marchaVisual = velocidadeVisual = 0f;
                 turnLean = 0;
                 accessoryPitch = accessoryRoll = accessPitchVelocity = accessRollVelocity = 0;
                 ClearFootContacts();
@@ -319,7 +404,10 @@ namespace CostaLivre
                 else if (i <= (int)Motion.Run)
                     phases[i] = Mathf.Repeat(phases[i] + dt * (i == (int)Motion.Idle ? 1 : gaitSpeed) / duration, 1);
 
-                float phase = phases[i];
+                // A interface de animação conserva a fase do Walker para os
+                // chamadores antigos. As curvas novas começam no apoio esquerdo.
+                float phase = passadasReborn && IsGait((Motion)i)
+                    ? CostaPassada.FaseReborn(phases[i], i == (int)Motion.Run) : phases[i];
                 if (i == (int)Motion.Roll && rollMixer.IsValid())
                 {
                     bool bridge = phase > CostaRoll.BadPoseBegin && phase < CostaRoll.BadPoseEnd;
@@ -334,24 +422,53 @@ namespace CostaLivre
                     tracks[i].SetTime(phase * duration);
             }
 
+            bool emPassada = IsGait(activeMotion);
+            Vector2 sentidoDaPose = Vector2.zero;
             if (locomotion.IsValid())
             {
-                bool gait = IsGait(activeMotion);
+                bool gait = emPassada;
                 directionalBlend = Mathf.MoveTowards(directionalBlend, gait ? 1 : 0, dt * 9);
                 locomotionOutput.SetInputWeight(0, 1 - directionalBlend);
                 locomotionOutput.SetInputWeight(1, directionalBlend);
                 if (gait || directionalBlend > 0)
                 {
-                    locomotion.SetFloat(Lateral, travelBlend.x);
-                    locomotion.SetFloat(Forward, travelBlend.y);
-                    gaitStride = gait && marchando
-                        ? CostaPassada.FaseDirecional(cicloDeApoio, travelBlend.x, travelBlend.y)
-                        : gait && progress >= 0f ? phases[requested] :
-                        Mathf.Repeat(gaitStride + dt * gaitSpeed / Mathf.Max(clips[requested].length, .12f), 1);
+                    Vector2 sentido = travelBlend;
+                    if (arvoreReborn)
+                    {
+                        if (gait)
+                        {
+                            bool corre = activeMotion == Motion.Run;
+                            // Mesmo instante de apoio nos sete filhos. Mudar de direção
+                            // ou acelerar nunca desloca o pé em 21% do ciclo.
+                            gaitStride = marchando ? cicloDeApoio : CostaPassada.FaseReborn(Clock, corre);
+                            float alvo = CostaPassada.MarchaReborn(velocidadeVisual, corre);
+                            marchaVisual = snap || directionalBlend <= dt * 9f ? alvo :
+                                Mathf.MoveTowards(marchaVisual, alvo, dt * 9f);
+                        }
+                        sentido = sentido.sqrMagnitude > .0001f ? sentido.normalized : Vector2.up;
+                        locomotion.SetFloat(Marcha, marchaVisual);
+                    }
+                    else
+                        gaitStride = gait && marchando
+                            ? CostaPassada.FaseDirecional(cicloDeApoio, travelBlend.x, travelBlend.y)
+                            : gait && progress >= 0f ? phases[requested] :
+                            Mathf.Repeat(gaitStride + dt * gaitSpeed / Mathf.Max(clips[requested].length, .12f), 1);
+                    sentidoDaPose = sentido;
+                    locomotion.SetFloat(Lateral, sentido.x);
+                    locomotion.SetFloat(Forward, sentido.y);
                     locomotion.SetFloat(Stride, gaitStride);
                 }
             }
+            if (emPassada)
+            {
+                // BodyMotion/DirectionalGait podem atualizar a velocidade depois de
+                // Animate. A IK lê o apoio da pose avaliada, não o próximo input.
+                apoioAmostrado = CostaPassada.AmostrarApoio(Clock, marchando ? cicloDeApoio : -1f,
+                    activeMotion == Motion.Run, passadasReborn, locomotion.IsValid() ? directionalBlend : 0f,
+                    arvoreReborn, gaitStride, marchaVisual, sentidoDaPose.x, sentidoDaPose.y);
+            }
             graph.Evaluate(0);
+            AmostraVisual = unchecked(AmostraVisual + 1u);
             if (dobras != null) AtualizarDobras();
             float rollWeight = mixer.GetInputWeight((int)Motion.Roll);
             mesh.transform.localPosition = Vector3.up * (CostaRoll.VisualLift(phases[(int)Motion.Roll]) * rollWeight);
@@ -393,9 +510,12 @@ namespace CostaLivre
         {
             if (protagonista == null)
                 return false;
+            if (casacoInicial != null) casacoInicial.enabled = usar;
             if (protagonista.enabled != usar)
             {
+                Rosto.Aplicar(ultimaExpressao, default);
                 protagonista.enabled = usar;
+                Rosto.Aplicar(default, ultimaExpressao);
                 foreach (SkinnedMeshRenderer renderer in skinRenderers)
                     if (renderer != null)
                         renderer.enabled = !usar;
@@ -425,7 +545,9 @@ namespace CostaLivre
             Head.rotation = Quaternion.AngleAxis(cabeca * .32f * peso, Root.up) * Head.rotation;
             leftShoulder.rotation = Quaternion.AngleAxis(-braco * .23f * peso, Root.right) * leftShoulder.rotation;
             rightShoulder.rotation = Quaternion.AngleAxis(braco * .23f * peso, Root.right) * rightShoulder.rotation;
-            if (IsGait(activeMotion))
+            // As pernas Reborn já contêm a compensação de quadril e tornozelo.
+            // Não aplique o antigo balanço de joelho sobre o contato resolvido.
+            if (!passadasReborn && IsGait(activeMotion))
             {
                 leftThigh.rotation = Quaternion.AngleAxis(coxa * .12f * peso, Root.right) * leftThigh.rotation;
                 rightThigh.rotation = Quaternion.AngleAxis(-coxa * .12f * peso, Root.right) * rightThigh.rotation;
@@ -457,22 +579,35 @@ namespace CostaLivre
         }
 
         internal void Speak(float mouth, float expression, float progress, Vector3 target, bool gesticular = true,
-            float atencao = 1f, bool emCena = false)
+            float atencao = 1f, bool emCena = false, float segundos = 0f, bool reduzir = false)
         {
-            mouth = Mathf.Clamp01(mouth);
+            if (amostraDaFala == AmostraVisual) return;
+            amostraDaFala = AmostraVisual;
+            CostaExpressao rosto = CostaExpressao.Ler(mouth, expression, progress, atencao, segundos,
+                reduzir || Application.isMobilePlatform);
+            AtualizarRosto(rosto);
+            mouth = rosto.Boca;
+            atencao = rosto.Peso;
+            if (atencao <= 0f)
+            {
+                ClearExpression();
+                return;
+            }
             expression = Mathf.Clamp(expression, -1f, 1f);
-            progress = Mathf.Clamp01(progress);
-            if (jaw != null && jaw.parent != null)
+            // Os três FBX originais não pintam pesos na mandíbula. A forma é a
+            // primeira opção; reservar a junta para uma pele sem esse canal.
+            if (!Rosto.TemFala && jaw != null && jaw.parent != null)
                 jaw.rotation = Quaternion.AngleAxis(mouth * 20, Root.right) * jaw.parent.rotation * jawRest;
-            float emphasis = Mathf.Sin(progress * Mathf.PI);
-            Head.rotation = Quaternion.AngleAxis(expression * emphasis * 7 + mouth * 1.75f, Root.right) * Head.rotation;
+            float emphasis = Mathf.Sin(progress * Mathf.PI) * atencao;
+            float balanco = (expression * emphasis * 7 + mouth * 1.75f) * (reduzir ? .32f : 1f);
+            Head.rotation = Quaternion.AngleAxis(balanco, Root.right) * Head.rotation;
             if (emCena)
             {
                 float aceno = CostaPlanos.Enfase(progress, expression) * atencao;
                 Chest.rotation = Quaternion.AngleAxis(aceno * 2.2f, Root.right) * Chest.rotation;
                 Head.rotation = Quaternion.AngleAxis(aceno * 4.2f, Root.right) * Head.rotation;
             }
-            OlharPara(target, target == Root.position ? 0f : .88f * atencao);
+            OlharPara(target, target == Root.position ? 0f : reduzir ? .44f : .88f, atencao);
             if (gesticular && progress is > .08f and < .88f && target != Root.position)
                 PlayGesture(Gesture.Reach, (progress - .08f) / .8f, target, .4f + .2f * Mathf.Max(0f, expression));
         }
@@ -496,20 +631,65 @@ namespace CostaLivre
 
         internal void ClearExpression()
         {
+            AtualizarRosto(default);
             anguloDoOlhar = Vector2.zero;
             if (jaw != null) jaw.localRotation = jawRest;
             if (leftEye != null) leftEye.localRotation = leftEyeRest;
             if (rightEye != null) rightEye.localRotation = rightEyeRest;
         }
 
+        private static bool ClipeReborn(AnimationClip clip) =>
+            clip != null && clip.length > 0f && !clip.empty && !clip.legacy && !clip.hasRootCurves;
+
+        private static bool CurvasDaArvore(RuntimeAnimatorController controller)
+        {
+            if (controller == null) return false;
+            AnimationClip[] ciclos = controller.animationClips;
+            if (ciclos.Length != 7) return false;
+            for (int i = 0; i < ciclos.Length; i++)
+                if (!ClipeReborn(ciclos[i])) return false;
+            return true;
+        }
+
+        private static bool ParametrosDaArvore(AnimatorControllerPlayable controle, bool nova)
+        {
+            if (!controle.IsValid()) return false;
+            int mascara = 0;
+            for (int i = 0; i < controle.GetParameterCount(); i++)
+            {
+                AnimatorControllerParameter p = controle.GetParameter(i);
+                if (p.type != AnimatorControllerParameterType.Float) continue;
+                int id = p.nameHash;
+                mascara |= id == Lateral ? 1 : id == Forward ? 2 : id == Stride ? 4 : id == Marcha ? 8 : 0;
+            }
+            return nova ? mascara == 15 : (mascara & 7) == 7;
+        }
+
         internal void EnableDirectionalBlendTree()
         {
             if (locomotion.IsValid() || !graph.IsValid())
                 return;
-            RuntimeAnimatorController controller = Resources.Load<RuntimeAnimatorController>("Harbor/DirectionalGait");
-            if (controller == null)
-                return;
-            locomotion = AnimatorControllerPlayable.Create(graph, controller);
+            RuntimeAnimatorController controller = passadasReborn
+                ? Resources.Load<RuntimeAnimatorController>("Harbor/PassadaReborn") : null;
+            // RuntimeAnimatorController só expõe os parâmetros pelo playable.
+            // Valide antes de conectá-lo à saída, mantendo o mixer independente.
+            if (CurvasDaArvore(controller))
+            {
+                locomotion = AnimatorControllerPlayable.Create(graph, controller);
+                arvoreReborn = ParametrosDaArvore(locomotion, true);
+                if (!arvoreReborn && locomotion.IsValid()) graph.DestroyPlayable(locomotion);
+            }
+            if (!arvoreReborn)
+            {
+                controller = Resources.Load<RuntimeAnimatorController>("Harbor/DirectionalGait");
+                if (controller == null) return;
+                locomotion = AnimatorControllerPlayable.Create(graph, controller);
+                if (!ParametrosDaArvore(locomotion, false))
+                {
+                    if (locomotion.IsValid()) graph.DestroyPlayable(locomotion);
+                    return;
+                }
+            }
             locomotionOutput = AnimationMixerPlayable.Create(graph, 2);
             graph.Connect(mixer, 0, locomotionOutput, 0);
             graph.Connect(locomotion, 0, locomotionOutput, 1);
@@ -522,6 +702,7 @@ namespace CostaLivre
         {
             float dt = Mathf.Min(Time.deltaTime, .08f);
             Vector3 local = Root.InverseTransformDirection(velocity);
+            velocidadeVisual = Mathf.Sqrt(local.x * local.x + local.z * local.z);
             float speed = Mathf.Max(maximumSpeed, .01f);
             Vector2 input = Vector2.ClampMagnitude(new Vector2(local.x, local.z) / speed, 1);
             float resposta = input.sqrMagnitude < travelBlend.sqrMagnitude ? 14f : 21f;
@@ -566,21 +747,26 @@ namespace CostaLivre
 
         internal void ClearFootContacts()
         {
-            heldContact[0] = heldContact[1] = false;
-            footBlend[0] = footBlend[1] = 0f;
-            footHeightCorrection[0] = footHeightCorrection[1] = 0f;
-            footNormal[0] = footNormal[1] = Vector3.up;
+            poloEsquerdo = poloDireito = default;
+            temAmostraDosPes = false;
+            apoios[0] = apoios[1] = default;
             inclinacaoDoPiso = Vector2.zero;
             pesoDaPostura = velocidadeDaPostura = Vector2.zero;
             pivotTime = brakingPose = 0;
             travelBlend = Vector2.zero;
+            velocidadeVisual = marchaVisual = 0f;
+            apoioAmostrado = default;
             aceleracaoDaPose = Vector3.zero;
             passadaDoAtor = default;
             temOrigem = false;
             balancoDeApoio = Vector2.zero;
+            posturaBaixa = default;
+            crouchDrop = 0f;
         }
 
         private static bool IsGait(Motion motion) => motion is Motion.Walk or Motion.Run;
+
+        private float ApoioVisual(int index) => apoioAmostrado.Peso(index);
 
         private void UpdateTurnLean(bool snap, float dt)
         {
@@ -613,7 +799,7 @@ namespace CostaLivre
         private Vector2 velocidadeDaPostura;
 
         internal void BodyMotion(Vector3 velocity, Vector3 acceleration, bool grounded, bool crouched,
-            float landing, float impact, bool pesoLocal = false)
+            float landing, float impact, bool pesoLocal = false, bool reposicionar = false)
         {
             float dt = Mathf.Min(0.10f, Time.deltaTime);
             Vector3 localVelocity = Root.InverseTransformDirection(velocity);
@@ -638,19 +824,30 @@ namespace CostaLivre
             float drive = Mathf.Clamp(localVelocity.z * 0.88f + localAccel.z * 0.13f, -5, 10);
             lateralLean = Mathf.Lerp(lateralLean, grounded ? twist : twist * 0.42f, damping);
             pitchLean = Mathf.Lerp(pitchLean, drive, damping);
-            crouchDrop = Mathf.MoveTowards(crouchDrop, crouched ? 0.38f : 0, dt * 2.8f);
+            posturaBaixa.Avancar(crouched && grounded, dt, reposicionar);
+            if (posturaBaixa.Ativa)
+            {
+                bool andarBaixo = grounded && activeMotion == Motion.Walk;
+                posturaBaixa.Deslocar(andarBaixo ? localVelocity.x : 0f, andarBaixo ? localVelocity.z : 0f,
+                    cicloDeApoio, dt, reposicionar);
+            }
+            crouchDrop = posturaBaixa.Queda;
             float apoio = pesoLocal && grounded ? Mathf.InverseLerp(4f, 29f, localAccel.magnitude) * .048f : 0f;
             float compressaoDeMovimento = pesoLocal ? pesoDaPostura.y : 0f;
             if (grounded && activeMotion == Motion.Run)
             {
-                float impulso = CostaPassada.Apoio(cicloDeApoio, true, 0) + CostaPassada.Apoio(cicloDeApoio, true, 1);
+                float impulso = ApoioVisual(0) + ApoioVisual(1);
                 compressaoDeMovimento += .033f * impulso * mixer.GetInputWeight((int)Motion.Run);
             }
-            mesh.transform.localPosition = Vector3.down * (crouchDrop + landing * 0.24f + apoio + compressaoDeMovimento) +
-                Vector3.up * caladoBob;
+            // A curva de pouso já flexiona quadril e tornozelo. Não somar a
+            // compressão completa a uma postura que já está em agachamento.
+            float compressao = (landing * .135f + apoio + compressaoDeMovimento) * (1f - .86f * posturaBaixa.Peso);
+            mesh.transform.localPosition = Vector3.down * (crouchDrop + compressao) + Vector3.up * caladoBob;
             float corpoImpulso = pesoLocal ? pesoDaPostura.x : 0f;
-            Chest.rotation = Root.rotation * Quaternion.Euler(pitchLean + corpoImpulso + landing * 19f - impact * 15f, 0, lateralLean) *
-                Quaternion.Inverse(Root.rotation) * Chest.rotation;
+            Quaternion inclinacao = Root.rotation * Quaternion.Euler(
+                pitchLean + corpoImpulso + landing * 19f - impact * 15f, 0, lateralLean) * Quaternion.Inverse(Root.rotation);
+            if (pesoLocal) Rig.Inclinar(inclinacao);
+            else Chest.rotation = inclinacao * Chest.rotation;
 
             if (pesoLocal)
                 TransferirPeso(localAccel, dt, grounded && activeMotion < Motion.Jump);
@@ -676,14 +873,30 @@ namespace CostaLivre
 
         internal void PlantFeet(Collider ownCollider = null)
         {
-            PlantFoot(0, leftThigh, leftCalf, leftFoot, ownCollider);
-            PlantFoot(1, rightThigh, rightCalf, rightFoot, ownCollider);
+            // Duas câmeras podem ver a mesma pose. Resolver uma vez por
+            // amostra do grafo; esquecer âncoras ao voltar de um corte ou voo.
+            if (temAmostraDosPes && amostraDosPes == AmostraVisual) return;
+            int quadro = Time.frameCount;
+            if (temAmostraDosPes && (unchecked((uint)(quadro - quadroDosPes)) > 1u ||
+                unchecked(AmostraVisual - amostraDosPes) > 1u))
+            {
+                apoios[0] = apoios[1] = default;
+                inclinacaoDoPiso = Vector2.zero;
+            }
+            temAmostraDosPes = true;
+            amostraDosPes = AmostraVisual;
+            quadroDosPes = quadro;
+            float resposta = 1f - Mathf.Exp(-24f * Time.deltaTime);
+            PlantFoot(0, leftThigh, leftCalf, leftFoot, ownCollider, resposta);
+            PlantFoot(1, rightThigh, rightCalf, rightFoot, ownCollider, resposta);
             if (ownCollider == null)
                 return;
             // Deriva a postura dos dois pontos de contato existentes, sem nova consulta de física.
-            float peso = footBlend[0] + footBlend[1];
+            ref var esquerdo = ref apoios[0].Contato;
+            ref var direito = ref apoios[1].Contato;
+            float peso = esquerdo.Peso + direito.Peso;
             Vector3 perpendicular = peso > .30f
-                ? (footNormal[0] * footBlend[0] + footNormal[1] * footBlend[1]) / peso
+                ? (esquerdo.Normal * esquerdo.Peso + direito.Normal * direito.Peso) / peso
                 : Vector3.up;
             Vector3 local = Root.InverseTransformDirection(perpendicular);
             var corrente = new Vector2(
@@ -698,183 +911,79 @@ namespace CostaLivre
                 Head.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.Inverse(giro), .52f) * Head.rotation;
         }
 
-        private void PlantFoot(int index, Transform thigh, Transform calf, Transform foot, Collider ownCollider)
+        private void PlantFoot(int index, Transform thigh, Transform calf, Transform foot, Collider ownCollider, float resposta)
         {
-            const float sole = 0.077f;
+            ref var estado = ref apoios[index];
             Vector3 animated = foot.position;
             float best = float.PositiveInfinity;
             RaycastHit selected = default;
+            Collider piso = null;
             int count = Physics.RaycastNonAlloc(animated + Vector3.up * 0.37f, Vector3.down,
                 footHits, 0.72f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < count; i++)
+            // NonAlloc não garante ordem nem os N mais próximos quando lota.
+            // Uma face íngreme na frente do piso deve bloquear, não atravessar.
+            if (count < footHits.Length)
             {
-                RaycastHit hit = footHits[i];
-                if (hit.collider == ownCollider || hit.normal.y < 0.67f || hit.distance >= best)
-                    continue;
-                selected = hit;
-                best = hit.distance;
-            }
-            float influence = 0;
-            float pressao = 0f;
-            Vector3 planarCorrection = Vector3.zero;
-            float alpha = 1 - Mathf.Exp(-Time.deltaTime * 24f);
-            if (best < float.PositiveInfinity)
-            {
-                // Height comes from the contact under the planted toe, while the
-                // sole stays clear along the normal of a legitimate walking slope.
-                Vector3 normal = selected.normal.normalized;
-                Vector3 target = selected.point + normal * sole;
-                float gap = Vector3.Dot(animated - target, Vector3.up);
-                // Only planted or penetrating feet are corrected. Preserve the swing of the other foot.
-                influence = gap < 0 ? 1 : 1 - Mathf.InverseLerp(0.025f, 0.17f, gap);
-                if (activeMotion < Motion.Jump)
+                for (int i = 0; i < count; i++)
                 {
-                    float apoioDaFase = IsGait(activeMotion)
-                        ? CostaPassada.Apoio(cicloDeApoio, activeMotion == Motion.Run, index) : 1f;
-                    bool corrida = activeMotion == Motion.Run;
-                    float capturar = corrida ? .126f : .055f;
-                    float soltar = corrida ? .204f : .14f;
-                    if (gap >= soltar || apoioDaFase <= 0f)
-                        heldContact[index] = false;
-                    else if (!heldContact[index] && gap <= capturar)
-                    {
-                        contactPosition[index] = target;
-                        heldContact[index] = true;
-                    }
-                    if (heldContact[index])
-                    {
-                        Vector3 separation = contactPosition[index] - target;
-                        separation.y = 0;
-                        // Discard the previous lock across a steep curb/step instead of pulling
-                        // the foot through its vertical face. Follow the walking plane, not world Y.
-                        if (Mathf.Abs(contactPosition[index].y - target.y) > .17f || separation.sqrMagnitude > .27f * .27f)
-                        {
-                            contactPosition[index] = target;
-                            separation = Vector3.zero;
-                        }
-                        Vector3 apoio = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(separation, normal), .21f);
-                        contactPosition[index] = target + apoio;
-                        pressao = apoioDaFase * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(capturar, soltar, gap)));
-                        planarCorrection = pressao * apoio;
-                        influence = Mathf.Max(influence, pressao);
-                    }
+                    RaycastHit hit = footHits[i];
+                    if (!(hit.distance >= 0f && hit.distance < best)) continue;
+                    Collider superficie = hit.collider;
+                    if (superficie == null || superficie == ownCollider) continue;
+                    selected = hit;
+                    piso = superficie;
+                    best = hit.distance;
                 }
-                float correction = Mathf.Clamp(target.y - animated.y, -0.18f, 0.27f);
-                // No instante do contato não atrase a correção por um frame
-                // inteiro: a corrida de Walker tem cerca de 2 chaves de apoio.
-                footHeightCorrection[index] = footBlend[index] < 0.03f ? correction
-                    : Mathf.Lerp(footHeightCorrection[index], correction, Mathf.Max(alpha, pressao));
-                footNormal[index] = Vector3.Slerp(footNormal[index], normal, alpha);
             }
-            else
-                heldContact[index] = false;
-            if (activeMotion >= Motion.Jump) heldContact[index] = false;
-            footBlend[index] = Mathf.Max(pressao, Mathf.Lerp(footBlend[index], influence, alpha));
-            if (footBlend[index] > 0.025f)
+            if (piso == null || !CostaContatoDoPe.PisoValido(selected.normal))
             {
-                Vector3 target = animated + planarCorrection + Vector3.up * (footHeightCorrection[index] * footBlend[index]);
-                AlignLimb(thigh, calf, foot, target, Root.forward);
-                if (pressao > .001f)
-                {
-                    Quaternion sola = Root.rotation * (index == 0 ? baseDoPeEsquerdo : baseDoPeDireito);
-                    foot.rotation = Quaternion.Slerp(foot.rotation, sola, pressao);
-                }
-                foot.rotation = Quaternion.Slerp(Quaternion.identity,
-                    Quaternion.FromToRotation(Vector3.up, footNormal[index]), footBlend[index]) * foot.rotation;
-            }
-        }
-
-        internal void BraceLanding(float compression)
-        {
-            float weight = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.26f, 0.82f, compression));
-            if (weight <= 0.01f)
-                return;
-
-            Vector3 right = Root.TransformPoint(new Vector3(0.39f, 1.06f - compression * 0.24f, 0.44f));
-            Vector3 left = Root.TransformPoint(new Vector3(-0.39f, 1.06f - compression * 0.24f, 0.44f));
-            AlignArm(rightShoulder, rightElbow, rightHand, Vector3.Lerp(rightHand.position, right, weight), Root.right);
-            AlignArm(leftShoulder, leftElbow, leftHand, Vector3.Lerp(leftHand.position, left, weight), -Root.right);
-        }
-
-        internal void PlayGesture(Gesture gesture, float progress, Vector3 target = default, float intensity = .5f)
-        {
-            if (gesture == Gesture.None || progress < 0 || progress > 1)
-                return;
-            float reach = Pulse(progress, 0, 1);
-            bool pickup = gesture == Gesture.PickUp;
-            float pitch = gesture == Gesture.Impact ? -Mathf.Lerp(5f, 24f, intensity) : pickup ? 17f : 6f;
-            Chest.rotation = Quaternion.AngleAxis(pitch * reach, Root.right) * Chest.rotation;
-            if (gesture == Gesture.Impact)
-            {
-                float bearing = target == default ? 0 : Root.InverseTransformPoint(target).normalized.x;
-                Chest.rotation = Quaternion.AngleAxis(-bearing * Mathf.Lerp(4, 18, intensity) * reach, Root.forward)
-                    * Chest.rotation;
+                estado = default;
                 return;
             }
 
-            Vector3 original = rightHand.position;
-            Vector3 fallback = Root.TransformPoint(pickup ? new Vector3(0.22f, 0.76f, 0.42f)
-                : new Vector3(0.28f, 1.14f, 0.49f));
-            Vector3 handTarget = target == default ? fallback : target;
-            if (pickup && progress > 0.51f)
-                handTarget = Vector3.Lerp(handTarget, Root.TransformPoint(new Vector3(0.25f, 1.04f, 0.19f)),
-                    Ease((progress - 0.51f) / 0.33f));
-            AlignArm(rightShoulder, rightElbow, rightHand, Vector3.Lerp(original, handTarget, reach), Root.right);
-            if (pickup)
-                AlignArm(leftShoulder, leftElbow, leftHand,
-                    Vector3.Lerp(leftHand.position, Root.TransformPoint(new Vector3(-0.21f, 0.93f, 0.27f)), reach * 0.52f),
-                    -Root.right);
-        }
-
-        internal void HoldWeapon(bool aiming, float pitch, bool support)
-        {
-            float dt = Time.deltaTime;
-            aimBlend = Mathf.MoveTowards(aimBlend, aiming ? 1 : 0, dt * (aiming ? 8.3f : 6.8f));
-            float weight = Ease(aimBlend);
-            float phase = Clock * 2 * Mathf.PI;
-            float sway = Mathf.Lerp(activeMotion == Motion.Run ? 0.049f : 0.025f, 0.007f, weight);
-            Vector3 pivot = new(0.25f + Mathf.Sin(phase) * sway * 0.35f,
-                Mathf.Lerp(1.15f, 1.36f, weight) + mesh.transform.localPosition.y + Mathf.Cos(phase * 2) * sway,
-                Mathf.Lerp(0.28f, 0.34f, weight) + Mathf.Sin(phase) * sway * 0.4f);
-            Quaternion angle = Quaternion.Euler(Mathf.Clamp(pitch, -45, 55), 0, 0);
-            Vector3 lift = (angle * Vector3.forward - Vector3.forward) * 0.17f * weight;
-            AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(pivot + lift), Root.right);
-            if (support || weight > 0.025f)
+            Vector3 normal = selected.normal;
+            float gap = CostaContatoDoPe.Folga(animated.y - selected.point.y, normal.y);
+            float apoio = 1f;
+            bool fixar = false, pouso = false;
+            if (activeMotion < Motion.Jump)
             {
-                Vector3 grip = support ? new Vector3(-0.074f, -0.07f, 0.29f) : new Vector3(-0.065f, -0.04f, 0.055f);
-                Vector3 supportPoint = rightHand.position + Root.rotation * (angle * grip);
-                AlignArm(leftShoulder, leftElbow, leftHand, Vector3.Lerp(leftHand.position, supportPoint,
-                    support ? Mathf.Lerp(0.66f, 1, weight) : weight), -Root.right);
+                float apoioDaFase = !IsGait(activeMotion) ? 1f :
+                    !posturaBaixa.Ativa ? ApoioVisual(index)
+                    : CostaPassada.Apoio(cicloDeApoio, activeMotion == Motion.Run, index);
+                fixar = apoioDaFase > 0f && !(posturaBaixa.Ativa && activeMotion == Motion.Idle) && pivotTime <= 0f;
+                apoio = posturaBaixa.Ativa && gap >= 0f
+                    ? 1f - posturaBaixa.Peso * (1f - apoioDaFase) : apoioDaFase;
             }
-        }
-
-        internal Vector3 ReloadGrip(float amount)
-        {
-            Vector3 hold = Root.TransformPoint(new Vector3(.24f, 1.13f + mesh.transform.localPosition.y, .25f));
-            Chest.rotation = Quaternion.AngleAxis(-8f * amount, Root.up) * Chest.rotation;
-            AlignArm(rightShoulder, rightElbow, rightHand, Vector3.Lerp(rightHand.position, hold, amount), Root.right);
-            return rightHand.position;
-        }
-
-        internal void ReloadSupport(Vector3 target, float weight) =>
-            AlignArm(leftShoulder, leftElbow, leftHand, Vector3.Lerp(leftHand.position, target, weight), -Root.right);
-
-        internal void HoldKnife(bool sprinting, float swing)
-        {
-            float stride = sprinting ? Mathf.Sin(Clock * 2 * Mathf.PI) : 0;
-            Vector3 right = new(0.31f, sprinting ? 1.03f : 1.17f, 0.19f + stride * 0.16f);
-            if (swing >= 0)
+            else if (activeMotion == Motion.Jump && gap <= .12f)
             {
-                float extension = Mathf.Sin(Mathf.PI * swing);
-                right += new Vector3(Mathf.Lerp(0.15f, -0.45f, swing), 0.14f, 0.41f) * extension;
+                // PlantFeet só é chamado após contato real. Resolva a
+                // flexão no primeiro quadro, sem prender o pé em XZ.
+                pouso = true;
             }
-            right.y -= crouchDrop;
-            AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(right), Root.right);
-            if (sprinting)
+            bool mesmo = fixar && estado.Piso == piso;
+            Vector3 delta = mesmo ? piso.transform.TransformPoint(estado.PontoLocal) - selected.point : default;
+            ref var contato = ref estado.Contato;
+            Vector3 ajuste = contato.Resolver(gap, normal, apoio, activeMotion == Motion.Run,
+                fixar, pouso, resposta, mesmo, delta, out bool capturar);
+            if (capturar)
             {
-                Vector3 left = new(-0.28f, 1.18f + stride * 0.09f, 0.13f - stride * 0.27f);
-                AlignArm(leftShoulder, leftElbow, leftHand, Root.TransformPoint(left), -Root.right);
+                estado.Piso = piso;
+                estado.PontoLocal = piso.transform.InverseTransformPoint(selected.point);
             }
+            else if (!contato.Ancorado) estado.Piso = null;
+            if (contato.Peso <= .025f && ajuste.sqrMagnitude < .000001f) return;
+
+            // Girar a cadeia não deve adulterar a rotação animada da ponta
+            // do pé livre, inclusive ao corrigir apenas uma penetração.
+            Quaternion orientacao = foot.rotation;
+            AlignLimb(thigh, calf, foot, animated + ajuste, PoloDoJoelho(index == 0));
+            if (contato.Pressao > .001f)
+            {
+                Quaternion sola = Root.rotation * (index == 0 ? baseDoPeEsquerdo : baseDoPeDireito);
+                orientacao = Quaternion.Slerp(orientacao, sola, contato.Pressao);
+            }
+            foot.rotation = Quaternion.Slerp(Quaternion.identity,
+                Quaternion.FromToRotation(Vector3.up, contato.Normal), contato.Peso) * orientacao;
         }
 
         private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
@@ -906,27 +1015,22 @@ namespace CostaLivre
             }
         }
 
-        internal void CrouchPose()
-        {
-            AlignLimb(rightThigh, rightCalf, rightFoot, Root.TransformPoint(new Vector3(0.16f, 0.085f, -0.02f)), Root.forward);
-            AlignLimb(leftThigh, leftCalf, leftFoot, Root.TransformPoint(new Vector3(-0.16f, 0.085f, -0.02f)), Root.forward);
-        }
-
         internal void PoseSlide(float progress)
         {
             if (activeMotion != Motion.Idle)
                 Animate(Motion.Idle, progress: 0f);
             else
                 Animate(Motion.Idle);
-            float settle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.68f, 1f, progress));
-            mesh.transform.localPosition = Vector3.down * Mathf.Lerp(.55f, .38f, settle);
-            Chest.rotation = Quaternion.AngleAxis(Mathf.Lerp(-25f, 6f, settle), Root.right) * Chest.rotation;
-            AlignLimb(rightThigh, rightCalf, rightFoot,
-                Root.TransformPoint(new Vector3(.19f, .085f, Mathf.Lerp(.59f, .02f, settle))), Root.forward);
-            AlignLimb(leftThigh, leftCalf, leftFoot,
-                Root.TransformPoint(new Vector3(-.21f, .085f, Mathf.Lerp(.29f, -.06f, settle))), Root.forward);
-            AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(new Vector3(.30f, .57f, .23f)), Root.right);
-            AlignArm(leftShoulder, leftElbow, leftHand, Root.TransformPoint(new Vector3(-.34f, .38f, -.15f)), -Root.right);
+            float settle = CostaPosturaBaixa.FimDoDeslize(progress);
+            posturaBaixa.Avancar(true, 0f, imediato: true);
+            crouchDrop = posturaBaixa.Queda;
+            mesh.transform.localPosition = Vector3.down * Mathf.Lerp(.55f, crouchDrop, settle);
+            Chest.rotation = Quaternion.AngleAxis(-25f * (1f - settle), Root.right) * Chest.rotation;
+            if (settle > 0f) AplicarPosturaBaixa(false, settle);
+            RecolherPernaDoDeslize(false, rightThigh, rightCalf, rightFoot, settle);
+            RecolherPernaDoDeslize(true, leftThigh, leftCalf, leftFoot, settle);
+            SoltarMaoDoDeslize(rightShoulder, rightElbow, rightHand, new(.30f, .57f, .23f), Root.right, settle);
+            SoltarMaoDoDeslize(leftShoulder, leftElbow, leftHand, new(-.34f, .38f, -.15f), -Root.right, settle);
         }
 
         private void Sentar()
@@ -947,16 +1051,17 @@ namespace CostaLivre
             AlignArm(leftShoulder, leftElbow, leftHand, Root.TransformPoint(new(-.21f,.59f,.24f)), -Root.right);
         }
 
-        internal void Ride()
+        internal void Ride(bool piloto = false)
         {
             if (activeMotion != Motion.Idle || blend < 1f)
                 Animate(Motion.Idle, progress: 0, snap: true);
             else
                 Animate(Motion.Idle);
-            AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(new Vector3(0.29f, 1.17f, 0.47f)), Root.right);
-            AlignArm(leftShoulder, leftElbow, leftHand, Root.TransformPoint(new Vector3(-0.29f, 1.17f, 0.47f)), -Root.right);
-            AlignLimb(rightThigh, rightCalf, rightFoot, Root.TransformPoint(new Vector3(0.26f, 0.41f, 0.04f)), Root.forward);
-            AlignLimb(leftThigh, leftCalf, leftFoot, Root.TransformPoint(new Vector3(-0.26f, 0.41f, 0.04f)), Root.forward);
+            ApoiarPesNaCabine(true, 0f);
+            if (piloto) return; // A manopla será resolvida após a flexão do tronco.
+            AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(DescansoDaMao(true, 1)), Root.right);
+            AlignArm(leftShoulder, leftElbow, leftHand, Root.TransformPoint(DescansoDaMao(true, -1)), -Root.right);
+            if (dobras != null) AtualizarDobras();
         }
 
         internal void PosaAoVolante(CostaVehicle veiculo)
@@ -966,109 +1071,51 @@ namespace CostaLivre
                 if (veiculo.IsBike) Ride(); else Passageiro(veiculo);
                 return;
             }
-            if (veiculo.IsBike) Ride(); else BancoDianteiro(veiculo);
-            if (!veiculo.IsBike)
-                Chest.rotation = Quaternion.AngleAxis(-veiculo.DirecaoAtual * 8f, Root.forward) * Chest.rotation;
+            var piloto = veiculo.PosturaDoPiloto;
+            if (veiculo.IsBike) Ride(piloto: true); else BancoDianteiro(veiculo, piloto.Pedal);
+            AcompanharDirecao(piloto, veiculo.IsBike, 1f);
             Vector3 eixo = (right - left).normalized;
             Vector3 dedos = veiculo.IsBike ? (Root.forward - Root.up * .34f).normalized : Root.forward;
             Vector3 polegar = veiculo.IsBike ? eixo : Vector3.Cross(Root.forward, eixo).normalized;
-            Agarrar(false, left, dedos, polegar, .92f);
-            Agarrar(true, right, dedos, veiculo.IsBike ? -polegar : polegar, .92f);
+            Agarrar(false, left, dedos, polegar, piloto.Pressao);
+            Agarrar(true, right, dedos, veiculo.IsBike ? -polegar : polegar, piloto.Pressao);
             if (dobras != null) AtualizarDobras();
-        }
-
-        internal void VehiclePose(bool entering, float progress, float seated, int side, bool bike,
-            Vector3? handle, bool cabineBaixa, float percurso)
-        {
-            if (entering && progress < .29f)
-            {
-                if (percurso < .08f) Animate(Motion.Idle);
-                else Animate(Motion.Walk, progress: CostaPassada.AproximacaoDaPorta(percurso, progress / .35f));
-                return;
-            }
-
-            if (activeMotion != Motion.Idle)
-                Animate(Motion.Idle, progress: 0f);
-            else
-                Animate(Motion.Idle);
-            float reach = CostaVehicleMotion.HandContact(entering, progress);
-            float knock = entering && !bike ? Pulse(progress, 0.29f, 0.43f) : 0;
-            float brace = entering ? Pulse(progress, 0.48f, 0.87f) : Pulse(progress, 0.14f, 0.84f);
-            float lift = Mathf.Sin(seated * Mathf.PI);
-            mesh.transform.localPosition = Vector3.down * (seated * (bike ? 0f : .53f) + brace * .10f * (1f - seated));
-            if (!bike && seated > 0f) AjustarEncosto(cabineBaixa, seated);
-
-            Quaternion shoulderTurn = Quaternion.AngleAxis(-side * (reach * 13f + brace * 5f), Root.up);
-            Chest.rotation = Quaternion.AngleAxis(brace * 13f, Root.right) * shoulderTurn * Chest.rotation;
-
-            float doorReach = bike ? 0.12f : 0.25f;
-            Vector3 hand = new(0.28f, 1.10f - seated * 0.23f, 0.19f + reach * doorReach + knock * 0.13f);
-            Vector3 support = new(0.28f, 1.02f - seated * 0.21f, 0.12f + seated * 0.19f + brace * 0.08f);
-            Vector3 right = side > 0 ? hand : support;
-            Vector3 left = side > 0 ? support : hand;
-            left.x = -left.x;
-            Vector3 rightTarget = Root.TransformPoint(right);
-            Vector3 leftTarget = Root.TransformPoint(left);
-            if (handle.HasValue)
-            {
-                float grip = reach * (1 - seated * 0.35f);
-                if (side > 0)
-                    rightTarget = Vector3.Lerp(rightTarget, handle.Value, grip);
-                else
-                    leftTarget = Vector3.Lerp(leftTarget, handle.Value, grip);
-            }
-            float ajustar = CostaPassada.AjusteDaPorta(entering, progress);
-            AlignArm(rightShoulder, rightElbow, rightHand, Vector3.Lerp(rightHand.position, rightTarget, ajustar), Root.right);
-            AlignArm(leftShoulder, leftElbow, leftHand, Vector3.Lerp(leftHand.position, leftTarget, ajustar), -Root.right);
-
-            float rightStep = lift * (side > 0 ? 0.24f : 0.09f);
-            float leftStep = lift * (side > 0 ? 0.09f : 0.24f);
-            Vector3 pedais = bike ? new Vector3(.26f,.41f,.04f) : new Vector3(.16f,.13f,.48f);
-            Vector3 peDireito = Vector3.Lerp(new Vector3(.15f + rightStep * .15f, .065f, .05f), pedais, seated);
-            pedais.x = -pedais.x;
-            Vector3 peEsquerdo = Vector3.Lerp(new Vector3(-.15f - leftStep * .15f, .065f, -.07f), pedais, seated);
-            AlignLimb(rightThigh, rightCalf, rightFoot,
-                Vector3.Lerp(rightFoot.position, Root.TransformPoint(peDireito + Vector3.up * rightStep), ajustar), Root.forward);
-            AlignLimb(leftThigh, leftCalf, leftFoot,
-                Vector3.Lerp(leftFoot.position, Root.TransformPoint(peEsquerdo + Vector3.up * leftStep), ajustar), Root.forward);
         }
 
         private static float Ease(float value) => Mathf.SmoothStep(0, 1, Mathf.Clamp01(value));
 
-        private static float Pulse(float progress, float start, float end) =>
-            Mathf.Sin(Mathf.PI * Mathf.InverseLerp(start, end, progress));
-
-        internal void PoseParkour(CostaParkour.Move move, Vector3 point, float progress)
+        private void PoseDaEscalada(Vector3 point, float progress, bool snap)
         {
-            bool escalada = move == CostaParkour.Move.WallClimb;
-            bool mantle = move == CostaParkour.Move.Mantle || escalada;
-            if (escalada) point = Root.position - point * .35f + Vector3.up * 1.48f;
-            float apoio = CostaPassada.ApoioDeTravessia(progress, mantle);
-            Animate(mantle ? Motion.Jump : Motion.Run, progress: mantle ? Mathf.Lerp(.26f, .77f, progress) : -1f);
+            point = Root.position - point * .35f + Vector3.up * 1.48f;
+            float apoio = CostaPassada.ApoioDeTravessia(progress, true);
+            Animate(Motion.Jump, progress: Mathf.Lerp(.26f, .77f, progress), snap: snap);
             if (apoio <= .001f) return;
-            if (mantle)
-            {
-                float puxada = apoio * Mathf.Sin(Mathf.PI * progress);
-                Chest.rotation = Quaternion.AngleAxis(puxada * 13f, Root.right) * Chest.rotation;
-                Head.rotation = Quaternion.AngleAxis(-puxada * 8f, Root.right) * Head.rotation;
-                Vector3 grip = Vector3.Lerp(Root.TransformPoint(new Vector3(0, 1.27f, .42f)), point, .63f);
-                grip.y = Mathf.Clamp(grip.y, Root.position.y + .75f, Root.position.y + 1.64f);
-                AlignArm(rightShoulder, rightElbow, rightHand,
-                    Vector3.Lerp(rightHand.position, grip + Root.right * .16f, apoio), Root.right);
-                AlignArm(leftShoulder, leftElbow, leftHand,
-                    Vector3.Lerp(leftHand.position, grip - Root.right * .16f, apoio), -Root.right);
-            }
-            else
-            {
-                float side = Vector3.Dot(point, Root.right) < 0 ? -1 : 1;
-                Chest.rotation = Quaternion.AngleAxis(side * -14f * apoio, Root.forward) * Chest.rotation;
-                Head.rotation = Quaternion.AngleAxis(side * 8f * apoio, Root.forward) * Head.rotation;
-            }
+            float puxada = apoio * Mathf.Sin(Mathf.PI * progress);
+            Chest.rotation = Quaternion.AngleAxis(puxada * 13f, Root.right) * Chest.rotation;
+            Head.rotation = Quaternion.AngleAxis(-puxada * 8f, Root.right) * Head.rotation;
+            Vector3 grip = Vector3.Lerp(Root.TransformPoint(new Vector3(0, 1.27f, .42f)), point, .63f);
+            grip.y = Mathf.Clamp(grip.y, Root.position.y + .75f, Root.position.y + 1.64f);
+            AlignArm(rightShoulder, rightElbow, rightHand,
+                Vector3.Lerp(rightHand.position, grip + Root.right * .16f, apoio), Root.right);
+            AlignArm(leftShoulder, leftElbow, leftHand,
+                Vector3.Lerp(leftHand.position, grip - Root.right * .16f, apoio), -Root.right);
         }
+
+        private CostaPoloDaMao poloEsquerdo, poloDireito;
 
         private void AlignArm(Transform shoulder, Transform elbow, Transform hand, Vector3 target, Vector3 outward)
         {
-            AlignLimb(shoulder, elbow, hand, target, outward * 0.6f - Root.up);
+            if (shoulder == null || elbow == null || hand == null ||
+                !CostaPoloDaMao.Finito(target) || !CostaPoloDaMao.Finito(shoulder.position) ||
+                !CostaPoloDaMao.Finito(elbow.position) || !CostaPoloDaMao.Finito(hand.position)) return;
+
+            ref var memoria = ref (hand == rightHand ? ref poloDireito : ref poloEsquerdo);
+            var eixo = Root.InverseTransformDirection(target - shoulder.position);
+            var fora = Root.InverseTransformDirection(outward) * .6f - Vector3.up;
+            var antes = Root.InverseTransformDirection(elbow.position - shoulder.position);
+            Vector3 dobra = memoria.Amostrar(eixo, fora, antes, Time.timeAsDouble, AmostraVisual);
+            if (dobra.sqrMagnitude > .5f)
+                AlignLimb(shoulder, elbow, hand, target, Root.TransformDirection(dobra));
         }
 
         private static void AlignLimb(Transform shoulder, Transform elbow, Transform hand, Vector3 target, Vector3 bendDirection)
@@ -1092,16 +1139,6 @@ namespace CostaLivre
             Vector3 extendedHand = shoulder.position + axis * distance;
             elbow.rotation = Quaternion.FromToRotation(hand.position - elbow.position, extendedHand - elbow.position)
                 * elbow.rotation;
-        }
-
-        private static Transform Find(Transform[] bones, string name)
-        {
-            foreach (Transform bone in bones)
-            {
-                if (bone.name.Equals(name, StringComparison.OrdinalIgnoreCase))
-                    return bone;
-            }
-            throw new InvalidOperationException($"Walker is missing the {name} bone.");
         }
     }
 }

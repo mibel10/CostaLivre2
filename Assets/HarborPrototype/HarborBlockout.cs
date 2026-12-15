@@ -29,11 +29,10 @@ namespace CostaLivre
         private readonly Dictionary<(string, Color, Vector2), Material> surfaces = new();
         private readonly Dictionary<Material, Material> runningLightMaterials = new();
         private readonly Dictionary<string, (Texture2D Color, Texture2D Normal, Texture2D Response)> maps = new();
-        private readonly List<(Color Color, Material Material)> asphalt = new();
-        private readonly List<(Color Color, Material Material)> exposedPaving = new();
+        private readonly List<(Color Tinta, Material Material, CostaReguaVisual.Piso Piso, bool Mascara)> pavimentos = new();
         private float wetness;
         private readonly List<Mesh> models = new();
-        private const float RenderCellSize = 24f;
+        private const float RenderCellSize = CostaRegioesExternas.Celula;
         private readonly CostaExteriorStreaming exterior = new();
 
         private readonly HashSet<GameObject> decoration = new();
@@ -43,7 +42,12 @@ namespace CostaLivre
         private bool collectingCity;
         private bool decorationFinished;
         private readonly List<NavMeshBuildSource> walkableGeometry = new();
+        private List<BoxCollider> volumesFixos = new();
+        private Mesh discoDeColisao;
+        private const int AreaBloqueada = 1; // Not Walkable em NavMeshAreas.asset
+
         private HarborCharacter.Art characterArt;
+        internal void ObservarAtores(Camera primeira, Camera segunda) => characterArt?.Observar(primeira, segunda);
         private Font signFont;
         private Material signMaterial, raisedSignMaterial;
         private Renderer bay;
@@ -66,7 +70,7 @@ namespace CostaLivre
         // Three shared UV variants survive the regional mesh combine. Never pick a
         // room light from fragment world position (it would split the same window).
         private readonly Mesh[] vidrosDoBairro = new Mesh[3];
-        private Mesh distantCanopy;
+        private Mesh distantCanopy, galhoDistante;
         private Mesh distantPalm, sombraDaPalma, frondeCosteira, vegetacaoDeRestinga;
         private Material materialJanelaDistante;
         private bool carregouJanelaDistante;
@@ -90,7 +94,7 @@ namespace CostaLivre
             this.shader = shader;
         }
 
-        internal void Build()
+        internal IEnumerable<float> MontarPorto(CostaWorldBuildSlice fatia)
         {
             collectingCity = true;
             decorationFinished = false;
@@ -117,6 +121,7 @@ namespace CostaLivre
             Acoustics.AddFloor(aguaDaOrlaDeCalado.bounds, CostaAcousticScene.Floor.Water);
             bayBase = bay.sharedMaterial;
             ApplyWater();
+            if (fatia.Exhausted) { yield return .14f; fatia.BeginFrame(); }
             Box("Harbor streets", new(0, -0.25f, 0), new(50, 0.5f, 44), road, true, "Asphalt", new(21, 19));
             for (int i = 0; i < 8; i++)
             {
@@ -125,6 +130,7 @@ namespace CostaLivre
                     Quaternion.Euler(90, 0, i * 57));
             }
             Wear(3, new Vector3(24.52f, 0.72f, 8), new Vector2(3.8f, 1.2f), Quaternion.Euler(0, 90, 0));
+            if (fatia.Exhausted) { yield return .23f; fatia.BeginFrame(); }
             GameObject crate = Box("Loose dock crate", new(14.4f, 0.26f, 5.2f), new(0.56f, 0.52f, 0.51f),
                 new Color(.36f, .26f, .16f), true, bake: false);
             Damage.Mark(crate, CostaWorldDamage.Surface.Wood, 36);
@@ -141,6 +147,7 @@ namespace CostaLivre
             PortaoDoPier = Box("Portão do píer", new(24.7f, .68f, 12f), new(.35f, 1.36f, 4), concrete, true,
                 "Concrete", new(2, 1), bake: false);
 
+            if (fatia.Exhausted) { yield return .33f; fatia.BeginFrame(); }
             for (int i = -4; i <= 4; i++)
             {
                 if (i != 0)
@@ -150,21 +157,30 @@ namespace CostaLivre
                 }
                 Part(root, PrimitiveType.Cylinder, "Mooring bollard", new(23.4f, 0.34f, i * 4.4f),
                     new(0.27f, 0.34f, 0.27f), new Color(0.20f, 0.20f, 0.18f), solid: true);
+                AddNavigationBox(root.TransformPoint(new Vector3(23.4f, .34f, i * 4.4f)),
+                    root.rotation, new(.27f, .68f, .27f), AreaBloqueada);
             }
 
+            if (fatia.Exhausted) { yield return .44f; fatia.BeginFrame(); }
             Warehouse(0, "REDE & CABO", 6.0f, new Color(0.42f, 0.70f, 0.66f));
+            if (fatia.Exhausted) { yield return .51f; fatia.BeginFrame(); }
             Warehouse(1, "CÂMARA FRIA", 5.2f, new Color(0.50f, 0.71f, 0.83f));
+            if (fatia.Exhausted) { yield return .58f; fatia.BeginFrame(); }
             Warehouse(2, "OFICINA NAVAL", 4.1f, new Color(0.88f, 0.73f, 0.42f));
+            if (fatia.Exhausted) { yield return .65f; fatia.BeginFrame(); }
             Warehouse(3, "ARMAZÉM 04", 5.7f, new Color(0.84f, 0.52f, 0.42f));
 
+            if (fatia.Exhausted) { yield return .72f; fatia.BeginFrame(); }
             Container(new Vector3(20, 0, 5.5f), new Color(0.22f, 0.54f, 0.68f));
             Container(new Vector3(20, 0, -6.5f), new Color(0.82f, 0.39f, 0.30f));
             Container(new Vector3(13, 0, 17.5f), new Color(0.28f, 0.62f, 0.46f));
             Container(new Vector3(-17.5f, 0, 13.5f), new Color(0.86f, 0.65f, 0.28f));
             Mural(0, new Vector3(-11f, 2.35f, 12.28f), new Vector2(4.6f, 2.4f), 180f);
             Mural(3, new Vector3(8.5f, 2.15f, -5.22f), new Vector2(4.2f, 2.2f), 180f);
+            if (fatia.Exhausted) { yield return .88f; fatia.BeginFrame(); }
             DressQuay();
 
+            if (fatia.Exhausted) { yield return .94f; fatia.BeginFrame(); }
             Pad("Cargo pickup", Cargo, Amber);
             Pad("Safehouse", Safehouse, Mint);
             Box("Safehouse wall", Safehouse + new Vector3(-2.1f, 1.2f, 0),
@@ -173,13 +189,19 @@ namespace CostaLivre
                 new Vector3(0.07f, 0.25f, 2.3f), Mint);
         }
 
+        // Não acrescentar duas amostras de fragmento nas superfícies secundárias
+        // em aparelhos de pouca memória. O material sem máscara usa valores médios.
+        private static bool CarregarResposta(string nome) =>
+            nome is not ("CaisCalcada" or "CaisMadeira" or "TintaViaria") ||
+            !(HarborGraphics.PerfilLeveDoLauncher || SystemInfo.systemMemorySize is > 0 and <= 4096);
+
         internal IEnumerator<object> PreloadWorldTextures()
         {
-            var names = new[] { "Asphalt", "Concrete", "Steel", "CaisCalcada", "CaisMadeira" };
+            var names = new[] { "Asphalt", "Concrete", "Steel", "TintaViaria", "CaisCalcada", "CaisMadeira" };
             bool leve = Application.isMobilePlatform || HarborGraphics.PerfilLeveDoLauncher ||
                 SystemInfo.systemMemorySize is > 0 and <= 4096;
             // Em vez de nove solicitações concorrentes no perfil leve, processe
-            // um conjunto de cada vez. Calçada e madeira não têm mapa de resposta.
+            // um conjunto por vez. O mesmo filtro vale para o acesso sob demanda.
             int lote = leve ? 1 : 3;
             var requests = new ResourceRequest[lote, 3];
             for (int inicio = 0; inicio < names.Length; inicio += lote)
@@ -192,7 +214,7 @@ namespace CostaLivre
                         continue;
                     requests[i, 0] = Resources.LoadAsync<Texture2D>($"Harbor/{nome}Color");
                     requests[i, 1] = Resources.LoadAsync<Texture2D>($"Harbor/{nome}Normal");
-                    requests[i, 2] = inicio + i < 3 ? Resources.LoadAsync<Texture2D>($"Harbor/{nome}Response") : null;
+                    requests[i, 2] = CarregarResposta(nome) ? Resources.LoadAsync<Texture2D>($"Harbor/{nome}Response") : null;
                 }
                 for (int i = 0; i < quantidade; i++)
                 {
@@ -246,17 +268,23 @@ namespace CostaLivre
                 distantCanopy.UploadMeshData(true);
                 models.Add(distantCanopy);
             }
-            ConfigurarLodArvore(tree, new[] { first, second }, new[] { CopaSimples(first), CopaSimples(second) });
+            if (galhoDistante == null)
+            {
+                galhoDistante = MalhaDoAtelie("CidadeFlora", "GalhoDistante");
+                if (galhoDistante == null) galhoDistante = distantCanopy;
+            }
+            ConfigurarLodArvore(tree, new[] { first, second },
+                new[] { CopaSimples(first, distantCanopy), CopaSimples(second, galhoDistante) });
             RegistrarVento(first.transform, 1.35f);
             RegistrarVento(second.transform, 2.1f);
 
-            Renderer CopaSimples(Renderer original)
+            static Renderer CopaSimples(Renderer original, Mesh contorno)
             {
                 var proxy = new GameObject("Copa distante");
-                proxy.transform.SetParent(tree, false);
-                proxy.transform.localPosition = original.transform.localPosition;
-                proxy.transform.localScale = original.transform.localScale;
-                proxy.AddComponent<MeshFilter>().sharedMesh = distantCanopy;
+                // O LODGroup seleciona renderizadores, não GameObjects. Herdar
+                // o mesmo pivô conserva o vento na transição sem outra inscrição.
+                proxy.transform.SetParent(original.transform, false);
+                proxy.AddComponent<MeshFilter>().sharedMesh = contorno;
                 var renderer = proxy.AddComponent<MeshRenderer>();
                 renderer.sharedMaterial = original.sharedMaterial;
                 renderer.shadowCastingMode = original.shadowCastingMode;
@@ -421,23 +449,85 @@ namespace CostaLivre
             group.RecalculateBounds();
         }
 
+        // Uma cápsula escalada abaixo do diâmetro vira uma esfera. Nas fontes
+        // isso criava uma parede invisível de mais de 3 m sobre a lâmina d'água.
+        internal void ColisaoCircular(string nome, Vector3 centro, float diametro, float altura)
+        {
+            if (discoDeColisao == null)
+            {
+                var dados = CostaPrismaDeColisao.Disco();
+                var vertices = new Vector3[dados.Vertices.Length];
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    var v = dados.Vertices[i];
+                    vertices[i] = new(v.X, v.Y, v.Z);
+                }
+                discoDeColisao = new Mesh { name = "Colisão circular", vertices = vertices, triangles = dados.Faces };
+                models.Add(discoDeColisao);
+            }
+            Transform obj = new GameObject(nome).transform;
+            obj.SetParent(root, false);
+            obj.localPosition = centro;
+            obj.localScale = new(diametro, altura, diametro);
+            MeshCollider corpo = obj.gameObject.AddComponent<MeshCollider>();
+            corpo.convex = true;
+            corpo.sharedMesh = discoDeColisao;
+            if (volumesFixos != null)
+                walkableGeometry.Add(new NavMeshBuildSource {
+                    shape = NavMeshBuildSourceShape.Mesh, sourceObject = discoDeColisao,
+                    transform = obj.localToWorldMatrix, area = AreaBloqueada
+                });
+        }
+
+        // Adiar a captura até o fim da montagem: a cidade inclina, redimensiona
+        // e reposiciona alguns sólidos depois de Box(). Nunca assar objetos móveis.
+        internal IEnumerable<float> PrepararColisoes(CostaWorldBuildSlice fatia)
+        {
+            Physics.SyncTransforms();
+            fatia.BeginFrame();
+            int total = volumesFixos.Count;
+            for (int i = 0; i < total; i++)
+            {
+                var caixa = volumesFixos[i];
+                if (caixa == null || !caixa.enabled || caixa.isTrigger || !caixa.gameObject.activeInHierarchy) continue;
+                Transform t = caixa.transform;
+                Vector3 medida = Vector3.Scale(t.lossyScale, caixa.size);
+                medida = new(Mathf.Abs(medida.x), Mathf.Abs(medida.y), Mathf.Abs(medida.z));
+                if (medida.x > 0 && medida.y > 0 && medida.z > 0)
+                    AddNavigationBox(t.TransformPoint(caixa.center), t.rotation, medida);
+                if ((i & 31) == 31 && fatia.Exhausted)
+                {
+                    yield return (i + 1f) / total;
+                    fatia.BeginFrame();
+                }
+            }
+            volumesFixos = null;
+        }
+
         internal AsyncOperation BuildNavigation(NavMeshData data)
         {
             NavMeshBuildSettings settings = NavMesh.GetSettingsByIndex(0);
             settings.overrideVoxelSize = true;
             settings.voxelSize = 0.24f;
-            return NavMeshBuilder.UpdateNavMeshDataAsync(data, settings, walkableGeometry,
-                new Bounds(new Vector3(-37, 3, 361), new Vector3(238, 46, 864)));
+            // A área antiga terminava em x=82, antes da marina e da ilha. Sem
+            // ligação artificial sobre o mar: as duas superfícies são disjuntas.
+            Bounds limites = default;
+            limites.SetMinMax(new Vector3(-156f, -20f, -76f),
+                new Vector3(CostaArquipelago.Ilha.xMax + 6f, 26f, CostaCity.HighwayEnd + 7f));
+            return NavMeshBuilder.UpdateNavMeshDataAsync(data, settings, walkableGeometry, limites);
         }
 
-        internal void AddNavigationBox(Vector3 position, Quaternion rotation, Vector3 size) =>
+        internal void AddNavigationBox(Vector3 position, Quaternion rotation, Vector3 size, int area = 0)
+        {
+            if (volumesFixos == null) return;
             walkableGeometry.Add(new NavMeshBuildSource
             {
                 shape = NavMeshBuildSourceShape.Box,
                 transform = Matrix4x4.TRS(position, rotation, Vector3.one),
                 size = size,
-                area = 0
+                area = area
             });
+        }
 
         internal void ReleaseNavigationSources()
         {
@@ -447,11 +537,17 @@ namespace CostaLivre
 
         internal HarborCharacter Person(string name, Transform parent, Vector3 position, Color tint, bool usarProtagonista = false)
         {
-            return new HarborCharacter(characterArt ??= new HarborCharacter.Art(), name, parent, position, Surface("Walker", tint, Vector2.one), usarProtagonista);
+            var corpo = new HarborCharacter(characterArt ??= new HarborCharacter.Art(), name, parent, position, Surface("Walker", tint, Vector2.one), usarProtagonista);
+            MontarFigura(corpo, name, usarProtagonista);
+            return corpo;
         }
 
-        internal GameObject[] PoliceUniform(HarborCharacter officer)
+        internal GameObject[] PoliceUniform(HarborCharacter officer, bool elite = false)
         {
+            var farda = FardaDaRonda(officer, elite);
+            if (farda != null) return farda;
+
+            // O kit anterior continua disponível se o álbum não estiver íntegro.
             Color navy = new(0.072f, 0.102f, 0.155f);
             Color armor = new(0.14f, 0.18f, 0.225f);
             Color badge = new(0.65f, 0.73f, 0.77f);
@@ -582,7 +678,9 @@ namespace CostaLivre
 
         internal void ReleaseModel(Mesh mesh)
         {
-            if (models.Remove(mesh))
+            // Fechar uma prévia não libera a malha do volante (ou de outro
+            // molde CLM2) que continua no álbum e em outros veículos/atores.
+            if (!malhasCompartilhadasDoAtelie.Contains(mesh) && models.Remove(mesh))
                 Object.Destroy(mesh);
         }
 
@@ -601,6 +699,8 @@ namespace CostaLivre
             return material;
         }
 
+        internal IEnumerable<float> AnteciparVizinhanca(Vector3 ponto) => exterior.Preparar(ponto);
+
         internal void AtualizarExterior(Camera vista, Camera segunda, int pressao, bool memoria, float alcanceDetalhes) =>
             exterior.Atualizar(vista, segunda, pressao, memoria, alcanceDetalhes);
 
@@ -609,9 +709,11 @@ namespace CostaLivre
             exterior.Liberar();
             Orla.Release();
             atelie.Clear();
+            malhasCompartilhadasDoAtelie.Clear();
             modulosMetricos.Clear();
+            recortesDaVia.Clear();
+            pavimentos.Clear();
             Object.Destroy(water);
-            exposedPaving.Clear();
             Object.Destroy(materialJanelaDistante);
             Object.Destroy(impressaoRua);
             Object.Destroy(wearMaterial);
@@ -822,16 +924,8 @@ namespace CostaLivre
                 exterior.RegistrarCasca(box, SolidMaterial(color, Finish.Standard));
             else if (collectingCity && bake && !VidroTransparente(finish) && Mathf.Max(size.x, size.z) <= RenderCellSize)
                 decoration.Add(box);
-            if (solid && bake)
-            {
-                walkableGeometry.Add(new NavMeshBuildSource
-                {
-                    shape = NavMeshBuildSourceShape.Box,
-                    transform = Matrix4x4.Translate(box.transform.position),
-                    size = size,
-                    area = 0
-                });
-            }
+            if (solid && bake && volumesFixos != null)
+                volumesFixos.Add(box.GetComponent<BoxCollider>());
             return box;
         }
 
@@ -991,7 +1085,7 @@ namespace CostaLivre
             obstacle.transform.SetParent(root, false);
             obstacle.transform.localPosition = position + Vector3.up * .36f;
             obstacle.AddComponent<BoxCollider>().size = new(3f, .72f, 1f);
-            AddNavigationBox(obstacle.transform.position, Quaternion.identity, new(3f,.72f,1f));
+            AddNavigationBox(obstacle.transform.position, obstacle.transform.rotation, new(3f,.72f,1f), AreaBloqueada);
             Color cast = Color.Lerp(trim, new Color(.16f,.19f,.19f), .76f);
             Color seat = new(.56f,.35f,.22f);
             for (int leg = -1; leg <= 1; leg += 2)
@@ -1326,8 +1420,14 @@ namespace CostaLivre
             GameObject part = Box("Street lamp diffuser", position, size, Color.gray, bake: poste == null);
             var lente = part.GetComponent<MeshRenderer>();
             lente.sharedMaterial = streetLights.Add(part.transform.position - Vector3.up * .08f, out int id);
-            if (poste != null) poste.LigarPoste(streetLights, id, lente);
+            if (poste != null)
+            {
+                poste.LigarPoste(streetLights, id, lente);
+                streetLights.Lotes.Registrar(poste, id);
+            }
         }
+
+        internal CostaLotesDePostes LotesDePostes => streetLights?.Lotes;
 
         internal void UpdateStreetLights(float night, Vector3 view, int budget)
         {
@@ -1384,6 +1484,7 @@ namespace CostaLivre
         {
             collectingCity = false;
             decorationFinished = true;
+            LotesDePostes?.Finalizar();
             var groups = new Dictionary<(Vector2Int Cell, Material Material, ShadowCastingMode Shadow, bool ReceiveShadows,
                 ReflectionProbeUsage Reflections, LightProbeUsage LightProbes, bool Fine), List<(CombineInstance Source, MeshRenderer Original)>>();
             int total = decoration.Count + cubeDetails.Count + modulosUrbanos.Count;
@@ -1618,20 +1719,31 @@ namespace CostaLivre
                 return material;
 
             bool pedraDePerto = surface == "BordaDeConcreto";
-            string textureSet = pedraDePerto ? "Concrete" :
+            string textureSet = pedraDePerto ? "Concrete" : surface == "Acostamento" ? "Asphalt" :
                 surface is "ExposedPaving" or "LadrilhoInterno" or "TijoloDaOrla" ? "CaisCalcada" : surface;
             if (!maps.TryGetValue(textureSet, out var textures))
             {
                 textures = (Resources.Load<Texture2D>($"Harbor/{textureSet}Color"),
                     Resources.Load<Texture2D>($"Harbor/{textureSet}Normal"),
-                    Resources.Load<Texture2D>($"Harbor/{textureSet}Response"));
+                    CarregarResposta(textureSet) ? Resources.Load<Texture2D>($"Harbor/{textureSet}Response") : null);
                 maps.Add(textureSet, textures);
             }
             material = NovaSuperficie(textures.Response != null ? responseTemplate : surfaceTemplate);
             material.color = color;
             material.SetTexture("_BaseMap", textures.Color);
             material.SetTextureScale("_BaseMap", tiling);
-            material.SetFloat("_Smoothness", textures.Response != null ? 1f : 0.16f);
+            // URP/Lit multiplica A da máscara por _Smoothness. O mesmo
+            // ladrilho é poroso na fachada e polido no piso interno.
+            bool mascara = textures.Response != null;
+            float brilho = surface switch
+            {
+                "LadrilhoInterno" => mascara ? .49f : .35f,
+                "TijoloDaOrla" => mascara ? .21f : .15f,
+                "CaisMadeira" => mascara ? 1f : .29f,
+                "Steel" => mascara ? 1f : .48f,
+                _ => mascara ? 1f : .16f
+            };
+            material.SetFloat("_Smoothness", brilho);
             if (textures.Response != null)
             {
                 material.SetTexture("_MetallicGlossMap", textures.Response);
@@ -1643,8 +1755,7 @@ namespace CostaLivre
             if (textures.Normal != null)
             {
                 material.SetTexture("_BumpMap", textures.Normal);
-                material.SetFloat("_BumpScale", surface == "Walker" ? 0.42f
-                    : pedraDePerto ? (Application.isMobilePlatform ? .76f : .97f) : 0.72f);
+                material.SetFloat("_BumpScale", RelevoDaSuperficie(surface, false));
                 material.EnableKeyword("_NORMALMAP");
             }
             if (pedraDePerto)
@@ -1663,15 +1774,20 @@ namespace CostaLivre
             surfaces.Add(key, material);
             if (detailedSurfaces)
                 ApplySurfaceDetail(surface, material);
-            if (surface == "Asphalt")
+            if (surface is "Asphalt" or "Acostamento" or "TintaViaria" or "ExposedPaving")
             {
-                asphalt.Add((color, material));
-                ApplyAsphalt(color, material);
-            }
-            else if (surface == "ExposedPaving")
-            {
-                exposedPaving.Add((color, material));
-                ApplyExposedPaving(color, material);
+                var tipo = surface switch
+                {
+                    "TintaViaria" => CostaReguaVisual.Piso.Faixa,
+                    "ExposedPaving" => CostaReguaVisual.Piso.Passeio,
+                    _ => CostaReguaVisual.Piso.Asfalto
+                };
+                // O albedo já contém o betume escuro. Reaplicar a cor inteira
+                // da antiga caixa achatava os meios-tons em luz linear.
+                if (tipo == CostaReguaVisual.Piso.Asfalto && textures.Color != null)
+                    color = surface == "Acostamento" ? new Color(1f, .965f, .89f) : Color.Lerp(Color.white, color, .12f);
+                pavimentos.Add((color, material, tipo, mascara));
+                MolharPiso(color, material, tipo, mascara);
             }
             return material;
         }
@@ -1680,29 +1796,17 @@ namespace CostaLivre
         {
             wetness = value;
             if (impressaoRua != null) impressaoRua.SetFloat(ChuvaNaRua, value);
-            foreach (var road in asphalt)
-                ApplyAsphalt(road.Color, road.Material);
-            foreach (var paving in exposedPaving)
-                ApplyExposedPaving(paving.Color, paving.Material);
+            foreach (var p in pavimentos)
+                MolharPiso(p.Tinta, p.Material, p.Piso, p.Mascara);
         }
 
-        private void ApplyExposedPaving(Color tint, Material material)
+        private void MolharPiso(Color tinta, Material material, CostaReguaVisual.Piso piso, bool mascara)
         {
-            // Concrete absorbs the first drops: its sheen grows more slowly than the road.
-            // Tons mais claros representam placas porosas que perdem o filme de água primeiro.
-            float drenagem = Mathf.Lerp(.17f, .32f, Mathf.Clamp01(tint.grayscale));
-            float soak = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(drenagem, .94f, wetness));
-            material.color = Color.Lerp(tint, tint * new Color(.72f,.77f,.78f,1f), soak);
-            material.SetFloat("_Smoothness", Mathf.Lerp(.21f, .57f, soak));
-            material.SetFloat("_BumpScale", Mathf.Lerp(detailedSurfaces ? .89f : .65f, .43f, soak));
-        }
-
-        private void ApplyAsphalt(Color tint, Material material)
-        {
-            bool android = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
-            material.color = Color.Lerp(tint, tint * (android ? new Color(.72f, .75f, .77f, 1) : new Color(.54f, .60f, .66f, 1)), wetness);
-            material.SetFloat("_Smoothness", Mathf.Lerp(.28f, android ? .55f : .86f, Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.24f,.92f,wetness))));
-            material.SetFloat("_BumpScale", Mathf.Lerp(detailedSurfaces ? 0.82f : android ? .46f : .65f, 0.36f, wetness));
+            var estado = CostaReguaVisual.Filme(piso, tinta, wetness, mascara, detailedSurfaces,
+                CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android);
+            material.color = estado.Cor;
+            material.SetFloat("_Smoothness", estado.Brilho);
+            material.SetFloat("_BumpScale", estado.Relevo);
         }
 
         internal void SetUltraVisuals(bool enabled, bool fullTextures)
@@ -1719,10 +1823,7 @@ namespace CostaLivre
             detailedSurfaces = detail;
             foreach (var entry in surfaces)
                 ApplySurfaceDetail(entry.Key.Item1, entry.Value);
-            foreach (var road in asphalt)
-                ApplyAsphalt(road.Color, road.Material);
-            foreach (var paving in exposedPaving)
-                ApplyExposedPaving(paving.Color, paving.Material);
+            SetSurfaceWetness(wetness);
         }
 
         internal void SetWaterDaylight(float hour, float rain, int preset)
@@ -1765,6 +1866,19 @@ namespace CostaLivre
                 aguaDaOrlaDeCalado.sharedMaterial = activeWater;
         }
 
+        // A troca de preset não deve trocar a rugosidade de uma superfície
+        // por aquela de outra. Inclui o retorno do Ultra a um perfil simples.
+        private static float RelevoDaSuperficie(string superficie, bool detalhe) => superficie switch
+        {
+            "Walker" or "Convidados" => .42f,
+            "BordaDeConcreto" => Application.isMobilePlatform ? .76f : .97f,
+            "Steel" => detalhe ? .70f : .53f,
+            "TijoloDaOrla" => detalhe ? .95f : .76f,
+            "LadrilhoInterno" => detalhe ? .67f : .51f,
+            "CaisMadeira" => detalhe ? .89f : .75f,
+            _ => detalhe ? .91f : .72f
+        };
+
         private void ApplySurfaceDetail(string surface, Material material)
         {
             if (surface is "Walker" or "Convidados")
@@ -1777,7 +1891,7 @@ namespace CostaLivre
             const string normal = "_DetailNormalMap";
             material.SetTexture(albedo, useDetail ? detailTemplate.GetTexture(albedo) : null);
             material.SetTexture(normal, useDetail ? detailTemplate.GetTexture(normal) : null);
-            material.SetFloat("_BumpScale", useDetail ? 0.91f : 0.65f);
+            material.SetFloat("_BumpScale", RelevoDaSuperficie(surface, useDetail));
             if (useDetail)
             {
                 Vector2 tiling = Vector2.one * (surface == "Steel" ? 2.5f : 3.2f);

@@ -8,16 +8,17 @@ namespace CostaLivre
     {
         internal readonly Vector3 Feet, Eye;
         internal readonly float Radius, Height;
-        internal readonly bool OnFoot;
+        internal readonly bool OnFoot, EmPerseguicao;
         internal readonly Camera Camera;
 
         internal CostaCitizenObserver(Vector3 feet, Camera camera = null, bool onFoot = true,
-            float radius = .36f, float height = 1.8f)
+            float radius = .36f, float height = 1.8f, bool emPerseguicao = false)
         {
             Feet = feet;
             Camera = camera;
             Eye = camera != null ? camera.transform.position : feet + Vector3.up * 1.6f;
             OnFoot = onFoot;
+            EmPerseguicao = emPerseguicao;
             Radius = Mathf.Clamp(radius, .2f, .8f);
             Height = Mathf.Clamp(height, .8f, 2.4f);
         }
@@ -93,6 +94,25 @@ namespace CostaLivre
             float nearest = float.PositiveInfinity;
             for (int i = 0; i < Count; i++) nearest = Mathf.Min(nearest, (views[i].Feet - point).sqrMagnitude);
             return nearest;
+        }
+
+        // A procura de um jogador não deve expulsar os moradores ao
+        // redor dos outros observadores. Escolher a origem local mais próxima.
+        internal bool PerseguicaoProxima(Vector3 ponto, out Vector3 origem)
+        {
+            float melhor = 24f * 24f;
+            bool encontrou = false;
+            origem = default;
+            for (int i = 0; i < Count; i++)
+            {
+                if (!views[i].EmPerseguicao) continue;
+                Vector3 delta = views[i].Feet - ponto;
+                if (Mathf.Abs(delta.y) > 4f || delta.sqrMagnitude >= melhor) continue;
+                melhor = delta.sqrMagnitude;
+                origem = views[i].Feet;
+                encontrou = true;
+            }
+            return encontrou;
         }
 
         internal bool CanChange(Vector3 point, Transform own = null, float minimumDistance = 18f, Vector3? size = null)
@@ -172,7 +192,13 @@ namespace CostaLivre
     {
         private const float Radius = .36f;
         private readonly NavMeshPath query = new();
-        private readonly Vector3[] corners = new Vector3[48];
+        private Vector3[] corners = new Vector3[48];
+        private const int MaxCorners = 384;
+        private int preferencia = 1;
+        private double reverFluxo;
+        private Vector3 eixo, inicio;
+        private float horizonte, obstaculo, anguloDePassagem, ritmo;
+        internal bool Cedendo => anguloDePassagem != 0f;
         private readonly RaycastHit[] hits = new RaycastHit[16];
         private readonly Collider[] overlaps = new Collider[16];
         private int count, corner;
@@ -182,7 +208,85 @@ namespace CostaLivre
         internal static bool Finite(Vector3 p) => CostaCitizenRules.Finite(p.x) &&
             CostaCitizenRules.Finite(p.y) && CostaCitizenRules.Finite(p.z);
 
-        internal void Clear() { count = corner = 0; }
+        internal void Clear()
+        {
+            count = corner = 0;
+            preferencia = 1;
+            reverFluxo = anguloDePassagem = 0;
+        }
+
+        // Antecipar o encontro antes que as cápsulas se toquem. Não corta
+        // quinas: o horizonte termina no próximo canto efetivo do caminho.
+        // A preferência vale por poucos passos e não altera o NavMeshPath.
+        internal bool LerFluxo(Vector3 posicao, double agora, float velocidade,
+            CostaCitizenVisibility observadores, bool permitir, bool leve)
+        {
+            if (!permitir || !HasPath)
+            {
+                reverFluxo = anguloDePassagem = 0;
+                return false;
+            }
+            if (agora < reverFluxo) return false;
+            reverFluxo = agora + (leve ? .16 : .10);
+            anguloDePassagem = 0;
+            int i = corner;
+            while (i < count && (corners[i] - posicao).sqrMagnitude < .01f) i++;
+            if (i == count) return false;
+            Vector3 delta = corners[i] - posicao;
+            float trecho = new Vector3(delta.x, 0f, delta.z).magnitude;
+            if (trecho < .24f) return false;
+            eixo = new Vector3(delta.x / trecho, 0, delta.z / trecho);
+            horizonte = Mathf.Min(trecho, Mathf.Clamp(velocidade * 1.25f, 1.80f, 2.75f));
+            inicio = posicao;
+            ritmo = velocidade;
+            obstaculo = float.PositiveInfinity;
+            for (int j = 0; j < observadores.Count; j++)
+            {
+                CostaCitizenObserver o = observadores[j];
+                if (o.OnFoot) ConsiderarPassagem(o.Feet, default, o.Radius + .65f);
+            }
+            return true;
+        }
+
+        internal void ConsiderarPassagem(Vector3 vizinho, Vector3 movimento, float margem = .95f)
+        {
+            Vector3 v = vizinho - inicio;
+            if (Mathf.Abs(v.y) > 1.35f || v.sqrMagnitude > 20.25f) return;
+            float frente = v.x * eixo.x + v.z * eixo.z;
+            if (!(frente > .02f)) return;
+            float lado = v.x * eixo.z - v.z * eixo.x;
+            // Prever cruzamentos breves sem ignorar quem já está parado no caminho.
+            float previsto = lado + (movimento.x * eixo.z - movimento.z * eixo.x) * .32f;
+            float paralelo = movimento.x * eixo.x + movimento.z * eixo.z;
+            // Não ultrapassar uma fila que já anda no mesmo ritmo.
+            if (paralelo >= ritmo - .05f && frente > margem) return;
+            float alcance = frente + paralelo * .32f;
+            if (frente > horizonte && alcance > horizonte) return;
+            if (Mathf.Abs(lado) >= margem && (Mathf.Abs(previsto) >= margem || alcance <= 0f)) return;
+            float peso = frente + Mathf.Abs(lado) * .35f;
+            if (peso >= obstaculo) return;
+            obstaculo = peso;
+            // Dois pedestres frente a frente adotam a própria direita. Se
+            // já há deslocamento lateral, continuar pelo lado com maior folga.
+            float sinal = lado > .08f ? -1f : 1f;
+            float margemLivre = Mathf.Max(0f, margem - Mathf.Abs(lado));
+            anguloDePassagem = sinal * Mathf.Clamp(18f + 62f * margemLivre / Mathf.Max(.55f, frente), 20f, 83f);
+        }
+
+        // A ocupação entre cidadãos é decidida pelo mundo depois do passo. Ao
+        // recusar um avanço, o cursor também tem de voltar, não apenas o corpo.
+        internal int Cursor => corner;
+        internal void RecusarPasso(int anterior)
+        {
+            corner = Math.Max(0, Math.Min(anterior, corner));
+            preferencia = -preferencia;
+            reverFluxo = anguloDePassagem = 0;
+        }
+
+        // Se um alvo livre está numa ilha de navegação desconectada, a próxima
+        // consulta experimenta outro anel primeiro, sem multiplicar CalculatePath.
+        internal static int OrdemDaAmostra(int tentativa, int falhas) =>
+            (tentativa + Math.Max(0, falhas) % 13) % 13;
 
         internal bool Plan(Vector3 from, Vector3 target, Transform own = null)
         {
@@ -190,15 +294,26 @@ namespace CostaLivre
             if (!Finite(from) || !Finite(target) ||
                 !NavMesh.SamplePosition(from, out NavMeshHit start, .8f, NavMesh.AllAreas) ||
                 !NavMesh.SamplePosition(target, out NavMeshHit end, 1.6f, NavMesh.AllAreas) ||
-                Mathf.Abs(start.position.y - from.y) > .55f || Mathf.Abs(end.position.y - target.y) > .55f ||
+                !Finite(start.position) || !Finite(end.position) ||
+                (start.position - from).sqrMagnitude > .12f * .12f ||
+                Mathf.Abs(end.position.y - target.y) > .55f ||
                 !Free(end.position, own) ||
                 !NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, query) ||
                 query.status != NavMeshPathStatus.PathComplete)
                 return false;
             count = query.GetCornersNonAlloc(corners);
-            if (count == 0 || count >= corners.Length) { Clear(); return false; }
-            // Não usar o SamplePosition como teleporte de partida.
-            if ((start.position - from).sqrMagnitude > .12f * .12f) { Clear(); return false; }
+            // O teto antigo rejeitava até caminhos completos com exatamente 48
+            // pontos. Crescer só para quem precisa. Em rotas excepcionais seguir
+            // um prefixo e recalcular do ponto alcançado, nunca pular ao destino.
+            while (count >= corners.Length && corners.Length < MaxCorners)
+            {
+                corners = new Vector3[corners.Length * 2];
+                count = query.GetCornersNonAlloc(corners);
+            }
+            if (count <= 0) { Clear(); return false; }
+            if (count >= MaxCorners) count = MaxCorners - 1;
+            for (int i = 0; i < count; i++)
+                if (!Finite(corners[i])) { Clear(); return false; }
             Destination = end.position;
             corner = 0;
             return true;
@@ -208,7 +323,7 @@ namespace CostaLivre
         {
             point = default;
             if (!Finite(target) || !NavMesh.SamplePosition(target, out NavMeshHit sample, 1.3f, NavMesh.AllAreas) ||
-                Mathf.Abs(sample.position.y - target.y) > .6f || !Free(sample.position, own)) return false;
+                !Finite(sample.position) || Mathf.Abs(sample.position.y - target.y) > .6f || !Free(sample.position, own)) return false;
             point = sample.position;
             return true;
         }
@@ -227,9 +342,10 @@ namespace CostaLivre
             CostaCitizenVisibility observers, CostaTraffic traffic, out bool waitingTraffic)
         {
             waitingTraffic = false;
-            if (!HasPath || travel <= 0) return false;
+            if (!HasPath || !Finite(position) || !(travel > 0f) || !float.IsFinite(travel)) return false;
             Vector3 before = position;
-            // Passos pequenos, inclusive quando o tick distante acumula tempo. Nunca usar um cast antigo.
+            // O orçamento é por tick, inclusive para o cidadão distante que acumulou tempo.
+            int desvios = 0;
             for (int step = 0; step < 16 && travel > .001f && corner < count; step++)
             {
                 Vector3 delta = corners[corner] - position;
@@ -237,43 +353,71 @@ namespace CostaLivre
                 float length = delta.magnitude;
                 Vector3 direction = delta / length;
                 float distance = Mathf.Min(.18f, Mathf.Min(travel, length));
-                Vector3 next = position + direction * distance;
-                if (physical && (traffic?.ShouldWaitForTraffic(position, next, Radius) == true ||
-                    observers.Blocks(position, next, Radius + .12f, 1.8f)))
+                // Mesmo filtro de chão, semáforo, fluxo, jogadores e cápsula
+                // abaixo. Não conservar desvio que já perdeu o sentido numa curva.
+                if (physical && Cedendo && direction.x * eixo.x + direction.z * eixo.z > .72f)
                 {
-                    waitingTraffic = true;
-                    break;
-                }
-                if (NavMesh.Raycast(position, next, out _, NavMesh.AllAreas) ||
-                    !NavMesh.SamplePosition(next, out NavMeshHit sample, .24f, NavMesh.AllAreas) ||
-                    Mathf.Abs(sample.position.y - next.y) > .28f ||
-                    new Vector2(sample.position.x - next.x, sample.position.z - next.z).sqrMagnitude > .01f)
-                    break;
-                next = sample.position;
-                if (physical && (!Sweep(position, direction, distance, own) || !Free(next, own)))
-                {
-                    bool detoured = false;
-                    for (int turn = 0; turn < 4; turn++)
+                    if (traffic?.ShouldWaitForTraffic(position, position + direction * distance, Radius) == true)
                     {
-                        float angle = (turn / 2 + 1) * 34f * (turn % 2 == 0 ? 1 : -1);
-                        Vector3 lateral = Quaternion.Euler(0, angle, 0) * direction;
-                        Vector3 candidate = position + lateral * distance;
-                        if (NavMesh.Raycast(position, candidate, out _, NavMesh.AllAreas) ||
-                            !NavMesh.SamplePosition(candidate, out NavMeshHit alternative, .15f, NavMesh.AllAreas) ||
-                            (alternative.position - candidate).sqrMagnitude > .025f * .025f ||
-                            observers.Blocks(position, candidate, Radius + .1f, 1.8f) ||
-                            traffic?.ShouldWaitForTraffic(position, candidate, Radius) == true ||
-                            !Sweep(position, lateral, distance, own) || !Free(alternative.position, own)) continue;
-                        next = alternative.position;
-                        detoured = true;
+                        waitingTraffic = true;
                         break;
                     }
-                    if (!detoured) break;
+                    direction = Quaternion.Euler(0f, anguloDePassagem, 0f) * direction;
                 }
+                if (!TentarPasso(position, direction, distance, own, physical, observers, traffic,
+                        out Vector3 next, out waitingTraffic))
+                {
+                    // Um sinal ou pessoa na faixa não autoriza contornar pela pista.
+                    if (waitingTraffic || !physical || desvios >= 4) break;
+                    bool livre = false;
+                    int ladoPreferido = preferencia;
+                    for (int turn = 0; turn < 4 && desvios < 4; ++turn)
+                    {
+                        desvios++;
+                        int lado = (turn & 1) == 0 ? ladoPreferido : -ladoPreferido;
+                        // Manter o lado escolhido enquanto a passagem estiver fechada.
+                        float angle = (turn < 2 ? 38f : 88f) * lado;
+                        Vector3 lateral = Quaternion.Euler(0f, angle, 0f) * direction;
+                        if (!TentarPasso(position, lateral, distance, own, true, observers, traffic,
+                            out next, out _)) continue;
+                        preferencia = lado;
+                        livre = true;
+                        break;
+                    }
+                    if (!livre) break;
+                }
+                travel -= Mathf.Max(distance, (next - position).magnitude);
                 position = next;
-                travel -= distance;
             }
             return (position - before).sqrMagnitude > .000001f;
+        }
+
+        private bool TentarPasso(Vector3 origem, Vector3 direcao, float distancia, Transform corpo,
+            bool fisico, CostaCitizenVisibility observadores, CostaTraffic transito,
+            out Vector3 destino, out bool esperar)
+        {
+            destino = origem;
+            esperar = false;
+            Vector3 alvo = origem + direcao * distancia;
+            if (NavMesh.Raycast(origem, alvo, out _, NavMesh.AllAreas) ||
+                !NavMesh.SamplePosition(alvo, out NavMeshHit amostra, .24f, NavMesh.AllAreas) ||
+                !Finite(amostra.position)) return false;
+            Vector3 correcao = amostra.position - alvo;
+            if (Mathf.Abs(correcao.y) > .20f || correcao.x*correcao.x + correcao.z*correcao.z > .035f*.035f)
+                return false;
+            destino = amostra.position;
+            if (!fisico) return true;
+            // A cápsula e a visão do trânsito seguem o segmento efetivamente
+            // amostrado no piso, inclusive nas rampas e em desvios laterais.
+            if (transito?.ShouldWaitForTraffic(origem, destino, Radius) == true ||
+                observadores.Blocks(origem, destino, Radius + .12f, 1.8f))
+            {
+                esperar = true;
+                return false;
+            }
+            Vector3 trecho = destino - origem;
+            float tamanho = trecho.magnitude;
+            return tamanho > .0001f && Sweep(origem, trecho / tamanho, tamanho, corpo) && Free(destino, corpo);
         }
 
         private bool Sweep(Vector3 position, Vector3 direction, float distance, Transform own)

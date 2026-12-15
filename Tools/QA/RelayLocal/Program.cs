@@ -56,7 +56,7 @@ try
 
     // Limite de 30 consultas/minuto do próprio serviço. Em vez de uma consulta
     // por quadro, o ensaio aceita no máximo cinco por mudança de metadados.
-    async Task AguardarLista(string codigo, string nome, int quantidade, bool trancada)
+    async Task AguardarLista(string codigo, string nome, int quantidade, bool trancada, int protocolo = 0, int modo = 0)
     {
         var uri = CostaInternetRoom.HttpEndpoint(destino, "/rooms");
         for (int i = 0; i < 5; i++)
@@ -70,6 +70,8 @@ try
                 salas[0].GetProperty("name").GetString().EndsWith(nome, StringComparison.Ordinal) &&
                 salas[0].GetProperty("players").GetInt32() == quantidade &&
                 salas[0].GetProperty("maxPlayers").GetInt32() == CostaSession.MaxPlayers &&
+                salas[0].GetProperty("protocol").GetInt32() == protocolo &&
+                salas[0].GetProperty("mode").GetInt32() == modo &&
                 salas[0].GetProperty("locked").GetBoolean() == trancada) return;
         }
         throw new Exception("Listagem divergente");
@@ -90,8 +92,8 @@ try
     using var visitante = await CostaInternetRoom.Join(destino, sala, cancelamento);
     using var ladoHost = await Aceitar(primeiro);
     await Trocar(ladoHost, visitante);
-    primeiro.UpdateListing("Praça", "Ana", true, 2, CostaSession.MaxPlayers, true);
-    await AguardarLista(codigo, "Praça", 2, true);
+    primeiro.UpdateListing("Praça", "Ana", true, 2, CostaSession.MaxPlayers, true, 46, 3);
+    await AguardarLista(codigo, "Praça", 2, true, 46, 3);
     primeiro.UpdateListing("Privada", "Ana", false, 2, CostaSession.MaxPlayers, true);
     await AguardarLista(codigo, null, 0, false);
 

@@ -98,6 +98,16 @@ namespace CostaLivre
                 return etapa;
             }
 
+            CostaCampaign.Stage SaidaDaPraca()
+            {
+                // Mesmo portão e índice dos saves anteriores. A outra saída evita
+                // o radar, não dispensa o táxi nem a fuga confirmada pelo anfitrião.
+                var etapa = Via(2, "curva_taxi", 1,
+                    "Cab · north: 1 star / east: 2 stars", "Táxi · norte: 1 estrela / leste: 2 estrelas", "curva_oficina");
+                etapa.alertaPortaoPrincipal = 2;
+                return etapa;
+            }
+
             CostaCampaign.Stage Fuga(int nivel) => Escape(nivel, "Lose the pursuit", "Despiste a perseguição");
             CostaCampaign.Node Capitulo(int n, string destino, string en, string pt, string voz,
                 string falaEn, string falaPt, params CostaCampaign.Stage[] percurso)
@@ -116,7 +126,22 @@ namespace CostaLivre
                 }
                 CostaCampaign.Choice[] escolhas = n switch
                 {
+                    // A primeira escolha mantém ID, índice e destino dos saves anteriores.
+                    2 => new[]
+                    {
+                        Choice(id + "_fim", "Go straight to Nando", "Ir direto atrás de Nando", proxima, valor),
+                        Choice("cl2_02_tinta", "Investigate the seal · Ink Tide", "Investigar o lacre · Maré de Tinta", MareDeTinta, valor)
+                    },
                     3 => new[] { Ramo(true, "Hide Nando", "Esconder Nando"), Ramo(false, "Sell his route", "Vender a rota dele") },
+                    6 => new[]
+                    {
+                        Choice(id + "_fim", "Go to the shipyard", "Seguir ao estaleiro", proxima, valor),
+                        new CostaCampaign.Choice
+                        {
+                            id = "cl2_06_onda_curta", next = OndaCurta, pay = valor, somenteLocal = true,
+                            en = "Take Tomé's call · Shortwave (solo)", pt = "Atender Tomé · Onda Curta (solo)"
+                        }
+                    },
                     7 => new[] { Ramo(true, "Evacuate the crew", "Evacuar a tripulação"), Ramo(false, "Keep the cargo", "Ficar com a carga") },
                     9 => new[] { Ramo(true, "Show Lia the wiretap", "Mostrar a escuta para Lia"), Ramo(false, "Blackmail the mole", "Chantagear o infiltrado") },
                     12 => new[] { Ramo(true, "Save Lia", "Salvar Lia"), Ramo(false, "Save Rui", "Salvar Rui") },
@@ -129,17 +154,33 @@ namespace CostaLivre
                     },
                     _ => new[] { Choice(id + "_fim", "Close the job", "Concluir serviço", proxima, valor) }
                 };
-                var capitulo = Mission(id, destino, 1 + (n - 1) / 4, en, pt, voz, falaEn, falaPt, percurso, escolhas);
-                capitulo.avancoAutomatico = true;
+                var etapas = new CostaCampaign.Stage[percurso.Length + 1];
+                Array.Copy(percurso, etapas, percurso.Length);
+                if (n == 1)
+                {
+                    // Manter KeyChoice, ID, pagamento e destino dos saves antigos.
+                    escolhas[0].en = "Give Rui the port pass";
+                    escolhas[0].pt = "Entregar o crachá do porto a Rui";
+                    var entrega = Decision(destino, "Walk into the alley to meet Rui, the mechanic",
+                        "Encontre Rui, o mecânico, a pé no beco");
+                    entrega.speaker = "Rui";
+                    etapas[percurso.Length] = entrega;
+                }
+                else
+                    etapas[percurso.Length] = Decision(destino, "Meet the crew on foot", "Encontre a equipe a pé");
+                var capitulo = Mission(id, destino, 1 + (n - 1) / 4, en, pt, voz, falaEn, falaPt, etapas, escolhas);
+                capitulo.avancoAutomatico = escolhas.Length == 1;
+                capitulo.edicaoEtapas = 3;
                 return capitulo;
             }
 
             return new CostaCampaign(InicioLiberdade, new[]
             {
                 Capitulo(1, "beco", "Last Fare", "Última Corrida", "Duda",
-                    "My fare left a port pass in your cab. That sedan has followed us since Santa Luz.",
-                    "Meu passageiro deixou um crachá do porto no táxi. Aquele sedã segue a gente desde Santa Luz.",
-                    Levar(2, "plaza", "Take the fare to the square and wait for them to get out", "Leve o passageiro à praça e espere ele sair"),
+                    "Rafa, take one last fare as cover. I'll watch the sedan. Rui knows whose pass that is.",
+                    "Rafa, pega uma última corrida de disfarce. Eu vigio o sedã. O Rui sabe de quem é o crachá.",
+                    Levar(2, "plaza", "Pick up the passenger and take her to the square", "Busque a passageira e leve-a à praça"),
+                    SaidaDaPraca(),
                     Reach("entrada_eletronicos", "Reach the electronics center", "Chegue ao Centro de Eletrônicos"),
                     Combat("entrada_eletronicos", 3, "Stop the guards at the entrance", "Contenha os seguranças na entrada"),
                     Terminal("terminal_eletronicos", "Hack the data vault on floor 3", "Hackeie o cofre de dados no terceiro andar"),
@@ -150,7 +191,8 @@ namespace CostaLivre
                 Capitulo(2, "cais", "Wrong Cargo", "Carga Errada", "Rui",
                     "The seal is ours. The names inside belong to city hall.", "O lacre é nosso. Os nomes lá dentro são da prefeitura.",
                     Loot("porto", "Check the missing crate", "Confira a caixa desaparecida"),
-                    Combat("porto", 3, "Survive the ambush", "Sobreviva à emboscada")),
+                    Combat("porto", 3, "Survive the ambush", "Sobreviva à emboscada"), Fuga(1)),
+                CasoMareDeTinta(),
                 Capitulo(3, "safehouse", "No Witnesses", "Sem Testemunhas", "Nando",
                     "I signed every receipt. Give me a place to disappear.", "Assinei cada recibo. Me arruma um lugar pra sumir.",
                     Resgate(),
@@ -160,18 +202,21 @@ namespace CostaLivre
                     Reunir("workshop", "Duda", "Meet Duda, your lookout", "Combine a rota com Duda, sua olheira"),
                     Loot("exchange", "Collect the cash bag", "Recolha o malote"),
                     Via(9, "saida_santa_luz", 2, "Enter the coastal highway in the crew car", "Entre na rodovia costeira com o carro da equipe"),
-                    Levar(9, "calado", "Cross the coastal highway", "Cruze a rodovia costeira")),
+                    Levar(9, "calado", "Cross the coastal highway", "Cruze a rodovia costeira"), Fuga(2)),
                 Capitulo(5, "calado", "Welcome to Calado", "Bem-vindo a Calado", "Lia",
                     "The parade is cover. Find the courier before the last float passes.", "O desfile é fachada. Ache o mensageiro antes do último carro alegórico.",
                     Reach("calado", "Enter Calado City", "Entre em Calado City"),
                     Reunir("orla_calado", "Lia", "Find Lia at the waterfront parade", "Encontre Lia no desfile da orla"),
-                    Desfile()),
+                    Desfile(), Fuga(2)),
                 Capitulo(6, "workshop", "Broken Glass", "Vidro Quebrado", "Rui",
                     "Bring the car back intact. Its recorder caught the handoff.", "Traz o carro inteiro. A câmera gravou a entrega.",
+                    Via(13, "curva_oficina", 2, "Recover the marked car and cross the avenue", "Recupere o carro marcado e cruze a avenida"),
+                    Levar(13, "delivery", "Deliver the car with its recording", "Entregue o carro com a gravação"), Fuga(2),
                     Reach("entrada_escritorio", "Infiltrate the office tower", "Infiltre-se na torre de escritórios"),
                     Terminal("terminal_escritorio_2", "Copy the records on floor 2", "Copie os registros no segundo andar"),
                     Terminal("terminal_escritorio_5", "Unlock the server on floor 5", "Desbloqueie o servidor no quinto andar"),
                     Reach("entrada_escritorio", "Bring the documents out", "Retire os documentos da torre")),
+                MissaoOndaCurta(),
                 Capitulo(7, "estaleiro", "Red Tide", "Maré Vermelha", "Duda",
                     "The crew is trapped on the jetty. We have one boat left.", "A tripulação ficou presa no píer. Sobrou um barco.",
                     EntradaDaMarina(),
@@ -181,7 +226,7 @@ namespace CostaLivre
                     "When the lights go out, use the service road.", "Quando as luzes apagarem, pega a via de serviço.",
                     Loot("calado", "Cut power at the relay", "Desligue o relé"),
                     Via(4, "desvio_oeste", 3, "Blackout: use either parallel lane", "Apagão: passe por uma das vias laterais", "desvio_leste"),
-                    Levar(4, "antutu", "Bring the vault to Antutu", "Leve o cofre a Antutu")),
+                    Levar(4, "antutu", "Bring the vault to Antutu", "Leve o cofre a Antutu"), Fuga(3)),
                 Capitulo(9, "press", "Friend or Foe", "Amigo ou Inimigo", "Lia",
                     "Only our crew knew the detour. Find out who called Varela.", "Só a equipe sabia do desvio. Descubra quem ligou pro Varela.",
                     Loot("station", "Collect the call log", "Recolha o registro de chamadas"),
@@ -190,19 +235,20 @@ namespace CostaLivre
                 Capitulo(10, "regional", "Ghost Convoy", "Comboio Fantasma", "Duda",
                     "The lead truck is empty. Check the escort.", "O primeiro caminhão está vazio. Confira a escolta.",
                     Levar(13, "ponte", "Follow the convoy to the bridge", "Siga o comboio até a ponte"),
-                    Loot("ponte", "Take the escort manifest", "Pegue o manifesto da escolta")),
+                    Loot("ponte", "Take the escort manifest", "Pegue o manifesto da escolta"), Fuga(3)),
                 Capitulo(11, "beco", "Atlantic Hotel", "Hotel Atlântico", "Lia",
                     "Your name is on the guest list. Leave through the kitchen.", "Seu nome está na lista. Saia pela cozinha.",
                     Reach("entrada_hotel", "Enter the Atlantic Hotel", "Entre no Hotel Atlântico"),
+                    Loot("lista_hotel", "Crouch inside the hotel and copy the list unnoticed", "Agache dentro do hotel e copie a lista sem chamar a polícia"),
                     Combat("entrada_hotel", 3, "Clear the lobby guards", "Elimine os seguranças do saguão"),
                     Inserida(Combat("corredor_hotel", 3, "Clear the corridor on floor 5", "Libere o corredor do quinto andar")),
                     Terminal("terminal_hotel", "Hack the VIP terminal on floor 7", "Hackeie o terminal da suíte VIP no sétimo andar"),
                     Inserida(Reach("fundos_hotel", "Leave through the service door", "Saia pela porta de serviço do hotel")),
-                    Reach("press", "Slip out to the press office", "Saia pelos fundos até a redação")),
+                    Reach("press", "Slip out to the press office", "Saia pelos fundos até a redação"), Fuga(2)),
                 Capitulo(12, "safehouse", "Everything Falls Apart", "Tudo Desmorona", "Duda",
                     "Two calls for help. One car. Who gets the ride?", "Dois pedidos de socorro. Um carro. Quem vai com você?",
                     Combat("porto_patio", 5, "Break the blockade", "Rompa o bloqueio"),
-                    Levar(4, "plaza", "Evacuate the injured witness", "Retire a testemunha ferida do porto")),
+                    Levar(4, "plaza", "Evacuate the injured witness", "Retire a testemunha ferida do porto"), Fuga(3)),
                 Capitulo(13, "vice", "Hunted", "Caçado", "Duda",
                     "Every patrol has your plate. Cross the district line.", "Todas as viaturas têm sua placa. Atravesse a divisa.",
                     Reach("entrada_hospital", "Reach the hospital", "Chegue ao hospital"),
@@ -211,7 +257,10 @@ namespace CostaLivre
                     Inserida(Combat("enfermaria_hospital", 3, "Clear the ward before moving the witness",
                         "Libere a enfermaria antes de retirar a testemunha")),
                     Loot("enfermaria_hospital", "Find the witness on floor 2", "Encontre a testemunha na enfermaria do segundo andar"),
-                    ExtrairTestemunha(), Fuga(4)),
+                    ExtrairTestemunha(),
+                    Via(9, "saida_santa_luz", 4, "The team split up. Leave Santa Luz", "A equipe se dividiu. Saia de Santa Luz"),
+                    Levar(9, "regional", "Cross the Antutu checkpoint", "Passe pela barreira de Antutu"),
+                    Via(9, "divisa_vice", 4, "Lead the patrols towards Vice City", "Atraia as patrulhas para Vice City"), Fuga(4)),
                 Capitulo(14, "mirante", "Last Alliance", "Última Aliança", "Duda",
                     "The survivors are waiting. Decide who gets a seat.", "Quem sobrou está esperando. Escolha quem senta à mesa.",
                     Loot("exchange", "Recover the contact book", "Recupere a agenda"),
@@ -235,6 +284,39 @@ namespace CostaLivre
                 Ending("cl2_imperio", 1, "Empire", "Império", "Duda", "The harbor answers to you now.", "Agora é você quem manda no porto."),
                 Ending("cl2_queda", 3, "Downfall", "Queda", "Duda", "Nobody answered the last call. The crew is gone.", "Ninguém atendeu à última chamada. A equipe acabou.")
             });
+        }
+
+        internal const string MareDeTinta = "cl2_mare_de_tinta";
+        private static CostaCampaign.Node CasoMareDeTinta()
+        {
+            // Um desvio real, não Choice.optional: essa marca conserva a execução do nó
+            // anterior. Os dois desfechos daqui devolvem a equipe ao resgate do capítulo 3.
+            return Mission(MareDeTinta, "press", 1, "Ink Tide", "Maré de Tinta", "Nélio",
+                "Two crates washed up with Nando’s seal. I only loaded one. Ask Íris about the ink.",
+                "Duas caixas deram na praia com o lacre de Nando. Só embarquei uma. Pergunte a Íris sobre a tinta.",
+                new[]
+                {
+                    Contato("museum", "Íris", "Find Íris, the museum restorer", "Procure Íris, restauradora do museu",
+                        "Íris: I print the seals. Check the carbon copy by the quay radio.",
+                        "Íris: Eu imprimo os lacres. Veja o carbono no rádio do cais."),
+                    Loot("porto_radio", "Read the carbon copy by the quay radio", "Confira o carbono no rádio do cais"),
+                    Contato("estaleiro", "Nélio", "Two stripes on the copy. Find Nélio at the yard",
+                        "Duas faixas no carbono. Ache Nélio no estaleiro",
+                        "Nélio: Open only the fake. Break the original seal and we lose our proof.",
+                        "Nélio: Abra só a falsa. Se romper o lacre original, perdemos a prova."),
+                    Loot("praia", "Open the fake on the beach. Originals have two stripes",
+                        "Abra a falsa na praia. A original tem duas faixas"),
+                    Contato("plaza", "Íris", "Bring the duplicate stamp to Íris at the plaza",
+                        "Leve o carimbo clonado a Íris na praça",
+                        "Íris: It’s a forgery. The paper pays more if we name Nélio.",
+                        "Íris: É falso. O jornal paga mais se revelar o nome de Nélio."),
+                    Decision("press", "At the newsroom, decide whether to name your source", "Na redação, decida se vai identificar a fonte")
+                },
+                new[]
+                {
+                    Choice("cl2_tinta_sigilo", "Publish without naming Nélio", "Publicar sem identificar Nélio", "cl2_03", 1250),
+                    Choice("cl2_tinta_assinar", "Sell the signed statement", "Vender o depoimento assinado", "cl2_03", 1750)
+                });
         }
 
         internal static CostaCampaign CreateDefaultCampaign()
@@ -906,6 +988,52 @@ namespace CostaLivre
         {
             type = CostaCampaign.StageType.KeyChoice, anchor = anchor, en = en, pt = pt, targetCount = 1
         };
+
+        internal const string OndaCurta = "cl2_onda_curta";
+
+        // Desvio depois de Vidro Quebrado. O carro da gravação é o mesmo do
+        // capítulo 6; só o primeiro cruzamento na rodovia liga o relógio.
+        private static CostaCampaign.Node MissaoOndaCurta()
+        {
+            const int carro = 13;
+            return Mission(OndaCurta, "press", 2, "Shortwave", "Onda Curta", "Tomé",
+                "There’s a distress call under the engine noise. Gaspar can tune in from that car.",
+                "Tem um pedido de socorro por baixo do ronco do motor. Gaspar consegue sintonizar no carro.",
+                new[]
+                {
+                    Contato("delivery", "Gaspar", "Get the receiver from Gaspar at the warehouse",
+                        "Busque o receptor com Gaspar no galpão",
+                        "Gaspar: Same car. Once you pass the highway sign, the backup battery kicks in.",
+                        "Gaspar: Use o mesmo carro. Passou da placa da rodovia, começa a contar a bateria."),
+                    new CostaCampaign.Stage
+                    {
+                        type = CostaCampaign.StageType.DriveGate, vehicleId = carro, anchor = "saida_santa_luz",
+                        en = "Drive the marked car past the Santa Luz exit",
+                        pt = "Cruze a saída de Santa Luz no carro marcado"
+                    },
+                    new CostaCampaign.Stage
+                    {
+                        type = CostaCampaign.StageType.DriveGate, vehicleId = carro, anchor = "desvio_oeste",
+                        transfer = "desvio_leste", timeLimit = 55f, limiteDeLeituraKmh = 40,
+                        en = "Pick up the signal · either side road, up to 40 km/h",
+                        pt = "Capte o sinal · qualquer via lateral, até 40 km/h"
+                    },
+                    new CostaCampaign.Stage
+                    {
+                        type = CostaCampaign.StageType.VehicleDelivery, vehicleId = carro, anchor = "plaza", timeLimit = 90f,
+                        en = "Signal locked! Stop at the square before the battery dies",
+                        pt = "Sinal captado! Pare na praça antes que a bateria acabe"
+                    },
+                    Contato("press", "Tomé", "Take the recording to Tomé at the press office",
+                        "Leve a gravação ao Tomé na redação",
+                        "Tomé: That bell… They’re stuck on the pier! Get Duda on the line.",
+                        "Tomé: Esse sino… Estão presos no píer! Chama a Duda."),
+                    Decision("press", "Call Duda on foot outside the press office",
+                        "Ligue para Duda na porta da redação")
+                },
+                new[] { Choice("cl2_onda_curta_fim", "Send the pier location to Duda",
+                    "Passar a localização do píer para Duda", "cl2_07", 1800) });
+        }
 
         [ContextMenu("Validar campanha")]
         private void ValidateCampaign()

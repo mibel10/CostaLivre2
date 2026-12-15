@@ -80,7 +80,7 @@ namespace CostaLivre
             saved = AtualizarEtapas(saved, node);
             Data = Valid(saved, node) ? saved.Copy() : new State
             {
-                node = node.id, edicao = node.avancoAutomatico ? 2 : 1, runId = Guid.NewGuid().ToString("N"),
+                node = node.id, edicao = Edicao(node), runId = Guid.NewGuid().ToString("N"),
                 targetVehicle = RequiredVehicle(node),
                 outcome = (node.stages?.Length ?? 0) == 0 ? Outcome.Ready : Outcome.Active
             };
@@ -125,31 +125,66 @@ namespace CostaLivre
 
         // Preserva a etapa antiga e sua tentativa, sem avançar um save parcial para a decisão.
         // O adaptador solo usa a mesma conversão que o livro do anfitrião, sem editar a origem.
+        internal static int Edicao(CostaCampaign.Node node) =>
+            node.edicaoEtapas > 0 ? node.edicaoEtapas : 1;
+
         internal static State AtualizarEtapas(State state, CostaCampaign.Node node)
         {
-            if (state != null && node?.avancoAutomatico == true && state.node == node.id &&
-                state.version == Version && state.edicao is 0 or 1 && state.stage >= 0 &&
-                (state.edicao == 1 || node.id is "cl2_01" or "cl2_06" or "cl2_11" or "cl2_13") &&
+            if (state != null && node?.edicaoEtapas == 3 && state.node == node.id &&
+                state.version == Version && state.edicao is >= 0 and <= 2 && state.stage >= 0 &&
                 state.guards != null && state.guards.Length <= 8)
             {
-                var atualizada = state.Copy();
-                atualizada.edicao = 2;
-                atualizada.targetVehicle = RequiredVehicle(node);
-                int total = node.stages.Length;
-                bool reformulado = node.id is "cl2_01" or "cl2_06" or "cl2_11" or "cl2_13";
-                if (state.outcome == Outcome.Ready || !reformulado && state.stage >= total && state.outcome == Outcome.Active)
+                // Índices das duas edições antigas. Mantenha o objetivo exato quando
+                // ele ainda existe. Uma fuga antiga pode já ter o relógio e o alerta.
+                int etapa = state.stage;
+                int[] mapa = (state.node, state.edicao) switch
                 {
-                    atualizada.stage = total;
-                    atualizada.outcome = Outcome.Ready;
+                    ("cl2_01", 1) => new[] { 0, 1, 7, 8 },
+                    ("cl2_01", 2) => new[] { 0, 2, 3, 4, 5, 6, 7 },
+                    ("cl2_06", 1) => new[] { 0, 1, 2, 7 },
+                    ("cl2_06", 2) => new[] { 3, 4, 5, 6 },
+                    ("cl2_11", 1) => new[] { 1, 5, 6, 7, 8 },
+                    ("cl2_11", 2) => new[] { 0, 2, 3, 4, 5, 6 },
+                    ("cl2_13", 1) => new[] { 6, 7, 8, 9, 10 },
+                    ("cl2_13", 2) => new[] { 0, 1, 2, 3, 4, 5, 9 },
+                    _ => null
+                };
+                int total = node.stages.Length;
+                bool reiniciar = false;
+                if (state.outcome == Outcome.Ready)
+                    etapa = total;
+                else if (mapa != null)
+                {
+                    if (etapa >= mapa.Length) return null;
+                    etapa = mapa[etapa];
                 }
-                else if (reformulado || atualizada.stage >= total)
-                    atualizada.stage = 0;
-                if (reformulado || atualizada.stage != state.stage || atualizada.outcome == Outcome.Ready)
+                else if (state.edicao == 0)
+                {
+                    reiniciar = node.id is "cl2_01" or "cl2_06" or "cl2_11" or "cl2_13";
+                    if (reiniciar) etapa = 0;
+                    else
+                    {
+                        int antigas = etapa;
+                        etapa = 0;
+                        while (antigas > 0 && etapa < total)
+                            if (!node.stages[etapa++].inserida) antigas--;
+                        if (antigas != 0) return null;
+                        if (state.stage > 0 || state.elapsed > 0f || state.guards.Length > 0)
+                            while (etapa < total && node.stages[etapa].inserida) etapa++;
+                    }
+                }
+                if (etapa > total || etapa == total && state.outcome != Outcome.Ready) return null;
+                var atualizada = state.Copy();
+                atualizada.edicao = node.edicaoEtapas;
+                atualizada.targetVehicle = RequiredVehicle(node);
+                atualizada.stage = etapa;
+                if (reiniciar || state.outcome == Outcome.Ready)
                 {
                     atualizada.elapsed = 0f;
                     atualizada.deadlineUtc = 0;
                     atualizada.guards = Array.Empty<GuardState>();
-                    atualizada.escapeStarted = atualizada.sawWanted = false;
+                    atualizada.escapeStarted = atualizada.sawWanted = atualizada.temTestemunha = false;
+                    atualizada.tempoLongeDoCombate = 0f;
                 }
                 return atualizada;
             }
@@ -173,7 +208,7 @@ namespace CostaLivre
                 state.outcome == Outcome.Ready)
                 while (indice < etapas.Length && etapas[indice].inserida) indice++;
             copia.stage = indice;
-            copia.edicao = node.avancoAutomatico ? 2 : 1;
+            copia.edicao = Edicao(node);
             return copia;
         }
 
@@ -185,20 +220,39 @@ namespace CostaLivre
             return node.id == "cl2_14" ? tem == precisa : tem != 0;
         }
 
+        internal static bool PericiaDaPraia(CostaCampaign.Node no, CostaCampaign.Stage etapa) =>
+            no?.id == CostaCampaignDefinition.MareDeTinta && etapa?.anchor == "praia" &&
+            etapa.type == CostaCampaign.StageType.LootCollect;
+
+        // As duas caixas ficam na primeira faixa de areia caminhável. O cliente só
+        // pede "usar": contagem de faixas e veredito são derivados da pose do host.
+        internal static Vector3 CaixaDaPraia(Vector3 centro, int faixas) =>
+            centro + new Vector3(.65f, 0f, faixas == 1 ? -2.1f : 2.1f);
+
+        internal static int FaixasAoAlcance(Vector3 jogador, Vector3 centro)
+        {
+            if (!Point(jogador) || Math.Abs(jogador.y - centro.y) > 1.5f) return 0;
+            for (int faixas = 1; faixas <= 2; ++faixas)
+                if (CostaJobs.Near(jogador, CaixaDaPraia(centro, faixas), 1.65f)) return faixas;
+            return 0; // Um único marcador de GPS, duas zonas de uso que não se sobrepõem.
+        }
+
         // Mesma trajetória no relógio da etapa do host, na réplica e no solo.
-        // Passeio (x=45,5), depois o tablado do cais (z=289); não cruza o mar na diagonal.
+        // O cais antigo fica do outro lado do paredão: espere no fim do passeio.
+        internal static readonly Vector3 FimDoPercursoDoMensageiro = new(45.5f, .08f, 295f);
+
         internal static Vector3 Mensageiro(float tempo)
         {
-            float distancia = Math.Clamp(tempo, 0f, 9f) * 3f;
-            return distancia < 11f ? new Vector3(45.5f, .08f, 278f + distancia) :
-                new Vector3(Math.Min(58f, 45.5f + distancia - 11f),
-                    .08f + .225f * Math.Clamp((distancia - 14f) / 1.7f, 0f, 1f), 289f);
+            var fim = FimDoPercursoDoMensageiro;
+            fim.z = Math.Min(fim.z, 278f + Math.Max(0f, tempo) * 3f);
+            return fim;
         }
 
         // O portão é um trecho de condução, não uma posição de chegada. A primeira
         // observação já dentro da marca (reconexão, retomada etc.) não comprova passagem.
         internal static bool CruzouPortao(ref CostaPassagemDeCarro leitura, ref bool fora,
-            CostaCampaign.Stage etapa, Vector3 ponto, int carro, float velocidade, Vector3 alvo)
+            CostaCampaign.Stage etapa, Vector3 ponto, int carro, float velocidade, Vector3 alvo,
+            Action<int> escalar = null)
         {
             if (carro < 0 || carro != etapa.vehicleId || !float.IsFinite(velocidade) || velocidade < 0f ||
                 !Point(ponto) || Math.Abs(ponto.y - alvo.y) > 1.5f)
@@ -216,13 +270,19 @@ namespace CostaLivre
             }
             if (!leitura.Observar(ponto, carro, alvo, outra)) return false;
             fora = false;
-            return velocidade >= .8f;
+            // A leitura é feita ao cruzar: não vale entrar rápido e só frear
+            // dentro da marca. É preciso sair e fazer outra passagem.
+            if (velocidade < .8f || (etapa.limiteDeLeituraKmh > 0 && velocidade > etapa.limiteDeLeituraKmh / 3.6f))
+                return false;
+            if (leitura.CruzouPrincipal && etapa.alertaPortaoPrincipal > 0)
+                escalar?.Invoke(etapa.alertaPortaoPrincipal);
+            return true;
         }
 
         internal static bool Valid(State state, CostaCampaign.Node node)
         {
             int total = node?.stages?.Length ?? 0;
-            if (state == null || node == null || state.version != Version || state.edicao is < 0 or > 2 || state.node != node.id ||
+            if (state == null || node == null || state.version != Version || state.edicao is < 0 or > 3 || state.node != node.id ||
                 !Guid.TryParseExact(state.runId, "N", out _) || state.revision <= 0 || state.stage < 0 || state.stage > total ||
                 state.targetVehicle != RequiredVehicle(node) || !float.IsFinite(state.elapsed) || state.elapsed < 0f || state.deadlineUtc < 0 ||
                 (int)state.outcome < (int)Outcome.Active || (int)state.outcome > (int)Outcome.Abandoned ||
@@ -240,18 +300,45 @@ namespace CostaLivre
             return true;
         }
 
-        // Escolhe apenas fronteiras seguras de etapa, nunca um combate já montado ou fuga em curso.
-        internal static bool PodeAutossalvarEtapa(CostaCampaign.Node node, State state, State anterior)
+        // Não importa o prazo do host nem reproduz uma tela de falha ao abrir um
+        // slot. Recomece só a etapa interrompida, sem alterar o registro original.
+        internal static State RetomadaSolo(CostaCampaign.Node node, State gravado)
+        {
+            var salvo = AtualizarEtapas(gravado, node);
+            if (!Valid(salvo, node)) return null;
+            if (salvo.outcome == Outcome.Ready) return salvo;
+            var etapa = node.stages[salvo.stage];
+            if (salvo.outcome == Outcome.Active && !salvo.savePending && salvo.deadlineUtc == 0 &&
+                (etapa.timeLimit <= 0f || salvo.elapsed < etapa.timeLimit))
+                return salvo;
+            return new State
+            {
+                node = node.id, runId = Guid.NewGuid().ToString("N"), edicao = Edicao(node),
+                stage = salvo.stage, targetVehicle = RequiredVehicle(node), outcome = Outcome.Active
+            };
+        }
+
+        // Só a transição no próprio quadro pode guardar o início de uma fuga:
+        // ao restaurar, a perseguição ainda precisa nascer e ser despistada.
+        internal static bool PodeAutossalvarEtapa(CostaCampaign.Node node, State state, State anterior,
+            bool fronteira = false)
         {
             if (state == null || state.stage <= 0 || state.outcome != Outcome.Active ||
-                state.guards == null || state.guards.Length != 0 || state.elapsed > 4f ||
-                !Valid(state, node))
+                state.guards == null || state.guards.Length != 0 || state.elapsed > 4f || state.savePending ||
+                state.escapeStarted || state.sawWanted || state.deadlineUtc != 0 || !Valid(state, node))
                 return false;
-            if (anterior != null && anterior.node == node.id &&
-                (anterior.outcome == Outcome.Ready || anterior.stage >= state.stage))
-                return false;
+            if (anterior != null && anterior.node == node.id)
+            {
+                if (anterior.version > Version || anterior.edicao > Edicao(node)) return false;
+                var anteriorAtual = AtualizarEtapas(anterior, node);
+                if (Valid(anteriorAtual, node) && (anteriorAtual.outcome == Outcome.Ready ||
+                    anteriorAtual.outcome == Outcome.Active && anteriorAtual.stage >= state.stage))
+                    return false;
+            }
             var etapa = node.stages[state.stage];
-            return etapa.type is not (CostaCampaign.StageType.PortSwitch or CostaCampaign.StageType.EscapePolice);
+            if (etapa.type == CostaCampaign.StageType.EscapePolice)
+                return fronteira && state.elapsed == 0f && node.id.StartsWith("cl2_", StringComparison.Ordinal);
+            return etapa.type != CostaCampaign.StageType.PortSwitch;
         }
 
         internal static bool Point(Vector3 point) => float.IsFinite(point.x) && float.IsFinite(point.y) && float.IsFinite(point.z) &&
@@ -379,7 +466,16 @@ namespace CostaLivre
                     break;
                 case CostaCampaign.StageType.LootCollect:
                 case CostaCampaign.StageType.WorldContact:
-                    if (near && actor.Vehicle < 0 && use) FinishStage();
+                    if (near && actor.Vehicle < 0 && use)
+                    {
+                        if (PericiaDaPraia(node, stage))
+                        {
+                            int faixas = FaixasAoAlcance(actor.Position, anchor);
+                            if (faixas == 0) break;
+                            if (faixas == 2) { Fail(); break; }
+                        }
+                        FinishStage();
+                    }
                     break;
                 case CostaCampaign.StageType.DriveGate:
                     if (actor.TargetWrecked || Data.targetVehicle < 0) { Fail(); break; }
@@ -389,7 +485,7 @@ namespace CostaLivre
                         escalate?.Invoke(CostaCampaignConsequences.Wanted(node, stage, progress));
                         Changed();
                     }
-                    if (CruzouPortao(ref passagem, ref armado, stage, actor.Position, actor.Vehicle, actor.Speed, anchor))
+                    if (CruzouPortao(ref passagem, ref armado, stage, actor.Position, actor.Vehicle, actor.Speed, anchor, escalate))
                         FinishStage();
                     break;
                 case CostaCampaign.StageType.VehicleDelivery:

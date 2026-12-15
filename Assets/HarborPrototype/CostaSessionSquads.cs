@@ -319,14 +319,13 @@ namespace CostaLivre
             first != second && first.Pose.squad > 0 && first.Pose.squad == second.Pose.squad &&
             !first.Pose.police && !second.Pose.police;
 
-        private int RobberySquadPay(Peer peer, int amount)
+        private bool ParceiroNaVenda(Peer peer)
         {
-            if (amount > 0)
-                foreach (Peer other in peers)
-                    if (other.Ready && other.Pose.playing && SquadMates(peer, other)
-                        && (peer.Pose.pos - other.Pose.pos).sqrMagnitude < 85f * 85f)
-                        return amount + amount / 5;
-            return amount;
+            foreach (Peer other in peers)
+                if (other.Ready && other.Pose.playing && SquadMates(peer, other)
+                    && (peer.Pose.pos - other.Pose.pos).sqrMagnitude < 85f * 85f)
+                    return true;
+            return false;
         }
 
         private void TickCargoEvent(float now)

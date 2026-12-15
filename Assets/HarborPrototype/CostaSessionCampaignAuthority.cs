@@ -13,6 +13,7 @@ namespace CostaLivre
             internal readonly CostaCaminhoDaTestemunha CaminhoDaTestemunha = new();
             internal CostaCampaignExecution Execution;
             internal GrupoDaHistoria Grupo;
+            internal bool ConcluirPeloDiario;
             internal int PedidoGrupo, RevisaoPedido;
             internal float PedidoAte;
             internal readonly CostaSideJobs Escolta = new();
@@ -186,7 +187,7 @@ namespace CostaLivre
                 peer.Snapshot.harmSource = run.Execution.DamageSource;
             }
             SaveCampaignAuthority(peer, run, now, force: run.Grupo != null && dados.revision != revisao);
-            if (run.Grupo == null && run.Execution.Ready && !run.Execution.Dirty && capitulo?.avancoAutomatico == true &&
+            if (run.Grupo == null && !run.ConcluirPeloDiario && run.Execution.Ready && !run.Execution.Dirty && capitulo?.avancoAutomatico == true &&
                 Campaign.TryAdvance(ledger, peer.Account, 0, capitulo.id, 0, peer.Pose.pos, carro >= 0,
                     peer.Bag, observation.Speed, proof: run.Execution.Proof(peer.Account.campaign), automatico: true))
             {

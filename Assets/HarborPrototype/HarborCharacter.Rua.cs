@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Playables;
 
 namespace CostaLivre
 {
@@ -54,6 +55,39 @@ namespace CostaLivre
             if (palmasFechadas != 0) AbrirPalmas();
         }
 
+        // Ao trocar o dono da vaga, o Animator ainda pode estar inativo ou
+        // fora do frustum. Não esperar o primeiro Evaluate para retirar a pose
+        // anterior. Não tocar em Root, no NavMeshAgent ou no estado da sessão.
+        internal void ReporRigDoOcupante()
+        {
+            if (Root == null || !mixer.IsValid()) return;
+            Rig.Repor();
+            palmasFechadas = 0;
+            escalaNoCarro = false;
+            ClearExpression();
+            ClearFootContacts();
+            ritmoDaPose = default;
+            hasHeading = marchando = false;
+            pesoDaPassadaNova = caladoBob = cicloDeApoio = turnLean = 0f;
+            acao = default;
+            pitchLean = lateralLean = crouchDrop = 0f;
+            accessoryPitch = accessoryRoll = accessPitchVelocity = accessRollVelocity = 0f;
+            for (int i = 0; i < attachments.Count; i++)
+            {
+                var item = attachments[i];
+                if (item.Anchor != null) item.Anchor.localRotation = item.Neutral;
+            }
+            directionalBlend = gaitStride = 0f;
+            activeMotion = Motion.Idle;
+            blend = gaitSpeed = 1f;
+            for (int i = 0; i < phases.Length; i++)
+            {
+                phases[i] = 0f;
+                blendFrom[i] = i == (int)Motion.Idle ? 1f : 0f;
+                mixer.SetInputWeight(i, blendFrom[i]);
+            }
+        }
+
         internal void GuardarObjetos()
         {
             if (telefoneDaRua != null && telefoneDaRua.gameObject.activeSelf) telefoneDaRua.gameObject.SetActive(false);
@@ -64,11 +98,10 @@ namespace CostaLivre
             float velocidade, float distancia2, float relogio, bool leve,
             Vector3? ponto = null, bool conversando = false)
         {
-            if (!AmostrarMorador(velocidade, distancia2)) return;
+            if (!AmostrarMorador(velocidade, distancia2, tarefa == CostaCitizenActivity.Surrendered)) return;
             if (tarefa is CostaCitizenActivity.Dead or CostaCitizenActivity.Injured or CostaCitizenActivity.Surrendered)
             {
                 GuardarObjetos();
-                if (tarefa == CostaCitizenActivity.Surrendered) CrouchPose();
                 return;
             }
 

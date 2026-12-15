@@ -39,7 +39,8 @@ namespace CostaLivre
             imageRequest ??= Resources.LoadAsync<Texture2D>("Harbor/SantaLuzLoading");
         }
 
-        internal void Draw(string phase, bool failed, Action retry, float progresso, bool reduzirMovimento)
+        internal void Draw(string phase, bool failed, Action retry, float progresso, bool reduzirMovimento,
+            string erroDaRecarga)
         {
             if (title == null)
                 CreateStyles();
@@ -89,12 +90,13 @@ namespace CostaLivre
             Paint(new Rect(margin, top, 39, 3), Amber);
             string nome = artwork == null ? L("Brazilian coast", "Litoral brasileiro")
                 : L("POSTCARD  /  ", "CARTÃO-POSTAL  /  ") + localDaFoto;
-            if (!string.IsNullOrEmpty(destino) && !string.Equals(localDaFoto, destino, StringComparison.OrdinalIgnoreCase))
+            if (!failed && !string.IsNullOrEmpty(destino) &&
+                !string.Equals(localDaFoto, destino, StringComparison.OrdinalIgnoreCase))
                 phase = destino + "  ·  " + phase;
             GUI.Label(new Rect(margin, top + 2, panelWidth, 25), nome, label);
             GUI.Label(new Rect(margin - 1, top + 24, panelWidth + 5, 54), "Costa Livre 2", title);
             GUI.Label(new Rect(margin, top + 78, panelWidth, 41),
-                failed ? L("Could not load the city.", "Não foi possível carregar a cidade.") : phase, label);
+                failed ? erroDaRecarga ?? L("Could not load the city.", "Não foi possível carregar a cidade.") : phase, label);
             if (failed)
             {
                 Rect bounds = new(margin, top + 123, 206, 46);

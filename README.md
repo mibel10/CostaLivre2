@@ -157,5 +157,6 @@ New-Item -ItemType Directory -Force Builds/Windows | Out-Null
 
 ## Créditos e assets
 
-- Texturas de asfalto e concreto 2K baseadas em **Asphalt 010** e **Concrete 034** ([ambientCG](https://ambientcg.com/), CC0).
+- Concreto 2K baseado em **Concrete 034** e asfalto anterior baseado em **Asphalt 010** ([ambientCG](https://ambientcg.com/), CC0).
+- Asfalto e pintura viária Reborn: texturas procedurais originais. Gerador e conferência de máscaras PBR: `python Tools/Visual/ruas_costeiras.py --verificar` (NumPy, Pillow).
 - Vozes em português sintetizadas com **Piper** (modelo `pt_BR/faber/medium`).

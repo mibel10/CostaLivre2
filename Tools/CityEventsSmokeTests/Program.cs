@@ -22,7 +22,7 @@ Check(R.ValidarQuadro(validFrame), "quadro valido");
 Check(!R.ValidarQuadro(null), "quadro nulo rejeitado");
 Check(
     !R.ValidarQuadro(new CostaEventoCidadeFrame { tipo = -1 }) &&
-    !R.ValidarQuadro(new CostaEventoCidadeFrame { tipo = 4 }),
+    !R.ValidarQuadro(new CostaEventoCidadeFrame { tipo = R.Tipos + 1, sequence = 1 }),
     "tipo fora do intervalo rejeitado");
 Check(
     !R.ValidarQuadro(new CostaEventoCidadeFrame { tipo = 1, restante = -0.1f }) &&
@@ -45,7 +45,9 @@ var todosTipos = new[]
     TipoEventoCidade.Nenhum,
     TipoEventoCidade.BlitzPolicial,
     TipoEventoCidade.TemporalOrla,
-    TipoEventoCidade.CarnavalOrla
+    TipoEventoCidade.CarnavalOrla,
+    TipoEventoCidade.CorreioDoClube,
+    TipoEventoCidade.RitmoDaLinha
 };
 for (int seed = 0; seed <= 20; seed++)
 {
@@ -53,7 +55,7 @@ for (int seed = 0; seed <= 20; seed++)
     {
         var prox = R.ProximoTipo(anterior, seed);
         int val = (int)prox;
-        Check(val >= 1 && val <= 3 && prox != anterior, "proximo tipo valido e diferente do anterior");
+        Check(val >= 1 && val <= R.Tipos && prox != anterior, "proximo tipo valido e diferente do anterior");
     }
 }
 
@@ -142,5 +144,144 @@ Check(
     diretor.ProximoEm >= R.IntervaloMin &&
     diretor.ProximoEm <= R.IntervaloMax,
     "Reset volta ao estado inicial");
+
+foreach (int seed in new[] { int.MinValue, -45, 0, 1, 9784, int.MaxValue })
+{
+    diretor.Reset(seed);
+    var anterior = TipoEventoCidade.Nenhum;
+    for (int ciclo = 0; ciclo < 32; ciclo++)
+    {
+        var vistos = new HashSet<TipoEventoCidade>();
+        for (int i = 0; i < R.Tipos; i++)
+        {
+            diretor.Atualizar(diretor.ProximoEm + 1, false, seed);
+            var ativo = diretor.CapturarQuadro();
+            Check(diretor.Tipo != anterior && vistos.Add(diretor.Tipo), "sem repetição dentro do ciclo e na virada");
+            Check(R.ValidarQuadro(ativo) && ativo.recompensa == R.BonusPorEvento(diretor.Tipo), "âncora e prêmio oficiais");
+            anterior = diretor.Tipo;
+            diretor.Atualizar(R.DuracaoEvento, false, seed);
+            Check(diretor.TerminouAgora && diretor.CapturarQuadro() == null, "fim limpa o evento");
+        }
+        Check(vistos.Count == R.Tipos, "todos os tipos em cada rodada");
+    }
+}
+diretor.Reset(123);
+float inicial = diretor.ProximoEm;
+diretor.Atualizar(float.NaN, false, 1);
+diretor.Atualizar(float.PositiveInfinity, false, 1);
+Check(diretor.ProximoEm == inicial, "tempo inválido não atinge sorteio");
+
+var clube = CostaOrlaPorto.Clube;
+var correioUrbano = TipoEventoCidade.CorreioDoClube;
+Check(CostaRondaUrbana.Orientar(correioUrbano, 1, 33f, 39f, out var entrada) == CostaRondaUrbana.Guia.EntradaSul &&
+    entrada.Distancia2(clube.Sul.X, clube.Sul.Z) == 0f, "guiar pelo vão sul");
+Check(CostaRondaUrbana.Orientar(correioUrbano, 1, 51f, 46f, out entrada) == CostaRondaUrbana.Guia.EntradaNorte &&
+    entrada.Distancia2(clube.Norte.X, clube.Norte.Z) == 0f, "guiar pelo vão norte");
+Check(CostaRondaUrbana.Orientar(correioUrbano, 1, clube.X, clube.Z, out var dentro) == CostaRondaUrbana.Guia.Objetivo &&
+    dentro.Distancia2(CostaOrlaPorto.Mural.X, CostaOrlaPorto.Mural.Z) == 0f, "mural dentro do clube");
+Check(CostaRondaUrbana.Orientar(correioUrbano, 2, clube.X, clube.Z, out var saida) == CostaRondaUrbana.Guia.SaidaNorte &&
+    saida.Distancia2(clube.Norte.X, clube.Norte.Z) == 0f, "saída rumo à feira");
+
+foreach (var tipo in new[] { TipoEventoCidade.CorreioDoClube, TipoEventoCidade.RitmoDaLinha })
+{
+    diretor.Forcar(tipo);
+    var quadro = diretor.CapturarQuadro();
+    quadro.recompensa++;
+    Check(!R.ValidarQuadro(quadro), "crédito divergente");
+    quadro = diretor.CapturarQuadro();
+    quadro.x += 1;
+    Check(!R.ValidarQuadro(quadro), "âncora divergente");
+    bool correio = tipo == TipoEventoCidade.CorreioDoClube;
+    foreach (int hz in new[] { 10, 30, 45, 60, 90, 120, 240 })
+    {
+        var ronda = new CostaRondaUrbana();
+        float dt = 1f / hz;
+        void Amostrar(int indice, int ticks, float v, bool inverter = false, float altura = 0f)
+        {
+            var alvo = CostaRondaUrbana.Alvo(tipo, indice);
+            for (int k = 0; k < ticks; k++)
+            {
+                float trecho = !correio && indice < 2 ? Math.Min(3f, k * v * dt) : 0f;
+                ronda.Avancar(tipo, dt, alvo.X + (indice == 0 ? trecho : 0f), altura,
+                    alvo.Z + (indice == 1 ? trecho : 0f), correio != inverter, correio == inverter, v);
+            }
+        }
+        Amostrar(2, 2 * hz, 0);
+        Amostrar(0, 2 * hz, 5, inverter: true);
+        Amostrar(0, 2 * hz, 5, altura: 2);
+        Amostrar(0, 2 * hz, float.NaN);
+        if (!correio)
+        {
+            Amostrar(0, 2 * hz, 0);
+            Amostrar(0, 2 * hz, 12.1f);
+            Amostrar(0, 2 * hz, -7);
+            var parado = CostaRondaUrbana.Alvo(tipo, 0);
+            for (int k = 0; k < hz; k++)
+                ronda.Avancar(tipo, dt, parado.X, 0f, parado.Z, false, true, 6f);
+            Check(ronda.Etapa == 0, "velocímetro sem deslocamento não cruza a faixa");
+            ronda.Interromper();
+        }
+        Check(!ronda.Iniciada, "ordem, altura, veículo e limite de velocidade");
+        Amostrar(0, 1, 7);
+        Check(ronda.Iniciada, "não perde o início em FPS alto");
+        ronda.Avancar(tipo, .5f, quadro.x - 1, 0, quadro.z, correio, !correio, 7);
+        Check(!ronda.Iniciada, "quadro longo não vale permanência");
+        Amostrar(0, hz, 7);
+        Check(ronda.Etapa == 1 && ronda.Sinal(tipo) == 100, "primeira parada");
+        Amostrar(1, 2, 7);
+        Check(ronda.Sinal(tipo) == 100, "sem teletransporte à segunda");
+        Amostrar(2, 3 * hz, 7); // janela fora da primeira e segunda áreas
+        Amostrar(1, 2 * hz, 7);
+        Check(ronda.Etapa == 2 && ronda.Sinal(tipo) == 200, "segunda parada");
+        Amostrar(0, 6 * hz, 5); // tempo de deslocamento fora das duas áreas
+        if (!correio)
+        {
+            Amostrar(2, 2 * hz, 1);
+            Check(ronda.Sinal(tipo) == 200, "frear antes da chegada");
+        }
+        Amostrar(2, hz / 4, 0);
+        Check(ronda.Sinal(tipo) is > 200 and < 300, "barra parcial");
+        Amostrar(0, 1, 0);
+        Check(ronda.Sinal(tipo) == 200, "sair do alvo desfaz permanência");
+        int ticks = (int)Math.Ceiling(hz * (correio ? .45d : 1.5d));
+        Amostrar(2, ticks - 1, 0);
+        Check(!ronda.Completa, "sem antecipar chegada");
+        Amostrar(2, 1, 0);
+        Check(ronda.Completa && ronda.Sinal(tipo) == CostaRondaUrbana.Entregue, "entrega no mesmo instante em todas as taxas");
+        Amostrar(2, 3 * hz, 0);
+        Check(ronda.Etapa == 3, "parada terminal não repete progresso");
+    }
+}
+
+// Bancada cinemática: seguir os três eixos da volta da Linha 02, inclusive
+// nos dois limites de velocidade. O teste não substitui colisões do Unity.
+foreach (int hz in new[] { 10, 30, 45, 60, 90, 120, 240 })
+foreach (float velocidade in new[] { 3f, 7f, 12f })
+{
+    var ronda = new CostaRondaUrbana();
+    float x = 30f, z = 26.75f;
+    float dt = 1f / hz;
+    void Conduzir(float destinoX, float destinoZ)
+    {
+        float ox = x, oz = z;
+        float metros = Math.Abs(destinoX - x) + Math.Abs(destinoZ - z);
+        int n = (int)Math.Ceiling(metros * hz / velocidade);
+        for (int i = 1; i <= n; i++)
+        {
+            x = ox + (destinoX - ox) * i / n;
+            z = oz + (destinoZ - oz) * i / n;
+            ronda.Avancar(TipoEventoCidade.RitmoDaLinha, dt, x, 0f, z, false, true, velocidade);
+        }
+    }
+    Conduzir(69.25f, 26.75f);
+    Check(ronda.Etapa == 1, "passagem na pista sul");
+    Conduzir(69.25f, 78.25f);
+    Check(ronda.Etapa == 2, "passagem na pista leste");
+    Conduzir(39f, 78.25f);
+    Check(!ronda.Completa, "não entregar em movimento");
+    for (int i = 0; i < 2 * hz; i++)
+        ronda.Avancar(TipoEventoCidade.RitmoDaLinha, dt, x, 0f, z, false, true, 0f);
+    Check(ronda.Completa, "parada na pista norte");
+}
 
 Console.WriteLine($"{checks} checks OK");

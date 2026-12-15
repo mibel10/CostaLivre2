@@ -128,15 +128,20 @@ namespace CostaLivre
 
         internal void SendState(byte[] shared, int sharedLength, string personal, bool critical = true)
         {
+            if (EnviarOuMedirExcesso(shared, sharedLength, personal) <= 0) return;
+            if (critical) Dispose();
+            else WarnDrop("state-length");
+        }
+
+        // O host pode reduzir a fatia antes de desconectar por tamanho. Um
+        // quadro rejeitado não substitui o último válido nem ocupa a fila.
+        internal int EnviarOuMedirExcesso(byte[] shared, int sharedLength, string personal)
+        {
             if (Closed || sharedLength < 2 || sharedLength > shared.Length)
-                return;
+                return 0;
             int length = sharedLength - 1 + Encoding.UTF8.GetByteCount(personal);
             if (length > Limit)
-            {
-                if (critical) Dispose();
-                else WarnDrop("state-length");
-                return;
-            }
+                return length - Limit;
 
             byte[] frame = AllocateFrame(length);
             Buffer.BlockCopy(shared, 0, frame, 4, sharedLength - 1);
@@ -149,6 +154,7 @@ namespace CostaLivre
                 if (!datagram)
                     pending.Release();
             }
+            return 0;
         }
 
         internal async Task Reject(string text)

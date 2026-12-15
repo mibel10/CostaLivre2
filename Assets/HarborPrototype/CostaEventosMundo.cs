@@ -12,15 +12,23 @@ namespace CostaLivre
         private readonly AudioSource audioTrovao;
         private readonly AudioClip clipTrovao;
 
+        private static readonly Color CorDaRonda = new(.25f, .94f, .81f);
+        private CostaWorldBeacon baliza;
+        private CostaRondaUrbana.Guia guia, guiaHud;
+        private CostaRondaUrbana rotaSolo;
+        private int seqRota, sinalRota, etapaVisivel = -1;
+        private int distancia, distanciaHud = -1, faseHud = -1;
+        private float rumo, renovarDistanciaEm, retentarEm;
+
         private float proximoTrovao = 9f;
         private float tempoPisca;
         private CostaPassagemBlitz passagemBlitz;
         private int ultimaSeqObjetivo;
         private Texture2D fundoHud;
         private GUIStyle estiloHud;
+        private readonly GUIContent textoHud = new();
         private int ultimoTipoHud = -1;
         private int ultimoSegundosHud = -1;
-        private string textoHudCache = string.Empty;
 
         internal float IntensidadeTemporal { get; private set; }
 
@@ -81,7 +89,7 @@ namespace CostaLivre
         }
 
         internal void Atualizar(CostaEventoCidadeFrame estado, Vector3 jogadorPos, CostaVehicle car, int nivelProcurado,
-            float dt, out bool disparouBlitz, out bool concluiuObjetivo)
+            float dt, out bool disparouBlitz, out bool concluiuObjetivo, int sinalHost, bool livre)
         {
             disparouBlitz = false;
             concluiuObjetivo = false;
@@ -141,6 +149,12 @@ namespace CostaLivre
                 proximoTrovao = 4f;
             }
 
+            if (CostaRondaUrbana.Suporta(tipo))
+            {
+                concluiuObjetivo = AtualizarRota(estado, tipo, jogadorPos, car, dt, sinalHost, livre);
+                return;
+            }
+            if (seqRota != 0) LimparRota();
             if (tipo == TipoEventoCidade.Nenhum || estado == null)
                 return;
 
@@ -178,7 +192,104 @@ namespace CostaLivre
             }
         }
 
-        internal void DesenharHud(CostaEventoCidadeFrame estado)
+        private void LimparRota()
+        {
+            if (etapaVisivel >= 0) baliza.Set(null);
+            rotaSolo = default;
+            seqRota = sinalRota = 0;
+            etapaVisivel = faseHud = distanciaHud = -1;
+            retentarEm = renovarDistanciaEm = 0f;
+        }
+
+        // Só o solo calcula progresso local. Na sala até a seta segue o
+        // último carimbo do anfitrião, não a trajetória prevista da câmera.
+        private bool AtualizarRota(CostaEventoCidadeFrame estado, TipoEventoCidade tipo, Vector3 posicao,
+            CostaVehicle car, float dt, int sinalHost, bool livre)
+        {
+            if (seqRota != estado.sequence)
+            {
+                LimparRota();
+                seqRota = estado.sequence;
+            }
+            Vector3 ponto = car != null ? car.Root.position : posicao;
+            if (sinalHost < 0)
+            {
+                rotaSolo.Avancar(tipo, dt, ponto.x, ponto.y, ponto.z, livre && car == null,
+                    livre && car != null && !car.Wrecked, car != null ? car.SignedSpeed : 0f);
+                sinalRota = ultimaSeqObjetivo == seqRota ? CostaRondaUrbana.Recebido : rotaSolo.Sinal(tipo);
+            }
+            else sinalRota = sinalHost;
+
+            if (sinalRota >= CostaRondaUrbana.Entregue)
+            {
+                if (etapaVisivel >= 0) baliza.Set(null);
+                etapaVisivel = -1;
+                // A sala já emite o crédito ao validar a chegada. No solo,
+                // só uma gravação confirma a entrega.
+                return sinalHost < 0 && sinalRota == CostaRondaUrbana.Entregue && Time.unscaledTime >= retentarEm;
+            }
+
+            int etapa = sinalRota / 100;
+            var indicacao = CostaRondaUrbana.Orientar(tipo, etapa, ponto.x, ponto.z, out var alvo);
+            if (etapaVisivel != etapa || indicacao != guia)
+            {
+                guia = indicacao;
+                etapaVisivel = etapa;
+                baliza ??= new CostaWorldBeacon(raiz.transform, CorDaRonda);
+                float raio = guia == CostaRondaUrbana.Guia.Objetivo ? CostaRondaUrbana.Raio(tipo, etapa) : .72f;
+                baliza.Set(new Vector3(alvo.X, .07f, alvo.Z), raio);
+            }
+            if (!CostaTvSettings.ReduzirClaroes) baliza.Update(tempoPisca);
+            distancia = Mathf.RoundToInt(Mathf.Sqrt(alvo.Distancia2(ponto.x, ponto.z)));
+            rumo = Mathf.Atan2(alvo.X - ponto.x, alvo.Z - ponto.z) * Mathf.Rad2Deg;
+            return false;
+        }
+
+        internal void ResultadoDoPremioSolo(bool gravou)
+        {
+            if (seqRota == 0 || sinalRota != CostaRondaUrbana.Entregue) return;
+            if (!gravou)
+            {
+                retentarEm = Time.unscaledTime + 2f;
+                return;
+            }
+            ultimaSeqObjetivo = seqRota;
+            sinalRota = CostaRondaUrbana.Recebido;
+        }
+
+        private string Instrucao(TipoEventoCidade tipo, int etapa)
+        {
+            if (etapa == CostaRondaUrbana.Recebido / 100) return CostaText.L("Route finished", "Percurso concluído");
+            if (etapa == CostaRondaUrbana.Entregue / 100) return CostaText.L("Saving reward…", "Salvando prêmio…");
+            if (tipo == TipoEventoCidade.RitmoDaLinha)
+                return etapa == 2 ? CostaText.L("Stop for 1.5 s", "Pare por 1,5 s")
+                    : CostaText.L("Drive: 11–43 km/h", "Dirija: 11–43 km/h");
+            if (guia == CostaRondaUrbana.Guia.SaidaNorte)
+                return CostaText.L("Exit for market", "Saia para a feira");
+            if (guia != CostaRondaUrbana.Guia.Objetivo)
+                return CostaText.L("Walk into club", "Entre no clube");
+            return etapa switch
+            {
+                0 => CostaText.L("Walk to bus stop", "A pé até o abrigo"),
+                1 => CostaText.L("Stamp at board", "Carimbe no mural"),
+                _ => CostaText.L("Deliver on foot", "A pé até a feira")
+            };
+        }
+
+        private static void DesenharSeta(Vector2 centro, float angulo)
+        {
+            Matrix4x4 anterior = GUI.matrix;
+            GUIUtility.RotateAroundPivot(angulo, centro);
+            GUI.DrawTexture(new Rect(centro.x - 1.5f, centro.y - 7f, 3f, 16f), Texture2D.whiteTexture);
+            Vector2 ponta = centro + new Vector2(0f, -9f);
+            GUIUtility.RotateAroundPivot(42f, ponta);
+            GUI.DrawTexture(new Rect(ponta.x - 1.5f, ponta.y, 3f, 10f), Texture2D.whiteTexture);
+            GUIUtility.RotateAroundPivot(-84f, ponta);
+            GUI.DrawTexture(new Rect(ponta.x - 1.5f, ponta.y, 3f, 10f), Texture2D.whiteTexture);
+            GUI.matrix = anterior;
+        }
+
+        internal void DesenharHud(CostaEventoCidadeFrame estado, Camera camera)
         {
             if (estado == null || estado.tipo == 0 || estado.restante <= 0f || Event.current.type != EventType.Repaint)
                 return;
@@ -194,7 +305,7 @@ namespace CostaLivre
             {
                 estiloHud = new GUIStyle(GUI.skin.label)
                 {
-                    fontSize = 14,
+                    wordWrap = false,
                     fontStyle = FontStyle.Bold,
                     alignment = TextAnchor.MiddleCenter
                 };
@@ -202,30 +313,60 @@ namespace CostaLivre
             }
 
             int seg = Mathf.CeilToInt(estado.restante);
-            if (estado.tipo != ultimoTipoHud || seg != ultimoSegundosHud)
+            var tipo = (TipoEventoCidade)estado.tipo;
+            bool rota = CostaRondaUrbana.Suporta(tipo);
+            int fase = rota ? sinalRota / 100 : -1;
+            bool guiando = rota && fase < CostaRondaUrbana.Etapas;
+            if (estado.tipo != ultimoTipoHud || seg != ultimoSegundosHud || fase != faseHud || guia != guiaHud ||
+                (guiando && distanciaHud != distancia && Time.unscaledTime >= renovarDistanciaEm))
             {
                 ultimoTipoHud = estado.tipo;
                 ultimoSegundosHud = seg;
-                textoHudCache = $"{TituloDoEvento((TipoEventoCidade)estado.tipo)}  {seg}s";
+                faseHud = fase;
+                guiaHud = guia;
+                distanciaHud = distancia;
+                renovarDistanciaEm = Time.unscaledTime + .25f;
+                string titulo = TituloDoEvento(tipo);
+                textoHud.text = guiando ? $"{titulo}\n{seg}s · {fase + 1}/{CostaRondaUrbana.Etapas} · {distancia} m\n{Instrucao(tipo, fase)}"
+                    : rota ? $"{titulo}\n{Instrucao(tipo, fase)}" : $"{titulo}\n{seg}s";
             }
 
-            string texto = textoHudCache;
-
-            float largura = Mathf.Clamp(texto.Length * 9.5f + 36f, 210f, 360f);
-            float altura = 30f;
-            float x = (Screen.width - largura) * 0.5f;
-            float y = 14f;
-
+            // A faixa central pertence à bússola e às instruções da missão.
+            // No toque, reserve também o saldo abaixo do mapa e não alcance
+            // o controle virtual (FaixaAndroid = 210, em unidades do HUD).
+            var layout = CostaHudLayout.Current;
+            var safe = layout.Safe;
+            var mapa = layout.MiniMapa(1f);
+            float largura = mapa.width;
+            float altura = guiando ? (layout.Xbox ? 62f : layout.Android ? 40f : 48f) : (layout.Xbox ? 46f : 34f);
+            float x = mapa.x;
+            float y = mapa.yMax + (layout.Android ? 34f : 7f);
+            float recuo = guiando ? 24f : 0f;
+            estiloHud.fontSize = layout.Xbox ? 15 : layout.Android ? 10 : 12;
+            Matrix4x4 matriz = GUI.matrix;
             Color anterior = GUI.color;
+            Vector2 origem = safe.TopLeft;
+            GUI.matrix = Matrix4x4.TRS(new Vector3(origem.x, origem.y, 0f), Quaternion.identity,
+                new Vector3(safe.Scale, safe.Scale, 1f));
             GUI.color = Color.white;
             GUI.DrawTexture(new Rect(x, y, largura, altura), fundoHud);
-            GUI.Label(new Rect(x, y, largura, altura), texto, estiloHud);
+            GUI.Label(new Rect(x + recuo, y, largura - recuo, altura), textoHud, estiloHud);
+            if (guiando)
+            {
+                GUI.color = CorDaRonda;
+                if (distancia > 0 && camera != null)
+                    DesenharSeta(new Vector2(x + 14f, y + altura * .5f), rumo - camera.transform.eulerAngles.y);
+                if (sinalRota % 100 > 0)
+                    GUI.DrawTexture(new Rect(x, y + altura - 3f, largura * ((sinalRota % 100) * .01f), 3f), Texture2D.whiteTexture);
+            }
+            GUI.matrix = matriz;
             GUI.color = anterior;
         }
 
         internal void Reset()
         {
             IntensidadeTemporal = 0f;
+            LimparRota();
             passagemBlitz = default;
             ultimaSeqObjetivo = 0;
             proximoTrovao = 9f;
@@ -238,6 +379,7 @@ namespace CostaLivre
 
         internal void Release()
         {
+            baliza?.Dispose();
             if (fundoHud != null)
             {
                 Object.Destroy(fundoHud);
@@ -257,6 +399,10 @@ namespace CostaLivre
                     return CostaText.L("Coastal Storm", "Temporal na orla");
                 case TipoEventoCidade.CarnavalOrla:
                     return CostaText.L("Waterfront Carnival", "Carnaval na orla");
+                case TipoEventoCidade.CorreioDoClube:
+                    return CostaText.L("Club mail", "Correio do clube");
+                case TipoEventoCidade.RitmoDaLinha:
+                    return CostaText.L("Line 02 flow", "Ritmo da linha");
                 default:
                     return string.Empty;
             }

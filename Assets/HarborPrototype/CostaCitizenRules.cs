@@ -13,6 +13,59 @@ namespace CostaLivre
     internal enum CostaCitizenVital { Alive, Injured, Launched, Dead }
     internal enum CostaCitizenGoal { Home, Work, Leisure, Shelter, Escape }
 
+    // O compromisso pertence ao cidadão, não à vaga visual; não entra no protocolo.
+    // O anfitrião publica o deslocamento e a atividade já existentes.
+    internal enum CostaPeriodo { Casa, Ida, Expediente, Intervalo, Saida, Passeio, Praca }
+
+    internal readonly struct CostaCompromisso
+    {
+        internal readonly CostaPeriodo Periodo;
+        internal CostaCompromisso(CostaPeriodo periodo) => Periodo = periodo;
+        internal CostaCitizenGoal Meta => Periodo switch
+        {
+            CostaPeriodo.Casa => CostaCitizenGoal.Home,
+            CostaPeriodo.Ida or CostaPeriodo.Expediente => CostaCitizenGoal.Work,
+            _ => CostaCitizenGoal.Leisure
+        };
+
+        internal float Ritmo => Periodo switch
+        {
+            CostaPeriodo.Ida => 1.13f, CostaPeriodo.Intervalo => 1.08f,
+            CostaPeriodo.Passeio => .86f, CostaPeriodo.Praca => .93f, _ => 1f
+        };
+
+        internal double Permanencia(int id, int visita)
+        {
+            uint variacao = CostaCitizenRules.Hash(unchecked(id * 163 + visita)) % 8u;
+            return (Periodo switch
+            {
+                CostaPeriodo.Praca => 23d, CostaPeriodo.Passeio => 7d,
+                CostaPeriodo.Intervalo => 14d, CostaPeriodo.Saida => 18d, _ => 11d
+            }) + variacao;
+        }
+    }
+
+    // A chuva residual não faz o cidadão alternar de destino a cada
+    // leitura. Se não houver teto alcançável, retomar o compromisso em
+    // vez de consumir o orçamento de caminhos em um endereço inválido.
+    internal struct CostaReacaoAoTempo
+    {
+        private double secoEm, tentarEm;
+        private bool abrigo;
+
+        internal CostaCitizenGoal Decidir(CostaCompromisso turno, double agora,
+            float chuva, bool exposto, bool perigo, int falhasDeAbrigo)
+        {
+            if (!CostaCitizenRules.Finite(chuva)) chuva = 0f;
+            if (chuva >= .42f && exposto) abrigo = true;
+            if (abrigo && chuva >= .30f) secoEm = agora + 3d;
+            if (agora >= secoEm) abrigo = false;
+            if (falhasDeAbrigo >= 3 && agora >= tentarEm) tentarEm = agora + 34d;
+            if (perigo) return CostaCitizenGoal.Escape;
+            return abrigo && agora >= tentarEm ? CostaCitizenGoal.Shelter : turno.Meta;
+        }
+    }
+
     [Serializable]
     internal struct CostaCitizenSnapshot
     {
@@ -65,25 +118,54 @@ namespace CostaLivre
             return start == end || (start < end ? hour >= start && hour < end : hour >= start || hour < end);
         }
 
-        internal static CostaCitizenGoal ScheduledGoal(int id, float hour, bool nightShift)
+        internal static CostaCompromisso Compromisso(int id, float hour, bool nightShift, bool weekend)
         {
-            // Turnos individuais, inclusive os que atravessam a meia-noite.
-            float bias = (Hash(id) % 5) * .16f;
+            uint perfil = Hash(id);
+            float bias = (perfil % 5) * .16f;
+            // Há plantonistas no sábado/domingo. Na folga, o turno noturno
+            // dorme pela manhã e a praça só entra no roteiro após o almoço.
+            if (weekend && (perfil / 5u) % 3u != 0u)
+            {
+                float sair = (nightShift ? 14f : 8.5f) + bias;
+                float almoco = (nightShift ? 17f : 11.5f) + bias;
+                float volta = (nightShift ? 20.5f : 17.8f) + bias;
+                if (InWindow(hour, sair, almoco)) return new(CostaPeriodo.Passeio);
+                if (InWindow(hour, almoco, almoco + 1.5f)) return new(CostaPeriodo.Intervalo);
+                if (InWindow(hour, almoco + 1.5f, volta)) return new(CostaPeriodo.Praca);
+                return new(CostaPeriodo.Casa);
+            }
+
             float start = (nightShift ? 17.6f : 7.2f) + bias;
             float end = (nightShift ? 1.6f : 16.2f) + bias;
             float lunch = (nightShift ? 21f : 12f) + bias;
-            if (InWindow(hour, lunch, lunch + .65f)) return CostaCitizenGoal.Leisure;
-            if (InWindow(hour, start - .8f, end)) return CostaCitizenGoal.Work;
-            if (InWindow(hour, end, end + 3.2f)) return CostaCitizenGoal.Leisure;
-            return CostaCitizenGoal.Home;
+            if (InWindow(hour, lunch, lunch + .65f)) return new(CostaPeriodo.Intervalo);
+            if (InWindow(hour, start - .8f, start)) return new(CostaPeriodo.Ida);
+            if (InWindow(hour, start, end)) return new(CostaPeriodo.Expediente);
+            if (InWindow(hour, end, end + 3.2f)) return new(CostaPeriodo.Saida);
+            return new(CostaPeriodo.Casa);
         }
+
+        internal static CostaCitizenGoal ScheduledGoal(int id, float hour, bool nightShift)
+            => Compromisso(id, hour, nightShift, false).Meta;
 
         internal static CostaCitizenGoal Goal(int id, float hour, bool nightShift,
             float rain, bool exposed, bool danger)
         {
-            if (danger) return CostaCitizenGoal.Escape;
-            if (Finite(rain) && rain >= .42f && exposed) return CostaCitizenGoal.Shelter;
-            return ScheduledGoal(id, hour, nightShift);
+            return new CostaReacaoAoTempo().Decidir(Compromisso(id, hour, nightShift, false), 0,
+                rain, exposed, danger, 0);
+        }
+
+        // Frente/lado no referencial horizontal do carro. A marcha a ré
+        // inverte a área observada, não a calçada mais próxima. Afastar-se
+        // lateralmente, em vez de correr à frente do veículo na mesma pista.
+        internal static int LadoDeSaida(int id, float velocidade, float frente, float lado, float altura)
+        {
+            if (!Finite(velocidade) || !Finite(frente) || !Finite(lado) || !Finite(altura) ||
+                Math.Abs(altura) > 1.7f || Math.Abs(lado) > 3.2f) return 0;
+            if (velocidade < 0f) frente = -frente;
+            if ((velocidade < 0f ? -velocidade < 4.8f : velocidade < 11f) ||
+                frente < 1f || frente > Math.Min(18f, Math.Abs(velocidade) * .8f)) return 0;
+            return Math.Abs(lado) < .05f ? ((id & 1) == 0 ? 1 : -1) : lado > 0f ? 1 : -1;
         }
 
         internal static bool Weekend(double clock, double dayLength)
@@ -127,6 +209,38 @@ namespace CostaLivre
             return constrained || pressure > .37f ? .20f : .16f;
         }
 
+        // Mantém o passo integrado de cada carro, mas tira os primeiros
+        // passos distantes do mesmo quadro quando todo o bairro muda de LOD.
+        internal struct RitmoDoTrafego
+        {
+            private float credito;
+            private bool distante, avancou;
+
+            internal float Passo(int indice, float intervalo, float delta)
+            {
+                if (!(delta > 0f) || !Finite(delta)) return 0f;
+                if (!(intervalo > 0f) || !Finite(intervalo))
+                {
+                    this = default;
+                    return delta; // em primeiro plano, mesma frequência da simulação
+                }
+                if (!distante)
+                {
+                    distante = true;
+                    avancou = false;
+                    credito = 0f;
+                }
+                credito = Math.Min(.22f, credito + delta);
+                int fase = (indice & 7) + 1;
+                float limiar = avancou ? intervalo : intervalo * (.25f + .75f * fase / 8f);
+                if (credito + .000001f < limiar) return 0f;
+                float passo = credito;
+                credito = 0f;
+                avancou = true;
+                return passo;
+            }
+        }
+
         internal static float FatorDePreco(int region, float hour, float rain, bool eventNearby, int category)
         {
             float fator = 1f + (region == 2 ? .04f : region == 1 ? -.03f : region == 0 ? .02f : 0f);
@@ -166,6 +280,9 @@ namespace CostaLivre
             }
             return true;
         }
+
+        internal static float ProjecaoDeCarro(float velocidade, bool cedendoAoPedestre)
+            => velocidade < .15f ? (cedendoAoPedestre ? 0f : 2.4f) : Math.Max(4f, velocidade * 1.4f);
 
         internal static float SegmentDistanceSquared(float px, float pz, float ax, float az, float bx, float bz)
         {

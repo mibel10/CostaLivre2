@@ -35,6 +35,8 @@ namespace CostaLivre
             public bool locked;
             public int players;
             public int maxPlayers;
+            public int protocol;
+            public int mode;
         }
 
         internal string Code { get; private set; } = "";
@@ -91,8 +93,8 @@ namespace CostaLivre
         internal static Uri HttpEndpoint(Uri relay, string path) =>
             new UriBuilder(relay) { Scheme = relay.Scheme == "ws" ? "http" : "https", Path = path }.Uri;
 
-        internal Task<CostaWire> Host(int port, string name, string host, bool listed, bool locked, CancellationToken token) =>
-            OpenHost(new Uri(relay, "host"), port, Listing(name, host, listed, 1, CostaSession.MaxPlayers, locked),
+        internal Task<CostaWire> Host(int port, string name, string host, bool listed, bool locked, CancellationToken token, int protocol = 0, int mode = 0) =>
+            OpenHost(new Uri(relay, "host"), port, Listing(name, host, listed, 1, CostaSession.MaxPlayers, locked, protocol, mode),
                 true, token);
 
         internal Task<CostaWire> Claim(int port, string code, CostaPosseDaSala posse, CancellationToken token)
@@ -295,13 +297,13 @@ namespace CostaLivre
                 return incoming.TryDequeue(out wire);
         }
 
-        internal void UpdateListing(string roomName, string hostName, bool isPublic, int players, int maxPlayers, bool locked)
+        internal void UpdateListing(string roomName, string hostName, bool isPublic, int players, int maxPlayers, bool locked, int protocol = 0, int mode = 0)
         {
             if (Code.Length != 0 && !disposed && !Ended && control.State == WebSocketState.Open)
-                _ = SendControlAsync(Listing(roomName, hostName, isPublic, players, maxPlayers, locked));
+                _ = SendControlAsync(Listing(roomName, hostName, isPublic, players, maxPlayers, locked, protocol, mode));
         }
 
-        private static byte[] Listing(string roomName, string hostName, bool isPublic, int players, int maxPlayers, bool locked)
+        private static byte[] Listing(string roomName, string hostName, bool isPublic, int players, int maxPlayers, bool locked, int protocol, int mode)
         {
             string name = roomName?.Trim().TrimStart('\u2063').TrimStart();
             if (string.IsNullOrEmpty(name))
@@ -314,7 +316,9 @@ namespace CostaLivre
                 @public = isPublic,
                 locked = locked,
                 players = Math.Max(1, players),
-                maxPlayers = Math.Max(2, maxPlayers)
+                maxPlayers = Math.Max(2, maxPlayers),
+                protocol = protocol,
+                mode = mode
             });
             return Encoding.UTF8.GetBytes("meta " + json);
         }

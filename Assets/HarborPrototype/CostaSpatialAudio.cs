@@ -11,8 +11,10 @@ namespace CostaLivre
             private float obstruction;
             private float targetObstruction;
             private float volume;
+            private bool orcamentoDeFundo;
             private float sampleAt;
             private float absorcaoDoAr;
+            private float tetoDeOclusao = 1f;
             private float appliedVolume = -1f;
             private float appliedCutoff = -1f;
             private static readonly AnimationCurve CurvaDaSirene = new(
@@ -59,10 +61,23 @@ namespace CostaLivre
                 volume = gain;
                 // Não herdar a absorção do ar do ciclo anterior desta voz.
                 absorcaoDoAr = 0f;
-                obstruction = targetObstruction = audio.Obstruction(point, far, loop) ?? 0f;
-                sampleAt = Time.unscaledTime + .095f;
+                // Detalhes ambientais não competem com avisos e passos pelo
+                // orçamento de oclusão dos efeitos imediatos.
+                orcamentoDeFundo = loop || (canal == CostaAudioMix.Canal.Ambiente && priority >= 160);
+                float? inicial = audio.Obstruction(point, far, orcamentoDeFundo);
+                obstruction = targetObstruction = inicial ?? 0f;
+                sampleAt = Time.unscaledTime + (inicial.HasValue ? .095f : .03f);
                 Apply();
                 source.Play();
+            }
+
+            // O ponto representa uma frente de água extensa. Uma mureta
+            // interceptando o raio central não deve silenciar toda a margem.
+            // A transmissão de sala/cabine continua sendo aplicada à parte.
+            internal void ConfigurarMargem(bool mar)
+            {
+                source.spread = mar ? 82f : 19f;
+                tetoDeOclusao = mar ? .50f : 1f;
             }
 
             internal void UsarCurvaDaSirene()
@@ -88,7 +103,7 @@ namespace CostaLivre
                 float now = Time.unscaledTime;
                 if (now >= sampleAt)
                 {
-                    float? amostra = audio.Obstruction(Position, source.maxDistance, source.loop);
+                    float? amostra = audio.Obstruction(Position, source.maxDistance, orcamentoDeFundo);
                     if (amostra.HasValue)
                         targetObstruction = amostra.Value;
                     sampleAt = now + (amostra.HasValue ? interval : .03f);
@@ -99,7 +114,8 @@ namespace CostaLivre
 
             private void Apply()
             {
-                float targetVolume = volume * Mathf.Lerp(1f, .32f, obstruction);
+                float perda = Mathf.Min(tetoDeOclusao, obstruction);
+                float targetVolume = volume * Mathf.Lerp(1f, .32f, perda);
                 // Keep fades smooth but avoid resending native audio properties
                 // each frame once a voice has stopped changing.
                 if (Mathf.Abs(appliedVolume - targetVolume) >= .0005f ||
@@ -108,12 +124,12 @@ namespace CostaLivre
                     source.volume = targetVolume;
                     appliedVolume = targetVolume;
                 }
-                bool obstructed = obstruction > .015f || absorcaoDoAr > .025f;
+                bool obstructed = perda > .015f || absorcaoDoAr > .025f;
                 if (filter.enabled != obstructed)
                     filter.enabled = obstructed;
                 if (obstructed)
                 {
-                    float cutoff = Mathf.Min(Mathf.Lerp(18000, 790, Mathf.Sqrt(obstruction)),
+                    float cutoff = Mathf.Min(Mathf.Lerp(18000, 790, Mathf.Sqrt(perda)),
                         Mathf.Lerp(19000, 2350, absorcaoDoAr));
                     if (Mathf.Abs(appliedCutoff - cutoff) >= 3f)
                     {
@@ -137,7 +153,7 @@ namespace CostaLivre
         private float enclosure;
         private float exterior = 1f, decay = .32f;
         private CostaAcousticScene.RespostaDaSala targetRoom;
-        private Vector3 ouvido;
+        private Vector3 ouvido, ultimaSondagem;
         private bool noMundo;
         private readonly bool orcamentoReduzido;
         private float roomSampleAt;
@@ -173,6 +189,8 @@ namespace CostaLivre
         }
 
         internal float Enclosure => enclosure;
+        internal CostaAcousticScene Cena => scene;
+        internal Vector3? Goteira => targetRoom.Goteira;
         internal float TransmissaoExterior => exterior;
         internal Vector3 Listener => listener.position;
         internal bool TryGetListener(out Vector3 position)
@@ -241,13 +259,14 @@ namespace CostaLivre
         internal void Update(bool inWorld, Vector3 ouvidoDoJogador)
         {
             ouvido = ouvidoDoJogador;
-            if (noMundo != inWorld)
+            if (noMundo != inWorld || (ouvido - ultimaSondagem).sqrMagnitude > 12f * 12f)
                 roomSampleAt = 0f;
             noMundo = inWorld;
             float dt = Mathf.Min(.10f, Time.unscaledDeltaTime);
             float blend = 1 - Mathf.Exp(-11 * dt);
             if (Time.unscaledTime >= roomSampleAt)
             {
+                ultimaSondagem = ouvido;
                 targetRoom = inWorld ? scene.AmostrarSala(ouvido, surfaces) : new(0f, 1f, .32f);
                 roomSampleAt = Time.unscaledTime + (orcamentoReduzido ? .18f : .12f);
             }

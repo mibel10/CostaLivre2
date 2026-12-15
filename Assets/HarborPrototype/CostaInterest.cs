@@ -7,7 +7,12 @@ namespace CostaLivre
     internal sealed class CostaInterest
     {
         private const float Cell = 80;
-        private const float Reach = 155;
+        // Só quem já recebeu a entidade usa a margem de saída. Uma oscilação
+        // na borda não deve apagar e recriar o modelo a cada atualização.
+        private const float Entrada = 155f, Saida = 168f;
+
+        internal static bool Entrou(Vector3 alvo, Vector3 centro) =>
+            (alvo - centro).sqrMagnitude <= Entrada * Entrada;
         private readonly Dictionary<(int,int),int> cells = new();
         private int[] next = new int[32];
         private Vector3[] points = new Vector3[32];
@@ -50,16 +55,16 @@ namespace CostaLivre
             if(!useHash)
             {
                 for(int i=0;i<count;i++)
-                    if((points[i]-center).sqrMagnitude<=Reach*Reach) indices.Add(i);
+                    if((points[i]-center).sqrMagnitude<=Saida*Saida) indices.Add(i);
                 return;
             }
-            var min = Key(center-new Vector3(Reach,0,Reach));
-            var max = Key(center+new Vector3(Reach,0,Reach));
+            var min = Key(center-new Vector3(Saida,0,Saida));
+            var max = Key(center+new Vector3(Saida,0,Saida));
             for(int z=min.z;z<=max.z;z++)
                 for(int x=min.x;x<=max.x;x++)
                     if(cells.TryGetValue((x,z),out int first))
                         for(int i=first;i>=0;i=next[i])
-                            if((points[i]-center).sqrMagnitude <= Reach*Reach)
+                            if((points[i]-center).sqrMagnitude <= Saida*Saida)
                                 indices.Add(i);
         }
     }

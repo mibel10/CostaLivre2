@@ -135,6 +135,7 @@ namespace CostaLivre
                 for (int q = 0; q < 3; q++)
                 {
                     float z = CrossStreets[q];
+                    if (z + 21f > FimDaAvenida(x)) continue;
                     float lado = ((rua + q) & 1) == 0 ? 1 : -1;
                     art.ImprimirRua(Marca.Remendo, new(x - 2*lado,0,z + 12.3f + rua*1.36f), 1.56f, 3.7f, lado*4);
                     art.ImprimirRua(Marca.Poca,new(x + lado*4.05f,0,z + 18.5f + q*1.33f),.83f,4.28f,2*lado);
@@ -146,12 +147,9 @@ namespace CostaLivre
                     if (x != HighwayX && (rua+q)%2==0)
                     {
                         float sx = x + 5.8f;
-                        art.AcessoDaCalcada(new(sx,0,z+6.5f));
+                        art.AcessoDaCalcada(new(sx,0,z+6.7f));
                         art.ImprimirRua(Marca.Remendo,new(sx,.101f,z+10.17f),1.61f,2.04f,1.8f);
                     }
-                    if (q == 0 || (!leve && q == 1))
-                        for(int f=-3;f<=3;f++)
-                            art.ImprimirRua(Marca.Tinta,new(x+f*1.13f,0,z-3.34f),.67f,2.14f);
                     if (fatia.Exhausted)
                     {
                         yield return .19f + (rua*3+q)*.033f;

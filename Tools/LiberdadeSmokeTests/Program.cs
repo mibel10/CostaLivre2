@@ -38,6 +38,8 @@ try
     }
     Console.WriteLine("Livro: migração de cópia antiga e duas reaberturas sem perda ou pagamento, com backup legível.");
     var campanha = C.Load();
+    OndaCurtaTests.Run(campanha, dir);
+    MareDeTintaTests.Run(campanha, dir);
     var auditoria = campanha.AuditarEscolhas();
     Check(auditoria.bloqueio == null, auditoria.bloqueio);
     int passos = 0, migrados = 0, gravados = 0, fugas = 0, terminais = 0;
@@ -45,7 +47,7 @@ try
     for (int numero = 1; numero <= 16; numero++)
     {
         var node = campanha.Current(new C.Progress { node = $"cl2_{numero:00}" });
-        Check(node.avancoAutomatico && node.stages.All(e => e.type != C.StageType.KeyChoice), "capítulo linear " + node.id);
+        Check(node.avancoAutomatico == (node.choices.Length == 1) && node.stages[^1].type == C.StageType.KeyChoice, "encontro e política de escolha: " + node.id);
         fugas += node.stages.Count(e => e.type == C.StageType.EscapePolice);
         terminais += node.stages.Count(e => e.terminal);
         bool reformulado = numero is 1 or 6 or 11 or 13;
@@ -60,14 +62,30 @@ try
             };
             var convertido = Exec.AtualizarEtapas(original, node);
             Check(original.edicao == 0 && original.stage == i && Exec.Valid(convertido, node) &&
-                convertido.runId == original.runId && convertido.edicao == 2 &&
+                convertido.runId == original.runId && convertido.edicao == 3 &&
                 (i == antigas.Length ? convertido.stage == node.stages.Length :
                     reformulado ? convertido.stage == 0 : node.stages[convertido.stage] == antigas[i]), "checkpoint antigo " + node.id);
             Check(ReferenceEquals(convertido, Exec.AtualizarEtapas(convertido, node)), "migração não pode ser repetida");
             migrados++;
         }
     }
-    Check(fugas == 3 && terminais == 5, "três fugas e cinco terminais em quatro prédios");
+    // O mesmo índice bruto representa objetivos diferentes nas duas branches.
+    // Ambos os estados retomam o objetivo gravado sem editar a origem.
+    foreach (var (id, edicao, indice, ancora) in new[]
+    {
+        ("cl2_01", 1, 1, "curva_taxi"), ("cl2_01", 2, 1, "entrada_eletronicos"),
+        ("cl2_06", 1, 0, "curva_oficina"), ("cl2_06", 2, 1, "terminal_escritorio_2"),
+        ("cl2_11", 1, 0, "lista_hotel"), ("cl2_11", 2, 3, "terminal_hotel"),
+        ("cl2_13", 1, 2, "divisa_vice"), ("cl2_13", 2, 4, "enfermaria_hospital"),
+    })
+    {
+        var no = campanha.Current(new C.Progress { node = id });
+        var anterior = new Exec.State { node = id, edicao = edicao, stage = indice, runId = Guid.NewGuid().ToString("N") };
+        var atual = Exec.AtualizarEtapas(anterior, no);
+        Check(Exec.Valid(atual, no) && no.stages[atual.stage].anchor == ancora &&
+            anterior.stage == indice && anterior.edicao == edicao, $"integração: {id} edição {edicao}");
+    }
+    Check(fugas == 11 && terminais == 5, "fugas da Reborn e cinco terminais em quatro prédios");
     for (int rota = 0; rota < 2; rota++)
     {
         string slot = Path.Combine(dir, "rota-" + rota);
@@ -92,7 +110,8 @@ try
                     Atualizar(Vector3.zero);
                 else if (etapa.type == C.StageType.DriveGate)
                 {
-                    if (numero == 8 && rota % 2 == 0) Check(C.TryPoint(etapa.transfer, out ponto), "desvio");
+                    if ((numero == 1 || numero == 8) && rota % 2 == 0)
+                        Check(C.TryPoint(etapa.transfer, out ponto), "desvio");
                     Atualizar(ponto, etapa.vehicleId + 1, velocidade: 7);
                     Atualizar(ponto, etapa.vehicleId, velocidade: 0);
                     Check(exec.Data.stage == i, "não vale surgir no portão/usar outro carro");
@@ -186,7 +205,7 @@ try
             exec.Saved();
             var prova = exec.Proof(a.campaign);
             int antes = a.cash;
-            bool Aplicar() => campanha.TryAdvance(livro, a, escolha, proximo.id, numero, fim, false, new CostaBag(), proof: prova, automatico: true);
+            bool Aplicar() => campanha.TryAdvance(livro, a, escolha, proximo.id, numero, fim, false, new CostaBag(), proof: prova, automatico: proximo.avancoAutomatico);
             Check(Aplicar() && !Aplicar(), "gravação única");
             livro = new CostaLedger(slot);
             a = livro.ContaSoloExistente;

@@ -109,6 +109,16 @@ static class VerificarPassada
         Ligacao(boneco,"Passageiro",boneco,"BancoDianteiro");
         Ligacao(boneco,"BancoDianteiro",boneco,"AjustarEncosto");
         Ligacao("HarborRun","PositionBikeRider",boneco,"Ride");
+        Ligacao("HarborRun","PositionBikeRider",boneco,"PosaAoVolante");
+        Ligacao("HarborRun","UpdateChaosControls","HarborRun","PositionBikeRider");
+        Ligacao("HarborRun","UpdateChaosControls","HarborRun","MostrarOcupante");
+        Ligacao("CostaRemoteView","Refresh",boneco,"PosaAoVolante");
+        Ligacao("CostaVehicleMotion","Sample","CostaCoreografiaVeicular","Entrar");
+        Ligacao("CostaVehicleMotion","Sample","CostaCoreografiaVeicular","Sair");
+        Ligacao("CostaVehicleMotion","Sample",boneco,"CruzarPorta");
+        Ligacao("CostaSideJobs","ApresentarNaCena","CostaVehicleMotion","Sample");
+        Ligacao(boneco,"CruzarPorta",boneco,"AcompanharDirecao");
+        Ligacao(boneco,"PosaAoVolante",boneco,"AcompanharDirecao");
         Ligacao("HarborRun","ApplyVehiclePresentation","CostaVehicleMotion","Sample");
         Ligacao(boneco,"Morador",boneco,"OlharPara");
         Ligacao(boneco,"PosaAoVolante",boneco,"Agarrar");
@@ -118,6 +128,49 @@ static class VerificarPassada
         Ligacao(boneco,"BodyMotion",boneco,"TransferirPeso");
         Ligacao("CostaEffects+Footfalls","Update","CostaPassada","Avancar");
         Console.WriteLine($"{links} chamadas compiladas OK.");
+        // Amostra a função de deslocamento visual compilada, inclusive os
+        // extremos do arco. Os vetores são da Unity; sem controller ou PhysX.
+        MethodInfo trajeto = Metodo("CostaVehicleMotion","Percurso");
+        MethodInfo entrar = Metodo("CostaCoreografiaVeicular","Entrar");
+        MethodInfo sair = Metodo("CostaCoreografiaVeicular","Sair");
+        FieldInfo progressoBanco = Tipo("CostaCoreografiaVeicular").GetField("Banco",Flags);
+        Type vetor = trajeto.ReturnType;
+        object V(float x, float y, float z) => Activator.CreateInstance(vetor, x, y, z);
+        Vector3 Ponto(object v) => new((float)vetor.GetField("x").GetValue(v),
+            (float)vetor.GetField("y").GetValue(v), (float)vetor.GetField("z").GetValue(v));
+        int amostras = 0;
+        foreach (bool entrando in new[] { true, false })
+        foreach (int lado in new[] { -1, 1 })
+        foreach (bool moto in new[] { true, false })
+        foreach (int lugar in new[] { 0,1,2,3 })
+        foreach (bool baixo in new[] { false, true })
+        {
+            if (moto && (lugar > 1 || baixo)) continue;
+            object piso = V(18f + (moto ? .91f : 1.64f)*lado,.03f,40f);
+            object banco = moto ? V(18f,-.07f,lugar == 0 ? 39.6f : 39.1f) :
+                V(18f+(lugar%2 == 0 ? -.43f : .43f), baixo ? .01f : .08f, lugar >= 2 ? 39.08f : 40.1f);
+            var a = Ponto(piso);
+            var b = Ponto(banco);
+            float anterior = 0;
+            for (int i = 0; i <= 120; ++i)
+            {
+                float t = i/120f;
+                object pose = entrando ? entrar.Invoke(null,new object[]{t,moto,false})
+                                       : sair.Invoke(null,new object[]{t,moto});
+                float u = (float)progressoBanco.GetValue(pose);
+                Vector3 ponto = Ponto(trajeto.Invoke(null, new object[]{piso,banco,V(18,0,40),
+                    V(lado,0,0),u,moto,baixo}));
+                if (i == 0 || i == 120)
+                    Exigir(Vector3.Distance(ponto,(i == 0)==entrando ? a : b) < 1e-5f,"raiz fora do extremo");
+                float curso = (ponto.X-a.X)/(b.X-a.X);
+                float avancou = entrando ? curso : 1f-curso;
+                Exigir(avancou >= anterior-.00001f && avancou <= 1.00001f && ponto.Y is > -.15f and < .27f,
+                    "recuo, deriva ou arco fora da faixa");
+                anterior = avancou;
+                amostras++;
+            }
+        }
+        Console.WriteLine($"{amostras} amostras da raiz em 40 percursos de embarque/desembarque OK.");
         object[] dados = new object[] {null, null, null};
         Metodo("HarborBlockout","GeometriaDoCondutor").Invoke(null, dados);
         Array vertices = (Array)dados[0];

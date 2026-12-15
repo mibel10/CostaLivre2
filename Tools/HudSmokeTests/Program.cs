@@ -155,3 +155,56 @@ for (float y = -30; y < h + 60; y += 33)
         Verificar(b.Seta == (y < h*.08f ? -2 : y > h*.77f ? 2 : 0), "seta vertical e marcador em tela");
 }
 Console.WriteLine($"{total} verificações de analógico, destino, resposta tátil, capa, pausa e PTT passaram.");
+
+var diagnostico = new CostaDiagnosticoHud();
+int inicioDoHud = total;
+foreach (bool ligado in new[] { false, true })
+foreach (bool jogando in new[] { false, true })
+foreach (bool benchmark in new[] { false, true })
+    Verificar(CostaDiagnosticoHud.DeveColetar(ligado, jogando, benchmark) == (ligado && jogando && !benchmark),
+        "não ligar contador no menu, fora de jogo ou durante benchmark");
+void Ler(int n, bool online = false, bool host = false, float? ms = null, double media = 20) =>
+    diagnostico.Amostrar(n, true, media, 30, 45, 7, 11, 80, 1345, 1, 250, online, host, ms, 12288);
+Ler(1, media: double.NaN);
+Verificar(!diagnostico.Visivel, "sem amostra, sem HUD");
+Ler(2);
+Verificar(diagnostico.Visivel && diagnostico.Ritmo == "50 FPS · 20 ms" &&
+    diagnostico.Custo == "CPU 7  GPU 11 ms" && diagnostico.Imagem == "3D 80% · 1345 MiB" &&
+    diagnostico.Trabalho == "DC 250 · GC 1" && diagnostico.Contexto == "P95 30  P99 45 ms", "janela real do controlador");
+string anteriorHud = diagnostico.Ritmo;
+for (int i = 0; i < 1000; i++) Ler(2);
+long inicioAlocacao = GC.GetAllocatedBytesForCurrentThread();
+for (int i = 0; i < 50000; i++) Ler(2);
+long alocacoes = GC.GetAllocatedBytesForCurrentThread() - inicioAlocacao;
+Verificar(alocacoes == 0 && ReferenceEquals(anteriorHud, diagnostico.Ritmo), "sem realocar entre amostras");
+diagnostico.Ocultar();
+Verificar(!diagnostico.Visivel, "sem leitura antiga após pausa");
+Ler(3, online: true, host: true);
+Verificar(diagnostico.Contexto == "Anfitrião local", "host não inventa ping");
+Ler(4, online: true, ms: 31.6f);
+Verificar(diagnostico.Contexto == "RTT 32 ms · 12 KiB/s", "cliente usa ida e volta e KiB/s de recepção");
+Ler(5, online: true, ms: float.NaN);
+Verificar(diagnostico.Contexto.Contains("RTT N/D"), "RTT inválido");
+Ler(6, online: true, ms: 0);
+Verificar(diagnostico.Contexto.Contains("RTT <1 ms"), "RTT inferior a um ms");
+diagnostico.Amostrar(7, false, 25, 0, -1, 0, double.PositiveInfinity, 0, 0, -1, -1, true, false, null, 0);
+Verificar(diagnostico.Custo == "CPU N/A  GPU N/A ms" && diagnostico.Imagem == "3D N/A · N/A MiB" &&
+    diagnostico.Trabalho == "DC N/A · GC N/A" && diagnostico.Contexto == "RTT N/A ms · N/A KiB/s",
+    "ausência de API ou medidas não conta como zero");
+foreach (float w in new[] { 740f, 960f, 1088f, 1800f })
+foreach (var (tv, limite, x, fim, largura) in new[] {
+    (false, 210f, 12f, 134.8f, 140f), (true, 520f, 25f, 188f, 191f), (false, 420f, 18f, 151f, 152f) })
+{
+    var r = CostaDiagnosticoHud.Posicao(false, tv, w, limite, x, fim, largura);
+    Verificar(r.X == x && r.Y > fim && r.Linha >= 14f && r.Largura <= largura && r.Y + 5 * r.Linha <= limite + .001f,
+        "cartão abaixo do mapa e fora dos controles");
+    foreach (float altura in new[] { 170f, 192f, 236f, 470f })
+    {
+        var q = CostaDiagnosticoHud.Posicao(true, tv, w, altura, x, fim, largura);
+        Verificar(q.Linha >= 14f && q.Y > 40 && q.Y + q.Linha * 5 <= altura &&
+            q.X > w * .5f && q.X + q.Largura <= w - 12f, "uma leitura, dentro do P1, abaixo do saldo");
+    }
+}
+Verificar(CostaDiagnosticoHud.Posicao(false, false, 720, 100, 12, 110, 140) == default,
+    "recorte transitório não invade a região de interação");
+Console.WriteLine($"HUD de diagnóstico: {total - inicioDoHud} verificações; {alocacoes} B em 50.000 leituras da mesma janela (.NET).");

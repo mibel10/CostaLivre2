@@ -38,6 +38,7 @@ namespace CostaLivre
         {
             internal Transform Visuals;
             internal Light[] Lights;
+            internal List<PecaDeSala> Mobilia;
             internal Renderer Screen, Mirror;
             internal TextMesh FloorNumber;
             internal Visitor Visitor;

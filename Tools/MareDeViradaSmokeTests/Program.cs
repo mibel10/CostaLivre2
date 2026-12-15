@@ -80,7 +80,7 @@ static class Program
                 int[] opcoes = Enumerable.Range(0, no.choices.Length)
                     .Where(k => Campaign.Available(no.choices[k], conta.campaign)).ToArray();
                 Check(opcoes.Length != 0, "Existe uma saída");
-                int escolha = i != 15 && opcoes.Length == 2 ? opcoes[(caminho >> bifurcacoes++) & 1] : opcoes[0];
+                int escolha = i is 1 or 5 ? 0 : i != 15 && opcoes.Length == 2 ? opcoes[(caminho >> bifurcacoes++) & 1] : opcoes[0];
                 Check(Campaign.ChoicePoint(no, out var pos), "Decisão válida");
                 var prova = new Campaign.CompletionProof(conta.campaign, no.id);
                 var ponto = new CostaCheckpoint { node = no.id, position = pos };

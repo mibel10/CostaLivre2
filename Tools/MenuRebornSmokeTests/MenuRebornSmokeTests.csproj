@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaControlesHud.cs" Link="CostaControlesHud.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaPainelDaOrla.cs" Link="CostaPainelDaOrla.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCadenciaMobile.cs" Link="CostaCadenciaMobile.cs" />
+  </ItemGroup>
+</Project>

@@ -15,9 +15,10 @@ namespace CostaLivre
             internal readonly int Kind, Parent;
             internal readonly Vector3 Pivot;
             internal readonly Mesh Mesh, Contorno;
-            internal Piece(int kind, int parent, Vector3 pivot, Mesh mesh, Mesh contorno)
+            internal readonly Mesh[] Avarias;
+            internal Piece(int kind, int parent, Vector3 pivot, Mesh mesh, Mesh contorno, Mesh[] avarias)
             {
-                Kind = kind; Parent = parent; Pivot = pivot; Mesh = mesh; Contorno = contorno;
+                Kind = kind; Parent = parent; Pivot = pivot; Mesh = mesh; Contorno = contorno; Avarias = avarias;
             }
         }
 
@@ -100,7 +101,11 @@ namespace CostaLivre
                     var mesh = new Mesh { name = Labels[k] };
                     Mesh contorno = k == 10 ? CostaContornoDePneu.Criar(vertices) :
                         k == 11 ? CostaContornoDePneu.CriarLiga(vertices, p == 4) : null;
-                    pieces[i] = new Piece(k, p, pivot, mesh, contorno);
+                    // Apenas frisos pequenos (32/48 vértices nos modelos atuais). Limitar
+                    // o custo inclusive se um catálogo futuro trouxer uma peça pesada.
+                    Mesh[] avarias = (k is 13 or 14) && n <= 96 && m <= 384
+                        ? new Mesh[CostaAvariaVisual.Variantes + 1] : null;
+                    pieces[i] = new Piece(k, p, pivot, mesh, contorno, avarias);
                     mesh.vertices = vertices;
                     mesh.normals = normals;
                     mesh.uv = uv;
@@ -108,6 +113,11 @@ namespace CostaLivre
                     mesh.triangles = triangles;
                     mesh.RecalculateTangents();
                     mesh.UploadMeshData(true);
+                    if (avarias != null)
+                    {
+                        avarias[0] = mesh;
+                        PrepararAvarias(avarias, k == 13, vertices, uv, triangles);
+                    }
                 }
                 const int required = 1023 | (1 << 10) | (1 << 11) | (1 << 14) | (1 << 15) | (1 << 23) | (1 << 24);
                 if (mask != required || stream.Position != stream.Length)
@@ -121,6 +131,30 @@ namespace CostaLivre
             }
         }
 
+        // Uma vez ao decodificar o estilo. Compartilhar os seis perfis na frota
+        // evita clonar Mesh e recalcular tangentes durante colisões em jogo.
+        private static void PrepararAvarias(Mesh[] perfis, bool frente, Vector3[] original, Vector2[] uv, int[] indices)
+        {
+            var pontos = new Vector3[original.Length];
+            for (int i = 1; i < perfis.Length; i++)
+            {
+                for (int j = 0; j < original.Length; j++)
+                {
+                    var p = original[j];
+                    var vinco = CostaAvariaVisual.Vinco(i, frente, p.x);
+                    pontos[j] = new Vector3(p.x, p.y + vinco.y, p.z + vinco.z);
+                }
+                var malha = perfis[i] = new Mesh();
+                malha.name = perfis[0].name;
+                malha.vertices = pontos;
+                malha.uv = uv;
+                malha.triangles = indices;
+                malha.RecalculateNormals();
+                malha.RecalculateTangents();
+                malha.UploadMeshData(true);
+            }
+        }
+
         private static void DestroyPieces(Piece[] pieces)
         {
             if (pieces == null) return;
@@ -128,6 +162,9 @@ namespace CostaLivre
             {
                 if (piece.Mesh != null) UnityEngine.Object.Destroy(piece.Mesh);
                 if (piece.Contorno != null) UnityEngine.Object.Destroy(piece.Contorno);
+                if (piece.Avarias != null)
+                    for (int i = 1; i < piece.Avarias.Length; i++)
+                        if (piece.Avarias[i] != null) UnityEngine.Object.Destroy(piece.Avarias[i]);
             }
         }
 
@@ -143,6 +180,8 @@ namespace CostaLivre
     {
         private Transform orlaFront, orlaRear;
         private Mesh orlaStripe;
+        private Mesh[] vincosFrontais, vincosTraseiros;
+        private MeshFilter frisoFrontal, frisoTraseiro;
 
         private bool BuildOrla(HarborBlockout art, Color paint, Color glass, Finish glazing,
             bool mirrors, bool detailed)
@@ -203,8 +242,18 @@ namespace CostaLivre
                 Transform part = art.FinishedModel(parent, piece.Mesh, color, finish, true);
                 part.localPosition = parent == shell ? piece.Pivot : piece.Pivot - parent.localPosition;
                 if (piece.Kind is 0 or 2 or 8 or 13 or 14) art.Orla.Revestir(part, false);
-                if (piece.Kind == 13) orlaFront = part;
-                if (piece.Kind == 14) orlaRear = part;
+                if (piece.Kind == 13)
+                {
+                    orlaFront = part;
+                    frisoFrontal = part.GetComponent<MeshFilter>();
+                    vincosFrontais = piece.Avarias;
+                }
+                if (piece.Kind == 14)
+                {
+                    orlaRear = part;
+                    frisoTraseiro = part.GetComponent<MeshFilter>();
+                    vincosTraseiros = piece.Avarias;
+                }
                 if (piece.Kind == 7 && mirrors)
                     art.Mirrors?.Install(shell, piece.Pivot + Vector3.back * .077f,
                         new Vector3(Mathf.Sign(piece.Pivot.x) * .16f, .03f, -1), new Vector2(.173f, .067f), this);

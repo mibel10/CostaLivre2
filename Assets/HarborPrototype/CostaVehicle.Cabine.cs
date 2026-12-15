@@ -99,6 +99,7 @@ namespace CostaLivre
         }
         internal bool CabineBaixa => IsSportsBody || style == Style.Samba;
         internal Quaternion RotacaoCabine => shell.rotation;
+        internal Quaternion RotacaoMoto => shell.rotation * Quaternion.Euler(11f, 0f, 0f);
 
         // Apenas a apresentação acompanha a suspensão. Não altere GetSeatLocalOffset:
         // ele faz parte do posicionamento autoritativo da sessão.
@@ -109,8 +110,7 @@ namespace CostaLivre
         internal Vector3 RaizOcupante(int lugar)
         {
             if (IsBike)
-                return Root.TransformPoint(GetSeatLocalOffset(lugar)) -
-                    Root.rotation * Quaternion.Euler(11f, 0, RiderLean) * Vector3.up * .94f;
+                return shell.TransformPoint(GetSeatLocalOffset(lugar)) - RotacaoMoto * Vector3.up * .94f;
             if (lugar >= 2)
                 return Root.TransformPoint(GetSeatLocalOffset(lugar)) - Vector3.up * .94f;
             return shell.TransformPoint(RaizNoBanco(lugar));

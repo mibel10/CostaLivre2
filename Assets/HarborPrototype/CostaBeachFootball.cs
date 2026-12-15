@@ -436,6 +436,7 @@ namespace CostaLivre
         private int cachedScoreS1;
         private int cachedSeconds;
         private bool cachedGoldenGoal;
+        private bool liberada;
         internal bool Networked => match == null;
         internal bool BotContinuation { get; private set; }
         internal bool Finished => view.winner >= 0;
@@ -451,8 +452,24 @@ namespace CostaLivre
             view = initial ?? new CostaFootballMatch.View();
             fieldOfView = camera.fieldOfView;
             root = new GameObject("Arena de futebol de areia").transform;
-            scene = SceneManager.CreateScene($"Futebol de areia {root.GetInstanceID()}");
-            SceneManager.MoveGameObjectToScene(root.gameObject, scene);
+            try
+            {
+                scene = SceneManager.CreateScene($"Futebol de areia {root.GetInstanceID()}");
+                SceneManager.MoveGameObjectToScene(root.gameObject, scene);
+                MontarArena(out ball, out marker);
+                match?.Capture(view);
+                Present(0, true);
+            }
+            catch
+            {
+                // Uma falha parcial não entrega a instância ao chamador.
+                Release();
+                throw;
+            }
+        }
+
+        private void MontarArena(out Transform ball, out Transform marker)
+        {
             int rodada = Mathf.Clamp(view.liga - 1, 0, 2);
             root.position = Origin + Vector3.right * (rodada * 60f);
             BuildPitch();
@@ -481,8 +498,6 @@ namespace CostaLivre
                 }
             }
             marker = Part(PrimitiveType.Cylinder, "Ball indicator", default, new(.80f, .018f, .80f), Teams[0]);
-            match?.Capture(view);
-            Present(0, true);
         }
 
         internal bool ContinueAgainstBot(CostaFootballMatch.View lastState)
@@ -676,14 +691,29 @@ namespace CostaLivre
 
         internal void Release()
         {
-            foreach (HarborCharacter body in bodies)
-                body.Release();
+            if (liberada) return;
+            liberada = true;
             if (root != null)
                 root.gameObject.SetActive(false);
             if (camera != null)
                 camera.fieldOfView = fieldOfView;
-            if (scene.IsValid() && scene.isLoaded)
-                SceneManager.UnloadSceneAsync(scene);
+            foreach (HarborCharacter body in bodies)
+                body?.Release();
+            // Se a construção falhou antes de mover a raiz, a arena está
+            // vazia e o objeto ainda pertence à cidade principal.
+            bool movida = root != null && root.gameObject.scene == scene;
+            bool descarregando = false;
+            try
+            {
+                if (scene.IsValid() && scene.isLoaded && SceneManager.sceneCount > 1)
+                    descarregando = SceneManager.UnloadSceneAsync(scene) != null;
+            }
+            catch (Exception erro) when (erro is UnityException or ArgumentException or InvalidOperationException)
+            {
+                Debug.LogException(erro);
+            }
+            if ((!movida || !descarregando) && root != null)
+                UnityEngine.Object.Destroy(root.gameObject);
         }
     }
 }

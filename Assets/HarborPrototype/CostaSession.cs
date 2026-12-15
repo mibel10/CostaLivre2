@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 48; // Gancho móvel e esquiva autoritativa.
+        internal const int Protocol = 49; // Reborn e acrobacias/campanha da main.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
@@ -174,6 +174,7 @@ namespace CostaLivre
             public int id;
             public ConviteEsquadrao conviteEsquadrao;
             public VistaEncontro encontro;
+            public int sinalEvento;
             public int credits;
             public int bankPersonal, bankBusiness, transaction;
             public int ownedVehicles, territoryVault;
@@ -204,7 +205,8 @@ namespace CostaLivre
             public string heistAuthority;
             public int hostId;
             public string challenge;
-            public bool atividadesDaSala;
+            public string instanciaDaSala;
+            public bool atividadesDaSala, rondasUrbanas;
             public string publicKey;
             public string signature;
             public Avatar pose;
@@ -279,6 +281,38 @@ namespace CostaLivre
 
         private readonly QuadroDePose quadroDePose = new();
 
+        // O mesmo leitor Frame aceita estes subconjuntos do JSON do protocolo 46.
+        // A serialização é síncrona no Tick; a fila guarda bytes, não os objetos.
+        [Serializable]
+        private sealed class PedidoCurto
+        {
+            public string type;
+            public int protocol = Protocol;
+            public int index;
+        }
+
+        [Serializable]
+        private sealed class EntradaCurta
+        {
+            public string type;
+            public int protocol = Protocol;
+            public int index, amount;
+            public long option;
+            public Vector3 direction;
+        }
+
+        [Serializable]
+        private sealed class TextoDaSala
+        {
+            public string type = "chat";
+            public int protocol = Protocol;
+            public int id;
+            public string name, chatText;
+        }
+
+        private readonly PedidoCurto pedidoCurto = new();
+        private readonly EntradaCurta entradaCurta = new();
+
         [Serializable]
         private sealed class WorldSnapshot
         {
@@ -315,7 +349,6 @@ namespace CostaLivre
             public CostaTraffic.CityEvent cityEvent;
             public CostaCitizenFrame citizens;
             public CostaPoliceFrame police;
-            public CostaEventoCidadeFrame eventoCidade;
             public ChaosView chaos;
         }
 
@@ -330,6 +363,8 @@ namespace CostaLivre
             public Avatar[] players;
             public Vehicle[] vehicles;
             public int[] vehicleIds;
+            public CostaEventoCidadeFrame eventoCidade;
+            public int sinalEvento;
             public int credits;
             public int bankPersonal, bankBusiness, transaction;
             public int ownedVehicles, territoryVault;
@@ -387,7 +422,7 @@ namespace CostaLivre
             internal string ResumeKey;
             internal float PedidoEventoAte;
             internal (int CarroMaisUm, int Banco, int Geracao, float Ate) BancoAoCair;
-            internal bool CaixaFesta, AtividadesDaSala;
+            internal bool CaixaFesta, AtividadesDaSala, RondasUrbanas;
             internal float PrazoCaixa;
             internal bool ConviteDaLiga;
             internal MesaBairro MesaDoBairro;
@@ -406,17 +441,11 @@ namespace CostaLivre
             internal float LastPose;
             internal int CommandCount;
             internal float CommandWindowStart;
-            internal float AirborneSince = -1;
-            internal float TakeoffHeight;
-            internal float FallPeak;
+            internal float EsquivaAte;
+            internal TravessiaAPe Travessia = new() { AirborneSince = -1f };
+            internal float AirborneSince => Travessia.AirborneSince;
             internal float LandedAt = -1;
             internal float LandingSeverity;
-            internal CostaParkour.Move ParkourLast;
-            internal CostaParkour.Ledge ParkourLedge;
-            internal Vector3 ParkourNormal, ParkourAlong, EncaixeDoGancho;
-            internal int VeiculoDoGancho = -1;
-            internal float EsquivaAte;
-            internal float ParkourUntil, ParkourReady, ParkourY;
             internal float GestureStarted;
             internal float GestureEnds;
             internal float Stamina = HarborRun.FullStamina;
@@ -590,13 +619,19 @@ namespace CostaLivre
         private CostaPosseDaSala possePendente;
         private float migrationRetryUntil;
         internal bool Migrating => migrationAt >= 0f || migrationRetryUntil > 0f;
-        private (string Name, string Address, int Port, string Relay, string Password, string Room, bool Listed)? destinoRetomada;
+        private (string Name, string Address, int Port, string Relay, string Password, string Room, bool Listed,
+            (string Relay, string Code)? Rota)? destinoRetomada;
         internal bool EmRetomada => Migrating || retomandoConexao;
         internal string VoiceSession { get; private set; } = "";
         internal int GeracaoDaSala { get; private set; }
         internal Action<ChaosView> ResultadoDaCorrida;
+        // O endereço e a porta podem ser reutilizados por outro host. Esta marca
+        // pública identifica a partida, não substitui a autenticação do jogador.
+        private string idInstancia;
+        private int perfilRetomada;
+        private const int MaxRetomadas = 4;
         internal static float ProximaTentativa(float agora, float limite, int tentativa) =>
-            Math.Min(agora + (tentativa == 2 ? 3f : 8f), Math.Max(agora, limite - 1f));
+            Math.Min(agora + (tentativa == 2 ? 2f : tentativa == 3 ? 4f : 6f), Math.Max(agora, limite - 3f));
         private bool suspendeuConectado, retomandoConexao;
         private float janelaRetomada, proximaRetomada;
         private int tentativasRetomada;
@@ -614,7 +649,7 @@ namespace CostaLivre
             else if (suspendeuConectado)
             {
                 suspendeuConectado = false;
-                janelaRetomada = Time.realtimeSinceStartup + 12f;
+                janelaRetomada = Time.realtimeSinceStartup + (destinoRetomada?.Relay == null ? 18f : 24f);
             }
         }
 
@@ -627,41 +662,57 @@ namespace CostaLivre
                 destinoRetomada is not { } destino ||
                 (destino.Relay != null && destino.Relay != CostaNorayRoom.Service))
                 return;
-            janelaRetomada = now + 18f;
+            janelaRetomada = now + (destino.Relay == null ? 18f : 24f);
             InicioDaAusencia = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         }
 
         private bool TentarReconectarDaSuspensao(float now)
         {
-            if (janelaRetomada <= now || tentativasRetomada >= 3 || explicitLeave || Hosting ||
+            if (janelaRetomada <= now || tentativasRetomada >= MaxRetomadas || explicitLeave || Hosting ||
                 destinoRetomada is not { } destino)
                 return false;
             float limite = janelaRetomada;
             int tentativa = tentativasRetomada + 1;
             long ausencia = InicioDaAusencia;
-            if (retomandoConexao && proximaRetomada <= 0f)
+            string instancia = idInstancia;
+            int perfil = Local?.id ?? perfilRetomada;
+            if (perfil <= 0) return false;
+            // Dispose limpa dados da sessão. Carregar a preferência de chat só
+            // durante a retomada da mesma instância, não em uma nova partida.
+            int[] silenciados = null;
+            if (!string.IsNullOrEmpty(instancia) && chatSilenciado.Count > 0)
             {
-                Dispose();
-                destinoRetomada = destino;
-                janelaRetomada = limite;
-                tentativasRetomada = tentativa - 1;
-                InicioDaAusencia = ausencia;
-                proximaRetomada = ProximaTentativa(now, limite, tentativa);
-                retomandoConexao = true;
-                status = L("Waiting to retry…", "Aguardando nova tentativa…");
-                return true;
+                silenciados = new int[chatSilenciado.Count];
+                chatSilenciado.CopyTo(silenciados);
             }
-
-            StartInternal(destino.Name, destino.Address, destino.Port, false, destino.Relay, destino.Room, destino.Listed, destino.Password, null);
-            if (!Connecting)
-                return false;
+            bool esperar = retomandoConexao && proximaRetomada <= 0f;
+            if (esperar)
+                Dispose();
+            else
+            {
+                StartInternal(destino.Name, destino.Address, destino.Port, false, destino.Relay,
+                    destino.Room, destino.Listed, destino.Password, null, rotaMps: destino.Rota);
+                if (!Connecting) return false;
+            }
+            idInstancia = instancia;
+            perfilRetomada = perfil;
+            if (silenciados != null) chatSilenciado.UnionWith(silenciados);
             destinoRetomada = destino;
             retomandoConexao = true;
             InicioDaAusencia = ausencia;
             janelaRetomada = limite;
+            if (esperar)
+            {
+                tentativasRetomada = tentativa - 1;
+                proximaRetomada = ProximaTentativa(now, limite, tentativa);
+                status = L($"Waiting to retry ({tentativa}/{MaxRetomadas})…",
+                    $"Aguardando nova tentativa ({tentativa}/{MaxRetomadas})…");
+                return true;
+            }
             tentativasRetomada = tentativa;
-            connectDeadline = Mathf.Min(limite, now + 5f);
-            status = L("Reconnecting to your room…", "Reconectando à sua sala…");
+            connectDeadline = Mathf.Min(limite, now + (destino.Relay == null ? 5f : 8f));
+            status = L($"Reconnecting to your room ({tentativa}/{MaxRetomadas})…",
+                $"Reconectando à sua sala ({tentativa}/{MaxRetomadas})…");
             return true;
         }
 
@@ -748,12 +799,13 @@ namespace CostaLivre
         }
 
         internal void Start(string name, string address, int port, bool host, string relayAddress = null,
-            string roomName = "", bool publicRoom = true, string password = "", CostaChaosMode chaosMode = CostaChaosMode.Normal)
+            string roomName = "", bool publicRoom = true, string password = "", CostaChaosMode chaosMode = CostaChaosMode.Normal,
+            (string Relay, string Code)? rotaMps = null)
         {
             StartInternal(name, address, port, host, relayAddress, roomName, publicRoom, password,
-                claimCode: null, chaosMode: chaosMode);
+                claimCode: null, chaosMode: chaosMode, rotaMps: rotaMps);
             if (!host && Connecting)
-                destinoRetomada = (name, address, port, relayAddress, password, roomName, publicRoom);
+                destinoRetomada = (name, address, port, relayAddress, password, roomName, publicRoom, rotaMps);
         }
 
         internal void Leave()
@@ -773,7 +825,7 @@ namespace CostaLivre
                 return;
             if (clean.Length > 110)
                 clean = clean.Substring(0, 110);
-            Send(new Frame { type = "chat", chatText = clean });
+            connection.Send(JsonUtility.ToJson(new TextoDaSala { chatText = clean }));
         }
 
         internal void PushExternalChat(string sender, string text, bool system = false)
@@ -794,7 +846,7 @@ namespace CostaLivre
         private void StartInternal(string name, string address, int port, bool host, string relayAddress,
             string roomName, bool publicRoom, string password, string claimCode,
             CostaChaosMode chaosMode = CostaChaosMode.Normal, CostaChaosRule chaosRule = CostaChaosRule.None,
-            CostaPosseDaSala posse = null)
+            CostaPosseDaSala posse = null, (string Relay, string Code)? rotaMps = null)
         {
             Dispose();
             explicitLeave = false;
@@ -804,6 +856,7 @@ namespace CostaLivre
             // A confirmação chega só na mensagem de conta enviada pelo anfitrião.
             hostedPublicRoom = host && publicRoom;
             VoiceSession = host ? Guid.NewGuid().ToString("N") : "";
+            idInstancia = host ? Guid.NewGuid().ToString("N") : null;
             GeracaoDaSala++;
             hostedPassword = (password ?? "").Trim();
             if (hostedPassword.Length > 16) hostedPassword = hostedPassword.Substring(0, 16);
@@ -912,7 +965,7 @@ namespace CostaLivre
                     connecting = norayRoom.Connect(host, address, port, token);
                 }
                 else if (useMps)
-                    connecting = ConnectMpsRoom(mpsByCode ? mpsCode : address.Trim(), mpsByCode, token);
+                    connecting = ConnectMpsRoom(mpsByCode ? mpsCode : address.Trim(), mpsByCode, token, rotaMps);
                 else if (relay == null)
                     connecting = CostaWire.ConnectTcp(host ? IPAddress.Loopback : ip, port, token);
                 else
@@ -924,7 +977,7 @@ namespace CostaLivre
                     if (!host)
                         connecting = CostaInternetRoom.Join(relay, address, token);
                     else if (string.IsNullOrEmpty(claimCode))
-                        connecting = internetRoom.Host(port, hostedRoomName, playerName, hostedPublicRoom, locked, token);
+                        connecting = internetRoom.Host(port, hostedRoomName, playerName, hostedPublicRoom, locked, token, Protocol, ModoAnunciado);
                     else
                         connecting = internetRoom.Claim(port, claimCode, posse, token);
                 }
@@ -1019,6 +1072,9 @@ namespace CostaLivre
             if (Online && traffic != null) traffic.AnimarRetiradas(Hosting ? traffic.Cars : trafficTarget);
         }
 
+        // 0 é reservado a clientes anteriores sem um modo anunciado.
+        private int ModoAnunciado => 1 + (int)(hostChaos?.mode ?? CostaChaosMode.Normal);
+
         private void TickMpsRoom()
         {
             if (requestedHost && internetRoom != null && connection != null && !mpsHostAttempted)
@@ -1026,7 +1082,7 @@ namespace CostaLivre
                 mpsHostAttempted = true;
                 mpsCancellation = new CancellationTokenSource();
                 creatingMpsSession = CostaMpsRooms.Create(hostedRoomName, hostedPublicRoom,
-                    hostedPassword.Length > 0, RelayAddress, internetRoom.Code, mpsCancellation.Token);
+                    hostedPassword.Length > 0, RelayAddress, internetRoom.Code, mpsCancellation.Token, ModoAnunciado);
             }
 
             if (creatingMpsSession == null || !creatingMpsSession.IsCompleted)
@@ -1043,7 +1099,8 @@ namespace CostaLivre
             mpsCancellation = null;
         }
 
-        private async Task<CostaWire> ConnectMpsRoom(string target, bool byCode, CancellationToken token)
+        private async Task<CostaWire> ConnectMpsRoom(string target, bool byCode, CancellationToken token,
+            (string Relay, string Code)? rotaMps)
         {
             ISession joined = await CostaMpsRooms.Join(target, byCode, token);
             CostaWire wire = null;
@@ -1053,6 +1110,10 @@ namespace CostaLivre
                 if (!CostaMpsRooms.TryGetLegacyTransport(joined, out string endpoint, out string code)
                     || !CostaInternetRoom.TryEndpoint(endpoint, out Uri relay))
                     throw new InvalidOperationException("This MPS session does not yet have a Costa Livre relay room.");
+
+                if (rotaMps is { } rota && (code != rota.Code ||
+                    !CostaInternetRoom.TryEndpoint(rota.Relay, out var anunciado) || !relay.Equals(anunciado)))
+                    throw new InvalidOperationException("A sala mudou desde a seleção.");
 
                 wire = await CostaInternetRoom.Join(relay, code, token);
                 token.ThrowIfCancellationRequested();
@@ -1143,6 +1204,12 @@ namespace CostaLivre
                     status = L("Update the game to match the host's version.", "Use a mesma versão do jogo que o anfitrião.");
                     return;
                 }
+                if (retomandoConexao && frame?.type == "resume_expired" && frame.protocol == Protocol)
+                {
+                    Dispose();
+                    status = L("Your seat expired. Join the room again.", "Sua vaga expirou. Entre na sala de novo.");
+                    return;
+                }
                 if (frame != null && frame.protocol == Protocol && frame.type == "full")
                 {
                     if (retomandoConexao && TentarReconectarDaSuspensao(now))
@@ -1153,6 +1220,17 @@ namespace CostaLivre
                 }
                 if (Local == null && frame != null && frame.protocol == Protocol && frame.type == "challenge")
                 {
+                    // Antes do hello (inclusive a senha), distinguir um novo
+                    // anfitrião de uma indisponibilidade momentânea do original.
+                    string instancia = frame.instanciaDaSala ?? "";
+                    if (instancia.Length != 0 && (!Guid.TryParseExact(instancia, "N", out Guid valor) || valor == Guid.Empty) ||
+                        retomandoConexao && !string.Equals(instancia, idInstancia ?? "", StringComparison.Ordinal))
+                    {
+                        Dispose();
+                        status = L("Room changed. Select a room again.", "A sala mudou. Escolha uma sala novamente.");
+                        return;
+                    }
+                    idInstancia = instancia;
                     if (!SendIdentity(frame.challenge))
                     {
                         Dispose();
@@ -1178,6 +1256,11 @@ namespace CostaLivre
                 {
                     if (!ChatSilenciado(frame.id))
                         PushChat(string.IsNullOrEmpty(frame.name) ? "?" : frame.name, frame.chatText, idDaSala: frame.id);
+                    continue;
+                }
+                if (frame != null && frame.protocol == Protocol && frame.type == "garage_workshop")
+                {
+                    ReceberResultadoDaOficina(frame);
                     continue;
                 }
                 if (frame != null && frame.protocol == Protocol && frame.type == "notice")
@@ -1240,7 +1323,7 @@ namespace CostaLivre
                 }
                 if (frame != null && frame.protocol == Protocol && ReceberComandoPitCliente(frame))
                     continue;
-                if (InvalidStateFrame(frame))
+                if (!identitySent || InvalidStateFrame(frame) || retomandoConexao && frame.id != perfilRetomada)
                 {
                     Dispose();
                     status = L("Incompatible session.", "Sessão incompatível.");
@@ -1269,6 +1352,9 @@ namespace CostaLivre
                 SaquesRecebidos = frame.cashTokens ?? Array.Empty<SaqueAutorizado>();
                 if (Hosting) CitizensReceived = frame.citizens;
                 if (Hosting) EventoCidadeRecebido = frame.eventoCidade;
+                SinalEventoRecebido = frame.eventoCidade != null && CostaRondaUrbana.Suporta((TipoEventoCidade)frame.eventoCidade.tipo)
+                    && frame.sinalEvento is >= 0 and <= CostaRondaUrbana.Entregue or CostaRondaUrbana.Recebido
+                    ? frame.sinalEvento : 0;
                 EntregaNaOrla = frame.entregaOrla is { id: > 0 } ? frame.entregaOrla : null;
                 TemporalDaOrla = Mathf.Clamp(frame.temporalDaOrla, 0, 32) / 32f;
                 BarcoDaSessao = frame.barco;
@@ -1293,6 +1379,7 @@ namespace CostaLivre
                 if (Local == null)
                     continue;
                 ConfirmouRetomada |= retomandoConexao;
+                perfilRetomada = 0;
                 retomandoConexao = false;
                 janelaRetomada = proximaRetomada = 0f;
                 tentativasRetomada = 0;
@@ -1652,7 +1739,8 @@ namespace CostaLivre
                     peers.Add(peer);
                     peer.Wire.Send(JsonUtility.ToJson(new Frame
                     {
-                        type = "challenge", protocol = Protocol, challenge = Convert.ToBase64String(challenge)
+                        type = "challenge", protocol = Protocol, challenge = Convert.ToBase64String(challenge),
+                        instanciaDaSala = idInstancia
                     }));
                 }
             }
@@ -1716,8 +1804,17 @@ namespace CostaLivre
                             RecusarEntrada(index, "wrong_password");
                             break;
                         }
+                        // Um pedido de retomada nunca abre uma nova conta ou
+                        // consome uma vaga nova se o estado do perfil expirou.
+                        if (message.id != 0 && (message.instanciaDaSala != idInstancia ||
+                            !disconnected.TryGetValue(resumeKey, out var anterior) || anterior.State.Pose.id != message.id))
+                        {
+                            RecusarEntrada(index, "resume_expired");
+                            break;
+                        }
                         peer.ResumeKey = resumeKey;
                         peer.AtividadesDaSala = message.atividadesDaSala;
+                        peer.RondasUrbanas = message.rondasUrbanas;
                         // Contas já existentes no ledger não contam como criação; teto generoso
                         // (30/min) só barra rajadas de identidades novas.
                         if (!contasVistasNaSessao.Contains(resumeKey) && !ledger.ContaExiste(resumeKey))
@@ -1749,14 +1846,15 @@ namespace CostaLivre
                             ResetMotion(peer);
                             peer.BancoAoCair = saved.BancoAoCair;
                             peer.NextRoll = saved.NextRoll;
-                            peer.ParkourReady = saved.ParkourReady;
+                            peer.Travessia.ParkourReady = saved.Travessia.ParkourReady;
                             peer.RecoverAfter = saved.RecoverAfter;
                             peer.Stamina = saved.Stamina;
                             peer.SprintExhausted = saved.SprintExhausted;
                             peer.NextVehicleImpact = saved.NextVehicleImpact;
                             peer.Evidence = saved.Evidence;
                             peer.Weapons = saved.Weapons;
-                            peer.Bag.Replace(saved.Bag.Amounts);
+                            // A mochila já veio do livro do host: o espelho da conexão antiga
+                            // pode ser anterior à última venda, entrega ou apreensão confirmada.
                             peer.HeldUntil = saved.HeldUntil;
                             peer.ArrestAfter = saved.ArrestAfter;
                             peer.NextShot = saved.NextShot;
@@ -1825,7 +1923,7 @@ namespace CostaLivre
                 {
                     if (internetRoom.Code.Length != 0 && (count != lastListedPlayers || now >= nextRoomBroadcast))
                     {
-                        internetRoom.UpdateListing(hostedRoomName, playerName, hostedPublicRoom, count, MaxPlayers, locked);
+                        internetRoom.UpdateListing(hostedRoomName, playerName, hostedPublicRoom, count, MaxPlayers, locked, Protocol, ModoAnunciado);
                         lastListedPlayers = count;
                         nextRoomBroadcast = now + 12f;
                     }
@@ -1833,7 +1931,7 @@ namespace CostaLivre
                 else if (norayRoom == null && hostedTcpPort > 0 && now >= nextRoomBroadcast)
                 {
                     nextRoomBroadcast = now + 1.5f;
-                    CostaRoomBrowser.BroadcastHost(hostedRoomName, playerName, hostedTcpPort, count, MaxPlayers, Protocol, locked);
+                    CostaRoomBrowser.BroadcastHost(hostedRoomName, playerName, hostedTcpPort, count, MaxPlayers, Protocol, locked, ModoAnunciado);
                 }
             }
             TickInteriors(now, delta);
@@ -2031,9 +2129,8 @@ namespace CostaLivre
                 else
                     peer.Pose.reloadProgress = -1f;
                 float landProgress = peer.LandedAt >= 0
-                    ? (now - peer.LandedAt) / Mathf.Lerp(0.14f, 0.43f, peer.LandingSeverity) : 1;
-                peer.Pose.landingCompression = landProgress < 1
-                    ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(landProgress)) * Mathf.Lerp(0.23f, 1f, peer.LandingSeverity) : 0;
+                    ? (now - peer.LandedAt) / CostaTravessia.DuracaoPouso(peer.LandingSeverity) : 1;
+                peer.Pose.landingCompression = CostaTravessia.Compressao(landProgress, peer.LandingSeverity);
                 if (peer.Pose.sliding)
                 {
                     float elapsedSlide = now - peer.SlideStarted;
@@ -2080,7 +2177,10 @@ namespace CostaLivre
             world.cityEvent = traffic?.Incident;
             world.citizens = CaptureCitizens(now);
             world.police = CapturePolice(now);
-            world.eventoCidade = CaptureEventoCidade();
+            // Clientes anteriores rejeitam tipos desconhecidos e encerram a sessão.
+            // Mantenha a chave no JSON final, mas filtre-a antes do envio a cada jogador.
+            var evento = CaptureEventoCidade();
+            bool exigeRondas = CostaRondaUrbana.Suporta(diretorEventosHost.Tipo);
             world.chaos = hostChaos;
             for (int i = 0; i < world.sites.Length; i++)
                 {
@@ -2106,6 +2206,8 @@ namespace CostaLivre
                 snapshot.encontro = SnapshotEncontro(peer, now);
                 snapshot.conviteEsquadrao = VistaConviteEsquadrao(peer, now);
                 snapshot.credits = peer.Credits;
+                snapshot.eventoCidade = exigeRondas && !peer.RondasUrbanas ? null : evento;
+                snapshot.sinalEvento = exigeRondas && peer.RondasUrbanas ? SinalDoEvento(peer) : 0;
                 snapshot.bankPersonal = peer.Account.personal;
                 snapshot.bankBusiness = peer.Account.business;
                 snapshot.ownedVehicles = peer.Account.ownedVehicles;
@@ -2151,13 +2253,13 @@ namespace CostaLivre
                     snapshot.loaded[i] = HarborArsenal.ShotRules(i).magazine - peer.UsedRounds[i];
                     snapshot.reloading[i] = peer.ReloadEnds[i] > 0;
                 }
-                FilterSnapshot(peer);
-                peer.Wire.SendState(bufferDoMundo, tamanhoComum, JsonUtility.ToJson(snapshot));
+                EnviarFatia(peer, bufferDoMundo, tamanhoComum);
             }
         }
 
         private void RememberDisconnected(Peer peer, float now)
         {
+            InterromperRonda(peer.ResumeKey);
             if (peer.ResumeKey != null && campaignAuthorityRuns.TryGetValue(peer.ResumeKey, out var pendente))
                 pendente.PedidoGrupo = 0;
             peer.Wire = null;
@@ -2249,14 +2351,14 @@ namespace CostaLivre
                 return;
             if (msg.type == "pose")
             {
-                if (msg.pose != null && msg.pose.revision == avatar.revision)
+                if (msg.pose != null && msg.pose.revision == avatar.revision &&
+                    (avatar.playing || PoseRecebivel(msg.pose)))
                 {
                     bool entrou = !avatar.playing && msg.pose.playing;
                     avatar.playing |= msg.pose.playing;
                     if (entrou && ConsumirRetomadaVeicular(peer, now))
                         return; // A primeira pose ainda é do lado de fora do carro.
-                    if (!HostUsesChaosRounds && avatar.playing && avatar.seat < 0 && avatar.lift < 0 &&
-                        now >= peer.HeldUntil && now >= peer.DoorUntil)
+                    if (!HostUsesChaosRounds)
                         UpdatePose(peer, msg.pose, now);
                 }
                 return;
@@ -2378,7 +2480,7 @@ namespace CostaLivre
                     ReceiveDealer(peer, msg);
                     break;
                 case "garage":
-                    ReceiveGarageSummon(peer, msg);
+                    ReceiveGarageSummon(peer, msg, now);
                     break;
                 case "vault":
                     ReceiveCollectVault(peer, msg);
@@ -2391,9 +2493,9 @@ namespace CostaLivre
                         if (clean.Length > 110) clean = clean.Substring(0, 110);
                         if (clean.Length > 0)
                         {
-                            string packet = JsonUtility.ToJson(new Frame
+                            string packet = JsonUtility.ToJson(new TextoDaSala
                             {
-                                type = "chat", protocol = Protocol, name = peer.Pose.name, id = peer.Pose.id, chatText = clean
+                                name = peer.Pose.name, id = peer.Pose.id, chatText = clean
                             });
                             foreach (Peer recipient in peers)
                                 if (recipient.Ready && (recipient.Pose.pos - peer.Pose.pos).sqrMagnitude <= 60f * 60f)
@@ -2417,19 +2519,20 @@ namespace CostaLivre
                     StartRobbery(peer, msg.index, now);
                     break;
                 case "sell":
-                    if (!avatar.police && avatar.vehicle < 0 && AtVendor(avatar.pos))
+                    if (!avatar.police && avatar.vehicle < 0 && AtVendor(avatar.pos) &&
+                        peer.Account != null && msg.transaction > peer.Account.serial &&
+                        msg.index >= -1 && msg.index < CostaBag.Catalog.Length)
                     {
-                        int amount = CostaHeistConsequences.ValorDeVenda(peer.Account.heists,
-                            RobberySquadPay(peer, peer.Bag.PriceOfSale(msg.index)));
-                        var depois = new CostaBag(); depois.Replace(peer.Bag.Amounts); depois.Sell(msg.index);
-                        var bonus = BonusDaFuga(peer, msg.index);
-                        if (ledger.VenderSaque(peer.Account, amount, depois.Amounts, bonus))
+                        if (!ledger.VenderSaque(peer.Account, msg.index, msg.transaction,
+                            ParceiroNaVenda(peer), BonusDaFuga(peer, msg.index)))
                         {
-                            peer.Bag.Replace(depois.Amounts);
-                            BeginGesture(peer, HarborCharacter.Gesture.Reach, now);
-                            SetNotice(peer, 7);
-                            FinishGetaway(peer, msg.index, now);
+                            SetNotice(peer, ledger.BankWritePending ? 41 : 37);
+                            break;
                         }
+                        peer.Bag.Replace(peer.Account.networkBag);
+                        BeginGesture(peer, HarborCharacter.Gesture.Reach, now);
+                        SetNotice(peer, 7);
+                        FinishGetaway(peer, msg.index, now);
                     }
                     break;
                 case "buy":
@@ -2621,22 +2724,23 @@ namespace CostaLivre
                     SetNotice(collector, 13);
                 }
                 float assist = LookoutInPlace(crew, i, now) ? 2 : 0;
-                if (now < robberyEnds[i] - assist)
+                if (now < robberyEnds[i] - assist || now < crew.TentarGravacaoEm || ledger.BankWritePending)
                     continue;
                 robbers[i] = null;
-                var mochilaAnterior = (int[])collector.Bag.Amounts.Clone();
-                if (!collector.Bag.AddLoot(i))
+                if (!collector.Bag.CanLoot(i))
                 {
                     crews[i] = null;
                     SetNotice(collector, 6);
                     continue;
                 }
-                if (!ledger.SalvarMochilas(collector.Account, collector.Bag.Amounts))
+                if (!ledger.RecolherSaque(collector.Account, i))
                 {
-                    collector.Bag.Replace(mochilaAnterior);
+                    // Disco indisponível: não serializar o livro inteiro a cada quadro.
+                    crew.TentarGravacaoEm = now + 1f;
                     robbers[i] = collector;
                     continue;
                 }
+                collector.Bag.Replace(collector.Account.networkBag);
                 StartGetaway(i, now);
                 restock[i] = now + 90;
                 if (Vulnerable(i))
@@ -2760,10 +2864,25 @@ namespace CostaLivre
             avatar.revision++;
         }
 
+        // A primeira amostra pode ativar a presença e consumir uma retomada. Filtre
+        // antes dessa transição, inclusive os campos usados só em alguns movimentos.
+        private static bool PoseRecebivel(Avatar pose) =>
+            pose != null && PosicaoFinita(pose.pos) && Finite(pose.yaw) && Finite(pose.aimPitch) &&
+            Finite(pose.bikeLean) && pose.jumpPose is >= -1f and <= 1f && pose.rollPose is >= -1f and <= 1f &&
+            (pose.parkour == CostaParkour.Move.None ||
+                ((uint)pose.parkour <= (uint)CostaParkour.Move.WallKick &&
+                 pose.parkourProgress is >= 0f and <= 1f && PosicaoFinita(pose.parkourPoint) &&
+                 PosicaoFinita(pose.parkourStart) && FiniteDirection(pose.parkourDirection)));
+
+        // O movimento anexado a uma ação compartilha a mesma porta do host;
+        // só a cadência nominal de envio pode ser menor para a ação imediata.
+        private static bool PodeAplicarPose(Peer peer, float now) =>
+            Finite(now) && now >= peer.LastPose && now >= peer.DoorUntil && PodeCompetir(peer, now);
+
         private bool UpdatePose(Peer peer, Avatar pose, float now, bool forShot = false)
         {
-            if (pose == null || peer.Pose.ejetado || pose.revision != peer.Pose.revision || !ValidPoint(pose.pos)
-                || !Finite(pose.yaw) || (!forShot && now - peer.LastPose < 0.035f))
+            if (peer.Pose.ejetado || !PodeAplicarPose(peer, now) || !PoseRecebivel(pose) || pose.revision != peer.Pose.revision ||
+                !ValidPoint(pose.pos) || (!forShot && now - peer.LastPose < 0.035f))
                 return false;
 
             Avatar avatar = peer.Pose;
@@ -2790,9 +2909,9 @@ namespace CostaLivre
                     return false;
                 }
                 supported = Supported(pose.pos);
-                bool reportsRoll = Finite(pose.rollPose) && pose.rollPose >= 0f && pose.rollPose <= 1f;
-                bool startsRoll = reportsRoll && !peer.ReportedRoll && !pose.crouched && !pose.sliding
-                    && pose.parkour == CostaParkour.Move.None && now >= peer.NextRoll
+                bool reportsRoll = pose.rollPose >= 0f && !pose.crouched && !pose.sliding
+                    && pose.parkour == CostaParkour.Move.None;
+                bool startsRoll = reportsRoll && !peer.ReportedRoll && now >= peer.NextRoll
                     && !avatar.sliding && peer.Stamina >= CostaRoll.Cost - .05f &&
                     (Supported(avatar.pos) || supported && peer.AirborneSince >= 0);
                 bool rolling = reportsRoll && (startsRoll || CostaRoll.AuthorizedWindow(now, peer.RollUntil));
@@ -2810,8 +2929,13 @@ namespace CostaLivre
                     peer.Stamina >= CostaSlide.Cost && peer.SprintVelocity.sqrMagnitude >= sprintSpeed * sprintSpeed * .55f * .55f;
                 bool slideWindow = avatar.sliding && slideAge < CostaSlide.Duration + CostaSlide.PacketGrace;
                 pose.sliding = startsSlide || requestsSlide && slideWindow && (supported || peer.AirborneSince < 0f);
-                bool allowedSprint = pose.running && !rolling && !pose.crouched && !pose.sliding
-                    && !peer.SprintExhausted && peer.Stamina > 0;
+                // O deslocamento aceito é a evidência de movimento. Uma ação no
+                // mesmo tick não deve apagar a passada que o host acabou de aceitar.
+                bool emPasso = planar > .30f * elapsedClamped || rolling ||
+                    (elapsed < .035f && avatar.moving);
+                bool allowedSprint = pose.running && emPasso && !pose.aiming && !rolling &&
+                    !pose.crouched && !pose.sliding && pose.parkour == CostaParkour.Move.None &&
+                    !peer.SprintExhausted && peer.Stamina > 0;
                 float speed = Mathf.Max(FootSpeed(avatar, avatar.running && !peer.SprintExhausted, avatar.equipped),
                     FootSpeed(pose, allowedSprint, avatar.equipped));
                 if (rolling || avatar.rollPose >= 0f && now - elapsed < peer.RollUntil)
@@ -2828,15 +2952,17 @@ namespace CostaLivre
                     float progress = startsSlide ? 0f : (slideAge - elapsed - .08f) / CostaSlide.Duration;
                     speed = Mathf.Max(speed, CostaSlide.Speed(CostaSlide.EntrySpeed(sprintSpeed), progress));
                 }
-                if (!ValidateParkour(peer, pose, now, elapsed, out float traversalSpeed))
+                var travessia = peer.Travessia;
+                if (!ValidateParkour(peer, pose, now, elapsed, supported, ref travessia, out float traversalSpeed))
                 {
                     CorrectPose(peer, now);
                     return false;
                 }
                 speed = Mathf.Max(speed, traversalSpeed);
                 float slack = Mathf.Min(1.6f, peer.TravelSlack + elapsed * speed - planar);
-                if (slack < 0 || traversalSpeed == 0 && (!ValidFootHeight(peer, pose.pos, now, elapsed)
-                    || moving && MovementBlocked(avatar, pose, movement / distance, distance)))
+                if (slack < 0 || traversalSpeed == 0 &&
+                    (!ValidFootHeight(in travessia, previous.y, pose.pos.y, now, elapsed, supported)
+                    || MovementBlocked(avatar, pose, movement, distance)))
                 {
                     if (distance > 8f || ++peer.ViolationStreak >= 3)
                         CorrectPose(peer, now);
@@ -2844,6 +2970,12 @@ namespace CostaLivre
                 }
                 peer.ViolationStreak = 0;
 
+                if (CostaParkour.Impulso(pose.parkour) && peer.Travessia.ParkourLast != pose.parkour)
+                {
+                    peer.Stamina = Mathf.Max(0, peer.Stamina - CostaParkour.Custo(pose.parkour));
+                    peer.RecoverAfter = now + .75f;
+                }
+                peer.Travessia = travessia;
                 peer.TravelSlack = slack;
                 peer.ReportedRoll = reportsRoll;
                 peer.SprintVelocity = allowedSprint && supported ? new Vector3(movement.x, 0f, movement.z) / elapsedClamped : Vector3.zero;
@@ -2868,30 +3000,35 @@ namespace CostaLivre
                 {
                     if (peer.AirborneSince >= 0)
                     {
-                        float fall = peer.FallPeak - pose.pos.y;
+                        float fall = peer.Travessia.FallPeak - pose.pos.y;
                         peer.LandingSeverity = HarborCharacter.FallSeverity(fall) * (rolling ? .4f : 1f);
                         peer.LandedAt = now;
                         fallDamage = CostaParkour.FallDamage(fall, rolling);
                     }
-                    peer.AirborneSince = -1;
+                    peer.Travessia.AirborneSince = -1;
                 }
                 else if (peer.AirborneSince < 0)
                 {
-                    peer.AirborneSince = now - elapsed;
-                    peer.TakeoffHeight = avatar.pos.y;
-                    peer.FallPeak = Mathf.Max(avatar.pos.y, pose.pos.y);
+                    peer.Travessia.AirborneSince = now - elapsed;
+                    peer.Travessia.TakeoffHeight = avatar.pos.y;
+                    peer.Travessia.FallPeak = Mathf.Max(avatar.pos.y, pose.pos.y);
                 }
                 else
-                    peer.FallPeak = Mathf.Max(peer.FallPeak, pose.pos.y);
-                if (allowedSprint && supported && planar > 0.02f)
+                    peer.Travessia.FallPeak = Mathf.Max(peer.Travessia.FallPeak, pose.pos.y);
+                // Um quadro de frenagem ainda pode incluir corrida do intervalo
+                // anterior. Cobrar só o trecho acima do passo, sem cobrar rolamentos.
+                float corrida = TempoDeCorrida(avatar, pose, allowedSprint, supported,
+                    rolling || startsSlide || slideWindow || traversalSpeed > 0f, planar, elapsed);
+                if (corrida > 0f)
                 {
-                    peer.Stamina = Mathf.Max(0, peer.Stamina - elapsed);
+                    peer.Stamina = Mathf.Max(0, peer.Stamina - corrida);
                     peer.SprintExhausted = peer.Stamina == 0;
                     peer.RecoverAfter = now + 0.75f;
                 }
                 else if (now >= peer.RecoverAfter)
                     peer.Stamina = Mathf.Min(HarborRun.FullStamina, peer.Stamina + elapsed * 0.85f);
 
+                avatar.moving = emPasso;
                 avatar.running = allowedSprint;
                 avatar.standing = supported && !pose.crouched && pose.rollPose < 0;
             }
@@ -2986,7 +3123,8 @@ namespace CostaLivre
             avatar.pos = acceptedPoint;
             avatar.yaw = Mathf.Repeat(acceptedYaw, 360);
             avatar.crouched = pose.crouched && avatar.vehicle < 0;
-            avatar.moving = pose.moving;
+            if (avatar.vehicle >= 0)
+                avatar.moving = pose.moving;
             avatar.aiming = pose.aiming;
             avatar.aimPitch = Finite(pose.aimPitch) ? Mathf.Clamp(pose.aimPitch, -25f, 55f) : 0;
             // A pose que chega depois da porta não reativa o rolamento no banco.
@@ -3188,14 +3326,14 @@ namespace CostaLivre
             peer.DoorUntil = 0;
             peer.Pose.doorCar = -1;
             peer.Pose.doorTime = 0;
-            peer.AirborneSince = -1;
+            peer.Travessia = new TravessiaAPe { AirborneSince = -1f };
             peer.LandedAt = -1;
             peer.Pose.landingCompression = 0;
             peer.Pose.jumpPose = -1f;
             peer.Pose.parkourProgress = 0f;
             peer.Pose.parkourPoint = default;
             peer.EsquivaAte = 0f;
-            peer.VeiculoDoGancho = -1;
+            peer.Travessia.VeiculoDoGancho = -1;
             peer.GestureEnds = 0;
             peer.Pose.gesture = 0;
             peer.RollUntil = 0;
@@ -3205,11 +3343,12 @@ namespace CostaLivre
             peer.Pose.slideProgress = 0f;
             peer.SprintVelocity = Vector3.zero;
             peer.TravelSlack = 0.55f;
-            peer.ParkourLast = peer.Pose.parkour = CostaParkour.Move.None;
-            peer.ParkourUntil = peer.ParkourReady = 0;
+            peer.Travessia.ParkourLast = peer.Pose.parkour = CostaParkour.Move.None;
+            peer.Travessia.ParkourUntil = peer.Travessia.ParkourReady = 0;
             peer.Pose.ejetado = false;
             peer.fimDaEjecao = 0f;
             peer.impulsoDaEjecao = Vector3.zero;
+            peer.ViolationStreak = 0;
         }
 
         private void CorrectPose(Peer peer, float now)
@@ -3217,13 +3356,18 @@ namespace CostaLivre
             peer.RollUntil = 0f;
             peer.ReportedRoll = false;
             peer.Pose.rollPose = -1f;
-            peer.ParkourLast = peer.Pose.parkour = CostaParkour.Move.None;
+            peer.Travessia.ParkourLast = peer.Pose.parkour = CostaParkour.Move.None;
+            peer.Pose.parkourProgress = 0f;
+            peer.Pose.parkourPoint = default;
+            peer.Pose.running = peer.Pose.moving = false;
             peer.Pose.sliding = false;
             peer.Pose.slideProgress = 0f;
             peer.SprintVelocity = Vector3.zero;
             peer.Pose.revision++;
             peer.LastPose = now;
-            peer.TravelSlack = 1.6f;
+            // Uma correção a pé não concede metros novos. A tolerância volta
+            // naturalmente com o tempo decorrido a partir da revisão confirmada.
+            peer.TravelSlack = peer.Pose.vehicle < 0 ? Mathf.Clamp(peer.TravelSlack, 0f, 1.6f) : 1.6f;
             peer.ViolationStreak = 0;
             if (peer.Pose.vehicle >= 0)
                 hostCars[peer.Pose.vehicle].speed = 0;
@@ -3233,25 +3377,38 @@ namespace CostaLivre
             Physics.Raycast(feet + Vector3.up * 0.16f, Vector3.down, out RaycastHit floor, 0.27f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && floor.normal.y > 0.65f;
 
-        private bool ValidFootHeight(Peer peer, Vector3 point, float now, float elapsed)
+        private bool ValidFootHeight(in TravessiaAPe voo, float anterior, float altura,
+            float now, float elapsed, bool supported)
         {
-            float rise = point.y - peer.Pose.pos.y;
-            if (rise > 7.5f * elapsed + 0.45f)
+            float rise = altura - anterior;
+            if (rise > 7.5f * elapsed + .45f)
                 return false;
-            if (peer.AirborneSince < 0)
-                return true;
+            bool baixa = HostChaosRule == CostaChaosRule.LowGravity;
+            float teto = baixa ? 2.5f : 1.45f;
+            // Mesmo perdendo a decolagem, a primeira amostra sem piso deve
+            // respeitar o teto. Escadas apoiadas e bordas verificadas têm outra regra.
+            if (voo.AirborneSince < 0f)
+                return supported || rise <= teto;
+            if (altura > voo.TakeoffHeight + teto)
+                return false;
+            return supported || now - voo.AirborneSince < (baixa ? 1.75f : 1.05f) || rise < -elapsed * 1.1f;
+        }
 
-            float age = now - peer.AirborneSince;
-            bool lowGravity = HostChaosRule == CostaChaosRule.LowGravity;
-            if (point.y > peer.TakeoffHeight + (lowGravity ? 2.5f : 1.45f))
-                return false;
-            return Supported(point) || age < (lowGravity ? 1.75f : 1.05f) || rise < -elapsed * 1.1f;
+        private static float TempoDeCorrida(Avatar anterior, Avatar pedido, bool corre,
+            bool noChao, bool especial, float distancia, float dt)
+        {
+            if (!noChao || especial || distancia <= .002f || dt <= 0f) return 0f;
+            if (corre) return dt;
+            if (!anterior.running) return 0f;
+            float passo = FootSpeed(pedido, false, anterior.equipped);
+            float diferenca = HarborArsenal.SprintSpeed(anterior.equipped) - passo;
+            return diferenca > 0f ? Mathf.Clamp((distancia - passo * dt) / diferenca, 0f, dt) : 0f;
         }
 
         private static float FootSpeed(Avatar pose, bool running, int equipped) =>
             pose.crouched ? 2f : running
                 ? HarborArsenal.SprintSpeed(equipped)
-                : HarborArsenal.WalkSpeed(equipped, false);
+                : HarborArsenal.WalkSpeed(equipped, pose.aiming);
 
         private static int WeaponInventory(Peer peer) =>
             HarborArsenal.KnifeMask | (peer.Pose.police ? PoliceKit : peer.Weapons | 1);
@@ -3474,9 +3631,9 @@ namespace CostaLivre
                 SairDoMergulho(victim, false);
                 victim.Pose.wantedLevel = 0;
                 LimparProcura(victim);
-                if (victim.Bag.Count > 0 && ledger.SalvarMochilas(victim.Account, new int[CostaBag.Catalog.Length]))
+                if (victim.Bag.Count > 0 && ledger.ApreenderMochila(victim.Account))
                     victim.Bag.Clear();
-                victim.Pose.carryingLoot = false;
+                victim.Pose.carryingLoot = victim.Bag.Count > 0;
                 ReleaseVehicle(victim);
                 victim.Pose.health = CostaEncounter.VidaPadrao;
                 victim.Pose.seat = victim.Pose.lift = -1;
@@ -3556,16 +3713,20 @@ namespace CostaLivre
             return entry >= 0 ? entry : float.PositiveInfinity;
         }
 
-        private bool MovementBlocked(Avatar avatar, Avatar pose, Vector3 direction, float distance)
+        private bool MovementBlocked(Avatar avatar, Avatar pose, Vector3 movement, float distance)
         {
             float height = pose.rollPose >= 0f ? CostaRoll.Height : pose.crouched ? 1.16f : 1.8f;
+            bool deslocou = distance > .002f;
+            // Levantar sem andar também precisa de espaço livre no destino.
+            float anterior = avatar.rollPose >= 0f ? CostaRoll.Height : avatar.crouched ? 1.16f : 1.8f;
+            if (!deslocou && height <= anterior) return false;
             const float radius = 0.25f;
             Vector3 lower = avatar.pos + Vector3.up * 0.58f;
             // Exit packets can include the last short-capsule frames. The destination
             // still has to fit the new stance, including standing clearance.
             float sweepHeight = avatar.rollPose >= 0f ? CostaRoll.Height : height;
             Vector3 upper = avatar.pos + Vector3.up * (sweepHeight - radius - 0.08f);
-            return (Physics.CapsuleCast(lower, upper, radius, direction, out RaycastHit hit, distance,
+            return (deslocou && Physics.CapsuleCast(lower, upper, radius, movement / distance, out RaycastHit hit, distance,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && hit.distance + .035f < distance)
                 || Physics.CheckCapsule(pose.pos + Vector3.up * 0.58f,
                     pose.pos + Vector3.up * (height - radius - 0.08f), radius,
@@ -3699,7 +3860,7 @@ namespace CostaLivre
             }
 
             // A apreensão da mochila deve persistir antes de publicar a prisão.
-            if (!ledger.SalvarMochilas(target.Account, new int[CostaBag.Catalog.Length])) return;
+            if (!ledger.ApreenderMochila(target.Account)) return;
             officer.ArrestTarget = 0;
             officer.Pose.arrestProgress = 0;
             FailCampaignAuthority(target);
@@ -3935,7 +4096,9 @@ namespace CostaLivre
                 RSAParameters identityKey = clientIdentity.ExportParameters(false);
                 Send(new Frame
                 {
-                    type = "hello", protocol = Protocol, name = playerName, password = clientPassword, atividadesDaSala = true,
+                    type = "hello", protocol = Protocol, name = playerName, password = clientPassword, atividadesDaSala = true, rondasUrbanas = true,
+                    id = retomandoConexao && !string.IsNullOrEmpty(idInstancia) ? perfilRetomada : 0,
+                    instanciaDaSala = retomandoConexao ? idInstancia : null,
                     publicKey = Convert.ToBase64String(identityKey.Modulus),
                     signature = Convert.ToBase64String(clientIdentity.SignData(nonce, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
                 });
@@ -3994,6 +4157,19 @@ namespace CostaLivre
 
         private void Send(Frame frame)
         {
+            // Só comandos cujos consumidores usam estes cinco campos. Não projetar
+            // transações, autenticação ou outros pedidos com estado adicional.
+            if (frame.type is "chaos_drive" or "football_input" or "ilha_nadar" or
+                "barco_pilotar" or "banda_nota" or "citizen_threat")
+            {
+                entradaCurta.type = frame.type;
+                entradaCurta.index = frame.index;
+                entradaCurta.amount = frame.amount;
+                entradaCurta.option = frame.option;
+                entradaCurta.direction = frame.direction;
+                connection?.Send(JsonUtility.ToJson(entradaCurta));
+                return;
+            }
             frame.protocol = Protocol;
             connection?.Send(JsonUtility.ToJson(frame));
         }
@@ -4004,7 +4180,17 @@ namespace CostaLivre
             comercio = new CostaComercio.Conta { proximoLanche = ultimoPedido }
         });
 
-        internal void Request(string type, int index = 0) => Send(new Frame { type = type, index = index });
+        internal void Request(string type, int index = 0)
+        {
+            if (type == "sell")
+            {
+                Send(new Frame { type = type, index = index, transaction = NextTransaction() });
+                return;
+            }
+            pedidoCurto.type = type;
+            pedidoCurto.index = index;
+            connection?.Send(JsonUtility.ToJson(pedidoCurto));
+        }
 
         internal void Equip(int weapon, int sequence) =>
             Send(new Frame { type = "equip", index = weapon, equipSequence = sequence });
@@ -4070,6 +4256,8 @@ namespace CostaLivre
             ArDoMergulho = 0f;
             TemporalDaOrla = temporalDaOrlaHost = 0f;
             destinoRetomada = null;
+            idInstancia = null;
+            perfilRetomada = 0;
             VoiceSession = "";
             suspendeuConectado = retomandoConexao = false;
             janelaRetomada = proximaRetomada = 0f;

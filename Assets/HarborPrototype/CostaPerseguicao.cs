@@ -15,6 +15,168 @@ namespace CostaLivre
         }
     }
 
+    // A vistoria é um acontecimento do bairro, sem criar nível de procura.
+    // Cada destino exige chegada e uma pausa contínua, além de prazo global.
+    internal struct CostaRondaDeBairro
+    {
+        private float fim, observarAte;
+        private int etapa, inicio;
+        internal bool Ativa => fim > 0f;
+        internal bool Observando => observarAte > 0f;
+        internal int Ponto => etapa == 0 ? -1 : (inicio + (etapa - 1) * 2) & 3;
+
+        internal void Iniciar(float agora, int variante)
+        {
+            this = default;
+            if (!float.IsFinite(agora)) return;
+            inicio = variante & 3;
+            fim = agora + 22f;
+        }
+
+        internal bool Atualizar(float agora, bool chegou, bool interrompida)
+        {
+            if (!Ativa || interrompida || !float.IsFinite(agora) || agora >= fim)
+            {
+                this = default;
+                return false;
+            }
+            if (!chegou) observarAte = 0f;
+            else if (!Observando) observarAte = agora + (etapa == 0 ? 1.4f : .86f);
+            else if (agora >= observarAte)
+            {
+                observarAte = 0f;
+                if (++etapa >= 3)
+                {
+                    this = default;
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    // O início é rotativo mesmo quando todas as rotas caem juntas. A fila
+    // prioritária atende a ocorrência antes do passeio, sem adiar o relógio
+    // dos agentes que ainda não receberam uma tentativa de navegação.
+    internal struct CostaTurnoDaPatrulha
+    {
+        private int cursor, saldo;
+        internal int Iniciar(int total, bool leve)
+        {
+            if (total <= 0) { this = default; return 0; }
+            int inicio = cursor % total;
+            saldo = Math.Min(total, leve ? 3 : 5);
+            cursor = (inicio + saldo) % total;
+            return inicio;
+        }
+
+        internal bool Reservar()
+        {
+            if (saldo == 0) return false;
+            saldo--;
+            return true;
+        }
+    }
+
+    internal enum AcaoDeManobra { Livre, Recuar, Desviar, Esperar }
+
+    // Movimento de carrinhos NPC. A rota dá uma direção desejada; o integrador
+    // fornece somente o deslocamento solicitado. A cena sempre decide se é livre.
+    internal struct CostaManobraViatura
+    {
+        internal AcaoDeManobra Acao { get; private set; }
+        private float tempo, semAvanco, lento, fluindo, distanciaDeDesvio;
+        private int tentativas;
+        internal int Lado { get; private set; }
+        internal bool Presa => tentativas >= 3 && Acao == AcaoDeManobra.Esperar;
+
+        internal void Confirmar(float dt, float avancou, bool bateu, bool longe, int indice)
+        {
+            if (!(dt > 0f) || !float.IsFinite(dt) || !float.IsFinite(avancou)) return;
+            if (!longe)
+            {
+                this = default;
+                return;
+            }
+
+            tempo += dt;
+            switch (Acao)
+            {
+                case AcaoDeManobra.Recuar:
+                    if (bateu || tempo >= .63f) Trocar(AcaoDeManobra.Desviar);
+                    return;
+                case AcaoDeManobra.Desviar:
+                    distanciaDeDesvio += Math.Max(0f, avancou);
+                    if (bateu) Trocar(AcaoDeManobra.Esperar);
+                    else if (tempo >= .85f)
+                        Trocar(distanciaDeDesvio < .25f ? AcaoDeManobra.Esperar : AcaoDeManobra.Livre);
+                    return;
+                case AcaoDeManobra.Esperar:
+                    if (tempo >= .44f + .21f * tentativas) Trocar(AcaoDeManobra.Livre);
+                    return;
+            }
+
+            // Distingue o trânsito momentaneamente parado de uma curva sem
+            // saída; o carro que voltou a andar cancela o histórico do nó.
+            lento = avancou < dt * .38f ? lento + dt : 0f;
+            semAvanco = bateu && avancou < dt * .16f ? semAvanco + dt : 0f;
+            fluindo = !bateu && avancou > dt ? fluindo + dt : 0f;
+            if (fluindo > 1.8f) tentativas = 0;
+            if (semAvanco < .50f && lento < 1.9f) return;
+
+            Lado = Lado != 0 ? -Lado : (indice & 1) == 0 ? 1 : -1;
+            tentativas = Math.Min(tentativas + 1, 3);
+            Trocar(AcaoDeManobra.Recuar);
+        }
+
+        private void Trocar(AcaoDeManobra proxima)
+        {
+            tempo = semAvanco = lento = fluindo = distanciaDeDesvio = 0f;
+            Acao = proxima;
+        }
+
+        internal readonly float Passo(ref float velocidade, float dt, float distancia, float limite,
+            float alinhamento, float folga)
+        {
+            if (!(dt > 0f) || !float.IsFinite(dt) || !float.IsFinite(velocidade) ||
+                !float.IsFinite(distancia) || !float.IsFinite(limite) || !float.IsFinite(alinhamento) ||
+                !float.IsFinite(folga) || folga < 0f || limite < 0f)
+            {
+                if (!float.IsFinite(velocidade)) velocidade = 0f;
+                return 0f;
+            }
+            float livre = Math.Max(0f, distancia - folga);
+            bool re = Acao == AcaoDeManobra.Recuar;
+            if (Acao == AcaoDeManobra.Esperar || livre <= 0f)
+            {
+                velocidade = 0f;
+                return 0f;
+            }
+
+            const float aceleracao = 14f, freio = 19f;
+            float desejada;
+            if (re) desejada = -3.5f;
+            else
+            {
+                float curva = Math.Clamp((alinhamento + .08f) * .93f, 0f, 1f);
+                float teto = Acao == AcaoDeManobra.Desviar ? 5f : limite;
+                desejada = Math.Min(teto * curva, MathF.Sqrt(2f * freio * livre));
+            }
+
+            // Uma inversão nunca percorre dois sentidos com a mesma varredura.
+            if (re ? velocidade > 0f : velocidade < 0f) velocidade = 0f;
+            float diferenca = desejada - velocidade;
+            float taxa = Math.Abs(desejada) < Math.Abs(velocidade) ? freio : aceleracao;
+            float rampa = Math.Min(dt, Math.Abs(diferenca) / taxa);
+            float fim = rampa < dt ? desejada : velocidade + Math.Sign(diferenca) * taxa * rampa;
+            float percurso = (velocidade + fim) * .5f * rampa + fim * (dt - rampa);
+            velocidade = fim;
+            if (percurso <= livre) return percurso;
+            velocidade = 0f;
+            return livre;
+        }
+    }
+
     internal static class CostaPerseguicaoRegras
     {
         internal const float PitDuracaoMax = .8f;

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(UnityManagedDir)/UnityEngine.CoreModule.dll" />
+    <Compile Include="../../../Assets/HarborPrototype/CostaLuzDaRua.cs" Link="CostaLuzDaRua.cs" />
+    <Compile Include="../../../Assets/HarborPrototype/CostaSondasDaRua.cs" Link="CostaSondasDaRua.cs" />
+  </ItemGroup>
+</Project>

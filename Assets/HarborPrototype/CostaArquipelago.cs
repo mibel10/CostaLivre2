@@ -133,6 +133,8 @@ namespace CostaLivre
                     new Color(.83f, .29f, .18f), bake: false);
                 var verde = arte.Box("Boia verde", ponto + new Vector3(0, .14f, 3f), new Vector3(.38f, .57f, .38f),
                     new Color(.28f, .67f, .42f), bake: false);
+                arte.Acoustics.MarcarFonte(CostaSinteseDaOrla.Timbre.Boia, vermelha.transform.position);
+                arte.Acoustics.MarcarFonte(CostaSinteseDaOrla.Timbre.Boia, verde.transform.position);
                 aderecos.Adicionar(vermelha, CostaAderecosVivos.Tipo.Boia);
                 aderecos.Adicionar(verde, CostaAderecosVivos.Tipo.Boia);
             }
@@ -182,6 +184,7 @@ namespace CostaLivre
                 var limite = arte.Box("Guarda-corpo costeiro", new Vector3(x, 1.24f, z),
                     new Vector3(largura, 2.48f, fundo), pedra, solid: true, bake: false);
                 limite.GetComponent<Renderer>().enabled = false;
+                arte.AddNavigationBox(limite.transform.position, limite.transform.rotation, new(largura, 2.48f, fundo));
                 // A barreira invisível acima mantém a física original, independente da travessa.
                 if (arte.Talha("Guarda de madeira", PrimitiveType.Cube, new Vector3(largura, .95f, fundo)) == null)
                     arte.Box("Corrimão do cais", new Vector3(x, .89f, z),

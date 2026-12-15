@@ -1,0 +1,310 @@
+using CostaLivre;
+using static CostaLivre.CostaVehicle;
+
+int verificacoes = 0;
+void Exigir(bool ok, string caso)
+{
+    if (!ok) throw new InvalidOperationException(caso);
+    verificacoes++;
+}
+
+var seco = PisoDosEixos.Seco;
+var pisos = new[] { seco, new PisoDosEixos(.68f, .68f, 0f), new PisoDosEixos(.68f, 1f, 0f),
+    new PisoDosEixos(1f, .68f, 0f), new PisoDosEixos(.8f, .8f, -.4f) };
+int[] taxas = { 10, 15, 30, 45, 60, 90, 120, 144 };
+var frota = Enum.GetValues<Style>();
+Exigir(frota.Length == 14, "catálogo de dirigibilidade");
+
+float Parar(Style estilo, int hz, float inicial, PisoDosEixos atrito, float pedal = 0f)
+{
+    var carro = new Carro(estilo, inicial);
+    for (int i = 0; i < hz * 10 && carro.V != 0f; i++)
+    {
+        float antes = carro.V;
+        carro.Mover(1f / hz, 0f, pedal, pedal == 0f, atrito);
+        Exigir(carro.V * antes >= 0f && Math.Abs(carro.V) < Math.Abs(antes),
+            "frear não pode inverter sentido nem gerar energia");
+    }
+    Exigir(carro.V == 0f, "veículo deve parar");
+    return carro.Z;
+}
+
+foreach (int hz in taxas)
+{
+    float freada = Parar(Style.Sedan, hz, 20f, seco);
+    Exigir(Math.Abs(freada - 10f) < .0002f, "freada por integral, não velocidade ao fim do quadro");
+    Exigir(Math.Abs(Parar(Style.Sedan, hz, 20, seco, -1) - freada) < .0002f,
+        "a ré antes de parar deve primeiro frear");
+    Exigir(Math.Abs(Parar(Style.Sedan, hz, -5f, seco) + .625f) < .0002f, "frear em marcha ré");
+    var sedan = new Carro(Style.Sedan, 0f);
+    for (int i = 0; i < hz; i++) sedan.Mover(1f / hz, 0f, 1f, false, seco);
+    Exigir(Math.Abs(sedan.Z - 4f) < .0002f, "saída sem exceder distância");
+    Console.WriteLine($"Sedan {hz,3} Hz: 0→8 m/s {sedan.Z:F5} m; 20→0 m/s {freada:F5} m");
+}
+var pisoMisto = new Apoios();
+pisoMisto.Somar(true, -1, .68f);
+pisoMisto.Somar(false, -1, .78f);
+pisoMisto.Somar(true, 1, 1f);
+pisoMisto.Somar(false, 1, .98f);
+var mistura = pisoMisto.Resultado;
+Exigir(Math.Abs(mistura.Frente - .84f) < .00001f && Math.Abs(mistura.Tras - .88f) < .00001f &&
+    Math.Abs(mistura.Assimetria - .26f) < .00001f, "quatro contatos no limite da pista");
+var contatoUnico = new Apoios();
+contatoUnico.Somar(true, 0f, .71f);
+Exigir(contatoUnico.Resultado.Tras == .71f && contatoUnico.Resultado.Assimetria == 0f,
+    "não criar apoio falso no eixo vazio");
+Exigir(new Apoios().Resultado.Medio == 1f, "sem sondagem inicial");
+foreach (var hz in taxas)
+{
+    var piso = PisoDosEixos.Seco;
+    for (int i = 0; i < hz; i++) piso.Aproximar(mistura, 1f / hz);
+    Exigir(Math.Abs(piso.Assimetria - .26f * (1f - MathF.Exp(-8f))) < .00001f,
+        "filtro de contato por tempo");
+}
+
+float Via(Style tipo, float fe, float fd, float te, float td)
+{
+    var apoios = new Apoios();
+    apoios.Somar(true, -1, 1f, fe); apoios.Somar(true, 1, 1f, fd);
+    apoios.Somar(false, -1, 1f, te); apoios.Somar(false, 1, 1f, td);
+    return apoios.NoTerreno(Distribuicao(tipo)).Medio;
+}
+Exigir(Via(Style.Track, .12f, .14f, 0f, .02f) == 1f, "uma rampa plana não provoca torção");
+Exigir(Via(Style.Duna, .12f, 0f, 0f, .12f) > Via(Style.Track, .12f, 0f, 0f, .12f),
+    "barra flexível do Duna sustenta melhor os apoios diagonais");
+Exigir(Via(Style.Track, .12f, 0f, 0f, .12f) >= .88f && Via(Style.Track, .12f, 0f, 0f, .12f) < 1f,
+    "torção na via reduz e limita aderência");
+var perfis = new HashSet<Balanco>();
+float piorTrajeto = 0f, piorGiro = 0f, piorAcel = 0f;
+foreach (var estilo in frota)
+{
+    var b = Distribuicao(estilo);
+    var h = CategoryHandling(estilo);
+    var motor = MotorOriginal(estilo);
+    Exigir(perfis.Add(b), "perfis distintos na frota");
+    for (int i = 0; i <= 150; i++)
+        Exigir(h.PowerAt(i / 100f) is > 0f and <= 1.00001f, "limite de aceleração da sessão");
+    Exigir(Parar(estilo, 30, 12, pisos[1]) > Parar(estilo, 30, 12, seco), "frenagem no piso solto");
+    Exigir(Math.Abs(b.Apoio(.16f, 1, .2f) + b.Apoio(-.04f, -1, .2f) - .12f) < .00001f,
+        "barra não cria sustentação");
+    foreach (var piso in pisos)
+    {
+        Carro Volta(int hz)
+        {
+            var carro = new Carro(estilo, 0);
+            for (int i = 0; i < 6 * hz; i++)
+            {
+                int t = i / hz;
+                float antes = carro.V;
+                var trecho = carro.Mover(1f / hz, t switch { 1 => .34f, 2 => -.42f, 3 => .84f, _ => 0f },
+                    t < 5 ? 1f : 0f, t is 3 or 5, piso);
+                Exigir(carro.V >= 0 && carro.V <= motor.Final + 1e-4f, "máxima respeitada");
+                piorAcel = Math.Max(piorAcel, carro.V - antes - motor.Motor / hz);
+                Exigir(carro.V - antes <= motor.Motor / hz + .00005f, "aceleração sob teto por pacote");
+                Exigir(Math.Abs(trecho.Giro) <= 155f * motor.Direcao / hz + .0001f,
+                    "taxa de giro compatível com a sessão");
+                Exigir(Math.Abs(trecho.Giro) <= trecho.Distancia * (23f * motor.Direcao * 1.05f) + .1f,
+                    "curvatura válida da pose");
+                Exigir(Math.Abs(carro.Deriva) <= 26f && Math.Abs(carro.Volante) <= 1f,
+                    "limites de esterço e deriva");
+            }
+            return carro;
+        }
+        var referencia = Volta(120);
+        foreach (var hz in taxas)
+        {
+            var carro = Volta(hz);
+            float dx = carro.X - referencia.X, dz = carro.Z - referencia.Z;
+            piorTrajeto = Math.Max(piorTrajeto, MathF.Sqrt(dx * dx + dz * dz));
+            piorGiro = Math.Max(piorGiro, Math.Abs(carro.Yaw - referencia.Yaw));
+        }
+    }
+    var esquerda = new Carro(estilo, 11f);
+    var direita = new Carro(estilo, 11f);
+    var parado = new Carro(estilo, 0f);
+    var re = new Carro(estilo, -2f);
+    for (int i = 0; i < 120; i++)
+    {
+        esquerda.Mover(.01f, -1f, 1f, false, seco);
+        direita.Mover(.01f, 1f, 1f, false, seco);
+        parado.Mover(.01f, .9f, 0f, false, seco);
+        re.Mover(.01f, 1f, -1f, false, seco);
+    }
+    Exigir(esquerda.X == -direita.X && esquerda.Z == direita.Z && esquerda.Yaw == -direita.Yaw,
+        "curva espelhada");
+    Exigir(parado.Yaw == 0f && parado.Z == 0f && parado.X == 0f && parado.Volante > .5f,
+        "esterço parado não gira a carroceria");
+    Exigir(re.Yaw < 0f && re.V < 0f && re.V >= (re.Parametros.Moto ? -3f : -7f),
+        "giro e limite da marcha ré");
+}
+Console.WriteLine($"Diferença velocidade/teto: {piorAcel:F8} m/s. Desvio máximo vs 120 Hz em percurso de 6 s, 14 modelos × 5 superfícies: {piorTrajeto:F5} m, {piorGiro:F5}°.");
+Exigir(piorTrajeto < .5f && piorGiro < .6f, "curva e frenagem em diferentes FPS");
+
+float Saida(Style tipo, PisoDosEixos asfalto)
+{
+    var carro = new Carro(tipo, 0f);
+    for (int i = 0; i < 60; i++) carro.Mover(1f / 60f, 0f, 1f, false, asfalto);
+    return carro.V;
+}
+Exigir(Saida(Style.Compact, pisos[2]) < Saida(Style.Compact, pisos[3]), "tração dianteira do compacto");
+Exigir(Saida(Style.Super, pisos[2]) > Saida(Style.Super, pisos[3]), "tração traseira do esportivo");
+Exigir(Distribuicao(Style.Duna).Atrito(.68f) > Distribuicao(Style.Track).Atrito(.68f), "Duna em areia");
+Exigir(Saida(Style.Vento, seco) > Saida(Style.Arraia, seco), "Vento mantém arrancada superior");
+var freioCurva = new Carro(Style.Sedan, 18f);
+var mao = new Carro(Style.Sedan, 18f);
+for (int i = 0; i < 18; i++)
+{
+    Exigir(!freioCurva.Mover(1f / 60, .2f, 0, true, seco).Derrapando, "pequena correção sem deriva de mão");
+    mao.Mover(1f / 60, 1f, 0, true, seco);
+}
+Exigir(mao.V < 18f && freioCurva.V < mao.V && Math.Abs(mao.Deriva) > 6f,
+    "deriva deliberada também perde energia");
+for (int i = 0; i < 60; i++) mao.Mover(1f / 60, 0, 0, false, seco);
+Exigir(Math.Abs(mao.Deriva) < .01f, "a cauda recupera ao soltar o volante");
+var limitado = new Carro(Style.Vento, 0f);
+limitado.Mover(8f, 1f, 1f, false, seco);
+Exigir(limitado.V <= limitado.Parametros.Motor * .25f + .0001f, "retomada após travamento");
+float vAntes = limitado.V;
+foreach (var v in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+{
+    limitado.Mover(v, 1f, 1f, false, seco);
+    limitado.Mover(1f / 30f, v, 1f, false, seco);
+    limitado.Mover(1f / 30f, 0f, v, false, seco);
+}
+Exigir(vAntes == limitado.V, "ignorar comando não finito");
+var freadaMista = new Carro(Style.Sedan, 20f);
+freadaMista.Mover(.1f, 0f, 0f, true, mistura);
+Exigir(freadaMista.Yaw > 0f, "frenagem em pista dividida puxa para o lado aderente");
+
+foreach (var estilo in frota)
+{
+    var h = CategoryHandling(estilo);
+    (float pos, float vel) Ressalto(int hz)
+    {
+        float x = 0, v = 0;
+        for (int i = 0; i < hz / 5; i++)
+            CostaMolaNumerica.Avancar(ref x, ref v, .12f, 1f / hz, 115f * h.Spring, 15f * h.Damping);
+        return (x, v);
+    }
+    var ref120 = Ressalto(120);
+    foreach (int hz in taxas)
+    {
+        if (hz % 5 != 0) continue;
+        var a = Ressalto(hz);
+        Exigir(Math.Abs(a.pos - ref120.pos) < .001f && Math.Abs(a.vel - ref120.vel) < .01f,
+            "curso e velocidade de mola independem da taxa");
+    }
+}
+// Estado entregue ao host: máximas, aceleração, direção da corda e
+// curvatura nos intervalos de publicação. Não substitui uma sessão em Unity.
+foreach (var tipo in frota)
+foreach (float pacote in new[] { .025f, .05f, .10f, .15f })
+{
+    var carro = new Carro(tipo, 0f);
+    var p = carro.Parametros;
+    for (int i = 0; i < 200; i++)
+    {
+        float v0 = carro.V;
+        bool freando = i > 147;
+        var trecho = Integrar(carro.Perfil, carro.Carga, p, seco, ref carro.V, ref carro.Volante,
+            ref carro.Deriva, pacote, i < 136 ? 0f : 1f, 1f, freando, !freando, 0f);
+        Exigir(carro.V <= p.Final * NitroSpeedMultiplier + .0001f &&
+            carro.V - v0 <= p.Motor * NitroAccelerationMultiplier * pacote + .0001f, "aceleração e nitro");
+        float diferenca = (trecho.RumoMedio - trecho.Giro * .5f) * MathF.PI / 180f;
+        float lateral = (1f - MathF.Cos(diferenca)) * trecho.Distancia;
+        Exigir(lateral <= .55f, "ângulo de pose admissível com nitro e freio de mão");
+        Exigir(trecho.Distancia <= Math.Max(v0, carro.V) * pacote + .0001f, "distância da pose");
+    }
+    var danificado = new ParametrosDeMarcha(p.Final * .45f, p.Motor, p.Freio, p.Direcao,
+        .45f, -12f, p.Moto, true);
+    carro.V = p.Final;
+    for (int i = 0; i < 12; i++)
+    {
+        var trecho = Integrar(carro.Perfil, carro.Carga, danificado, seco, ref carro.V, ref carro.Volante,
+            ref carro.Deriva, pacote, -.5f, 1f, false, false, .7f);
+        Exigir(carro.V <= danificado.Final && trecho.Distancia <= danificado.Final * pacote + .0001f,
+            "pneus danificados limitam mesmo sob perturbação");
+    }
+}
+// Três poses de 12 Hz podem se acumular em um intervalo de até 250 ms.
+// Integre os quadros do cliente antes de medir a corda, não reinicie a
+// direção entre as poses. Espelha o filtro angular de ValidNetworkTravel e
+// o teto quantizado pós-nitro de UpdatePose, sem simular o transporte/PhysX.
+float piorProjecao = 0f;
+foreach (var tipo in frota)
+foreach (int quadros in new[] { 5, 6, 10, 12, 15 })
+foreach (bool aposNitro in new[] { false, true })
+{
+    float teto = MotorOriginal(tipo).Final;
+    var carro = new Carro(tipo, teto * (aposNitro ? NitroSpeedMultiplier : 1f));
+    for (int i = 0; i < 180; i += quadros)
+    {
+        float x = carro.X, z = carro.Z, yaw = carro.Yaw;
+        float v = MathF.Round(carro.V * 10f) / 10f;
+        for (int j = 0; j < quadros; j++)
+            carro.Mover(1f / 60f, 1f, 1f, true, seco, predicaoDeRede: true);
+        float dx = carro.X - x, dz = carro.Z - z;
+        float rumo = (yaw + carro.Yaw) * (MathF.PI / 360f);
+        float perda = Math.Abs(MathF.Sqrt(dx * dx + dz * dz) - (dx * MathF.Sin(rumo) + dz * MathF.Cos(rumo)));
+        piorProjecao = Math.Max(piorProjecao, perda);
+        Exigir(perda <= .55f, "deriva sujeita à correção no intervalo entre poses");
+        float maximo = Math.Max(teto, v - 3.5f * (quadros / 60f));
+        Exigir(MathF.Round(carro.V * 10f) <= MathF.Round(maximo * 10f), "excesso ao encerrar o nitro");
+    }
+}
+var solo = new Carro(Style.Vento, 54f);
+var online = solo;
+for (int i = 0; i < 30; i++)
+{
+    solo.Mover(1f / 60f, 1f, 0f, true, seco);
+    online.Mover(1f / 60f, 1f, 0f, true, seco, predicaoDeRede: true);
+}
+Exigir(Math.Abs(online.Deriva) > 6f && Math.Abs(solo.Deriva) > Math.Abs(online.Deriva),
+    "preservar o freio de mão e a deriva maior no solo");
+solo = online = new Carro(Style.Vento, 54f);
+for (int i = 0; i < 120; i++)
+{
+    solo.Mover(1f / 60f, .15f, 0f, true, seco);
+    online.Mover(1f / 60f, .15f, 0f, true, seco, predicaoDeRede: true);
+    Exigir(online.V == solo.V && online.X == solo.X && online.Z == solo.Z && online.Yaw == solo.Yaw,
+        "o freio convencional não depende da rede");
+}
+Console.WriteLine($"Perda máxima de projeção entre poses até 250 ms: {piorProjecao:F5} m.");
+
+var bancada = new Carro(Style.Vento, 0f);
+long inicio = GC.GetAllocatedBytesForCurrentThread();
+for (int i = 0; i < 100000; i++) bancada.Mover(1f / 60f, .84f, 1f, false, seco);
+long bytes = GC.GetAllocatedBytesForCurrentThread() - inicio;
+Exigir(bytes == 0, "sem alocar no integrador");
+Console.WriteLine($"Chassi: {verificacoes} verificações; {bytes} B gerenciados em 100 mil passos .NET, sem Unity/PhysX.");
+
+struct Carro
+{
+    public float X, Z, Yaw, V, Volante, Deriva;
+    public readonly Handling Perfil;
+    public readonly Balanco Carga;
+    public readonly ParametrosDeMarcha Parametros;
+
+    public Carro(Style tipo, float velocidade)
+    {
+        this = default;
+        V = velocidade;
+        var motor = MotorOriginal(tipo);
+        Perfil = CategoryHandling(tipo);
+        Carga = Distribuicao(tipo);
+        Parametros = new ParametrosDeMarcha(motor.Final, motor.Motor, BrakeAcceleration * Perfil.Brakes,
+            motor.Direcao, 1f, 0, tipo is Style.Cruiser or Style.StreetBike, false);
+    }
+
+    public MovimentoDeChassi Mover(float dt, float x, float y, bool freio, PisoDosEixos piso,
+        bool predicaoDeRede = false)
+    {
+        var mov = Integrar(Perfil, Carga, Parametros, piso, ref V, ref Volante, ref Deriva,
+            dt, x, y, freio, false, 0f, predicaoDeRede);
+        float rumo = (Yaw + mov.RumoMedio) * MathF.PI / 180f;
+        X += mov.Sentido * MathF.Sin(rumo) * mov.Distancia;
+        Z += mov.Sentido * MathF.Cos(rumo) * mov.Distancia;
+        Yaw += mov.Giro;
+        return mov;
+    }
+}

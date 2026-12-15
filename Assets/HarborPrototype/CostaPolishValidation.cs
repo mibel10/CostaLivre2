@@ -14,6 +14,51 @@ using Debug = UnityEngine.Debug;
 
 namespace CostaLivre
 {
+    internal sealed partial class CostaInteriors
+    {
+        internal static void TestarReservaDeSala(HarborBlockout arte, Transform pai, Action<bool, string> exigir)
+        {
+            var teste = new CostaInteriors(arte, pai);
+            try
+            {
+                var predio = teste.buildings[0];
+                var sala = predio.Rooms[0];
+                teste.LimitarReserva(true, false);
+                teste.loading = sala;
+                teste.stream = teste.Dress(predio, 0, true);
+                exigir(teste.stream.MoveNext(), "Primeiro lote fracionado da sala");
+                var luz = sala.Lights[0];
+                var anterior = sala.Mobilia[sala.Mobilia.Count - 1];
+                anterior.Desenho.enabled = false;
+                anterior.Desenho.transform.localRotation = Quaternion.Euler(0,30,0);
+                teste.EncerrarConstrucao(true);
+                exigir(teste.lampadas.Quantidade == 1 && teste.mobilia.Quantidade == 2 &&
+                    sala.Visuals == null && sala.Lights[0] == null && !luz.gameObject.activeSelf &&
+                    anterior.Filtro.sharedMesh == null && anterior.Desenho.sharedMaterial == null,
+                    "Cancelar um lote parcial solta material e malha sem perder a luminária");
+                teste.loading = sala;
+                teste.stream = teste.Dress(predio, 0, true);
+                exigir(teste.stream.MoveNext() && sala.Lights[0] == luz && !luz.enabled &&
+                    luz.transform.parent == sala.Visuals && luz.gameObject.activeSelf &&
+                    teste.lampadas.Quantidade == 0 && teste.mobilia.Quantidade == 0,
+                    "A luminária retorna desligada no novo andar");
+                exigir(sala.Mobilia[0].Desenho == anterior.Desenho && anterior.Desenho.enabled &&
+                    anterior.Desenho.name == "Light switch" && anterior.Filtro.sharedMesh != null &&
+                    anterior.Desenho.sharedMaterial != null && anterior.Desenho.transform.parent == sala.Visuals &&
+                    anterior.Desenho.transform.localRotation == Quaternion.identity,
+                    "Peça reaproveitada recebe nome, malha, material, transform e visibilidade");
+                teste.EncerrarConstrucao(true);
+                teste.LimitarReserva(true, true);
+                exigir(teste.lampadas.Quantidade == 0 && teste.mobilia.Quantidade == 0, "Pouca memória encerra as reservas");
+            }
+            finally
+            {
+                teste.Release();
+                UnityEngine.Object.Destroy(teste.root.gameObject);
+            }
+        }
+    }
+
     public sealed partial class HarborRun
     {
         public void ValidatePolish(Action<int> finish) => StartCoroutine(RunPolishChecks(finish));
@@ -39,6 +84,158 @@ namespace CostaLivre
                 yield return checks.Current;
             }
             finish(0);
+        }
+
+        private void TestarRigReborn()
+        {
+            var corpo = harbor.Person("Prova do rig", transform, new Vector3(255, 2, 900), Color.white);
+            try
+            {
+                var rig = corpo.Rig;
+                var animador = corpo.Root.GetComponentInChildren<Animator>(true);
+                Require(animador != null && !animador.applyRootMotion, "a simulação controla a raiz");
+                foreach (var arquivo in new[] { CostaProtagonista.Recurso, CostaProtagonista.RecursoDio })
+                {
+                    var modelo = Resources.Load<GameObject>(arquivo);
+                    var pele = modelo.GetComponentInChildren<SkinnedMeshRenderer>(true);
+                    var origem = pele.bones;
+                    Require(rig.Retarget(modelo.transform, pele.rootBone, origem, out var topo, out var alvos)
+                        && topo.IsChildOf(corpo.Root) && alvos.Length == pele.sharedMesh.bindposeCount,
+                        $"pele vinculada ao próprio rig: {arquivo}");
+                    for (int i = 0; i < origem.Length; i++)
+                        Require(alvos[i].name == origem[i].name && alvos[i].IsChildOf(corpo.Root),
+                            $"osso {i} da pele: {arquivo}");
+                }
+                var inicio = corpo.Root.position;
+                var peito = corpo.Chest.rotation;
+                var inicioPe = corpo.LeftFoot.position;
+                var giro = Quaternion.Euler(23f, 0f, -9f);
+                rig.Inclinar(giro);
+                Require(Quaternion.Angle(corpo.Chest.rotation, giro * peito) < .1f &&
+                    Vector3.Distance(inicioPe, corpo.LeftFoot.position) < .0005f, "inclinação sem arrastar o pé");
+                var acessorio = new GameObject("Prova de encaixe").transform;
+                Vector3 ponto = new(0f, 1.70f, -.018f);
+                rig.Fixar(acessorio, corpo.Head, ponto);
+                var reacao = CostaNpcReactions.Attach(corpo.Root.gameObject, corpo, ensureCollider: false);
+                Require(Quaternion.Angle(corpo.Chest.rotation, giro * peito) < .1f,
+                    "a criação de um NPC conserva a pose já dirigida");
+                corpo.Root.gameObject.SetActive(false);
+                reacao.ResetForSpawn(55f);
+                Require(Quaternion.Angle(corpo.Chest.rotation, peito) < .1f, "nova vida limpa o rig inativo");
+                Require(Vector3.Distance(acessorio.position, corpo.Root.TransformPoint(ponto)) < .001f &&
+                    corpo.Root.position == inicio, "encaixe tardio em repouso e raiz preservada");
+                TestarRostoReborn(corpo, reacao);
+            }
+            finally
+            {
+                corpo.Release();
+                UnityEngine.Object.Destroy(corpo.Root.gameObject);
+            }
+        }
+
+        private void TestarContatoDosPes()
+        {
+            var corpo = harbor.Person("Teste de apoio", transform, new Vector3(0, 320, 0), Color.white);
+            var baseMovel = new GameObject("Piso do teste de IK");
+            try
+            {
+                var piso = baseMovel.AddComponent<BoxCollider>();
+                piso.size = new Vector3(3f, .1f, 3f);
+                Transform t = piso.transform;
+                Vector3 raiz = corpo.Root.position;
+                corpo.Animate(HarborCharacter.Motion.Idle, progress: .25f, snap: true);
+                Vector3 origem = corpo.LeftFoot.position;
+                t.position = origem + new Vector3(.22f, -.09f, 0f);
+                Physics.SyncTransforms();
+                corpo.PlantFeet();
+                Vector3 contato = corpo.LeftFoot.position;
+                Require(Mathf.Abs(contato.y - origem.y - .037f) < .006f, "sola no piso elevado");
+                Vector3 local = t.InverseTransformPoint(contato);
+                t.position += Vector3.right * .035f;
+                t.rotation = Quaternion.Euler(0f, 12f, 0f);
+                Physics.SyncTransforms();
+                corpo.PlantFeet();
+                Require(corpo.LeftFoot.position == contato, "segunda vista não acumula IK");
+                corpo.Animate(HarborCharacter.Motion.Idle, progress: .25f);
+                corpo.PlantFeet();
+                Require(Vector3.Distance(corpo.LeftFoot.position, t.TransformPoint(local)) < .006f,
+                    "pé acompanha o referencial da plataforma");
+                corpo.Animate(HarborCharacter.Motion.Idle, progress: .25f, snap: true);
+                corpo.PlantFeet();
+                Require(Vector3.Distance(corpo.LeftFoot.position, contato) < .006f, "teleporte libera a âncora");
+                t.position = origem - Vector3.up * .09f;
+                t.rotation = Quaternion.Euler(0f, 0f, 56f);
+                Physics.SyncTransforms();
+                corpo.Animate(HarborCharacter.Motion.Idle, progress: .25f);
+                corpo.PlantFeet();
+                Require(Vector3.Distance(corpo.LeftFoot.position, origem) < .003f && corpo.Root.position == raiz,
+                    "parede inclinada não prende o pé nem move o jogador");
+            }
+            finally
+            {
+                corpo.Release();
+                UnityEngine.Object.Destroy(corpo.Root.gameObject);
+                UnityEngine.Object.Destroy(baseMovel);
+            }
+        }
+
+        private void TestarGestosDoElenco()
+        {
+            Vector3 raiz = new(106f, 3f, 259f);
+            var corpo = harbor.Person("Prova de gestos", transform, raiz, Color.white);
+            try
+            {
+                Quaternion rumo = Quaternion.Euler(0f, 43f, 0f);
+                corpo.Root.rotation = rumo;
+                foreach (int indice in new[] { -1, 0, 2, HarborArsenal.Knife })
+                {
+                    if (indice == 0 || indice == 2)
+                    {
+                        corpo.Animate(HarborCharacter.Motion.Idle, progress: .33f, snap: true);
+                        corpo.PoseDeAcao(indice, false, 0f, false, -1f);
+                        Vector3 apoio = corpo.LeftHand.position, centro = corpo.WeaponHand;
+                        Vector3 alvo = corpo.Root.TransformPoint(new Vector3(.11f, 1.18f, .31f));
+                        corpo.ReloadGrip(0f);
+                        corpo.ReloadSupport(alvo, 0f);
+                        Require(Vector3.Distance(corpo.LeftHand.position, apoio) < .0001f &&
+                            Vector3.Distance(corpo.WeaponHand, centro) < .0001f, "transição neutra sem deslocar pulsos");
+                        corpo.ReloadGrip(1f);
+                        corpo.ReloadSupport(alvo, 1f);
+                        Require(CostaCitizenNavigation.Finite(corpo.LeftHand.position) &&
+                            Vector3.Distance(corpo.LeftHand.position, alvo) < .16f, "contato de suporte");
+                    }
+                    foreach (var gesto in new[] { HarborCharacter.Gesture.PickUp,
+                        HarborCharacter.Gesture.OpenDoor, HarborCharacter.Gesture.Reach })
+                    {
+                        float deslocamento = 0f;
+                        for (int i = 0; i <= 30; i++)
+                        {
+                            float fase = i / 30f;
+                            corpo.Animate(HarborCharacter.Motion.Idle, progress: .33f, snap: i == 0, tempoAmostrado: 1f / 60f);
+                            corpo.PoseDeAcao(indice, false, 12f, false, -1f);
+                            Vector3 antes = indice < 0 ? corpo.WeaponHand : corpo.LeftHand.position;
+                            Vector3 alvo = corpo.Root.TransformPoint(new Vector3(indice < 0 ? .27f : -.27f, 1.15f, .47f));
+                            corpo.PlayGesture(gesto, fase, alvo);
+                            Vector3 mao = indice < 0 ? corpo.WeaponHand : corpo.LeftHand.position;
+                            float delta = Vector3.Distance(antes, mao);
+                            deslocamento = Mathf.Max(deslocamento, delta);
+                            Require(CostaCitizenNavigation.Finite(mao) && ((i != 0 && i != 30) || delta < .0001f),
+                                "mão finita e transição termina no clipe");
+                            corpo.PlayGesture(gesto, fase, alvo);
+                            Require(Vector3.Distance(mao, indice < 0 ? corpo.WeaponHand : corpo.LeftHand.position) < .0001f,
+                                "um único contato por base de animação");
+                            Require(Vector3.Distance(corpo.Root.position, raiz) < .0001f &&
+                                Quaternion.Angle(corpo.Root.rotation, rumo) < .1f, "gesto não desloca a raiz");
+                        }
+                        Require(deslocamento > .04f, "mão livre alcança objeto com e sem equipamento");
+                    }
+                }
+            }
+            finally
+            {
+                corpo.Release();
+                UnityEngine.Object.Destroy(corpo.Root.gameObject);
+            }
         }
 
         private static void TestarStreamingExterior()
@@ -116,9 +313,133 @@ namespace CostaLivre
             }
         }
 
+        private static System.Collections.Generic.IEnumerable<object> TestarSetoresConcorrentes()
+        {
+            var exterior = new CostaExteriorStreaming();
+            var raiz = new GameObject("Validação de setores");
+            var vista = new GameObject("Câmera de viagem").AddComponent<Camera>();
+            var malha = new Mesh {
+                vertices = new[] { Vector3.zero, Vector3.right, Vector3.up },
+                triangles = new[] { 0, 1, 2 }
+            };
+            malha.RecalculateBounds();
+            try
+            {
+                vista.farClipPlane = 80f;
+                var fontes = new[] { new CombineInstance { mesh = malha, transform = Matrix4x4.identity } };
+                for (int i = 0; i < CostaRegioesExternas.MinimoAssincrono * 2; i++)
+                    exterior.Registrar(raiz.transform, new Vector3(i % 8, 0, i % 2 * 400f), null, false,
+                        ReflectionProbeUsage.Off, LightProbeUsage.Off, fontes, 0f);
+
+                exterior.Atualizar(vista, null, 0f);
+                // Corte de câmera enquanto o primeiro plano ainda pode estar em voo.
+                vista.transform.position = new Vector3(0, 0, 400);
+                for (int i = 1; i < 160; ++i)
+                {
+                    exterior.Atualizar(vista, null, i * .04f);
+                    yield return null;
+                }
+                int carregados = 0;
+                foreach (Transform filho in raiz.transform)
+                    if (filho.gameObject.activeSelf)
+                    {
+                        Require(filho.position.z >= 390f, "Teleporte não aplica lote antigo.");
+                        carregados++;
+                    }
+                Require(carregados == CostaRegioesExternas.MinimoAssincrono, "Setor completo sem duplicação.");
+                exterior.Atualizar(vista, null, 7f);
+                exterior.Liberar();
+                yield return null;
+                Require(exterior.BytesResidentesEstimados == 0 && raiz.transform.childCount == 0,
+                    "Fechamento durante pesquisa não mantém lotes na cena.");
+            }
+            finally
+            {
+                exterior.Liberar();
+                UnityEngine.Object.Destroy(malha);
+                UnityEngine.Object.Destroy(raiz);
+                UnityEngine.Object.Destroy(vista.gameObject);
+            }
+        }
+
+        private void TestarRecuperacaoFisica()
+        {
+            Vector3 origem = new(91f, 54f, 80f);
+            var piso = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var ator = harbor.Person("Validação de postura", transform, origem, Color.white);
+            try
+            {
+                piso.transform.position = origem - Vector3.up * .5f;
+                piso.transform.localScale = new Vector3(32f, 1f, 32f);
+                ator.Animate(HarborCharacter.Motion.Idle, snap: true);
+                var npc = CostaNpcReactions.Attach(ator.Root.gameObject, ator, 55f);
+                npc.SetExternalTick(true);
+                int mortes = 0;
+                npc.Died += () => mortes++;
+                Physics.SyncTransforms();
+                npc.LaunchFromVehicle(new Vector3(3f, 4f, 0), 1f);
+                npc.LaunchFromVehicle(Vector3.up * 9f, 40f);
+                Require(npc.Health == 54f, "rejeita lançamento duplicado");
+                for (int i = 1; i <= 240; i++)
+                {
+                    npc.TickAuthority(1f / 60f, i / 60d);
+                    CostaNpcReactions.ApresentarRespostas();
+                    Require(Vector3.Dot(ator.Root.up, Vector3.up) > .999f, "a cápsula não gira com a malha");
+                }
+                Require(npc.Alive && !npc.IsLaunched && !npc.IsRecovering && mortes == 0 &&
+                    Mathf.Abs(ator.Root.position.y - origem.y) < .025f, "pouso e retomada na plataforma");
+                Vector3 apoio = ator.Root.position;
+                npc.LaunchFromVehicle(new Vector3(2f, 3f, 0f), 1f);
+                npc.TickAuthority(.06f, 4.06);
+                Require(npc.Kill(Vector3.left) && !npc.Kill(Vector3.left), "uma única morte no ar");
+                for (int i = 1; i <= 180; i++)
+                {
+                    npc.TickAuthority(1f / 60f, 4.06 + i / 60d);
+                    CostaNpcReactions.ApresentarRespostas();
+                }
+                Require(mortes == 1 && !npc.IsLaunched && !npc.Hitbox.enabled &&
+                    Mathf.Abs(ator.Root.position.y - apoio.y) < .025f && ator.Head.position.y > origem.y &&
+                    ator.Head.position.y < origem.y + .85f, "queda fatal assenta sem novo callback");
+                ator.Root.gameObject.SetActive(false);
+                npc.ResetForSpawn(55f);
+                ator.Root.gameObject.SetActive(true);
+                Require(npc.Alive && npc.Hitbox.enabled && ator.Head.position.y > origem.y + 1.15f,
+                    "reuso sem pose de morte");
+                var faixa = ator.Root.GetComponentInChildren<Renderer>(true);
+                var cores = new MaterialPropertyBlock();
+                int tom = Shader.PropertyToID("_BaseColor"), luz = Shader.PropertyToID("_EmissionColor");
+                cores.SetColor(tom, Color.red);
+                cores.SetColor(luz, Color.blue);
+                faixa.SetPropertyBlock(cores);
+                Require(npc.TakeHit(1, apoio, Vector3.up, Vector3.left), "impacto visual válido");
+                npc.TickAuthority(.01f, 8);
+                faixa.GetPropertyBlock(cores);
+                Require(cores.GetColor(tom) == Color.red && (CostaTvSettings.ReduzirClaroes ||
+                    cores.GetColor(luz) == Color.white * CostaFeelConfig.HitFlashIntensidade),
+                    "efeito respeita a cor do figurino e acessibilidade");
+                npc.SetReplica(true);
+                faixa.GetPropertyBlock(cores);
+                Require(cores.GetColor(tom) == Color.red && cores.GetColor(luz) == Color.blue,
+                    "trocar autoridade desfaz o clarão sem remover a luz anterior");
+                npc.ApplyReplica(0, CostaCitizenVital.Dead, 0);
+                Require(!npc.Kill(Vector3.left) && mortes == 1 && !npc.Hitbox.enabled,
+                    "réplica não aplica física de gameplay nem dispara Died");
+            }
+            finally
+            {
+                ator.Root.gameObject.SetActive(false);
+                ator.Release();
+                UnityEngine.Object.Destroy(ator.Root.gameObject);
+                UnityEngine.Object.Destroy(piso);
+            }
+        }
+
         private IEnumerator PolishChecks()
         {
+            TestarRecuperacaoFisica();
             TestarStreamingExterior();
+            CostaInteriors.TestarReservaDeSala(harbor, transform, Require);
+            foreach (object espera in TestarSetoresConcorrentes()) yield return espera;
             var poste = GameObject.CreatePrimitive(PrimitiveType.Cube);
             try
             {
@@ -291,7 +612,45 @@ namespace CostaLivre
             Require(worldReady, $"world initialization and NavMesh. Phase: {loadingPhase} (after {Time.realtimeSinceStartupAsDouble - began:F1} seconds).");
             Debug.Log($"COSTA CHECK world ready in {Time.realtimeSinceStartupAsDouble - began:F1} seconds.");
 
+            // Cobrir a ilha no mesmo bake sem gerar travessia a pé sobre o mar.
+            var percurso = new NavMeshPath();
+            Require(NavMesh.SamplePosition(CostaArquipelago.Vila, out var vila, .7f, NavMesh.AllAreas),
+                "A Vila das Garças está no recorte do NavMesh.");
+            Require(NavMesh.SamplePosition(CostaArquipelago.Atracadouro, out var caisDaVila, .7f, NavMesh.AllAreas) &&
+                NavMesh.CalculatePath(caisDaVila.position, vila.position, NavMesh.AllAreas, percurso) &&
+                percurso.status == NavMeshPathStatus.PathComplete, "O cais da ilha chega à vila.");
+            Require(NavMesh.SamplePosition(CostaArquipelago.Porto, out var marina, .7f, NavMesh.AllAreas) &&
+                (!NavMesh.CalculatePath(marina.position, vila.position, NavMesh.AllAreas, percurso) ||
+                 percurso.status != NavMeshPathStatus.PathComplete), "O mar não vira atalho navegável.");
+            var sondagem = new Vector3(44f, 4f, 101f); // 2 m a leste do pedestal da praça
+            Require(Physics.Raycast(sondagem, Vector3.down, out var bacia, 4f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                bacia.collider.name == "Colisão da bacia" && Mathf.Abs(bacia.point.y - .57f) < .025f,
+                "Colisão da fonte acompanha o bordo, sem cápsula alta.");
+
+            yield return null; // Deixar o primeiro LateUpdate da cidade submeter os lotes.
+            var postes = harbor.LotesDePostes;
+            Require(postes != null && (postes.Suportado
+                ? postes.Envios > 0 && postes.Instancias >= 3 * postes.Envios
+                : postes.Envios == 0 && postes.Instancias == 0),
+                "O conjunto real da cidade usa lotes ou conserva os postes individuais sem instancing.");
+
+            TestarGestosDoElenco();
             TestarFinaisDaCampanha();
+            TestarRigReborn();
+            TestarContatoDosPes();
+            var roda = transform.Find("Ferris wheel");
+            var escora = harbor.MalhaDoAtelie("CidadePasseio", "Escora");
+            Require(roda != null && roda.childCount == 10 && escora != null,
+                "Parque: dois lotes de metal e oito gôndolas móveis.");
+            foreach (string nome in new[] { "Aro do Mirante", "Raios do Mirante" })
+            {
+                var grupo = roda.Find(nome);
+                var forma = grupo.GetComponent<MeshFilter>().sharedMesh;
+                Require(forma.vertexCount == 16 * escora.vertexCount && forma.GetIndexCount(0) == 16 * escora.GetIndexCount(0) &&
+                    grupo.GetComponent<MeshRenderer>().shadowCastingMode == ShadowCastingMode.On,
+                    $"Escoras de {nome} preservam geometria e sombras.");
+            }
             var testBackdrop = new CostaTitleBackdrop();
             testBackdrop.Begin(capitulo: 1, pontoVisitado: null);
             testBackdrop.Position(followCamera);
@@ -309,8 +668,12 @@ namespace CostaLivre
             Require((reflection.MultiplyPoint(point) - new Vector3(2, 3, 2)).sqrMagnitude < .001f &&
                 (reflection.MultiplyPoint(reflection.MultiplyPoint(point)) - point).sqrMagnitude < .001f, "planar reflection matrix");
 
-            var controller = Resources.Load<RuntimeAnimatorController>("Harbor/DirectionalGait");
-            Require(controller != null && controller.animationClips.Length == 5, "directional Blend Tree with five motions");
+            var controller = Resources.Load<RuntimeAnimatorController>("Harbor/PassadaReborn");
+            var repouso = Resources.Load<AnimationClip>("Harbor/RebornRepouso");
+            Require(controller != null && controller.animationClips.Length == 7 &&
+                controller.animationClips.All(c => c != null && c.length > 0 && !c.empty && !c.legacy && !c.hasRootCurves) &&
+                controller.animationClips.Select(c => c.name).Distinct().Count() == 7 &&
+                repouso != null && !repouso.empty && !repouso.hasRootCurves, "Reborn: idle and seven in-place motions");
             playerBody.Animate(HarborCharacter.Motion.Walk, snap: true);
             var movement = Stopwatch.StartNew();
             for (int i = 0; i < 240; i++)
@@ -324,6 +687,7 @@ namespace CostaLivre
             Require(float.IsFinite(playerBody.Head.rotation.w), "directional pivot, braking and foot placement");
             playerBody.Animate(HarborCharacter.Motion.Idle, snap: true);
 
+            TestarTravessiaReborn();
             CostaCinematic arrival = Resources.Load<CostaCinematic>("Harbor/Cinematics/SantaLuzArrival");
             Require(arrival != null && arrival.shots.Length >= 2 &&
                 arrival.lines.All(line => line.voice != null && line.voice.length > .2f && !string.IsNullOrEmpty(line.portuguese)
@@ -369,6 +733,45 @@ namespace CostaLivre
             Require(completed == 2 && !cinematics.Active &&
                 Vector3.Distance(followCamera.transform.position, cameraStart) < .001f,
                 "lost cutscene asset still returns the camera and callback once");
+
+            // Instanciar, nunca alterar o WAV ou o asset no projeto. O segundo
+            // ator em outra marca verifica que o foco deixa de mirar no vazio.
+            var conversa = UnityEngine.Object.Instantiate(Resources.Load<CostaCinematic>("Harbor/Cinematics/cl2_04"));
+            var pessoaDaCena = harbor.Person("Teste de enquadramento", transform,
+                playerBody.Root.position - Vector3.forward * 2.7f, Color.white);
+            try
+            {
+                pessoaDaCena.Root.rotation = Quaternion.identity;
+                conversa.dialogoSemGravacao = true;
+                int votos = 0, retornos = 0;
+                Require(cinematics.Play(conversa, pessoaDaCena, player, () => retornos++, resposta: playerBody),
+                    "conversa entre dois atores com legendas sem dublagem");
+                var pergunta = cinematics.ExaminarPlano(2.6f);
+                Require(!pergunta.voz && pergunta.legenda.StartsWith("Duda: ") &&
+                    Vector3.Distance(cinematics.FocoDoPlano, pessoaDaCena.Root.position + Vector3.up * 1.48f) < .3f,
+                    "Duda em foco e WAV anterior silenciado");
+                var resposta = cinematics.ExaminarPlano(6.1f);
+                Require(!resposta.voz && resposta.legenda.StartsWith("Rafa: ") &&
+                    Vector3.Distance(cinematics.FocoDoPlano, playerBody.Root.position + Vector3.up * 1.43f) < .3f,
+                    "contracampo segue a marca de Rafa, não os 1,95 m do asset");
+                cinematics.VotarParaPular = () => votos++;
+                cinematics.Skip();
+                cinematics.VotoEnviado = true;
+                cinematics.Skip();
+                Require(votos == 1 && retornos == 0 && cinematics.Active, "pular em rede aguarda o anfitrião");
+                cinematics.VotarParaPular = null;
+                cinematics.Skip();
+                cinematics.Finish();
+                Require(retornos == 1 && !cinematics.Active && followCamera.transform.position == cameraStart,
+                    "saída após consenso sem dupla conclusão");
+            }
+            finally
+            {
+                cinematics.Release();
+                pessoaDaCena.Release();
+                UnityEngine.Object.Destroy(pessoaDaCena.Root.gameObject);
+                UnityEngine.Object.Destroy(conversa);
+            }
 
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 Debug.Log("COSTA CHECK no graphics device for mirror capture.");
@@ -536,6 +939,64 @@ namespace CostaLivre
             }
         }
 
+        private void TestarTravessiaReborn()
+        {
+            Transform corpo = playerBody.Root;
+            Vector3 inicio = corpo.position;
+            Quaternion rumo = corpo.rotation;
+            Animator animador = corpo.GetComponentInChildren<Animator>(true);
+            var modo = animador.cullingMode;
+            bool valido = true;
+            try
+            {
+                // A câmera desta etapa do teste olha o cenário do menu.
+                animador.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                playerBody.PoseSalto(CostaTravessia.Voo(0f), 6f, snap: true);
+                Vector3 apice = playerBody.LeftFoot.position;
+                for (int i = 0; i <= 40; i++)
+                {
+                    float t = i / 40f;
+                    Vector3 normal = i < 20 ? corpo.right : -corpo.right;
+                    playerBody.PoseSalto(CostaTravessia.Voo(5.8f - 12f * t), 6f, snap: true);
+                    Conferir();
+                    playerBody.PoseSalto(CostaTravessia.Pouso(t), 0f, snap: true);
+                    float carga = CostaTravessia.Compressao(t, 1f);
+                    playerBody.BodyMotion(Vector3.zero, Vector3.zero, true, false, carga, 0f);
+                    playerBody.BraceLanding(carga, true);
+                    Conferir();
+                    float sobe = Mathf.SmoothStep(0f, 1f, t / .62f);
+                    float avanca = Mathf.SmoothStep(0f, 1f, (t - .62f) / .38f);
+                    Vector3 topo = inicio + Vector3.up * ((1f - sobe) * 1.6f) + corpo.forward * (1f - avanca);
+                    playerBody.PoseParkour(CostaParkour.Move.Mantle, topo, t, snap: true);
+                    Conferir();
+                    playerBody.PoseParkour(CostaParkour.Move.WallRun, normal, t, snap: true);
+                    Conferir();
+                    playerBody.PoseSalto(CostaTravessia.Voo(5.25f - t * 4.75f), 6f, snap: true);
+                    playerBody.ImpulsoDaParede(normal, t);
+                    Conferir();
+                }
+                playerBody.PoseSalto(CostaTravessia.Pouso(1f), 0f, snap: true);
+                valido &= (apice - playerBody.LeftFoot.position).sqrMagnitude > .005f;
+            }
+            finally
+            {
+                animador.cullingMode = modo;
+                playerBody.Animate(HarborCharacter.Motion.Idle, snap: true);
+            }
+            Require(valido, "Travessia: 205 amostras de grafo, sem movimento da raiz nem membros inválidos");
+
+            void Conferir()
+            {
+                valido &= (inicio - corpo.position).sqrMagnitude < .000001f &&
+                    Quaternion.Angle(rumo, corpo.rotation) < .1f &&
+                    (playerBody.Head.position - inicio).sqrMagnitude < 9f &&
+                    (playerBody.LeftFoot.position - inicio).sqrMagnitude < 4f &&
+                    (playerBody.RightFoot.position - inicio).sqrMagnitude < 4f &&
+                    (playerBody.LeftHand.position - inicio).sqrMagnitude < 9f &&
+                    (playerBody.WeaponHand - inicio).sqrMagnitude < 9f;
+            }
+        }
+
         private static void TestarSaidasDaSala()
         {
             var sala = new CostaSaidasDaSala(4);
@@ -568,7 +1029,8 @@ namespace CostaLivre
             void ConferirDublagem(string id)
             {
                 var cena = Resources.Load<CostaCinematic>("Harbor/Cinematics/" + id);
-                Require(cena != null && cena.shots.Length == 3 && cena.lines.Length == 2 &&
+                int planos = id == CostaCampaignDefinition.InicioLiberdade ? 6 : 3;
+                Require(cena != null && cena.shots.Length == planos && cena.lines.Length == 2 &&
                     System.Array.TrueForAll(cena.lines, linha => linha.voice != null &&
                         Mathf.Abs(linha.seconds - linha.voice.length) < .05f &&
                         !string.IsNullOrWhiteSpace(linha.portuguese) && !string.IsNullOrWhiteSpace(linha.english)), id);
@@ -597,7 +1059,7 @@ namespace CostaLivre
                                 finais |= 1 << campanha.Current(new CostaCampaign.Progress { node = final.next }).ending;
                         break;
                     }
-                    int indice = no.choices.Length == 1 ? 0 : (rota >> decisao++) & 1;
+                    int indice = i is 2 or 6 || no.choices.Length == 1 ? 0 : (rota >> decisao++) & 1;
                     var escolha = no.choices[indice];
                     progresso.journalist += escolha.journalist;
                     progresso.mechanic += escolha.mechanic;

@@ -124,14 +124,18 @@ namespace CostaLivre
         private bool editorPassageiro;
         private Disposicao edicaoAnteriorAPe, edicaoAnteriorCarro;
         private int contextoAnterior = -1;
-        private bool editorToolbarBottom = true;
+        private bool editorToolbarBottom = !Android;
 
         private readonly CostaTouchIcons icons = new();
         private Vector2 stickOffset;
         private Rect layoutArea, areaDosControles;
         private GUIStyle editorTitleStyle;
-        private GUIStyle editorButtonStyle;
-        private Texture2D darkPanelTex;
+        private GUIStyle editorButtonStyle, editorDetalhe;
+        private float ultimoTamanho = -1f, ultimaOpacidade = -1f;
+        private string tamanhoEditor, opacidadeEditor;
+        private static readonly Color Menta = new(.38f, .94f, .80f);
+        private static readonly Color Azul = new(.075f, .17f, .225f);
+        private static readonly Color Fundo = new(.024f, .069f, .111f, .985f);
 
         internal Vector2 Move { get; private set; }
         internal Vector2 Look { get; private set; }
@@ -166,7 +170,7 @@ namespace CostaLivre
                 areaDosControles = layout.AreaDosControles;
             }
             else
-                areaDosControles = layoutArea = new SafeAreaFitter(Screen.safeArea, Screen.width, Screen.height).Area;
+                areaDosControles = layoutArea = SafeAreaFitter.AreaDaTela;
         }
 
         private static float DefaultSize(int i) => Android
@@ -201,7 +205,7 @@ namespace CostaLivre
         {
             ocultarArmaGuardada = Android && armaGuardada && !CostaHudContexto.Fixado(HudFixo.ControlesDeCombate);
             var screen = Touchscreen.current;
-            if (!Available || !gameplay || screen == null)
+            if (!Available || !gameplay || screen == null || !Application.isFocused)
             {
                 ResetInput();
                 return;
@@ -210,8 +214,10 @@ namespace CostaLivre
             int contexto = retry ? 4 : navegando ? 3 : passageiro ? 2 : driving ? 1 : 0;
             if (Android && contexto != contextoAnterior)
                 ResetInput();
-            contextoAnterior = contexto;
+            Rect anterior = layoutArea;
             FitLayout();
+            if (anterior != layoutArea) ResetInput();
+            contextoAnterior = contexto;
             Array.Clear(pressed, 0, pressed.Length);
             Array.Clear(down, 0, down.Length);
             Move = Look = stickOffset = Vector2.zero;
@@ -222,7 +228,8 @@ namespace CostaLivre
                 int button = Array.IndexOf(fingers, id);
                 bool iniciou = finger.press.wasPressedThisFrame;
                 // Um toque muito curto pode chegar e terminar no mesmo quadro.
-                bool toqueBreve = iniciou && !finger.press.isPressed && finger.press.wasReleasedThisFrame;
+                bool toqueBreve = iniciou && !finger.press.isPressed && finger.press.wasReleasedThisFrame &&
+                    finger.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended;
                 if (!finger.press.isPressed && !toqueBreve)
                 {
                     if (button >= 0)
@@ -258,7 +265,7 @@ namespace CostaLivre
                     float limiarDeCamera = layoutArea.xMin + layoutArea.width * (moverNaDireita ? .67f : .33f);
                     if (!toqueBreve && button < 0 && lookFinger < 0 &&
                         (moverNaDireita ? origem.x < limiarDeCamera : origem.x > limiarDeCamera) && !retry &&
-                        (!Android || origem.y >= Screen.height - areaDosControles.yMax))
+                        (!Android || areaDosControles.Contains(finger.startPosition.ReadValue())))
                         lookFinger = id;
                 }
                 if (button >= 0 && (DisponivelNoContexto(button) || (Control)button == Control.Holster) && Visible(button, driving, retry, nitro, hop, navegando, reinicioMissao, passageiro, disparoNoVeiculo))
@@ -332,18 +339,21 @@ namespace CostaLivre
 
         private (int A, int B, bool Dirigir)? PrimeiroConflito()
         {
+            Span<Rect> retangulos = stackalloc Rect[fingers.Length];
             for (int modo = 0; modo < 2; modo++)
             {
                 bool dirigindo = modo != 0;
                 Disposicao atual = DisposicaoAtual(dirigindo);
                 Disposicao anterior = dirigindo && carro != null ? edicaoAnteriorCarro : edicaoAnteriorAPe;
+                for (int i = 0; i < fingers.Length; i++)
+                    retangulos[i] = Bounds(i, atual);
                 for (int a = 0; a < fingers.Length; a++)
                 for (int b = a + 1; b < fingers.Length; b++)
                 {
                     bool simultaneos = Visible(a, dirigindo, false, reinicioMissao: true) &&
                         Visible(b, dirigindo, false, reinicioMissao: true);
                     bool derrota = !dirigindo && Visible(a, false, true) && Visible(b, false, true);
-                    if ((!simultaneos && !derrota) || !Bounds(a, atual).Overlaps(Bounds(b, atual)))
+                    if ((!simultaneos && !derrota) || !retangulos[a].Overlaps(retangulos[b]))
                         continue;
                     bool jaSobrepostos = Bounds(a, anterior).Overlaps(Bounds(b, anterior));
                     if (!jaSobrepostos || atual.Centros[a] != anterior.Centros[a] || atual.Centros[b] != anterior.Centros[b] ||
@@ -396,6 +406,30 @@ namespace CostaLivre
             {
                 float thumbSize = area.width * 0.36f;
                 Vector2 center = area.center + stickOffset;
+                if (Android)
+                {
+                    // Régua física no próprio manche: o brilho acompanha o eixo efetivo
+                    // depois da zona morta, inclusive no modo de direção e no canhoto.
+                    float curso = area.width * .32f;
+                    float lado = area.width * .044f;
+                    void Marca(float x, float y)
+                    {
+                        float forca = Mathf.Clamp01((x * stickOffset.x + y * stickOffset.y) / curso);
+                        GUI.color = new Color(tint.r, tint.g, tint.b, (.32f + forca * .68f) * a);
+                        Vector2 ponto = area.center + new Vector2(x, y) * (area.width * .406f);
+                        GUI.DrawTexture(new Rect(ponto.x - lado * .5f, ponto.y - lado * .5f, lado, lado), icons.Round);
+                    }
+                    Marca(0, -1);
+                    Marca(-1, 0);
+                    Marca(1, 0);
+                    Marca(0, 1);
+                    if (highlighted && !editorMode)
+                    {
+                        GUI.color = new Color(Menta.r, Menta.g, Menta.b, .52f * a);
+                        GUI.DrawTexture(new Rect(center.x - thumbSize * .6f, center.y - thumbSize * .6f,
+                            thumbSize * 1.2f, thumbSize * 1.2f), icons.Rim);
+                    }
+                }
                 Rect thumb = new(center.x - thumbSize * 0.5f, center.y - thumbSize * 0.5f, thumbSize, thumbSize);
                 GUI.color = new Color(tint.r, tint.g, tint.b, 0.85f * a);
                 GUI.DrawTexture(thumb, icons.Round);
@@ -414,12 +448,7 @@ namespace CostaLivre
             GUI.color = previous;
         }
 
-        internal void Release()
-        {
-            icons.Release();
-            if (darkPanelTex != null)
-                UnityEngine.Object.Destroy(darkPanelTex);
-        }
+        internal void Release() => icons.Release();
 
         private void ApplyPreset(int preset)
         {
@@ -490,29 +519,36 @@ namespace CostaLivre
                     }
             if (tela != null && !arrastoDeMouse && (arrastoDeToque || dedoPressionado))
             {
+                if (Event.current.type != EventType.Repaint) return;
+                bool encontrado = false;
                 foreach (var finger in tela.touches)
                 {
                     int id = finger.touchId.ReadValue();
                     Vector2 p = ScreenPoint(finger.position.ReadValue());
-                    if (draggingIndex < 0 && finger.press.wasPressedThisFrame && !scaledToolbar.Contains(p))
+                    if (draggingIndex < 0 && CostaUi.DedoDoEditor(id) && finger.press.wasPressedThisFrame &&
+                        finger.phase.ReadValue() != UnityEngine.InputSystem.TouchPhase.Canceled)
                     {
+                        Vector2 inicio = ScreenPoint(finger.startPosition.ReadValue());
+                        if (scaledToolbar.Contains(inicio))
+                            continue;
                         for (int i = fingers.Length - 1; i >= 0; i--)
                         {
                             if (!VisivelNoEditor(i))
                                 continue;
                             Rect b = Bounds(i, editorDrivingPreview);
-                            if (b.Contains(p))
+                            if (b.Contains(inicio))
                             {
                                 selected = i;
                                 draggingIndex = i;
                                 dragFingerId = id;
-                                dragOffset = b.center - p;
+                                dragOffset = b.center - inicio;
                                 break;
                             }
                         }
                     }
                     if (draggingIndex >= 0 && dragFingerId == id)
                     {
+                        encontrado = true;
                         if (finger.press.isPressed)
                             MoveButtonTo(draggingIndex, p + dragOffset);
                         else
@@ -522,8 +558,12 @@ namespace CostaLivre
                         }
                     }
                 }
+                if (!encontrado)
+                    draggingIndex = dragFingerId = -1;
                 return;
             }
+            if (arrastoDeToque)
+                draggingIndex = dragFingerId = -1;
 
             Event e = Event.current;
             Vector2 mouse = GUIUtility.GUIToScreenPoint(e.mousePosition);
@@ -565,51 +605,65 @@ namespace CostaLivre
             DisposicaoAtual(editorDrivingPreview).Centros[index] = new Vector2(nx, ny);
         }
 
+        private static void Cartao(Rect r, Color cor)
+        {
+            if (Event.current.type == EventType.Repaint)
+                GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, cor, 0f, 7f);
+        }
+
+        private bool BotaoEditor(Rect r, string texto, int id, bool destaque = false)
+        {
+            bool foco = GUI.enabled && (CostaUi.Hovering(r) ||
+                !CostaUi.PointerActive && r.Contains(Event.current.mousePosition));
+            Color fundo = destaque ? Menta : Azul;
+            Cartao(r, foco ? Color.Lerp(fundo, Color.white, .14f) : fundo);
+            Color antes = GUI.contentColor;
+            GUI.contentColor = destaque ? Fundo : Color.white;
+            bool pressionou = CostaUi.Button(r, texto, editorButtonStyle, focusId: 0x5100000 + id, animarEscala: false);
+            GUI.contentColor = antes;
+            return pressionou;
+        }
+
         internal bool DrawEditor()
         {
+            Rect anterior = layoutArea;
             FitLayout();
+            if (anterior != layoutArea || !Application.isFocused) draggingIndex = dragFingerId = -1;
             edicaoAnteriorAPe ??= new Disposicao(aPe);
             if (carro != null)
                 edicaoAnteriorCarro ??= new Disposicao(carro);
+
+            Vector2 origem = new(layoutArea.xMin, Screen.height - layoutArea.yMax);
+            var folha = new CostaInterfaceNativa.Editor(layoutArea.width, layoutArea.height,
+                Android ? layoutArea.height - areaDosControles.height : layoutArea.height, editorToolbarBottom);
+            float x = folha.X + 14, y = folha.Y + 8;
+            Rect toolbar = new(folha.X, folha.Y, CostaInterfaceNativa.Editor.Largura, CostaInterfaceNativa.Editor.Altura);
+            if (Application.isFocused)
+                HandleEditorDrag(toolbar, folha.Escala, origem);
+
             if (Event.current.type == EventType.Repaint)
                 for (int i = 0; i < fingers.Length; i++)
                     if (VisivelNoEditor(i))
                         DrawButton(i, i == selected, editorDrivingPreview, true);
 
-            Vector2 origem = new(layoutArea.xMin, Screen.height - layoutArea.yMax);
-            float scale = Mathf.Min(layoutArea.width / 820f, layoutArea.height / 470f);
-            float w = layoutArea.width / scale;
-            float h = layoutArea.height / scale;
-            float panelW = Mathf.Min(540f, w - 24f);
-            float panelH = 172f;
-            float panelX = (w - panelW) * 0.5f;
-            float panelY = editorToolbarBottom ? h - panelH - 12f : 12f;
-            Rect toolbar = new(panelX, panelY, panelW, panelH);
-
-            HandleEditorDrag(toolbar, scale, origem);
-
             Matrix4x4 old = GUI.matrix;
-            GUI.matrix = Matrix4x4.TRS(origem, Quaternion.identity, new Vector3(scale, scale, 1f));
-
-            if (darkPanelTex == null)
+            GUI.matrix = Matrix4x4.TRS(origem, Quaternion.identity, new Vector3(folha.Escala, folha.Escala, 1f));
+            editorTitleStyle ??= new GUIStyle(GUI.skin.label)
             {
-                darkPanelTex = new Texture2D(1, 1);
-                darkPanelTex.SetPixel(0, 0, new Color(0.05f, 0.08f, 0.11f, 0.92f));
-                darkPanelTex.Apply();
-            }
-            editorTitleStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold };
-            editorTitleStyle.normal.textColor = new Color(0.95f, 0.97f, 0.98f);
-            editorButtonStyle ??= new GUIStyle(GUI.skin.button) { fontSize = 12, fontStyle = FontStyle.Bold };
+                alignment = TextAnchor.MiddleLeft, fontSize = 16, fontStyle = FontStyle.Bold,
+                normal = { textColor = Menta }, clipping = TextClipping.Clip
+            };
+            editorDetalhe ??= new GUIStyle(editorTitleStyle) { fontSize = 13, normal = { textColor = Color.white } };
+            editorButtonStyle ??= new GUIStyle
+            {
+                alignment = TextAnchor.MiddleCenter, fontSize = 15, fontStyle = FontStyle.Bold,
+                normal = { textColor = Color.white }
+            };
+            Cartao(toolbar, Fundo);
 
-            GUI.DrawTexture(toolbar, darkPanelTex);
-            float lx = panelX + 12f;
-            float ly = panelY + 8f;
-            GUI.Label(new Rect(lx, ly, 230f, 22f),
-                L($"HUD Editor · {Title(selected, editorDrivingPreview)}", $"Editor HUD · {Title(selected, editorDrivingPreview)}"), editorTitleStyle);
-
-            string previa = editorPassageiro ? L("Passenger", "Passageiro") :
-                editorDrivingPreview ? L("Driver", "Motorista") : L("On foot", "A pé");
-            if (CostaUi.Button(new Rect(panelX + panelW - 172f, ly, 110f, 24f), previa, editorButtonStyle))
+            string previa = editorPassageiro ? L("Passenger  ›", "Passageiro  ›") :
+                editorDrivingPreview ? L("Driver  ›", "Motorista  ›") : L("On foot  ›", "A pé  ›");
+            if (BotaoEditor(new Rect(x + 350, y, 158, 38), previa, 0))
             {
                 bool proximoPassageiro = editorDrivingPreview && !editorPassageiro;
                 editorDrivingPreview = !editorPassageiro;
@@ -618,60 +672,59 @@ namespace CostaLivre
                 if (!VisivelNoEditor(selected))
                     selected = (int)(editorPassageiro ? Control.Use : Control.Move);
             }
+            if (BotaoEditor(new Rect(x + 516, y, 160, 38), editorToolbarBottom ?
+                L("Move up ↑", "Painel acima ↑") : L("Move down ↓", "Painel abaixo ↓"), 1))
+                editorToolbarBottom = !editorToolbarBottom;
+
             Disposicao disposicao = DisposicaoAtual(editorDrivingPreview);
             float[] sizes = disposicao.Tamanhos;
             float[] alphas = disposicao.Opacidades;
+            GUI.Label(new Rect(x, y + 43, 86, 38), L("Size", "Tamanho"), editorDetalhe);
+            sizes[selected] = CostaUi.Slider(new Rect(x + 85, y + 43, 195, 38),
+                sizes[selected], .065f, selected == 0 ? .34f : .20f, orla: true);
+            GUI.Label(new Rect(x + 350, y + 43, 89, 38), L("Opacity", "Opacidade"), editorDetalhe);
+            alphas[selected] = CostaUi.Slider(new Rect(x + 440, y + 43, 182, 38),
+                alphas[selected], .25f, 1f, orla: true);
+            if (Event.current.type == EventType.Repaint)
+            {
+                if (ultimoTamanho != sizes[selected])
+                    tamanhoEditor = (ultimoTamanho = sizes[selected]).ToString("P1");
+                if (ultimaOpacidade != alphas[selected])
+                    opacidadeEditor = (ultimaOpacidade = alphas[selected]).ToString("P0");
+                GUI.Label(new Rect(x + 283, y + 43, 60, 38), tamanhoEditor, editorDetalhe);
+                GUI.Label(new Rect(x + 626, y + 43, 50, 38), opacidadeEditor, editorDetalhe);
+            }
+            if (BotaoEditor(new Rect(x, y + 87, 163, 40), L("2 fingers", "2 dedos"), 2)) ApplyPreset(0);
+            if (BotaoEditor(new Rect(x + 171, y + 87, 163, 40), L("4-finger claw", "Garra 4 dedos"), 3)) ApplyPreset(1);
+            if (BotaoEditor(new Rect(x + 342, y + 87, 163, 40), L("Compact", "Compacto"), 4)) ApplyPreset(2);
+            if (BotaoEditor(new Rect(x + 513, y + 87, 163, 40), L("Left-handed", "Canhoto"), 5)) ApplyPreset(3);
 
-            if (CostaUi.Button(new Rect(panelX + panelW - 54f, ly, 42f, 24f),
-                editorToolbarBottom ? "▲" : "▼", editorButtonStyle))
-                editorToolbarBottom = !editorToolbarBottom;
-
-            // Size & Opacity sliders
-            GUI.Label(new Rect(lx, ly + 32f, 80f, 20f), L("Size", "Tamanho"));
-            float requested = CostaUi.Slider(new Rect(lx + 72f, ly + 35f, 165f, 18f),
-                sizes[selected], .065f, selected == 0 ? .34f : .20f);
-            if (!Mathf.Approximately(requested, sizes[selected]))
-                sizes[selected] = requested;
-
-            GUI.Label(new Rect(lx + 255f, ly + 32f, 80f, 20f), L("Opacity", "Opacidade"));
-            alphas[selected] = CostaUi.Slider(new Rect(lx + 332f, ly + 35f, panelW - 356f, 18f),
-                alphas[selected], 0.25f, 1.0f);
-
-            // Presets row
-            float row2 = ly + 64f;
-            if (CostaUi.Button(new Rect(lx, row2, 108f, 26f), L("2-Finger", "2 Dedos"), editorButtonStyle))
-                ApplyPreset(0);
-            if (CostaUi.Button(new Rect(lx + 114f, row2, 108f, 26f), L("4-Finger Claw", "Garra 4 Dedos"), editorButtonStyle))
-                ApplyPreset(1);
-            if (CostaUi.Button(new Rect(lx + 228f, row2, 100f, 26f), L("Compact", "Compacto"), editorButtonStyle))
-                ApplyPreset(2);
-            if (CostaUi.Button(new Rect(lx + 334f, row2, 100f, 26f), L("Left-handed", "Canhoto"), editorButtonStyle))
-                ApplyPreset(3);
-
-            // Actions row
-            float row3 = ly + 100f;
-            if (CostaUi.Button(new Rect(lx, row3, 124f, 30f), L("Reset button", "Resetar botão"), editorButtonStyle))
+            if (BotaoEditor(new Rect(x, y + 135, 163, 41), L("Reset button", "Restaurar botão"), 6))
             {
                 disposicao.Centros[selected] = CentroPadrao(selected, editorDrivingPreview);
                 sizes[selected] = DefaultSize(selected);
                 alphas[selected] = 0.85f;
             }
-            if (CostaUi.Button(new Rect(lx + 132f, row3, 124f, 30f), L("Reset layout", "Restaurar layout"), editorButtonStyle))
+            if (BotaoEditor(new Rect(x + 171, y + 135, 163, 41), L("Reset layout", "Restaurar layout"), 7))
                 ApplyPreset(0);
 
-            bool cancelar = CostaUi.Button(new Rect(lx + 263f, row3, 84f, 30f), L("Cancel", "Cancelar"), editorButtonStyle);
+            bool cancelar = BotaoEditor(new Rect(x + 342, y + 135, 163, 41), L("Cancel", "Cancelar"), 8);
             var conflito = PrimeiroConflito();
             if (conflito is { } par)
             {
                 string a = Title(par.A, par.Dirigir), b = Title(par.B, par.Dirigir);
-                string modo = par.Dirigir ? L("Driving", "Dirigindo") : L("On foot", "A pé");
-                GUI.Label(new Rect(lx, ly + 132f, panelW - 22f, 22f),
-                    L($"{modo}: {a} / {b} overlap. Move or resize.", $"{modo}: {a} / {b} sobrepostos. Mova ou reduza."), editorTitleStyle);
+                GUI.Label(new Rect(x, y - 1, 343, 21), par.Dirigir ? L("Overlap · Driver", "Sobreposição · Motorista")
+                    : L("Overlap · On foot", "Sobreposição · A pé"), editorTitleStyle);
+                GUI.Label(new Rect(x, y + 19, 343, 20), $"{a} / {b}", editorDetalhe);
+            }
+            else
+            {
+                GUI.Label(new Rect(x, y - 1, 343, 21), Title(selected, editorDrivingPreview), editorTitleStyle);
+                GUI.Label(new Rect(x, y + 19, 343, 20), L("Drag to reposition", "Arraste o botão para mover"), editorDetalhe);
             }
             bool habilitado = GUI.enabled;
             GUI.enabled &= conflito == null;
-            bool done = CostaUi.Button(new Rect(panelX + panelW - 150f, row3, 138f, 30f),
-                L("Save & Close", "Salvar e Sair"), editorButtonStyle);
+            bool done = BotaoEditor(new Rect(x + 513, y + 135, 163, 41), L("Save & close", "Salvar e sair"), 9, true);
             GUI.enabled = habilitado;
             GUI.matrix = old;
 

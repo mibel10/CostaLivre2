@@ -57,7 +57,7 @@ namespace CostaLivre
         }
         private float showcaseUntil;
         private Vector3 showcaseFocus;
-        private string avisoDaRetomadaDaCampanha;
+        private int quadroDaFalha = -1;
         private bool contatosNoDiario;
         private bool atividadesNoDiario;
         private int categoriaDoDiario;
@@ -80,7 +80,7 @@ namespace CostaLivre
                     if (campaignRunner?.Objective is Vector3 ponto)
                         MarcarPeloDiario(234, ponto, L("Track active objective", "Rastrear objetivo ativo"));
                     if (!session.Online && CostaUi.Button(new Rect(18, 294, 294, 39),
-                        L("Completed and personal records", "Concluídas e recordes pessoais"), serviceButton))
+                        L("Replays, extras & records", "Replays, extras e recordes"), serviceButton))
                     {
                         atividadesNoDiario = false;
                         replayPage = 0;
@@ -174,7 +174,7 @@ namespace CostaLivre
 
         private void AbrirFalhaDaCampanha()
         {
-            avisoDaRetomadaDaCampanha = null;
+            quadroDaFalha = Time.frameCount;
             showcaseUntil = 0f;
             touch.ResetInput();
             ClearFootInput();
@@ -203,20 +203,26 @@ namespace CostaLivre
                 Time.timeScale = 0f;
         }
 
+        private bool AceitarRespostaDaFalha => Time.frameCount != quadroDaFalha && !aplicativoSuspenso &&
+            !pausedForFocus && Application.isFocused && !deathScreen.Active;
+
         private void AtualizarFalhaDaCampanha()
         {
+            // Em Android Pause(false) e Focus(true) não têm ordem garantida.
+            // O Update principal retorna aqui antes da lógica normal de foco.
+            if (pausedForFocus && Application.isFocused) RestaurarDoFoco();
             if (deathScreen.Active)
             {
                 deathScreen.Tick(pausedForFocus || !Application.isFocused);
                 if (deathScreen.Active)
                 {
-                    deathScreen.UpdateCameraAndBody(followCamera, player.transform, playerModel, yaw, pitch,
+                    deathScreen.UpdateCameraAndBody(followCamera, player.transform, playerBody, yaw, pitch,
                         car != null, menu.ReduzirMovimento);
-                    if (deathScreen.PulsarBatimento()) effects.Play(Cue.Batimento, .38f);
+                    if (deathScreen.PulsarBatimento()) effects.Play(CostaEffects.Cue.Batimento, .38f);
                     return;
                 }
             }
-            if (pausedForFocus || !Application.isFocused)
+            if (!AceitarRespostaDaFalha)
                 return;
             if (tempoDaCenaDeFalha > 0f)
             {
@@ -236,11 +242,12 @@ namespace CostaLivre
             Time.timeScale = 0f;
             if (Cursor.lockState != CursorLockMode.None || !Cursor.visible)
                 SetCursor(false);
-            CostaUi.Update(false, confirmTouchOnRelease: true, scope: 713);
+            CostaUi.Update(false, confirmTouchOnRelease: true, scope: 713, permitirTeclado: true, lembrarFoco: false);
             if (openMenu.WasPressedThisFrame() || Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
                 CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true)
                 ResponderFalhaDaCampanha(HarborHud.MissionChoice.Back);
-            else if (restart.WasPressedThisFrame() || Keyboard.current?.enterKey.wasPressedThisFrame == true)
+            else if (!CostaUi.ConfirmacaoDeTeclado && (restart.WasPressedThisFrame() ||
+                Keyboard.current?.enterKey.wasPressedThisFrame == true || Keyboard.current?.numpadEnterKey.wasPressedThisFrame == true))
                 ResponderFalhaDaCampanha(HarborHud.MissionChoice.Retry);
         }
 
@@ -256,9 +263,8 @@ namespace CostaLivre
             HarborHud.MissionChoice escolha;
             try
             {
-                GUI.enabled = entrada && !pausedForFocus && Application.isFocused;
-                escolha = hud.DrawMissionResult(L("Mission failed", "Missão falhou"),
-                    avisoDaRetomadaDaCampanha ?? campaignRunner.Status, HarborHud.Danger);
+                GUI.enabled = entrada && AceitarRespostaDaFalha;
+                escolha = hud.DrawMissionResult(L("Mission failed", "Missão falhou"), campaignRunner.Status, HarborHud.Danger);
             }
             finally
             {
@@ -269,27 +275,34 @@ namespace CostaLivre
             CostaUi.DrawPointer();
         }
 
+        private void VoltarDaFalha(string motivo = null)
+        {
+            // Uma geometria sem saída não pode manter o mundo congelado em
+            // Tentar novamente. Não salve a tentativa perdida sobre o último ponto.
+            if (suspendedCampaign != null)
+                FinishCampaignReplay();
+            else
+                campaignRunner.Retry(avisar: false);
+            ReturnToMainMenu();
+            skipCheckpointOnStart = false;
+            if (!string.IsNullOrEmpty(motivo)) menu.AvisarNoInicio(motivo);
+        }
+
         private void ResponderFalhaDaCampanha(HarborHud.MissionChoice escolha)
         {
-            if (!FalhaDaCampanhaAtiva || deathScreen.Active || !Application.isFocused ||
-                escolha == HarborHud.MissionChoice.None)
+            if (!FalhaDaCampanhaAtiva || !AceitarRespostaDaFalha || escolha == HarborHud.MissionChoice.None)
                 return;
             touch.ResetInput();
             if (escolha == HarborHud.MissionChoice.Back)
             {
-                // Exiting a failed replay must not retry/reset the suspended live campaign.
-                if (suspendedCampaign != null)
-                    FinishCampaignReplay();
-                else
-                    campaignRunner.Retry(avisar: false);
-                ReturnToMainMenu();
+                VoltarDaFalha();
                 return;
             }
 
             if (!TentarPontoDeRetomada(out Vector3 destino, out float rumo, out CostaVehicle veiculo))
             {
-                avisoDaRetomadaDaCampanha = L("No safe checkpoint nearby. Return to the menu.",
-                    "Sem checkpoint seguro por perto. Volte ao menu.");
+                VoltarDaFalha(L("No safe space. Try Continue from your last save.",
+                    "Sem espaço seguro. Use Continuar no último save."));
                 return;
             }
 
@@ -301,16 +314,16 @@ namespace CostaLivre
                 CostaVehicle marcado = idObrigatorio < cars.Length ? cars[idObrigatorio] : null;
                 if (marcado == null || marcado.Root == null)
                 {
-                    avisoDaRetomadaDaCampanha = L("The marked vehicle is missing. Return to the menu.",
-                        "O veículo marcado não está na cidade. Volte ao menu.");
+                    VoltarDaFalha(L("Marked vehicle missing. Your save was kept.",
+                        "Veículo da missão indisponível. Seu save foi preservado."));
                     return;
                 }
                 if (marcado.Wrecked)
                 {
                     if (!VagaLivreParaMissao(marcado, VagaDoJogador(destino, veiculo, rumo), out var vaga))
                     {
-                        avisoDaRetomadaDaCampanha = L("The marked vehicle has no clear parking space. Return to the menu.",
-                            "Sem espaço para repor o carro marcado. Volte ao menu.");
+                        VoltarDaFalha(L("No space for the marked vehicle. Your save was kept.",
+                            "Sem vaga para o veículo da missão. Seu save foi preservado."));
                         return;
                     }
                     marcado.RestaurarNaVaga(vaga);
@@ -320,6 +333,7 @@ namespace CostaLivre
             // Keep the current stage and loadout. ResetRun restores the whole city and
             // refills every weapon, losing the player's position, selection and ammo.
             campaignRunner.Retry(avisar: false);
+            lastInputTime = Time.unscaledTime;
             deathScreen.Cancel();
             effects.ResetCombat();
             showcaseUntil = 0f;
@@ -397,8 +411,35 @@ namespace CostaLivre
             rumo = yaw;
             veiculo = null;
             Physics.SyncTransforms();
-            Vector3 origem = campaignRunner.EntradaDoCombate ?? player.transform.position;
+            Vector3 origem = campaignRunner.EntradaDoCombate ?? campaignRunner.EntradaDaEtapa ?? player.transform.position;
             Vector3 marco = campaignRunner.MarcoDaRetomada ?? origem;
+            // Em entregas, investigações e portões, a posição do alvo é o FIM do
+            // trecho, não o checkpoint. Procure no início, sem concluir por teleporte.
+            if (campaignRunner.EntradaDoCombate == null && campaignRunner.EntradaDaEtapa.HasValue &&
+                campaignRunner.NoEmExecucao?.StartsWith("cl2_", System.StringComparison.Ordinal) == true)
+            {
+                int id = campaignRunner.VeiculoNaEntrada;
+                CostaVehicle mesmoCarro = id >= 0 && id < cars.Length && cars[id] == car && car?.Wrecked == false ? car : null;
+                for (int modo = mesmoCarro == null ? 1 : 0; modo < 2; modo++)
+                {
+                    var candidato = modo == 0 ? mesmoCarro : null;
+                    for (int i = -1; i < 24; i++)
+                    {
+                        Vector3 ponto = origem;
+                        if (i >= 0)
+                        {
+                            float angulo = (i % 8) * Mathf.PI * .25f;
+                            float raio = (candidato == null ? 1.2f : 2.8f) + (i / 8) * 1.4f;
+                            ponto += new Vector3(Mathf.Cos(angulo), 0, Mathf.Sin(angulo)) * raio;
+                        }
+                        if (!TestarPontoDeRetomada(ponto, marco, candidato, out destino, out rumo) ||
+                            i >= 0 && !VizinhoAcessivel(origem, destino, candidato)) continue;
+                        veiculo = candidato;
+                        return true;
+                    }
+                }
+                return TestarPontoDeRetomada(player.transform.position, marco, null, out destino, out rumo);
+            }
             Vector3 deOnde = origem - marco;
             deOnde.y = 0f;
             Vector3 preferido = deOnde.sqrMagnitude > 1f ? deOnde.normalized : -player.transform.forward;
@@ -605,7 +646,7 @@ namespace CostaLivre
                 replayList = false;
             const int pageSize = 5;
             int index = 0;
-            foreach (var mission in campaign.CompletedMissions(progress))
+            foreach (var (mission, extra) in campaign.ParaRepetir(progress))
             {
                 int row = index++ - replayPage * pageSize;
                 if (row < 0 || row >= pageSize)
@@ -615,6 +656,8 @@ namespace CostaLivre
                 string rotulo = nota > 0 && segundos >= 0
                     ? $"{mission.Title} · {ReplayMedal(nota)} · {segundos}s"
                     : mission.Title;
+                if (extra)
+                    rotulo = L("Extra · ", "Extra · ") + rotulo + L(" · no payout", " · sem prêmio");
                 if (PlayerPrefs.GetInt(ReplayRecordKey(mission.id, "quiet")) != 0)
                     rotulo += L(" · Ghost Quay", " · Cais Fantasma");
                 if (CostaUi.Button(new Rect(18, 96 + row * 43, 577, 36), rotulo, serviceButton))
@@ -623,6 +666,9 @@ namespace CostaLivre
                     return;
                 }
             }
+            if (index == 0)
+                GUI.Label(new Rect(18, 105, 570, 38), L("Finish a chapter to unlock its replay.",
+                    "Conclua um capítulo para liberar o replay."));
             if (replayPage > 0 && CostaUi.Button(new Rect(18, 324, 120, 27), L("Previous", "Anterior"), serviceButton))
                 replayPage--;
             if (index > (replayPage + 1) * pageSize &&
@@ -643,8 +689,8 @@ namespace CostaLivre
             int saldoAnterior = jobs.Credits;
             var checkpoint = CaptureCheckpoint(capitulo.id);
             bool apagao = capitulo.choices[0].next == "cl2_08";
-            float inicioDoApagao = HarborDaylight.CycleSecondsFromHour(20.7f) -
-                HarborDaylight.CycleSecondsFromHour(HarborDaylight.StartHour);
+            float inicioDoApagao = (float)(HarborDaylight.CycleSecondsFromHour(20.7f) -
+                HarborDaylight.CycleSecondsFromHour(HarborDaylight.StartHour));
             if (apagao && checkpoint != null)
                 checkpoint.daylight = inicioDoApagao;
 
@@ -662,8 +708,30 @@ namespace CostaLivre
             cenaPendente = CampanhaAtual.Current(CampaignProgress);
         }
 
+        private CostaCampaign.Progress origemDaFicha, fichaNaPausa;
+        private CostaCampaign.Progress ProgressoDaPausa()
+        {
+            // O livro solo registra decisões, não cada passo em tempo real.
+            // A ficha acompanha o executor sem editar o save ou a réplica.
+            var atual = CampaignProgress;
+            var executor = suspendedCampaign ?? campaignRunner;
+            string id = executor?.NoEmExecucao;
+            if (session.Online) return atual;
+            bool mesmoNo = id != null && id == CampanhaAtual?.Current(atual).id;
+            if (!mesmoNo && atual == null) return null;
+            int etapa = mesmoNo ? executor.CompletedStages : -1;
+            if (!mesmoNo) id = atual.node;
+            if (fichaNaPausa == null || origemDaFicha != atual || fichaNaPausa.node != id || fichaNaPausa.stage != etapa)
+            {
+                origemDaFicha = atual;
+                fichaNaPausa = atual?.Copy() ?? new CostaCampaign.Progress();
+                fichaNaPausa.node = id;
+                fichaNaPausa.stage = etapa;
+            }
+            return fichaNaPausa;
+        }
+
         private bool CanOpenCampaign() => suspendedCampaign == null && CampanhaAtual != null
-            && CampanhaAtual.Current(CampaignProgress)?.avancoAutomatico != true
             && campaignRunner?.ReadyForChoice == true
             && (!session.Online || session.CampaignAuthorityView?.savePending == false)
             && CampanhaAtual.Checkpoint(CampaignProgress, player.transform.position, car != null, CurrentBag,
@@ -891,7 +959,7 @@ namespace CostaLivre
                 EndServiceFrame();
                 return;
             }
-            if (!session.Online && CostaUi.Button(new Rect(18, 401, 221, 28), L("Completed missions", "Missões concluídas"), serviceButton))
+            if (!session.Online && CostaUi.Button(new Rect(18, 401, 221, 28), L("Replays & extras", "Replays e extras"), serviceButton))
             {
                 replayPage = 0;
                 replayList = true;
@@ -983,7 +1051,9 @@ namespace CostaLivre
                 int linha = 0;
                 for (int i = 0; i < options.Length; i++)
                 {
-                    bool disponivel = CostaCampaign.Available(options[i], progress);
+                    if (options[i] == null || session.Online && options[i].somenteLocal)
+                        continue;
+                    bool disponivel = CostaCampaign.Available(options[i], progress, session.Online);
                     if (rotaDoEpilogo && !disponivel)
                         continue;
                     string title = options[i].Caption;

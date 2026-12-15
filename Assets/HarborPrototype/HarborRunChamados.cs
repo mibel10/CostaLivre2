@@ -41,12 +41,14 @@ namespace CostaLivre
         private string ObjetivoChamado()
         {
             if (chamado.Pagar) return L("Confirming dispatch payment…", "Confirmando pagamento do chamado…");
+            if (chamado.Trabalho == Tipo.Resgate && (!CanUseDrivingControls || carroDoChamado != car))
+                return L("Return to the vehicle assigned to this rescue", "Volte ao veículo usado neste resgate");
             return chamado.Trabalho switch
             {
                 Tipo.Entrega => chamado.Etapa == 0 ? L("Pick up the parcel", "Recolha a encomenda") :
                     L("Hand the parcel over at the marked point", "Entregue a encomenda no ponto marcado"),
                 Tipo.Resgate => chamado.Etapa == 0 ? L("Stop beside the stranded resident and use the action button",
-                    "Pare junto ao morador e toque em Usar") : L("Stop at the safe point to drop off the resident", "Pare no ponto seguro para deixar o morador"),
+                    "Pare junto ao morador e toque em Usar") : L("Stop at the safe point and press Use to drop off the resident", "Pare no ponto seguro e toque em Usar para deixar o morador"),
                 Tipo.Perseguicao => L("Stay close to the fleeing car for two seconds", "Fique perto do carro em fuga por dois segundos"),
                 Tipo.Investigacao => L($"Inspect clue {chamado.Etapa + 1}/3", $"Examine a pista {chamado.Etapa + 1}/3"),
                 Tipo.Corrida => L($"Drive through checkpoint {chamado.Etapa + 1}/3", $"Passe de carro pelo checkpoint {chamado.Etapa + 1}/3"),
@@ -97,7 +99,17 @@ namespace CostaLivre
 
         private void PrepararVisualChamado()
         {
-            if (batedorChamado != null) return;
+            // Não vincule o morador ao fallback do cupê. Com o catálogo CLM2
+            // disponível, a saída antecipada deixava todos os chamados sem civil.
+            if (chamado.Trabalho is Tipo.Resgate or Tipo.Protecao)
+            {
+                if (civilDoChamado?.Root != null) return;
+                civilDoChamado = harbor.Person("Morador do chamado", transform, Vector3.zero, HarborBlockout.Amber);
+                harbor.VestirCena(civilDoChamado, "Faroleiro", HarborBlockout.Amber);
+                civilDoChamado.Root.gameObject.SetActive(false);
+                return;
+            }
+            if (chamado.Trabalho != Tipo.Perseguicao || batedorChamado != null) return;
             batedorChamado = new GameObject("Cupê do chamado");
             batedorChamado.transform.SetParent(transform, false);
             var cobre = new Color(.68f,.25f,.135f);
@@ -119,8 +131,6 @@ namespace CostaLivre
                 for (int z = -1; z <= 1; z += 2)
                     Peca(PrimitiveType.Sphere, "Pneu", new(x*1.19f,.30f,z*.77f), new(.65f,.65f,.26f), new(.055f,.057f,.06f));
             batedorChamado.SetActive(false);
-            civilDoChamado = harbor.Person("Morador do chamado", transform, Vector3.zero, HarborBlockout.Amber);
-            civilDoChamado.Root.gameObject.SetActive(false);
         }
 
         private void CancelarChamado()
@@ -180,7 +190,7 @@ namespace CostaLivre
                 ShowWorldNotice(L("Dispatch cancelled · another operation has started", "Chamado cancelado · outra operação começou"));
                 return false;
             }
-            if (chamado.Volante && carroDoChamado?.Wrecked == true)
+            if (!chamado.Pagar && chamado.Volante && carroDoChamado?.Wrecked == true)
             {
                 CancelarChamado();
                 ShowWorldNotice(L("Dispatch failed · vehicle disabled", "Chamado falhou · veículo inutilizado"));
@@ -190,16 +200,17 @@ namespace CostaLivre
                 Mathf.Abs(car?.Speed ?? 0), usar);
             bool civil = chamado.Ativo && !chamado.Pagar &&
                 (chamado.Trabalho == Tipo.Protecao || chamado.Trabalho == Tipo.Resgate && chamado.Etapa == 0);
-            if (civilDoChamado.Root.gameObject.activeSelf != civil) civilDoChamado.Root.gameObject.SetActive(civil);
-            if (civil)
+            if (civilDoChamado?.Root != null && civilDoChamado.Root.gameObject.activeSelf != civil)
+                civilDoChamado.Root.gameObject.SetActive(civil);
+            if (civil && civilDoChamado?.Root != null)
             {
                 civilDoChamado.Root.position = DestinoChamado ?? alvo;
                 civilDoChamado.AnimateDistance(chamado.Trabalho == Tipo.Protecao && distancia < 6.5f && !chamado.Perigo
                     ? HarborCharacter.Motion.Walk : HarborCharacter.Motion.Idle, distancia * distancia);
             }
             bool movel = chamado.Ativo && !chamado.Pagar && chamado.Trabalho == Tipo.Perseguicao;
-            if (batedorChamado.activeSelf != movel) batedorChamado.SetActive(movel);
-            if (movel)
+            if (batedorChamado != null && batedorChamado.activeSelf != movel) batedorChamado.SetActive(movel);
+            if (movel && batedorChamado != null)
                 batedorChamado.transform.SetPositionAndRotation(DestinoChamado ?? alvo,
                     Quaternion.Euler(0, pontosChamado[2].x < pontosChamado[0].x ? 180f : 0f, 0f));
             if (r == Resposta.Falhou)

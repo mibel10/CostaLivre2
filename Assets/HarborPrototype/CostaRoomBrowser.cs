@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -22,6 +23,9 @@ namespace CostaLivre
         private const int MaxInternetRooms = 256;
         private const string Magic = "CL2ROOM";
         private const long MpsMaxAgeMs = 30000;
+        private const long RelayMaxAgeMs = 15000;
+        private const long LanMaxAgeMs = 5500;
+        private const int MaxLanRooms = 128;
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(CostaInternetRoom.DiscoveryTimeout) };
         private static UdpClient sharedBroadcaster;
 
@@ -39,7 +43,43 @@ namespace CostaLivre
             internal string RelayEndpoint; // HTTPS/WSS server URL for Internet rooms
             internal string LegacyCode;
             internal string LegacyRelay;
-            internal long LastSeenMs;
+            private long lastSeen;
+            internal long LastSeenMs
+            {
+                get => Interlocked.Read(ref lastSeen);
+                set => Interlocked.Exchange(ref lastSeen, value);
+            }
+            // Zero significa anúncio antigo: a entrada manual continua disponível.
+            internal int Protocol;
+            internal int ModeId;
+            internal bool Lotada => MaxPlayers > 0 && Players >= MaxPlayers;
+            internal bool Incompativel => Protocol != 0 && Protocol != CostaSession.Protocol;
+            internal bool ValidaEm(long agora) => agora >= LastSeenMs &&
+                agora - LastSeenMs <= (IsLan ? LanMaxAgeMs : RelayEndpoint == CostaMpsRooms.Service
+                    ? MpsMaxAgeMs : RelayMaxAgeMs);
+
+            internal bool Elegivel => !Locked && Protocol == CostaSession.Protocol && ModeId is >= 0 and <= 3 &&
+                !Lotada && Players > 0 && MaxPlayers is >= 2 and <= CostaSession.MaxPlayers;
+            internal int Ordem => Incompativel ? 4 : Lotada ? 3 : Locked ? 2 : Elegivel ? 0 : 1;
+
+            internal RoomEntry ComOcupacaoDe(RoomEntry relay)
+            {
+                // MPS conta membros MPS. O relay também vê convidados que vieram por código.
+                // Não modificar o anúncio original: a outra fonte pode expirar em seguida.
+                var combinado = (RoomEntry)MemberwiseClone();
+                combinado.Locked |= relay.Locked;
+                if (relay.MaxPlayers is >= 2 and <= CostaSession.MaxPlayers && relay.Players > 0)
+                {
+                    combinado.MaxPlayers = Math.Min(MaxPlayers, relay.MaxPlayers);
+                    combinado.Players = Math.Max(Players, relay.Players);
+                }
+                if (Protocol == 0 || relay.Incompativel) combinado.Protocol = relay.Protocol;
+                if (ModeId == 0) combinado.ModeId = relay.ModeId;
+                if (ModeId != 0 && relay.ModeId != 0 && ModeId != relay.ModeId)
+                    combinado.Protocol = -1;
+                combinado.HostName = relay.HostName;
+                return combinado;
+            }
         }
 
         [Serializable]
@@ -47,6 +87,7 @@ namespace CostaLivre
         {
             public string magic;
             public int protocol;
+            public int mode;
             public string name;
             public string host;
             public int port;
@@ -59,6 +100,8 @@ namespace CostaLivre
         private sealed class RelayRoomDto
         {
             public string code;
+            public int protocol;
+            public int mode;
             public string name;
             public string host;
             public int players;
@@ -77,7 +120,7 @@ namespace CostaLivre
         private readonly List<RoomEntry> internetRooms = new();
         private readonly List<RoomEntry> mpsRooms = new();
         private readonly List<RoomEntry> mergedRooms = new();
-        private readonly HashSet<(string, string, int)> mpsLegacyKeys = new();
+        private readonly Dictionary<(string, Uri), int> posicoes = new();
         private readonly List<string> expiredLanKeys = new();
         private bool roomsDirty = true;
         private bool disposed;
@@ -91,20 +134,21 @@ namespace CostaLivre
         private CancellationTokenSource cancel;
         private CancellationTokenSource mpsCancel;
         private bool listening;
-        private bool refreshingMps;
+        private volatile bool refreshingMps;
         private volatile bool refreshingInternet;
         private float nextInternetPoll, proximaTentativaLan;
         private float nextMpsPoll;
         private string lastInternetStatus = "";
 
         internal bool RefreshingInternet => refreshingInternet;
+        internal bool ConsultaEmAndamento => refreshingInternet || refreshingMps;
         internal bool ProcurandoLan => listening;
         internal string InternetStatus
         {
             get { lock (gate) return lastInternetStatus; }
         }
 
-        internal static void BroadcastHost(string roomName, string hostName, int tcpPort, int players, int maxPlayers, int protocol, bool locked = false)
+        internal static void BroadcastHost(string roomName, string hostName, int tcpPort, int players, int maxPlayers, int protocol, bool locked = false, int mode = 0)
         {
             if (tcpPort <= 0 || tcpPort > 65535)
                 return;
@@ -118,6 +162,7 @@ namespace CostaLivre
                 {
                     magic = Magic,
                     protocol = protocol,
+                    mode = mode,
                     name = string.IsNullOrWhiteSpace(roomName) ? "Santa Luz" : roomName.Trim(),
                     host = string.IsNullOrWhiteSpace(hostName) ? "Jogador" : hostName.Trim(),
                     port = tcpPort,
@@ -135,7 +180,7 @@ namespace CostaLivre
 
         internal void EnsureListening()
         {
-            if (listening || Time.unscaledTime < proximaTentativaLan)
+            if (disposed || listening || Time.unscaledTime < proximaTentativaLan)
                 return;
             proximaTentativaLan = Time.unscaledTime + 4f;
             try
@@ -208,23 +253,90 @@ namespace CostaLivre
         private static readonly Comparison<RoomEntry> RoomOrder = CompareRooms;
 
         private static int Ocupacao(int pessoas, int vagas) =>
-            vagas > 0 && pessoas >= 0 && pessoas <= vagas ? pessoas : -1;
+            vagas is >= 2 and <= CostaSession.MaxPlayers && pessoas > 0 && pessoas <= vagas ? pessoas : -1;
 
         private static int CompareRooms(RoomEntry a, RoomEntry b)
         {
+            int ordem = a.Ordem.CompareTo(b.Ordem);
+            if (ordem != 0) return ordem;
             int lanCmp = b.IsLan.CompareTo(a.IsLan);
-            return lanCmp != 0 ? lanCmp : b.Players.CompareTo(a.Players);
+            if (lanCmp != 0) return lanCmp;
+            // Prioriza companhia, sem escolher uma sala já lotada. Desempate estável
+            // evita que a lista troque de posição entre o toque e a confirmação.
+            int pessoas = b.Players.CompareTo(a.Players);
+            return pessoas != 0 ? pessoas : string.CompareOrdinal(a.Key, b.Key);
         }
 
-        private static bool TryLegacyKey(string code, string relay, out (string, string, int) key)
+        private static bool TryLegacyKey(string code, string relay, out (string, Uri) key)
         {
             if (!string.IsNullOrEmpty(code) && CostaInternetRoom.TryEndpoint(relay, out Uri endpoint))
             {
-                key = (code.ToUpperInvariant(), endpoint.Host.ToLowerInvariant(), endpoint.Port);
+                key = (code.ToUpperInvariant(), endpoint);
                 return true;
             }
             key = default;
             return false;
+        }
+
+        // A busca rápida usa somente a própria LAN ou o relay configurado.
+        // Convites, salas antigas sem protocolo e servidores personalizados ainda
+        // podem ser escolhidos explicitamente. O anfitrião sempre decide a admissão.
+        internal static RoomEntry EscolherPartida(List<RoomEntry> opcoes, int modo, string servidor, long agora)
+        {
+            CostaInternetRoom.TryEndpoint(servidor, out var esperado);
+            RoomEntry melhor = null;
+            foreach (var sala in opcoes)
+            {
+                if (!sala.Elegivel || !sala.ValidaEm(agora) || modo != 0 && sala.ModeId != modo)
+                    continue;
+                if (!sala.IsLan && (esperado == null ||
+                    !CostaInternetRoom.TryEndpoint(sala.LegacyRelay ?? sala.RelayEndpoint, out var destino) ||
+                    !esperado.Equals(destino)))
+                    continue;
+                if (melhor == null || CompareRooms(sala, melhor) < 0) melhor = sala;
+            }
+            return melhor;
+        }
+
+        internal static RoomEntry Revalidar(List<RoomEntry> opcoes, RoomEntry alvo, long agora)
+        {
+            foreach (var sala in opcoes)
+                if (sala.Key == alvo.Key && sala.Address == alvo.Address && sala.Port == alvo.Port &&
+                    sala.RelayEndpoint == alvo.RelayEndpoint && sala.LegacyCode == alvo.LegacyCode &&
+                    sala.LegacyRelay == alvo.LegacyRelay && sala.ModeId == alvo.ModeId &&
+                    sala.Protocol == alvo.Protocol && sala.Locked == alvo.Locked &&
+                    !sala.Incompativel && !sala.Lotada && sala.ValidaEm(agora))
+                    return sala;
+            return null;
+        }
+
+        internal static void Mesclar(List<RoomEntry> resultado, List<RoomEntry> mps, List<RoomEntry> peloRelay,
+            Dictionary<(string, Uri), int> indices)
+        {
+            indices.Clear();
+            foreach (RoomEntry sala in mps)
+            {
+                if (!TryLegacyKey(sala.LegacyCode, sala.LegacyRelay, out var chave)) continue;
+                if (!indices.TryGetValue(chave, out int indice))
+                {
+                    indices.Add(chave, resultado.Count);
+                    resultado.Add(sala);
+                }
+                else
+                {
+                    var anterior = resultado[indice];
+                    resultado[indice] = string.CompareOrdinal(sala.Key, anterior.Key) < 0
+                        ? sala.ComOcupacaoDe(anterior) : anterior.ComOcupacaoDe(sala);
+                }
+            }
+            foreach (RoomEntry sala in peloRelay)
+            {
+                if (TryLegacyKey(sala.Address, sala.RelayEndpoint, out var chave) && indices.TryGetValue(chave, out int indice))
+                    resultado[indice] = resultado[indice].ComOcupacaoDe(sala);
+                else
+                    resultado.Add(sala);
+            }
+            resultado.Sort(RoomOrder);
         }
 
         internal void GetRooms(List<RoomEntry> output, ref int outputVersion)
@@ -239,18 +351,9 @@ namespace CostaLivre
                 }
                 if (roomsDirty)
                 {
-                    mpsLegacyKeys.Clear();
-                    foreach (RoomEntry room in mpsRooms)
-                        if (TryLegacyKey(room.LegacyCode, room.LegacyRelay, out var key))
-                            mpsLegacyKeys.Add(key);
-
                     mergedRooms.Clear();
                     mergedRooms.AddRange(lanRooms.Values);
-                    foreach (RoomEntry room in internetRooms)
-                        if (!TryLegacyKey(room.Address, room.RelayEndpoint, out var key) || !mpsLegacyKeys.Contains(key))
-                            mergedRooms.Add(room);
-                    mergedRooms.AddRange(mpsRooms);
-                    mergedRooms.Sort(RoomOrder);
+                    Mesclar(mergedRooms, mpsRooms, internetRooms, posicoes);
                     roomsDirty = false;
                     roomListVersion++;
                 }
@@ -265,15 +368,21 @@ namespace CostaLivre
 
         private void PruneStaleRooms(long now)
         {
+            for (int i = internetRooms.Count - 1; i >= 0; i--)
+                if (!internetRooms[i].ValidaEm(now))
+                {
+                    internetRooms.RemoveAt(i);
+                    roomsDirty = true;
+                }
             for (int i = mpsRooms.Count - 1; i >= 0; i--)
-                if (now < mpsRooms[i].LastSeenMs || now - mpsRooms[i].LastSeenMs > MpsMaxAgeMs)
+                if (!mpsRooms[i].ValidaEm(now))
                 {
                     mpsRooms.RemoveAt(i);
                     roomsDirty = true;
                 }
             expiredLanKeys.Clear();
             foreach (var room in lanRooms)
-                if (now < room.Value.LastSeenMs || now - room.Value.LastSeenMs > 5500)
+                if (!room.Value.ValidaEm(now))
                     expiredLanKeys.Add(room.Key);
             foreach (string key in expiredLanKeys)
             {
@@ -305,7 +414,9 @@ namespace CostaLivre
                     {
                         if (disposed || token.IsCancellationRequested)
                             return;
-                        bool changed = !lanRooms.TryGetValue(key, out RoomEntry existing)
+                        bool nova = !lanRooms.TryGetValue(key, out RoomEntry existing);
+                        if (nova && lanRooms.Count >= MaxLanRooms) continue;
+                        bool changed = nova || existing.ModeId != beacon.mode
                             || existing.Name != (string.IsNullOrWhiteSpace(beacon.name) ? "Santa Luz" : beacon.name)
                             || existing.HostName != (string.IsNullOrWhiteSpace(beacon.host) ? null : beacon.host)
                             || existing.Players != Ocupacao(beacon.players, beacon.maxPlayers)
@@ -324,6 +435,8 @@ namespace CostaLivre
                             Players = Ocupacao(beacon.players, beacon.maxPlayers),
                             MaxPlayers = beacon.maxPlayers,
                             IsLan = true,
+                            Protocol = beacon.protocol,
+                            ModeId = beacon.mode,
                             Locked = beacon.locked,
                             Address = ip,
                             Port = beacon.port,
@@ -345,7 +458,9 @@ namespace CostaLivre
         {
             try
             {
-                using var response = await Http.GetAsync(CostaInternetRoom.HttpEndpoint(wsUri, "/rooms"), request.Token).ConfigureAwait(false);
+                request.CancelAfter(TimeSpan.FromSeconds(CostaInternetRoom.DiscoveryTimeout));
+                using var response = await Http.GetAsync(CostaInternetRoom.HttpEndpoint(wsUri, "/rooms"),
+                    HttpCompletionOption.ResponseHeadersRead, request.Token).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
                 string json;
                 using (var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
@@ -389,6 +504,8 @@ namespace CostaLivre
                             Players = Ocupacao(dto.players, dto.maxPlayers),
                             MaxPlayers = dto.maxPlayers,
                             IsLan = false,
+                            Protocol = dto.protocol,
+                            ModeId = dto.mode,
                             Locked = dto.locked || markedLocked,
                             Address = code,
                             Port = 0,
@@ -446,7 +563,10 @@ namespace CostaLivre
                 {
                     foreach (ISessionInfo session in result.Sessions)
                     {
-                    if (session == null || session.Properties == null
+                    // O campo LockedProperty protege a entrada no jogo. Já uma
+                    // trava ou senha do próprio MPS exige outro fluxo de admissão.
+                    if (session == null || session.IsLocked || session.HasPassword ||
+                        string.IsNullOrWhiteSpace(session.Id) || session.Properties == null
                         || !session.Properties.TryGetValue(CostaMpsRooms.RelayProperty, out SessionProperty relay)
                         || !session.Properties.TryGetValue(CostaMpsRooms.CodeProperty, out SessionProperty code)
                         || !CostaInternetRoom.TryEndpoint(relay?.Value, out _)
@@ -455,9 +575,14 @@ namespace CostaLivre
 
                     bool locked = session.Properties.TryGetValue(CostaMpsRooms.LockedProperty, out SessionProperty lockProperty)
                         && lockProperty?.Value == "1";
+                    session.Properties.TryGetValue(CostaMpsRooms.ProtocolProperty, out var protocolo);
+                    session.Properties.TryGetValue(CostaMpsRooms.ModeProperty, out var modo);
                     fresh.Add(new RoomEntry
                     {
                         Key = "mps:" + session.Id,
+                        Protocol = protocolo == null ? 0 : int.TryParse(protocolo.Value, NumberStyles.None,
+                            CultureInfo.InvariantCulture, out int valor) && valor > 0 ? valor : -1,
+                        ModeId = int.TryParse(modo?.Value, NumberStyles.None, CultureInfo.InvariantCulture, out int id) ? id : 0,
                         Name = string.IsNullOrWhiteSpace(session.Name) ? "Santa Luz" : session.Name,
                         Players = session.AvailableSlots >= 0 && session.AvailableSlots <= session.MaxPlayers
                             ? Ocupacao(session.MaxPlayers - session.AvailableSlots, session.MaxPlayers) : -1,

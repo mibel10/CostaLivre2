@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83dd432b2c1197b828cbcfc6f473271f, type: 3}
+  m_Name: onda_curta_entrega
+  m_EditorClassIdentifier:
+  dialogoSemGravacao: 1
+  shots:
+  - seconds: 1.400
+    dissolve: 0.26
+    fieldOfView: 47
+    start: {x: 2.96, y: 2.4, z: -0.65}
+    finish: {x: 2.48, y: 1.86, z: -0.16}
+    lookAt: {x: 0, y: 1.28, z: 0.9}
+  - seconds: 4.300
+    dissolve: 0.33
+    fieldOfView: 35
+    start: {x: 0.81, y: 1.44, z: 2.24}
+    finish: {x: 0.49, y: 1.6, z: 1.71}
+    lookAt: {x: 0, y: 1.47, z: 0}
+  - seconds: 3.900
+    dissolve: 0.25
+    fieldOfView: 36
+    start: {x: 0.72, y: 1.63, z: -0.21}
+    finish: {x: 0.92, y: 1.54, z: 0.12}
+    lookAt: {x: 0, y: 1.44, z: 1.95}
+  - seconds: 4.800
+    dissolve: 0.23
+    fieldOfView: 43
+    start: {x: 1.23, y: 1.52, z: 1.57}
+    finish: {x: 2.6, y: 1.78, z: 2.21}
+    lookAt: {x: 0, y: 1.37, z: 0.32}
+  lines:
+  - start: 1.420
+    seconds: 3.870
+    voice: {fileID: 0}
+    gestureTarget: {x: 0, y: 1.42, z: 1.95}
+    expression: -0.42
+    portuguese: "Tomé: Escuta o sino no fundo. Meu pai tocava esse sino."
+    english: "Tomé: Hear the bell in the background? My father used to ring it."
+  - start: 5.500
+    seconds: 3.480
+    voice: {fileID: 0}
+    gestureTarget: {x: 0, y: 1.42, z: 0}
+    expression: -0.32
+    portuguese: "Rafa: O do píer velho? Mas fecharam aquilo faz anos."
+    english: "Rafa: At the old pier? They shut it down years ago."
+  - start: 9.200
+    seconds: 3.940
+    voice: {fileID: 0}
+    gestureTarget: {x: 0, y: 1.42, z: 1.95}
+    expression: -0.14
+    portuguese: "Tomé: Fecharam o portão. A tripulação ficou lá dentro. Liga pra Duda."
+    english: "Tomé: They shut the gate. The crew is trapped inside. Call Duda."

@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83dd432b2c1197b828cbcfc6f473271f, type: 3}
+  m_Name: cl2_onda_curta
+  m_EditorClassIdentifier:
+  dialogoSemGravacao: 1
+  shots:
+  - seconds: 1.600
+    dissolve: 0.34
+    fieldOfView: 54
+    start: {x: -3.35, y: 1.4, z: 2.4}
+    finish: {x: -2.92, y: 1.6, z: 2.05}
+    lookAt: {x: 0, y: 1.15, z: 0.95}
+  - seconds: 4.700
+    dissolve: 0.36
+    fieldOfView: 34
+    start: {x: -0.8, y: 1.64, z: 2.36}
+    finish: {x: -0.6, y: 1.57, z: 1.77}
+    lookAt: {x: 0, y: 1.5, z: 0}
+  - seconds: 3.700
+    dissolve: 0.30
+    fieldOfView: 37
+    start: {x: -0.74, y: 1.48, z: -0.36}
+    finish: {x: -0.61, y: 1.52, z: -0.13}
+    lookAt: {x: 0, y: 1.43, z: 1.95}
+  - seconds: 4.800
+    dissolve: 0.28
+    fieldOfView: 44
+    start: {x: -1.4, y: 1.45, z: 1.48}
+    finish: {x: -2.22, y: 1.62, z: 1.87}
+    lookAt: {x: 0, y: 1.43, z: 0.43}
+  lines:
+  - start: 1.520
+    seconds: 4.260
+    voice: {fileID: 0}
+    gestureTarget: {x: 0, y: 1.42, z: 1.95}
+    expression: -0.28
+    portuguese: "Tomé: Ouvi a fita do carro. No meio do chiado, alguém pede socorro."
+    english: "Tomé: I played the car tape. Someone is calling for help through the static."
+  - start: 6.010
+    seconds: 3.090
+    voice: {fileID: 0}
+    gestureTarget: {x: 0, y: 1.42, z: 0}
+    expression: -0.16
+    portuguese: "Rafa: Dá pra pegar o resto da mensagem?"
+    english: "Rafa: Can we pick up the rest of the message?"
+  - start: 9.300
+    seconds: 4.050
+    voice: {fileID: 0}
+    gestureTarget: {x: 0, y: 1.42, z: 1.95}
+    expression: 0.12
+    portuguese: "Tomé: Gaspar tem um receptor no galpão. Leva o carro da fita."
+    english: "Tomé: Gaspar has a receiver at the warehouse. Take the car from the tape."

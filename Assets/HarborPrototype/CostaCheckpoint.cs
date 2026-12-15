@@ -72,14 +72,17 @@ namespace CostaLivre
 
     public sealed partial class HarborRun
     {
-        private CostaCheckpoint CaptureCheckpoint(string node, Vector3? chegadaMareBaixa = null, bool usarPortaoMare = false)
+        private CostaCheckpoint CaptureCheckpoint(string node, Vector3? chegadaMareBaixa = null,
+            bool usarPortaoMare = false, CostaCampaignExecution.State estado = null)
         {
             // Exclusivo do autosave da etapa seguinte a um portão da Maré.
             // Modo livre, decisões, trocas e campanha antiga continuam exigindo parada.
-            var portao = usarPortaoMare && CostaMareDeVirada.Pertence(node) && campaignRunner?.NoEmExecucao == node
+            var portao = usarPortaoMare && (CostaMareDeVirada.Pertence(node) || node == "cl2_onda_curta") &&
+                campaignRunner?.NoEmExecucao == node
                 ? campaignRunner.PortaoRecenteMare : null;
             if (portao.HasValue && (car != portao.Value.carro || car.Wrecked))
                 portao = null;
+            if (car?.Wrecked == true && !chegadaMareBaixa.HasValue) return null;
             if (!IsSinglePlayer || prisao?.Ativa == true || wantedLevel != 0 || pursuit || vehicleMotion.Active || Sliding ||
                 soloSeat >= 0 || soloLift >= 0 || encounter.Active || encounter.Health <= 0 ||
                 (!chegadaMareBaixa.HasValue && (car == null ? !grounded || groundVelocity.sqrMagnitude > .64f :
@@ -97,7 +100,7 @@ namespace CostaLivre
                 stamina = stamina, daylight = soloDaySeconds,
                 atObjective = !chegadaMareBaixa.HasValue && campaignRunner?.ReadyForChoice == true,
                 chegadaMareBaixa = chegadaMareBaixa.HasValue,
-                execution = !chegadaMareBaixa.HasValue && node != CostaCheckpoint.Livre ? campaignRunner?.CaptureState() : null
+                execution = !chegadaMareBaixa.HasValue && node != CostaCheckpoint.Livre ? estado ?? campaignRunner?.CaptureState() : null
             };
             if ((car?.RetiradoDoFluxo == true || car != null && car == prisao?.Carro) && !chegadaMareBaixa.HasValue)
             {
@@ -113,16 +116,19 @@ namespace CostaLivre
                 checkpoint.vehiclePosition = portao?.local ?? car.Root.position;
                 checkpoint.vehicleYaw = portao?.rumo ?? car.Root.eulerAngles.y;
                 checkpoint.damage = car.Damage;
-                if (portao.HasValue)
-                {
-                    // A volta parte do portão, com carro parado. Só substitua o
-                    // checkpoint anterior se a mesma busca de Continuar achar piso e espaço.
-                    if (checkpoint.execution?.outcome != CostaCampaignExecution.Outcome.Active ||
-                        !EncontrarVagaSalva(checkpoint, out var seguro))
-                        return null;
-                    checkpoint.position = checkpoint.vehiclePosition = seguro;
+                if (portao.HasValue && checkpoint.execution?.outcome != CostaCampaignExecution.Outcome.Active)
+                    return null;
+            }
+            // Antes de substituir um ponto seguro, aplique a mesma busca de
+            // espaço e piso usada ao continuar. Teste uma vez, inclusive nos portões.
+            if (estado != null || portao.HasValue)
+            {
+                if (!checkpoint.Valid(node) || !EncontrarVagaSalva(checkpoint, out var seguro))
+                    return null;
+                checkpoint.position = seguro;
+                if (checkpoint.vehicle >= 0) checkpoint.vehiclePosition = seguro;
+                if (checkpoint.execution.outcome == CostaCampaignExecution.Outcome.Active)
                     checkpoint.execution.elapsed = 0f;
-                }
             }
             return checkpoint.Valid(node) ? checkpoint : null;
         }
@@ -163,18 +169,21 @@ namespace CostaLivre
             checkpointRetry = Time.unscaledTime + 1.25f;
             CostaCampaign.Node node = CampanhaAtual.Current(jobs.Account.campaign);
             CostaCheckpoint saved = jobs.Account.checkpoint;
-            if (saved?.node == node.id && (saved.atObjective || saved.operacaoSalva))
+            if (node.ending != 0 || campaignRunner?.NoEmExecucao != node.id || campaignRunner.CompletedStages <= 0)
+                return;
+            var anterior = saved?.node == node.id ? saved.execution : null;
+            if (saved?.node == node.id && (saved.operacaoSalva ||
+                anterior?.version > CostaCampaignExecution.Version || anterior?.edicao > CostaCampaignExecution.Edicao(node) ||
+                saved.atObjective && (anterior == null && !node.id.StartsWith("cl2_", StringComparison.Ordinal) ||
+                    anterior?.outcome == CostaCampaignExecution.Outcome.Ready && CostaCampaignExecution.Valid(anterior, node))))
                 return;
             bool noMarco = CanOpenCampaign();
-            if (!noMarco)
-            {
-                if (campaignRunner?.CompletedStages <= 0 ||
-                    !CostaCampaignExecution.PodeAutossalvarEtapa(node, campaignRunner?.CaptureState(), saved?.execution))
-                    return;
-                if (car == null && !TemEspacoDeRetomada(player.transform.position))
-                    return;
-            }
-            CostaCheckpoint snapshot = CaptureCheckpoint(node.id, usarPortaoMare: !noMarco);
+            if (!noMarco && campaignRunner.EntradaDoCombate.HasValue) return;
+            var estado = campaignRunner.CaptureState();
+            if (noMarco ? estado?.outcome != CostaCampaignExecution.Outcome.Ready :
+                !CostaCampaignExecution.PodeAutossalvarEtapa(node, estado, anterior, fronteira))
+                return;
+            CostaCheckpoint snapshot = CaptureCheckpoint(node.id, usarPortaoMare: !noMarco, estado: estado);
             if (snapshot != null && jobs.Ledger.SaveCheckpoint(jobs.Account, snapshot))
             {
                 modoLivreEscolhido = false;
@@ -278,6 +287,7 @@ namespace CostaLivre
         private bool EncontrarVagaSalva(CostaCheckpoint salvo, out Vector3 destino)
         {
             destino = default;
+            if (salvo == null || salvo.vehicle < -1 || salvo.vehicle >= cars.Length) return false;
             CostaVehicle veiculo = salvo.vehicle >= 0 ? cars[salvo.vehicle] : null;
             if (salvo.vehicle >= 0 && (veiculo == null || veiculo.Root == null))
                 return false;
@@ -312,12 +322,23 @@ namespace CostaLivre
 
         private bool RestoreCheckpoint(bool notify = true, bool livre = false, bool capturarCursor = true)
         {
-            if (session.Online || session.Hosting || suspendedCampaign != null || jobs.InProgress)
+            if (session.Online || session.Hosting || session.Connecting || suspendedCampaign != null || jobs.InProgress)
                 return false;
             CostaCheckpoint saved = livre ? jobs.Account.retomadaLivre : jobs.Account.checkpoint;
             string esperado = livre ? CostaCheckpoint.Livre : CampanhaAtual?.Current(jobs.Account.campaign).id;
             if (saved == null || !saved.Valid(esperado) || saved.vehicle >= cars.Length)
                 return false;
+            // Nunca descarte silenciosamente uma etapa inválida para regressar ao
+            // começo do capítulo, nem tente interpretar uma edição futura.
+            if (!livre && saved.execution is { } execucao)
+            {
+                // JsonUtility pode preencher uma referência ausente nos slots antigos.
+                bool vazia = string.IsNullOrEmpty(execucao.node) && string.IsNullOrEmpty(execucao.runId) &&
+                    execucao.version <= CostaCampaignExecution.Version && execucao.edicao <= 1 && execucao.stage == 0 &&
+                    execucao.outcome == CostaCampaignExecution.Outcome.Active && (execucao.guards?.Length ?? 0) == 0;
+                if (!vazia && CostaCampaignExecution.RetomadaSolo(CampanhaAtual.Current(jobs.Account.campaign), execucao) == null)
+                    return false;
+            }
 
             Physics.SyncTransforms();
             if (!EncontrarVagaSalva(saved, out Vector3 restaurada))

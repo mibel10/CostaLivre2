@@ -278,6 +278,7 @@ namespace CostaLivre
             finally
             {
                 request.destination = null;
+                reflected.targetTexture = null;
                 GL.invertCulling = previous;
                 foreach (Renderer renderer in ocultados)
                     if (renderer != null) renderer.forceRenderingOff = false;

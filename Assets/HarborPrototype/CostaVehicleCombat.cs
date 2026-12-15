@@ -7,6 +7,7 @@ namespace CostaLivre
     {
         private Renderer[] glassRenderers;
         private Renderer retrovisorEsquerdo, retrovisorDireito;
+        private Renderer reflexoRetrovisorEsquerdo, reflexoRetrovisorDireito;
         private readonly Material luzDeAvaria;
         private Transform fuelFlame;
         private int fuelTankDamage;
@@ -47,13 +48,20 @@ namespace CostaLivre
             glassRenderers = System.Array.FindAll(renderers, r =>
                 r != null && (r.name == "Glass cabin" || r.name == "Swept glazing" || r.name == "Glazing" || r.name == "Windshield"));
             foreach (var rende in renderers)
-                if (rende != null && rende.name == "Mirror")
+            {
+                if (rende == null) continue;
+                float lateral = rende.transform.localPosition.x;
+                if (rende.name == "Mirror")
                 {
-                    if (rende.transform.localPosition.x < 0f)
-                        retrovisorEsquerdo = rende;
-                    else
-                        retrovisorDireito = rende;
+                    if (lateral < 0f) retrovisorEsquerdo = rende;
+                    else retrovisorDireito = rende;
                 }
+                else if (rende.name == "Planar mirror glass" && Mathf.Abs(lateral) >= .12f)
+                {
+                    if (lateral < 0f) reflexoRetrovisorEsquerdo = rende;
+                    else reflexoRetrovisorDireito = rende;
+                }
+            }
         }
 
         internal Vector3 GetSeatLocalOffset(int seatIndex)
@@ -268,8 +276,12 @@ namespace CostaLivre
         {
             if (retrovisorEsquerdo != null)
                 retrovisorEsquerdo.enabled = frontDamage < .62f || (GlassMask & 2) == 0;
+            if (reflexoRetrovisorEsquerdo != null)
+                reflexoRetrovisorEsquerdo.enabled = RetrovisorApto(-1);
             if (retrovisorDireito != null)
                 retrovisorDireito.enabled = frontDamage < .62f || (GlassMask & 4) == 0;
+            if (reflexoRetrovisorDireito != null)
+                reflexoRetrovisorDireito.enabled = RetrovisorApto(1);
         }
 
         internal void QuebrarJanelaDoCondutor(CostaEffects efeitos)

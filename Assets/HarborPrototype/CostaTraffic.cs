@@ -17,7 +17,7 @@ namespace CostaLivre
             public float speed;
             public bool retirado, oculto;
             // Estado local da IA, não faz parte do quadro sincronizado.
-            internal bool cedendoAosPedestres;
+            [NonSerialized] internal bool cedendoAosPedestres;
             public float frente, tras;
             public float tempoRetirada;
         }
@@ -422,6 +422,7 @@ namespace CostaLivre
                 veiculo.Wrecked || veiculo.Speed >= 2.2f) return false;
             if (carroDaParada == i) LiberarParada();
             LimparViagem(i);
+            localState[i].cedendoAosPedestres = false;
             veiculo.StopForBoarding();
             veiculo.RetirarDoFluxo(true);
             return true;
@@ -455,6 +456,7 @@ namespace CostaLivre
             incident.remaining = 0;
             for (int i = 0; i < cars.Length; i++)
             {
+                localState[i].cedendoAosPedestres = false;
                 if (cars[i].RetiradoDoFluxo) cars[i].RetirarDoFluxo(false);
                 cars[i].FollowPresentation();
                 cars[i].Root.gameObject.SetActive(false);
@@ -483,6 +485,7 @@ namespace CostaLivre
             carro.RetirarDoFluxo(false);
             carro.ApplyNetwork(npc.position, npc.yaw, 0f, true);
             npc.retirado = false;
+            npc.cedendoAosPedestres = false;
             npc.tempoRetirada = npc.frente = npc.tras = 0f;
             carro.SetDamage(Vector2.zero);
             progress[i] = default;
@@ -492,6 +495,7 @@ namespace CostaLivre
         internal void Transferir(int i)
         {
             state[i].retirado = true;
+            state[i].cedendoAosPedestres = false;
             state[i].speed = 0;
             cars[i].StopForBoarding();
             cars[i].RetirarDoFluxo(true);
@@ -501,6 +505,7 @@ namespace CostaLivre
         {
             var npc = state[i];
             npc.retirado = false;
+            npc.cedendoAosPedestres = false;
             npc.tempoRetirada = 0f;
             cars[i].FollowPresentation();
             cars[i].RetirarDoFluxo(false);
@@ -744,6 +749,7 @@ namespace CostaLivre
                     localState[i].position = cars[i].Root.position;
                     localState[i].yaw = cars[i].Root.eulerAngles.y;
                     localState[i].speed = cars[i].SignedSpeed;
+                    localState[i].cedendoAosPedestres = false;
                     cars[i].SetRunningLights(night);
                     if (observers.DistanceSquared(localState[i].position) <= DespawnDistance * DespawnDistance)
                         continue;
@@ -1115,7 +1121,8 @@ namespace CostaLivre
                 if (localPopulation && !activeLocal[i]) continue;
                 Car car = localPopulation ? localState[i] : state[i];
                 if (car == null || car.oculto || car.retirado || Mathf.Abs(car.position.y - from.y) > 2) continue;
-                float alcance = CostaCitizenRules.ProjecaoDeCarro(car.speed, localPopulation && car.cedendoAosPedestres);
+                // StepCar atualiza a cortesia tanto na frota solo quanto na frota autoritativa.
+                float alcance = CostaCitizenRules.ProjecaoDeCarro(car.speed, car.cedendoAosPedestres);
                 // Se o carro já cedeu, não trate a faixa à sua frente como ocupada pelo futuro movimento.
                 // A cápsula do pedestre ainda testa a carroceria e a via continua sujeita ao semáforo.
                 if (alcance == 0f) continue;

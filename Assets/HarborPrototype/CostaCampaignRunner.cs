@@ -457,6 +457,8 @@ namespace CostaLivre
                 (CostaMareDeVirada.Pertence(node.id) || node.id.StartsWith("cl2_", StringComparison.Ordinal)) &&
                 Mathf.Abs(player.y - anchor.y) > 1.5f)
                 return "";
+            if (CostaCampaignExecution.PericiaDaPraia(node, stage))
+                return PromptDaCaixa(player, anchor, use);
             return stage.type switch
             {
                 CostaCampaign.StageType.WorldContact => L($"{use} Talk to {ContatoDaEtapa(stage)}", $"{use} Falar com {ContatoDaEtapa(stage)}"),
@@ -503,6 +505,9 @@ namespace CostaLivre
                 {
                     var etapa = etapas[state.stage];
                     if (etapa.anchor == "cais_calado") ApresentarMensageiro(player);
+                    if (state.node == CostaCampaignDefinition.MareDeTinta &&
+                        CostaCampaign.StagePoint(Current, etapa, out var pista))
+                        MostrarPistas(etapa, pista, player);
                     if (!driving && etapa.type == CostaCampaign.StageType.WorldContact &&
                         CostaCampaign.StagePoint(Current, etapa, out var local) && CostaJobs.Near(player, local, 30f))
                         ApresentarContato(etapa, local, player);
@@ -633,6 +638,8 @@ namespace CostaLivre
             }
             if (CostaCampaign.TryPoint(stage.anchor, out Vector3 authored))
                 anchor = authored;
+            if (node.id == CostaCampaignDefinition.MareDeTinta)
+                MostrarPistas(stage, anchor, player);
             bool mare = CostaMareDeVirada.Pertence(node.id);
             if (mare) anchor = PontoDeUsoMare(anchor);
             bool near = CostaJobs.Near(player, anchor, 4.5f) && (!mare || Mathf.Abs(player.y - anchor.y) <= 1.5f);
@@ -755,6 +762,17 @@ namespace CostaLivre
                 case CostaCampaign.StageType.LootCollect:
                     if (near && use && (!driving || !mare && !node.id.StartsWith("cl2_", StringComparison.Ordinal)))
                     {
+                        if (CostaCampaignExecution.PericiaDaPraia(node, stage))
+                        {
+                            int faixas = CostaCampaignExecution.FaixasAoAlcance(player, anchor);
+                            if (faixas == 0) return false;
+                            if (faixas == 2)
+                            {
+                                Fail(L("You broke the original seal. Try the other crate.",
+                                    "Você rompeu o lacre original. Tente a outra caixa."));
+                                return true;
+                            }
+                        }
                         CompleteStage();
                         return true;
                     }
@@ -1380,6 +1398,8 @@ namespace CostaLivre
                     Color roupa = nome == "Lia" ? new Color(.23f, .51f, .54f) :
                         nome == "Duda" ? new Color(.62f, .36f, .21f) : new Color(.28f, .35f, .54f);
                     worldContact = art.Person(nome, scene.transform, ponto, roupa);
+                    if (nodeId == CostaCampaignDefinition.MareDeTinta)
+                        art.VestirCena(worldContact, nome == "Íris" ? "Arquivo" : "Marujo", roupa);
                     worldContact.Animate(HarborCharacter.Motion.Idle);
                     break;
                 }
@@ -1404,7 +1424,7 @@ namespace CostaLivre
             proximaTentativaDeAparicao = 0f;
             tentativasDeAparicao = 0;
             motivoDaFalha = null;
-            contactSpawnChecked = false;
+            contactSpawnChecked = pistasMontadas = false;
             worldContact?.Release();
             worldContact = null;
             foreach (Guard guard in guards)
@@ -1427,6 +1447,15 @@ namespace CostaLivre
             {
                 ClearScene(); nodeId = null; complete = failed = false; replicaRun = null;
                 return;
+            }
+            // Exibir a resposta somente após o host confirmar o contato. Também a
+            // testemunha ouvida pelo parceiro precisa ser compreensível na réplica.
+            if (no.id == CostaCampaignDefinition.MareDeTinta && nodeId == no.id && replicaRun == state.runId &&
+                (uint)stageIndex < (uint)no.stages.Length && state.stage == stageIndex + 1 &&
+                no.stages[stageIndex].type == CostaCampaign.StageType.WorldContact)
+            {
+                var contato = no.stages[stageIndex];
+                notice?.Invoke(L(contato.responseEn, contato.responsePt));
             }
             if (nodeId != no.id || replicaRun != state.runId || stageIndex != state.stage || guards.Count != state.guards.Length)
             {

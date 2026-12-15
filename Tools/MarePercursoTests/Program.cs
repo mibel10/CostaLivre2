@@ -351,7 +351,7 @@ namespace CostaLivre
                 var opcoes=Enumerable.Range(0,Capitulo.choices.Length)
                     .Where(k=>Cam.Available(Capitulo.choices[k],CampaignProgress)).ToArray();
                 Exigir(opcoes.Length>0,"Sempre existe uma saída");
-                int escolha=numero!=16 && opcoes.Length==2 ? opcoes[(rota>>indice++)&1] : opcoes[0];
+                int escolha=numero is 2 or 6 ? 0 : numero!=16 && opcoes.Length==2 ? opcoes[(rota>>indice++)&1] : opcoes[0];
                 Escolher(escolha);
             }
             Exigir(indice==5 && Capitulo.ending!=0 && CampaignProgress.decisions.Length==16,
@@ -373,6 +373,7 @@ namespace CostaLivre
                     try { jogo.Percurso(); }
                     finally { jogo.campaignRunner.Dispose(); }
                 }
+                TestarTinta(temp.FullName);
                 TrocaDeCena.Testar();
                 if (!finais.SetEquals(new[] { "cl2_liberdade", "cl2_imperio", "cl2_queda" }))
                     throw new Exception("Faltam finais");

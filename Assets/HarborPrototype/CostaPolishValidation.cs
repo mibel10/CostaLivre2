@@ -954,7 +954,7 @@ namespace CostaLivre
                                 finais |= 1 << campanha.Current(new CostaCampaign.Progress { node = final.next }).ending;
                         break;
                     }
-                    int indice = no.choices.Length == 1 ? 0 : (rota >> decisao++) & 1;
+                    int indice = i is 2 or 6 || no.choices.Length == 1 ? 0 : (rota >> decisao++) & 1;
                     var escolha = no.choices[indice];
                     progresso.journalist += escolha.journalist;
                     progresso.mechanic += escolha.mechanic;

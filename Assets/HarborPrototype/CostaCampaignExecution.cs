@@ -156,6 +156,23 @@ namespace CostaLivre
             return node.id == "cl2_14" ? tem == precisa : tem != 0;
         }
 
+        internal static bool PericiaDaPraia(CostaCampaign.Node no, CostaCampaign.Stage etapa) =>
+            no?.id == CostaCampaignDefinition.MareDeTinta && etapa?.anchor == "praia" &&
+            etapa.type == CostaCampaign.StageType.LootCollect;
+
+        // As duas caixas ficam na primeira faixa de areia caminhável. O cliente só
+        // pede "usar": contagem de faixas e veredito são derivados da pose do host.
+        internal static Vector3 CaixaDaPraia(Vector3 centro, int faixas) =>
+            centro + new Vector3(.65f, 0f, faixas == 1 ? -2.1f : 2.1f);
+
+        internal static int FaixasAoAlcance(Vector3 jogador, Vector3 centro)
+        {
+            if (!Point(jogador) || Math.Abs(jogador.y - centro.y) > 1.5f) return 0;
+            for (int faixas = 1; faixas <= 2; ++faixas)
+                if (CostaJobs.Near(jogador, CaixaDaPraia(centro, faixas), 1.65f)) return faixas;
+            return 0; // Um único marcador de GPS, duas zonas de uso que não se sobrepõem.
+        }
+
         // Mesma trajetória no relógio da etapa do host, na réplica e no solo.
         // O cais antigo fica do outro lado do paredão: espere no fim do passeio.
         internal static readonly Vector3 FimDoPercursoDoMensageiro = new(45.5f, .08f, 295f);
@@ -328,7 +345,16 @@ namespace CostaLivre
                     break;
                 case CostaCampaign.StageType.LootCollect:
                 case CostaCampaign.StageType.WorldContact:
-                    if (near && actor.Vehicle < 0 && use) FinishStage();
+                    if (near && actor.Vehicle < 0 && use)
+                    {
+                        if (PericiaDaPraia(node, stage))
+                        {
+                            int faixas = FaixasAoAlcance(actor.Position, anchor);
+                            if (faixas == 0) break;
+                            if (faixas == 2) { Fail(); break; }
+                        }
+                        FinishStage();
+                    }
                     break;
                 case CostaCampaign.StageType.DriveGate:
                     if (actor.TargetWrecked || Data.targetVehicle < 0) { Fail(); break; }

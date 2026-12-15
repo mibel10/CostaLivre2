@@ -38,6 +38,7 @@ try
     }
     Console.WriteLine("Livro: migração de cópia antiga e duas reaberturas sem perda ou pagamento, com backup legível.");
     var campanha = C.Load();
+    MareDeTintaTests.Run(campanha, dir);
     var auditoria = campanha.AuditarEscolhas();
     Check(auditoria.bloqueio == null, auditoria.bloqueio);
     int passos = 0, migrados = 0, gravados = 0;
@@ -174,7 +175,8 @@ try
                     resultados[desfecho] = resultados.GetValueOrDefault(desfecho) + 1;
                 }
             }
-            int escolha = numero != 16 && opcoes.Length == 2 ? (rota >> indice++) & 1 : opcoes[^1];
+            // A matriz original cobre as 32 rotas sem os desvios opcionais.
+            int escolha = numero is 2 or 6 ? 0 : numero != 16 && opcoes.Length == 2 ? (rota >> indice++) & 1 : opcoes[^1];
             // O ator e a pose são simulados. O comprovante continua vinculado ao progresso,
             // e a decisão/pagamento vão para o livro e o arquivo transacional de produção.
             var atual = a.campaign ?? new C.Progress { node = proximo.id };

@@ -371,7 +371,7 @@ namespace CostaLivre
                 }
                 // Império requer 2–3 negócios e Rui ou chefes; fechar todos os
                 // negócios deixa a equipe sem saída e habilita apenas a Queda.
-                int escolha = cap == 16 ? final : no.choices.Length > 1 &&
+                int escolha = cap == 16 ? final : cap is not (2 or 6) && no.choices.Length > 1 &&
                     (final == 2 || final == 1 && cap is 7 or 12 or 14) ? 1 : 0;
                 Verificar(contas.All(c => CostaCampaign.Available(no.choices[escolha], c.campaign)), "rota bloqueada " + chave);
                 if (cap == 16)

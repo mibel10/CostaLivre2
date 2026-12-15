@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83dd432b2c1197b828cbcfc6f473271f, type: 3}
+  m_Name: cl2_mare_de_tinta
+  m_EditorClassIdentifier:
+  dialogoSemGravacao: 1
+  shots:
+  - seconds: 1.650
+    dissolve: 0.32
+    fieldOfView: 48
+    start: {x: 2.95, y: 1.02, z: 1.78}
+    finish: {x: 2.62, y: 1.42, z: 1.52}
+    lookAt: {x: 0, y: 1.27, z: 0.93}
+  - seconds: 5.100
+    dissolve: 0.32
+    fieldOfView: 33
+    start: {x: 0.8, y: 1.48, z: 2.32}
+    finish: {x: 0.59, y: 1.54, z: 1.95}
+    lookAt: {x: 0, y: 1.51, z: 0}
+  - seconds: 3.650
+    dissolve: 0.28
+    fieldOfView: 36
+    start: {x: 0.62, y: 1.64, z: -0.24}
+    finish: {x: 0.78, y: 1.56, z: 0.07}
+    lookAt: {x: 0, y: 1.49, z: 1.95}
+  lines:
+  - start: 1.360
+    seconds: 4.660
+    voice: {fileID: 0}
+    gestureTarget: {x: 0, y: 1.36, z: 1.95}
+    expression: -0.25
+    portuguese: "Nélio: Duas caixas na praia com o lacre de Nando. Juro que só embarquei uma."
+    english: "Nélio: Two crates on the beach with Nando’s seal. I swear I only loaded one."
+  - start: 6.270
+    seconds: 3.060
+    voice: {fileID: 0}
+    gestureTarget: {x: 0, y: 1.36, z: 0}
+    expression: 0.12
+    portuguese: "Rafa: Íris imprime os lacres. Vou ao museu."
+    english: "Rafa: Íris prints the seals. I’ll check the museum."

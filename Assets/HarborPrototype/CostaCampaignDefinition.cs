@@ -99,6 +99,12 @@ namespace CostaLivre
                 }
                 CostaCampaign.Choice[] escolhas = n switch
                 {
+                    // A primeira escolha mantém ID, índice e destino dos saves anteriores.
+                    2 => new[]
+                    {
+                        Choice(id + "_fim", "Go straight to Nando", "Ir direto atrás de Nando", proxima, valor),
+                        Choice("cl2_02_tinta", "Investigate the seal · Ink Tide", "Investigar o lacre · Maré de Tinta", MareDeTinta, valor)
+                    },
                     3 => new[] { Ramo(true, "Hide Nando", "Esconder Nando"), Ramo(false, "Sell his route", "Vender a rota dele") },
                     7 => new[] { Ramo(true, "Evacuate the crew", "Evacuar a tripulação"), Ramo(false, "Keep the cargo", "Ficar com a carga") },
                     9 => new[] { Ramo(true, "Show Lia the wiretap", "Mostrar a escuta para Lia"), Ramo(false, "Blackmail the mole", "Chantagear o infiltrado") },
@@ -130,6 +136,7 @@ namespace CostaLivre
                     "The seal is ours. The names inside belong to city hall.", "O lacre é nosso. Os nomes lá dentro são da prefeitura.",
                     Loot("porto", "Check the missing crate", "Confira a caixa desaparecida"),
                     Combat("porto", 3, "Survive the ambush", "Sobreviva à emboscada"), Fuga(1)),
+                CasoMareDeTinta(),
                 Capitulo(3, "safehouse", "No Witnesses", "Sem Testemunhas", "Nando",
                     "I signed every receipt. Give me a place to disappear.", "Assinei cada recibo. Me arruma um lugar pra sumir.",
                     Resgate(),
@@ -205,6 +212,39 @@ namespace CostaLivre
                 Ending("cl2_imperio", 1, "Empire", "Império", "Duda", "The harbor answers to you now.", "Agora é você quem manda no porto."),
                 Ending("cl2_queda", 3, "Downfall", "Queda", "Duda", "Nobody answered the last call. The crew is gone.", "Ninguém atendeu à última chamada. A equipe acabou.")
             });
+        }
+
+        internal const string MareDeTinta = "cl2_mare_de_tinta";
+        private static CostaCampaign.Node CasoMareDeTinta()
+        {
+            // Um desvio real, não Choice.optional: essa marca conserva a execução do nó
+            // anterior. Os dois desfechos daqui devolvem a equipe ao resgate do capítulo 3.
+            return Mission(MareDeTinta, "press", 1, "Ink Tide", "Maré de Tinta", "Nélio",
+                "Two crates washed up with Nando’s seal. I only loaded one. Ask Íris about the ink.",
+                "Duas caixas deram na praia com o lacre de Nando. Só embarquei uma. Pergunte a Íris sobre a tinta.",
+                new[]
+                {
+                    Contato("museum", "Íris", "Find Íris, the museum restorer", "Procure Íris, restauradora do museu",
+                        "Íris: I print the seals. Check the carbon copy by the quay radio.",
+                        "Íris: Eu imprimo os lacres. Veja o carbono no rádio do cais."),
+                    Loot("porto_radio", "Read the carbon copy by the quay radio", "Confira o carbono no rádio do cais"),
+                    Contato("estaleiro", "Nélio", "Two stripes on the copy. Find Nélio at the yard",
+                        "Duas faixas no carbono. Ache Nélio no estaleiro",
+                        "Nélio: Open only the fake. Break the original seal and we lose our proof.",
+                        "Nélio: Abra só a falsa. Se romper o lacre original, perdemos a prova."),
+                    Loot("praia", "Open the fake on the beach. Originals have two stripes",
+                        "Abra a falsa na praia. A original tem duas faixas"),
+                    Contato("plaza", "Íris", "Bring the duplicate stamp to Íris at the plaza",
+                        "Leve o carimbo clonado a Íris na praça",
+                        "Íris: It’s a forgery. The paper pays more if we name Nélio.",
+                        "Íris: É falso. O jornal paga mais se revelar o nome de Nélio."),
+                    Decision("press", "At the newsroom, decide whether to name your source", "Na redação, decida se vai identificar a fonte")
+                },
+                new[]
+                {
+                    Choice("cl2_tinta_sigilo", "Publish without naming Nélio", "Publicar sem identificar Nélio", "cl2_03", 1250),
+                    Choice("cl2_tinta_assinar", "Sell the signed statement", "Vender o depoimento assinado", "cl2_03", 1750)
+                });
         }
 
         internal static CostaCampaign CreateDefaultCampaign()

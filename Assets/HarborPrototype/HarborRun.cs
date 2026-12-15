@@ -1678,7 +1678,8 @@ namespace CostaLivre
 
         private void TickNetwork()
         {
-            if (!session.Online && !session.Connecting && !session.Hosting && !session.EmRetomada && !wasOnline)
+            if (!session.Online && !session.Connecting && !session.Hosting && !session.EmRetomada && !wasOnline
+                && !soloConnectionPending)
                 return;
 
             int priorHeat = session.Local?.wantedLevel ?? 0;

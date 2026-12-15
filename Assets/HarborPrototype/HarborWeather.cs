@@ -71,19 +71,11 @@ namespace CostaLivre
         private readonly Transform root;
         private ParticleSystem rain;
         private Material rainMaterial;
-        private ReflectionProbe[] probes;
+        private readonly CostaSondasDaRua reflexosDeRua = new();
         private readonly CostaReflexosLocais ambientesLeves = new();
         private static readonly int ReflexoVidro = Shader.PropertyToID("_CostaReflexoVidro");
         private int presetDoVidro = -1;
-        private ReflectionProbe capturing;
-        private ReflectionProbe lastCaptured;
-        private bool captureChangesRegion;
-        private float nextProbeSearch;
-        private int captureId;
-        private float nextCapture;
-        private float nextRegionCapture;
         private float lastWet = -1;
-        private int previousBudget = -1;
         private int rainPreset = -1;
         private int rainMobileTier = -1;
         private int rainLevel = -1;
@@ -263,7 +255,7 @@ namespace CostaLivre
             chuvaDaOrla?.Atualizar(emJogo ? wet : 0f, emJogo ? weather.Rain : 0f, observador,
                 hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f,
                 preset, mobileTier, art.PocasDaRua, carro, frota, trafego);
-            UpdateReflections(hour, camera.transform.position, preset, mobileTier, pressaoGrafica, weather.Clouds);
+            UpdateReflections(hour, camera.transform.position, preset, mobileTier, pressaoGrafica, weather);
         }
 
         private void CreateRain()
@@ -316,127 +308,29 @@ namespace CostaLivre
             emitter.SetActive(true);
         }
 
-        private void UpdateReflections(float? hour, Vector3 view, int preset, int mobileTier, int pressaoGrafica, float nuvens)
+        private void UpdateReflections(float? hour, Vector3 view, int preset, int mobileTier,
+            int pressaoGrafica, Conditions clima)
         {
             bool mobile = Application.isMobilePlatform;
-            bool worldVisible = hour.HasValue;
-            bool suporte = !mobile && CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox &&
+            bool mundo = hour.HasValue;
+            bool permitir = mundo && !mobile && CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox &&
                 SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null &&
-                SystemInfo.maxCubemapSize >= 64 && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf);
-            int budget = worldVisible && suporte && pressaoGrafica < 4 && preset >= 3
-                ? Mathf.Min(preset - (pressaoGrafica >= 2 && preset == 4 ? 1 : 0),
-                    SystemInfo.maxCubemapSize >= 128 ? 4 : 3)
-                : 0;
-            bool local = ambientesLeves.Atualizar(root, worldVisible && budget == 0 && pressaoGrafica < 5,
-                hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0f, nuvens);
-            int vidro = !worldVisible || pressaoGrafica >= 5 ? 0 : local ? 1 : mobile
-                ? (preset >= 3 && mobileTier == 0 ? 1 : 0) : (preset >= 2 ? 2 : 0);
+                SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf);
+#if UNITY_WSA
+            permitir = false;
+#endif
+            int lado = CostaSondasDaRua.Orcamento(preset, pressaoGrafica,
+                permitir ? SystemInfo.maxCubemapSize : 0, permitir);
+            float noite = mundo ? HarborDaylight.CityNight(hour.Value) : 0f;
+            float luz = (1f - noite) * (1f - .45f * clima.Clouds);
+            bool local = ambientesLeves.Atualizar(root, mundo && pressaoGrafica < 5, noite, clima.Clouds);
+            bool captura = reflexosDeRua.Atualizar(root, view, lado, luz, clima.Flash > .01f);
+            int vidro = !mundo || pressaoGrafica >= 5 || (mobile && mobileTier >= 2) ? 0 :
+                captura ? 2 : local || (preset >= 2 && !mobile) ? 1 : 0;
             if (presetDoVidro != vidro)
             {
                 presetDoVidro = vidro;
                 Shader.SetGlobalFloat(ReflexoVidro, vidro == 2 ? .85f : vidro == 1 ? .55f : 0f);
-            }
-            if (previousBudget != budget)
-            {
-                previousBudget = budget;
-                if (budget > 0 && probes == null)
-                    CreateProbes();
-                if (probes != null)
-                    foreach (ReflectionProbe probe in probes)
-                        probe.enabled = false;
-                capturing = null;
-                lastCaptured = null;
-                nextCapture = 0;
-                nextRegionCapture = 0;
-                nextProbeSearch = 0;
-            }
-            float now = Time.unscaledTime;
-            if (budget == 0 || now < nextProbeSearch)
-                return;
-            nextProbeSearch = now + 0.6f;
-            if (capturing != null)
-            {
-                if (!capturing.IsFinishedRendering(captureId))
-                    return;
-                if (captureChangesRegion && capturing.enabled)
-                {
-                    if (lastCaptured != null)
-                        lastCaptured.enabled = false;
-                    lastCaptured = capturing;
-                    lastCaptured.intensity = 1f;
-                }
-                capturing = null;
-            }
-
-            ReflectionProbe nearest = null;
-            float distance = 76f * 76f;
-            foreach (ReflectionProbe probe in probes)
-            {
-                float squared = (probe.transform.position - view).sqrMagnitude;
-                if (squared < distance)
-                {
-                    nearest = probe;
-                    distance = squared;
-                }
-            }
-            if (nearest == null)
-            {
-                if (lastCaptured != null)
-                    lastCaptured.enabled = false;
-                lastCaptured = null;
-                return;
-            }
-            if (lastCaptured != null && nearest != lastCaptured &&
-                (lastCaptured.transform.position - view).sqrMagnitude < distance + 400f)
-                nearest = lastCaptured;
-            if (now < (nearest == lastCaptured ? nextCapture : nextRegionCapture))
-                return;
-
-            captureChangesRegion = nearest != lastCaptured;
-            if (captureChangesRegion)
-            {
-                nearest.intensity = 0f;
-                nearest.resolution = budget >= 4 ? 128 : 64;
-                nearest.enabled = true;
-            }
-            capturing = nearest;
-            captureId = capturing.RenderProbe();
-            nextRegionCapture = now + 3f;
-            if (captureId < 0)
-            {
-                if (captureChangesRegion)
-                    capturing.enabled = false;
-                capturing = null;
-            }
-            nextCapture = now + (budget >= 4 ? 12 : 20);
-        }
-
-        private void CreateProbes()
-        {
-            Vector3[] centers =
-            {
-                new(0, 0, 2), new(-60, 0, 37), new(-10, 0, 42), new(-108, 0, 88),
-                new(-50, 0, 97), new(40, 0, 107), new(64, 0, 55), new(0, 0, 265), new(0, 0, 495), new(0, 0, 721)
-            };
-            probes = new ReflectionProbe[centers.Length];
-            for (int i = 0; i < probes.Length; i++)
-            {
-                GameObject anchor = new GameObject("Street reflection capture");
-                anchor.transform.SetParent(root, false);
-                anchor.transform.localPosition = centers[i] + Vector3.up * 2.4f;
-                var probe = anchor.AddComponent<ReflectionProbe>();
-                probe.mode = ReflectionProbeMode.Realtime;
-                probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
-                probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
-                probe.size = new Vector3(107, 37, 107);
-                probe.boxProjection = true;
-                probe.blendDistance = 12;
-                probe.hdr = true;
-                probe.nearClipPlane = 0.2f;
-                probe.farClipPlane = 85;
-                probe.shadowDistance = 0f;
-                probe.enabled = false;
-                probes[i] = probe;
             }
         }
 
@@ -450,9 +344,7 @@ namespace CostaLivre
             Shader.SetGlobalFloat(ReflexoVidro, 0f);
             Object.Destroy(lensDrop);
             ambientesLeves.Liberar();
-            if (probes != null)
-                foreach (ReflectionProbe probe in probes)
-                    Object.Destroy(probe.gameObject);
+            reflexosDeRua.Liberar();
         }
     }
 }

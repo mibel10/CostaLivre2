@@ -119,7 +119,7 @@ namespace CostaLivre
                 sonda.customBakedTexture = mapas[tipo];
                 sonda.size = tamanho;
                 sonda.blendDistance = borda;
-                sonda.importance = tipo == Oficina ? 3 : i == 0 ? 1 : 2;
+                sonda.importance = tipo == Oficina ? 4 : i == 0 ? 1 : 2;
                 sonda.boxProjection = tipo == Oficina || i >= inicioQuadras;
                 ancora.SetActive(true);
             }

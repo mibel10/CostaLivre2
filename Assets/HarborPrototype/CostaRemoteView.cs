@@ -109,6 +109,7 @@ namespace CostaLivre
                 bool continuous = previous == avatar || model.Trilha.Receber(previous, avatar, instante);
                 if (!continuous)
                 {
+                    LimparImpulsos(model);
                     model.ReloadConfirmed.Sincronizar(avatar.reloadNumber);
                     model.Reload.Interromper();
                     model.ReloadProgress = -1f;
@@ -275,7 +276,11 @@ namespace CostaLivre
                     bool snap = !continuous || !model.WasVisible;
                     model.WasVisible = inView;
                     if (!inView)
+                    {
+                        if (model.Cabo != null && model.Cabo.enabled || model.Rastro != null && model.Rastro.emitting)
+                            LimparImpulsos(model);
                         continue;
+                    }
                     if (avatar.seat >= 0)
                     {
                         model.Body.Sit();
@@ -283,7 +288,7 @@ namespace CostaLivre
                     }
                     Vector3 mao = model.Body.Root.position + Vector3.up * CostaGrapple.Altura;
                     if (amostra.Travessia == CostaParkour.Move.Grapple)
-                        CostaGrapple.MostrarCabo(ref model.Cabo, model.Body.Root, mao, avatar.parkourPoint);
+                        CostaGrapple.MostrarCabo(ref model.Cabo, model.Body.Root, mao, amostra.PontoTravessia);
                     else if (model.Cabo != null) model.Cabo.enabled = false;
                     CostaGrapple.MostrarRastro(ref model.Rastro, model.Body.Root, mao, amostra.Travessia == CostaParkour.Move.Dash);
                     if (amostra.Travessia is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun or CostaParkour.Move.WallClimb &&
@@ -302,9 +307,9 @@ namespace CostaLivre
                     }
                     if (CostaParkour.Impulso(amostra.Travessia))
                     {
-                        model.ActiveWeapon?.SetActive(avatar.parkour == CostaParkour.Move.Dive);
-                        model.Body.Animate(HarborCharacter.Motion.Jump, progress: avatar.parkourProgress);
-                        if (avatar.parkour == CostaParkour.Move.Dive)
+                        model.ActiveWeapon?.SetActive(amostra.Travessia == CostaParkour.Move.Dive);
+                        model.Body.Animate(HarborCharacter.Motion.Jump, progress: amostra.FaseTravessia);
+                        if (amostra.Travessia == CostaParkour.Move.Dive)
                             model.Body.HoldWeapon(avatar.aiming, avatar.aimPitch, false);
                         continue;
                     }
@@ -611,8 +616,19 @@ namespace CostaLivre
                 HarborArsenal.ReleaseShot(shot);
         }
 
+        // Os efeitos usam coordenadas de mundo; não podem atravessar uma correção
+        // do host, um embarque ou a troca de dono do modelo reaproveitado.
+        private static void LimparImpulsos(Rendered model)
+        {
+            if (model.Cabo != null) model.Cabo.enabled = false;
+            if (model.Rastro == null) return;
+            model.Rastro.emitting = false;
+            model.Rastro.Clear();
+        }
+
         private void Park(Rendered model)
         {
+            LimparImpulsos(model);
             model.VehicleMotion.Clear();
             model.Reload.Attach(null);
             if (model.ActiveWeapon != null)

@@ -60,6 +60,23 @@ namespace CostaLivre
             Verificar(Mathf.Abs(deslize.Deslize - .4f) < .001f && Mathf.Abs(deslize.Pos.x - .15f) < .001f,
                 "fase do deslize separada da posição");
 
+            // O novo snapshot já pode estar solto enquanto o corpo ainda está
+            // na janela interpolada. Nunca puxar o cabo para a origem do mundo.
+            a = Andando(1f); b = Andando(2f);
+            a.parkour = b.parkour = CostaParkour.Move.Grapple;
+            a.parkourPoint = new Vector3(14f, 1f, 7f);
+            b.parkourPoint = new Vector3(16f, 1f, 7f);
+            a.parkourProgress = .1f; b.parkourProgress = .3f;
+            trilha.Receber(null, a, 4);
+            trilha.Receber(a, b, 4.1);
+            var cabo = trilha.Apresentar(4.17, .12f);
+            Verificar(Mathf.Abs(cabo.PontoTravessia.x - 15f) < .001f &&
+                Mathf.Abs(cabo.FaseTravessia - .2f) < .001f, "cabo e personagem em tempos diferentes");
+            trilha.Receber(b, Andando(3f), 4.2);
+            Verificar(trilha.Apresentar(4.27, .12f).PontoTravessia == b.parkourPoint &&
+                trilha.Apresentar(4.36, .12f).Travessia == CostaParkour.Move.None,
+                "soltura do gancho precisa respeitar o relógio de exibição");
+
             var curva = new CostaCurvaDaFrota();
             curva.Receber(new(0, 1, 0, 0, 0, 359, 5, .2f));
             Verificar(curva.Apresentar(0, .24f, out _, out bool corte) && corte, "primeiro carro sem corte");

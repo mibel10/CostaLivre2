@@ -105,7 +105,11 @@ namespace CostaLivre
             pose.Compressao = Mathf.Lerp(a.Compressao, b.Compressao, fase);
             if (a.Travessia != CostaParkour.Move.None && a.Travessia == b.Travessia &&
                 a.FaseTravessia <= b.FaseTravessia)
+            {
                 pose.FaseTravessia = Mathf.Lerp(a.FaseTravessia, b.FaseTravessia, fase);
+                if (a.Travessia == CostaParkour.Move.Grapple)
+                    pose.PontoTravessia = Vector3.Lerp(a.PontoTravessia, b.PontoTravessia, fase);
+            }
             if (a.Deslize >= 0f && b.Deslize >= a.Deslize)
                 pose.Deslize = Mathf.Lerp(a.Deslize, b.Deslize, fase);
             if (a.Rolo >= 0f && b.Rolo >= a.Rolo)

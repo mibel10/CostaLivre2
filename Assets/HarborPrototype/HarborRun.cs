@@ -262,6 +262,7 @@ namespace CostaLivre
         private float jumpClock;
         private float jumpBufferedUntil, rollBufferedUntil, attackBufferedUntil;
         private int bufferedAttackSlot = -1;
+        private CostaJanelaDeAcao janelaDeAcao;
         private float landing;
         private float landingDuration = 0.14f;
         private float landingSeverity;
@@ -3084,13 +3085,16 @@ namespace CostaLivre
 
             CycleWeapons();
 
-            bool attackInput = !recapturing && (touch.Down(TouchControl.Fire) ||
+            bool trocouEquipamento = bufferedAttackSlot != arsenal.Slot;
+            bufferedAttackSlot = arsenal.Slot;
+            bool transicaoAnterior = ParkourActive || CostaRoll.BlocksFootActions(rollClock, Sliding) ||
+                knockbackTimer > 0f;
+            bool attackInput = !recapturing && (touch.Down(TouchControl.Fire) || touch.Pressed(TouchControl.Fire) ||
                 Cursor.lockState == CursorLockMode.Locked || shoot.activeControl?.device is Gamepad);
-            if (bufferedAttackSlot != arsenal.Slot)
-                attackBufferedUntil = 0f;
-            if (attackInput && arsenal.Armed && Pressed(shoot, TouchControl.Fire))
+            if (trocouEquipamento) attackBufferedUntil = 0f;
+            bool solicitouAcao = attackInput && arsenal.Armed && Pressed(shoot, TouchControl.Fire);
+            if (solicitouAcao)
             {
-                bufferedAttackSlot = arsenal.Slot;
                 attackBufferedUntil = Time.unscaledTime + FootInputBuffer;
                 lastInputTime = Time.unscaledTime;
             }
@@ -3103,22 +3107,29 @@ namespace CostaLivre
             aiming &= !travaDeAcaoAPe;
             AtualizarEspiada(aiming);
             aimingPose = aiming;
-            if (!travaDeAcaoAPe)
+            bool transicaoDeAcao = transicaoAnterior || travaDeAcaoAPe || ParkourActive || knockbackTimer > 0f;
+            if (!transicaoDeAcao && !deathScreen.BlocksGameplay)
                 UpdateThreaten(aiming);
             PositionCamera(aiming);
             if (!deathScreen.BlocksGameplay)
                 UpdateSoloParkour();
+            var restricao = CostaJanelaDeAcao.Classificar(
+                arsenal.Armed && !recapturing && !deathScreen.BlocksGameplay && Time.deltaTime > 0f,
+                transicaoDeAcao, arsenal.KnifeEquipped && crouching,
+                normalCobertura != Vector3.zero, espiada != Vector3.zero);
+            var comando = janelaDeAcao.Resolver(ref attackBufferedUntil, Time.unscaledTime, restricao,
+                solicitouAcao, Held(shoot, TouchControl.Fire), trocouEquipamento, arsenal.Reloading,
+                arsenal.HasFirearm && arsenal.Loaded < arsenal.Capacity,
+                Pressed(reload, TouchControl.Reload), arsenal.Loaded == 0);
             if (ParkourActive || deathScreen.BlocksGameplay)
                 return;
 
             interaction &= !travaDeAcaoAPe;
-            bool fireEnabled = !travaDeAcaoAPe && (!arsenal.KnifeEquipped || !crouching) && !recapturing
-                && (normalCobertura == Vector3.zero || espiada != Vector3.zero);
-            bool firePressed = fireEnabled && Time.unscaledTime < attackBufferedUntil;
-            bool fireHeld = fireEnabled && attackInput && Held(shoot, TouchControl.Fire);
+            bool firePressed = comando.Toque;
+            bool fireHeld = attackInput && comando.Mantido;
             if (fireHeld)
                 lastInputTime = Time.unscaledTime;
-            if (!travaDeAcaoAPe && (Pressed(reload, TouchControl.Reload) || arsenal.Loaded == 0 && (firePressed || fireHeld)))
+            if (comando.Recarga)
             {
                 if (!session.Online)
                     arsenal.Reload();

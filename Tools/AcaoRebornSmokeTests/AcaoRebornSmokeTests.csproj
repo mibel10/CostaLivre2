@@ -7,5 +7,6 @@
   <ItemGroup>
     <Compile Include="../../Assets/HarborPrototype/CostaPassagemReborn.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaDeslizeCobertura.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaJanelaDeAcao.cs" />
   </ItemGroup>
 </Project>

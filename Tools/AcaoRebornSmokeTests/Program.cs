@@ -84,3 +84,50 @@ foreach (float gesto in new[] { .15f, .22f, .38f, .50f, .8f, 1f })
     Verificar(CostaDeslizeCobertura.ConservarCanto(0f, -.1f, gesto * gesto), "mantém quina perpendicular");
 }
 Console.WriteLine($"{n-inicio} verificações de cobertura, saída e escolha do ombro (sem PhysX).");
+
+inicio = n;
+for (int flags = 0; flags < 32; flags++)
+{
+    var condicao = CostaJanelaDeAcao.Classificar((flags&1)!=0,(flags&2)!=0,(flags&4)!=0,(flags&8)!=0,(flags&16)!=0);
+    var esperado = (flags&1)==0 ? CostaJanelaDeAcao.Restricao.Inativa :
+        (flags&2)!=0 ? CostaJanelaDeAcao.Restricao.Transicao :
+        (flags&4)!=0 ? CostaJanelaDeAcao.Restricao.Postura :
+        (flags&24)==8 ? CostaJanelaDeAcao.Restricao.EmCobertura : CostaJanelaDeAcao.Restricao.Livre;
+    Verificar(esperado == condicao, "ordem de prioridade");
+}
+var livre = CostaJanelaDeAcao.Restricao.Livre;
+foreach (CostaJanelaDeAcao.Restricao situacao in Enum.GetValues<CostaJanelaDeAcao.Restricao>())
+for (int flags = 0; flags < 128; flags++)
+{
+    bool toque = (flags&1)!=0, mantido = (flags&2)!=0, trocou = (flags&4)!=0, ocupado = (flags&8)!=0;
+    bool pode = (flags&16)!=0, manual = (flags&32)!=0, vazio = (flags&64)!=0;
+    var janela = new CostaJanelaDeAcao();
+    float ate = 1.2f;
+    var r = janela.Resolver(ref ate, 1f, situacao, toque, mantido, trocou, ocupado, pode, manual, vazio);
+    Verificar(!r.Recarga || (!r.Toque && !r.Mantido && !ocupado && pode), "intenção exclusiva");
+    if (situacao != livre || (trocou && !toque))
+    {
+        Verificar(!r.Toque && !r.Mantido && ate == 0f, "não deixa ação pendente");
+        var seguinte = janela.Resolver(ref ate, 1.05f, livre, false, mantido, false, false, true, false, false);
+        Verificar(!seguinte.Toque && !seguinte.Mantido, "não dispara ao sair de transição");
+        ate = 1.40f;
+        var retomada = janela.Resolver(ref ate, 1.20f, livre, true, true, false, false, true, false, false);
+        Verificar(retomada.Toque && retomada.Mantido, "nova borda rearma após transição");
+    }
+    if (situacao == CostaJanelaDeAcao.Restricao.Inativa || situacao == CostaJanelaDeAcao.Restricao.Transicao)
+        Verificar(!r.Recarga, "sem pedido durante interrupção");
+    if (situacao == CostaJanelaDeAcao.Restricao.EmCobertura && manual && pode && !ocupado)
+        Verificar(r.Recarga, "mantém ação de reposição em cobertura");
+}
+foreach (int hz in new [] { 10, 30, 45, 60, 90, 120 })
+{
+    var janela = new CostaJanelaDeAcao();
+    float ate = .20f;
+    for (int i = 0; i <= hz; i++)
+    {
+        float agora = i / (float)hz;
+        var r = janela.Resolver(ref ate, agora, livre, i == 0, false, false, false, false, false, false);
+        Verificar(r.Toque == (agora < .2f), "expiração real do toque curto");
+    }
+}
+Console.WriteLine($"{n-inicio} verificações de arbitragem de ações por estado.");

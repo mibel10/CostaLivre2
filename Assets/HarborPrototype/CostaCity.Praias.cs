@@ -57,6 +57,8 @@ namespace CostaLivre
             Sombrinha(57,17.5f,Turquoise);
             Sombrinha(62,14.7f,Brass);
             Sombrinha(72.3f,17.2f,Brisa);
+            if (fatia.Exhausted) { yield return .68f; fatia.BeginFrame(); }
+            RecuperarRestinga(ilha:false);
             if (fatia.Exhausted) { yield return .78f; fatia.BeginFrame(); }
 
             // A praia oriental da Ilha das Garças usa o próprio solo de areia
@@ -65,6 +67,8 @@ namespace CostaLivre
             Passadeira(new(174.6f,0,66f),1.8f,6.3f);
             Sombrinha(170.7f,55.3f,Brisa);
             Sombrinha(173f,74.7f,Terracotta);
+            if (fatia.Exhausted) { yield return .90f; fatia.BeginFrame(); }
+            RecuperarRestinga(ilha:true);
             art.PinturaDoPorto(177.9f,64.5f,1.68f,30.5f,AreiaUmida);
             for (int i = 0; i < 12; i++)
                 art.FusteLitoral(new(179.55f,-1f,50.4f+2.55f*i),1.65f+.23f*(i%3),

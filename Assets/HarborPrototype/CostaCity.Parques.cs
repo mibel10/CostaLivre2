@@ -89,6 +89,8 @@ namespace CostaLivre
                 float t = i*Mathf.PI/6;
                 art.FusteLitoral(new(x+2.82f*Mathf.Cos(t),.053f,z+40+2.82f*Mathf.Sin(t)),.16f,.006f,cor);
             }
+            yield return .81f;
+            ArborizarParque(area,bosque);
             yield return 1f;
 
             void Caminho(float px,float pz,float largura,float fundo)

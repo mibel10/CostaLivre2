@@ -27,5 +27,22 @@ namespace CostaLivre
             rightShoulder.rotation = Quaternion.AngleAxis(-ataque * .55f, eixo) * rightShoulder.rotation;
             leftShoulder.rotation = Quaternion.AngleAxis(ataque * .45f, eixo) * leftShoulder.rotation;
         }
+
+        internal void BraceLanding(float compressao, bool maosLivres)
+        {
+            if (compressao <= .001f) return;
+            // O olhar estabiliza mesmo quando as mãos ainda têm uma tarefa.
+            Head.rotation = Quaternion.AngleAxis(-compressao * 12f, Root.right) * Head.rotation;
+            if (!maosLivres) return;
+            float direita = Ease(compressao / .82f);
+            float esquerda = Ease((compressao - .09f) / .80f);
+            float altura = 1.04f - compressao * .27f;
+            float abertura = .29f + compressao * .11f;
+            Vector3 alvoD = Root.TransformPoint(new Vector3(abertura, altura, .47f));
+            Vector3 alvoE = Root.TransformPoint(new Vector3(-abertura, altura + .05f, .34f));
+            AlignArm(rightShoulder, rightElbow, rightHand, Vector3.Lerp(rightHand.position, alvoD, direita), Root.right);
+            if (esquerda > .001f)
+                AlignArm(leftShoulder, leftElbow, leftHand, Vector3.Lerp(leftHand.position, alvoE, esquerda), -Root.right);
+        }
     }
 }

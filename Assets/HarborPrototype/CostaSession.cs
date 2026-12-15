@@ -2021,9 +2021,8 @@ namespace CostaLivre
                 else
                     peer.Pose.reloadProgress = -1f;
                 float landProgress = peer.LandedAt >= 0
-                    ? (now - peer.LandedAt) / Mathf.Lerp(0.14f, 0.43f, peer.LandingSeverity) : 1;
-                peer.Pose.landingCompression = landProgress < 1
-                    ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(landProgress)) * Mathf.Lerp(0.23f, 1f, peer.LandingSeverity) : 0;
+                    ? (now - peer.LandedAt) / CostaTravessia.DuracaoPouso(peer.LandingSeverity) : 1;
+                peer.Pose.landingCompression = CostaTravessia.Compressao(landProgress, peer.LandingSeverity);
                 if (peer.Pose.sliding)
                 {
                     float elapsedSlide = now - peer.SlideStarted;

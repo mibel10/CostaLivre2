@@ -25,7 +25,13 @@ namespace CostaLivre
         // Não reproduzir a antecipação sob o piso nem comprimir no ar.
         internal static float Clipe(float fase)
         {
-            if (fase >= Contato) return fase;
+            if (fase >= Contato)
+            {
+                float pouso = Unitario((fase - Contato) / (1f - Contato));
+                return pouso < Pico
+                    ? .66f + .166f * Suave(pouso / Pico)
+                    : .826f + .174f * Suave((pouso - Pico) / (1f - Pico));
+            }
             float t = Unitario(fase / FimDoVoo);
             return .10f + .56f * t + .10f * t * (1f - t);
         }
@@ -44,5 +50,23 @@ namespace CostaLivre
                 return a + (FimDoVoo - a) * Unitario(t);
             return a + (b - a) * Unitario(t);
         }
+
+        // O quadro 20/24 (~.826) é a flexão máxima no Walker. O impacto
+        // acontece cedo e a extensão é mais longa, sem travar o próximo input.
+        private const float Pico = .31f;
+        internal static float DuracaoPouso(float intensidade) => .14f + .29f * Unitario(intensidade);
+
+        internal static float Pouso(float progresso) =>
+            Contato + (1f - Contato) * Unitario(progresso);
+
+        internal static float Compressao(float progresso, float intensidade)
+        {
+            if (!(progresso > 0f && progresso < 1f)) return 0f;
+            float fase = progresso < Pico ? progresso / Pico : (1f - progresso) / (1f - Pico);
+            return Suave(fase) * (.23f + .77f * Unitario(intensidade));
+        }
+
+        internal static float CompressaoRemota(float salto, float pressao) =>
+            salto >= Contato ? Unitario(pressao) : 0f;
     }
 }

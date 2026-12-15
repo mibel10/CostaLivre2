@@ -34,4 +34,32 @@ foreach (float t in new[] { 0f, .15f, .5f, .9f, .99999f })
 }
 Exigir(Interpolar(.61f, .90f, 1f) == .90f, "instante do pouso");
 
+
+foreach (float intensidade in new[] { 0f, .23f, .5f, .95f, 1f })
+{
+    float segundos = DuracaoPouso(intensidade);
+    Exigir(segundos is >= .14f and <= .431f, "duração dentro da janela física original");
+    Exigir(Compressao(.31f, intensidade) > Compressao(.50f, intensidade), "impacto antecede a recuperação");
+    foreach (int hz in taxas)
+    {
+        float maior = 0f;
+        float anterior = .66f;
+        for (int quadro = 0; quadro <= Math.Ceiling(segundos * hz); quadro++)
+        {
+            float t = quadro / (segundos * hz);
+            float fase = Pouso(t);
+            float clipe = Clipe(fase);
+            float carga = Compressao(t, intensidade);
+            maior = Math.Max(maior, carga);
+            Exigir(fase >= Contato && fase <= 1f && clipe >= anterior && clipe <= 1f, "pouso contínuo");
+            Exigir(carga is >= 0f and <= 1f && CompressaoRemota(fase, carga) == carga, "mesma resposta remota");
+            anterior = clipe;
+        }
+        Exigir(maior > 0 && anterior > .9999f, "não perder a recuperação em FPS baixo");
+    }
+}
+Exigir(Compressao(0,1) == 0 && Compressao(1,1) == 0 && CompressaoRemota(.77f,1f) == 0 &&
+    CompressaoRemota(-1f,1f) == 0, "sem compressão residual no ar ou após cancelamento");
+Exigir(Math.Abs(Clipe(Pouso(.31f)) - .826f) < .0001f, "máxima flexão sincronizada ao Walker");
+
 Console.WriteLine($"{total} verificações de travessia; curvas C# sem apresentação Unity.");

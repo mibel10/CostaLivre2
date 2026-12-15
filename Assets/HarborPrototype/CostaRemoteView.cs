@@ -14,7 +14,7 @@ namespace CostaLivre
                 internal Vector3 Pos;
                 internal float Yaw;
                 internal float Time;
-                internal float Salto;
+                internal float Salto, Compressao;
             }
 
             internal Vector3 Velocity;
@@ -247,6 +247,7 @@ namespace CostaLivre
                     Vector3 before = body.position;
                     SampleBuffered(model, now, out Vector3 position, out float yaw, out var amostra);
                     float jumpPose = amostra.Salto;
+                    float compressao = CostaTravessia.CompressaoRemota(jumpPose, amostra.Compressao);
                     body.SetPositionAndRotation(position, Quaternion.Euler(0, yaw, 0));
                     PlayShot(model, avatar, camera.transform.position);
                     float metros = new Vector2(position.x - before.x, position.z - before.z).magnitude;
@@ -324,12 +325,12 @@ namespace CostaLivre
                     if (rollPose < 0)
                     {
                         model.Body.BodyMotion(model.Velocity, (model.Velocity - oldVelocity) / dt,
-                            grounded, avatar.crouched, avatar.landingCompression, 0, reposicionar: snap);
+                            grounded, avatar.crouched, compressao, 0, reposicionar: snap);
                         model.Body.AplicarPosturaBaixa(grounded);
                     }
                     if (grounded && (position - camera.transform.position).sqrMagnitude < 26f * 26f)
                         model.Body.PlantFeet();
-                    DrawWeapon(model, avatar, jumpPose);
+                    DrawWeapon(model, avatar, jumpPose, compressao);
                 }
             }
 
@@ -388,7 +389,7 @@ namespace CostaLivre
             }
         }
 
-        private void DrawWeapon(Rendered model, CostaSession.Avatar avatar, float jumpPose = -1f)
+        private void DrawWeapon(Rendered model, CostaSession.Avatar avatar, float jumpPose = -1f, float compressao = 0f)
         {
             if (model.Weapon != avatar.equipped)
             {
@@ -432,7 +433,7 @@ namespace CostaLivre
                 else
                     model.Body.HoldWeapon(avatar.aiming, model.AimPitch, HarborArsenal.IsHeavy(avatar.equipped));
             }
-            model.Body.BraceLanding(rollPose < 0 ? avatar.landingCompression : 0);
+            model.Body.BraceLanding(rollPose < 0 ? compressao : 0f, model.Weapon < 0);
             var gesture = (HarborCharacter.Gesture)avatar.gesture;
             if (rollPose < 0 && (gesture == HarborCharacter.Gesture.Impact || !avatar.aiming && jumpPose < 0))
                 model.Body.PlayGesture(gesture, avatar.gestureProgress, avatar.gestureTarget, avatar.impactStrength);
@@ -486,7 +487,11 @@ namespace CostaLivre
                 model.BufferCount--;
             }
             int index = (model.BufferStart + model.BufferCount) % model.Buffer.Length;
-            model.Buffer[index] = new Rendered.Snapshot { Pos = avatar.pos, Yaw = avatar.yaw, Time = now, Salto = avatar.jumpPose };
+            model.Buffer[index] = new Rendered.Snapshot
+            {
+                Pos = avatar.pos, Yaw = avatar.yaw, Time = now,
+                Salto = avatar.jumpPose, Compressao = avatar.landingCompression
+            };
             model.BufferCount++;
             model.LastSnapshotPos = avatar.pos;
             model.LastSnapshotYaw = avatar.yaw;
@@ -509,7 +514,7 @@ namespace CostaLivre
         {
             if (model.BufferCount == 0)
             {
-                amostra = new Rendered.Snapshot { Salto = model.State.jumpPose };
+                amostra = new Rendered.Snapshot { Salto = model.State.jumpPose, Compressao = model.State.landingCompression };
                 position = model.State.pos;
                 yaw = model.State.yaw;
                 return;
@@ -539,6 +544,7 @@ namespace CostaLivre
                 float t = Mathf.InverseLerp(a.Time, b.Time, renderTime);
                 amostra = t >= 1f ? b : a;
                 amostra.Salto = CostaTravessia.Interpolar(a.Salto, b.Salto, t);
+                amostra.Compressao = Mathf.Lerp(a.Compressao, b.Compressao, t);
                 position = Vector3.Lerp(a.Pos, b.Pos, t);
                 yaw = Mathf.LerpAngle(a.Yaw, b.Yaw, t);
                 return;

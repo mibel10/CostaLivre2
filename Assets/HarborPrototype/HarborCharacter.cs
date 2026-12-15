@@ -651,8 +651,9 @@ namespace CostaLivre
                 float impulso = CostaPassada.Apoio(cicloDeApoio, true, 0) + CostaPassada.Apoio(cicloDeApoio, true, 1);
                 compressaoDeMovimento += .033f * impulso * mixer.GetInputWeight((int)Motion.Run);
             }
-            // Não somar a compressão completa da aterrissagem aos joelhos já flexionados.
-            float compressao = (landing * .24f + apoio + compressaoDeMovimento) * (1f - .86f * posturaBaixa.Peso);
+            // A curva de pouso já flexiona quadril e tornozelo. Não somar a
+            // compressão completa a uma postura que já está em agachamento.
+            float compressao = (landing * .135f + apoio + compressaoDeMovimento) * (1f - .86f * posturaBaixa.Peso);
             mesh.transform.localPosition = Vector3.down * (crouchDrop + compressao) + Vector3.up * caladoBob;
             float corpoImpulso = pesoLocal ? pesoDaPostura.x : 0f;
             Chest.rotation = Root.rotation * Quaternion.Euler(pitchLean + corpoImpulso + landing * 19f - impact * 15f, 0, lateralLean) *
@@ -765,6 +766,12 @@ namespace CostaLivre
                         influence = Mathf.Max(influence, pressao);
                     }
                 }
+                else if (activeMotion == Motion.Jump && gap <= .12f)
+                {
+                    // PlantFeet só é chamado após contato real. Resolva a
+                    // flexão no primeiro quadro, sem prender o pé em XZ.
+                    pressao = 1f;
+                }
                 float correction = Mathf.Clamp(target.y - animated.y, -0.18f, 0.27f);
                 // No instante do contato não atrase a correção por um frame
                 // inteiro: a corrida de Walker tem cerca de 2 chaves de apoio.
@@ -788,18 +795,6 @@ namespace CostaLivre
                 foot.rotation = Quaternion.Slerp(Quaternion.identity,
                     Quaternion.FromToRotation(Vector3.up, footNormal[index]), footBlend[index]) * foot.rotation;
             }
-        }
-
-        internal void BraceLanding(float compression)
-        {
-            float weight = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.26f, 0.82f, compression));
-            if (weight <= 0.01f)
-                return;
-
-            Vector3 right = Root.TransformPoint(new Vector3(0.39f, 1.06f - compression * 0.24f, 0.44f));
-            Vector3 left = Root.TransformPoint(new Vector3(-0.39f, 1.06f - compression * 0.24f, 0.44f));
-            AlignArm(rightShoulder, rightElbow, rightHand, Vector3.Lerp(rightHand.position, right, weight), Root.right);
-            AlignArm(leftShoulder, leftElbow, leftHand, Vector3.Lerp(leftHand.position, left, weight), -Root.right);
         }
 
         internal void PlayGesture(Gesture gesture, float progress, Vector3 target = default, float intensity = .5f)

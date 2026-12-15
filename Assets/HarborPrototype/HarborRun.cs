@@ -1626,7 +1626,7 @@ namespace CostaLivre
             pose.standing = grounded && !crouching && rollClock <= 0 && car == null;
             pose.crouched = crouching;
             pose.jumpPose = car == null && rollClock <= 0f && (!grounded || landing > 0)
-                    ? grounded ? Mathf.Lerp(0.78f, 1f, 1 - landing / landingDuration) : CostaTravessia.Voo(verticalSpeed)
+                    ? grounded ? CostaTravessia.Pouso(1f - landing / landingDuration) : CostaTravessia.Voo(verticalSpeed)
                     : -1;
             pose.rollPose = car == null && rollClock > 0f ? CostaRoll.Progress(rollClock) : -1f;
             pose.sliding = car == null && Sliding;
@@ -4820,9 +4820,9 @@ namespace CostaLivre
                 if (wasGrounded && !grounded)
                     playerBody.ClearFootContacts();
                 jumpClock += step;
-                float pose = grounded ? Mathf.Lerp(0.78f, 1f, 1 - landing / landingDuration) : CostaTravessia.Voo(verticalSpeed);
+                landing = Mathf.Max(0f, landing - step);
+                float pose = grounded ? CostaTravessia.Pouso(1f - landing / landingDuration) : CostaTravessia.Voo(verticalSpeed);
                 playerBody.PoseSalto(pose, velocidadeDaPassada);
-                landing = Mathf.Max(0, landing - step);
             }
             else
             {
@@ -4832,7 +4832,7 @@ namespace CostaLivre
 
             wallReaction = Mathf.MoveTowards(wallReaction, 0, step * 3.4f);
             float compression = grounded && landing > 0
-                ? Mathf.Sin(Mathf.PI * (1f - landing / landingDuration)) * Mathf.Lerp(0.23f, 1f, landingSeverity) : 0;
+                ? CostaTravessia.Compressao(1f - landing / landingDuration, landingSeverity) : 0;
             playerBody.BodyMotion(groundVelocity, (groundVelocity - previousVelocity) / Mathf.Max(step, 0.001f),
                 grounded, crouching, compression, wallReaction, pesoLocal: true);
             if (grounded && landing <= 0)
@@ -4846,7 +4846,7 @@ namespace CostaLivre
             else if (arsenal.HasFirearm)
                 playerBody.HoldWeapon(aiming, pitch, HarborArsenal.IsHeavy(arsenal.Slot));
 
-            playerBody.BraceLanding(compression);
+            playerBody.BraceLanding(compression, !arsenal.KnifeEquipped && !arsenal.HasFirearm);
             bool freeToReach = !aiming && grounded && groundVelocity.sqrMagnitude < 10;
             if (session.Online)
             {

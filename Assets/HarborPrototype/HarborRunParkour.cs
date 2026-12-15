@@ -446,7 +446,7 @@ namespace CostaLivre
             landingSeverity = HarborCharacter.FallSeverity(fall);
             if (rolled)
                 landingSeverity *= .40f;
-            landingDuration = Mathf.Lerp(.14f, .43f, landingSeverity);
+            landingDuration = CostaTravessia.DuracaoPouso(landingSeverity);
             landing = rolled ? 0f : landingDuration;
             effects.PlayAt(Cue.Land, player.transform.position + Vector3.up * .2f, Mathf.Lerp(.28f, .68f, landingSeverity));
             haptics.Play(CostaHaptics.Cue.Land, Mathf.Lerp(.22f, .84f, landingSeverity));

@@ -7,6 +7,7 @@ namespace CostaLivre
         internal enum Move { None, Mantle, WallRun, WallKick, WallClimb, Dash, Dive, Grapple }
         internal const float ClimbTime = .44f;
         internal const float WallTime = .67f;
+        internal const float JanelaDeEsquiva = .14f;
         internal const float WallClimbTime = .60f;
         internal const float WallClimbSpeed = 4.8f;
 

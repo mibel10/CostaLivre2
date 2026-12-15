@@ -128,7 +128,7 @@ namespace CostaLivre
             return true;
         }
 
-        private static bool ValidarImpulso(Peer peer, Avatar pose, Vector3 deslocamento, float agora, float dt)
+        private bool ValidarImpulso(Peer peer, Avatar pose, Vector3 deslocamento, float agora, float dt)
         {
             var movimento = pose.parkour;
             float velocidade = CostaParkour.Velocidade(movimento);
@@ -136,18 +136,33 @@ namespace CostaLivre
             bool novo = peer.ParkourLast != movimento;
             Vector3 alvo = peer.ParkourNormal;
             Vector3 direcao = peer.ParkourAlong;
+            int veiculo = novo ? pose.ganchoVeiculo : peer.VeiculoDoGancho;
+            Vector3 encaixe = novo ? pose.ganchoEncaixe : peer.EncaixeDoGancho;
+            if (gancho && veiculo >= 0)
+            {
+                if (veiculo >= hostCars.Length || EmCirculacao(veiculo) || hostCars[veiculo].wrecked ||
+                    !FiniteDirection(encaixe, limit: 4f)) return false;
+                var carro = hostCars[veiculo];
+                alvo = carro.pos + Quaternion.Euler(0f, carro.yaw, 0f) * encaixe;
+            }
             if (novo)
             {
                 if (agora < peer.ParkourReady || peer.Stamina < CostaParkour.Custo(movimento) ||
-                    !NearParkourStart(peer.Pose.pos, pose.parkourStart) ||
-                    movimento == CostaParkour.Move.Dash && Supported(pose.parkourStart))
+                    !NearParkourStart(peer.Pose.pos, pose.parkourStart))
                     return false;
                 if (gancho)
                 {
-                    if (!ValidPoint(pose.parkourPoint) || !CostaGrapple.Mirar(pose.parkourStart,
-                            (pose.parkourPoint - pose.parkourStart - Vector3.up * CostaGrapple.Altura).normalized,
-                            out alvo) || (alvo - pose.parkourPoint).sqrMagnitude > .25f)
+                    Vector3 esperado = veiculo >= 0 ? alvo : pose.parkourPoint;
+                    if (!ValidPoint(esperado) || !CostaGrapple.Mirar(pose.parkourStart,
+                            (esperado - pose.parkourStart - Vector3.up * CostaGrapple.Altura).normalized,
+                            colisor => veiculo >= 0 && sceneVehicles[veiculo].OwnsCollider(colisor) ? veiculo : -1,
+                            out Vector3 impacto, out int atingido) || atingido != veiculo ||
+                        (impacto - esperado).sqrMagnitude > .36f)
                         return false;
+                    alvo = impacto;
+                    if (veiculo >= 0)
+                        encaixe = Quaternion.Inverse(Quaternion.Euler(0f, hostCars[veiculo].yaw, 0f)) *
+                            (impacto - hostCars[veiculo].pos);
                 }
                 else
                 {
@@ -175,6 +190,8 @@ namespace CostaLivre
                 peer.ParkourReady = peer.ParkourUntil + .34f;
                 peer.ParkourAlong = direcao;
                 peer.ParkourNormal = alvo;
+                peer.VeiculoDoGancho = gancho ? veiculo : -1;
+                peer.EncaixeDoGancho = encaixe;
                 peer.Stamina = Mathf.Max(0, peer.Stamina - CostaParkour.Custo(movimento));
                 peer.RecoverAfter = agora + .75f;
             }

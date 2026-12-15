@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 47; // Acrobacias e ejeção autoritativas.
+        internal const int Protocol = 48; // Gancho móvel e esquiva autoritativa.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
@@ -112,7 +112,8 @@ namespace CostaLivre
             public bool boosting;
             public bool braking;
             public CostaParkour.Move parkour;
-            public Vector3 parkourStart, parkourDirection, parkourPoint;
+            public Vector3 parkourStart, parkourDirection, parkourPoint, ganchoEncaixe;
+            public int ganchoVeiculo = -1;
             public bool parkourAssisted;
             public float parkourProgress;
             public int parkourRace;
@@ -412,7 +413,9 @@ namespace CostaLivre
             internal float LandingSeverity;
             internal CostaParkour.Move ParkourLast;
             internal CostaParkour.Ledge ParkourLedge;
-            internal Vector3 ParkourNormal, ParkourAlong;
+            internal Vector3 ParkourNormal, ParkourAlong, EncaixeDoGancho;
+            internal int VeiculoDoGancho = -1;
+            internal float EsquivaAte;
             internal float ParkourUntil, ParkourReady, ParkourY;
             internal float GestureStarted;
             internal float GestureEnds;
@@ -2993,6 +2996,9 @@ namespace CostaLivre
             avatar.sliding = avatar.vehicle < 0 && pose.sliding;
             if (!avatar.sliding)
                 avatar.slideProgress = 0f;
+            if (avatar.vehicle < 0 && pose.parkour == CostaParkour.Move.Dash && avatar.parkour != CostaParkour.Move.Dash)
+                peer.EsquivaAte = now + Mathf.Max(0f, CostaParkour.JanelaDeEsquiva -
+                    pose.parkourProgress * CostaParkour.Duracao(CostaParkour.Move.Dash));
             avatar.parkour = avatar.vehicle < 0 ? pose.parkour : CostaParkour.Move.None;
             avatar.parkourPoint = avatar.parkour != CostaParkour.Move.None ? pose.parkourPoint : default;
             avatar.parkourProgress = avatar.parkour != CostaParkour.Move.None ? pose.parkourProgress : 0;
@@ -3188,6 +3194,8 @@ namespace CostaLivre
             peer.Pose.jumpPose = -1f;
             peer.Pose.parkourProgress = 0f;
             peer.Pose.parkourPoint = default;
+            peer.EsquivaAte = 0f;
+            peer.VeiculoDoGancho = -1;
             peer.GestureEnds = 0;
             peer.Pose.gesture = 0;
             peer.RollUntil = 0;
@@ -3429,6 +3437,11 @@ namespace CostaLivre
                     }
                 }
                 retorno.bloqueio |= cover.collider != null && !rompeu && !acertouVeiculo;
+                return;
+            }
+            if (victim.Pose.parkour == CostaParkour.Move.Dash && now < victim.EsquivaAte)
+            {
+                retorno.bloqueio = true;
                 return;
             }
             if (SquadMates(shooter, victim))

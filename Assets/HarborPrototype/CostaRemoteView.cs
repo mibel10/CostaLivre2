@@ -23,6 +23,8 @@ namespace CostaLivre
             internal GameObject Pack;
             internal Mesh[] UniformMeshes;
             internal Transform Mount;
+            internal LineRenderer Cabo;
+            internal TrailRenderer Rastro;
             internal Transform Flash;
             internal Renderer FlashRenderer;
             internal int Weapon = -1;
@@ -283,6 +285,11 @@ namespace CostaLivre
                         model.Body.Sit();
                         continue;
                     }
+                    Vector3 mao = model.Body.Root.position + Vector3.up * CostaGrapple.Altura;
+                    if (avatar.parkour == CostaParkour.Move.Grapple)
+                        CostaGrapple.MostrarCabo(ref model.Cabo, model.Body.Root, mao, avatar.parkourPoint);
+                    else if (model.Cabo != null) model.Cabo.enabled = false;
+                    CostaGrapple.MostrarRastro(ref model.Rastro, model.Body.Root, mao, avatar.parkour == CostaParkour.Move.Dash);
                     if (avatar.parkour is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun or CostaParkour.Move.WallClimb)
                     {
                         model.ActiveWeapon?.SetActive(false);

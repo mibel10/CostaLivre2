@@ -243,7 +243,7 @@ namespace CostaLivre
         private AsyncOperation navigationBuild;
         private NavMeshDataInstance navMeshInstance;
         private InputActionAsset controls;
-        private InputAction move;
+        private InputAction move, dashKey, grappleKey;
         private InputAction sprint;
         private InputAction interact, buzina;
         private float buzinaEm;
@@ -1293,6 +1293,8 @@ namespace CostaLivre
             threatenKey = AddButton(map, "Threaten NPC", "<Keyboard>/t");
             holsterKey = AddButton(map, "Holster weapon", "<Keyboard>/h");
             pushToTalkKey = AddButton(map, "Push to talk", "<Keyboard>/b");
+            dashKey = AddButton(map, "Directional dash", "<Keyboard>/q");
+            grappleKey = AddButton(map, "Grapple", "<Keyboard>/y");
             for (int i = 0; i < weaponSlots.Length; i++)
                 weaponSlots[i] = AddButton(map, $"Weapon slot {i + 1}", $"<Keyboard>/{i + 1}");
 
@@ -1324,6 +1326,8 @@ namespace CostaLivre
             bindings.Add(restart, "Restart", "Restart run", "Reiniciar", 2);
             bindings.Add(pushToTalkKey, "PushToTalk", "Push to talk", "Falar (PTT)", 2);
             pushToTalkBindingIndex = bindings.Count - 1;
+            bindings.Add(dashKey, "Dash", "Directional dash", "Esquiva direcional", 0);
+            bindings.Add(grappleKey, "Grapple", "Grapple", "Gancho", 0);
 
             padBindings = new CostaPadBindings(sprint, jump, roll, interact, reload, shoot, aim,
                 nextWeapon, previousWeapon, crouchKey, mapKey, bagKey, openMenu, jobsBoard, shoulderSwap);
@@ -3208,7 +3212,7 @@ namespace CostaLivre
             aimingPose = aiming;
             MovePlayer(aiming);
             travaDeAcaoAPe = CostaRoll.BlocksFootActions(rollClock, Sliding);
-            aiming &= !travaDeAcaoAPe;
+            aiming &= !travaDeAcaoAPe && (!ParkourActive || parkourMove == CostaParkour.Move.Dive);
             aimingPose = aiming;
             if (!travaDeAcaoAPe)
                 UpdateThreaten(aiming);
@@ -3653,7 +3657,7 @@ namespace CostaLivre
             var capitulo = CampanhaAtual?.Current(CampaignProgress);
             bool reuniao = capitulo?.id == "cl2_14" && anterior == capitulo.stages.Length - 1;
             bool consumed = campaignRunner.Step(player.transform.position, car != null, car?.Speed ?? 0,
-                use, deathScreen.BlocksGameplay, wanted, Time.deltaTime, normalCobertura != Vector3.zero, espiada,
+                use, deathScreen.BlocksGameplay || EsquivaProtegida, wanted, Time.deltaTime, normalCobertura != Vector3.zero, espiada,
                 vidaSolo: session.Online ? null : encounter.Health, agachado: crouching);
             // Antes de a perseguição nascer no tick seguinte, guarde a entrega já terminada.
             // A captura continua exigindo chão e velocidade seguros, sem procurado ou replay.
@@ -3725,7 +3729,7 @@ namespace CostaLivre
                         : jobs.Current.Mode == CostaJobs.Action.Breach ? HarborCharacter.Gesture.OpenDoor
                         : HarborCharacter.Gesture.Reach, encounter.Location(player.transform.position));
                 CostaVehicle seized = encounter.Advance(player.transform.position, car, takeAction && canUse,
-                    canUse && Held(interact, TouchControl.Use), rollClock > 0, Time.deltaTime);
+                    canUse && Held(interact, TouchControl.Use), rollClock > 0 || EsquivaProtegida, Time.deltaTime);
                 if (encounter.CombatSource.HasValue)
                 {
                     Vector3 source = encounter.CombatSource.Value;
@@ -5335,7 +5339,7 @@ namespace CostaLivre
             cityMap.PoliceSearchCenter = active && (policeSystem.Fase is FaseProcura.Busca or FaseProcura.Refugio)
                 ? policeSystem.LastKnownPosition : null;
 
-            if (policeSystem.DamageThisFrame > 0)
+            if (policeSystem.DamageThisFrame > 0 && !EsquivaProtegida)
             {
                 encounter.TakeDamage(policeSystem.DamageThisFrame);
                 effects.CombatFeedback(policeSystem.DamageSource ?? player.transform.position, policeSystem.DamageThisFrame);
@@ -5381,7 +5385,7 @@ namespace CostaLivre
                 rendaTerritorio,
                 avisoMundial);
 
-            if (territories.DamageThisFrame > 0)
+            if (territories.DamageThisFrame > 0 && !EsquivaProtegida)
             {
                 encounter.TakeDamage(territories.DamageThisFrame);
                 effects.CombatFeedback(territories.DamageSource ?? player.transform.position, territories.DamageThisFrame);

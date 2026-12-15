@@ -6,18 +6,18 @@ import struct,sys
 OUT=Path(__file__).resolve().parents[2]/'Assets/HarborPrototype/Resources/Harbor'
 # Rear face, shoulders, belt, nose, crown and its posts, width, flare, spokes
 P={
- 'Sedan':    (.858,.96,.97,.922,.865,.72,1.458,-1.54,-.91,.255,1.105,.696,.039,.984,5),
+ 'Sedan':    (.899,.994,.97,.922,.894,.716,1.458,-1.681,-.797,.232,1.146,.674,.053,.984,5),
  'Arraia':   (.757,.90,.81,.754,.790,.49,1.185,-1.34,-.63,.11,1.125,.595,.085,1.012,5),
- 'Compact':  (.913,1.00,.982,.930,.874,.735,1.478,-1.979,-1.63,.198,1.14,.718,.050,.973,4),
- 'Executive':(.906,.982,.985,.954,.876,.782,1.449,-1.73,-1.015,.205,.985,.684,.028,.983,10),
+ 'Compact':  (.979,1.026,.982,.930,.884,.773,1.478,-2.023,-1.54,.337,1.235,.753,.061,.973,4),
+ 'Executive':(.873,.963,.985,.954,.913,.761,1.449,-1.712,-1.125,.086,.929,.717,.034,.983,10),
  'Super':    (.825,.944,.846,.803,.82,.594,1.252,-1.62,-.80,.158,1.108,.608,.067,.996,6),
  'Track':    (.794,.916,.818,.787,.803,.558,1.219,-1.565,-.76,.09,1.119,.598,.082,1.012,7),
- 'Kombi':    (1.19,1.235,1.236,1.23,1.223,1.13,1.971,-2.075,-1.945,1.64,1.986,.830,.019,.977,5),
+ 'Kombi':    (1.166,1.235,1.236,1.23,1.224,1.104,1.971,-2.075,-1.945,1.64,1.986,.830,.019,.977,5),
  'Voluta':   (.832,.933,.85,.81,.819,.61,1.239,-1.66,-.72,.13,1.105,.581,.091,.981,5),
  'Vertice':  (.791,.912,.834,.78,.798,.52,1.205,-1.545,-.684,.129,1.10,.558,.087,1.016,6),
  'Vento': (.857,.978,.857,.802,.811,.506,1.158,-1.745,-.745,.147,1.349,.597,.105,1.015,5),
- 'Duna': (1.083,1.118,1.121,1.108,1.069,.985,1.732,-.695,-.548,.453,1.068,.801,.061,1.014,6),
- 'Samba': (.919,1.033,.948,.899,.911,.842,1.385,-1.853,-.94,.091,.904,.637,.057,.977,5)}
+ 'Duna': (1.089,1.103,1.121,1.108,1.126,1.018,1.732,-.718,-.552,.41,1.202,.775,.073,1.014,6),
+ 'Samba': (.873,1.031,.948,.899,.943,.808,1.385,-1.938,-.794,.045,.875,.615,.078,.977,5)}
 names=['Sculpted body','Glazing','Graphite','Satin','Headlight','Tail light','Roof ivory','Mirror','Door skin','Door seal','Tire','Alloy rim','Brake disc','Deformable front trim','Deformable rear trim','Interior','Body stripe']
 def sub(a,b):return tuple(x-y for x,y in zip(a,b))
 def add(a,b):return tuple(x+y for x,y in zip(a,b))
@@ -98,6 +98,8 @@ def car(name,light=False):
     body,glass,black,alloy,red,inside=[part(i) for i in (0,1,2,3,5,15)]
     upper=part(6) if van else body
     L=2.185;R=.409;floor=.168 if sport else .274 if duna else .216
+    # Mede-se sempre no mesmo chassi. Pilares, vidros e capô compartilham
+    # uma única superfície; não escalar rodas, bancos ou a porta animada.
     def width(z):
         return curve([(-L,w-(.098 if van else .156)),(-1.975,w+.003),(-axle,w+flare),(-.615,w+.002),(.16,w-.007),(.74,w+.011),(axle,w+flare*.83),(1.899,w-.006),(L,w-(.09 if van else .185))],z)
     def height(z):
@@ -132,6 +134,10 @@ def car(name,light=False):
         depth=(.076 if sport else .036 if duna else .019 if van else .031)*waist
         cusp=mix(.51,.33,clamp(.5+.52*z))
         shoulder=(.025 if sport else .021 if lux else .014)*waist
+        if not sport:
+            # Ombro alto e cintura fina no cupê; porta alta no utilitário.
+            depth*=1.69 if retro else 1.3 if hatch else .65 if van else 1.12
+            cusp=mix(.525,.48,clamp(.5+.5*z)) if van or duna else mix(.57,.3,clamp(.5+.5*z))
         return [(s*(x-.048*(1-ratio)),bot,z),(s*(x-.016*(1-ratio)+shoulder),mix(bot,h,.12),z),(s*(x-.028*(1-ratio)-depth),mix(bot,h,cusp),z),
                 (s*(x-.004+shoulder*.35),mix(bot,h,.76),z),(s*x,h,z),(s*(x-.009),mix(h,y,.54),z),(s*x*.947,y-.023,z),
                 (s*x*.85,y,z),(s*edge(z),panel(edge(z),z),z)]
@@ -183,6 +189,27 @@ def car(name,light=False):
                 shape(black,[(-1.016,.012,.787,.816,s*(width(-1.016)+.006)),(-.884,.013,.788,.815,s*(width(-.884)+.006))])
             yh=.76 if not sport else min(.76,height(-.26)-.105)
             shape(seal,[(-.356,.012,yh-.012,yh+.012,s*(width(-.356)+.006)),(-.325,.019,yh-.019,yh+.019,s*(width(-.325)+.012)),(-.183,.011,yh-.013,yh+.013,s*(width(-.183)+.009))])
+        if not sport:
+            # Friso de proteção com retorno na soleira: cada trecho fica
+            # solidário à sua própria peça na abertura da porta.
+            for a,b in zip(stations,stations[1:]):
+                if a<-.9 or b>.9:continue
+                movable=-.543<(a+b)*.5<.65
+                mounting=seal if movable else black
+                def molding(z):
+                    section=across(z,s,False)
+                    h=.70 if hatch or van else .44 if duna else .22 if retro else .56
+                    thickness=.14 if hatch or duna else .052 if lux or retro else .088
+                    return [add(lerp(section[1],section[2],u),(s*dx,0,0))
+                            for u,dx in [(h,-.006),(h+.007,.025),(h+thickness,.023),(h+thickness+.019,-.004)]]
+                A,B=molding(a),molding(b)
+                if light:
+                    mounting.face([A[1],A[2],B[2],B[1]],(s,0,0))
+                    continue
+                for j,ny in enumerate((-1,0,1)):
+                    mounting.face([A[j],A[j+1],B[j+1],B[j]],(s*.4,ny,0))
+                if a in (-.891,-.543,.65):mounting.face(A,(0,0,-1))
+                if b in (-.543,.65,.88):mounting.face(B,(0,0,1))
         end=axle-R-.016
         shape(black,[(-end,.043,floor-.012,floor+.08,s*(width(-end)-.041)),(-.52,.048,floor-.01,floor+.042,s*(w-.035)),(.54,.049,floor-.01,floor+.051,s*(w-.034)),(end,.042,floor-.006,floor+.097,s*(width(end)-.038))])
         # O friso inferior é desenhado por categoria, não escalado junto da porta.
@@ -235,7 +262,10 @@ def car(name,light=False):
             black.face([(-.742,.726,z),(.742,.726,z),(.742,height(z),z),(-.742,height(z),z)],(0,0,n))
     def belt(z,s):return (s*edge(z),panel(edge(z),z),z)
     def roofedge(z,s):
-        k=clamp((z-rb)/(rf-rb));return (s*(rw-.029*(2*k-1)**2),roof-.034-.029*(2*k-1)**2,z)
+        k=clamp((z-rb)/(rf-rb))
+        taper=.029 if sport else .027 if van else .044 if hatch else .102 if retro else .055 if lux else .077
+        drop=.029 if sport or van or duna else .055 if retro else .043
+        return (s*(rw-taper*(2*k-1)**2),roof-.034-drop*(2*k-1)**2,z)
     def roofpt(z,u):
         x,y,z=roofedge(z,1);return (x*u,y+.034*(1-u*u),z)
     us=[-1,-.65,0,.65,1] if light else [-1,-.92,-.73,-.47,-.23,0,.23,.47,.73,.92,1]
@@ -271,6 +301,18 @@ def car(name,light=False):
                 for a,b in [(0,.39),(.39,.83),(.83,1)]:
                     c=mix(cb,cf,.037)
                     body.face([add(p,(s*.01,0,0)) for p in (glasspoint(c,a),section(a),section(b),glasspoint(c,b))],(s,.4,0),'coluna')
+        if hatch or name=='Sedan' or van:
+            # A coluna C é chapa pintada, não uma tira de vidro preto.
+            # No furgão, todo o segmento traseiro é um painel de ventilação.
+            for t,u in ((0,.48),(.48,1)):
+                def pillar(h):
+                    rel=(.213 if van else .113 if hatch else .061)+h*(.097 if hatch else .035)
+                    samples=(0,.21,.48,.74,1) if van else (0,.51,1)
+                    return [add(glasspoint(mix(cb,cf,rel*b),h),(s*.016,0,0)) for b in samples]
+                bridge(upper,pillar(t),pillar(u),(s,.24,0),'pillar')
+            if van and not light:
+                for h in (.24,.38,.52,.66):
+                    wire(black,[add(glasspoint(mix(cb,cf,j),h),(s*.027,0,0)) for j in (.048,.106,.16)],.013,4)
         if (van or duna or hatch) and not light:
             # Calha e suportes alinhados à capota.
             p=upper if van else black
@@ -293,7 +335,9 @@ def car(name,light=False):
         for (x,y),(xx,yy) in zip(pts,pts[1:]):plate(target,e,[(x,y),(xx,yy),(xx,yy+h),(x,y+h)],d)
     for e in (-1,1):
         z=e*L;half=width(z);h=height(z)
-        xs=[half*f for f in (-1,-.95,-.845,-.71,-.54,-.30,0,.30,.54,.71,.845,.95,1)]
+        cuts=(-1,-.95,-.84,-.57,0,.57,.84,.95,1) if light and not sport else (
+            -1,-.95,-.845,-.71,-.54,-.30,0,.30,.54,.71,.845,.95,1)
+        xs=[half*f for f in cuts]
         def row(x):
             top=panel(x,z)
             return [(x,top,z),fascia(x,top-.033,e),fascia(x,floor+.07,e),(x*.935,floor,z)]
@@ -338,7 +382,12 @@ def car(name,light=False):
                         plate(black,1,[(s*.458,.329),(s*.742,.340),(s*.704,.469),(s*.548,.446)],.034)
                         band(part(4,0,(s*.564,lev+.079,2.205)),1,[(s*.609,.386),(s*.689,.386)],.04,.041)
                 else:
-                    band(alloy,1,[(-.718,.516),(-.32,.511),(0,.476),(.32,.511),(.718,.516)],.022,.031)
+                    # Régua cromada com recorte central em V.
+                    band(alloy,1,[(-.704,.635),(-.32,.616),(0,.548),(.32,.616),(.704,.635)],.021,.036)
+                for s in (-1,1):
+                    plate(black,1,[(0,.316),(s*.36,.317),(s*.406,.392),(0,.385)],.017)
+                    if not light:
+                        band(inside,1,[(0,.337),(s*.339,.344)],.014,.027)
             for s in [-1,1]:
                 plate(black,e,[(0,sy-.014),(s*span*.88,sy),(s*span,sy+.025),(s*span*.85,top),(0,top+.006)],.011)
                 if not light:
@@ -384,10 +433,19 @@ def car(name,light=False):
                     plate(part(4,0,(s*.582,.892,2.207)),1,[(mix(.582*s,x,.82),mix(.892,y,.82)) for x,y in pts],.020)
                 elif not sport:
                     lamp=part(4,0,(s*.564,lev+.079,2.205))
-                    plate(black,1,[(s*x,lev+y) for x,y in [(.354,.055),(.455,.017),(.733,.012),(.755,.13),(.645,.153),(.412,.115)]],.012)
-                    band(lamp,1,[(s*.404,lev+.067),(s*.552,lev+.063),(s*.714,lev+.086)],.035,.021)
-                    if not light:
-                        band(lamp,1,[(s*.504,lev+.021),(s*.692,lev+.026)],.016,.022)
+                    if hatch:
+                        plate(black,1,[(s*x,y0) for x,y0 in [(.37,.547),(.685,.513),(.751,.61),(.704,.721),(.448,.685)]],.013)
+                        band(lamp,1,[(s*.433,.599),(s*.614,.568),(s*.687,.625)],.046,.025)
+                        band(lamp,1,[(s*.499,.65),(s*.662,.669)],.017,.023)
+                    elif lux:
+                        plate(black,1,[(s*.354,.548),(s*.721,.556),(s*.774,.687),(s*.423,.65)],.016)
+                        for j in (0,1):
+                            band(lamp,1,[(s*.415,.573+j*.039),(s*.69,.593+j*.051)],.017,.029)
+                    else:
+                        plate(black,1,[(s*.318,.496),(s*.709,.461),(s*.767,.655),(s*.385,.622)],.013)
+                        band(lamp,1,[(s*.36,.563),(s*.665,.583),(s*.711,.603)],.029,.025)
+                        band(lamp,1,[(s*.642,.508),(s*.674,.509)],.083,.026)
+                    if not light and not hatch:
                         plate(black,1,[(s*.53,.388),(s*.709,.382),(s*.742,.473),(s*.566,.453)],.015)
                         band(alloy,1,[(s*.569,.406),(s*.70,.406)],.012,.026)
                 else:
@@ -416,6 +474,14 @@ def car(name,light=False):
                 elif retro:
                     for j in range(4):band(red,-1,[(s*(.302+j*.097),y),(s*(.378+j*.097),y)],.056,.03)
                     band(alloy,-1,[(0,.427),(s*.78,.427)],.061,.038)
+                elif hatch:
+                    # Lanterna alta do hatch volta na ponta do porta-malas.
+                    plate(black,-1,[(s*.514,y-.214),(s*.706,y-.207),(s*.726,y+.063),(s*.523,y+.054)],.02)
+                    band(red,-1,[(s*.618,y-.176),(s*.688,y-.177)],.211,.031)
+                    band(red,-1,[(s*.287,y+.018),(s*.66,y+.009)],.038,.032)
+                elif lux:
+                    for dy in (.009,.049):
+                        band(red,-1,[(0,y+dy),(s*.398,y+dy),(s*.718,y+dy-.016)],.019,.033)
                 elif name=='Voluta':
                     for cx in (.408,.616):
                         ring=[fascia(s*(cx+.058*cos(k*pi/9)),y+.025+.053*sin(k*pi/9),-1,.027) for k in range(19)]
@@ -475,7 +541,19 @@ def car(name,light=False):
         y=.996 if name=='Arraia' else 1.246
         for s in [-1,1]:shape(black,[(-2.008,.028,height(-2.008),y,s*.589),(-1.878,.025,height(-1.878),y,s*.589)])
         shape(black,[(-2.11,.904,y,y+.038,0),(-2.023,.917,y-.01,y+.037,0),(-1.864,.879,y-.04,y-.014,0)])
-    if hatch:shape(black,[(-1.971,.732,1.391,1.423,0),(-1.642,.701,1.404,1.452,0)])
+    if hatch:
+        shape(black,[(-1.868,.619,1.371,1.398,0),(-1.706,.693,1.366,1.414,0),(-1.52,.69,1.369,1.424,0)])
+    if duna:
+        # Protetor de caçamba e cantoneiras da tampa.
+        shape(black,[(-2.194,.785,1.053,1.101,0),(-2.109,.799,1.046,1.101,0)])
+        for s in (-1,1):
+            plate(black,-1,[(0,.625),(s*.523,.638),(s*.545,.859),(0,.878)],.014)
+            band(alloy,-1,[(0,.798),(s*.485,.777)],.018,.028)
+    if van:
+        # A pala prolonga a calha e protege o grande para-brisa.
+        shape(upper,[(1.58,.809,1.882,1.934,0),(1.717,.855,1.871,1.92,0),(1.88,.811,1.813,1.849,0)])
+    if retro:
+        shape(body,[(-2.181,.755,.851,.932,0),(-2.093,.779,.853,.905,0)])
     if not light:
         for s in [-1,1]:
             if not van:wire(black,[(s*x,panel(x,z)+.005,z) for x,z in [(.45,2.155),(.503,2.038),(.553,1.84),(.59,1.59),(.646,1.35),(.681,cf+.014)]],.004,3)

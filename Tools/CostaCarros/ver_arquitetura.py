@@ -1,4 +1,5 @@
-"""Regressão de encaixe dos módulos de CidadeCalado. Python 3, sem Unity."""
+"""Regressão de encaixe das fachadas e do mobiliário. Python 3, sem Unity."""
+import json
 import struct
 from album import OUT, abrir, normalizar
 from talha import Colecao
@@ -23,9 +24,15 @@ def reproduzir(*grupos):
         dados[grupo] = abrir(pacote)
     # Todos os moldes de Part/Box preservam o AABB do primitivo, pivô
     # zero e material por instância; não vale transformar um móvel em kit.
+    seletor = (OUT.parents[1] / 'HarborBlockout.Talha.cs').read_text(encoding='utf-8')
     for (nome, forma, regra), (grupo, modelo) in c.padroes.items():
         if grupo not in dados:
             continue
+        rotulo = json.dumps(nome, ensure_ascii=False)
+        caso = f'case {rotulo} when forma == PrimitiveType.{forma}' + (' && '+regra if regra else '') + ':'
+        assert seletor.count(caso) == 1, caso
+        retorno = seletor.split(caso,1)[1].split('return ',1)[1].split(';',1)[0]
+        assert retorno == f'MalhaDoAtelie("{grupo}", "{modelo}")', caso
         peca, = dados[grupo][modelo]
         assert not peca[1] and not peca[3][3] and not any(peca[4]), (nome, regra)
         y = 1000 if forma in ('Capsule', 'Cylinder') else 500
@@ -38,8 +45,45 @@ def caixa(pecas):
     return tuple((min(eixo), max(eixo)) for eixo in zip(*pontos))
 
 
+def validar_mobiliario(grupos):
+    sala = grupos['CidadeMobiliario']
+    # As rodas são o anel mais baixo de cada quadrante da armação.
+    # Em escala real, o diâmetro vertical e o longitudinal devem coincidir.
+    vertices = sala['Rodizio'][0][-2]
+    for s in (-1,1):
+        for t in (-1,1):
+            cubo = [v for v in vertices if v[0]*s > 300 and v[2]*t > 400 and v[1] < 0]
+            eixos = {v[0] for v in cubo if v[1] == -500}
+            assert len(eixos) == 2
+            aro = [v for v in cubo if v[0] in eixos]
+            diametro_y = (max(v[1] for v in aro) - min(v[1] for v in aro)) * .354
+            diametro_z = (max(v[2] for v in aro) - min(v[2] for v in aro)) * 1.74
+            assert 119 < diametro_y < 131 and abs(diametro_y - diametro_z) < 2
+    # Folgas da cama montada, no espaço de FurnitureAt. A borda dos
+    # travesseiros não cruza o painel nem ultrapassa a lateral do colchão.
+    def limites(nome, pos, escala):
+        return tuple((x+a*.001*s, x+b*.001*s) for x,s,(a,b) in zip(pos,escala,caixa(sala[nome])))
+    cama = limites('Colchao', (0,.57,0), (1.25,.15,1.82))
+    encosto = limites('Cabeceira', (0,.7,.89), (1.29,.7,.13))
+    esquerdo, direito = [limites('Travesseiro', (s*.276,.694,.576), (.519,.108,.332)) for s in (-1,1)]
+    assert esquerdo[0][1] < direito[0][0]
+    for almofada in (esquerdo, direito):
+        assert cama[0][0] < almofada[0][0] < almofada[0][1] < cama[0][1]
+        assert cama[1][1] - .01 < almofada[1][0] <= cama[1][1]
+        assert cama[2][0] < almofada[2][0] < almofada[2][1] < encosto[2][0]
+    # O armário não pode flutuar, invadir a bandeja ou descer as prateleiras.
+    aereo = grupos['CidadeLoja']['ArmarioAereo'][0][-2]
+    apoio = [(1.4075 + y*.001015, .26 + z*.00036) for _, y, z, *_ in aereo]
+    assert .89 <= min(y for y, z in apoio) <= .91
+    assert min(z for y, z in apoio if y < 1.18) > .04 + .31/2
+    assert abs(min(y for y, z in apoio if z < .10) - 1.185) < .002
+    assert abs(max(y for y, z in apoio) - 1.915) < .002
+    print('Armário, cama detalhada e quatro rodízios: dimensões e folgas em escala verificadas.')
+
+
 def validar():
-    grupos = reproduzir('CidadeCalado', 'CidadeFerragens')
+    grupos = reproduzir('CidadeCalado', 'CidadeFerragens', 'CidadeMobiliario', 'CidadeLoja')
+    validar_mobiliario(grupos)
     modelos = grupos['CidadeCalado']
     for nome in ('BriseDeSal', 'CobogoDaMare', 'VelasDoPorto', 'CoroaDaBaia'):
         tris = []

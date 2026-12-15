@@ -389,6 +389,15 @@ namespace CostaLivre
                 Furnish(room, p, level, false);
                 yield return null;
                 Furnish(room, p, level, true);
+                // Acessórios só na sala detalhada; Decor usa a raiz descartável
+                // do andar. No celular/perfil leve não cria renderers extras.
+                if (!fracionar && (p.Purpose is CostaInteriorPlan.Use.Hotel or CostaInteriorPlan.Use.Apartment))
+                {
+                    Vector3 cama = FurnitureAt(p, level, true);
+                    for (int lado = -1; lado <= 1; lado += 2)
+                        Decor(room, "Pillow", cama + new Vector3(lado * .276f, .694f, .576f),
+                            new(.519f, .108f, .332f), Linen);
+                }
             }
         }
 
@@ -475,7 +484,9 @@ namespace CostaLivre
                     for (int i=0;i<3;i++)
                         Decor(room, "Storage trays",at+new Vector3(-.46f+i*.43f,.98f,.04f),
                             new(.29f,.13f,.31f),i == 1 ? accent : Linen);
-                    Decor(room,"Upper cabinet",at+new Vector3(0,1.55f,.26f),new(1.37f,.73f,.36f),Oak);
+                    // Painel do próprio armário dos 90 cm até a primeira prateleira.
+                    // Mantém o topo em 1,915 m e o fundo das bandejas livre.
+                    Decor(room,"Upper cabinet",at+new Vector3(0,1.4075f,.26f),new(1.37f,1.015f,.36f),Oak);
                     break;
             }
         }

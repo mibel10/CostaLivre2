@@ -277,8 +277,9 @@ namespace CostaLivre
                 case "Bancada personalizável da garagem" when forma == PrimitiveType.Cube:
                     return MalhaDoAtelie("CidadeLoja", "Ferramentas");
                 case "Records and stock shelving" when forma == PrimitiveType.Cube:
-                case "Upper cabinet" when forma == PrimitiveType.Cube:
                     return MalhaDoAtelie("CidadeLoja", "Estante");
+                case "Upper cabinet" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeLoja", "ArmarioAereo");
                 case "Exhibition cabinet" when forma == PrimitiveType.Cube:
                 case "Display cabinet" when forma == PrimitiveType.Cube:
                     return MalhaDoAtelie("CidadeLoja", "Vitrine");

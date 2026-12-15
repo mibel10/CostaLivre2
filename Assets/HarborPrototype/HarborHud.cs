@@ -502,9 +502,6 @@ namespace CostaLivre
             Label(caixa.Interior(x, y), texto, caixa.Quebrar ? textoComQuebra : centered, cor);
         }
 
-        private void Chip(float x, float y, string text, Color color, float maxWidth) =>
-            DrawChip(x, y, TextWidth(text, maxWidth), text, color);
-
         private GUIStyle wrappedCentered;
 
         private void AtalhoXbox(float x, float y, string botao, string acao)

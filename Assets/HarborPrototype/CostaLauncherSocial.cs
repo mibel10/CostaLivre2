@@ -106,6 +106,7 @@ namespace CostaLivre
 
         private static bool TryLeaseProfile(string root)
         {
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX) && !UNITY_EDITOR
             if (profileLease != null) return true;
             FileStream lease = null;
             try
@@ -119,10 +120,8 @@ namespace CostaLivre
 #if UNITY_STANDALONE_LINUX && !UNITY_EDITOR
                 // fs2 usa flock(LOCK_EX | LOCK_NB) no Linux; FileStream.Lock usa outra família.
                 if (Flock(lease.SafeFileHandle.DangerousGetHandle(), 2 | 4) != 0) return false;
-#elif UNITY_STANDALONE_WIN && !UNITY_EDITOR
-                lease.Lock(0, 1);
 #else
-                return false;
+                lease.Lock(0, 1);
 #endif
                 profileLease = lease;
                 lease = null;
@@ -133,6 +132,9 @@ namespace CostaLivre
             catch (DllNotFoundException) { return false; }
             catch (EntryPointNotFoundException) { return false; }
             finally { lease?.Dispose(); }
+#else
+            return false;
+#endif
         }
         // A session-scoped MAC gives stable deduplication for live invites without
         // exposing a room code or making its short code space guessable from the ID.

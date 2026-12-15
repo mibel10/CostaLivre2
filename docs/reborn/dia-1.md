@@ -45,3 +45,6 @@ Testar carregamento e descarregamento de regiões, referências de cenas, navega
 - Não inventar testes ou resultados. Se Unity, Blender, SDK ou hardware não estiver disponível, registrar pendência.
 - Priorizar estabilidade; adiar itens não concluídos em vez de declarar sucesso fictício.
 - Sete dias são uma meta de planejamento, não garantia de entrega.
+
+## Resultado do trabalho
+Veja [entrega e verificação do Dia 1](resultado-dia-1.md) para as alterações integradas, testes executados e validações ainda pendentes.

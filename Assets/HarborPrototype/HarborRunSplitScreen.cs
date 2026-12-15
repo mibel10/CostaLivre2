@@ -22,7 +22,6 @@ namespace CostaLivre
         private float secondYaw, secondPitch, secondFall;
         private CostaTravessia.PousoLocal travessiaP2;
         private int secondHealth, secondCash;
-        private GUIStyle splitLabel;
 
         private bool CanSplitScreen => worldReady && session?.Online != true && !FreteAtivo && !EstouNaLancha && Gamepad.all.Count >= 2
             && football == null && !photoActive;
@@ -365,18 +364,15 @@ namespace CostaLivre
         {
             if (Event.current.type != EventType.Repaint)
                 return;
-            splitLabel ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold };
-            splitLabel.fontSize = Mathf.RoundToInt(15f * SafeAreaFitter.Current.Scale);
-            DrawSplitPlayer(0f, "P1", encounter.Health, arsenal, CurrentCash);
-            DrawSplitPlayer(Screen.height * .5f, "P2", secondHealth, secondArsenal, secondCash);
+            DrawSplitPlayer(false, encounter.Health, encounter.MaximumHealth, arsenal, CurrentCash);
+            DrawSplitPlayer(true, secondHealth, 100, secondArsenal, secondCash);
         }
 
-        private void DrawSplitPlayer(float top, string name, int health, HarborArsenal weapon, int cash)
+        private void DrawSplitPlayer(bool segundo, int health, int maximo, HarborArsenal weapon, int cash)
         {
-            string weaponName = weapon.Armed && weapon.Slot >= 0 ? HarborArsenal.WeaponNames[weapon.Slot] : L("Unarmed", "Desarmado");
-            SafeAreaFitter safe = SafeAreaFitter.Current;
-            GUI.Label(new Rect(safe.TopLeft.x + 16f * safe.Scale, top + safe.TopLeft.y + 13f * safe.Scale,
-                395f * safe.Scale, 27f * safe.Scale), $"{name}   ♥ {health}   {weaponName}   $ {cash:N0}", splitLabel);
+            float top = segundo ? Screen.height * .5f : 0f;
+            string nome = weapon.Armed && weapon.Slot >= 0 ? Weapon(weapon.Slot) : L("Unarmed", "Desarmado");
+            hud.DesenharMetade(segundo, health, maximo, nome, cash);
             float x = Screen.width * .5f;
             float y = top + Screen.height * .25f;
             // A confirmação de cada metade vem do próprio jogador.

@@ -1302,6 +1302,19 @@ namespace CostaLivre
             texture.Apply(false, true);
             return texture;
         }
+        // Círculo com miolo = ponto escolhido pelo jogador; losango = missão.
+        // A diferença é geométrica, não apenas de cor.
+        internal void DesenharSimbolo(Vector2 posicao, Color cor, float tamanho, bool gps)
+        {
+            if (!gps)
+                DrawObjective(posicao, cor, tamanho);
+            else
+            {
+                PinDot(posicao, cor, tamanho + 2f, ring: true);
+                PinDot(posicao, cor, tamanho * .36f);
+            }
+        }
+
         private void DrawObjective(Vector2 position, Color color, float size)
         {
             if (objectiveTexture == null)

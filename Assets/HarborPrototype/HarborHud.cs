@@ -98,12 +98,15 @@ namespace CostaLivre
             Matrix4x4 previous = GUI.matrix;
             var layout = CostaHudLayout.Current;
             SafeAreaFitter safe = Begin(layout.Safe);
-            float width = Mathf.Min(280f, safe.Width * .33f);
-            float x = (layout.Android ? layout.CentroAndroid : safe.Width * .5f) - width * .5f;
-            float deslocamento = layout.Android ? 42f : 0;
-            Label(new Rect(x, 117 + deslocamento, width, 18), L("Armored target", "Alvo blindado"), centered, Paper);
-            Box(new Rect(x, 137 + deslocamento, width, 8), Panel);
-            Box(new Rect(x, 137 + deslocamento, width * health / maximum, 8), Danger);
+            // Fora da coluna reservada para o objetivo e sua próxima curva.
+            // No toque, o estado do jogador já ocupa a parte alta dessa coluna.
+            float width = layout.Android ? CostaHudLayout.LarguraMedidor : layout.Xbox ? 208f : 178f;
+            float x = layout.Android ? layout.ColunaDireita : safe.Width - width - 18f;
+            float y = layout.Android ? Mathf.Min(175f, 54f + meters.StackHeight) : layout.Xbox ? 77f : 54f;
+            Box(new Rect(x, y, width, 34f), Panel);
+            Label(new Rect(x, y, width, 23f), L("Armored target", "Alvo blindado"), centered, Paper);
+            Box(new Rect(x + 6f, y + 24f, width - 12f, 5f), Edge);
+            Box(new Rect(x + 6f, y + 24f, (width - 12f) * Mathf.Clamp01(health / (float)Mathf.Max(1, maximum)), 5f), Danger);
             GUI.matrix = previous;
         }
 
@@ -138,6 +141,60 @@ namespace CostaLivre
             return pressed;
         }
 
+        private struct LeituraLocal
+        {
+            internal int Vida, Saldo;
+            internal bool Portugues;
+            internal string TextoVida, TextoSaldo;
+
+            internal void Atualizar(int vida, int saldo)
+            {
+                if (TextoVida == null || Vida != vida || Portugues != Portuguese)
+                {
+                    Vida = vida;
+                    TextoVida = L("HP ", "Vida ") + vida;
+                }
+                if (TextoSaldo == null || Saldo != saldo || Portugues != Portuguese)
+                {
+                    Saldo = saldo;
+                    TextoSaldo = Money(saldo);
+                }
+                Portugues = Portuguese;
+            }
+        }
+
+        private LeituraLocal jogadorUm, jogadorDois;
+
+        internal void DesenharMetade(bool segundo, int vida, int maximo, string equipamento, int saldo)
+        {
+            var safe = CostaHudLayout.Current.Safe;
+            var faixa = CostaFaixasHud.Metade(segundo, Screen.height, safe.TopLeft.y, safe.Area.height,
+                safe.Area.width, safe.Scale);
+            if (faixa.Escala <= 0f) return;
+            Matrix4x4 antiga = GUI.matrix;
+            try
+            {
+                Begin(safe);
+                GUI.matrix = Matrix4x4.TRS(new Vector3(safe.TopLeft.x, faixa.Topo, 0), Quaternion.identity,
+                    new Vector3(faixa.Escala, faixa.Escala, 1f));
+                ref LeituraLocal leitura = ref (segundo ? ref jogadorDois : ref jogadorUm);
+                leitura.Atualizar(vida, saldo);
+                float cheio = Mathf.Clamp01(vida / (float)Mathf.Max(1, maximo));
+                Color tinta = segundo ? HarborBlockout.Amber : Foam;
+                float direita = safe.Area.width / faixa.Escala - 12f;
+                Box(new Rect(12f, 8f, 264f, 32f), Panel);
+                Box(new Rect(15f, 11f, 34f, 26f), tinta);
+                Label(new Rect(15f, 11f, 34f, 26f), segundo ? "P2" : "P1", centered, Color.black);
+                Label(new Rect(53f, 9f, 92f, 22f), leitura.TextoVida, centered, cheio <= .25f ? Danger : Paper);
+                Box(new Rect(56f, 32f, 86f, 3f), Edge);
+                Box(new Rect(56f, 32f, 86f * cheio, 3f), cheio <= .25f ? Danger : tinta);
+                Label(new Rect(150f, 8f, 120f, 32f), equipamento, centered, Muted);
+                Box(new Rect(direita - 166f, 8f, 166f, 32f), Panel);
+                Label(new Rect(direita - 165f, 8f, 164f, 32f), leitura.TextoSaldo, centered, Paper);
+            }
+            finally { GUI.matrix = antiga; }
+        }
+
         internal void DrawRun(Camera view, Vector3 player, float heading, Vector3? destination, Vector3 viewport, float side,
             string objective, float timer, int wantedLevel, string notice, string prompt, float arrest, bool driving,
             HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1,
@@ -149,6 +206,11 @@ namespace CostaLivre
             SafeAreaFitter safe = Begin(layout.Safe);
             float width = safe.Width;
             float height = safe.Height;
+            prompt ??= "";
+            Rect mapa = layout.MiniMapa(mapVisibility);
+            float statusMaxW = layout.Android ? CostaHudLayout.LarguraMedidor : layout.Xbox ? 208f : 178f;
+            float statusX = layout.Android ? layout.ColunaDireita : width - statusMaxW - 18f;
+            var canal = new CostaFaixasHud.Canal(width, mapa.xMax, statusX);
 
             Color color = GUI.color;
             bool full = mode == Mode.Full;
@@ -158,9 +220,8 @@ namespace CostaLivre
             navegacaoAdaptada = destination.HasValue || driving;
             if (view != null && CostaHudContexto.Mostrar(adaptativo, mode != Mode.Minimal, contextual && (navegacaoAdaptada || danger), HudFixo.Bussola))
             {
-                float compassWidth = layout.Android ? Mathf.Min(layout.LarguraCentral, 255f)
-                    : Mathf.Min(width * (layout.Xbox ? .38f : .32f), layout.Xbox ? 330f : 280f);
-                float compassCenter = layout.Android ? layout.CentroAndroid : width * .5f;
+                float compassWidth = Mathf.Min(canal.Largura, layout.Xbox ? 330f : layout.Android ? 255f : 280f);
+                float compassCenter = canal.Centro;
                 map.DrawCompass(new Rect(compassCenter - compassWidth * .5f, 4f, compassWidth, layout.Xbox ? 20f : 16f),
                     view, heading, player, destination);
             }
@@ -183,23 +244,33 @@ namespace CostaLivre
                 GUI.color = Fade(color, mapVisibility);
                 if (view != null)
                     ultimoOlharMinimapa = CostaMarcadorJogador.Angulo(view.transform.forward, ultimoOlharMinimapa);
-                map.DrawMini(layout.MiniMapa(mapVisibility), player, heading,
+                map.DrawMini(mapa, player, heading,
                     view != null ? ultimoOlharMinimapa : heading, destination, wantedLevel, safe.Scale);
                 GUI.color = color;
             }
 
-            float statusMaxW = layout.Android ? CostaHudLayout.LarguraMedidor : layout.Xbox ? 208f : 178f;
-            float statusX = layout.Android ? layout.ColunaDireita : width - statusMaxW - 18;
-            float statusY = layout.Xbox ? 39f : 22f;
+            float statusY = layout.Xbox ? 36f : 22f;
             int minuto = Mathf.FloorToInt(Mathf.Repeat(hora, 24f) * 60f);
             if (minutoExibido != minuto)
             {
                 minutoExibido = minuto;
                 horaExibida = Relogio(minuto);
             }
-            DrawChip(width - 158f, 2f, 68f, horaExibida, Paper, 18f);
-            if (!string.IsNullOrEmpty(fps))
-                DrawChip(width - 84f, 2f, 66f, fps, Paper, 18f);
+            // O relógio e a telemetria ocupam um único trilho. Não aplicar a
+            // margem de texto multilinha a dígitos de uma linha em TVs.
+            bool telemetria = !string.IsNullOrEmpty(fps);
+            float fim = statusX + statusMaxW;
+            float faixa = telemetria ? statusMaxW : layout.Xbox ? 82f : 64f;
+            float alturaRelogio = layout.Xbox ? 26f : 18f;
+            Box(new Rect(fim - faixa, 2f, faixa, alturaRelogio), Panel);
+            float colunaHora = telemetria ? faixa * .43f : faixa;
+            Label(new Rect(fim - faixa, 2f, colunaHora, alturaRelogio), horaExibida, centered, Paper);
+            if (telemetria)
+            {
+                float divisor = fim - faixa + colunaHora;
+                Box(new Rect(divisor, 5f, 1f, alturaRelogio - 6f), Edge);
+                Label(new Rect(divisor + 1f, 2f, faixa - colunaHora - 1f, alturaRelogio), fps, centered, Foam);
+            }
             if (wantedLevel > 0)
             {
                 if (wantedLevel != lastWantedLevel)
@@ -213,7 +284,7 @@ namespace CostaLivre
                     wantedState = state;
                     wantedText = L("WANTED  ", "PROCURADO  ") + wantedLevel;
                 }
-                float flash = CostaTvSettings.ReduzirClaroes ? 0 : Mathf.Clamp01(1f - (Time.unscaledTime - wantedFlashAt) / .72f);
+                float flash = CostaTvSettings.ReduzirClaroes || reduzirMovimento ? 0 : Mathf.Clamp01(1f - (Time.unscaledTime - wantedFlashAt) / .72f);
                 Color corProcurado = Color.Lerp(Danger, Color.white, flash * .65f);
                 float h = layout.Xbox ? 33f : 26f;
                 Box(new Rect(statusX, statusY, statusMaxW, h), Panel);
@@ -229,72 +300,67 @@ namespace CostaLivre
             float fimObjetivo = 0f;
             float faixaToque = layout.Android
                 ? Mathf.Min(height - 24f, arrest > 0 ? 176f : CostaHudLayout.FaixaAndroid - 6f) : height;
-            bool rotaEmDestaque = contextual && destination.HasValue;
-            float yRota = layout.Android ? 25f : wantedLevel > 0 ? Mathf.Max(58f, statusY + 7f) : 27f;
-            if (rotaEmDestaque && destination is Vector3 objetivoDaRota)
-            {
-                objetivoDaRota = map.Waypoint ?? objetivoDaRota;
-                float limite = layout.Android ? layout.LarguraCentral : Mathf.Min(426f, width * .43f);
-                float centro = layout.Android ? layout.CentroAndroid : width * .5f;
-                // A distância exata já aparece sob o marcador. Só ocupar outra
-                // faixa quando houver instrução de navegação.
-                if (yRota + 26f <= faixaToque &&
-                    map.ProximaCurva(player, objetivoDaRota, out int curva, out int metros) && curva != 0)
-                {
-                    (int sentido, int distancia, bool pt) estado = (curva, metros, Portuguese);
-                    if (estadoRota != estado)
-                    {
-                        estadoRota = estado;
-                        textoRota = estado.sentido switch
-                        {
-                            < 0 => L($"‹ Turn left in {metros} m", $"‹ Vire à esquerda em {metros} m"),
-                            _ => L($"› Turn right in {metros} m", $"› Vire à direita em {metros} m"),
-                        };
-                    }
-                    DrawChip(centro - limite * .5f, yRota, limite, textoRota, HarborBlockout.Amber, 26f);
-                    fimObjetivo = yRota + 29f;
-                }
-            }
-            int segundos = timer >= 0 ? Mathf.CeilToInt(timer) : -1;
+            float topo = layout.Xbox ? 29f : 25f;
+            int segundos = CostaFaixasHud.Segundos(timer);
             if (segundos != bannerTimer)
             {
                 bannerTimer = segundos;
                 timerChipText = segundos < 0 ? null : Relogio(segundos);
             }
-            if (!string.IsNullOrEmpty(objective) || segundos >= 0)
+            bool temTexto = !string.IsNullOrEmpty(objective);
+            float relogio = segundos < 0 ? 0f : Mathf.Min(TextWidth(timerChipText, 108f) + 6f, canal.Largura * .44f);
+            float guia = destination.HasValue ? 25f : 9f;
+            var caixa = temTexto ? MedirTexto(objective, canal.Largura - relogio - guia, 32f, safe.Scale) : default;
+            Color corRota = map.Waypoint.HasValue ? Foam : HarborBlockout.Amber;
+            bool urgente = segundos >= 0 && segundos <= 10;
+            Color corTempo = urgente ? Danger : Foam;
+
+            // Uma linha de direção acoplada ao objetivo. A distância sem curva
+            // permanece no mapa; o relógio não muda de coluna quando a via muda.
+            if (mode != Mode.Minimal && destination is Vector3 destino &&
+                CostaFaixasHud.CabeCurva(topo, layout.Android ? faixaToque : 118f,
+                    temTexto ? caixa.Altura : segundos >= 0 ? 28f : 0f,
+                    layout.Android && prompt.Length > 0, layout.Android && !string.IsNullOrEmpty(notice)) &&
+                map.ProximaCurva(player, destino, out int curva, out int metros) && curva != 0)
             {
-                float limite = layout.Android ? layout.LarguraCentral :
-                    Mathf.Clamp(width - (layout.Xbox ? 444f : 358f), 130f, 560f);
-                float topo = Mathf.Max(fimObjetivo + 4f,
-                    layout.Android ? 26f : wantedLevel > 0 ? Mathf.Max(58f, statusY + 7f) : 28f);
-                float centro = layout.Android ? layout.CentroAndroid : width * .5f;
-                Color cor = segundos >= 0 && segundos <= 10 ? Danger : Foam;
-                if (string.IsNullOrEmpty(objective))
+                var estado = (curva, metros, Portuguese);
+                if (estadoRota != estado)
                 {
-                    // O cronômetro avulso não disputa a coluna de vida e velocidade no toque.
-                    float w = TextWidth(timerChipText, limite);
-                    DrawChip(centro - w * .5f, topo, w, timerChipText, cor, 28f);
-                    fimObjetivo = topo + 28;
+                    estadoRota = estado;
+                    textoRota = curva < 0 ? L($"‹ Left in {metros} m", $"‹ Esquerda em {metros} m")
+                        : L($"› Right in {metros} m", $"› Direita em {metros} m");
                 }
-                else
+                float w = TextWidth(textoRota, canal.Largura);
+                Box(new Rect(canal.Centro - w * .5f, topo, w, 24f), Panel);
+                Label(new Rect(canal.Centro - w * .5f, topo, w, 24f), textoRota, centered, corRota);
+                topo += 27f;
+                fimObjetivo = topo;
+            }
+            if (temTexto)
+            {
+                float largura = caixa.Largura + relogio + guia;
+                float inicio = canal.Centro - largura * .5f;
+                Box(new Rect(inicio, topo, largura, caixa.Altura), Panel);
+                Box(new Rect(inicio + 2f, topo + 4f, 3f, caixa.Altura - 8f), urgente ? Danger : corRota);
+                if (destination.HasValue)
+                    map.DesenharSimbolo(new Vector2(inicio + 16f, topo + caixa.Altura * .5f), corRota, 14f, map.Waypoint.HasValue);
+                Label(caixa.Interior(inicio + guia - 1f, topo), objective,
+                    caixa.Quebrar ? textoComQuebra : centered, Paper);
+                if (relogio > 0)
                 {
-                    float relogio = segundos < 0 ? 0 : Mathf.Min(TextWidth(timerChipText, 108f) + 6f, limite * .44f);
-                    var caixa = MedirTexto(objective, limite - relogio - 9, 32f, safe.Scale);
-                    if (layout.Android && topo + caixa.Altura > faixaToque - (prompt.Length > 0 ? 35f : 0f))
-                        caixa = MedirTexto(objective, limite - relogio - 9, 28f, safe.Scale, quebrar: false);
-                    float largura = caixa.Largura + relogio + 9;
-                    float inicio = centro - largura * .5f;
-                    Box(new Rect(inicio, topo, largura, caixa.Altura), Panel);
-                    Box(new Rect(inicio + 3, topo + 5, 3, caixa.Altura - 10), cor);
-                    Label(caixa.Interior(inicio + 8, topo), objective, caixa.Quebrar ? textoComQuebra : centered, Paper);
-                    if (relogio > 0)
-                    {
-                        float borda = inicio + largura - relogio;
-                        Box(new Rect(borda, topo + 5, 1, caixa.Altura - 10), Edge);
-                        Label(new Rect(borda, topo, relogio, caixa.Altura), timerChipText, centered, cor);
-                    }
-                    fimObjetivo = topo + caixa.Altura;
+                    float borda = inicio + largura - relogio;
+                    Box(new Rect(borda, topo + 5, 1, caixa.Altura - 10), Edge);
+                    Label(new Rect(borda, topo, relogio, caixa.Altura), timerChipText, centered, corTempo);
+                    if (urgente)
+                        Box(new Rect(borda + 2f, topo + caixa.Altura - 4f,
+                            (relogio - 6f) * Mathf.Clamp01(timer * .1f), 2f), Danger);
                 }
+                fimObjetivo = topo + caixa.Altura;
+            }
+            else if (relogio > 0f)
+            {
+                DrawChip(canal.Centro - relogio * .5f, topo, relogio, timerChipText, corTempo, 28f);
+                fimObjetivo = topo + 28f;
             }
 
             if (cash >= 0)
@@ -334,14 +400,16 @@ namespace CostaLivre
                         Color deltaColor = cashAnimAmount > 0
                             ? new Color(0.46f, 0.88f, 0.56f, 1f - age * .75f)
                             : new Color(1f, .49f, .39f, 1f - age * .75f);
-                        Label(new Rect(cashX + 8, touch ? cashY + 24 + age * 10f : cashY - 18 - age * 10f, 150, 19), delta, small, deltaColor);
+                        float deslocamento = reduzirMovimento ? 0f : age * 10f;
+                        Label(new Rect(cashX + 8, touch ? cashY + 24 + deslocamento : cashY - 18 - deslocamento,
+                            150, 19), delta, small, deltaColor);
                     }
                 }
             }
             if (kitVisibility > 0)
             {
                 GUI.color = Fade(color, kitVisibility);
-                DrawLoadout(width, height + (1 - kitVisibility) * 8, arsenal, touch, gamepad, Mathf.Max(44, statusY + 42), layout.Android);
+                DrawLoadout(width, height + (reduzirMovimento ? 0f : (1 - kitVisibility) * 8f), arsenal, touch, gamepad, Mathf.Max(44, statusY + 42), layout.Android);
             }
             GUI.color = color;
             var retorno = arsenal.RetornoDeAcao(reduzirMovimento);
@@ -354,20 +422,20 @@ namespace CostaLivre
             notice = PresentNotice(notice);
             if (layout.Android)
             {
-                float yAviso = Mathf.Max(72f, fimObjetivo + 6f);
-                float yAcao = 106f;
+                float yAviso = Mathf.Max(65f, fimObjetivo + 5f);
+                float yAcao = Mathf.Max(97f, fimObjetivo + 5f);
                 if (notice.Length > 0)
                 {
-                    // Reserve o espaço do atalho antes de colocar texto sobre os controles.
-                    float limite = faixaToque - (prompt.Length > 0 ? 52f : 0f);
-                    float altura = DrawNotice(layout.CentroAndroid, yAviso, layout.LarguraCentral, notice,
-                        safe.Scale, limite);
+                    // Reserve a altura real do atalho antes de dispor o aviso.
+                    float reserva = prompt.Length > 0 ? 5f +
+                        MedirTexto(prompt, canal.Largura - 42f, 30f, safe.Scale).Altura : 0f;
+                    float altura = DrawNotice(canal.Centro, yAviso, canal.Largura, notice,
+                        safe.Scale, faixaToque - reserva);
                     if (altura > 0f)
                         yAcao = Mathf.Max(yAcao, yAviso + altura + 3f);
                 }
-                yAcao = Mathf.Max(yAcao, fimObjetivo + 6f);
                 if (prompt.Length > 0)
-                    DrawInputPrompt(layout.CentroAndroid, yAcao, layout.LarguraCentral, prompt,
+                    DrawInputPrompt(canal.Centro, yAcao, canal.Largura, prompt,
                         safe.Scale, faixaToque, manterTopo: true);
             }
             else
@@ -375,7 +443,7 @@ namespace CostaLivre
                 if (notice.Length > 0)
                 {
                     float yAviso = Mathf.Max(touch ? 171f : wantedLevel > 0 ? 91f : 61f, fimObjetivo + 7f);
-                    DrawNotice(width * .5f, yAviso, Mathf.Min(width - 28f, 430f), notice, safe.Scale);
+                    DrawNotice(canal.Centro, yAviso, Mathf.Min(canal.Largura, 430f), notice, safe.Scale);
                 }
                 if (prompt.Length > 0)
                 {
@@ -419,9 +487,9 @@ namespace CostaLivre
                 Vector3 topoAtor = view.WorldToViewportPoint(player + Vector3.up * (driving ? 2.4f : 2.05f));
                 Vector2 ator = topoAtor.z > 0f ? safe.ViewportPoint(topoAtor.x, topoAtor.y) : new(width*.5f, height*.54f);
                 float margem = layout.Android ? layout.LimiteEsquerdoAndroid : layout.Xbox ? 222f : 179f;
-                float topo = layout.Android ? CostaHudLayout.FaixaAndroid + 3f : layout.Xbox ? 192f : 155f;
+                float topoDoSelo = layout.Android ? CostaHudLayout.FaixaAndroid + 3f : layout.Xbox ? 192f : 155f;
                 var selo = CostaControlesHud.Farol(point.x, point.y, width, height, margem,
-                    Mathf.Max(topo, fimObjetivo + 8f), ator.x, ator.y, driving, viewport.z <= 0f, side < 0f);
+                    Mathf.Max(topoDoSelo, fimObjetivo + 8f), ator.x, ator.y, driving, viewport.z <= 0f, side < 0f);
                 bool offscreen = selo.Seta != 0;
                 UpdateMarkerVisibility(view, player, target, offscreen);
                 var marker = (Mathf.CeilToInt(Vector3.Distance(player, target)),
@@ -437,9 +505,11 @@ namespace CostaLivre
                 GUI.color = Fade(color, offscreen ? 1f : markerOpacity * Mathf.Lerp(.25f, 1f, Mathf.InverseLerp(2, 22, marker.Item1)));
                 string icone = selo.Seta switch { -1 => "←", 1 => "→", -2 => "↑", 2 => "↓", _ => "◆" };
                 Label(new Rect(cx - 11, cy + 1, 22, 18), icone, iconeDoDestino, Color.black);
-                Label(new Rect(cx - 11, cy, 22, 18), icone, iconeDoDestino, HarborBlockout.Amber);
-                Label(new Rect(cx - 44, cy + 17, 88, 16), markerText, marcadorCompacto, Color.black);
-                Label(new Rect(cx - 44, cy + 16, 88, 16), markerText, marcadorCompacto, Paper);
+                Label(new Rect(cx - 11, cy, 22, 18), icone, iconeDoDestino, corRota);
+                measure.text = markerText;
+                float placa = Mathf.Min(88f, marcadorCompacto.CalcSize(measure).x + 11f);
+                Box(new Rect(cx - placa * .5f, cy + 16, placa, 18), Panel);
+                Label(new Rect(cx - placa * .5f, cy + 16, placa, 18), markerText, marcadorCompacto, Paper);
                 GUI.color = color;
             }
             GUI.matrix = old;
@@ -625,7 +695,14 @@ namespace CostaLivre
             float width = card.Largura + gap;
             float x = middle - width * .5f;
             if (manterTopo && y + card.Altura > bottom)
+            {
+                // Um texto atípico pode exigir mais de duas linhas. Clipes
+                // internos preservam o atalho sem desenhar sobre o analógico.
+                if (bottom - y < 25f) return;
+                Box(new Rect(x, y, width, bottom - y), Panel);
+                Label(new Rect(x + 4f, y, width - 8f, bottom - y), prompt, textoComQuebra, Paper);
                 return;
+            }
             y = Mathf.Min(y, Mathf.Max(0f, bottom - card.Altura));
             Box(new Rect(x, y, width, card.Altura), Panel);
             Rect badge = new(x + 5f, y + (card.Altura - 23f) * .5f, glyphWidth, 23f);

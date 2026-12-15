@@ -13,6 +13,38 @@ namespace CostaLivre
     internal enum CostaCitizenVital { Alive, Injured, Launched, Dead }
     internal enum CostaCitizenGoal { Home, Work, Leisure, Shelter, Escape }
 
+    // O compromisso pertence ao cidadão, não à vaga visual; não entra no protocolo.
+    // O anfitrião publica o deslocamento e a atividade já existentes.
+    internal enum CostaPeriodo { Casa, Ida, Expediente, Intervalo, Saida, Passeio, Praca }
+
+    internal readonly struct CostaCompromisso
+    {
+        internal readonly CostaPeriodo Periodo;
+        internal CostaCompromisso(CostaPeriodo periodo) => Periodo = periodo;
+        internal CostaCitizenGoal Meta => Periodo switch
+        {
+            CostaPeriodo.Casa => CostaCitizenGoal.Home,
+            CostaPeriodo.Ida or CostaPeriodo.Expediente => CostaCitizenGoal.Work,
+            _ => CostaCitizenGoal.Leisure
+        };
+
+        internal float Ritmo => Periodo switch
+        {
+            CostaPeriodo.Ida => 1.13f, CostaPeriodo.Intervalo => 1.08f,
+            CostaPeriodo.Passeio => .86f, CostaPeriodo.Praca => .93f, _ => 1f
+        };
+
+        internal double Permanencia(int id, int visita)
+        {
+            uint variacao = CostaCitizenRules.Hash(unchecked(id * 163 + visita)) % 8u;
+            return (Periodo switch
+            {
+                CostaPeriodo.Praca => 23d, CostaPeriodo.Passeio => 7d,
+                CostaPeriodo.Intervalo => 14d, CostaPeriodo.Saida => 18d, _ => 11d
+            }) + variacao;
+        }
+    }
+
     [Serializable]
     internal struct CostaCitizenSnapshot
     {
@@ -65,18 +97,35 @@ namespace CostaLivre
             return start == end || (start < end ? hour >= start && hour < end : hour >= start || hour < end);
         }
 
-        internal static CostaCitizenGoal ScheduledGoal(int id, float hour, bool nightShift)
+        internal static CostaCompromisso Compromisso(int id, float hour, bool nightShift, bool weekend)
         {
-            // Turnos individuais, inclusive os que atravessam a meia-noite.
-            float bias = (Hash(id) % 5) * .16f;
+            uint perfil = Hash(id);
+            float bias = (perfil % 5) * .16f;
+            // Há plantonistas no sábado/domingo. Na folga, o turno noturno
+            // dorme pela manhã e a praça só entra no roteiro após o almoço.
+            if (weekend && (perfil / 5u) % 3u != 0u)
+            {
+                float sair = (nightShift ? 14f : 8.5f) + bias;
+                float almoco = (nightShift ? 17f : 11.5f) + bias;
+                float volta = (nightShift ? 20.5f : 17.8f) + bias;
+                if (InWindow(hour, sair, almoco)) return new(CostaPeriodo.Passeio);
+                if (InWindow(hour, almoco, almoco + 1.5f)) return new(CostaPeriodo.Intervalo);
+                if (InWindow(hour, almoco + 1.5f, volta)) return new(CostaPeriodo.Praca);
+                return new(CostaPeriodo.Casa);
+            }
+
             float start = (nightShift ? 17.6f : 7.2f) + bias;
             float end = (nightShift ? 1.6f : 16.2f) + bias;
             float lunch = (nightShift ? 21f : 12f) + bias;
-            if (InWindow(hour, lunch, lunch + .65f)) return CostaCitizenGoal.Leisure;
-            if (InWindow(hour, start - .8f, end)) return CostaCitizenGoal.Work;
-            if (InWindow(hour, end, end + 3.2f)) return CostaCitizenGoal.Leisure;
-            return CostaCitizenGoal.Home;
+            if (InWindow(hour, lunch, lunch + .65f)) return new(CostaPeriodo.Intervalo);
+            if (InWindow(hour, start - .8f, start)) return new(CostaPeriodo.Ida);
+            if (InWindow(hour, start, end)) return new(CostaPeriodo.Expediente);
+            if (InWindow(hour, end, end + 3.2f)) return new(CostaPeriodo.Saida);
+            return new(CostaPeriodo.Casa);
         }
+
+        internal static CostaCitizenGoal ScheduledGoal(int id, float hour, bool nightShift)
+            => Compromisso(id, hour, nightShift, false).Meta;
 
         internal static CostaCitizenGoal Goal(int id, float hour, bool nightShift,
             float rain, bool exposed, bool danger)

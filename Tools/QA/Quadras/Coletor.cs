@@ -194,6 +194,22 @@ namespace CostaLivre
                 }
             }
             Exigir(alvos.SetEquals(new[]{0,1,2}),"destino de moradores");
+            foreach(var periodo in new[]{CostaPeriodo.Passeio, CostaPeriodo.Praca})
+            {
+                posicoes.Clear();
+                foreach(var npc in CostaDailyRoutines.Profiles)
+                {
+                    var turno=new CostaCompromisso(periodo);
+                    var pos=CostaDailyRoutines.Endereco(npc,turno,periodo==CostaPeriodo.Passeio?10:15,true);
+                    Exigir(float.IsFinite(pos.x+pos.y+pos.z) && posicoes.Add(pos),"destino repetido "+npc.Id);
+                    if(npc.Id>16 || CostaVidaDaOrla.Morador(npc.Id)) continue;
+                    for(int v=0;v<4;v++)
+                    {
+                        var p=CostaDailyRoutines.TarefaLocal(npc,turno,v,pos,false);
+                        Livre(p.x,p.z,.4f,.4f);
+                    }
+                }
+            }
             var abas=art.pecas.Where(p=>p.Nome.Contains("telha")).ToArray();
             Exigir(abas.Length==6,"três telhados");
             foreach(var telha in abas)

@@ -26,6 +26,40 @@ Check(CostaCitizenRules.Goal(7, 9, false, 1, true, false) == CostaCitizenGoal.Sh
 Check(CostaCitizenRules.Goal(7, 9, false, 1, false, false) == CostaCitizenGoal.Work, "já coberto mantém turno");
 Check(CostaCitizenRules.Goal(7, 9, false, 0, true, false) == CostaCitizenGoal.Work, "fim da chuva retoma turno");
 
+// Semana, plantão e folga: a mesma hora só muda de atividade segundo
+// identidade e calendário, nunca por ordem do pool ou frequência de desenho.
+int folgas = 0;
+for (int id = 1; id <= CostaCitizenRules.MaxIdentities; id++)
+{
+    bool plantao = CostaCitizenRules.Compromisso(id, 10, false, true).Meta == CostaCitizenGoal.Work;
+    if (!plantao) folgas++;
+    foreach (bool noturno in new[] { false, true })
+    foreach (bool fimDeSemana in new[] { false, true })
+    {
+        var periodos = new HashSet<CostaPeriodo>();
+        for (int passo = 0; passo < 96; passo++)
+        {
+            float hora = passo * .25f;
+            var turno = CostaCitizenRules.Compromisso(id, hora, noturno, fimDeSemana);
+            periodos.Add(turno.Periodo);
+            Check(turno.Periodo == CostaCitizenRules.Compromisso(id, hora + 24, noturno, fimDeSemana).Periodo &&
+                turno.Ritmo is > .75f and < 1.20f && turno.Permanencia(id, passo) is >= 7 and <= 30,
+                "Relógio cíclico, cadência e duração das atividades");
+            if (!fimDeSemana)
+                Check(turno.Meta == CostaCitizenRules.ScheduledGoal(id, hora, noturno),
+                    "A agenda e o destino da primeira materialização coincidem");
+        }
+        bool folga = fimDeSemana && !plantao;
+        Check(periodos.Contains(CostaPeriodo.Casa) && periodos.Contains(CostaPeriodo.Intervalo) &&
+            periodos.Contains(CostaPeriodo.Praca) == folga && periodos.Contains(CostaPeriodo.Passeio) == folga &&
+            periodos.Contains(CostaPeriodo.Expediente) == !folga &&
+            periodos.Contains(CostaPeriodo.Ida) == !folga && periodos.Contains(CostaPeriodo.Saida) == !folga,
+            "Roteiro de trabalho ou folga com descanso e pausa");
+    }
+}
+Check(folgas > 0 && folgas < CostaCitizenRules.MaxIdentities, "Há lazer e plantões simultâneos");
+Console.WriteLine($"Agenda: {folgas} de {CostaCitizenRules.MaxIdentities} perfis folgam no fim de semana.");
+
 var life = new CostaCitizenLife(65);
 Check(life.Health == 65 && life.Alive, "uma fonte de HP");
 Check(life.Damage(25) && life.Health == 40, "dano aplicado uma vez");

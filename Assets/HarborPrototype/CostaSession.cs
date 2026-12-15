@@ -402,15 +402,10 @@ namespace CostaLivre
             internal float LastPose;
             internal int CommandCount;
             internal float CommandWindowStart;
-            internal float AirborneSince = -1;
-            internal float TakeoffHeight;
-            internal float FallPeak;
+            internal TravessiaAPe Travessia = new() { AirborneSince = -1f };
+            internal float AirborneSince => Travessia.AirborneSince;
             internal float LandedAt = -1;
             internal float LandingSeverity;
-            internal CostaParkour.Move ParkourLast;
-            internal CostaParkour.Ledge ParkourLedge;
-            internal Vector3 ParkourNormal, ParkourAlong;
-            internal float ParkourUntil, ParkourReady, ParkourY;
             internal float GestureStarted;
             internal float GestureEnds;
             internal float Stamina = HarborRun.FullStamina;
@@ -1748,7 +1743,7 @@ namespace CostaLivre
                             ResetMotion(peer);
                             peer.BancoAoCair = saved.BancoAoCair;
                             peer.NextRoll = saved.NextRoll;
-                            peer.ParkourReady = saved.ParkourReady;
+                            peer.Travessia.ParkourReady = saved.Travessia.ParkourReady;
                             peer.RecoverAfter = saved.RecoverAfter;
                             peer.Stamina = saved.Stamina;
                             peer.SprintExhausted = saved.SprintExhausted;
@@ -2250,14 +2245,14 @@ namespace CostaLivre
                 return;
             if (msg.type == "pose")
             {
-                if (msg.pose != null && msg.pose.revision == avatar.revision)
+                if (msg.pose != null && msg.pose.revision == avatar.revision &&
+                    (avatar.playing || PoseRecebivel(msg.pose)))
                 {
                     bool entrou = !avatar.playing && msg.pose.playing;
                     avatar.playing |= msg.pose.playing;
                     if (entrou && ConsumirRetomadaVeicular(peer, now))
                         return; // A primeira pose ainda é do lado de fora do carro.
-                    if (!HostUsesChaosRounds && avatar.playing && avatar.seat < 0 && avatar.lift < 0 &&
-                        now >= peer.HeldUntil && now >= peer.DoorUntil)
+                    if (!HostUsesChaosRounds)
                         UpdatePose(peer, msg.pose, now);
                 }
                 return;
@@ -2754,10 +2749,25 @@ namespace CostaLivre
             avatar.revision++;
         }
 
+        // A primeira amostra pode ativar a presença e consumir uma retomada. Filtre
+        // antes dessa transição, inclusive os campos usados só em alguns movimentos.
+        private static bool PoseRecebivel(Avatar pose) =>
+            pose != null && PosicaoFinita(pose.pos) && Finite(pose.yaw) && Finite(pose.aimPitch) &&
+            Finite(pose.bikeLean) && pose.jumpPose is >= -1f and <= 1f && pose.rollPose is >= -1f and <= 1f &&
+            (pose.parkour == CostaParkour.Move.None ||
+                ((uint)pose.parkour <= (uint)CostaParkour.Move.WallKick &&
+                 pose.parkourProgress is >= 0f and <= 1f && PosicaoFinita(pose.parkourPoint) &&
+                 PosicaoFinita(pose.parkourStart) && FiniteDirection(pose.parkourDirection)));
+
+        // O movimento anexado a uma ação compartilha a mesma porta do host;
+        // só a cadência nominal de envio pode ser menor para a ação imediata.
+        private static bool PodeAplicarPose(Peer peer, float now) =>
+            Finite(now) && now >= peer.LastPose && now >= peer.DoorUntil && PodeCompetir(peer, now);
+
         private bool UpdatePose(Peer peer, Avatar pose, float now, bool forShot = false)
         {
-            if (pose == null || pose.revision != peer.Pose.revision || !ValidPoint(pose.pos)
-                || !Finite(pose.yaw) || (!forShot && now - peer.LastPose < 0.035f))
+            if (!PodeAplicarPose(peer, now) || !PoseRecebivel(pose) || pose.revision != peer.Pose.revision ||
+                !ValidPoint(pose.pos) || (!forShot && now - peer.LastPose < 0.035f))
                 return false;
 
             Avatar avatar = peer.Pose;
@@ -2784,9 +2794,9 @@ namespace CostaLivre
                     return false;
                 }
                 supported = Supported(pose.pos);
-                bool reportsRoll = Finite(pose.rollPose) && pose.rollPose >= 0f && pose.rollPose <= 1f;
-                bool startsRoll = reportsRoll && !peer.ReportedRoll && !pose.crouched && !pose.sliding
-                    && pose.parkour == CostaParkour.Move.None && now >= peer.NextRoll
+                bool reportsRoll = pose.rollPose >= 0f && !pose.crouched && !pose.sliding
+                    && pose.parkour == CostaParkour.Move.None;
+                bool startsRoll = reportsRoll && !peer.ReportedRoll && now >= peer.NextRoll
                     && !avatar.sliding && peer.Stamina >= CostaRoll.Cost - .05f &&
                     (Supported(avatar.pos) || supported && peer.AirborneSince >= 0);
                 bool rolling = reportsRoll && (startsRoll || CostaRoll.AuthorizedWindow(now, peer.RollUntil));
@@ -2804,8 +2814,13 @@ namespace CostaLivre
                     peer.Stamina >= CostaSlide.Cost && peer.SprintVelocity.sqrMagnitude >= sprintSpeed * sprintSpeed * .55f * .55f;
                 bool slideWindow = avatar.sliding && slideAge < CostaSlide.Duration + CostaSlide.PacketGrace;
                 pose.sliding = startsSlide || requestsSlide && slideWindow && (supported || peer.AirborneSince < 0f);
-                bool allowedSprint = pose.running && !rolling && !pose.crouched && !pose.sliding
-                    && !peer.SprintExhausted && peer.Stamina > 0;
+                // O deslocamento aceito é a evidência de movimento. Uma ação no
+                // mesmo tick não deve apagar a passada que o host acabou de aceitar.
+                bool emPasso = planar > .30f * elapsedClamped || rolling ||
+                    (elapsed < .035f && avatar.moving);
+                bool allowedSprint = pose.running && emPasso && !pose.aiming && !rolling &&
+                    !pose.crouched && !pose.sliding && pose.parkour == CostaParkour.Move.None &&
+                    !peer.SprintExhausted && peer.Stamina > 0;
                 float speed = Mathf.Max(FootSpeed(avatar, avatar.running && !peer.SprintExhausted, avatar.equipped),
                     FootSpeed(pose, allowedSprint, avatar.equipped));
                 if (rolling || avatar.rollPose >= 0f && now - elapsed < peer.RollUntil)
@@ -2822,15 +2837,17 @@ namespace CostaLivre
                     float progress = startsSlide ? 0f : (slideAge - elapsed - .08f) / CostaSlide.Duration;
                     speed = Mathf.Max(speed, CostaSlide.Speed(CostaSlide.EntrySpeed(sprintSpeed), progress));
                 }
-                if (!ValidateParkour(peer, pose, now, elapsed, out float traversalSpeed))
+                var travessia = peer.Travessia;
+                if (!ValidateParkour(peer, pose, now, elapsed, supported, ref travessia, out float traversalSpeed))
                 {
                     CorrectPose(peer, now);
                     return false;
                 }
                 speed = Mathf.Max(speed, traversalSpeed);
                 float slack = Mathf.Min(1.6f, peer.TravelSlack + elapsed * speed - planar);
-                if (slack < 0 || traversalSpeed == 0 && (!ValidFootHeight(peer, pose.pos, now, elapsed)
-                    || moving && MovementBlocked(avatar, pose, movement / distance, distance)))
+                if (slack < 0 || traversalSpeed == 0 &&
+                    (!ValidFootHeight(in travessia, previous.y, pose.pos.y, now, elapsed, supported)
+                    || MovementBlocked(avatar, pose, movement, distance)))
                 {
                     if (distance > 8f || ++peer.ViolationStreak >= 3)
                         CorrectPose(peer, now);
@@ -2838,6 +2855,7 @@ namespace CostaLivre
                 }
                 peer.ViolationStreak = 0;
 
+                peer.Travessia = travessia;
                 peer.TravelSlack = slack;
                 peer.ReportedRoll = reportsRoll;
                 peer.SprintVelocity = allowedSprint && supported ? new Vector3(movement.x, 0f, movement.z) / elapsedClamped : Vector3.zero;
@@ -2862,30 +2880,35 @@ namespace CostaLivre
                 {
                     if (peer.AirborneSince >= 0)
                     {
-                        float fall = peer.FallPeak - pose.pos.y;
+                        float fall = peer.Travessia.FallPeak - pose.pos.y;
                         peer.LandingSeverity = HarborCharacter.FallSeverity(fall) * (rolling ? .4f : 1f);
                         peer.LandedAt = now;
                         fallDamage = CostaParkour.FallDamage(fall, rolling);
                     }
-                    peer.AirborneSince = -1;
+                    peer.Travessia.AirborneSince = -1;
                 }
                 else if (peer.AirborneSince < 0)
                 {
-                    peer.AirborneSince = now - elapsed;
-                    peer.TakeoffHeight = avatar.pos.y;
-                    peer.FallPeak = Mathf.Max(avatar.pos.y, pose.pos.y);
+                    peer.Travessia.AirborneSince = now - elapsed;
+                    peer.Travessia.TakeoffHeight = avatar.pos.y;
+                    peer.Travessia.FallPeak = Mathf.Max(avatar.pos.y, pose.pos.y);
                 }
                 else
-                    peer.FallPeak = Mathf.Max(peer.FallPeak, pose.pos.y);
-                if (allowedSprint && supported && planar > 0.02f)
+                    peer.Travessia.FallPeak = Mathf.Max(peer.Travessia.FallPeak, pose.pos.y);
+                // Um quadro de frenagem ainda pode incluir corrida do intervalo
+                // anterior. Cobrar só o trecho acima do passo, sem cobrar rolamentos.
+                float corrida = TempoDeCorrida(avatar, pose, allowedSprint, supported,
+                    rolling || startsSlide || slideWindow || traversalSpeed > 0f, planar, elapsed);
+                if (corrida > 0f)
                 {
-                    peer.Stamina = Mathf.Max(0, peer.Stamina - elapsed);
+                    peer.Stamina = Mathf.Max(0, peer.Stamina - corrida);
                     peer.SprintExhausted = peer.Stamina == 0;
                     peer.RecoverAfter = now + 0.75f;
                 }
                 else if (now >= peer.RecoverAfter)
                     peer.Stamina = Mathf.Min(HarborRun.FullStamina, peer.Stamina + elapsed * 0.85f);
 
+                avatar.moving = emPasso;
                 avatar.running = allowedSprint;
                 avatar.standing = supported && !pose.crouched && pose.rollPose < 0;
             }
@@ -2966,7 +2989,8 @@ namespace CostaLivre
             avatar.pos = acceptedPoint;
             avatar.yaw = Mathf.Repeat(acceptedYaw, 360);
             avatar.crouched = pose.crouched && avatar.vehicle < 0;
-            avatar.moving = pose.moving;
+            if (avatar.vehicle >= 0)
+                avatar.moving = pose.moving;
             avatar.aiming = pose.aiming;
             avatar.aimPitch = Finite(pose.aimPitch) ? Mathf.Clamp(pose.aimPitch, -25f, 55f) : 0;
             // A pose que chega depois da porta não reativa o rolamento no banco.
@@ -3155,7 +3179,7 @@ namespace CostaLivre
             peer.DoorUntil = 0;
             peer.Pose.doorCar = -1;
             peer.Pose.doorTime = 0;
-            peer.AirborneSince = -1;
+            peer.Travessia = new TravessiaAPe { AirborneSince = -1f };
             peer.LandedAt = -1;
             peer.Pose.landingCompression = 0;
             peer.Pose.jumpPose = -1f;
@@ -3170,8 +3194,8 @@ namespace CostaLivre
             peer.Pose.slideProgress = 0f;
             peer.SprintVelocity = Vector3.zero;
             peer.TravelSlack = 0.55f;
-            peer.ParkourLast = peer.Pose.parkour = CostaParkour.Move.None;
-            peer.ParkourUntil = peer.ParkourReady = 0;
+            peer.Pose.parkour = CostaParkour.Move.None;
+            peer.ViolationStreak = 0;
         }
 
         private void CorrectPose(Peer peer, float now)
@@ -3179,13 +3203,18 @@ namespace CostaLivre
             peer.RollUntil = 0f;
             peer.ReportedRoll = false;
             peer.Pose.rollPose = -1f;
-            peer.ParkourLast = peer.Pose.parkour = CostaParkour.Move.None;
+            peer.Travessia.ParkourLast = peer.Pose.parkour = CostaParkour.Move.None;
+            peer.Pose.parkourProgress = 0f;
+            peer.Pose.parkourPoint = default;
+            peer.Pose.running = peer.Pose.moving = false;
             peer.Pose.sliding = false;
             peer.Pose.slideProgress = 0f;
             peer.SprintVelocity = Vector3.zero;
             peer.Pose.revision++;
             peer.LastPose = now;
-            peer.TravelSlack = 1.6f;
+            // Uma correção a pé não concede metros novos. A tolerância volta
+            // naturalmente com o tempo decorrido a partir da revisão confirmada.
+            peer.TravelSlack = peer.Pose.vehicle < 0 ? Mathf.Clamp(peer.TravelSlack, 0f, 1.6f) : 1.6f;
             peer.ViolationStreak = 0;
             if (peer.Pose.vehicle >= 0)
                 hostCars[peer.Pose.vehicle].speed = 0;
@@ -3195,25 +3224,38 @@ namespace CostaLivre
             Physics.Raycast(feet + Vector3.up * 0.16f, Vector3.down, out RaycastHit floor, 0.27f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && floor.normal.y > 0.65f;
 
-        private bool ValidFootHeight(Peer peer, Vector3 point, float now, float elapsed)
+        private bool ValidFootHeight(in TravessiaAPe voo, float anterior, float altura,
+            float now, float elapsed, bool supported)
         {
-            float rise = point.y - peer.Pose.pos.y;
-            if (rise > 7.5f * elapsed + 0.45f)
+            float rise = altura - anterior;
+            if (rise > 7.5f * elapsed + .45f)
                 return false;
-            if (peer.AirborneSince < 0)
-                return true;
+            bool baixa = HostChaosRule == CostaChaosRule.LowGravity;
+            float teto = baixa ? 2.5f : 1.45f;
+            // Mesmo perdendo a decolagem, a primeira amostra sem piso deve
+            // respeitar o teto. Escadas apoiadas e bordas verificadas têm outra regra.
+            if (voo.AirborneSince < 0f)
+                return supported || rise <= teto;
+            if (altura > voo.TakeoffHeight + teto)
+                return false;
+            return supported || now - voo.AirborneSince < (baixa ? 1.75f : 1.05f) || rise < -elapsed * 1.1f;
+        }
 
-            float age = now - peer.AirborneSince;
-            bool lowGravity = HostChaosRule == CostaChaosRule.LowGravity;
-            if (point.y > peer.TakeoffHeight + (lowGravity ? 2.5f : 1.45f))
-                return false;
-            return Supported(point) || age < (lowGravity ? 1.75f : 1.05f) || rise < -elapsed * 1.1f;
+        private static float TempoDeCorrida(Avatar anterior, Avatar pedido, bool corre,
+            bool noChao, bool especial, float distancia, float dt)
+        {
+            if (!noChao || especial || distancia <= .002f || dt <= 0f) return 0f;
+            if (corre) return dt;
+            if (!anterior.running) return 0f;
+            float passo = FootSpeed(pedido, false, anterior.equipped);
+            float diferenca = HarborArsenal.SprintSpeed(anterior.equipped) - passo;
+            return diferenca > 0f ? Mathf.Clamp((distancia - passo * dt) / diferenca, 0f, dt) : 0f;
         }
 
         private static float FootSpeed(Avatar pose, bool running, int equipped) =>
             pose.crouched ? 2f : running
                 ? HarborArsenal.SprintSpeed(equipped)
-                : HarborArsenal.WalkSpeed(equipped, false);
+                : HarborArsenal.WalkSpeed(equipped, pose.aiming);
 
         private static int WeaponInventory(Peer peer) =>
             HarborArsenal.KnifeMask | (peer.Pose.police ? PoliceKit : peer.Weapons);
@@ -3512,16 +3554,20 @@ namespace CostaLivre
             return entry >= 0 ? entry : float.PositiveInfinity;
         }
 
-        private bool MovementBlocked(Avatar avatar, Avatar pose, Vector3 direction, float distance)
+        private bool MovementBlocked(Avatar avatar, Avatar pose, Vector3 movement, float distance)
         {
             float height = pose.rollPose >= 0f ? CostaRoll.Height : pose.crouched ? 1.16f : 1.8f;
+            bool deslocou = distance > .002f;
+            // Levantar sem andar também precisa de espaço livre no destino.
+            float anterior = avatar.rollPose >= 0f ? CostaRoll.Height : avatar.crouched ? 1.16f : 1.8f;
+            if (!deslocou && height <= anterior) return false;
             const float radius = 0.25f;
             Vector3 lower = avatar.pos + Vector3.up * 0.58f;
             // Exit packets can include the last short-capsule frames. The destination
             // still has to fit the new stance, including standing clearance.
             float sweepHeight = avatar.rollPose >= 0f ? CostaRoll.Height : height;
             Vector3 upper = avatar.pos + Vector3.up * (sweepHeight - radius - 0.08f);
-            return (Physics.CapsuleCast(lower, upper, radius, direction, out RaycastHit hit, distance,
+            return (deslocou && Physics.CapsuleCast(lower, upper, radius, movement / distance, out RaycastHit hit, distance,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && hit.distance + .035f < distance)
                 || Physics.CheckCapsule(pose.pos + Vector3.up * 0.58f,
                     pose.pos + Vector3.up * (height - radius - 0.08f), radius,

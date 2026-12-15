@@ -4,97 +4,107 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
-        private bool ValidateParkour(Peer peer, Avatar pose, float now, float elapsed, out float speed)
+        // Estado por valor: os prazos, a altura de saída e a reserva de borda
+        // são publicados juntos, só após validar o percurso inteiro e o orçamento.
+        private struct TravessiaAPe
+        {
+            internal float AirborneSince, TakeoffHeight, FallPeak;
+            internal CostaParkour.Move ParkourLast;
+            internal CostaParkour.Ledge ParkourLedge;
+            internal Vector3 ParkourNormal, ParkourAlong;
+            internal float ParkourUntil, ParkourReady, ParkourY;
+        }
+
+        private bool ValidateParkour(Peer peer, Avatar pose, float now, float elapsed, bool supported,
+            ref TravessiaAPe passo, out float speed)
         {
             speed = 0;
             Avatar avatar = peer.Pose;
             if (pose.parkour == CostaParkour.Move.None)
             {
-                if (peer.ParkourLast == CostaParkour.Move.WallRun && peer.AirborneSince >= 0)
+                if (passo.ParkourLast == CostaParkour.Move.WallRun && passo.AirborneSince >= 0)
                 {
-                    peer.AirborneSince = now - .38f;
-                    peer.TakeoffHeight = avatar.pos.y;
+                    passo.AirborneSince = now - .38f;
+                    passo.TakeoffHeight = avatar.pos.y;
                 }
-                peer.ParkourLast = CostaParkour.Move.None;
+                passo.ParkourLast = CostaParkour.Move.None;
                 return true;
             }
-            if (!Finite(pose.parkourProgress) || pose.parkourProgress is < 0 or > 1 ||
-                !ValidPoint(pose.parkourStart) || !FiniteDirection(pose.parkourDirection) ||
-                pose.crouched || pose.rollPose >= 0 || pose.aiming)
+            if (!ValidPoint(pose.parkourStart) || pose.crouched || pose.rollPose >= 0 || pose.aiming)
                 return false;
 
             Vector3 movement = pose.pos - avatar.pos;
             if (pose.parkour == CostaParkour.Move.Mantle)
             {
-                if (peer.ParkourLast != CostaParkour.Move.Mantle)
+                if (passo.ParkourLast != CostaParkour.Move.Mantle)
                 {
-                    if (now < peer.ParkourReady || !NearParkourStart(avatar.pos, pose.parkourStart) ||
+                    if (now < passo.ParkourReady || !NearParkourStart(avatar.pos, pose.parkourStart) ||
                         pose.parkourAssisted && !Supported(pose.parkourStart) ||
                         !CostaParkour.TryLedge(pose.parkourStart, pose.parkourDirection, pose.parkourAssisted, out var ledge) ||
                         !FiniteDirection(pose.parkourPoint, limit: 4000f) ||
                         (ledge.End - pose.parkourPoint).sqrMagnitude > .21f * .21f ||
                         LedgeOccupied(peer, ledge.End, now))
                         return false;
-                    peer.ParkourLedge = ledge;
-                    peer.ParkourUntil = now + .65f;
-                    peer.ParkourReady = now + .67f;
+                    passo.ParkourLedge = ledge;
+                    passo.ParkourUntil = now + .65f;
+                    passo.ParkourReady = now + .67f;
                 }
-                if (now > peer.ParkourUntil || !peer.ParkourLedge.NearPath(pose.pos) ||
+                if (now > passo.ParkourUntil || !passo.ParkourLedge.NearPath(pose.pos) ||
                     Mathf.Abs(movement.y) > 14f * elapsed + .30f ||
-                    LedgeOccupied(peer, peer.ParkourLedge.End, now))
+                    LedgeOccupied(peer, passo.ParkourLedge.End, now))
                     return false;
                 speed = 9.5f;
-                pose.parkourPoint = peer.ParkourLedge.End;
-                if (Supported(pose.pos))
-                    peer.FallPeak = pose.pos.y;
+                pose.parkourPoint = passo.ParkourLedge.End;
+                if (supported)
+                    passo.FallPeak = pose.pos.y;
             }
             else if (pose.parkour == CostaParkour.Move.WallRun)
             {
-                if (peer.ParkourLast != CostaParkour.Move.WallRun)
+                if (passo.ParkourLast != CostaParkour.Move.WallRun)
                 {
-                    if (now < peer.ParkourReady || !NearParkourStart(avatar.pos, pose.parkourStart) ||
+                    if (now < passo.ParkourReady || !NearParkourStart(avatar.pos, pose.parkourStart) ||
                         Supported(pose.parkourStart) ||
                         !CostaParkour.TryWall(pose.parkourStart, pose.parkourDirection, out Vector3 normal, out Vector3 along))
                         return false;
-                    peer.ParkourNormal = normal;
-                    peer.ParkourAlong = along;
-                    peer.ParkourY = pose.parkourStart.y;
-                    peer.ParkourUntil = now + CostaParkour.WallTime + .12f;
-                    peer.ParkourReady = now + CostaParkour.WallTime + .18f;
+                    passo.ParkourNormal = normal;
+                    passo.ParkourAlong = along;
+                    passo.ParkourY = pose.parkourStart.y;
+                    passo.ParkourUntil = now + CostaParkour.WallTime + .12f;
+                    passo.ParkourReady = now + CostaParkour.WallTime + .18f;
                 }
                 Vector3 lateral = movement - Vector3.up * movement.y;
-                if (now > peer.ParkourUntil || pose.pos.y > peer.ParkourY + .55f ||
+                if (now > passo.ParkourUntil || pose.pos.y > passo.ParkourY + .55f ||
                     movement.y > 1.7f * elapsed + .22f ||
-                    Vector3.Dot(lateral, peer.ParkourAlong) < -.17f ||
-                    !CostaParkour.TryWall(pose.pos, peer.ParkourAlong, out Vector3 current, out _) ||
-                    Vector3.Dot(current, peer.ParkourNormal) < .84f ||
+                    Vector3.Dot(lateral, passo.ParkourAlong) < -.17f ||
+                    !CostaParkour.TryWall(pose.pos, passo.ParkourAlong, out Vector3 current, out _) ||
+                    Vector3.Dot(current, passo.ParkourNormal) < .84f ||
                     !CostaParkour.Sweep(avatar.pos, pose.pos))
                     return false;
                 speed = CostaParkour.WallSpeed;
-                pose.parkourPoint = peer.ParkourNormal;
+                pose.parkourPoint = passo.ParkourNormal;
             }
             else if (pose.parkour == CostaParkour.Move.WallKick)
             {
-                if (peer.ParkourLast == CostaParkour.Move.WallRun)
+                if (passo.ParkourLast == CostaParkour.Move.WallRun)
                 {
-                    peer.ParkourUntil = now + .29f;
-                    peer.ParkourReady = now + .70f;
-                    peer.AirborneSince = now - elapsed;
-                    peer.TakeoffHeight = avatar.pos.y;
+                    passo.ParkourUntil = now + .29f;
+                    passo.ParkourReady = now + .70f;
+                    passo.AirborneSince = now - elapsed;
+                    passo.TakeoffHeight = avatar.pos.y;
                 }
-                else if (peer.ParkourLast != CostaParkour.Move.WallKick)
+                else if (passo.ParkourLast != CostaParkour.Move.WallKick)
                     return false;
-                if (now > peer.ParkourUntil || !ValidFootHeight(peer, pose.pos, now, elapsed) ||
-                    Vector3.Dot(movement, peer.ParkourNormal) < -.16f ||
+                if (now > passo.ParkourUntil || !ValidFootHeight(in passo, avatar.pos.y, pose.pos.y, now, elapsed, supported) ||
+                    Vector3.Dot(movement, passo.ParkourNormal) < -.16f ||
                     !CostaParkour.Sweep(avatar.pos, pose.pos))
                     return false;
                 speed = CostaParkour.WallSpeed;
-                pose.parkourPoint = peer.ParkourNormal;
+                pose.parkourPoint = passo.ParkourNormal;
             }
             else
                 return false;
 
-            peer.ParkourLast = pose.parkour;
+            passo.ParkourLast = pose.parkour;
             return true;
         }
 
@@ -105,8 +115,8 @@ namespace CostaLivre
                 if (other == owner || !other.Ready || !other.Pose.playing || other.Pose.vehicle >= 0)
                     continue;
                 if ((other.Pose.pos - end).sqrMagnitude < .71f * .71f ||
-                    other.ParkourLast == CostaParkour.Move.Mantle && now <= other.ParkourUntil &&
-                    (other.ParkourLedge.End - end).sqrMagnitude < .85f * .85f)
+                    other.Travessia.ParkourLast == CostaParkour.Move.Mantle && now <= other.Travessia.ParkourUntil &&
+                    (other.Travessia.ParkourLedge.End - end).sqrMagnitude < .85f * .85f)
                     return true;
             }
             return false;

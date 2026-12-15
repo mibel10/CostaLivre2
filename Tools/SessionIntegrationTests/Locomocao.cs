@@ -5,6 +5,83 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
+        private static void TestarAutoridadeAPe()
+        {
+            // Testes de limite puros: nenhum quadro inválido é transmitido.
+            var pose = new Avatar();
+            Verificar(PoseRecebivel(pose), "pose inicial");
+            pose.jumpPose = 1f;
+            Verificar(PoseRecebivel(pose), "fim do pouso");
+            pose.jumpPose = float.NaN;
+            Verificar(!PoseRecebivel(pose), "fase precisa ser finita");
+            pose.jumpPose = -1f;
+            pose.parkour = CostaParkour.Move.WallRun;
+            pose.parkourDirection = Vector3.forward;
+            pose.parkourProgress = 1f;
+            Verificar(PoseRecebivel(pose), "último quadro da travessia");
+            pose.parkourProgress = 1.01f;
+            Verificar(!PoseRecebivel(pose), "limite de progresso da travessia");
+
+            var correndo = new Avatar { running = true };
+            var andando = new Avatar();
+            float passo = FootSpeed(andando, false, correndo.equipped);
+            float corrida = FootSpeed(correndo, true, correndo.equipped);
+            Verificar(TempoDeCorrida(correndo, andando, false, true, false, .1f * passo, .1f) == 0f,
+                "passo de caminhada não gasta fôlego");
+            Verificar(Mathf.Abs(TempoDeCorrida(correndo, andando, false, true, false,
+                .05f * (passo + corrida), .1f) - .05f) < .0001f, "consumo proporcional na frenagem");
+            Verificar(TempoDeCorrida(correndo, andando, false, true, true, .1f * corrida, .1f) == 0f,
+                "manobra já tarifada não consome corrida");
+            andando.aiming = true;
+            Verificar(FootSpeed(andando, false, correndo.equipped) < passo, "cadência da postura precisa");
+
+            using var l = new Laboratorio(2);
+            l.Posicionar(1, new Vector3(-4, 0, -20));
+            var jogador = l.Par(1);
+            var host = l.Host;
+            var convidado = l.salas[1];
+            float agora = l.Agora;
+            Verificar(PodeAplicarPose(jogador, agora) && !PodeAplicarPose(jogador, jogador.LastPose - .01f),
+                "relógio monotônico do anfitrião");
+            var voo = jogador.Travessia;
+            Verificar(host.ValidFootHeight(in voo, 0f, 1.45f, agora, .4f, false) &&
+                !host.ValidFootHeight(in voo, 0f, 1.46f, agora, .4f, false),
+                "teto da decolagem sem apoio");
+            // Ao sondar a saída da parede, não alterar o estado vivo antes de
+            // confirmar o orçamento. A bancada não simula a geometria da parede.
+            voo.ParkourLast = CostaParkour.Move.WallRun;
+            voo.AirborneSince = agora - .2f;
+            var teste = new Peer { Pose = new Avatar(), Travessia = voo, TravelSlack = .25f };
+            var candidato = teste.Travessia;
+            Verificar(host.ValidateParkour(teste, new Avatar(), agora, .1f, false, ref candidato, out _) &&
+                candidato.ParkourLast == CostaParkour.Move.None &&
+                teste.Travessia.ParkourLast == CostaParkour.Move.WallRun &&
+                teste.AirborneSince == voo.AirborneSince, "reserva da travessia ainda isolada");
+            host.CorrectPose(teste, agora);
+            Verificar(teste.TravelSlack == .25f && teste.Pose.revision == 1 &&
+                teste.Travessia.ParkourLast == CostaParkour.Move.None && teste.AirborneSince == voo.AirborneSince,
+                "corrigir sem conceder nova distância ou reiniciar o voo");
+
+            // O último trecho de caminhada ao abrir o menu vem sem animação
+            // local. O host deve publicar o movimento antes de publicar o repouso.
+            convidado.nextPose = agora + 20f;
+            for (int i = 0; i < 5; i++) l.Passo();
+            int revisao = convidado.Local.revision;
+            var fim = convidado.Local.pos + Vector3.forward * .23f;
+            void Emitir() => convidado.Send(new Frame { type = "pose", pose = new Avatar
+            {
+                revision = revisao, pos = fim, playing = true, yaw = 0f
+            } });
+            bool Todos(bool movendo) => l.salas.All(s => s.Players.Any(a => a.id == l.Id(1) &&
+                a.revision == revisao && a.moving == movendo && (a.pos - fim).sqrMagnitude < .0001f));
+            Emitir();
+            l.Esperar(() => Todos(true), "passada confirmada pelos dois clientes");
+            Emitir();
+            l.Esperar(() => Todos(false), "repouso confirmado pelos dois clientes");
+            Verificar(jogador.ViolationStreak == 0 && jogador.Pose.standing && !jogador.Pose.running,
+                "revisão e postura normais no repouso");
+        }
+
         // Piso plano da bancada. Só a pose de saída é injetada; o transporte,
         // o orçamento de deslocamento, a aceitação e as réplicas são reais.
         private static void TestarDeslocamentoAPe(RedeKcp rede)

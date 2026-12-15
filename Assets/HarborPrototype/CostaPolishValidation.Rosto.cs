@@ -56,7 +56,12 @@ namespace CostaLivre
             corpo.Animate(HarborCharacter.Motion.Idle, snap: true);
             corpo.Speak(.8f, -.6f, .5f, corpo.Head.position + corpo.Root.forward, gesticular: false);
             Require(rosto.GetBlendShapeWeight(fala) > 50f, "voz move a malha");
+            corpo.LeftForearm.localRotation *= Quaternion.AngleAxis(19f, Vector3.right);
+            Quaternion gestoEsquerdo = corpo.LeftForearm.localRotation;
             var saida = new HarborCharacter.SaidaDeFala(corpo);
+            saida.Misturar(corpo, 0f, 1f / 60f);
+            Require(Quaternion.Angle(gestoEsquerdo, corpo.LeftForearm.localRotation) < .1f,
+                "pulo começa no gesto da mão livre, mesmo à esquerda");
             saida.Misturar(corpo, .5f, 1f / 60f);
             Require(rosto.GetBlendShapeWeight(fala) == 0f, "pulo de cena solta a boca");
             corpo.Animate(HarborCharacter.Motion.Idle);

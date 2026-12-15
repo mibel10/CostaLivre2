@@ -51,6 +51,8 @@ namespace CostaLivre
         internal readonly struct SaidaDeFala
         {
             private readonly Quaternion cabeca, tronco, ombro, cotovelo, mao, mandibula, olhoE, olhoD;
+            // O contato usa a mão livre quando a direita segura um adereço.
+            private readonly Quaternion ombroE, cotoveloE, maoE;
             private readonly CostaExpressao expressao;
 
             private static Quaternion Giro(Transform t) => t != null ? t.localRotation : Quaternion.identity;
@@ -62,6 +64,9 @@ namespace CostaLivre
                 ombro = Giro(ator.rightShoulder);
                 cotovelo = Giro(ator.rightElbow);
                 mao = Giro(ator.rightHand);
+                ombroE = Giro(ator.leftShoulder);
+                cotoveloE = Giro(ator.leftElbow);
+                maoE = Giro(ator.leftHand);
                 mandibula = Giro(ator.jaw);
                 olhoE = Giro(ator.leftEye);
                 olhoD = Giro(ator.rightEye);
@@ -78,6 +83,9 @@ namespace CostaLivre
                 ator.rightShoulder.localRotation = Quaternion.Slerp(ombro, ator.rightShoulder.localRotation, t);
                 ator.rightElbow.localRotation = Quaternion.Slerp(cotovelo, ator.rightElbow.localRotation, t);
                 ator.rightHand.localRotation = Quaternion.Slerp(mao, ator.rightHand.localRotation, t);
+                ator.leftShoulder.localRotation = Quaternion.Slerp(ombroE, ator.leftShoulder.localRotation, t);
+                ator.leftElbow.localRotation = Quaternion.Slerp(cotoveloE, ator.leftElbow.localRotation, t);
+                ator.leftHand.localRotation = Quaternion.Slerp(maoE, ator.leftHand.localRotation, t);
                 if (ator.jaw != null)
                     ator.jaw.localRotation = Quaternion.Slerp(mandibula, ator.jawRest, Mathf.Min(1f, t * 5f));
                 if (ator.leftEye != null) ator.leftEye.localRotation = Quaternion.Slerp(olhoE, ator.leftEyeRest, t);

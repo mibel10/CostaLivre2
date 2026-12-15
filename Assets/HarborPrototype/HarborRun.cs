@@ -6003,7 +6003,7 @@ namespace CostaLivre
                         online ? session.SideJob != null && session.SideJob.job != CostaSideJobs.JobType.None : sideJobs?.Active == true,
                         !online && player != null ? CostaCity.RegionName(player.transform.position) : "",
                         CanResume() && PodePlanejarGolpe ? AbrirPlanejadorDeGolpe : null,
-                        CanResume() && !session.UsesChaosRounds ? CampanhaAtual : null, CampaignProgress);
+                        CanResume() && !session.UsesChaosRounds ? CampanhaAtual : null, ProgressoDaPausa());
                 else
                 {
                     if (TitleContinuing && Event.current.type != EventType.Repaint)

@@ -9,12 +9,18 @@ namespace CostaLivre
     {
         internal const int Quantidade = 16;
         internal readonly CostaCampaign Campanha;
-        private readonly CostaCampaign.Node[] nos = new CostaCampaign.Node[Quantidade];
+        private readonly CostaCampaign.Node[] nos;
+        internal int Total => nos.Length;
+        internal int AposCapitulo(int numero) => numero <= Quantidade ? 0 :
+            Array.IndexOf(nos, Campanha.Desvios[numero - Quantidade - 1].Entrada) + 1;
         internal CostaFichas(CostaCampaign historia)
         {
             Campanha = historia;
-            for (int i = 0; i < nos.Length; i++)
+            nos = new CostaCampaign.Node[Quantidade + historia.Desvios.Count];
+            for (int i = 0; i < Quantidade; i++)
                 nos[i] = historia.Current(new CostaCampaign.Progress { node = $"cl2_{i+1:00}" });
+            for (int i = Quantidade; i < Total; i++)
+                nos[i] = historia.Desvios[i - Quantidade].Missao;
         }
 
         internal int Atual(CostaCampaign.Progress progresso)
@@ -27,8 +33,8 @@ namespace CostaLivre
         internal int Concluidas(CostaCampaign.Progress progresso)
         {
             int concluidas = 0;
-            foreach (var no in nos)
-                if (EscolhaFinal(no, progresso) != null) concluidas++;
+            for (int i = 0; i < Quantidade; i++)
+                if (EscolhaFinal(nos[i], progresso) != null) concluidas++;
             return concluidas;
         }
 

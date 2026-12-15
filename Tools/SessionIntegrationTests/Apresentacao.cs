@@ -16,9 +16,56 @@ namespace CostaLivre
             TestarBalcao();
         }
 
+        private static void TestarDesvios(CostaFichas fichas)
+        {
+            var campanha = fichas.Campanha;
+            Verificar(fichas.Total == 18 && campanha.Desvios.Count == 2, "16 capítulos e duas extras descobertas");
+            var antigas = new List<string>();
+            for (int cap = 1; cap <= 16; cap++)
+            {
+                var entrada = campanha.Validar(new CostaCampaign.Progress { node = $"cl2_{cap:00}", decisions = antigas.ToArray() });
+                var no = campanha.Current(entrada);
+                var direta = no.choices.First(c => !c.optional && CostaCampaign.Available(c, entrada));
+                if (cap == 2 || cap == 6)
+                {
+                    string id = cap == 2 ? "cl2_mare_de_tinta" : "cl2_onda_curta";
+                    var rota = campanha.Desvios.Single(r => r.Entrada == no);
+                    Verificar(rota.Missao.id == id && campanha.ParaReplay(entrada, id) == null &&
+                        !campanha.DesvioOmitido(entrada, rota.Missao), "Não antecipa o desvio " + cap);
+                    var antiga = campanha.Validar(new CostaCampaign.Progress {
+                        node = direta.next, decisions = antigas.Append(direta.id).ToArray() });
+                    var replay = campanha.ParaReplay(antiga, id);
+                    Verificar(antiga.node == $"cl2_{cap+1:00}" && antiga.decisions.Last() == direta.id &&
+                        campanha.ParaRepetir(antiga).Count(r => r.Extra && r.Missao == rota.Missao) == 1 &&
+                        replay?.node == id && replay.decisions.SequenceEqual(antigas.Append(rota.Acesso.id)) &&
+                        replay.consequences.Length == 0 && replay.execution == null,
+                        "Slot pré-atualização preservado e replay sem recompensa: " + cap);
+                    int numero = fichas.Atual(replay);
+                    Verificar(numero > 16 && fichas.AposCapitulo(numero) == cap &&
+                        fichas.Ler(numero, replay).EmCurso && fichas.Concluidas(replay) == cap &&
+                        campanha.PorcentagemPrincipal(replay) == cap * 100 / 16, "Ficha e percentual " + cap);
+                    foreach (var saida in rota.Missao.choices)
+                    {
+                        var feito = campanha.Validar(new CostaCampaign.Progress {
+                            node = saida.next, decisions = replay.decisions.Append(saida.id).ToArray() });
+                        Verificar(feito.node == antiga.node && fichas.Ler(numero, feito).Concluida &&
+                            fichas.Concluidas(feito) == cap && campanha.PorcentagemPrincipal(feito) == campanha.PorcentagemPrincipal(antiga) &&
+                            campanha.ParaRepetir(feito).Count(r => r.Missao == rota.Missao) == 1 &&
+                            !campanha.DesvioOmitido(feito, rota.Missao), "Volta sem repetir ficha ou inflar progresso");
+                    }
+                }
+                antigas.Add(direta.id);
+            }
+            var final = campanha.Validar(new CostaCampaign.Progress { node = "cl2_queda", decisions = antigas.ToArray() });
+            Verificar(campanha.ParaRepetir(final).Count(r => r.Extra) == 2 &&
+                fichas.Concluidas(final) == 16 && campanha.PorcentagemPrincipal(final) == 100,
+                "Save final antigo descobre os dois extras sem perder o final");
+        }
+
         private static void TestarFichas()
         {
             var fichas = new CostaFichas(CostaCampaign.Load());
+            TestarDesvios(fichas);
             int lidas = 0, escolhas = 0;
             foreach (bool portugues in new[] { false, true })
             {

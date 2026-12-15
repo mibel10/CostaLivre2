@@ -524,6 +524,7 @@ namespace CostaLivre
             }
             if (fichas == null || fichas.Campanha != historia) fichas = new CostaFichas(historia);
             int total = fichas.Concluidas(progresso);
+            missaoHistoria = Math.Clamp(missaoHistoria, 1, fichas.Total);
             Fill(new Rect(16, 400, 216, 5), Marinho);
             Fill(new Rect(16, 400, 216 * total / 16f, 5), Espuma);
             Text(new Rect(16, 414, 216, 40), L($"{total}/16 completed", $"{total}/16 concluídas"), label, Paper);
@@ -558,12 +559,13 @@ namespace CostaLivre
             {
                 Text(new Rect(x, 70, 352, 108), historia.ResumoDoCapitulo(progresso), textoHistoria, Paper);
                 int linha = 0;
-                for (int n = 1; n <= CostaFichas.Quantidade && linha < 6; n++)
+                // As seis decisões mais recentes, incluindo as dos extras. Não
+                // ocultar o final quando houver mais de seis bifurcações.
+                var decisoes = progresso?.decisions ?? Array.Empty<string>();
+                for (int i = decisoes.Length - 1; i >= 0 && linha < 6; i--)
                 {
-                    var ficha = fichas.Ler(n, progresso);
-                    if (ficha.Escolha == null || ficha.Missao.choices.Length < 2) continue;
-                    Text(new Rect(x, 190 + 44 * linha++, 352, 42),
-                        $"{n:00}  ·  {ficha.Escolha.Caption}", textoHistoria, Espuma);
+                    if (historia.DecisaoDeHistoria(decisoes[i], out string texto))
+                        Text(new Rect(x, 190 + 44 * linha++, 352, 42), texto, textoHistoria, Espuma);
                 }
                 if (linha == 0)
                     Text(new Rect(x, 190, 352, 48), L("No choices yet.", "Você ainda não fez escolhas."), textoHistoria, Grey);
@@ -573,23 +575,29 @@ namespace CostaLivre
             var dados = fichas.Ler(numero, progresso);
             var no = dados.Missao;
             IlustrarMissao(x, 72, numero, no.act);
+            int origem = fichas.AposCapitulo(numero);
+            bool perdida = origem > 0 && historia.DesvioOmitido(progresso, no);
             string estado = dados.Concluida ? L("Completed", "Concluída") :
-                dados.EmCurso ? L("In progress", "Em curso") : L("Locked", "Bloqueada");
-            Text(new Rect(x, 201, 352, 29), L($"Act {no.act}   /   {numero:00}    ·    {estado}",
-                $"Ato {no.act}   /   {numero:00}    ·    {estado}"), label, Espuma);
+                dados.EmCurso ? L("In progress", "Em curso") : perdida ? L("Skipped", "Não jogada") :
+                origem > 0 && fichas.Atual(progresso) == origem ? L("Solo choice", "Escolha solo") : L("Locked", "Bloqueada");
+            string indice = origem > 0 ? L($"Solo after {origem:00}", $"Solo após {origem:00}") :
+                L($"Act {no.act}   /   {numero:00}", $"Ato {no.act}   /   {numero:00}");
+            Text(new Rect(x, 201, 352, 29), $"{indice}    ·    {estado}", label, Espuma);
             string titulo = abaHistoria == 0 && historia.Current(progresso).ending != 0
                 ? L("Ending · ", "Final · ") + historia.Current(progresso).Title : no.Title;
             Text(new Rect(x, 231, 352, 35), titulo, subhead, Paper);
-            Text(new Rect(x, 270, 352, 89), dados.Descricao, textoHistoria, Paper);
-            Text(new Rect(x, 361, 352, 30), dados.Recompensa, label, Copper);
+            string descricao = perdida ? L("In solo play, open Journal → Replays & extras to try this alternate route.",
+                "No solo, abra Diário → Replays e extras para jogar essa rota.") : dados.Descricao;
+            Text(new Rect(x, 270, 352, 89), descricao, textoHistoria, Paper);
+            Text(new Rect(x, 361, 352, 30), perdida ? L("Replay · no payout", "Replay · sem prêmio") : dados.Recompensa, label, Copper);
             if (abaHistoria == 1)
             {
                 if (!CostaUi.DicasDeToque)
                     Text(new Rect(x, 390, 352, 24), CostaUi.DicasDeControle ? "LB  /  RB" : "PgUp  /  PgDn", textoHistoria, Grey);
                 if (MenuButton(new Rect(x, 418, 166, 46), L("Previous", "Anterior"), false, true, 8260))
-                    missaoHistoria = (missaoHistoria + 14) % 16 + 1;
+                    missaoHistoria = missaoHistoria <= 1 ? fichas.Total : missaoHistoria - 1;
                 if (MenuButton(new Rect(x + 178, 418, 166, 46), L("Next", "Próxima"), false, true, 8261))
-                    missaoHistoria = missaoHistoria % 16 + 1;
+                    missaoHistoria = missaoHistoria % fichas.Total + 1;
             }
         }
 
@@ -974,7 +982,7 @@ namespace CostaLivre
                 bool voltar = controle?.leftShoulder.wasPressedThisFrame == true || Keyboard.current?.pageUpKey.wasPressedThisFrame == true;
                 bool avancar = controle?.rightShoulder.wasPressedThisFrame == true || Keyboard.current?.pageDownKey.wasPressedThisFrame == true;
                 if (voltar != avancar && controle?.buttonSouth.wasPressedThisFrame != true)
-                    missaoHistoria = CostaControlesHud.MudarGuia(missaoHistoria - 1, CostaFichas.Quantidade, voltar, avancar) + 1;
+                    missaoHistoria = CostaControlesHud.MudarGuia(missaoHistoria - 1, fichas?.Total ?? CostaFichas.Quantidade, voltar, avancar) + 1;
                 return;
             }
             if (!GuiasPeloPad || CostaUi.MenuPad is not { } pad || pad.buttonSouth.wasPressedThisFrame)

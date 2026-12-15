@@ -80,7 +80,7 @@ namespace CostaLivre
                     if (campaignRunner?.Objective is Vector3 ponto)
                         MarcarPeloDiario(234, ponto, L("Track active objective", "Rastrear objetivo ativo"));
                     if (!session.Online && CostaUi.Button(new Rect(18, 294, 294, 39),
-                        L("Completed and personal records", "Concluídas e recordes pessoais"), serviceButton))
+                        L("Replays, extras & records", "Replays, extras e recordes"), serviceButton))
                     {
                         atividadesNoDiario = false;
                         replayPage = 0;
@@ -608,7 +608,7 @@ namespace CostaLivre
                 replayList = false;
             const int pageSize = 5;
             int index = 0;
-            foreach (var mission in campaign.CompletedMissions(progress))
+            foreach (var (mission, extra) in campaign.ParaRepetir(progress))
             {
                 int row = index++ - replayPage * pageSize;
                 if (row < 0 || row >= pageSize)
@@ -618,6 +618,8 @@ namespace CostaLivre
                 string rotulo = nota > 0 && segundos >= 0
                     ? $"{mission.Title} · {ReplayMedal(nota)} · {segundos}s"
                     : mission.Title;
+                if (extra)
+                    rotulo = L("Extra · ", "Extra · ") + rotulo + L(" · no payout", " · sem prêmio");
                 if (PlayerPrefs.GetInt(ReplayRecordKey(mission.id, "quiet")) != 0)
                     rotulo += L(" · Ghost Quay", " · Cais Fantasma");
                 if (CostaUi.Button(new Rect(18, 96 + row * 43, 577, 36), rotulo, serviceButton))
@@ -626,6 +628,9 @@ namespace CostaLivre
                     return;
                 }
             }
+            if (index == 0)
+                GUI.Label(new Rect(18, 105, 570, 38), L("Finish a chapter to unlock its replay.",
+                    "Conclua um capítulo para liberar o replay."));
             if (replayPage > 0 && CostaUi.Button(new Rect(18, 324, 120, 27), L("Previous", "Anterior"), serviceButton))
                 replayPage--;
             if (index > (replayPage + 1) * pageSize &&
@@ -633,6 +638,29 @@ namespace CostaLivre
                 replayPage++;
         }
         private CostaCampaign.Progress CampaignProgress => session.Online ? session.Narrative : jobs.Account.campaign;
+
+        private CostaCampaign.Progress origemDaFicha, fichaNaPausa;
+        private CostaCampaign.Progress ProgressoDaPausa()
+        {
+            // O livro solo registra decisões, não cada passo em tempo real.
+            // A ficha acompanha o executor sem editar o save ou a réplica.
+            var atual = CampaignProgress;
+            var executor = suspendedCampaign ?? campaignRunner;
+            string id = executor?.NoEmExecucao;
+            if (session.Online) return atual;
+            bool mesmoNo = id != null && id == CampanhaAtual?.Current(atual).id;
+            if (!mesmoNo && atual == null) return null;
+            int etapa = mesmoNo ? executor.CompletedStages : -1;
+            if (!mesmoNo) id = atual.node;
+            if (fichaNaPausa == null || origemDaFicha != atual || fichaNaPausa.node != id || fichaNaPausa.stage != etapa)
+            {
+                origemDaFicha = atual;
+                fichaNaPausa = atual?.Copy() ?? new CostaCampaign.Progress();
+                fichaNaPausa.node = id;
+                fichaNaPausa.stage = etapa;
+            }
+            return fichaNaPausa;
+        }
 
         private bool CanOpenCampaign() => suspendedCampaign == null && CampanhaAtual != null
             && campaignRunner?.ReadyForChoice == true
@@ -862,7 +890,7 @@ namespace CostaLivre
                 EndServiceFrame();
                 return;
             }
-            if (!session.Online && CostaUi.Button(new Rect(18, 401, 221, 28), L("Completed missions", "Missões concluídas"), serviceButton))
+            if (!session.Online && CostaUi.Button(new Rect(18, 401, 221, 28), L("Replays & extras", "Replays e extras"), serviceButton))
             {
                 replayPage = 0;
                 replayList = true;

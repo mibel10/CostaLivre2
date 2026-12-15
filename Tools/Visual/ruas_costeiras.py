@@ -189,8 +189,12 @@ def verificar_conjunto():
                 assert 'overridden: 1' in perfil and 'textureCompression: 1' in perfil
             if maximo >= 1024:
                 assert teto == maximo // 2
-            if maximo >= 2048:
-                assert 'streamingMipmaps: 1' in meta
+            if nome in ('Asphalt', 'Concrete', 'Steel'):
+                prioridade = 0 if mapa == 'Color' else -1
+                assert maximo >= 512 and 'streamingMipmaps: 1' in meta, caminho
+                assert f'streamingMipmapsPriority: {prioridade}\n' in meta, caminho
+            else:
+                assert 'streamingMipmaps: 1' not in meta, caminho
             fonte += w * h
             android += int(w * h * min(1, teto / maximo) ** 2)
     for variante in ('HarborSurfaceResponse', 'HarborSurfaceResponseUltra'):

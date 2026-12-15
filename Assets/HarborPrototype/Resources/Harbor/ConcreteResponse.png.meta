@@ -9,6 +9,8 @@ TextureImporter:
   bumpmap:
     convertToNormalMap: 0
     flipGreenChannel: 0
+  streamingMipmaps: 1
+  streamingMipmapsPriority: -1
   isReadable: 0
   maxTextureSize: 512
   textureSettings:

@@ -107,6 +107,9 @@ namespace CostaLivre
         private readonly bool streamingOriginal = QualitySettings.streamingMipmapsActive;
         private readonly float orcamentoMipsOriginal = QualitySettings.streamingMipmapsMemoryBudget;
         private readonly int reducaoMipsOriginal = QualitySettings.streamingMipmapsMaxLevelReduction;
+        private readonly int leiturasMipsOriginais = QualitySettings.streamingMipmapsMaxFileIORequests;
+        private readonly int ramMiB = SystemInfo.systemMemorySize, vramMiB = SystemInfo.graphicsMemorySize;
+        private CostaOrcamentoMips orcamentoMips;
         private AnisotropicFiltering originalAnisotropic;
         private float originalLodBias;
         private bool originalAtmosphereEnabled, originalAtmosphereReduced;
@@ -330,7 +333,11 @@ namespace CostaLivre
             Mathf.Approximately(pipeline.renderScale, escala * .01f);
 #endif
 
-        private void AoReceberAvisoDeMemoria() => avisoDeMemoriaAte = Time.unscaledTime + 10f;
+        private void AoReceberAvisoDeMemoria()
+        {
+            avisoDeMemoriaAte = Time.unscaledTime + 10f;
+            AplicarOrcamentoDeTexturas();
+        }
 
         internal static (int Scale, int Distance, int Shadows) PresetDetails(int preset)
         {
@@ -384,6 +391,7 @@ namespace CostaLivre
 
         internal void SetTextures(int quality)
         {
+            quality = Mathf.Clamp(quality, 0, 3);
             if (quality == TextureQuality)
                 return;
             TextureQuality = quality;
@@ -531,7 +539,7 @@ namespace CostaLivre
             bool pressaoAnterior = pressaoDeMemoria;
             pressaoDeMemoria = CostaAdaptiveBudget.PressaoDeMemoria(pressaoAnterior, AllocatedMiB,
                 SystemInfo.systemMemorySize, now < avisoDeMemoriaAte);
-            if (pressaoAnterior != pressaoDeMemoria) AplicarOrcamentoDeTexturas();
+            if (pressaoAnterior != pressaoDeMemoria || orcamentoMips.Recuperando) AplicarOrcamentoDeTexturas();
             CpuMs=cpu/System.Math.Max(1,cpuSamples);
             GpuMs=gpu/System.Math.Max(1,gpuSamples);
             JanelaMedida++;
@@ -784,6 +792,7 @@ namespace CostaLivre
             QualitySettings.streamingMipmapsActive = streamingOriginal;
             QualitySettings.streamingMipmapsMemoryBudget = orcamentoMipsOriginal;
             QualitySettings.streamingMipmapsMaxLevelReduction = reducaoMipsOriginal;
+            QualitySettings.streamingMipmapsMaxFileIORequests = leiturasMipsOriginais;
             if (weatherVolume != null)
                 Object.Destroy(weatherVolume.gameObject);
             if (weatherProfile != null)
@@ -910,9 +919,11 @@ namespace CostaLivre
         private void ApplyTextures()
         {
             AplicarOrcamentoDeTexturas();
-            QualitySettings.globalTextureMipmapLimit = 3 - TextureQuality;
-            QualitySettings.anisotropicFiltering = TextureQuality >= 2
-                ? AnisotropicFiltering.Enable : originalAnisotropic;
+            if (QualitySettings.globalTextureMipmapLimit != 3 - TextureQuality)
+                QualitySettings.globalTextureMipmapLimit = 3 - TextureQuality;
+            var filtro = TextureQuality >= 2 ? AnisotropicFiltering.Enable : originalAnisotropic;
+            if (QualitySettings.anisotropicFiltering != filtro)
+                QualitySettings.anisotropicFiltering = filtro;
         }
 
         private void AplicarOrcamentoDeTexturas()
@@ -923,10 +934,10 @@ namespace CostaLivre
             // pressão do controlador. Respeita a qualidade escolhida.
             bool adaptavel = AdaptiveResolution && !WorldLocked && Preset < MaxPreset;
             bool habilitar = adaptavel || streamingOriginal;
-            bool leve = Application.isMobilePlatform || SystemInfo.systemMemorySize is > 0 and <= 4096;
-            float teto = adaptavel ? (leve ? 384f : 768f) : orcamentoMipsOriginal;
-            if (adaptavel && MemoriaPressionada)
-                teto *= leve ? .70f : .8f;
+            var (teto, leituras) = orcamentoMips.Calcular(adaptavel, Application.isMobilePlatform,
+                ramMiB, vramMiB, orcamentoMipsOriginal, leiturasMipsOriginais, MemoriaPressionada, Time.unscaledTime);
+            if (QualitySettings.streamingMipmapsMaxFileIORequests != leituras)
+                QualitySettings.streamingMipmapsMaxFileIORequests = leituras;
             if (QualitySettings.streamingMipmapsActive != habilitar)
                 QualitySettings.streamingMipmapsActive = habilitar;
             if (!Mathf.Approximately(QualitySettings.streamingMipmapsMemoryBudget, teto))

@@ -47,10 +47,11 @@ namespace CostaLivre
             runner.transform.position = Physics.CheckCapsule(spawn + Vector3.up * .37f, spawn + Vector3.up * 1.43f, .36f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? HarborBlockout.Spawn : spawn;
             secondPlayer = runner.AddComponent<CharacterController>();
-            secondPlayer.height = player.height;
+            // Entrar enquanto o P1 rola ou se agacha não deve encolher o P2.
+            secondPlayer.height = CostaEscalaHumana.Altura;
             secondPlayer.radius = player.radius;
-            secondPlayer.center = player.center;
-            secondPlayer.stepOffset = player.stepOffset;
+            secondPlayer.center = Vector3.up * (secondPlayer.height * .5f);
+            secondPlayer.stepOffset = .25f;
             secondBody = harbor.Person("Modelo do jogador 2", runner.transform, runner.transform.position, new Color(.90f, .91f, .88f));
             var visualDoSegundo = new CostaLook(harbor, secondBody);
             visualDoSegundo.DefinirPerfil(1);
@@ -59,7 +60,11 @@ namespace CostaLivre
             secondArsenal = new HarborArsenal(harbor, secondBody.Root, blockoutShader, jobs);
             secondArsenal.Select(arsenal.Slot);
             secondYaw = yaw;
-            secondPitch = pitch;
+            secondPitch = Mathf.Clamp(pitch, -25f, 55f);
+            saltoP2 = default;
+            cameraAPeP2 = default;
+            velocidadeP2 = Vector3.zero;
+            focoP2 = 0f;
             secondFall = 0f;
             travessiaP2 = default;
             secondHealth = 100;
@@ -74,7 +79,7 @@ namespace CostaLivre
             secondCamera.GetUniversalAdditionalCameraData().renderPostProcessing = false;
             singleViewport = followCamera.rect;
             followCamera.rect = new Rect(0f, .5f, 1f, .5f);
-            PositionSecondCamera();
+            PositionSecondCamera(false, true);
         }
 
         private void StopSplitScreen()
@@ -213,6 +218,16 @@ namespace CostaLivre
                 return;
 
             float delta = Time.deltaTime;
+            if (!(delta > 0f) || state is RunState.Delivered or RunState.Caught) return;
+            if (quadroAnteriorP2 != Time.frameCount - 1)
+            {
+                // O P1 limpa comandos todo quadro ao dirigir: o buffer do P2
+                // só expira por interrupção dos próprios comandos.
+                saltoP2 = default;
+                velocidadeP2 = Vector3.zero;
+                cameraAPeP2 = default;
+            }
+            quadroAnteriorP2 = Time.frameCount;
             if (CostaTvSettings.AlternarMira && secondPad.leftTrigger.wasPressedThisFrame)
                 miraAlternadaP2 = !miraAlternadaP2;
             bool aiming = (CostaTvSettings.AlternarMira ? miraAlternadaP2 : secondPad.leftTrigger.isPressed)
@@ -222,16 +237,31 @@ namespace CostaLivre
             if (aiming)
                 giro = AplicarAssistenciaMira(giro, secondCamera.transform);
             secondYaw += giro.x;
-            secondPitch = Mathf.Clamp(secondPitch - giro.y, -55f, 25f);
+            secondPitch = Mathf.Clamp(secondPitch - giro.y, -25f, 55f);
             Quaternion heading = Quaternion.Euler(0f, secondYaw, 0f);
             Vector2 moveInput = Vector2.ClampMagnitude(secondPad.leftStick.ReadValue(), 1f);
-            Vector3 velocity = heading * new Vector3(moveInput.x, 0f, moveInput.y) * 5.2f;
-            if (secondPlayer.isGrounded)
-                secondFall = secondPad.buttonSouth.wasPressedThisFrame ? 6f : -1f;
-            secondFall -= 17f * delta;
-            velocity.y = secondFall;
+            Vector3 alvo = heading * new Vector3(moveInput.x, 0f, moveInput.y) * 5.2f;
+            bool solo = secondPlayer.isGrounded;
+            bool saltar = saltoP2.Consumir(Time.unscaledTime, secondPad.buttonSouth.wasPressedThisFrame, solo);
+            if (saltar)
+            {
+                secondFall = 6f;
+                solo = false;
+            }
+            else if (solo)
+                secondFall = -1f;
+            bool freio = alvo.sqrMagnitude < velocidadeP2.sqrMagnitude || Vector3.Dot(alvo, velocidadeP2) < 0f;
+            float aceleracao = GroundAcceleration(solo, freio, aiming, false, Mathf.Clamp01(velocidadeP2.magnitude / 5.2f));
+            var passo = CostaLocomocao.Integrar(velocidadeP2.x, velocidadeP2.z, alvo.x, alvo.z,
+                5.2f, aceleracao, delta, solo, freio, aiming);
+            float vertical = solo ? secondFall * delta : CostaLocomocao.Queda(ref secondFall, 17f, delta);
+            float degrau = solo ? .25f : 0f;
+            if (Mathf.Abs(secondPlayer.stepOffset - degrau) > .001f)
+                secondPlayer.stepOffset = degrau;
             Vector3 anterior = secondPlayer.transform.position;
-            CollisionFlags contacts = secondPlayer.Move(velocity * delta);
+            CollisionFlags contacts = AvancarCapsula(secondPlayer, new Vector3(passo.X, vertical, passo.Z), degrau);
+            if ((contacts & CollisionFlags.Above) != 0 && secondFall > 0f) secondFall = 0f;
+            float verticalVisual = secondFall;
             if ((contacts & CollisionFlags.Below) != 0 && secondFall < -13f)
             {
                 secondHealth = Mathf.Max(0, secondHealth - Mathf.RoundToInt((-secondFall - 12f) * 5f));
@@ -241,6 +271,7 @@ namespace CostaLivre
             if (reapareceu)
             {
                 travessiaP2 = default;
+                saltoP2 = default;
                 secondPlayer.enabled = false;
                 secondPlayer.transform.position = HarborBlockout.Spawn;
                 anterior = secondPlayer.transform.position;
@@ -259,10 +290,11 @@ namespace CostaLivre
             float metros = deslocamento.magnitude;
             Vector3 velocidadeReal = delta > .0001f ? deslocamento / delta : Vector3.zero;
             float rapidez = velocidadeReal.magnitude;
-            bool apoiado = !reapareceu && (contacts & CollisionFlags.Below) != 0 && velocity.y <= 0f;
-            // Use a velocidade anterior à penalidade de queda, que passa a
-            // -1 ao tocar o chão. A batida no teto só muda a pose no ápice.
-            float verticalVisual = (contacts & CollisionFlags.Above) != 0 ? Mathf.Min(velocity.y, 0f) : velocity.y;
+            bool livre = (contacts & CollisionFlags.Sides) == 0 &&
+                CostaLocomocao.Livre(passo.X, passo.Z, deslocamento.x, deslocamento.z);
+            velocidadeP2 = reapareceu ? Vector3.zero : livre ? new Vector3(passo.Vx, 0f, passo.Vz)
+                : Vector3.ClampMagnitude(velocidadeReal, 5.2f);
+            bool apoiado = !reapareceu && (contacts & CollisionFlags.Below) != 0 && verticalVisual <= 0f;
             bool decolou = false;
             float compressao = 0f;
             float salto = reapareceu ? -1f : travessiaP2.Avancar(apoiado, verticalVisual, delta, out decolou, out compressao);
@@ -281,7 +313,7 @@ namespace CostaLivre
             if (apoiado) secondBody.PlantFeet(secondPlayer);
             if (compressao > 0f)
                 secondBody.BraceLanding(compressao, !secondArsenal.HasFirearm && !secondArsenal.KnifeEquipped);
-            PositionSecondCamera();
+            PositionSecondCamera(aiming, reapareceu);
             if (secondPad.buttonWest.wasPressedThisFrame)
                 secondArsenal.Reload();
             if (secondPad.buttonNorth.wasPressedThisFrame)
@@ -311,15 +343,22 @@ namespace CostaLivre
                 effects.SurfaceHit(surface, hit.point, hit.normal, broken, secondCamera.transform.position);
         }
 
-        private void PositionSecondCamera()
+        private void PositionSecondCamera(bool aiming, bool corte)
         {
-            Quaternion aimRotation = Quaternion.Euler(Mathf.Clamp(secondPitch - (secondArsenal?.RecuoDeCamera ?? 0f), -55f, 25f), secondYaw, 0f);
-            Vector3 pivot = secondPlayer.transform.position + Vector3.up * 1.49f;
-            Vector3 offset = aimRotation * new Vector3(.41f, .22f, -3.2f);
-            if (Physics.SphereCast(pivot, .15f, offset.normalized, out RaycastHit wall, offset.magnitude,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                offset = offset.normalized * Mathf.Max(.18f, wall.distance - .19f);
-            secondCamera.transform.SetPositionAndRotation(pivot + offset, aimRotation);
+            float dt = Mathf.Min(Time.deltaTime, .1f);
+            Quaternion aimRotation = Quaternion.Euler(Mathf.Clamp(secondPitch - (secondArsenal?.RecuoDeCamera ?? 0f), -25f, 55f), secondYaw, 0f);
+            Vector3 posicao = secondPlayer.transform.position;
+            float nivel = cameraAPeP2.Nivelar(posicao.y, secondPlayer.isGrounded, dt, corte || aiming);
+            Vector3 pivot = posicao + Vector3.up * (1.49f + nivel);
+            float alvo = aiming ? 1f : 0f;
+            focoP2 = corte ? alvo : Mathf.Lerp(focoP2, alvo, 1f - Mathf.Exp(-dt * 16f));
+            Vector3 offset = aimRotation * Vector3.Lerp(new Vector3(.41f, .22f, -3.2f), new Vector3(.41f, .10f, -2.05f), focoP2);
+            float alcance = offset.magnitude;
+            Vector3 direcao = offset / alcance;
+            float livre = AlcanceAPe(pivot, direcao, alcance + CameraWallCushion, RaioDaCamera);
+            bracoP2 = SmoothCameraBoom(bracoP2, alcance, livre, dt, aiming, corte);
+            secondCamera.transform.SetPositionAndRotation(pivot + direcao * bracoP2, aimRotation);
+            secondCamera.fieldOfView = Mathf.Lerp(DefaultFov, secondArsenal.AimFov, focoP2);
         }
 
         private void DrawSplitHud()

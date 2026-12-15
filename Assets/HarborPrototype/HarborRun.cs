@@ -316,7 +316,6 @@ namespace CostaLivre
         private float nextPortSave;
         private float escapeSeconds;
         private bool sprintToggled;
-        private bool corridaAnalogica, aguardandoFolegoAnalogico;
         private bool crouchToggled;
         private bool gamepad;
         private Gamepad promptGamepad;
@@ -1322,6 +1321,12 @@ namespace CostaLivre
             }
             if (change != InputActionChange.ActionPerformed)
                 return;
+            if (action == move && action.activeControl is UnityEngine.InputSystem.Controls.KeyControl tecla &&
+                tecla.wasPressedThisFrame && !inMenu && overlay == FieldOverlay.None && car == null && !pausedForFocus)
+            {
+                Vector2 eixoTeclado = move.ReadValue<Vector2>();
+                pulsoAPe.Registrar(Time.frameCount, eixoTeclado.x, eixoTeclado.y);
+            }
             if (action.activeControl is UnityEngine.InputSystem.Controls.ButtonControl botao &&
                 botao.device is Gamepad pad && botao.wasPressedThisFrame)
                 SelecionarControleParaDicas(pad);
@@ -2664,7 +2669,7 @@ namespace CostaLivre
                 lastInputTime = Time.unscaledTime;
 
             if (Pressed(shoulderSwap, TouchControl.Shoulder))
-                shoulderSide = -shoulderSide;
+                shoulderSide = cameraAPe.Trocar(Time.unscaledTime, shoulderSide);
             AtualizarPorto();
             city.Animate(followCamera.transform.position, followCamera.farClipPlane);
             city.UpdateHouseDoors(jobs, session.Online);
@@ -4269,8 +4274,6 @@ namespace CostaLivre
             }
         }
 
-        private float proximaTrocaAutomaticaDeOmbro;
-
         private void AtualizarVeiculoDaCamera()
         {
             if (ultimoVeiculoDaCamera == car)
@@ -4384,7 +4387,7 @@ namespace CostaLivre
             float air = driving && (session?.ChaosRule == CostaChaosRule.BouncyCars || session?.UsesChaosRounds == true)
                 ? Mathf.Clamp01(car.Root.position.y / 1.5f) : 0f;
             height += air * .46f;
-            if (!driving && !rolling && !sliding && !vehicleMotion.Active)
+            if (!driving && !rolling && !sliding && !vehicleMotion.Active && !menu.ReduzirMovimento)
                 height += grounded ? -0.12f * landingSeverity * Mathf.Clamp01(landing / landingDuration)
                     : Mathf.Clamp(verticalSpeed * 0.034f, -0.30f, session?.ChaosRule == CostaChaosRule.LowGravity ? .27f : .17f);
             cameraHeight = snap ? height : Mathf.Lerp(cameraHeight, height, quick);
@@ -4394,24 +4397,18 @@ namespace CostaLivre
                 4f * vehicleCameraBlend * (1f - vehicleCameraBlend));
             perspectiveExposure = snap ? 0f : Mathf.Max(transition, 4f * imersaoCabine * (1f - imersaoCabine));
             shoulder = snap ? shoulderSide : Mathf.Lerp(shoulder, shoulderSide, 1f - Mathf.Exp(-dt * 19f));
-            Vector3 pivot = focus + Vector3.up * cameraHeight;
+            float nivel = cameraAPe.Nivelar(focus.y, !driving && !vehicleMotion.Active && grounded,
+                dt, snap || aiming || ParkourActive || rolling || sliding);
+            Vector3 pivot = focus + Vector3.up * (cameraHeight + nivel);
             if (!driving && normalCobertura != Vector3.zero && aiming)
                 pivot += EspiadaDaCamera(pivot);
-            if (!driving && !vehicleMotion.Active && Time.unscaledTime >= proximaTrocaAutomaticaDeOmbro)
-            {
-                Vector3 left = followCamera.transform.right * -1f;
-                Vector3 right = followCamera.transform.right;
-                float leftDist = Physics.Raycast(pivot, left, 1.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? 0.4f : 1f;
-                float rightDist = Physics.Raycast(pivot, right, 1.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? 0.4f : 1f;
-                if (leftDist != rightDist)
-                {
-                    shoulderSide = leftDist < rightDist ? .5f : -.5f;
-                    proximaTrocaAutomaticaDeOmbro = Time.unscaledTime + .27f;
-                }
-            }
+            EnquadrarAPe(pivot, rotation, driving || vehicleMotion.Active || aiming ||
+                normalCobertura != Vector3.zero || rolling || sliding || ParkourActive || menu.ReduzirMovimento);
             Vector3 lead = driving ? car.Root.right * (cameraLivre ? 0f : vehicleCurveLook * .021f)
                 : vehicleMotion.Active ? Vector3.zero : groundVelocity * (aiming ? 0.023f : 0.10f);
             lead += UpdateParkourCamera(dt, snap) * menu.BalancoCamera;
+            if (!driving && !vehicleMotion.Active)
+                lead = menu.ReduzirMovimento ? Vector3.zero : Vector3.ClampMagnitude(lead, aiming ? .18f : .84f);
             if (snap)
                 cameraLead = cameraLeadVelocity = Vector3.zero;
             if (dt > 0)
@@ -4483,17 +4480,13 @@ namespace CostaLivre
 
         private static float SmoothCameraBoom(float current, float desired, float surveyedDistance, float dt, bool aiming, bool snap)
         {
-            float hardLimit = Mathf.Min(desired, surveyedDistance);
-            if (snap)
-                return hardLimit;
-            float target = Mathf.Min(desired, Mathf.Max(.14f, surveyedDistance - CameraWallCushion));
-            float damping = target < current ? (aiming ? 24f : 19f) : (aiming ? 12f : 6f);
-            float next = Mathf.Lerp(current, target, 1f - Mathf.Exp(-dt * damping));
-            return Mathf.Min(next, hardLimit);
+            return CostaCameraAPe.Braco(current, desired, surveyedDistance, dt, aiming, snap, CameraWallCushion);
         }
 
         private float CameraClearance(Vector3 pivot, Vector3 direction, float distance, CostaVehicle cameraVehicle, float raio = .17f)
         {
+            if (cameraVehicle == null)
+                return AlcanceAPe(pivot, direction, distance, raio);
             int hitCount = Physics.SphereCastNonAlloc(pivot, raio, direction, cameraHits, distance,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < hitCount; i++)
@@ -4508,7 +4501,10 @@ namespace CostaLivre
         private void MovePlayer(bool aiming)
         {
             float step = Time.deltaTime;
-            Vector2 input = Vector2.ClampMagnitude(MovementInput(), 1f);
+            if (!(step > 0f)) return;
+            Vector2 amostra = MovementInput();
+            var pulso = pulsoAPe.Ler(Time.frameCount, amostra.x, amostra.y, touch.Down(TouchControl.Move));
+            Vector2 input = Vector2.ClampMagnitude(new Vector2(pulso.X, pulso.Z), 1f);
             if (input.sqrMagnitude > .01f)
                 lastInputTime = Time.unscaledTime;
             Quaternion heading = Quaternion.Euler(0, yaw, 0);
@@ -4553,13 +4549,7 @@ namespace CostaLivre
             bool movePorToque = touch.Down(TouchControl.Move);
             bool candidatoAnalogico = movePorToque ? CostaTvSettings.CorridaAutomaticaTouch :
                 move.activeControl is UnityEngine.InputSystem.Controls.StickControl && move.activeControl.device is Gamepad;
-            if (!candidatoAnalogico || input.sqrMagnitude < .70f * .70f)
-                corridaAnalogica = false;
-            else if (input.sqrMagnitude >= .91f * .91f)
-                corridaAnalogica = true;
-            if (stamina >= 1.25f || !corridaAnalogica)
-                aguardandoFolegoAnalogico = false;
-            bool querCorrer = sprintToggled || corridaAnalogica && !aguardandoFolegoAnalogico;
+            bool querCorrer = corridaAPe.Ler(sprintToggled, candidatoAnalogico, input.sqrMagnitude, stamina);
             if (!sliding && TraverseParkour(direction, querCorrer && !crouching && !crouchToggled && stamina > 0,
                 now < jumpBufferedUntil, aiming, step))
                 return;
@@ -4568,8 +4558,12 @@ namespace CostaLivre
             {
                 if (grounded && crouchToggled)
                     crouching = true;
-                else if (!crouchToggled && crouching && CanStand())
-                    crouching = false;
+                else if (!crouchToggled && (crouching || player.height < 1.8f))
+                {
+                    // Uma cobertura pode entrar sobre a cápsula durante a subida.
+                    // Confirme todo o volume antes de cada expansão.
+                    crouching = !CanStand();
+                }
 
                 float height = Mathf.MoveTowards(player.height, crouching ? CostaSlide.Height : 1.8f, step * 6f);
                 if (height != player.height)
@@ -4589,10 +4583,7 @@ namespace CostaLivre
                 stamina = Mathf.Max(0, stamina - step);
                 sprintRecoveryDelay = 0.75f;
                 if (stamina <= 0f)
-                {
                     sprintToggled = false;
-                    aguardandoFolegoAnalogico = corridaAnalogica;
-                }
             }
             else
             {
@@ -4607,8 +4598,8 @@ namespace CostaLivre
                 airbornePeak = player.transform.position.y;
                 lastGroundedAt = now;
             }
-            if ((grounded || now - lastGroundedAt <= CostaFeelConfig.CoyoteTimeSegundos) &&
-                !rolling && !crouching && now < jumpBufferedUntil)
+            if (CostaLocomocao.PodePular(now, jumpBufferedUntil, lastGroundedAt, grounded,
+                rolling || crouching || sliding || knockbackTimer > 0f))
             {
                 jumpBufferedUntil = 0;
                 lastGroundedAt = -1f;
@@ -4619,11 +4610,8 @@ namespace CostaLivre
                 jumpClock = 0;
                 landing = 0;
             }
-            if (!grounded)
-            {
-                float gravity = session.ChaosRule == CostaChaosRule.LowGravity ? CostaSession.LowGravity : 19f;
-                verticalSpeed -= gravity * step;
-            }
+            float gravidade = session.ChaosRule == CostaChaosRule.LowGravity ? CostaSession.LowGravity : 19f;
+            float vertical = grounded ? verticalSpeed * step : CostaLocomocao.Queda(ref verticalSpeed, gravidade, step);
 
             float limiteDegrau = grounded && verticalSpeed <= 0f && !sliding && !rolling && knockbackTimer <= 0f
                 ? crouching ? .15f : .25f : 0f;
@@ -4638,6 +4626,7 @@ namespace CostaLivre
             float turnAngle = 0;
             float brakeWeight = 0;
             Vector3 velocity;
+            Vector3 velocidadeFinal = Vector3.zero;
             if (sliding)
             {
                 velocity = slideDirection * CostaSlide.Speed(slideEntrySpeed, SlideProgress);
@@ -4659,13 +4648,10 @@ namespace CostaLivre
                 float velocityRatio = Mathf.Clamp01(groundVelocity.magnitude / Mathf.Max(speed, .01f));
                 brakeWeight = Mathf.Clamp01(velocityRatio * (braking ? 1.15f - .32f * alignment : 0));
                 float acceleration = GroundAcceleration(grounded, braking, aiming, crouching, velocityRatio);
-                float piso = grounded ? (braking ? 18f : aiming ? 16f : 11f) : 6f;
-                float adesao = 1f - Mathf.Exp(-piso * step);
-                Vector3 tentativa = Vector3.LerpUnclamped(groundVelocity, desired, adesao);
-                // Filtra o último trecho da passada, mas respeita a aceleração e o teto da postura.
-                velocity = Vector3.MoveTowards(groundVelocity, tentativa, acceleration * step);
-                if (grounded && desired.sqrMagnitude < .0001f && velocity.sqrMagnitude < .0121f)
-                    velocity = Vector3.zero;
+                var passo = CostaLocomocao.Integrar(groundVelocity.x, groundVelocity.z, desired.x, desired.z,
+                    speed, acceleration, step, grounded, braking, aiming);
+                velocity = new Vector3(passo.X, 0f, passo.Z) / step;
+                velocidadeFinal = new Vector3(passo.Vx, 0f, passo.Vz);
                 float turnRate = aiming ? 1350f : running ? HarborCharacter.SprintTurnRate : HarborCharacter.WalkTurnRate;
                 Quaternion facing = aiming ? heading : direction.sqrMagnitude > 0.015f
                     ? Quaternion.LookRotation(direction) : playerModel.rotation;
@@ -4688,21 +4674,18 @@ namespace CostaLivre
 
             bool wasGrounded = grounded;
             Vector3 from = player.transform.position;
-            Vector3 footStep = (velocity + Vector3.up * verticalSpeed) * step;
+            Vector3 footStep = velocity * step + Vector3.up * vertical;
             bool knockbackWasActive = knockbackTimer > 0f;
             if (knockbackWasActive)
             {
                 knockbackTimer = Mathf.Max(0f, knockbackTimer - step);
-                footStep = (knockbackVelocity + Vector3.up * verticalSpeed) * step;
+                footStep = knockbackVelocity * step + Vector3.up * vertical;
                 knockbackVelocity = Vector3.Lerp(knockbackVelocity, Vector3.zero, step * 1.4f);
             }
             // Mantenha o cast nativo do controlador e subdivida deslocamentos
             // longos (quadros lentos, impulso e rolamento) sem repetir o input.
             Vector3 percurso = session.LimitRacerMotion(from, footStep);
-            int trechos = Mathf.Clamp(Mathf.CeilToInt(percurso.magnitude / .32f), 1, 16);
-            CollisionFlags hit = CollisionFlags.None;
-            for (int i = 0; i < trechos; i++)
-                hit = (hit & ~CollisionFlags.Below) | player.Move(percurso / trechos);
+            CollisionFlags hit = AvancarCapsula(player, percurso, limiteDegrau);
             grounded = (hit & CollisionFlags.Below) != 0;
             if ((hit & CollisionFlags.Above) != 0 && verticalSpeed > 0)
             {
@@ -4714,7 +4697,9 @@ namespace CostaLivre
             Vector3 moved = player.transform.position - from;
             Vector3 planarMoved = new Vector3(moved.x, 0, moved.z);
             Vector3 actualVelocity = step > 0.0001f ? planarMoved / step : Vector3.zero;
-            groundVelocity = rolling ? Vector3.zero : Vector3.ClampMagnitude(actualVelocity, speed);
+            bool livre = !sliding && !knockbackWasActive && (hit & CollisionFlags.Sides) == 0 &&
+                CostaLocomocao.Livre(footStep.x, footStep.z, planarMoved.x, planarMoved.z);
+            groundVelocity = rolling ? Vector3.zero : livre ? velocidadeFinal : Vector3.ClampMagnitude(actualVelocity, speed);
             if (!grounded)
             {
                 if (wasGrounded)
@@ -4933,7 +4918,7 @@ namespace CostaLivre
             parkourMove = CostaParkour.Move.None;
             wallKickUntil = nextParkour = 0;
             parkourCameraLead = Vector3.zero;
-            corridaAnalogica = aguardandoFolegoAnalogico = false;
+            corridaAPe = default;
             reverseCameraBlend = vehicleLookUntil = 0;
             vehicleFrameSpeed = vehicleCameraRoll = vehicleCurveLook = 0f;
             vehicleBraking = false;
@@ -4944,8 +4929,9 @@ namespace CostaLivre
         private bool CanStand()
         {
             Vector3 feet = player.transform.position;
-            return !Physics.CheckCapsule(feet + Vector3.up * 1.06f, feet + Vector3.up * 1.43f,
-                player.radius - 0.03f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float raio = player.radius - .015f;
+            return !Physics.CheckCapsule(feet + Vector3.up * (CostaSlide.Height - raio),
+                feet + Vector3.up * (1.8f - raio), raio, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         }
 
         private void CameraKick(float strength) => cameraImpulse = Mathf.Max(cameraImpulse, Mathf.Clamp01(strength));
@@ -5593,6 +5579,8 @@ namespace CostaLivre
         private void ClearFootInput()
         {
             jumpBufferedUntil = rollBufferedUntil = attackBufferedUntil = 0f;
+            lastGroundedAt = -1f;
+            pulsoAPe = default;
             miraAlternada = false;
             LimparCobertura();
             CancelSlide();

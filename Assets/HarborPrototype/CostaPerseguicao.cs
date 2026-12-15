@@ -15,6 +15,69 @@ namespace CostaLivre
         }
     }
 
+    // A vistoria é um acontecimento do bairro, sem criar nível de procura.
+    // Cada destino exige chegada e uma pausa contínua, além de prazo global.
+    internal struct CostaRondaDeBairro
+    {
+        private float fim, observarAte;
+        private int etapa, inicio;
+        internal bool Ativa => fim > 0f;
+        internal bool Observando => observarAte > 0f;
+        internal int Ponto => etapa == 0 ? -1 : (inicio + (etapa - 1) * 2) & 3;
+
+        internal void Iniciar(float agora, int variante)
+        {
+            this = default;
+            if (!float.IsFinite(agora)) return;
+            inicio = variante & 3;
+            fim = agora + 22f;
+        }
+
+        internal bool Atualizar(float agora, bool chegou, bool interrompida)
+        {
+            if (!Ativa || interrompida || !float.IsFinite(agora) || agora >= fim)
+            {
+                this = default;
+                return false;
+            }
+            if (!chegou) observarAte = 0f;
+            else if (!Observando) observarAte = agora + (etapa == 0 ? 1.4f : .86f);
+            else if (agora >= observarAte)
+            {
+                observarAte = 0f;
+                if (++etapa >= 3)
+                {
+                    this = default;
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    // O início é rotativo mesmo quando todas as rotas caem juntas. A fila
+    // prioritária atende a ocorrência antes do passeio, sem adiar o relógio
+    // dos agentes que ainda não receberam uma tentativa de navegação.
+    internal struct CostaTurnoDaPatrulha
+    {
+        private int cursor, saldo;
+        internal int Iniciar(int total, bool leve)
+        {
+            if (total <= 0) { this = default; return 0; }
+            int inicio = cursor % total;
+            saldo = Math.Min(total, leve ? 3 : 5);
+            cursor = (inicio + saldo) % total;
+            return inicio;
+        }
+
+        internal bool Reservar()
+        {
+            if (saldo == 0) return false;
+            saldo--;
+            return true;
+        }
+    }
+
     internal static class CostaPerseguicaoRegras
     {
         internal const float PitDuracaoMax = .8f;

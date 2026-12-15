@@ -56,4 +56,63 @@ Check(
     !R.ValidarQuadroPolicial(new CostaPoliceFrame { cars = new[] { new CostaPoliceCarNet { speed = float.PositiveInfinity } } }),
     "quadro policial rejeita NaN ou infinito");
 
+// A escala de serviço não pode emitir uma rajada de pedidos no mesmo tick.
+// Simular a pior distribuição, em que todos os postos precisam de rota.
+foreach (bool leve in new[] { false, true })
+for (int total = 0; total <= 40; total++)
+{
+    var turno = new CostaTurnoDaPatrulha();
+    int[] usados = new int[total];
+    for (int ciclo = 0; ciclo < total + 1; ciclo++)
+    {
+        int inicio = turno.Iniciar(total, leve);
+        Check(inicio >= 0 && inicio < Math.Max(1, total), "índice inicial");
+        int tentativas = 0;
+        for (int i = 0; i < total; i++)
+        {
+            if (!turno.Reservar()) continue;
+            usados[(i + inicio) % total]++;
+            tentativas++;
+        }
+        Check(tentativas == Math.Min(total, leve ? 3 : 5) && !turno.Reservar(), "orçamento");
+    }
+    if (total > 0)
+        Check(usados.Min() > 0 && usados.Max() - usados.Min() <= 1, "rotação sem fome");
+}
+
+foreach (float hz in new float[] { 5, 10, 30, 60, 90, 120, 144 })
+for (int inicio = 0; inicio < 16; inicio++)
+{
+    var ronda = new CostaRondaDeBairro();
+    ronda.Iniciar(0, inicio);
+    Check(ronda.Ativa && !ronda.Observando && ronda.Ponto == -1, "rumo à vistoria");
+    int anterior = -1, pontos = 0;
+    float chegadaEm = .25f;
+    int n = 0;
+    while (ronda.Ativa && n < 10 * hz)
+    {
+        float agora = ++n / hz;
+        bool noLocal = agora >= chegadaEm;
+        if (!ronda.Atualizar(agora, noLocal, false)) break;
+        if (ronda.Ponto != anterior)
+        {
+            Check(noLocal && !ronda.Observando && ronda.Ponto == ((inicio + 2 * pontos) & 3), "ponto de observação");
+            anterior = ronda.Ponto;
+            pontos++;
+            chegadaEm = agora + .25f;
+        }
+        Check(!ronda.Observando || noLocal, "pausa sem chegada");
+    }
+    Check(!ronda.Ativa && pontos == 2 && n / hz >= 3.87f && n / hz < 6f, "fim da ronda");
+    ronda.Iniciar(10f, inicio);
+    Check(ronda.Atualizar(11f, true, false) && ronda.Observando, "primeira observação");
+    Check(ronda.Atualizar(12f, false, false) && !ronda.Observando, "pausa interrompida");
+    Check(ronda.Atualizar(13f, true, false) && ronda.Ponto == -1, "retomar no mesmo ponto");
+    Check(!ronda.Atualizar(13.1f, true, true) && !ronda.Ativa, "cancelamento sem resíduo");
+    ronda.Iniciar(40f, inicio);
+    Check(!ronda.Atualizar(62f, false, false), "prazo esgotado");
+    ronda.Iniciar(float.NaN, 0);
+    Check(!ronda.Ativa, "tempo inválido");
+}
+
 Console.WriteLine($"{checks} checks OK");

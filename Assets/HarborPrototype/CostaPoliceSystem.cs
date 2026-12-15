@@ -25,7 +25,7 @@ namespace CostaLivre
             internal float ReloadUntil;
             internal float FlashUntil;
             internal bool Elite;
-            internal bool EmServico, Viu;
+            internal bool EmServico, Viu, PrioridadeDoTurno;
             internal float ConfirmarEm, ProximoCaminho;
             internal int PontoDeBusca, PassoDePatrulha;
             internal CostaVigiaDeslocamento Vigia;
@@ -62,7 +62,9 @@ namespace CostaLivre
         private Light heliSpotlight;
         private AudioClip shotClip;
 
-        private float nextAiTick, vistoriaAte;
+        private float nextAiTick, proximaVistoria;
+        private CostaRondaDeBairro ronda;
+        private CostaTurnoDaPatrulha turnoDeRotas;
         private Vector3 pontoDaVistoria;
         private Officer agenteDaVistoria;
         private CostaRastroPolicial rastro;
@@ -330,7 +332,9 @@ namespace CostaLivre
             veiculoDescrito = null;
             descricaoBusca = "";
             ArrestProgress = 0f;
-            vistoriaAte = 0f;
+            proximaVistoria = 0f;
+            ronda = default;
+            turnoDeRotas = default;
             agenteDaVistoria = null;
             rastro = default;
             nivelDoApoio = nivelPedido = 0;
@@ -459,13 +463,14 @@ namespace CostaLivre
 
         internal void RegistrarVistoria(Vector3 ponto)
         {
-            if (rastro.Ativo || Time.time < vistoriaAte || !CostaCitizenNavigation.Finite(ponto))
+            if (rastro.Ativo || ronda.Ativa || Time.time < proximaVistoria || !CostaCitizenNavigation.Finite(ponto))
                 return;
             float menor = 115f * 115f;
             agenteDaVistoria = null;
             foreach (Officer agente in officers)
             {
-                if (agente.Elite || !agente.Agent.isActiveAndEnabled || !agente.Agent.isOnNavMesh)
+                if (agente.Elite || !agente.Vivo || agente.Reaction?.IsLaunched == true ||
+                    !agente.Agent.isActiveAndEnabled || !agente.Agent.isOnNavMesh)
                     continue;
                 float d = (ponto - agente.Agent.transform.position).sqrMagnitude;
                 if (d < menor)
@@ -477,7 +482,24 @@ namespace CostaLivre
             if (agenteDaVistoria == null)
                 return;
             pontoDaVistoria = ponto;
-            vistoriaAte = Time.time + 22f;
+            ronda.Iniciar(Time.time, agenteDaVistoria.PassoDePatrulha);
+            agenteDaVistoria.ProximoCaminho = 0f;
+            agenteDaVistoria.Vigia = default;
+        }
+
+        private Vector3 DestinoDaVistoria => ronda.Ponto < 0 ? pontoDaVistoria
+            : pontoDaVistoria + voltasDaBusca[ronda.Ponto] * .54f;
+
+        private void EncerrarVistoria(float agora)
+        {
+            if (agenteDaVistoria != null)
+            {
+                agenteDaVistoria.ProximoCaminho = 0f;
+                agenteDaVistoria.Vigia = default;
+            }
+            agenteDaVistoria = null;
+            ronda = default;
+            proximaVistoria = agora + 2f;
         }
 
         internal void RegistrarOcorrencia(Vector3 ponto, int nivel, float aviso, CostaVehicle veiculo)
@@ -839,11 +861,50 @@ namespace CostaLivre
 
         private void AtualizarRotas(Vector3 observador, int nivel, FaseProcura fase, float agora, Camera camera)
         {
-            foreach (Officer agente in officers)
+            if (ronda.Ativa)
             {
+                Officer atendente = agenteDaVistoria;
+                bool livre = nivel == 0 && atendente != null && atendente.Vivo &&
+                    atendente.Reaction?.IsLaunched != true && atendente.Agent.isActiveAndEnabled;
+                bool chegou = livre && (atendente.Agent.transform.position - DestinoDaVistoria).sqrMagnitude <= 2.25f;
+                if (!ronda.Atualizar(agora, chegou, !livre)) EncerrarVistoria(agora);
+            }
+
+            int inicio = turnoDeRotas.Iniciar(officers.Length, Application.isMobilePlatform);
+            for (int grupo = 0; grupo < 2; grupo++)
+            for (int i = 0; i < officers.Length; i++)
+            {
+                Officer agente = officers[(i + inicio) % officers.Length];
+                // Uma rota recusada pode encerrar a vistoria neste tick. Não
+                // processe o mesmo agente outra vez no grupo de passeio.
+                if (grupo == 0) agente.PrioridadeDoTurno = agente.EmServico || agente == agenteDaVistoria;
+                if (agente.PrioridadeDoTurno != (grupo == 0) || !agente.Vivo || agente.Reaction?.IsLaunched == true)
+                    continue;
                 NavMeshAgent nav = agente.Agent;
                 if (!nav.gameObject.activeSelf)
+                {
+                    // Um retorno de serviço mal sucedido antes deixava o posto
+                    // sem agente até o próximo reset do mapa.
+                    if (nivel == 0 && !agente.Elite && agora >= agente.ProximoCaminho &&
+                        ForaDaVista(agente.Post, observador, camera, 20f) && turnoDeRotas.Reservar())
+                    {
+                        agente.ProximoCaminho = agora + 1.2f;
+                        if (NavMesh.SamplePosition(agente.Post, out NavMeshHit volta, 3f, NavMesh.AllAreas) &&
+                            ForaDaVista(volta.position, observador, camera, 16f))
+                        {
+                            nav.gameObject.SetActive(true);
+                            if (!nav.Warp(volta.position)) nav.gameObject.SetActive(false);
+                            else
+                            {
+                                nav.ResetPath();
+                                agente.Vigia = default;
+                                agente.ProximoCaminho = agora + .18f;
+                            }
+                        }
+                    }
                     continue;
+                }
+                if (!nav.isActiveAndEnabled) continue;
                 Vector3 ponto = nav.transform.position;
                 if (!agente.EmServico && agente.Elite && ForaDaVista(ponto, observador, camera, 16f))
                 {
@@ -852,17 +913,34 @@ namespace CostaLivre
                 }
                 if (!nav.isOnNavMesh)
                 {
-                    if (ForaDaVista(ponto, observador, camera, 15f) &&
-                        NavMesh.SamplePosition(ponto, out NavMeshHit retorno, 2f, NavMesh.AllAreas))
-                        nav.Warp(retorno.position);
+                    if (agora >= agente.ProximoCaminho && ForaDaVista(ponto, observador, camera, 15f)
+                        && turnoDeRotas.Reservar())
+                    {
+                        agente.ProximoCaminho = agora + 1f;
+                        if (NavMesh.SamplePosition(ponto, out NavMeshHit retorno, 2f, NavMesh.AllAreas))
+                            nav.Warp(retorno.position);
+                    }
                     continue;
                 }
 
                 Vector3 objetivo = agente.Post;
                 if (nivel == 0 && !agente.Elite)
                 {
-                    if (agora < vistoriaAte && agenteDaVistoria == agente)
-                        objetivo = pontoDaVistoria;
+                    if (agenteDaVistoria == agente)
+                    {
+                        objetivo = DestinoDaVistoria;
+                        if (ronda.Observando)
+                        {
+                            if (nav.hasPath || nav.pathPending) nav.ResetPath();
+                            agente.Vigia = default;
+                            Vector3 olhar = pontoDaVistoria - ponto;
+                            olhar.y = 0f;
+                            if (olhar.sqrMagnitude > .01f)
+                                nav.transform.rotation = Quaternion.RotateTowards(nav.transform.rotation,
+                                    Quaternion.LookRotation(olhar), 33f);
+                            continue;
+                        }
+                    }
                     else
                     {
                         objetivo += voltasDaBusca[agente.PassoDePatrulha] * 1.55f;
@@ -906,16 +984,13 @@ namespace CostaLivre
                     {
                         // Uma patrulha de bairro não perde o único agente por um
                         // destino sem acesso. Deixa de insistir e tenta outro ponto.
-                        if (ForaDaVista(agente.Post, observador, camera, 20f) &&
-                            NavMesh.SamplePosition(agente.Post, out NavMeshHit retorno, 3f, NavMesh.AllAreas))
+                        if (ForaDaVista(agente.Post, observador, camera, 20f) && turnoDeRotas.Reservar() &&
+                            NavMesh.SamplePosition(agente.Post, out NavMeshHit retorno, 3f, NavMesh.AllAreas) &&
+                            ForaDaVista(retorno.position, observador, camera, 16f))
                             nav.Warp(retorno.position);
                         agente.PassoDePatrulha = (agente.PassoDePatrulha + 1) % voltasDaBusca.Length;
                         agente.ProximoCaminho = agora + .8f;
-                        if (agenteDaVistoria == agente)
-                        {
-                            agenteDaVistoria = null;
-                            vistoriaAte = Mathf.Min(vistoriaAte, agora + 2f);
-                        }
+                        if (agenteDaVistoria == agente) EncerrarVistoria(agora);
                     }
                     continue;
                 }
@@ -926,14 +1001,17 @@ namespace CostaLivre
                     objetivo = ponto + voltasDaBusca[agente.PontoDeBusca] * .5f;
                 }
                 if (agora >= agente.ProximoCaminho && (!nav.hasPath || nav.pathStatus != NavMeshPathStatus.PathComplete ||
-                    (nav.destination - objetivo).sqrMagnitude >= 2.2f * 2.2f))
+                    (nav.destination - objetivo).sqrMagnitude >= 2.2f * 2.2f) && turnoDeRotas.Reservar())
                 {
                     agente.ProximoCaminho = agora + .45f;
                     nav.speed = agente.EmServico ? Mathf.Lerp(4.65f, 6.3f, (nivel - 1f) / 4f) : 2.2f;
-                    if (NavMesh.SamplePosition(objetivo, out NavMeshHit destino, 3f, NavMesh.AllAreas))
-                        nav.SetDestination(destino.position);
-                    else if (!agente.EmServico)
-                        agente.PassoDePatrulha = (agente.PassoDePatrulha + 1) % voltasDaBusca.Length;
+                    if (!NavMesh.SamplePosition(objetivo, out NavMeshHit destino, 3f, NavMesh.AllAreas)
+                        || !nav.SetDestination(destino.position))
+                    {
+                        if (agente == agenteDaVistoria) EncerrarVistoria(agora);
+                        if (!agente.EmServico)
+                            agente.PassoDePatrulha = (agente.PassoDePatrulha + 1) % voltasDaBusca.Length;
+                    }
                 }
             }
         }

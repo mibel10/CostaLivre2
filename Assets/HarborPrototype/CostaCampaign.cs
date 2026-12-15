@@ -699,7 +699,7 @@ namespace CostaLivre
                 "saida_santa_luz" => new(CostaCity.HighwayX,0,187),
                 "divisa_vice" => new(CostaCity.HighwayX,0,CostaCity.Districts[2].Center - 54f),
                 "orla_calado" => new(45f,.08f,273f),
-                "cais_calado" => new(58f,.30f,289f),
+                "cais_calado" => CostaCampaignExecution.FimDoPercursoDoMensageiro,
                 "desvio_oeste" => new(CostaCity.HighwayX - 16f,0,265f),
                 "desvio_leste" => new(CostaCity.HighwayX + 16f,0,265f),
                 "lista_hotel" => CostaCity.Hotel + new Vector3(0f,0f,4.5f),

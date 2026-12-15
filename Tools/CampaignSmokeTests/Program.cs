@@ -59,9 +59,18 @@ static class Program
                 Tick(partida, progresso, jogador, true);
                 if (numero == 5 && etapa.anchor == "cais_calado")
                 {
-                    Check(partida.Data.stage == anterior, "O píer vazio não substitui o mensageiro");
-                    // Às 0,2 s ele ainda corre em linha reta no passeio antes da curva.
-                    Tick(partida, progresso, Actor(new Vector3(45.5f, .08f, 278.6f)), true);
+                    Check(partida.Data.stage == anterior, "O destino vazio não substitui o mensageiro");
+                    Check((ponto - Execution.Mensageiro(54f)).sqrMagnitude < .0001f, "Marco e destino final concordam");
+                    foreach (float tempo in new[] { 0f, 4f, 6f, 8f, 54f })
+                    {
+                        var alvo = Execution.Mensageiro(tempo);
+                        Check(alvo.x >= 43f && alvo.x < 49f && alvo.z >= 268f && alvo.z <= 298f,
+                            "Mensageiro permanece no passeio terrestre da orla");
+                    }
+                    Tick(partida, progresso, Actor(new Vector3(58f, .305f, 289f)), true, dt: 53.8f);
+                    Check(partida.Data.stage == anterior, "O cais do outro lado do paredão não substitui o mensageiro");
+                    Tick(partida, progresso, Actor(ponto), true);
+                    Check(partida.Data.stage == anterior + 1, "Ainda dá para alcançar o mensageiro a pé aos 54 s");
                 }
                 if (numero == 10 && anterior < 2)
                 {

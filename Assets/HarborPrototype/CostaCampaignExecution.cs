@@ -157,13 +157,14 @@ namespace CostaLivre
         }
 
         // Mesma trajetória no relógio da etapa do host, na réplica e no solo.
-        // Passeio (x=45,5), depois o tablado do cais (z=289); não cruza o mar na diagonal.
+        // O cais antigo fica do outro lado do paredão: espere no fim do passeio.
+        internal static readonly Vector3 FimDoPercursoDoMensageiro = new(45.5f, .08f, 295f);
+
         internal static Vector3 Mensageiro(float tempo)
         {
-            float distancia = Math.Clamp(tempo, 0f, 9f) * 3f;
-            return distancia < 11f ? new Vector3(45.5f, .08f, 278f + distancia) :
-                new Vector3(Math.Min(58f, 45.5f + distancia - 11f),
-                    .08f + .225f * Math.Clamp((distancia - 14f) / 1.7f, 0f, 1f), 289f);
+            var fim = FimDoPercursoDoMensageiro;
+            fim.z = Math.Min(fim.z, 278f + Math.Max(0f, tempo) * 3f);
+            return fim;
         }
 
         // O portão é um trecho de condução, não uma posição de chegada. A primeira

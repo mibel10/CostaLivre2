@@ -681,6 +681,7 @@ namespace CostaLivre
 
         internal void ClearFootContacts()
         {
+            poloEsquerdo = poloDireito = default;
             heldContact[0] = heldContact[1] = false;
             footBlend[0] = footBlend[1] = 0f;
             footHeightCorrection[0] = footHeightCorrection[1] = 0f;
@@ -1106,9 +1107,21 @@ namespace CostaLivre
         private static float Pulse(float progress, float start, float end) =>
             Mathf.Sin(Mathf.PI * Mathf.InverseLerp(start, end, progress));
 
+        private CostaPoloDaMao poloEsquerdo, poloDireito;
+
         private void AlignArm(Transform shoulder, Transform elbow, Transform hand, Vector3 target, Vector3 outward)
         {
-            AlignLimb(shoulder, elbow, hand, target, outward * 0.6f - Root.up);
+            if (shoulder == null || elbow == null || hand == null ||
+                !CostaPoloDaMao.Finito(target) || !CostaPoloDaMao.Finito(shoulder.position) ||
+                !CostaPoloDaMao.Finito(elbow.position) || !CostaPoloDaMao.Finito(hand.position)) return;
+
+            ref var memoria = ref (hand == rightHand ? ref poloDireito : ref poloEsquerdo);
+            var eixo = Root.InverseTransformDirection(target - shoulder.position);
+            var fora = Root.InverseTransformDirection(outward) * .6f - Vector3.up;
+            var antes = Root.InverseTransformDirection(elbow.position - shoulder.position);
+            Vector3 dobra = memoria.Amostrar(eixo, fora, antes, Time.timeAsDouble, AmostraVisual);
+            if (dobra.sqrMagnitude > .5f)
+                AlignLimb(shoulder, elbow, hand, target, Root.TransformDirection(dobra));
         }
 
         private static void AlignLimb(Transform shoulder, Transform elbow, Transform hand, Vector3 target, Vector3 bendDirection)

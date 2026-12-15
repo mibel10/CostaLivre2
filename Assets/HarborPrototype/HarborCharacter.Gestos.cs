@@ -154,7 +154,8 @@ namespace CostaLivre
                 {
                     if (i == 4) curva = Quaternion.AngleAxis(angulo * 57f, eixo);
                     Transform falange = falanges[i];
-                    if (falange != null) falange.rotation = curva * falange.rotation;
+                    if (falange != null && falange.parent != null)
+                        falange.rotation = curva * falange.parent.rotation * repouso[i];
                 }
             }
 
@@ -169,9 +170,16 @@ namespace CostaLivre
         private Vector3 Agarrar(bool direita, Vector3 contato, Vector3 direcao, Vector3 polegar, float pressao)
         {
             const float comprimento = .078f;
+            Transform mao = direita ? rightHand : leftHand;
+            if (mao == null) return Vector3.zero;
+            if (!CostaPoloDaMao.Finito(contato) || !CostaPoloDaMao.Finito(direcao) ||
+                !CostaPoloDaMao.Finito(polegar) || !CostaPoloDaMao.Finito(mao.position) ||
+                !(direcao.sqrMagnitude >= 1e-5f && direcao.sqrMagnitude < 1e8f) ||
+                float.IsNaN(pressao) || float.IsInfinity(pressao))
+                return mao.position;
+            pressao = Mathf.Clamp01(pressao);
             Vector3 dedos = direcao.normalized;
             Vector3 alvo = contato - dedos * comprimento;
-            Transform mao = direita ? rightHand : leftHand;
             AlignArm(direita ? rightShoulder : leftShoulder, direita ? rightElbow : leftElbow,
                 mao, alvo, direita ? Root.right : -Root.right);
             (direita ? maoDireita : maoEsquerda).Fechar(dedos, polegar, pressao);

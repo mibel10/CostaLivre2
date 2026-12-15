@@ -540,7 +540,7 @@ namespace CostaLivre
         // Canteiros deliberadamente na borda *interna* da calçada; existe
         // faixa contínua para pedestre entre a guia e a terra. O hash visual
         // varia copa e inclinação, não a distância à pista.
-        private static readonly float[] SombraDoMercado = { -146,-139,-132,-115,-109,-103,-97,-91,-86 };
+        private static readonly float[] SombraDoMercado = { -146,-139,-132,-115,-109,-105,-97,-91,-86 };
         private static readonly float[] CanteirosDaOrla = { 38.5f,44f,53f,60.6f,67.1f };
         private static readonly float[] ArvoresOeste = { 95.2f,108.7f,114.1f,128.6f };
         private static readonly float[] ArvoresLeste = { 95.8f,117.6f,129f,133.3f,138.1f };

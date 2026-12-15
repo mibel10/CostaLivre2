@@ -317,7 +317,9 @@ namespace CostaLivre
             for (int i = 0; i < 4; i++)
                 Tree(new Vector3(-18 + i * 8, 0, 41.8f));
             Block(new Vector3(-140, 0, 65), 14, 19, 12);
-            Block(new Vector3(-12, 0, 139), 22, 18, 17);
+            // A casa Coral começa em x=-1,33 e o passeio do boulevard
+            // acaba em -22,7. Reservar um beco de cada lado da padaria.
+            Block(new Vector3(-12, 0, 139), 18, 18, 17);
             Block(new Vector3(5, 0, -43), 16, 14, 8);
             PlantarJuntoAoMercado();
             Fountain(new Vector3(-56, 0, 39), Brass);

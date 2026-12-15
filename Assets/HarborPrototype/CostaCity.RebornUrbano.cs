@@ -13,6 +13,12 @@ namespace CostaLivre
             // alturas e os pontos de atividade são idênticos em todo perfil.
             CentroCivico(leve);
             yield return .46f;
+            for (int i = 0; i < Estate.Length; i++)
+            {
+                ReconstruirVila(i, leve);
+                yield return .7f + .1f * i;
+            }
+            PassagensDeBairro();
             yield return 1;
         }
 
@@ -80,6 +86,74 @@ namespace CostaLivre
                 int n = leve ? 3 : 6;
                 for (int i=0; i<n; i++)
                     art.BatchDecoration(new(x-1.39f+2.78f*i/(n-1),5.06f,96.76f),new(.11f,3.09f,.37f),Marinho);
+            }
+        }
+
+        private void ReconstruirVila(int indice, bool leve)
+        {
+            Vector3 casa = Estate[indice];
+            Color cor = indice == 0 ? Argila : indice == 1 ? Musgo : Brisa;
+            float cume = indice == 0 ? 1.60f : indice == 1 ? 1.19f : 1.86f;
+            var eixo = casa + new Vector3(0,4.31f,3.5f);
+            // A peça colidível recebe a mesma inclinação da água do telhado.
+            // O Box não pode fazer bake antes da rotação.
+            const float meia = 5.85f;
+            float angulo = Mathf.Atan2(cume,meia)*Mathf.Rad2Deg;
+            float comp = Mathf.Sqrt(meia*meia + cume*cume);
+            for (int s=-1; s<=1; s+=2)
+            {
+                Vector3 p = eixo + new Vector3(0,cume*.5f,s*meia*.5f);
+                var giro = Quaternion.Euler(angulo*s,0,0);
+                var dimensao = new Vector3(16.65f,.18f,comp+.045f);
+                var aba = art.Box("Vila · telha de barro",p,dimensao,indice==2 ? Marinho : Terracotta,
+                    true,bake:false);
+                aba.transform.localRotation = giro;
+                art.AddNavigationBox(aba.transform.position,giro,dimensao);
+                art.EmpenaDaVila(eixo+new Vector3(7.94f*s,-.018f,0),11.30f,cume,Stone);
+                art.BatchDecoration(eixo+new Vector3(0,-.041f,s*meia),new(16.67f,.13f,.15f),cor);
+                // Alpendre, jardim e venezianas ocupam as alas; corredor
+                // central livre para o giro da porta e os 4 destinos de rotina.
+                float x = casa.x + s*5.44f;
+                var teto = new Vector3(x,2.97f,casa.z-3.50f);
+                art.Box("Vila · alpendre",teto,new(5.2f,.17f,2.67f),cor,true);
+                art.MarcarAbrigo(teto,5.2f,2.67f);
+                for(int t=-1; t<=1; t+=2)
+                {
+                    art.Box("Vila · esteio",new(x+t*2.17f,1.47f,casa.z-4.62f),new(.17f,2.94f,.17f),Stone,true);
+                    art.BatchDecoration(new(x+t*2.17f,2.795f,casa.z-4.62f),new(.35f,.18f,.35f),Stone);
+                }
+                int ripas = leve ? 3 : 7;
+                for (int j=0; j<ripas; j++)
+                    art.BatchDecoration(new(casa.x+s*7.29f,1.11f+j*1.12f/(ripas-1),casa.z-2.29f),
+                        new(.88f,.087f,.089f),cor);
+                if (indice != 1 || s > 0)
+                {
+                    var caixa = new Vector3(x,.279f,casa.z-4.62f);
+                    art.Box("Jardineira da varanda",caixa,new(3.56f,.56f,.45f),cor,true);
+                    art.BatchDecoration(caixa+Vector3.up*.283f,new(3.36f,.062f,.35f),Musgo);
+                    if (!leve) art.Restinga(caixa+Vector3.up*.31f,indice);
+                }
+            }
+            art.BatchDecoration(eixo+Vector3.up*(cume+.073f),new(16.8f,.2f,.38f),cor);
+            float de = indice == 0 ? 35.74f : 129.74f;
+            float ate = casa.z - 5.05f;
+            PisoPublico(new(casa.x,0,(de+ate)*.5f),16.56f,ate-de,Pavement);
+            for (int s=-1; s<=1; s+=2)
+                art.MosaicoUrbano(new(casa.x+s*1.44f,.047f,(de+ate)*.5f),.16f,ate-de,cor);
+        }
+
+        private void PassagensDeBairro()
+        {
+            // O beco da relíquia fica livre atrás da Vila 02 e as duas
+            // residências de furtividade mantêm seus vãos e coordenadas.
+            PisoPublico(new(-86.55f,0,150.75f),44.3f,2.37f,Stone);
+            PisoPublico(new(-55.05f,0,128.34f),35.02f,2.69f,Pavement);
+            PisoPublico(new(-86.2f,0,140.83f),2.07f,17.23f,Pavement);
+            PisoPublico(new(-113.23f,0,49.55f),4.81f,16.43f,Pavement);
+            for (int i=0; i<3; i++)
+            {
+                Vector3 p = Estate[i]+new Vector3(0,.048f,-6.17f);
+                art.OndaDePedra(p,13.7f,i==2 ? Brisa : Argila,false);
             }
         }
     }

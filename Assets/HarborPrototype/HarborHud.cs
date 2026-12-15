@@ -232,12 +232,16 @@ namespace CostaLivre
             bool adaptativo = CostaHudContexto.Adaptativo(mode);
             navegacaoAdaptada = exploracao.EmCurso(player.x, player.z, Time.unscaledTimeAsDouble) ||
                 destination.HasValue || driving;
+            // Uma amostra para o arco e a bússola. Uma câmera quase vertical
+            // conserva o último rumo válido em vez de saltar para norte.
+            if (view != null)
+                ultimoOlharMinimapa = CostaMarcadorJogador.Angulo(view.transform.forward, ultimoOlharMinimapa);
             if (view != null && CostaHudContexto.Mostrar(adaptativo, mode != Mode.Minimal, contextual && (navegacaoAdaptada || danger), HudFixo.Bussola))
             {
                 float compassWidth = Mathf.Min(canal.Largura, layout.Xbox ? 330f : layout.Android ? 255f : 280f);
                 float compassCenter = canal.Centro;
                 map.DrawCompass(new Rect(compassCenter - compassWidth * .5f, 4f, compassWidth, layout.Xbox ? 20f : 16f),
-                    view, heading, player, destination, navegacao.Gps);
+                    view, ultimoOlharMinimapa, player, destination, navegacao.Gps);
             }
             float damping = FadeDamping;
             var equipment = (arsenal.Slot, arsenal.Loaded);
@@ -256,8 +260,6 @@ namespace CostaLivre
             if (mapVisibility > 0)
             {
                 GUI.color = Fade(color, mapVisibility);
-                if (view != null)
-                    ultimoOlharMinimapa = CostaMarcadorJogador.Angulo(view.transform.forward, ultimoOlharMinimapa);
                 map.DrawMini(mapa, player, heading,
                     view != null ? ultimoOlharMinimapa : heading, navegacao, wantedLevel, safe.Scale,
                     driving, reduzirMovimento);

@@ -127,3 +127,68 @@ Verificar(!CostaRadar.Recalcular(1.99, 0, 0, 0, false) &&
     CostaRadar.Recalcular(2, 0, 0, 0, false) && !CostaRadar.Recalcular(15, 0, 0, 0, true),
     "recuperar NavMesh tardia, sem recálculo ocioso após sucesso");
 Console.WriteLine($"{contagem - antesRadar} verificações de mapa, escala, trajetos, etapas e duas lentes passaram.");
+
+int antesRumo = contagem;
+foreach (var (x, z, graus, quadro) in new[] { (0,1,0,0), (1,1,45,8), (1,0,90,16), (1,-1,135,24),
+    (0,-1,180,32), (-1,-1,-135,40), (-1,0,-90,48), (-1,1,-45,56) })
+{
+    Verificar(Perto(CostaRumo.Angulo(x,z), graus) && CostaRumo.Indice(graus,64) == quadro,
+        "rumo do corpo e orientação do atlas");
+    Verificar(CostaRumo.Projetar(41*x,41*z,graus,58,true,out var sentido) && Perto(sentido,0),
+        "mesmo alvo nos cardeais, mapa e bússola");
+}
+Verificar(CostaRumo.Angulo(.002f, .002f, 73f) == 73 && CostaRumo.Angulo(float.NaN, 1, 73) == 73 &&
+    CostaRumo.Angulo(float.PositiveInfinity, 1, 73) == 73 &&
+    CostaRumo.Angulo(0,0,float.NaN) == 0 && CostaRumo.Indice(float.NaN,64) == 0 &&
+    CostaRumo.Indice(359f,64) == 0, "mergulho, impacto, entradas inválidas e volta a norte");
+Verificar(!CostaRumo.Projetar(1,0,0,45,true,out _) &&
+    !CostaRumo.Projetar(20,0,0,45,false,out _) &&
+    CostaRumo.Projetar(699,0,0,45,true,out var direitaExtrema) && direitaExtrema == 1 &&
+    CostaRumo.Projetar(-699,0,0,45,true,out var esquerdaExtrema) && esquerdaExtrema == -1 &&
+    CostaRumo.Projetar(0,10,359,40,false,out var rumoZero) && Perto(rumoZero,1f/40f),
+    "borda do campo de visão, ponto no lugar do jogador e volta de 359 graus");
+
+foreach (float w in new[] { 601f, 948f, 1750f })
+foreach (float h in new[] { 357f, 490f, 1050f })
+foreach (float raio in new[] { 9.5f,13f,22f })
+for (int i=0; i<360; i++)
+{
+    float seno = MathF.Sin(i * MathF.PI / 180), cosseno = MathF.Cos(i * MathF.PI / 180);
+    var naTela = CostaRumo.Localizar(w*.5f + seno*50, h*.5f - cosseno*50,w,h,73,raio);
+    Verificar(!naTela.Fora && naTela.Rumo == 73 &&
+        Perto(naTela.X, w*.5f + seno*50) && Perto(naTela.Y, h*.5f - cosseno*50),
+        "panorâmica não muda o rumo de um jogador visível");
+    var fora = CostaRumo.Localizar(w*.5f + seno*2000, h*.5f - cosseno*2000,w,h,73,raio);
+    Verificar(fora.Fora && fora.X >= raio && fora.X <= w-raio && fora.Y >= raio && fora.Y <= h-raio &&
+        CostaRumo.Indice(fora.Rumo,64) == CostaRumo.Indice(i,64), "voltar ao jogador sem cortar a seta");
+}
+
+// Amostragem de produção, não uma recriação. Confere cobertura da textura e
+// posição da ponta por setor em todos os 64 quadros dos dois atlas gerados.
+foreach (bool olhar in new[] { false, true })
+for (int i=0; i<64; i++)
+{
+    int tamanho = olhar ? 20 : 32;
+    float seno = MathF.Sin(i * 2f * MathF.PI / 64), cosseno = MathF.Cos(i * 2f * MathF.PI / 64);
+    var uv = CostaRumo.Recorte(i,8,tamanho);
+    Verificar(uv.U > (i%8) / 8f && uv.U + uv.Lado < (i%8+1) / 8f &&
+        uv.V > (i/8) / 8f && uv.V + uv.Lado < (i/8+1) / 8f, "sem vazamento de UV entre quadros");
+    int frente = 0, costa = 0;
+    float tinta = 0;
+    for (int y=0; y<tamanho; y++)
+    for (int x=0; x<tamanho; x++)
+    {
+        var pixel = CostaRumo.Amostra(x,y,tamanho,seno,cosseno,olhar);
+        Verificar(pixel.Cobertura >= 0 && pixel.Cobertura <= 1 &&
+            pixel.Interior >= 0 && pixel.Interior <= 1, "cobertura e antisserrilhado");
+        if (pixel.Cobertura <= 0) continue;
+        tinta += pixel.Interior;
+        float u = (x+.5f)/tamanho - .5f, v = (y+.5f)/tamanho - .5f;
+        float rumo = u*seno + v*cosseno;
+        if (rumo > .35f) frente++;
+        if (rumo < (olhar ? 0f : -.38f)) costa++;
+    }
+    Verificar(frente > 0 && costa == 0 && tinta > (olhar ? 4f : 20f), $"orientação do quadro {i} (câmera: {olhar})");
+}
+Console.WriteLine($"{contagem - antesRumo} verificações do indicador de jogador, bússola e dois atlas passaram.");
+Console.WriteLine($"Total: {contagem} verificações .NET. Não é uma captura da Unity.");

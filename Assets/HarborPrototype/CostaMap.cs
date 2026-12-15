@@ -159,7 +159,7 @@ namespace CostaLivre
 
         private readonly IReadOnlyList<Rect> buildings;
         private Texture2D mapBase;
-        private Texture2D pinTexture, ringTexture, arrowTexture, objectiveTexture;
+        private Texture2D pinTexture, ringTexture, arrowTexture, olharTexture, objectiveTexture;
         private Texture2D[] kindIcons;
         private Vector2 mapCenter = Overview;
         private float zoom = 1f;
@@ -184,8 +184,6 @@ namespace CostaLivre
         private bool legendaAberta = true;
         private readonly string chaveVisitas = CostaSlots.ChaveProgresso("CostaMapVisits-v1");
         private readonly bool[] visitado = new bool[Points.Length];
-        private static readonly string[] Rumos = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" };
-        private static readonly string[] Bearings = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
         private static readonly string[] TeclasDeToque = { "←", "→", "↑", "↓" };
         private string tituloDoMarcador;
         private int selected = -1;
@@ -287,7 +285,8 @@ namespace CostaLivre
 
             pinTexture = BuildPinTexture(false);
             ringTexture = BuildPinTexture(true);
-            arrowTexture = BuildArrowTexture();
+            arrowTexture = BuildArrowTexture(false);
+            olharTexture = BuildArrowTexture(true);
             objectiveTexture = BuildObjectiveTexture();
             kindIcons = BuildKindIcons();
 
@@ -299,6 +298,7 @@ namespace CostaLivre
             Object.Destroy(pinTexture);
             Object.Destroy(ringTexture);
             Object.Destroy(arrowTexture);
+            Object.Destroy(olharTexture);
             Object.Destroy(objectiveTexture);
             foreach (Texture2D icon in kindIcons ?? System.Array.Empty<Texture2D>())
                 if (icon != null)
@@ -326,21 +326,19 @@ namespace CostaLivre
         private static readonly string[] CompassLabelsPt = { "N", "NE", "L", "SE", "S", "SO", "O", "NO" };
         private const int CompassSlots = 11;
 
-        internal void DrawCompass(Rect area, Camera view, float fallbackYaw, Vector3 observer,
+        internal void DrawCompass(Rect area, Camera view, float yaw, Vector3 observer,
             Vector3? objective, bool gps)
         {
             if (Event.current.type != EventType.Repaint || area.width <= 32f)
                 return;
 
             EnsureStyles();
-            Vector3 forward = view.transform.forward;
-            float yaw = forward.x * forward.x + forward.z * forward.z > .00001f
-                ? Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg : fallbackYaw;
             float halfWidth = area.width * .5f - 12f;
-            float halfFov = Mathf.Atan(Mathf.Tan(view.fieldOfView * .5f * Mathf.Deg2Rad) * view.aspect) * Mathf.Rad2Deg;
+            float halfFov = Mathf.Clamp(Mathf.Atan(Mathf.Tan(view.fieldOfView * .5f * Mathf.Deg2Rad) *
+                view.aspect) * Mathf.Rad2Deg, 1f, 89.9f);
             float middle = area.center.x;
-            Fill(area, new Color(.06f, .08f, .08f, .7f));
-            Fill(new Rect(middle - 1f, area.y, 2f, 3f), Text);
+            Fill(area, CostaTvSettings.ContrasteNaTv ? Color.black : new Color(.035f, .085f, .12f, .83f));
+            Fill(new Rect(middle - 5f, area.y, 10f, 2f), HarborHud.Foam);
             string[] labels = Portuguese ? CompassLabelsPt : CompassLabels;
             for (int index = 0; index < labels.Length; index++)
             {
@@ -348,7 +346,8 @@ namespace CostaLivre
                 if (Mathf.Abs(offset) > halfFov)
                     continue;
                 float x = middle + offset / halfFov * halfWidth;
-                Label(new Rect(x - (labels[index].Length == 1 ? 4f : 8f), area.y, 20f, 14f), labels[index], markerText, Text);
+                Label(new Rect(x - 11f, area.y, 22f, area.height - 4f), labels[index], centroDoMapa,
+                    index == 0 ? HarborHud.Foam : Text);
             }
 
             System.Span<float> distances = stackalloc float[CompassSlots];
@@ -356,37 +355,35 @@ namespace CostaLivre
             System.Span<Color> inks = stackalloc Color[CompassSlots];
             distances.Fill(float.PositiveInfinity);
             foreach (Pin pin in Points)
-                TrackCompassPoint(view, observer, pin.Position, ColorFor(pin.Type), false, distances, positions, inks);
+                TrackCompassPoint(yaw, halfFov, observer, pin.Position, ColorFor(pin.Type), false, distances, positions, inks);
             if (EventPoint is Vector3 eventPoint)
-                TrackCompassPoint(view, observer, eventPoint, EventColor, false, distances, positions, inks);
+                TrackCompassPoint(yaw, halfFov, observer, eventPoint, EventColor, false, distances, positions, inks);
             if (objective is Vector3 target)
-                TrackCompassPoint(view, observer, target, gps ? Route : Accent, true, distances, positions, inks);
+                TrackCompassPoint(yaw, halfFov, observer, target, gps ? Route : Accent, true, distances, positions, inks);
 
             for (int index = 0; index < CompassSlots; index++)
             {
                 if (float.IsPositiveInfinity(distances[index]))
                     continue;
                 float x = middle + positions[index] * halfWidth;
-                PinDot(new Vector2(x, area.yMax - 4f), inks[index], distances[index] < 0f ? 7 : 5);
+                if (distances[index] < 0f)
+                    DesenharSimbolo(new Vector2(x, area.yMax - 2f), inks[index], 9f, gps);
+                else
+                    PinDot(new Vector2(x, area.yMax - 2f), inks[index], 4f);
             }
         }
 
-        private static void TrackCompassPoint(Camera view, Vector3 observer, Vector3 point, Color ink, bool priority,
+        private static void TrackCompassPoint(float yaw, float halfFov, Vector3 observer, Vector3 point, Color ink, bool priority,
             System.Span<float> distances, System.Span<float> positions, System.Span<Color> inks)
         {
-            float distance = (point - observer).sqrMagnitude;
-            if (distance < 4f || (!priority && distance > 155f * 155f))
+            Vector3 delta = point - observer;
+            if (!CostaRumo.Projetar(delta.x, delta.z, yaw, halfFov, priority, out float x))
                 return;
-            Vector3 projected = view.WorldToViewportPoint(point + Vector3.up);
-            if (projected.z <= view.nearClipPlane || projected.z >= view.farClipPlane ||
-                projected.x is < 0f or > 1f || projected.y is < 0f or > 1f)
-                return;
-
-            int index = Mathf.RoundToInt(projected.x * (CompassSlots - 1));
-            if (!priority && distance >= distances[index])
-                return;
+            int index = Mathf.RoundToInt((x + 1f) * .5f * (CompassSlots - 1));
+            float distance = delta.sqrMagnitude;
+            if (!priority && distance >= distances[index]) return;
             distances[index] = priority ? -1f : distance;
-            positions[index] = projected.x * 2f - 1f;
+            positions[index] = x;
             inks[index] = ink;
         }
 
@@ -513,8 +510,8 @@ namespace CostaLivre
                         PinDot(centro, prioridade, diametro + 13f, ring: true);
                     if (nivel != 0) DrawAltitude(andar, nivel, prioridade);
                 }
-                IndicadorDaCamera(centro, olhar, heading, escalaHud);
                 PlayerArrow(centro, heading, escalaHud);
+                IndicadorDaCamera(centro, olhar, heading, escalaHud);
             }
             finally { GUI.EndGroup(); }
 
@@ -566,6 +563,12 @@ namespace CostaLivre
                 }
                 Label(new Rect(inicioRegua + 30f, y + 1f, rect.xMax - inicioRegua - 34f, rodape - 1f),
                     leitura.TextoDistancia, fimDoMapa, prioridade);
+            }
+            else
+            {
+                string[] rumos = Portuguese ? CompassLabelsPt : CompassLabels;
+                Label(new Rect(rect.xMax - 42f, y + 1f, 38f, rodape - 1f),
+                    rumos[CostaRumo.Indice(heading, rumos.Length)], fimDoMapa, Text);
             }
         }
 
@@ -956,9 +959,20 @@ namespace CostaLivre
                 PinDot(size * .5f, new Color(.06f, .08f, .10f), cursor + 4f, ring: true);
                 PinDot(size * .5f, Route, cursor, ring: true);
             }
-            // Passageiros compartilham posição; o marcador local tem precedência.
-            PlayerArrow(jogadorNaTela, heading, scale);
-            Label(new Rect(11, 8, 54, 24), "N ↑", small, Text);
+            // Mesmo que a panorâmica retire o jogador da tela, não perder a
+            // referência. O rótulo distingue a seta de retorno da seta corporal.
+            float raio = CostaMarcadorJogador.Tamanho(scale) * .5f;
+            var sinal = CostaRumo.Localizar(jogadorNaTela.x, jogadorNaTela.y, size.x, size.y, heading, raio);
+            float norte = sinal.X < 110f && sinal.Y < 54f ? size.x - 60f : 11f;
+            Label(new Rect(norte, 8, 54, 24), "N ↑", small, Text);
+            if (sinal.Fora)
+            {
+                float placar = sinal.X < size.x * .5f ? sinal.X + raio + 3f : sinal.X - raio - 53f;
+                var placa = new Rect(placar, sinal.Y - 10f, 50f, 20f);
+                Fill(placa, Frame);
+                Label(placa, L("You", "Você"), centroDoMapa, Text);
+            }
+            PlayerArrow(new Vector2(sinal.X, sinal.Y), sinal.Rumo, scale);
             GUI.EndGroup();
 
             if (legendaAberta)
@@ -1020,8 +1034,16 @@ namespace CostaLivre
                     DrawLegend(x, y + 256 + i * 19, CostaTerritorySystem.FactionSolidColor(i), CostaTerritorySystem.FactionName(i));
         }
 
-        private static string Rumo(Vector3 delta) => delta.sqrMagnitude < 1f ? "—" :
-            (Portuguese ? Rumos : Bearings)[Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg, 360f) / 45f) % Rumos.Length];
+        private static string Rumo(Vector3 delta)
+        {
+            if (delta.x * delta.x + delta.z * delta.z < 1f)
+            {
+                int altura = CostaHudTexto.NivelRelativo(delta.y);
+                return altura == 0 ? "—" : CostaHudTexto.NivelIcone(altura);
+            }
+            string[] rumos = Portuguese ? CompassLabelsPt : CompassLabels;
+            return rumos[CostaRumo.Indice(CostaRumo.Angulo(delta.x, delta.z), rumos.Length)];
+        }
 
         private static bool OnLand(Vector3 position)
         {
@@ -1425,29 +1447,33 @@ namespace CostaLivre
             GUI.color = previous;
         }
 
-        private static void IndicadorDaCamera(Vector2 centro, float olhar, float rumo, float escala)
+        private void IndicadorDaCamera(Vector2 centro, float olhar, float rumo, float escala)
         {
+            // A ponta clara acompanha o veículo/corpo. O arco azul responde à
+            // câmera livre sem girar ruas, texto ou a matriz do grupo IMGUI.
             var sinal = CostaMarcadorJogador.DirecaoDaCamera(olhar, rumo, CostaMarcadorJogador.Tamanho(escala));
-            if (sinal.Opacidade <= 0f)
-                return;
-            Vector2 ponta = centro + sinal.Ponta, esquerda = centro + sinal.Esquerda, direita = centro + sinal.Direita;
-            Color fundo = new(.03f, .08f, .10f, sinal.Opacidade);
-            Color tinta = new(.57f, .86f, 1f, sinal.Opacidade);
-            float traco = Mathf.Max(1.15f, 1f / Mathf.Max(.5f, escala));
-            RoadLine(esquerda, ponta, traco + 1.5f, fundo);
-            RoadLine(ponta, direita, traco + 1.5f, fundo);
-            RoadLine(esquerda, ponta, traco, tinta);
-            RoadLine(ponta, direita, traco, tinta);
+            if (sinal.Opacidade <= 0f || olharTexture == null) return;
+            float raio = sinal.Ponta.magnitude + 1.5f;
+            Color cor = GUI.color;
+            GUI.color = cor * new Color(1f, 1f, 1f, sinal.Opacidade);
+            GUI.DrawTextureWithTexCoords(new Rect(centro.x - raio, centro.y - raio, raio * 2f, raio * 2f),
+                olharTexture, CostaMarcadorJogador.Recorte(olhar, true));
+            GUI.color = cor;
         }
 
         private void PlayerArrow(Vector2 position, float angle, float escalaHud)
         {
-            if (arrowTexture == null)
-                return;
+            if (Event.current.type != EventType.Repaint) return;
             float tamanho = CostaMarcadorJogador.Tamanho(escalaHud);
-            PinDot(position, new Color(.025f, .04f, .055f, .91f), tamanho + 2f);
-            GUI.DrawTextureWithTexCoords(new Rect(position.x - tamanho * .5f, position.y - tamanho * .5f,
-                tamanho, tamanho), arrowTexture, CostaMarcadorJogador.Recorte(angle));
+            PinDot(position, new Color(.015f, .035f, .05f, .97f), tamanho + 3f);
+            Rect area = new(position.x - tamanho * .5f, position.y - tamanho * .5f, tamanho, tamanho);
+            if (arrowTexture != null)
+                GUI.DrawTextureWithTexCoords(area, arrowTexture, CostaMarcadorJogador.Recorte(angle));
+            else
+            {
+                string[] rumos = Portuguese ? CompassLabelsPt : CompassLabels;
+                Label(area, rumos[CostaRumo.Indice(angle, rumos.Length)], centroDoMapa, Text);
+            }
         }
 
         private static Texture2D BuildPinTexture(bool ring)
@@ -1478,10 +1504,10 @@ namespace CostaLivre
             return texture;
         }
 
-        private static Texture2D BuildArrowTexture()
+        private static Texture2D BuildArrowTexture(bool camera)
         {
-            const int tile = CostaMarcadorJogador.Textura;
-            const int size = tile * CostaMarcadorJogador.LadoAtlas;
+            int tile = camera ? CostaMarcadorJogador.TexturaOlhar : CostaMarcadorJogador.Textura;
+            int size = tile * CostaMarcadorJogador.LadoAtlas;
             var pixels = new Color32[size * size];
             for (int frame = 0; frame < CostaMarcadorJogador.Quadros; frame++)
             {
@@ -1491,11 +1517,11 @@ namespace CostaLivre
                 float sin = Mathf.Sin(angle), cos = Mathf.Cos(angle);
                 for (int y = 0; y < tile; y++)
                     for (int x = 0; x < tile; x++)
-                        pixels[(ay + y) * size + ax + x] = CostaMarcadorJogador.Pixel(x, y, sin, cos);
+                        pixels[(ay + y) * size + ax + x] = CostaMarcadorJogador.Pixel(x, y, sin, cos, camera);
             }
             var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
-                name = "Costa minimap arrow", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+                name = camera ? "Costa minimap gaze" : "Costa minimap arrow", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
             };
             texture.SetPixels32(pixels);
             texture.Apply(false, true);

@@ -266,6 +266,7 @@ namespace CostaLivre
             bool decolou = false;
             float compressao = 0f;
             float salto = reapareceu ? -1f : travessiaP2.Avancar(apoiado, verticalVisual, delta, out decolou, out compressao);
+            bool correr = salto < 0f && secondBody.PassoDeCorrida(rapidez, rapidez > 4.15f);
             if (salto >= 0f)
             {
                 if (decolou) secondBody.ClearFootContacts();
@@ -274,7 +275,6 @@ namespace CostaLivre
             }
             else
             {
-                bool correr = secondBody.PassoDeCorrida(rapidez, rapidez > 4.15f);
                 secondBody.PassoRemoto(rapidez > .15f, correr, false, metros, rapidez, 1f, reapareceu);
                 secondBody.DirectionalGait(velocidadeReal, 5.2f, 0f, 0f);
             }

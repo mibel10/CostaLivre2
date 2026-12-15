@@ -66,6 +66,8 @@ namespace CostaLivre
         // O CaisMadeira tem quatro réguas de 18 cm de largura.
         internal static Vector2 Modulo(string superficie) => superficie switch
         {
+            // Módulo de oito metros contínuo do porto até a rodovia.
+            "Asphalt" => new Vector2(8f, 8f),
             "ExposedPaving" or "LadrilhoInterno" => new Vector2(1.60f, 1.60f),
             "TijoloDaOrla" => new Vector2(.96f, .32f),
             "CaisMadeira" => new Vector2(2.4f, .72f),

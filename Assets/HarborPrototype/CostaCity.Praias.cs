@@ -39,7 +39,7 @@ namespace CostaLivre
                 BordaDaPraia(new(r.xMin,0,limite), new(r.xMin,0,r.yMin));
                 BordaDaPraia(new(r.xMin,0,r.yMin), new(r.xMax,0,r.yMin));
                 limite = r.yMin;
-                art.PinturaDoPorto(r.center.x,r.yMin+1.02f,r.width,2.04f,AreiaUmida);
+                art.PisoLiso(r.center.x,r.yMin+1.02f,r.width,2.04f,AreiaUmida);
                 // Relevo que mergulha no mar, externo ao espaço caminhável.
                 for (float x = r.xMin + 1; x < r.xMax; x += 2f)
                 {
@@ -72,7 +72,7 @@ namespace CostaLivre
             RecuperarRestinga(ilha:true);
             FarolDoCobre();
             for (int i=0;i<2;i++)
-                art.PinturaDoPorto(177.9f,56.875f+15.25f*i,1.68f,15.25f,AreiaUmida);
+                art.PisoLiso(177.9f,56.875f+15.25f*i,1.68f,15.25f,AreiaUmida);
             for (int i = 0; i < 12; i++)
                 art.FusteLitoral(new(179.55f,-1f,50.4f+2.55f*i),1.65f+.23f*(i%3),
                     .86f-.075f*(i%4),i%3==0 ? PedraDaSerra : AreiaUmida,Perfil.Afunilado);
@@ -115,7 +115,7 @@ namespace CostaLivre
             art.Box("Haste do guarda-sol",p+Vector3.up*1.14f,new(.11f,2.28f,.11f),Argila,true);
             art.FusteLitoral(p+Vector3.up*2.24f,1.42f,.40f,lona,Perfil.Tenda);
             art.FusteLitoral(p+Vector3.up*2.16f,1.42f,.08f,LinenSign);
-            art.PinturaDoPorto(x+.74f,z,.76f,1.9f,lona,9f);
+            art.PisoLiso(x+.74f,z,.76f,1.9f,lona,9f);
             if (RuaLeve) return;
             for (int i=0;i<5;i++)
             {

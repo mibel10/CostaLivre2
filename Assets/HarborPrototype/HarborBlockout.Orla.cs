@@ -119,9 +119,36 @@ namespace CostaLivre
             }
         }
 
-        // Reusa o quad já compartilhado pela pintura da rua. Nenhuma lateral
-        // ou face inferior oculta das antigas caixas entra no lote regional.
+        // UVs em metros, não uma textura esticada de 10 cm até 15 m. Variações
+        // centimétricas partilham o mesmo quad; a posição/escala física é exata.
+        private readonly Dictionary<Vector2Int, Mesh> recortesDaVia = new();
+
         internal void PinturaDoPorto(float x, float z, float largura, float fundo, Color cor, float giro = 0)
+        {
+            var chave = new Vector2Int(Mathf.Max(1, Mathf.RoundToInt(largura * 100)),
+                                       Mathf.Max(1, Mathf.RoundToInt(fundo * 100)));
+            if (!recortesDaVia.TryGetValue(chave, out var quad))
+            {
+                float u = chave.x * .01f, v = chave.y * .01f;
+                var molde = Recorte(Marca.Tinta);
+                quad = new Mesh
+                {
+                    name = "Demarcação viária", vertices = molde.vertices, triangles = molde.triangles,
+                    uv = new Vector2[] { new(0,0), new(0,v), new(u,v), new(u,0) }
+                };
+                quad.RecalculateNormals();
+                quad.RecalculateTangents();
+                recortesDaVia.Add(chave, quad);
+                models.Add(quad);
+            }
+            var p = new Vector3(x,.016f,z);
+            modulosUrbanos.Add((p, quad,
+                Matrix4x4.TRS(p, Quaternion.Euler(0,giro,0), new Vector3(largura,1,fundo)),
+                Surface("TintaViaria", cor, Vector2.one)));
+        }
+
+        // Areia, lona, passeio e acostamento não são demarcações refletivas.
+        internal void PisoLiso(float x, float z, float largura, float fundo, Color cor, float giro = 0)
         {
             var p = new Vector3(x,.016f,z);
             modulosUrbanos.Add((p, Recorte(Marca.Tinta),

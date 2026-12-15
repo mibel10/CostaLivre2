@@ -45,3 +45,7 @@ Testar transições, root motion, IK, clipping, controles e custo CPU.
 - Não inventar testes ou resultados. Se Unity, Blender, SDK ou hardware não estiver disponível, registrar pendência.
 - Priorizar estabilidade; adiar itens não concluídos em vez de declarar sucesso fictício.
 - Sete dias são uma meta de planejamento, não garantia de entrega.
+
+## Entrega desta etapa
+
+[Resultado dos 25 objetivos, testes e validações pendentes](resultado-dia-3.md).

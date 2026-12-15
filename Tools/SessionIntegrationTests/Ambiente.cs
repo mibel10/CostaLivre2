@@ -71,6 +71,7 @@ namespace CostaLivre
             public static float time => realtimeSinceStartup;
             public static float unscaledTime => realtimeSinceStartup;
             public static double realtimeSinceStartupAsDouble => realtimeSinceStartup;
+            public static double unscaledTimeAsDouble => realtimeSinceStartup;
         }
 
         private static class Application

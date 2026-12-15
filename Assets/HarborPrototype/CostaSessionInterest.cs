@@ -109,12 +109,13 @@ namespace CostaLivre
         private Vehicle[] vehicleCache;
         private CostaCurvaDaFrota[] curvasDaFrota;
 
-        internal bool PoseRemotaDoCarro(int i, out CostaCurvaDaFrota.Amostra pose)
+        internal bool PoseRemotaDoCarro(int i, out CostaCurvaDaFrota.Amostra pose, out bool cortar)
         {
             pose = default;
+            cortar = false;
             if (Hosting || curvasDaFrota == null || !CarRelevant(i) || Cars[i].wrecked)
                 return false;
-            return curvasDaFrota[i].Ler(Time.realtimeSinceStartupAsDouble, AtrasoVisualRemoto, out pose);
+            return curvasDaFrota[i].Apresentar(Time.unscaledTimeAsDouble, AtrasoVisualRemoto, out pose, out cortar);
         }
         private bool[] carPresent;
         private bool[] veiculosVisiveis, idsRecebidos;
@@ -214,7 +215,9 @@ namespace CostaLivre
         {
             vehicleCache ??= new Vehicle[sceneVehicles.Length];
             carPresent ??= new bool[sceneVehicles.Length];
-            double agora = Time.realtimeSinceStartupAsDouble;
+            // Todos os pacotes drenados no mesmo Update compartilham o relógio
+            // da apresentação. Não criar uma curva de poucos microssegundos.
+            double agora = Time.unscaledTimeAsDouble;
             if (!Hosting)
             {
                 curvasDaFrota ??= new CostaCurvaDaFrota[sceneVehicles.Length];

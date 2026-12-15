@@ -104,10 +104,13 @@ namespace CostaLivre
             // oferece chão livre para o sorteio já limitado pelo orçamento local.
             CostaCity.Largos[0].Chegada, new(42f, 0f, 106f), new(-25f, 0f, 145f),
             new(14f, 0f, CostaCity.Districts[0].Center - 14f),
-            new(14f, 0f, CostaCity.Districts[1].Center - 14f),
-            new(14f, 0f, CostaCity.Districts[2].Center - 14f),
+            EventoNaPracaRegional(1), EventoNaPracaRegional(2),
             CostaCity.Largos[1].Chegada, CostaCity.Largos[2].Chegada
         };
+
+        // Área livre do calçamento, afastada da bacia central e dos bancos aos lados.
+        private static Vector3 EventoNaPracaRegional(int regiao) =>
+            CostaCity.CentroDaPracaRegional(regiao) + new Vector3(2f, 0f, 5f);
 
         internal Action<Vector3> AoRelatarOcorrencia;
         internal Vector3? ActiveEventPoint { get; private set; }

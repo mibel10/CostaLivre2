@@ -33,6 +33,7 @@ namespace CostaLivre
         private readonly float originalFogStart = RenderSettings.fogStartDistance;
         private readonly float originalFogEnd = RenderSettings.fogEndDistance;
         private readonly float originalReflections = RenderSettings.reflectionIntensity;
+        private readonly UnityEngine.Rendering.AmbientMode modoAmbiente = RenderSettings.ambientMode;
         private readonly Color originalSky = RenderSettings.ambientSkyColor;
         private readonly Color originalHorizon = RenderSettings.ambientEquatorColor;
         private readonly Color originalGround = RenderSettings.ambientGroundColor;
@@ -199,17 +200,16 @@ namespace CostaLivre
             Color blueSky = Color.Lerp(new Color(.45f, .66f, .845f), new Color(.415f, .50f, .56f), weather.Clouds);
             Color horizon = Color.Lerp(new Color(.475f, .535f, .56f), new Color(.355f, .39f, .41f), weather.Clouds);
             Color warmHorizon = Color.Lerp(horizon, new Color(0.68f, 0.44f, 0.34f), sunset * (1 - weather.Clouds));
-            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.18f, 0.24f, 0.38f) * nightBoost,
+            Color ceuDifuso = Color.Lerp(new Color(0.18f, 0.24f, 0.38f) * nightBoost,
                 Color.Lerp(blueSky, new Color(0.74f, 0.44f, 0.48f), sunset * (1 - weather.Clouds)), skyLight) * regionSky;
-            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(.171f, .198f, .25f) * nightBoost, warmHorizon, skyLight) * Color.Lerp(Color.white, regionSky, .65f);
-            RenderSettings.ambientGroundColor = CostaLuzDaRua.Rebote(solDaRua, skyLight, weather.Clouds, weather.Rain, nightBoost);
+            Color horizonteDifuso = Color.Lerp(new Color(.171f, .198f, .25f) * nightBoost, warmHorizon, skyLight) * Color.Lerp(Color.white, regionSky, .65f);
             Color haze = Color.Lerp(new Color(0.55f, 0.77f, 0.86f), new Color(0.43f, 0.54f, 0.62f), weather.Clouds);
             haze = Color.Lerp(new Color(0.11f, 0.16f, 0.27f),
                 Color.Lerp(haze, new Color(0.92f, 0.56f, 0.42f), sunset * (1 - weather.Clouds) * 0.82f), skyLight);
             haze *= Color.Lerp(Color.white, regionSky, .55f);
-            RenderSettings.ambientSkyColor = Color.Lerp(RenderSettings.ambientSkyColor,
+            ceuDifuso = Color.Lerp(ceuDifuso,
                 new Color(.22f, .39f, .49f) * nightBoost, azul * .48f);
-            RenderSettings.ambientEquatorColor = Color.Lerp(RenderSettings.ambientEquatorColor,
+            horizonteDifuso = Color.Lerp(horizonteDifuso,
                 new Color(.17f, .30f, .36f) * nightBoost, azul * .43f);
             haze = Color.Lerp(haze, new Color(.14f, .29f, .35f), azul * .54f);
             // O solo molhado devolve o âmbar da rua à faixa baixa das nuvens,
@@ -217,8 +217,13 @@ namespace CostaLivre
             float halo = CostaClimaVisual.HaloUrbano(CityNight(time), weather.Clouds, weather.Wet, weather.Flash);
             Color faixaDaCidade = new Color(.41f, .24f, .19f) * regionSun;
             haze = Color.Lerp(haze, faixaDaCidade, halo * .48f);
-            RenderSettings.ambientEquatorColor = Color.Lerp(RenderSettings.ambientEquatorColor,
+            horizonteDifuso = Color.Lerp(horizonteDifuso,
                 faixaDaCidade, halo * .36f);
+            var ambiente = CostaLuzDaRua.Indireta(ceuDifuso, horizonteDifuso, solDaRua, skyLight, sunset,
+                weather.Clouds, Mathf.Max(weather.Wet, weather.Rain), CityNight(time), nightBoost, halo);
+            RenderSettings.ambientSkyColor = ambiente.Ceu;
+            RenderSettings.ambientEquatorColor = ambiente.Parede;
+            RenderSettings.ambientGroundColor = ambiente.Solo;
             RenderSettings.fogColor = haze;
             // O horizonte converge para a névoa antes do corte da câmera;
             // não aumentar o far clip nos perfis leves.
@@ -265,6 +270,7 @@ namespace CostaLivre
         private void BeginWorld()
         {
             worldActive = true;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             if (sun != null)
             {
                 RenderSettings.sun = sun;
@@ -303,6 +309,7 @@ namespace CostaLivre
             RenderSettings.ambientSkyColor = originalSky;
             RenderSettings.ambientEquatorColor = originalHorizon;
             RenderSettings.ambientGroundColor = originalGround;
+            RenderSettings.ambientMode = modoAmbiente;
             if (sun != null)
             {
                 sun.transform.rotation = originalRotation;

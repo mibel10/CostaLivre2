@@ -23,14 +23,28 @@ namespace CostaLivre
             Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.105f, .35f, altura)) *
             Mathf.Lerp(.93f, .49f, nuvens);
 
-        // O céu ainda é frio. O rebote baixo, dos muros e calçadas, ajuda a ler
-        // a mandíbula e a parte inferior da lataria, sem pintar a tela inteira.
-        internal static Color Rebote(Color sol, float luz, float nuvens, float chuva, float ganhoNoite)
+        // Modelo analítico de um rebote difuso para as três bandas da URP.
+        // A rua recebe a cúpula e o sol; as fachadas recebem a rua. Misturar antes
+        // de publicar evita realimentar as próprias cores de um quadro para o outro.
+        internal static (Color Ceu, Color Parede, Color Solo) Indireta(Color ceu, Color horizonte, Color sol,
+            float dia, float ocaso, float nuvens, float molhado, float noite, float ganhoNoite, float halo)
         {
-            var piso = Color.Lerp(new Color(.31f, .275f, .23f), new Color(.23f, .25f, .27f), nuvens);
-            piso *= Color.Lerp(Color.white, sol, .32f * (1f - nuvens));
-            piso *= Mathf.Lerp(1f, .80f, chuva);
-            return Color.Lerp(new Color(.117f, .127f, .162f) * ganhoNoite, piso, luz);
+            // A película de água retira energia da componente difusa mesmo após
+            // a chuva parar. O reflexo especular fica por conta das sondas.
+            float aberto = 1f - nuvens;
+            Color albedo = Color.Lerp(new Color(.51f, .435f, .354f), new Color(.365f, .415f, .456f), nuvens);
+            Color difusa = Color.Lerp(ceu, horizonte, .34f) * (.52f + .15f * nuvens);
+            Color direta = sol * (aberto * dia * (.36f - .16f * ocaso));
+            Color calcada = albedo * (difusa + direta) * (1f - .23f * molhado);
+            Color luzDeRua = new Color(.117f, .133f, .166f) * ganhoNoite;
+            Color ambar = new Color(.28f, .167f, .077f) * noite * (.12f + .32f * halo);
+            Color solo = Color.Lerp(luzDeRua, calcada, dia) + ambar;
+            Color parede = Color.Lerp(horizonte, solo, .13f + .09f * ocaso * aberto);
+            // Teto baixo devolve parte da luz urbana, sem clarear o dia ou
+            // produzir um segundo relâmpago quando o flash já terminou.
+            Color zenite = ceu + ambar * (.30f * nuvens);
+            zenite.a = parede.a = solo.a = 1f;
+            return (zenite, parede, solo);
         }
 
         internal static (float Contraste, float Saturacao) Cor(float noite, float nuvens, float chuva) =>

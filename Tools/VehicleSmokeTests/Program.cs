@@ -194,4 +194,29 @@ foreach (bool retirada in new[] { false, true })
     }
 }
 Check(CostaCoreografiaVeicular.Entrar(.63f,true,false).LevantarPe(false,true) > .6f, "arco sobre o selim");
+foreach (bool moto in new[] { false, true })
+{
+    float banco = 1f;
+    for (int i = 0; i <= 1000; ++i)
+    {
+        float t = i / 1000f;
+        var p = CostaCoreografiaVeicular.Sair(t, moto);
+        Check(p.Banco <= banco && p.Banco >= 0f, "desembarque sem recuo");
+        banco = p.Banco;
+        Check(p.PeExterno <= p.PeInterno && p.PeExterno >= 0f && p.PeInterno <= 1f, "apoiar o pé externo primeiro");
+        Check(p.Macaneta * p.ApoioExterno == 0f && p.ApoioInterno >= p.ApoioExterno, "soltar a mão externa antes");
+        if (!moto && p.Banco > .06f && p.Banco < .94f) Check(p.Porta > .98f, "vão livre na saída");
+        if (t == 0f)
+            Check(p.Banco == 1f && p.Giro == 1f && p.ApoioExterno == 1f && p.Flexao == 0f && p.Porta == 0f,
+                "sair sem pular do banco");
+        if (t >= .98f)
+            Check(p.Banco == 0f && p.Giro == 0f && p.Porta == 0f && p.Flexao == 0f && p.PeInterno == 0f &&
+                p.Quadril == 0f && p.ApoioInterno == 0f, "destino liberado e sem contato");
+    }
+}
+Check(CostaCoreografiaVeicular.VirarParaRua(.76f) == 0f &&
+    CostaCoreografiaVeicular.VirarParaRua(1f) == 1f, "retomar o rumo da rua");
+var porta = new CostaAberturaDaPorta();
+Check(porta.Compor(10,.96f) == .96f && porta.Compor(10,0f) == .96f && porta.Compor(11,.2f) == .2f &&
+    porta.Compor(11,.74f) == .74f && porta.Compor(12,0f) == 0f, "duas saídas, ambas as ordens e fechamento");
 Console.WriteLine($"{checks} verificações de condução em C# puro, sem PhysX.");

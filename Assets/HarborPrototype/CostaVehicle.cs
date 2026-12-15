@@ -89,6 +89,7 @@ namespace CostaLivre
         private float wheelVisualAngle;
         private readonly Transform[] doors = new Transform[2];
         private readonly float[] doorUpdated = new float[2];
+        private CostaAberturaDaPorta portaEsquerda, portaDireita;
         private readonly Vector3[] wheelRest;
         private readonly float[] springTravel;
         private readonly float[] springSpeed;
@@ -787,6 +788,7 @@ namespace CostaLivre
                 return;
             doorUpdated[DoorIndex(side)] = Time.unscaledTime;
             // Avaria limita a abertura visual, nunca impede saída de emergência.
+            open = side < 0 ? portaEsquerda.Compor(Time.frameCount, open) : portaDireita.Compor(Time.frameCount, open);
             open = Mathf.Clamp01(open) * (1f - .22f * Mathf.Max(frontDamage, rearDamage));
             door.localRotation = style == Style.Arraia
                 ? Quaternion.Euler(64f * open, -side * 18f * Mathf.SmoothStep(0f,1f,open), 0f)
@@ -1061,6 +1063,7 @@ namespace CostaLivre
             Root.SetPositionAndRotation(posicao, Quaternion.Euler(0, homeYaw, 0));
             FollowPresentation();
             VerCabineDoTrafego(false);
+            portaEsquerda = portaDireita = default;
             RecolherJanela(0, 0);
             RecolherJanela(1, 0);
             foreach (Transform door in doors)

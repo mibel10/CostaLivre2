@@ -976,62 +976,6 @@ namespace CostaLivre
             if (dobras != null) AtualizarDobras();
         }
 
-        internal void VehiclePose(bool entering, float progress, float seated, int side, bool bike,
-            Vector3? handle, bool cabineBaixa, float percurso)
-        {
-            if (entering && progress < .29f)
-            {
-                if (percurso < .08f) Animate(Motion.Idle);
-                else Animate(Motion.Walk, progress: CostaPassada.AproximacaoDaPorta(percurso, progress / .35f));
-                return;
-            }
-
-            if (activeMotion != Motion.Idle)
-                Animate(Motion.Idle, progress: 0f);
-            else
-                Animate(Motion.Idle);
-            float reach = CostaVehicleMotion.HandContact(entering, progress);
-            float knock = entering && !bike ? Pulse(progress, 0.29f, 0.43f) : 0;
-            float brace = entering ? Pulse(progress, 0.48f, 0.87f) : Pulse(progress, 0.14f, 0.84f);
-            float lift = Mathf.Sin(seated * Mathf.PI);
-            mesh.transform.localPosition = Vector3.down * (seated * (bike ? 0f : .53f) + brace * .10f * (1f - seated));
-            if (!bike && seated > 0f) AjustarEncosto(cabineBaixa, seated);
-
-            Quaternion shoulderTurn = Quaternion.AngleAxis(-side * (reach * 13f + brace * 5f), Root.up);
-            Chest.rotation = Quaternion.AngleAxis(brace * 13f, Root.right) * shoulderTurn * Chest.rotation;
-
-            float doorReach = bike ? 0.12f : 0.25f;
-            Vector3 hand = new(0.28f, 1.10f - seated * 0.23f, 0.19f + reach * doorReach + knock * 0.13f);
-            Vector3 support = new(0.28f, 1.02f - seated * 0.21f, 0.12f + seated * 0.19f + brace * 0.08f);
-            Vector3 right = side > 0 ? hand : support;
-            Vector3 left = side > 0 ? support : hand;
-            left.x = -left.x;
-            Vector3 rightTarget = Root.TransformPoint(right);
-            Vector3 leftTarget = Root.TransformPoint(left);
-            if (handle.HasValue)
-            {
-                float grip = reach * (1 - seated * 0.35f);
-                if (side > 0)
-                    rightTarget = Vector3.Lerp(rightTarget, handle.Value, grip);
-                else
-                    leftTarget = Vector3.Lerp(leftTarget, handle.Value, grip);
-            }
-            float ajustar = CostaPassada.AjusteDaPorta(entering, progress);
-            AlignArm(rightShoulder, rightElbow, rightHand, Vector3.Lerp(rightHand.position, rightTarget, ajustar), Root.right);
-            AlignArm(leftShoulder, leftElbow, leftHand, Vector3.Lerp(leftHand.position, leftTarget, ajustar), -Root.right);
-
-            float rightStep = lift * (side > 0 ? 0.24f : 0.09f);
-            float leftStep = lift * (side > 0 ? 0.09f : 0.24f);
-            Vector3 pedais = bike ? new Vector3(.26f,.41f,.04f) : new Vector3(.16f,.13f,.48f);
-            Vector3 peDireito = Vector3.Lerp(new Vector3(.15f + rightStep * .15f, .065f, .05f), pedais, seated);
-            pedais.x = -pedais.x;
-            Vector3 peEsquerdo = Vector3.Lerp(new Vector3(-.15f - leftStep * .15f, .065f, -.07f), pedais, seated);
-            AlignLimb(rightThigh, rightCalf, rightFoot,
-                Vector3.Lerp(rightFoot.position, Root.TransformPoint(peDireito + Vector3.up * rightStep), ajustar), Root.forward);
-            AlignLimb(leftThigh, leftCalf, leftFoot,
-                Vector3.Lerp(leftFoot.position, Root.TransformPoint(peEsquerdo + Vector3.up * leftStep), ajustar), Root.forward);
-        }
-
         private static float Ease(float value) => Mathf.SmoothStep(0, 1, Mathf.Clamp01(value));
 
         private static float Pulse(float progress, float start, float end) =>

@@ -56,6 +56,25 @@ namespace CostaLivre
                 Trecho(t,.61f,.84f), Trecho(t,.73f,.95f));
         }
 
+        // Na saída não basta tocar o embarque ao contrário: largar o aro,
+        // abrir, colocar primeiro o pé da porta no chão e só então levantar.
+        internal const float Empurrar = .14f;
+        internal static CostaCoreografiaVeicular Sair(float t, bool moto)
+        {
+            if (moto)
+                return new(1f - Trecho(t,.13f,.81f), 0f, 1f - Trecho(t,.15f,.72f),
+                    Janela(t,.03f,.30f,.61f,.89f), 0f, 0f,
+                    1f - Trecho(t,.27f,.80f), 1f - Trecho(t,.08f,.54f),
+                    1f - Trecho(t,.43f,.75f), 1f - Trecho(t,.22f,.61f));
+            return new(1f - Trecho(t,.25f,.85f), 1f - Trecho(t,.41f,.83f), 1f - Trecho(t,.17f,.75f),
+                Janela(t,.06f,.29f,.56f,.88f),
+                Janela(t,Empurrar,.31f,.77f,.98f), Janela(t,.12f,.24f,.35f,.57f),
+                1f - Trecho(t,.45f,.83f), 1f - Trecho(t,.22f,.63f),
+                1f - Trecho(t,.19f,.42f), 1f - Trecho(t,0f,.12f));
+        }
+
+        internal static float VirarParaRua(float t) => Trecho(t, .76f, 1f);
+
         internal float LevantarPe(bool externo, bool moto)
         {
             float altura = moto ? (externo ? .12f : .62f) : (externo ? .23f : .26f);
@@ -64,5 +83,20 @@ namespace CostaLivre
 
         internal float RecuarPe(bool externo, bool moto) =>
             moto && !externo ? .28f * Arco(PeInterno) : 0f;
+    }
+
+    // Duas saídas podem disputar a mesma folha. Nem Clear nem a última
+    // amostra de um avatar deve fechar a porta no corpo de outro neste frame.
+    internal struct CostaAberturaDaPorta
+    {
+        private int quadro;
+        private float abertura;
+
+        internal float Compor(int atual, float valor)
+        {
+            abertura = quadro == atual ? System.Math.Max(abertura, valor) : valor;
+            quadro = atual;
+            return abertura;
+        }
     }
 }

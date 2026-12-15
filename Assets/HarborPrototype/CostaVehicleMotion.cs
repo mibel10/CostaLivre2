@@ -11,27 +11,44 @@ namespace CostaLivre
         private bool retirando;
         internal const float EnterTime = 1.10f;
         internal const float ExitTime = 0.58f;
-        private const float EntryReach = .30f, EntryGrip = CostaCoreografiaVeicular.Puxar, EntryOpen = CostaCoreografiaVeicular.Abertura, EntryClose = .86f;
-        private const float ExitGrip = .09f, ExitOpen = .32f, ExitClose = .64f;
+        private const float EntryGrip = CostaCoreografiaVeicular.Puxar;
+        private const float ExitGrip = CostaCoreografiaVeicular.Empurrar;
 
-        internal static float HandContact(bool enter, float progress) => enter
-            ? Ease(Mathf.InverseLerp(EntryReach, EntryGrip, progress)) *
-                (1f - Ease(Mathf.InverseLerp(EntryOpen - .04f, .74f, progress)))
-            : Ease(Mathf.InverseLerp(0f, ExitGrip, progress)) *
-                (1f - Ease(Mathf.InverseLerp(ExitOpen + .03f, ExitClose, progress)));
+        // A raiz, a suspensão e as pegas pertencem à mesma amostra. Na saída
+        // congele-as no referencial aprovado mesmo se o carro já estiver em outro
+        // ponto quando o primeiro pacote de desembarque chegar.
+        internal readonly struct BancoVisual
+        {
+            internal readonly Vector3 Centro, Esquerda, Direita;
+            internal readonly Quaternion Rumo;
+            internal readonly bool TemVolante;
 
-        private static float DoorOpening(bool enter, float progress) => enter
-            ? Ease(Mathf.InverseLerp(EntryGrip, EntryOpen, progress)) *
-                (1f - Ease(Mathf.InverseLerp(EntryClose, .99f, progress)))
-            : Ease(Mathf.InverseLerp(ExitGrip, ExitOpen, progress)) *
-                (1f - Ease(Mathf.InverseLerp(ExitClose, .98f, progress)));
+            internal BancoVisual(CostaVehicle carro, int banco, bool lerVolante)
+            {
+                Centro = carro.RaizOcupante(banco);
+                Rumo = carro.IsBike
+                    ? carro.Root.rotation * Quaternion.Euler(11f, 0f, carro.RiderLean)
+                    : banco >= 2 ? carro.Root.rotation : carro.RotacaoCabine;
+                Esquerda = Direita = default;
+                TemVolante = banco == 0 && lerVolante && carro.TryGetSteeringHands(out Esquerda, out Direita);
+            }
+
+            internal BancoVisual(in BancoVisual pose, Vector3 origem, Quaternion giro, Vector3 centro)
+            {
+                Centro = centro + giro * (pose.Centro - origem);
+                Rumo = giro * pose.Rumo;
+                TemVolante = pose.TemVolante;
+                Esquerda = TemVolante ? centro + giro * (pose.Esquerda - origem) : default;
+                Direita = TemVolante ? centro + giro * (pose.Direita - origem) : default;
+            }
+        }
 
         private CostaVehicle vehicle;
         private bool entering;
         private int side;
         private int seat, rememberedCar = -1, rememberedPlayer, rememberedSeat;
-        private Vector3 exitSeat;
-        private Quaternion exitHeading;
+        private BancoVisual bancoDeSaida;
+        private bool jaAberta;
         private Vector3 start;
         private Vector3 step;
         private Vector3 center;
@@ -48,19 +65,25 @@ namespace CostaLivre
         internal int LadoDaPorta => side;
 
         internal void Begin(CostaVehicle target, bool enter, int doorSide, Vector3 transitionStart,
-            Vector3 stand, Vector3 vehicleCenter, float yaw, float secondsLeft, int banco = 0)
+            Vector3 stand, Vector3 vehicleCenter, float yaw, float secondsLeft, int banco = 0, bool portaAberta = false)
         {
             vehicle = target;
             entering = enter;
             retirando = enter && target?.RetiradoDoFluxo == true && secondsLeft > EnterTime;
             retiradaAnterior = Mathf.Max(0f, Retirada + EnterTime - secondsLeft);
             side = doorSide;
-            seat = banco;
-            if (!enter && target != null) CaptureExit();
+            seat = target == null ? 0 : Mathf.Clamp(banco, 0, target.SeatCount - 1);
+            jaAberta = portaAberta || retirando;
             start = transitionStart;
             step = stand;
             center = vehicleCenter;
             heading = Quaternion.Euler(0, yaw, 0);
+            if (!enter && target != null)
+            {
+                var pose = new BancoVisual(target, seat, true);
+                bancoDeSaida = new BancoVisual(pose, target.Root.position,
+                    heading * Quaternion.Inverse(target.Root.rotation), center);
+            }
             endsAt = Time.realtimeSinceStartup + secondsLeft;
             previousProgress = Mathf.Clamp01(1f - secondsLeft / (entering ? EnterTime : ExitTime));
         }
@@ -75,18 +98,6 @@ namespace CostaLivre
             rememberedSeat = avatar.seatIndex;
         }
 
-        private Quaternion OrientacaoDoBanco => vehicle.IsBike
-            ? vehicle.Root.rotation * Quaternion.Euler(11f, 0f, vehicle.RiderLean)
-            : seat >= 2 ? vehicle.Root.rotation : vehicle.RotacaoCabine;
-
-        private void CaptureExit()
-        {
-            // Depois do desembarque o carro pode seguir viagem. Não arrastar
-            // quem saiu atrás dele nem mover a posição aprovada pelo host.
-            exitSeat = vehicle.RaizOcupante(seat);
-            exitHeading = OrientacaoDoBanco;
-        }
-
         internal void Begin(CostaSession.Avatar avatar, CostaVehicle[] cars)
         {
             Clear();
@@ -94,13 +105,10 @@ namespace CostaLivre
             if (avatar.doorTime > 0 && avatar.doorCar >= 0 && avatar.doorCar < cars.Length
                 && (avatar.doorSide == -1 || avatar.doorSide == 1))
             {
-                Begin(cars[avatar.doorCar], avatar.vehicle >= 0, avatar.doorSide, avatar.doorStart,
-                    avatar.doorStep, avatar.doorCenter, avatar.doorYaw, avatar.doorTime);
-                if (!Active) return;
-                int place = entering ? avatar.seatIndex : rememberedPlayer == avatar.id &&
+                int place = avatar.vehicle >= 0 ? avatar.seatIndex : rememberedPlayer == avatar.id &&
                     rememberedCar == avatar.doorCar ? rememberedSeat : 0;
-                seat = Mathf.Clamp(place, 0, vehicle.SeatCount - 1);
-                if (!entering) CaptureExit();
+                Begin(cars[avatar.doorCar], avatar.vehicle >= 0, avatar.doorSide, avatar.doorStart,
+                    avatar.doorStep, avatar.doorCenter, avatar.doorYaw, avatar.doorTime, place);
             }
         }
 
@@ -133,7 +141,7 @@ namespace CostaLivre
                 vehicle.PoseDoor(side, Mathf.InverseLerp(.87f, 1.21f, t));
                 return true;
             }
-            float progress = Mathf.Clamp01(1f - remaining / (entering ? EnterTime : ExitTime));
+            float progress = Mathf.Max(previousProgress, Mathf.Clamp01(1f - remaining / (entering ? EnterTime : ExitTime)));
             if (effects != null)
                 PlayCues(effects, progress);
             previousProgress = progress;
@@ -144,17 +152,19 @@ namespace CostaLivre
             }
 
             Vector3 right = heading * Vector3.right * side;
-            Vector3 target = entering ? vehicle.RaizOcupante(seat) : exitSeat;
-            Quaternion seatedRotation = entering ? OrientacaoDoBanco : exitHeading;
-            float approach = entering ? Ease(progress / .35f) : 1f;
+            var pose = entering ? CostaCoreografiaVeicular.Entrar(progress, vehicle.IsBike, jaAberta)
+                                : CostaCoreografiaVeicular.Sair(progress, vehicle.IsBike);
+            var banco = entering ? new BancoVisual(vehicle, seat, pose.ApoioInterno > 0f && progress < .95f)
+                                 : bancoDeSaida;
+            float approach = entering && !jaAberta ? Ease(progress / .35f) : 1f;
             // A aproximação permanece sobre o segmento que TryBoard já validou.
-            Vector3 planted = retirando ? step : Vector3.Lerp(start, step, approach);
-            // Espere a abertura antes de atravessar a soleira, inclusive na saída.
-            var pose = CostaCoreografiaVeicular.Entrar(progress, vehicle.IsBike, retirando);
-            float slip = entering ? pose.Banco : 1f - Ease(Mathf.InverseLerp(.12f, .82f, progress));
-            Vector3 bodyPosition = Percurso(planted, target, center, right, slip, vehicle.IsBike, vehicle.CabineBaixa);
+            Vector3 planted = Vector3.Lerp(start, step, approach);
+            Vector3 bodyPosition = Percurso(planted, banco.Centro, center, right,
+                pose.Banco, vehicle.IsBike, vehicle.CabineBaixa);
             Quaternion towardDoor = Quaternion.LookRotation(entering ? -right : right);
-            Quaternion rotation = Quaternion.Slerp(towardDoor, seatedRotation, entering ? pose.Giro : slip);
+            if (!entering)
+                towardDoor = Quaternion.Slerp(towardDoor, heading, CostaCoreografiaVeicular.VirarParaRua(progress));
+            Quaternion rotation = Quaternion.Slerp(towardDoor, banco.Rumo, pose.Giro);
             if (!retirando && entering && approach < 1f && (step - start).sqrMagnitude > 0.03f)
             {
                 Vector3 travel = step - start;
@@ -163,18 +173,12 @@ namespace CostaLivre
                     rotation = Quaternion.Slerp(Quaternion.LookRotation(travel), towardDoor, approach);
             }
 
-            bool encaixado = entering ? progress >= .95f : slip >= .999f;
             if (exibirCorpo) body.Root.gameObject.SetActive(true);
-            if (encaixado) bodyPosition = target;
             body.Root.SetPositionAndRotation(bodyPosition, rotation);
-            float door = entering ? pose.Porta : DoorOpening(false, progress);
-            vehicle.PoseDoor(side, door);
-            if (entering && !encaixado)
-                body.CruzarPorta(progress, side, seat, vehicle, pose, step, towardDoor, target,
-                    seatedRotation, retirando ? 0f : Vector3.Distance(start, step));
-            else if (!encaixado)
-                body.VehiclePose(entering, progress, slip, side, vehicle.IsBike, vehicle.DoorHandle(side),
-                    vehicle.CabineBaixa, entering ? Vector3.Distance(start, step) : 0f);
+            vehicle.PoseDoor(side, pose.Porta);
+            if (!entering || progress < .95f)
+                body.CruzarPorta(entering, progress, side, seat, vehicle, pose, step, towardDoor, banco,
+                    !entering || jaAberta ? 0f : Vector3.Distance(start, step));
             else if (seat == 0) body.PosaAoVolante(vehicle);
             else if (vehicle.IsBike) body.Ride();
             else if (seat == 1) body.Passageiro(vehicle);
@@ -192,7 +196,7 @@ namespace CostaLivre
                 // atravessar a lateral da Kombi ou a coluna do banco oposto.
                 Vector3 sill = center + right * .82f;
                 sill.y = Mathf.Lerp(planted.y, target.y, .36f);
-                float fold = 4f * slip * (1f - slip);
+                float fold = CostaCoreografiaVeicular.Arco(slip);
                 if (moto)
                     bodyPosition = Vector3.Lerp(planted, target, slip) + Vector3.up * (.22f * fold);
                 else
@@ -215,10 +219,10 @@ namespace CostaLivre
             }
 
             Vector3 emitter = vehicle.DoorHandle(side) ?? step + Vector3.up * .95f;
-            if (entering && !retirando && previousProgress < EntryGrip && progress >= EntryGrip)
+            if (entering && !jaAberta && previousProgress < EntryGrip && progress >= EntryGrip)
                 effects.PlayAt(CostaEffects.Cue.Lock, emitter, .59f);
             float open = (entering ? EntryGrip : ExitGrip) + .035f;
-            if (!retirando && previousProgress < open && progress >= open)
+            if (!jaAberta && previousProgress < open && progress >= open)
                 effects.PlayAt(CostaEffects.Cue.DoorOpen, emitter, .41f);
             if (previousProgress < 0.98f && progress >= 0.98f)
                 effects.PlayAt(CostaEffects.Cue.DoorShut, emitter, .53f);

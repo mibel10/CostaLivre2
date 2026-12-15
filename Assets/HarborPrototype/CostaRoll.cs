@@ -124,7 +124,10 @@ namespace CostaLivre
 
         internal bool TryBegin(int snapshotRevision, float timeLeft)
         {
-            if (!(timeLeft > 0f) || (consumed && revision == snapshotRevision))
+            // O relógio de revisão pertence ao ator, não ao quadro; admite a
+            // volta do Int32, mas não reabre uma porta por uma revisão atrasada.
+            if (!(timeLeft > 0f) || !float.IsFinite(timeLeft) ||
+                (consumed && unchecked(snapshotRevision - revision) <= 0))
                 return false;
             consumed = true;
             revision = snapshotRevision;

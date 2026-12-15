@@ -83,6 +83,10 @@ Check(!door.TryBegin(40, 0f) && door.TryBegin(40, .51f), "first valid door trans
 for (int i = 0; i < 150; i++)
     Check(!door.TryBegin(40, .51f), "same door revision cannot replay when snapshots stall");
 Check(door.TryBegin(41, .6f), "new revision starts the next boarding");
+Check(!door.TryBegin(40, .7f) && !door.TryBegin(42, float.PositiveInfinity), "out-of-order or invalid door sample");
+door = default;
+Check(door.TryBegin(int.MaxValue, .51f) && door.TryBegin(int.MinValue, .52f) &&
+    !door.TryBegin(int.MaxValue, .50f), "door serial wrap");
 door = default;
 Check(door.TryBegin(41, .6f), "pooled player can start on the same numeric revision");
 Console.WriteLine($"Roll: {checks} checks passed; {total:F2} m in {CostaRoll.Duration:F2} s.");

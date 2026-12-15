@@ -3900,7 +3900,7 @@ namespace CostaLivre
                 effects.PlayAt(Cue.Land, quedaDoMotorista, .4f);
                 StartPursuit(.8f);
                 playerModel.localPosition = Vector3.zero;
-                if (!BeginSoloBoarding(alvo))
+                if (!BeginSoloBoarding(alvo, portaAberta: true))
                 {
                     alvo.PoseDoor(-1, 0);
                     ApplyVehiclePresentation();
@@ -3924,7 +3924,7 @@ namespace CostaLivre
             return false;
         }
 
-        private bool BeginSoloBoarding(CostaVehicle vehicle)
+        private bool BeginSoloBoarding(CostaVehicle vehicle, bool portaAberta = false)
         {
             Vector3 start = player.transform.position;
             if (!vehicle.TryBoard(start, vehicle.Root.position, vehicle.Root.rotation, out int side, out Vector3 step))
@@ -3934,7 +3934,7 @@ namespace CostaLivre
             EnterVehicle(vehicle);
             player.transform.position = vehicle.Root.position;
             vehicleMotion.Begin(vehicle, true, side, start, step, vehicle.Root.position,
-                vehicle.Root.eulerAngles.y, CostaVehicleMotion.EnterTime);
+                vehicle.Root.eulerAngles.y, CostaVehicleMotion.EnterTime, portaAberta: portaAberta && side == -1);
             ApplyVehiclePresentation();
             return true;
         }

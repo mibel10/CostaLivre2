@@ -518,15 +518,8 @@ namespace CostaLivre
                 start = district.Area.yMax;
             }
 
-            for (float z = HighwayStart + 3; z < HighwayEnd - 3; z += 8)
-            {
-                if (fatia.Exhausted)
-                {
-                    yield return (z - HighwayStart) / (HighwayEnd - HighwayStart) * .4f;
-                    fatia.BeginFrame();
-                }
-                Mark(new Vector3(HighwayX, 0.02f, z), new Vector3(0.16f, 0.03f, 4f));
-            }
+            foreach (float etapa in MontarPistas(fatia))
+                yield return etapa * .4f;
             foreach (int side in new[] { -1, 1 })
                 for (float z = HighwayStart + 8; z < HighwayEnd; z += 28)
                 {
@@ -536,8 +529,9 @@ namespace CostaLivre
                             + (z - HighwayStart) / (HighwayEnd - HighwayStart) * .3f;
                         fatia.BeginFrame();
                     }
-                    Lamp(new Vector3(HighwayX + side * 10.5f, 0, z), Vector3.left * side);
-                    if (z < HighwayEnd - 14f)
+                    if (PasseioLivre(z))
+                        Lamp(new Vector3(HighwayX + side * 10.5f, 0, z), Vector3.left * side);
+                    if (z < HighwayEnd - 14f && PasseioLivre(z+14f))
                         Palm(new Vector3(HighwayX + side * 11.4f, 0, z + 14f));
                 }
             PortalDaRodovia("RODOVIA COSTEIRA", HighwayStart + 5, Brass);

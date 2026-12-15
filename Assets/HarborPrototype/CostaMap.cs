@@ -1005,7 +1005,9 @@ namespace CostaLivre
                 paint(district.Area, Land);
                 paint(new Rect(district.Area.xMin, district.Center - 4, district.Area.width, 8), Street);
             }
-            paint(CostaCity.HighwayArea, Street);
+            paint(CostaCity.HighwayArea, Land);
+            paint(new Rect(CostaCity.HighwayX - CostaCity.MeiaPista, CostaCity.HighwayStart,
+                CostaCity.MeiaPista * 2, CostaCity.HighwayEnd - CostaCity.HighwayStart), Street);
             foreach (Rect areia in CostaCity.Areais)
                 paint(areia, new Color(.47f, .39f, .28f));
 

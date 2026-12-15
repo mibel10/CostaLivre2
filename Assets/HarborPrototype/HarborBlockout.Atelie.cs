@@ -168,6 +168,13 @@ namespace CostaLivre
             return true;
         }
 
+        internal bool ExporSocorro(Transform pai, string nome, Color tinta)
+        {
+            if (Application.isMobilePlatform && ExporAtelie(pai, "SocorroLeve", nome, tinta))
+                return true;
+            return ExporAtelie(pai, "Socorro", nome, tinta);
+        }
+
         internal static string AlbumBaia => Application.isMobilePlatform ? "BaiaLeve" : "Baia";
     }
 

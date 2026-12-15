@@ -243,7 +243,7 @@ namespace CostaLivre
                     new Vector3(1.92f, 0.72f, 4.35f), bodyColor, true);
                 var cabine = art.Part(car.transform, PrimitiveType.Cube, "Cruiser cabin", new Vector3(0f, 1.12f, -0.15f),
                     new Vector3(1.62f, 0.54f, 2.15f), cabinColor, true);
-                if (art.ExporAtelie(car.transform, "Socorro", isArmored ? "Forte" : "Patrulha", bodyColor))
+                if (art.ExporSocorro(car.transform, isArmored ? "Forte" : "Patrulha", bodyColor))
                 {
                     // A colisão original continua ativa e não depende da qualidade visual.
                     chassi.GetComponent<Renderer>().forceRenderingOff = true;

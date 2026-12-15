@@ -90,7 +90,7 @@ namespace CostaLivre
                     // não desserializar o grupo inteiro a cada nova conversa.
                     foreach (var par in catalogo)
                         if (!figurasDaCosta.ContainsKey(par.Key))
-                            figurasDaCosta.Add(par.Key, CosturarFigura(par.Key, par.Value, ossos, corpo.Root));
+                            figurasDaCosta.Add(par.Key, CosturarFigura(par.Key, par.Value, ossos, corpo.Rig));
                     figurasDaCosta.TryGetValue(molde, out malha);
                 }
                 catch (System.Exception e) when (e is IOException or InvalidDataException or System.ArgumentException or System.FormatException)
@@ -118,7 +118,7 @@ namespace CostaLivre
             return new BoneWeight { boneIndex0 = eixo == 1 ? 0 : eixo, weight0 = 1f };
         }
 
-        private Mesh CosturarFigura(string molde, DadosDaPeca[] pecas, Transform[] ossos, Transform raiz)
+        private Mesh CosturarFigura(string molde, DadosDaPeca[] pecas, Transform[] ossos, CostaRigReborn rig)
         {
             int n = 0, m = 0;
             foreach (var p in pecas)
@@ -152,11 +152,11 @@ namespace CostaLivre
                 }
             }
 
-            // Capturado antes de Animate, no espaço comum do Walker, sem deslocamento
-            // de mundo. A segunda instância reutiliza malha, não as referências de osso.
+            // O molde do rig não depende da transformação de mundo nem da pose
+            // corrente. Cada instância reutiliza malha, não referências de osso.
             var bind = new Matrix4x4[ossos.Length];
             for (int i = 0; i < ossos.Length; ++i)
-                bind[i] = ossos[i].worldToLocalMatrix * raiz.localToWorldMatrix;
+                bind[i] = rig.Encaixe(ossos[i]);
             var malha = new Mesh { name = "Costa · " + molde };
             models.Add(malha);
             malha.vertices = posicoes;

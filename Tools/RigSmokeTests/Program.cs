@@ -117,4 +117,27 @@ for (int i = -32; i <= 32; i++)
     Exigir(Mesma(parte * parte * torax, rig["spine1"].rotation), "flexão do tórax");
     Perto(pe, rig["foot_R"].position, "pé estável");
 }
+// Simular a reutilização de vagas com escala da cabine, pose de queda,
+// dedos fechados, olhos e mandíbula deslocados; a raiz vem da autoridade.
+var cabecaInicial = b["head"].position;
+var posicaoInicial = outro.modelo.localPosition;
+var anguloInicial = outro.modelo.localRotation;
+var escalaInicial = outro.modelo.localScale;
+for (int i = 0; i < 256; i++)
+{
+    outro.modelo.SetLocalPositionAndRotation(new(0,-.53f,.2f), Quaternion.Euler(7, 9, -20));
+    outro.modelo.localScale = new(.895f, .895f, .895f);
+    foreach (var osso in outro.juntas.Values)
+        osso.SetLocalPositionAndRotation(new(0,0,.04f), Quaternion.Euler(90f,-45f,4f));
+    b.Repor();
+    Exigir(outro.modelo.localPosition == posicaoInicial && outro.modelo.localRotation == anguloInicial &&
+        outro.modelo.localScale == escalaInicial, "cabine ou queda vazou");
+    Perto(cabecaInicial, b["head"].position, "cabeça do novo ocupante");
+    foreach (var osso in outro.juntas.Values)
+        Exigir(osso.localRotation == Quaternion.identity, "junta retida");
+}
+var antes = GC.GetAllocatedBytesForCurrentThread();
+for (int i = 0; i < 500; i++) b.Repor();
+long alocado = GC.GetAllocatedBytesForCurrentThread() - antes;
+Console.WriteLine($"500 reposições: {alocado} bytes gerenciados na thread do teste com adaptadores .NET.");
 Console.WriteLine($"{n} verificações do rig de produção com hierarquia do controller e adaptadores .NET; sem Unity.");

@@ -6,14 +6,12 @@ namespace CostaLivre
     internal sealed partial class HarborBlockout
     {
         // O ateliê exporta em metros, +Z à frente, na pose de repouso de Walker.
-        // Vestir antes de tocar o primeiro clipe, inclusive nas vagas dos interiores.
+        // O encaixe vem da pose original, mesmo em vagas já animadas nos interiores.
         private Transform FixarTraje(HarborCharacter corpo, Transform osso, string nome,
             PecaDoAtelie[] pecas, Color cor, Vector3 origem = default)
         {
             var suporte = new GameObject(nome).transform;
-            suporte.SetParent(corpo.Root, false);
-            suporte.localPosition = origem;
-            suporte.SetParent(osso, true);
+            corpo.Rig.Fixar(suporte, osso, origem);
             suporte.gameObject.layer = osso.gameObject.layer;
             foreach (var peca in pecas)
             {

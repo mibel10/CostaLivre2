@@ -71,7 +71,12 @@ namespace CostaLivre
                 var acessorio = new GameObject("Prova de encaixe").transform;
                 Vector3 ponto = new(0f, 1.70f, -.018f);
                 rig.Fixar(acessorio, corpo.Head, ponto);
-                rig.Repor();
+                var reacao = CostaNpcReactions.Attach(corpo.Root.gameObject, corpo, ensureCollider: false);
+                Require(Quaternion.Angle(corpo.Chest.rotation, giro * peito) < .1f,
+                    "a criação de um NPC conserva a pose já dirigida");
+                corpo.Root.gameObject.SetActive(false);
+                reacao.ResetForSpawn(55f);
+                Require(Quaternion.Angle(corpo.Chest.rotation, peito) < .1f, "nova vida limpa o rig inativo");
                 Require(Vector3.Distance(acessorio.position, corpo.Root.TransformPoint(ponto)) < .001f &&
                     corpo.Root.position == inicio, "encaixe tardio em repouso e raiz preservada");
             }

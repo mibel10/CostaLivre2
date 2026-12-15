@@ -850,6 +850,9 @@ namespace CostaLivre
                 {
                     slot.Body.RetirarQueda();
                     slot.Body.LimparMorador();
+                    // A réplica não passa por ResetForSpawn. Apenas uma troca
+                    // de identidade/geração, e não cada pacote, repõe os ossos.
+                    slot.Body.ReporRigDoOcupante();
                     slot.Body.WearTexture(wardrobe[(state.id - 1) % wardrobe.Length]);
                     art.VestirMorador(slot.Visual, state.id);
                     slot.Body.Root.SetPositionAndRotation(state.position, Quaternion.Euler(state.pitch, state.yaw, state.roll));
@@ -1054,9 +1057,7 @@ namespace CostaLivre
         private GameObject MakeRainCape(HarborCharacter body)
         {
             var cape = new GameObject("Capa de chuva dobrada");
-            cape.transform.SetParent(body.Root, false);
-            cape.transform.localPosition = new Vector3(0f, 1.26f, -.14f);
-            cape.transform.SetParent(body.Chest, true);
+            body.Rig.Fixar(cape.transform, body.Chest, new Vector3(0f, 1.26f, -.14f));
             Color tecido = new(.85f,.65f,.12f);
             art.Part(cape.transform, PrimitiveType.Capsule, "Waterproof back", new(0,-.10f,-.03f), new(.44f,.31f,.15f), tecido);
             art.Part(cape.transform, PrimitiveType.Capsule, "Folded hood", new(0,.13f,-.047f), new(.27f,.12f,.17f), tecido);

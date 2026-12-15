@@ -18,9 +18,7 @@ namespace CostaLivre
             {
                 var modelo = new GameObject("Silhueta da orla");
                 modelo.layer = corpo.Head.gameObject.layer;
-                modelo.transform.SetParent(corpo.Root, false);
-                modelo.transform.localPosition = new Vector3(0f, 1.70f, -.018f);
-                modelo.transform.SetParent(corpo.Head, true);
+                corpo.Rig.Fixar(modelo.transform, corpo.Head, new Vector3(0f, 1.70f, -.018f));
                 Forma = modelo.AddComponent<MeshFilter>();
                 Cor = modelo.AddComponent<MeshRenderer>();
                 Cor.shadowCastingMode = ShadowCastingMode.Off;
@@ -36,8 +34,7 @@ namespace CostaLivre
                 {
                     var parte = new GameObject(i == 0 ? "Vestuário da rua" : "Acabamento da rua");
                     parte.layer = corpo.Chest.gameObject.layer;
-                    parte.transform.SetParent(corpo.Root, false);
-                    parte.transform.SetParent(corpo.Chest, true);
+                    corpo.Rig.Fixar(parte.transform, corpo.Chest, Vector3.zero);
                     Roupa[i] = parte.AddComponent<MeshFilter>();
                     var tinta = Tecido[i] = parte.AddComponent<MeshRenderer>();
                     tinta.shadowCastingMode = ShadowCastingMode.Off;

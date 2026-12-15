@@ -204,13 +204,20 @@ namespace CostaLivre
                 col.height = 1.8f;
             }
             reactions.Hitbox = col;
-            reactions.ResetForSpawn(maxHealth);
+            // Attach pode ocorrer após o autor ter posado o ator para a cena.
+            if (!reactions.replica) reactions.PrepararVida(maxHealth);
             return reactions;
         }
 
         public void ResetForSpawn(float maximumHealth)
         {
             if (replica) return;
+            PrepararVida(maximumHealth);
+            Character?.ReporRigDoOcupante();
+        }
+
+        private void PrepararVida(float maximumHealth)
+        {
             life.Reset(maximumHealth);
             ResetState();
         }

@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Playables;
 
 namespace CostaLivre
 {
@@ -52,6 +53,38 @@ namespace CostaLivre
             ClearFootContacts();
             detalheProximo = false;
             if (palmasFechadas != 0) AbrirPalmas();
+        }
+
+        // Ao trocar o dono da vaga, o Animator ainda pode estar inativo ou
+        // fora do frustum. Não esperar o primeiro Evaluate para retirar a pose
+        // anterior. Não tocar em Root, no NavMeshAgent ou no estado da sessão.
+        internal void ReporRigDoOcupante()
+        {
+            if (Root == null || !mixer.IsValid()) return;
+            Rig.Repor();
+            palmasFechadas = 0;
+            escalaNoCarro = false;
+            anguloDoOlhar = Vector2.zero;
+            ClearFootContacts();
+            ritmoDaPose = default;
+            hasHeading = marchando = false;
+            pesoDaPassadaNova = caladoBob = cicloDeApoio = turnLean = 0f;
+            aimBlend = pitchLean = lateralLean = crouchDrop = 0f;
+            accessoryPitch = accessoryRoll = accessPitchVelocity = accessRollVelocity = 0f;
+            for (int i = 0; i < attachments.Count; i++)
+            {
+                var item = attachments[i];
+                if (item.Anchor != null) item.Anchor.localRotation = item.Neutral;
+            }
+            directionalBlend = gaitStride = 0f;
+            activeMotion = Motion.Idle;
+            blend = gaitSpeed = 1f;
+            for (int i = 0; i < phases.Length; i++)
+            {
+                phases[i] = 0f;
+                blendFrom[i] = i == (int)Motion.Idle ? 1f : 0f;
+                mixer.SetInputWeight(i, blendFrom[i]);
+            }
         }
 
         internal void GuardarObjetos()

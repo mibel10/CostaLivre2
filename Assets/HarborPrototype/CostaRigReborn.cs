@@ -80,13 +80,17 @@ namespace CostaLivre
         // e preserva a escala do FBX, inclusive ao montar uma roupa após Animate.
         internal sealed class Molde
         {
+            private readonly Pose baseVisual;
+            private readonly Vector3 escala;
             private readonly Matrix4x4[] encaixes = new Matrix4x4[planta.Length];
             private readonly Pose[] repouso = new Pose[planta.Length];
 
             internal Molde(Transform modelo, Transform[] objetos)
             {
                 var bases = new Matrix4x4[planta.Length];
-                Matrix4x4 origem = Matrix4x4.TRS(modelo.localPosition, modelo.localRotation, modelo.localScale);
+                baseVisual = new Pose(modelo.localPosition, modelo.localRotation);
+                escala = modelo.localScale;
+                Matrix4x4 origem = Matrix4x4.TRS(baseVisual.position, baseVisual.rotation, escala);
                 for (int i = 0; i < planta.Length; ++i)
                 {
                     Transform t = objetos[i];
@@ -100,8 +104,10 @@ namespace CostaLivre
             }
 
             internal Matrix4x4 Encaixe(int indice) => encaixes[indice];
-            internal void Repor(Transform[] objetos)
+            internal void Repor(Transform modelo, Transform[] objetos)
             {
+                modelo.SetLocalPositionAndRotation(baseVisual.position, baseVisual.rotation);
+                modelo.localScale = escala;
                 for (int i = 0; i < objetos.Length; ++i)
                     if (objetos[i] != null)
                         objetos[i].SetLocalPositionAndRotation(repouso[i].position, repouso[i].rotation);
@@ -164,7 +170,7 @@ namespace CostaLivre
             peito.rotation = alvo;
         }
 
-        internal void Repor() => molde.Repor(instancias);
+        internal void Repor() => molde.Repor(modelo, instancias);
 
         // Não use o índice ou o primeiro Transform global de mesmo nome. A origem
         // deve pertencer à cadeia do prefab e a ordem do buffer é a da pele, não

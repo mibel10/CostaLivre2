@@ -41,6 +41,47 @@ namespace CostaLivre
             finish(0);
         }
 
+        private void TestarRigReborn()
+        {
+            var corpo = harbor.Person("Prova do rig", transform, new Vector3(255, 2, 900), Color.white);
+            try
+            {
+                var rig = corpo.Rig;
+                var animador = corpo.Root.GetComponentInChildren<Animator>(true);
+                Require(animador != null && !animador.applyRootMotion, "a simulação controla a raiz");
+                foreach (var arquivo in new[] { CostaProtagonista.Recurso, CostaProtagonista.RecursoDio })
+                {
+                    var modelo = Resources.Load<GameObject>(arquivo);
+                    var pele = modelo.GetComponentInChildren<SkinnedMeshRenderer>(true);
+                    var origem = pele.bones;
+                    Require(rig.Retarget(modelo.transform, pele.rootBone, origem, out var topo, out var alvos)
+                        && topo.IsChildOf(corpo.Root) && alvos.Length == pele.sharedMesh.bindposeCount,
+                        $"pele vinculada ao próprio rig: {arquivo}");
+                    for (int i = 0; i < origem.Length; i++)
+                        Require(alvos[i].name == origem[i].name && alvos[i].IsChildOf(corpo.Root),
+                            $"osso {i} da pele: {arquivo}");
+                }
+                var inicio = corpo.Root.position;
+                var peito = corpo.Chest.rotation;
+                var inicioPe = corpo.LeftFoot.position;
+                var giro = Quaternion.Euler(23f, 0f, -9f);
+                rig.Inclinar(giro);
+                Require(Quaternion.Angle(corpo.Chest.rotation, giro * peito) < .1f &&
+                    Vector3.Distance(inicioPe, corpo.LeftFoot.position) < .0005f, "inclinação sem arrastar o pé");
+                var acessorio = new GameObject("Prova de encaixe").transform;
+                Vector3 ponto = new(0f, 1.70f, -.018f);
+                rig.Fixar(acessorio, corpo.Head, ponto);
+                rig.Repor();
+                Require(Vector3.Distance(acessorio.position, corpo.Root.TransformPoint(ponto)) < .001f &&
+                    corpo.Root.position == inicio, "encaixe tardio em repouso e raiz preservada");
+            }
+            finally
+            {
+                corpo.Release();
+                UnityEngine.Object.Destroy(corpo.Root.gameObject);
+            }
+        }
+
         private static void TestarStreamingExterior()
         {
             var exterior = new CostaExteriorStreaming();
@@ -358,6 +399,7 @@ namespace CostaLivre
                 "Colisão da fonte acompanha o bordo, sem cápsula alta.");
 
             TestarFinaisDaCampanha();
+            TestarRigReborn();
             var testBackdrop = new CostaTitleBackdrop();
             testBackdrop.Begin(capitulo: 1, pontoVisitado: null);
             testBackdrop.Position(followCamera);

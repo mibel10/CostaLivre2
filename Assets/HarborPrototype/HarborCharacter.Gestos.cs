@@ -110,7 +110,7 @@ namespace CostaLivre
             private readonly Quaternion referencia;
             private readonly Transform[] falanges;
             private readonly Quaternion[] repouso;
-            private readonly bool esquerda;
+            private readonly bool esquerda, calibrada;
             private static readonly string[] nomesE =
                 { "index_01_L", "middle_01_L", "ring_01_L", "pinky_01_L",
                   "index_02_L", "middle_02_L", "ring_02_L", "pinky_02_L" };
@@ -118,35 +118,33 @@ namespace CostaLivre
                 { "index_01_R", "middle_01_R", "ring_01_R", "pinky_01_R",
                   "index_02_R", "middle_02_R", "ring_02_R", "pinky_02_R" };
 
-            internal Palma(Transform[] bones, Transform mao, bool ladoEsquerdo)
+            internal Palma(CostaRigReborn rig, Transform mao, bool ladoEsquerdo)
             {
                 pulso = mao;
                 esquerda = ladoEsquerdo;
                 string[] nomes = esquerda ? nomesE : nomesD;
                 falanges = new Transform[nomes.Length];
                 repouso = new Quaternion[nomes.Length];
-                foreach (var bone in bones)
+                for (int i = 0; i < nomes.Length; i++)
                 {
-                    string nome = bone.name;
-                    for (int i = 0; i < nomes.Length; i++)
-                    {
-                        if (nome != nomes[i]) continue;
-                        falanges[i] = bone;
-                        repouso[i] = bone.localRotation;
-                        break;
-                    }
+                    Transform falange = falanges[i] = rig[nomes[i]];
+                    if (falange != null) repouso[i] = falange.localRotation;
                 }
                 referencia = Quaternion.identity;
+                calibrada = false;
                 if (falanges[0] == null || falanges[1] == null || falanges[3] == null) return;
                 Vector3 dedos = falanges[1].position - pulso.position;
                 Vector3 polegar = falanges[0].position - falanges[3].position;
                 if (Vector3.Cross(dedos, polegar).sqrMagnitude > 1e-9f)
+                {
                     referencia = Quaternion.Inverse(Quaternion.LookRotation(dedos, polegar)) * pulso.rotation;
+                    calibrada = true;
+                }
             }
 
             internal void Fechar(Vector3 direcao, Vector3 polegar, float pressao)
             {
-                if (falanges[1] == null || Vector3.Cross(direcao, polegar).sqrMagnitude < .0001f) return;
+                if (!calibrada || Vector3.Cross(direcao, polegar).sqrMagnitude < .0001f) return;
                 Quaternion baseMao = Quaternion.LookRotation(direcao, polegar);
                 pulso.rotation = baseMao * referencia;
                 Vector3 eixo = baseMao * Vector3.up;

@@ -21,6 +21,7 @@ namespace CostaLivre
         {
             private static readonly string[] ClipNames = { "idle", "walk", "run", "jump", "roll" };
             internal readonly GameObject Model = Resources.Load<GameObject>("Harbor/Walker");
+            internal CostaRigReborn.Molde MoldeDoCorpo;
             private GameObject protagonista;
             private bool consultouProtagonista;
             private GameObject dio;
@@ -77,6 +78,7 @@ namespace CostaLivre
 
         internal readonly Transform Root;
         private readonly GameObject mesh;
+        internal readonly CostaRigReborn Rig;
         private readonly SkinnedMeshRenderer[] skinRenderers;
         private readonly SkinnedMeshRenderer protagonista;
         private float pesoDaPassadaNova;
@@ -158,6 +160,14 @@ namespace CostaLivre
             mesh = UnityEngine.Object.Instantiate(art.Model, Root);
             mesh.name = "Walker rig";
             skinRenderers = mesh.GetComponentsInChildren<SkinnedMeshRenderer>(includeInactive: true);
+            // Validar antes de alocar PlayableGraph: nenhuma instância parcial
+            // ou grafo nativo órfão se um FBX for reimportado incorretamente.
+            try { Rig = new CostaRigReborn(mesh.transform, Root, ref art.MoldeDoCorpo); }
+            catch
+            {
+                UnityEngine.Object.Destroy(Root.gameObject);
+                throw;
+            }
             Animator animator = mesh.GetComponent<Animator>();
             if (animator == null)
                 animator = mesh.AddComponent<Animator>();
@@ -191,43 +201,37 @@ namespace CostaLivre
                 renderer.sharedMaterials = materials;
             }
 
-            Transform[] bones = mesh.GetComponentsInChildren<Transform>();
-            Transform foot = Find(bones, "foot_L");
-            Transform toe = Find(bones, "toe_L");
-            if (Vector3.Dot(toe.position - foot.position, Root.forward) < 0)
-                mesh.transform.localRotation *= Quaternion.Euler(0, 180, 0);
-
-            Head = Find(bones, "head");
-            jaw = Array.Find(bones, bone => bone.name == "jaw");
-            leftEye = Array.Find(bones, bone => bone.name == "eye_L");
-            rightEye = Array.Find(bones, bone => bone.name == "eye_R");
+            Head = Rig["head"];
+            jaw = Rig["jaw"];
+            leftEye = Rig["eye_L"];
+            rightEye = Rig["eye_R"];
             jawRest = jaw != null ? jaw.localRotation : Quaternion.identity;
             leftEyeRest = leftEye != null ? leftEye.localRotation : Quaternion.identity;
             rightEyeRest = rightEye != null ? rightEye.localRotation : Quaternion.identity;
-            Chest = Find(bones, "chest");
-            rightShoulder = Find(bones, "upperarm_R");
-            rightElbow = Find(bones, "forearm_R");
-            rightHand = Find(bones, "hand_R");
-            leftShoulder = Find(bones, "upperarm_L");
-            leftElbow = Find(bones, "forearm_L");
-            leftHand = Find(bones, "hand_L");
-            rightThigh = Find(bones, "thigh_R");
-            rightCalf = Find(bones, "calf_R");
-            rightFoot = Find(bones, "foot_R");
-            leftThigh = Find(bones, "thigh_L");
-            leftCalf = Find(bones, "calf_L");
-            leftFoot = foot;
+            Chest = Rig["chest"];
+            rightShoulder = Rig["upperarm_R"];
+            rightElbow = Rig["forearm_R"];
+            rightHand = Rig["hand_R"];
+            leftShoulder = Rig["upperarm_L"];
+            leftElbow = Rig["forearm_L"];
+            leftHand = Rig["hand_L"];
+            rightThigh = Rig["thigh_R"];
+            rightCalf = Rig["calf_R"];
+            rightFoot = Rig["foot_R"];
+            leftThigh = Rig["thigh_L"];
+            leftCalf = Rig["calf_L"];
+            leftFoot = Rig["foot_L"];
             baseDoPeEsquerdo = Quaternion.Inverse(Root.rotation) * leftFoot.rotation;
             baseDoPeDireito = Quaternion.Inverse(Root.rotation) * rightFoot.rotation;
-            maoEsquerda = new Palma(bones, leftHand, true);
-            maoDireita = new Palma(bones, rightHand, false);
-            coluna = Array.Find(bones, b => b.name == "spine");
+            maoEsquerda = new Palma(Rig, leftHand, true);
+            maoDireita = new Palma(Rig, rightHand, false);
+            coluna = Rig["spine"];
             escalaOriginal = mesh.transform.localScale;
             if (usarProtagonista)
             {
                 var visualDio = art.CarregarDio(out Material materialDio);
-                protagonista = CostaProtagonista.Montar(visualDio, mesh.transform, bones, materialDio)
-                    ?? CostaProtagonista.Montar(art.Protagonista, mesh.transform, bones);
+                protagonista = CostaProtagonista.Montar(visualDio, mesh.transform, Rig, materialDio)
+                    ?? CostaProtagonista.Montar(art.Protagonista, mesh.transform, Rig);
             }
         }
 
@@ -656,8 +660,10 @@ namespace CostaLivre
             float compressao = (landing * .135f + apoio + compressaoDeMovimento) * (1f - .86f * posturaBaixa.Peso);
             mesh.transform.localPosition = Vector3.down * (crouchDrop + compressao) + Vector3.up * caladoBob;
             float corpoImpulso = pesoLocal ? pesoDaPostura.x : 0f;
-            Chest.rotation = Root.rotation * Quaternion.Euler(pitchLean + corpoImpulso + landing * 19f - impact * 15f, 0, lateralLean) *
-                Quaternion.Inverse(Root.rotation) * Chest.rotation;
+            Quaternion inclinacao = Root.rotation * Quaternion.Euler(
+                pitchLean + corpoImpulso + landing * 19f - impact * 15f, 0, lateralLean) * Quaternion.Inverse(Root.rotation);
+            if (pesoLocal) Rig.Inclinar(inclinacao);
+            else Chest.rotation = inclinacao * Chest.rotation;
 
             if (pesoLocal)
                 TransferirPeso(localAccel, dt, grounded && activeMotion < Motion.Jump);
@@ -1028,16 +1034,6 @@ namespace CostaLivre
             Vector3 extendedHand = shoulder.position + axis * distance;
             elbow.rotation = Quaternion.FromToRotation(hand.position - elbow.position, extendedHand - elbow.position)
                 * elbow.rotation;
-        }
-
-        private static Transform Find(Transform[] bones, string name)
-        {
-            foreach (Transform bone in bones)
-            {
-                if (bone.name.Equals(name, StringComparison.OrdinalIgnoreCase))
-                    return bone;
-            }
-            throw new InvalidOperationException($"Walker is missing the {name} bone.");
         }
     }
 }

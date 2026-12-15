@@ -15,7 +15,6 @@ namespace CostaLivre
         private readonly GameObject legacyVest;
         private readonly Renderer etiqueta;
         private readonly Dictionary<int, List<GameObject>> pieces = new();
-        private readonly Dictionary<Transform, Matrix4x4> fashionBindPose = new();
         private readonly List<GameObject>[] equipped = new List<GameObject>[CostaFashion.Slots];
         private readonly MaterialPropertyBlock tint = new();
         private readonly Dictionary<int, Texture2D> wardrobeTextures = new();
@@ -33,11 +32,6 @@ namespace CostaLivre
         {
             this.body = body;
             this.art = art;
-            foreach (Transform bone in new[] { body.Chest, body.Head, body.LeftForearm, body.LeftThigh, body.RightThigh,
-                body.LeftFoot, body.RightFoot, body.LeftHand, body.Braco(false), body.Braco(true),
-                body.Antebraco(true), body.Joelho(false), body.Joelho(true) })
-                if (bone != null)
-                    fashionBindPose[bone] = bone.worldToLocalMatrix * body.Root.localToWorldMatrix;
             police = art.PoliceUniform(body);
             civilianDetails = BuildCivilianDetails(art, body, out GameObject vest, out etiqueta);
             legacyVest = vest;
@@ -91,7 +85,8 @@ namespace CostaLivre
             foreach (GameObject part in civilianDetails)
                 if (part != null)
                 {
-                    bool replaced = part.name == "Wristwatch" && pulseira || part == legacyVest && CostaFashion.Code(fashion, CostaFashion.Slot.Top) != 0 ||
+                    bool replaced = part.name == "Wristwatch" && pulseira ||
+                        (part == legacyVest || part.name == "Cós") && CostaFashion.Code(fashion, CostaFashion.Slot.Top) != 0 ||
                         (part.name is "Left sneaker sole" or "Right sneaker sole") &&
                         CostaFashion.Code(fashion, CostaFashion.Slot.Shoes) != 0;
                     part.SetActive(!modeloCalado && !policeRole && !replaced);
@@ -271,7 +266,7 @@ namespace CostaLivre
             return model;
         }
 
-        private Vector3 Origem(Transform osso) => fashionBindPose[osso].inverse.MultiplyPoint3x4(Vector3.zero);
+        private Vector3 Origem(Transform osso) => body.Rig.Origem(osso);
 
         private void Punho(List<GameObject> model, bool direita, bool manga, float raio, HarborBlockout.Finish material)
         {
@@ -286,12 +281,7 @@ namespace CostaLivre
 
         private Transform FashionAnchor(List<GameObject> model, Transform bone, string name, Vector3 point)
         {
-            bool bound = bone != null && fashionBindPose.ContainsKey(bone);
-            Matrix4x4 pose = bound ? fashionBindPose[bone] : Matrix4x4.identity;
-            Transform anchor = new GameObject(name).transform;
-            anchor.SetParent(bound ? bone : body.Root, false);
-            anchor.SetLocalPositionAndRotation(pose.MultiplyPoint3x4(point), pose.rotation);
-            anchor.localScale = pose.lossyScale;
+            Transform anchor = Attach(body, bone, name, point);
             model.Add(anchor.gameObject);
             return anchor;
         }
@@ -322,7 +312,7 @@ namespace CostaLivre
         private static GameObject[] BuildCivilianDetails(HarborBlockout art, HarborCharacter body,
             out GameObject vestModel, out Renderer etiqueta)
         {
-            var parts = new System.Collections.Generic.List<GameObject>(4);
+            var parts = new System.Collections.Generic.List<GameObject>(5);
 
             // Facial eyebrows for sharper expression (stay visible in all roles)
             Transform brows = Attach(body, body.Head, "Eyebrows", new Vector3(0, 1.635f, 0.096f));
@@ -354,10 +344,13 @@ namespace CostaLivre
                 new(0.018f, 0.024f, 0.009f), gold, finish: HarborBlockout.Finish.Metal).transform;
             body.RegisterAttachment(pendant, 0.45f);
 
-            // Belt & metallic buckle at lower torso
-            art.Part(vest, PrimitiveType.Cube, "Belt strap", new(0, -0.255f, -0.122f),
+            // O cinto acompanha a bacia e não o giro alto do peito. Mantemos
+            // o mesmo lugar em repouso e o mesmo controle de visibilidade.
+            Transform cintura = Attach(body, body.Rig["hips"], "Cós", new(0, 1.005f, .007f));
+            parts.Add(cintura.gameObject);
+            art.Part(cintura, PrimitiveType.Cube, "Belt strap", Vector3.zero,
                 new(0.335f, 0.044f, 0.235f), leather);
-            art.Part(vest, PrimitiveType.Cube, "Belt buckle", new(0, -0.255f, 0.002f),
+            art.Part(cintura, PrimitiveType.Cube, "Belt buckle", new(0, 0, .124f),
                 new(0.054f, 0.046f, 0.020f), gold, finish: HarborBlockout.Finish.Metal);
 
             for (int side = -1; side <= 1; side += 2)
@@ -385,11 +378,11 @@ namespace CostaLivre
             // Wristwatch on left forearm/wrist
             if (body.LeftForearm != null && body.LeftHand != null)
             {
-                Vector3 wristPos = Vector3.Lerp(body.LeftForearm.position, body.LeftHand.position, 0.84f);
-                Transform watch = AttachAtBone(body, body.LeftForearm, "Wristwatch");
-                Vector3 eixo = (body.LeftHand.position - body.LeftForearm.position).normalized;
-                watch.SetPositionAndRotation(wristPos,
-                    Quaternion.LookRotation(Vector3.ProjectOnPlane(-body.Root.right, eixo), eixo));
+                Vector3 cotovelo = body.Rig.Origem(body.LeftForearm);
+                Vector3 mao = body.Rig.Origem(body.LeftHand);
+                Vector3 eixo = (mao - cotovelo).normalized;
+                Transform watch = Attach(body, body.LeftForearm, "Wristwatch", Vector3.Lerp(cotovelo, mao, .84f));
+                watch.localRotation *= Quaternion.LookRotation(Vector3.ProjectOnPlane(-Vector3.right, eixo), eixo);
                 art.Part(watch, PrimitiveType.Cylinder, "Watch band", Vector3.zero,
                     new(0.076f, 0.016f, 0.076f), gold, finish: HarborBlockout.Finish.Metal);
                 art.Part(watch, PrimitiveType.Cylinder, "Watch dial", new(0, 0, .037f),
@@ -405,7 +398,7 @@ namespace CostaLivre
                 if (foot == null)
                     continue;
                 string name = foot == body.LeftFoot ? "Left sneaker sole" : "Right sneaker sole";
-                Transform anchor = AttachAtBone(body, foot, name + " anchor");
+                Transform anchor = Attach(body, foot, name + " anchor", body.Rig.Origem(foot));
                 parts.Add(art.Part(anchor, PrimitiveType.Cube, name, new(0, -0.032f, 0.035f),
                     new(0.105f, 0.030f, 0.245f), sneakerSole));
             }
@@ -458,24 +451,10 @@ namespace CostaLivre
             return new[] { visor.gameObject, pouch.gameObject };
         }
 
-        private static Transform AttachAtBone(HarborCharacter body, Transform bone, string name)
-        {
-            Transform anchor = new GameObject(name).transform;
-            anchor.SetParent(body.Root, false);
-            if (bone != null)
-            {
-                anchor.SetPositionAndRotation(bone.position, body.Root.rotation);
-                anchor.SetParent(bone, true);
-            }
-            return anchor;
-        }
-
         private static Transform Attach(HarborCharacter body, Transform bone, string name, Vector3 point)
         {
             Transform anchor = new GameObject(name).transform;
-            anchor.SetParent(body.Root, false);
-            anchor.localPosition = point;
-            anchor.SetParent(bone != null ? bone : body.Root, true);
+            body.Rig.Fixar(anchor, bone, point);
             return anchor;
         }
     }

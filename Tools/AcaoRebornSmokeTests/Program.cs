@@ -131,3 +131,50 @@ foreach (int hz in new [] { 10, 30, 45, 60, 90, 120 })
     }
 }
 Console.WriteLine($"{n-inicio} verificações de arbitragem de ações por estado.");
+
+inicio = n;
+var p1 = new CostaEcoDeAcao();
+var p2 = new CostaEcoDeAcao();
+p1.Registrar(CostaEcoDeAcao.Marca.Cobertura, 1f);
+p2.Registrar(CostaEcoDeAcao.Marca.Acerto, 1f);
+Verificar(p1.Atual(1f) == CostaEcoDeAcao.Marca.Cobertura &&
+    p2.Atual(1f) == CostaEcoDeAcao.Marca.Acerto, "dois HUDs sem vazamento");
+p2.Registrar(CostaEcoDeAcao.Marca.Bloqueio, 1f);
+Verificar(p2.Atual(1f) == CostaEcoDeAcao.Marca.Acerto, "não sobrepor contato no mesmo pulso");
+p2.Registrar(CostaEcoDeAcao.Marca.Baixa, 1f);
+p2.Registrar(CostaEcoDeAcao.Marca.Acerto, 1.12f);
+Verificar(p2.Atual(1.13f) == CostaEcoDeAcao.Marca.Baixa, "preservar evento principal");
+Verificar(p2.Atual(.5f) == CostaEcoDeAcao.Marca.Neutra, "recuo do relógio");
+foreach (CostaEcoDeAcao.Marca marca in Enum.GetValues<CostaEcoDeAcao.Marca>())
+{
+    if (marca == CostaEcoDeAcao.Marca.Neutra) continue;
+    foreach (int hz in new[] { 10, 15, 30, 45, 60, 90, 120, 240 })
+    {
+        var eco = new CostaEcoDeAcao();
+        eco.Registrar(marca, 0f);
+        float alpha = 1f, escala = 1.26f;
+        bool expirou = false;
+        for (int i = 0; i <= hz; i++)
+        {
+            float t = i / (float)hz;
+            var q = eco.Amostrar(t, false);
+            if (q.Tipo == CostaEcoDeAcao.Marca.Neutra)
+            {
+                expirou = true;
+                Verificar(t >= .16f && q.Escala == 1f, "a marca volta ao repouso");
+                continue;
+            }
+            Verificar(!expirou && q.Tipo == marca && t < .28f, "duração e exclusividade");
+            Verificar(q.Opacidade <= alpha && q.Opacidade >= 0f && q.Escala <= escala &&
+                q.Escala >= 1f, "decaimento monotônico sem flash");
+            alpha = q.Opacidade;
+            escala = q.Escala;
+            var fixo = eco.Amostrar(t, true);
+            Verificar(fixo.Tipo == marca && fixo.Opacidade == 1f && fixo.Escala == 1f,
+                "modo de movimento reduzido");
+        }
+        Verificar(expirou, "sem marcador permanente");
+    }
+}
+Console.WriteLine($"{n-inicio} verificações de eventos visuais e redução de movimento (sem renderização).");
+Console.WriteLine($"Acao Reborn: {n} verificações em .NET.");

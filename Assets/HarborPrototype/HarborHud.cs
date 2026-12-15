@@ -141,7 +141,8 @@ namespace CostaLivre
         internal void DrawRun(Camera view, Vector3 player, float heading, Vector3? destination, Vector3 viewport, float side,
             string objective, float timer, int wantedLevel, string notice, string prompt, float arrest, bool driving,
             HarborArsenal arsenal, bool touch, bool gamepad, Mode mode, bool aiming, int cash = -1,
-            (string mapa, string mochila, string pausa) atalhosTv = default, string fps = null, float hora = 0f)
+            (string mapa, string mochila, string pausa) atalhosTv = default, string fps = null, float hora = 0f,
+            bool reduzirMovimento = false)
         {
             Matrix4x4 old = GUI.matrix;
             var layout = CostaHudLayout.Current;
@@ -343,11 +344,11 @@ namespace CostaLivre
                 DrawLoadout(width, height + (1 - kitVisibility) * 8, arsenal, touch, gamepad, Mathf.Max(44, statusY + 42), layout.Android);
             }
             GUI.color = color;
-            if ((arsenal.HasFirearm || arsenal.KnifeEquipped) &&
-                ((!driving && full) || aiming || arsenal.HitVisible || arsenal.KillVisible || arsenal.BlockVisible))
+            var retorno = arsenal.RetornoDeAcao(reduzirMovimento);
+            if (arsenal.Armed && ((!driving && full) || aiming || retorno.Tipo != CostaEcoDeAcao.Marca.Neutra))
             {
                 Vector2 aim = safe.ViewportPoint(.5f, .5f);
-                DrawCrosshair(aim.x, aim.y, arsenal.HitVisible, arsenal.KillVisible, arsenal.BlockVisible);
+                DrawCrosshair(aim.x, aim.y, retorno);
             }
 
             notice = PresentNotice(notice);
@@ -707,9 +708,10 @@ namespace CostaLivre
                 arsenal.Loaded == 0 ? HarborBlockout.Amber : Paper);
         }
 
-        private static void DrawCrosshair(float x, float y, bool hit, bool kill, bool bloqueio)
+        internal static void DrawCrosshair(float x, float y, CostaEcoDeAcao.Quadro sinal)
         {
-            if (!hit && !kill && !bloqueio)
+            if (Event.current.type != EventType.Repaint) return;
+            if (sinal.Tipo == CostaEcoDeAcao.Marca.Neutra)
             {
                 Box(new Rect(x - 9, y - 1, 5, 2), Paper);
                 Box(new Rect(x + 4, y - 1, 5, 2), Paper);
@@ -719,33 +721,58 @@ namespace CostaLivre
             }
 
             Matrix4x4 anterior = GUI.matrix;
-            if (kill || !bloqueio)
-                GUIUtility.RotateAroundPivot(45f, new Vector2(x, y));
-            if (kill)
+            Color tinta = CostaTvSettings.ContrasteNaTv ? Color.white : sinal.Tipo switch
             {
-                Traco(new Rect(x - 7f, y - 7f, 14f, 2f));
-                Traco(new Rect(x - 7f, y + 5f, 14f, 2f));
-                Traco(new Rect(x - 7f, y - 5f, 2f, 10f));
-                Traco(new Rect(x + 5f, y - 5f, 2f, 10f));
-            }
-            else if (bloqueio)
+                CostaEcoDeAcao.Marca.Acerto => Foam,
+                CostaEcoDeAcao.Marca.Baixa => Danger,
+                _ => HarborBlockout.Amber
+            };
+            tinta.a = sinal.Opacidade;
+            Color contorno = new(0f, 0f, 0f, sinal.Opacidade);
+            try
             {
-                Traco(new Rect(x - 11f, y - 7f, 3f, 14f));
-                Traco(new Rect(x + 8f, y - 7f, 3f, 14f));
+                Vector2 centro = new(x, y);
+                if (sinal.Escala > 1f)
+                    GUIUtility.ScaleAroundPivot(new Vector2(sinal.Escala, sinal.Escala), centro);
+                // A forma distingue inclusive em alto contraste ou sem animação.
+                switch (sinal.Tipo)
+                {
+                    case CostaEcoDeAcao.Marca.Baixa:
+                        GUIUtility.RotateAroundPivot(45f, centro);
+                        Traco(-7f, -7f, 14f, 2f);
+                        Traco(-7f, 5f, 14f, 2f);
+                        Traco(-7f, -5f, 2f, 10f);
+                        Traco(5f, -5f, 2f, 10f);
+                        break;
+                    case CostaEcoDeAcao.Marca.Acerto:
+                        GUIUtility.RotateAroundPivot(45f, centro);
+                        Traco(-12f, -1f, 7f, 2f);
+                        Traco(5f, -1f, 7f, 2f);
+                        Traco(-1f, -12f, 2f, 7f);
+                        Traco(-1f, 5f, 2f, 7f);
+                        break;
+                    case CostaEcoDeAcao.Marca.Bloqueio:
+                        Traco(-11f, -7f, 3f, 14f);
+                        Traco(8f, -7f, 3f, 14f);
+                        break;
+                    case CostaEcoDeAcao.Marca.Cobertura:
+                        Traco(-10f, -1.5f, 20f, 3f);
+                        Traco(-10f, -7f, 2f, 5f);
+                        Traco(8f, -7f, 2f, 5f);
+                        break;
+                    case CostaEcoDeAcao.Marca.Aguarde:
+                        Traco(-8f, -1.5f, 3f, 3f);
+                        Traco(-1.5f, -1.5f, 3f, 3f);
+                        Traco(5f, -1.5f, 3f, 3f);
+                        break;
+                }
             }
-            else
-            {
-                Traco(new Rect(x - 12f, y - 1f, 7f, 2f));
-                Traco(new Rect(x + 5f, y - 1f, 7f, 2f));
-                Traco(new Rect(x - 1f, y - 12f, 2f, 7f));
-                Traco(new Rect(x - 1f, y + 5f, 2f, 7f));
-            }
-            GUI.matrix = anterior;
+            finally { GUI.matrix = anterior; }
 
-            void Traco(Rect rect)
+            void Traco(float dx, float dy, float largura, float altura)
             {
-                Box(new Rect(rect.x - 1f, rect.y - 1f, rect.width + 2f, rect.height + 2f), Color.black);
-                Box(rect, Color.white);
+                Box(new Rect(x + dx - 1, y + dy - 1, largura + 2, altura + 2), contorno);
+                Box(new Rect(x + dx, y + dy, largura, altura), tinta);
             }
         }
 

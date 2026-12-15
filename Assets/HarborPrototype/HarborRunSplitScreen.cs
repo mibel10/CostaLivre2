@@ -379,8 +379,8 @@ namespace CostaLivre
                 395f * safe.Scale, 27f * safe.Scale), $"{name}   ♥ {health}   {weaponName}   $ {cash:N0}", splitLabel);
             float x = Screen.width * .5f;
             float y = top + Screen.height * .25f;
-            GUI.DrawTexture(new Rect(x - 6, y, 12, 1), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(x, y - 6, 1, 12), Texture2D.whiteTexture);
+            // A confirmação de cada metade vem do próprio jogador.
+            HarborHud.DrawCrosshair(x, y, weapon.RetornoDeAcao(menu.ReduzirMovimento));
         }
     }
 }

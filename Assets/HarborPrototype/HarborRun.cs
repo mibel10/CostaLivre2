@@ -3121,6 +3121,8 @@ namespace CostaLivre
                 solicitouAcao, Held(shoot, TouchControl.Fire), trocouEquipamento, arsenal.Reloading,
                 arsenal.HasFirearm && arsenal.Loaded < arsenal.Capacity,
                 Pressed(reload, TouchControl.Reload), arsenal.Loaded == 0);
+            if (comando.Recusado != CostaJanelaDeAcao.Restricao.Livre)
+                arsenal.MostrarRecusa(comando.Recusado);
             if (ParkourActive || deathScreen.BlocksGameplay)
                 return;
 
@@ -3150,8 +3152,8 @@ namespace CostaLivre
                 shotFiredThisFrame = true;
                 if (arsenal.HasFirearm) playerBody.BatidaDaAcao(arsenal.Slot);
                 PulsarDisparo();
-                if (!session.Online && arsenal.ReacaoDeBaixaAtiva)
-                    hitstopUntil = Time.unscaledTime + 0.07f;
+                // Só RegisterCombatHit decide a pausa, respeitando redução
+                // de movimento. A marca visual de um evento anterior não pausa o próximo.
                 if (session.Online)
                     ResolveOnlineCampaignShot();
                 if (arsenal.HasFirearm)
@@ -6232,7 +6234,9 @@ namespace CostaLivre
             if (prompt.Length == 0 && car == null)
                 prompt = ServicoPorto(false);
             if (prompt.Length == 0 && car == null && normalCobertura != Vector3.zero)
-                prompt = espiada != Vector3.zero ? L("Peeking", "Espiando") : L("In cover · Aim to peek", "Em cobertura · Mire para espiar");
+                prompt = espiada != Vector3.zero ? L("Peeking", "Espiando") :
+                    aimingPose ? L("In cover · No opening", "Em cobertura · Sem abertura") :
+                    L("In cover · Aim to peek", "Em cobertura · Mire para espiar");
             if (prompt.Length == 0 && car == null)
                 prompt = venues.Prompt(position);
             if (prompt.Length == 0 && car != null && session.ChaosRule == CostaChaosRule.BouncyCars &&
@@ -6279,7 +6283,8 @@ namespace CostaLivre
             hud.DrawRun(followCamera, position, MapHeading, destination, viewport, side, objective, clock,
                 session.Online ? session.Local.wantedLevel : wantedLevel, notice, prompt,
                 session.Online ? Mathf.Max(session.Local.arrestProgress, session.Local.arrestThreat) : arrestProgress,
-                car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash, AtalhosHudXbox(), menu.MostrarFps ? textoFpsHud : null, InteriorHour);
+                car != null || EstouNaLancha, arsenal, CostaTouch.Available, gamepad, menu.HudMode, aimingPose, CurrentCash, AtalhosHudXbox(), menu.MostrarFps ? textoFpsHud : null, InteriorHour,
+                menu.ReduzirMovimento);
         }
 
         private int quadrosHud, ultimosFps;

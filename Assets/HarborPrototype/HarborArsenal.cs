@@ -93,9 +93,7 @@ namespace CostaLivre
         private float duracaoDaRecarga;
         private CostaConfirmacaoRecarga recargaConfirmada;
         private float flashUntil;
-        private float hitUntil;
-        private float killUntil;
-        private float blockUntil;
+        private CostaEcoDeAcao ecoDeAcao;
         private float reacaoDeBaixaAte;
         private float knifeSwingUntil;
         private CostaRecuoVisual recuoVisual;
@@ -195,9 +193,10 @@ namespace CostaLivre
             for (int i = 0; i < weapons.Length && i < loaded.Length; i++)
                 weapons[i].Loaded = loaded[i];
         }
-        internal bool HitVisible => Time.time < hitUntil;
-        internal bool KillVisible => Time.time < killUntil;
-        internal bool BlockVisible => Time.unscaledTime < blockUntil;
+        internal bool HitVisible => ecoDeAcao.Atual(Time.unscaledTime) is
+            CostaEcoDeAcao.Marca.Acerto or CostaEcoDeAcao.Marca.Baixa;
+        internal CostaEcoDeAcao.Quadro RetornoDeAcao(bool reduzirMovimento) =>
+            ecoDeAcao.Amostrar(Time.unscaledTime, reduzirMovimento || CostaTvSettings.ReduzirClaroes);
         internal bool ReacaoDeBaixaAtiva => Time.time < reacaoDeBaixaAte;
 
         internal HarborArsenal(HarborBlockout harbor, Transform playerModel, Shader shader, CostaJobs economy)
@@ -268,7 +267,8 @@ namespace CostaLivre
             SuprirCarregadores();
             CancelarRecarga();
             nextShot = 0;
-            hitUntil = killUntil = blockUntil = reacaoDeBaixaAte = 0f;
+            ecoDeAcao = default;
+            reacaoDeBaixaAte = 0f;
             knifeSwingUntil = 0;
             recuoVisual = default;
             recuoCamera = default;
@@ -509,17 +509,17 @@ namespace CostaLivre
 
         internal void ShowHit(bool kill = false, bool comReacao = true)
         {
-            blockUntil = 0f;
-            hitUntil = Time.time + 0.16f;
-            if (kill)
-            {
-                killUntil = Time.time + 0.28f;
-                if (comReacao)
-                    reacaoDeBaixaAte = killUntil;
-            }
+            ecoDeAcao.Registrar(kill ? CostaEcoDeAcao.Marca.Baixa :
+                CostaEcoDeAcao.Marca.Acerto, Time.unscaledTime);
+            if (kill && comReacao)
+                reacaoDeBaixaAte = Time.time + .28f;
         }
 
-        internal void ShowBlock() => blockUntil = Time.unscaledTime + .22f;
+        internal void ShowBlock() => ecoDeAcao.Registrar(CostaEcoDeAcao.Marca.Bloqueio, Time.unscaledTime);
+
+        internal void MostrarRecusa(CostaJanelaDeAcao.Restricao restricao) =>
+            ecoDeAcao.Registrar(restricao == CostaJanelaDeAcao.Restricao.EmCobertura
+                ? CostaEcoDeAcao.Marca.Cobertura : CostaEcoDeAcao.Marca.Aguarde, Time.unscaledTime);
 
         internal void HideEffects()
         {

@@ -441,6 +441,7 @@ namespace CostaLivre
             Require(float.IsFinite(playerBody.Head.rotation.w), "directional pivot, braking and foot placement");
             playerBody.Animate(HarborCharacter.Motion.Idle, snap: true);
 
+            TestarTravessiaReborn();
             CostaCinematic arrival = Resources.Load<CostaCinematic>("Harbor/Cinematics/SantaLuzArrival");
             Require(arrival != null && arrival.shots.Length >= 2 &&
                 arrival.lines.All(line => line.voice != null && line.voice.length > .2f && !string.IsNullOrEmpty(line.portuguese)
@@ -650,6 +651,64 @@ namespace CostaLivre
             finally
             {
                 session?.Dispose();
+            }
+        }
+
+        private void TestarTravessiaReborn()
+        {
+            Transform corpo = playerBody.Root;
+            Vector3 inicio = corpo.position;
+            Quaternion rumo = corpo.rotation;
+            Animator animador = corpo.GetComponentInChildren<Animator>(true);
+            var modo = animador.cullingMode;
+            bool valido = true;
+            try
+            {
+                // A câmera desta etapa do teste olha o cenário do menu.
+                animador.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                playerBody.PoseSalto(CostaTravessia.Voo(0f), 6f, snap: true);
+                Vector3 apice = playerBody.LeftFoot.position;
+                for (int i = 0; i <= 40; i++)
+                {
+                    float t = i / 40f;
+                    Vector3 normal = i < 20 ? corpo.right : -corpo.right;
+                    playerBody.PoseSalto(CostaTravessia.Voo(5.8f - 12f * t), 6f, snap: true);
+                    Conferir();
+                    playerBody.PoseSalto(CostaTravessia.Pouso(t), 0f, snap: true);
+                    float carga = CostaTravessia.Compressao(t, 1f);
+                    playerBody.BodyMotion(Vector3.zero, Vector3.zero, true, false, carga, 0f);
+                    playerBody.BraceLanding(carga, true);
+                    Conferir();
+                    float sobe = Mathf.SmoothStep(0f, 1f, t / .62f);
+                    float avanca = Mathf.SmoothStep(0f, 1f, (t - .62f) / .38f);
+                    Vector3 topo = inicio + Vector3.up * ((1f - sobe) * 1.6f) + corpo.forward * (1f - avanca);
+                    playerBody.PoseParkour(CostaParkour.Move.Mantle, topo, t, snap: true);
+                    Conferir();
+                    playerBody.PoseParkour(CostaParkour.Move.WallRun, normal, t, snap: true);
+                    Conferir();
+                    playerBody.PoseSalto(CostaTravessia.Voo(5.25f - t * 4.75f), 6f, snap: true);
+                    playerBody.ImpulsoDaParede(normal, t);
+                    Conferir();
+                }
+                playerBody.PoseSalto(CostaTravessia.Pouso(1f), 0f, snap: true);
+                valido &= (apice - playerBody.LeftFoot.position).sqrMagnitude > .005f;
+            }
+            finally
+            {
+                animador.cullingMode = modo;
+                playerBody.Animate(HarborCharacter.Motion.Idle, snap: true);
+            }
+            Require(valido, "Travessia: 205 amostras de grafo, sem movimento da raiz nem membros inválidos");
+
+            void Conferir()
+            {
+                valido &= (inicio - corpo.position).sqrMagnitude < .000001f &&
+                    Quaternion.Angle(rumo, corpo.rotation) < .1f &&
+                    (playerBody.Head.position - inicio).sqrMagnitude < 9f &&
+                    (playerBody.LeftFoot.position - inicio).sqrMagnitude < 4f &&
+                    (playerBody.RightFoot.position - inicio).sqrMagnitude < 4f &&
+                    (playerBody.LeftHand.position - inicio).sqrMagnitude < 9f &&
+                    (playerBody.WeaponHand - inicio).sqrMagnitude < 9f;
             }
         }
 

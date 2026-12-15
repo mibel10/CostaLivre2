@@ -108,4 +108,16 @@ foreach (int hz in taxas)
 Exigir(SoltarParede(0f) == 1f && SoltarParede(1f) == 0f &&
     Contrapor(0f) == 0f && Contrapor(1f) == 0f, "retorno ao salto após impulso");
 
+
+if (args is ["--walker", var destino])
+{
+    using var arquivo = new StreamWriter(new FileStream(destino, FileMode.CreateNew, FileAccess.Write));
+    for (int i = 0; i <= 120; ++i)
+    {
+        float u = i / 120f;
+        arquivo.WriteLine(FormattableString.Invariant(
+            $"{u:R},{Clipe(Voo(5.8f - 11.6f * u)):R},{Clipe(Pouso(u)):R},{ClipeDaBorda(u):R},{Compressao(u, 1f):R}"));
+    }
+}
+
 Console.WriteLine($"{total} verificações de travessia; curvas C# sem apresentação Unity.");

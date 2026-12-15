@@ -139,9 +139,16 @@ namespace CostaLivre
             if (peso < .001f) return;
             Transform mao = direita ? rightHand : leftHand;
             Quaternion inicial = mao.rotation;
-            Vector3 alvo = Vector3.Lerp(mao.position + Root.forward * .078f, borda, peso);
-            Agarrar(direita, alvo, Root.forward, direita ? -Root.right : Root.right, .12f * peso);
-            mao.rotation = Quaternion.Slerp(inicial, mao.rotation, peso);
+            Transform braco = direita ? rightShoulder : leftShoulder;
+            Transform cotovelo = direita ? rightElbow : leftElbow;
+            Quaternion superior = braco.localRotation, inferior = cotovelo.localRotation;
+            Agarrar(direita, borda, Root.forward, direita ? -Root.right : Root.right, .12f * peso);
+            // Interpole também o polo do cotovelo na entrada e na soltura:
+            // aproximar apenas o alvo já trocava a dobra inteira no primeiro quadro.
+            Quaternion punho = mao.rotation;
+            braco.localRotation = Quaternion.Slerp(superior, braco.localRotation, peso);
+            cotovelo.localRotation = Quaternion.Slerp(inferior, cotovelo.localRotation, peso);
+            mao.rotation = Quaternion.Slerp(inicial, punho, peso);
         }
 
         private void PernaEmVoo(bool direita, Vector3 alvo, float peso, Vector3 dobra)
@@ -149,8 +156,12 @@ namespace CostaLivre
             if (peso < .001f) return;
             Transform pe = direita ? rightFoot : leftFoot;
             Quaternion inicial = pe.rotation;
-            AlignLimb(direita ? rightThigh : leftThigh, direita ? rightCalf : leftCalf,
-                pe, Vector3.Lerp(pe.position, alvo, peso), dobra);
+            Transform coxa = direita ? rightThigh : leftThigh;
+            Transform joelho = direita ? rightCalf : leftCalf;
+            Quaternion superior = coxa.localRotation, inferior = joelho.localRotation;
+            AlignLimb(coxa, joelho, pe, alvo, dobra);
+            coxa.localRotation = Quaternion.Slerp(superior, coxa.localRotation, peso);
+            joelho.localRotation = Quaternion.Slerp(inferior, joelho.localRotation, peso);
             Quaternion plano = Root.rotation * (direita ? baseDoPeDireito : baseDoPeEsquerdo);
             pe.rotation = Quaternion.Slerp(inicial, plano, peso);
         }

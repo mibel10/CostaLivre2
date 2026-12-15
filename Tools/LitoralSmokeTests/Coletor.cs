@@ -97,6 +97,14 @@ namespace CostaLivre
         public void BatchDecoration(Vector3 p,Vector3 s,Color cor,bool fine=false) => detalhes++;
         public void NeonTrim(Vector3 p,Vector3 s,Color cor) => detalhes++;
         public void Restinga(Vector3 p,int s) => detalhes++;
+        // Sem Resources no .NET: testar também o perfil de reserva da copa.
+        public bool MontarNaRua(string album,string nome,Vector3 p,Color cor,bool inverter,Vector3 escala)
+        {
+            if (album!="CidadeFlora" || nome!="Amendoeira" || escala.x<=0 || escala.x>1.79f ||
+                escala.z!=escala.x || escala.y<=0 || escala.y>.74f)
+                throw new Exception("Estrato de amendoeira fora dos limites");
+            return false;
+        }
         public void Sign(string texto,Vector3 p,float altura,Color cor,float yaw=0) => placas.Add((texto,p));
         public void AddNavigationBox(Vector3 p,Quaternion q,Vector3 s) => colisoes.Add(("guarda",p,s));
         public void MarkFootFloor(GameObject g,CostaAcousticScene.Floor piso) => pisos.Add((g.Nome,piso));

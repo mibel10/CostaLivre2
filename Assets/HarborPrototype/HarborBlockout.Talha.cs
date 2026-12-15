@@ -115,6 +115,8 @@ namespace CostaLivre
                     return MalhaDoAtelie("Oficina", "Capuz");
                 case "Duty radio" when forma == PrimitiveType.Cube:
                     return MalhaDoAtelie("Oficina", "Radio");
+                case "Tronco de amendoeira" when forma == PrimitiveType.Cube:
+                    return MalhaDoAtelie("CidadeFlora", "AmendoeiraTronco");
                 case "Tree trunk" when forma == PrimitiveType.Cylinder && tamanho.x >= .24f:
                     return MalhaDoAtelie("CidadeFlora", "Tronco");
                 case "Tree trunk" when forma == PrimitiveType.Cylinder && tamanho.x < .24f && Application.isMobilePlatform:

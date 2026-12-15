@@ -8,35 +8,45 @@ namespace CostaLivre
         private static readonly Color FolhaDeAmendoeira = new(.20f,.44f,.29f);
         private static readonly Color BrotoClaro = new(.46f,.62f,.27f);
 
-        // Copa horizontal de amendoeira-da-praia em dois estratos. A versão
+        // Copa horizontal de amendoeira-da-praia em três estratos. A versão
         // leve só dispensa galhos finos; tronco e altura livre não mudam.
         private void Amendoeira(Vector3 p, int variedade)
         {
             float h = 2.78f+.22f*(variedade%3);
             art.Box("Tronco de amendoeira",p+Vector3.up*(h*.5f),new(.28f,h,.28f),Argila,true);
             var alto = p+Vector3.up*h;
-            art.FusteLitoral(alto-Vector3.up*.17f,1.24f,.62f,FolhaDeAmendoeira,Perfil.Copa);
-            art.FusteLitoral(alto+Vector3.up*.45f,1.79f,.47f,Musgo,Perfil.Afunilado);
-            art.FusteLitoral(alto+new Vector3(.19f,.86f,.08f),1.12f,.52f,BrotoClaro,Perfil.Afunilado);
+            // Os extremos afilados das copas se interpenetram. O centro de
+            // cada lote, os limites externos e a altura do topo continuam
+            // dentro do volume antigo, sem colisor extra ou transparências.
+            Estrato(alto-Vector3.up*.17f,1.78f,.72f,FolhaDeAmendoeira,false);
+            Estrato(alto+Vector3.up*.26f,1.79f,.73f,Musgo,true);
+            Estrato(alto+new Vector3(.19f,.73f,.08f),1.12f,.65f,BrotoClaro,false);
             if (RuaLeve) return;
             for (int i=0;i<4;i++)
             {
                 float t = i*(.5f*Mathf.PI)+variedade;
                 var ramo = alto+new Vector3(1.3f*Mathf.Cos(t),.24f,1.3f*Mathf.Sin(t));
                 art.TravessaLitoral(alto-Vector3.up*.67f,ramo,.134f,.122f,Argila);
-                art.FusteLitoral(ramo,.64f,.39f,i%2==0?FolhaDeAmendoeira:BrotoClaro,Perfil.Afunilado);
+                Estrato(ramo,.64f,.39f,i%2==0?FolhaDeAmendoeira:BrotoClaro,i%2==0);
+            }
+
+            void Estrato(Vector3 baseDaCopa, float raio, float altura, Color cor, bool inverter)
+            {
+                if (!art.MontarNaRua("CidadeFlora", "Amendoeira", baseDaCopa, cor, inverter,
+                    new Vector3(raio,altura,raio)))
+                    art.FusteLitoral(baseDaCopa,raio/1.44f,altura,cor,Perfil.Copa);
             }
         }
 
         private void CanteiroDeRestinga(Vector3 p, int semente)
         {
-            art.Restinga(p,semente);
             int n = RuaLeve ? 1 : 3;
             for(int i=0;i<n;i++)
             {
                 float lado = (i+semente)%2 == 0 ? -1 : 1;
-                Vector3 muda = p+new Vector3(.36f*lado,0,.46f*(i-1));
-                if (i!=0) art.Restinga(muda, semente+i);
+                // No perfil leve há um só pé; o pendão nasce nessa mesma roseta.
+                Vector3 muda = i==0 ? p : p+new Vector3(.36f*lado,0,.46f*(i-1));
+                art.Restinga(muda, semente+i);
                 var pendao = muda + new Vector3(.15f*lado,.53f+.11f*((i+semente)%3),.09f);
                 art.TravessaLitoral(muda,pendao,.034f,.034f,Musgo);
                 art.FusteLitoral(pendao,.062f,.16f,i%2==0?Brass:Terracotta,Perfil.Afunilado);

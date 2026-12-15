@@ -10,6 +10,15 @@ internal static class StreamingEmRepouso
 {
     internal static void Testar(Action<bool,string> exigir)
     {
+        float Avanco(float trecho, float intervalo, bool leve = false, bool memoria = false) =>
+            trecho * CostaOrcamentoExterior.FatorDeAntecipacao(trecho * trecho, intervalo, leve, memoria);
+        exigir(MathF.Abs(Avanco(4,.2f) - 14.4f) < .001f && MathF.Abs(Avanco(6,.3f) - 14.4f) < .001f,
+            "Uma velocidade mantém previsão idêntica em FPS distintos");
+        exigir(Avanco(10,.2f) == 23f && Avanco(-10,.2f,true) == -12f, "Limitar sentido e distância por perfil");
+        exigir(Avanco(20,.2f) == 0f && Avanco(1,.2f) == 0f && Avanco(8,.6f) == 0f &&
+            Avanco(4,.2f,false,true) == 0f, "Sem previsão após salto, caminhada, pausa ou pressão");
+        exigir(CostaOrcamentoExterior.FatorDeAntecipacao(float.NaN,.2f,true,false) == 0f &&
+            CostaOrcamentoExterior.FatorDeAntecipacao(8,float.NaN,false,false) == 0f, "Não propagar amostras inválidas");
         const int lotes = 4096;
         var grade = new Grade(lotes);
         var plano = new Plano();

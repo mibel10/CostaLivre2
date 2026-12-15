@@ -16,6 +16,16 @@ namespace CostaLivre
             return Math.Min(atual, Math.Max(8f * 8f, .32f*atual + .68f*previsto));
         }
 
+        // Antecipe 720 ms nas duas câmeras usando movimento medido (não quadros).
+        // O mesmo teto de uma única construção serve a P1 e P2.
+        internal static float FatorDeAntecipacao(float trecho2, float segundos, bool leve, bool memoria)
+        {
+            if (memoria || !(segundos >= .04f && segundos <= .4f) ||
+                !(trecho2 > 8f * 8f * segundos * segundos && trecho2 <= 80f * 80f * segundos * segundos))
+                return 0f; // Caminhada, teleporte, pausa ou amostra inválida.
+            return Math.Min(.72f / segundos, (leve ? 12f : 23f) / MathF.Sqrt(trecho2));
+        }
+
         // Uma peça por quadro; a câmera invalida a fila em 0,16 s. Monte
         // o heap em O(n) e só ordene o prefixo que realmente será consumido.
         internal static void Preparar<T>(List<T> fila, Comparison<T> comparar)

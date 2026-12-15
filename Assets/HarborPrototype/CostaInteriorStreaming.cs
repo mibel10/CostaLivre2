@@ -21,8 +21,9 @@ namespace CostaLivre
         private int nucleoEmExposicao = -1;
         private int proximaZonaSonora = -1;
         private float proximaConversaInterior;
-        private Vector3 ultimoObservadorStreaming;
-        private bool observadorStreamingValido;
+        private Vector3 ultimoObservadorStreaming, ultimoSegundoStreaming;
+        private float ultimaSondagem;
+        private bool observadorStreamingValido, segundoStreamingValido;
 
         private readonly struct PecaDeSala
         {
@@ -83,15 +84,26 @@ namespace CostaLivre
                 if (running && now >= nextSurvey)
                 {
                     nextSurvey = now + .18f;
-                    Vector3 movimento = observadorStreamingValido ? viewer - ultimoObservadorStreaming : Vector3.zero;
+                    float dt = now - ultimaSondagem;
+                    bool leve = low || Application.isMobilePlatform;
+                    Vector3 Prever(Vector3 posicao, Vector3 ultima, bool valido)
+                    {
+                        if (!valido) return posicao;
+                        Vector3 trecho = posicao - ultima;
+                        trecho.y = 0f;
+                        float fator = CostaOrcamentoExterior.FatorDeAntecipacao(trecho.sqrMagnitude, dt, leve, pressaoMemoria);
+                        return fator > 0f ? posicao + trecho * fator : posicao;
+                    }
+                    Vector3 frente = Prever(viewer, ultimoObservadorStreaming, observadorStreamingValido);
+                    Vector3 frente2 = segundo.HasValue
+                        ? Prever(segundo.Value, ultimoSegundoStreaming, segundoStreamingValido) : default;
+                    ultimaSondagem = now;
                     ultimoObservadorStreaming = viewer;
+                    ultimoSegundoStreaming = segundo.GetValueOrDefault();
                     observadorStreamingValido = true;
-                    movimento.y = 0f;
-                    // Sem previsão após teleporte ou movimento lento: não preaqueça outro bairro.
-                    Vector3 frente = movimento.sqrMagnitude is > 2.25f and < 256f
-                        ? viewer + Vector3.ClampMagnitude(movimento * 4f, low ? 12f : 23f) : viewer;
+                    segundoStreamingValido = segundo.HasValue;
                     using (Sondagem.Auto())
-                        Survey(viewer, frente, low, now, segundo);
+                        Survey(viewer, frente, low, now, segundo, frente2);
                 }
                 if (stream != null)
                 {
@@ -107,7 +119,9 @@ namespace CostaLivre
             }
 
             if (!running)
-                observadorStreamingValido = false;
+                observadorStreamingValido = segundoStreamingValido = false;
+            else if (!segundo.HasValue)
+                segundoStreamingValido = false;
             if (now >= nextEviction)
             {
                 nextEviction = now + .32f;
@@ -256,7 +270,7 @@ namespace CostaLivre
             }
         }
 
-        private void Survey(Vector3 principal, Vector3 previsto, bool low, float now, Vector3? segundo)
+        private void Survey(Vector3 principal, Vector3 previsto, bool low, float now, Vector3? segundo, Vector3 previsto2)
         {
             float best = float.PositiveInfinity;
             Building candidate = null;
@@ -265,7 +279,7 @@ namespace CostaLivre
             for (int vista = 0; vista < (segundo.HasValue ? 2 : 1); vista++)
             {
                 Vector3 viewer = vista == 0 ? principal : segundo.Value;
-                Vector3 frente = vista == 0 ? previsto : viewer;
+                Vector3 frente = vista == 0 ? previsto : previsto2;
                 for (int i = 0; i < buildings.Length; i++)
                 {
                     Building building = buildings[i];

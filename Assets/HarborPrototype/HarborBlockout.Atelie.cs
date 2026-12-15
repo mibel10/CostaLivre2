@@ -103,6 +103,7 @@ namespace CostaLivre
         }
 
         private readonly Dictionary<string, Dictionary<string, PecaDoAtelie[]>> atelie = new();
+        private readonly HashSet<Mesh> malhasCompartilhadasDoAtelie = new();
 
         internal PecaDoAtelie[] ConsultarAtelie(string album, string nome)
         {
@@ -125,6 +126,7 @@ namespace CostaLivre
                                     CostaOrlaModels.UvPneu(ref d.Posicoes, ref d.Normais, ref d.Uv, d.Indices, true);
                                 var malha = new Mesh { name = d.Nome };
                                 models.Add(malha);
+                                malhasCompartilhadasDoAtelie.Add(malha);
                                 malha.vertices = d.Posicoes;
                                 malha.normals = d.Normais;
                                 malha.uv = d.Uv;

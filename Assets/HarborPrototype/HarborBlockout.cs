@@ -671,7 +671,9 @@ namespace CostaLivre
 
         internal void ReleaseModel(Mesh mesh)
         {
-            if (models.Remove(mesh))
+            // Fechar uma prévia não libera a malha do volante (ou de outro
+            // molde CLM2) que continua no álbum e em outros veículos/atores.
+            if (!malhasCompartilhadasDoAtelie.Contains(mesh) && models.Remove(mesh))
                 Object.Destroy(mesh);
         }
 
@@ -700,6 +702,7 @@ namespace CostaLivre
             exterior.Liberar();
             Orla.Release();
             atelie.Clear();
+            malhasCompartilhadasDoAtelie.Clear();
             modulosMetricos.Clear();
             recortesDaVia.Clear();
             pavimentos.Clear();

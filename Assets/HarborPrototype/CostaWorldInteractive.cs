@@ -177,7 +177,8 @@ namespace CostaLivre
             {
                 new(-56f, 0f, 34f), new(-25f, 0f, 52.5f), new(42f, 0f, 96f),
                 new(12f, 0f, CostaCity.Districts[1].Center - 15f),
-                new(12f, 0f, CostaCity.Districts[2].Center - 15f)
+                new(12f, 0f, CostaCity.Districts[2].Center - 15f),
+                CostaCity.Largos[0].Banco, CostaCity.Largos[1].Banco, CostaCity.Largos[2].Banco
             };
             for (int i = 0; i < benches.Length; i++)
             {

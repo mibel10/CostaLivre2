@@ -6,11 +6,44 @@ namespace CostaLivre
 {
     internal sealed partial class CostaCity
     {
+        internal readonly struct Largo
+        {
+            internal readonly Rect Planta;
+            internal readonly Vector3 Chegada, Banco;
+            internal readonly string Nome, Ingles;
+
+            internal Largo(Rect planta, Vector3 chegada, Vector3 banco, string nome, string ingles)
+            {
+                Planta = planta;
+                Chegada = chegada;
+                Banco = banco;
+                Nome = nome;
+                Ingles = ingles;
+            }
+        }
+
+        // As chegadas são superfícies abertas, não centros geométricos:
+        // a fonte ocupa (-56,39) e o monumento ocupa a ala oeste do museu.
+        internal static readonly Largo[] Largos =
+        {
+            new(new(-67,35.75f,21.6f,9.9f),new(-56,0,44),new(-64,0,43.35f),
+                "Praça das Marés","Tide Square"),
+            new(new(-114.6f,82.75f,23.5f,10.2f),new(-99,0,87),new(-94.4f,0,91.2f),
+                "Largo das Velas","Sail Square"),
+            new(new(-20.35f,82.75f,30,10.2f),new(-10,0,87),new(-17.3f,0,90.05f),
+                "Praça dos Ofícios","Artisans’ Square")
+        };
+
         private IEnumerable<float> RenovarSantaLuz()
         {
             bool leve = RuaLeve;
             // Só a construção é parcelada; o conjunto de colisores, as
             // alturas e os pontos de atividade são idênticos em todo perfil.
+            for (int i = 0; i < Largos.Length; i++)
+            {
+                AssentarPraca(i, leve);
+                yield return .1f * (i + 1);
+            }
             CentroCivico(leve);
             yield return .46f;
             EixoComercial(leve);
@@ -35,6 +68,73 @@ namespace CostaLivre
                     true,"ExposedPaving",new(passo*.47f,fundo*.47f));
                 art.MarkFootFloor(piso,Piso.Stone);
             }
+        }
+
+        private void AssentarPraca(int indice, bool leve)
+        {
+            Largo largo = Largos[indice];
+            Rect a = largo.Planta;
+            Color filete = indice == 0 ? Brisa : indice == 1 ? Marinho : Argila;
+            float meio = a.center.x;
+            PisoPublico(new(meio,0,a.center.y),a.width,a.height,Pavement);
+            for (int lado=-1; lado<=1; lado+=2)
+            {
+                float z = a.center.y + lado*(a.height*.5f - .44f);
+                art.OndaDePedra(new(meio,.048f,z),a.width - .91f,filete,lado < 0);
+                if (!leve)
+                    art.MosaicoUrbano(new(meio,.048f,z-lado*.34f),a.width-.91f,.073f,Brass);
+                float x = meio + lado*(a.width*.5f - .29f);
+                art.MosaicoUrbano(new(x,.048f,a.center.y),.19f,a.height-.42f,filete);
+            }
+
+            // Visual e ponto de interação compartilham a mesma origem.
+            art.BancoDaPraca(largo.Banco + Vector3.up*.04f,filete);
+            if (indice == 0)
+            {
+                // A fonte antiga só tinha o collider. A rota até a porta do
+                // hotel não pode ser calculada através da bacia.
+                art.AddNavigationBox(new(-56,.27f,39),Quaternion.identity,new(6.35f,.54f,4.15f));
+                art.AddNavigationBox(new(-56,.27f,39),Quaternion.identity,new(4.15f,.54f,6.35f));
+                CanteiroBaixo(new(-65.25f,0,38.35f),filete);
+            }
+            else if (indice == 1)
+            {
+                // Duas velas de pedra, no eixo da galeria. O acesso à
+                // exposição e a vaga do sedã em (-88,85) ficam livres.
+                var vela = new Vector3(-108.5f,0,87.35f);
+                art.Box("Velas · embasamento",vela+Vector3.up*.21f,new(4.2f,.42f,2.13f),Marinho,true);
+                art.Box("Velas · mastro",vela+Vector3.up*2.9f,new(.16f,5.8f,.18f),Brass,true);
+                for (int i=0; i<2; i++)
+                {
+                    int lado = i==0 ? -1 : 1;
+                    float altura = i==0 ? 4.12f : 3.12f;
+                    // O volume de colisão acompanha a parte acessível da vela.
+                    art.Box("Velas · quilha",vela+new Vector3(lado*.89f,.66f,0),
+                        new(1.7f,.48f,.34f),Stone,true);
+                    int n = leve ? 5 : 10;
+                    for (int j=0; j<n; j++)
+                    {
+                        float w = 1.6f - j*1.46f/n;
+                        art.BatchDecoration(vela+new Vector3(lado*(.115f+w*.5f),.90f+(j+.5f)*altura/n,0),
+                            new(w,altura/n,.245f),i==0 ? Stone : Brisa);
+                    }
+                }
+                CanteiroBaixo(new(-112.8f,0,90.95f),filete);
+            }
+            else
+            {
+                CanteiroBaixo(new(-17.3f,0,84.86f),filete);
+                FeiraCoberta(new(3.4f,0,87.9f),leve);
+            }
+        }
+
+        private void CanteiroBaixo(Vector3 centro, Color filete)
+        {
+            art.Box("Canteiro de restinga",centro+Vector3.up*.23f,new(2.85f,.46f,1.46f),Stone,true);
+            art.BatchDecoration(centro+Vector3.up*.31f,new(2.88f,.10f,1.49f),filete);
+            art.BatchDecoration(centro+Vector3.up*.467f,new(2.54f,.04f,1.21f),Musgo);
+            for (int i=-1; i<=1; i++)
+                art.Restinga(centro+new Vector3(i*.85f,.48f,0),i+1);
         }
 
         // O beiral forma uma rota seca à frente da porta. Os batentes estão
@@ -119,6 +219,29 @@ namespace CostaLivre
                         art.BatchDecoration(p + new Vector3(j*.32f,0,-.176f),new(.11f,.78f,.095f),Brass);
                 }
             }
+        }
+
+        private void FeiraCoberta(Vector3 p, bool leve)
+        {
+            art.Box("Pavilhão dos ofícios",p+Vector3.up*3.12f,new(8.86f,.22f,5.33f),Argila,true);
+            art.MarcarAbrigo(p+Vector3.up*3.12f,8.86f,5.33f);
+            art.BatchDecoration(p+new Vector3(0,3.11f,-2.69f),new(8.74f,.17f,.12f),Brass);
+            for (int lado=-1; lado<=1; lado+=2)
+            {
+                float x = lado*3.87f;
+                for (int s=-1;s<=1;s+=2)
+                    art.Box("Esteio da feira",p+new Vector3(x,1.52f,s*2.18f),new(.18f,3.04f,.18f),Marinho,true);
+                var balcao = p+new Vector3(lado*2.76f,.56f,.31f);
+                art.Box("Produtos da feira",balcao,new(1.49f,1.12f,3.04f),Stone,true);
+                for (int j=-1; j<=1; j++)
+                    Engradado(balcao+new Vector3(0,.56f,j*.88f),j == 0 ? Brass : Terracotta);
+            }
+            int panos = leve ? 9 : 17;
+            for (int i=0; i<panos; i++)
+                art.BatchDecoration(p+new Vector3(-4.29f+(i+.5f)*8.58f/panos,2.89f,-2.53f),
+                    new(8.58f/panos,.26f,.16f),i%2==0 ? Stone : Brisa);
+            art.BatchDecoration(p+new Vector3(0,3.55f,-2.38f),new(5.28f,.73f,.13f),Marinho);
+            art.Sign("FEIRA DOS OFÍCIOS",p+new Vector3(0,3.57f,-2.46f),.168f,LinenSign);
         }
 
         private void ReconstruirVila(int indice, bool leve)

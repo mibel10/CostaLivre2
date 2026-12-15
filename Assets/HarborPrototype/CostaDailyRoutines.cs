@@ -68,6 +68,18 @@ namespace CostaLivre
         {
             int region = (p.Id - 1) / 16;
             float offset = ((p.Id - 1) % 4 - 1.5f) * 1.15f;
+            // A Linha 02 mantém os destinos do porto. No intervalo da tarde,
+            // os demais moradores podem ocupar os três largos sem novas vagas.
+            if (region == 0 && goal == CostaCitizenGoal.Leisure && !CostaVidaDaOrla.Morador(p.Id) &&
+                hour >= 12f && hour < (weekend ? 19f : 16f))
+            {
+                // Não usar id % 3: o comércio já desvia esses perfis para lojas.
+                int praca = ((p.Id - 1) / 4) % CostaCity.Largos.Length;
+                // O quarto grupo regressa à fonte. Usa o filete externo,
+                // sem reivindicar o mesmo ponto dos quatro primeiros.
+                float deslocamento = p.Id > 12 ? (offset < 0 ? -3.52f : 3.52f) + offset*.78f : offset;
+                return CostaCity.Largos[praca].Chegada + new Vector3(deslocamento,.04f,1.20f);
+            }
             if (region == 1 && (p.Id % 3 != 0))
             {
                 float z = CostaCity.Districts[0].Center;

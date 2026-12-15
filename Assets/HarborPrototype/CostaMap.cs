@@ -144,6 +144,9 @@ namespace CostaLivre
             new(CostaComercio.Pontos[2], Kind.Shop, "Heron Island stall", "Banca das Garças"),
             new(CostaInvestigacao.Arquivo, Kind.Landmark, "Waterfront archive", "Arquivo da Orla"),
             new(CostaBanda.Locais[1], Kind.Landmark, "Waterfront square", "Praça da Orla"),
+            new(CostaCity.Largos[0].Chegada, Kind.Landmark, CostaCity.Largos[0].Ingles, CostaCity.Largos[0].Nome),
+            new(CostaCity.Largos[1].Chegada, Kind.Landmark, CostaCity.Largos[1].Ingles, CostaCity.Largos[1].Nome),
+            new(CostaCity.Largos[2].Chegada, Kind.Landmark, CostaCity.Largos[2].Ingles, CostaCity.Largos[2].Nome),
             new(CostaSession.Contratante(2), Kind.Golpe, "Lookout Casino", "Cassino do Mirante"),
             new(CostaSession.Contratante(3), Kind.Golpe, "Operation Black Sea", "Operação Mar Negro"),
             new(CostaInteriorPlan.Bancos[0].Entrance, Kind.Shop, "Tide Bank · Calado", "Banco das Marés · Calado"),
@@ -998,6 +1001,8 @@ namespace CostaLivre
             for (int z = -60; z < 168; z += 20)
                 paint(new Rect(-151, z, z < 22 ? 176 : 228, 0.55f), Grid);
 
+            foreach (var praca in CostaCity.Largos)
+                paint(praca.Planta, new Color(.26f,.36f,.32f));
             foreach (float x in CostaCity.Avenues)
                 paint(new Rect(x - 2.65f, 21, 5.3f, CostaCity.FimDaAvenida(x) - 21), Street);
             foreach (float z in CostaCity.CrossStreets)

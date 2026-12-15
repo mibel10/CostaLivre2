@@ -100,10 +100,13 @@ namespace CostaLivre
         private GameObject eventProp;
         private static readonly Vector3[] EventSites =
         {
-            new(-56f, 0f, 41f), new(42f, 0f, 106f), new(-25f, 0f, 145f),
+            // O ponto antigo (-56,41) caía dentro da fonte. Cada largo
+            // oferece chão livre para o sorteio já limitado pelo orçamento local.
+            CostaCity.Largos[0].Chegada, new(42f, 0f, 106f), new(-25f, 0f, 145f),
             new(14f, 0f, CostaCity.Districts[0].Center - 14f),
             new(14f, 0f, CostaCity.Districts[1].Center - 14f),
-            new(14f, 0f, CostaCity.Districts[2].Center - 14f)
+            new(14f, 0f, CostaCity.Districts[2].Center - 14f),
+            CostaCity.Largos[1].Chegada, CostaCity.Largos[2].Chegada
         };
 
         internal Action<Vector3> AoRelatarOcorrencia;

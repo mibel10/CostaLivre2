@@ -6,7 +6,9 @@ Este arquivo acompanha o aceite dos 22 pedidos. Ensaios locais de C# e rede isol
 
 - Aliados, reféns e passageiros vinculados ao objetivo podem causar falha de missão se forem atingidos. O anfitrião valida o acerto e atualiza a equipe; NPCs decorativos não entram nessa regra.
 - Escalada, dash, mergulho e gancho são aceitos pelo filtro inicial da sessão; o anfitrião continua validando a execução. O cabo acompanha o ponto interpolado e some ao sair da ação ou mudar a réplica.
-- A fechadura não fica bloqueando a passagem quando a porta da cela abre. O clique nos minigames não recaptura o cursor.
+- A fechadura não fica bloqueando a passagem quando a porta da cela abre. O clique nos minigames não recaptura o cursor e um resultado antigo não avança uma tentativa nova.
+- A testemunha pode descer pelos patamares quando o NavMesh não oferece uma rota completa. A alternativa exige piso e passagem livre; não teleporta a testemunha.
+- O impulso da rampa usa o deslocamento entre amostras do piloto. Grau e desvirada aceitam toque; piloto e garupa não são ejetados no mesmo ponto.
 - O menu respeita desligar o desfoque automático de 30 FPS. A suíte de Polimento inclui 51 sondas de piso na junção da rodovia para executar no Unity.
 
 ## Verificação em jogo

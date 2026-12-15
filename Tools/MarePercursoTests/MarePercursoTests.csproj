@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <LangVersion>latest</LangVersion>
+    <DefineConstants>$(DefineConstants);CL2_QA_ESCOLTA_HOSPITAL</DefineConstants>
     <!-- Os campos serializados e os serviços substituídos não são preenchidos pelo Editor. -->
     <NoWarn>$(NoWarn);0649</NoWarn>
   </PropertyGroup>

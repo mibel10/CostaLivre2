@@ -176,12 +176,14 @@ namespace UnityEngine
         public static bool Raycast(Vector3 a,Vector3 d,out RaycastHit hit,float r,int m,QueryTriggerInteraction t)
         {
             float piso = PisoDoEnsaio;
+#if CL2_QA_ESCOLTA_HOSPITAL
             // Rampa e lajes conhecidas. Não reproduz colisões nem a malha da Unity.
             var h = CostaLivre.CostaInteriorPlan.Hospital;
             if (h.Contains(a))
                 piso = Math.Abs(a.x - h.StairX) < 1.2f && a.z >= h.StairStart && a.z <= h.StairEnd
                     ? h.Y(0) + CostaLivre.CostaInteriorPlan.Rise * Mathf.InverseLerp(h.StairStart, h.StairEnd, a.z)
                     : a.y >= h.Y(2) ? h.Y(2) : a.y >= h.Y(1) ? h.Y(1) : h.Y(0);
+#endif
             hit = new(new(a.x,piso,a.z),Vector3.up,Chao);
             return !SemPiso && a.y >= piso && a.y - piso <= r && d.y < 0;
         }

@@ -189,7 +189,10 @@ namespace CostaLivre
             if (animator == null)
                 animator = mesh.AddComponent<Animator>();
             animator.applyRootMotion = false;
-            animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+            // Este grafo só avança na avaliação manual. Uma vez autorizada a
+            // amostra, também precisamos da transformação dos ossos fora do
+            // enquadramento (IK, banco e gestos não podem somar na pose velha).
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             clips = art.Clips;
             passadasReborn = art.Reborn;
             graph = PlayableGraph.Create(name + " animation");
@@ -254,6 +257,9 @@ namespace CostaLivre
             }
         }
 
+        // Só avança quando há uma nova base para a camada procedural.
+        // Não usar Time.frameCount: uma transição pode avaliar mais de uma vez.
+        internal uint AmostraVisual { get; private set; }
         private CostaRitmoDaPose ritmoDaPose;
 
         private bool DeveAmostrar(Motion motion, float distancia2, out float dt, bool primeira = false) =>
@@ -400,6 +406,7 @@ namespace CostaLivre
                 }
             }
             graph.Evaluate(0);
+            AmostraVisual = unchecked(AmostraVisual + 1u);
             if (dobras != null) AtualizarDobras();
             float rollWeight = mixer.GetInputWeight((int)Motion.Roll);
             mesh.transform.localPosition = Vector3.up * (CostaRoll.VisualLift(phases[(int)Motion.Roll]) * rollWeight);

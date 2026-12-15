@@ -81,6 +81,16 @@ namespace CostaLivre
                 return etapa;
             }
 
+            CostaCampaign.Stage SaidaDaPraca()
+            {
+                // Mesmo portão e índice dos saves anteriores. A outra saída evita
+                // o radar, não dispensa o táxi nem a fuga confirmada pelo anfitrião.
+                var etapa = Via(2, "curva_taxi", 1,
+                    "Cab · north: 1 star / east: 2 stars", "Táxi · norte: 1 estrela / leste: 2 estrelas", "curva_oficina");
+                etapa.alertaPortaoPrincipal = 2;
+                return etapa;
+            }
+
             CostaCampaign.Stage Fuga(int nivel) => Escape(nivel, "Lose the pursuit", "Despiste a perseguição");
             CostaCampaign.Node Capitulo(int n, string destino, string en, string pt, string voz,
                 string falaEn, string falaPt, params CostaCampaign.Stage[] percurso)
@@ -129,18 +139,29 @@ namespace CostaLivre
                 };
                 var etapas = new CostaCampaign.Stage[percurso.Length + 1];
                 Array.Copy(percurso, etapas, percurso.Length);
-                etapas[percurso.Length] = Decision(destino, "Meet the crew on foot", "Encontre a equipe a pé");
+                if (n == 1)
+                {
+                    // Manter KeyChoice, ID, pagamento e destino dos saves antigos.
+                    escolhas[0].en = "Give Rui the port pass";
+                    escolhas[0].pt = "Entregar o crachá do porto a Rui";
+                    var entrega = Decision(destino, "Walk into the alley to meet Rui, the mechanic",
+                        "Encontre Rui, o mecânico, a pé no beco");
+                    entrega.speaker = "Rui";
+                    etapas[percurso.Length] = entrega;
+                }
+                else
+                    etapas[percurso.Length] = Decision(destino, "Meet the crew on foot", "Encontre a equipe a pé");
                 return Mission(id, destino, 1 + (n - 1) / 4, en, pt, voz, falaEn, falaPt, etapas, escolhas);
             }
 
             return new CostaCampaign(InicioLiberdade, new[]
             {
                 Capitulo(1, "beco", "Last Fare", "Última Corrida", "Duda",
-                    "My fare left a port pass in your cab. That sedan has followed us since Santa Luz.",
-                    "Meu passageiro deixou um crachá do porto no táxi. Aquele sedã segue a gente desde Santa Luz.",
-                    Levar(2, "plaza", "Take the fare to the square and wait for them to get out", "Leve o passageiro à praça e espere ele sair"),
-                    Via(2, "curva_taxi", 1, "The sedan is on your tail. Take the cab across the avenue", "O sedã está na cola. Cruze a avenida com o táxi"),
-                    Fuga(1)),
+                    "Rafa, take one last fare as cover. I'll watch the sedan. Rui knows whose pass that is.",
+                    "Rafa, pega uma última corrida de disfarce. Eu vigio o sedã. O Rui sabe de quem é o crachá.",
+                    Levar(2, "plaza", "Pick up the passenger and take her to the square", "Busque a passageira e leve-a à praça"),
+                    SaidaDaPraca(),
+                    Escape(1, "Lose the patrol before meeting Rui", "Despiste a patrulha antes de procurar Rui")),
                 Capitulo(2, "cais", "Wrong Cargo", "Carga Errada", "Rui",
                     "The seal is ours. The names inside belong to city hall.", "O lacre é nosso. Os nomes lá dentro são da prefeitura.",
                     Loot("porto", "Check the missing crate", "Confira a caixa desaparecida"),

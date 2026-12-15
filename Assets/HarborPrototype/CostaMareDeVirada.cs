@@ -80,6 +80,7 @@ namespace CostaLivre
         private Vector3 anterior;
         private bool continua;
         private int veiculo;
+        internal bool CruzouPrincipal { get; private set; }
 
         internal bool Observar(Vector3 atual, int id, Vector3 marco, Vector3? desvio)
         {
@@ -92,7 +93,10 @@ namespace CostaLivre
             anterior = atual;
             veiculo = id;
             continua = true;
-            return Cruzou(de, atual, marco) || desvio is Vector3 outro && Cruzou(de, atual, outro);
+            // A saída é determinada pelo segmento observado, não pela posição
+            // final: em baixa taxa de quadros o carro já pode ter passado da marca.
+            CruzouPrincipal = Cruzou(de, atual, marco);
+            return CruzouPrincipal || desvio is Vector3 outro && Cruzou(de, atual, outro);
         }
 
         private static bool Cruzou(Vector3 de, Vector3 ate, Vector3 marco)

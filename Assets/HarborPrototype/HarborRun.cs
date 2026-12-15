@@ -1156,8 +1156,60 @@ namespace CostaLivre
                 no.ending != 0 ? CostaCampaignConsequences.ConsequenciaFinal(CampaignProgress) : L(no.stages[0].en, no.stages[0].pt));
         }
 
+        // Close do terceiro plano. A peça acompanha a respiração pelo osso,
+        // sem colisores e sem sobrar na rua quando a abertura é pulada.
+        private void MontarCrachaDaCorrida(HarborCharacter corpo)
+        {
+            var suporte = new GameObject("Crachá do porto · Última Corrida").transform;
+            corpo.Rig.Fixar(suporte, corpo.Chest, new Vector3(.103f, 1.306f, .203f));
+            suporte.gameObject.layer = corpo.Chest.gameObject.layer;
+            Color azul = new Color(.036f, .16f, .23f);
+            void Placa(string nome, float x, float y, float z, float w, float h, Color cor)
+            {
+                var go = harbor.Part(suporte, PrimitiveType.Cube, nome,
+                    new Vector3(x,y,z), new Vector3(w,h,.003f), cor);
+                go.layer = suporte.gameObject.layer;
+                var malha = go.GetComponent<Renderer>();
+                malha.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                malha.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            }
+            Placa("Credencial", 0, 0, 0, .081f, .104f, new Color(.91f,.89f,.74f));
+            Placa("Faixa de acesso", 0, .035f, .003f, .081f, .031f, azul);
+            Placa("Presilha", 0, .054f, .006f, .022f, .020f, HarborBlockout.Amber);
+            Placa("Identidade", -.020f, -.002f, .003f, .028f, .032f, HarborBlockout.Mint);
+            Placa("Matrícula", .016f, .006f, .003f, .032f, .006f, azul);
+            Placa("Área", .011f, -.007f, .003f, .022f, .005f, azul);
+            for (int i = 0; i < 7; i++)
+                Placa("Leitura", (i-3)*.010f, -.035f, .003f, i%3 == 0 ? .007f : .003f, .019f, azul);
+        }
+
+        // O sedã citado pela Duda compõe o fundo dos planos gerais. Não é
+        // uma vaga da frota nem entra na simulação. Se não couber, o diálogo
+        // continua sem bloquear o jogador ou projetar um carro dentro da parede.
+        private void EstacionarVigiaDaCorrida(Transform ancora)
+        {
+            var rumo = ancora.rotation * Quaternion.Euler(0f, 14f, 0f);
+            for (int i = 0; i < 2; i++)
+            {
+                var local = ancora.position + ancora.rotation * new Vector3(-3.8f - i * 2.4f, 0f, 1.08f);
+                if (!Physics.Raycast(local + Vector3.up, Vector3.down, out var piso, 1.4f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || piso.normal.y < .995f ||
+                    Mathf.Abs(piso.point.y - local.y) > .2f ||
+                    Physics.CheckBox(piso.point + Vector3.up * .95f, new Vector3(1.15f, .88f, 2.65f), rumo,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                    Physics.Linecast(ancora.position + Vector3.up * 1.5f, piso.point + Vector3.up * 1.1f,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                var vigia = new CostaVehicle(harbor, transform, piso.point, rumo.eulerAngles.y,
+                    new Color(.055f,.064f,.085f), style: CostaVehicle.Style.Sedan, traffic: true, preview: true);
+                vigia.Root.SetParent(ancora, true);
+                vigia.SetRunningLights(1f);
+                return;
+            }
+        }
+
         private bool EncenaContato(CostaCinematic cena, string pessoa, string titulo, string fala, string objetivo)
         {
+            if (cena.name == "cl2_02" && pessoa == "Rui") campaignRunner?.RetirarRuiDaCorrida();
             Vector3 origem = playerBody.Root.position;
             for (int i = 0; i < 8; i++)
             {
@@ -1173,10 +1225,20 @@ namespace CostaLivre
                 Color roupa = pessoa switch
                 {
                     "Rui" => new Color(.16f,.29f,.55f), "Lia" => HarborBlockout.Mint,
+                    "Nélio" => new Color(.28f,.35f,.54f),
                     "Nando" => new Color(.55f,.16f,.19f), _ => HarborBlockout.Amber
                 };
                 contatoDaHistoria = harbor.Person(pessoa, transform, chao.point, roupa);
                 contatoDaHistoria.Root.rotation = Quaternion.LookRotation(-frente);
+                if (cena.name == CostaCampaignDefinition.InicioLiberdade && pessoa == "Duda")
+                {
+                    MontarCrachaDaCorrida(contatoDaHistoria);
+                    EstacionarVigiaDaCorrida(contatoDaHistoria.Root);
+                }
+                else if (pessoa == "Nélio")
+                    harbor.VestirCena(contatoDaHistoria, "Marujo", roupa);
+                else if (pessoa == "Tomé")
+                    harbor.VestirCena(contatoDaHistoria, "Faroleiro", roupa);
                 Quaternion anterior = playerBody.Root.rotation;
                 playerBody.Root.rotation = Quaternion.LookRotation(frente);
                 if (cinematics.Play(cena, contatoDaHistoria, player, () =>

@@ -964,7 +964,8 @@ namespace CostaLivre
             void ConferirDublagem(string id)
             {
                 var cena = Resources.Load<CostaCinematic>("Harbor/Cinematics/" + id);
-                Require(cena != null && cena.shots.Length == 3 && cena.lines.Length == 2 &&
+                int planos = id == CostaCampaignDefinition.InicioLiberdade ? 6 : 3;
+                Require(cena != null && cena.shots.Length == planos && cena.lines.Length == 2 &&
                     System.Array.TrueForAll(cena.lines, linha => linha.voice != null &&
                         Mathf.Abs(linha.seconds - linha.voice.length) < .05f &&
                         !string.IsNullOrWhiteSpace(linha.portuguese) && !string.IsNullOrWhiteSpace(linha.english)), id);

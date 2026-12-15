@@ -187,7 +187,8 @@ namespace CostaLivre
         // O portão é um trecho de condução, não uma posição de chegada. A primeira
         // observação já dentro da marca (reconexão, retomada etc.) não comprova passagem.
         internal static bool CruzouPortao(ref CostaPassagemDeCarro leitura, ref bool fora,
-            CostaCampaign.Stage etapa, Vector3 ponto, int carro, float velocidade, Vector3 alvo)
+            CostaCampaign.Stage etapa, Vector3 ponto, int carro, float velocidade, Vector3 alvo,
+            Action<int> escalar = null)
         {
             if (carro < 0 || carro != etapa.vehicleId || !float.IsFinite(velocidade) || velocidade < 0f ||
                 !Point(ponto) || Math.Abs(ponto.y - alvo.y) > 1.5f)
@@ -207,7 +208,11 @@ namespace CostaLivre
             fora = false;
             // A leitura é feita ao cruzar: não vale entrar rápido e só frear
             // dentro da marca. É preciso sair e fazer outra passagem.
-            return velocidade >= .8f && (etapa.limiteDeLeituraKmh == 0 || velocidade <= etapa.limiteDeLeituraKmh / 3.6f);
+            if (velocidade < .8f || (etapa.limiteDeLeituraKmh > 0 && velocidade > etapa.limiteDeLeituraKmh / 3.6f))
+                return false;
+            if (leitura.CruzouPrincipal && etapa.alertaPortaoPrincipal > 0)
+                escalar?.Invoke(etapa.alertaPortaoPrincipal);
+            return true;
         }
 
         internal static bool Valid(State state, CostaCampaign.Node node)
@@ -393,7 +398,7 @@ namespace CostaLivre
                         escalate?.Invoke(CostaCampaignConsequences.Wanted(node, stage, progress));
                         Changed();
                     }
-                    if (CruzouPortao(ref passagem, ref armado, stage, actor.Position, actor.Vehicle, actor.Speed, anchor))
+                    if (CruzouPortao(ref passagem, ref armado, stage, actor.Position, actor.Vehicle, actor.Speed, anchor, escalate))
                         FinishStage();
                     break;
                 case CostaCampaign.StageType.VehicleDelivery:

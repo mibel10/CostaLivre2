@@ -252,7 +252,12 @@ namespace CostaLivre
             var no = Campaign.Current(ator.Account.campaign);
             var etapa = no.stages[run.Execution.Data.stage];
             foreach (var membro in run.Grupo.Presentes)
-                EscalateCampaignAuthority(membro, CostaCampaignConsequences.Wanted(no, etapa, membro.Account.campaign));
+            {
+                int pessoal = CostaCampaignConsequences.Wanted(no, etapa, membro.Account.campaign);
+                // Só o host sabe por qual saída o carro da equipe passou. O
+                // alerta alcança também quem não dirigia, sem apagar agravantes.
+                EscalateCampaignAuthority(membro, etapa.alertaPortaoPrincipal > 0 ? Math.Max(pessoal, estrelas) : pessoal);
+            }
         }
 
         private void AtualizarGruposDaHistoria(float dt, float agora)

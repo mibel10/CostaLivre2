@@ -19,6 +19,8 @@ namespace CostaLivre
             public int alternateFlag, requiresAnyFlag;
             public int targetCount = 1;
             public int wantedStars;
+            // Alerta adicional apenas quando o motorista cruza a saída vigiada.
+            [NonSerialized] public int alertaPortaoPrincipal;
             public float timeLimit;
             // Zero preserva a travessia livre dos demais portões.
             public int limiteDeLeituraKmh;

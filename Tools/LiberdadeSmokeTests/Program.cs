@@ -90,7 +90,8 @@ try
                     Atualizar(Vector3.zero);
                 else if (etapa.type == C.StageType.DriveGate)
                 {
-                    if (numero == 8 && rota % 2 == 0) Check(C.TryPoint(etapa.transfer, out ponto), "desvio");
+                    if ((numero == 1 || numero == 8) && rota % 2 == 0)
+                        Check(C.TryPoint(etapa.transfer, out ponto), "desvio");
                     Atualizar(ponto, etapa.vehicleId + 1, velocidade: 7);
                     Atualizar(ponto, etapa.vehicleId, velocidade: 0);
                     Check(exec.Data.stage == i, "não vale surgir no portão/usar outro carro");

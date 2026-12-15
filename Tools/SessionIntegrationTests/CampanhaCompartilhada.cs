@@ -321,9 +321,16 @@ namespace CostaLivre
                             carro.driver = p.Pose.id;
                             if (etapa.type == CostaCampaign.StageType.DriveGate)
                             {
-                                if (chave == "cl2_08" && final == 1) CostaCampaign.TryPoint(etapa.transfer, out ponto);
+                                if ((chave == "cl2_01" || chave == "cl2_08") && final == 1)
+                                    Verificar(CostaCampaign.TryPoint(etapa.transfer, out ponto), "desvio da dupla: " + onde);
                                 Posicao(ponto + Vector3.back * 10f, 11f);
                                 Posicao(ponto + Vector3.back * 6f, 11f);
+                                if (chave == "cl2_01")
+                                {
+                                    int estrelas = final == 1 ? 1 : 2;
+                                    Verificar(l.Par(0).Pose.wantedLevel == estrelas && l.Par(1).Pose.wantedLevel == estrelas,
+                                        "a saída escolhida pelo motorista define o nível da dupla: " + onde);
+                                }
                             }
                             else
                             {

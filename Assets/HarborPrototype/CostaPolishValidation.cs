@@ -341,6 +341,22 @@ namespace CostaLivre
             Require(worldReady, $"world initialization and NavMesh. Phase: {loadingPhase} (after {Time.realtimeSinceStartupAsDouble - began:F1} seconds).");
             Debug.Log($"COSTA CHECK world ready in {Time.realtimeSinceStartupAsDouble - began:F1} seconds.");
 
+            // Cobrir a ilha no mesmo bake sem gerar travessia a pé sobre o mar.
+            var percurso = new NavMeshPath();
+            Require(NavMesh.SamplePosition(CostaArquipelago.Vila, out var vila, .7f, NavMesh.AllAreas),
+                "A Vila das Garças está no recorte do NavMesh.");
+            Require(NavMesh.SamplePosition(CostaArquipelago.Atracadouro, out var caisDaVila, .7f, NavMesh.AllAreas) &&
+                NavMesh.CalculatePath(caisDaVila.position, vila.position, NavMesh.AllAreas, percurso) &&
+                percurso.status == NavMeshPathStatus.PathComplete, "O cais da ilha chega à vila.");
+            Require(NavMesh.SamplePosition(CostaArquipelago.Porto, out var marina, .7f, NavMesh.AllAreas) &&
+                (!NavMesh.CalculatePath(marina.position, vila.position, NavMesh.AllAreas, percurso) ||
+                 percurso.status != NavMeshPathStatus.PathComplete), "O mar não vira atalho navegável.");
+            var sondagem = new Vector3(44f, 4f, 101f); // 2 m a leste do pedestal da praça
+            Require(Physics.Raycast(sondagem, Vector3.down, out var bacia, 4f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                bacia.collider.name == "Colisão da bacia" && Mathf.Abs(bacia.point.y - .57f) < .025f,
+                "Colisão da fonte acompanha o bordo, sem cápsula alta.");
+
             TestarFinaisDaCampanha();
             var testBackdrop = new CostaTitleBackdrop();
             testBackdrop.Begin(capitulo: 1, pontoVisitado: null);

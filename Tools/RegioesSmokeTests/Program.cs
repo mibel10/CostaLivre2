@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Numerics;
 using CostaLivre;
 using Grade = CostaLivre.CostaRegioesExternas;
 using Vista = CostaLivre.CostaRegioesExternas.Vista;
@@ -120,5 +121,28 @@ for (int i = 0; i < 64; i++)
     plano.Iniciar(mundo, janela, 50+i, 10000);
     Aguardar(plano);
     Exigir(!plano.Confirmar(grade), "Resultado de outra cena aceito");
+}
+// Geometria efetivamente passada ao MeshCollider e ao recorte do NavMesh.
+var (pontos, faces) = CostaPrismaDeColisao.Disco();
+var arestas = new HashSet<(int, int)>();
+Exigir(pontos.Length == 50 && faces.Length == 288, "Disco compartilhado de 96 triângulos");
+Vector3 Ponto(int id)
+{
+    var (x, y, z) = pontos[id];
+    return new(x * 6.7f, y * .57f, z * 6.7f);
+}
+for (int i = 0; i < faces.Length; i += 3)
+{
+    int u = faces[i], v = faces[i+1], w = faces[i+2];
+    var pa = Ponto(u); var pb = Ponto(v); var pc = Ponto(w);
+    Exigir(Vector3.Dot(Vector3.Cross(pb - pa, pc - pa), pa + pb + pc) > 0, "Normal externa não degenerada");
+    Exigir(arestas.Add((u,v)) && arestas.Add((v,w)) && arestas.Add((w,u)), "Sem faces repetidas");
+}
+foreach (var (i, j) in arestas) Exigir(arestas.Contains((j,i)), "Casco sem fendas");
+for (int i = 0; i < pontos.Length; i++)
+{
+    var ponto = Ponto(i);
+    Exigir(ponto.Y + .285f >= 0 && ponto.Y + .285f <= .57f, "A bacia não levanta muro de 3 m");
+    Exigir(ponto.X*ponto.X + ponto.Z*ponto.Z <= 3.35f * 3.35f + .0001f, "Piso livre externamente");
 }
 Console.WriteLine($"Regiões: {testes} verificações; 250 janelas × {n} lotes, {montados} entradas e {descarregados} saídas lógicas; sem Unity.");

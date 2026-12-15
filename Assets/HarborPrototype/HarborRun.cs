@@ -659,6 +659,8 @@ namespace CostaLivre
             loadingPhase = L("Preparing city navigation", "Preparando a navegação da cidade");
             yield return 0.82f;
 
+            foreach (float part in harbor.PrepararColisoes(slice))
+                yield return Mathf.Lerp(.82f, .84f, part);
             navMesh = new NavMeshData();
             navigationBuild = harbor.BuildNavigation(navMesh);
             if (navigationBuild == null)
@@ -669,7 +671,7 @@ namespace CostaLivre
             var origem = salvo == null ? HarborBlockout.Spawn :
                 salvo.vehicle >= 0 ? salvo.vehiclePosition : salvo.position;
             foreach (float parte in harbor.AnteciparVizinhanca(origem))
-                yield return Mathf.Lerp(.82f, .86f, parte);
+                yield return Mathf.Lerp(.84f, .86f, parte);
             while (!navigationBuild.isDone)
                 yield return Mathf.Lerp(.86f, .95f, navigationBuild.progress);
 

@@ -1453,11 +1453,8 @@ namespace CostaLivre
 
         private void Fountain(Vector3 point, Color accent)
         {
-            // Preserva os obstáculos de navegação e de colisão das praças já publicadas.
-            art.Part(root, PrimitiveType.Cylinder, "Colisão da bacia", point + Vector3.up * .27f,
-                new Vector3(6.7f, .27f, 6.7f), Stone, true).GetComponent<Renderer>().enabled = false;
-            art.Part(root, PrimitiveType.Cylinder, "Colisão do pedestal", point + Vector3.up * .85f,
-                new Vector3(.78f, .54f, .78f), Stone, true).GetComponent<Renderer>().enabled = false;
+            art.ColisaoCircular("Colisão da bacia", point + Vector3.up * .285f, 6.7f, .57f);
+            art.ColisaoCircular("Colisão do pedestal", point + Vector3.up * .85f, 1.07f, 1.08f);
             art.FonteDaPraca(point, Stone, Color.Lerp(accent, Turquoise, .56f));
             GameObject pool = art.Part(root, PrimitiveType.Cylinder, "Lâmina d’água da praça", point + Vector3.up * .497f,
                 new Vector3(6.13f, .012f, 6.13f), Turquoise, false, HarborBlockout.Finish.Glass);

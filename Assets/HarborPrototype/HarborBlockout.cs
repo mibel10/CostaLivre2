@@ -43,6 +43,10 @@ namespace CostaLivre
         private bool collectingCity;
         private bool decorationFinished;
         private readonly List<NavMeshBuildSource> walkableGeometry = new();
+        private List<BoxCollider> volumesFixos = new();
+        private Mesh discoDeColisao;
+        private const int AreaBloqueada = 1; // Not Walkable em NavMeshAreas.asset
+
         private HarborCharacter.Art characterArt;
         private Font signFont;
         private Material signMaterial, raisedSignMaterial;
@@ -153,6 +157,8 @@ namespace CostaLivre
                 }
                 Part(root, PrimitiveType.Cylinder, "Mooring bollard", new(23.4f, 0.34f, i * 4.4f),
                     new(0.27f, 0.34f, 0.27f), new Color(0.20f, 0.20f, 0.18f), solid: true);
+                AddNavigationBox(root.TransformPoint(new Vector3(23.4f, .34f, i * 4.4f)),
+                    root.rotation, new(.27f, .68f, .27f), AreaBloqueada);
             }
 
             if (fatia.Exhausted) { yield return .44f; fatia.BeginFrame(); }
@@ -431,23 +437,85 @@ namespace CostaLivre
             group.RecalculateBounds();
         }
 
+        // Uma cápsula escalada abaixo do diâmetro vira uma esfera. Nas fontes
+        // isso criava uma parede invisível de mais de 3 m sobre a lâmina d'água.
+        internal void ColisaoCircular(string nome, Vector3 centro, float diametro, float altura)
+        {
+            if (discoDeColisao == null)
+            {
+                var dados = CostaPrismaDeColisao.Disco();
+                var vertices = new Vector3[dados.Vertices.Length];
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    var v = dados.Vertices[i];
+                    vertices[i] = new(v.X, v.Y, v.Z);
+                }
+                discoDeColisao = new Mesh { name = "Colisão circular", vertices = vertices, triangles = dados.Faces };
+                models.Add(discoDeColisao);
+            }
+            Transform obj = new GameObject(nome).transform;
+            obj.SetParent(root, false);
+            obj.localPosition = centro;
+            obj.localScale = new(diametro, altura, diametro);
+            MeshCollider corpo = obj.gameObject.AddComponent<MeshCollider>();
+            corpo.convex = true;
+            corpo.sharedMesh = discoDeColisao;
+            if (volumesFixos != null)
+                walkableGeometry.Add(new NavMeshBuildSource {
+                    shape = NavMeshBuildSourceShape.Mesh, sourceObject = discoDeColisao,
+                    transform = obj.localToWorldMatrix, area = AreaBloqueada
+                });
+        }
+
+        // Adiar a captura até o fim da montagem: a cidade inclina, redimensiona
+        // e reposiciona alguns sólidos depois de Box(). Nunca assar objetos móveis.
+        internal IEnumerable<float> PrepararColisoes(CostaWorldBuildSlice fatia)
+        {
+            Physics.SyncTransforms();
+            fatia.BeginFrame();
+            int total = volumesFixos.Count;
+            for (int i = 0; i < total; i++)
+            {
+                var caixa = volumesFixos[i];
+                if (caixa == null || !caixa.enabled || caixa.isTrigger || !caixa.gameObject.activeInHierarchy) continue;
+                Transform t = caixa.transform;
+                Vector3 medida = Vector3.Scale(t.lossyScale, caixa.size);
+                medida = new(Mathf.Abs(medida.x), Mathf.Abs(medida.y), Mathf.Abs(medida.z));
+                if (medida.x > 0 && medida.y > 0 && medida.z > 0)
+                    AddNavigationBox(t.TransformPoint(caixa.center), t.rotation, medida);
+                if ((i & 31) == 31 && fatia.Exhausted)
+                {
+                    yield return (i + 1f) / total;
+                    fatia.BeginFrame();
+                }
+            }
+            volumesFixos = null;
+        }
+
         internal AsyncOperation BuildNavigation(NavMeshData data)
         {
             NavMeshBuildSettings settings = NavMesh.GetSettingsByIndex(0);
             settings.overrideVoxelSize = true;
             settings.voxelSize = 0.24f;
-            return NavMeshBuilder.UpdateNavMeshDataAsync(data, settings, walkableGeometry,
-                new Bounds(new Vector3(-37, 3, 361), new Vector3(238, 46, 864)));
+            // A área antiga terminava em x=82, antes da marina e da ilha. Sem
+            // ligação artificial sobre o mar: as duas superfícies são disjuntas.
+            Bounds limites = default;
+            limites.SetMinMax(new Vector3(-156f, -20f, -76f),
+                new Vector3(CostaArquipelago.Ilha.xMax + 6f, 26f, CostaCity.HighwayEnd + 7f));
+            return NavMeshBuilder.UpdateNavMeshDataAsync(data, settings, walkableGeometry, limites);
         }
 
-        internal void AddNavigationBox(Vector3 position, Quaternion rotation, Vector3 size) =>
+        internal void AddNavigationBox(Vector3 position, Quaternion rotation, Vector3 size, int area = 0)
+        {
+            if (volumesFixos == null) return;
             walkableGeometry.Add(new NavMeshBuildSource
             {
                 shape = NavMeshBuildSourceShape.Box,
                 transform = Matrix4x4.TRS(position, rotation, Vector3.one),
                 size = size,
-                area = 0
+                area = area
             });
+        }
 
         internal void ReleaseNavigationSources()
         {
@@ -830,16 +898,8 @@ namespace CostaLivre
                 Damage.Mark(box, surface == "Steel" ? CostaWorldDamage.Surface.Metal : CostaWorldDamage.Surface.Concrete, 0);
             if (collectingCity && bake && !VidroTransparente(finish) && Mathf.Max(size.x, size.z) <= RenderCellSize)
                 decoration.Add(box);
-            if (solid && bake)
-            {
-                walkableGeometry.Add(new NavMeshBuildSource
-                {
-                    shape = NavMeshBuildSourceShape.Box,
-                    transform = Matrix4x4.Translate(box.transform.position),
-                    size = size,
-                    area = 0
-                });
-            }
+            if (solid && bake && volumesFixos != null)
+                volumesFixos.Add(box.GetComponent<BoxCollider>());
             return box;
         }
 
@@ -998,7 +1058,7 @@ namespace CostaLivre
             obstacle.transform.SetParent(root, false);
             obstacle.transform.localPosition = position + Vector3.up * .36f;
             obstacle.AddComponent<BoxCollider>().size = new(3f, .72f, 1f);
-            AddNavigationBox(obstacle.transform.position, Quaternion.identity, new(3f,.72f,1f));
+            AddNavigationBox(obstacle.transform.position, obstacle.transform.rotation, new(3f,.72f,1f), AreaBloqueada);
             Color cast = Color.Lerp(trim, new Color(.16f,.19f,.19f), .76f);
             Color seat = new(.56f,.35f,.22f);
             for (int leg = -1; leg <= 1; leg += 2)

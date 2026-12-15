@@ -167,6 +167,41 @@ namespace CostaLivre
                 "posição reconciliada e avaria traseira replicada");
         }
 
+        private static void TestarRampaPorAmostras()
+        {
+            // A posição planar de rede avança em pacotes de 100 ms, mas o
+            // relógio do host roda também nos quadros sem nova pose do piloto.
+            static (float pico, float impacto) Saltar(int hz, int intervalo, bool parar)
+            {
+                var voo = new CostaRampas.Voo();
+                Vector3 pos = new(-22, 0, 184);
+                float pico = 0, impacto = 0;
+                for (int i = 0; i < hz * 3; i++)
+                {
+                    if (i % intervalo == 0)
+                        pos.z = 184f + Mathf.Min(parar ? 8f : 40f, 20f * i / hz);
+                    pos.y = voo.Passo(pos, 1f / hz, out float pouso);
+                    pico = Mathf.Max(pico, pos.y);
+                    if (pouso > 0)
+                    {
+                        Verificar(impacto == 0f, "mais de um impacto na aterrissagem");
+                        impacto = pouso;
+                    }
+                }
+                Verificar(parar ? pos.y == 2f && voo.Velocidade == 0f : pos.y == 0f,
+                    "altura após parada ou pouso");
+                return (pico, impacto);
+            }
+            foreach (int hz in new[] { 30, 60, 120 })
+            {
+                var solo = Saltar(hz, 1, false);
+                var rede = Saltar(hz, hz / 10, false);
+                Verificar(solo.pico > 2.7f && rede.pico > 2.7f && Mathf.Abs(solo.pico - rede.pico) < .3f &&
+                    Mathf.Abs(rede.impacto - solo.impacto) < .7f, "perdeu impulso entre pacotes a " + hz + " Hz");
+                Verificar(Saltar(hz, hz / 10, true).impacto == 0f, "parada gerou impacto");
+            }
+        }
+
         private static void TestarAbandonoNoFluxo()
         {
             using var l = new Laboratorio(3, transito: true);

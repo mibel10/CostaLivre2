@@ -52,6 +52,7 @@ namespace CostaLivre
         {
             internal float Velocidade, AlturaAnterior;
             internal bool NaRampa;
+            private float tempoSemAvanco;
 
             internal float Passo(Vector3 posicao, float dt, out float impacto)
             {
@@ -59,7 +60,19 @@ namespace CostaLivre
                 if (dt <= 0f) return posicao.y;
                 if (Altura(posicao, out float altura) && (NaRampa || posicao.y <= altura + .12f))
                 {
-                    Velocidade = NaRampa ? Mathf.Clamp((altura - AlturaAnterior) / dt, -4f, 12f) : 0f;
+                    // Medir a inclinação no intervalo entre posições distintas.
+                    // Um tick do host sem pacote não equivale a frear na rampa.
+                    tempoSemAvanco += dt;
+                    if (!NaRampa || altura != AlturaAnterior)
+                    {
+                        Velocidade = NaRampa ? Mathf.Clamp((altura - AlturaAnterior) / tempoSemAvanco, -4f, 12f) : 0f;
+                        tempoSemAvanco = 0f;
+                    }
+                    else if (tempoSemAvanco >= .20f)
+                    {
+                        Velocidade = 0f;
+                        tempoSemAvanco = 0f;
+                    }
                     AlturaAnterior = altura;
                     NaRampa = true;
                     return altura;
@@ -67,6 +80,7 @@ namespace CostaLivre
                 if (NaRampa || posicao.y > .001f || Velocidade > 0f)
                 {
                     NaRampa = false;
+                    tempoSemAvanco = 0f;
                     AlturaAnterior = 0f;
                     Velocidade -= 13.5f * dt;
                     float y = posicao.y + Velocidade * dt;

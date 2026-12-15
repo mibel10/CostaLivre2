@@ -229,18 +229,45 @@ namespace CostaLivre
             return true;
         }
 
-        // Escolhe apenas fronteiras seguras de etapa, nunca um combate já montado ou fuga em curso.
-        internal static bool PodeAutossalvarEtapa(CostaCampaign.Node node, State state, State anterior)
+        // Não importa o prazo do host nem reproduz uma tela de falha ao abrir um
+        // slot. Recomece só a etapa interrompida, sem alterar o registro original.
+        internal static State RetomadaSolo(CostaCampaign.Node node, State gravado)
+        {
+            var salvo = AtualizarEtapas(gravado, node);
+            if (!Valid(salvo, node)) return null;
+            if (salvo.outcome == Outcome.Ready) return salvo;
+            var etapa = node.stages[salvo.stage];
+            if (salvo.outcome == Outcome.Active && !salvo.savePending && salvo.deadlineUtc == 0 &&
+                (etapa.timeLimit <= 0f || salvo.elapsed < etapa.timeLimit))
+                return salvo;
+            return new State
+            {
+                node = node.id, runId = Guid.NewGuid().ToString("N"), edicao = 1,
+                stage = salvo.stage, targetVehicle = RequiredVehicle(node), outcome = Outcome.Active
+            };
+        }
+
+        // Só a transição no próprio quadro pode guardar o início de uma fuga:
+        // ao restaurar, a perseguição ainda precisa nascer e ser despistada.
+        internal static bool PodeAutossalvarEtapa(CostaCampaign.Node node, State state, State anterior,
+            bool fronteira = false)
         {
             if (state == null || state.stage <= 0 || state.outcome != Outcome.Active ||
-                state.guards == null || state.guards.Length != 0 || state.elapsed > 4f ||
-                !Valid(state, node))
+                state.guards == null || state.guards.Length != 0 || state.elapsed > 4f || state.savePending ||
+                state.escapeStarted || state.sawWanted || state.deadlineUtc != 0 || !Valid(state, node))
                 return false;
-            if (anterior != null && anterior.node == node.id &&
-                (anterior.outcome == Outcome.Ready || anterior.stage >= state.stage))
-                return false;
+            if (anterior != null && anterior.node == node.id)
+            {
+                if (anterior.version > Version || anterior.edicao > 1) return false;
+                var anteriorAtual = AtualizarEtapas(anterior, node);
+                if (Valid(anteriorAtual, node) && (anteriorAtual.outcome == Outcome.Ready ||
+                    anteriorAtual.outcome == Outcome.Active && anteriorAtual.stage >= state.stage))
+                    return false;
+            }
             var etapa = node.stages[state.stage];
-            return etapa.type is not (CostaCampaign.StageType.PortSwitch or CostaCampaign.StageType.EscapePolice);
+            if (etapa.type == CostaCampaign.StageType.EscapePolice)
+                return fronteira && state.elapsed == 0f && node.id.StartsWith("cl2_", StringComparison.Ordinal);
+            return etapa.type != CostaCampaign.StageType.PortSwitch;
         }
 
         internal static bool Point(Vector3 point) => float.IsFinite(point.x) && float.IsFinite(point.y) && float.IsFinite(point.z) &&

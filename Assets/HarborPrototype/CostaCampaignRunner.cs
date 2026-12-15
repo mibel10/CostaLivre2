@@ -212,13 +212,30 @@ namespace CostaLivre
         private Vector3 alturaEspiada;
         internal void RetomarOperacao(CostaCheckpoint checkpoint)
         {
-            if (emReplay) return;
+            if (emReplay || IsReplica) return;
+            // O primeiro Step pode ser adiado pela introdução, pausa ou menu de
+            // slot. Não deixe a falha, prova ou alvos da execução antiga ativos.
+            ClearScene();
+            failed = complete = false;
+            stageIndex = 0;
+            DamageTaken = 0;
+            DamageSource = EntradaDoCombate = EntradaDaEtapa = null;
+            trecho = default;
             retomadaOperacao = checkpoint;
             nodeId = null;
         }
         private int observedAct;
         private int ultimaApresentacaoDeCombate = -1;
 
+        // Mesmo sem uma gravação possível (trânsito, perseguição, IO ocupado),
+        // repetir deve partir da entrada, não levar o jogador ao objetivo futuro.
+        internal Vector3? EntradaDaEtapa { get; private set; }
+        internal int VeiculoNaEntrada { get; private set; } = -1;
+        private void MarcarEntrada(Vector3 local)
+        {
+            EntradaDaEtapa = CostaCampaignExecution.Point(local) ? local : null;
+            VeiculoNaEntrada = CurrentVehicle?.Invoke() ?? -1;
+        }
         internal Vector3? MarcoDaRetomada
         {
             get
@@ -244,7 +261,7 @@ namespace CostaLivre
                 int total = node?.stages?.Length ?? 0;
                 if (node == null || node.ending != 0 || total == 0)
                     return total;
-                return complete ? total : Mathf.Clamp(stageIndex, 0, total);
+                return node.id != nodeId ? 0 : complete ? total : Mathf.Clamp(stageIndex, 0, total);
             }
         }
 
@@ -254,7 +271,7 @@ namespace CostaLivre
         internal string NoEmExecucao => nodeId;
         internal int EtapaEmExecucao => stageIndex;
         internal string ExecucaoSolo => IsReplica || !Active ? null : soloRun;
-        private CostaCampaign.Node Current => campaign?.Current(progress?.Invoke());
+        internal CostaCampaign.Node Current => campaign?.Current(progress?.Invoke());
 
         private Vector3 posicaoDaEscolha;
         internal Vector3? Objective
@@ -551,8 +568,8 @@ namespace CostaLivre
                 CostaCampaignExecution.State savedExecution = null;
                 if (retomadaOperacao != null && retomadaOperacao.node == node.id)
                 {
-                    var adaptada = CostaCampaignExecution.AtualizarEtapas(retomadaOperacao.execution, node);
-                    if (CostaCampaignExecution.Valid(adaptada, node))
+                    var adaptada = CostaCampaignExecution.RetomadaSolo(node, retomadaOperacao.execution);
+                    if (adaptada != null)
                     {
                         savedExecution = adaptada;
                         stageIndex = savedExecution.stage;
@@ -573,6 +590,7 @@ namespace CostaLivre
                             Mathf.Clamp(etapaMigrada, 0, Math.Max(0, (node.stages?.Length ?? 0) - 1));
                     }
                 }
+                MarcarEntrada(player);
                 int carroSalvo = savedExecution != null ? retomadaOperacao.vehicle : -1;
                 trecho = CostaTrechoDaMare.Em(node, stageIndex, prog?.flags ?? 0, retomadaOperacao?.position ?? player);
                 retomadaOperacao = null;
@@ -988,7 +1006,11 @@ namespace CostaLivre
                 return false;
             // O frete tem retomada própria. Um replay ou trecho com prazo
             // não deve enviar o jogador ao hospital nem cobrar da conta real.
-            if (escapeStarted || !freteAtivo && (emReplay || trecho.Partida.HasValue))
+            var etapas = Current?.stages;
+            bool noPrazo = etapas != null && (uint)stageIndex < (uint)etapas.Length &&
+                etapas[stageIndex].timeLimit > 0f && elapsed > 0f;
+            bool comPassageiro = escoltaSolo?.Current is { historia: true, boarded: true };
+            if (escapeStarted || !freteAtivo && (emReplay || trecho.Partida.HasValue || noPrazo || comPassageiro))
             {
                 Fail();
                 return true;
@@ -1048,6 +1070,7 @@ namespace CostaLivre
         private void CompleteStage(Vector3? passagem = null)
         {
             stageIndex = Mathf.Max(0, stageIndex + 1);
+            MarcarEntrada(posicaoDaEscolha);
             kills = 0;
             EntradaDoCombate = null;
             elapsed = 0;

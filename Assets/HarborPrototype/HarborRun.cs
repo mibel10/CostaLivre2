@@ -3557,7 +3557,9 @@ namespace CostaLivre
             int wanted = session.Online ? session.Local.wantedLevel : wantedLevel;
             if (AberturaAtiva) return false;
             int anterior = campaignRunner.CompletedStages;
-            var capitulo = CampanhaAtual?.Current(CampaignProgress);
+            // Uma repetição tem objetivo próprio. O capítulo 14 suspenso não
+            // pode disparar a reunião durante outra missão do diário.
+            var capitulo = campaignRunner.Current;
             bool reuniao = capitulo?.id == "cl2_14" && anterior == capitulo.stages.Length - 2;
             bool consumed = campaignRunner.Step(player.transform.position, car != null, car?.Speed ?? 0,
                 use, deathScreen.BlocksGameplay, wanted, Time.deltaTime, normalCobertura != Vector3.zero, espiada,
@@ -3604,7 +3606,11 @@ namespace CostaLivre
                 ShowWorldNotice(L("Replay ended", "Replay encerrado"));
             }
             if (FalhaDaCampanhaAtiva)
+            {
                 AbrirFalhaDaCampanha();
+                // O mesmo toque não pode abrir uma loja ou embarcar depois da falha.
+                return true;
+            }
             return consumed;
         }
 

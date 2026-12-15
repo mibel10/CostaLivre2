@@ -442,8 +442,7 @@ namespace CostaLivre
                     if (stage.terminal)
                     {
                         if (!observador.CanAct || observador.Vehicle >= 0 || msg.id == 0 ||
-                            !CostaCampaign.StagePoint(node, stage, out Vector3 terminal) ||
-                            (observador.Position - terminal).sqrMagnitude > 1.3f * 1.3f)
+                            !CostaCampaignExecution.TerminalAoAlcance(node, candidate.Data.stage, observador.Position))
                             return;
                         if (msg.id != CostaHackingMinigame.Codigo(node.id, candidate.Data.stage))
                         {

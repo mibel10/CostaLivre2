@@ -298,7 +298,16 @@ namespace CostaLivre
                     {
                         Passo(alvo, usar: true);
                         Confirmar(antes);
+                        Exigir(campaignRunner.Prompt(alvo + Vector3.forward * 2f, "E") == "" &&
+                            !string.IsNullOrEmpty(campaignRunner.Prompt(alvo, "E")), "Prompt respeita o alcance do terminal");
                         Exigir(!campaignRunner.ResolverTerminal(alvo + Vector3.forward * 2f, true), "Terminal só aceita interação próxima");
+                        Exigir(!campaignRunner.ResolverTerminal(alvo + Vector3.up * 3.3f, true) &&
+                            !campaignRunner.ResolverTerminal(new Vector3(float.NaN, 0, 0), true), "Sem atalho por outro andar ou posição inválida");
+                        Exigir(campaignRunner.ResolverTerminal(alvo, false) && campaignRunner.Failed &&
+                            !campaignRunner.ResolverTerminal(alvo, true), "Alarme bloqueia resultados após falha");
+                        campaignRunner.Retry();
+                        Passo(alvo);
+                        Confirmar(antes);
                         Exigir(campaignRunner.ResolverTerminal(alvo, true), "Resultado do minigame libera o terminal");
                         break;
                     }

@@ -239,6 +239,16 @@ namespace CostaLivre
             return null;
         }
 
+        internal static bool TerminalAoAlcance(CostaCampaign.Node no, int indice, Vector3 posicao,
+            bool abrindo = false)
+        {
+            if (no?.stages == null || (uint)indice >= (uint)no.stages.Length || !Point(posicao)) return false;
+            var etapa = no.stages[indice];
+            float raio = abrindo ? 1.25f : 1.3f;
+            return etapa?.terminal == true && CostaCampaign.TryPoint(etapa.anchor, out var terminal) &&
+                (posicao - terminal).sqrMagnitude <= raio * raio;
+        }
+
         internal static bool Habilitada(CostaCampaign.Node node, CostaCampaign.Stage etapa, CostaCampaign.Progress p)
         {
             int precisa = etapa.requiresAnyFlag;

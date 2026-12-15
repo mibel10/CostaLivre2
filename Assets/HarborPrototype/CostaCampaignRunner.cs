@@ -268,10 +268,8 @@ namespace CostaLivre
         internal bool ResolverTerminal(Vector3 posicao, bool sucesso)
         {
             var node = Current;
-            if (IsReplica || !Active || node == null || node.id != nodeId || stageIndex < 0 ||
-                stageIndex >= node.stages.Length || !node.stages[stageIndex].terminal ||
-                !CostaCampaign.StagePoint(node, node.stages[stageIndex], out Vector3 ponto) ||
-                (posicao - ponto).sqrMagnitude > 1.3f * 1.3f)
+            if (IsReplica || !Active || node == null || node.id != nodeId ||
+                !CostaCampaignExecution.TerminalAoAlcance(node, stageIndex, posicao))
                 return false;
             if (sucesso) CompleteStage();
             else Fail(L("The terminal raised the alarm.", "O terminal disparou o alarme."));
@@ -527,6 +525,8 @@ namespace CostaLivre
             if (stage == null || !CostaJobs.Near(player, anchor, mensageiro ? 2.6f : 4.5f) ||
                 (CostaMareDeVirada.Pertence(node.id) || node.id.StartsWith("cl2_", StringComparison.Ordinal)) &&
                 Mathf.Abs(player.y - anchor.y) > 1.5f)
+                return "";
+            if (stage.terminal && !CostaCampaignExecution.TerminalAoAlcance(node, idx, player, abrindo: true))
                 return "";
             if (CostaCampaignExecution.PericiaDaPraia(node, stage))
                 return PromptDaCaixa(player, anchor, use);

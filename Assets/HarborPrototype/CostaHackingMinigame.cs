@@ -63,21 +63,29 @@ namespace CostaLivre
     public sealed partial class HarborRun
     {
         private CostaHackingMinigame hackDaCampanha;
-        private string capituloDoHack;
+        private string capituloDoHack, execucaoDoHack;
+        private bool hackOnline;
         private int etapaDoHack;
+
+        private bool TerminalDisponivel(bool abrindo, out string capitulo, out int etapa, out string execucao)
+        {
+            var no = CampanhaAtual?.Current(CampaignProgress);
+            var autoridade = session.Online ? session.CampaignAuthorityView : null;
+            capitulo = no?.id;
+            etapa = session.Online ? autoridade?.stage ?? -1 : campaignRunner?.EtapaEmExecucao ?? -1;
+            execucao = session.Online ? autoridade?.runId : campaignRunner?.ExecucaoSolo;
+            return !inMenu && !FalhaDaCampanhaAtiva && car == null && CurrentSeat < 0 && CurrentLift < 0 &&
+                !string.IsNullOrEmpty(execucao) && (session.Online
+                    ? autoridade.node == capitulo && autoridade.outcome == CostaCampaignExecution.Outcome.Active &&
+                        session.GrupoHistoria >= 0 && session.CenaHistoria == 0
+                    : campaignRunner.NoEmExecucao == capitulo) &&
+                CostaCampaignExecution.TerminalAoAlcance(no, etapa, player.transform.position, abrindo);
+        }
 
         private bool TentarHackDaCampanha()
         {
-            var capitulo = CampanhaAtual?.Current(CampaignProgress);
-            int etapa = session.Online ? session.CampaignAuthorityView?.stage ?? -1 : campaignRunner.EtapaEmExecucao;
-            if (car != null || CurrentSeat >= 0 || CurrentLift >= 0 || etapa < 0 || capitulo?.stages == null ||
-                etapa >= capitulo.stages.Length || !capitulo.stages[etapa].terminal ||
-                !CostaCampaign.StagePoint(capitulo, capitulo.stages[etapa], out Vector3 ponto) ||
-                (player.transform.position - ponto).sqrMagnitude > 1.25f * 1.25f)
-                return false;
-
-            capituloDoHack = capitulo.id;
-            etapaDoHack = etapa;
+            if (!TerminalDisponivel(true, out capituloDoHack, out etapaDoHack, out execucaoDoHack)) return false;
+            hackOnline = session.Online;
             hackDaCampanha = new CostaHackingMinigame(capituloDoHack, etapaDoHack);
             SetCursor(false);
             return true;
@@ -86,11 +94,13 @@ namespace CostaLivre
         private bool AtualizarHackDaCampanha()
         {
             if (hackDaCampanha == null) return false;
-            var capitulo = CampanhaAtual?.Current(CampaignProgress);
-            var autoridade = session.Online ? session.CampaignAuthorityView : null;
-            int etapa = session.Online ? autoridade?.stage ?? -1 : campaignRunner.EtapaEmExecucao;
-            if (capitulo?.id != capituloDoHack || etapa != etapaDoHack || inMenu ||
-                Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            // Uma pausa, reconexão ou repetição pode preservar o índice da etapa,
+            // mas não autoriza entregar o resultado antigo em outra execução.
+            if (session.Online != hackOnline ||
+                !TerminalDisponivel(false, out var capitulo, out var etapa, out var execucao) ||
+                execucao != execucaoDoHack || capitulo != capituloDoHack || etapa != etapaDoHack ||
+                Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
+                CostaUi.MenuPad?.buttonEast.wasPressedThisFrame == true)
             {
                 CancelarHackDaCampanha();
                 return true;
@@ -100,7 +110,7 @@ namespace CostaLivre
             if (codigo == 0) return true;
             CancelarHackDaCampanha();
             if (session.Online)
-                session.CampaignAuthorityUse(autoridade, codigo);
+                session.CampaignAuthorityUse(session.CampaignAuthorityView, codigo);
             else
             {
                 bool sucesso = codigo == CostaHackingMinigame.Codigo(capituloDoHack, etapaDoHack);

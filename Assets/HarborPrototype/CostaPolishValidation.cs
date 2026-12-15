@@ -434,6 +434,36 @@ namespace CostaLivre
             }
         }
 
+        private void TestarCabecaDaRodovia()
+        {
+            // Sondas no trecho real depois de criar a cidade, não em uma cena artificial.
+            // Não conte capacidade de manter 30 FPS: isto verifica apenas o piso em PhysX.
+            Physics.SyncTransforms();
+            var impactos = new RaycastHit[24];
+            foreach (float lateral in new[] { -2.25f, 0f, 2.25f })
+            {
+                for (int amostra = -8; amostra <= 8; amostra++)
+                {
+                    float z = CostaCity.HighwayStart + amostra * .25f;
+                    var origem = new Vector3(CostaCity.HighwayX + lateral, .4f, z);
+                    int total = Physics.RaycastNonAlloc(origem, Vector3.down, impactos, .55f,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                    bool piso = false;
+                    for (int i = 0; i < total; i++)
+                    {
+                        var impacto = impactos[i];
+                        if (Mathf.Abs(impacto.point.y) <= .08f && impacto.normal.y >= .85f)
+                        {
+                            piso = true;
+                            break;
+                        }
+                    }
+                    Require(piso, $"Piso contínuo na cabeceira: x={origem.x:F2}, z={z:F2}.");
+                }
+            }
+            Debug.Log("COSTA CHECK cabeceira da rodovia: 51 sondas reais de piso ao redor da junção.");
+        }
+
         private IEnumerator PolishChecks()
         {
             TestarRecuperacaoFisica();
@@ -611,6 +641,8 @@ namespace CostaLivre
             }
             Require(worldReady, $"world initialization and NavMesh. Phase: {loadingPhase} (after {Time.realtimeSinceStartupAsDouble - began:F1} seconds).");
             Debug.Log($"COSTA CHECK world ready in {Time.realtimeSinceStartupAsDouble - began:F1} seconds.");
+
+            TestarCabecaDaRodovia();
 
             // Cobrir a ilha no mesmo bake sem gerar travessia a pé sobre o mar.
             var percurso = new NavMeshPath();

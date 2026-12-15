@@ -195,6 +195,9 @@ namespace CostaLivre
         internal int Distance { get; private set; }
         private bool desfoquePersonalizado;
         private int MotionBlurPercent { get; set; }
+        // O benchmark registra o perfil solicitado, não desligamentos transitórios por pressão.
+        internal int DesfoqueDoPerfil => CostaDesfoque.Percentual(PracticalTarget, Preset, 0,
+            Extreme, PerfilLeveDoLauncher, desfoquePersonalizado, MotionBlurPercent);
         internal int DesfoqueEfetivo => CostaDesfoque.Percentual(PracticalTarget, Preset, PressaoGrafica,
             Extreme, PerfilLeveDoLauncher, desfoquePersonalizado, MotionBlurPercent);
         internal bool MotionBlurSupported => !Extreme && cameraData.renderPostProcessing && volume != null &&

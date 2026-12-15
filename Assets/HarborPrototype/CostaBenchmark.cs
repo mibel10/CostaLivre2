@@ -159,7 +159,7 @@ namespace CostaLivre
                     alvoFps = graficos.PracticalTarget, preset = graficos.Preset, sombras = graficos.ShadowQuality,
                     texturas = graficos.TextureQuality, adaptativo = graficos.AdaptiveResolution,
                     escalaSolicitada = graficos.ResolutionPercent, distancia = graficos.Distance,
-                    desfoque = graficos.MotionBlurPercent, extremo = graficos.Extreme
+                    desfoque = graficos.DesfoqueDoPerfil, extremo = graficos.Extreme
                 };
                 relogio.Iniciar(agora);
                 Estado = Etapa.Aquecendo;
@@ -173,7 +173,7 @@ namespace CostaLivre
                 resultado.texturas != graficos.TextureQuality || resultado.adaptativo != graficos.AdaptiveResolution ||
                 resultado.fsrSolicitado != graficos.FsrEnabled || resultado.escalaTravada != graficos.ScaleLocked ||
                 resultado.mundoTravado != graficos.WorldLocked || resultado.escalaSolicitada != graficos.ResolutionPercent ||
-                resultado.distancia != graficos.Distance || resultado.desfoque != graficos.MotionBlurPercent ||
+                resultado.distancia != graficos.Distance || resultado.desfoque != graficos.DesfoqueDoPerfil ||
                 resultado.extremo != graficos.Extreme || !relogio.Avancar(agora, out int trecho, out float ms))
             {
                 Cancelar();

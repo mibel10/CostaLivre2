@@ -1475,6 +1475,7 @@ namespace CostaLivre
 
         private void OnDisable()
         {
+            farolLocal.Suspender();
             menu?.SuspenderDiagnostico();
             harbor?.LotesDePostes?.Suspender();
             InterromperPtt();
@@ -1626,6 +1627,7 @@ namespace CostaLivre
         {
             if (paused)
             {
+                farolLocal.Suspender();
                 InterromperPtt();
                 effects?.PararVeiculo();
                 vozFrete?.Pausar(true);
@@ -2257,6 +2259,11 @@ namespace CostaLivre
             float night = hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0;
             cityNight = night;
             AtualizarReflexoDaLanterna(night, weather.Wet);
+            farolLocal.Atualizar(transform,
+                inMenu || vehicleMotion.Active ? null : car, night, weather.Rain,
+                menu.GraphicsPreset, Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox,
+                menu.PressaoGrafica < 2 && (CostaCity.RegionAt(observador) == 3 || menu.StreetLightBudget < 6),
+                Time.unscaledTime, Time.unscaledDeltaTime);
             Vector3 viewerPos = followCamera.transform.position;
             if (cars != null)
                 foreach (var veiculo in cars)
@@ -2354,6 +2361,7 @@ namespace CostaLivre
         }
 
         private Light reflexoDaLanterna;
+        private readonly CostaFarolLocal farolLocal = new();
 
         private void AtualizarReflexoDaLanterna(float noite, float molhado)
         {

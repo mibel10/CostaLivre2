@@ -89,6 +89,22 @@ internal static class Program
         }
         Exigir(lojas[2].Atendimento.Distancia2(14,centros[2]+10) > 4.5f*4.5f,"ATM e arcade conflitam");
         Exigir(lojas[2].Sala.Volumes.Count(x=>x.Uso==Peca.Estante)==3,"gabinetes de fliperama");
+        var salas = new[]
+        {
+            new Recanto(6,-91,centros[0]+53f,"Farol","Beacon"),
+            new Recanto(9,28,centros[1]+53f,"Frequência","Frequency"),
+            new Recanto(11,-88,centros[2]-53f,"Sessão","Show")
+        };
+        for (int i=0;i<salas.Length;i++)
+        {
+            var recanto = salas[i];
+            Sala s = recanto.Sala;
+            Acesso(s,recanto.Coleta);
+            Exigir(recanto.Coleta.Distancia2(s.X,s.Z)+.50f*.50f < 1.7f*1.7f,"peça fora do alcance");
+            Exigir(Math.Abs(s.Z-centros[i])+s.P*.5f < 64f,"dentro do distrito");
+            Exigir(Math.Abs(s.Z-centros[i])-s.P*.5f > 46.5f+1.1f,"corredor de acesso pelos fundos");
+            Exigir(s.Volumes.Where(v=>v.Uso==Peca.Estante).Count()==2,"preserva os quebra-vistas");
+        }
         Console.WriteLine($"Lugares: {testes} verificações de plantas.");
     }
 }

@@ -37,6 +37,26 @@ namespace CostaLivre
             }
         }
 
+        internal sealed class Recanto
+        {
+            internal readonly int Relicario;
+            internal readonly string NomePt, NomeEn;
+            internal readonly CostaSala Sala;
+            internal readonly Ponto Coleta;
+            // As duas alas deslocadas escondem a peça sem porta trancada ou teleporte.
+            internal Recanto(int id, float x, float z, string nomePt, string nomeEn)
+            {
+                Relicario = id;
+                NomePt = nomePt;
+                NomeEn = nomeEn;
+                Sala = new(x,z,8.4f,3.36f,8f,x-2.47f,x+2.47f,2.16f,2.37f,
+                    new Bloco(Peca.Estante,x-2.04f,1.22f,z-1.8f,3.92f,2.44f,.26f),
+                    new Bloco(Peca.Estante,x+2.04f,1.22f,z+1.8f,3.92f,2.44f,.26f),
+                    new Bloco(Peca.Balcao,x,.40f,z,.89f,.80f,.89f));
+                Coleta = new(x-1.25f,z);
+            }
+        }
+
         internal sealed class Posto
         {
             internal readonly CostaSala Sala;

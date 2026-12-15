@@ -559,6 +559,9 @@ namespace CostaLivre
             BuildLinkedBlocks(new Vector3(-91, 0, z + 37), 16, 11, 15, 17,
                 index == 1 ? 11 : 6 + index, index == 1 ? 17 : 9 + index, index, 1);
 
+            yield return .88f;
+            MontarRecanto(index);
+            yield return .92f;
             switch (index)
             {
                 case 0:

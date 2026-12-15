@@ -208,6 +208,11 @@ namespace CostaLivre
             }
 
             // 12. Colecionáveis secretos espalhados por telhados, becos e terraços
+            Vector3 Abrigo(int regiao)
+            {
+                var sala = CostaEnderecos.Recantos[regiao].Sala;
+                return new Vector3(sala.X,.50f,sala.Z);
+            }
             Vector3[] secrets =
             {
                 new(22.8f, 0.15f, 12f), // Parapeito em frente ao guindaste
@@ -216,12 +221,12 @@ namespace CostaLivre
                 new(48f, 0.5f, 136f),    // Atrás da roda-gigante
                 new(-102f, 0.5f, 150f),  // Fundo da Vila 02
                 new(31f, 9.9f, 60f),     // Terraço do Hospital Costeiro
-                new(-91f, 0.5f, CostaCity.Districts[0].Center + 48f), // Beco Calado City
+                Abrigo(0), // Farol Cego
                 new(28f, 6.6f, CostaCity.Districts[0].Center - 36f),  // Telhado Garagem do Cais
                 new(-73f, 16.6f, CostaCity.Districts[1].Center + 16f), // Terraço Centro Tecnológico
-                new(28f, 0.5f, CostaCity.Districts[1].Center + 45f),  // Área industrial Antutu
+                Abrigo(1), // Frequência Zero
                 new(12f, 9.9f, CostaCity.Districts[2].Center - 36f),  // Terraço Apartamentos Mirante
-                new(-88f, 0.5f, CostaCity.Districts[2].Center - 48f)  // Beco secreto Vice City
+                Abrigo(2)  // Última Sessão
             };
 
             for (int i = 0; i < secrets.Length; i++)
@@ -236,13 +241,17 @@ namespace CostaLivre
                     new Color(0.98f, 0.78f, 0.24f), finish: HarborBlockout.Finish.Metal);
                 orb.SetActive(!found);
 
+                CostaLugares.Recanto sala = null;
+                foreach (var local in CostaEnderecos.Recantos)
+                    if (local.Relicario == i) { sala = local; break; }
                 int idx = i;
                 nodes.Add(new Node
                 {
-                    Id = id, Kind = NodeKind.Secret, Position = secrets[i], Radius = 2.0f,
+                    Id = id, Kind = NodeKind.Secret, Position = secrets[i], Radius = sala == null ? 2.0f : 1.7f,
                     OpenHour = 0, CloseHour = 24,
                     TitleEn = "Hidden Coastal Relic", TitlePt = "Relíquia Costeira Secreta",
-                    ActionEn = "Collect relic (+$500)", ActionPt = "Coletar relíquia (+$500)",
+                    ActionEn = sala == null ? "Collect relic (+$500)" : $"Collect · {sala.NomeEn} (+$500)",
+                    ActionPt = sala == null ? "Coletar relíquia (+$500)" : $"Coletar · {sala.NomePt} (+$500)",
                     Visual = orb, Collected = found,
                     OnInteract = () =>
                     {

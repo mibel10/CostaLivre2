@@ -18,6 +18,15 @@ namespace CostaLivre
             var guiche = Postos[indice].Retirada;
             return new(guiche.X,0,guiche.Z);
         }
+        // Índices da máscara de 12 relíquias. A de Antutu ficava DENTRO
+        // do quarteirão maciço (+27.5 a +46.5); agora tem passagem por dois becos.
+        internal static readonly CostaLugares.Recanto[] Recantos =
+        {
+            new(6,-91,CostaCity.Districts[0].Center+53f,"FAROL CEGO","BLIND BEACON"),
+            new(9,28,CostaCity.Districts[1].Center+53f,"FREQUÊNCIA ZERO","ZERO FREQUENCY"),
+            new(11,-88,CostaCity.Districts[2].Center-53f,"ÚLTIMA SESSÃO","LAST SHOW")
+        };
+
         internal static readonly CostaLugares.Posto[] Postos =
         {
             new(CostaCity.Districts[0].Center), new(CostaCity.Districts[1].Center), new(CostaCity.Districts[2].Center)
@@ -102,6 +111,56 @@ namespace CostaLivre
                     art.BatchDecoration(new(s.X-1.99f,y+.19f,s.Z+(RuaLeve ? i-.99f : (i-2.5f)*.5f)*.71f),
                         new(.12f,.29f,RuaLeve ? .47f : .22f), (n+i)%2==0 ? Brass : LinenSign,fine:!RuaLeve);
             }
+        }
+
+        private void MontarRecanto(int regiao)
+        {
+            var local = CostaEnderecos.Recantos[regiao];
+            var s = local.Sala;
+            var tinta = regiao == 0 ? NeonGold : regiao == 1 ? NeonCyan : NeonPink;
+            // Sem pin de mapa. A marca dupla aparece do lado da travessa e
+            // se repete à altura dos olhos, já do outro lado do quebra-vista.
+            AbrirEspaco(s,local.NomePt,Marinho,tinta);
+            for (int lado=-1;lado<=1;lado+=2)
+            {
+                float x = lado<0 ? s.Sul.X : s.Norte.X;
+                for(int k=0;k<2;k++)
+                {
+                    art.BatchDecoration(new(x-.32f+k*.64f,.029f,s.Z+lado*4.86f),new(.46f,.034f,.18f),tinta);
+                    art.BatchDecoration(new(x-.32f+k*.64f,1.57f,s.Z+lado*1.943f),new(.46f,.18f,.02f),tinta);
+                }
+                // Exposição em relevo, na face interna das duas anteparas.
+                float cx = s.X + lado*2.04f;
+                float z = s.Z + lado*1.64f;
+                art.Sign(local.NomePt,new(cx,2.13f,z),.119f,LinenSign,lado>0?0f:180f);
+                art.BatchDecoration(new(cx,.49f,z),new(3.46f,.07f,.09f),tinta);
+                if (regiao==0)
+                {
+                    // Facho em degraus sobre as camadas de maré.
+                    for(int i=0;i<4;i++)
+                        art.BatchDecoration(new(cx,.71f+i*.29f,z),new(3.24f-i*.65f,.13f,.064f),
+                            i==3 ? tinta : Brisa);
+                    art.NeonTrim(new(cx,1.72f,z),new(.79f,.16f,.08f),tinta);
+                }
+                else if (regiao==1)
+                {
+                    for(int i=-4;i<=4;i++)
+                    {
+                        float h = 1.18f-.18f*Mathf.Abs(i);
+                        art.BatchDecoration(new(cx+i*.361f,1.21f,z),new(.19f,h,.082f),i%2==0?tinta:Brisa);
+                    }
+                }
+                else
+                {
+                    art.BatchDecoration(new(cx,1.26f,z),new(3.14f,1.05f,.041f),Argila);
+                    for(int i=-2;i<=2;i++)
+                        for(int f=-1;f<=1;f+=2)
+                            art.BatchDecoration(new(cx+i*.61f,1.26f+f*.41f,z-lado*.029f),
+                                new(.29f,.123f,.039f),tinta);
+                }
+            }
+            art.BatchDecoration(new(s.X,.83f,s.Z),new(.97f,.067f,.97f),Brass);
+            art.NeonTrim(new(s.X,3.11f,s.Z),new(.99f,.088f,.99f),tinta);
         }
 
         private void MontarGaragem(int regiao, float altura)

@@ -2179,8 +2179,7 @@ namespace CostaLivre
                     snapshot.loaded[i] = HarborArsenal.ShotRules(i).magazine - peer.UsedRounds[i];
                     snapshot.reloading[i] = peer.ReloadEnds[i] > 0;
                 }
-                FilterSnapshot(peer);
-                peer.Wire.SendState(bufferDoMundo, tamanhoComum, JsonUtility.ToJson(snapshot));
+                EnviarFatia(peer, bufferDoMundo, tamanhoComum);
             }
         }
 

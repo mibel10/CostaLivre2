@@ -40,6 +40,7 @@ namespace CostaLivre
             Rodar("recantos", TestarRelicarios);
             Rodar("transito", TestarDisputaDeCarro);
             Rodar("comandoscurtos", TestarComandosCurtos);
+            Rodar("relevancia", TestarRelevancia);
             Rodar("viaturas", TestarViaturasDaSala);
             Rodar("passageiro", TestarEmbarqueDaEscolta);
             Rodar("interrupcao", TestarInterrupcaoNoFluxo);

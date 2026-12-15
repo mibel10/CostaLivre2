@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 
 namespace CostaLivre
@@ -138,8 +139,15 @@ namespace CostaLivre
             source.CopyTo(destination);
         }
 
+        // Custos de corpos JSON só são medidos se um destinatário estourar
+        // o orçamento. Os demais reutilizam a mesma medida neste tick.
+        private readonly int[] custoAvatares = new int[MaxPlayers + 1];
+        private int[] custoFrota;
+
         private void IndexEntities()
         {
+            Array.Clear(custoAvatares, 0, custoAvatares.Length);
+            if (custoFrota != null) Array.Clear(custoFrota, 0, custoFrota.Length);
             interest.Begin(active.Count+hostCars.Length);
             foreach (Avatar avatar in active) interest.Add(avatar.pos);
             foreach (Vehicle vehicle in hostCars) interest.Add(vehicle.pos);
@@ -155,9 +163,19 @@ namespace CostaLivre
             foreach (int index in nearby)
             {
                 if (index < active.Count)
-                    relevantPlayers.Add(active[index]);
+                {
+                    Avatar jogador = active[index];
+                    if (CostaInterest.Entrou(jogador.pos, peer.Pose.pos) ||
+                        peer.Snapshot.players != null && Array.IndexOf(peer.Snapshot.players, jogador) >= 0)
+                        relevantPlayers.Add(jogador);
+                }
                 else
-                    IncluirVeiculo(index - active.Count);
+                {
+                    int id = index - active.Count;
+                    if (CostaInterest.Entrou(hostCars[id].pos, peer.Pose.pos) ||
+                        peer.Snapshot.vehicleIds != null && Array.BinarySearch(peer.Snapshot.vehicleIds, id) >= 0)
+                        IncluirVeiculo(id);
+                }
             }
             int piloto = peer.Snapshot.provaCriada?.pilotoEmProva ?? 0;
             if (piloto > 0)
@@ -182,9 +200,78 @@ namespace CostaLivre
                 relevantIds.Add(i);
                 relevantCars.Add(hostCars[i]);
             }
-            Copy(relevantPlayers,ref peer.Snapshot.players);
-            Copy(relevantCars,ref peer.Snapshot.vehicles);
-            Copy(relevantIds,ref peer.Snapshot.vehicleIds);
+            CopiarFatia(peer.Snapshot);
+        }
+
+        private void CopiarFatia(PlayerSnapshot destino)
+        {
+            Copy(relevantPlayers, ref destino.players);
+            Copy(relevantCars, ref destino.vehicles);
+            Copy(relevantIds, ref destino.vehicleIds);
+        }
+
+        private void EnviarFatia(Peer peer, byte[] mundo, int tamanhoComum)
+        {
+            FilterSnapshot(peer);
+            int excesso = peer.Wire.EnviarOuMedirExcesso(mundo, tamanhoComum, JsonUtility.ToJson(peer.Snapshot));
+            if (excesso <= 0) return;
+
+            // Não mudar o envelope, fracionar estados nem depender de uma
+            // entrega anterior: a fila pode substituir qualquer snapshot.
+            while (excesso > 0)
+            {
+                int poupado = RetirarMaisDistante(peer);
+                if (poupado <= 0) break;
+                excesso -= poupado;
+            }
+            CopiarFatia(peer.Snapshot);
+            // Caso o núcleo obrigatório sozinho não caiba, preservar a proteção
+            // do transporte. Nenhuma mensagem é truncada ou enviada parcialmente.
+            peer.Wire.SendState(mundo, tamanhoComum, JsonUtility.ToJson(peer.Snapshot));
+        }
+
+        private int RetirarMaisDistante(Peer peer)
+        {
+            Avatar local = peer.Pose;
+            int piloto = peer.Snapshot.provaCriada?.pilotoEmProva ?? 0;
+            int pessoa = -1, carro = -1;
+            float maior = -1;
+            Array.Clear(veiculosVisiveis, 0, veiculosVisiveis.Length);
+            for (int i = 0; i < relevantPlayers.Count; i++)
+            {
+                Avatar alvo = relevantPlayers[i];
+                IncluirVeiculo(alvo.vehicle);
+                IncluirVeiculo(alvo.doorCar);
+                if (alvo == local || alvo.id == piloto ||
+                    local.vehicle >= 0 && alvo.vehicle == local.vehicle) continue;
+                float distancia = (alvo.pos - local.pos).sqrMagnitude;
+                if (distancia > maior) { maior = distancia; pessoa = i; }
+            }
+            for (int i = 0; i < relevantIds.Count; i++)
+            {
+                if (veiculosVisiveis[relevantIds[i]]) continue;
+                float distancia = (relevantCars[i].pos - local.pos).sqrMagnitude;
+                if (distancia >= maior) { maior = distancia; carro = i; }
+            }
+
+            if (carro >= 0)
+            {
+                int id = relevantIds[carro];
+                if (custoFrota?.Length != hostCars.Length) custoFrota = new int[hostCars.Length];
+                if (custoFrota[id] == 0)
+                    custoFrota[id] = Encoding.UTF8.GetByteCount(JsonUtility.ToJson(relevantCars[carro]));
+                relevantCars.RemoveAt(carro);
+                relevantIds.RemoveAt(carro);
+                int digitos = 1;
+                for (int n = id; n >= 10; n /= 10) digitos++;
+                return custoFrota[id] + digitos + (relevantIds.Count == 0 ? 0 : 2);
+            }
+            if (pessoa < 0) return 0;
+            int indice = active.IndexOf(relevantPlayers[pessoa]);
+            if (custoAvatares[indice] == 0)
+                custoAvatares[indice] = Encoding.UTF8.GetByteCount(JsonUtility.ToJson(relevantPlayers[pessoa]));
+            relevantPlayers.RemoveAt(pessoa);
+            return custoAvatares[indice] + 1; // inclui a vírgula; o avatar local permanece.
         }
 
         private void IncluirVeiculo(int id)

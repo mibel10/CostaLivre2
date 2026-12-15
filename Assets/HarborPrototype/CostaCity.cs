@@ -192,6 +192,15 @@ namespace CostaLivre
             Edge(HighwayX + HighwayWidth / 2, 78, HighwayStart);
             BordaDaMarina(22f, CostaArquipelago.SulDaMarina);
             BordaDaMarina(CostaArquipelago.NorteDaMarina, 168f);
+            // Une o tabuleiro de entrada aos aventais dos dois lados sem fechar a pista.
+            for (int lado = -1; lado <= 1; lado += 2)
+            {
+                float borda = HighwayX + lado * HighwayWidth * .5f;
+                art.Box("Contenção da cabeceira da rodovia", new(borda + lado * 8f, -1.3f, HighwayStart),
+                    new(16.4f, 2.45f, 12f), Musgo, bake: false);
+                art.Box("Guia da cabeceira da rodovia", new(borda - lado * .55f, .025f, HighwayStart),
+                    new(.9f, .10f, 10f), Pavement, bake: false);
+            }
             Barrier(new(-63.5f, 1.15f, -64), new(177, 2.3f, 0.5f));
             Barrier(new(25, 1.15f, -43), new(0.5f, 2.3f, 42));
             Barrier(new(51.5f, 1.15f, 22), new(53, 2.3f, 0.5f));

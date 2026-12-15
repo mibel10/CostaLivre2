@@ -16,6 +16,53 @@ namespace CostaLivre
         private const int MaxFontesPorParte = 96;
         private const float Intervalo = .16f, Retencao = 2.5f, Margem = 32f;
         private readonly List<Parte> partes = new();
+        private readonly List<Casca> cascas = new();
+        private float revisarCascasEm;
+
+        private sealed class Casca
+        {
+            internal MeshRenderer Renderer;
+            internal MeshFilter Filtro;
+            internal Material Perto, Longe;
+            internal Mesh MalhaPerto, MalhaLonge;
+            internal Bounds Limites;
+            internal ShadowCastingMode Sombras;
+            internal bool RecebeSombras, Distante;
+        }
+
+        internal void RegistrarCasca(GameObject objeto, Material material, Mesh proxy = null)
+        {
+            var renderer = objeto.GetComponent<MeshRenderer>();
+            var filtro = objeto.GetComponent<MeshFilter>();
+            if (renderer == null || filtro == null) return;
+            cascas.Add(new Casca
+            {
+                Renderer = renderer, Filtro = filtro, Limites = renderer.bounds,
+                Perto = renderer.sharedMaterial, Longe = material, MalhaPerto = filtro.sharedMesh,
+                MalhaLonge = proxy ?? filtro.sharedMesh, Sombras = renderer.shadowCastingMode,
+                RecebeSombras = renderer.receiveShadows
+            });
+        }
+
+        private void AtualizarCascas(Vector3 pos, Vector3 pos2, bool dupla, float alcance, float agora)
+        {
+            if (agora < revisarCascasEm) return;
+            revisarCascasEm = agora + .22f;
+            foreach (Casca casca in cascas)
+            {
+                if (casca.Renderer == null) continue;
+                float limite = Mathf.Clamp(alcance, 55f, 175f) + (casca.Distante ? -8f : 8f);
+                float distancia = casca.Limites.SqrDistance(pos);
+                if (dupla) distancia = Mathf.Min(distancia, casca.Limites.SqrDistance(pos2));
+                bool distante = distancia > limite * limite;
+                if (distante == casca.Distante) continue;
+                casca.Distante = distante;
+                casca.Renderer.sharedMaterial = distante ? casca.Longe : casca.Perto;
+                casca.Renderer.shadowCastingMode = distante ? ShadowCastingMode.Off : casca.Sombras;
+                casca.Renderer.receiveShadows = !distante && casca.RecebeSombras;
+                casca.Filtro.sharedMesh = distante ? casca.MalhaLonge : casca.MalhaPerto;
+            }
+        }
         private Vector3 anterior, anterior2, olhar, olhar2;
         private bool mediu, mediu2;
         private float revisarEm, anteriorEm;
@@ -123,11 +170,13 @@ namespace CostaLivre
         internal void Atualizar(Camera vista, Camera segunda, float agora, int pressao = 0, bool memoria = false, float alcanceDetalhes = float.PositiveInfinity)
         {
             if (memoria || pressao > 0) LimitarRetencao(0, 0);
-            if (partes.Count == 0 || vista == null || !vista.isActiveAndEnabled)
+            if (vista == null || !vista.isActiveAndEnabled)
                 return;
             Vector3 pos = vista.transform.position;
             bool dupla = segunda != null && segunda.isActiveAndEnabled;
             Vector3 pos2 = dupla ? segunda.transform.position : pos;
+            AtualizarCascas(pos, pos2, dupla, alcanceDetalhes, agora);
+            if (partes.Count == 0) return;
             long orcamento = CostaOrcamentoExterior.Limite(PlataformaLeve, pressao, memoria);
             bool excedeuOrcamento = bytesResidentes > orcamento;
             bool reter = !memoria && pressao <= 0 && !excedeuOrcamento;

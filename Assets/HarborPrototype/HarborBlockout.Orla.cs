@@ -198,8 +198,12 @@ namespace CostaLivre
             models.Add(forma);
             // Não agrupar uma serra num único lote do comércio: o streaming
             // daquela célula esconderia o horizonte enquanto ainda está na câmera.
-            MeshDaCidade("Serra atrás do cais", forma, inicio, Vector3.one, Quaternion.Euler(0, giro, 0),
-                SolidMaterial(cor, Finish.Standard), staticDetail: false);
+            Material material = SolidMaterial(cor, Finish.Standard);
+            var serra = MeshDaCidade("Serra atrás do cais", forma, inicio, Vector3.one, Quaternion.Euler(0, giro, 0),
+                material, staticDetail: false);
+            Mesh silhueta = PerfilDaSerra(comprimento, profundidade, altura, fase, Mathf.Max(4, segmentos / 4), cabo);
+            models.Add(silhueta);
+            exterior.RegistrarCasca(serra, material, silhueta);
         }
     }
 }

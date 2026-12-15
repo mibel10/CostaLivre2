@@ -186,6 +186,7 @@ namespace CostaLivre
         internal int TextureQuality { get; private set; }
         internal int ResolutionPercent { get; private set; }
         internal int Distance { get; private set; }
+        private bool desfoquePersonalizado;
         internal int MotionBlurPercent { get; private set; }
         internal bool MotionBlurSupported => !Extreme && cameraData.renderPostProcessing && volume != null &&
             (cameraData.volumeLayerMask.value & (1 << volume.gameObject.layer)) != 0;
@@ -241,6 +242,7 @@ namespace CostaLivre
             TextureQuality = Mathf.Clamp(PlayerPrefs.GetInt(TextureKey, Textures[Preset]), 0, 3);
             ResolutionPercent = RoundScale(PlayerPrefs.GetInt(ScaleKey, Scales[Preset]));
             Distance = Mathf.Clamp(PlayerPrefs.GetInt(DistanceKey, Distances[Preset]), MinDistance, MaxDistance);
+            desfoquePersonalizado = PlayerPrefs.HasKey(MotionBlurKey);
             MotionBlurPercent = Mathf.Clamp(PlayerPrefs.GetInt(MotionBlurKey), 0, 100);
             FsrEnabled = PlayerPrefs.GetInt(FsrKey, 0) != 0;
             int adaptiveDefault = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox && Preset == MaxPreset ? 0 : 1;
@@ -419,6 +421,7 @@ namespace CostaLivre
             if (MotionBlurPercent == amount)
                 return;
             MotionBlurPercent = amount;
+            desfoquePersonalizado = true;
             QueueSave();
         }
 
@@ -744,7 +747,10 @@ namespace CostaLivre
 
         internal void UpdateMotionBlur(bool inGameplay)
         {
-            bool enabled = inGameplay && MotionBlurPercent > 0 && MotionBlurSupported &&
+            bool trinta = PracticalTarget <= 33;
+            int percentual = trinta && !desfoquePersonalizado && !Extreme && !PerfilLeveDoLauncher && Preset >= 2 && PressaoGrafica < 2
+                ? 14 : MotionBlurPercent;
+            bool enabled = inGameplay && percentual > 0 && MotionBlurSupported &&
                 weatherVolume != null && weatherVolume.weight > 0f;
             if (motionBlur == null)
             {
@@ -764,8 +770,8 @@ namespace CostaLivre
             bool leve = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ||
                 PressaoGrafica >= 2;
             motionBlur.quality.value = leve ? MotionBlurQuality.Low : MotionBlurQuality.Medium;
-            motionBlur.clamp.value = leve ? .024f : .04f;
-            motionBlur.intensity.value = MotionBlurPercent * (leve ? .0022f : .0042f);
+            motionBlur.clamp.value = trinta ? .023f : leve ? .024f : .04f;
+            motionBlur.intensity.value = percentual * (trinta ? .0025f : leve ? .0022f : .0042f);
         }
 
         internal void Release()
@@ -954,7 +960,7 @@ namespace CostaLivre
         {
             if (PerfilLeveDoLauncher || PerfilDaSessao >= 0)
                 return;
-            PlayerPrefs.SetInt(MotionBlurKey, MotionBlurPercent);
+            if (desfoquePersonalizado) PlayerPrefs.SetInt(MotionBlurKey, MotionBlurPercent);
             PlayerPrefs.SetInt("CostaExtremePotato",Extreme ? 1 : 0);
             PlayerPrefs.SetInt("CostaLockScale",ScaleLocked ? 1 : 0);
             PlayerPrefs.SetInt("CostaLockedRenderPercent", lockedRenderPercent);

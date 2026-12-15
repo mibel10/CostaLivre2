@@ -816,7 +816,11 @@ namespace CostaLivre
                 Acoustics.AddAsphalt(box.GetComponent<Collider>());
             if (solid && (surface == "Steel" || surface == "Asphalt"))
                 Damage.Mark(box, surface == "Steel" ? CostaWorldDamage.Surface.Metal : CostaWorldDamage.Surface.Concrete, 0);
-            if (collectingCity && bake && !VidroTransparente(finish) && Mathf.Max(size.x, size.z) <= RenderCellSize)
+            bool casca = collectingCity && solid && !VidroTransparente(finish) &&
+                (surface == "Asphalt" || size.y >= 2.4f && Mathf.Max(size.x, size.z) >= 4.5f);
+            if (casca)
+                exterior.RegistrarCasca(box, SolidMaterial(color, Finish.Standard));
+            else if (collectingCity && bake && !VidroTransparente(finish) && Mathf.Max(size.x, size.z) <= RenderCellSize)
                 decoration.Add(box);
             if (solid && bake)
             {
@@ -936,7 +940,7 @@ namespace CostaLivre
             RegistrarVento(hinge, 5.7f);
         }
 
-        private void MeshDaCidade(string name, Mesh mesh, Vector3 position, Vector3 scale, Quaternion rotation, Material material,
+        private GameObject MeshDaCidade(string name, Mesh mesh, Vector3 position, Vector3 scale, Quaternion rotation, Material material,
             bool staticDetail = true)
         {
             var obj = new GameObject(name);
@@ -948,6 +952,7 @@ namespace CostaLivre
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             if (collectingCity && staticDetail) decoration.Add(obj);
+            return obj;
         }
 
         private void CriarDetalheTardio(Vector3 position, Vector3 size, Material material, ReflectionProbeUsage reflections)

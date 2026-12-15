@@ -1,6 +1,6 @@
 // Fora do Player; requer só .NET 8. A partir da raiz do repositório (shell POSIX):
 // d=$(mktemp -d); dotnet new console -f net8.0 -o "$d" --no-restore
-// cp Tools/CameraSmokeTests/Program.cs Assets/HarborPrototype/CostaCameraViaria.cs "$d/"
+// cp Tools/CameraSmokeTests/Program.cs Assets/HarborPrototype/Costa{CameraViaria,Desfoque}.cs "$d/"
 // dotnet run -c Release --project "$d"
 using System;
 using CostaLivre;
@@ -19,6 +19,19 @@ CostaCameraViaria Drive(int hz, float speed, float turn, float drift, float stee
         state.Avancar(1f / hz, speed, turn, drift, steer, road, comfort);
     return state;
 }
+
+// O seletor exibe o valor ativo mesmo quando o preset é automático.
+Check(CostaDesfoque.Percentual(30, 2, 0, false, false, false, 0) == 14, "30 FPS com desfoque automático");
+Check(CostaDesfoque.Mudou(false, 0, 0), "zero explícito deve substituir o padrão automático");
+Check(!CostaDesfoque.Mudou(true, 0, 0), "opção idêntica não precisa regravar");
+foreach (int fps in new[] { 30, 45, 60, 90, 120 })
+{
+    Check(CostaDesfoque.Percentual(fps, 3, 0, false, false, true, 0) == 0, "desligado permanece desligado");
+    Check(CostaDesfoque.Percentual(fps, 3, 0, false, false, true, 25) == 25, "preferência explícita");
+}
+Check(CostaDesfoque.Percentual(30, 2, 2, false, false, false, 0) == 0 &&
+      CostaDesfoque.Percentual(30, 2, 0, true, false, false, 0) == 0 &&
+      CostaDesfoque.Percentual(30, 2, 0, false, true, false, 0) == 0, "sem padrão caro sob pressão ou preset leve");
 
 var reference = Drive(60, 25f, 42f, 5f, 8f, 0f, .65f);
 Check(reference.Curva > 0f && reference.Lado > 0f, "the bend must become visible");

@@ -1,0 +1,17 @@
+using System;
+
+namespace CostaLivre
+{
+    internal static class CostaDesfoque
+    {
+        internal static int Percentual(int fps, int preset, int pressao, bool extremo, bool perfilLeve,
+            bool personalizado, int preferencia)
+        {
+            if (personalizado) return Math.Clamp(preferencia, 0, 100);
+            return fps is > 0 and <= 33 && preset >= 2 && pressao < 2 && !extremo && !perfilLeve ? 14 : 0;
+        }
+
+        internal static bool Mudou(bool personalizado, int anterior, int novo) =>
+            !personalizado || anterior != novo;
+    }
+}

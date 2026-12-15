@@ -194,7 +194,9 @@ namespace CostaLivre
         internal int ResolutionPercent { get; private set; }
         internal int Distance { get; private set; }
         private bool desfoquePersonalizado;
-        internal int MotionBlurPercent { get; private set; }
+        private int MotionBlurPercent { get; set; }
+        internal int DesfoqueEfetivo => CostaDesfoque.Percentual(PracticalTarget, Preset, PressaoGrafica,
+            Extreme, PerfilLeveDoLauncher, desfoquePersonalizado, MotionBlurPercent);
         internal bool MotionBlurSupported => !Extreme && cameraData.renderPostProcessing && volume != null &&
             (cameraData.volumeLayerMask.value & (1 << volume.gameObject.layer)) != 0;
         internal bool FsrEnabled { get; private set; }
@@ -432,7 +434,7 @@ namespace CostaLivre
         internal void SetMotionBlur(int percent)
         {
             int amount = Mathf.Clamp(percent, 0, 100);
-            if (MotionBlurPercent == amount)
+            if (!CostaDesfoque.Mudou(desfoquePersonalizado, MotionBlurPercent, amount))
                 return;
             MotionBlurPercent = amount;
             desfoquePersonalizado = true;
@@ -778,9 +780,10 @@ namespace CostaLivre
 
         internal void UpdateMotionBlur(bool inGameplay)
         {
-            bool trinta = PracticalTarget <= 33;
-            int percentual = trinta && !desfoquePersonalizado && !Extreme && !PerfilLeveDoLauncher && Preset >= 2 && PressaoGrafica < 2
-                ? 14 : MotionBlurPercent;
+            int alvo = PracticalTarget;
+            bool trinta = alvo <= 33;
+            int percentual = CostaDesfoque.Percentual(alvo, Preset, PressaoGrafica, Extreme,
+                PerfilLeveDoLauncher, desfoquePersonalizado, MotionBlurPercent);
             bool enabled = inGameplay && percentual > 0 && MotionBlurSupported &&
                 weatherVolume != null && weatherVolume.weight > 0f;
             if (motionBlur == null)

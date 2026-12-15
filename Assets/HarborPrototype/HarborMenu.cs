@@ -1382,7 +1382,7 @@ namespace CostaLivre
         private void DesenharEfeitosAcessiveis(float x, float y)
         {
             bool habilitado = GUI.enabled;
-            int desfoque = graphics.MotionBlurPercent;
+            int desfoque = graphics.DesfoqueEfetivo;
             GUI.enabled &= graphics.MotionBlurSupported;
             string textoDesfoque = !graphics.MotionBlurSupported ? L("Blur: unavailable", "Desfoque: indisponível") :
                 desfoque > 0 ? L("Motion blur: on", "Desfoque de movimento: sim") : L("Motion blur: off", "Desfoque de movimento: não");
@@ -1853,13 +1853,13 @@ namespace CostaLivre
             }
             Text(new Rect(inset, y + 252, 147, 32), L("Adaptive resolution", "Resolução adaptativa"), label, Paper);
             BotaoAdaptativo(new Rect(inset + 147, y + 252, 115, 32), 7872, false);
-            int blur = graphics.MotionBlurPercent;
+            int blur = graphics.DesfoqueEfetivo;
             string blurAmount = !graphics.MotionBlurSupported ? L("Unavailable", "Indisponível") :
                 blur == 0 ? L("Off", "Desligado") : $"{blur}%";
             GUI.enabled = enabled && graphics.MotionBlurSupported;
             if (MenuButton(new Rect(options, y + 252, 200, 32), L("Motion blur", "Desfoque de movimento") + " · " + blurAmount, false, true, 7873))
                 graphics.SetMotionBlur(blur >= 100 ? 0 : (blur / 25 + 1) * 25);
-            GUI.enabled = enabled && blur > 0;
+            GUI.enabled = enabled && graphics.MotionBlurSupported && blur > 0;
             if (MenuButton(new Rect(options + 206, y + 252, 56, 32), L("Off", "Desligar"), false, true))
                 graphics.SetMotionBlur(0);
             GUI.enabled = enabled;

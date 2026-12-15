@@ -218,6 +218,7 @@ namespace CostaLivre
         internal int MirrorQuality { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt("CostaMirrorQuality", 0), 0, MenuAndroid ? 3 : 4);
 
         internal int StreetLightBudget => graphics.StreetLightBudget;
+        internal bool SombrasDePoste => graphics.SombrasDePoste;
         internal bool Ultra => graphics.UltraWorldDetail;
         internal bool FullTextures => graphics.TextureQuality == 3;
         private bool ConflitoDeAtalho => bindings.Conflict >= 0 || padBindings.Conflict >= 0;
@@ -1883,6 +1884,21 @@ namespace CostaLivre
                 graphics.ToggleWorldLock();
             if (MenuSimplificado)
                 DesenharEspelhos(new Rect(options, y + 289, 240, 33));
+            else if (graphics.OclusaoDisponivel)
+            {
+                int pedido = graphics.OclusaoPedida;
+                string oclusao = pedido switch
+                {
+                    1 => L("Soft", "Suave"),
+                    2 => L("Strong", "Forte"),
+                    _ => L("Off", "Desligada")
+                };
+                if (pedido > 0 && graphics.OclusaoAtiva == 0)
+                    oclusao = L("Paused", "Pausada");
+                if (MenuButton(new Rect(options, y + 289, 240, 29),
+                    L("Ambient occlusion", "Oclusão ambiente") + " · " + oclusao, pedido > 0, true, 7874))
+                    graphics.AlterarOclusao();
+            }
         }
 
         private void DrawGraphicsDiagnostics(float x, float y)

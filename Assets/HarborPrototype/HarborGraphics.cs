@@ -18,6 +18,7 @@ namespace CostaLivre
 
         private const string PresetKey = "CostaGraphicsPreset";
         private const string ShadowKey = "CostaShadowQuality";
+        private const string OclusaoKey = "CostaOclusaoQualidade";
         private const string TextureKey = "CostaTextureQuality";
         private const string ScaleKey = "CostaRenderPercent";
         private const string FsrKey = "CostaFsr1Enabled";
@@ -121,6 +122,7 @@ namespace CostaLivre
         private VolumeFeatureMode featureMode;
         private enum VolumeFeatureMode { Off, Desktop }
         private UniversalRenderPipelineAsset pipeline;
+        private CostaOclusaoPipelines oclusao;
         private double? saveAt;
         private bool canMeasureGpu;
         private int renderPercent;
@@ -194,6 +196,12 @@ namespace CostaLivre
 
         internal int Preset { get; private set; }
         internal int ShadowQuality { get; private set; }
+        internal int OclusaoPedida { get; private set; }
+        internal bool OclusaoDisponivel => oclusao?.Suportada == true;
+        internal int OclusaoAtiva => CostaLuzDetalhe.Oclusao(OclusaoPedida, OclusaoDisponivel,
+            Extreme || PerfilLeveDoLauncher, GpuTierAtivo);
+        internal bool SombrasDePoste => pipeline != null && pipeline.supportsAdditionalLightShadows &&
+            !Extreme && Preset >= 3 && ShadowQuality >= 3 && GpuTierAtivo < 2;
         internal int TextureQuality { get; private set; }
         internal int ResolutionPercent { get; private set; }
         internal int Distance { get; private set; }
@@ -271,6 +279,7 @@ namespace CostaLivre
             int maxPreset = Mathf.Clamp(QualitySettings.names.Length - 1, 0, MaxPreset);
             Preset = Mathf.Clamp(PlayerPrefs.GetInt(PresetKey, defaultPreset), 0, maxPreset);
             ShadowQuality = Mathf.Clamp(PlayerPrefs.GetInt(ShadowKey, Preset), 0, MaxPreset);
+            OclusaoPedida = Mathf.Clamp(PlayerPrefs.GetInt(OclusaoKey, 0), 0, 2);
             TextureQuality = Mathf.Clamp(PlayerPrefs.GetInt(TextureKey, Textures[Preset]), 0, 3);
             ResolutionPercent = RoundScale(PlayerPrefs.GetInt(ScaleKey, Scales[Preset]));
             Distance = Mathf.Clamp(PlayerPrefs.GetInt(DistanceKey, Distances[Preset]), MinDistance, MaxDistance);
@@ -429,6 +438,14 @@ namespace CostaLivre
             ShadowQuality = quality;
             ApplyShadows();
             UpdateDaylight(worldHour);
+            QueueSave();
+        }
+
+        internal void AlterarOclusao()
+        {
+            if (!OclusaoDisponivel) return;
+            OclusaoPedida = (OclusaoPedida + 1) % 3;
+            oclusao.Aplicar(OclusaoAtiva);
             QueueSave();
         }
 
@@ -627,6 +644,7 @@ namespace CostaLivre
                 QualitySettings.lodBias = lod;
             AplicarOrcamentoDeTexturas();
             ApplyShadows();
+            oclusao?.Aplicar(OclusaoAtiva);
             UpdateDaylight(worldHour);
             ApplyWeatherVolume(worldHour);
         }
@@ -926,6 +944,7 @@ namespace CostaLivre
                 pipeline.useSRPBatcher = false;
 #endif
             }
+            oclusao = new CostaOclusaoPipelines(pipeline);
             featureMode = !mobileRenderer && HarborAtmosphereFeature.Supported
                 ? VolumeFeatureMode.Desktop : VolumeFeatureMode.Off;
             ApplySettings();
@@ -938,6 +957,7 @@ namespace CostaLivre
         {
             CostaEntradasDaCamera.Liberar(camera);
             Shader.SetGlobalFloat(TransmissaoDaPele, transmissaoOriginal);
+            oclusao?.Restaurar();
             QualitySettings.lodBias = originalLodBias;
             QualitySettings.globalTextureMipmapLimit = originalMipLimit;
             QualitySettings.anisotropicFiltering = originalAnisotropic;
@@ -1053,6 +1073,7 @@ namespace CostaLivre
             PlayerPrefs.SetInt(PresetKey, Preset);
             PlayerPrefs.SetInt(PerfilCelularKey, PerfilCelular ? 1 : 0);
             PlayerPrefs.SetInt(ShadowKey, ShadowQuality);
+            PlayerPrefs.SetInt(OclusaoKey, OclusaoPedida);
             PlayerPrefs.SetInt(TextureKey, TextureQuality);
             PlayerPrefs.SetInt(ScaleKey, ResolutionPercent);
             PlayerPrefs.SetInt(FsrKey, FsrEnabled ? 1 : 0);

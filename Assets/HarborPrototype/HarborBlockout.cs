@@ -1430,9 +1430,9 @@ namespace CostaLivre
 
         internal CostaLotesDePostes LotesDePostes => streetLights?.Lotes;
 
-        internal void UpdateStreetLights(float night, Vector3 view, int budget)
+        internal void UpdateStreetLights(float night, Vector3 view, int budget, bool sombrasDePoste)
         {
-            streetLights?.Update(night, view, budget);
+            streetLights?.Update(night, view, budget, sombrasDePoste);
             AjustarPadaria(night);
         }
 

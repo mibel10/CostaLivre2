@@ -2282,7 +2282,7 @@ namespace CostaLivre
                 lastStreetLightViewer = viewerPos;
                 lastStreetLightBudget = lightBudget;
                 float noiteDasRuas = LuzDaRuaDuranteApagao(night, viewerPos);
-                harbor.UpdateStreetLights(noiteDasRuas, viewerPos, lightBudget);
+                harbor.UpdateStreetLights(noiteDasRuas, viewerPos, lightBudget, menu.SombrasDePoste);
                 IluminarOrla(noiteDasRuas, viewerPos, menu.GraphicsPreset);
             }
             float grip = CostaClimaVisual.Aderencia(pista, 0f, 0f, 0f);

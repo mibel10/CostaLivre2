@@ -56,8 +56,6 @@ namespace CostaLivre
                 brilhoDaOrla.SetColor("_EmissionColor", CoresDaOrla[i / 3] * (noite * 1.65f));
                 vidro.SetPropertyBlock(brilhoDaOrla);
             }
-            int sombra = -1;
-            float alcance = 30f * 30f;
             for (int i = 0; i < luzesDaOrla.Length; i++)
             {
                 Light luz = luzesDaOrla[i];
@@ -66,15 +64,7 @@ namespace CostaLivre
                 float distancia = (luz.transform.position - vista).sqrMagnitude;
                 luz.enabled = noite > .12f && preset > 0 && distancia < 53f * 53f;
                 luz.intensity = noite * 2.4f;
-                if (luz.enabled && preset >= 2 && distancia < alcance)
-                {
-                    alcance = distancia;
-                    sombra = i;
-                }
             }
-            for (int i = 0; i < luzesDaOrla.Length; i++)
-                if (luzesDaOrla[i] != null)
-                    luzesDaOrla[i].shadows = i == sombra ? LightShadows.Hard : LightShadows.None;
         }
     }
 }

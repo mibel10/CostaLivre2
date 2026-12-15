@@ -64,8 +64,7 @@ namespace CostaLivre
 
         internal void AtualizarMiragem(Camera camera, CostaVehicle carro, float peso, bool habilitada)
         {
-            bool pode = habilitada && camera != null && carro != null && !carro.IsBike &&
-                carro.Root.gameObject.activeInHierarchy;
+            bool pode = habilitada && camera != null;
             calorAtual = pode ? Mathf.MoveTowards(calorAtual, peso, Time.unscaledDeltaTime * 1.2f) : 0f;
             if (calorAtual <= PesoAtivo)
             {
@@ -77,23 +76,29 @@ namespace CostaLivre
                 CriarMiragens();
             if (cartao == null) return;
 
-            Transform t = carro.Root;
-            Vector3 escape = t.TransformPoint(new Vector3(.34f, .35f, -2.18f));
+            bool carroAtivo = carro != null && !carro.IsBike && carro.Root.gameObject.activeInHierarchy;
             Vector3 olho = camera.transform.position, eixoXz = camera.transform.forward;
             eixoXz.y = 0f;
-            Vector3 direcaoDoAr = t.forward;
-            float d = (olho - escape).sqrMagnitude;
-            bool mostrarEscape = d > 2.25f && d < 16f * 16f &&
-                Vector3.Dot(olho - escape, direcaoDoAr) < -.30f;
-            Mostrar(0, mostrarEscape);
-            if (mostrarEscape)
+            bool mostrarEscape = false;
+            if (carroAtivo)
             {
-                float motor = Mathf.Lerp(.40f, 1f, Mathf.Clamp01(carro.Speed / 27f));
-                float alcance = Mathf.Lerp(.35f, .70f, motor);
-                Vector3 posicao = escape - direcaoDoAr * alcance;
-                posicao.y += .25f;
-                Posicionar(0, posicao, olho, new Vector2(.62f + motor * .46f, .61f), calorAtual * motor);
+                Transform t = carro.Root;
+                float distanciaTraseira = carro.BodyLength * .53f;
+                Vector3 escape = t.TransformPoint(new Vector3(.34f, .35f, -distanciaTraseira));
+                Vector3 direcaoDoAr = t.forward;
+                float d = (olho - escape).sqrMagnitude;
+                mostrarEscape = d > 2.25f && d < 16f * 16f &&
+                    Vector3.Dot(olho - escape, direcaoDoAr) < -.30f;
+                if (mostrarEscape)
+                {
+                    float motor = Mathf.Lerp(.40f, 1f, Mathf.Clamp01(carro.Speed / 27f));
+                    float alcance = Mathf.Lerp(.35f, .70f, motor);
+                    Vector3 posicao = escape - direcaoDoAr * alcance;
+                    posicao.y += .25f;
+                    Posicionar(0, posicao, olho, new Vector2(.62f + motor * .46f, .61f), calorAtual * motor);
+                }
             }
+            Mostrar(0, mostrarEscape);
 
             // Um recorte longe e rente ao asfalto, sem retângulo sobre céu,
             // jogador ou veículo. Limita-se à laje plana existente do porto.

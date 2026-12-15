@@ -12,6 +12,8 @@ namespace CostaLivre
 
         internal void LeitoDeAreia(Vector3 inicio, Vector3 fim, Vector3 oceano, Color areia)
         {
+            if (Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox)
+                return;
             const int colunas = 13;
             int linhas = DegrausDoLeito.Length;
             var vertices = new Vector3[colunas * linhas];

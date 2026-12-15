@@ -122,6 +122,72 @@ def rua(leve):
     yield m
 
 
+def chapeu(m, leve, elite):
+    p = m.tinta('Casco costeiro' if elite else 'Quepe da ronda','172a38' if elite else '16364d',TECIDO)
+    q = m.tinta('Brasão da maré','93b7c3' if elite else 'f8c974',METAL)
+    n = 10 if leve else 18
+    if elite:
+        perfil(p,[(1.699,0,-.017,.111,.139),(1.759,0,-.023,.107,.143),
+                  (1.805,0,-.027,.083,.097),(1.835,0,-.027,.041,.046)],n,.94,'casco')
+        for s in (-1,1):
+            bloco(p,(s*.091,1.689,-.037),(.037,.127,.11),.55)
+            if not leve:
+                curva(q,[(s*.104,1.71,.042),(s*.089,1.784,.034),(s*.043,1.829,-.006)],
+                      .005,5)
+                bloco(q,(s*.11,1.69,-.032),(.009,.038,.067))
+    else:
+        perfil(p,[(1.7,0,-.014,.099,.127),(1.734,0,-.014,.105,.131),
+                  (1.781,0,.004,.128,.144),(1.81,0,.002,.113,.127),
+                  (1.822,0,-.002,.086,.094)],n,.85,'quepe')
+        perfil(q,[(1.722,0,-.014,.106,.134),(1.735,0,-.014,.109,.137)],n,.85,caps=False)
+    casco(p,[(.044,0,1.725,.103,.008),(.131,0,1.718,.09,.009),
+             (.174 if elite else .197,0,1.703,.054,.006)],8 if leve else 12,.62,'pala')
+    z = .122 if elite else .151
+    painel(q,[(-.023,1.789,z),(.023,1.789,z),(.02,1.763,z),(0,1.746,z),(-.02,1.763,z)],(0,0,1),.025)
+    if not leve:
+        curva(p,[(-.014,1.774,z+.002),(.002,1.765,z+.002),(.016,1.779,z+.002)],.004,5)
+
+
+def ronda(leve):
+    for elite in (False,True):
+        m = Modelo('Casco' if elite else 'Quepe')
+        chapeu(m,leve,elite)
+        yield m
+        m = Modelo('RondaEspecial' if elite else 'RondaLocal')
+        p = m.tinta('Túnica da ronda',None,TECIDO)
+        q = m.tinta('Divisas','97c4c9' if elite else 'fbe2a7',TECIDO)
+        r = p if leve else m.tinta('Aplique','101c2a',COURO)
+        colete(p,leve,True,elite)
+        if elite:
+            gola(r,leve,True)
+        else:
+            for s in (-1,1):
+                painel(r,[(s*.051,1.516,.074),(s*.13,1.468,.12),
+                          (s*.058,1.395,.159)],(0,.4,1),.018)
+        # Listel traseiro seguindo o volume, divisas e emblema em baixo-relevo.
+        curva(q,[(-.167,1.36,-.115),(-.102,1.36,-.158),(0,1.36,-.174),
+                 (.102,1.36,-.158),(.167,1.36,-.115)],.019,4 if leve else 7)
+        painel(q,[(.033,1.391,.169),(.097,1.391,.161),(.09,1.356,.161),
+                  (.063,1.336,.172),(.042,1.356,.173)],(0,0,1),.018)
+        for s in (-1,1):
+            bolso(r,s*.076,1.17 if elite else 1.204,.143,leve)
+            if not leve:
+                curva(r,[(s*.099,1.388,.149),(s*.12,1.467,.118),
+                         (s*.134,1.532,-.041),(s*.112,1.464,-.136),
+                         (s*.097,1.395,-.153)],.018,6)
+                for i in range(2 if elite else 1):
+                    bloco(q,(s*.127,1.531,-.025+i*.025),(.046,.011,.014),.3)
+        bloco(r,(-.074,1.369,.16),(.066,.127,.042),.31)
+        bloco(q,(-.073,1.392,.183),(.041,.018,.011))
+        if not leve:
+            for i in range(3):
+                bloco(q,(-.073,1.36-.011*i,.183),(.032,.005,.004))
+            for h in (1.067,1.085):
+                perfil(r,[(h,0,-.004,.196,.161),(h+.015,0,-.004,.196,.161)],16,.8,caps=False)
+            bloco(q,(0,1.085,.161),(.063,.039,.016))
+        yield m
+
+
 def gerar(nome, fabrica):
     for leve in (False,True):
         modelos = list(fabrica(leve))
@@ -131,3 +197,4 @@ def gerar(nome, fabrica):
 
 if __name__=='__main__':
     gerar('TrajesRua',rua)
+    gerar('Ronda',ronda)

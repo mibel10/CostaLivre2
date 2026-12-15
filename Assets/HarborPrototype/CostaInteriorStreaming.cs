@@ -532,11 +532,8 @@ namespace CostaLivre
                 }
                 visitor.Destination = -1;
                 bool uniform = p.Purpose == CostaInteriorPlan.Use.Station;
-                if (uniform)
-                    visitor.Uniform ??= art.PoliceUniform(visitor.Body);
-                if (visitor.Uniform != null)
-                    foreach (GameObject part in visitor.Uniform)
-                        part.SetActive(uniform);
+                foreach (GameObject part in visitor.Uniform)
+                    part.SetActive(uniform);
                 room.Visitor = visitor;
             }
             Visitor npc = room.Visitor;
@@ -560,7 +557,9 @@ namespace CostaLivre
             agent.angularSpeed = 270;
             agent.autoTraverseOffMeshLink = false;
             agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
-            var visitor = new Visitor { Body = body, Agent = agent };
+            // Não vincular a farda na pose do visitante anterior ao reciclar a vaga.
+            var visitor = new Visitor { Body = body, Agent = agent, Uniform = art.PoliceUniform(body) };
+            foreach (GameObject part in visitor.Uniform) part.SetActive(false);
             allVisitors.Add(visitor);
             return visitor;
         }

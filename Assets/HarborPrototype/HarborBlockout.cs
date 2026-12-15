@@ -528,8 +528,12 @@ namespace CostaLivre
             return new HarborCharacter(characterArt ??= new HarborCharacter.Art(), name, parent, position, Surface("Walker", tint, Vector2.one), usarProtagonista);
         }
 
-        internal GameObject[] PoliceUniform(HarborCharacter officer)
+        internal GameObject[] PoliceUniform(HarborCharacter officer, bool elite = false)
         {
+            var farda = FardaDaRonda(officer, elite);
+            if (farda != null) return farda;
+
+            // O kit anterior continua disponível se o álbum não estiver íntegro.
             Color navy = new(0.072f, 0.102f, 0.155f);
             Color armor = new(0.14f, 0.18f, 0.225f);
             Color badge = new(0.65f, 0.73f, 0.77f);

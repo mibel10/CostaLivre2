@@ -181,7 +181,7 @@ namespace CostaLivre
             Color tint = elite ? new Color(0.22f, 0.25f, 0.30f) : new Color(0.51f, 0.59f, 0.62f);
             HarborCharacter character = art.Person($"Police unit {index + 1}", root, post, tint);
             Transform model = character.Root;
-            art.PoliceUniform(character);
+            art.PoliceUniform(character, elite);
 
             NavMeshAgent agent = model.gameObject.AddComponent<NavMeshAgent>();
             agent.speed = elite ? 6.8f : 5.9f;

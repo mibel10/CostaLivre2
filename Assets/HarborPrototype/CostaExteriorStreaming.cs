@@ -18,6 +18,8 @@ namespace CostaLivre
         private readonly List<Parte> partes = new();
         private readonly List<Casca> cascas = new();
         private float revisarCascasEm;
+        private int fachadasComTransicao;
+        private const int MaxFachadasComTransicao = 48;
 
         private sealed class Casca
         {
@@ -28,29 +30,83 @@ namespace CostaLivre
             internal Bounds Limites;
             internal ShadowCastingMode Sombras;
             internal bool RecebeSombras, Distante;
+            internal LODGroup Transicao;
+            internal LOD[] Niveis;
+            internal int AlcanceAplicado;
         }
 
-        internal void RegistrarCasca(GameObject objeto, Material material, Mesh proxy = null)
+        internal void RegistrarCasca(GameObject objeto, Material material, Mesh proxy = null, bool fachada = false)
         {
             var renderer = objeto.GetComponent<MeshRenderer>();
             var filtro = objeto.GetComponent<MeshFilter>();
             if (renderer == null || filtro == null) return;
-            cascas.Add(new Casca
+            var casca = new Casca
             {
                 Renderer = renderer, Filtro = filtro, Limites = renderer.bounds,
                 Perto = renderer.sharedMaterial, Longe = material, MalhaPerto = filtro.sharedMesh,
                 MalhaLonge = proxy ?? filtro.sharedMesh, Sombras = renderer.shadowCastingMode,
                 RecebeSombras = renderer.receiveShadows
-            });
+            };
+            bool fachadasDesktop = !PlataformaLeve && !HarborGraphics.PerfilLeveDoLauncher &&
+                SystemInfo.systemMemorySize >= 6144 && fachadasComTransicao < MaxFachadasComTransicao;
+            // Serras têm proxy de geometria real. Para o restante, testar só
+            // fachadas de textura diferente: não duplicar asfalto ou prédio idêntico.
+            if ((proxy != null && proxy != filtro.sharedMesh ||
+                fachada && fachadasDesktop && casca.Perto != casca.Longe) &&
+                casca.MalhaPerto != null && casca.MalhaLonge != null &&
+                SuportaTransicao(casca.Perto) && SuportaTransicao(casca.Longe) &&
+                objeto.GetComponent<LODGroup>() == null)
+            {
+                var distante = new GameObject("Silhueta LOD") { layer = objeto.layer };
+                distante.transform.SetParent(objeto.transform, false);
+                distante.AddComponent<MeshFilter>().sharedMesh = casca.MalhaLonge;
+                var longe = distante.AddComponent<MeshRenderer>();
+                longe.sharedMaterial = casca.Longe;
+                longe.shadowCastingMode = ShadowCastingMode.Off;
+                longe.receiveShadows = false;
+                longe.lightProbeUsage = renderer.lightProbeUsage;
+                longe.reflectionProbeUsage = renderer.reflectionProbeUsage;
+                casca.Transicao = objeto.AddComponent<LODGroup>();
+                casca.Transicao.fadeMode = LODFadeMode.CrossFade;
+                casca.Transicao.animateCrossFading = false;
+                casca.Niveis = new[] { new LOD(.08f, new Renderer[] { renderer }),
+                    new LOD(0f, new Renderer[] { longe }) };
+                casca.Transicao.SetLODs(casca.Niveis);
+                casca.Transicao.RecalculateBounds();
+                AtualizarFaixaDaCasca(casca, 175);
+                if (proxy == null) fachadasComTransicao++;
+            }
+            cascas.Add(casca);
+        }
+
+        private static bool SuportaTransicao(Material material) => material != null &&
+            material.shader != null && material.shader.name == "Universal Render Pipeline/Lit";
+
+        private static void AtualizarFaixaDaCasca(Casca casca, int alcance)
+        {
+            Vector3 tamanho = casca.Limites.size;
+            float h = CostaPerfisVisuais.AlturaDeCasca(Mathf.Max(tamanho.x, Mathf.Max(tamanho.y, tamanho.z)), alcance);
+            // Toda a malha distante fica visível quando nenhum detalhe couber na tela.
+            casca.Niveis[0].screenRelativeTransitionHeight = h;
+            casca.Niveis[0].fadeTransitionWidth = CostaPerfisVisuais.FaixaDeLod(1f, h,
+                PlataformaLeve ? .15f : .24f);
+            casca.Transicao.SetLODs(casca.Niveis);
+            casca.AlcanceAplicado = alcance;
         }
 
         private void AtualizarCascas(Vector3 pos, Vector3 pos2, bool dupla, float alcance, float agora)
         {
             if (agora < revisarCascasEm) return;
             revisarCascasEm = agora + .22f;
+            int faixa = 5 * Mathf.RoundToInt(Mathf.Clamp(alcance, 55f, 175f) / 5f);
             foreach (Casca casca in cascas)
             {
                 if (casca.Renderer == null) continue;
+                if (casca.Transicao != null)
+                {
+                    if (casca.AlcanceAplicado != faixa) AtualizarFaixaDaCasca(casca, faixa);
+                    continue;
+                }
                 float limite = Mathf.Clamp(alcance, 55f, 175f) + (casca.Distante ? -8f : 8f);
                 float distancia = casca.Limites.SqrDistance(pos);
                 if (dupla) distancia = Mathf.Min(distancia, casca.Limites.SqrDistance(pos2));
@@ -511,7 +567,7 @@ namespace CostaLivre
                     float h = CostaCorteDeQuadras<Visual>.Limiar(p.Limiar,
                         Mathf.Max(tamanho.x, Mathf.Max(tamanho.y, tamanho.z)), PlataformaLeve);
                     visual.Niveis[0].screenRelativeTransitionHeight = h;
-                    visual.Niveis[0].fadeTransitionWidth = h * .22f / (1f - h);
+                    visual.Niveis[0].fadeTransitionWidth = CostaPerfisVisuais.FaixaDeLod(1f, h, PlataformaLeve ? .19f : .26f);
                     visual.Lod.SetLODs(visual.Niveis);
                     visual.Lod.RecalculateBounds();
                 }
@@ -589,6 +645,8 @@ namespace CostaLivre
                 Object.Destroy(reserva.Pop().Objeto);
             VisuaisCriados = VisuaisReutilizados = 0;
             partes.Clear();
+            cascas.Clear();
+            fachadasComTransicao = 0;
             bytesResidentes = 0;
             Invalidar();
         }

@@ -155,7 +155,7 @@ namespace CostaLivre
             lod.fadeMode = LODFadeMode.CrossFade;
             lod.animateCrossFading = false;
             float h = Application.isMobilePlatform ? .142f : .094f;
-            lod.SetLODs(new[] { new LOD(h, perto) { fadeTransitionWidth = h * .24f / (1f - h) },
+            lod.SetLODs(new[] { new LOD(h, perto) { fadeTransitionWidth = CostaPerfisVisuais.FaixaDeLod(1f, h, Application.isMobilePlatform ? .19f : .27f) },
                 new LOD(0f, longe) });
             lod.RecalculateBounds();
         }

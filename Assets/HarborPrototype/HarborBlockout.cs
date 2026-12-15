@@ -441,7 +441,7 @@ namespace CostaLivre
             // Fade é fração do intervalo do LOD0, não da altura da copa.
             // O LOD final vai até o corte da câmera: não deixar o tronco sem folhas.
             float inicio = android ? .111f : mobile ? .073f : .056f;
-            float mistura = inicio * (mobile ? .28f : .39f) / (1f - inicio);
+            float mistura = CostaPerfisVisuais.FaixaDeLod(1f, inicio, mobile ? .23f : .36f);
             group.SetLODs(new[] {
                 new LOD(inicio, close) { fadeTransitionWidth = mistura },
                 new LOD(0f, simple)
@@ -921,7 +921,7 @@ namespace CostaLivre
             bool casca = collectingCity && solid && !VidroTransparente(finish) &&
                 (surface == "Asphalt" || size.y >= 2.4f && Mathf.Max(size.x, size.z) >= 4.5f);
             if (casca)
-                exterior.RegistrarCasca(box, SolidMaterial(color, Finish.Standard));
+                exterior.RegistrarCasca(box, SolidMaterial(color, Finish.Standard), fachada: surface != "Asphalt");
             else if (collectingCity && bake && !VidroTransparente(finish) && Mathf.Max(size.x, size.z) <= RenderCellSize)
                 decoration.Add(box);
             if (solid && bake && volumesFixos != null)
@@ -1675,7 +1675,7 @@ namespace CostaLivre
                     var lod = batch.AddComponent<LODGroup>();
                     lod.fadeMode = LODFadeMode.CrossFade;
                     lod.animateCrossFading = false;
-                    lod.SetLODs(new[] { new LOD(threshold, new Renderer[] { renderer }) { fadeTransitionWidth = .16f } });
+                    lod.SetLODs(new[] { new LOD(threshold, new Renderer[] { renderer }) { fadeTransitionWidth = CostaPerfisVisuais.FaixaDeLod(1f, threshold, Application.isMobilePlatform ? .19f : .26f) } });
                     lod.RecalculateBounds();
                 }
                 foreach (var (_, piece) in pieces)

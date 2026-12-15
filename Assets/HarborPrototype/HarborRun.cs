@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -214,20 +213,12 @@ namespace CostaLivre
         private HarborCharacter playerBody;
         private HarborCharacter menuBody;
         private Transform menuStage;
-        private bool worldReady;
         private double soloDaySeconds;
-        private bool worldLoading;
-        private bool worldLoadFailed;
-        private HarborLoadingScreen loadingScreen;
         private CostaCinematics cinematics;
         private readonly CostaTitleBackdrop titleBackdrop = new();
-        private System.Action afterWorldLoad;
-        private bool blockingWorldLoad;
         private float titleShownAt;
         private bool cityTitleVisible;
         private bool soloConnectionPending;
-        private string loadingPhase;
-        private float progressoDoMundo;
         private bool recarregandoAposFalha;
         private HarborMenu menu;
         private Transform menuWeaponMount;
@@ -470,68 +461,6 @@ namespace CostaLivre
                 soloContractCarPosition = soloContractCar.Root.position;
                 soloContractCarYaw = soloContractCar.Root.eulerAngles.y;
             }
-        }
-
-        private void WithWorld(System.Action play, bool showLoading = true)
-        {
-            if (worldReady)
-                play?.Invoke();
-            else if (!worldLoadFailed)
-            {
-                afterWorldLoad = play;
-                if (play != null && showLoading && !blockingWorldLoad)
-                {
-                    blockingWorldLoad = true;
-                    loadingScreen.Begin(PodeVerPreviaDeCarregamento ? CostaSlots.Atual : -1, CostaSlots.Continuacao(jobs.Account).Ponto);
-                    SetCursor(false);
-                }
-
-                if (!worldLoading)
-                {
-                    worldLoading = true;
-                    progressoDoMundo = 0f;
-                    loadingPhase = L("Loading city textures", "Carregando as texturas da cidade");
-                    StartCoroutine(LoadWorld());
-                }
-            }
-        }
-
-        private IEnumerator LoadWorld()
-        {
-            yield return null;
-            using (var etapas = new CostaPreparacaoDaCidade(harbor.PreloadWorldTextures(), BuildWorld().GetEnumerator()))
-            {
-                while (etapas.Avancar(out object espera))
-                {
-                    progressoDoMundo = etapas.Fracao;
-                    yield return espera;
-                }
-                if (etapas.Falha != null)
-                {
-                    Debug.LogException(etapas.Falha);
-                    worldLoadFailed = true;
-                }
-            }
-
-            worldLoading = false;
-            if (worldLoadFailed)
-            {
-                afterWorldLoad = null;
-                SetCursor(false);
-                touch?.ResetInput();
-                if (!blockingWorldLoad)
-                    loadingScreen.Begin(PodeVerPreviaDeCarregamento ? CostaSlots.Atual : -1, CostaSlots.Continuacao(jobs.Account).Ponto);
-                yield break;
-            }
-
-            worldReady = true;
-            loadingScreen.Release();
-            loadingScreen = null;
-            ShowMenu();
-            blockingWorldLoad = false;
-            System.Action pending = afterWorldLoad;
-            afterWorldLoad = null;
-            pending?.Invoke();
         }
 
         private IEnumerable<float> BuildWorld()
@@ -1477,6 +1406,7 @@ namespace CostaLivre
         private void OnDestroy()
         {
             if (CostaLauncherSocial.IsCompanion || CostaLauncherSocial.ProfileUnavailable) return;
+            cicloDaCena.Dispose();
             haptics.Release();
             deathScreen.Release();
             LiberarNotasDaBanda();
@@ -2338,6 +2268,8 @@ namespace CostaLivre
             jobs?.Ledger.FinishBank();
             jobs?.Ledger.ProcessarServicos(Time.unscaledTime);
             CostaPreferencias.Atualizar();
+            if (AvancarCidade())
+                return;
             if (FalhaDaCampanhaAtiva)
             {
                 AtualizarFalhaDaCampanha();
@@ -4008,7 +3940,8 @@ namespace CostaLivre
                 menu?.InterromperMedicaoEmAndamento();
                 return;
             }
-            if (worldReady && !blockingWorldLoad && !aplicativoSuspenso && !trocandoSlot)
+            if (worldLoadFailed || trocandoSlot) return;
+            if (worldReady && !aplicativoSuspenso)
                 harbor.AtualizarExterior(followCamera, secondCamera, menu.AdaptiveWorldTier, menu.MemoriaPressionada);
             if (FalhaDaCampanhaAtiva)
             {
@@ -5714,7 +5647,7 @@ namespace CostaLivre
             }
             if (trocandoSlot || blockingWorldLoad || worldLoadFailed)
             {
-                loadingScreen.Draw(loadingPhase, worldLoadFailed, ReloadScene, trocandoSlot ? 0f : progressoDoMundo,
+                loadingScreen.Draw(loadingPhase, worldLoadFailed, ReloadScene, trocandoSlot ? 0f : cicloDaCena.Progresso,
                     menu.ReduzirMovimento || CostaTvSettings.ReduzirClaroes || HarborGraphics.PerfilLeveDoLauncher);
                 if (worldLoadFailed)
                     CostaUi.DrawPointer();

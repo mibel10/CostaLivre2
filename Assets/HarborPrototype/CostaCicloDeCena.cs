@@ -1,0 +1,118 @@
+using System;
+
+namespace CostaLivre
+{
+    // Dono por instância de HarborRun; transições exclusivamente na thread principal.
+    // Não há singletons nem callbacks estáticos retendo o mundo da cena anterior.
+    internal sealed class CostaCicloDeCena : IDisposable
+    {
+        private enum Fase { Menu, PreCarga, Entrada, Pronta, Falha, Saida, Encerrada }
+        private Fase fase;
+        private CostaPreparacaoDaCidade etapas;
+        private Action aoEntrar;
+
+        internal bool Pronta => fase == Fase.Pronta;
+        internal bool Carregando => fase is Fase.PreCarga or Fase.Entrada;
+        internal bool Bloqueando => fase == Fase.Entrada;
+        internal bool Falhou => fase == Fase.Falha;
+        internal bool Saindo => fase is Fase.Saida or Fase.Encerrada;
+        internal float Progresso => etapas?.Fracao ?? 0f;
+        internal object Espera { get; private set; }
+        internal Exception Erro { get; private set; }
+
+        // A primeira entrada explícita vence. Um pedido posterior de pré-carga
+        // não pode apagar o destino nem iniciar uma segunda montagem.
+        internal void Solicitar(Action entrar, Func<CostaPreparacaoDaCidade> preparar)
+        {
+            if (Pronta)
+            {
+                entrar?.Invoke();
+                return;
+            }
+            if (fase != Fase.Menu && fase != Fase.PreCarga)
+                return;
+            if (fase == Fase.Menu)
+            {
+                fase = Fase.PreCarga;
+                try
+                {
+                    etapas = preparar() ?? throw new InvalidOperationException("Preparação da cidade ausente.");
+                }
+                catch (Exception erro)
+                {
+                    Falhar(erro);
+                    return;
+                }
+            }
+            if (entrar != null)
+            {
+                aoEntrar = entrar;
+                fase = Fase.Entrada;
+            }
+        }
+
+        // Uma fatia por quadro, só quando a operação anterior terminou. Desativar o
+        // GameObject interrompe Update sem perder os enumeradores ou a espera.
+        internal bool Avancar(out Action destino)
+        {
+            destino = null;
+            if (!Carregando) return false;
+            if (etapas.Avancar(out object espera))
+            {
+                Espera = espera;
+                return false;
+            }
+            if (etapas.Falha != null)
+                Falhar(etapas.Falha);
+            else
+            {
+                destino = aoEntrar;
+                fase = Fase.Pronta;
+                LiberarCarga();
+            }
+            return true;
+        }
+
+        internal void Falhar(Exception erro)
+        {
+            if (Saindo) return;
+            Erro = erro;
+            fase = Fase.Falha;
+            LiberarCarga();
+        }
+
+        // Reentrância protegida antes de entregar o pedido à Unity. Se o pedido
+        // for recusado, a cena antiga ainda pode avançar exatamente de onde parou.
+        internal bool Recarregar(Func<bool> iniciar)
+        {
+            if (Saindo || Bloqueando) return false;
+            Fase anterior = fase;
+            fase = Fase.Saida;
+            bool aceita = false;
+            try
+            {
+                aceita = iniciar();
+                return aceita;
+            }
+            finally
+            {
+                if (aceita) LiberarCarga();
+                else if (fase == Fase.Saida) fase = anterior;
+            }
+        }
+
+        private void LiberarCarga()
+        {
+            aoEntrar = null;
+            Espera = null;
+            etapas?.Dispose();
+            etapas = null;
+        }
+
+        public void Dispose()
+        {
+            fase = Fase.Encerrada;
+            LiberarCarga();
+        }
+    }
+}

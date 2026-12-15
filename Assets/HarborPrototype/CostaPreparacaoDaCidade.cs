@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace CostaLivre
 {
     // Avança sempre na thread principal. A própria rotina controla os dois
-    // enumeradores: exceções de uma corrotina filha não voltavam ao LoadWorld.
+    // enumeradores: exceções de uma corrotina filha não chegavam ao controlador da cena.
     internal sealed class CostaPreparacaoDaCidade : IDisposable
     {
         private readonly IEnumerator<object> texturas;

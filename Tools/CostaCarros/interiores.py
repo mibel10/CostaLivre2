@@ -263,10 +263,18 @@ def gerar(c):
     perfil(p,[(-.498,0,0,.467,.447),(-.339,0,0,.438,.438),(-.223,0,.083,.134,.181),
             (.286,0,.111,.101,.142),(.35,0,0,.197,.217),(.491,0,0,.198,.218)],8,.449)
     p=mov('Pilar','Metal entry column|Upper facade mullion|Lift jamb')
-    perfil(p,[(-.5,0,0,.496,.496),(-.447,0,0,.484,.484),(-.419,0,0,.404,.41),
-              (.382,0,0,.409,.41),(.405,0,0,.485,.48),(.491,0,0,.495,.495)],6,.239)
+    # Montante quase quadrado: o perfil antigo deixava a ponta do
+    # vidro solta nos cantos. Gola abaixo do capitel e pé sem recortes.
+    perfil(p,[(-.5,0,0,.5,.50),(-.424,0,0,.5,.5),(-.404,0,0,.473,.449),
+              (.362,0,0,.473,.449),(.392,0,0,.492,.49),(.423,0,0,.492,.49),
+              (.443,0,0,.468,.46),(.46,0,0,.5,.5),(.5,0,0,.5,.5)],8,.083)
     p=mov('Friso','Stone window base|Stone window lintel|Lift header|Workshop fascia')
-    bloco(p,(0,.162,0),(.997,.644,.811),.129)
-    bloco(p,(0,-.319,0),(.948,.319,.989),.24)
-    pilar(mov('Moldura','Stone window jamb'))
-
+    # Pingadeira dupla envolvendo também o lado estreito da oficina.
+    perfil(p,[(-.5,0,0,.5,.5),(-.405,0,0,.5,.5),(-.371,0,0,.498,.451),
+              (-.319,0,0,.498,.451),(-.29,0,0,.5,.49),(.323,0,0,.5,.49),
+              (.35,0,0,.498,.46),(.413,0,0,.5,.5),(.5,0,0,.5,.5)],8,.019)
+    p=mov('Moldura','Stone window jamb')
+    bloco(p,(0,0,.04),(.996,.998,.92),.017)
+    for lado in(-1,1):
+        bloco(p,(lado*.394,0,-.44),(.184,.994,.118),.114)
+    bloco(p,(0,0,-.439),(.406,.919,.091),.37)

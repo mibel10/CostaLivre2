@@ -978,6 +978,7 @@ namespace CostaLivre
                 }
                 art.Box("Upper rear facade", new Vector3(entry.x,middle,center.z+depth/2-.21f),
                     new(width-.84f,facadeHeight,.42f),color,true,"Concrete");
+                bool briseLeve = RuaLeve;
                 int bays = Mathf.Max(2,Mathf.FloorToInt((width-.84f)/3.4f));
                 float bayWidth = (width-.84f)/bays;
                 for (int floorIndex=1; floorIndex<plan.Levels; floorIndex++)
@@ -993,6 +994,9 @@ namespace CostaLivre
                         GameObject janela = art.Box("Upper window glazing",new(x+.19f,y+1.57f,front+.14f),
                             new(bayWidth-.38f,1.48f,.08f),Glass,true,finish:HarborBlockout.Finish.VidroPredio);
                         art.Acoustics.MarcarMaterialSonoro(janela, CostaWorldDamage.Surface.Glass);
+                        // A pala assenta na verga de concreto, acima do vidro e pelo lado da rua.
+                        art.MontarNaRua("CidadeCalado", briseLeve ? "BriseDeSalLeve" : "BriseDeSal",
+                            new(x + .19f, y + 2.31f, front), Stone, escala: new(bayWidth - .38f, 1, 1));
                     }
                 }
             }
@@ -1004,6 +1008,17 @@ namespace CostaLivre
                 new Vector3(letreiro, 0.70f, 0.12f), trim);
             if (width >= 12f)
             {
+                // Afastar o cobogó tanto da faixa central quanto dos cantos. Nos
+                // lotes estreitos, conservar a leitura do letreiro sem esticá-lo.
+                float espaco = (width - letreiro) * .5f;
+                if (espaco >= 2.25f)
+                {
+                    bool leve = RuaLeve;
+                    for (int lado = -1; lado <= 1; lado += 2)
+                        art.MontarNaRua("CidadeCalado", leve ? "CobogoDaMareLeve" : "CobogoDaMare",
+                            new(entry.x + lado * (letreiro + espaco) * .5f, 3.68f, front),
+                            Stone, escala: new(Mathf.Min(4.2f, espaco - .48f), 1, 1));
+                }
                 var moldura = Color.Lerp(trim, new Color(.13f, .15f, .15f), .45f);
                 for (int signEdge = -1; signEdge <= 1; signEdge += 2)
                     art.BatchDecoration(new Vector3(entry.x, 3.68f + .31f * signEdge, front - .324f),
@@ -1244,6 +1259,19 @@ namespace CostaLivre
                     rightWall ? -90f : 90f);
             }
 
+            // O eixo de parkour e o mirante em (-140,65) mantêm a silhueta e o
+            // corredor livres. A platibanda fica na borda frontal, longe da casa
+            // de máquinas, reservatório e área de serviço de DetalharQuadra.
+            if (!walkableRoof && depth >= 9f && !(center.x == -140f && center.z == 65f))
+            {
+                bool leve = RuaLeve;
+                var pe = new Vector3(center.x, capCenter.y + capSize.y * .5f, frontZ + .094f);
+                var proporcao = new Vector3(Mathf.Min(width * .84f, 11f), Mathf.Clamp(height * .136f, .88f, 1.88f), 1);
+                if (district == 1 || (district < 0 && ((hash >> 4) & 1) == 0))
+                    art.MontarNaRua("CidadeCalado", leve ? "VelasDoPortoLeve" : "VelasDoPorto", pe, Stone, escala: proporcao);
+                else
+                    art.MontarNaRua("CidadeCalado", leve ? "CoroaDaBaiaLeve" : "CoroaDaBaia", pe, Stone, escala: proporcao);
+            }
             DetalharQuadra(center, width, depth, height, district, hash, walkableRoof);
             Windows(center, width, depth, height, walkableRoof ? -1 : PartidoDaQuadra(center,district));
         }

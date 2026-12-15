@@ -318,7 +318,11 @@ namespace CostaLivre
                     if (rollPose >= 0f)
                         model.Body.Animate(HarborCharacter.Motion.Roll, progress: rollPose, snap: snap);
                     else if (jumpPose >= 0f)
+                    {
                         model.Body.PoseSalto(jumpPose, model.Velocity.magnitude, snap);
+                        if (jumpPose < CostaTravessia.Contato && amostra.Travessia == CostaParkour.Move.WallKick)
+                            model.Body.ImpulsoDaParede(amostra.PontoTravessia, amostra.FaseTravessia);
+                    }
                     else
                     {
                         float gait = HarborArsenal.GaitSpeed(avatar.equipped, avatar.running, avatar.aiming, avatar.crouched);

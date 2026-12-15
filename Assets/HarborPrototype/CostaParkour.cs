@@ -59,8 +59,13 @@ namespace CostaLivre
             return Fits(end) && Sweep(feet, ledge.Lift) && Sweep(ledge.Lift, end);
         }
 
-        internal static bool TryWall(Vector3 feet, Vector3 direction, out Vector3 normal, out Vector3 along)
+        internal static bool TryWall(Vector3 feet, Vector3 direction, out Vector3 normal, out Vector3 along) =>
+            TryWall(feet, direction, out normal, out along, out _);
+
+        internal static bool TryWall(Vector3 feet, Vector3 direction, out Vector3 normal, out Vector3 along,
+            out float distancia)
         {
+            distancia = 0f;
             normal = along = Vector3.zero;
             direction = Planar(direction);
             if (direction == Vector3.zero)
@@ -78,6 +83,7 @@ namespace CostaLivre
             }
             if (normal == Vector3.zero)
                 return false;
+            distancia = nearest;
             along = Vector3.ProjectOnPlane(direction, normal).normalized;
             return along != Vector3.zero;
         }

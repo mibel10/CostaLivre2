@@ -89,5 +89,17 @@ namespace CostaLivre
 
         internal static float ClipeDaBorda(float fase) =>
             .15f + .25f * Suave(fase / .52f) + .26f * Suave((fase - .55f) / .45f);
+
+        internal const float DuracaoImpulso = .25f;
+        internal static float FaseImpulso(float restante) => Unitario(1f - restante / DuracaoImpulso);
+
+        internal static float SoltarParede(float fase) => 1f - Suave(fase);
+        internal static float Contrapor(float fase) =>
+            Suave(fase / .39f) * Suave((1f - fase) / .61f);
+
+        // Duas passadas alternadas na janela de .67 s da parede. A fase
+        // vem do percurso, não do frame rate nem do relógio da marcha.
+        internal static float PassoNaParede(float fase) =>
+            (float)Math.Sin((Unitario(fase) - .12f) * (2.5 * Math.PI));
     }
 }

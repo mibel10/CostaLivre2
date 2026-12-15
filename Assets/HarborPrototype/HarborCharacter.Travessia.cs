@@ -45,7 +45,8 @@ namespace CostaLivre
                 AlignArm(leftShoulder, leftElbow, leftHand, Vector3.Lerp(leftHand.position, alvoE, esquerda), -Root.right);
         }
 
-        internal void PoseParkour(CostaParkour.Move move, Vector3 point, float progress, bool snap = false)
+        internal void PoseParkour(CostaParkour.Move move, Vector3 point, float progress, bool snap = false,
+            float distanciaParede = .35f)
         {
             if (move == CostaParkour.Move.Mantle)
             {
@@ -53,12 +54,52 @@ namespace CostaLivre
                 return;
             }
             if (move != CostaParkour.Move.WallRun) return;
+            // A passada comum ignoraria a parede e o Blend Tree ainda
+            // poderia estar em repouso. Amostre o mesmo voo dos dois lados.
+            Animate(Motion.Jump, progress: .29f + .29f * Ease(progress), snap: snap);
             float apoio = CostaPassada.ApoioDeTravessia(progress, false);
-            Animate(Motion.Run, snap: snap);
             if (apoio <= .001f) return;
-            float side = Vector3.Dot(point, Root.right) < 0 ? -1 : 1;
-            Chest.rotation = Quaternion.AngleAxis(side * -14f * apoio, Root.forward) * Chest.rotation;
-            Head.rotation = Quaternion.AngleAxis(side * 8f * apoio, Root.forward) * Head.rotation;
+            float passo = CostaTravessia.PassoNaParede(progress);
+            float lado = Vector3.Dot(point, Root.right) < 0 ? 1f : -1f;
+            bool direita = lado > 0;
+            float alcance = Mathf.Clamp(distanciaParede - .078f, .16f, .59f);
+            float carga = .5f + .5f * passo;
+            float angulo = lado * (13f + carga * 7f) * apoio;
+            Chest.rotation = Quaternion.AngleAxis(angulo, Root.forward) *
+                Quaternion.AngleAxis(-lado * passo * 10f * apoio, Root.up) * Chest.rotation;
+            Head.rotation = Quaternion.AngleAxis(-angulo * .72f, Root.forward) * Head.rotation;
+            Vector3 interno = Root.TransformPoint(new Vector3(lado * (alcance - .07f * carga),
+                .32f + .195f * carga, .25f * passo));
+            Vector3 externo = Root.TransformPoint(new Vector3(-lado * .13f, .38f - .205f * carga, -.24f * passo));
+            PernaEmVoo(direita, interno, apoio, Root.forward - Root.right * lado * .12f);
+            PernaEmVoo(!direita, externo, apoio, Root.forward - Root.right * lado * .28f);
+            Transform pe = direita ? rightFoot : leftFoot;
+            pe.rotation = Quaternion.AngleAxis(lado * (66f - 24f * carga) * apoio, Root.forward) * pe.rotation;
+            Transform mao = direita ? rightHand : leftHand;
+            Vector3 deslizar = Root.TransformPoint(new Vector3(lado * alcance, 1.18f - .10f * passo, .23f - .11f * passo));
+            AlignArm(direita ? rightShoulder : leftShoulder, direita ? rightElbow : leftElbow, mao,
+                Vector3.Lerp(mao.position, deslizar, apoio), -Root.forward);
+            Transform livre = direita ? leftShoulder : rightShoulder;
+            livre.rotation = Quaternion.AngleAxis(-passo * 24f * apoio, Root.right) * livre.rotation;
+        }
+
+        internal void ImpulsoDaParede(Vector3 normal, float fase)
+        {
+            float direcao = Vector3.Dot(normal, Root.right);
+            float peso = Ease(Mathf.Abs(direcao) / .48f);
+            if (peso <= .001f || fase >= 1f) return;
+            bool direita = direcao < 0;
+            float lado = direita ? 1f : -1f;
+            float soltar = peso * CostaTravessia.SoltarParede(fase);
+            float girar = peso * CostaTravessia.Contrapor(fase);
+            Chest.rotation = Quaternion.AngleAxis(lado * (14f * soltar - 7f * girar), Root.forward) *
+                Quaternion.AngleAxis(-lado * 14f * girar, Root.up) * Chest.rotation;
+            Head.rotation = Quaternion.AngleAxis(-lado * 9f * soltar, Root.forward) * Head.rotation;
+            Vector3 empurrar = Root.TransformPoint(new Vector3(lado * (.26f + .075f * girar),
+                .35f - .18f * girar, -.15f * girar));
+            PernaEmVoo(direita, empurrar, soltar, Root.forward);
+            Transform pe = direita ? rightFoot : leftFoot;
+            pe.rotation = Quaternion.AngleAxis(lado * 58f * soltar, Root.forward) * pe.rotation;
         }
 
         private void PoseDaBorda(Vector3 destino, float fase, bool snap)

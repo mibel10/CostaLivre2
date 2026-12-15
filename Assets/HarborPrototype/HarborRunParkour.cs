@@ -282,13 +282,15 @@ namespace CostaLivre
 
         private void CaptureParkour(CostaSession.Avatar pose)
         {
-            pose.parkour = ParkourActive ? parkourMove : Time.unscaledTime < wallKickUntil
+            float restante = wallKickUntil - Time.unscaledTime;
+            pose.parkour = ParkourActive ? parkourMove : !grounded && car == null && restante > 0f
                 ? CostaParkour.Move.WallKick : CostaParkour.Move.None;
             pose.parkourStart = parkourStart;
             pose.parkourDirection = parkourDirection;
             pose.parkourPoint = parkourMove == CostaParkour.Move.Mantle ? parkourLedge.End : parkourWallNormal;
             pose.parkourAssisted = parkourAssisted;
-            pose.parkourProgress = parkourProgress;
+            pose.parkourProgress = pose.parkour == CostaParkour.Move.WallKick
+                ? CostaTravessia.FaseImpulso(restante) : parkourProgress;
         }
 
         private bool TraverseParkour(Vector3 direction, bool sprinting, bool jumpPressed, bool aiming, float step)
@@ -382,12 +384,14 @@ namespace CostaLivre
                 jumpClock = 0;
                 FinishParkour();
                 verticalSpeed = 5.25f;
-                wallKickUntil = now + .25f;
+                wallKickUntil = now + CostaTravessia.DuracaoImpulso;
+                playerBody.PoseSalto(CostaTravessia.Voo(verticalSpeed), groundVelocity.magnitude);
+                playerBody.ImpulsoDaParede(parkourWallNormal, 0f);
                 effects.PlayAt(Cue.Jump, feet + Vector3.up * .38f, .32f);
                 return true;
             }
             if (!sprinting || parkourProgress >= 1f ||
-                !CostaParkour.TryWall(feet, parkourDirection, out Vector3 contact, out _) ||
+                !CostaParkour.TryWall(feet, parkourDirection, out Vector3 contact, out _, out float distancia) ||
                 Vector3.Dot(contact, parkourWallNormal) < .85f)
             {
                 FinishParkour();
@@ -399,7 +403,10 @@ namespace CostaLivre
             CollisionFlags hits = player.Move(session.LimitRacerMotion(feet, drift * step));
             groundVelocity = parkourDirection * CostaParkour.WallSpeed;
             playerModel.rotation = Quaternion.LookRotation(parkourDirection);
-            playerBody.PoseParkour(parkourMove, parkourWallNormal, parkourProgress);
+            // O raio já necessário à física mede a distância antes do passo.
+            // Corrija pelo movimento que o controlador realmente autorizou.
+            distancia += Vector3.Dot(player.transform.position - feet, contact);
+            playerBody.PoseParkour(parkourMove, parkourWallNormal, parkourProgress, distanciaParede: distancia);
             airbornePeak = Mathf.Max(airbornePeak, player.transform.position.y);
             if ((hits & CollisionFlags.Below) != 0)
             {
@@ -415,6 +422,7 @@ namespace CostaLivre
         private void BeginParkour(CostaParkour.Move motion)
         {
             parkourMove = motion;
+            wallKickUntil = 0f;
             playerBody.ClearFootContacts();
             parkourProgress = 0;
             grounded = walking = runningPose = false;
@@ -437,6 +445,7 @@ namespace CostaLivre
 
         private void ResolveParkourLanding(Vector3 direction, float now)
         {
+            wallKickUntil = 0f;
             float fall = Mathf.Max(0, airbornePeak - player.transform.position.y);
             bool rolled = fall > 1.35f && now < rollBufferedUntil && !crouching &&
                 !Sliding && knockbackTimer <= 0f && rollClock <= 0f && rollCooldown <= 0f &&

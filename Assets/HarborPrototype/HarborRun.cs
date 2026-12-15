@@ -4821,6 +4821,8 @@ namespace CostaLivre
                 landing = Mathf.Max(0f, landing - step);
                 float pose = grounded ? CostaTravessia.Pouso(1f - landing / landingDuration) : CostaTravessia.Voo(verticalSpeed);
                 playerBody.PoseSalto(pose, velocidadeDaPassada);
+                if (!grounded && now < wallKickUntil)
+                    playerBody.ImpulsoDaParede(parkourWallNormal, CostaTravessia.FaseImpulso(wallKickUntil - now));
             }
             else
             {

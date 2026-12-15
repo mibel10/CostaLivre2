@@ -21,6 +21,8 @@ namespace CostaLivre
         internal static Vector3 Planar(Vector3 d) => new Vector3(d.x,0,d.z).normalized;
         internal static bool TryLedge(Vector3 p,Vector3 d,bool assistido,out Ledge ledge) => throw new NotSupportedException();
         internal static bool TryWall(Vector3 p,Vector3 d,out Vector3 n,out Vector3 lado) => throw new NotSupportedException();
+        internal static bool TryWall(Vector3 p,Vector3 d,out Vector3 n,out Vector3 lado,out float distancia) =>
+            throw new NotSupportedException();
         internal static bool ApoioNaBorda(Vector3 p,Collider corpo) => throw new NotSupportedException();
         internal static int FallDamage(float h,bool rolou) => throw new NotSupportedException();
     }

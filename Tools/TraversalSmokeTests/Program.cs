@@ -88,4 +88,24 @@ Exigir(PernaNaBorda(.27f, true) > PernaNaBorda(.27f, false) &&
     PernaNaBorda(.84f, true) < PernaNaBorda(.84f, false), "perna de ataque antes do arrasto");
 Exigir(PernaNaBorda(1f,true) == 0f && PernaNaBorda(1f,false) == 0f, "fim sem contato residual");
 
+
+foreach (int hz in taxas)
+{
+    float anterior = 1f;
+    float positivo = 0f, negativo = 0f;
+    for (int i = 0; i <= hz; i++)
+    {
+        float fase = FaseImpulso(DuracaoImpulso - (float)i / hz);
+        float peso = SoltarParede(fase);
+        Exigir(peso <= anterior && peso >= 0f && Contrapor(fase) is >= 0f and <= 1f, "impulso progressivo");
+        anterior = peso;
+        float passada = PassoNaParede(i / (hz * .67f));
+        positivo = Math.Max(positivo, passada);
+        negativo = Math.Min(negativo, passada);
+    }
+    Exigir(positivo > .78f && negativo < -.78f && anterior == 0f, "apoios alternados mesmo em baixa taxa");
+}
+Exigir(SoltarParede(0f) == 1f && SoltarParede(1f) == 0f &&
+    Contrapor(0f) == 0f && Contrapor(1f) == 0f, "retorno ao salto após impulso");
+
 Console.WriteLine($"{total} verificações de travessia; curvas C# sem apresentação Unity.");

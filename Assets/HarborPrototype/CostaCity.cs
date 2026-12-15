@@ -591,7 +591,9 @@ namespace CostaLivre
                     float x = block < 3 ? -91 + block * 16 : -4 + (block - 3) * 16;
                     float depth = 15 + (block % 3) * 2;
                     float height = index == 1 ? 11 + (block % 4) * 6 : 6 + (block % 3) * 3 + index;
-                    if (row == -1 && index == 2 && block == 4)
+                    if (row == -1 && block == 0)
+                        MontarPosto(index,height);
+                    else if (row == -1 && index == 2 && block == 4)
                         Venue("APARTAMENTOS MIRANTE", CostaInteriorPlan.Apartment.Entry, 11, 17, 10,
                             Stone, CostaInteriorPlan.Apartment.Accent);
                     else if (row == -1 && index == 0 && block == 5)

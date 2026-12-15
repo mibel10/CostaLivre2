@@ -194,6 +194,20 @@ namespace CostaLivre
                 });
             }
 
+            for (int i = 0; i < CostaEnderecos.Postos.Length; i++)
+            {
+                var banco = CostaEnderecos.Postos[i].Descanso;
+                Vector3 p = new(banco.X, 0, banco.Z);
+                nodes.Add(new Node
+                {
+                    Id = $"descanso_regional_{i}", Kind = NodeKind.Bench, Position = p,
+                    Radius = 1.30f, OpenHour = 0, CloseHour = 24,
+                    TitleEn = "Travel lounge", TitlePt = "Sala de descanso",
+                    ActionEn = "Rest (+stamina & health)", ActionPt = "Descansar (+fôlego e vida)",
+                    OnInteract = () => onSitBench(p)
+                });
+            }
+
             // 12. Colecionáveis secretos espalhados por telhados, becos e terraços
             Vector3[] secrets =
             {

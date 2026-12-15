@@ -390,6 +390,11 @@ namespace CostaLivre
                 yield return districtStart + .074f;
             }
 
+            MontarLoja(CostaEnderecos.Emporio,Musgo);
+            if (fatia.Exhausted) { yield return .834f; fatia.BeginFrame(); }
+            MontarLoja(CostaEnderecos.Restaurante,Terracotta);
+            if (fatia.Exhausted) { yield return .8345f; fatia.BeginFrame(); }
+            MontarLoja(CostaEnderecos.Fliperama,NeonPink);
             MontarEncostaDeCalado();
             IdentidadeDaCalcada();
             foreach (float detalhe in CenografiaDaOrla())
@@ -604,6 +609,11 @@ namespace CostaLivre
                     else if (row < 0 || block >= 2)
                         Block(new Vector3(x, 0, z + row * 37), 11, depth, height, index);
                     Vector3 arvore = new(x + 5, 0, z + row * 13);
+                    // Raízes não atravessam restaurante, oficina, boate ou máquinas.
+                    if (row < 0 && block == 1 && index != 1)
+                        arvore.x = -78f;
+                    if (row > 0 && block == 4 && index != 0)
+                        arvore.x = 22.5f;
                     bool naBanca = false;
                     if (index == 0)
                         for (int banca = 0; banca < 3 && !naBanca; banca++)

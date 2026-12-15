@@ -107,34 +107,32 @@ namespace CostaLivre
             Action onDealerUpgrade)
         {
             // 1. Supermercado / Lanchonete "Empório do Cais" (Santa Luz)
-            BuildStoreFront(new Vector3(-42f, 0f, 38f), "EMPÓRIO SANTA LUZ",
-                new Color(0.82f, 0.78f, 0.68f), new Color(0.22f, 0.48f, 0.36f),
-                new Node
-                {
-                    Id = "food_santaluz", Kind = NodeKind.Food, Position = new Vector3(-42f, 0f, 35.4f),
-                    Radius = 2.4f, OpenHour = 6, CloseHour = 23, PrecoBase = 35,
-                    TitleEn = "Santa Luz Market", TitlePt = "Empório Santa Luz",
-                    ActionEn = "Buy snack ($35 · +35 HP)", ActionPt = "Comprar lanche ($35 · +35 Vida)",
-                    OnInteract = () => onBuyFood("Lanche & Café", 35, 35, 0.45f)
-                });
+            var emporio = CostaEnderecos.Emporio;
+            nodes.Add(new Node
+            {
+                Id = "food_santaluz", Kind = NodeKind.Food, Position = CostaEnderecos.Balcao(emporio),
+                Radius = 2.4f, OpenHour = emporio.Abre, CloseHour = emporio.Fecha, PrecoBase = 35,
+                TitleEn = "Santa Luz Market", TitlePt = "Empório Santa Luz",
+                ActionEn = "Buy snack ($35 · +35 HP)", ActionPt = "Comprar lanche ($35 · +35 Vida)",
+                OnInteract = () => onBuyFood("Lanche & Café", 35, 35, 0.45f)
+            });
 
             // 2. Restaurante "Sabores de Calado" (Calado City)
-            BuildStoreFront(new Vector3(-69f, 0f, CostaCity.Districts[0].Center - 15f), "RESTAURANTE CALADO",
-                new Color(0.80f, 0.73f, 0.63f), new Color(0.72f, 0.34f, 0.22f),
-                new Node
-                {
-                    Id = "food_calado", Kind = NodeKind.Food, Position = new Vector3(-69f, 0f, CostaCity.Districts[0].Center - 17.6f),
-                    Radius = 2.4f, OpenHour = 7, CloseHour = 24, PrecoBase = 65,
-                    TitleEn = "Calado Diner", TitlePt = "Restaurante Calado",
-                    ActionEn = "Order full meal ($65 · +70 HP)", ActionPt = "Pedir prato feito ($65 · +70 Vida)",
-                    OnInteract = () => onBuyFood("Prato Costeiro", 65, 70, 0.85f)
-                });
+            var restaurante = CostaEnderecos.Restaurante;
+            nodes.Add(new Node
+            {
+                Id = "food_calado", Kind = NodeKind.Food, Position = CostaEnderecos.Balcao(restaurante),
+                Radius = 2.4f, OpenHour = restaurante.Abre, CloseHour = restaurante.Fecha, PrecoBase = 65,
+                TitleEn = "Calado Diner", TitlePt = "Restaurante Calado",
+                ActionEn = "Order full meal ($65 · +70 HP)", ActionPt = "Pedir prato feito ($65 · +70 Vida)",
+                OnInteract = () => onBuyFood("Prato Costeiro", 65, 70, 0.85f)
+            });
 
             // 3. Academia "Ferro & Mar" (perto do Parque Mirante, Santa Luz)
             BuildGym(new Vector3(31f, 0f, 102f), onStartGym);
 
             // 4. Fliperama "Arcade Neon" (Vice City)
-            BuildArcade(new Vector3(14f, 0f, CostaCity.Districts[2].Center + 12f), onStartArcade);
+            BuildArcade(onStartArcade);
 
             // 5. Boate / Bar "Clube Noturno Vice" (Vice City - aberta principalmente à noite)
             BuildNightclub(new Vector3(-72f, 0f, CostaCity.Districts[2].Center - 14f), onNightclubDrink);
@@ -259,17 +257,6 @@ namespace CostaLivre
             }
         }
 
-        private void BuildStoreFront(Vector3 pos, string sign, Color wall, Color awning, Node node)
-        {
-            art.Box(sign + " facade", pos + new Vector3(0f, 1.8f, 0f), new Vector3(5.6f, 3.6f, 4.2f),
-                wall, true, "Concrete", new Vector2(2f, 1.5f));
-            art.Box(sign + " awning", pos + new Vector3(0f, 2.55f, -2.55f), new Vector3(5.8f, 0.22f, 1.4f), awning);
-            art.Box(sign + " counter", pos + new Vector3(0f, 0.48f, -2.35f), new Vector3(2.8f, 0.96f, 0.65f),
-                new Color(0.28f, 0.22f, 0.16f), true);
-            art.Sign(sign, pos + new Vector3(0f, 3.15f, -2.14f), 0.14f, Color.white);
-            nodes.Add(node);
-        }
-
         private void BuildGym(Vector3 pos, Action onStartGym)
         {
             art.Box("Gym floor", pos + new Vector3(0f, 0.04f, 0f), new Vector3(9.5f, 0.08f, 7.5f),
@@ -296,24 +283,13 @@ namespace CostaLivre
             });
         }
 
-        private void BuildArcade(Vector3 pos, Action onStartArcade)
+        private void BuildArcade(Action onStartArcade)
         {
-            Color neon = new(0.82f, 0.28f, 0.78f);
-            art.Box("Arcade kiosk", pos + new Vector3(0f, 1.65f, 0f), new Vector3(5.2f, 3.3f, 3.6f),
-                new Color(0.14f, 0.15f, 0.22f), true);
-            for (int i = -1; i <= 1; i++)
-            {
-                art.Box("Arcade cabinet", pos + new Vector3(i * 1.35f, 0.95f, -2.05f), new Vector3(0.75f, 1.9f, 0.72f),
-                    new Color(0.18f, 0.20f, 0.30f), true);
-                if (!art.MontarNaRua("CidadeBar", "Fichas", pos + new Vector3(i * 1.35f, 0f, -2.05f), neon))
-                    art.Box("Arcade screen", pos + new Vector3(i * 1.35f, 1.35f, -2.42f), new Vector3(0.55f, 0.42f, 0.04f),
-                        neon, finish: HarborBlockout.Finish.Glass);
-            }
-            art.Sign("ARCADE NEON", pos + new Vector3(0f, 2.85f, -1.84f), 0.16f, neon);
+            var loja = CostaEnderecos.Fliperama;
             nodes.Add(new Node
             {
-                Id = "arcade_vice", Kind = NodeKind.Arcade, Position = pos + new Vector3(0f, 0f, -2.9f),
-                Radius = 2.6f, OpenHour = 9, CloseHour = 24,
+                Id = "arcade_vice", Kind = NodeKind.Arcade, Position = CostaEnderecos.Balcao(loja),
+                Radius = 2.4f, OpenHour = loja.Abre, CloseHour = loja.Fecha,
                 TitleEn = "Neon Arcade", TitlePt = "Arcade Neon",
                 ActionEn = "Play Retro Shooter ($20)", ActionPt = "Jogar Fliperama ($20)",
                 OnInteract = onStartArcade

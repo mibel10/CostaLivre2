@@ -12,6 +12,31 @@ namespace CostaLivre
         internal const float Eixo = -91f;
         internal const float SulDoLote = -44.5f;
         internal const float NorteDoLote = -29.5f;
+        internal sealed class Comercio
+        {
+            internal readonly CostaSala Sala;
+            internal readonly string Nome;
+            internal readonly int Abre, Fecha;
+            internal readonly Ponto Atendimento;
+
+            internal Comercio(string nome, float x, float z, int abre, int fecha, bool fichas = false)
+            {
+                Nome = nome;
+                Abre = abre;
+                Fecha = fecha;
+                Atendimento = new(x,z-.32f);
+                // O balcão acompanha a parede. Há saída pelos fundos mesmo de
+                // madrugada: o horário fecha o atendimento, não prende o jogador.
+                Sala = fichas
+                    ? new(x,z,5.6f,3.6f,4.2f,x,x-1.31f,2.08f,2.42f,
+                        Gabinete(x+.34f),Gabinete(x+1.17f),Gabinete(x+2f))
+                    : new(x,z,5.6f,3.6f,4.2f,x,x,2.18f,2.42f,
+                        new Bloco(Peca.Balcao,x+1.95f,.48f,z,1.04f,.96f,2.88f),
+                        new Bloco(Peca.Estante,x-2.32f,.94f,z,.52f,1.88f,2.52f));
+                Bloco Gabinete(float eixo) => new(Peca.Estante,eixo,.95f,z+1.47f,.75f,1.9f,.72f);
+            }
+        }
+
         internal sealed class Posto
         {
             internal readonly CostaSala Sala;

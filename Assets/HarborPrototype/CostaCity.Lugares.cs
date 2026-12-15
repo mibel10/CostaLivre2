@@ -7,6 +7,12 @@ namespace CostaLivre
 {
     internal static class CostaEnderecos
     {
+        internal static readonly CostaLugares.Comercio Emporio = new("EMPÓRIO SANTA LUZ",-42f,38f,6,23);
+        internal static readonly CostaLugares.Comercio Restaurante = new("RESTAURANTE CALADO",-69f,CostaCity.Districts[0].Center-15f,7,24);
+        // A entrada antiga em +9.1 disputava o mesmo espaço com o caixa (+10).
+        internal static readonly CostaLugares.Comercio Fliperama = new("ARCADE NEON",14f,CostaCity.Districts[2].Center+15.2f,9,24,true);
+        internal static Vector3 Balcao(CostaLugares.Comercio c) => new(c.Atendimento.X,0,c.Atendimento.Z);
+
         internal static readonly CostaLugares.Posto[] Postos =
         {
             new(CostaCity.Districts[0].Center), new(CostaCity.Districts[1].Center), new(CostaCity.Districts[2].Center)
@@ -33,7 +39,9 @@ namespace CostaLivre
                     Peca.Piso => "LadrilhoInterno", Peca.Parede or Peca.Teto => "Concrete",
                     Peca.Banco or Peca.Balcao => "CaisMadeira", _ => null
                 };
-                var caixa = art.Box(nome + " · " + p.Uso, new(p.X,p.Y,p.Z), new(p.L,p.A,p.P),
+                string modelo = p.Uso == Peca.Estante && s == CostaEnderecos.Fliperama.Sala
+                    ? "Arcade cabinet" : nome + " · " + p.Uso;
+                var caixa = art.Box(modelo, new(p.X,p.Y,p.Z), new(p.L,p.A,p.P),
                     cor, true, material, Vector2.one);
                 if (p.Uso == Peca.Piso) art.MarkFootFloor(caixa,Piso.Stone);
             }
@@ -41,6 +49,54 @@ namespace CostaLivre
             art.MarcarAbrigo(new(s.X,s.A,s.Z),s.L,s.P);
             art.Acoustics.AddRoom(area, Piso.Stone, new Vector3(s.Sul.X,0,s.Frente),s.LarguraPorta);
             VenueLighting.Add(root,area,new(1f,.81f,.60f),acento,2.35f,abre,fecha);
+        }
+
+        private void MontarLoja(CostaLugares.Comercio loja, Color cor)
+        {
+            var s = loja.Sala;
+            bool arcade = loja == CostaEnderecos.Fliperama;
+            bool feira = loja == CostaEnderecos.Emporio;
+            AbrirEspaco(s,loja.Nome,arcade ? Marinho : Stone,cor,loja.Abre,loja.Fecha);
+            Footprints.Add(new Rect(s.X-s.L*.5f,s.Frente,s.L,s.P));
+            art.Box(loja.Nome+" awning",new(s.X,2.63f,s.Frente-.46f),new(5.8f,.22f,1.34f),cor);
+            art.MarcarAbrigo(new(s.X,2.63f,s.Frente-.46f),5.8f,1.34f);
+            art.BatchDecoration(new(s.X,3.14f,s.Frente-.06f),new(5.52f,.67f,.12f),Marinho);
+            art.Sign(loja.Nome,new(s.X,3.14f,s.Frente-.139f),.147f,LinenSign);
+            art.NeonTrim(new(s.X,2.82f,s.Frente-.13f),new(5.53f,.042f,.048f),cor);
+            art.NeonTrim(new(s.X,3.34f,s.Z),new(.145f,.08f,2.86f),arcade ? NeonCyan : NeonGold);
+            if (arcade)
+            {
+                foreach (var p in s.Volumes)
+                    if (p.Uso == Peca.Estante &&
+                        !art.MontarNaRua("CidadeBar","Fichas",new(p.X,0,p.Z),cor))
+                        art.Box("Arcade screen",new(p.X,1.35f,p.Z-.37f),new(.55f,.42f,.04f),cor,
+                            finish:HarborBlockout.Finish.Glass);
+                for (int i=0;i<6;i++)
+                    art.NeonTrim(new(s.X-2.55f,.69f+i*.286f,s.Z),new(.058f,.074f,2.6f-.32f*i),
+                        i%2==0 ? NeonPink : NeonCyan);
+                return;
+            }
+            art.BatchDecoration(new(s.X+1.95f,.99f,s.Z),new(1.11f,.079f,2.96f),Argila);
+            art.BatchDecoration(new(s.X+1.93f,1.21f,s.Z-.92f),new(.42f,.38f,.49f),Marinho);
+            art.BatchDecoration(new(s.X+1.70f,1.29f,s.Z-.92f),new(.05f,.16f,.33f),Brisa);
+            if (feira)
+                Engradado(new(s.X+1.96f,1.035f,s.Z+.51f),NeonGold);
+            else
+                for (int i=0;i<3;i++)
+                {
+                    var prato = new Vector3(s.X+1.94f,1.06f,s.Z-.14f+i*.53f);
+                    art.BatchDecoration(prato,new(.84f,.05f,.42f),LinenSign);
+                    art.BatchDecoration(prato+Vector3.up*.063f,new(.67f,.079f,.31f),
+                        i==0 ? Musgo : i==1 ? Brass : Argila);
+                }
+            for (int n=0;n<3;n++)
+            {
+                float y = .42f+n*.55f;
+                art.BatchDecoration(new(s.X-2.02f,y,s.Z),new(.19f,.073f,2.52f),cor);
+                for (int i=0;i<(RuaLeve ? 3 : 6);i++)
+                    art.BatchDecoration(new(s.X-1.99f,y+.19f,s.Z+(RuaLeve ? i-.99f : (i-2.5f)*.5f)*.71f),
+                        new(.12f,.29f,RuaLeve ? .47f : .22f), (n+i)%2==0 ? Brass : LinenSign,fine:!RuaLeve);
+            }
         }
 
         private void MontarPosto(int regiao, float altura)

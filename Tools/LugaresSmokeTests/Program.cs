@@ -56,6 +56,19 @@ internal static class Program
             Acesso(p.Sala,p.Descanso);
             Exigir(p.Sala.Frente==centros[i]+SulDoLote,"fachada sul");
         }
+        var lojas = new[]
+        {
+            new Comercio("Empório",-42,38,6,23),
+            new Comercio("Restaurante",-69,centros[0]-15,7,24),
+            new Comercio("Fliperama",14,centros[2]+15.2f,9,24,true)
+        };
+        foreach (var loja in lojas)
+        {
+            Acesso(loja.Sala,loja.Atendimento);
+            Exigir(loja.Atendimento.Distancia2(loja.Sala.Sul.X,loja.Sala.Sul.Z) < 2.4f*2.4f,"fora do atendimento");
+        }
+        Exigir(lojas[2].Atendimento.Distancia2(14,centros[2]+10) > 4.5f*4.5f,"ATM e arcade conflitam");
+        Exigir(lojas[2].Sala.Volumes.Count(x=>x.Uso==Peca.Estante)==3,"gabinetes de fliperama");
         Console.WriteLine($"Lugares: {testes} verificações de plantas.");
     }
 }

@@ -6,6 +6,40 @@ namespace CostaLivre
 {
     internal sealed partial class CostaSession
     {
+        private static void TestarDetencaoNaSala()
+        {
+            using var l = new Laboratorio(2);
+            var host = l.Host;
+            var visitante = l.salas[1];
+            host.Request("police");
+            l.Esperar(() => host.Local.police, "assumir a patrulha");
+            l.Posicionar(0, new Vector3(-4, 0, -20));
+            l.Posicionar(1, new Vector3(-3, 0, -20));
+            int original = visitante.Local.revision;
+            host.Request("arrest", l.Id(1));
+            l.Esperar(() => visitante.Local.arrestThreat > 0, "aviso de detenção");
+            l.Esperar(() => visitante.Local.held > 0 && visitante.Local.revision > original, "entrada na cela");
+            Verificar(visitante.Local.pos == Holding && visitante.Local.arrestProtected &&
+                visitante.Local.held <= 7 && !visitante.Local.running && visitante.Local.vehicle < 0,
+                "pose inicial da cela");
+            int detida = visitante.Local.revision;
+            for (int i = 0; i < 10; i++)
+                l.Passo(.05f, (indice, pose) => { if (indice == 1) pose.pos += Vector3.forward * .2f; });
+            Verificar(l.Par(1).Pose.pos == Holding && l.Par(1).Pose.revision == detida,
+                "movimento aceito durante detenção");
+            l.Cair(1);
+            l.Voltar(1);
+            Verificar(visitante.Local.pos == Holding && visitante.Local.held > 0, "retomada fora da cela");
+            l.Esperar(() => visitante.Local.held == 0, "liberação pelo relógio do host");
+            Verificar(visitante.Local.arrestProtected && l.Agora >= l.Par(1).HeldUntil,
+                "sem período de proteção após saída");
+            Vector3 destino = Holding + Vector3.forward * .26f;
+            for (int i = 0; i < 18; i++)
+                l.Passo(.05f, (indice, pose) => { if (indice == 1) pose.pos = destino; });
+            Verificar(l.Par(1).Pose.pos == destino && visitante.Local.pos == destino,
+                "controle não retornou após a pena");
+        }
+
         private static void TestarViaturasDaSala()
         {
             using var lab = new Laboratorio(3);

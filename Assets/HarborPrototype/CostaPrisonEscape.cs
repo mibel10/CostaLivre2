@@ -32,7 +32,10 @@ namespace CostaLivre
             Peca("Divisória da cela oeste", Cela + new Vector3(-1.6f, 1.45f, .2f), new(.16f, 2.9f, 3.4f), aco);
             Peca("Divisória da cela leste", Cela + new Vector3(1.6f, 1.45f, .2f), new(.16f, 2.9f, 3.4f), aco);
             porta = Peca("Porta da cela", Cela + new Vector3(0f, 1.42f, 1.9f), new(3.2f, 2.85f, .19f), aco);
-            Peca("Fechadura", porta.transform.position + new Vector3(0f, -.43f, -.11f), new(.25f, .30f, .07f), Color.yellow);
+            // A fechadura é sólida. Ao abrir a cela ou entrar na sala online,
+            // remover o colisor junto da porta para deixar livre o centro da saída.
+            Peca("Fechadura", porta.transform.position + new Vector3(0f, -.43f, -.11f), new(.25f, .30f, .07f), Color.yellow)
+                .transform.SetParent(porta.transform, true);
             Peca("Muro do portão oeste", Patio + new Vector3(-3.2f, 1.6f, 0f), new(3.6f, 3.2f, .22f), concreto);
             Peca("Muro do portão leste", Patio + new Vector3(3.2f, 1.6f, 0f), new(3.6f, 3.2f, .22f), concreto);
             portao = Peca("Portão do pátio", Patio + Vector3.up * 1.5f, new(2.8f, 3f, .18f), aco);

@@ -4859,7 +4859,7 @@ namespace CostaLivre
             if (knockbackWasActive)
             {
                 quedaDoJogador.Avancar(step, !grounded, knockbackTimer);
-                playerBody.AplicarQueda(eixoDeQueda, quedaDoJogador.Inclinacao);
+                playerBody.AplicarQueda(eixoDeQueda, quedaDoJogador);
             }
         }
 

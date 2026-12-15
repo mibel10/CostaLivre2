@@ -141,7 +141,7 @@ namespace CostaLivre
                 // Não mover o modelo para debaixo do chão durante a câmera lenta.
                 queda.Avancar((elapsed - instanteDaPose) * .72f, false);
                 instanteDaPose = elapsed;
-                corpo.AplicarQueda(eixo, queda.Inclinacao);
+                corpo.AplicarQueda(eixo, queda);
             }
 
             float pull = Mathf.Lerp(3.7f, 6.2f, Mathf.SmoothStep(0f, 1f, t));

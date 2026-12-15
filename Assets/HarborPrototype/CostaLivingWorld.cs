@@ -948,7 +948,7 @@ namespace CostaLivre
                     state.activity == (int)CostaCitizenActivity.Injured)
                 {
                     slot.Body.GuardarObjetos();
-                    slot.Body.AplicarQueda(Vector3.right, Vector3.Angle(Vector3.up, slot.Body.Root.up), replica: true);
+                    slot.Body.ApresentarQuedaRemota((olho - state.position).sqrMagnitude, constrained);
                     continue;
                 }
                 slot.Body.RetirarQueda();

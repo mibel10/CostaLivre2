@@ -211,8 +211,66 @@ namespace CostaLivre
             }
         }
 
+        private void TestarRecuperacaoFisica()
+        {
+            Vector3 origem = new(91f, 54f, 80f);
+            var piso = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var ator = harbor.Person("Validação de postura", transform, origem, Color.white);
+            try
+            {
+                piso.transform.position = origem - Vector3.up * .5f;
+                piso.transform.localScale = new Vector3(32f, 1f, 32f);
+                ator.Animate(HarborCharacter.Motion.Idle, snap: true);
+                var npc = CostaNpcReactions.Attach(ator.Root.gameObject, ator, 55f);
+                npc.SetExternalTick(true);
+                int mortes = 0;
+                npc.Died += () => mortes++;
+                Physics.SyncTransforms();
+                npc.LaunchFromVehicle(new Vector3(3f, 4f, 0), 1f);
+                npc.LaunchFromVehicle(Vector3.up * 9f, 40f);
+                Require(npc.Health == 54f, "rejeita lançamento duplicado");
+                for (int i = 1; i <= 240; i++)
+                {
+                    npc.TickAuthority(1f / 60f, i / 60d);
+                    CostaNpcReactions.ApresentarRespostas();
+                    Require(Vector3.Dot(ator.Root.up, Vector3.up) > .999f, "a cápsula não gira com a malha");
+                }
+                Require(npc.Alive && !npc.IsLaunched && !npc.IsRecovering && mortes == 0 &&
+                    Mathf.Abs(ator.Root.position.y - origem.y) < .025f, "pouso e retomada na plataforma");
+                Vector3 apoio = ator.Root.position;
+                npc.LaunchFromVehicle(new Vector3(2f, 3f, 0f), 1f);
+                npc.TickAuthority(.06f, 4.06);
+                Require(npc.Kill(Vector3.left) && !npc.Kill(Vector3.left), "uma única morte no ar");
+                for (int i = 1; i <= 180; i++)
+                {
+                    npc.TickAuthority(1f / 60f, 4.06 + i / 60d);
+                    CostaNpcReactions.ApresentarRespostas();
+                }
+                Require(mortes == 1 && !npc.IsLaunched && !npc.Hitbox.enabled &&
+                    Mathf.Abs(ator.Root.position.y - apoio.y) < .025f && ator.Head.position.y > origem.y &&
+                    ator.Head.position.y < origem.y + .85f, "queda fatal assenta sem novo callback");
+                ator.Root.gameObject.SetActive(false);
+                npc.ResetForSpawn(55f);
+                ator.Root.gameObject.SetActive(true);
+                Require(npc.Alive && npc.Hitbox.enabled && ator.Head.position.y > origem.y + 1.15f,
+                    "reuso sem pose de morte");
+                npc.SetReplica(true);
+                npc.ApplyReplica(0, CostaCitizenVital.Dead, 0);
+                Require(!npc.Kill(Vector3.left) && mortes == 1 && !npc.Hitbox.enabled,
+                    "réplica não aplica física de gameplay nem dispara Died");
+            }
+            finally
+            {
+                ator.Root.gameObject.SetActive(false);
+                ator.Release();
+                UnityEngine.Object.Destroy(ator.Root.gameObject);
+                UnityEngine.Object.Destroy(piso);
+            }
+        }
+
         private IEnumerator PolishChecks()
         {
+            TestarRecuperacaoFisica();
             TestarStreamingExterior();
             foreach (object espera in TestarSetoresConcorrentes()) yield return espera;
             var poste = GameObject.CreatePrimitive(PrimitiveType.Cube);

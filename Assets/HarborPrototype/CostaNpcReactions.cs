@@ -154,13 +154,18 @@ namespace CostaLivre
 
         internal static void ApresentarRespostas()
         {
+            if (emReacao.Count == 0) return;
+            float limite = Application.isMobilePlatform ? 18f : 35f;
+            Vector3 ouvinte = default;
+            bool comOuvinte = sharedEffects != null && sharedEffects.WorldAudio.TryGetListener(out ouvinte);
             for (int i = emReacao.Count - 1; i >= 0; i--)
             {
                 CostaNpcReactions npc = emReacao[i];
                 if (npc == null) { emReacao.RemoveAt(i); continue; }
                 if (npc.queda.Ativa)
                 {
-                    npc.Character.AplicarQueda(npc.fallAxis, npc.queda.Inclinacao);
+                    bool detalhar = !comOuvinte || (npc.transform.position - ouvinte).sqrMagnitude <= limite * limite;
+                    npc.Character.AplicarQueda(npc.fallAxis, npc.queda, detalhar);
                     if (npc.dead && npc.queda.Dormindo)
                     {
                         // Não gastar novos quadros em um corpo imóvel. A próxima

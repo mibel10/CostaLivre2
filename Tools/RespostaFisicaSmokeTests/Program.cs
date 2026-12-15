@@ -57,4 +57,45 @@ foreach (float forca in new[] { 0f, .2f, .6f, 1f, float.MaxValue, float.NaN })
     q.Avancar(1f / fps, false);
     Exigir(!q.Ativa && !q.Dormindo && q.Inclinacao == 0f, "pool zerado");
 }
+static bool Dentro(CostaJuntas j) =>
+    j.Torax is >= -12f and <= 11f && j.Nuca is >= -14f and <= 14f &&
+    j.OmbroE is >= -8f and <= 43f && j.OmbroD is >= -8f and <= 40f &&
+    j.CoxaE is >= 0f and <= 24f && j.CoxaD is >= 0f and <= 24f;
+
+foreach (int fps in new[] { 10, 15, 30, 45, 60, 90, 120, 144 })
+foreach (int voo in new[] { 0, 1, 2 })
+{
+    CostaQueda q = default;
+    q.Iniciar(.85f);
+    float maiorAtraso = 0f;
+    for (int i = 0; i < (voo + 3) * fps; i++)
+    {
+        q.Avancar(1f / fps, i < voo * fps);
+        Exigir(Dentro(q.Juntas), "limites físicos");
+        var observador = CostaJuntas.Replicar(q.Inclinacao);
+        Exigir(Dentro(observador), "limites em réplica");
+        maiorAtraso = Math.Max(maiorAtraso, Math.Abs(q.Juntas.Nuca - observador.Nuca));
+    }
+    Exigir(maiorAtraso > 3f, "inércia não é pose estática");
+    Exigir(q.Dormindo && Math.Abs(q.Juntas.OmbroD - 14f) < 1f, "assentamento do ombro");
+    Exigir(Math.Abs(q.Juntas.CoxaE - 8f) < 1f, "assentamento da perna");
+    float ombro = q.Juntas.OmbroE;
+    q.Avancar(.1f, false, .3f);
+    Exigir(q.Peso is > .49f and < .51f, "metade da recuperação");
+    q.Iniciar(.2f);
+    Exigir(Math.Abs(q.Juntas.OmbroE - .5f * ombro) < .001f, "novo lançamento conserva ângulo atual");
+    q.Avancar(.1f, false, 0f);
+    Exigir(q.Juntas.OmbroD == 0f && q.Juntas.Nuca == 0f && q.Inclinacao == 0f, "devolução completa");
+}
+long inicio = GC.GetAllocatedBytesForCurrentThread();
+CostaQueda amostra = default;
+for (int i = 0; i < 1000; i++)
+{
+    amostra.Iniciar(.75f);
+    for (int f = 0; f < 120; f++) amostra.Avancar(1f / 60f, f < 20, (119 - f) / 60f);
+}
+long bytes = GC.GetAllocatedBytesForCurrentThread() - inicio;
+Exigir(bytes == 0, "alocação recorrente no integrador");
+Console.WriteLine($"Integrador .NET: {bytes} bytes gerenciados em 1.000 ciclos (120.000 passos), não inclui Transform/Unity.");
 Console.WriteLine($"Resposta física: {casos} verificações numéricas. Sem renderização Unity.");
+if (args.Length > 0) HarborCharacter.Verificar(args[0]);

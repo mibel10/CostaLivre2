@@ -9,9 +9,13 @@ namespace CostaLivre
         private bool abaloAplicado;
         private Quaternion toraxSemAbalo, cabecaSemAbalo;
 
-        private bool quedaAplicada;
+        private bool quedaAplicada, poseDeReplica, replicaDetalhada;
+        private Quaternion giroDaReplica;
         private Quaternion alinhamento;
         private Vector3 origemVisual;
+        private bool articulado;
+        private Quaternion peitoBase, nucaBase, ombroEBase, ombroDBase, cotoveloEBase, cotoveloDBase;
+        private Quaternion coxaEBase, coxaDBase, joelhoEBase, joelhoDBase;
 
         internal void RetirarQueda()
         {
@@ -19,11 +23,42 @@ namespace CostaLivre
             quedaAplicada = false;
             if (mesh == null) return;
             mesh.transform.SetLocalPositionAndRotation(origemVisual, alinhamento);
+            if (!articulado) return;
+            articulado = false;
+            Chest.localRotation = peitoBase;
+            Head.localRotation = nucaBase;
+            leftShoulder.localRotation = ombroEBase;
+            rightShoulder.localRotation = ombroDBase;
+            leftElbow.localRotation = cotoveloEBase;
+            rightElbow.localRotation = cotoveloDBase;
+            leftThigh.localRotation = coxaEBase;
+            rightThigh.localRotation = coxaDBase;
+            leftCalf.localRotation = joelhoEBase;
+            rightCalf.localRotation = joelhoDBase;
         }
 
         // Girar apenas a malha: Root continua vertical, sem alterar o rumo
         // de controle, a posição do pé da cápsula ou a autoridade da rede.
-        internal void AplicarQueda(Vector3 eixo, float graus, bool replica = false)
+        internal void AplicarQueda(Vector3 eixo, in CostaQueda queda, bool detalhar = true) =>
+            PosarQueda(eixo, queda.Inclinacao, queda.Juntas, queda.Peso, false, detalhar);
+
+        internal void ApresentarQuedaRemota(float distancia2, bool leve)
+        {
+            float limite = leve ? 18f : 35f;
+            bool detalhar = distancia2 <= limite * limite;
+            // A posição é local: se apenas a origem se deslocar, os mesmos
+            // offsets continuam válidos. Animate/reciclagem invalidam o passe.
+            if (quedaAplicada && poseDeReplica && replicaDetalhada == detalhar &&
+                Mathf.Abs(Quaternion.Dot(giroDaReplica, Root.rotation)) > .999999f) return;
+            Vector3 eixo = Vector3.Cross(Vector3.up, Root.up);
+            float graus = Vector3.Angle(Vector3.up, Root.up);
+            PosarQueda(eixo, graus, CostaJuntas.Replicar(graus), 1f, true, detalhar);
+            giroDaReplica = Root.rotation;
+            replicaDetalhada = detalhar;
+        }
+
+        private void PosarQueda(Vector3 eixo, float graus, in CostaJuntas juntas, float peso,
+            bool replica, bool detalhar)
         {
             RetirarQueda();
             RetirarAbalo();
@@ -32,11 +67,89 @@ namespace CostaLivre
             alinhamento = visual.localRotation;
             origemVisual = visual.localPosition;
             quedaAplicada = true;
-            if (!replica) visual.rotation = Quaternion.AngleAxis(graus, eixo) * visual.rotation;
+            poseDeReplica = replica;
+            Quaternion giro = replica ? Quaternion.identity : Quaternion.AngleAxis(graus, eixo);
+            if (!replica) visual.rotation = giro * visual.rotation;
+            if (detalhar || graus > 46f) Articular(eixo, giro, juntas, peso, graus, detalhar);
             // Em réplica a inclinação já chegou na orientação do Root.
-            Vector3 rumo = replica ? Root.up : Quaternion.AngleAxis(graus, eixo) * Vector3.up;
+            Vector3 rumo = replica ? Root.up : giro * Vector3.up;
             visual.position -= new Vector3(rumo.x, 0f, rumo.z) * .63f;
             ApoiarCorpo(visual, graus);
+        }
+
+        private void Articular(Vector3 eixo, Quaternion giro, in CostaJuntas juntas, float peso, float graus, bool detalhar)
+        {
+            articulado = true;
+            peitoBase = Chest.localRotation;
+            nucaBase = Head.localRotation;
+            ombroEBase = leftShoulder.localRotation;
+            ombroDBase = rightShoulder.localRotation;
+            cotoveloEBase = leftElbow.localRotation;
+            cotoveloDBase = rightElbow.localRotation;
+            coxaEBase = leftThigh.localRotation;
+            coxaDBase = rightThigh.localRotation;
+            joelhoEBase = leftCalf.localRotation;
+            joelhoDBase = rightCalf.localRotation;
+
+            // Referenciais anatômicos da pose inclinada, independentes dos
+            // eixos locais importados nos três esqueletos Walker.
+            Vector3 frente = giro * Root.forward, lado = giro * Root.right;
+            if (detalhar)
+            {
+                Chest.rotation = Quaternion.AngleAxis(juntas.Torax * peso, eixo) * Chest.rotation;
+                Head.rotation = Quaternion.AngleAxis(juntas.Nuca * peso, eixo) * Head.rotation;
+                Membro(leftShoulder, leftElbow, juntas.OmbroE * peso, -1f);
+                Membro(rightShoulder, rightElbow, juntas.OmbroD * peso, 1f);
+                Perna(leftThigh, leftCalf, juntas.CoxaE * peso, -1f);
+                Perna(rightThigh, rightCalf, juntas.CoxaD * peso, 1f);
+            }
+
+            void Membro(Transform ombro, Transform cotovelo, float abertura, float sentido)
+            {
+                ombro.rotation = Quaternion.AngleAxis(sentido * abertura, frente) * ombro.rotation;
+                cotovelo.rotation = Quaternion.AngleAxis(-abertura * .84f, lado) * cotovelo.rotation;
+            }
+
+            void Perna(Transform coxa, Transform joelho, float dobra, float sentido)
+            {
+                coxa.rotation = Quaternion.AngleAxis(-dobra, lado) *
+                    Quaternion.AngleAxis(sentido * dobra * .42f, frente) * coxa.rotation;
+                joelho.rotation = Quaternion.AngleAxis(dobra * 1.74f, lado) * joelho.rotation;
+            }
+
+            if (graus <= 46f) return;
+            // Evite erguer o corpo inteiro por uma mão ou pé sob o tronco.
+            // Projete cada extremidade contra o plano de apoio da bacia,
+            // preservando comprimento e limitando correções de articulação.
+            float piso = Mathf.Min(Chest.position.y - .14f, Mathf.Min(leftThigh.position.y, rightThigh.position.y) - .127f);
+            float limite = 63f * CostaRespostaFisica.Suave((graus - 46f) / 37f);
+            Desimpedir(leftShoulder, leftElbow, piso + .07f, limite);
+            Desimpedir(rightShoulder, rightElbow, piso + .07f, limite);
+            Desimpedir(leftShoulder, leftHand, piso + .064f, limite * .55f);
+            Desimpedir(rightShoulder, rightHand, piso + .064f, limite * .55f);
+            Desimpedir(leftElbow, leftHand, piso + .064f, limite);
+            Desimpedir(rightElbow, rightHand, piso + .064f, limite);
+            Desimpedir(leftThigh, leftCalf, piso + .08f, limite);
+            Desimpedir(rightThigh, rightCalf, piso + .08f, limite);
+            Desimpedir(leftThigh, leftFoot, piso + .054f, limite * .55f);
+            Desimpedir(rightThigh, rightFoot, piso + .054f, limite * .55f);
+            Desimpedir(leftCalf, leftFoot, piso + .054f, limite);
+            Desimpedir(rightCalf, rightFoot, piso + .054f, limite);
+        }
+
+        private static void Desimpedir(Transform junta, Transform ponta, float minimo, float limite)
+        {
+            Vector3 fim = ponta.position;
+            if (fim.y >= minimo) return;
+            Vector3 origem = junta.position;
+            Vector3 atual = fim - origem;
+            float plano2 = atual.x * atual.x + atual.z * atual.z;
+            if (plano2 < .000001f) return;
+            float altura = Mathf.Clamp(minimo - origem.y, -atual.magnitude, atual.magnitude);
+            float ajuste = Mathf.Sqrt(Mathf.Max(0f, (atual.sqrMagnitude - altura * altura) / plano2));
+            Vector3 alvo = new(atual.x * ajuste, altura, atual.z * ajuste);
+            Quaternion gesto = Quaternion.FromToRotation(atual, alvo);
+            junta.rotation = Quaternion.RotateTowards(Quaternion.identity, gesto, limite) * junta.rotation;
         }
 
         private void ApoiarCorpo(Transform visual, float graus)

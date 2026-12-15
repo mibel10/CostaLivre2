@@ -21,6 +21,21 @@ internal static class NavegacaoDeTeste
         var nav = new CostaCitizenNavigation();
         var visao = new CostaCitizenVisibility();
         var transito = new CostaTraffic();
+        var jogadores = new[]
+        {
+            new CostaCitizenObserver(new(0,0,1)),
+            new CostaCitizenObserver(new(42,0,1), emPerseguicao: true),
+            new CostaCitizenObserver(new(45,0,1), emPerseguicao: true)
+        };
+        exigir(visao.Set(jogadores, 3) && !visao.PerseguicaoProxima(default, out _),
+            "Perseguição remota não assusta vizinhos do jogador sem procura");
+        exigir(visao.PerseguicaoProxima(new(44,0,1), out var fonte) && fonte == jogadores[2].Feet,
+            "Fonte mais próxima em vez da primeira conexão");
+        exigir(!visao.PerseguicaoProxima(new(44,6,1), out _),
+            "Perseguição em outro piso não alcança o andar de cima");
+        exigir(visao.Set(jogadores, 1) && !visao.PerseguicaoProxima(new(44,0,1), out _),
+            "Desconexão não deixa influência residual na cauda do buffer");
+        visao.Set(null, 0);
         for (int falhas = 0; falhas < 86; falhas++)
         {
             int[] ordem = Enumerable.Range(0,13).Select(i => CostaCitizenNavigation.OrdemDaAmostra(i,falhas)).ToArray();

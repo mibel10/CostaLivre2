@@ -45,6 +45,27 @@ namespace CostaLivre
         }
     }
 
+    // A chuva residual não faz o cidadão alternar de destino a cada
+    // leitura. Se não houver teto alcançável, retomar o compromisso em
+    // vez de consumir o orçamento de caminhos em um endereço inválido.
+    internal struct CostaReacaoAoTempo
+    {
+        private double secoEm, tentarEm;
+        private bool abrigo;
+
+        internal CostaCitizenGoal Decidir(CostaCompromisso turno, double agora,
+            float chuva, bool exposto, bool perigo, int falhasDeAbrigo)
+        {
+            if (!CostaCitizenRules.Finite(chuva)) chuva = 0f;
+            if (chuva >= .42f && exposto) abrigo = true;
+            if (abrigo && chuva >= .30f) secoEm = agora + 3d;
+            if (agora >= secoEm) abrigo = false;
+            if (falhasDeAbrigo >= 3 && agora >= tentarEm) tentarEm = agora + 34d;
+            if (perigo) return CostaCitizenGoal.Escape;
+            return abrigo && agora >= tentarEm ? CostaCitizenGoal.Shelter : turno.Meta;
+        }
+    }
+
     [Serializable]
     internal struct CostaCitizenSnapshot
     {
@@ -130,9 +151,21 @@ namespace CostaLivre
         internal static CostaCitizenGoal Goal(int id, float hour, bool nightShift,
             float rain, bool exposed, bool danger)
         {
-            if (danger) return CostaCitizenGoal.Escape;
-            if (Finite(rain) && rain >= .42f && exposed) return CostaCitizenGoal.Shelter;
-            return ScheduledGoal(id, hour, nightShift);
+            return new CostaReacaoAoTempo().Decidir(Compromisso(id, hour, nightShift, false), 0,
+                rain, exposed, danger, 0);
+        }
+
+        // Frente/lado no referencial horizontal do carro. A marcha a ré
+        // inverte a área observada, não a calçada mais próxima. Afastar-se
+        // lateralmente, em vez de correr à frente do veículo na mesma pista.
+        internal static int LadoDeSaida(int id, float velocidade, float frente, float lado, float altura)
+        {
+            if (!Finite(velocidade) || !Finite(frente) || !Finite(lado) || !Finite(altura) ||
+                Math.Abs(altura) > 1.7f || Math.Abs(lado) > 3.2f) return 0;
+            if (velocidade < 0f) frente = -frente;
+            if ((velocidade < 0f ? -velocidade < 4.8f : velocidade < 11f) ||
+                frente < 1f || frente > Math.Min(18f, Math.Abs(velocidade) * .8f)) return 0;
+            return Math.Abs(lado) < .05f ? ((id & 1) == 0 ? 1 : -1) : lado > 0f ? 1 : -1;
         }
 
         internal static bool Weekend(double clock, double dayLength)

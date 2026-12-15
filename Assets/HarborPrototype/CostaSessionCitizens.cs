@@ -42,7 +42,8 @@ namespace CostaLivre
             {
                 if (!peer.Ready || peer.Pose == null || !peer.Pose.playing || !ValidPoint(peer.Pose.pos)) continue;
                 observadoresDosCidadaos[quantidade++] = new CostaCitizenObserver(peer.Pose.pos, null,
-                    peer.Pose.vehicle < 0, height: peer.Pose.crouched ? 1.2f : 1.8f);
+                    peer.Pose.vehicle < 0, height: peer.Pose.crouched ? 1.2f : 1.8f,
+                    emPerseguicao: peer.Pose.wantedLevel > 0);
                 perigo |= peer.Pose.wantedLevel > 0;
                 if (quantidade == observadoresDosCidadaos.Length) break;
             }

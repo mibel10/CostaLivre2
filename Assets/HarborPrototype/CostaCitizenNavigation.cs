@@ -8,16 +8,17 @@ namespace CostaLivre
     {
         internal readonly Vector3 Feet, Eye;
         internal readonly float Radius, Height;
-        internal readonly bool OnFoot;
+        internal readonly bool OnFoot, EmPerseguicao;
         internal readonly Camera Camera;
 
         internal CostaCitizenObserver(Vector3 feet, Camera camera = null, bool onFoot = true,
-            float radius = .36f, float height = 1.8f)
+            float radius = .36f, float height = 1.8f, bool emPerseguicao = false)
         {
             Feet = feet;
             Camera = camera;
             Eye = camera != null ? camera.transform.position : feet + Vector3.up * 1.6f;
             OnFoot = onFoot;
+            EmPerseguicao = emPerseguicao;
             Radius = Mathf.Clamp(radius, .2f, .8f);
             Height = Mathf.Clamp(height, .8f, 2.4f);
         }
@@ -93,6 +94,25 @@ namespace CostaLivre
             float nearest = float.PositiveInfinity;
             for (int i = 0; i < Count; i++) nearest = Mathf.Min(nearest, (views[i].Feet - point).sqrMagnitude);
             return nearest;
+        }
+
+        // A procura de um jogador não deve expulsar os moradores ao
+        // redor dos outros observadores. Escolher a origem local mais próxima.
+        internal bool PerseguicaoProxima(Vector3 ponto, out Vector3 origem)
+        {
+            float melhor = 24f * 24f;
+            bool encontrou = false;
+            origem = default;
+            for (int i = 0; i < Count; i++)
+            {
+                if (!views[i].EmPerseguicao) continue;
+                Vector3 delta = views[i].Feet - ponto;
+                if (Mathf.Abs(delta.y) > 4f || delta.sqrMagnitude >= melhor) continue;
+                melhor = delta.sqrMagnitude;
+                origem = views[i].Feet;
+                encontrou = true;
+            }
+            return encontrou;
         }
 
         internal bool CanChange(Vector3 point, Transform own = null, float minimumDistance = 18f, Vector3? size = null)

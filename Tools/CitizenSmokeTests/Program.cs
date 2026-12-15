@@ -60,6 +60,44 @@ for (int id = 1; id <= CostaCitizenRules.MaxIdentities; id++)
 Check(folgas > 0 && folgas < CostaCitizenRules.MaxIdentities, "Há lazer e plantões simultâneos");
 Console.WriteLine($"Agenda: {folgas} de {CostaCitizenRules.MaxIdentities} perfis folgam no fim de semana.");
 
+var tempo = new CostaReacaoAoTempo();
+var servico = CostaCitizenRules.Compromisso(2, 10f, false, false);
+var descanso = CostaCitizenRules.Compromisso(2, 18f, false, false);
+Check(tempo.Decidir(servico, 0, .46f, false, false, 0) == CostaCitizenGoal.Work,
+    "Permanecer no emprego quando o teto já cobre o cidadão");
+Check(tempo.Decidir(servico, 1, .46f, true, false, 0) == CostaCitizenGoal.Shelter,
+    "Chuva forte em área aberta");
+for (int i = 0; i < 20; i++)
+    Check(tempo.Decidir(servico, 2 + i, i % 2 == 0 ? .41f : .43f, false, false, 0) == CostaCitizenGoal.Shelter,
+        "Sem oscilação ao se aproximar do teto ou na fronteira da chuva");
+Check(tempo.Decidir(servico, 22, .29f, false, true, 0) == CostaCitizenGoal.Escape,
+    "O perigo interrompe o abrigo");
+Check(tempo.Decidir(servico, 23, .29f, true, false, 0) == CostaCitizenGoal.Shelter &&
+    tempo.Decidir(descanso, 24, .29f, true, false, 0) == CostaCitizenGoal.Leisure,
+    "Após três segundos secos, usar a nova agenda em vez do turno antigo");
+Check(tempo.Decidir(servico, 25, .9f, true, false, 3) == CostaCitizenGoal.Work &&
+    tempo.Decidir(descanso, 58, .9f, true, false, 0) == CostaCitizenGoal.Leisure &&
+    tempo.Decidir(descanso, 59, .9f, true, false, 0) == CostaCitizenGoal.Shelter,
+    "Abrigo sem caminho não congela o pedestre e volta a ser consultado");
+for (int id = 1; id <= CostaCitizenRules.MaxIdentities; id++)
+{
+    Check(CostaCitizenRules.LadoDeSaida(id, 12f, 7f, -1.2f, 0) == -1 &&
+        CostaCitizenRules.LadoDeSaida(id, 12f, 7f, 1.2f, 0) == 1,
+        "Escolher a calçada próxima em vez de correr no eixo do veículo");
+    Check(CostaCitizenRules.LadoDeSaida(id, -5f, -3f, 1.2f, 0) == 1 &&
+        CostaCitizenRules.LadoDeSaida(id, -5f, 3f, 1.2f, 0) == 0 &&
+        CostaCitizenRules.LadoDeSaida(id, 12f, -3f, 1.2f, 0) == 0,
+        "Apenas o lado para onde o veículo realmente se desloca");
+    Check(CostaCitizenRules.LadoDeSaida(id, 10f, 5f, 1f, 0) == 0 &&
+        CostaCitizenRules.LadoDeSaida(id, 12f, 15f, 1f, 0) == 0 &&
+        CostaCitizenRules.LadoDeSaida(id, 19f, 14f, 3.8f, 0) == 0 &&
+        CostaCitizenRules.LadoDeSaida(id, 19f, 14f, 1f, 3f) == 0 &&
+        CostaCitizenRules.LadoDeSaida(id, float.NaN, 3f, 1f, 0) == 0,
+        "Fora do horizonte ou de outro andar não provoca reação");
+    Check(Math.Abs(CostaCitizenRules.LadoDeSaida(id, 16f, 4f, 0f, 0)) == 1,
+        "No meio da pista escolher um lado consistente");
+}
+
 var life = new CostaCitizenLife(65);
 Check(life.Health == 65 && life.Alive, "uma fonte de HP");
 Check(life.Damage(25) && life.Health == 40, "dano aplicado uma vez");

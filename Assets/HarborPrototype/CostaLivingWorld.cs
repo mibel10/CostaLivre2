@@ -18,6 +18,9 @@ namespace CostaLivre
             internal readonly CostaCitizenLife Life = new(55);
             internal readonly CostaCitizenNavigation Navigation = new();
             internal CostaCitizenProgress Progress;
+            internal CostaReacaoAoTempo Tempo;
+            internal Vector3 SaidaDaVia;
+            internal double SairAte;
             internal CostaVidaDaOrla.Caminhada Linha02;
             internal Vector3 Position, Target, DangerOrigin, RotinaAtual, VelocidadeDeRua;
             internal CostaCitizenGoal Goal;
@@ -170,15 +173,14 @@ namespace CostaLivre
                 {
                     double now = Math.Max(simulationNow, 0);
                     // Eventos repetidos não congelam o pedestre interessado indefinidamente.
-                    if (c.ObserveUntil > now || c.PanicUntil > now) continue;
+                    if (c.PanicUntil > now || c.ObserveUntil > now && delta.sqrMagnitude > 36f) continue;
                     switch (CostaCitizenRules.WitnessResponse(c.Profile.Id, delta.sqrMagnitude))
                     {
                         case 1:
-                            c.PanicUntil = now + 7d;
-                            c.HasGoal = false;
-                            c.ThinkAt = 0;
+                            Afastar(c, origin, now, 7d);
                             break;
                         case 2:
+                            c.Conversa = null;
                             c.ObserveUntil = now + 1.4d;
                             break;
                         default: continue;
@@ -220,26 +222,45 @@ namespace CostaLivre
             entregarRelato = simulationNow + (viu ? 1.8d : 3.2d);
         }
 
+        private static void Afastar(Citizen c, Vector3 origem, double agora, double duracao)
+        {
+            if (agora >= c.PanicUntil || c.Completed && c.Goal == CostaCitizenGoal.Escape)
+            {
+                c.HasGoal = false;
+                c.ThinkAt = 0;
+            }
+            c.Conversa = null;
+            c.ObserveUntil = 0;
+            c.DangerOrigin = origem;
+            c.PanicUntil = Math.Max(c.PanicUntil, agora + duracao);
+        }
+
         internal void ReagirAVeiculo(CostaVehicle veiculo)
         {
             float agora = Time.time;
-            if (mode != CostaCitizenSimulationMode.Solo || veiculo == null || veiculo.Speed < 11f ||
-                agora < proximaAmeacaDeTransito)
+            if (mode != CostaCitizenSimulationMode.Solo || veiculo == null ||
+                veiculo.Speed < 4.8f || agora < proximaAmeacaDeTransito)
                 return;
-            proximaAmeacaDeTransito = agora + .24f;
+            proximaAmeacaDeTransito = agora + .18f;
             Vector3 frente = veiculo.Root.forward;
+            frente.y = 0f;
+            if (frente.sqrMagnitude < .1f) return;
+            frente.Normalize();
+            Vector3 direita = new(frente.z, 0f, -frente.x);
             Vector3 origem = veiculo.Root.position;
-            float alcance = Mathf.Min(18f, veiculo.Speed * .8f);
             double tempo = Math.Max(simulationNow, 0d);
-            foreach (Citizen c in citizens)
+            foreach (BodySlot slot in bodies)
             {
-                if (!c.Initialized || c.Slot < 0 || !c.Life.Alive || c.PanicUntil > tempo) continue;
+                Citizen c = slot?.Citizen;
+                if (c == null || !c.Life.Alive || c.SairAte > tempo ||
+                    slot.Reactions.IsLaunched || slot.Reactions.IsRecovering) continue;
                 Vector3 delta = c.Position - origem;
-                float avanco = Vector3.Dot(delta, frente);
-                if (avanco < 1f || avanco > alcance || Mathf.Abs(delta.y) > 1.7f ||
-                    (delta - frente * avanco).sqrMagnitude > 3.2f * 3.2f) continue;
-                c.DangerOrigin = origem;
-                c.PanicUntil = tempo + 2.8d;
+                int lado = CostaCitizenRules.LadoDeSaida(c.Profile.Id, veiculo.SignedSpeed,
+                    Vector3.Dot(delta, frente), Vector3.Dot(delta, direita), delta.y);
+                if (lado == 0) continue;
+                Afastar(c, origem, tempo, 2.8d);
+                c.SaidaDaVia = c.Position + direita * (lado * 5.4f);
+                c.SairAte = tempo + 2.8d;
                 c.HasGoal = false;
                 c.ThinkAt = 0d;
             }
@@ -250,7 +271,7 @@ namespace CostaLivre
         {
             if (mode != CostaCitizenSimulationMode.Solo || Time.deltaTime <= 0f) return;
             if (soloCamera == null) soloCamera = Camera.main;
-            soloObserver[0] = new CostaCitizenObserver(viewer, soloCamera);
+            soloObserver[0] = new CostaCitizenObserver(viewer, soloCamera, emPerseguicao: dangerActive);
             soloObserver[1] = segundo.HasValue ? new CostaCitizenObserver(segundo.Value, segundaCamera) : default;
             var weather = HarborWeather.Conditions.At(hour);
             localClock += Mathf.Min(Time.deltaTime, .1f);
@@ -280,6 +301,7 @@ namespace CostaLivre
             localClock = 0;
             authorityDay = 0;
             previousHour = -1f;
+            proximaAmeacaDeTransito = 0;
             Array.Clear(generations, 0, generations.Length);
             foreach (BodySlot slot in bodies)
                 if (slot != null)
@@ -297,6 +319,9 @@ namespace CostaLivre
                 c.FailedPaths = c.StallAttempts = 0;
                 c.Progress = default;
                 c.VelocidadeDeRua = default;
+                c.Tempo = default;
+                c.SairAte = 0;
+                c.Exposed = true;
                 c.Linha02 = default;
                 c.Navigation.Clear();
                 c.HasGoal = false;
@@ -399,7 +424,10 @@ namespace CostaLivre
                                 c.Generation = generation;
                                 c.Life.Reset(55);
                                 c.Position = newHome;
-                                c.DeadUntil = 0;
+                                c.DeadUntil = c.SairAte = c.PanicUntil = c.ThinkAt = c.ObserveUntil = c.ShelterAt = 0;
+                                c.Conversa = null;
+                                c.Tempo = default;
+                                c.Exposed = true;
                                 c.HasGoal = false;
                                 c.Completed = false;
                                 c.Activity = CostaCitizenActivity.Home;
@@ -410,14 +438,17 @@ namespace CostaLivre
                     continue;
                 }
                 float distance = observers.DistanceSquared(c.Position);
-                if (dangerActive)
-                    for (int v = 0; v < observers.Count; v++)
-                        if ((observers[v].Feet - c.Position).sqrMagnitude < 24 * 24)
-                        {
-                            c.PanicUntil = (float)(now + 3.5);
-                            c.DangerOrigin = observers[v].Feet;
-                            break;
-                        }
+                // Encerrar a esquiva mesmo se já havia outra ameaça. Não
+                // permanecer na borda da rua com o antigo destino concluído.
+                if (c.SairAte > 0 && now >= c.SairAte)
+                {
+                    c.SairAte = 0;
+                    c.HasGoal = false;
+                    c.ThinkAt = 0;
+                }
+                if (dangerActive && now >= c.SairAte &&
+                    observers.PerseguicaoProxima(c.Position, out Vector3 perigo))
+                    Afastar(c, perigo, now, 3.5d);
                 CostaNpcReactions reaction = slot?.Reactions;
                 if (reaction != null && (reaction.IsLaunched || reaction.IsRecovering || reaction.IsIntimidated ||
                     reaction.Surrender == CostaNpcReactions.SurrenderState.CallingPolice))
@@ -428,14 +459,13 @@ namespace CostaLivre
                     c.MoveAt = now;
                     c.Progress = default;
                     c.HasGoal = false;
+                    c.Conversa = null;
+                    c.ThinkAt = 0;
                     Animate(c, distance);
                     continue;
                 }
-                if (reaction?.Surrender == CostaNpcReactions.SurrenderState.Fleeing)
-                {
-                    c.PanicUntil = (float)(now + 1);
-                    c.DangerOrigin = reaction.ThreatOrigin;
-                }
+                if (reaction?.Surrender == CostaNpcReactions.SurrenderState.Fleeing && now >= c.SairAte)
+                    Afastar(c, reaction.ThreatOrigin, now, 1d);
                 if (slot != null && now < c.ObserveUntil && now >= c.PanicUntil)
                 {
                     c.Speed = 0f;
@@ -453,7 +483,9 @@ namespace CostaLivre
                 {
                     Citizen par = c.Conversa;
                     if (c.FimDaConversa > now && par.Slot >= 0 && par.Life.Alive &&
-                        par.PanicUntil <= now && c.PanicUntil <= now &&
+                        par.PanicUntil <= now && par.ObserveUntil <= now && c.PanicUntil <= now &&
+                        !bodies[par.Slot].Reactions.IsLaunched && !bodies[par.Slot].Reactions.IsRecovering &&
+                        !bodies[par.Slot].Reactions.IsIntimidated &&
                         (par.Position - c.Position).sqrMagnitude < 3.9f * 3.9f)
                     {
                         c.MoveAt = now;
@@ -472,21 +504,21 @@ namespace CostaLivre
                 }
                 if (now >= c.ThinkAt)
                 {
+                    float chuvaLocal = currentWeather.RainAt(c.Position);
                     if (slot != null && mode == CostaCitizenSimulationMode.Solo && distance < 35f * 35f)
-                        ApplyRainCape(c, slot, currentWeather.RainAt(c.Position));
+                        ApplyRainCape(c, slot, chuvaLocal);
                     c.ThinkAt = now + (distance < 30 * 30 ? .25 :
                         distance < 65 * 65 ? framePressure > .45f && mode == CostaCitizenSimulationMode.Solo ? .96 : .65 :
                         framePressure > .55f && mode == CostaCitizenSimulationMode.Solo ? 2.8 : 2);
-                    if (now >= c.ShelterAt && (currentWeather.RainAt(c.Position) >= .28f ||
+                    if (now >= c.ShelterAt && (chuvaLocal >= .28f ||
                         c.Goal == CostaCitizenGoal.Shelter))
                     {
                         c.ShelterAt = now + 2;
                         c.Exposed = !CostaCitizenNavigation.Covered(c.Position);
                     }
                     var turno = CostaCitizenRules.Compromisso(c.Profile.Id, hour, noturno, weekend);
-                    CostaCitizenGoal goal = now < c.PanicUntil ? CostaCitizenGoal.Escape :
-                        currentWeather.RainAt(c.Position) >= .42f && (c.Exposed || c.Goal == CostaCitizenGoal.Shelter)
-                            ? CostaCitizenGoal.Shelter : turno.Meta;
+                    CostaCitizenGoal goal = c.Tempo.Decidir(turno, now, chuvaLocal, c.Exposed,
+                        now < c.PanicUntil, c.HasGoal && c.Goal == CostaCitizenGoal.Shelter ? c.FailedPaths : 0);
                     Vector3 agenda = goal == CostaCitizenGoal.Escape ? c.DangerOrigin :
                         goal == CostaCitizenGoal.Shelter ? c.Profile.Shelter :
                         CostaDailyRoutines.Endereco(c.Profile, turno, hour, weekend);
@@ -517,8 +549,9 @@ namespace CostaLivre
                         c.RotinaAtual = agenda;
                         c.Linha02 = moradorDaOrla && goal != CostaCitizenGoal.Escape
                             ? CostaVidaDaOrla.Caminhada.Iniciar(c.Position.x, c.Position.z, agenda.x, agenda.z) : default;
-                        c.Target = goal == CostaCitizenGoal.Escape ? EscapePoint(c) :
-                            c.Linha02.Ativa ? NaOrla(c.Linha02.Proximo) : agenda;
+                        c.Target = goal == CostaCitizenGoal.Escape
+                            ? (now < c.SairAte ? c.SaidaDaVia : EscapePoint(c))
+                            : c.Linha02.Ativa ? NaOrla(c.Linha02.Proximo) : agenda;
                         c.Navigation.Clear();
                         c.HasGoal = true;
                         c.Completed = false;
@@ -721,7 +754,8 @@ namespace CostaLivre
             }
 
             bool Disponivel(Citizen c) => c != null && c.Life.Alive && c.Goal == CostaCitizenGoal.Leisure &&
-                c.Completed && c.Speed < .2f && c.PanicUntil <= now && c.FimDaConversa + 9d < now &&
+                c.Completed && c.Speed < .2f && c.PanicUntil <= now && c.ObserveUntil <= now &&
+                c.FimDaConversa + 9d < now &&
                 observers.DistanceSquared(c.Position) < 34f * 34f;
         }
 
@@ -1102,6 +1136,7 @@ namespace CostaLivre
         {
             BodySlot slot = bodies[c.Slot];
             c.Reactions = slot.Reactions.CaptureMemory();
+            c.Conversa = null;
             slot.Body.Root.gameObject.SetActive(false);
             collisionDirty = true;
             slot.Citizen = null;

@@ -5,7 +5,7 @@ namespace CostaLivre
     internal sealed class CostaAdaptiveBudget
     {
         internal enum Pressure { None, Gpu, Cpu, Memory, Mixed, Unknown }
-        private int slow, fast, paced, memorySamples;
+        private int slow, fast, paced, memorySamples, saturacaoGpu, ultimoAlvo;
         private double lastSampleAt = double.NegativeInfinity;
         private double cooldown, nextPacedProbe;
         private double frame, cpu, gpu;
@@ -17,12 +17,17 @@ namespace CostaLivre
 
         // Diagnóstico conserva todos os frames; somente o controlador descarta
         // um outlier isolado de carga de cena. As janelas não se sobrepõem.
-        internal static double CustoDaJanela(float[] anel, int cursor, int novos, int alvo)
+        internal static double CustoDaJanela(float[] anel, int cursor, int novos, int alvo) =>
+            CustoDaJanela(anel, cursor, novos, alvo, out _);
+
+        internal static double CustoDaJanela(float[] anel, int cursor, int novos, int alvo, out double fracaoLenta)
         {
+            fracaoLenta = 0;
             if (anel == null || anel.Length == 0 || novos <= 0) return 0;
             int n = Math.Min(novos, anel.Length);
             double soma = 0, pico = 0, segundo = 0;
-            int validos = 0;
+            double orcamento = 1000d / Math.Max(1, alvo);
+            int validos = 0, lentos = 0;
             int i = (cursor % anel.Length + anel.Length) % anel.Length;
             for (int j = 0; j < n; j++)
             {
@@ -31,12 +36,17 @@ namespace CostaLivre
                 if (!double.IsFinite(custo) || custo <= 0) continue;
                 soma += custo;
                 validos++;
+                if (custo > orcamento * 1.20) lentos++;
                 if (custo > pico) { segundo = pico; pico = custo; }
                 else if (custo > segundo) segundo = custo;
             }
-            double orcamento = 1000d / Math.Max(1, alvo);
             if (validos >= 12 && pico > orcamento * 4 && pico > segundo * 3)
-                return (soma - pico) / (validos - 1);
+            {
+                soma -= pico;
+                validos--;
+                lentos--;
+            }
+            if (validos >= 12) fracaoLenta = (double)lentos / validos;
             return validos == 0 ? 0 : soma / validos;
         }
 
@@ -47,16 +57,33 @@ namespace CostaLivre
             return alocados > memoria * (anterior ? .50d : .56d);
         }
 
-        internal bool Sample(double now,int target,double frameMs,double cpuMs,double gpuMs,bool memory)
+        // Uma troca de meta ou retorno do menu encerra a série de medições.
+        // Mantém os degraus e o tempo de espera para não oscilar ao pausar.
+        internal void InterromperJanela()
+        {
+            slow = fast = paced = memorySamples = saturacaoGpu = 0;
+            frame = cpu = gpu = 0;
+            cpuAt = gpuAt = double.NegativeInfinity;
+        }
+
+        internal static int Escala(int configurada, int nivel, int minimo, bool mobile, bool extremo)
+        {
+            int teto = Math.Clamp(configurada, minimo, 100);
+            // O primeiro degrau mobile alivia os efeitos antes de mexer na imagem.
+            int limiteVisual = mobile ? Math.Clamp(teto - 20, 50, 75) : 45;
+            int piso = Math.Min(teto, Math.Max(minimo, extremo ? 25 : limiteVisual));
+            int passos = Math.Clamp(nivel - (mobile && !extremo ? 1 : 0), 0, 8);
+            return Math.Clamp(teto - passos * 5, piso, teto);
+        }
+
+        internal bool Sample(double now,int target,double frameMs,double cpuMs,double gpuMs,bool memory,
+            double fracaoLenta = 0)
         {
             if (!double.IsFinite(now) || !double.IsFinite(frameMs) || frameMs <= 0 || target <= 0 || now <= lastSampleAt)
                 return false;
-            if (now - lastSampleAt > 2)
-            {
-                // A menu/pause or suspend is not a run of either fast or slow frames.
-                slow = fast = paced = memorySamples = 0;
-                frame = cpu = gpu = 0;
-            }
+            if (now - lastSampleAt > 2 || target != ultimoAlvo)
+                InterromperJanela();
+            ultimoAlvo = target;
             lastSampleAt = now;
             static double Smooth(double old,double next) => old == 0 ? next : old*.75 + next*.25;
             frame = Smooth(frame, frameMs);
@@ -71,6 +98,13 @@ namespace CostaLivre
                 : cpu > budget*.85 && gpu > budget*.85 ? Pressure.Mixed
                 : frame>budget*1.13 ? Pressure.Unknown : Pressure.None;
             Bottleneck = memory ? Pressure.Memory : carga;
+            // Só corta dois degraus se houver atraso em muitos quadros e
+            // temporizadores recentes comprovarem folga de CPU nas duas janelas.
+            // A média suavizada sozinha reage tarde a mudanças bruscas de cena.
+            bool gpuSaturada = !memory && fracaoLenta is >= .25 and <= 1 &&
+                frameMs > budget * 1.20 && double.IsFinite(gpuMs) && gpuMs > budget * 1.25 &&
+                cpuMs > 0 && cpuMs < budget && gpuMs > cpuMs * 1.20;
+            saturacaoGpu = gpuSaturada ? Math.Min(saturacaoGpu + 1, 2) : 0;
             bool constrained=frame>budget*1.10 && carga!=Pressure.None;
             slow = constrained ? Math.Min(slow + 1, 6) : 0;
             memorySamples = memory ? Math.Min(memorySamples + 1, 6) : 0;
@@ -84,6 +118,15 @@ namespace CostaLivre
             bool pacedSample = !memory && work == 0 && frame <= budget * 1.025;
             paced = pacedSample ? Math.Min(paced + 1, 48) : 0;
             if(now<cooldown) return false;
+            if (saturacaoGpu >= 2 && GpuTier < 8)
+            {
+                GpuTier = Math.Min(8, GpuTier + 2);
+                Bottleneck = Pressure.Gpu;
+                slow = fast = paced = saturacaoGpu = 0;
+                cooldown = now + 3.25;
+                nextPacedProbe = Math.Max(nextPacedProbe, now + 15);
+                return true;
+            }
             // Reduz o orçamento do mundo antes de a pressão de memória virar travamento.
             if (memorySamples >= 3 && CpuTier < 4)
             {
@@ -130,10 +173,11 @@ namespace CostaLivre
         internal bool Reset()
         {
             bool changed=GpuTier!=0||CpuTier!=0;
-            GpuTier=CpuTier=slow=fast=paced=memorySamples=0;
-            cooldown=nextPacedProbe=frame=cpu=gpu=0;
-            cpuAt = gpuAt = lastSampleAt = double.NegativeInfinity;
-            Bottleneck=Pressure.None;
+            InterromperJanela();
+            Bottleneck = Pressure.None;
+            GpuTier=CpuTier=ultimoAlvo=0;
+            cooldown=nextPacedProbe=0;
+            lastSampleAt = double.NegativeInfinity;
             return changed;
         }
     }

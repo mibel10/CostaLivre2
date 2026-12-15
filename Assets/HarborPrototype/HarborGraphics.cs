@@ -471,6 +471,7 @@ namespace CostaLivre
         {
             if (!inGameplay)
             {
+                if (observed != 0) budget.InterromperJanela();
                 observed=cursor=quadrosNovos=0;
                 nextGpuCheck=0;
                 return; // Mantém a última amostra de jogo para a tela de pausa.
@@ -499,7 +500,7 @@ namespace CostaLivre
             if (termicoMudou) ApplyDynamic();
             if(now<nextGpuCheck || quadrosNovos<12) return;
             int alvo = PracticalTarget;
-            double custoRecente = CostaAdaptiveBudget.CustoDaJanela(observedFrames, cursor, quadrosNovos, alvo);
+            double custoRecente = CostaAdaptiveBudget.CustoDaJanela(observedFrames, cursor, quadrosNovos, alvo, out double fracaoLenta);
             quadrosNovos = 0;
             nextGpuCheck=now+.55f;
             System.Array.Copy(observedFrames,sortedFrames,observed);
@@ -534,7 +535,7 @@ namespace CostaLivre
             CpuMs=cpu/System.Math.Max(1,cpuSamples);
             GpuMs=gpu/System.Math.Max(1,gpuSamples);
             JanelaMedida++;
-            if (AdaptiveResolution && budget.Sample(now,alvo,custoRecente,CpuMs,GpuMs,pressaoDeMemoria)) ApplyDynamic();
+            if (AdaptiveResolution && budget.Sample(now,alvo,custoRecente,CpuMs,GpuMs,pressaoDeMemoria,fracaoLenta)) ApplyDynamic();
         }
 
         private void ApplyDynamic()
@@ -563,17 +564,8 @@ namespace CostaLivre
             ApplyWeatherVolume(worldHour);
         }
 
-        internal static int AdaptiveScale(int configured, int gpuTier, int minimum, bool mobile, bool extreme)
-        {
-            // The user ceiling can lower the adaptive floor, but not the renderer's hard minimum.
-            int ceiling = Mathf.Clamp(configured, minimum, 100);
-            // No Android, o piso acompanha o preset: a escala de 70% não
-            // pode ficar travada no teto de 70% justamente sob pressão.
-            int limiteDeQualidade = mobile ? Mathf.Clamp(ceiling - 20, 50, 75) : 45;
-            int floor = Mathf.Min(ceiling, Mathf.Max(minimum, extreme ? 25 : limiteDeQualidade));
-            int scaleTier = Mathf.Clamp(gpuTier - (mobile && !extreme ? 1 : 0), 0, 8);
-            return Mathf.Clamp(ceiling - scaleTier * 5, floor, ceiling);
-        }
+        internal static int AdaptiveScale(int configured, int gpuTier, int minimum, bool mobile, bool extreme) =>
+            CostaAdaptiveBudget.Escala(configured, gpuTier, minimum, mobile, extreme);
 
         internal void SaveIfDue()
         {

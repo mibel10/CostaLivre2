@@ -48,7 +48,10 @@ namespace CostaLivre
                 return true;
             if (photoActive && !photoCapturePending && keys?.f8Key.wasPressedThisFrame == true)
             {
-                if (Screen.width > 1280 || Screen.height > 720)
+                if (FotoCinematica)
+                    AvisarCaptura(L("Turn off cinematic quality before comparing presets.",
+                        "Desligue a qualidade cinematográfica antes de comparar perfis."));
+                else if (Screen.width > 1280 || Screen.height > 720)
                     AvisarCaptura(L("For comparison, choose a resolution up to 1280 × 720.",
                         "Para comparar, use uma resolução de até 1280 × 720."));
                 else if (keys.shiftKey.isPressed && menu.EscalaDoParFsr == 0)
@@ -75,6 +78,12 @@ namespace CostaLivre
 
             float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
             bool padTilt = pad != null && pad.leftShoulder.isPressed && pad.rightShoulder.isPressed;
+            if (FotoCinematica && menu?.PerfilCinematicoDisponivel != true)
+                RestaurarQualidadeDaFoto();
+            if (!photoCapturePending && (keys?.f9Key.wasPressedThisFrame == true ||
+                (padTilt && pad.dpad.down.wasPressedThisFrame)))
+                AlternarQualidadeDaFoto();
+
             Vector2 cameraInput = Mouse.current?.delta.ReadValue() ?? Vector2.zero;
             if (cameraInput.sqrMagnitude > 0f || keys?.anyKey.wasPressedThisFrame == true)
                 gamepad = false;
@@ -235,6 +244,7 @@ namespace CostaLivre
             if (!photoActive)
                 return;
             photoActive = false;
+            RestaurarQualidadeDaFoto();
 #if UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX
             // Desativar o GameObject também encerra uma corrotina à espera do
             // fim do quadro. Não depender de ela voltar para devolver os controles.
@@ -556,8 +566,13 @@ namespace CostaLivre
             if (!pad)
                 instructions += L("\nF8: compare presets   Shift+F8: compare FSR in motion", "\nF8: comparar perfis   Shift+F8: comparar FSR em movimento");
 #endif
-            GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 122),
-                L("Photo mode", "Modo foto") + "\n" + instructions);
+            if (menu?.PerfilCinematicoDisponivel == true || FotoCinematica)
+                instructions += pad ? L("\nLB + RB + ↓: cinematic quality", "\nLB + RB + ↓: qualidade cinematográfica") :
+                    L("\nF9: cinematic quality", "\nF9: qualidade cinematográfica");
+            string titulo = FotoCinematica ? L("Photo mode · cinematic", "Modo foto · cinematográfico") :
+                L("Photo mode", "Modo foto");
+            GUI.Box(new Rect(area.x + 12, Screen.height - area.yMax + 12, Mathf.Min(area.width - 24, 720), 142),
+                titulo + "\n" + instructions);
         }
 
         private static void DrawPhotoTargetReticle(Rect viewport)

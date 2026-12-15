@@ -1,0 +1,45 @@
+using System;
+
+namespace CostaLivre
+{
+    internal static class CostaPerfisVisuais
+    {
+        internal const int PresetCelular = 2;
+        internal const int MetaCelular = 60;
+        internal const int MenorLadoDaFotoCinematica = 720;
+        internal const int PixelsDaFotoCinematica = 2_304_000;
+
+        internal static bool FotoDisponivel(bool escritorio, bool economico, bool memoria,
+            int ramMiB, int vramMiB, int shaderLevel, int largura, int altura)
+        {
+            return escritorio && !economico && !memoria && ramMiB >= 6144 && vramMiB >= 1536 &&
+                shaderLevel >= 45 && largura > 0 && altura > 0 &&
+                Math.Max(largura, altura) >= MenorLadoDaFotoCinematica &&
+                (long)largura * altura <= PixelsDaFotoCinematica;
+        }
+
+        // Mantém visual costeiro e reflexos do ambiente. Os espelhos que
+        // renderizam a cena de novo são desligados só durante esse perfil.
+        internal static int OrcamentoDeEspelho(bool costaMovel, int escolhido) =>
+            costaMovel ? 1 : escolhido;
+
+        internal static int ParticulasMoveis(bool costaMovel, int nivel) =>
+            costaMovel ? Math.Min(4, Math.Max(0, nivel) + 1) : nivel;
+
+        // LODGroup mede a zona de mistura como fração do intervalo da malha
+        // em tela, não do objeto. Prolongar a largura só perto da troca.
+        internal static float FaixaDeLod(float inicio, float limiar, float proporcao)
+        {
+            if (!float.IsFinite(inicio) || !float.IsFinite(limiar) || !float.IsFinite(proporcao) ||
+                !(limiar > 0f) || !(inicio > limiar)) return 0f;
+            return Math.Clamp(limiar * proporcao / (inicio - limiar), 0f, .38f);
+        }
+
+        internal static float AlturaDeCasca(float tamanhoNoMundo, float alcance)
+        {
+            if (!(tamanhoNoMundo > 0f) || !float.IsFinite(tamanhoNoMundo)) return 0f;
+            if (!(alcance > 0f) || !float.IsFinite(alcance)) alcance = 175f;
+            return Math.Clamp(tamanhoNoMundo * .8660254f / Math.Clamp(alcance, 55f, 175f), .008f, .70f);
+        }
+    }
+}

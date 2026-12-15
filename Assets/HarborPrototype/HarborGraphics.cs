@@ -23,6 +23,7 @@ namespace CostaLivre
         private const string FsrKey = "CostaFsr1Enabled";
         private const string AdaptiveKey = "CostaAdaptiveResolution";
         private const string DistanceKey = "CostaViewDistance";
+        private const string PerfilCelularKey = "CostaPerfilVisualCelular";
         private const string MotionBlurKey = "CostaMotionBlur";
 
         private static readonly int[] Distances = { 85, 135, 200, 280, 420 };
@@ -145,8 +146,9 @@ namespace CostaLivre
         private int GpuTierAtivo => WorldLocked ? 0 : GpuTierEscala;
         private int GpuTierEscala => !AdaptiveResolution ? 0 : Mathf.Max(budget.GpuTier, controleTermico.Nivel * 2);
         internal int PressaoGrafica => GpuTierAtivo;
-        internal int MobileParticleTier => Application.isMobilePlatform && AdaptiveResolution && !WorldLocked
-            ? Mathf.Min(4, WorldTier + (GpuTierAtivo + 1) / 2) : 0;
+        internal int MobileParticleTier => !Application.isMobilePlatform ? 0 :
+            CostaPerfisVisuais.ParticulasMoveis(PerfilCelular, AdaptiveResolution && !WorldLocked
+                ? Mathf.Min(4, WorldTier + (GpuTierAtivo + 1) / 2) : 0);
         internal int PracticalTarget
         {
             get
@@ -228,6 +230,23 @@ namespace CostaLivre
         internal int ActualPercent => renderPercent;
         internal int EscalaDoDiagnostico => pipeline != null ? Mathf.RoundToInt(pipeline.renderScale * 100f) : 0;
 
+        internal bool PerfilCelular { get; private set; }
+        internal bool PerfilCinematicoDisponivel => pipeline != null && cameraData.renderPostProcessing &&
+            CostaPerfisVisuais.FotoDisponivel(
+                !Application.isMobilePlatform && CostaHudLayout.Atual == CostaHudLayout.Plataforma.Padrao &&
+                SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null, PerfilLeveDoLauncher || Extreme,
+                MemoriaPressionada, ramMiB, vramMiB, SystemInfo.graphicsShaderLevel, Screen.width, Screen.height);
+
+        internal System.Action PerfilCinematicoDaFoto() =>
+            PerfilCinematicoDisponivel ? PerfilDeCaptura(MaxPreset) : null;
+
+        internal void AplicarPerfilCelular()
+        {
+            if (!Application.isMobilePlatform) return;
+            PerfilCelular = true;
+            ApplyPreset(CostaPerfisVisuais.PresetCelular, consoleQuality: false);
+        }
+
         internal HarborGraphics(Camera camera, Light sun, Volume volume)
         {
             this.camera = camera;
@@ -262,6 +281,8 @@ namespace CostaLivre
             ScaleLocked = PlayerPrefs.GetInt("CostaLockScale",0)!=0;
             lockedRenderPercent = Mathf.Clamp(PlayerPrefs.GetInt("CostaLockedRenderPercent", ResolutionPercent), MinActualPercent, 100);
             WorldLocked = PlayerPrefs.GetInt("CostaLockWorld",0)!=0;
+            PerfilCelular = Application.isMobilePlatform && Preset == CostaPerfisVisuais.PresetCelular &&
+                !Extreme && PlayerPrefs.GetInt(PerfilCelularKey, 0) != 0;
             if (PerfilLeveDoLauncher || PerfilDaSessao >= 0)
                 PrepararPerfilTemporario(PerfilLeveDoLauncher ? 0 : PerfilDaSessao, captura: false);
             SetupPipeline();
@@ -285,18 +306,20 @@ namespace CostaLivre
         internal System.Action PerfilDeCaptura(int preset)
         {
             var anterior = (Preset, ShadowQuality, TextureQuality, ResolutionPercent, Distance,
-                MotionBlurPercent, FsrEnabled, AdaptiveResolution, Extreme, ScaleLocked, WorldLocked, lockedRenderPercent);
+                MotionBlurPercent, FsrEnabled, AdaptiveResolution, Extreme, ScaleLocked, WorldLocked, lockedRenderPercent, PerfilCelular);
+            bool aplicado = true;
             void Restaurar()
             {
+                if (!aplicado) return;
+                aplicado = false;
                 (Preset, ShadowQuality, TextureQuality, ResolutionPercent, Distance,
-                    MotionBlurPercent, FsrEnabled, AdaptiveResolution, Extreme, ScaleLocked, WorldLocked, lockedRenderPercent) = anterior;
-                budget.Reset();
+                    MotionBlurPercent, FsrEnabled, AdaptiveResolution, Extreme, ScaleLocked, WorldLocked, lockedRenderPercent, PerfilCelular) = anterior;
                 ApplySettings();
             }
             try
             {
+                PerfilCelular = false;
                 PrepararPerfilTemporario(preset, captura: true);
-                budget.Reset();
                 ApplySettings();
                 return Restaurar;
             }
@@ -355,7 +378,15 @@ namespace CostaLivre
             return (Scales[profile], Distances[profile], Shadows[profile].Distance);
         }
 
-        internal void SetPreset(int preset) => ApplyPreset(preset);
+        internal void SetPreset(int preset)
+        {
+            if (PerfilCelular)
+            {
+                PerfilCelular = false;
+                QueueSave();
+            }
+            ApplyPreset(preset);
+        }
 
         internal void SetConsoleProfile(bool quality) => ApplyPreset(quality ? MaxPreset : ConsolePerformancePreset, quality);
 
@@ -1007,6 +1038,7 @@ namespace CostaLivre
             PlayerPrefs.SetInt("CostaLockedRenderPercent", lockedRenderPercent);
             PlayerPrefs.SetInt("CostaLockWorld",WorldLocked ? 1 : 0);
             PlayerPrefs.SetInt(PresetKey, Preset);
+            PlayerPrefs.SetInt(PerfilCelularKey, PerfilCelular ? 1 : 0);
             PlayerPrefs.SetInt(ShadowKey, ShadowQuality);
             PlayerPrefs.SetInt(TextureKey, TextureQuality);
             PlayerPrefs.SetInt(ScaleKey, ResolutionPercent);

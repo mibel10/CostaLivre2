@@ -4378,7 +4378,7 @@ namespace CostaLivre
                 ambience > .05f && heat > 0 ? NearbyPoliceVehicle(listenerArea) : null,
                 score.CombatBlend, fala, palcoOcupado, policeSystem?.TemSireneAtiva == true);
             harbor.Damage.Animate();
-            harbor.Mirrors.Tick(menu.GraphicsPreset, menu.MirrorQuality, !quiet && cinematics?.Active != true, car,
+            harbor.Mirrors.Tick(menu.GraphicsPreset, menu.MirrorQualityEfetiva, !quiet && cinematics?.Active != true, car,
                 sobPressao: menu.AdiarPreviaDoSave);
         }
 

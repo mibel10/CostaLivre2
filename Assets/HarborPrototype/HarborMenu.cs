@@ -204,6 +204,8 @@ namespace CostaLivre
         internal Action PerfilDoParFsr(int escala, bool ligado) => graphics.PrepararParFsr(escala, ligado);
         internal bool ParFsrConfigurado(int escala, bool ligado) => graphics.ParFsrConfigurado(escala, ligado);
 #endif
+        internal bool PerfilCinematicoDisponivel => graphics.PerfilCinematicoDisponivel;
+        internal Action PerfilCinematicoDaFoto() => graphics.PerfilCinematicoDaFoto();
         private bool editarHudFixo;
         internal HarborHud.Mode HudMode { get; private set; } =
             (HarborHud.Mode)Mathf.Clamp(PlayerPrefs.GetInt("CostaHudMode",
@@ -212,6 +214,7 @@ namespace CostaLivre
         internal bool LiveTitle => titleBackground < 0 ? !Application.isMobilePlatform && GraphicsPreset >= 2 : titleBackground == 1;
         internal bool SavedLocationTitle => titleBackground != 0;
         internal bool LoadoutPage => page == ScreenPage.Loadout;
+        internal int MirrorQualityEfetiva => CostaPerfisVisuais.OrcamentoDeEspelho(graphics.PerfilCelular, MirrorQuality);
         internal int MirrorQuality { get; private set; } = Mathf.Clamp(PlayerPrefs.GetInt("CostaMirrorQuality", 0), 0, MenuAndroid ? 3 : 4);
 
         internal int StreetLightBudget => graphics.StreetLightBudget;
@@ -1737,11 +1740,22 @@ namespace CostaLivre
                 {
                     string preset = i == 0 ? L("Super Low", "Super baixa") : i == 4 ? "Ultra" : QualityLabel(i);
                     var area = new Rect(x + i * 119, y + 28, 112, 44);
-                    if (MenuButton(area, preset, graphics.Preset == i && !graphics.IsCustom && !graphics.Extreme, true))
+                    if (MenuButton(area, preset, graphics.Preset == i && !graphics.IsCustom && !graphics.Extreme && !graphics.PerfilCelular, true))
                         SetGraphicsPreset(i);
                 }
             }
-            float inicio = y + (MenuXbox ? 132 : 95);
+            if (MenuAndroid && MenuButton(new Rect(x, y + 78, 587, 43),
+                L("Coastal Mobile · 60 FPS target", "Costa Mobile · meta de 60 FPS"),
+                graphics.PerfilCelular, true, 7832))
+            {
+                graphics.AplicarPerfilCelular();
+                if (graphics.PerfilCelular)
+                {
+                    frameCap = CostaPerfisVisuais.MetaCelular;
+                    ApplyFrameSettings();
+                }
+            }
+            float inicio = y + (MenuXbox ? 132 : MenuAndroid ? 127 : 95);
             Fill(new Rect(x, inicio, 588, 1), Line);
             Text(new Rect(x, inicio + 8, 285, 28), L("3D resolution", "Resolução 3D"), label, Grey);
             Text(new Rect(x + 302, inicio + 8, 285, 28), L("View distance", "Distância de visão"), label, Grey);

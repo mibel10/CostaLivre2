@@ -2802,7 +2802,8 @@ namespace CostaLivre
             if (interagirLancha && UsarLancha())
                 return;
 
-            bool recapturing = Cursor.lockState != CursorLockMode.Locked && Mouse.current?.leftButton.wasPressedThisFrame == true;
+            bool recapturing = hackDaCampanha == null && prisao?.HackAtivo != true &&
+                Cursor.lockState != CursorLockMode.Locked && Mouse.current?.leftButton.wasPressedThisFrame == true;
             if (recapturing)
                 SetCursor(true);
 

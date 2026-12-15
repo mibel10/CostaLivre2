@@ -107,6 +107,18 @@ namespace CostaLivre
 
         internal PecaDoAtelie[] ConsultarAtelie(string album, string nome)
         {
+            // Um único catálogo residente no celular. Abrir o de alta apenas
+            // para recuperar versão antiga, chave ausente ou arquivo inválido.
+            if (album == "CidadeFlora" && Application.isMobilePlatform)
+            {
+                var leve = ConsultarAlbum("CidadeFloraLeve", nome);
+                if (leve != null) return leve;
+            }
+            return ConsultarAlbum(album, nome);
+        }
+
+        private PecaDoAtelie[] ConsultarAlbum(string album, string nome)
+        {
             if (!atelie.TryGetValue(album, out var colecao))
             {
                 var recurso = Resources.Load<TextAsset>("Harbor/Atelie" + album);

@@ -69,7 +69,7 @@ namespace CostaLivre
         // Three shared UV variants survive the regional mesh combine. Never pick a
         // room light from fragment world position (it would split the same window).
         private readonly Mesh[] vidrosDoBairro = new Mesh[3];
-        private Mesh distantCanopy;
+        private Mesh distantCanopy, galhoDistante;
         private Mesh distantPalm, sombraDaPalma, frondeCosteira, vegetacaoDeRestinga;
         private Material materialJanelaDistante;
         private bool carregouJanelaDistante;
@@ -267,17 +267,23 @@ namespace CostaLivre
                 distantCanopy.UploadMeshData(true);
                 models.Add(distantCanopy);
             }
-            ConfigurarLodArvore(tree, new[] { first, second }, new[] { CopaSimples(first), CopaSimples(second) });
+            if (galhoDistante == null)
+            {
+                galhoDistante = MalhaDoAtelie("CidadeFlora", "GalhoDistante");
+                if (galhoDistante == null) galhoDistante = distantCanopy;
+            }
+            ConfigurarLodArvore(tree, new[] { first, second },
+                new[] { CopaSimples(first, distantCanopy), CopaSimples(second, galhoDistante) });
             RegistrarVento(first.transform, 1.35f);
             RegistrarVento(second.transform, 2.1f);
 
-            Renderer CopaSimples(Renderer original)
+            static Renderer CopaSimples(Renderer original, Mesh contorno)
             {
                 var proxy = new GameObject("Copa distante");
-                proxy.transform.SetParent(tree, false);
-                proxy.transform.localPosition = original.transform.localPosition;
-                proxy.transform.localScale = original.transform.localScale;
-                proxy.AddComponent<MeshFilter>().sharedMesh = distantCanopy;
+                // O LODGroup seleciona renderizadores, não GameObjects. Herdar
+                // o mesmo pivô conserva o vento na transição sem outra inscrição.
+                proxy.transform.SetParent(original.transform, false);
+                proxy.AddComponent<MeshFilter>().sharedMesh = contorno;
                 var renderer = proxy.AddComponent<MeshRenderer>();
                 renderer.sharedMaterial = original.sharedMaterial;
                 renderer.shadowCastingMode = original.shadowCastingMode;

@@ -45,6 +45,15 @@ foreach (int hz in new[] { 10, 15, 24, 30, 45, 60, 90, 120 })
     }
 }
 
+float ultimo = 0f;
+for (int i = 0; i <= 1000; i++)
+{
+    float t = i / 1000f;
+    float transicao = CostaPosturaBaixa.FimDoDeslize(t);
+    Exigir(transicao >= ultimo && transicao - ultimo < .005f && transicao <= 1f, "descontinuidade do deslize");
+    if (i <= 680 || i == 1000) Exigir(transicao == (i == 1000 ? 1f : 0f), "emenda fora da janela");
+    ultimo = transicao;
+}
 Console.WriteLine($"{testes} verificações de transições de postura OK (10 a 120 Hz).");
 
 int anteriores = testes;
@@ -172,6 +181,10 @@ if (args.Length == 2)
         int piso = Ligacao(de, origem, corpo, "PlantFeet");
         Exigir(movimento < postura && postura < piso, "ordem do apoio em " + de);
     }
+    Ligacao(corpo, "PoseSlide", "CostaPosturaBaixa", "FimDoDeslize");
+    Ligacao(corpo, "PoseSlide", corpo, "AplicarPosturaBaixa");
+    Ligacao(corpo, "PoseSlide", corpo, "RecolherPernaDoDeslize");
+    Ligacao(corpo, "PoseSlide", corpo, "SoltarMaoDoDeslize");
     Ligacao(corpo, "BodyMotion", "CostaPosturaBaixa", "Avancar");
     Ligacao(corpo, "BodyMotion", "CostaPosturaBaixa", "Deslocar");
     Ligacao(corpo, "AplicarPosturaBaixa", "CostaPosturaBaixa", "Pe");

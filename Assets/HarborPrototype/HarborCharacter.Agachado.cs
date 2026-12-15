@@ -10,6 +10,8 @@ namespace CostaLivre
         // sob teto baixo). Não passar por um quadro artificial em pé.
         internal void CrouchPose()
         {
+            if (activeMotion != Motion.Idle || blend < 1f)
+                Animate(Motion.Idle, snap: true);
             posturaBaixa.Avancar(true, 0f, imediato: true);
             crouchDrop = posturaBaixa.Queda;
             mesh.transform.localPosition = Vector3.down * crouchDrop;
@@ -37,12 +39,12 @@ namespace CostaLivre
 
         // Depois do grafo e das inclinações de movimento, antes do contato
         // com o piso e dos gestos. A malha se desloca, o Root nunca.
-        internal void AplicarPosturaBaixa(bool apoiado)
+        internal void AplicarPosturaBaixa(bool apoiado, float mistura = 1f)
         {
             if (!posturaBaixa.Ativa) return;
-            float peso = posturaBaixa.Peso;
+            float peso = posturaBaixa.Peso * mistura;
             Vector3 deslocamento = new(posturaBaixa.Balanco * peso,
-                posturaBaixa.Elevacao * peso, -posturaBaixa.Recuo);
+                posturaBaixa.Elevacao * peso, -posturaBaixa.Recuo * mistura);
             mesh.transform.localPosition += deslocamento;
             Vector3 eixo = Root.right;
             float peito = CostaPosturaBaixa.Peito;
@@ -96,6 +98,29 @@ namespace CostaLivre
             sola = Quaternion.Slerp(pe.rotation, sola, peso);
             AlignLimb(coxa, canela, pe, alvo, PoloDoJoelho(destino.x < 0f));
             pe.rotation = sola;
+        }
+
+        // Chegar aos mesmos alvos e polos da pose baixa no último quadro:
+        // trocar a animação sem uma rotação brusca do tronco ou das solas.
+        private void RecolherPernaDoDeslize(bool esquerdo, Transform coxa, Transform canela, Transform pe, float t)
+        {
+            Vector3 estendida = esquerdo ? new(-.21f, .085f, .29f) : new(.19f, .085f, .59f);
+            var passo = posturaBaixa.Pe(esquerdo);
+            Vector3 alvo = Vector3.Lerp(estendida, new(passo.X, passo.Y, passo.Z), t);
+            AlignLimb(coxa, canela, pe, Root.TransformPoint(alvo), Vector3.Lerp(Root.forward, PoloDoJoelho(esquerdo), t));
+            if (t > 0f)
+                pe.rotation = Quaternion.Slerp(pe.rotation, Root.rotation * (esquerdo ? baseDoPeEsquerdo : baseDoPeDireito), t);
+        }
+
+        private void SoltarMaoDoDeslize(Transform ombro, Transform cotovelo, Transform mao,
+            Vector3 alvo, Vector3 lado, float t)
+        {
+            if (t >= 1f) return;
+            Quaternion braco = ombro.localRotation, antebraco = cotovelo.localRotation;
+            AlignArm(ombro, cotovelo, mao, Root.TransformPoint(alvo), lado);
+            if (t <= 0f) return;
+            ombro.localRotation = Quaternion.Slerp(ombro.localRotation, braco, t);
+            cotovelo.localRotation = Quaternion.Slerp(cotovelo.localRotation, antebraco, t);
         }
 
         private Vector3 PoloDoJoelho(bool esquerdo) => !posturaBaixa.Ativa ? Root.forward :

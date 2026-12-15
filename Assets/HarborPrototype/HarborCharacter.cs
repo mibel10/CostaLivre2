@@ -1028,17 +1028,16 @@ namespace CostaLivre
                 Animate(Motion.Idle, progress: 0f);
             else
                 Animate(Motion.Idle);
-            float settle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.68f, 1f, progress));
+            float settle = CostaPosturaBaixa.FimDoDeslize(progress);
             posturaBaixa.Avancar(true, 0f, imediato: true);
             crouchDrop = posturaBaixa.Queda;
             mesh.transform.localPosition = Vector3.down * Mathf.Lerp(.55f, crouchDrop, settle);
-            Chest.rotation = Quaternion.AngleAxis(Mathf.Lerp(-25f, 6f, settle), Root.right) * Chest.rotation;
-            AlignLimb(rightThigh, rightCalf, rightFoot,
-                Root.TransformPoint(new Vector3(.19f, .085f, Mathf.Lerp(.59f, .02f, settle))), Root.forward);
-            AlignLimb(leftThigh, leftCalf, leftFoot,
-                Root.TransformPoint(new Vector3(-.21f, .085f, Mathf.Lerp(.29f, -.06f, settle))), Root.forward);
-            AlignArm(rightShoulder, rightElbow, rightHand, Root.TransformPoint(new Vector3(.30f, .57f, .23f)), Root.right);
-            AlignArm(leftShoulder, leftElbow, leftHand, Root.TransformPoint(new Vector3(-.34f, .38f, -.15f)), -Root.right);
+            Chest.rotation = Quaternion.AngleAxis(-25f * (1f - settle), Root.right) * Chest.rotation;
+            if (settle > 0f) AplicarPosturaBaixa(false, settle);
+            RecolherPernaDoDeslize(false, rightThigh, rightCalf, rightFoot, settle);
+            RecolherPernaDoDeslize(true, leftThigh, leftCalf, leftFoot, settle);
+            SoltarMaoDoDeslize(rightShoulder, rightElbow, rightHand, new(.30f, .57f, .23f), Root.right, settle);
+            SoltarMaoDoDeslize(leftShoulder, leftElbow, leftHand, new(-.34f, .38f, -.15f), -Root.right, settle);
         }
 
         private void Sentar()

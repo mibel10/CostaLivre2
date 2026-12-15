@@ -101,6 +101,9 @@ namespace CostaLivre
             return new Alvo(x, .081f + .067f * arco, z, (20f - 35f * voo) * arco * frente);
         }
 
+        internal static float FimDoDeslize(float progresso) =>
+            progresso >= 1f ? 1f : progresso > .68f ? Suave((progresso - .68f) / .32f) : 0f;
+
         private static float Suave(float t) => t * t * (3f - 2f * t);
     }
 }

@@ -374,6 +374,7 @@ namespace CostaLivre
                 return;
             ShadowQuality = quality;
             ApplyShadows();
+            UpdateDaylight(worldHour);
             QueueSave();
         }
 
@@ -869,20 +870,19 @@ namespace CostaLivre
             int gpuTier = GpuTierAtivo;
             int reduction = mobile ? (gpuTier + 1) / 2 : gpuTier / 3;
             var shadow = Shadows[Mathf.Max(0, ShadowQuality - reduction)];
-            // High-tier mobile keeps contact shadows near the player without paying
-            // for a 2K atlas and four sparse long-distance cascades.
-            pipeline.shadowDistance = mobile ? Mathf.Min(58, shadow.Distance) : shadow.Distance;
-            pipeline.mainLightShadowmapResolution = mobile ? Mathf.Min(1024, shadow.Resolution) : shadow.Resolution;
-            pipeline.shadowCascadeCount = mobile ? Mathf.Min(2, shadow.Cascades) : shadow.Cascades;
-            // O sol da cena herda o viés da URP. Não basta alterar o componente Light.
-            // Viés em texels: evitar acne nos planos rasantes sem soltar o pneu do solo.
-            pipeline.shadowDepthBias = mobile ? .53f : .27f;
-            pipeline.shadowNormalBias = mobile ? .64f : .46f;
-            if (pipeline.shadowCascadeCount == 2)
-                pipeline.cascade2Split = CostaLuzDaRua.PrimeiraCascata(pipeline.shadowDistance);
-            if (pipeline.shadowCascadeCount == 4)
-                pipeline.cascade4Split = new Vector3(.108f, .269f, .53f);
-            pipeline.cascadeBorder = mobile ? .22f : .17f;
+            var atlas = CostaLuzDaRua.Atlas(shadow.Distance, shadow.Resolution, shadow.Cascades,
+                camera.farClipPlane, mobile);
+            pipeline.shadowDistance = atlas.Alcance;
+            pipeline.mainLightShadowmapResolution = atlas.Lado;
+            pipeline.shadowCascadeCount = atlas.Faixas;
+            pipeline.shadowDepthBias = atlas.Profundidade;
+            pipeline.shadowNormalBias = atlas.Normal;
+            if (atlas.Faixas == 2) pipeline.cascade2Split = atlas.Divisao.x;
+            if (atlas.Faixas == 4) pipeline.cascade4Split = atlas.Divisao;
+            pipeline.cascadeBorder = atlas.Borda;
+            bool ligada = atlas.Alcance > 0 && pipeline.supportsMainLightShadows;
+            bool suave = pipeline.supportsSoftShadows && atlas.Lado >= 1024 && gpuTier < 4;
+            daylight.ConfigurarSombras(ligada, suave, !mobile && suave && atlas.Faixas == 4 && gpuTier < 2);
         }
 
         private void ApplyTextures()

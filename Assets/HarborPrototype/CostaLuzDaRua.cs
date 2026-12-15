@@ -19,9 +19,16 @@ namespace CostaLivre
             return (Mathf.Max(.1f, pitch), yaw + (1f - dia) * 180f);
         }
 
-        internal static float Sombra(float altura, float nuvens) =>
-            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.105f, .35f, altura)) *
-            Mathf.Lerp(.93f, .49f, nuvens);
+        internal static float Sombra(float altura, float nuvens, float chuva, bool lua, bool suave)
+        {
+            // A orientação troca de hemisfério de -.09 a +.09. Manter a faixa
+            // sem atlas um pouco maior para não virar uma projeção visível.
+            float dia = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.105f, .35f, altura));
+            float noite = lua ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.18f, .52f, -altura)) : 0f;
+            float sol = dia * Mathf.Lerp(suave ? .93f : .78f, .43f, nuvens);
+            float luar = noite * .24f * (1f - nuvens);
+            return (sol + luar) * Mathf.Lerp(1f, .70f, chuva);
+        }
 
         // Modelo analítico de um rebote difuso para as três bandas da URP.
         // A rua recebe a cúpula e o sol; as fachadas recebem a rua. Misturar antes
@@ -51,8 +58,34 @@ namespace CostaLivre
             (Mathf.Lerp(4f, 0f, noite) * (1f - .52f * Mathf.Clamp01(nuvens)),
                 Mathf.Lerp(4f, -1f, noite) - Mathf.Clamp01(chuva) * 2f);
 
-        // Alocar a primeira cascata sobre a rua próxima sem aumentar o atlas.
-        internal static float PrimeiraCascata(float distancia) =>
-            Mathf.Clamp(13f / Mathf.Max(1f, distancia), .20f, .33f);
+        // As distâncias são fixas no mundo próximo; mudar o alcance não
+        // estica o primeiro recorte sobre a rua. Só a última faixa se dissolve.
+        internal static (float Alcance, int Lado, int Faixas, Vector3 Divisao, float Borda,
+            float Profundidade, float Normal) Atlas(int distancia, int lado, int faixas, float camera, bool mobile)
+        {
+            float alcance = Mathf.Min(distancia, Mathf.Max(0f, camera - 1f));
+            if (mobile)
+            {
+                alcance = Mathf.Min(58f, alcance);
+                lado = Mathf.Min(1024, lado);
+                faixas = Mathf.Min(2, faixas);
+            }
+            if (alcance <= 0f) return (0f, 512, 1, Vector3.zero, 0f, 0f, 0f);
+            float primeira = faixas == 1 ? 1f : faixas == 2
+                ? Mathf.Clamp(13f / alcance, .18f, .35f)
+                : Mathf.Clamp(12f / alcance, .085f, .18f);
+            Vector3 divisao = faixas == 4
+                ? new Vector3(primeira, Mathf.Clamp(33f / alcance, .24f, .39f), Mathf.Clamp(68f / alcance, .51f, .69f))
+                : new Vector3(primeira, 0f, 0f);
+            // URP mede viés em texels. Compensar a resolução efetiva da
+            // primeira faixa para manter contato de sapatos e pneus no chão.
+            int texels = faixas == 1 ? lado : lado / 2;
+            float passo = alcance * primeira / texels;
+            float grosso = Mathf.InverseLerp(.011f, .052f, passo);
+            float profundidade = Mathf.Lerp(.36f, .23f, grosso) + (mobile ? .12f : 0f);
+            float normal = Mathf.Lerp(.53f, .34f, grosso) + (mobile ? .14f : 0f);
+            float borda = Mathf.Clamp((mobile ? 10f : 14f) / alcance, .12f, .28f);
+            return (alcance, lado, faixas, divisao, borda, profundidade, normal);
+        }
     }
 }

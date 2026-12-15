@@ -41,4 +41,27 @@ Testar(CostaSondasDaRua.Escolher(new Vector3(55, 2, 265), 7) == -1, "fora do vol
 Testar(CostaSondasDaRua.Escolher(new Vector3(0, 22, 265), 7) == -1, "acima da caixa");
 Testar(CostaSondasDaRua.Escolher(new Vector3(-5, 2, 22), 0) == 0, "histerese A");
 Testar(CostaSondasDaRua.Escolher(new Vector3(-5, 2, 22), 2) == 2, "histerese B");
+foreach (bool mobile in new[]{true, false})
+foreach (var preset in new[]{(0,512,1), (26,512,1), (48,1024,2), (72,1024,2), (130,2048,4)})
+foreach (float camera in new[]{75f, 85f, 135f, 200f, 420f, 900f})
+{
+    var a = CostaLuzDaRua.Atlas(preset.Item1, preset.Item2, preset.Item3, camera, mobile);
+    Testar(a.Alcance < camera && a.Alcance <= preset.Item1, "alcance");
+    if (mobile) Testar(a.Lado <= 1024 && a.Faixas <= 2 && a.Alcance <= 58f, "orçamento móvel");
+    if (preset.Item1 == 0) { Testar(a.Alcance == 0, "desligado"); continue; }
+    Testar(a.Borda > 0 && a.Borda < .3f && a.Normal > 0 && a.Profundidade > 0, "viés e transição");
+    if (a.Faixas > 1) Testar(a.Divisao.x * a.Alcance is > 11.9f and < 13.1f, "faixa próxima");
+    if (a.Faixas == 4) Testar(a.Divisao.x < a.Divisao.y && a.Divisao.y < a.Divisao.z && a.Divisao.z < 1, "ordem dos recortes");
+}
+for (int k = -100; k <= 100; ++k)
+{
+    float altura = k / 100f;
+    float sol = CostaLuzDaRua.Sombra(altura, 0, 0, false, false);
+    float ultra = CostaLuzDaRua.Sombra(altura, 0, 0, true, true);
+    Testar(sol >= 0 && sol <= ultra && ultra <= 1, "intensidade");
+    if (altura <= 0) Testar(sol == 0, "sem passe noturno no celular");
+    if (Math.Abs(altura) <= .09f) Testar(ultra == 0, "inversão solar");
+    if (altura < -.52f) Testar(ultra > 0 && ultra < .25f, "luar");
+    Testar(CostaLuzDaRua.Sombra(altura, 1, 1, true, true) <= ultra, "sombra na chuva");
+}
 Console.WriteLine($"Luz: {total} verificações de regras, sem renderização.");

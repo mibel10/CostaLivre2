@@ -52,6 +52,15 @@ namespace CostaLivre
         private readonly float originalNormalBias;
         private Material skybox;
         private bool worldActive;
+        private LightShadows filtroDaRua = LightShadows.Hard;
+        private bool sombraDaLua;
+
+        internal void ConfigurarSombras(bool ativa, bool suave, bool lua)
+        {
+            filtroDaRua = !ativa ? LightShadows.None : suave ? LightShadows.Soft : LightShadows.Hard;
+            sombraDaLua = ativa && lua;
+        }
+
         private float horaDaDirecao = float.NaN;
         private Color regionSky = Color.white, regionSun = Color.white;
         private float caladoBlend, lastCaladoBlend;
@@ -195,8 +204,10 @@ namespace CostaLivre
                 float mobileLift = needsExposureLift ? Mathf.Lerp(1f, 1.65f, nightFactor) : 1f;
                 float direct = 1.54f * SmoothRange(0f, 0.50f, height) + 0.26f * moonlight * mobileLift;
                 sun.intensity = direct * Mathf.Lerp(1, 0.58f, weather.Clouds) + 3.0f * weather.Flash;
-                sun.shadowStrength = CostaLuzDaRua.Sombra(height, weather.Clouds);
-                LightShadows shadows = sun.shadowStrength > .005f ? LightShadows.Soft : LightShadows.None;
+                float forca = filtroDaRua == LightShadows.None ? 0f :
+                    CostaLuzDaRua.Sombra(height, weather.Clouds, weather.Rain, sombraDaLua, filtroDaRua == LightShadows.Soft);
+                sun.shadowStrength = forca;
+                LightShadows shadows = forca > .005f ? filtroDaRua : LightShadows.None;
                 if (sun.shadows != shadows)
                     sun.shadows = shadows;
             }

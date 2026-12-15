@@ -1469,6 +1469,7 @@ namespace CostaLivre
         private void OnDisable()
         {
             menu?.SuspenderDiagnostico();
+            harbor?.LotesDePostes?.Suspender();
             InterromperPtt();
             effects?.PararVeiculo();
             vozFrete?.Parar();
@@ -4130,6 +4131,7 @@ namespace CostaLivre
 
         private void LateUpdate()
         {
+            harbor?.LotesDePostes?.Desenhar(worldReady && !worldLoadFailed && !aplicativoSuspenso);
             AtualizarPtt();
             AtualizarVozFrete();
             if (TransicaoDaSala)

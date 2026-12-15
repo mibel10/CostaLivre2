@@ -34,6 +34,7 @@ namespace CostaLivre
         private int brightness = -1;
 
         internal Material Diffuser { get; }
+        internal CostaLotesDePostes Lotes { get; } = new();
 
         internal HarborStreetLights(Transform root, Shader shader)
         {
@@ -49,6 +50,7 @@ namespace CostaLivre
         internal void Alimentar(int id, bool ligado)
         {
             alterada |= lamps.Alimentar(id, ligado);
+            Lotes.Invalidar(id);
         }
 
         internal Material Add(Vector3 position, out int indice)
@@ -171,6 +173,7 @@ namespace CostaLivre
 
         internal void Release()
         {
+            Lotes.Liberar();
             TurnOffFrom(0);
             foreach (Light light in lights)
                 if (light != null)

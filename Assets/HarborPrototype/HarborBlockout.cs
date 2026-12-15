@@ -1415,8 +1415,14 @@ namespace CostaLivre
             GameObject part = Box("Street lamp diffuser", position, size, Color.gray, bake: poste == null);
             var lente = part.GetComponent<MeshRenderer>();
             lente.sharedMaterial = streetLights.Add(part.transform.position - Vector3.up * .08f, out int id);
-            if (poste != null) poste.LigarPoste(streetLights, id, lente);
+            if (poste != null)
+            {
+                poste.LigarPoste(streetLights, id, lente);
+                streetLights.Lotes.Registrar(poste, id);
+            }
         }
+
+        internal CostaLotesDePostes LotesDePostes => streetLights?.Lotes;
 
         internal void UpdateStreetLights(float night, Vector3 view, int budget)
         {
@@ -1473,6 +1479,7 @@ namespace CostaLivre
         {
             collectingCity = false;
             decorationFinished = true;
+            LotesDePostes?.Finalizar();
             var groups = new Dictionary<(Vector2Int Cell, Material Material, ShadowCastingMode Shadow, bool ReceiveShadows,
                 ReflectionProbeUsage Reflections, LightProbeUsage LightProbes, bool Fine), List<(CombineInstance Source, MeshRenderer Original)>>();
             int total = decoration.Count + cubeDetails.Count + modulosUrbanos.Count;

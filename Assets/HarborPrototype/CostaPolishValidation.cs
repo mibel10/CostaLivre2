@@ -628,6 +628,13 @@ namespace CostaLivre
                 bacia.collider.name == "Colisão da bacia" && Mathf.Abs(bacia.point.y - .57f) < .025f,
                 "Colisão da fonte acompanha o bordo, sem cápsula alta.");
 
+            yield return null; // Deixar o primeiro LateUpdate da cidade submeter os lotes.
+            var postes = harbor.LotesDePostes;
+            Require(postes != null && (postes.Suportado
+                ? postes.Envios > 0 && postes.Instancias >= 3 * postes.Envios
+                : postes.Envios == 0 && postes.Instancias == 0),
+                "O conjunto real da cidade usa lotes ou conserva os postes individuais sem instancing.");
+
             TestarGestosDoElenco();
             TestarFinaisDaCampanha();
             TestarRigReborn();

@@ -536,7 +536,7 @@ namespace CostaLivre
                     if (c.Linha02.Ativa) c.Target = NaOrla(c.Linha02.Proximo);
                     bool livre = c.Linha02.Ativa
                         ? c.Navigation.Sample(c.Target, own, out target) && (target - c.Target).sqrMagnitude < .30f * .30f
-                        : FindPoint(c, c.Target, c.Goal == CostaCitizenGoal.Shelter, out target);
+                        : FindPoint(c, c.Target, c.Goal == CostaCitizenGoal.Shelter, out target, c.FailedPaths);
                     if (livre && c.Navigation.Plan(c.Position, target, own))
                     {
                         c.FailedPaths = 0;
@@ -544,7 +544,21 @@ namespace CostaLivre
                     }
                     else
                     {
-                        c.FailedPaths++;
+                        // Repetir sem overflow: 78 preserva os ciclos de 2, 3 e 13 tentativas.
+                        c.FailedPaths = c.FailedPaths >= 85 ? 8 : c.FailedPaths + 1;
+                        // Se o piso de partida ficou fora da malha, a fila da agenda
+                        // jamais conseguiria criar um caminho. Corrigir só fora de vista
+                        // e somente para um ponto próximo também oculto, nunca no destino.
+                        if (c.FailedPaths % 3 == 0 && observers.CanChange(c.Position, own) &&
+                            FindPoint(c, c.Position, false, out Vector3 retorno) &&
+                            (retorno - c.Position).sqrMagnitude <= 1.3f * 1.3f &&
+                            (retorno - c.Position).sqrMagnitude > .12f * .12f &&
+                            observers.CanChange(retorno, own))
+                        {
+                            if (slot != null) { Retire(c); slot = null; }
+                            c.Position = retorno;
+                            c.Progress = default;
+                        }
                         c.Activity = CostaCitizenActivity.WaitingPath;
                         if (c.FailedPaths >= 3 && c.Goal == CostaCitizenGoal.Escape)
                             c.Target = EscapePoint(c) + new Vector3(c.FailedPaths % 2 == 0 ? 3 : -3, 0, 2);
@@ -572,9 +586,14 @@ namespace CostaLivre
                     if (c.Navigation.HasPath)
                     {
                         bool fisico = slot != null || c.Linha02.Ativa && distance < RetireRadius * RetireRadius;
+                        int cursorAnterior = c.Navigation.Cursor;
                         c.Navigation.Step(ref c.Position, speed * dt, slot?.Body.Root, fisico,
                             observers, currentTraffic, out waiting);
-                        if (slot != null && TooCloseToCitizen(c, c.Position)) c.Position = before;
+                        if (slot != null && TooCloseToCitizen(c, c.Position))
+                        {
+                            c.Position = before;
+                            c.Navigation.RecusarPasso(cursorAnterior);
+                        }
                         c.Completed = !c.Navigation.HasPath && (c.Position - c.Target).sqrMagnitude < .5f * .5f;
                         if (c.Completed && c.Linha02.Ativa)
                         {
@@ -600,7 +619,8 @@ namespace CostaLivre
                         {
                             if (slot != null) Retire(c);
                             // Só fora de vista: recuperar malha próxima, nunca saltar ao destino da agenda.
-                            if (FindPoint(c, c.Position, false, out Vector3 recovery)) c.Position = recovery;
+                            if (FindPoint(c, c.Position, false, out Vector3 recovery) && observers.CanChange(recovery))
+                                c.Position = recovery;
                             c.Progress = default;
                             c.StallAttempts = 0;
                         }
@@ -679,11 +699,12 @@ namespace CostaLivre
 
         private static Vector3 NaOrla(CostaOrlaPorto.Ponto p) => new(p.X, .04f, p.Z);
 
-        private bool FindPoint(Citizen c, Vector3 center, bool covered, out Vector3 point)
+        private bool FindPoint(Citizen c, Vector3 center, bool covered, out Vector3 point, int falhas = 0)
         {
             Transform own = c.Slot >= 0 ? bodies[c.Slot].Body.Root : null;
-            for (int i = 0; i < 13; i++)
+            for (int tentativa = 0; tentativa < 13; tentativa++)
             {
+                int i = CostaCitizenNavigation.OrdemDaAmostra(tentativa, falhas);
                 float angle = (i + c.Profile.Id % 8) * 2.399963f;
                 float radius = i == 0 ? 0 : i <= 4 ? .75f : i <= 8 ? 1.8f : 3.2f;
                 Vector3 target = center + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * radius;

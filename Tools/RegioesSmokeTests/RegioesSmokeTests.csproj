@@ -7,5 +7,7 @@
     <Compile Include="../../Assets/HarborPrototype/CostaOrcamentoExterior.cs" Link="CostaOrcamentoExterior.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaRegioesExternas.cs" Link="CostaRegioesExternas.cs" />
     <Compile Include="../../Assets/HarborPrototype/CostaPrismaDeColisao.cs" Link="CostaPrismaDeColisao.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCitizenNavigation.cs" Link="CostaCitizenNavigation.cs" />
+    <Compile Include="../../Assets/HarborPrototype/CostaCitizenRules.cs" Link="CostaCitizenRules.cs" />
   </ItemGroup>
 </Project>

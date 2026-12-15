@@ -15,6 +15,7 @@ namespace CostaLivre
 
     internal sealed partial class CostaInteriors
     {
+        private readonly CostaLuzDoPiso luzDoPiso = new();
         private static readonly ProfilerMarker Sondagem = new("Costa.City.Interior.Survey");
         private static readonly ProfilerMarker Montagem = new("Costa.City.Interior.Dress");
         internal int LoadedFloors { get; private set; }
@@ -183,6 +184,13 @@ namespace CostaLivre
                     State state = b < States.Length ? States[b] : null;
                     AtualizarLuzes(room, building.Plan, ((state?.lights ?? 3) >> (level * 2)) & 3,
                         maisProximo, active, luzEconomica, hour, noite, level);
+                    bool assadaAtiva = active && !luzEconomica && !pressaoMemoria && level > 0 && room.Visuals != null;
+                    if (assadaAtiva && !room.TentouLuzAssada)
+                    {
+                        room.TentouLuzAssada = true;
+                        room.LuzAssada = luzDoPiso.Montar(room.Visuals, building.Plan, level);
+                    }
+                    luzDoPiso.Aplicar(room.LuzAssada, room.Lights, assadaAtiva);
                     if (room.Screen != null)
                     {
                         bool ligada = ((state?.computers ?? 0) & (1 << level)) != 0;
@@ -738,6 +746,9 @@ namespace CostaLivre
             if (room.Visuals != null) Object.Destroy(room.Visuals.gameObject);
             room.Visuals = null;
             room.NucleoBanco = null;
+            CostaLuzDoPiso.LiberarPiso(room.LuzAssada);
+            room.LuzAssada = null;
+            room.TentouLuzAssada = false;
             room.Screen = null;
             room.FloorNumber = null;
         }
@@ -834,8 +845,9 @@ namespace CostaLivre
         {
             LimitarReserva(true, true);
             EncerrarConstrucao(true);
-            foreach (RoomSet room in quentes) RetirarEspelho(room);
-            foreach (RoomSet room in andaresCarregados) RetirarEspelho(room);
+            foreach (RoomSet room in quentes) { RetirarEspelho(room); CostaLuzDoPiso.LiberarPiso(room.LuzAssada); }
+            foreach (RoomSet room in andaresCarregados) { RetirarEspelho(room); CostaLuzDoPiso.LiberarPiso(room.LuzAssada); }
+            luzDoPiso.Liberar();
             foreach (Visitor visitor in allVisitors)
                 visitor.Body.Release();
             if (ambience != null)

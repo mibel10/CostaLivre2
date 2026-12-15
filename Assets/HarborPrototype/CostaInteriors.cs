@@ -40,6 +40,8 @@ namespace CostaLivre
             internal Light[] Lights;
             internal List<PecaDeSala> Mobilia;
             internal Renderer Screen, Mirror;
+            internal MeshRenderer LuzAssada;
+            internal bool TentouLuzAssada;
             internal TextMesh FloorNumber;
             internal Visitor Visitor;
             internal Transform NucleoBanco;
@@ -198,15 +200,27 @@ namespace CostaLivre
             new(p.Entry.x + (far ? -1 : 1) * Mathf.Min(3.32f,p.Width*.30f),
                 p.Y(floor),p.Front+p.Depth*(far ? .72f : .27f));
 
+        internal static void LerPartesDaLaje(CostaInteriorPlan p, System.Action<float,float,float,float> visitar)
+        {
+            float stairLeft = p.StairX - StairWidth * .5f;
+            float stairRight = p.StairX + StairWidth * .5f;
+            void Parte(float x0, float x1, float z0, float z1)
+            {
+                if (x1 - x0 > .04f && z1 - z0 > .04f) visitar(x0, x1, z0, z1);
+            }
+            Parte(p.Left, stairLeft, p.Front, p.Back);
+            Parte(stairLeft, stairRight, p.Front, p.StairStart);
+            Parte(stairLeft, stairRight, p.StairEnd - .035f, p.Back);
+            Parte(stairRight, p.ShaftLeft, p.Front, p.Back);
+            Parte(p.ShaftLeft, p.Right, p.Front, p.ShaftFront);
+        }
+
         private void BuildSlab(CostaInteriorPlan p, int level)
         {
             float y = p.Y(level);
-            float stairLeft = p.StairX - StairWidth * .5f;
             float stairRight = p.StairX + StairWidth * .5f;
-            void Slab(float x0, float x1, float z0, float z1)
+            LerPartesDaLaje(p, (x0, x1, z0, z1) =>
             {
-                if (x1 - x0 <= .04f || z1 - z0 <= .04f)
-                    return;
                 bool madeira = p.Purpose is CostaInteriorPlan.Use.Apartment or CostaInteriorPlan.Use.Hotel;
                 bool cobertura = level == p.Levels;
                 GameObject floor = art.Box("Interior floor slab", new((x0+x1)/2,y-.114f,(z0+z1)/2),
@@ -214,13 +228,7 @@ namespace CostaLivre
                     cobertura ? null : madeira ? "CaisMadeira" : "LadrilhoInterno");
                 if (!cobertura)
                     art.MarkFootFloor(floor, madeira ? CostaAcousticScene.Floor.Wood : CostaAcousticScene.Floor.Stone);
-            }
-
-            Slab(p.Left, stairLeft, p.Front, p.Back);
-            Slab(stairLeft, stairRight, p.Front, p.StairStart);
-            Slab(stairLeft, stairRight, p.StairEnd - .035f, p.Back);
-            Slab(stairRight, p.ShaftLeft, p.Front, p.Back);
-            Slab(p.ShaftLeft, p.Right, p.Front, p.ShaftFront);
+            });
             Solid("Stairwell guard", new(stairRight,y+.49f,(p.StairStart+p.StairEnd)/2),
                 new(.10f,.98f,p.StairEnd-p.StairStart), Metal);
 

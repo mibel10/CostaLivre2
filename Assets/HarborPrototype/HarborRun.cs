@@ -2277,7 +2277,8 @@ namespace CostaLivre
             // limite final continuam em HarborGraphics, inclusive no perfil leve.
             exposicaoDeReferencia = inMenu ? 0f : CostaCameraViaria.Adaptar(exposicaoDeReferencia,
                 exposure, perspectiveExposure, Time.unscaledDeltaTime);
-            menu.AdaptarExposicao(exposicaoDeReferencia);
+            if (!photoActive)
+                menu.AdaptarExposicao(exposicaoDeReferencia, cinematics?.Active == true || EmCenaDoCais);
             float night = hour.HasValue ? HarborDaylight.CityNight(hour.Value) : 0;
             cityNight = night;
             AtualizarReflexoDaLanterna(night, weather.Wet);
@@ -4263,18 +4264,21 @@ namespace CostaLivre
             if (TransicaoDaSala)
             {
                 effects?.PararVeiculo();
+                menu?.SuspenderFotografia(secondPlayer != null);
                 menu?.InterromperMedicaoEmAndamento();
                 return;
             }
             if (worldLoadFailed || trocandoSlot)
             {
                 effects?.PararVeiculo();
+                menu?.SuspenderFotografia(secondPlayer != null);
                 return;
             }
             if (worldReady && !blockingWorldLoad && !aplicativoSuspenso && !trocandoSlot)
                 harbor.AtualizarExterior(followCamera, secondCamera, menu.AdaptiveWorldTier, menu.MemoriaPressionada, menu.AlcanceDosDetalhes);
             if (FalhaDaCampanhaAtiva)
             {
+                menu?.SuspenderFotografia(secondPlayer != null);
                 menu?.InterromperMedicaoEmAndamento();
                 SilenciarAmbiencia();
                 return;
@@ -4291,6 +4295,7 @@ namespace CostaLivre
                 hud?.HideMeters();
                 effects?.UpdateCriticalHealth(-1);
                 urbanAudio?.SetCriticalHealth(0f);
+                menu.PrepararFotografia(2, false);
                 menu.UpdateMotionBlur(false);
                 menu.UpdateFocus(photoDepthOfField, photoPivot, photoAperture);
                 return;
@@ -4314,6 +4319,7 @@ namespace CostaLivre
                 UpdatePursuit();
                 if (FalhaDaCampanhaAtiva)
                 {
+                    menu?.SuspenderFotografia(secondPlayer != null);
                     menu?.InterromperMedicaoEmAndamento();
                     return;
                 }
@@ -4360,7 +4366,9 @@ namespace CostaLivre
                 hud?.HideMeters();
             bool gameplayHaptics = !quiet && !closeShot && Application.isFocused && Time.timeScale > 0 &&
                 football == null && minigames?.BlocksWorld != true && (!online || session.Local.playing);
-            menu.UpdateMotionBlur(gameplayHaptics && secondPlayer == null);
+            menu.PrepararFotografia(!Application.isFocused || aplicativoSuspenso ? 3 : closeShot ? 1 :
+                quiet ? 3 : 0, secondPlayer != null, cinematics?.CorteFotografico == true);
+            menu.UpdateMotionBlur(gameplayHaptics && secondPlayer == null && !menu.ReduzirMovimento);
             if (gameplayHaptics)
             {
                 float motor = EstouNaLancha ? Mathf.InverseLerp(.4f, 8f, Mathf.Abs(Lancha.velocidade)) :

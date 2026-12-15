@@ -46,6 +46,8 @@ namespace CostaLivre
         private bool puloEmCorte;
         private int janelaDeCorte;
         private bool cortar;
+        private int corteFotografico = -1, planoFotografico = -1;
+        internal bool CorteFotografico => Active && corteFotografico == Time.frameCount;
         private bool Dupla => !narracao && interlocutor != null && interlocutor != actor;
         internal Vector3 FocoDoPlano { get; private set; }
         private bool temFoco, planoFechado;
@@ -148,6 +150,8 @@ namespace CostaLivre
             temFoco = false;
             mascara = 0f;
             janelaDeCorte = -1;
+            planoFotografico = -1;
+            corteFotografico = -1;
             vozPendente = false;
             legendas = new CostaPlanos.Legenda[asset.lines?.Length ?? 0];
             bool apresentar = asset.name == "cl2_01";
@@ -246,7 +250,10 @@ namespace CostaLivre
                 return;
             if (skipElapsed >= 0f)
             {
+                float antes = skipElapsed;
                 skipElapsed += Mathf.Min(Time.unscaledDeltaTime, .05f);
+                if (puloEmCorte && antes < SkipBlendSeconds * .5f && skipElapsed >= SkipBlendSeconds * .5f)
+                    corteFotografico = Time.frameCount;
                 float blend = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(skipElapsed / SkipBlendSeconds));
                 float dt = Mathf.Min(.05f, Time.unscaledDeltaTime);
                 saidaDoAtor.Misturar(actor, blend, dt);
@@ -533,10 +540,21 @@ namespace CostaLivre
         private void MontarTransicao(float tempo, int de, int para, bool suave)
         {
             mascara = 0f;
-            if (de < 0 || cameras[de] == null || cameras[para] == null) return;
-            if (!Corte(de, para, suave)) return;
+            if (para < 0) return;
+            if (de < 0 || cameras[de] == null || cameras[para] == null || !Corte(de, para, suave))
+            {
+                if (de < 0 && planoFotografico >= 0 && para != planoFotografico &&
+                    clips[para].start >= clips[planoFotografico].end - .001)
+                    corteFotografico = Time.frameCount;
+                planoFotografico = para;
+                return;
+            }
             float t = PesoDaTroca(tempo, de, para);
-            var plano = cameras[t < .5f ? de : para];
+            int indice = t < .5f ? de : para;
+            if (planoFotografico != indice)
+                corteFotografico = Time.frameCount;
+            planoFotografico = indice;
+            var plano = cameras[indice];
             camera.transform.SetPositionAndRotation(plano.transform.position, plano.transform.rotation);
             camera.fieldOfView = plano.Lens.FieldOfView;
             if (!suave && (de == 0 || para == clips.Length - 1))

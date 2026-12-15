@@ -1,0 +1,104 @@
+using CostaLivre;
+using Borda = CostaLivre.CostaFotografia.Borda;
+
+int total = 0;
+void Confere(bool ok, string caso)
+{
+    if (!ok) throw new InvalidOperationException(caso);
+    total++;
+}
+
+bool[] valores = { false, true };
+foreach (bool plano in valores)
+foreach (bool movel in valores)
+foreach (bool console in valores)
+foreach (bool moderno in valores)
+foreach (bool limitado in valores)
+for (int perfil = 0; perfil <= 4; perfil++)
+for (int pressao = 0; pressao <= 6; pressao++)
+{
+    var foco = CostaFotografia.FocoDoPlano(plano, movel, console, moderno, limitado, perfil, pressao);
+    if (!plano || limitado || perfil < 2 || pressao >= 3 || movel && pressao > 0 ||
+        (movel || console) && perfil < 3)
+        Confere(foco == CostaFotografia.Foco.Desligado, "Não manter desfoque fora do plano ou com orçamento excedido.");
+    else if (movel || console || !moderno || pressao > 0)
+        Confere(foco == CostaFotografia.Foco.Fundo, "Perfil leve usa só desfoque gaussiano de fundo.");
+    else
+        Confere(foco == CostaFotografia.Foco.Bokeh, "Plano desktop sem pressão deve receber Bokeh.");
+}
+
+Confere(CostaFotografia.CurvaFilmica(true, 3, false, false), "ACES para alto SDR.");
+Confere(!CostaFotografia.CurvaFilmica(true, 4, false, true), "Não muda a curva calibrada de saída HDR.");
+Confere(!CostaFotografia.CurvaFilmica(false, 4, false, false), "Curva mais simples no perfil portátil.");
+Confere(!CostaFotografia.CurvaFilmica(true, 4, true, false), "Curva mais simples no extremo.");
+float limiar = CostaFotografia.LimiarDoHalo(.4f, 0f);
+for (int t = 1; t <= 100; t++)
+{
+    float agora = CostaFotografia.LimiarDoHalo(.4f, t * .01f);
+    Confere(agora <= limiar && agora > 1f, "Mesmo à noite a parede SDR branca continua abaixo do limiar.");
+    limiar = agora;
+}
+Confere(CostaFotografia.LimiarDoHalo(2f, .01f) == 2f, "Preservar um limiar autoral mais restritivo.");
+Confere(CostaFotografia.LimiarDoHalo(float.NaN, float.NaN) > 1f, "Entrada inválida não produz clarão.");
+
+foreach (bool escritorio in valores)
+foreach (bool pleno in valores)
+foreach (bool dividido in valores)
+foreach (bool dados in valores)
+for (int perfil = 0; perfil <= 4; perfil++)
+for (int pressao = 0; pressao <= 6; pressao++)
+for (int escala = 40; escala <= 100; escala += 5)
+{
+    Borda modo = CostaFotografia.Antisserrilhado(escritorio, pleno, dividido, dados, perfil, pressao, escala);
+    if (!escritorio || dividido || !dados || perfil < 2 || pressao >= 3)
+        Confere(modo == Borda.Rapida, "Escala compatível/leve não pode iniciar histórico temporal.");
+    else if (pleno && escala == 100 && perfil >= 3 && pressao <= 1)
+        Confere(modo == Borda.Temporal, "Resolução nativa e estável deve permitir qualidade temporal.");
+    else
+        Confere(modo == Borda.Morfologica, "FSR ou pressão moderada deve usar alternativa espacial.");
+}
+
+foreach (bool leve in valores)
+{
+    float anterior = 0f;
+    for (int escala = 0; escala <= 140; escala++)
+    {
+        float atual = CostaFotografia.NitidezFsr(escala, leve);
+        Confere(atual >= anterior && atual <= (leve ? .20f : .33f), "O contorno não pode ser sobreafiado.");
+        anterior = atual;
+    }
+}
+
+Confere(!CostaFotografia.Corte(true, 8f, .999f, 1.8f, 15, 14, .025f), "Travessia contínua não é corte.");
+Confere(CostaFotografia.Corte(false, 0f, 1f, 0f, 15, 14, .025f), "Entrada inicial deve invalidar histórico.");
+Confere(CostaFotografia.Corte(true, 50f, 1f, 0f, 15, 14, .025f), "Teleporte.");
+Confere(CostaFotografia.Corte(true, 0f, .95f, 0f, 15, 14, .025f), "Novo plano.");
+Confere(CostaFotografia.Corte(true, 0f, 1f, -8f, 15, 14, .025f), "Mudança brusca de enquadramento.");
+Confere(CostaFotografia.Corte(true, 0f, 1f, 0f, 40, 14, .025f), "Voltar de cena sem quadros válidos.");
+Confere(CostaFotografia.Corte(true, 0f, 1f, 0f, 15, 14, .20f), "Pausa.");
+Confere(CostaFotografia.Corte(true, float.NaN, 1f, 0f, 15, 14, .02f), "Posição inválida.");
+Confere(CostaFotografia.Corte(true, 0f, 1f, 0f, 15, 14, float.NaN), "Delta inválido.");
+Confere(CostaFotografia.Exposicao(float.NaN, float.NaN, .06f, false) == 0f, "Neutralidade para amostra inválida.");
+
+var fpsAmostra = new[] { 15, 24, 30, 45, 60, 90, 120 };
+foreach (int hz in fpsAmostra)
+{
+    float caverna = -.24f, sol = .26f, cena = 0f;
+    for (int i = 0; i < hz; i++)
+    {
+        float entrou = CostaFotografia.Exposicao(caverna, 1.7f, 1f / hz, false);
+        float saiu = CostaFotografia.Exposicao(sol, -1.7f, 1f / hz, false);
+        cena = CostaFotografia.Exposicao(cena, .18f, 1f / hz, true);
+        Confere(entrou >= caverna && entrou <= .26f, "Exposição não deve saltar em cena escura.");
+        Confere(saiu <= sol && saiu >= -.24f, "Saída ao sol deve recuperar sem excesso.");
+        caverna = entrou;
+        sol = saiu;
+    }
+    Confere(Math.Abs(caverna - (.26f - .5f * MathF.Exp(-1.30f))) < .00001f, "Adaptação escura por segundo.");
+    Confere(Math.Abs(sol - (-.24f + .5f * MathF.Exp(-7.5f))) < .00001f, "Adaptação clara por segundo.");
+    Confere(Math.Abs(cena - (.18f * (1 - MathF.Exp(-8f)))) < .00001f, "Acompanha plano novo, sem herdar a sala antiga.");
+    Confere(CostaDesfoque.Percentual(hz, 4, 0, false, false, true, 0) == 0, "Desligado explicitamente continua desligado.");
+    Confere(CostaFotografia.DesfoqueObjetos(100, hz, true) == 0f, "Modo ultraleve sem amostragem dos vetores.");
+    Confere(CostaFotografia.DesfoqueObjetos(1000, hz, false) <= .49f, "Exposição do obturador limitada.");
+}
+Console.WriteLine($"{total} verificações da política de fotografia (C# sem GPU/Unity).");

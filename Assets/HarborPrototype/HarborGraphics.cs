@@ -84,6 +84,7 @@ namespace CostaLivre
         private readonly AntialiasingMode originalAA;
         private readonly AntialiasingQuality originalAAQuality;
         private readonly bool originalMsaa;
+        private readonly TemporalAA.Settings originalTaa;
         private readonly HarborDaylight daylight;
         private readonly Volume volume;
         private readonly VolumeProfile originalVolume;
@@ -98,6 +99,13 @@ namespace CostaLivre
         private bool ultimoReduzirClaroes;
         private Vignette weatherVignette;
         private MotionBlur motionBlur;
+        private readonly bool janelaModerna;
+        private bool quadroObservado;
+        private int ultimoQuadro = -1, corteNoQuadro = -1, contextoAnterior = -1;
+        private Vector3 vistaAnterior;
+        private Quaternion giroAnterior;
+        private float fovAnterior, proximaMedicaoDeFoco, alvoFoto;
+        private readonly bool originalMeterPaused;
         private Volume focusVolume;
         private VolumeProfile focusProfile;
         private DepthOfField depthOfField;
@@ -210,8 +218,15 @@ namespace CostaLivre
         // O benchmark registra o perfil solicitado, não desligamentos transitórios por pressão.
         internal int DesfoqueDoPerfil => CostaDesfoque.Percentual(PracticalTarget, Preset, 0,
             Extreme, PerfilLeveDoLauncher, desfoquePersonalizado, MotionBlurPercent);
-        internal bool MotionBlurSupported => !Extreme && cameraData.renderPostProcessing && volume != null &&
+        private bool MotionBlurLeve => Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+        private bool MotionBlurComVetores => janelaModerna && camera.CompareTag("MainCamera") &&
+            featureMode == VolumeFeatureMode.Desktop;
+        internal bool MotionBlurSupported => !Extreme && (MotionBlurLeve || MotionBlurComVetores) &&
+            cameraData.renderPostProcessing && volume != null &&
             (cameraData.volumeLayerMask.value & (1 << volume.gameObject.layer)) != 0;
+        internal bool MotionBlurPorObjeto => MotionBlurComVetores && HarborAtmosphereFeature.Enabled &&
+            VisualTier >= 2 && !MemoriaPressionada && PressaoGrafica < 3 &&
+            camera.targetTexture == null && !camera.stereoEnabled;
         internal bool FsrEnabled { get; private set; }
         internal bool FsrSupported => pipeline != null && !Extreme && SystemInfo.graphicsShaderLevel >= 45;
         internal bool AdaptiveResolution { get; private set; }
@@ -264,6 +279,15 @@ namespace CostaLivre
             originalAA = cameraData.antialiasing;
             originalAAQuality = cameraData.antialiasingQuality;
             originalMsaa = camera.allowMSAA;
+            originalTaa = cameraData.taaSettings;
+            janelaModerna = !Application.isMobilePlatform && CostaHudLayout.Atual != CostaHudLayout.Plataforma.Xbox &&
+                !PerfilLeveDoLauncher && (ramMiB <= 0 || ramMiB > 6144) && (vramMiB <= 0 || vramMiB >= 2048) &&
+                SystemInfo.graphicsShaderLevel >= 45 && (SystemInfo.graphicsDeviceType is GraphicsDeviceType.Direct3D11
+                    or GraphicsDeviceType.Direct3D12 or GraphicsDeviceType.Vulkan or GraphicsDeviceType.Metal);
+#if UNITY_WSA || UNITY_GAMECORE || UNITY_XBOXONE
+            janelaModerna = false;
+#endif
+            originalMeterPaused = HarborAtmosphereFeature.MeterPaused;
             daylight = new HarborDaylight(sun);
             this.volume = volume;
             originalVolume = volume != null ? volume.sharedProfile : null;
@@ -746,11 +770,17 @@ namespace CostaLivre
             // Zerar o peso no perfil extremo reativava o bloom de UltraLighting.
             // Aplicar o override neutro sem alterar o asset compartilhado do menu.
             weatherVolume.weight = 1f;
-            weatherTonemap.mode.Override(TonemappingMode.Neutral);
+            // Reserve ACES para o modo SDR de maior qualidade. HDR de saída
+            // continua usando a curva Neutral compatível com sua calibração.
+            bool hdrDeSaida = cameraData.allowHDROutput && HDROutputSettings.main.active;
+            weatherTonemap.mode.Override(CostaFotografia.CurvaFilmica(janelaModerna, Preset, Extreme, hdrDeSaida)
+                ? TonemappingMode.ACES : TonemappingMode.Neutral);
             weatherBloom.intensity.Override(cor.Halo);
-            weatherBloom.threshold.Override(cor.Limiar);
+            // Limite no espaço gamma da URP: branco difuso LDR até 1 não
+            // participa. Faróis e sinais com emissão HDR atravessam o limiar.
+            weatherBloom.threshold.Override(CostaFotografia.LimiarDoHalo(cor.Limiar, noite));
             weatherBloom.scatter.Override(cor.Difusao);
-            weatherBloom.clamp.Override(8f);
+            weatherBloom.clamp.Override(4.6f);
             weatherBloom.highQualityFiltering.Override(cor.FiltragemFina);
             weatherBloom.maxIterations.Override(cor.FiltragemFina ? 4 : 2);
             weatherColor.contrast.Override(cor.Contraste);
@@ -773,29 +803,85 @@ namespace CostaLivre
             if (Extreme) weatherColor.postExposure.Override(0f);
         }
 
-        internal void AdaptarExposicao(float exposure)
+        internal void AdaptarExposicao(float exposure, bool cena)
         {
             if (weatherColor == null)
                 return;
             float target = Extreme ? 0f : exposure;
-            weatherColor.postExposure.Override(AdaptedExposure(weatherColor.postExposure.value, target,
-                Time.unscaledDeltaTime));
+            weatherColor.postExposure.Override(CostaFotografia.Exposicao(weatherColor.postExposure.value,
+                target, Time.unscaledDeltaTime, cena));
         }
 
-        internal static float AdaptedExposure(float current, float target, float unscaledDelta)
+        internal static float AdaptedExposure(float current, float target, float unscaledDelta) =>
+            CostaFotografia.Exposicao(current, target, unscaledDelta, false);
+
+        // Deve vir depois de mover a câmera e antes de o renderer ler a sua história.
+        // Contexto: 0 gameplay, 1 cena, 2 foto, 3 pausa/menu/carga.
+        internal void PrepararQuadro(int contexto, bool telaDividida, bool corteExplicito = false)
         {
-            if (!float.IsFinite(current)) current = 0f;
-            if (!float.IsFinite(target)) target = 0f;
-            float delta = float.IsFinite(unscaledDelta) ? Mathf.Clamp(unscaledDelta, 0f, .1f) : 0f;
-            target = Mathf.Clamp(target, -.24f, .26f);
-            // Eyes adapt faster leaving a dark room than entering it; limit abrupt highlight gain.
-            float rate = target < current ? 7.5f : 1.30f;
-            return Mathf.Lerp(current, target, 1f - Mathf.Exp(-rate * delta));
+            Transform vista = camera.transform;
+            int quadro = Time.frameCount;
+            float dt = Time.unscaledDeltaTime;
+            bool mudouContexto = contextoAnterior != contexto;
+            bool corte = mudouContexto || corteExplicito || CostaFotografia.Corte(quadroObservado,
+                (vista.position - vistaAnterior).sqrMagnitude, Mathf.Abs(Quaternion.Dot(vista.rotation, giroAnterior)),
+                camera.fieldOfView - fovAnterior, quadro, ultimoQuadro, dt);
+            if (corte)
+            {
+                corteNoQuadro = quadro;
+                // A API 17.3 sempre limpa o histórico de movimento; usar true
+                // adicionalmente só enquanto TAA estiver ativo (contador de quadros).
+                cameraData.resetHistory = cameraData.antialiasing == AntialiasingMode.TemporalAntiAliasing;
+                HarborAtmosphereFeature.ResetCameraHistory(camera);
+            }
+            contextoAnterior = contexto;
+            quadroObservado = true;
+            ultimoQuadro = quadro;
+            vistaAnterior = vista.position;
+            giroAnterior = vista.rotation;
+            fovAnterior = camera.fieldOfView;
+            HarborAtmosphereFeature.MeterPaused = contexto == 2 || contexto == 3;
+            AtualizarAntisserrilhado(contexto != 3, telaDividida);
+        }
+
+        private void AtualizarAntisserrilhado(bool temporal, bool telaDividida)
+        {
+            bool compativel = cameraData.renderPostProcessing && cameraData.renderType == CameraRenderType.Base &&
+                !camera.stereoEnabled && camera.targetTexture == null;
+            bool pleno = temporal && !camera.allowDynamicResolution && pipeline != null &&
+                pipeline.msaaSampleCount == 1 && (cameraData.cameraStack?.Count ?? 0) == 0 &&
+                (!AdaptiveResolution || ScaleLocked) && !FsrAplicado;
+            var modo = CostaFotografia.Antisserrilhado(janelaModerna && !Extreme && !MemoriaPressionada,
+                pleno, telaDividida, compativel, Preset, PressaoGrafica, ActualPercent);
+            var aa = modo switch
+            {
+                CostaFotografia.Borda.Temporal => AntialiasingMode.TemporalAntiAliasing,
+                CostaFotografia.Borda.Morfologica => AntialiasingMode.SubpixelMorphologicalAntiAliasing,
+                _ => AntialiasingMode.FastApproximateAntialiasing,
+            };
+            if (cameraData.antialiasing == aa)
+                return;
+            cameraData.antialiasing = aa;
+            cameraData.antialiasingQuality = modo == CostaFotografia.Borda.Rapida
+                ? AntialiasingQuality.Low : AntialiasingQuality.Medium;
+            cameraData.resetHistory = modo == CostaFotografia.Borda.Temporal;
+            if (modo == CostaFotografia.Borda.Temporal)
+            {
+                // Responder mais ao quadro atual em vez de acumular faróis/grades.
+                var taa = cameraData.taaSettings;
+                taa.baseBlendFactor = .72f;
+                taa.jitterScale = .78f;
+                taa.contrastAdaptiveSharpening = 0f;
+                cameraData.taaSettings = taa;
+            }
         }
 
         internal void UpdateFocus(bool closeShot, Vector3 subject, float? aperture = null)
         {
-            bool enabled = closeShot && !Extreme && !Application.isMobilePlatform &&
+            var focoDoPlano = CostaFotografia.FocoDoPlano(closeShot, Application.isMobilePlatform,
+                CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox, janelaModerna,
+                Extreme || MemoriaPressionada, Preset, PressaoGrafica);
+            bool enabled = focoDoPlano != CostaFotografia.Foco.Desligado &&
                 cameraData.renderPostProcessing && volume != null &&
                 (cameraData.volumeLayerMask.value & (1 << volume.gameObject.layer)) != 0;
             if (focusVolume == null)
@@ -812,27 +898,52 @@ namespace CostaLivre
                 focusProfile = ScriptableObject.CreateInstance<VolumeProfile>();
                 focusVolume.sharedProfile = focusProfile;
                 depthOfField = focusProfile.Add<DepthOfField>(true);
-                depthOfField.mode.value = DepthOfFieldMode.Bokeh;
-                depthOfField.aperture.value = 11f;
-                depthOfField.focalLength.value = 32f;
             }
 
-            float step = Mathf.Min(Time.unscaledDeltaTime, .1f);
+            bool corte = corteNoQuadro == Time.frameCount;
+            if (corte)
+            {
+                proximaMedicaoDeFoco = 0f;
+                // Reinício direto ao foco novo: nenhuma moldura com foco no plano antigo.
+                focusVolume.weight = enabled ? 1f : 0f;
+            }
+            float step = Mathf.Clamp(Time.unscaledDeltaTime, 0f, .1f);
             if (enabled)
             {
                 Transform view = camera.transform;
-                depthOfField.aperture.value = aperture ?? 11f;
-                depthOfField.focalLength.value = aperture.HasValue ? 42f : 32f;
+                float abertura = Mathf.Clamp(aperture ?? 11f, 2.8f, 22f);
                 float distance = Mathf.Clamp(Vector3.Dot(subject - view.position, view.forward), .4f, 18f);
                 if (aperture.HasValue)
                 {
-                    distance = Mathf.Min(camera.farClipPlane, 150f);
-                    if (Physics.Raycast(view.position, view.forward, out RaycastHit hit, distance,
-                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                        distance = Mathf.Max(.4f, hit.distance);
+                    if (Time.unscaledTime >= proximaMedicaoDeFoco || focusVolume.weight <= 0f || corte)
+                    {
+                        alvoFoto = Mathf.Min(camera.farClipPlane, 150f);
+                        if (Physics.Raycast(view.position, view.forward, out RaycastHit hit, alvoFoto,
+                            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                            alvoFoto = Mathf.Max(.4f, hit.distance);
+                        proximaMedicaoDeFoco = Time.unscaledTime + .10f;
+                    }
+                    distance = alvoFoto;
                 }
-                depthOfField.focusDistance.value = focusVolume.weight <= 0f ? distance :
+                depthOfField.focusDistance.value = corte || focusVolume.weight <= 0f ? distance :
                     Mathf.Lerp(depthOfField.focusDistance.value, distance, 1f - Mathf.Exp(-8f * step));
+                if (focoDoPlano == CostaFotografia.Foco.Fundo)
+                {
+                    depthOfField.mode.value = DepthOfFieldMode.Gaussian;
+                    // Gaussian nativo desfoca só o fundo. Começa após o rosto para evitar
+                    // apagar a fala e não requisita o kernel de disco Bokeh no celular.
+                    float foco = depthOfField.focusDistance.value;
+                    depthOfField.gaussianStart.value = foco + Mathf.Max(1.2f, foco * .28f);
+                    depthOfField.gaussianEnd.value = depthOfField.gaussianStart.value + Mathf.Max(7f, foco * 1.4f);
+                    depthOfField.gaussianMaxRadius.value = Mathf.Lerp(.82f, .42f, Mathf.InverseLerp(2.8f, 22f, abertura));
+                    depthOfField.highQualitySampling.value = false;
+                }
+                else
+                {
+                    depthOfField.mode.value = DepthOfFieldMode.Bokeh;
+                    depthOfField.aperture.value = abertura;
+                    depthOfField.focalLength.value = aperture.HasValue ? 42f : 32f;
+                }
             }
 
             focusVolume.weight = Mathf.MoveTowards(focusVolume.weight, enabled ? 1f : 0f, 5f * step);
@@ -842,37 +953,36 @@ namespace CostaLivre
         internal void UpdateMotionBlur(bool inGameplay)
         {
             int alvo = PracticalTarget;
-            bool trinta = alvo <= 33;
             int percentual = CostaDesfoque.Percentual(alvo, Preset, PressaoGrafica, Extreme,
                 PerfilLeveDoLauncher, desfoquePersonalizado, MotionBlurPercent);
             bool enabled = inGameplay && percentual > 0 && MotionBlurSupported &&
-                weatherVolume != null && weatherVolume.weight > 0f;
+                weatherVolume != null && weatherVolume.weight > 0f && corteNoQuadro != Time.frameCount;
+            // Não confundir o blur barato da câmera com o efeito novo: no
+            // desktop subtraímos os vetores da câmera e desfocamos objetos móveis.
+            bool objetos = enabled && MotionBlurPorObjeto;
+            HarborAtmosphereFeature.SetObjectBlur(camera, objetos
+                ? CostaFotografia.DesfoqueObjetos(percentual, alvo, false) : 0f);
+            bool cameraApenas = enabled && !objetos && MotionBlurLeve && PressaoGrafica < 3;
             if (motionBlur == null)
             {
-                if (!enabled)
+                if (!cameraApenas)
                     return;
                 motionBlur = weatherProfile.Add<MotionBlur>(true);
                 motionBlur.mode.value = MotionBlurMode.CameraOnly;
             }
-
-            motionBlur.active = enabled;
-            if (!enabled)
-            {
-                motionBlur.intensity.value = 0f;
-                return;
-            }
-
-            bool leve = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox ||
-                PressaoGrafica >= 2;
-            motionBlur.quality.value = leve ? MotionBlurQuality.Low : MotionBlurQuality.Medium;
-            motionBlur.clamp.value = trinta ? .023f : leve ? .024f : .04f;
-            motionBlur.intensity.value = percentual * (trinta ? .0025f : leve ? .0022f : .0042f);
+            motionBlur.active = cameraApenas;
+            motionBlur.intensity.value = cameraApenas ? percentual * .0016f : 0f;
+            if (!cameraApenas) return;
+            motionBlur.quality.value = MotionBlurQuality.Low;
+            motionBlur.clamp.value = .018f;
         }
 
         internal void Release()
         {
             Application.lowMemory -= AoReceberAvisoDeMemoria;
             temperatura.Dispose();
+            HarborAtmosphereFeature.SetObjectBlur(camera, 0f);
+            HarborAtmosphereFeature.MeterPaused = originalMeterPaused;
             QualitySettings.streamingMipmapsActive = streamingOriginal;
             QualitySettings.streamingMipmapsMemoryBudget = orcamentoMipsOriginal;
             QualitySettings.streamingMipmapsMaxLevelReduction = reducaoMipsOriginal;
@@ -904,6 +1014,8 @@ namespace CostaLivre
             {
                 cameraData.antialiasing = originalAA;
                 cameraData.antialiasingQuality = originalAAQuality;
+                cameraData.taaSettings = originalTaa;
+                cameraData.resetHistory = originalAA == AntialiasingMode.TemporalAntiAliasing;
             }
             if (camera != null)
                 camera.allowMSAA = originalMsaa;
@@ -978,8 +1090,7 @@ namespace CostaLivre
             ApplyDynamic();
             if (volume != null)
                 volume.sharedProfile = originalVolume;
-            cameraData.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
-            cameraData.antialiasingQuality = AntialiasingQuality.Low;
+            AtualizarAntisserrilhado(false, camera.rect.width < .99f || camera.rect.height < .99f);
         }
 
         private void ApplyShadows()
@@ -1058,6 +1169,12 @@ namespace CostaLivre
             var filter = SelectUpscaling(FsrEnabled, FsrSupported, ActualPercent);
             if (pipeline.upscalingFilter != filter)
                 pipeline.upscalingFilter = filter;
+            if (filter == UpscalingFilterSelection.FSR)
+            {
+                float nitidez = CostaFotografia.NitidezFsr(percent, !janelaModerna);
+                if (!pipeline.fsrOverrideSharpness) pipeline.fsrOverrideSharpness = true;
+                if (!Mathf.Approximately(pipeline.fsrSharpness, nitidez)) pipeline.fsrSharpness = nitidez;
+            }
         }
 
         internal static UpscalingFilterSelection SelectUpscaling(bool enabled, bool supported, int percent) =>

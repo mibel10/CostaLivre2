@@ -13,6 +13,8 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
         TEXTURE2D(_CostaExposureHistory);
         TEXTURE2D(_CostaExposure);
         TEXTURE2D(_CostaScattering);
+        TEXTURE2D_X(_CostaMotionVectors);
+        float _CostaObjectBlur;
         float4 _CostaMist, _CostaMistColor, _CostaMeterParams, _CostaOcasoPorAltitude;
 
         float3 SceneColor(float2 uv)
@@ -37,6 +39,12 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
 
         float4 Meter(Varyings input) : SV_Target
         {
+            bool continuous = _CostaMeterParams.y > .5;
+            float previousEV = continuous ? LOAD_TEXTURE2D(_CostaExposureHistory, int2(0, 0)).r : 0;
+            previousEV = isfinite(previousEV) ? clamp(previousEV, -.68, .64) : 0;
+            // Congelar exposição na foto/pausa; primeiro quadro usa medição limitada.
+            if (continuous && _CostaMeterParams.z > .5)
+                return previousEV;
             float total = 0, weight = 0;
             for (int y = 0; y < 8; y++)
             for (int x = 0; x < 12; x++)
@@ -46,23 +54,69 @@ Shader "Hidden/CostaLivre/CoastalAtmosphere"
                 float luminance = dot(max(0, SceneColor(uv)), float3(0.2126, 0.7152, 0.0722));
                 if (!isfinite(luminance))
                     continue;
-                total += log2(clamp(luminance, 0.022, 4)) * importance;
-                weight += importance;
+                // Farol, sol, néon e pixels quase pretos não dominam o meio-tom.
+                float weightMid = importance * lerp(.26, 1, smoothstep(.019, .060, luminance)) *
+                    lerp(1, .14, smoothstep(.88, 3.3, luminance));
+                total += log2(clamp(luminance, .028, 1.7)) * weightMid;
+                weight += weightMid;
             }
-            float targetEV = weight > 0.001 ? clamp(log2(0.24) - total / weight, -0.72, 0.68) : 0;
-            if (_CostaMeterParams.y < 0.5)
-                return targetEV;
-
-            float previousEV = LOAD_TEXTURE2D(_CostaExposureHistory, int2(0, 0)).r;
-            previousEV = isfinite(previousEV) ? clamp(previousEV, -0.72, 0.68) : 0;
-            float speed = targetEV < previousEV ? 3.6 : 1.15;
+            float targetEV = weight > .001 ? clamp(log2(.22) - total / weight, -.68, .64) : 0;
+            if (!continuous)
+                return clamp(targetEV, -.48, .34);
+            float speed = targetEV < previousEV ? 5.4 : 1.25;
             return lerp(previousEV, targetEV, 1 - exp(-_CostaMeterParams.x * speed));
+        }
+
+        float3 MovingColor(float2 uv, float3 scene)
+        {
+            float rawDepth = SampleSceneDepth(uv);
+            float depth = LinearEyeDepth(rawDepth, _ZBufferParams);
+            if (!isfinite(depth) || depth >= _ProjectionParams.z * .99)
+                return scene;
+            float3 positionWS = WorldPoint(uv, rawDepth);
+            float4 viewNow = mul(_NonJitteredViewProjMatrix, float4(positionWS, 1));
+            float4 viewPrev = mul(_PrevViewProjMatrix, float4(positionWS, 1));
+            if (viewNow.w < .001 || viewPrev.w < .001)
+                return scene;
+            // Em UV, mesma convenção da etapa de movimento da URP. A diferença
+            // remove a projeção da câmera num objeto parado, inclusive durante curvas.
+            float2 cameraMotion = .5 * (viewNow.xy / viewNow.w - viewPrev.xy / viewPrev.w);
+            #if UNITY_UV_STARTS_AT_TOP
+                cameraMotion.y = -cameraMotion.y;
+            #endif
+            float2 action = SAMPLE_TEXTURE2D_X_LOD(_CostaMotionVectors, sampler_PointClamp, uv, 0).xy - cameraMotion;
+            float2 resolution = _BlitTexture_TexelSize.zw;
+            float pixels = length(action * resolution);
+            if (!isfinite(pixels) || pixels < 1.6)
+                return scene;
+            // Confine a amostragem à superfície em movimento. Não mistura céu
+            // nem prédios atrás do carro quando um disco da roda cruza o recorte.
+            float2 span = action * min(_CostaObjectBlur, 12.0 / pixels);
+            float3 sum = scene * 2.0;
+            float weight = 2.0;
+            [unroll] for (int i = -2; i <= 2; i++)
+            {
+                if (i == 0) continue;
+                float2 tap = uv + span * (i * .5);
+                if (any(tap <= .001) || any(tap >= .999)) continue;
+                float tapDepth = EyeDepth(tap);
+                float depthWeight = 1.0 - smoothstep(max(.025, depth * .012),
+                    max(.1, depth * .035), abs(tapDepth - depth));
+                if (depthWeight > .015)
+                {
+                    sum += SceneColor(tap) * depthWeight;
+                    weight += depthWeight;
+                }
+            }
+            return lerp(scene, sum / weight, smoothstep(1.6, 4.0, pixels));
         }
 
         float4 Composite(Varyings input) : SV_Target
         {
             float2 uv = input.texcoord;
             float3 scene = SceneColor(uv);
+            UNITY_BRANCH if (_CostaObjectBlur > .001)
+                scene = MovingColor(uv, scene);
             if (_CostaMeterParams.x > 0.5)
             {
                 // Bilateral upsampling avoids halos where the half resolution fog crosses silhouettes.

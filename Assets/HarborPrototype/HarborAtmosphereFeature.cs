@@ -12,6 +12,27 @@ namespace CostaLivre
         [SerializeField] private bool highQuality;
         internal static bool Enabled = true;
         internal static bool Reduced;
+        internal static bool MeterPaused;
+        private static int cutCamera, cutFrame = -1, motionCamera, motionFrame = -1;
+        private static float motionStrength;
+
+        internal static void ResetCameraHistory(Camera camera)
+        {
+            if (camera == null) return;
+            cutCamera = camera.GetInstanceID();
+            cutFrame = Time.frameCount;
+        }
+
+        internal static void SetObjectBlur(Camera camera, float strength)
+        {
+            if (camera == null) return;
+            motionCamera = camera.GetInstanceID();
+            motionFrame = Time.frameCount;
+            motionStrength = Mathf.Clamp01(strength);
+        }
+
+        private static float BlurFor(Camera camera) => motionCamera == camera.GetInstanceID() &&
+            motionFrame == Time.frameCount ? motionStrength : 0f;
         private Material material;
         private AtmospherePass pass;
 
@@ -40,8 +61,10 @@ namespace CostaLivre
                 camera.CompareTag("MainCamera") && renderingData.cameraData.renderType == CameraRenderType.Base &&
                 renderingData.cameraData.postProcessEnabled)
             {
-                pass.ConfigureInput(Shader.GetGlobalVector(AtmospherePass.Mist).x > 0
-                    ? ScriptableRenderPassInput.Depth : ScriptableRenderPassInput.None);
+                pass.ConfigureInput(BlurFor(camera) > 0f
+                    ? ScriptableRenderPassInput.Depth | ScriptableRenderPassInput.Motion
+                    : Shader.GetGlobalVector(AtmospherePass.Mist).x > 0
+                        ? ScriptableRenderPassInput.Depth : ScriptableRenderPassInput.None);
                 renderer.EnqueuePass(pass);
             }
         }
@@ -60,6 +83,8 @@ namespace CostaLivre
             private static readonly int History = Shader.PropertyToID("_CostaExposureHistory");
             private static readonly int Meter = Shader.PropertyToID("_CostaExposure");
             private static readonly int Scattering = Shader.PropertyToID("_CostaScattering");
+            private static readonly int Motion = Shader.PropertyToID("_CostaMotionVectors");
+            private static readonly int Strength = Shader.PropertyToID("_CostaObjectBlur");
             private static readonly int MeterParams = Shader.PropertyToID("_CostaMeterParams");
             internal static readonly int Mist = Shader.PropertyToID("_CostaMist");
             private readonly Material material;
@@ -72,7 +97,8 @@ namespace CostaLivre
 
             private sealed class PassData
             {
-                internal TextureHandle Source, Extra, Meter;
+                internal TextureHandle Source, Extra, Meter, Vectors;
+                internal float Blur;
                 internal Material Material;
                 internal int ShaderPass, ExtraId;
                 internal Vector4 Parameters;
@@ -117,12 +143,14 @@ namespace CostaLivre
                 writeIndex = 1 - writeIndex;
                 bool continuing = CostaClimaVisual.PodeAdaptar(camera.GetInstanceID(), lastCamera,
                     world, lastWorld, Time.frameCount, lastFrame, Time.unscaledDeltaTime);
+                continuing &= cutCamera != camera.GetInstanceID() || cutFrame != Time.frameCount;
                 lastFrame = Time.frameCount;
                 lastWorld = world;
                 lastCamera = camera.GetInstanceID();
 
                 Draw(graph, "Costa scene luminance", 0, color, current, previous, History,
-                    parameters: new Vector4(Mathf.Min(Time.unscaledDeltaTime, 0.1f), continuing ? 1 : 0, 0, 0));
+                    parameters: new Vector4(Mathf.Min(Time.unscaledDeltaTime, 0.1f), continuing ? 1 : 0,
+                        MeterPaused ? 1 : 0, 0));
 
                 TextureHandle scattering = TextureHandle.nullHandle;
                 Vector4 composite = default;
@@ -143,21 +171,27 @@ namespace CostaLivre
                     composite = new Vector4(1, 1f / desc.width, 1f / desc.height, economico ? 1f : 0f);
                 }
 
+                float blur = BlurFor(camera);
+                bool objectBlur = blur > 0f && resources.motionVectorColor.IsValid() && resources.cameraDepthTexture.IsValid();
                 Draw(graph, "Costa atmosphere composite", 2, color, output, scattering, Scattering, current,
-                    depth: world ? resources.cameraDepthTexture : TextureHandle.nullHandle,
-                    parameters: composite);
+                    depth: world || objectBlur ? resources.cameraDepthTexture : TextureHandle.nullHandle,
+                    parameters: composite, vectors: objectBlur ? resources.motionVectorColor : TextureHandle.nullHandle,
+                    blur: objectBlur ? blur : 0f);
                 resources.cameraColor = output;
             }
 
             private void Draw(RenderGraph graph, string name, int shaderPass, TextureHandle source,
                 TextureHandle target, TextureHandle extra = default, int extraId = 0, TextureHandle meter = default,
-                TextureHandle depth = default, TextureHandle shadows = default, Vector4 parameters = default)
+                TextureHandle depth = default, TextureHandle shadows = default, Vector4 parameters = default,
+                TextureHandle vectors = default, float blur = 0f)
             {
                 using var builder = graph.AddRasterRenderPass<PassData>(name, out var data);
                 data.Source = source;
                 data.Extra = extra;
                 data.ExtraId = extraId;
                 data.Meter = meter;
+                data.Vectors = vectors;
+                data.Blur = blur;
                 data.Material = material;
                 data.ShaderPass = shaderPass;
                 data.Parameters = parameters;
@@ -166,6 +200,8 @@ namespace CostaLivre
                     builder.UseTexture(extra);
                 if (meter.IsValid())
                     builder.UseTexture(meter);
+                if (vectors.IsValid())
+                    builder.UseTexture(vectors);
                 if (depth.IsValid())
                     builder.UseTexture(depth);
                 if (shadows.IsValid())
@@ -178,6 +214,12 @@ namespace CostaLivre
                         context.cmd.SetGlobalTexture(pass.ExtraId, pass.Extra);
                     if (pass.Meter.IsValid())
                         context.cmd.SetGlobalTexture(Meter, pass.Meter);
+                    if (pass.ShaderPass == 2)
+                    {
+                        if (pass.Vectors.IsValid())
+                            context.cmd.SetGlobalTexture(Motion, pass.Vectors);
+                        context.cmd.SetGlobalFloat(Strength, pass.Blur);
+                    }
                     context.cmd.SetGlobalVector(MeterParams, pass.Parameters);
                     Blitter.BlitTexture(context.cmd, pass.Source, Fullscreen, pass.Material, pass.ShaderPass);
                 });

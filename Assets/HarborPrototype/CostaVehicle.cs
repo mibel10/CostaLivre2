@@ -315,6 +315,12 @@ namespace CostaLivre
             InitCombat(renderers);
             PrepararReflexos(art, renderers, traffic);
             if (portasDaOrla && !traffic && !preview) pinturaDaRua = art;
+            // Nas rodas, basta girar o filho para produzir o vetor em relação à lataria.
+            // Não muda os materiais nem gera trabalho extra quando a URP não pede vetores.
+            if (!preview)
+                foreach (Renderer renderer in renderers)
+                    if (renderer is MeshRenderer)
+                        renderer.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
             runningLights = System.Array.FindAll(renderers, renderer => renderer.name is "Headlight" or "Headlamp" or "Tail light" or "Tail lamp");
             foreach (Renderer renderer in runningLights)
                 renderer.sharedMaterial = art.RunningLightMaterial(renderer.sharedMaterial);

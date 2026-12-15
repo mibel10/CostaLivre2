@@ -182,7 +182,15 @@ namespace CostaLivre
             benchmark.InterromperEmAndamento();
         }
         internal void FlushGraphics() => graphics.Flush();
-        internal void AdaptarExposicao(float exposure) => graphics.AdaptarExposicao(exposure);
+        internal void AdaptarExposicao(float exposure, bool cena) => graphics.AdaptarExposicao(exposure, cena);
+        internal void PrepararFotografia(int contexto, bool telaDividida, bool corteExplicito = false) =>
+            graphics.PrepararQuadro(contexto, telaDividida, corteExplicito);
+        internal void SuspenderFotografia(bool telaDividida)
+        {
+            graphics.PrepararQuadro(3, telaDividida);
+            graphics.UpdateMotionBlur(false);
+            graphics.UpdateFocus(false, Vector3.zero);
+        }
         internal void SetWorldHour(float? hour, HarborWeather.Conditions weather) => graphics.SetWorldHour(hour, weather);
         internal float AlcanceDosDetalhes => graphics.AlcanceDosDetalhes;
         internal int MetaPraticaDeQuadros => graphics.PracticalTarget;
@@ -1872,7 +1880,8 @@ namespace CostaLivre
             string blurAmount = !graphics.MotionBlurSupported ? L("Unavailable", "Indisponível") :
                 blur == 0 ? L("Off", "Desligado") : $"{blur}%";
             GUI.enabled = enabled && graphics.MotionBlurSupported;
-            if (MenuButton(new Rect(options, y + 252, 200, 32), L("Motion blur", "Desfoque de movimento") + " · " + blurAmount, false, true, 7873))
+            if (MenuButton(new Rect(options, y + 252, 200, 32), (Application.isMobilePlatform || MenuXbox
+                ? L("Camera blur", "Desfoque de câmera") : L("Object blur", "Desfoque de objetos")) + " · " + blurAmount, false, true, 7873))
                 graphics.SetMotionBlur(blur >= 100 ? 0 : (blur / 25 + 1) * 25);
             GUI.enabled = enabled && graphics.MotionBlurSupported && blur > 0;
             if (MenuButton(new Rect(options + 206, y + 252, 56, 32), L("Off", "Desligar"), false, true))

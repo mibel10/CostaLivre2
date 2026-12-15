@@ -254,7 +254,22 @@ namespace CostaLivre
                 ator.Root.gameObject.SetActive(true);
                 Require(npc.Alive && npc.Hitbox.enabled && ator.Head.position.y > origem.y + 1.15f,
                     "reuso sem pose de morte");
+                var faixa = ator.Root.GetComponentInChildren<Renderer>(true);
+                var cores = new MaterialPropertyBlock();
+                int tom = Shader.PropertyToID("_BaseColor"), luz = Shader.PropertyToID("_EmissionColor");
+                cores.SetColor(tom, Color.red);
+                cores.SetColor(luz, Color.blue);
+                faixa.SetPropertyBlock(cores);
+                Require(npc.TakeHit(1, apoio, Vector3.up, Vector3.left), "impacto visual válido");
+                npc.TickAuthority(.01f, 8);
+                faixa.GetPropertyBlock(cores);
+                Require(cores.GetColor(tom) == Color.red && (CostaTvSettings.ReduzirClaroes ||
+                    cores.GetColor(luz) == Color.white * CostaFeelConfig.HitFlashIntensidade),
+                    "efeito respeita a cor do figurino e acessibilidade");
                 npc.SetReplica(true);
+                faixa.GetPropertyBlock(cores);
+                Require(cores.GetColor(tom) == Color.red && cores.GetColor(luz) == Color.blue,
+                    "trocar autoridade desfaz o clarão sem remover a luz anterior");
                 npc.ApplyReplica(0, CostaCitizenVital.Dead, 0);
                 Require(!npc.Kill(Vector3.left) && mortes == 1 && !npc.Hitbox.enabled,
                     "réplica não aplica física de gameplay nem dispara Died");

@@ -90,6 +90,7 @@ namespace CostaLivre
         private bool hitFlashAtivo;
         private Renderer[] hitFlashRenderers;
         private MaterialPropertyBlock hitFlashBlock;
+        private Color[] emissoesAnteriores;
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         private bool cashLooted;
         private int cashDrop;
@@ -115,6 +116,7 @@ namespace CostaLivre
         private void OnDisable()
         {
             Active.Remove(this);
+            LimparClarao();
             RetirarResposta();
         }
 
@@ -285,8 +287,7 @@ namespace CostaLivre
             deadTimer = 0f;
             RetirarResposta();
             staggerTimer = 0f;
-            hitFlashUntil = 0f;
-            AtualizarHitFlash(false);
+            LimparClarao();
             queda = default;
             fallAxis = Vector3.right;
             launching = false;
@@ -341,6 +342,7 @@ namespace CostaLivre
         internal void SetReplica(bool value)
         {
             if (replica == value) return;
+            LimparClarao();
             RetirarResposta();
             staggerTimer = recoverTimer = 0f;
             queda = default;
@@ -520,6 +522,8 @@ namespace CostaLivre
             simulationNow = now;
             dt = Mathf.Min(dt, .1f);
             if (!dead && !launching && Health <= 0f) TriggerDeath(-transform.forward);
+            // Também expira em voo, que retorna antes da lógica de comportamento.
+            AtualizarHitFlash(Time.unscaledTime < hitFlashUntil && !CostaTvSettings.ReduzirClaroes);
 
             if (launching)
             {
@@ -564,7 +568,6 @@ namespace CostaLivre
 
             if (dead)
             {
-                AtualizarHitFlash(Time.unscaledTime < hitFlashUntil && !CostaTvSettings.ReduzirClaroes);
                 deadTimer += dt;
                 queda.Avancar(dt, false);
                 if (!OwnsDespawn && deadTimer >= DeathDespawnDelay)
@@ -582,7 +585,6 @@ namespace CostaLivre
 
             if (staggerTimer > 0f)
                 staggerTimer = Mathf.Max(0f, staggerTimer - dt);
-            AtualizarHitFlash(Time.unscaledTime < hitFlashUntil && !CostaTvSettings.ReduzirClaroes);
 
             // Distant, passive actors can resume an idle agent on a later frame.
             // Death, launch, recovery, active intimidation and police calls retain full rate.
@@ -599,21 +601,45 @@ namespace CostaLivre
                 UpdateIntimidationState(dt);
         }
 
+        private void LimparClarao()
+        {
+            hitFlashUntil = 0f;
+            AtualizarHitFlash(false);
+        }
+
         private void AtualizarHitFlash(bool ligar)
         {
-            if (ligar == hitFlashAtivo)
-                return;
+            if (ligar == hitFlashAtivo) return;
             hitFlashAtivo = ligar;
             if (hitFlashRenderers == null)
+            {
                 hitFlashRenderers = GetComponentsInChildren<Renderer>(true);
-            if (hitFlashBlock == null)
+                emissoesAnteriores = new Color[hitFlashRenderers.Length];
                 hitFlashBlock = new MaterialPropertyBlock();
-            hitFlashBlock.SetColor(EmissionColorId, ligar ? Color.white * CostaFeelConfig.HitFlashIntensidade : Color.black);
+            }
+            Color pulso = Color.white * CostaFeelConfig.HitFlashIntensidade;
             for (int i = 0; i < hitFlashRenderers.Length; i++)
             {
                 Renderer r = hitFlashRenderers[i];
-                if (r != null)
-                    r.SetPropertyBlock(hitFlashBlock);
+                if (r == null) continue;
+                // Não substituir cores de facção/roupa nem criar instâncias
+                // de materiais. Cada renderer pode ter a sua própria emissão.
+                r.GetPropertyBlock(hitFlashBlock);
+                if (ligar)
+                {
+                    if (hitFlashBlock.HasColor(EmissionColorId))
+                        emissoesAnteriores[i] = hitFlashBlock.GetColor(EmissionColorId);
+                    else
+                    {
+                        Material material = r.sharedMaterial;
+                        emissoesAnteriores[i] = material != null && material.HasProperty(EmissionColorId)
+                            ? material.GetColor(EmissionColorId) : Color.black;
+                    }
+                }
+                else if (!hitFlashBlock.HasColor(EmissionColorId) || hitFlashBlock.GetColor(EmissionColorId) != pulso)
+                    continue; // outro sistema já assumiu a emissão
+                hitFlashBlock.SetColor(EmissionColorId, ligar ? pulso : emissoesAnteriores[i]);
+                r.SetPropertyBlock(hitFlashBlock);
             }
         }
 

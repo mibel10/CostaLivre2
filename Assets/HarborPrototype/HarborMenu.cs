@@ -577,10 +577,12 @@ namespace CostaLivre
             IlustrarMissao(x, 72, numero, no.act);
             int origem = fichas.AposCapitulo(numero);
             bool perdida = origem > 0 && historia.DesvioOmitido(progresso, no);
+            bool soSolo = origem > 0 && historia.Desvios[numero - CostaFichas.Quantidade - 1].Acesso.somenteLocal;
             string estado = dados.Concluida ? L("Completed", "Concluída") :
                 dados.EmCurso ? L("In progress", "Em curso") : perdida ? L("Skipped", "Não jogada") :
-                origem > 0 && fichas.Atual(progresso) == origem ? L("Solo choice", "Escolha solo") : L("Locked", "Bloqueada");
-            string indice = origem > 0 ? L($"Solo after {origem:00}", $"Solo após {origem:00}") :
+                origem > 0 && fichas.Atual(progresso) == origem ? L("Choice", "Escolha") : L("Locked", "Bloqueada");
+            string indice = soSolo ? L($"Solo after {origem:00}", $"Solo após {origem:00}") :
+                origem > 0 ? L($"Extra after {origem:00}", $"Extra após {origem:00}") :
                 L($"Act {no.act}   /   {numero:00}", $"Ato {no.act}   /   {numero:00}");
             Text(new Rect(x, 201, 352, 29), $"{indice}    ·    {estado}", label, Espuma);
             string titulo = abaHistoria == 0 && historia.Current(progresso).ending != 0

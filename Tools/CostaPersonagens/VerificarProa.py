@@ -64,15 +64,15 @@ def verificar(albuns):
         acao = acoes[nome]
         rig.animation_data.action=acao
         inicio,fim = (int(t) for t in acao.frame_range)
-        for quadro in sorted({inicio,fim,*range(inicio,fim,max(1,(fim-inicio)//6))}):
+        for quadro in range(inicio,fim+1):
             bpy.context.scene.frame_set(quadro)
             trans = [rig.matrix_world @ rig.pose.bones[n].matrix @ b.inverted() for n,b in zip(ossos,base)]
             for p,peso,osso in pesos:
                 v = (trans[osso] @ p).lerp(trans[1] @ p,1-peso)
-                assert abs(v.x)<1.1 and -.215<v.z<2.135 and abs(v.y)<1.3, (nome,quadro,v)
+                assert abs(v.x)<1.1 and -.55<v.z<2.15 and abs(v.y)<1.3, (nome,quadro,v)
             quadros += 1
     print('Amostras de pose:',quadros,'pontos distintos:',len(pesos),'deformações:',len(pesos)*quadros)
 
 
 if __name__=='__main__':
-    verificar(['Proa'])
+    verificar(['Proa', 'Companhia', 'Estiva'])

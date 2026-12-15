@@ -295,14 +295,14 @@ namespace CostaLivre
         private void TickCampaignWorkshopSupport(Peer peer)
         {
             var old = peer.Account.campaign;
-            if (!CostaCampaignConsequences.WorkshopSupport(old) || peer.Pose.health >= 100 || peer.Pose.vehicle >= 0 ||
+            if (!CostaCampaignConsequences.WorkshopSupport(old) || peer.Pose.health >= CostaEncounter.VidaPadrao || peer.Pose.vehicle >= 0 ||
                 peer.Pose.wantedLevel != 0 || !CostaCampaign.TryPoint("oficina", out Vector3 workshop) ||
                 !Near(peer.Pose.pos, workshop, 3.4f)) return;
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             if (old.nextSupportUtc > now) return;
             var next = CostaCampaign.CopyProgress(old);
             next.nextSupportUtc = now + 95;
-            if (ledger.SaveCampaign(peer.Account, old.node, 0, next, 0)) peer.Pose.health = Math.Min(100, peer.Pose.health + 25);
+            if (ledger.SaveCampaign(peer.Account, old.node, 0, next, 0)) peer.Pose.health = Math.Min(CostaEncounter.VidaPadrao, peer.Pose.health + 25);
         }
 
         private static bool CampaignVisible(Vector3 from, Vector3 to) => !Physics.Linecast(from, to,

@@ -157,7 +157,7 @@ namespace CostaLivre
             root = new GameObject("Costa · resposta policial").transform;
             root.SetParent(parent, false);
             if (posts == null) posts = System.Array.Empty<Vector3>();
-            officers = new Officer[posts.Length + 4];
+            officers = new Officer[Mathf.Max(16, posts.Length + 4)];
             for (int i = 0; i < officers.Length; i++)
                 officers[i] = CreateOfficer(i, posts.Length > 0 ? (i < posts.Length ? posts[i] : posts[i % posts.Length]) : Vector3.zero, i >= posts.Length);
 
@@ -670,17 +670,17 @@ namespace CostaLivre
             }
             if (agora < agente.FireCooldown || !LinhaLivre(origem, alvo, veiculo))
                 return;
-            agente.FireCooldown = agora + Mathf.Lerp(1.18f, .73f, (nivel - 2f) / 3f);
+            agente.FireCooldown = agora + Mathf.Lerp(.65f, .35f, (nivel - 2f) / 3f);
             if (--agente.Ammo == 0)
                 agente.ReloadUntil = agora + 1.85f;
             agente.Flash.SetActive(!CostaTvSettings.ReduzirClaroes);
             agente.FlashUntil = agora + .055f;
             effects.PlayShot(shotClip, origem, .36f);
-            if (!protegido && agora >= proximoImpacto && Random.value < (veiculo != null ? .12f : .26f))
+            if (!protegido && agora >= proximoImpacto && Random.value < (veiculo != null ? .24f : .42f))
             {
                 DamageThisFrame = nivel >= 4 ? 8 : 6;
                 DamageSource = origem;
-                proximoImpacto = agora + .65f;
+                proximoImpacto = agora + .28f;
             }
         }
 
@@ -698,7 +698,7 @@ namespace CostaLivre
             if (agora >= apoioEm && fase != FaseProcura.Aviso)
                 nivelDoApoio = nivel;
             var perfil = PerfilProcurado.Para(nivelDoApoio);
-            int vagas = nivelDoApoio == 0 ? 0 : Mathf.Min(perfil.Agentes, Application.isMobilePlatform ? 4 : officers.Length);
+            int vagas = nivelDoApoio == 0 ? 0 : Mathf.Min(perfil.Agentes, Application.isMobilePlatform ? 8 : officers.Length);
             Vector3 centro = LastKnownPosition;
             foreach (Officer agente in officers)
             {
@@ -744,7 +744,7 @@ namespace CostaLivre
                     Acionar(officers[escolhido], agora);
                 else if (agora >= proximoReforco)
                 {
-                    proximoReforco = agora + .88f;
+                    proximoReforco = agora + .45f;
                     foreach (Officer agente in officers)
                     {
                         if (agente.EmServico || !agente.Vivo || (agente.Reaction != null && agente.Reaction.IsLaunched) || agente.Agent.gameObject.activeSelf &&

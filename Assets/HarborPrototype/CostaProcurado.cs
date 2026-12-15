@@ -9,11 +9,11 @@ namespace CostaLivre
         private static readonly PerfilProcurado[] perfis =
         {
             new(4.2f, 9f, 1f, 2, 0),
-            new(3.6f, 12f, .85f, 3, 0),
-            new(3f, 15f, .72f, 4, 1),
-            new(2.5f, 18f, .60f, 5, 1),
-            new(2f, 22f, .55f, 6, 2),
-            new(1.8f, 26f, .52f, 6, 2)
+            new(3.6f, 12f, .85f, 4, 0),
+            new(3f, 15f, .72f, 6, 1),
+            new(2.5f, 18f, .60f, 9, 1),
+            new(2f, 22f, .55f, 12, 2),
+            new(1.8f, 26f, .52f, 12, 2)
         };
 
         internal const int MaxSolo = 5, MaxSala = 6;

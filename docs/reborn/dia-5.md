@@ -6,8 +6,8 @@ Data: 19/12/2026
 - [ ] Reconstruir missão inicial
 - [ ] Criar introdução cinematográfica
 - [ ] Melhorar apresentação dos personagens
-- [ ] Refazer missão Dio Brando
-- [ ] Refazer missão Katseye
+- [ ] Criar missão inédita com personagens originais, exploração e investigação narrativa
+- [ ] Criar segunda missão inédita com personagens originais, direção e eventos cinematográficos
 - [ ] Revisar missões existentes
 - [ ] Corrigir missões ausentes
 - [ ] Reconstruir checkpoints
@@ -45,3 +45,6 @@ Testar início, conclusão, falha e reinício de missões; validar navegação p
 - Não inventar testes ou resultados. Se Unity, Blender, SDK ou hardware não estiver disponível, registrar pendência.
 - Priorizar estabilidade; adiar itens não concluídos em vez de declarar sucesso fictício.
 - Sete dias são uma meta de planejamento, não garantia de entrega.
+
+## Novas missões
+As duas missões removidas do jogo não devem ser restauradas. Criar duas histórias inéditas integradas à campanha, com objetivos, diálogos, checkpoints, recompensas e condições de conclusão e falha. Definir os títulos e enredos durante a implementação, preservando a identidade do CL2.

@@ -312,7 +312,8 @@ namespace CostaLivre
         private float perspectiveExposure;
         private float vehicleCameraBlend;
         private float reverseCameraBlend;
-        private float vehicleLookUntil;
+        private float vehicleLookUntil, olharCabineAte;
+        private Vector2 olharCabine;
         private CostaVehicle ultimoVeiculoDaCamera;
         private float vehicleFrameSpeed, vehicleCameraRoll, vehicleCurveLook;
         private Vector3 cameraLead;
@@ -2261,7 +2262,8 @@ namespace CostaLivre
         private void UpdatePlayFeedback()
         {
             int heat = session.Online ? session.Local.wantedLevel : wantedLevel;
-            encounter.SetMaximumHealth(HasSoloPerk(CostaProgression.Perk.Vitality) ? 125 : 100);
+            encounter.SetMaximumHealth(HasSoloPerk(CostaProgression.Perk.Vitality)
+                ? CostaEncounter.VidaComVitalidade : CostaEncounter.VidaPadrao);
             arsenal.ReloadSpeed = HasSoloPerk(CostaProgression.Perk.FastHands) ? 1.3f : 1f;
             if (audioDirector == null)
                 audioDirector = gameObject.AddComponent<CostaAudioDirector>();
@@ -2716,7 +2718,12 @@ namespace CostaLivre
                 lastInputTime = Time.unscaledTime;
 
             if (Pressed(shoulderSwap, TouchControl.Shoulder))
-                shoulderSide = -shoulderSide;
+            {
+                if (CanUseDrivingControls && !car.IsBike)
+                    menu.AlternarCameraInterna();
+                else
+                    shoulderSide = -shoulderSide;
+            }
             AtualizarPorto();
             city.Animate(followCamera.transform.position, followCamera.farClipPlane);
             city.UpdateHouseDoors(jobs, session.Online);
@@ -3078,8 +3085,8 @@ namespace CostaLivre
                 bool canDriveBy = (arsenal.Slot == 0 || arsenal.Slot == 2) && arsenal.Owned(arsenal.Slot);
                 if (!canDriveBy && (EntradaDeMira() || Pressed(shoot, TouchControl.Fire)))
                 {
-                    if (arsenal.Owned(2)) EquipWeapon(2);
-                    else if (arsenal.Owned(0)) EquipWeapon(0);
+                    if (arsenal.Owned(0)) EquipWeapon(0);
+                    else if (arsenal.Owned(2)) EquipWeapon(2);
                     canDriveBy = (arsenal.Slot == 0 || arsenal.Slot == 2) && arsenal.Owned(arsenal.Slot);
                 }
                 bool driveByAiming = canDriveBy && !arsenal.Reloading && EntradaDeMira()
@@ -4088,7 +4095,8 @@ namespace CostaLivre
                 bool dirige = car != null && (!online || session.Local.seatIndex == 0);
                 float velocidade = EstouNaLancha ? Mathf.Abs(Lancha.velocidade) : dirige ? car.Speed : -1f;
                 hud.UpdateMeters(velocidade, stamina / MaxStamina,
-                    online ? session.Local.health : Mathf.RoundToInt(100f * encounter.Health / encounter.MaximumHealth), IsPolice ? session.Local.armor : -1,
+                    online ? CostaEncounter.VidaNoHud(session.Local.health, CostaEncounter.VidaPadrao)
+                        : CostaEncounter.VidaNoHud(encounter.Health, encounter.MaximumHealth), IsPolice ? session.Local.armor : -1,
                     menu.HudMode, combat, CostaTouch.Available, menu.Velocimetro);
             }
             else
@@ -4109,7 +4117,7 @@ namespace CostaLivre
             }
             else
                 haptics.Stop();
-            menu.UpdateFocus(cinematics?.FocusActive == true, closeShot ? playerBody.Head.position : Vector3.zero);
+            menu.UpdateFocus(cinematics?.FocusActive == true, cinematics?.AlvoDoFoco ?? Vector3.zero);
             if (!worldReady)
                 return;
             if (menu.MemoriaPressionada) remotes?.ReduzirReserva();
@@ -4328,7 +4336,8 @@ namespace CostaLivre
             ultimoVeiculoDaCamera = car;
             ultimoQuadroViario = -1;
             viaria = default;
-            vehicleLookUntil = 0f;
+            vehicleLookUntil = olharCabineAte = 0f;
+            olharCabine = Vector2.zero;
         }
 
         private void AcompanharVeiculo(bool controleManual)
@@ -4400,8 +4409,7 @@ namespace CostaLivre
                 ultimoQuadroViario = -1;
                 viaria = default;
             }
-            bool cabine = car != null && menu.CameraInterna && !car.IsBike && !aiming && CanUseDrivingControls &&
-                Time.unscaledTime >= vehicleLookUntil && car.SignedSpeed >= -.6f;
+            bool cabine = UsaCameraDaCabine && !aiming;
             bool cameraLivre = driving && (aiming || Time.unscaledTime < vehicleLookUntil ||
                 session.Online && session.Local?.seatIndex > 0);
             float velocidade = driving && !cameraLivre && car.SignedSpeed > 0f ? car.Speed : 0f;

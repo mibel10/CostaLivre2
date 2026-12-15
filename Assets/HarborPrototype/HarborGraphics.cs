@@ -708,21 +708,24 @@ namespace CostaLivre
                 focusVolume.sharedProfile = focusProfile;
                 depthOfField = focusProfile.Add<DepthOfField>(true);
                 depthOfField.mode.value = DepthOfFieldMode.Bokeh;
-                depthOfField.aperture.value = 4f;
-                depthOfField.focalLength.value = 42f;
+                depthOfField.aperture.value = 11f;
+                depthOfField.focalLength.value = 32f;
             }
 
             float step = Mathf.Min(Time.unscaledDeltaTime, .1f);
             if (enabled)
             {
                 Transform view = camera.transform;
-                depthOfField.aperture.value = aperture ?? 4f;
+                depthOfField.aperture.value = aperture ?? 11f;
+                depthOfField.focalLength.value = aperture.HasValue ? 42f : 32f;
                 float distance = Mathf.Clamp(Vector3.Dot(subject - view.position, view.forward), .4f, 18f);
                 if (aperture.HasValue)
+                {
                     distance = Mathf.Min(camera.farClipPlane, 150f);
-                if (Physics.Raycast(view.position, view.forward, out RaycastHit hit, distance,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                    distance = Mathf.Max(.4f, hit.distance);
+                    if (Physics.Raycast(view.position, view.forward, out RaycastHit hit, distance,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                        distance = Mathf.Max(.4f, hit.distance);
+                }
                 depthOfField.focusDistance.value = focusVolume.weight <= 0f ? distance :
                     Mathf.Lerp(depthOfField.focusDistance.value, distance, 1f - Mathf.Exp(-8f * step));
             }

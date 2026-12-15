@@ -158,6 +158,8 @@ namespace CostaLivre
 
         // Caminho pela janela, não pelo centro do teto. O segundo teste de
         // obstrução do arco só existe durante o cruzamento da porta.
+        private bool UsaCameraDaCabine => car != null && menu.CameraInterna && !car.IsBike && CanUseDrivingControls;
+
         private void EnquadrarCabine(CostaVehicle veiculo, bool livre, ref Vector3 posicao,
             ref Quaternion rotacao, ref float fov)
         {
@@ -167,7 +169,9 @@ namespace CostaLivre
             if (t >= 1f)
             {
                 posicao = olho.position;
-                rotacao = olho.rotation;
+                if (!vehicleMotion.Active && (veiculo.SignedSpeed < -.6f || Time.unscaledTime >= olharCabineAte))
+                    olharCabine = Vector2.Lerp(olharCabine, Vector2.zero, 1f - Mathf.Exp(-5f * Time.unscaledDeltaTime));
+                rotacao = olho.rotation * Quaternion.Euler(olharCabine.y, olharCabine.x, 0f);
                 fov = 81f;
                 // A primeira entrada de toque/analógico deve partir da imagem
                 // que o condutor vê, não do ângulo da câmera externa invisível.

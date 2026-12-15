@@ -130,7 +130,7 @@ namespace CostaLivre
             FailCampaignAuthority(peer);
             FalharGolpesDoMembro(peer, "Participante morto");
             CancelarRecarga(peer);
-            avatar.health = 100;
+            avatar.health = CostaEncounter.VidaPadrao;
             avatar.armor = avatar.police ? PoliceArmor : 0;
             avatar.pos = avatar.police ? PoliceSpawn : FindCriminalSpawn();
             ResetMotion(peer);

@@ -76,7 +76,6 @@ namespace CostaLivre
         private float currentNoise;      // 0..1
         private float noiseRadius;       // 2..18m
         private float noiseImpulse;      // decays over time
-        private string postureLabel = "";
 
         // Lockpick minigame state
         private bool lockpicking;
@@ -88,7 +87,6 @@ namespace CostaLivre
         private float lockpickDir = 1f;
 
         private GUIStyle hudStyle;
-        private GUIStyle smallStyle;
         private GUIStyle tagStyle;
 
         internal bool BlocksMovement => lockpicking;
@@ -406,22 +404,18 @@ namespace CostaLivre
             if (horizontalSpeed < 0.15f)
             {
                 speedFactor = 0.04f;
-                postureLabel = L("Still", "Parado");
             }
             else if (crouching)
             {
                 speedFactor = 0.35f;
-                postureLabel = L("Crouched", "Agachado");
             }
             else if (running)
             {
                 speedFactor = 2.10f;
-                postureLabel = L("Running", "Correndo");
             }
             else
             {
                 speedFactor = 1.00f;
-                postureLabel = L("Walking", "Andando");
             }
 
             if (shotFired) noiseImpulse = 1f;
@@ -676,33 +670,6 @@ namespace CostaLivre
                 GUI.color = Color.white;
             }
 
-            // 2. Noise Meter (bottom-left compact stealth bar)
-            float nw = 218f;
-            float nx = 22f;
-            float ny = Screen.height - 142f;
-            GUI.color = new Color(0.05f, 0.08f, 0.11f, 0.82f);
-            GUI.DrawTexture(new Rect(nx - 8, ny - 24, nw + 16, 48), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            string floorName = currentFloor switch
-            {
-                Floor.Carpet => L("Carpet 0.35x", "Carpete 0.35x"),
-                Floor.Earth => L("Earth 0.75x", "Terra 0.75x"),
-                Floor.Wood => L("Wood 1.15x", "Madeira 1.15x"),
-                Floor.Metal => L("Metal 1.45x", "Metal 1.45x"),
-                _ => L("Stone 1.0x", "Pedra 1.0x")
-            };
-            GUI.Label(new Rect(nx, ny - 21, nw, 17), L($"NOISE · {noiseRadius:0.0}m", $"RUÍDO · {noiseRadius:0.0}m"), hudStyle);
-            GUI.Label(new Rect(nx, ny + 10, nw, 15), $"{floorName}  ·  {postureLabel}", smallStyle);
-
-            GUI.color = new Color(0.18f, 0.23f, 0.26f, 0.9f);
-            GUI.DrawTexture(new Rect(nx, ny - 1, nw, 8), Texture2D.whiteTexture);
-            GUI.color = currentNoise < 0.35f ? new Color(0.24f, 0.86f, 0.56f)
-                : currentNoise < 0.68f ? new Color(0.95f, 0.74f, 0.24f)
-                : new Color(0.96f, 0.26f, 0.22f);
-            GUI.DrawTexture(new Rect(nx, ny - 1, nw * currentNoise, 8), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-
-            // 3. Inline Lockpick Minigame
             if (lockpicking)
             {
                 float lw = 280f;
@@ -832,8 +799,6 @@ namespace CostaLivre
             if (hudStyle != null) return;
             hudStyle = new GUIStyle(GUI.skin.label) { fontSize = 12, fontStyle = FontStyle.Bold };
             hudStyle.normal.textColor = new Color(0.95f, 0.96f, 0.94f);
-            smallStyle = new GUIStyle(GUI.skin.label) { fontSize = 10 };
-            smallStyle.normal.textColor = new Color(0.75f, 0.80f, 0.82f);
             tagStyle = new GUIStyle(hudStyle) { alignment = TextAnchor.MiddleCenter, fontSize = 11 };
         }
     }

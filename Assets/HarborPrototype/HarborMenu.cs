@@ -131,6 +131,12 @@ namespace CostaLivre
         internal void FlushGraphics() => graphics.Flush();
         internal void AdaptarExposicao(float exposure) => graphics.AdaptarExposicao(exposure);
         internal void SetWorldHour(float? hour, HarborWeather.Conditions weather) => graphics.SetWorldHour(hour, weather);
+        internal void AlternarCameraInterna()
+        {
+            CameraInterna = !CameraInterna;
+            PlayerPrefs.SetInt("CostaCameraInterna", CameraInterna ? 1 : 0);
+        }
+
         internal void UpdateFocus(bool closeShot, Vector3 subject, float? aperture = null) =>
             graphics.UpdateFocus(closeShot, subject, aperture);
         internal void UpdateMotionBlur(bool inGameplay) => graphics.UpdateMotionBlur(inGameplay);
@@ -1031,8 +1037,7 @@ namespace CostaLivre
                     L("Car view · Cockpit", "Câmera do carro · Interna") : L("Car view · Chase", "Câmera do carro · Externa"),
                     CameraInterna, true, 7810))
                 {
-                    CameraInterna = !CameraInterna;
-                    PlayerPrefs.SetInt("CostaCameraInterna", CameraInterna ? 1 : 0);
+                    AlternarCameraInterna();
                 }
                 if (area.Sidebar)
                     Fill(new Rect(x - 13, 74, 1, area.Height - 92), Line);
@@ -1301,16 +1306,17 @@ namespace CostaLivre
             }
 
             GUI.enabled = old;
+            float rodape = y + 68 + rowIdx * 24;
             if (bindings.Waiting)
             {
-                Text(new Rect(x, y + 296, 585, 30), bindings.Error.Length > 0 ? bindings.Error : L("Press a key/mouse button or Esc.", "Pressione tecla/mouse ou Esc."), label, Copper);
-                if (MenuButton(new Rect(x + 213, y + 256, 127, 24), L("Cancel", "Cancelar"), false))
+                Text(new Rect(x, rodape + 54, 585, 30), bindings.Error.Length > 0 ? bindings.Error : L("Press a key/mouse button or Esc.", "Pressione tecla/mouse ou Esc."), label, Copper);
+                if (MenuButton(new Rect(x + 213, rodape + 12, 127, 24), L("Cancel", "Cancelar"), false))
                     bindings.Cancel();
             }
-            else if (MenuButton(new Rect(x + 213, y + 256, 127, 24), L("Reset keys", "Restaurar"), false))
+            else if (MenuButton(new Rect(x + 213, rodape + 12, 127, 24), L("Reset keys", "Restaurar"), false))
                 bindings.Reset();
-            float sensitivity = GraphicsSlider(new Rect(x, y + 266, 188, 18), Sensitivity, 0.35f, 2.1f);
-            Text(new Rect(x, y + 244, 206, 22), L($"Mouse   {sensitivity:0.00}", $"Sensibilidade   {sensitivity:0.00}"), label, Paper);
+            float sensitivity = GraphicsSlider(new Rect(x, rodape + 22, 188, 18), Sensitivity, 0.35f, 2.1f);
+            Text(new Rect(x, rodape, 206, 22), L($"Mouse   {sensitivity:0.00}", $"Sensibilidade   {sensitivity:0.00}"), label, Paper);
             if (!Mathf.Approximately(Sensitivity, sensitivity))
             {
                 Sensitivity = sensitivity;

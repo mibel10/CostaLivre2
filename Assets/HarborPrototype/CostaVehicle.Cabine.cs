@@ -45,6 +45,19 @@ namespace CostaLivre
 
         private void MontarConsole(HarborBlockout art)
         {
+            if (IsSportsBody)
+            {
+                Color carbono = new(.075f, .082f, .092f);
+                var console = Part(art, shell, PrimitiveType.Cube, "Console central esportivo",
+                    new(0f, .60f, .12f), new(.26f, .09f, .65f), carbono).transform;
+                console.localRotation = Quaternion.Euler(-17f, 0f, 0f);
+                Part(art, console, PrimitiveType.Cube, "Tela do console",
+                    new(0f, .56f, .19f), new(.67f, .055f, .33f), new(.14f, .31f, .39f));
+                Part(art, shell, PrimitiveType.Cube, "Coluna de direção",
+                    steeringPivot.localPosition + Vector3.forward * .14f,
+                    new(.11f, .10f, .30f), carbono);
+                return;
+            }
             var modelo = ModeloDoPainel;
             if (modelo == null) return;
             var pecas = art.ConsultarAtelie("CabinesDaRua", modelo);

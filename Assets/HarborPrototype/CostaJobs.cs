@@ -177,7 +177,7 @@ namespace CostaLivre
         internal bool Completed(int job) => (Account.completedJobs & (1 << job)) != 0;
         internal bool Owned(int index) => (Account.properties & (1 << index)) != 0;
 
-        internal bool OwnsWeapon(int slot) => slot >= 0 && slot < WeaponPrices.Length && (Account.weapons & (1 << slot)) != 0;
+        internal bool OwnsWeapon(int slot) => slot >= 0 && slot < WeaponPrices.Length && (slot == 0 || (Account.weapons & (1 << slot)) != 0);
 
         internal bool BuyWeapon(int slot, System.Func<int, int> priceFor)
         {

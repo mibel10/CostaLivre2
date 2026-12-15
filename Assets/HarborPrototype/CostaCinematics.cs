@@ -52,7 +52,10 @@ namespace CostaLivre
             stage != null && director != null && timeline != null && track != null && brain != null && voice != null &&
             clips != null && clips[^1] != null;
         internal bool CartaoInicialVisivel => Active && usarCartaoInicial && elapsed < DuracaoDoCartaoInicial;
-        internal bool FocusActive => Active && VinculosValidos && !CartaoInicialVisivel && skipElapsed < 0f && elapsed < clips[^1].start;
+        internal bool FocusActive => Active && VinculosValidos && !CartaoInicialVisivel && skipElapsed < 0f &&
+            elapsed >= clips[0].end && elapsed < clips[^1].start && PlanoFechado;
+        internal Vector3 AlvoDoFoco { get; private set; }
+        private bool PlanoFechado;
 
         internal CostaCinematics(Camera camera, Transform parent, Func<Vector3, Vector3, float, float> medirBraco,
             Func<bool> reduzirMovimento)
@@ -273,6 +276,8 @@ namespace CostaLivre
                 if (direction.sqrMagnitude < .01f) direction = -actor.Root.forward;
                 float comprimento = direction.magnitude;
                 direction /= comprimento;
+                AlvoDoFoco = focus;
+                PlanoFechado = comprimento <= 12f;
                 eye = focus + direction * medirBraco(focus, direction, comprimento);
                 Vector3 cima = Mathf.Abs(direction.y) > .999f ? actor.Root.forward : Vector3.up;
                 Position(i + 1, eye, Quaternion.LookRotation(-direction, cima), shot.fieldOfView);

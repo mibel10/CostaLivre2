@@ -118,6 +118,17 @@ namespace CostaLivre
                 cameraInput *= look.activeControl?.device is not Touchscreen &&
                     Cursor.lockState == CursorLockMode.Locked && !recapturing ? .14f * menu.Sensitivity : 0;
             cameraInput += touch.Look * (100f / Mathf.Max(1, Screen.height)) * menu.Sensitivity;
+            if (UsaCameraDaCabine && !EntradaDeMira())
+            {
+                if (car.SignedSpeed >= -.6f && cameraInput.sqrMagnitude > .0001f)
+                {
+                    olharCabine.x = Mathf.Clamp(olharCabine.x + cameraInput.x, -75f, 75f);
+                    olharCabine.y = Mathf.Clamp(olharCabine.y - cameraInput.y, -35f, 35f);
+                    olharCabineAte = Time.unscaledTime + Mathf.Max(2f, CostaTvSettings.RetornoCameraSegundos);
+                    lastInputTime = Time.unscaledTime;
+                }
+                return;
+            }
             if (car != null && cameraInput.sqrMagnitude > .0001f)
                 vehicleLookUntil = Time.unscaledTime + CostaTvSettings.RetornoCameraSegundos;
             yaw = Mathf.Repeat(yaw + cameraInput.x, 360f);

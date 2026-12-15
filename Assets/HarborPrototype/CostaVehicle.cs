@@ -545,6 +545,8 @@ namespace CostaLivre
             Mesh aro = variante == null ? null : art.MalhaDoAtelie("CabinesDaRua", "Volante" + variante);
             if (aro == null) aro = art.MalhaDoAtelie("CidadeCabine", "VolanteDaCosta");
             renderer.GetComponent<MeshFilter>().sharedMesh = aro != null ? aro : MalhaCompartilhadaDoVolante();
+            if (IsSportsBody)
+                renderer.transform.localScale = new Vector3(1.05f, .82f, 1f);
         }
 
         private Transform limpador, indicador;
@@ -596,7 +598,8 @@ namespace CostaLivre
 
         internal Pose OlhoDaCabine()
         {
-            Vector3 olho = steeringPivot.localPosition + new Vector3(.10f, IsSportsBody ? .22f : .23f, IsSportsBody ? -.37f : -.48f);
+            Vector3 olho = steeringPivot.localPosition + (CabineBaixa
+                ? new Vector3(.12f, .19f, -.39f) : new Vector3(.10f, .23f, -.48f));
             return new Pose(shell.TransformPoint(olho), shell.rotation * Quaternion.Euler(6, 0, 0));
         }
 

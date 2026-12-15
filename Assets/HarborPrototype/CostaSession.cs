@@ -21,7 +21,7 @@ namespace CostaLivre
         private const float AuthTimeout = 6f;
         private const int MaxCommandsPerWindow = 40;
         private const float CommandWindowSeconds = 1f;
-        internal const int Protocol = 45; // Adesão e consenso da história compartilhada.
+        internal const int Protocol = 46; // Vida e equipamento inicial da sessão.
         internal enum ResultadoDisparo { Legado, Acerto, Baixa, Bloqueio }
         internal CostaComercio.Conta ComercioRecebido { get; private set; }
         internal CostaInvestigacao.Caderno CadernoRecebido { get; private set; }
@@ -81,10 +81,10 @@ namespace CostaLivre
             public int reloadNumber;
             public int reloadedWeapon = -1;
             public Vector3 gestureTarget;
-            public int equipped = HarborArsenal.Knife;
+            public int equipped = 0;
             public int shotNumber;
             public int shotWeapon = -1;
-            public int health = 100;
+            public int health = CostaEncounter.VidaPadrao;
             public int armor;
             public int wantedLevel;
             public FaseProcura procuraFase;
@@ -2194,13 +2194,13 @@ namespace CostaLivre
                 if (HostUsesChaosRounds || !PodeCompetir(peer, now) || avatar.vehicle >= 0 ||
                     avatar.rollPose >= 0 || avatar.sliding || now < peer.DoorUntil || now < peer.NextInteriorUse ||
                     CostaComercio.Perto(avatar.pos) != 0 || !Supported(avatar.pos) ||
-                    !CostaComercio.PrecisaLanche(avatar.health, 100, peer.Stamina, HarborRun.FullStamina) ||
+                    !CostaComercio.PrecisaLanche(avatar.health, CostaEncounter.VidaPadrao, peer.Stamina, HarborRun.FullStamina) ||
                     !ledger.OperarComercio(peer.Account, 0, acao, msg.index, msg.comercio.proximoLanche))
                 {
                     SetNotice(peer, 35);
                     return;
                 }
-                avatar.health = Mathf.Min(100, avatar.health + CostaComercio.VidaLanche(acao));
+                avatar.health = Mathf.Min(CostaEncounter.VidaPadrao, avatar.health + CostaComercio.VidaLanche(acao));
                 peer.Stamina = HarborRun.FullStamina;
                 peer.SprintExhausted = false;
                 peer.StaminaRefill++;
@@ -2705,7 +2705,7 @@ namespace CostaLivre
                 }
                 peer.NextTreatment = now + 35;
                 bool hospital = CostaInteriorPlan.All[CostaInteriors.BuildingOf(key)].Purpose == CostaInteriorPlan.Use.Hospital;
-                avatar.health = Mathf.Min(100,avatar.health+(hospital ? 65 : 12));
+                avatar.health = Mathf.Min(CostaEncounter.VidaPadrao, avatar.health+(hospital ? 65 : 12));
                 peer.Stamina = HarborRun.FullStamina;
                 peer.SprintExhausted = false;
                 peer.StaminaRefill++;
@@ -3200,7 +3200,7 @@ namespace CostaLivre
                 : HarborArsenal.WalkSpeed(equipped, false);
 
         private static int WeaponInventory(Peer peer) =>
-            HarborArsenal.KnifeMask | (peer.Pose.police ? PoliceKit : peer.Weapons);
+            HarborArsenal.KnifeMask | (peer.Pose.police ? PoliceKit : peer.Weapons | 1);
 
         private static bool CanEquip(Peer peer, int index)
         {
@@ -3418,7 +3418,7 @@ namespace CostaLivre
                     victim.Bag.Clear();
                 victim.Pose.carryingLoot = false;
                 ReleaseVehicle(victim);
-                victim.Pose.health = 100;
+                victim.Pose.health = CostaEncounter.VidaPadrao;
                 victim.Pose.seat = victim.Pose.lift = -1;
                 victim.Pose.armor = victim.Pose.police ? PoliceArmor : 0;
                 victim.Pose.pos = victim.Pose.police ? PoliceSpawn : FindCriminalSpawn();
@@ -3678,8 +3678,8 @@ namespace CostaLivre
             if (police && peer.NextPayroll == 0) peer.NextPayroll = Time.realtimeSinceStartup+300;
             peer.Pose.seat = peer.Pose.lift = -1;
             peer.DispatchSince = -1;
-            peer.Pose.equipped = police ? 0 : HarborArsenal.Knife;
-            peer.Pose.health = 100;
+            peer.Pose.equipped = 0;
+            peer.Pose.health = CostaEncounter.VidaPadrao;
             peer.Pose.armor = police ? PoliceArmor : 0;
             Array.Clear(peer.UsedRounds, 0, peer.UsedRounds.Length);
             Array.Clear(peer.ReloadEnds, 0, peer.ReloadEnds.Length);

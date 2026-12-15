@@ -188,7 +188,7 @@ namespace CostaLivre
             if (lanche)
             {
                 int vida = session.Online ? session.Local.health : encounter.Health;
-                bool precisa = CostaComercio.PrecisaLanche(vida, session.Online ? 100 : encounter.MaximumHealth,
+                bool precisa = CostaComercio.PrecisaLanche(vida, session.Online ? CostaEncounter.VidaPadrao : encounter.MaximumHealth,
                     stamina, MaxStamina);
                 bool liberado = precisa && agora >= conta.proximoLanche && car == null &&
                     CostaComercio.Perto(player.transform.position) == 0;

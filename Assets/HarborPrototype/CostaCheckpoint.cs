@@ -13,6 +13,7 @@ namespace CostaLivre
         public Vector3 position, vehiclePosition;
         public Vector2 damage;
         public int health, vehicle = -1;
+        public int healthMaximum;
         public float yaw, pitch, stamina, vehicleYaw;
         public double daylight;
         public long gravadoEmUtc;
@@ -38,7 +39,7 @@ namespace CostaLivre
         {
             if (anterior == null || node != Livre || anterior.node != Livre ||
                 modoLivreEscolhido != anterior.modoLivreEscolhido ||
-                vehicle != anterior.vehicle || health != anterior.health)
+                vehicle != anterior.vehicle || health != anterior.health || healthMaximum != anterior.healthMaximum)
                 return false;
             float distancia = mesmaInterrupcao ? .05f : 3f;
             float angulo = mesmaInterrupcao ? .25f : 12f;
@@ -92,6 +93,7 @@ namespace CostaLivre
             var checkpoint = new CostaCheckpoint
             {
                 node = node, position = position, yaw = Mathf.DeltaAngle(0f, yaw), pitch = pitch, health = encounter.Health,
+                healthMaximum = encounter.MaximumHealth,
                 stamina = stamina, daylight = soloDaySeconds,
                 atObjective = !chegadaMareBaixa.HasValue && campaignRunner?.ReadyForChoice == true,
                 chegadaMareBaixa = chegadaMareBaixa.HasValue,
@@ -335,8 +337,13 @@ namespace CostaLivre
             soloDaySeconds = saved.daylight;
             if (encounter != null)
             {
-                encounter.SetMaximumHealth(HasSoloPerk(CostaProgression.Perk.Vitality) ? 125 : 100);
-                encounter.RestoreHealth(saved.health - encounter.Health);
+                bool vitalidade = HasSoloPerk(CostaProgression.Perk.Vitality);
+                int maximaAnterior = saved.healthMaximum is CostaEncounter.VidaPadrao or CostaEncounter.VidaComVitalidade
+                    ? saved.healthMaximum : vitalidade ? 125 : 100;
+                int maxima = vitalidade ? CostaEncounter.VidaComVitalidade : CostaEncounter.VidaPadrao;
+                encounter.SetMaximumHealth(maxima);
+                int vida = Mathf.Clamp(Mathf.RoundToInt((float)saved.health / maximaAnterior * maxima), 1, maxima);
+                encounter.RestoreHealth(vida - encounter.Health);
             }
             player.enabled = true;
 

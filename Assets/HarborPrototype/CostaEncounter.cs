@@ -43,8 +43,14 @@ namespace CostaLivre
         private bool pendingSceneBuild;
         private const float BreachSeconds = 1.8f;
 
-        internal int Health { get; private set; } = 100;
-        internal int MaximumHealth { get; private set; } = 100;
+        internal const int VidaPadrao = 75;
+        internal const int VidaComVitalidade = 95;
+
+        internal static int VidaNoHud(int vida, int maxima) =>
+            Mathf.RoundToInt(100f * Mathf.Clamp01((float)vida / maxima));
+
+        internal int Health { get; private set; } = VidaPadrao;
+        internal int MaximumHealth { get; private set; } = VidaPadrao;
 
         internal void SetMaximumHealth(int maximum)
         {

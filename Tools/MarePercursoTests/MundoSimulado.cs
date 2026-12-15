@@ -28,10 +28,17 @@ namespace CostaLivre
             corpo.Root.gameObject.name=nome;
             return corpo;
         }
+        internal void VestirCena(HarborCharacter corpo, string molde, Color tinta)
+        {
+            if (corpo.Figurino != null || molde is not ("Estafeta" or "Marujo" or "Faroleiro" or "Diretoria" or "Arquivo" or "Passeio"))
+                throw new InvalidOperationException("Traje repetido ou desconhecido: " + molde);
+            corpo.Figurino = molde;
+        }
         public Transform WeaponFlash(Transform origem) => origem;
     }
     internal class HarborCharacter
     {
+        internal string Figurino;
         internal enum Motion { Idle,Run,Walk }
         internal readonly Transform Root=new GameObject("pessoa").transform;
         internal void Release() => Root.gameObject.SetActive(false);

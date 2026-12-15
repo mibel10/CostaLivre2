@@ -1040,6 +1040,17 @@ namespace CostaLivre
             return true;
         }
 
+        // A ordem gravada é estável na retomada de checkpoint e na réplica.
+        private HarborCharacter ApresentarGuarda(string nome, Vector3 ponto, bool chefe, int ordem)
+        {
+            var corpo = art.Person(nome, scene.transform, ponto,
+                chefe ? new Color(.16f,.22f,.31f) : new Color(.52f,.21f,.18f));
+            bool faroleiro = (ordem & 1) != 0;
+            art.VestirCena(corpo, chefe ? "Diretoria" : faroleiro ? "Faroleiro" : "Marujo",
+                chefe ? new Color(.075f,.123f,.191f) : faroleiro ? new Color(.41f,.129f,.101f) : new Color(.24f,.114f,.129f));
+            return corpo;
+        }
+
         private bool SpawnGuards(Vector3 anchor, int count, bool bossEncounter, Vector3 player,
             CostaCampaignExecution.GuardState[] restored = null)
         {
@@ -1066,8 +1077,7 @@ namespace CostaLivre
                 var saved = restored?[i];
                 Vector3 point = saved?.position ?? (verificarAparicao ? posicoesDosCapangas[i] : Walkable(anchor + GuardOffsets[i]));
                 bool boss = saved?.boss ?? (bossEncounter && i == 0);
-                HarborCharacter character = art.Person(boss ? "Armored campaign target" : "Campaign guard", scene.transform, point,
-                    boss ? new Color(.16f, .22f, .31f) : new Color(.52f, .21f, .18f));
+                HarborCharacter character = ApresentarGuarda(boss ? "Armored campaign target" : "Campaign guard", point, boss, i);
                 if (boss)
                     character.Root.localScale *= 1.15f;
                 if (saved != null) character.Root.rotation = Quaternion.Euler(0f, saved.yaw, 0f);
@@ -1328,7 +1338,11 @@ namespace CostaLivre
                 scene = new GameObject("Desfile · Calado");
                 scene.transform.SetParent(root, false);
             }
-            worldContact ??= art.Person("Mensageiro", scene.transform, alvo, HarborBlockout.Amber);
+            if (worldContact == null)
+            {
+                worldContact = art.Person("Mensageiro", scene.transform, alvo, HarborBlockout.Amber);
+                art.VestirCena(worldContact, "Estafeta", HarborBlockout.Amber);
+            }
             Vector3 avanco = CostaCampaignExecution.Mensageiro(elapsed + .12f) - alvo;
             bool correndo = avanco.sqrMagnitude > .0001f;
             if (!correndo) avanco = jogador - alvo;
@@ -1418,8 +1432,8 @@ namespace CostaLivre
                 scene.transform.SetParent(root, false);
                 foreach (var guard in state.guards)
                 {
-                    var body = art.Person(guard.boss ? "Campaign target replica" : "Campaign guard replica", scene.transform,
-                        guard.position, new Color(.52f, .21f, .18f));
+                    var body = ApresentarGuarda(guard.boss ? "Campaign target replica" : "Campaign guard replica",
+                        guard.position, guard.boss, guard.id);
                     var hitbox = body.Root.gameObject.AddComponent<CapsuleCollider>();
                     hitbox.center = Vector3.up * .91f; hitbox.radius = .32f; hitbox.height = 1.82f; hitbox.isTrigger = true;
                     guards.Add(new Guard { Character = body, Hitbox = hitbox, Boss = guard.boss });

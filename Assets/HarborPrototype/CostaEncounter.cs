@@ -353,6 +353,7 @@ namespace CostaLivre
                 case Action.Seize:
                     ClearFleeingDriver();
                     driver = art.Person("Contract driver", scene.transform, step.Point, new Color(0.58f, 0.48f, 0.30f));
+                    art.VestirCena(driver, "Faroleiro", new Color(.41f,.24f,.16f));
                     UpdateDriver();
                     break;
                 case Action.DeliverVehicle:
@@ -363,6 +364,7 @@ namespace CostaLivre
                 case Action.Inspect:
                     contact = art.Person("Contract contact", scene.transform, Walkable(step.Point + Vector3.right * 0.8f),
                         new Color(0.27f, 0.42f, 0.40f));
+                    art.VestirCena(contact, "Arquivo", HarborBlockout.Mint);
                     contact.Animate(HarborCharacter.Motion.Idle);
                     break;
             }
@@ -407,6 +409,7 @@ namespace CostaLivre
         private Opponent CreateOpponent(Vector3 point, int index)
         {
             HarborCharacter character = art.Person("Contract opponent", scene.transform, point, new Color(0.55f, 0.21f, 0.17f));
+            art.VestirCena(character, (index & 1) == 0 ? "Marujo" : "Faroleiro", new Color(.39f,.116f,.151f));
             CapsuleCollider hitbox = character.Root.gameObject.AddComponent<CapsuleCollider>();
             hitbox.center = Vector3.up * 0.91f;
             hitbox.radius = 0.32f;

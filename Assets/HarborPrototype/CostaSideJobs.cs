@@ -137,6 +137,7 @@ namespace CostaLivre
         internal CostaSideJobs(HarborBlockout art, Transform parent, bool replica = false) : this()
         {
             passageira = art.Person("Passageira", parent, Vector3.zero, new Color(.95f, .78f, .22f));
+            art.VestirCena(passageira, "Passeio", HarborBlockout.Amber);
             passageira.Root.gameObject.SetActive(false);
             if (replica) return;
             beacon = art.Part(parent, PrimitiveType.Cylinder, "SideJobBeacon", Vector3.zero,

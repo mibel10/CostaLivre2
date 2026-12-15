@@ -81,6 +81,10 @@ namespace CostaLivre
                 {
                     var morador = arte.Person("Testemunha", pai, Testemunhas[2 * i + j] + Vector3.forward,
                         j == 0 ? HarborBlockout.Mint : HarborBlockout.Amber);
+                    arte.VestirCena(morador, (2 * i + j) switch
+                    {
+                        0 => "Estafeta", 1 => "Faroleiro", 2 => "Arquivo", _ => "Passeio"
+                    }, j == 0 ? HarborBlockout.Mint : HarborBlockout.Amber);
                     morador.Root.rotation = Quaternion.Euler(0, 180, 0);
                     morador.Animate(HarborCharacter.Motion.Idle, snap: true);
                     testemunhas[2 * i + j] = morador;

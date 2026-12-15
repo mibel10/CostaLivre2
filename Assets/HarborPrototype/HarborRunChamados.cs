@@ -120,6 +120,7 @@ namespace CostaLivre
                     Peca(PrimitiveType.Sphere, "Pneu", new(x*1.19f,.30f,z*.77f), new(.65f,.65f,.26f), new(.055f,.057f,.06f));
             batedorChamado.SetActive(false);
             civilDoChamado = harbor.Person("Morador do chamado", transform, Vector3.zero, HarborBlockout.Amber);
+            harbor.VestirCena(civilDoChamado, "Faroleiro", HarborBlockout.Amber);
             civilDoChamado.Root.gameObject.SetActive(false);
         }
 

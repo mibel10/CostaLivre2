@@ -15,6 +15,7 @@ namespace CostaLivre
         internal static readonly Color Mint = default, Amber = default;
         internal void Sign(string s, Vector3 p, float f, Color c) => throw new NotSupportedException();
         internal void Box(string s, Vector3 p, Vector3 v, Color c, bool bake) => throw new NotSupportedException();
+        internal void VestirCena(HarborCharacter corpo, string molde, Color tinta) => throw new NotSupportedException();
         internal HarborCharacter Person(string s, Transform t, Vector3 p, Color c) => throw new NotSupportedException();
         internal static readonly Vector3 Cargo = new(17,0,12), Safehouse = new(-20,0,-11);
     }

@@ -223,7 +223,7 @@ namespace CostaLivre
         // continua sujeito à varredura e à validação originais, uma vez por Drive.
         internal static MovimentoDeChassi Integrar(in Handling h, in Balanco b, in ParametrosDeMarcha p,
             PisoDosEixos piso, ref float velocidade, ref float volante, ref float deriva, float dt,
-            float pedido, float pedal, bool freio, bool turbo, float pit)
+            float pedido, float pedal, bool freio, bool turbo, float pit, bool predicaoDeRede = false)
         {
             var movimento = new MovimentoDeChassi();
             if (!(dt > 0f) || !float.IsFinite(dt) || !float.IsFinite(pedido) || !float.IsFinite(pedal) ||
@@ -282,6 +282,11 @@ namespace CostaLivre
                     float potencia = pedal > 0f ? h.PowerAt(anterior / Math.Max(limite, 1f)) : 1f;
                     forca = motor * potencia * CostaConducao.Tracao(deriva, motriz, h.Recovery);
                 }
+                // O host desconta 3,5 m/s² do excedente ao terminar o nitro.
+                // Reserve ainda 0,1 m/s (quantização das duas pontas) a 12 Hz.
+                // Não substitua a curva do freio normal nem da inversão.
+                if (predicaoDeRede && !turbo && anterior > p.Final && !inverter && (!freio || deMao))
+                    forca = Math.Max(forca, 4.75f);
                 float diferenca = alvo - velocidade;
                 float dv = Math.Clamp(diferenca, -forca * passo, forca * passo);
                 if (Math.Abs(diferenca) <= forca * passo) velocidade = alvo;
@@ -316,7 +321,15 @@ namespace CostaLivre
                 float limiteDeriva = deMao ? (p.Moto ? 22f : 26f) : p.Moto ? 8f : 13f;
                 // Em alta, a mesma deriva angular já percorre muitos metros de
                 // lado. Mantenha a derrapagem sem alargar a tolerância da rede.
-                if (deMao && media > 32f) limiteDeriva *= MathF.Sqrt(32f / media);
+                if (deMao && predicaoDeRede && media > 15f)
+                {
+                    // A janela entre poses pode chegar a 250 ms sem um passo de
+                    // simulação grande. Como 1-cos(a) <= a²/2, reserve 0,40 m
+                    // para deriva e 0,15 m para a curva da corda entre as poses.
+                    float teto = MathF.Sqrt(3.2f / media) * (180f / MathF.PI);
+                    limiteDeriva = Math.Min(limiteDeriva, teto);
+                }
+                else if (deMao && media > 32f) limiteDeriva *= MathF.Sqrt(32f / media);
                 float traseiraSolta = Math.Max(0f, dianteira - traseira);
                 float objetivo = media < 3f ? 0f :
                     -Math.Sign(giro) * Math.Min(1f, excesso * (1f + traseiraSolta)) * limiteDeriva;

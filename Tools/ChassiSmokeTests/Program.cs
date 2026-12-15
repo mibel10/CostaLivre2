@@ -226,6 +226,51 @@ foreach (float pacote in new[] { .025f, .05f, .10f, .15f })
             "pneus danificados limitam mesmo sob perturbação");
     }
 }
+// Três poses de 12 Hz podem se acumular em um intervalo de até 250 ms.
+// Integre os quadros do cliente antes de medir a corda, não reinicie a
+// direção entre as poses. Espelha o filtro angular de ValidNetworkTravel e
+// o teto quantizado pós-nitro de UpdatePose, sem simular o transporte/PhysX.
+float piorProjecao = 0f;
+foreach (var tipo in frota)
+foreach (int quadros in new[] { 5, 6, 10, 12, 15 })
+foreach (bool aposNitro in new[] { false, true })
+{
+    float teto = MotorOriginal(tipo).Final;
+    var carro = new Carro(tipo, teto * (aposNitro ? NitroSpeedMultiplier : 1f));
+    for (int i = 0; i < 180; i += quadros)
+    {
+        float x = carro.X, z = carro.Z, yaw = carro.Yaw;
+        float v = MathF.Round(carro.V * 10f) / 10f;
+        for (int j = 0; j < quadros; j++)
+            carro.Mover(1f / 60f, 1f, 1f, true, seco, predicaoDeRede: true);
+        float dx = carro.X - x, dz = carro.Z - z;
+        float rumo = (yaw + carro.Yaw) * (MathF.PI / 360f);
+        float perda = Math.Abs(MathF.Sqrt(dx * dx + dz * dz) - (dx * MathF.Sin(rumo) + dz * MathF.Cos(rumo)));
+        piorProjecao = Math.Max(piorProjecao, perda);
+        Exigir(perda <= .55f, "deriva sujeita à correção no intervalo entre poses");
+        float maximo = Math.Max(teto, v - 3.5f * (quadros / 60f));
+        Exigir(MathF.Round(carro.V * 10f) <= MathF.Round(maximo * 10f), "excesso ao encerrar o nitro");
+    }
+}
+var solo = new Carro(Style.Vento, 54f);
+var online = solo;
+for (int i = 0; i < 30; i++)
+{
+    solo.Mover(1f / 60f, 1f, 0f, true, seco);
+    online.Mover(1f / 60f, 1f, 0f, true, seco, predicaoDeRede: true);
+}
+Exigir(Math.Abs(online.Deriva) > 6f && Math.Abs(solo.Deriva) > Math.Abs(online.Deriva),
+    "preservar o freio de mão e a deriva maior no solo");
+solo = online = new Carro(Style.Vento, 54f);
+for (int i = 0; i < 120; i++)
+{
+    solo.Mover(1f / 60f, .15f, 0f, true, seco);
+    online.Mover(1f / 60f, .15f, 0f, true, seco, predicaoDeRede: true);
+    Exigir(online.V == solo.V && online.X == solo.X && online.Z == solo.Z && online.Yaw == solo.Yaw,
+        "o freio convencional não depende da rede");
+}
+Console.WriteLine($"Perda máxima de projeção entre poses até 250 ms: {piorProjecao:F5} m.");
+
 var bancada = new Carro(Style.Vento, 0f);
 long inicio = GC.GetAllocatedBytesForCurrentThread();
 for (int i = 0; i < 100000; i++) bancada.Mover(1f / 60f, .84f, 1f, false, seco);
@@ -251,10 +296,11 @@ struct Carro
             motor.Direcao, 1f, 0, tipo is Style.Cruiser or Style.StreetBike, false);
     }
 
-    public MovimentoDeChassi Mover(float dt, float x, float y, bool freio, PisoDosEixos piso)
+    public MovimentoDeChassi Mover(float dt, float x, float y, bool freio, PisoDosEixos piso,
+        bool predicaoDeRede = false)
     {
         var mov = Integrar(Perfil, Carga, Parametros, piso, ref V, ref Volante, ref Deriva,
-            dt, x, y, freio, false, 0f);
+            dt, x, y, freio, false, 0f, predicaoDeRede);
         float rumo = (Yaw + mov.RumoMedio) * MathF.PI / 180f;
         X += mov.Sentido * MathF.Sin(rumo) * mov.Distancia;
         Z += mov.Sentido * MathF.Cos(rumo) * mov.Distancia;

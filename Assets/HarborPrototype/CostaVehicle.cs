@@ -1164,7 +1164,8 @@ namespace CostaLivre
             return npc;
         }
 
-        internal bool Drive(Vector2 input, bool braking, bool nitro = false, bool infiniteNitro = false, float elapsed = -1f, float nitroMultiplier = 1f)
+        internal bool Drive(Vector2 input, bool braking, bool nitro = false, bool infiniteNitro = false,
+            float elapsed = -1f, float nitroMultiplier = 1f, bool predicaoDeRede = false)
         {
             DriveObstacle = null;
             float dt = elapsed < 0 ? Time.deltaTime : elapsed;
@@ -1197,7 +1198,7 @@ namespace CostaLivre
             var parametros = new ParametrosDeMarcha(effectiveTop, Acceleration * TracaoDanificada(TireMask),
                 BrakePower, steeringStrength, TireGrip * CombatGripFactor, CombatSteerDrift, IsBike, TireMask != 0);
             var marcha = Integrar(handling, balanco, parametros, pisoDosEixos, ref speed, ref steeringInput, ref slip,
-                dt, input.x, input.y, braking, boosting, pitK);
+                dt, input.x, input.y, braking, boosting, pitK, predicaoDeRede);
             Drifting = marcha.Derrapando;
             RiscandoAoFrear = marcha.Riscando;
             wheelVisualAngle = steeringInput * handling.WheelAngle *

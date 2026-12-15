@@ -2960,7 +2960,8 @@ namespace CostaLivre
                     // velocidade, trajetória, obstrução e distância da pose recebida.
                     car.AjustarAtritoDePiso(effects, Time.unscaledTime, Time.deltaTime);
                     if (car.Drive(steering, braking, nitro, infiniteNitro,
-                            nitroMultiplier: HasSoloPerk(CostaProgression.Perk.Nitro) ? 1.35f : 1f) || pendingVehicleSync)
+                            nitroMultiplier: HasSoloPerk(CostaProgression.Perk.Nitro) ? 1.35f : 1f,
+                            predicaoDeRede: session.Online && !session.UsesChaosRounds) || pendingVehicleSync)
                         Physics.SyncTransforms();
                     float speedLoss = previousSpeed - car.Speed;
                     if (motorPulsoEm <= Time.unscaledTime)

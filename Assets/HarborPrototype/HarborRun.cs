@@ -4084,7 +4084,7 @@ namespace CostaLivre
             }
             else
                 haptics.Stop();
-            menu.UpdateFocus(cinematics?.FocusActive == true, closeShot ? playerBody.Head.position : Vector3.zero);
+            menu.UpdateFocus(cinematics?.FocusActive == true, cinematics?.FocoDoPlano ?? Vector3.zero);
             if (!worldReady)
                 return;
             if (menu.MemoriaPressionada) remotes?.ReduzirReserva();

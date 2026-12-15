@@ -19,6 +19,107 @@ namespace CostaLivre
         internal static bool FalaValida(float inicio, float duracao, float expressao) =>
             inicio is >= 0f and <= 86400f && duracao is > 0f and <= 86400f && float.IsFinite(expressao);
 
+        // Dois cartões em vez de reduzir a fonte nas falas longas. A divisão é
+        // tipográfica (não há marcações de fonemas nos WAVs), feita uma vez na
+        // entrada. O relógio da legenda continua sendo o do plano, inclusive em rede.
+        internal readonly struct Legenda
+        {
+            internal readonly string Primeira, Segunda;
+            internal readonly float Troca;
+            private readonly int nome;
+            internal string Texto(float local) => Segunda != null && local >= Troca ? Segunda : Primeira;
+
+            // Não transferir a fala ao outro ator só porque o mesmo
+            // personagem tem duas linhas seguidas. Sem crédito, manter
+            // alternância compatível com as cenas antigas.
+            internal bool Resposta(in Legenda inicial, int indice)
+            {
+                if (nome == 0 || inicial.nome == 0) return (indice & 1) != 0;
+                return nome != inicial.nome ||
+                    string.CompareOrdinal(Primeira, 0, inicial.Primeira, 0, nome) != 0;
+            }
+
+            internal Legenda(string preferido, string alternativo, float duracao,
+                bool apresentar = false, bool portugues = false)
+            {
+                string texto = string.IsNullOrWhiteSpace(preferido) ? alternativo ?? "" : preferido;
+                if (apresentar)
+                {
+                    // Só a identificação muda no primeiro encontro. Preservar
+                    // integralmente o que é dito e os tempos do roteiro.
+                    if (texto.StartsWith("Duda: ", StringComparison.Ordinal))
+                        texto = (portugues ? "Duda · Olheira" : "Duda · Lookout") + texto.Substring(4);
+                    else if (texto.StartsWith("Rafa: ", StringComparison.Ordinal))
+                        texto = (portugues ? "Rafa · Motorista" : "Rafa · Driver") + texto.Substring(4);
+                }
+                Primeira = texto;
+                Segunda = null;
+                Troca = 0f;
+                int separador = texto.IndexOf(": ", StringComparison.Ordinal);
+                nome = separador is > 0 and <= 22 ? separador : 0;
+                if (texto.Length < 49 || !float.IsFinite(duracao) || duracao < 2.8f) return;
+
+                int comeco = nome > 0 ? nome + 2 : 0;
+                int letras = texto.Length - comeco;
+                int corte = -1, custo = int.MaxValue;
+                for (int i = comeco + 12; i < texto.Length - 12; i++)
+                {
+                    if (texto[i] != ' ' || char.IsWhiteSpace(texto[i-1]) || char.IsWhiteSpace(texto[i+1])) continue;
+                    int desvio = Math.Abs(2 * (i - comeco) - letras);
+                    if (desvio * 2 > letras) continue;
+                    int pena = texto[i-1] switch
+                    {
+                        '.' or '?' or '!' or '…' => 0,
+                        ',' or ';' or ':' => letras / 3,
+                        _ => letras < 66 ? int.MaxValue : letras
+                    };
+                    if (pena == int.MaxValue || pena + desvio >= custo) continue;
+                    corte = i;
+                    custo = pena + desvio;
+                }
+                if (corte < 0) return;
+                Primeira = texto.Substring(0, corte);
+                Segunda = texto.Substring(0, comeco) + texto.Substring(corte + 1);
+                Troca = Math.Clamp(duracao * (corte - comeco) / letras, 1.2f, duracao - 1.2f);
+            }
+        }
+
+        // A tomada de conjunto segue a metade do deslocamento do parceiro.
+        // Nos contracampos, reservar espaço à frente do olhar, não atrás.
+        internal static (float peso, float respiro, float recuo) Marca(int plano, float desvio)
+        {
+            if (plano == 1)
+                return (.5f, 0f, float.IsFinite(desvio) ? Math.Clamp(desvio * .52f, 0f, 2.4f) : 0f);
+            return plano == 2 ? (0f, .16f, 0f) : (1f, -.16f, 0f);
+        }
+
+        // Compensação conservadora de lente: quando uma parede encurta o
+        // braço, ou a tela é estreita, preservar o espaço para rosto/ombros.
+        internal static float Lente(float original, float aspecto, float desejado, float livre)
+        {
+            if (!float.IsFinite(original) || original <= 0f) return 50f;
+            if (!float.IsFinite(aspecto) || aspecto <= 0 || !float.IsFinite(desejado) || desejado <= 0 ||
+                !float.IsFinite(livre) || livre < 0f) return original;
+            float ajuste = Math.Clamp(1.38f / aspecto, 1f, 1.8f) *
+                Math.Clamp(desejado / Math.Max(livre, .02f), 1f, 1.65f);
+            if (ajuste == 1f) return original;
+            double tangente = Math.Tan(original * (Math.PI / 360d));
+            return Math.Clamp((float)(Math.Atan(tangente * ajuste) * (360d / Math.PI)),
+                original, Math.Max(original, 75f));
+        }
+
+        // Não atravessar o cenário durante uma troca de eixo muito longa.
+        // Uma máscara acompanha o corte no centro da janela já reservada em
+        // Timeline, sem prolongar o relógio nem o bloqueio dos comandos.
+        internal static bool CorteLongo(float distanciaQuadrada, float angulo) =>
+            distanciaQuadrada > 16f || angulo > 68f;
+
+        internal static float Mascara(float fase)
+        {
+            if (!float.IsFinite(fase)) return 0f;
+            return Entrada(1.15f - 2.3f * Math.Abs(fase - .5f));
+        }
+
         internal static float Entrada(float t)
         {
             t = Math.Clamp(t, 0f, 1f);

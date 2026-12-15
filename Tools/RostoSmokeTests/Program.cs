@@ -161,5 +161,15 @@ if (args.Length == 2)
     Liga(corpo, "ClearExpression", corpo, "AtualizarRosto");
     Liga("CostaCinematics", "Tick", corpo + "+SaidaDeFala", "Misturar");
     Liga(corpo + "+SaidaDeFala", "Misturar", "CostaExpressao", "Soltar");
-    Console.WriteLine("Nove ligações de fala, rosto, pool e pulo de cena no assembly.");
+    Liga("CostaCinematics", "Sample", "CostaPlanos+Legenda", "Texto");
+    Liga("CostaCinematics", "Sample", "CostaPlanos+Legenda", "Resposta");
+    Liga("CostaCinematics", "Sample", "CostaCinematics", "AtualizarDublagem");
+    Liga("CostaCinematics", "Sample", "CostaCinematics", "Enquadrar");
+    Liga("CostaCinematics", "Sample", "CostaCinematics", "MontarTransicao");
+    Liga("CostaCinematics", "Enquadrar", "CostaPlanos", "Lente");
+    Liga("CostaCinematics", "Compor", "CostaPlanos", "Marca");
+    Liga("CostaCinematics", "MontarTransicao", "CostaPlanos", "Mascara");
+    Liga("CostaCinematics", "Tick", "CostaPlanos", "Mascara");
+    Liga("HarborRun", "LateUpdate", "CostaCinematics", "get_FocoDoPlano");
+    Console.WriteLine("19 ligações de fala, rosto, pool, enquadramento, montagem e pulo de cena no assembly.");
 }

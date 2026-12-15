@@ -67,6 +67,138 @@ foreach (float duracao in new[] { .2f, .5f, 1.6f, 3.5f, 12f })
 }
 Exigir(!CostaPlanos.FalaValida(-1, 1, 0) && !CostaPlanos.FalaValida(0, float.NaN, 0) &&
     !CostaPlanos.FalaValida(0, 1, float.NaN) && CostaPlanos.FalaValida(1, 2, 0), "Intervalo e expressão");
+// Dia 5: a mesma fala em dois idiomas, sem exigir WAV ou inventar boca.
+// Conferir troca de cartão, identificação da voz e sincronização após saltos.
+int inicioDosPlanos = total;
+const string longa = "Lia: As luzes da ponte voltaram. Ainda falta procurar as caixas no cais.";
+var primeira = new CostaPlanos.Legenda(longa, null, 4.8f);
+var mesma = new CostaPlanos.Legenda(null, "Lia: Tem alguém aí?", 1.5f);
+var outra = new CostaPlanos.Legenda(" ", "Rafa: Eu vi a caminhonete.", 2);
+var semNome = new CostaPlanos.Legenda("Aqui é Santa Luz.", null, 1);
+var abertura = new CostaPlanos.Legenda("Duda: As luzes da ponte voltaram. Ainda falta procurar as caixas no cais.",
+    null, 4.8f, apresentar: true, portugues: true);
+var piloto = new CostaPlanos.Legenda("Rafa: Hold on.", null, 1, apresentar: true);
+Exigir(abertura.Primeira == "Duda · Olheira: As luzes da ponte voltaram." &&
+    abertura.Segunda == "Duda · Olheira: Ainda falta procurar as caixas no cais." &&
+    piloto.Primeira == "Rafa · Driver: Hold on." && piloto.Resposta(abertura, 1), "créditos na abertura");
+Exigir(primeira.Primeira == "Lia: As luzes da ponte voltaram." &&
+    primeira.Segunda == "Lia: Ainda falta procurar as caixas no cais.", "frase inteira por cartão");
+Exigir(!mesma.Resposta(primeira, 1) && outra.Resposta(primeira, 2) &&
+    semNome.Resposta(primeira, 3) && !semNome.Resposta(primeira, 4), "atribuição por pessoa e fallback");
+Exigir(mesma.Texto(0) == "Lia: Tem alguém aí?" && outra.Texto(0) == "Rafa: Eu vi a caminhonete." &&
+    new CostaPlanos.Legenda(null, null, 1).Texto(0) == "", "idioma ausente");
+foreach (float segundos in new[] { .1f, 2.79f, float.NaN, float.PositiveInfinity })
+    Exigir(new CostaPlanos.Legenda(longa, null, segundos).Segunda == null, "sem flash de texto curto");
+
+void TestarLegenda(string frase, float segundos)
+{
+    var cartao = new CostaPlanos.Legenda(frase, null, segundos);
+    Exigir(cartao.Texto(0) == cartao.Primeira, "começo sincronizado");
+    if (cartao.Segunda == null)
+    {
+        Exigir(cartao.Texto(segundos) == frase, "texto integral");
+        return;
+    }
+    int nome = frase.IndexOf(": ", StringComparison.Ordinal);
+    string credito = nome is > 0 and <= 22 ? frase.Substring(0, nome + 2) : "";
+    Exigir(cartao.Segunda.StartsWith(credito, StringComparison.Ordinal) &&
+        cartao.Primeira + " " + cartao.Segunda.Substring(credito.Length) == frase,
+        "sem cortar ou duplicar palavras");
+    Exigir(cartao.Troca >= 1.2f && cartao.Troca <= segundos - 1.2f, "tempo para os dois cartões");
+    foreach (int hz in new[] { 10, 15, 30, 45, 60, 120 })
+    {
+        int frame = (int)MathF.Ceiling(cartao.Troca * hz);
+        Exigir(cartao.Texto(segundos-.01f) == cartao.Segunda &&
+            cartao.Texto((frame-1.1f)/hz) == cartao.Primeira &&
+            cartao.Texto((frame+.1f)/hz) == cartao.Segunda,
+            "buscar o cartão certo após adiantar/retornar o relógio");
+    }
+}
+TestarLegenda(longa, 4.8f);
+TestarLegenda("When we met in Santa Luz I already knew something had changed by the docks.", 4.7f);
+
+foreach (float aspecto in new[] { .56f, 1f, 1.3333f, 1.78f, 2.4f })
+foreach (float fov in new[] { 25f, 34f, 52f, 74f, 80f })
+{
+    float anterior = fov;
+    for (int i = 100; i >= 0; i--)
+    {
+        float lente = CostaPlanos.Lente(fov, aspecto, 2f, 2f * i / 100f);
+        Exigir(lente >= anterior && lente <= Math.Max(fov, 75f), "recuo da câmera sem inverter o zoom");
+        anterior = lente;
+    }
+}
+Exigir(CostaPlanos.Lente(42, 1.78f, 3, 3) == 42 && CostaPlanos.Lente(42, 1f, 3, 3) > 42 &&
+    CostaPlanos.Lente(42, float.NaN, 3, 3) == 42 && CostaPlanos.Lente(34, 1.78f, 3, 1.5f) > 34,
+    "preservar lente livre; compensar tela estreita ou muro");
+foreach (float distancia in new[] { .2f, .8f, 1.95f, 2.8f, 4.5f })
+{
+    float desvio = distancia - 1.95f;
+    var conjunto = CostaPlanos.Marca(1, Math.Abs(desvio));
+    var a = CostaPlanos.Marca(2, Math.Abs(desvio));
+    var b = CostaPlanos.Marca(3, Math.Abs(desvio));
+    Exigir(Math.Abs(.975f + conjunto.peso * desvio - distancia * .5f) < .0001f &&
+        conjunto.recuo >= 0 && a.peso == 0 && b.peso == 1 && a.respiro > 0 && b.respiro == -a.respiro,
+        "conjunto centralizado e campos opostos nos dois atores");
+}
+Exigir(CostaPlanos.CorteLongo(1, 78) && CostaPlanos.CorteLongo(25, 5) && !CostaPlanos.CorteLongo(2, 30),
+    "evitar o giro pelo interior da dupla e preservar movimento curto");
+Exigir(CostaPlanos.Mascara(0) == 0 && CostaPlanos.Mascara(.5f) == 1 &&
+    CostaPlanos.Mascara(1) == 0 && CostaPlanos.Mascara(float.NaN) == 0, "corte no escuro sem preto permanente");
+for (int i = 0; i <= 100; i++)
+{
+    float t = i / 100f;
+    float opacidade = CostaPlanos.Mascara(t);
+    Exigir(opacidade is >= 0 and <= 1 && Math.Abs(opacidade - CostaPlanos.Mascara(1-t)) < .00001f,
+        "simetria do corte e retorno");
+}
+
+int AmostrarMontagem()
+{
+    int soma = 0;
+    for (int i = 0; i < 100000; i++)
+    {
+        float fase = i % 100 * .01f;
+        soma += primeira.Texto(4.8f * fase).Length + (outra.Resposta(primeira, 1) ? 1 : 0);
+        soma += (int)(CostaPlanos.Lente(34, 1.2f, 2, fase) + CostaPlanos.Mascara(fase));
+    }
+    return soma;
+}
+AmostrarMontagem();
+long antesMontagem = GC.GetAllocatedBytesForCurrentThread();
+int somaMontagem = AmostrarMontagem();
+long memoriaMontagem = GC.GetAllocatedBytesForCurrentThread() - antesMontagem;
+Exigir(memoriaMontagem == 0 && somaMontagem > 0, "sem alocações recorrentes no cálculo de montagem");
+Console.WriteLine($"Montagem pura .NET: {memoriaMontagem} B gerenciados em 100 mil amostras após preparo.");
+
+// Aceita o caminho explícito para validar inclusive uma cópia externa dos assets.
+if (args.Length == 2 && args[0] == "--legendas")
+{
+    int cenas = 0, traducoes = 0, divididas = 0;
+    foreach (string caminho in Directory.GetFiles(args[1], "*.asset"))
+    {
+        string[] falas = File.ReadAllText(caminho).Replace("\r", "").Split("\n  lines:")[1].Split("\n  - start: ");
+        Exigir(falas.Length > 1, "faltam falas: " + caminho);
+        foreach (string dados in falas.Skip(1))
+        {
+            string Campo(string chave) => dados.Split('\n').First(l => l.Trim().StartsWith(chave + ": ")).Split(": ", 2)[1];
+            float segundos = float.Parse(Campo("seconds"), System.Globalization.CultureInfo.InvariantCulture);
+            foreach (string idioma in new[] { "portuguese", "english" })
+            {
+                var texto = System.Text.Json.JsonSerializer.Deserialize<string>(Campo(idioma));
+                Exigir(!string.IsNullOrWhiteSpace(texto), "legenda ausente: " + caminho);
+                TestarLegenda(texto, segundos);
+                if (new CostaPlanos.Legenda(texto, null, segundos).Segunda != null) divididas++;
+                traducoes++;
+            }
+        }
+        cenas++;
+    }
+    Exigir(cenas > 0 && traducoes > 0, "catálogo vazio");
+    Console.WriteLine($"{cenas} cenas, {traducoes} legendas PT/EN, {divididas} divididas em duas frases.");
+}
+Console.WriteLine($"{total - inicioDosPlanos} verificações de montagem, enquadramento, legendas e transição.");
+
 static float Ciclico(float a, float b) => Math.Abs(a - b - MathF.Round(a - b));
 foreach (int hz in new[] { 15, 24, 30, 45, 60, 90, 120, 144 })
 {

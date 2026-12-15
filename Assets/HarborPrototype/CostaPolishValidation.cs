@@ -669,6 +669,45 @@ namespace CostaLivre
                 Vector3.Distance(followCamera.transform.position, cameraStart) < .001f,
                 "lost cutscene asset still returns the camera and callback once");
 
+            // Instanciar, nunca alterar o WAV ou o asset no projeto. O segundo
+            // ator em outra marca verifica que o foco deixa de mirar no vazio.
+            var conversa = UnityEngine.Object.Instantiate(Resources.Load<CostaCinematic>("Harbor/Cinematics/cl2_04"));
+            var pessoaDaCena = harbor.Person("Teste de enquadramento", transform,
+                playerBody.Root.position - Vector3.forward * 2.7f, Color.white);
+            try
+            {
+                pessoaDaCena.Root.rotation = Quaternion.identity;
+                conversa.dialogoSemGravacao = true;
+                int votos = 0, retornos = 0;
+                Require(cinematics.Play(conversa, pessoaDaCena, player, () => retornos++, resposta: playerBody),
+                    "conversa entre dois atores com legendas sem dublagem");
+                var pergunta = cinematics.ExaminarPlano(2.6f);
+                Require(!pergunta.voz && pergunta.legenda.StartsWith("Duda: ") &&
+                    Vector3.Distance(cinematics.FocoDoPlano, pessoaDaCena.Root.position + Vector3.up * 1.48f) < .3f,
+                    "Duda em foco e WAV anterior silenciado");
+                var resposta = cinematics.ExaminarPlano(6.1f);
+                Require(!resposta.voz && resposta.legenda.StartsWith("Rafa: ") &&
+                    Vector3.Distance(cinematics.FocoDoPlano, playerBody.Root.position + Vector3.up * 1.43f) < .3f,
+                    "contracampo segue a marca de Rafa, não os 1,95 m do asset");
+                cinematics.VotarParaPular = () => votos++;
+                cinematics.Skip();
+                cinematics.VotoEnviado = true;
+                cinematics.Skip();
+                Require(votos == 1 && retornos == 0 && cinematics.Active, "pular em rede aguarda o anfitrião");
+                cinematics.VotarParaPular = null;
+                cinematics.Skip();
+                cinematics.Finish();
+                Require(retornos == 1 && !cinematics.Active && followCamera.transform.position == cameraStart,
+                    "saída após consenso sem dupla conclusão");
+            }
+            finally
+            {
+                cinematics.Release();
+                pessoaDaCena.Release();
+                UnityEngine.Object.Destroy(pessoaDaCena.Root.gameObject);
+                UnityEngine.Object.Destroy(conversa);
+            }
+
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
                 Debug.Log("COSTA CHECK no graphics device for mirror capture.");
             else

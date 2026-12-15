@@ -9,6 +9,27 @@ namespace CostaLivre
         Recuperar
     }
 
+    // Leitura imutável por quadro. Online a malha interpolada pode estar
+    // atrasada ou fora da zona de interesse do anfitrião: só vale a simulação.
+    internal readonly struct AlvoViatura
+    {
+        internal readonly bool Ativo;
+        internal readonly Vector3 Posicao, Frente, Direita;
+        internal readonly float Speed;
+        internal readonly CostaVehicle Local;
+
+        internal AlvoViatura(Vector3 posicao, Vector3 frente, Vector3 direita, float velocidade,
+            CostaVehicle local = null)
+        {
+            Ativo = true;
+            Posicao = posicao;
+            Frente = frente;
+            Direita = direita;
+            Speed = Mathf.Abs(velocidade);
+            Local = local;
+        }
+    }
+
     internal readonly struct PitEvento
     {
         internal readonly Vector3 Ponto;
@@ -55,20 +76,17 @@ namespace CostaLivre
             pitPendente = default;
             ultimoPitDir = default;
             ultimoPitImpulso = default;
-            for (int i = 0; i < patrolCars.Length; i++)
-            {
-                patrolCars[i].Estado = EstadoViatura.Apoio;
-                patrolCars[i].Lado = 0;
-                patrolCars[i].RecuperarAte = 0f;
-            }
         }
 
-        private bool AtualizarPerseguicao(PatrolCar carro, int indice, CostaVehicle alvo, int nivel, FaseProcura fase,
-            float dt, bool tick, float agora, int alvoId = 0, bool aplicarLocalmente = true)
+        private bool AtualizarPerseguicao(PatrolCar carro, int indice, in AlvoViatura alvo, int nivel, FaseProcura fase,
+            float dt, bool tick, float agora, int alvoId)
         {
-            if (alvo == null || alvo.Wrecked || (fase != FaseProcura.Contato && fase != FaseProcura.Busca))
+            // Em busca só vale a última marca da simulação. Nem o destino
+            // nem os eventos de contato podem consultar a pose atual.
+            if (fase != FaseProcura.Contato || !alvo.Ativo)
             {
-                carro.Estado = EstadoViatura.Apoio;
+                if (carro.Estado != EstadoViatura.Apoio)
+                    LimparTrajeto(carro);
                 return false;
             }
 
@@ -82,40 +100,43 @@ namespace CostaLivre
                 }
                 else
                 {
-                    Vector3 pontoRecuo = alvo.Root.position - alvo.Root.forward * 4f;
+                    Vector3 pontoRecuo = alvo.Posicao - alvo.Frente * 4f;
                     float velRecuo = CostaPerseguicaoRegras.VelocidadePerseguicao(nivel, alvo.Speed) * 0.5f;
-                    MoverEmPerseguicao(carro, pontoRecuo, velRecuo, dt);
+                    MoverEmPerseguicao(carro, indice, pontoRecuo, velRecuo, dt);
                     return true;
                 }
             }
 
             if (carro.Estado == EstadoViatura.Apoio)
+            {
                 carro.Estado = EstadoViatura.Perseguir;
+                carro.TemDestino = false;
+                carro.Manobra = default;
+            }
 
-            Vector3 destino = alvo.Root.position - alvo.Root.forward * 1.5f + alvo.Root.right * (carro.Lado * 2.0f);
+            Vector3 destino = alvo.Posicao - alvo.Frente * 1.5f + alvo.Direita * (carro.Lado * 2.0f);
             float velAlvo = CostaPerseguicaoRegras.VelocidadePerseguicao(nivel, alvo.Speed);
-            MoverEmPerseguicao(carro, destino, velAlvo, dt);
+            MoverEmPerseguicao(carro, indice, destino, velAlvo, dt);
 
-            if (tick)
+            if (tick && carro.Manobra.Acao == AcaoDeManobra.Livre && carro.Speed > 0f)
             {
                 Vector3 frenteCarro = carro.Root.position + carro.Root.forward * 2.2f;
-                Vector3 rel = alvo.Root.InverseTransformPoint(frenteCarro);
-                float lateral = rel.x;
-                float avanco = rel.z;
-                float angulo = Vector3.Angle(carro.Root.forward, alvo.Root.forward);
+                Vector3 rel = frenteCarro - alvo.Posicao;
+                float lateral = Vector3.Dot(rel, alvo.Direita);
+                float avanco = Vector3.Dot(rel, alvo.Frente);
+                float angulo = Vector3.Angle(carro.Root.forward, alvo.Frente);
 
                 if (CostaPerseguicaoRegras.JanelaDePit(lateral, avanco, angulo, alvo.Speed)
                     && pitCooldown.Pode(indice, alvoId, agora))
                 {
                     PitImpulso imp = CostaPerseguicaoRegras.CalcularPit(alvo.Speed, carro.Speed, -carro.Lado, carro.Blindado);
-                    Vector3 dirLateral = alvo.Root.right * -carro.Lado;
-                    if (aplicarLocalmente)
-                        alvo.ReceberPit(dirLateral, imp);
+                    Vector3 dirLateral = alvo.Direita * -carro.Lado;
+                    alvo.Local?.ReceberPit(dirLateral, imp);
 
                     pitCooldown.Registrar(indice, alvoId, agora);
                     bool primeiro = !primeiroPitUsado;
                     primeiroPitUsado = true;
-                    pitPendente = new PitEvento(alvo.Root.position, Mathf.Clamp01(Mathf.Abs(imp.Giro) / 320f),
+                    pitPendente = new PitEvento(alvo.Posicao, Mathf.Clamp01(Mathf.Abs(imp.Giro) / 320f),
                         carro.Blindado, primeiro);
                     ultimoPitDir = dirLateral;
                     ultimoPitImpulso = imp;
@@ -128,25 +149,71 @@ namespace CostaLivre
             return true;
         }
 
-        private void MoverEmPerseguicao(PatrolCar carro, Vector3 destino, float velocidadeAlvo,
-            float dt)
+        private void SeguirRotaDeApoio(PatrolCar carro, int indice, FaseProcura fase,
+            float dt, bool tick, float agora)
         {
+            Vector3 centro = LastKnownPosition;
+            bool mudou = carro.FaseDaRota != fase;
+            if (mudou)
+            {
+                carro.FaseDaRota = fase;
+                carro.PassoBusca = 0;
+                carro.Manobra = default;
+            }
+            if (mudou || tick && (agora >= carro.PlanejarEm ||
+                (centro - carro.CentroDaRota).sqrMagnitude >= 16f))
+            {
+                bool busca = fase is FaseProcura.Busca or FaseProcura.Refugio;
+                if (busca && !mudou && (!carro.TemDestino ||
+                    (carro.Destino - carro.Root.position).sqrMagnitude < 3f * 3f))
+                    carro.PassoBusca = (carro.PassoBusca + 1) % voltasDaBusca.Length;
+                var referencia = busca ? centro + voltasDaBusca[(indice + carro.PassoBusca) % voltasDaBusca.Length] * 1.6f : centro;
+                carro.CentroDaRota = centro;
+                carro.PlanejarEm = agora + .81f + .047f * indice;
+                carro.TemDestino = CostaTraffic.PontoDeApoioPolicial(referencia, 6f + indice * 2f,
+                    indice + carro.PassoBusca, out carro.Destino);
+            }
+            if (!carro.TemDestino)
+            {
+                carro.Speed = 0f;
+                return;
+            }
+            MoverEmPerseguicao(carro, indice, carro.Destino,
+                fase == FaseProcura.Contato ? 10.5f : 8f, dt, 2.25f);
+        }
+
+        private void MoverEmPerseguicao(PatrolCar carro, int indice, Vector3 destino, float velocidadeAlvo,
+            float dt, float folga = .5f)
+        {
+            if (!(dt > 0f) || !float.IsFinite(dt)) return;
+            dt = Mathf.Min(dt, .15f);
             Vector3 posicao = carro.Root.position;
             Vector3 rumo = destino - posicao;
             rumo.y = 0f;
-            if (rumo.sqrMagnitude > .01f)
-                VirarViatura(carro.Root, rumo, dt * 110f);
-
-            Vector3 direcao = carro.Root.forward;
-            carro.Speed = Mathf.MoveTowards(carro.Speed, rumo.sqrMagnitude > .25f ? velocidadeAlvo : 0f, dt * 14f);
-            float percurso = carro.Speed * dt;
-            if (percurso <= .0001f)
-                return;
-
-            percurso = CalcularPercursoSemObstaculo(posicao, direcao, carro.Root.rotation, percurso, carro.Root, out bool colidiu);
-            if (colidiu)
-                carro.Speed = 0f;
-            carro.Root.position += direcao * percurso;
+            float distancia = rumo.magnitude;
+            bool longe = distancia > folga + 1.6f;
+            if (!longe) carro.Manobra = default;
+            float alinhamento = 1f;
+            if (distancia > folga && carro.Manobra.Acao is AcaoDeManobra.Livre or AcaoDeManobra.Desviar)
+            {
+                Vector3 direcao = rumo / distancia;
+                if (carro.Manobra.Acao == AcaoDeManobra.Desviar)
+                    direcao = Quaternion.Euler(0f, carro.Manobra.Lado * 62f, 0f) * direcao;
+                VirarViatura(carro.Root, direcao, dt * 110f);
+                alinhamento = Vector3.Dot(carro.Root.forward, direcao);
+            }
+            float percurso = carro.Manobra.Passo(ref carro.Speed, dt, distancia, velocidadeAlvo, alinhamento, folga);
+            bool colidiu = false;
+            float andou = 0f;
+            if (Mathf.Abs(percurso) > .00001f)
+            {
+                Vector3 direcao = percurso < 0f ? -carro.Root.forward : carro.Root.forward;
+                andou = CalcularPercursoSemObstaculo(posicao, direcao, carro.Root.rotation, Mathf.Abs(percurso),
+                    carro.Root, out colidiu);
+                if (colidiu) carro.Speed = 0f;
+                carro.Root.position += direcao * andou;
+            }
+            carro.Manobra.Confirmar(dt, andou, colidiu, longe, indice);
         }
     }
 }

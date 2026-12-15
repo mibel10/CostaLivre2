@@ -37,11 +37,12 @@ namespace CostaLivre
             internal GameObject[] Beacons;
             internal float Speed;
             internal bool Active, EmApoio;
-            internal float TentarEm, ConfirmarEm, Recuar;
-            internal int Entrada;
-            internal Vector3 Destino;
-            internal Vector3 Direcao;
-            internal CostaVigiaDeslocamento Vigia;
+            internal float TentarEm, ConfirmarEm, PlanejarEm;
+            internal int Entrada, PassoBusca, UltimoFarol = -1;
+            internal bool Sirene, TemDestino;
+            internal FaseProcura FaseDaRota;
+            internal Vector3 Destino, CentroDaRota;
+            internal CostaManobraViatura Manobra;
             internal EstadoViatura Estado;
             internal int Lado;
             internal float RecuperarAte;
@@ -80,7 +81,6 @@ namespace CostaLivre
         private FaseProcura faseDoAviso;
         private int segundosDoAviso = -1;
         private bool idiomaDoAviso;
-        private int lastPatrolFlash = -1;
         private float heliSpotCos;
         private float heliSpotRangeSq;
         private static readonly Vector3 PatrolBoxHalfExtents = new(.96f, .60f, 2.175f);
@@ -100,6 +100,7 @@ namespace CostaLivre
         {
             Quaternion proximo = Quaternion.RotateTowards(carro.rotation, Quaternion.LookRotation(rumo), graus);
             var escala = carro.lossyScale;
+            if (Quaternion.Angle(carro.rotation, proximo) <= .005f) return;
             if (CostaVarredura.Livre(carro.position, carro.position, carro.rotation, proximo,
                 CentroPatrulha * escala.y, Vector3.Scale(PatrolBoxHalfExtents, escala), carro,
                 patrolOverlaps, patrolObstacleHits))
@@ -337,6 +338,9 @@ namespace CostaLivre
             turnoDeRotas = default;
             agenteDaVistoria = null;
             rastro = default;
+            alvoDaSala = 0;
+            comAlvoNaSala = false;
+            swatAtivaReplica = false;
             nivelDoApoio = nivelPedido = 0;
             nextAiTick = apoioEm = proximoReforco = contatoAereoEm = proximoImpacto = 0f;
             StatusBanner = "";
@@ -369,19 +373,14 @@ namespace CostaLivre
                         o.Agent.ResetPath();
                 }
             }
-            lastPatrolFlash = -1;
             for (int i = 0; i < patrolCars.Length; i++)
             {
-                patrolCars[i].Active = false;
-                patrolCars[i].Speed = 0;
-                patrolCars[i].EmApoio = false;
-                patrolCars[i].TentarEm = patrolCars[i].ConfirmarEm = patrolCars[i].Recuar = 0f;
-                patrolCars[i].Vigia = default;
+                Recolher(patrolCars[i]);
+                patrolCars[i].TentarEm = 0f;
                 patrolCars[i].Entrada = 0;
-                patrolCars[i].Root.gameObject.SetActive(false);
             }
             ResetPerseguicao();
-            ResetSwat();
+            swatRelogio.Reset();
             for (int i = 0; i < roadblocks.Length; i++)
                 roadblocks[i].SetActive(false);
             helicopter.gameObject.SetActive(false);
@@ -562,7 +561,7 @@ namespace CostaLivre
             {
                 if (camera != null)
                     GeometryUtility.CalculateFrustumPlanes(camera, enquadramento);
-                DimensionarResposta(posicao, veiculo, nivel, fase, agora, camera);
+                DimensionarResposta(posicao, nivel, fase, agora, camera);
                 AtualizarRotas(posicao, nivel, fase, agora, camera);
             }
 
@@ -604,8 +603,11 @@ namespace CostaLivre
                 }
             }
 
-            AtualizarSwat(nivel, rastro.Fase(agora), posicao, veiculo, camera, dt, agora);
-            UpdatePatrolCars(veiculo, nivel, fase, dt, tick, agora);
+            var alvo = fase == FaseProcura.Contato && veiculo != null && !veiculo.Wrecked
+                ? new AlvoViatura(veiculo.Root.position, veiculo.Root.forward, veiculo.Root.right, veiculo.Speed, veiculo)
+                : default;
+            AtualizarSwat(nivel, fase, posicao, veiculo != null, camera, dt, agora);
+            UpdatePatrolCars(alvo, nivel, fase, dt, tick, agora);
             UpdateHelicopter(dt);
             ArrestProgress = nivel == 0 ? 0f : Mathf.Clamp01(ArrestProgress + dt *
                 (aoAlcance ? 1f / ArrestSeconds : -.95f));
@@ -707,7 +709,7 @@ namespace CostaLivre
             }
         }
 
-        private void DimensionarResposta(Vector3 jogador, CostaVehicle veiculo, int nivel, FaseProcura fase,
+        private void DimensionarResposta(Vector3 jogador, int nivel, FaseProcura fase,
             float agora, Camera camera)
         {
             if (nivelPedido != nivel)
@@ -754,7 +756,8 @@ namespace CostaLivre
                 for (int i = 0; i < officers.Length; i++)
                 {
                     Officer agente = officers[i];
-                    if (agente.EmServico || !agente.Agent.gameObject.activeSelf || !agente.Agent.isOnNavMesh)
+                    if (agente.EmServico || !agente.Vivo || agente.Reaction?.IsLaunched == true ||
+                        !agente.Agent.isActiveAndEnabled || !agente.Agent.isOnNavMesh)
                         continue;
                     float d = (agente.Agent.transform.position - centro).sqrMagnitude;
                     if (d < melhor)
@@ -802,18 +805,19 @@ namespace CostaLivre
                         carro.Root.position = saida;
                         carro.Root.LookAt(new Vector3(centro.x, saida.y, centro.z));
                         carro.Active = true;
-                        carro.Direcao = carro.Root.forward;
                         carro.Root.gameObject.SetActive(true);
                     }
                 }
-                if (carro.Active && i >= carros && ForaDaVista(carro.Root.position, jogador, camera, 13f, carro.Root))
+                // Mesma regra de visibilidade do pool normal: nunca retirar
+                // uma viatura em cena apenas porque a manobra não funcionou.
+                bool presa = carro.Manobra.Presa;
+                if (carro.Active && (i >= carros || presa) &&
+                    ForaDaVista(carro.Root.position, jogador, camera, presa ? 45f : 13f, carro.Root))
                 {
-                    carro.Active = false;
-                    carro.ConfirmarEm = carro.Speed = 0f;
-                    carro.Vigia = default;
-                    carro.Root.gameObject.SetActive(false);
+                    Recolher(carro);
+                    carro.TentarEm = agora + 1f;
                 }
-                carro.EmApoio = i < carros;
+                carro.EmApoio = carro.Active && i < carros;
             }
             foreach (GameObject barreira in roadblocks)
                 if (barreira.activeSelf != (nivelDoApoio >= 4) &&
@@ -1016,55 +1020,56 @@ namespace CostaLivre
             }
         }
 
-        private void UpdatePatrolCars(CostaVehicle veiculo, int nivel, FaseProcura fase, float dt, bool tick, float agora)
+        private static void LimparTrajeto(PatrolCar carro)
         {
-            int flash = Mathf.Repeat(agora * 3f, 1f) < .5f ? 1 : 0;
-            bool trocar = flash != lastPatrolFlash;
-            lastPatrolFlash = flash;
+            carro.Estado = EstadoViatura.Apoio;
+            carro.TemDestino = false;
+            carro.FaseDaRota = FaseProcura.Nenhuma;
+            carro.ConfirmarEm = carro.RecuperarAte = carro.PlanejarEm = 0f;
+            carro.PassoBusca = carro.Lado = 0;
+            carro.Manobra = default;
+        }
+
+        private static void Recolher(PatrolCar carro)
+        {
+            LimparTrajeto(carro);
+            carro.Active = carro.Sirene = carro.EmApoio = false;
+            carro.UltimoFarol = -1;
+            carro.Speed = 0f;
+            carro.Root.gameObject.SetActive(false);
+        }
+
+        private static void AtualizarSinal(PatrolCar carro, bool ligado, int fase)
+        {
+            carro.Sirene = ligado;
+            int visivel = !ligado ? 0 : CostaTvSettings.ReduzirClaroes ? 3 : fase;
+            if (carro.UltimoFarol == visivel) return;
+            carro.UltimoFarol = visivel;
+            carro.Beacons[0].SetActive((visivel & 1) != 0);
+            carro.Beacons[1].SetActive((visivel & 2) != 0);
+        }
+
+        // Único avanço para solo e anfitrião. Réplicas só interpolam o quadro.
+        private void UpdatePatrolCars(in AlvoViatura veiculo, int nivel, FaseProcura fase, float dt,
+            bool tick, float agora, int alvoId = 0)
+        {
+            int flash = Mathf.Repeat(agora * 3f, 1f) < .5f ? 1 : 2;
             for (int i = 0; i < patrolCars.Length; i++)
             {
                 PatrolCar carro = patrolCars[i];
-                if (!carro.Active)
-                    continue;
-                if (trocar)
+                if (!carro.Active) continue;
+                bool acionada = carro.EmApoio && nivel > 0 && fase != FaseProcura.Nenhuma &&
+                    (!carro.Blindado || SwatAtiva);
+                AtualizarSinal(carro, acionada, flash);
+                if (!acionada)
                 {
-                    carro.Beacons[0].SetActive(flash == 1);
-                    carro.Beacons[1].SetActive(flash == 0);
+                    // O retorno do carro especial ocorre em AtualizarSwat.
+                    if (!carro.Blindado || SwatAtiva) carro.Speed = 0f;
+                    LimparTrajeto(carro);
+                    continue;
                 }
-                if (carro.Blindado && !SwatAtivaNaRede)
-                    continue;
-                if (AtualizarPerseguicao(carro, i, veiculo, nivel, fase, dt, tick, agora))
-                    continue;
-                Vector3 posicao = carro.Root.position;
-                if (tick)
-                {
-                    if (carro.EmApoio && CostaTraffic.PontoDeApoioPolicial(LastKnownPosition, 8f + i * 6f, i, out Vector3 ponto))
-                        carro.Destino = ponto;
-                    else
-                        carro.Destino = posicao;
-                    Vector3 rumo = carro.Destino - posicao;
-                    bool ir = rumo.sqrMagnitude > 4f * 4f;
-                    var acao = carro.Vigia.Atualizar(posicao, ir, agora);
-                    carro.Recuar = acao == AcaoDeNavegacao.Reposicionar ? agora + .52f : carro.Recuar;
-                    if (acao == AcaoDeNavegacao.Reposicionar)
-                        carro.Vigia = default;
-                    carro.Direcao = ir ? rumo.normalized : Vector3.zero;
-                    if (acao == AcaoDeNavegacao.Replanejar)
-                        carro.Direcao = Quaternion.Euler(0, (i == 0 ? 1 : -1) * 42f, 0) * carro.Direcao;
-                }
-                bool recuar = agora < carro.Recuar;
-                if (!recuar && carro.Direcao.sqrMagnitude > .01f)
-                    VirarViatura(carro.Root, carro.Direcao, dt * 75f);
-                Vector3 direcao = carro.Root.forward * (recuar ? -1f : 1f);
-                carro.Speed = Mathf.MoveTowards(carro.Speed,
-                    recuar ? 2.5f : carro.Direcao.sqrMagnitude > .01f ? 10.5f : 0f, dt * 9f);
-                float percurso = carro.Speed * dt;
-                if (percurso <= .0001f)
-                    continue;
-                percurso = CalcularPercursoSemObstaculo(posicao, direcao, carro.Root.rotation, percurso, carro.Root, out bool colidiu);
-                if (colidiu)
-                    carro.Speed = 0f;
-                carro.Root.position += direcao * percurso;
+                if (!AtualizarPerseguicao(carro, i, veiculo, nivel, fase, dt, tick, agora, alvoId))
+                    SeguirRotaDeApoio(carro, i, fase, dt, tick, agora);
             }
             AtualizarSirenes(nivel, fase, dt);
         }
@@ -1075,7 +1080,7 @@ namespace CostaLivre
             for (int i = 0; i < patrolCars.Length; i++)
             {
                 PatrolCar carro = patrolCars[i];
-                if (!carro.Active || (carro.Blindado && !SwatAtivaNaRede))
+                if (!carro.Active || (carro.Blindado && !SwatAtiva))
                     continue;
                 float dSq = (carro.Root.position - ponto).sqrMagnitude;
                 if (dSq < menorSq)
@@ -1115,7 +1120,7 @@ namespace CostaLivre
             for (int i = 0; i < patrolCars.Length; i++)
             {
                 PatrolCar carro = patrolCars[i];
-                if (!carro.Active || (carro.Blindado && !SwatAtivaNaRede))
+                if (!carro.Active || !carro.Sirene || (carro.Blindado && !SwatAtiva))
                     continue;
                 float dSq = (carro.Root.position - ouvinte).sqrMagnitude;
                 if (!(dSq < 165f * 165f)) continue;
@@ -1204,7 +1209,7 @@ namespace CostaLivre
                     foreach (var carro in patrolCars)
                         if (carro.Root == viatura)
                         {
-                            ContatoDeViatura(direcao * carro.Speed, maisPerto);
+                            ContatoDeViatura(direcao * Mathf.Abs(carro.Speed), maisPerto);
                             break;
                         }
                 return Mathf.Clamp(menorDistancia - .14f, 0f, percurso);

@@ -7,22 +7,15 @@ namespace CostaLivre
     {
         private readonly CostaSwatRelogio swatRelogio = new CostaSwatRelogio();
 
-        internal bool SwatAtiva => swatRelogio.Chegou;
+        internal bool SwatAtiva => modoRede == ModoPoliciaRede.Replica
+            ? swatAtivaReplica
+            : swatRelogio.Chegou && patrolCars[CostaPerseguicaoRegras.MaxViaturas].Active;
 
-        private void ResetSwat()
-        {
-            swatRelogio.Reset();
-            PatrolCar blindado = patrolCars[CostaPerseguicaoRegras.MaxViaturas];
-            blindado.Active = false;
-            blindado.Speed = 0f;
-            blindado.EmApoio = false;
-            blindado.Direcao = Vector3.zero;
-            blindado.Root.gameObject.SetActive(false);
-        }
-
-        private void AtualizarSwat(int nivel, FaseProcura fase, Vector3 jogador, CostaVehicle veiculo,
+        private void AtualizarSwat(int nivel, FaseProcura fase, Vector3 jogador, bool emVeiculo,
             Camera camera, float dt, float agora)
         {
+            if (!(dt > 0f) || !float.IsFinite(dt)) return;
+            dt = Mathf.Min(dt, .15f);
             bool chegouAgora = swatRelogio.Atualizar(nivel, fase == FaseProcura.Contato || fase == FaseProcura.Busca, dt);
             PatrolCar blindado = patrolCars[CostaPerseguicaoRegras.MaxViaturas];
 
@@ -31,13 +24,10 @@ namespace CostaLivre
                 if (!blindado.Active)
                     return;
 
-                if (nivel <= 0 || ForaDaVista(blindado.Root.position, jogador, camera, 14f, blindado.Root))
+                blindado.EmApoio = false;
+                if (ForaDaVista(blindado.Root.position, jogador, camera, 14f, blindado.Root))
                 {
-                    blindado.Active = false;
-                    blindado.Speed = 0f;
-                    blindado.EmApoio = false;
-                    blindado.Direcao = Vector3.zero;
-                    blindado.Root.gameObject.SetActive(false);
+                    Recolher(blindado);
                 }
                 else
                 {
@@ -45,7 +35,7 @@ namespace CostaLivre
                     afastamento.y = 0f;
                     Vector3 dir = afastamento.sqrMagnitude > 0.01f ? afastamento.normalized : blindado.Root.forward;
                     VirarViatura(blindado.Root, dir, dt * 90f);
-                    blindado.Speed = Mathf.MoveTowards(blindado.Speed, 11f, dt * 9f);
+                    blindado.Speed = Mathf.MoveTowards(Mathf.Max(0f, blindado.Speed), 11f, dt * 9f);
                     float percurso = CalcularPercursoSemObstaculo(
                         blindado.Root.position, blindado.Root.forward, blindado.Root.rotation,
                         blindado.Speed * dt, blindado.Root, out bool colidiu);
@@ -56,20 +46,18 @@ namespace CostaLivre
                 return;
             }
 
-            if (chegouAgora || !blindado.Active)
+            Vector3 centro = LastKnownPosition;
+            if (!blindado.Active)
             {
-                if (!BuscarEntrada(jogador, jogador, camera, out Vector3 ponto))
-                {
-                    Vector3 frente = camera != null
-                        ? Vector3.ProjectOnPlane(camera.transform.forward, Vector3.up)
-                        : Vector3.forward;
-                    if (frente.sqrMagnitude < 0.01f)
-                        frente = Vector3.forward;
-                    ponto = jogador - frente.normalized * 34f;
-                    ponto.y = jogador.y;
-                }
-
-                Vector3 paraJogador = jogador - ponto;
+                // Falta de piso ou de espaço não autoriza criar dentro de
+                // um edifício ou avaliar várias alternativas em todo frame.
+                if (!chegouAgora && agora < blindado.TentarEm) return;
+                blindado.TentarEm = agora + .8f;
+                if (!BuscarEntrada(centro, jogador, camera, out Vector3 ponto) &&
+                    (!CostaTraffic.PontoDeApoioPolicial(centro, 34f, 2, out ponto) ||
+                        !ForaDaVista(ponto, jogador, camera, 21f)))
+                    return;
+                Vector3 paraJogador = centro - ponto;
                 paraJogador.y = 0f;
                 Quaternion orientacao = Quaternion.LookRotation(
                     paraJogador.sqrMagnitude > 1f ? paraJogador.normalized : Vector3.forward);
@@ -82,19 +70,19 @@ namespace CostaLivre
                 blindado.Root.gameObject.SetActive(true);
             }
 
-            if (veiculo == null && blindado.Active)
+            blindado.EmApoio = true;
+            if (fase == FaseProcura.Contato && !emVeiculo && blindado.Active)
             {
-                if ((blindado.Root.position - jogador).sqrMagnitude <= 14f * 14f)
+                if ((blindado.Root.position - centro).sqrMagnitude <= 14f * 14f)
                 {
                     blindado.Speed = Mathf.MoveTowards(blindado.Speed, 0f, dt * 12f);
                     blindado.Destino = blindado.Root.position;
-                    blindado.Direcao = Vector3.zero;
                     blindado.EmApoio = false;
-                    DesembarcarElite(blindado.Root, agora);
-                }
-                else
-                {
-                    blindado.EmApoio = true;
+                    if (agora >= blindado.TentarEm)
+                    {
+                        blindado.TentarEm = agora + .8f;
+                        DesembarcarElite(blindado.Root, agora);
+                    }
                 }
             }
         }

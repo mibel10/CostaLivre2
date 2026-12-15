@@ -527,8 +527,13 @@ namespace CostaLivre
             for (int s=-1; s<=1; s+=2)
             {
                 float x = HighwayX + 9.53f*s;
-                art.BatchDecoration(new(x,altura*.5f,z),new(.214f,altura,.235f),Zinco);
-                art.BatchDecoration(new(x,.33f,z),new(.462f,.66f,.461f),Pavement);
+                // Peças sólidas registradas no NavMesh antes de FinishDecoration.
+                // A saia mais larga acaba a 66 cm e não vira um muro entre as pistas.
+                const float basePilar = .66f;
+                art.Box("Pilar rodoviário",new(x,(altura+basePilar)*.5f,z),
+                    new(.214f,altura-basePilar,.235f),Zinco,solid:true);
+                art.Box("Sapata rodoviária",new(x,basePilar*.5f,z),
+                    new(.462f,basePilar,.461f),Pavement,solid:true);
                 art.BatchDecoration(new(x,altura-.24f,z),new(.519f,.255f,.413f),Marinho);
             }
             art.BatchDecoration(new(HighwayX,altura,z),new(19.4f,.269f,.244f),Zinco);

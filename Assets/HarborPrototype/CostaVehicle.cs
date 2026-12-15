@@ -1370,8 +1370,9 @@ namespace CostaLivre
                         float impactoNormal = Mathf.Max(0f, -Vector3.Dot(direction, hit.normal)) * Speed;
                         if (impactoNormal > 4f)
                         {
-                            float localZ = Root.InverseTransformPoint(hit.point).z;
-                            RegisterDamage(Mathf.Abs(localZ) > .23f ? localZ > 0f : speed > 0f, impactoNormal);
+                            Vector3 local = Quaternion.Inverse(steering) * (hit.point - center - direction * hit.distance);
+                            RegisterDamage(Mathf.Abs(local.z) > .23f ? local.z > 0f : speed > 0f, impactoNormal,
+                                CostaAvariaVisual.Lado(local.x, collisionSize.x));
                         }
                         // Em vez de substituir todo o movimento por uma diagonal
                         // desde a origem, chegue ao contato e só então gaste a
@@ -1563,27 +1564,61 @@ namespace CostaLivre
             ApoiarPneus(dt);
         }
 
-        internal void RegisterDamage(bool front, float impact)
+        // Lado só para a apresentação local. O livro, a autoridade da sala
+        // e os veículos remotos continuam usando os dois valores originais.
+        private int ladoFrontal, ladoTraseiro;
+
+        internal void RegisterDamage(bool front, float impact, int lado = 0)
         {
+            if (!float.IsFinite(impact) || impact <= 3.5f) return;
             Vector2 amount = Damage;
             float increase = Mathf.InverseLerp(3.5f, 27, impact) * .66f;
             if (front) amount.x += increase; else amount.y += increase;
-            SetDamage(amount);
+            // Uma raspada não leva a dobra de uma colisão forte para o outro lado.
+            if (increase >= (front ? frontDamage : rearDamage) * .42f)
+            {
+                if (front) ladoFrontal = lado;
+                else ladoTraseiro = lado;
+            }
+            AplicarAvaria(Vector2.Min(Vector2.one, amount));
         }
 
         internal void SetDamage(Vector2 amount)
         {
+            if (!float.IsFinite(amount.x) || !float.IsFinite(amount.y)) return;
             Vector2 limit = new(Mathf.Clamp01(amount.x), Mathf.Clamp01(amount.y));
-            if (Damage == limit)
-                return;
+            if (frontDamage.Equals(limit.x) && rearDamage.Equals(limit.y)) return;
+            if (!frontDamage.Equals(limit.x)) ladoFrontal = 0;
+            if (!rearDamage.Equals(limit.y)) ladoTraseiro = 0;
+            AplicarAvaria(limit);
+        }
+
+        private void AplicarAvaria(Vector2 limit)
+        {
             frontDamage = limit.x;
             rearDamage = limit.y;
-            frontPanel.SetLocalPositionAndRotation(frontRest + new Vector3(.065f,.10f,-.18f) * frontDamage,
-                Quaternion.Euler(18f * frontDamage, -10f * frontDamage, -9f * frontDamage));
-            rearPanel.SetLocalPositionAndRotation(rearRest + new Vector3(-.07f,.07f,.16f) * rearDamage,
-                Quaternion.Euler(-17f * rearDamage, 9f * rearDamage, 8f * rearDamage));
+            ApresentarFriso(frontPanel, frontRest, frisoFrontal, vincosFrontais, frontDamage, ladoFrontal, 1f);
+            ApresentarFriso(rearPanel, rearRest, frisoTraseiro, vincosTraseiros, rearDamage, ladoTraseiro, -1f);
+            if (lampsLevel >= 0) AtualizarFarois();
             AtualizarEscalaDosParaChoques();
             AtualizarRetrovisoresDanificados();
+        }
+
+        private static void ApresentarFriso(Transform painel, Vector3 repouso, MeshFilter filtro,
+            Mesh[] perfis, float dano, int lado, float eixo)
+        {
+            bool catalogado = perfis != null && filtro != null;
+            if (catalogado)
+            {
+                Mesh forma = perfis[CostaAvariaVisual.Perfil(dano, lado)];
+                if (filtro.sharedMesh != forma) filtro.sharedMesh = forma;
+            }
+            // A dobra local já desloca os vértices. Para motos e carrocerias
+            // reservas a mesma intensidade move a peça inteira, sem trocar a malha.
+            float curso = catalogado ? .028f : .115f;
+            Vector3 posicao = repouso + new Vector3(-.035f * lado, -.025f, -curso * eixo) * dano;
+            painel.SetLocalPositionAndRotation(posicao, Quaternion.Euler(12f * eixo * dano,
+                (catalogado ? 2f : 7f) * lado * eixo * dano, -3f * lado * dano));
         }
 
         private void AtualizarEscalaDosParaChoques()
@@ -1607,12 +1642,20 @@ namespace CostaLivre
                 return;
             lampsLevel = level;
             AtualizarLuzPainel();
+            AtualizarFarois();
+        }
+
+        private void AtualizarFarois()
+        {
             foreach (Renderer renderer in runningLights)
             {
-                Color color = renderer.name.StartsWith("Tail", System.StringComparison.Ordinal)
+                bool tras = renderer.name.StartsWith("Tail", System.StringComparison.Ordinal);
+                float emissao = CostaAvariaVisual.Emissao(tras ? rearDamage : frontDamage,
+                    tras ? ladoTraseiro : ladoFrontal, renderer.transform.localPosition.x);
+                Color color = tras
                     ? new Color(.90f,.06f,.025f) : new Color(.91f,.79f,.58f);
                 renderer.GetPropertyBlock(lampProperties);
-                lampProperties.SetColor("_EmissionColor", color * (level / 16f * 1.8f));
+                lampProperties.SetColor("_EmissionColor", color * (lampsLevel / 16f * 1.8f * emissao));
                 renderer.SetPropertyBlock(lampProperties);
                 lampProperties.Clear();
             }

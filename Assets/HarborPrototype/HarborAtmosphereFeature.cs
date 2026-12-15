@@ -12,6 +12,7 @@ namespace CostaLivre
         [SerializeField] private bool highQuality;
         internal static bool Enabled = true;
         internal static bool Reduced;
+        internal static bool? Refined;
         internal static bool MeterPaused;
         private static int cutCamera, cutFrame = -1, motionCamera, motionFrame = -1;
         private static float motionStrength;
@@ -157,7 +158,7 @@ namespace CostaLivre
                 if (world)
                 {
                     bool economico = Reduced;
-                    bool refinado = highQuality && !economico;
+                    bool refinado = !economico && (Refined ?? highQuality);
                     int divisor = economico ? 5 : refinado ? 3 : 4;
                     desc.name = "Costa low resolution scattering";
                     desc.width = Mathf.Max(1, (desc.width + divisor - 1) / divisor);

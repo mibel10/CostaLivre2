@@ -20,6 +20,9 @@ namespace CostaLivre
         internal static float SombraDeContato(float folga, float maximo, bool roda) =>
             (roda ? .27f : .31f) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(folga / maximo)));
 
+        internal static float PenumbraDeContato(float alturaNormalizada) =>
+            Mathf.SmoothStep(1f, 2.12f, Mathf.Clamp01(alturaNormalizada));
+
         internal static bool SombraDoPoste(bool permite, float noite, float distancia, bool anterior) =>
             permite && noite > (anterior ? .28f : .40f) && distancia < (anterior ? 17f : 14f);
 

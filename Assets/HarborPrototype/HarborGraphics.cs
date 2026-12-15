@@ -123,6 +123,7 @@ namespace CostaLivre
         private AnisotropicFiltering originalAnisotropic;
         private float originalLodBias;
         private bool originalAtmosphereEnabled, originalAtmosphereReduced;
+        private bool? originalAtmosphereRefined;
         private static readonly int TransmissaoDaPele = Shader.PropertyToID("_CostaTransmissaoDaPele");
         private float transmissaoOriginal, ultimaTransmissao = -1f;
         private static readonly int JanelaEconomica = Shader.PropertyToID("_CostaJanelaEconomica");
@@ -730,6 +731,10 @@ namespace CostaLivre
                 Distance >= Distances[2] && ResolutionPercent >= 65 && cameraData.renderPostProcessing &&
                 PressaoGrafica < 6;
             HarborAtmosphereFeature.Reduced = Preset <= 2 || PressaoGrafica >= 2;
+            // O renderer estável do desktop usa a mesma família em todos os
+            // presets. Não deixar o flag de um asset impedir a bruma do Alto.
+            HarborAtmosphereFeature.Refined = HarborAtmosphereFeature.Enabled && janelaModerna &&
+                Preset >= 3 && !MemoriaPressionada && PressaoGrafica < 2 && ramMiB >= 8192 && vramMiB >= 2048;
             int detalhe = CostaLuzDaRua.DetalheDoCeu(Extreme ? 0 : Preset, PressaoGrafica,
                 Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox);
             daylight.Apply(hour, weather, HarborAtmosphereFeature.Enabled, camera.farClipPlane, detalhe);
@@ -1033,6 +1038,7 @@ namespace CostaLivre
             originalLodBias = QualitySettings.lodBias;
             originalAtmosphereEnabled = HarborAtmosphereFeature.Enabled;
             originalAtmosphereReduced = HarborAtmosphereFeature.Reduced;
+            originalAtmosphereRefined = HarborAtmosphereFeature.Refined;
             janelaOriginal = Shader.GetGlobalFloat(JanelaEconomica);
             originalPipeline = QualitySettings.renderPipeline;
             bool mobileRenderer = Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
@@ -1075,6 +1081,7 @@ namespace CostaLivre
             QualitySettings.anisotropicFiltering = originalAnisotropic;
             HarborAtmosphereFeature.Enabled = originalAtmosphereEnabled;
             HarborAtmosphereFeature.Reduced = originalAtmosphereReduced;
+            HarborAtmosphereFeature.Refined = originalAtmosphereRefined;
             Shader.SetGlobalFloat(JanelaEconomica, janelaOriginal);
             if (pipeline == null)
                 return;

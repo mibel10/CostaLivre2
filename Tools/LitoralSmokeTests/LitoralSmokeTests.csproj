@@ -11,5 +11,6 @@
     <Compile Include="../../Assets/HarborPrototype/CostaCity.Vegetacao.cs" Link="CostaCity.Vegetacao.cs"/>
     <Compile Include="../../Assets/HarborPrototype/CostaCity.Marcos.cs" Link="CostaCity.Marcos.cs"/>
     <Compile Include="../../Assets/HarborPrototype/HarborBlockout.Litoral.cs" Link="HarborBlockout.Litoral.cs"/>
+    <Compile Include="../../Assets/HarborPrototype/HarborBlockout.Leito.cs" Link="HarborBlockout.Leito.cs"/>
   </ItemGroup>
 </Project>

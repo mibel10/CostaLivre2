@@ -24,7 +24,8 @@ namespace CostaLivre
                 bool validado = carro != null
                     ? carro.LerContatoDeSombra(i, out ponto, out normal, out frente, out folga)
                     : pessoa != null && pessoa.LerContatoDeSombra(i, out ponto, out normal, out frente, out folga);
-                float peso = validado ? CostaLuzDetalhe.SombraDeContato(folga, carro != null ? .115f : .16f, carro != null) : 0f;
+                float alcance = carro != null ? .115f : .16f;
+                float peso = validado ? CostaLuzDetalhe.SombraDeContato(folga, alcance, carro != null) : 0f;
                 if (peso <= .005f)
                 {
                     if (renderers[i] != null) renderers[i].enabled = false;
@@ -51,8 +52,9 @@ namespace CostaLivre
                     continue;
                 }
                 r.transform.SetPositionAndRotation(ponto + normal * .012f, Quaternion.LookRotation(rumo, normal));
-                r.transform.localScale = carro == null ? new Vector3(.30f, 1f, .48f)
-                    : new Vector3(carro.IsBike ? .28f : .37f, 1f, .55f);
+                float penumbra = CostaLuzDetalhe.PenumbraDeContato(folga / alcance);
+                r.transform.localScale = carro == null ? new Vector3(.30f * penumbra, 1f, .48f * penumbra)
+                    : new Vector3((carro.IsBike ? .28f : .37f) * penumbra, 1f, .55f * penumbra);
                 bloco.SetFloat(Alfa, peso);
                 r.SetPropertyBlock(bloco);
                 if (!r.enabled) r.enabled = true;

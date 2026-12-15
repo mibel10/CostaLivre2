@@ -3,11 +3,12 @@
 namespace UnityEngine
 {
     internal readonly record struct Vector2(float x,float y);
-    internal readonly record struct Vector3(float x,float y,float z)
+    internal record struct Vector3(float x,float y,float z)
     {
         public static Vector3 up => new(0,1,0);
         public static Vector3 zero => new();
         public static Vector3 forward => new(0,0,1);
+        public static Vector3 back => new(0,0,-1);
         public static Vector3 right => new(1,0,0);
         public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.x+b.x,a.y+b.y,a.z+b.z);
         public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x-b.x,a.y-b.y,a.z-b.z);
@@ -64,13 +65,28 @@ namespace UnityEngine
     {
         public string name;
         public Vector3[] vertices;
+        public Vector2[] uv;
         public int[] triangles;
         public void RecalculateNormals() { }
     }
+    internal sealed class MeshFilter { public Mesh sharedMesh; }
+    internal static class Application { public static bool isMobilePlatform; }
+    internal sealed class MeshRenderer
+    {
+        public Color sharedMaterial;
+        public Rendering.ShadowCastingMode shadowCastingMode;
+        public bool receiveShadows, enabled;
+    }
 }
+namespace UnityEngine.Rendering { internal enum ShadowCastingMode { Off } }
 namespace CostaLivre
 {
     using UnityEngine;
+    internal static class CostaHudLayout
+    {
+        internal enum Plataforma { Padrao, Xbox }
+        internal static Plataforma Atual;
+    }
     internal static class CostaAcousticScene { internal enum Floor { Grass, Stone, Sand, Wood } }
     internal sealed class CostaWorldBuildSlice(bool corrotina)
     {
@@ -79,6 +95,8 @@ namespace CostaLivre
     }
     internal sealed partial class HarborBlockout
     {
+        private readonly Transform root = new();
+        private bool waterOptica = false;
         internal enum Finish { Standard }
         private Color SolidMaterial(Color cor, Finish finish) => cor;
         internal readonly Mesh cubeMesh = new();

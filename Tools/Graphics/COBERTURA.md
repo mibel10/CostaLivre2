@@ -12,7 +12,7 @@ efeito foi visto em um Player da Unity ou que o desempenho foi medido.
 | 4 | Sombras de contato do jogador e veículo local reaproveitam o apoio de pés e rodas. | Sem novos raycasts nem sombras artificiais em salto. |
 | 5 | Mais resolução de atlas e prioritização das cascatas próximas no PC alto. | Limites mais baixos no mobile e console. |
 | 6 | Cascatas e configurações do atlas deixam de atualizar sem mudança útil; transição solar contínua. | O teste de cintilação dirigindo ainda precisa do Player. |
-| 7 | Sombras filtradas com suavidade por perfil e reforço de contato. | Parcial: sem penumbra que cresce fisicamente com a distância. |
+| 7 | Sombras filtradas por perfil; penumbra aumenta com a separação real de pés e pneus. | Parcial: a penumbra variável não é generalizada para todas as sombras do mundo. |
 | 8 | SSAO desligado, suave ou forte nas opções avançadas desktop. | Não roda em câmeras de espelho ou outras câmeras de captura fora da tela. |
 | 9 | Facho local projetado na pista com baixo/alto automático. | Alto só em condições elegíveis; sem um emissor por carro do trânsito. |
 | 10 | Um poste próximo pode projetar sombra no desktop alto, sem alternância a cada frame. | Limite de um, sem essa sombra adicional no mobile. |

@@ -7,6 +7,15 @@ if (!completo.colisoes.SequenceEqual(leve.colisoes) || !completo.pisos.SequenceE
     throw new Exception("Perfil visual alterou o mundo físico");
 if (completo.modulosUrbanos.Count<=leve.modulosUrbanos.Count || completo.detalhes<=leve.detalhes)
     throw new Exception("Sem redução visual no perfil leve");
+var soLeito = new HarborBlockout();
+Application.isMobilePlatform = true;
+soLeito.LeitoDeAreia(new(0,0,0), new(10,0,0), Vector3.back, new(.7f,.6f,.4f));
+Application.isMobilePlatform = false;
+CostaHudLayout.Atual = CostaHudLayout.Plataforma.Xbox;
+soLeito.LeitoDeAreia(new(0,0,0), new(10,0,0), Vector3.back, new(.7f,.6f,.4f));
+CostaHudLayout.Atual = CostaHudLayout.Plataforma.Padrao;
+if (soLeito.models.Count!=0 || soLeito.colisoes.Count!=0)
+    throw new Exception("Alocação visual de leito no mobile ou Xbox");
 Console.WriteLine("Passagens, áreas de destino, pintura viária, faces, orçamento visual e paridade física OK (geometria sem Unity)");
 
 namespace CostaLivre
@@ -91,9 +100,10 @@ namespace CostaLivre
 
             // As 4 malhas instanciadas têm tampas e gomos
             // de orientação externa; cada perfil usado gera uma única malha.
-            Verificar(art.models.Count==art.models.DistinctBy(f=>f.name).Count() && art.models.Count==4,"Reuso de malhas");
+            var modelosInstanciados = art.models.Where(m=>m.name!="Leito submerso de areia").ToArray();
+            Verificar(modelosInstanciados.Length==4 && modelosInstanciados.DistinctBy(f=>f.name).Count()==4,"Reuso de malhas");
             int faces=0;
-            foreach(var m in art.models)
+            foreach(var m in modelosInstanciados)
             {
                 for(int j=0;j<m.triangles.Length;j+=3)
                 {
@@ -102,6 +112,19 @@ namespace CostaLivre
                     Vector3 normal=new(ab.y*ac.z-ab.z*ac.y,ab.z*ac.x-ab.x*ac.z,ab.x*ac.y-ab.y*ac.x);
                     Verificar(normal.x*a.x+normal.y*(a.y-.5f)+normal.z*a.z>0,"Triângulo degenerado ou invertido");
                     faces++;
+                }
+            }
+            var leitos = art.models.Where(m=>m.name=="Leito submerso de areia").ToArray();
+            Verificar(leitos.Length==4,"Cobertura do leito da praia e da ilha");
+            foreach(var m in leitos)
+            {
+                Verificar(m.vertices.Length==78 && m.uv.Length==78 && m.triangles.Length==360,"Orçamento do leito");
+                Verificar(m.vertices.All(v=>float.IsFinite(v.magnitude) && v.y<-.7f),"Leito fora da água");
+                for(int j=0;j<m.triangles.Length;j+=3)
+                {
+                    Vector3 a=m.vertices[m.triangles[j]];
+                    Vector3 ab=m.vertices[m.triangles[j+1]]-a, ac=m.vertices[m.triangles[j+2]]-a;
+                    Verificar(ab.z*ac.x-ab.x*ac.z>0,"Face do leito voltada para baixo");
                 }
             }
             foreach(var m in art.modulosUrbanos)

@@ -125,6 +125,9 @@ for (int i = 0; i <= 100; ++i)
     Testar(CostaLuzDetalhe.Facho(1f, false, f, 1f).Intensidade <= alto.Intensidade, "sem superexposição na chuva");
     Testar(CostaLuzDetalhe.SombraDeContato(f, .16f, false) >= 0f, "sombra limitada");
     Testar(CostaLuzDetalhe.ReboteDoPiso(f, 8f) <= .95f, "rebote limitado");
+    float penumbra = CostaLuzDetalhe.PenumbraDeContato(f);
+    Testar(penumbra is >= 1f and <= 2.12f &&
+        penumbra <= CostaLuzDetalhe.PenumbraDeContato(f + .01f), "penumbra cresce com separação");
     var amostra = CostaLuzDetalhe.MisturaDeRebote(Color.white, Color.white, Color.white,
         new Color(.62f, .42f, .28f), f, 0f);
     Testar(Cor(amostra) && amostra.r >= amostra.g && amostra.g >= amostra.b, "rebote de piso colorido linear");

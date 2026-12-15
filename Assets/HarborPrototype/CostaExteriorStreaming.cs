@@ -44,9 +44,50 @@ namespace CostaLivre
             internal MeshRenderer Renderer;
             internal LODGroup Lod;
             internal LOD[] Niveis;
+            internal CostaCorteDeQuadras<Visual>.Quadra Quadra;
         }
         private static readonly bool PlataformaLeve = Application.isMobilePlatform ||
             CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox;
+
+        private readonly CostaCorteDeQuadras<Visual> corte = new((v, ocultar) =>
+        {
+            if (v.Renderer != null) v.Renderer.forceRenderingOff = ocultar;
+        });
+        private readonly Plane[] planosA = new Plane[6], planosB = new Plane[6];
+        private Camera principal, adicional;
+        private bool vinculado;
+        private static readonly ProfilerMarker CorteMarcador = new("Costa.City.Exterior.Cull");
+
+        // Depois da atualização da câmera, inclusive em cortes de cena. As
+        // duas vistas divididas são unidas; uma sonda, foto ou retrovisor
+        // independente recebe o conjunto completo e usa o culling nativo.
+        private void AntesDaCamera(ScriptableRenderContext _, Camera camera)
+        {
+            using (CorteMarcador.Auto())
+            {
+                if (corte.Total < CostaCorteDeQuadras<Visual>.Minimo ||
+                    principal == null || !principal.isActiveAndEnabled ||
+                    camera == null || !camera.isActiveAndEnabled || (camera != principal && camera != adicional) ||
+                    camera.cameraType != CameraType.Game || camera.stereoEnabled)
+                {
+                    corte.Revelar();
+                    return;
+                }
+                bool dupla = adicional != null && adicional.isActiveAndEnabled;
+                GeometryUtility.CalculateFrustumPlanes(principal.cullingMatrix, planosA);
+                if (dupla) GeometryUtility.CalculateFrustumPlanes(adicional.cullingMatrix, planosB);
+                corte.Atualizar(planosA, dupla ? planosB : null);
+            }
+        }
+
+        private void IncluirNoCorte(Visual v)
+        {
+            if (v.Renderer == null || v.Renderer.shadowCastingMode != ShadowCastingMode.Off) return;
+            v.Quadra = corte.Incluir(v, v.Renderer.bounds);
+            if (vinculado || corte.Total < CostaCorteDeQuadras<Visual>.Minimo) return;
+            RenderPipelineManager.beginCameraRendering += AntesDaCamera;
+            vinculado = true;
+        }
 
         internal long BytesResidentesEstimados => bytesResidentes + bytesRetidos;
 
@@ -108,6 +149,9 @@ namespace CostaLivre
 
         private void Invalidar()
         {
+            corte.Limpar();
+            if (vinculado) RenderPipelineManager.beginCameraRendering -= AntesDaCamera;
+            vinculado = false;
             proximo.Cancelar();
             proximo = new CostaRegioesExternas.Plano();
             calculando = false;
@@ -152,7 +196,11 @@ namespace CostaLivre
                 Vector3 centro = matriz.MultiplyPoint3x4(p.Centro);
                 p.Id = i;
                 indice.Adicionar(CostaCity.RegionAt(centro), centro.x, centro.z, p.Raio, p.BytesEstimados);
-                if (p.Visual != null) indice.Montou(i, agora);
+                if (p.Visual != null)
+                {
+                    indice.Montou(i, agora);
+                    if (Disponivel(p.Visual)) IncluirNoCorte(p.Visual);
+                }
             }
             grade = indice;
         }
@@ -212,6 +260,10 @@ namespace CostaLivre
 
         internal void Atualizar(Camera vista, Camera segunda, float agora, int pressao = 0, bool memoria = false)
         {
+            principal = vista;
+            adicional = segunda;
+            if (vinculado && (GraphicsSettings.currentRenderPipeline == null ||
+                vista == null || !vista.isActiveAndEnabled)) corte.Revelar();
             if (memoria || pressao > 0) LimitarRetencao(0, 0);
             if (partes.Count == 0 || vista == null || !vista.isActiveAndEnabled)
                 return;
@@ -405,11 +457,16 @@ namespace CostaLivre
                 visual.Lod.enabled = p.Limiar > 0f;
                 if (visual.Lod.enabled)
                 {
-                    visual.Niveis[0].screenRelativeTransitionHeight = p.Limiar;
+                    Vector3 tamanho = mesh.bounds.size;
+                    float h = CostaCorteDeQuadras<Visual>.Limiar(p.Limiar,
+                        Mathf.Max(tamanho.x, Mathf.Max(tamanho.y, tamanho.z)), PlataformaLeve);
+                    visual.Niveis[0].screenRelativeTransitionHeight = h;
+                    visual.Niveis[0].fadeTransitionWidth = h * .22f / (1f - h);
                     visual.Lod.SetLODs(visual.Niveis);
                     visual.Lod.RecalculateBounds();
                 }
                 visual.Objeto.SetActive(true);
+                IncluirNoCorte(visual);
             }
         }
 
@@ -431,6 +488,11 @@ namespace CostaLivre
             {
                 Visual visual = p.Visual;
                 p.Visual = null;
+                if (visual != null)
+                {
+                    corte.Retirar(visual, visual.Quadra);
+                    visual.Quadra = null;
+                }
                 grade?.Soltou(p.Id);
                 if (visual != null)
                     bytesResidentes = Math.Max(0, bytesResidentes - p.BytesEstimados);
@@ -467,6 +529,7 @@ namespace CostaLivre
 
         internal void Liberar()
         {
+            principal = adicional = null;
             LimitarRetencao(0, 0);
             MalhasReutilizadas = 0;
             foreach (Parte p in partes)

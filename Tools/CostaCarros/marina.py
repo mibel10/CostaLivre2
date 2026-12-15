@@ -421,21 +421,45 @@ def salva(leve=False):
     return m
 
 def maca(leve=False):
+    # Prancha Maré 4. A mesma origem serve à postura do paciente e ao encaixe no
+    # veículo. O estojo fica sob os pés, livre da tesoura; só quatro materiais.
     m=Modelo('Maca')
-    c=m.tinta('Almofada','f1c98e',COURO)
-    a=m.tinta('Estrutura',A,METAL)
+    c=m.tinta('Almofada','f4e2bb',COURO)
+    a=m.tinta('Estrutura','89b7b4',METAL)
     r=m.tinta('Rodízios',E,BORRACHA)
-    f=m.tinta('Cintas','cc6334',TECIDO)
-    casco(c,[(-.979,0,.048,.264,.041),(-.941,0,.057,.301,.047),(.907,0,.057,.301,.047),(.978,0,.048,.245,.033)],8,.56)
+    f=m.tinta('Cintas','e96232',TECIDO)
+    n=5 if leve else 7
+    casco(c,[(-.979,0,.048,.202,.032),(-.893,0,.057,.254,.047),
+             (.349,0,.057,.287,.047),(.747,0,.057,.272,.047),(.979,0,.055,.207,.038)],8,.48)
+    casco(r,[(-.978,0,.002,.21,.014),(-.812,0,.003,.277,.017),
+             (.831,0,.003,.276,.017),(.982,0,.009,.21,.019)],6,.41)
     for s in (-1,1):
         x=s*.286
-        haste(a,(x,.017,-.998),(x,.017,.998),.025,None,6)
+        curva(a,[(s*.191,.014,-.979),(x,.017,-.864),(x,.017,.864),(s*.191,.014,.979)],.025,n)
+        haste(a,(-.208,.013,s*.979),(.208,.013,s*.979),.021,None,n)
+        curva(f,[(s*.277,.017,-.256),(s*.299,.116,-.196),(s*.299,.116,.266),
+                 (s*.278,.017,.338)],.021,n)
         for side in (-1,1):
-            haste(a,(s*.209,-.331,-side*.711),(s*.243,.018,side*.419),.024,None,5)
-            torno(r,(s*.21,-.345,side*.709),[(-.029,.078),(.029,.078)],6 if leve else 8,0,caps=True)
+            haste(a,(s*.209,-.331,-side*.711),(s*.243,.018,side*.419),.024,None,n)
+            torno(r,(s*.21,-.345,side*.709),[(-.029,.078),(.029,.078)],6 if leve else 10,0,caps=True)
+            if not leve:
+                torno(a,(s*.21,-.345,side*.709),[(-.038,.032),(.038,.032)],7,0,caps=True)
+        if not leve:
+            torno(f,(s*.226,-.111,0),[(-.041,.047),(.041,.047)],8,0,caps=True)
         z=s*.578
-        curva(f,[(-.299,.02,z),(-.283,.115,z),(.287,.115,z),(.301,.02,z)],.026,4)
+        painel(f,[(-.282,.108,z-.038),(.282,.108,z-.038),(.282,.108,z+.038),(-.282,.108,z+.038)],(0,1,0),.011)
+        if not leve:
+            bloco(a,(s*.179,.118,z),(.074,.011,.087))
+    # Estojo com fechamento por lingueta; cor de resgate visível de ambos os lados.
+    casco(f,[(-.968,0,-.109,.138,.062),(-.924,0,-.111,.215,.092),
+             (-.648,0,-.111,.215,.092),(-.598,0,-.105,.151,.056)],6 if leve else 10,.38)
+    for s in (-1,1):
+        bloco(r,(s*.114,-.1,-.956),(.042,.088,.038))
+        if not leve:
+            curva(a,[(s*.17,-.013,-.639),(s*.221,-.141,-.698),
+                     (s*.21,-.208,-.758),(s*.16,-.209,-.889),(s*.157,-.013,-.923)],.012,4)
     return m
+
 def gerar():
     for leve in (False,True):
         suf='Leve' if leve else ''

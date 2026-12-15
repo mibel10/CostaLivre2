@@ -30,6 +30,24 @@ def mercadoria(p,pega=False):
         curva(p,[(-.16,.402,.019),(-.135,.508,.02),(.135,.508,.02),(.16,.402,.019)],.024)
     else:friso(p,(0,-.049,-.4),(.373,.158,.05))
 
+def pasta_de_campo(p):
+    # Maleta rígida, com punho de vão aberto centralizado no osso da mão.
+    # O mesmo molde escala para as evidências na rua e a pasta dos passantes.
+    casco(p,[(-.419,0,-.082,.431,.339),(-.351,0,-.08,.485,.402),
+             (.366,0,-.08,.485,.402),(.422,0,-.082,.431,.339)],8,.24)
+    bloco(p,(0,-.08,-.003),(1,.822,.074),.26)
+    curva(p,[(-.193,.282,0),(-.185,.427,0),(-.127,.466,0),
+             (.127,.466,0),(.185,.427,0),(.193,.282,0)],.037,6)
+    for s in (-1,1):
+        bloco(p,(s*.308,.307,-.031),(.107,.074,.216))
+        bloco(p,(s*.331,-.487,.004),(.16,.054,.636))
+        for lado in (-1,1):
+            painel(p,[(s*x,y,.444*lado)for x,y in ((.246,-.415),(.433,-.415),
+                (.433,.232),(.341,.232))],(0,0,lado),.12)
+    bloco(p,(0,.074,-.437),(.249,.124,.051))
+    for j in range(3):
+        bloco(p,(0,-.085-.087*j,-.422),(.307-j*.05,.033,.042))
+
 def espelho(p):
     friso(p,(0,.025,.032),(.953,.905,.832))
     for s in(-1,1):
@@ -129,8 +147,9 @@ def gerar(c):
     friso(p,(0,.013,.066),(.899,.314,.814))
     friso(p,(0,.293,.321),(.741,.336,.221))
     for i in range(-2,3):friso(p,(i*.148,.174,-.14),(.109,.091,.274))
-    for i,n in enumerate(('Station safe box|VIP vault box|StealthSafe','Pharmacy lockbox|Lottery cash case|Marked case','Maleta de evidências')):
-        (ameijoa if i==0 else lambda p:mercadoria(p,i==2))(q(('Cofre','Caixeta','Pasta')[i],n))
+    ameijoa(q('Cofre','Station safe box|VIP vault box|StealthSafe'))
+    mercadoria(q('Caixeta','Pharmacy lockbox|Lottery cash case|Marked case'))
+    pasta_de_campo(q('Pasta','Maleta de evidências'))
     p=q('Catraca','Safe dial','Cylinder')
     torno(p,ORIGEM,[(-.457,.351),(-.126,.488),(.282,.42),(.477,.321)],12,caps=True)
     p=q('VidroDePerfume','Perfume bottle')

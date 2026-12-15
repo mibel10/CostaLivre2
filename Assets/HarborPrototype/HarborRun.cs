@@ -2252,9 +2252,6 @@ namespace CostaLivre
             atmosphere.Apply(hour, weather, followCamera, menu.GraphicsPreset, harbor, menu.MobileParticleTier,
                 observador, car, cars, traffic?.VehiclesForAudio, !inMenu || pauseMenu, menu.PressaoGrafica);
             harbor.SetWaterDaylight(hour ?? HarborDaylight.StartHour, weather.Rain, menu.GraphicsPreset);
-            harbor.SetWaterOptica(opticaDaCena.AguaAtiva);
-            atmosphere.AtualizarOpticaDoClima(hour, weather, followCamera, car, menu.GraphicsPreset,
-                menu.PressaoGrafica, !inMenu && worldReady, opticaDaCena.MiragemAtiva);
             float exposure = city?.VenueLighting.Update(followCamera.transform.position, observador, menu.GraphicsPreset, hour) ?? 0f;
             // Suavize a referência durante a passagem. A adaptação dos olhos e o
             // limite final continuam em HarborGraphics, inclusive no perfil leve.
@@ -2269,6 +2266,9 @@ namespace CostaLivre
                 menu.GraphicsPreset, Application.isMobilePlatform || CostaHudLayout.Atual == CostaHudLayout.Plataforma.Xbox,
                 menu.PressaoGrafica < 2 && (CostaCity.RegionAt(observador) == 3 || menu.StreetLightBudget < 6),
                 Time.unscaledTime, Time.unscaledDeltaTime);
+            harbor.SetWaterOptica(opticaDaCena.AguaAtiva);
+            atmosphere.AtualizarOpticaDoClima(hour, weather, followCamera, car, menu.GraphicsPreset,
+                menu.PressaoGrafica, !inMenu && worldReady, opticaDaCena.MiragemAtiva);
             Vector3 viewerPos = followCamera.transform.position;
             if (cars != null)
                 foreach (var veiculo in cars)

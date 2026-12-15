@@ -893,6 +893,7 @@ namespace CostaLivre
 
         private void RestorePipeline()
         {
+            CostaEntradasDaCamera.Liberar(camera);
             QualitySettings.lodBias = originalLodBias;
             QualitySettings.globalTextureMipmapLimit = originalMipLimit;
             QualitySettings.anisotropicFiltering = originalAnisotropic;

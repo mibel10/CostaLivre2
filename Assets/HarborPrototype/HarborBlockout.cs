@@ -525,7 +525,9 @@ namespace CostaLivre
 
         internal HarborCharacter Person(string name, Transform parent, Vector3 position, Color tint, bool usarProtagonista = false)
         {
-            return new HarborCharacter(characterArt ??= new HarborCharacter.Art(), name, parent, position, Surface("Walker", tint, Vector2.one), usarProtagonista);
+            var corpo = new HarborCharacter(characterArt ??= new HarborCharacter.Art(), name, parent, position, Surface("Walker", tint, Vector2.one), usarProtagonista);
+            MontarFigura(corpo, name, usarProtagonista);
+            return corpo;
         }
 
         internal GameObject[] PoliceUniform(HarborCharacter officer, bool elite = false)

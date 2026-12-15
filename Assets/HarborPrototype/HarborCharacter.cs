@@ -393,6 +393,7 @@ namespace CostaLivre
         {
             if (protagonista == null)
                 return false;
+            if (casacoInicial != null) casacoInicial.enabled = usar;
             if (protagonista.enabled != usar)
             {
                 protagonista.enabled = usar;

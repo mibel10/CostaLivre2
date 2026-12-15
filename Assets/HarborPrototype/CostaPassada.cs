@@ -42,7 +42,23 @@ namespace CostaLivre
             return fase - (int)fase;
         }
 
-        // Os cinco filhos do Blend Tree recebem um único Stride. Não troque
+        // O relógio público de Walker não muda: o mixer converte só na leitura.
+        internal static float FaseReborn(float faseWalker, bool correr)
+        {
+            float t = faseWalker - (correr ? .276f : .065f);
+            return t < 0f ? t + 1f : t;
+        }
+
+        // Valores do eixo 1D do controlador: andar, passo firme, correr, sprint.
+        // O comprimento interpolado na caminhada segue exatamente o som.
+        internal static float MarchaReborn(float velocidade, bool correr)
+        {
+            if (!(velocidade >= 0f && velocidade < 60f)) return correr ? 2f : 0f;
+            return correr ? 2f + Suave((velocidade - 5.5f) / 2.4f)
+                : Suave((velocidade - 1.65f) / 2.5f);
+        }
+
+        // Os cinco filhos do Blend Tree legado recebem um único Stride. Não troque
         // abruptamente o ponto de contato em 21,1% do ciclo ao mudar a marcha.
         // O filho reverso inverte o trecho apoiado [0,065; 0,555] da caminhada.
         internal static float FaseDirecional(float ciclo, float lateral, float frente)
@@ -78,13 +94,25 @@ namespace CostaLivre
             return t * t * (3f - 2f * t);
         }
 
-        internal static float Apoio(float ciclo, bool correr, int lado)
+        // Janela de contato de cada filho em PassadaReborn.py. A fase
+        // inicial é comum; somente a saída do apoio se desloca no blend.
+        internal static float JanelaReborn(float marcha, float lateral, float frente)
+        {
+            float apoio = marcha <= 1f ? .49f - .17f * marcha :
+                marcha <= 2f ? .32f - .162f * (marcha - 1f) : .158f - .025f * (marcha - 2f);
+            if (frente < 0f) apoio = .365f;
+            float x = Math.Abs(lateral);
+            float proporcao = x / Math.Max(.0001f, x + Math.Abs(frente));
+            return apoio + (.25f - apoio) * proporcao;
+        }
+
+        internal static float Apoio(float ciclo, bool correr, int lado) =>
+            ApoioNaJanela(ciclo, lado, correr ? .133f : .49f);
+
+        internal static float ApoioNaJanela(float ciclo, int lado, float soltar)
         {
             float t = ciclo - lado * .5f;
             if (t < 0f) t += 1f;
-            // O tornozelo da corrida atinge a menor altura no quadro 6/17.
-            // Entre os apoios da corrida há voo. Não segure o calcanhar no ar.
-            float soltar = correr ? .133f : .49f;
             float f = Math.Min(1f, Math.Max(0f, Math.Min(t / .026f, (soltar - t) / .073f)));
             return f * f * (3f - 2f * f);
         }

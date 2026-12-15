@@ -54,6 +54,7 @@ namespace CostaLivre
             }
 
             internal readonly AnimationClip[] Clips = new AnimationClip[ClipNames.Length];
+            internal readonly bool Reborn;
 
             internal Art()
             {
@@ -67,6 +68,18 @@ namespace CostaLivre
                             Clips[i] = clip;
                         }
                     }
+                }
+                // Os três canais do mixer básico continuam disponíveis a todos os
+                // moradores. O grafo completo só é criado para os jogadores locais.
+                AnimationClip repouso = Resources.Load<AnimationClip>("Harbor/RebornRepouso");
+                AnimationClip andar = Resources.Load<AnimationClip>("Harbor/RebornAndar");
+                AnimationClip correr = Resources.Load<AnimationClip>("Harbor/RebornCorrer");
+                Reborn = ClipeReborn(repouso) && ClipeReborn(andar) && ClipeReborn(correr);
+                if (Reborn)
+                {
+                    Clips[(int)Motion.Idle] = repouso;
+                    Clips[(int)Motion.Walk] = andar;
+                    Clips[(int)Motion.Run] = correr;
                 }
                 for (int i = 0; i < Clips.Length; i++)
                 {
@@ -94,6 +107,10 @@ namespace CostaLivre
         private static readonly int Lateral = Animator.StringToHash("Lateral");
         private static readonly int Forward = Animator.StringToHash("Forward");
         private static readonly int Stride = Animator.StringToHash("Stride");
+        private static readonly int Marcha = Animator.StringToHash("Marcha");
+        private readonly bool passadasReborn;
+        private bool arvoreReborn;
+        private float marchaVisual, velocidadeVisual;
         private float directionalBlend, gaitStride;
         private readonly Transform rightShoulder;
         private readonly Transform rightElbow;
@@ -174,6 +191,7 @@ namespace CostaLivre
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
             clips = art.Clips;
+            passadasReborn = art.Reborn;
             graph = PlayableGraph.Create(name + " animation");
             graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
             mixer = AnimationMixerPlayable.Create(graph, clips.Length);
@@ -181,6 +199,7 @@ namespace CostaLivre
             output.SetSourcePlayable(mixer);
             tracks = new AnimationClipPlayable[clips.Length];
             phases = new float[clips.Length];
+            phases[(int)Motion.Idle] = Mathf.Repeat(breathOffset * .2f, 1f);
             blendFrom = new float[clips.Length];
             for (int i = 0; i < clips.Length; i++)
             {
@@ -257,6 +276,7 @@ namespace CostaLivre
             Motion motion = velocidadeReal < idleThreshold ? Motion.Idle : runStride ? Motion.Run : Motion.Walk;
             float reference = runStride ? velocidadeDaPostura : Mathf.Min(4.15f, velocidadeDaPostura);
             float speedFraction = Mathf.Clamp01(velocidadeReal / Mathf.Max(.01f, reference));
+            velocidadeVisual = velocidadeReal;
             Marchar(motion, cadencia * speedFraction, ciclo, false);
         }
 
@@ -281,7 +301,9 @@ namespace CostaLivre
             if (motion != activeMotion || snap)
             {
                 bool sameGait = IsGait(activeMotion) && IsGait(motion);
-                phases[requested] = sameGait && !snap ? Clock : 0;
+                phases[requested] = sameGait && !snap ? Clock :
+                    passadasReborn && motion == Motion.Idle && progress < 0f
+                        ? Mathf.Repeat(breathOffset * .2f, 1f) : 0f;
                 for (int i = 0; i < tracks.Length; i++)
                     blendFrom[i] = mixer.GetInputWeight(i);
                 blendDuration = motion == Motion.Roll ? .055f : motion == Motion.Jump ? .085f :
@@ -295,7 +317,7 @@ namespace CostaLivre
             if (snap)
             {
                 aimBlend = crouchDrop = lateralLean = pitchLean = 0;
-                directionalBlend = gaitStride = 0f;
+                directionalBlend = gaitStride = marchaVisual = velocidadeVisual = 0f;
                 footBlend[0] = footBlend[1] = 0;
                 footHeightCorrection[0] = footHeightCorrection[1] = 0f;
                 footNormal[0] = footNormal[1] = Vector3.up;
@@ -325,7 +347,10 @@ namespace CostaLivre
                 else if (i <= (int)Motion.Run)
                     phases[i] = Mathf.Repeat(phases[i] + dt * (i == (int)Motion.Idle ? 1 : gaitSpeed) / duration, 1);
 
-                float phase = phases[i];
+                // A interface de animação conserva a fase do Walker para os
+                // chamadores antigos. As curvas novas começam no apoio esquerdo.
+                float phase = passadasReborn && IsGait((Motion)i)
+                    ? CostaPassada.FaseReborn(phases[i], i == (int)Motion.Run) : phases[i];
                 if (i == (int)Motion.Roll && rollMixer.IsValid())
                 {
                     bool bridge = phase > CostaRoll.BadPoseBegin && phase < CostaRoll.BadPoseEnd;
@@ -348,12 +373,29 @@ namespace CostaLivre
                 locomotionOutput.SetInputWeight(1, directionalBlend);
                 if (gait || directionalBlend > 0)
                 {
-                    locomotion.SetFloat(Lateral, travelBlend.x);
-                    locomotion.SetFloat(Forward, travelBlend.y);
-                    gaitStride = gait && marchando
-                        ? CostaPassada.FaseDirecional(cicloDeApoio, travelBlend.x, travelBlend.y)
-                        : gait && progress >= 0f ? phases[requested] :
-                        Mathf.Repeat(gaitStride + dt * gaitSpeed / Mathf.Max(clips[requested].length, .12f), 1);
+                    Vector2 sentido = travelBlend;
+                    if (arvoreReborn)
+                    {
+                        if (gait)
+                        {
+                            bool corre = activeMotion == Motion.Run;
+                            // Mesmo instante de apoio nos sete filhos. Mudar de direção
+                            // ou acelerar nunca desloca o pé em 21% do ciclo.
+                            gaitStride = marchando ? cicloDeApoio : CostaPassada.FaseReborn(Clock, corre);
+                            float alvo = CostaPassada.MarchaReborn(velocidadeVisual, corre);
+                            marchaVisual = snap || directionalBlend <= dt * 9f ? alvo :
+                                Mathf.MoveTowards(marchaVisual, alvo, dt * 9f);
+                        }
+                        sentido = sentido.sqrMagnitude > .0001f ? sentido.normalized : Vector2.up;
+                        locomotion.SetFloat(Marcha, marchaVisual);
+                    }
+                    else
+                        gaitStride = gait && marchando
+                            ? CostaPassada.FaseDirecional(cicloDeApoio, travelBlend.x, travelBlend.y)
+                            : gait && progress >= 0f ? phases[requested] :
+                            Mathf.Repeat(gaitStride + dt * gaitSpeed / Mathf.Max(clips[requested].length, .12f), 1);
+                    locomotion.SetFloat(Lateral, sentido.x);
+                    locomotion.SetFloat(Forward, sentido.y);
                     locomotion.SetFloat(Stride, gaitStride);
                 }
             }
@@ -432,7 +474,9 @@ namespace CostaLivre
             Head.rotation = Quaternion.AngleAxis(cabeca * .32f * peso, Root.up) * Head.rotation;
             leftShoulder.rotation = Quaternion.AngleAxis(-braco * .23f * peso, Root.right) * leftShoulder.rotation;
             rightShoulder.rotation = Quaternion.AngleAxis(braco * .23f * peso, Root.right) * rightShoulder.rotation;
-            if (IsGait(activeMotion))
+            // As pernas Reborn já contêm a compensação de quadril e tornozelo.
+            // Não aplique o antigo balanço de joelho sobre o contato resolvido.
+            if (!passadasReborn && IsGait(activeMotion))
             {
                 leftThigh.rotation = Quaternion.AngleAxis(coxa * .12f * peso, Root.right) * leftThigh.rotation;
                 rightThigh.rotation = Quaternion.AngleAxis(-coxa * .12f * peso, Root.right) * rightThigh.rotation;
@@ -509,14 +553,58 @@ namespace CostaLivre
             if (rightEye != null) rightEye.localRotation = rightEyeRest;
         }
 
+        private static bool ClipeReborn(AnimationClip clip) =>
+            clip != null && clip.length > 0f && !clip.empty && !clip.legacy && !clip.hasRootCurves;
+
+        private static bool CurvasDaArvore(RuntimeAnimatorController controller)
+        {
+            if (controller == null) return false;
+            AnimationClip[] ciclos = controller.animationClips;
+            if (ciclos.Length != 7) return false;
+            for (int i = 0; i < ciclos.Length; i++)
+                if (!ClipeReborn(ciclos[i])) return false;
+            return true;
+        }
+
+        private static bool ParametrosDaArvore(AnimatorControllerPlayable controle, bool nova)
+        {
+            if (!controle.IsValid()) return false;
+            int mascara = 0;
+            for (int i = 0; i < controle.GetParameterCount(); i++)
+            {
+                AnimatorControllerParameter p = controle.GetParameter(i);
+                if (p.type != AnimatorControllerParameterType.Float) continue;
+                int id = p.nameHash;
+                mascara |= id == Lateral ? 1 : id == Forward ? 2 : id == Stride ? 4 : id == Marcha ? 8 : 0;
+            }
+            return nova ? mascara == 15 : (mascara & 7) == 7;
+        }
+
         internal void EnableDirectionalBlendTree()
         {
             if (locomotion.IsValid() || !graph.IsValid())
                 return;
-            RuntimeAnimatorController controller = Resources.Load<RuntimeAnimatorController>("Harbor/DirectionalGait");
-            if (controller == null)
-                return;
-            locomotion = AnimatorControllerPlayable.Create(graph, controller);
+            RuntimeAnimatorController controller = passadasReborn
+                ? Resources.Load<RuntimeAnimatorController>("Harbor/PassadaReborn") : null;
+            // RuntimeAnimatorController só expõe os parâmetros pelo playable.
+            // Valide antes de conectá-lo à saída, mantendo o mixer independente.
+            if (CurvasDaArvore(controller))
+            {
+                locomotion = AnimatorControllerPlayable.Create(graph, controller);
+                arvoreReborn = ParametrosDaArvore(locomotion, true);
+                if (!arvoreReborn && locomotion.IsValid()) graph.DestroyPlayable(locomotion);
+            }
+            if (!arvoreReborn)
+            {
+                controller = Resources.Load<RuntimeAnimatorController>("Harbor/DirectionalGait");
+                if (controller == null) return;
+                locomotion = AnimatorControllerPlayable.Create(graph, controller);
+                if (!ParametrosDaArvore(locomotion, false))
+                {
+                    if (locomotion.IsValid()) graph.DestroyPlayable(locomotion);
+                    return;
+                }
+            }
             locomotionOutput = AnimationMixerPlayable.Create(graph, 2);
             graph.Connect(mixer, 0, locomotionOutput, 0);
             graph.Connect(locomotion, 0, locomotionOutput, 1);
@@ -529,6 +617,7 @@ namespace CostaLivre
         {
             float dt = Mathf.Min(Time.deltaTime, .08f);
             Vector3 local = Root.InverseTransformDirection(velocity);
+            velocidadeVisual = Mathf.Sqrt(local.x * local.x + local.z * local.z);
             float speed = Mathf.Max(maximumSpeed, .01f);
             Vector2 input = Vector2.ClampMagnitude(new Vector2(local.x, local.z) / speed, 1);
             float resposta = input.sqrMagnitude < travelBlend.sqrMagnitude ? 14f : 21f;
@@ -581,6 +670,7 @@ namespace CostaLivre
             pesoDaPostura = velocidadeDaPostura = Vector2.zero;
             pivotTime = brakingPose = 0;
             travelBlend = Vector2.zero;
+            velocidadeVisual = marchaVisual = 0f;
             aceleracaoDaPose = Vector3.zero;
             passadaDoAtor = default;
             temOrigem = false;
@@ -590,6 +680,15 @@ namespace CostaLivre
         }
 
         private static bool IsGait(Motion motion) => motion is Motion.Walk or Motion.Run;
+
+        private float ApoioVisual(int index)
+        {
+            // Atores simplificados usam somente a passada curta ou corrida.
+            float janela = arvoreReborn
+                ? CostaPassada.JanelaReborn(marchaVisual, travelBlend.x, travelBlend.y)
+                : activeMotion == Motion.Run ? .158f : .49f;
+            return CostaPassada.ApoioNaJanela(cicloDeApoio, index, janela);
+        }
 
         private void UpdateTurnLean(bool snap, float dt)
         {
@@ -659,7 +758,8 @@ namespace CostaLivre
             float compressaoDeMovimento = pesoLocal ? pesoDaPostura.y : 0f;
             if (grounded && activeMotion == Motion.Run)
             {
-                float impulso = CostaPassada.Apoio(cicloDeApoio, true, 0) + CostaPassada.Apoio(cicloDeApoio, true, 1);
+                float impulso = passadasReborn ? ApoioVisual(0) + ApoioVisual(1)
+                    : CostaPassada.Apoio(cicloDeApoio, true, 0) + CostaPassada.Apoio(cicloDeApoio, true, 1);
                 compressaoDeMovimento += .033f * impulso * mixer.GetInputWeight((int)Motion.Run);
             }
             // A curva de pouso já flexiona quadril e tornozelo. Não somar a
@@ -749,10 +849,11 @@ namespace CostaLivre
                 influence = gap < 0 ? 1 : 1 - Mathf.InverseLerp(0.025f, 0.17f, gap);
                 if (activeMotion < Motion.Jump)
                 {
-                    float apoioDaFase = IsGait(activeMotion)
-                        ? CostaPassada.Apoio(cicloDeApoio, activeMotion == Motion.Run, index) : 1f;
-                    // O balanço baixo não atinge o limiar de liberação da caminhada.
-                    // Preservar o arco sem desligar a correção de penetração no piso.
+                    float apoioDaFase = !IsGait(activeMotion) ? 1f :
+                        passadasReborn && !posturaBaixa.Ativa ? ApoioVisual(index)
+                        : CostaPassada.Apoio(cicloDeApoio, activeMotion == Motion.Run, index);
+                    // A marcha baixa tem arco próprio e deve manter o apoio
+                    // da sua curva sem desativar a correção de penetração.
                     if (gap >= 0f && posturaBaixa.Ativa)
                         influence *= 1f - posturaBaixa.Peso * (1f - apoioDaFase);
                     bool corrida = activeMotion == Motion.Run;

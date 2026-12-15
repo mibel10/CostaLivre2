@@ -119,4 +119,32 @@ for (int i = 0; i < 1000; ++i)
 }
 Exigir(CostaPassada.AjusteDaPorta(true,.29f) == 0f && CostaPassada.AjusteDaPorta(false,1f) == 0f &&
     CostaPassada.AjusteDaPorta(true,.42f) == 1f, "transição da maçaneta");
+// O tempo de apoio não depende da direção ou da velocidade da troca.
+foreach (bool corre in new[] { true, false })
+for (int i = 0; i < 1000; i++)
+{
+    float ciclo = i * .001f;
+    float fase = CostaPassada.NoClipe(ciclo, corre);
+    Exigir(Ciclico(CostaPassada.FaseReborn(fase, corre), ciclo) < .000001f, "registro da perna no apoio");
+    float v = i * .01f;
+    float m = CostaPassada.MarchaReborn(v, corre);
+    Exigir((corre ? m >= 2 && m <= 3 : m >= 0 && m <= 1) &&
+        m >= CostaPassada.MarchaReborn(Math.Max(0, v-.01f), corre), "marcha monotônica");
+    if (!corre)
+        Exigir(Math.Abs(CostaPassada.MetrosPorCiclo(v, false, false) - (1.242f + .838f * m)) < .000001f,
+            "passo firme acompanha o som");
+    foreach (int direcao in new[] { -1, 0, 1 })
+    {
+        float janela = CostaPassada.JanelaReborn(m, direcao, 1);
+        float a = CostaPassada.ApoioNaJanela(ciclo, 0, janela);
+        float b = CostaPassada.ApoioNaJanela(ciclo, 1, janela);
+        Exigir(janela >= .13299f && janela <= .49001f && a * b == 0 && (ciclo < janela || a == 0),
+            "apoio não retém o pé em voo");
+    }
+}
+Exigir(CostaPassada.MarchaReborn(7.9f, true) == 3 && CostaPassada.MarchaReborn(4.15f, false) == 1,
+    "sprint e passo firme atingíveis");
+Exigir(CostaPassada.MarchaReborn(float.NaN, true) == 2 &&
+    CostaPassada.JanelaReborn(3, 0, -1) == .365f && CostaPassada.JanelaReborn(2, 1, 0) == .25f,
+    "estado defensivo e direções cardinais");
 Console.WriteLine($"{total} verificações de legendas, cadência, passadas, porta e parkour passaram.");

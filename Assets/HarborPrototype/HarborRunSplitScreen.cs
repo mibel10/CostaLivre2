@@ -228,6 +228,7 @@ namespace CostaLivre
                 secondFall = secondPad.buttonSouth.wasPressedThisFrame ? 6f : -1f;
             secondFall -= 17f * delta;
             velocity.y = secondFall;
+            Vector3 anterior = secondPlayer.transform.position;
             CollisionFlags contacts = secondPlayer.Move(velocity * delta);
             if ((contacts & CollisionFlags.Below) != 0 && secondFall < -13f)
             {
@@ -238,6 +239,8 @@ namespace CostaLivre
             {
                 secondPlayer.enabled = false;
                 secondPlayer.transform.position = HarborBlockout.Spawn;
+                anterior = secondPlayer.transform.position;
+                secondBody.ClearFootContacts();
                 secondPlayer.enabled = true;
                 secondHealth = 100;
                 secondFall = 0f;
@@ -245,7 +248,15 @@ namespace CostaLivre
 
             secondBody.Root.localPosition = Vector3.zero;
             secondBody.Root.rotation = heading;
-            secondBody.Animate(moveInput.sqrMagnitude > .02f ? HarborCharacter.Motion.Run : HarborCharacter.Motion.Idle);
+            // O stick pode apontar contra uma parede. Só avance pela distância
+            // realmente percorrida, como no P1, sem alterar o movimento físico.
+            Vector3 deslocamento = secondPlayer.transform.position - anterior;
+            deslocamento.y = 0f;
+            float metros = deslocamento.magnitude;
+            float rapidez = delta > .0001f ? metros / delta : 0f;
+            bool correr = secondBody.PassoDeCorrida(rapidez, rapidez > 4.15f);
+            secondBody.PassoRemoto(rapidez > .15f, correr, false, metros, rapidez, 1f, false);
+            secondBody.DirectionalGait(delta > .0001f ? deslocamento / delta : Vector3.zero, 5.2f, 0f, 0f);
             secondBody.HoldWeapon(aiming, secondPitch, HarborArsenal.IsHeavy(secondArsenal.Slot));
             PositionSecondCamera();
             if (secondPad.buttonWest.wasPressedThisFrame)

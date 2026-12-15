@@ -12,7 +12,9 @@ namespace CostaLivre.Editor
         private const string Model = "Assets/HarborPrototype/Resources/Harbor/Walker.fbx";
         private const string Output = "Assets/HarborPrototype/Resources/Harbor/DirectionalGait.controller";
 
-        [MenuItem("Costa Livre/Animação/Reconstruir Blend Tree direcional")]
+        // Fallback do Walker. O controlador atual é gerado junto com os
+        // clipes pelo script de autoria Tools/CostaPersonagens/PassadaReborn.py.
+        [MenuItem("Costa Livre/Animação/Reconstruir Blend Tree direcional (legado)")]
         public static void Rebuild()
         {
             AnimationClip[] clips = Resources.LoadAll<AnimationClip>("Harbor/Walker") ?? Array.Empty<AnimationClip>();

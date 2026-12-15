@@ -422,8 +422,12 @@ namespace CostaLivre
             Require((reflection.MultiplyPoint(point) - new Vector3(2, 3, 2)).sqrMagnitude < .001f &&
                 (reflection.MultiplyPoint(reflection.MultiplyPoint(point)) - point).sqrMagnitude < .001f, "planar reflection matrix");
 
-            var controller = Resources.Load<RuntimeAnimatorController>("Harbor/DirectionalGait");
-            Require(controller != null && controller.animationClips.Length == 5, "directional Blend Tree with five motions");
+            var controller = Resources.Load<RuntimeAnimatorController>("Harbor/PassadaReborn");
+            var repouso = Resources.Load<AnimationClip>("Harbor/RebornRepouso");
+            Require(controller != null && controller.animationClips.Length == 7 &&
+                controller.animationClips.All(c => c != null && c.length > 0 && !c.empty && !c.legacy && !c.hasRootCurves) &&
+                controller.animationClips.Select(c => c.name).Distinct().Count() == 7 &&
+                repouso != null && !repouso.empty && !repouso.hasRootCurves, "Reborn: idle and seven in-place motions");
             playerBody.Animate(HarborCharacter.Motion.Walk, snap: true);
             var movement = Stopwatch.StartNew();
             for (int i = 0; i < 240; i++)

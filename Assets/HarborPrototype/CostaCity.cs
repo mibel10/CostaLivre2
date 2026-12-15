@@ -595,7 +595,7 @@ namespace CostaLivre
                 case 1:
                     Venue("CENTRO TECNOLÓGICO", CostaInteriorPlan.Office.Entry, 28, 17, 17, new Color(0.84f, 0.90f, 0.92f), district.Accent);
                     art.NeonTrim(CostaInteriorPlan.Office.Entry + new Vector3(0, 16.6f, -2.06f), new Vector3(27.2f, 0.24f, 0.14f), NeonCyan);
-                    Plaza(new Vector3(12, 0, z - 15), district.Accent);
+                    Plaza(CentroDaPracaRegional(index), district.Accent);
                     break;
                 default:
                     Venue("CASSINO DO MIRANTE", new Vector3(-72, 0, z + 9), 24, 17, 10,
@@ -605,7 +605,7 @@ namespace CostaLivre
                     art.NeonTrim(new Vector3(-72f, 9.75f, z + 6.94f), new Vector3(23.4f, 0.24f, 0.14f), NeonPink);
                     art.NeonTrim(new Vector3(-72f, 4.18f, z + 6.72f), new Vector3(10.6f, 0.12f, 0.10f), NeonCyan);
                     art.Mural(2, new Vector3(-72f, 2.5f, z + 24.06f), new Vector2(5.8f, 2.6f), 180f);
-                    Plaza(new Vector3(12, 0, z - 15), NeonCyan);
+                    Plaza(CentroDaPracaRegional(index), NeonCyan);
                     break;
             }
             if (index == 1 || index == 2)
@@ -695,6 +695,11 @@ namespace CostaLivre
                     new Vector3(width, 0.02f, 0.09f), accent);
         }
 
+        internal static Vector3 CentroDaPracaRegional(int regiao) => new(12f, 0f, Districts[regiao].Center - 15f);
+
+        internal static Vector3 BancoDaPracaRegional(Vector3 centro, int lado) =>
+            centro + new Vector3(lado * 7f, 0f, 0f);
+
         private void Plaza(Vector3 point, Color accent)
         {
             art.MarkFootFloor(art.Box("Plaza paving", point + Vector3.up * .04f, new(26, .08f, 15),
@@ -702,7 +707,7 @@ namespace CostaLivre
             Fountain(point, accent);
             for (int side = -1; side <= 1; side += 2)
             {
-                art.BancoDaPraca(point + new Vector3(side * 7, 0, 0), accent);
+                art.BancoDaPraca(BancoDaPracaRegional(point, side), accent);
                 art.BatchDecoration(point + new Vector3(0, 0.063f, side * 5.8f),
                     new Vector3(22f, 0.014f, 0.10f), accent);
             }

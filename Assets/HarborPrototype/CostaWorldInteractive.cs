@@ -173,12 +173,14 @@ namespace CostaLivre
                 });
 
             // 11. Bancos de praça interativos (para sentar e recuperar fôlego/vida devagar)
+            Vector3 BancoRegional(int regiao, int lado) =>
+                CostaCity.BancoDaPracaRegional(CostaCity.CentroDaPracaRegional(regiao), lado);
             Vector3[] benches =
             {
                 new(-56f, 0f, 34f), new(-25f, 0f, 52.5f), new(42f, 0f, 96f),
-                new(12f, 0f, CostaCity.Districts[1].Center - 15f),
-                new(12f, 0f, CostaCity.Districts[2].Center - 15f),
-                CostaCity.Largos[0].Banco, CostaCity.Largos[1].Banco, CostaCity.Largos[2].Banco
+                BancoRegional(1, -1), BancoRegional(2, -1),
+                CostaCity.Largos[0].Banco, CostaCity.Largos[1].Banco, CostaCity.Largos[2].Banco,
+                BancoRegional(1, 1), BancoRegional(2, 1)
             };
             for (int i = 0; i < benches.Length; i++)
             {

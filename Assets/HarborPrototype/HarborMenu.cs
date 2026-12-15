@@ -1382,7 +1382,7 @@ namespace CostaLivre
         private void DesenharEfeitosAcessiveis(float x, float y)
         {
             bool habilitado = GUI.enabled;
-            int desfoque = graphics.DesfoqueEfetivo;
+            int desfoque = graphics.DesfoqueDoPerfil;
             GUI.enabled &= graphics.MotionBlurSupported;
             string textoDesfoque = !graphics.MotionBlurSupported ? L("Blur: unavailable", "Desfoque: indisponível") :
                 desfoque > 0 ? L("Motion blur: on", "Desfoque de movimento: sim") : L("Motion blur: off", "Desfoque de movimento: não");
@@ -1853,7 +1853,7 @@ namespace CostaLivre
             }
             Text(new Rect(inset, y + 252, 147, 32), L("Adaptive resolution", "Resolução adaptativa"), label, Paper);
             BotaoAdaptativo(new Rect(inset + 147, y + 252, 115, 32), 7872, false);
-            int blur = graphics.DesfoqueEfetivo;
+            int blur = graphics.DesfoqueDoPerfil;
             string blurAmount = !graphics.MotionBlurSupported ? L("Unavailable", "Indisponível") :
                 blur == 0 ? L("Off", "Desligado") : $"{blur}%";
             GUI.enabled = enabled && graphics.MotionBlurSupported;

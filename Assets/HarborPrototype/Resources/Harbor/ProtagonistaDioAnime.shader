@@ -32,6 +32,10 @@ Shader "CostaLivre/ProtagonistaDioAnime"
                 half _Cull;
             CBUFFER_END
 
+            #if !defined(SHADER_API_MOBILE)
+                half _CostaTransmissaoDaPele;
+            #endif
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -45,7 +49,7 @@ Shader "CostaLivre/ProtagonistaDioAnime"
                 float3 positionWS : TEXCOORD1;
                 float4 shadowCoord : TEXCOORD2;
                 half fog : TEXCOORD3;
-                half3 albedo : COLOR;
+                half4 albedoPele : COLOR;
             };
 
             Varyings Vert(Attributes input)
@@ -57,7 +61,8 @@ Shader "CostaLivre/ProtagonistaDioAnime"
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.shadowCoord = GetShadowCoord(pos);
                 output.fog = ComputeFogFactor(pos.positionCS.z);
-                output.albedo = input.color.rgb * _BaseColor.rgb;
+                half mascara = input.color.a < .80h ? saturate(input.color.a * (1.0h / .78h)) : 0.0h;
+                output.albedoPele = half4(input.color.rgb * _BaseColor.rgb, mascara);
                 return output;
             }
 
@@ -75,7 +80,21 @@ Shader "CostaLivre/ProtagonistaDioAnime"
                 half3 amb = saturate(SampleSH(n));
                 half energy = saturate(dot(sun.color, half3(.25h, .60h, .15h)));
                 half3 lightColor = lerp(half3(.29h, .33h, .46h) + amb * .64h, toon, energy);
-                half3 color = input.albedo * lightColor;
+                half3 color = input.albedoPele.rgb * lightColor;
+                #if !defined(SHADER_API_MOBILE)
+                    UNITY_BRANCH if (_CostaTransmissaoDaPele > 0.0h && input.albedoPele.a > 0.001h)
+                    {
+                        // Aproximação de transmissão fina: a fonte atrás da
+                        // face atravessa a máscara, sem vidro/alpha ou segundo passe.
+                        half3 vista = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                        half contra = saturate(-dot(sun.direction, vista));
+                        half reverso = saturate(-dot(sun.direction, n) * 1.5h);
+                        half passagem = contra * contra * reverso * input.albedoPele.a *
+                            saturate(sun.distanceAttenuation * sun.shadowAttenuation * energy);
+                        color += input.albedoPele.rgb * half3(1.0h, .39h, .18h) *
+                            (passagem * _CostaTransmissaoDaPele);
+                    }
+                #endif
                 return half4(MixFog(color, input.fog), 1);
             }
             ENDHLSL

@@ -114,6 +114,8 @@ namespace CostaLivre
         private AnisotropicFiltering originalAnisotropic;
         private float originalLodBias;
         private bool originalAtmosphereEnabled, originalAtmosphereReduced;
+        private static readonly int TransmissaoDaPele = Shader.PropertyToID("_CostaTransmissaoDaPele");
+        private float transmissaoOriginal, ultimaTransmissao = -1f;
         private static readonly int JanelaEconomica = Shader.PropertyToID("_CostaJanelaEconomica");
         private float janelaOriginal, ultimoPerfilDaJanela = -1f;
         private VolumeFeatureMode featureMode;
@@ -603,6 +605,15 @@ namespace CostaLivre
             }
             float distancia = WorldLocked || !AdaptiveResolution ? Distance :
                 Mathf.Max(MinDistance, Distance * (1f - WorldTier * .06f - (GpuTierAtivo / 2) * .045f));
+            bool peleCinematica = !Application.isMobilePlatform && CostaHudLayout.Atual == CostaHudLayout.Plataforma.Padrao &&
+                !PerfilLeveDoLauncher && !Extreme && Preset >= 3 && PressaoGrafica < 2 &&
+                SystemInfo.systemMemorySize >= 6144 && SystemInfo.graphicsShaderLevel >= 45;
+            float transmissao = peleCinematica ? .26f : 0f;
+            if (ultimaTransmissao != transmissao)
+            {
+                ultimaTransmissao = transmissao;
+                Shader.SetGlobalFloat(TransmissaoDaPele, transmissao);
+            }
             AlcanceDosDetalhes = distancia;
             float horizonte = Mathf.Max(distancia, 900f);
             if (!Mathf.Approximately(camera.farClipPlane, horizonte))
@@ -886,6 +897,7 @@ namespace CostaLivre
         {
             // SetQualityLevel swapped the renderer/Volume as well as changing visible controls.
             // Keep one tested renderer family per platform for an entire play session.
+            transmissaoOriginal = Shader.GetGlobalFloat(TransmissaoDaPele);
             originalMipLimit = QualitySettings.globalTextureMipmapLimit;
             originalAnisotropic = QualitySettings.anisotropicFiltering;
             originalLodBias = QualitySettings.lodBias;
@@ -925,6 +937,7 @@ namespace CostaLivre
         private void RestorePipeline()
         {
             CostaEntradasDaCamera.Liberar(camera);
+            Shader.SetGlobalFloat(TransmissaoDaPele, transmissaoOriginal);
             QualitySettings.lodBias = originalLodBias;
             QualitySettings.globalTextureMipmapLimit = originalMipLimit;
             QualitySettings.anisotropicFiltering = originalAnisotropic;

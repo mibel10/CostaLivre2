@@ -244,7 +244,6 @@ namespace CostaLivre
             if (!photoActive)
                 return;
             photoActive = false;
-            RestaurarQualidadeDaFoto();
 #if UNITY_STANDALONE_WIN || UNITY_STANDALONE_LINUX
             // Desativar o GameObject também encerra uma corrotina à espera do
             // fim do quadro. Não depender de ela voltar para devolver os controles.
@@ -257,6 +256,9 @@ namespace CostaLivre
                 DescartarQuadros(cancelar);
             }
 #endif
+            // O ajuste mais interno da comparação sempre retorna antes do
+            // perfil externo de foto, inclusive numa saída interrompida.
+            RestaurarQualidadeDaFoto();
             if (splitScreenSuspendedForPhoto)
             {
                 splitScreenSuspendedForPhoto = false;
@@ -285,6 +287,8 @@ namespace CostaLivre
 
         private IEnumerator CapturarComparacao(bool fsr)
         {
+            if (FotoCinematica)
+                yield break;
             int largura = Screen.width, altura = Screen.height;
             int escala = fsr ? menu.EscalaDoParFsr : 0;
             Quaternion original = followCamera.transform.rotation;

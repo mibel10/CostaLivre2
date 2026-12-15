@@ -29,9 +29,7 @@ namespace CostaLivre
         private readonly Dictionary<(string, Color, Vector2), Material> surfaces = new();
         private readonly Dictionary<Material, Material> runningLightMaterials = new();
         private readonly Dictionary<string, (Texture2D Color, Texture2D Normal, Texture2D Response)> maps = new();
-        private readonly List<(Color Color, Material Material)> asphalt = new();
-        private readonly List<(Color Color, Material Material)> pinturaViaria = new();
-        private readonly List<(Color Color, Material Material)> exposedPaving = new();
+        private readonly List<(Color Tinta, Material Material, CostaReguaVisual.Piso Piso, bool Mascara)> pavimentos = new();
         private float wetness;
         private readonly List<Mesh> models = new();
         private const float RenderCellSize = CostaRegioesExternas.Celula;
@@ -190,13 +188,19 @@ namespace CostaLivre
                 new Vector3(0.07f, 0.25f, 2.3f), Mint);
         }
 
+        // Não acrescentar duas amostras de fragmento nas superfícies secundárias
+        // em aparelhos de pouca memória. O material sem máscara usa valores médios.
+        private static bool CarregarResposta(string nome) =>
+            nome is not ("CaisCalcada" or "CaisMadeira" or "TintaViaria") ||
+            !(HarborGraphics.PerfilLeveDoLauncher || SystemInfo.systemMemorySize is > 0 and <= 4096);
+
         internal IEnumerator<object> PreloadWorldTextures()
         {
             var names = new[] { "Asphalt", "Concrete", "Steel", "TintaViaria", "CaisCalcada", "CaisMadeira" };
             bool leve = Application.isMobilePlatform || HarborGraphics.PerfilLeveDoLauncher ||
                 SystemInfo.systemMemorySize is > 0 and <= 4096;
             // Em vez de nove solicitações concorrentes no perfil leve, processe
-            // um conjunto de cada vez. Calçada e madeira não têm mapa de resposta.
+            // um conjunto por vez. O mesmo filtro vale para o acesso sob demanda.
             int lote = leve ? 1 : 3;
             var requests = new ResourceRequest[lote, 3];
             for (int inicio = 0; inicio < names.Length; inicio += lote)
@@ -209,7 +213,7 @@ namespace CostaLivre
                         continue;
                     requests[i, 0] = Resources.LoadAsync<Texture2D>($"Harbor/{nome}Color");
                     requests[i, 1] = Resources.LoadAsync<Texture2D>($"Harbor/{nome}Normal");
-                    requests[i, 2] = nome is not ("CaisCalcada" or "CaisMadeira") ? Resources.LoadAsync<Texture2D>($"Harbor/{nome}Response") : null;
+                    requests[i, 2] = CarregarResposta(nome) ? Resources.LoadAsync<Texture2D>($"Harbor/{nome}Response") : null;
                 }
                 for (int i = 0; i < quantidade; i++)
                 {
@@ -698,10 +702,8 @@ namespace CostaLivre
             atelie.Clear();
             modulosMetricos.Clear();
             recortesDaVia.Clear();
-            pinturaViaria.Clear();
-            asphalt.Clear();
+            pavimentos.Clear();
             Object.Destroy(water);
-            exposedPaving.Clear();
             Object.Destroy(materialJanelaDistante);
             Object.Destroy(impressaoRua);
             Object.Destroy(wearMaterial);
@@ -1695,20 +1697,31 @@ namespace CostaLivre
                 return material;
 
             bool pedraDePerto = surface == "BordaDeConcreto";
-            string textureSet = pedraDePerto ? "Concrete" :
+            string textureSet = pedraDePerto ? "Concrete" : surface == "Acostamento" ? "Asphalt" :
                 surface is "ExposedPaving" or "LadrilhoInterno" or "TijoloDaOrla" ? "CaisCalcada" : surface;
             if (!maps.TryGetValue(textureSet, out var textures))
             {
                 textures = (Resources.Load<Texture2D>($"Harbor/{textureSet}Color"),
                     Resources.Load<Texture2D>($"Harbor/{textureSet}Normal"),
-                    Resources.Load<Texture2D>($"Harbor/{textureSet}Response"));
+                    CarregarResposta(textureSet) ? Resources.Load<Texture2D>($"Harbor/{textureSet}Response") : null);
                 maps.Add(textureSet, textures);
             }
             material = NovaSuperficie(textures.Response != null ? responseTemplate : surfaceTemplate);
             material.color = color;
             material.SetTexture("_BaseMap", textures.Color);
             material.SetTextureScale("_BaseMap", tiling);
-            material.SetFloat("_Smoothness", textures.Response != null ? 1f : 0.16f);
+            // URP/Lit multiplica A da máscara por _Smoothness. O mesmo
+            // ladrilho é poroso na fachada e polido no piso interno.
+            bool mascara = textures.Response != null;
+            float brilho = surface switch
+            {
+                "LadrilhoInterno" => mascara ? .49f : .35f,
+                "TijoloDaOrla" => mascara ? .21f : .15f,
+                "CaisMadeira" => mascara ? 1f : .29f,
+                "Steel" => mascara ? 1f : .48f,
+                _ => mascara ? 1f : .16f
+            };
+            material.SetFloat("_Smoothness", brilho);
             if (textures.Response != null)
             {
                 material.SetTexture("_MetallicGlossMap", textures.Response);
@@ -1720,8 +1733,7 @@ namespace CostaLivre
             if (textures.Normal != null)
             {
                 material.SetTexture("_BumpMap", textures.Normal);
-                material.SetFloat("_BumpScale", surface == "Walker" ? 0.42f
-                    : pedraDePerto ? (Application.isMobilePlatform ? .76f : .97f) : 0.72f);
+                material.SetFloat("_BumpScale", RelevoDaSuperficie(surface, false));
                 material.EnableKeyword("_NORMALMAP");
             }
             if (pedraDePerto)
@@ -1740,23 +1752,20 @@ namespace CostaLivre
             surfaces.Add(key, material);
             if (detailedSurfaces)
                 ApplySurfaceDetail(surface, material);
-            if (surface == "Asphalt")
+            if (surface is "Asphalt" or "Acostamento" or "TintaViaria" or "ExposedPaving")
             {
-                // O mapa já contém o albedo escuro do betume. Reaplicar a cor
-                // inteira da antiga caixa achatava os meios-tons em luz linear.
-                if (textures.Color != null) color = Color.Lerp(Color.white, color, .12f);
-                asphalt.Add((color, material));
-                ApplyAsphalt(color, material);
-            }
-            else if (surface == "TintaViaria")
-            {
-                pinturaViaria.Add((color, material));
-                AplicarTintaDePista(color, material);
-            }
-            else if (surface == "ExposedPaving")
-            {
-                exposedPaving.Add((color, material));
-                ApplyExposedPaving(color, material);
+                var tipo = surface switch
+                {
+                    "TintaViaria" => CostaReguaVisual.Piso.Faixa,
+                    "ExposedPaving" => CostaReguaVisual.Piso.Passeio,
+                    _ => CostaReguaVisual.Piso.Asfalto
+                };
+                // O albedo já contém o betume escuro. Reaplicar a cor inteira
+                // da antiga caixa achatava os meios-tons em luz linear.
+                if (tipo == CostaReguaVisual.Piso.Asfalto && textures.Color != null)
+                    color = surface == "Acostamento" ? new Color(1f, .965f, .89f) : Color.Lerp(Color.white, color, .12f);
+                pavimentos.Add((color, material, tipo, mascara));
+                MolharPiso(color, material, tipo, mascara);
             }
             return material;
         }
@@ -1765,40 +1774,17 @@ namespace CostaLivre
         {
             wetness = value;
             if (impressaoRua != null) impressaoRua.SetFloat(ChuvaNaRua, value);
-            foreach (var road in asphalt)
-                ApplyAsphalt(road.Color, road.Material);
-            foreach (var faixa in pinturaViaria)
-                AplicarTintaDePista(faixa.Color, faixa.Material);
-            foreach (var paving in exposedPaving)
-                ApplyExposedPaving(paving.Color, paving.Material);
+            foreach (var p in pavimentos)
+                MolharPiso(p.Tinta, p.Material, p.Piso, p.Mascara);
         }
 
-        private void ApplyExposedPaving(Color tint, Material material)
+        private void MolharPiso(Color tinta, Material material, CostaReguaVisual.Piso piso, bool mascara)
         {
-            // Concrete absorbs the first drops: its sheen grows more slowly than the road.
-            // Tons mais claros representam placas porosas que perdem o filme de água primeiro.
-            float drenagem = Mathf.Lerp(.17f, .32f, Mathf.Clamp01(tint.grayscale));
-            float soak = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(drenagem, .94f, wetness));
-            material.color = Color.Lerp(tint, tint * new Color(.72f,.77f,.78f,1f), soak);
-            material.SetFloat("_Smoothness", Mathf.Lerp(.21f, .57f, soak));
-            material.SetFloat("_BumpScale", Mathf.Lerp(detailedSurfaces ? .89f : .65f, .43f, soak));
-        }
-
-        private void AplicarTintaDePista(Color tinta, Material material)
-        {
-            // A tinta selada cria filme antes do asfalto, sem apagar a sinalização.
-            float filme = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f, .73f, wetness));
-            material.color = Color.Lerp(tinta, tinta * new Color(.88f, .90f, .93f, 1), filme);
-            material.SetFloat("_Smoothness", Mathf.Lerp(.47f, Application.isMobilePlatform ? .68f : .91f, filme));
-            material.SetFloat("_BumpScale", Mathf.Lerp(detailedSurfaces ? .78f : .51f, .28f, filme));
-        }
-
-        private void ApplyAsphalt(Color tint, Material material)
-        {
-            bool android = CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android;
-            material.color = Color.Lerp(tint, tint * (android ? new Color(.72f, .75f, .77f, 1) : new Color(.66f, .71f, .75f, 1)), wetness);
-            material.SetFloat("_Smoothness", Mathf.Lerp(.28f, android ? .67f : .96f, Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.24f,.92f,wetness))));
-            material.SetFloat("_BumpScale", Mathf.Lerp(detailedSurfaces ? 0.82f : android ? .46f : .65f, 0.36f, wetness));
+            var estado = CostaReguaVisual.Filme(piso, tinta, wetness, mascara, detailedSurfaces,
+                CostaHudLayout.Atual == CostaHudLayout.Plataforma.Android);
+            material.color = estado.Cor;
+            material.SetFloat("_Smoothness", estado.Brilho);
+            material.SetFloat("_BumpScale", estado.Relevo);
         }
 
         internal void SetUltraVisuals(bool enabled, bool fullTextures)
@@ -1815,12 +1801,7 @@ namespace CostaLivre
             detailedSurfaces = detail;
             foreach (var entry in surfaces)
                 ApplySurfaceDetail(entry.Key.Item1, entry.Value);
-            foreach (var road in asphalt)
-                ApplyAsphalt(road.Color, road.Material);
-            foreach (var faixa in pinturaViaria)
-                AplicarTintaDePista(faixa.Color, faixa.Material);
-            foreach (var paving in exposedPaving)
-                ApplyExposedPaving(paving.Color, paving.Material);
+            SetSurfaceWetness(wetness);
         }
 
         internal void SetWaterDaylight(float hour, float rain, int preset)
@@ -1863,6 +1844,19 @@ namespace CostaLivre
                 aguaDaOrlaDeCalado.sharedMaterial = activeWater;
         }
 
+        // A troca de preset não deve trocar a rugosidade de uma superfície
+        // por aquela de outra. Inclui o retorno do Ultra a um perfil simples.
+        private static float RelevoDaSuperficie(string superficie, bool detalhe) => superficie switch
+        {
+            "Walker" or "Convidados" => .42f,
+            "BordaDeConcreto" => Application.isMobilePlatform ? .76f : .97f,
+            "Steel" => detalhe ? .70f : .53f,
+            "TijoloDaOrla" => detalhe ? .95f : .76f,
+            "LadrilhoInterno" => detalhe ? .67f : .51f,
+            "CaisMadeira" => detalhe ? .89f : .75f,
+            _ => detalhe ? .91f : .72f
+        };
+
         private void ApplySurfaceDetail(string surface, Material material)
         {
             if (surface is "Walker" or "Convidados")
@@ -1875,7 +1869,7 @@ namespace CostaLivre
             const string normal = "_DetailNormalMap";
             material.SetTexture(albedo, useDetail ? detailTemplate.GetTexture(albedo) : null);
             material.SetTexture(normal, useDetail ? detailTemplate.GetTexture(normal) : null);
-            material.SetFloat("_BumpScale", useDetail ? 0.91f : 0.65f);
+            material.SetFloat("_BumpScale", RelevoDaSuperficie(surface, useDetail));
             if (useDetail)
             {
                 Vector2 tiling = Vector2.one * (surface == "Steel" ? 2.5f : 3.2f);

@@ -100,6 +100,7 @@ namespace CostaLivre
         public void Sign(string texto,Vector3 p,float altura,Color cor,float yaw=0) => placas.Add((texto,p));
         public void AddNavigationBox(Vector3 p,Quaternion q,Vector3 s) => colisoes.Add(("guarda",p,s));
         public void MarkFootFloor(GameObject g,CostaAcousticScene.Floor piso) => pisos.Add((g.Nome,piso));
+        public void PisoDaRodovia(float x,float z,float l,float f,Color cor,bool passeio) => tinta.Add((x,z,l,f));
         public void PisoLiso(float x,float z,float l,float f,Color cor,float giro=0) => tinta.Add((x,z,l,f));
         public void PinturaDoPorto(float x,float z,float l,float f,Color cor,float giro=0) => tinta.Add((x,z,l,f));
     }

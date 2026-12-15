@@ -121,20 +121,31 @@ namespace CostaLivre
 
         // UVs em metros, não uma textura esticada de 10 cm até 15 m. Variações
         // centimétricas partilham o mesmo quad; a posição/escala física é exata.
-        private readonly Dictionary<Vector2Int, Mesh> recortesDaVia = new();
+        private readonly Dictionary<Vector3Int, Mesh> recortesDaVia = new();
 
-        internal void PinturaDoPorto(float x, float z, float largura, float fundo, Color cor, float giro = 0)
+        internal void PinturaDoPorto(float x, float z, float largura, float fundo, Color cor, float giro = 0) =>
+            RevestirVia(x, z, largura, fundo, giro, 0, Surface("TintaViaria", cor, Vector2.one));
+
+        internal void PisoDaRodovia(float x, float z, float largura, float fundo, Color cor, bool passeio)
         {
-            var chave = new Vector2Int(Mathf.Max(1, Mathf.RoundToInt(largura * 100)),
-                                       Mathf.Max(1, Mathf.RoundToInt(fundo * 100)));
+            string piso = passeio ? "ExposedPaving" : "Acostamento";
+            float periodo = CostaReguaVisual.Modulo(passeio ? piso : "Asphalt").x;
+            float fase = Mathf.Repeat(z - fundo * .5f, periodo);
+            RevestirVia(x, z, largura, fundo, 0, fase, Surface(piso, cor, Vector2.one / periodo));
+        }
+
+        private void RevestirVia(float x, float z, float largura, float fundo, float giro, float fase, Material piso)
+        {
+            var chave = new Vector3Int(Mathf.Max(1, Mathf.RoundToInt(largura * 100)),
+                Mathf.Max(1, Mathf.RoundToInt(fundo * 100)), Mathf.RoundToInt(fase * 100));
             if (!recortesDaVia.TryGetValue(chave, out var quad))
             {
-                float u = chave.x * .01f, v = chave.y * .01f;
+                float u = chave.x * .01f, v = chave.y * .01f, de = chave.z * .01f;
                 var molde = Recorte(Marca.Tinta);
                 quad = new Mesh
                 {
                     name = "Demarcação viária", vertices = molde.vertices, triangles = molde.triangles,
-                    uv = new Vector2[] { new(0,0), new(0,v), new(u,v), new(u,0) }
+                    uv = new Vector2[] { new(0,de), new(0,de+v), new(u,de+v), new(u,de) }
                 };
                 quad.RecalculateNormals();
                 quad.RecalculateTangents();
@@ -143,11 +154,10 @@ namespace CostaLivre
             }
             var p = new Vector3(x,.016f,z);
             modulosUrbanos.Add((p, quad,
-                Matrix4x4.TRS(p, Quaternion.Euler(0,giro,0), new Vector3(largura,1,fundo)),
-                Surface("TintaViaria", cor, Vector2.one)));
+                Matrix4x4.TRS(p, Quaternion.Euler(0,giro,0), new Vector3(largura,1,fundo)), piso));
         }
 
-        // Areia, lona, passeio e acostamento não são demarcações refletivas.
+        // Preservar as cores chapadas de areia e lona das praias.
         internal void PisoLiso(float x, float z, float largura, float fundo, Color cor, float giro = 0)
         {
             var p = new Vector3(x,.016f,z);

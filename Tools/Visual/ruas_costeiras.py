@@ -5,6 +5,7 @@ A imagem é um toro: o primeiro texel é vizinho do último, não uma cópia del
 """
 import argparse
 import io
+import re
 from pathlib import Path
 
 import numpy as np
@@ -92,22 +93,112 @@ def sinalizacao():
     yield 'TintaViariaResponse.png', resposta(.99 - .23 * lasca, .85 - .24 * goma - .29 * lasca)
 
 
+def revestimentos():
+    # Usa as mesmas cores e normais que o jogo já distribui. A máscara é
+    # registrada por texel ANTES da redução; nenhuma busca de asset em rede.
+    for material, fator in (('Concrete', 4), ('Steel', 2), ('CaisCalcada', 1), ('CaisMadeira', 1)):
+        ext = '.png' if material.startswith('Cais') else '.jpg'
+        rgb = np.asarray(Image.open(PASTA / (material + 'Color' + ext)), dtype='float32') / 255
+        nz = np.asarray(Image.open(PASTA / (material + 'Normal' + ext)), dtype='float32')[:, :, 2] / 255
+        luz = rgb.mean(axis=2)
+        metal = 0
+        if material == 'Steel':
+            # O óxido é dielétrico e fosco. Preservar o brilho especular no aço exposto.
+            ferrugem = limitar((rgb[:, :, 0] - rgb[:, :, 2] - .025) * 8.2)
+            ferrugem = ferrugem * ferrugem * (3 - 2 * ferrugem)
+            rebaixo = limitar((.39 - luz) * 6)
+            relevo = limitar((1 - nz) * 4)
+            metal = reduzir(.96 * (1 - ferrugem), fator)
+            ao = .985 - .24 * rebaixo - .18 * relevo
+            brilho = .66 - .4 * ferrugem - .16 * relevo - .12 * rebaixo
+        elif material == 'Concrete':
+            poro = limitar((.731 - luz) * 10)
+            relevo = limitar((1 - nz) * 12)
+            ao = .995 - .33 * poro - .113 * relevo
+            brilho = .32 - .139 * poro - .12 * relevo
+        elif material == 'CaisCalcada':
+            junta = limitar((.666 - luz) * 5)
+            chanfro = limitar((1 - nz) * 29)
+            ao = .988 - .43 * junta - .16 * chanfro
+            brilho = .83 - .47 * junta - .24 * chanfro
+        else:
+            veio = limitar((.75 - luz) * 3.85)
+            fresta = limitar((.56 - luz) * 6.3)
+            ao = .987 - .30 * fresta - .18 * limitar((1 - nz) * 43)
+            brilho = .397 - .18 * veio - .081 * fresta
+        yield material + 'Response.png', resposta(reduzir(ao, fator), reduzir(brilho, fator), metal)
+
+
 def conferir(nome, dados):
     if 'Normal' in nome:
         modulos = np.linalg.norm(dados.astype('float32') / 127.5 - 1, axis=2)
         assert np.max(np.abs(modulos - 1)) < .008 and np.min(dados[:, :, 2]) > 127
     if 'Response' in nome:
-        assert np.max(dados[:, :, 0]) == 0 and np.max(dados[:, :, 2]) == 0
+        assert np.max(dados[:, :, 2]) == 0
+        if nome == 'SteelResponse.png':
+            assert np.percentile(dados[:, :, 0], 5) < 75 and np.median(dados[:, :, 0]) > 215
+        else:
+            assert np.max(dados[:, :, 0]) == 0
         assert dados[:, :, 1].std() > 1 and dados[:, :, 3].std() > 3
-    for eixo in (0, 1):
+    # A madeira e as placas existentes têm uma junta intencional na borda.
+    for eixo in (() if nome.startswith('Cais') else (0, 1)):
         imagem = dados.astype('float32')
         dif = np.abs(imagem - np.roll(imagem, 1, eixo))
         assert np.take(dif, 0, eixo).mean() < 1.6 * dif.mean(), (nome, eixo)
     meta = (PASTA / (nome + '.meta')).read_text()
     for campo in ('enableMipMap: 1', 'isReadable: 0', 'textureCompression: 1', 'wrapU: 0', 'wrapV: 0',
-                  'alphaIsTransparency: 0', 'sRGBTexture: ' + str(int('Color' in nome)),
+                  'alphaUsage: ' + str(int('Response' in nome)), 'alphaIsTransparency: 0',
+                  'sRGBTexture: ' + str(int('Color' in nome)),
                   'textureType: ' + str(int('Normal' in nome)), 'buildTarget: Android'):
         assert campo in meta, (nome, campo)
+
+
+def verificar_conjunto():
+    # Checa a ligação com o catálogo de Resources. Não substitui a importação da Unity.
+    bloco = (PASTA.parents[1] / 'HarborBlockout.cs').read_text(encoding='utf-8-sig')
+    carga = bloco[bloco.index('internal IEnumerator<object> PreloadWorldTextures()'):]
+    carga = carga[:carga.index('bool leve')]
+    usados = set()
+    fonte = android = 0
+    for nome in ('Asphalt', 'TintaViaria', 'Concrete', 'Steel', 'CaisCalcada', 'CaisMadeira'):
+        assert '"' + nome + '"' in carga, nome
+        for mapa in ('Color', 'Normal', 'Response'):
+            recursos = [p for p in PASTA.glob(nome + mapa + '.*') if p.suffix != '.meta']
+            assert len(recursos) == 1, recursos
+            caminho = recursos[0]
+            meta = Path(str(caminho) + '.meta').read_text()
+            guid = re.search(r'^guid: ([a-f0-9]{32})$', meta, re.MULTILINE).group(1)
+            assert guid not in usados, caminho
+            usados.add(guid)
+            assert 'sRGBTexture: ' + str(int(mapa == 'Color')) in meta
+            assert 'textureType: ' + str(int(mapa == 'Normal')) in meta
+            assert 'enableMipMap: 1' in meta and 'isReadable: 0' in meta
+            with Image.open(caminho) as im:
+                w, h = im.size
+                if mapa == 'Color':
+                    forma = (w, h)
+                if mapa == 'Normal':
+                    assert (w, h) == forma
+                if mapa == 'Response':
+                    assert w * forma[1] == h * forma[0] and im.mode == 'RGBA'
+            maximo = max(w, h)
+            teto = maximo
+            if 'buildTarget: Android' in meta:
+                perfil = meta.split('buildTarget: Android')[1]
+                teto = int(re.search(r'maxTextureSize: (\d+)', perfil).group(1))
+                assert 'overridden: 1' in perfil and 'textureCompression: 1' in perfil
+            if maximo >= 1024:
+                assert teto == maximo // 2
+            if maximo >= 2048:
+                assert 'streamingMipmaps: 1' in meta
+            fonte += w * h
+            android += int(w * h * min(1, teto / maximo) ** 2)
+    for variante in ('HarborSurfaceResponse', 'HarborSurfaceResponseUltra'):
+        modelo = (PASTA / (variante + '.mat')).read_text()
+        assert '_SmoothnessTextureChannel: 0' in modelo and '_WorkflowMode: 1' in modelo
+        for chave in ('_METALLICSPECGLOSSMAP', '_OCCLUSIONMAP', '_NORMALMAP'):
+            assert chave in modelo and chave in bloco
+    print(f'{len(usados)} mapas; nível base: {fonte} texels fonte, {android} pelo teto Android (não é VRAM medida)')
 
 
 def gravar(mapa, verificar):
@@ -131,3 +222,6 @@ if __name__ == '__main__':
     args = p.parse_args()
     gravar(pavimento(), args.verificar)
     gravar(sinalizacao(), args.verificar)
+    gravar(revestimentos(), args.verificar)
+    if args.verificar:
+        verificar_conjunto()

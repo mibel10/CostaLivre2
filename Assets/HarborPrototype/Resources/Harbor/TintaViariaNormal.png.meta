@@ -22,7 +22,7 @@ TextureImporter:
   nPOTScale: 1
   textureType: 1
   textureShape: 1
-  alphaSource: 0
+  alphaUsage: 0
   alphaIsTransparency: 0
   platformSettings:
   - serializedVersion: 4

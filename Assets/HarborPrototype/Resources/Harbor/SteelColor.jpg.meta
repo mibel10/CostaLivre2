@@ -13,7 +13,7 @@ TextureImporter:
   maxTextureSize: 1024
   textureSettings:
     serializedVersion: 2
-    filterMode: 1
+    filterMode: 2
     aniso: 8
     mipBias: 0
     wrapU: 0
@@ -22,6 +22,7 @@ TextureImporter:
   nPOTScale: 1
   textureType: 0
   textureShape: 1
+  alphaUsage: 0
   alphaIsTransparency: 0
   platformSettings:
   - serializedVersion: 4
@@ -29,8 +30,15 @@ TextureImporter:
     maxTextureSize: 1024
     textureFormat: -1
     textureCompression: 1
-    compressionQuality: 60
+    compressionQuality: 75
     overridden: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 512
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 65
+    overridden: 1
   userData:
   assetBundleName:
   assetBundleVariant:

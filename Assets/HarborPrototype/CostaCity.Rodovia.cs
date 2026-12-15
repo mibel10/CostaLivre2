@@ -39,9 +39,9 @@ namespace CostaLivre
                     {
                         art.PinturaDoPorto(HighwayX+lado*.135f,centro,.118f,comprimento,NeonGold);
                         art.PinturaDoPorto(HighwayX+lado*MeiaPista,centro,.17f,comprimento,LinenSign);
-                        art.PisoLiso(HighwayX+lado*5.8f,centro,2.38f,comprimento,acostamento);
+                        art.PisoDaRodovia(HighwayX+lado*5.8f,centro,2.38f,comprimento,acostamento,false);
                         art.PinturaDoPorto(HighwayX+lado*7.1f,centro,.17f,comprimento,LinenSign);
-                        art.PisoLiso(HighwayX+lado*8.34f,centro,2.26f,comprimento,passeio);
+                        art.PisoDaRodovia(HighwayX+lado*8.34f,centro,2.26f,comprimento,passeio,true);
                         if (comprimento >= 7)
                         {
                             // Marcadores de borda nas baias. Não afetam a suspensão.

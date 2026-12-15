@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/HarborPrototype/CostaPerfisVisuais.cs" Link="CostaPerfisVisuais.cs" />
+    <Compile Include="../../Assets/Editor/CostaEspessuraDaPele.cs" Link="CostaEspessuraDaPele.cs" />
+  </ItemGroup>
+</Project>

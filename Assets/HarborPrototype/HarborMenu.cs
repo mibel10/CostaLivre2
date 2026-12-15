@@ -2160,6 +2160,11 @@ namespace CostaLivre
 
         private void DesenharEspelhos(Rect area)
         {
+            if (graphics.PerfilCelular)
+            {
+                Text(area, L("Mirrors off · Coastal Mobile", "Espelhos desligados · Costa Mobile"), label, Grey);
+                return;
+            }
             int maximo = MenuAndroid ? 3 : 4;
             int qualidade = Mathf.Min(MirrorQuality, maximo);
             string espelhos = qualidade switch

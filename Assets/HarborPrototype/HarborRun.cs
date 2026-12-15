@@ -435,14 +435,15 @@ namespace CostaLivre
         }
 
         private void Connect(string name, string address, int port, bool host, string relay = null,
-            string roomName = "", bool publicRoom = true, string password = "", CostaChaosMode chaosMode = CostaChaosMode.Normal) =>
+            string roomName = "", bool publicRoom = true, string password = "", CostaChaosMode chaosMode = CostaChaosMode.Normal,
+            (string Relay, string Code)? rotaMps = null) =>
             WithWorld(() =>
             {
                 EndPhotoMode();
                 CaptureSoloVehicles();
                 soloConnectionPending = true;
                 SetChaosCourse(host && chaosMode == CostaChaosMode.Rounds);
-                session.Start(name, address, port, host, relay, roomName, publicRoom, password, chaosMode);
+                session.Start(name, address, port, host, relay, roomName, publicRoom, password, chaosMode, rotaMps);
             });
 
         private void CaptureSoloVehicles()
@@ -2388,6 +2389,8 @@ namespace CostaLivre
             harbor.SetUltraVisuals(menu.Ultra, menu.FullTextures);
             if (blockingWorldLoad)
                 return;
+            onlinePanel?.AtualizarBusca(inMenu && menu.OnlinePage && !pausedForFocus && Application.isFocused);
+            if (blockingWorldLoad) return;
             if (inMenu && menu.OnlinePage && !pausedForFocus)
             {
                 onlinePanel.TentarConviteDoLauncher();

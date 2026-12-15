@@ -23,6 +23,7 @@ namespace CostaLivre
                 ", processo único; TCP privado e KCP em memória. Sem Player, cena, física ou JsonUtility da Unity.");
             Rodar("migracao", TestarMigracaoDaHistoria);
             Rodar("consenso", TestarVotacaoDeCena);
+            Rodar("busca", TestarBuscaDeSala);
             Rodar("historia", TestarHistoriaColetiva);
             Rodar("tinta", TestarMareDeTinta);
             Rodar("historia4", TestarInterrupcoesDaHistoria);

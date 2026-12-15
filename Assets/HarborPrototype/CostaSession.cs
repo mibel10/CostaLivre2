@@ -610,7 +610,8 @@ namespace CostaLivre
         private CostaPosseDaSala possePendente;
         private float migrationRetryUntil;
         internal bool Migrating => migrationAt >= 0f || migrationRetryUntil > 0f;
-        private (string Name, string Address, int Port, string Relay, string Password, string Room, bool Listed)? destinoRetomada;
+        private (string Name, string Address, int Port, string Relay, string Password, string Room, bool Listed,
+            (string Relay, string Code)? Rota)? destinoRetomada;
         internal bool EmRetomada => Migrating || retomandoConexao;
         internal string VoiceSession { get; private set; } = "";
         internal int GeracaoDaSala { get; private set; }
@@ -672,7 +673,7 @@ namespace CostaLivre
                 return true;
             }
 
-            StartInternal(destino.Name, destino.Address, destino.Port, false, destino.Relay, destino.Room, destino.Listed, destino.Password, null);
+            StartInternal(destino.Name, destino.Address, destino.Port, false, destino.Relay, destino.Room, destino.Listed, destino.Password, null, rotaMps: destino.Rota);
             if (!Connecting)
                 return false;
             destinoRetomada = destino;
@@ -768,12 +769,13 @@ namespace CostaLivre
         }
 
         internal void Start(string name, string address, int port, bool host, string relayAddress = null,
-            string roomName = "", bool publicRoom = true, string password = "", CostaChaosMode chaosMode = CostaChaosMode.Normal)
+            string roomName = "", bool publicRoom = true, string password = "", CostaChaosMode chaosMode = CostaChaosMode.Normal,
+            (string Relay, string Code)? rotaMps = null)
         {
             StartInternal(name, address, port, host, relayAddress, roomName, publicRoom, password,
-                claimCode: null, chaosMode: chaosMode);
+                claimCode: null, chaosMode: chaosMode, rotaMps: rotaMps);
             if (!host && Connecting)
-                destinoRetomada = (name, address, port, relayAddress, password, roomName, publicRoom);
+                destinoRetomada = (name, address, port, relayAddress, password, roomName, publicRoom, rotaMps);
         }
 
         internal void Leave()
@@ -814,7 +816,7 @@ namespace CostaLivre
         private void StartInternal(string name, string address, int port, bool host, string relayAddress,
             string roomName, bool publicRoom, string password, string claimCode,
             CostaChaosMode chaosMode = CostaChaosMode.Normal, CostaChaosRule chaosRule = CostaChaosRule.None,
-            CostaPosseDaSala posse = null)
+            CostaPosseDaSala posse = null, (string Relay, string Code)? rotaMps = null)
         {
             Dispose();
             explicitLeave = false;
@@ -932,7 +934,7 @@ namespace CostaLivre
                     connecting = norayRoom.Connect(host, address, port, token);
                 }
                 else if (useMps)
-                    connecting = ConnectMpsRoom(mpsByCode ? mpsCode : address.Trim(), mpsByCode, token);
+                    connecting = ConnectMpsRoom(mpsByCode ? mpsCode : address.Trim(), mpsByCode, token, rotaMps);
                 else if (relay == null)
                     connecting = CostaWire.ConnectTcp(host ? IPAddress.Loopback : ip, port, token);
                 else
@@ -944,7 +946,7 @@ namespace CostaLivre
                     if (!host)
                         connecting = CostaInternetRoom.Join(relay, address, token);
                     else if (string.IsNullOrEmpty(claimCode))
-                        connecting = internetRoom.Host(port, hostedRoomName, playerName, hostedPublicRoom, locked, token);
+                        connecting = internetRoom.Host(port, hostedRoomName, playerName, hostedPublicRoom, locked, token, Protocol, ModoAnunciado);
                     else
                         connecting = internetRoom.Claim(port, claimCode, posse, token);
                 }
@@ -1039,6 +1041,9 @@ namespace CostaLivre
             if (Online && traffic != null) traffic.AnimarRetiradas(Hosting ? traffic.Cars : trafficTarget);
         }
 
+        // 0 é reservado a clientes anteriores sem um modo anunciado.
+        private int ModoAnunciado => 1 + (int)(hostChaos?.mode ?? CostaChaosMode.Normal);
+
         private void TickMpsRoom()
         {
             if (requestedHost && internetRoom != null && connection != null && !mpsHostAttempted)
@@ -1046,7 +1051,7 @@ namespace CostaLivre
                 mpsHostAttempted = true;
                 mpsCancellation = new CancellationTokenSource();
                 creatingMpsSession = CostaMpsRooms.Create(hostedRoomName, hostedPublicRoom,
-                    hostedPassword.Length > 0, RelayAddress, internetRoom.Code, mpsCancellation.Token);
+                    hostedPassword.Length > 0, RelayAddress, internetRoom.Code, mpsCancellation.Token, ModoAnunciado);
             }
 
             if (creatingMpsSession == null || !creatingMpsSession.IsCompleted)
@@ -1063,7 +1068,8 @@ namespace CostaLivre
             mpsCancellation = null;
         }
 
-        private async Task<CostaWire> ConnectMpsRoom(string target, bool byCode, CancellationToken token)
+        private async Task<CostaWire> ConnectMpsRoom(string target, bool byCode, CancellationToken token,
+            (string Relay, string Code)? rotaMps)
         {
             ISession joined = await CostaMpsRooms.Join(target, byCode, token);
             CostaWire wire = null;
@@ -1073,6 +1079,10 @@ namespace CostaLivre
                 if (!CostaMpsRooms.TryGetLegacyTransport(joined, out string endpoint, out string code)
                     || !CostaInternetRoom.TryEndpoint(endpoint, out Uri relay))
                     throw new InvalidOperationException("This MPS session does not yet have a Costa Livre relay room.");
+
+                if (rotaMps is { } rota && (code != rota.Code ||
+                    !CostaInternetRoom.TryEndpoint(rota.Relay, out var anunciado) || !relay.Equals(anunciado)))
+                    throw new InvalidOperationException("A sala mudou desde a seleção.");
 
                 wire = await CostaInternetRoom.Join(relay, code, token);
                 token.ThrowIfCancellationRequested();
@@ -1852,7 +1862,7 @@ namespace CostaLivre
                 {
                     if (internetRoom.Code.Length != 0 && (count != lastListedPlayers || now >= nextRoomBroadcast))
                     {
-                        internetRoom.UpdateListing(hostedRoomName, playerName, hostedPublicRoom, count, MaxPlayers, locked);
+                        internetRoom.UpdateListing(hostedRoomName, playerName, hostedPublicRoom, count, MaxPlayers, locked, Protocol, ModoAnunciado);
                         lastListedPlayers = count;
                         nextRoomBroadcast = now + 12f;
                     }
@@ -1860,7 +1870,7 @@ namespace CostaLivre
                 else if (norayRoom == null && hostedTcpPort > 0 && now >= nextRoomBroadcast)
                 {
                     nextRoomBroadcast = now + 1.5f;
-                    CostaRoomBrowser.BroadcastHost(hostedRoomName, playerName, hostedTcpPort, count, MaxPlayers, Protocol, locked);
+                    CostaRoomBrowser.BroadcastHost(hostedRoomName, playerName, hostedTcpPort, count, MaxPlayers, Protocol, locked, ModoAnunciado);
                 }
             }
             TickInteriors(now, delta);

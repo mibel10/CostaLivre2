@@ -27,7 +27,8 @@ namespace CostaLivre
         private enum FiltroDeAmigos { Todos, Online, EmPartida }
 
         internal delegate void ConnectHandler(string playerName, string address, int port, bool host,
-            string relay, string roomName, bool publicRoom, string password, CostaChaosMode chaosMode);
+            string relay, string roomName, bool publicRoom, string password, CostaChaosMode chaosMode,
+            (string Relay, string Code)? rotaMps = null);
 
         private CostaSession session;
         private CostaVivoxVoice vivox;
@@ -85,7 +86,10 @@ namespace CostaLivre
         private long validadeConviteDoLauncher;
         private bool entrarPeloLauncher;
         private int listPage;
-        private const int RoomsPerPage = 4;
+        private const int RoomsPerPage = 3;
+        private int modoDaBusca;
+        private float buscarAte;
+        private int versaoDaBusca;
         private static readonly int[] Powers = { 1, 3, 9, 27, 81 };
         private static readonly Color Text = new(0.96f, 0.95f, 0.90f);
         private static readonly Color Muted = new(0.70f, 0.78f, 0.80f);
@@ -169,7 +173,7 @@ namespace CostaLivre
 
         internal void TentarConviteDoLauncher()
         {
-            if (!entrarPeloLauncher || !hasChosenName || session?.Connecting == true || session?.Online == true)
+            if (!entrarPeloLauncher || !hasChosenName || session?.Connecting == true || session?.EmRetomada == true || session?.Online == true)
                 return;
             entrarPeloLauncher = false;
             if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= validadeConviteDoLauncher)
@@ -370,7 +374,7 @@ namespace CostaLivre
                 return;
             float row = y + 50;
             bool online = session?.Online == true;
-            bool connecting = session?.Connecting == true;
+            bool connecting = session?.Connecting == true || session?.EmRetomada == true;
             if (online)
             {
                 joiningListedRoom = null;
@@ -487,10 +491,13 @@ namespace CostaLivre
                 if (connecting && Button(new Rect(x + 278, footerY, 120, 30), L("Cancel", "Cancelar"), true))
                 {
                     joiningListedRoom = null;
-                    session.Dispose();
+                    pendingRoomInvite = null;
+                    session.Leave();
                 }
                 bool retomando = session?.Migrating == true || session?.ReconectandoPorSuspensao == true;
-                string feedback = retomando ? session.Status : inputError.Length > 0 ? inputError : session?.Status;
+                string feedback = retomando ? session.Status : buscarAte > 0f ?
+                    L("Looking for an open room…", "Buscando sala com vaga…") :
+                    inputError.Length > 0 ? inputError : session?.Status;
                 if (string.IsNullOrEmpty(feedback))
                     feedback = session?.Migrating == true ? L("Migrating room…", "Migrando a sala…")
                         : connecting ? L("Connecting…", "Conectando…") :
@@ -1081,6 +1088,40 @@ namespace CostaLivre
             Label(new Rect(x + 8, footerY, 390, 30), inputError, labels, Gold);
         }
 
+        internal void AtualizarBusca(bool visivel)
+        {
+            if (buscarAte <= 0f) return;
+            if (!visivel || tab != LobbyTab.Matches || TextEntryOpen || pendingLockedRoom != null ||
+                session?.Online == true || session?.Connecting == true || session?.EmRetomada == true ||
+                entrarPeloLauncher || joiningListedRoom != null)
+            {
+                buscarAte = 0;
+                return;
+            }
+            if (Time.unscaledTime >= buscarAte)
+            {
+                buscarAte = 0;
+                inputError = L("No compatible open room.", "Nenhuma sala livre compatível.");
+                return;
+            }
+            browser.GetRooms(discovered, ref discoveredVersion);
+            if (versaoDaBusca == discoveredVersion) return;
+            versaoDaBusca = discoveredVersion;
+            var indicada = CostaRoomBrowser.EscolherPartida(discovered, modoDaBusca, ConfiguredRelay,
+                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            if (indicada == null) return;
+            buscarAte = 0;
+            JoinDiscoveredRoom(indicada, "");
+        }
+
+        private static string NomeDoModo(int modo) => modo switch
+        {
+            1 => L("Open world", "Mundo aberto"),
+            2 => L("Chaos", "Caos livre"),
+            3 => L("Rounds", "Rodadas"),
+            _ => L("Any", "Qualquer")
+        };
+
         private void DrawMatchesBrowser(float x, float y, bool connecting)
         {
             browser.Poll(ConfiguredRelay);
@@ -1117,6 +1158,26 @@ namespace CostaLivre
                 }
                 return;
             }
+            if (Button(new Rect(x + 8, listY, 186, 32), L("Mode: ", "Modo: ") + NomeDoModo(modoDaBusca),
+                !connecting && buscarAte <= 0f))
+            {
+                modoDaBusca = (modoDaBusca + 1) % 4;
+                inputError = "";
+            }
+            if (Button(new Rect(x + 200, listY, 198, 32), buscarAte > 0f ?
+                L("Cancel search", "Cancelar busca") : L("Quick match", "Partida rápida"), !connecting))
+            {
+                inputError = "";
+                if (buscarAte > 0f)
+                    buscarAte = 0f;
+                else
+                {
+                    buscarAte = Time.unscaledTime + 12f;
+                    versaoDaBusca = -1;
+                    browser.Poll(ConfiguredRelay, force: true);
+                }
+            }
+            listY += 38;
             if (discovered.Count == 0)
             {
                 Fill(new Rect(x + 8, listY, 390, 168), RowBg);
@@ -1150,11 +1211,14 @@ namespace CostaLivre
                 float ry = listY + (i - start) * 48;
                 Fill(new Rect(x + 8, ry, 390, 42), RowBg);
                 Fill(new Rect(x + 8, ry, 4, 42), room.IsLan ? Turquoise : Gold);
-                Label(new Rect(x + 18, ry + 2, 210, 20), (room.Locked ? "[🔒] " : "") + room.Name, labels, Text);
+                Label(new Rect(x + 18, ry + 2, 210, 20), (room.Locked ? L("[Locked] ", "[Senha] ") : "") + room.Name, labels, Text);
+                string modo = room.ModeId is >= 1 and <= 3 ? NomeDoModo(room.ModeId) + " · " : "";
                 Label(new Rect(x + 18, ry + 21, 210, 18),
-                    $"{room.HostName ?? L("Host not listed", "Anfitrião não informado")}  ·  {(room.IsLan ? "LAN" : "NET")}{(room.Locked ? " · " + L("Locked", "Com senha") : "")}", labels, Muted);
+                    $"{(room.IsLan ? "LAN" : "NET")} · {modo}{room.HostName ?? L("Host not listed", "Sem nome")}", labels, Muted);
                 Label(new Rect(x + 236, ry + 10, 62, 22), room.Players >= 0 ? $"{room.Players}/{room.MaxPlayers}" : "—", labels, Gold);
-                if (Button(new Rect(x + 306, ry + 6, 84, 30), L("Join", "Entrar"), !connecting))
+                string acao = room.Incompativel ? L("Version", "Versão") :
+                    room.Lotada ? L("Full", "Lotada") : L("Join", "Entrar");
+                if (Button(new Rect(x + 306, ry + 6, 84, 30), acao, !connecting && !room.Incompativel && !room.Lotada))
                 {
                     if (room.Locked)
                     {
@@ -1164,6 +1228,8 @@ namespace CostaLivre
                     }
                     else
                         JoinDiscoveredRoom(room, "");
+                    // A revalidação pode substituir a lista enquanto o usuário escolhe.
+                    return;
                 }
             }
 
@@ -1270,7 +1336,7 @@ namespace CostaLivre
         }
 
         internal bool CanJoinFromLauncher => hasChosenName && !TextEntryOpen && session != null &&
-            !session.Online && !session.Connecting && !session.ReconectandoPorSuspensao &&
+            !session.Online && !session.Connecting && !session.EmRetomada &&
             !entrarPeloLauncher && pendingLockedRoom == null && !verVitrine && !showSquad;
 
         internal bool LauncherRoom(out string code, out string title)
@@ -1308,6 +1374,7 @@ namespace CostaLivre
 
         private void JoinDiscoveredRoom(CostaRoomBrowser.RoomEntry room, string pwd, CostaFriends.RoomInvite selectedInvite = null)
         {
+            buscarAte = 0;
             pendingRoomInvite = null;
             inputError = "";
             string cleanPlayer = (name ?? "").Trim();
@@ -1318,6 +1385,18 @@ namespace CostaLivre
                 return;
             }
             name = cleanPlayer;
+            // Listas e senha vivem em telas diferentes. Revalidar a escolha depois
+            // da digitação para não reutilizar uma sala expirada ou já cheia.
+            if (selectedInvite == null)
+            {
+                browser.GetRooms(discovered, ref discoveredVersion);
+                room = CostaRoomBrowser.Revalidar(discovered, room, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                if (room == null)
+                {
+                    inputError = L("Room changed. Pick again.", "A sala mudou. Escolha novamente.");
+                    return;
+                }
+            }
             if (room.Key?.StartsWith("net:", StringComparison.Ordinal) == true
                 && (!CostaInternetRoom.TryEndpoint(ConfiguredRelay, out Uri configured)
                     || !CostaInternetRoom.TryEndpoint(room.RelayEndpoint, out Uri rowEndpoint)
@@ -1340,7 +1419,8 @@ namespace CostaLivre
             if (room.IsLan)
                 connect(name, room.Address, room.Port, false, null, room.Name, true, pwd, CostaChaosMode.Normal);
             else
-                connect(name, room.Address, 0, false, room.RelayEndpoint, room.Name, true, pwd, CostaChaosMode.Normal);
+                connect(name, room.Address, 0, false, room.RelayEndpoint, room.Name, true, pwd, CostaChaosMode.Normal,
+                    room.LegacyCode == null ? null : (room.LegacyRelay, room.LegacyCode));
         }
 
         private void StartHost()

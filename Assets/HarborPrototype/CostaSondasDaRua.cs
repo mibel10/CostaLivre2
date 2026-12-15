@@ -114,8 +114,10 @@ namespace CostaLivre
             var escrita = par[reserva];
             escrita.transform.localPosition = Pontos[destino] + Vector3.up * 2.4f;
             escrita.resolution = perfil;
-            escrita.blendDistance = 0f;
             escrita.size = Vector3.one * .01f;
+            // O peso de influência da URP divide a distância à face da caixa
+            // por este valor. Mesmo no volume de espera, nunca usar divisor 0.
+            escrita.blendDistance = .005f;
             escrita.importance = -1;
             escrita.enabled = true;
             id = escrita.RenderProbe();

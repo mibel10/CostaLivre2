@@ -90,6 +90,10 @@ namespace CostaLivre
         private Bloom weatherBloom;
         private Tonemapping weatherTonemap;
         private ColorAdjustments weatherColor;
+        private WhiteBalance balancoDeBranco;
+        private ShadowsMidtonesHighlights faixasDeLuz;
+        private SplitToning tonsDaCosta;
+        private bool ultimoReduzirClaroes;
         private Vignette weatherVignette;
         private MotionBlur motionBlur;
         private Volume focusVolume;
@@ -600,7 +604,8 @@ namespace CostaLivre
             }
             bool horaIgual = worldHour == hour || (worldHour.HasValue && hour.HasValue &&
                 Mathf.Abs(worldHour.Value - hour.Value) < .0025f);
-            if (horaIgual && !movingPalette && Mathf.Abs(weather.Rain - conditions.Rain) < .015f &&
+            if (horaIgual && !movingPalette && ultimoReduzirClaroes == CostaTvSettings.ReduzirClaroes &&
+                Mathf.Abs(weather.Rain - conditions.Rain) < .015f &&
                 Mathf.Abs(weather.Clouds - conditions.Clouds) < .015f && Mathf.Abs(weather.Mist - conditions.Mist) < .015f &&
                 Mathf.Abs(weather.Wet - conditions.Wet) < .015f &&
                 (weather.Flash == 0f) == (conditions.Flash == 0f) &&
@@ -631,10 +636,10 @@ namespace CostaLivre
 
         private void ApplyWeatherVolume(float? hour)
         {
+            ultimoReduzirClaroes = CostaTvSettings.ReduzirClaroes;
             if (volume == null)
                 return;
-            bool enabled = hour.HasValue && !Extreme;
-            if (!enabled)
+            if (!hour.HasValue)
             {
                 if (weatherVolume != null)
                     weatherVolume.weight = 0f;
@@ -652,24 +657,43 @@ namespace CostaLivre
                 weatherBloom = weatherProfile.Add<Bloom>();
                 weatherTonemap = weatherProfile.Add<Tonemapping>();
                 weatherColor = weatherProfile.Add<ColorAdjustments>();
+                balancoDeBranco = weatherProfile.Add<WhiteBalance>();
+                faixasDeLuz = weatherProfile.Add<ShadowsMidtonesHighlights>();
+                tonsDaCosta = weatherProfile.Add<SplitToning>();
                 weatherVignette = weatherProfile.Add<Vignette>();
             }
-            float night = HarborDaylight.CityNight(hour.Value);
-            const float strength = .65f;
+            float noite = HarborDaylight.CityNight(hour.Value);
+            var cor = new CostaLuzDaRua.Fotografia(HarborDaylight.SolarHeight(hour.Value),
+                noite, weather.Clouds, weather.Rain, weather.Mist, weather.Wet,
+                Application.isMobilePlatform, Preset, PressaoGrafica, Extreme, ultimoReduzirClaroes);
+            // Zerar o peso no perfil extremo reativava o bloom de UltraLighting.
+            // Aplicar o override neutro sem alterar o asset compartilhado do menu.
             weatherVolume.weight = 1f;
-            bool perfilLeve = Application.isMobilePlatform || Preset <= 1;
-            // A transição de preset não deve trocar a curva usada em rosto e pretos.
             weatherTonemap.mode.Override(TonemappingMode.Neutral);
-            // Intensidade zero como override ainda suprime o bloom do perfil de base.
-            weatherBloom.active = true;
-            weatherBloom.intensity.Override(perfilLeve || PressaoGrafica >= 3 ? 0f :
-                Mathf.Lerp(.15f, .28f, night) * strength);
-            weatherBloom.threshold.Override(Mathf.Lerp(1.18f, 1.04f, night));
-            var cor = CostaLuzDaRua.Cor(night, weather.Clouds, weather.Rain);
+            weatherBloom.intensity.Override(cor.Halo);
+            weatherBloom.threshold.Override(cor.Limiar);
+            weatherBloom.scatter.Override(cor.Difusao);
+            weatherBloom.clamp.Override(8f);
+            weatherBloom.highQualityFiltering.Override(cor.FiltragemFina);
+            weatherBloom.maxIterations.Override(cor.FiltragemFina ? 4 : 2);
             weatherColor.contrast.Override(cor.Contraste);
             weatherColor.saturation.Override(cor.Saturacao);
             weatherColor.colorFilter.Override(Color.white);
-            weatherVignette.intensity.Override(.15f * strength);
+            balancoDeBranco.temperature.Override(cor.Temperatura);
+            balancoDeBranco.tint.Override(cor.Matiz);
+            tonsDaCosta.shadows.Override(cor.Sombras);
+            tonsDaCosta.highlights.Override(cor.Luzes);
+            tonsDaCosta.balance.Override(cor.Balanco);
+            faixasDeLuz.shadows.Override(cor.Base);
+            faixasDeLuz.midtones.Override(new Vector4(1, 1, 1, 0));
+            faixasDeLuz.highlights.Override(cor.Topo);
+            faixasDeLuz.shadowsStart.Override(0f);
+            faixasDeLuz.shadowsEnd.Override(.29f);
+            faixasDeLuz.highlightsStart.Override(.62f);
+            faixasDeLuz.highlightsEnd.Override(1f);
+            weatherVignette.intensity.Override(cor.Vinheta);
+            weatherVignette.smoothness.Override(.51f);
+            if (Extreme) weatherColor.postExposure.Override(0f);
         }
 
         internal void AdaptarExposicao(float exposure)
@@ -775,6 +799,9 @@ namespace CostaLivre
                 Object.Destroy(weatherBloom);
                 Object.Destroy(weatherTonemap);
                 Object.Destroy(weatherColor);
+                Object.Destroy(balancoDeBranco);
+                Object.Destroy(faixasDeLuz);
+                Object.Destroy(tonsDaCosta);
                 Object.Destroy(weatherVignette);
                 Object.Destroy(motionBlur);
                 Object.Destroy(weatherProfile);

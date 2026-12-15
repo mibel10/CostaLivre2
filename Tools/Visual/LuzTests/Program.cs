@@ -82,4 +82,46 @@ for (int i = -100; i <= 100; i++)
     if (altura <= -.08f) Testar(sol == 0f, "sol abaixo da linha do mar");
     if (altura == 0f) Testar(sol > .5f, "sol no ocaso");
 }
+// Mesmo balanço da luz nos perfis normal e econômico. Silenciar o
+// bloom mesmo com o volume base em Ultra, sem adulterar a gradação.
+foreach (float altura in new[]{ -1f, -.10f, 0f, .08f, .33f, 1f })
+foreach (float chuva in new[]{ 0f, .25f, 1f })
+foreach (float neblina in new[]{ 0f, .8f, 1f })
+foreach (float noite in new[]{0f, .5f, 1f})
+{
+    CostaLuzDaRua.Fotografia Foto(int perfil, int pressao, bool movel, bool extremo, bool reduzir) =>
+        new(altura, noite, chuva, chuva, neblina, .9f, movel, perfil, pressao, extremo, reduzir);
+    var ultra = Foto(4, 0, false, false, false);
+    Testar(Cor(ultra.Sombras) && Cor(ultra.Luzes), "crominância");
+    Testar(ultra.Sombras.b > ultra.Sombras.r && ultra.Luzes.r > ultra.Luzes.b, "direção de cor");
+    Testar(ultra.Base.w is >=0 and <.02f && ultra.Topo.w is >-.02f and <=0, "margem tonal");
+    Testar(ultra.Temperatura is >-6 and <6 && ultra.Contraste is >-2 and <7, "balanço");
+    Testar(ultra.Halo is >0 and <.20f && ultra.Limiar > 1 && ultra.FiltragemFina, "óptica");
+    var leve = Foto(0, 0, true, true, false);
+    Testar(leve.Halo == 0f && leve.Vinheta == 0f && leve.Saturacao == 0f && leve.Temperatura == 0f &&
+        leve.Sombras == Color.gray && leve.Luzes == Color.gray, "extremo neutro");
+    var acessivel = Foto(4, 0, false, false, true);
+    Testar(acessivel.Halo == 0f && !acessivel.FiltragemFina && acessivel.Luzes == ultra.Luzes, "redução de clarões");
+    foreach (bool movel in new[]{false,true})
+    for (int perfil = 0; perfil <= 4; perfil++)
+    for (int pressao = 0; pressao <= 4; pressao++)
+    {
+        var foto = Foto(perfil, pressao, movel, false, false);
+        Testar((foto.Halo > 0) == (!movel && perfil >= 2 && pressao < 3), "custo de halo");
+        Testar(foto.FiltragemFina == (!movel && perfil >= 3 && pressao == 0), "filtragem");
+        Testar(foto.Sombras == ultra.Sombras && foto.Luzes == ultra.Luzes &&
+            foto.Contraste == ultra.Contraste && foto.Saturacao == ultra.Saturacao, "gradação estável");
+    }
+}
+// A regra que alimenta o Volume não deve alocar objetos por quadro.
+float somar = 0f;
+long inicio = GC.GetAllocatedBytesForCurrentThread();
+for (int i = 0; i < 50000; ++i)
+{
+    var amostra = new CostaLuzDaRua.Fotografia(i / 50000f, 0f, .75f, 0f, 0f, 0f, false, 4, 1, false, false);
+    somar += amostra.Contraste;
+}
+long alocados = GC.GetAllocatedBytesForCurrentThread() - inicio;
+Testar(somar > 0 && alocados <= 128, "alocação da regra de gradação");
+Console.WriteLine($"Fotografia: 50000 cálculos isolados, {alocados} B gerenciados.");
 Console.WriteLine($"Luz: {total} verificações de regras, sem renderização.");

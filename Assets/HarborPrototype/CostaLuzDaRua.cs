@@ -71,9 +71,49 @@ namespace CostaLivre
             return visivel * Mathf.Lerp(.76f, 1.52f, alto) * (1f - .70f * nuvens) * (1f - .64f * chuva);
         }
 
-        internal static (float Contraste, float Saturacao) Cor(float noite, float nuvens, float chuva) =>
-            (Mathf.Lerp(4f, 0f, noite) * (1f - .52f * Mathf.Clamp01(nuvens)),
-                Mathf.Lerp(4f, -1f, noite) - Mathf.Clamp01(chuva) * 2f);
+        // A curva de saída é única (Neutral). Os parâmetros a seguir entram
+        // na LUT nativa da URP, sem segundo blit, LUT externa ou exposição extra.
+        internal readonly struct Fotografia
+        {
+            internal readonly float Contraste, Saturacao, Temperatura, Matiz, Balanco;
+            internal readonly Color Sombras, Luzes;
+            internal readonly Vector4 Base, Topo;
+            internal readonly float Vinheta, Halo, Limiar, Difusao;
+            internal readonly bool FiltragemFina;
+
+            internal Fotografia(float altura, float noite, float nuvens, float chuva, float neblina,
+                float umidade, bool movel, int perfil, int pressao, bool extremo, bool reduzirClaroes)
+            {
+                float ocaso = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.24f, .04f, altura)) *
+                    (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f, .51f, altura)));
+                float ambar = ocaso * (1f - .69f * nuvens);
+                float frio = .55f * chuva + .45f * neblina;
+                float ativo = extremo ? 0f : 1f;
+                Contraste = ativo * (Mathf.Lerp(4.8f, .6f, noite) * (1f - .41f * nuvens)
+                    + 1.3f * ambar - .9f * neblina);
+                Saturacao = ativo * (Mathf.Lerp(3.7f, -.7f, noite) + 1.19f * ambar - 2.7f * frio);
+                Temperatura = ativo * (1.6f + 3.25f * ambar - 3.1f * frio - 2.5f * noite);
+                Matiz = ativo * (-.9f + 1.6f * ambar + .78f * nuvens);
+
+                // Turquesa nas sombras e âmbar nos pontos de luz. Os médios
+                // permanecem neutros para preservar pele, roupa e pintura.
+                float mar = ativo * (.45f + .24f * noite + .23f * frio);
+                float ouro = ativo * (.39f + .38f * ambar + .17f * noite * umidade);
+                Sombras = new Color(.5f - .054f * mar, .5f + .016f * mar, .5f + .035f * mar);
+                Luzes = new Color(.5f + .055f * ouro, .5f + .012f * ouro, .5f - .048f * ouro);
+                Balanco = ativo * (4f * ambar - 3f * noite);
+                Base = new Vector4(1, 1, 1, ativo * (.003f + .011f * noite + .004f * frio));
+                Topo = new Vector4(1, 1, 1, -ativo * (.004f + .008f * ambar + .006f * umidade));
+
+                bool haloAtivo = !extremo && !movel && perfil >= 2 && pressao < 3 && !reduzirClaroes;
+                FiltragemFina = haloAtivo && perfil >= 3 && pressao == 0;
+                Halo = haloAtivo ? (.085f + .053f * noite + .037f * umidade + .019f * neblina) *
+                    (FiltragemFina ? 1f : .82f) : 0f;
+                Limiar = 1.24f - .15f * noite + .08f * ambar;
+                Difusao = .41f + .14f * neblina + .06f * chuva;
+                Vinheta = ativo * ((movel || perfil < 2) ? .051f : .076f + .023f * noite);
+            }
+        }
 
         // As distâncias são fixas no mundo próximo; mudar o alcance não
         // estica o primeiro recorte sobre a rua. Só a última faixa se dissolve.

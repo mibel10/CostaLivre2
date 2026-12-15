@@ -9,24 +9,8 @@ namespace CostaLivre
     {
         private sealed class Rendered
         {
-            internal struct Snapshot
-            {
-                internal Vector3 Pos;
-                internal float Yaw;
-                internal float Time;
-                internal float Salto, Compressao, FaseTravessia;
-                internal CostaParkour.Move Travessia;
-                internal Vector3 PontoTravessia;
-
-                internal static Snapshot Ler(CostaSession.Avatar ator, float agora) => new()
-                {
-                    Pos = ator.pos, Yaw = ator.yaw, Time = agora,
-                    Salto = ator.jumpPose, Compressao = ator.landingCompression,
-                    Travessia = ator.parkour, FaseTravessia = ator.parkourProgress,
-                    PontoTravessia = ator.parkourPoint
-                };
-            }
-
+            internal readonly CostaTrilhaRemota Trilha = new();
+            internal float RoloAnterior = -1f;
             internal Vector3 Velocity;
             internal float AimPitch;
             internal HarborCharacter Body;
@@ -44,22 +28,12 @@ namespace CostaLivre
             internal float FlashUntil;
             internal float KnifeSwingUntil;
             internal CostaSession.Avatar State;
-            internal float SnapshotTime;
             internal CostaRemoteRollClock RollClock;
             internal CostaDoorRevision DoorRevision;
             internal Vector3 BlendPosition;
             internal Quaternion BlendRotation;
             internal float BlendStart;
             internal float BlendDuration;
-            internal readonly Snapshot[] Buffer = new Snapshot[24];
-            internal int BufferCount;
-            internal int BufferStart;
-            internal Vector3 LastSnapshotPos;
-            internal float LastSnapshotYaw;
-            internal float LastSnapshotAt;
-            internal Vector3 SnapshotVelocity;
-            internal float SnapshotYawVelocity;
-            internal bool HasSnapshot;
             internal bool WasVisible;
             internal int VistoNaAtualizacao;
             internal float SlideDustAt;
@@ -85,8 +59,6 @@ namespace CostaLivre
         private float proximaLiberacao;
         private readonly Plane[] viewPlanes = new Plane[6];
         private float interpolationDelay = .12f;
-        private const float MaxExtrapolation = 0.10f;
-        private const float MaxBufferedSeconds = 0.65f;
         private readonly HarborBlockout art;
         private readonly CostaEffects effects;
         private readonly Transform root;
@@ -104,7 +76,8 @@ namespace CostaLivre
 
         internal void Refresh(CostaSession session, CostaVehicle[] cars, Camera camera)
         {
-            float now = Time.time;
+            double instante = Time.unscaledTimeAsDouble;
+            float now = (float)instante;
             atualizacao++;
             interpolationDelay = Mathf.MoveTowards(interpolationDelay, session.AtrasoVisualRemoto, .10f * Time.unscaledDeltaTime);
             GeometryUtility.CalculateFrustumPlanes(camera, viewPlanes);
@@ -131,7 +104,7 @@ namespace CostaLivre
                 }
                 model.VistoNaAtualizacao = atualizacao;
                 CostaSession.Avatar previous = model.State;
-                bool continuous = previous?.revision == avatar.revision;
+                bool continuous = previous == avatar || model.Trilha.Receber(previous, avatar, instante);
                 if (!continuous)
                 {
                     model.ReloadConfirmed.Sincronizar(avatar.reloadNumber);
@@ -139,6 +112,9 @@ namespace CostaLivre
                     model.ReloadProgress = -1f;
                     SyncVehicleMotion(model, avatar, cars, force: true);
                     model.Footfalls = default;
+                    model.SaltoAnterior = model.RoloAnterior = -1f;
+                    model.RollClock = default;
+                    model.Body.ClearFootContacts();
                     model.Velocity = Vector3.zero;
                     model.AimPitch = avatar.aimPitch;
                 }
@@ -146,8 +122,6 @@ namespace CostaLivre
                     SyncVehicleMotion(model, avatar, cars, force: false);
                 if (previous != avatar)
                 {
-                    model.SnapshotTime = now;
-                    PushSnapshot(model, avatar, now, continuous);
                     if (previous == null || previous.name != avatar.name || previous.police != avatar.police)
                         model.NameWidth = 0;
                     if (!continuous)
@@ -158,7 +132,6 @@ namespace CostaLivre
                         model.BlendDuration = 0;
                     }
                 }
-                model.RollClock.Observe(avatar.rollPose, now, !continuous);
                 model.State = avatar;
                 if (model.ReloadConfirmed.Receber(avatar.reloadNumber))
                 {
@@ -251,36 +224,47 @@ namespace CostaLivre
                 {
                     Transform body = model.Body.Root;
                     Vector3 before = body.position;
-                    SampleBuffered(model, now, out Vector3 position, out float yaw, out var amostra);
+                    var amostra = model.Trilha.Apresentar(instante, interpolationDelay);
+                    model.RollClock.Observe(amostra.Rolo, now, !continuous);
+                    Vector3 position = amostra.Pos;
+                    Quaternion rotation = Quaternion.Euler(0, amostra.Rumo, 0);
+                    if (now < model.BlendStart + model.BlendDuration &&
+                        (position - model.BlendPosition).sqrMagnitude < 2.25f)
+                    {
+                        float fase = Mathf.SmoothStep(0f, 1f, (now - model.BlendStart) / model.BlendDuration);
+                        position = Vector3.Lerp(model.BlendPosition, position, fase);
+                        rotation = Quaternion.Slerp(model.BlendRotation, rotation, fase);
+                    }
                     float jumpPose = amostra.Salto;
                     float compressao = CostaTravessia.CompressaoRemota(jumpPose, amostra.Compressao);
-                    body.SetPositionAndRotation(position, Quaternion.Euler(0, yaw, 0));
+                    body.SetPositionAndRotation(position, rotation);
                     PlayShot(model, avatar, camera.transform.position);
-                    float metros = new Vector2(position.x - before.x, position.z - before.z).magnitude;
-                    float velocidade = metros / Mathf.Max(.001f, Time.deltaTime);
+                    float metros = continuous ? new Vector2(position.x - before.x, position.z - before.z).magnitude : 0f;
+                    float velocidade = metros / Mathf.Max(.001f, Time.unscaledDeltaTime);
                     bool audivel = continuous && (position - camera.transform.position).sqrMagnitude < 17f * 17f;
                     bool onGround = continuous && jumpPose < 0 && model.RollClock.Sample(now) < 0f &&
-                        !avatar.sliding && avatar.seat < 0 && amostra.Travessia == CostaParkour.Move.None;
+                        amostra.Deslize < 0f && avatar.seat < 0 && amostra.Travessia == CostaParkour.Move.None;
                     model.Footfalls.Update(audivel ? effects : null, body, metros,
-                        onGround && avatar.moving, avatar.running, avatar.crouched, velocidade);
+                        onGround && amostra.Andando, amostra.Correndo, amostra.Agachado, velocidade);
                     if (audivel)
                     {
                         Vector3 moved = position - before;
                         if (model.SaltoAnterior is >= 0f and < CostaTravessia.Contato && jumpPose >= CostaTravessia.Contato)
                             effects.PlayAt(CostaEffects.Cue.Land, position + Vector3.up * .20f, .26f);
-                        if (previous.rollPose < 0 && avatar.rollPose >= 0)
+                        if (model.RoloAnterior < 0 && amostra.Rolo >= 0)
                             effects.PlayAt(CostaEffects.Cue.Roll, position + Vector3.up * .24f, .28f);
-                        if (avatar.sliding && moved.sqrMagnitude > .0001f && now >= model.SlideDustAt)
+                        if (amostra.Deslize >= 0f && moved.sqrMagnitude > .0001f && now >= model.SlideDustAt)
                         {
                             model.SlideDustAt = now + .09f;
-                            effects.SlideDust(position, body.forward, 1f - avatar.slideProgress);
+                            effects.SlideDust(position, body.forward, 1f - amostra.Deslize);
                         }
                     }
                     if (model.SaltoAnterior < 0f && jumpPose >= 0f) model.Body.ClearFootContacts();
                     model.SaltoAnterior = jumpPose;
+                    model.RoloAnterior = amostra.Rolo;
                     Vector3 frameMovement = position - before;
                     frameMovement.y = 0;
-                    float dt = Mathf.Max(0.001f, Time.deltaTime);
+                    float dt = Mathf.Max(0.001f, Time.unscaledDeltaTime);
                     Vector3 oldVelocity = model.Velocity;
                     float maxMeasured = HarborArsenal.SprintSpeed(avatar.equipped) + 0.75f;
                     Vector3 measured = continuous ? Vector3.ClampMagnitude(frameMovement / dt, maxMeasured) : Vector3.zero;
@@ -296,18 +280,16 @@ namespace CostaLivre
                         continue;
                     }
                     if (amostra.Travessia is CostaParkour.Move.Mantle or CostaParkour.Move.WallRun &&
-                        !avatar.sliding && model.RollClock.Sample(now) < 0f)
+                        amostra.Deslize < 0f && model.RollClock.Sample(now) < 0f)
                     {
                         model.ActiveWeapon?.SetActive(false);
                         model.Body.PoseParkour(amostra.Travessia, amostra.PontoTravessia, amostra.FaseTravessia, snap);
                         continue;
                     }
-                    float poseAdvance = Mathf.Max(0f, now - model.SnapshotTime);
-                    if (avatar.sliding)
+                    if (amostra.Deslize >= 0f)
                     {
                         model.ActiveWeapon?.SetActive(false);
-                        float progress = avatar.slideProgress + poseAdvance / CostaSlide.Duration;
-                        model.Body.PoseSlide(Mathf.Clamp01(progress));
+                        model.Body.PoseSlide(amostra.Deslize);
                         continue;
                     }
                     float rollPose = model.RollClock.Sample(now);
@@ -321,12 +303,12 @@ namespace CostaLivre
                     }
                     else
                     {
-                        float gait = HarborArsenal.GaitSpeed(avatar.equipped, avatar.running, avatar.aiming, avatar.crouched);
-                        float maxSpeed = avatar.running
+                        float gait = HarborArsenal.GaitSpeed(avatar.equipped, amostra.Correndo, avatar.aiming, amostra.Agachado);
+                        float maxSpeed = amostra.Correndo
                             ? HarborArsenal.SprintSpeed(avatar.equipped)
                             : HarborArsenal.WalkSpeed(avatar.equipped, avatar.aiming);
                         float pace = Mathf.Clamp(new Vector2(model.Velocity.x, model.Velocity.z).magnitude / Mathf.Max(0.1f, maxSpeed), 0.28f, 1f);
-                        model.Body.PassoRemoto(avatar.moving, avatar.running, avatar.crouched,
+                        model.Body.PassoRemoto(amostra.Andando, amostra.Correndo, amostra.Agachado,
                             metros, velocidade, gait * pace, snap, model.Footfalls.Ciclo);
                     }
                     bool grounded = jumpPose < 0 || jumpPose >= CostaTravessia.Contato;
@@ -336,7 +318,7 @@ namespace CostaLivre
                     if (rollPose < 0)
                     {
                         model.Body.BodyMotion(model.Velocity, (model.Velocity - oldVelocity) / dt,
-                            grounded, avatar.crouched, compressao, 0, reposicionar: snap);
+                            grounded, amostra.Agachado, compressao, 0, reposicionar: snap);
                         model.Body.AplicarPosturaBaixa(grounded);
                     }
                     if (grounded && (position - camera.transform.position).sqrMagnitude < 26f * 26f)
@@ -431,7 +413,7 @@ namespace CostaLivre
 
             bool knife = model.Weapon == HarborArsenal.Knife;
             model.AimPitch = Mathf.Lerp(model.AimPitch, avatar.aimPitch, 1 - Mathf.Exp(-Time.deltaTime * 17f));
-            float rollPose = model.RollClock.Sample(Time.time);
+            float rollPose = model.RollClock.Sample(Time.unscaledTime);
             if (model.ActiveWeapon != null && model.ActiveWeapon.activeSelf != (rollPose < 0f))
                 model.ActiveWeapon.SetActive(rollPose < 0f);
             if (rollPose < 0f)
@@ -458,128 +440,6 @@ namespace CostaLivre
             model.Flash.gameObject.SetActive(!CostaTvSettings.ReduzirClaroes && Time.time < model.FlashUntil);
         }
 
-        private void PushSnapshot(Rendered model, CostaSession.Avatar avatar, float now, bool continuous)
-        {
-            if (!continuous || !model.HasSnapshot || now - model.LastSnapshotAt > MaxBufferedSeconds ||
-                now < model.LastSnapshotAt || (avatar.pos - model.LastSnapshotPos).sqrMagnitude > 100f)
-            {
-                model.BufferCount = 0;
-                model.BufferStart = 0;
-                model.SnapshotVelocity = Vector3.zero;
-                model.SnapshotYawVelocity = 0;
-            }
-            else if (now == model.LastSnapshotAt && model.BufferCount > 0)
-            {
-                // Durante pausa ou entrega em lote não inferir velocidade por 1 ms
-                // nem conservar dois pontos com o mesmo carimbo.
-                model.BufferCount--;
-                model.SnapshotVelocity = Vector3.zero;
-                model.SnapshotYawVelocity = 0;
-            }
-            else
-            {
-                float dt = Mathf.Max(0.001f, now - model.LastSnapshotAt);
-                Vector3 vel = (avatar.pos - model.LastSnapshotPos) / dt;
-                float maxSpeed = HarborArsenal.SprintSpeed(avatar.equipped) + 3f;
-                vel = Vector3.ClampMagnitude(vel, maxSpeed);
-                model.SnapshotVelocity = Vector3.Lerp(model.SnapshotVelocity, vel, 0.55f);
-                float yawVelocity = Mathf.Clamp(
-                    Mathf.DeltaAngle(model.LastSnapshotYaw, avatar.yaw) / dt, -720f, 720f);
-                model.SnapshotYawVelocity = Mathf.Clamp(Mathf.Lerp(model.SnapshotYawVelocity,
-                    yawVelocity, 0.55f), -720f, 720f);
-            }
-
-            if (model.BufferCount == model.Buffer.Length)
-            {
-                model.BufferStart = (model.BufferStart + 1) % model.Buffer.Length;
-                model.BufferCount--;
-            }
-            int index = (model.BufferStart + model.BufferCount) % model.Buffer.Length;
-            model.Buffer[index] = Rendered.Snapshot.Ler(avatar, now);
-            model.BufferCount++;
-            model.LastSnapshotPos = avatar.pos;
-            model.LastSnapshotYaw = avatar.yaw;
-            model.LastSnapshotAt = now;
-            model.HasSnapshot = true;
-            TrimBuffer(model, now);
-        }
-
-        private void TrimBuffer(Rendered model, float now)
-        {
-            while (model.BufferCount > 2 && now - model.Buffer[model.BufferStart].Time > MaxBufferedSeconds)
-            {
-                model.BufferStart = (model.BufferStart + 1) % model.Buffer.Length;
-                model.BufferCount--;
-            }
-        }
-
-        private void SampleBuffered(Rendered model, float now, out Vector3 position, out float yaw,
-            out Rendered.Snapshot amostra)
-        {
-            if (model.BufferCount == 0)
-            {
-                amostra = Rendered.Snapshot.Ler(model.State, now);
-                position = model.State.pos;
-                yaw = model.State.yaw;
-                return;
-            }
-
-            float renderTime = now - interpolationDelay;
-            int newest = (model.BufferStart + model.BufferCount - 1) % model.Buffer.Length;
-            Rendered.Snapshot last = model.Buffer[newest];
-
-            if (model.BufferCount == 1 || renderTime <= model.Buffer[model.BufferStart].Time)
-            {
-                Rendered.Snapshot first = model.Buffer[model.BufferStart];
-                amostra = first;
-                position = first.Pos;
-                yaw = first.Yaw;
-                return;
-            }
-
-            for (int i = 0; i < model.BufferCount - 1; i++)
-            {
-                int aIndex = (model.BufferStart + i) % model.Buffer.Length;
-                int bIndex = (model.BufferStart + i + 1) % model.Buffer.Length;
-                Rendered.Snapshot a = model.Buffer[aIndex];
-                Rendered.Snapshot b = model.Buffer[bIndex];
-                if (renderTime > b.Time)
-                    continue;
-                float t = Mathf.InverseLerp(a.Time, b.Time, renderTime);
-                amostra = t >= 1f ? b : a;
-                amostra.Salto = CostaTravessia.Interpolar(a.Salto, b.Salto, t);
-                amostra.Compressao = Mathf.Lerp(a.Compressao, b.Compressao, t);
-                if (a.Travessia != CostaParkour.Move.None && a.Travessia == b.Travessia &&
-                    a.FaseTravessia <= b.FaseTravessia)
-                    amostra.FaseTravessia = Mathf.Lerp(a.FaseTravessia, b.FaseTravessia, t);
-                position = Vector3.Lerp(a.Pos, b.Pos, t);
-                yaw = Mathf.LerpAngle(a.Yaw, b.Yaw, t);
-                return;
-            }
-
-            amostra = last;
-            float extra = Mathf.Clamp(renderTime - last.Time, 0f, MaxExtrapolation);
-            Vector3 extrapolated = last.Pos + model.SnapshotVelocity * extra;
-            if (model.State != null)
-            {
-                float maxError = 1.35f + extra * 6f;
-                Vector3 error = extrapolated - model.State.pos;
-                if (error.sqrMagnitude > maxError * maxError)
-                    extrapolated = model.State.pos + error.normalized * maxError;
-            }
-            position = extrapolated;
-            float extrapolatedYaw = Mathf.Repeat(last.Yaw + model.SnapshotYawVelocity * extra, 360f);
-            if (model.State != null)
-            {
-                float maxYawError = 45f + extra * 270f;
-                float yawError = Mathf.DeltaAngle(model.State.yaw, extrapolatedYaw);
-                if (Mathf.Abs(yawError) > maxYawError)
-                    extrapolatedYaw = Mathf.Repeat(
-                        model.State.yaw + Mathf.Sign(yawError) * maxYawError, 360f);
-            }
-            yaw = extrapolatedYaw;
-        }
-
         private static void SyncVehicleMotion(Rendered model, CostaSession.Avatar avatar, CostaVehicle[] cars, bool force)
         {
             model.VehicleMotion.RegistrarBanco(avatar);
@@ -600,21 +460,14 @@ namespace CostaLivre
         {
             model.Velocity = Vector3.zero;
             model.AimPitch = avatar.aimPitch;
-            model.SnapshotTime = now;
             model.RollClock = default;
             model.DoorRevision = default;
             model.BlendStart = now;
             model.BlendDuration = 0;
             model.BlendPosition = avatar.pos;
             model.BlendRotation = Quaternion.Euler(0, avatar.yaw, 0);
-            model.BufferCount = 0;
-            model.BufferStart = 0;
-            model.LastSnapshotPos = avatar.pos;
-            model.LastSnapshotYaw = avatar.yaw;
-            model.LastSnapshotAt = now;
-            model.SnapshotVelocity = Vector3.zero;
-            model.SnapshotYawVelocity = 0;
-            model.HasSnapshot = false;
+            model.Trilha.Limpar();
+            model.RoloAnterior = -1f;
             model.WasVisible = false;
             model.Footfalls = default;
             model.SlideDustAt = 0;
@@ -720,6 +573,7 @@ namespace CostaLivre
             foreach (Rendered model in models.Values)
                 Park(model);
             models.Clear();
+            interpolationDelay = .12f;
         }
 
         internal void Dispose()
@@ -749,21 +603,14 @@ namespace CostaLivre
             model.WasTransitioning = false;
             model.Velocity = Vector3.zero;
             model.AimPitch = 0;
-            model.SnapshotTime = 0;
             model.RollClock = default;
             model.DoorRevision = default;
             model.BlendStart = 0;
             model.BlendDuration = 0;
             model.BlendPosition = Vector3.zero;
             model.BlendRotation = Quaternion.identity;
-            model.BufferCount = 0;
-            model.BufferStart = 0;
-            model.LastSnapshotPos = Vector3.zero;
-            model.LastSnapshotYaw = 0;
-            model.LastSnapshotAt = 0;
-            model.SnapshotVelocity = Vector3.zero;
-            model.SnapshotYawVelocity = 0;
-            model.HasSnapshot = false;
+            model.Trilha.Limpar();
+            model.RoloAnterior = -1f;
             model.WasVisible = false;
             model.SlideDustAt = 0;
             model.SaltoAnterior = -1f;
